@@ -185,21 +185,35 @@ fn cap_with_a_spur(tip: f64) -> Body<f64> {
 /// * The guard admits both: each loop has a meridian, so no answer is
 ///   `MeridianFreeCurvedFace`. That is the row's one claim about a guard.
 /// * The spur that REACHES the pole meshes watertight at both δ.
-/// * The spur that stops SHORT refuses `CertificateExceeded` at these
-///   two δ. **That is two cells of a face whose answer changes at the
+/// * The spur that stops SHORT refuses `Triangulation` at these two δ.
+///   **That is two cells of a face whose answer changes at the
 ///   neighbouring δ.** Over tips 0.02 to 1.0 short of the pole and δ 0.3
-///   to 10⁻³ (96 cells, dev, default ε) the face answers
-///   `CertificateExceeded` at 61, `UnresolvedWinding` at 2, and at 33 its
-///   sphere face certifies and the join's census panics ("chord segment
-///   … is an edge of N face triangles"), which is the broken precondition
-///   that census' doc names and not a defect of a valid body. Before the
-///   rectangle lane had a correction the same scan read 75 refused and
-///   21 panics: the correction moved 12 cells from the typed refusal to
-///   the panic, by certifying a face of a body the contract excludes.
-///   Nothing but a certificate ever stood between this body and that
-///   census, and a certificate is no guard. No scan is committed: a row
-///   that pinned a panic is not wanted, and one that forbade it cannot
-///   pass until the door refuses the strut.
+///   to 10⁻³ (96 cells, dev, default ε) the face refuses `Triangulation`
+///   at 65, and at 31 its sphere face certifies and the join's census
+///   panics ("chord segment … is an edge of N face triangles"), which is
+///   the broken precondition that census' doc names and not a defect of
+///   a valid body.
+///
+///   How the refusal comes about says what the body is. The walk reads
+///   the strut as a column, so the face's polygon is no box: the
+///   triangulation's hull has sides that are no constraint. The
+///   correction puts a point at such a side's middle; where rounding
+///   leaves it a hair inside, the hull side stays, with the point as the
+///   apex of a sliver on it, and that sliver asks for the same middle
+///   again: a point at a vertex already there, which the lane refuses
+///   (`mesh::correction`, "A point that cannot be inserted"). A valid
+///   rectangle face's hull is its polygon, every side a constraint, and
+///   an interior side with a point beside its middle is flipped away.
+///
+///   The same scan read otherwise before, and the history is why two
+///   cells are no promise: on main, with no correction on this lane, 75
+///   `CertificateExceeded` and 21 panics; with the correction as first
+///   built (a point at an existing vertex skipped and asked again each
+///   round), 61 `CertificateExceeded`, 2 `UnresolvedWinding` and 33
+///   panics. Nothing but a certificate ever stood between this body and
+///   that census, and a certificate is no guard. No scan is committed: a
+///   row that pinned a panic is not wanted, and one that forbade it
+///   cannot pass until the door refuses the strut.
 #[test]
 fn four_cells_of_two_strutted_caps_outside_the_contract_answer_as_pinned() {
     let measured: Vec<(&str, f64, String)> = [
@@ -220,8 +234,8 @@ fn four_cells_of_two_strutted_caps_outside_the_contract_answer_as_pinned() {
         );
     }
     let want = [
-        ("short of the pole", 0.01, "refused: CertificateExceeded"),
-        ("short of the pole", 0.1, "refused: CertificateExceeded"),
+        ("short of the pole", 0.01, "refused: Triangulation"),
+        ("short of the pole", 0.1, "refused: Triangulation"),
         ("to the pole", 0.01, "mesh: Sphere face emitted, watertight"),
         ("to the pole", 0.1, "mesh: Sphere face emitted, watertight"),
     ];

@@ -499,6 +499,15 @@ pub(crate) fn tessellate_curved(
         // and on a constraint it would split a rim with a vertex the
         // neighbouring face does not have. The constraints stand already,
         // so the triangulation is asked where the point lies first.
+        //
+        // A face this lane is promised does not come here by rounding. Its
+        // polygon is its box, so every hull side is a constraint and a
+        // free side is interior: a middle that rounds a hair off its side
+        // falls inside a neighbouring triangle and Delaunay flips the
+        // side away. A free HULL side has no neighbour to flip against;
+        // it keeps a sliver whose apex is its own middle, and the sliver
+        // asks for that middle again. Only a polygon that is no box has
+        // one (`loops_the_meridian_guard_admits`' strutted cap).
         for &(u, v) in &added {
             use spade::PositionInTriangulation as At;
             let at = crate::cdt::lattice_point(u, v, metric);

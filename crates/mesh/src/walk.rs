@@ -84,7 +84,7 @@
 //!   walk traces the spur as a column. Such a spur is a scaffolding
 //!   strut: its body fails `topo::validate_closed` and is outside
 //!   `tessellate`'s contract. What the lanes then answer is not a
-//!   guard's: a certificate's refusal at some δ, the join's census at
+//!   guard's: a typed refusal at some δ, the join's census at
 //!   others (`mesh/tests/loops_the_meridian_guard_admits.rs` has the
 //!   counts).
 //!
