@@ -318,6 +318,7 @@ mod cdt;
 pub mod cert;
 mod chart_table;
 mod chords;
+mod correction;
 mod curved;
 // The per-face patch memo behind `tessellate_with`: its key, stated
 // per lane, and its eviction rule. Public for the memo type and the

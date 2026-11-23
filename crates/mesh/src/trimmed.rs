@@ -300,17 +300,15 @@
 //!
 //! A face's lattice and rim chords are sized at δ from its chart's cell
 //! bound, the coarsest step the bound allows (`crates/mesh/README.md`
-//! `[mesh.sizing]`). That is a first guess: a triangle the constrained
-//! triangulation makes on a trim chord point the lattice did not place
-//! can reach past one cell, and nothing bounds by how much. So the
-//! certificate decides. On every row, analytic and spline, each triangle
-//! read over δ (`cert::Verdict::Exceeded`) adds one point
-//! ([`TrimmedFace::correction_point`]: the middle of its side, of those
-//! that are no constraint, whose own chord stands farthest from the
-//! surface) and the face is triangulated again. A face still over δ when
-//! [`MAX_CORRECTION_ROUNDS`] ends refuses typed
-//! ([`TessellateError::CertificateExceeded`]). Nothing but the verdict is
-//! read, and the verdict reads no ε.
+//! `[mesh.sizing]`). That is a first guess, and the certificate decides:
+//! each triangle read over δ adds one point and the face is triangulated
+//! again, under its own round budget. The rule, the budget, the verdict
+//! that fires it and what becomes of a point that cannot be inserted are
+//! [`crate::correction`]'s, which this lane and the rectangle lane both
+//! read. This lane's part is where a side's middle is taken
+//! ([`TrimmedFace::correction_point`]: in the chart, or in the cone's
+//! development) and where the round stands in the retry loop (below,
+//! "The order of the three cures").
 //!
 //! On a spline row the sliver's cure is the lattice metric and the row
 //! raise (above), which make the lattice near square where the CDT runs
@@ -359,31 +357,14 @@ use crate::types::{SphereTrimCause, TessellateError};
 /// it raises [`TessellateError`], it never coarsens or accepts a mesh.
 /// The loop reads it through [`last_attempt`]. The correction of a
 /// refused certificate counts against its own budget
-/// ([`MAX_CORRECTION_ROUNDS`]).
-const MAX_GRID_RETRIES: usize = 6;
-
-/// **The correction's round budget** (module docs, "The correction").
-/// **Termination.**
+/// ([`crate::correction::MAX_CORRECTION_ROUNDS`]).
 ///
-/// A face whose triangles still read over δ after this many rounds of
-/// added points refuses [`TessellateError::CertificateExceeded`]. It is
-/// a budget, not a proof: nothing bounds the rounds a face needs. The
-/// most any face took is 3, over every chart-lane face the `mesh` suite,
-/// `sweep`'s meshing modules and `step-import` build (about 3,300
-/// analytic and 2,500 spline meshings) at ε `10⁻⁹`, `10⁻⁶` and `10⁻¹²`.
-/// The rectangle lane reads the same constant (`curved`). The loop reads
-/// it through [`correction_rounds`].
-pub(crate) const MAX_CORRECTION_ROUNDS: usize = 6;
-
-/// The correction's budget: [`MAX_CORRECTION_ROUNDS`], or under
-/// `cfg(test)` an override a row sets (`tests::CORRECTION_ROUNDS`).
-pub(crate) fn correction_rounds() -> usize {
-    #[cfg(test)]
-    if let Some(k) = tests::CORRECTION_ROUNDS.with(std::cell::Cell::get) {
-        return k;
-    }
-    MAX_CORRECTION_ROUNDS
-}
+/// **The ceiling on one face's triangulations is the two budgets' sum
+/// and one**: each rebuild raises one count, a count is raised only
+/// below its budget, so a face is triangulated at most
+/// `MAX_GRID_RETRIES + MAX_CORRECTION_ROUNDS + 1` = 13 times before it
+/// is accepted or refuses (7 before the correction had a budget).
+const MAX_GRID_RETRIES: usize = 6;
 
 /// The retry loop's last structural attempt: [`MAX_GRID_RETRIES`], or
 /// under `cfg(test)` an override a row sets to reach an exhaustion
@@ -495,12 +476,7 @@ fn edge_carrier(body: &Body<f64>, ek: EdgeKey) -> Result<&geom::Curve3<f64>, Tes
 /// boundary chord's UV step (`chords::tighten`), so the lattice and the
 /// trim polygon are sized from one value.
 pub(crate) fn arm_steps(row: &AnalyticRow<'_>, target: f64) -> (f64, f64) {
-    #[cfg(test)]
-    let scale = tests::STEP_SCALE.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    let scale = 1.0;
-    let (hu, hv) = row.steps(target);
-    (hu * scale, hv * scale)
+    crate::correction::first_guess(row.steps(target))
 }
 
 /// **A trimmed face's domain**: its outer loop's lift and each ring's,
@@ -752,8 +728,7 @@ pub(crate) fn tessellate_trimmed(
             Err(e) => break Err(e),
         }
     };
-    #[cfg(test)]
-    tests::note_corrections(corrections);
+    crate::correction::note_rounds(corrections);
 
     // BUDGET METER (dead in normal runs): this face's measurements,
     // handed over ONCE, however the face ENDED — everything derivable
@@ -931,7 +906,8 @@ struct Cdt {
 struct Emitted {
     interior: Vec<Point3<f64>>,
     triangles: Vec<[PatchVertex; 3]>,
-    refine: Vec<(f64, f64)>,
+    /// The points of the triangles read over δ ([`crate::correction`]).
+    refine: crate::correction::Pass,
     /// The grid candidates of triangles wound against the face
     /// ([`TrimmedFace::outward`]), to drop and rebuild; and whether a
     /// folded triangle had no grid corner to drop.
@@ -982,7 +958,7 @@ impl TrimmedFace<'_> {
         apex: [bool; 3],
     ) -> (f64, f64) {
         match plane {
-            CdtPlane::Lattice { .. } => uv_centroid(uv),
+            CdtPlane::Lattice { .. } => crate::correction::chart_centroid(uv),
             CdtPlane::Development { sin_alpha, nappe } => {
                 let g = SpadePoint::new(
                     (at[0].x + at[1].x + at[2].x) / 3.0,
@@ -1001,19 +977,15 @@ impl TrimmedFace<'_> {
         }
     }
 
-    /// **The point a triangle read over δ adds** (module docs, "The
-    /// correction"): the middle, where the CDT runs, of the triangle's
-    /// side whose own chord stands farthest from the surface, among its
-    /// sides that are no constraint (`free`; a boundary side's middle is
-    /// the neighbouring face's to place, and a crease link's is the
-    /// crease's). A triangle of three constraint sides takes its
+    /// **The point a triangle read over δ adds**: [`crate::correction::point`]'s
+    /// rule, with a side's middle taken where this lane's CDT runs. In
+    /// the lattice plane that is the chart middle (the metric scales each
+    /// axis and keeps middles). In the development it is the middle of
+    /// the side's developed ends, read back to the chart as
+    /// [`Self::inside_point`] reads a developed point back: of the
+    /// triangle that is the middle three times, at the azimuth of the
+    /// side's end that is no apex. Three constraint sides take
     /// [`Self::inside_point`].
-    ///
-    /// A side's distance is its chord's middle against the surface at the
-    /// side's middle in the chart, one evaluation a side. The side is the
-    /// one whose split lowers the reading: on a ruled chart the longest
-    /// side can lie along a ruling, where a point moves no certificate.
-    /// No ε is read, and nothing but the triangle's own corners.
     fn correction_point(
         plane: CdtPlane,
         surface: &Surface<f64>,
@@ -1026,14 +998,7 @@ impl TrimmedFace<'_> {
         let middle = |k: usize| {
             let j = (k + 1) % 3;
             match plane {
-                CdtPlane::Lattice { .. } => (
-                    geom::mid_param(uv[k][0], uv[j][0]),
-                    geom::mid_param(uv[k][1], uv[j][1]),
-                ),
-                // The side's middle in the development, read back to the
-                // chart as the inside point is: of the triangle that is
-                // the middle three times, at the azimuth of the side's
-                // end that is no apex.
+                CdtPlane::Lattice { .. } => crate::correction::chart_middle(uv, k),
                 CdtPlane::Development { .. } => {
                     let m = SpadePoint::new(
                         geom::mid_param(at[k].x, at[j].x),
@@ -1044,22 +1009,9 @@ impl TrimmedFace<'_> {
                 }
             }
         };
-        let sag = |k: usize| {
-            let (a, b) = (p[k], p[(k + 1) % 3]);
-            let (u, v) = middle(k);
-            let s = surface.eval(u, v);
-            ((s.x - geom::mid_param(a.x, b.x)).powi(2)
-                + (s.y - geom::mid_param(a.y, b.y)).powi(2)
-                + (s.z - geom::mid_param(a.z, b.z)).powi(2))
-            .sqrt()
-        };
-        match (0..3)
-            .filter(|&k| free[k])
-            .max_by(|&a, &b| sag(a).total_cmp(&sag(b)))
-        {
-            Some(k) => middle(k),
-            None => Self::inside_point(plane, uv, at, apex),
-        }
+        crate::correction::point(surface, p, free, middle, || {
+            Self::inside_point(plane, uv, at, apex)
+        })
     }
 
     /// The lattice the face lays ([`lay`]) at its clearance.
@@ -1166,11 +1118,8 @@ impl TrimmedFace<'_> {
         // queued a point, and the face is triangulated again with them.
         // Appending keeps every existing candidate index (the `dropped`
         // set stays valid).
-        if !refine.is_empty()
-            && !measure.verdict.worst().is_nan()
-            && corrections < correction_rounds()
-        {
-            candidates.extend(refine);
+        if let Some(points) = refine.round(&measure.verdict, corrections) {
+            candidates.extend(points);
             return Ok(Next::Rebuild(Cause::Certificate));
         }
         measure.verdict.refusal(fk, self.tol.delta)?;
@@ -1484,11 +1433,9 @@ impl TrimmedFace<'_> {
             None
         };
         let mut triangles = Vec::new();
-        // The correction's points (module docs, "The correction"), one
-        // per triangle read over δ, each location once: a side's middle
-        // is asked by both its triangles.
-        let mut refine: Vec<(f64, f64)> = Vec::new();
-        let mut refined: HashSet<(u64, u64)> = HashSet::new();
+        // The correction's points, one per triangle read over δ
+        // (`correction::Pass`).
+        let mut refine = crate::correction::Pass::new();
         let (mut folded_grid, mut folded_boundary) = (Vec::new(), false);
         // Each boundary handle's places in the trim polygon (a pinch
         // handle holds several), for the shared-side test below.
@@ -1565,16 +1512,18 @@ impl TrimmedFace<'_> {
                 let apex = corners.map(|c| c.is_singular(self.singular));
                 move || Self::inside_point(plane, &uv, developed, apex)
             };
+            // The correction's point for this CDT triangle. Nothing of it
+            // is computed unless a triangle reads over δ: this loop runs
+            // once a kept triangle, and under 3% of faces ask.
             let correction_point = {
-                let uv = corners.map(|c| c.uv);
-                let apex = corners.map(|c| c.is_singular(self.singular));
-                let at = corners.map(|c| c.id);
-                let free: [bool; 3] = core::array::from_fn(|k| {
-                    !cdt.exists_constraint(vs[k].fix(), vs[(k + 1) % 3].fix())
-                });
                 let interior = &interior;
                 move || {
-                    let p = at.map(|id| id.position(shared, interior));
+                    let uv = corners.map(|c| c.uv);
+                    let apex = corners.map(|c| c.is_singular(self.singular));
+                    let free: [bool; 3] = core::array::from_fn(|k| {
+                        !cdt.exists_constraint(vs[k].fix(), vs[(k + 1) % 3].fix())
+                    });
+                    let p = corners.map(|c| c.id.position(shared, interior));
                     Self::correction_point(plane, surface, &uv, developed, apex, p, free)
                 }
             };
@@ -1751,10 +1700,7 @@ impl TrimmedFace<'_> {
                     }
                 }
                 if verdict == cert::Verdict::Exceeded {
-                    let (u, v) = correction_point();
-                    if refined.insert((u.to_bits(), v.to_bits())) {
-                        refine.push((u, v));
-                    }
+                    refine.push(correction_point());
                 }
                 triangles.push(if flip { [ids[0], ids[2], ids[1]] } else { ids });
             }
@@ -2480,16 +2426,6 @@ fn developed(sin_alpha: f64, nappe: f64, u: f64, v: f64) -> (f64, f64) {
 /// 53 a normal `f64` holds).
 fn significant(x: f64, bits: u32) -> f64 {
     f64::from_bits(x.to_bits() & !((1u64 << (53 - bits)) - 1))
-}
-
-/// A triangle's centroid in UV: the point both the shared-side cure and the
-/// certificate refinement insert in the chart, strictly inside the
-/// triangle and so inside the trim polygon.
-fn uv_centroid(uv: &[[f64; 2]; 3]) -> (f64, f64) {
-    (
-        (uv[0][0] + uv[1][0] + uv[2][0]) / 3.0,
-        (uv[0][1] + uv[1][1] + uv[2][1]) / 3.0,
-    )
 }
 
 /// **A vertex the walk meets again on one chart branch is one UV
@@ -4125,43 +4061,14 @@ pub(crate) mod tests {
     }
 
     thread_local! {
-        /// A factor on the trimmed lane's analytic steps
-        /// (`super::arm_steps`), 1 in every shipped build: the end-to-end
-        /// refusal row coarsens the sphere arm with it to reach
-        /// `CertificateExceeded` through the real call path. `cfg(test)`
-        /// only.
-        pub(crate) static STEP_SCALE: std::cell::Cell<f64> =
-            const { std::cell::Cell::new(1.0) };
-        /// The most correction rounds a face on this thread ran
-        /// (`note_corrections`). `cfg(test)` only.
-        pub(crate) static CORRECTIONS_USED: std::cell::Cell<usize> =
-            const { std::cell::Cell::new(0) };
-        /// The correction's budget, when a row sets it
-        /// (`super::correction_rounds`). `cfg(test)` only.
-        pub(crate) static CORRECTION_ROUNDS: std::cell::Cell<Option<usize>> =
-            const { std::cell::Cell::new(None) };
         /// The retry loop's last attempt, when a row sets it
-        /// (`super::last_attempt`). `cfg(test)` only.
+        /// (`super::last_attempt`). `cfg(test)` only. A row cannot do
+        /// without it: the exhaustion refusals and "the correction has its
+        /// own budget" are read through the real call path at a budget no
+        /// body reaches by itself. The correction's seams are
+        /// `correction::tests`'.
         pub(crate) static LAST_ATTEMPT: std::cell::Cell<Option<usize>> =
             const { std::cell::Cell::new(None) };
-    }
-
-    /// Records the correction rounds a face ran (`CORRECTIONS_USED`): the
-    /// trimmed lane's loop and the curved lane's call it.
-    pub(crate) fn note_corrections(rounds: usize) {
-        CORRECTIONS_USED.with(|used| used.set(used.get().max(rounds)));
-    }
-
-    /// Sets the correction's budget (`None`: the shipped one) and clears
-    /// the rounds counter, for the curved lane's row.
-    pub(crate) fn set_correction_rounds(budget: Option<usize>) {
-        CORRECTION_ROUNDS.with(|b| b.set(budget));
-        CORRECTIONS_USED.with(|u| u.set(0));
-    }
-
-    /// The most rounds a face on this thread ran since the last set.
-    pub(crate) fn corrections_used() -> usize {
-        CORRECTIONS_USED.with(std::cell::Cell::get)
     }
 
     /// **The MAJOR-1 backstop's end-to-end guard**: a face left with a
@@ -5127,20 +5034,24 @@ pub(crate) mod tests {
     /// pool, on the worker that runs the faces.
     ///
     /// - **A first guess that is too coarse is corrected.** With the
-    ///   sphere arm's lattice and boundary steps doubled (`STEP_SCALE`,
-    ///   test-only) its cells deviate by about four times δ. The lane
+    ///   sphere arm's lattice and boundary steps doubled
+    ///   (`correction::tests::forced`, test-only) its cells deviate by
+    ///   about four times δ. The lane
     ///   adds a point at each triangle read over δ and the body meshes,
     ///   checks and encloses its volume, in at least one round and no
-    ///   more than [`super::MAX_CORRECTION_ROUNDS`].
-    /// - **With no correction round the same face refuses typed**
-    ///   (`CORRECTION_ROUNDS` at zero): `CertificateExceeded`, so no
-    ///   triangle over δ is returned on either path.
+    ///   more than [`crate::correction::MAX_CORRECTION_ROUNDS`].
+    /// - **With no correction round the same face refuses typed** (the
+    ///   budget at zero): `CertificateExceeded`, so no triangle over δ is
+    ///   returned on either path.
     /// - **The correction has its own budget.** With the fold and
     ///   shared-side budget at nothing (`LAST_ATTEMPT` at zero) the
     ///   correction still runs and the body meshes.
-    /// - **At its own steps the first guess stands**: no round is run, and
-    ///   the mesh holds under 0.6 of the triangles of the mesh at `δ/2`,
-    ///   the lattice a share of a half of δ laid at δ.
+    /// - **At its own steps the first guess stands, and it is sized at
+    ///   δ**: no round is run, and some sphere triangle, sampled 45
+    ///   times, stands farther than `δ/2` from its sphere and none past
+    ///   δ. The reading is the mesh's own distance and not a ratio of two
+    ///   of this lane's meshes: an arm sized at `δ/2` leaves no triangle
+    ///   past `δ/2` and reds here.
     #[test]
     fn an_over_delta_first_guess_is_corrected_and_refuses_typed_without_the_correction() {
         use geom_core::Tol;
@@ -5149,20 +5060,41 @@ pub(crate) mod tests {
             .num_threads(1)
             .build()
             .expect("a one-thread pool");
-        let triangles =
-            |m: &crate::Mesh| m.patches.iter().map(|p| p.triangles.len()).sum::<usize>();
         let run = |scale: f64, budget: Option<usize>, last: Option<usize>, delta: f64| {
             pool.install(|| {
-                STEP_SCALE.with(|s| s.set(scale));
-                CORRECTION_ROUNDS.with(|b| b.set(budget));
                 LAST_ATTEMPT.with(|a| a.set(last));
-                CORRECTIONS_USED.with(|u| u.set(0));
-                let mesh = crate::tessellate(&body, delta, Tol::witness());
-                STEP_SCALE.with(|s| s.set(1.0));
-                CORRECTION_ROUNDS.with(|b| b.set(None));
+                let answer = crate::correction::tests::forced(scale, budget, || {
+                    crate::tessellate(&body, delta, Tol::witness())
+                });
                 LAST_ATTEMPT.with(|a| a.set(None));
-                (mesh, CORRECTIONS_USED.with(std::cell::Cell::get))
+                answer
             })
+        };
+        // The farthest a sphere-face triangle of `mesh` stands from its
+        // own sphere, over a 9-per-side barycentric lattice of each.
+        let farthest = |mesh: &crate::Mesh| {
+            let mut worst = 0.0_f64;
+            for patch in &mesh.patches {
+                let Some(geom::Surface::Sphere { frame, radius }) = body.face_surface(patch.face)
+                else {
+                    continue;
+                };
+                let c = frame.origin();
+                for t in &patch.triangles {
+                    let [a, b, d] = t.map(|i| mesh.positions[i as usize]);
+                    for i in 0..=8u8 {
+                        for j in 0..=(8 - i) {
+                            let (wa, wb) = (f64::from(i) / 8.0, f64::from(j) / 8.0);
+                            let wd = 1.0 - wa - wb;
+                            let x = wa * a.x + wb * b.x + wd * d.x - c.x;
+                            let y = wa * a.y + wb * b.y + wd * d.y - c.y;
+                            let z = wa * a.z + wb * b.z + wd * d.z - c.z;
+                            worst = worst.max((radius - (x * x + y * y + z * z).sqrt()).abs());
+                        }
+                    }
+                }
+            }
+            worst
         };
         // Two unit balls 1.4 apart: twice the ball less their lens,
         // `π(4r + d)(2r − d)²/12`; two spheres less the cap each loses,
@@ -5192,9 +5124,9 @@ pub(crate) mod tests {
             "steps doubled, corrected",
         );
         assert!(
-            (1..=super::MAX_CORRECTION_ROUNDS).contains(&rounds),
+            (1..=crate::correction::MAX_CORRECTION_ROUNDS).contains(&rounds),
             "steps doubled: the correction ran {rounds} rounds, of a budget of {}",
-            super::MAX_CORRECTION_ROUNDS
+            crate::correction::MAX_CORRECTION_ROUNDS
         );
         let (own_budget, _) = run(2.0, None, Some(0), 1e-2);
         sound(
@@ -5206,13 +5138,11 @@ pub(crate) mod tests {
         let sized = sized.expect("at the arm's own steps the body meshes");
         sound(&sized, "at the arm's own steps");
         assert_eq!(rounds, 0, "at the arm's own steps no face is corrected");
-        let (finer, _) = run(1.0, None, None, 5e-3);
-        let finer = finer.expect("and at δ/2");
+        let far = farthest(&sized);
         assert!(
-            10 * triangles(&sized) < 6 * triangles(&finer),
-            "the mesh at δ holds {} triangles, the mesh at δ/2 {}",
-            triangles(&sized),
-            triangles(&finer)
+            far > 0.5 * 1e-2 && far <= 1e-2,
+            "at the arm's own steps a sphere triangle stands {far:e} from its sphere: \
+             past δ/2, which no arm sized at δ/2 leaves, and within δ"
         );
     }
 

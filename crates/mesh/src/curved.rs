@@ -391,12 +391,14 @@ pub(crate) fn tessellate_curved(
 
     // `meta`, the grid and every certificate read UV.
     let metric = cdt_metric(&row, (u0, u1), (v0, v1), (nu, nv));
-    // THE CORRECTION (`crates/mesh/README.md` `[mesh.sizing]`; module
-    // docs): the grid is a first guess, and a triangle on a chord point
-    // the grid did not place can read over δ. Each such triangle adds a
-    // point (`correction_point`) and the face is triangulated again, at
-    // most `trimmed::correction_rounds()` times; past that the face
-    // refuses `CertificateExceeded`. No ε is read.
+    // THE CORRECTION (`crate::correction`, the one home both lanes read):
+    // the grid is a first guess, and a triangle on a chord point the grid
+    // did not place can read over δ. Each such triangle adds a point and
+    // the face is triangulated again, at most `correction::budget()`
+    // times; past that the face refuses `CertificateExceeded`. The round
+    // fires on `Verdict::Exceeded`, which reads no ε; the `tol.eps` handed
+    // to the verdict below decides only between `Certified` and
+    // `Unresolved`, and an unresolved triangle adds no point.
     let mut added: Vec<(f64, f64)> = Vec::new();
     let mut corrections = 0usize;
     let (interior, triangles, verdict) = loop {
@@ -491,19 +493,30 @@ pub(crate) fn tessellate_curved(
                 }
             }
         }
+        // The correction's points. One that cannot be inserted refuses, as
+        // on the chart lane (`crate::correction`, "A point that cannot be
+        // inserted"): at a vertex already here it would be no new point,
+        // and on a constraint it would split a rim with a vertex the
+        // neighbouring face does not have. The constraints stand already,
+        // so the triangulation is asked where the point lies first.
         for &(u, v) in &added {
+            use spade::PositionInTriangulation as At;
+            let at = crate::cdt::lattice_point(u, v, metric);
+            match cdt.locate(at) {
+                At::OnVertex(_) => return Err(TessellateError::Triangulation { face: fk }),
+                At::OnEdge(e) if cdt.is_constraint_edge(e.as_undirected()) => {
+                    return Err(TessellateError::Triangulation { face: fk });
+                }
+                _ => {}
+            }
             let p = surface.eval(u, v);
             #[allow(clippy::cast_possible_truncation)]
             let id = PatchVertex::Local(interior.len() as u32);
-            let h = insert(&mut cdt, &mut meta, u, v, id, false)?;
-            if h.index() == meta.len() - 1 && meta[meta.len() - 1].2 == id {
-                interior.push(p);
-            }
+            insert(&mut cdt, &mut meta, u, v, id, false)?;
+            interior.push(p);
         }
-        // This pass's correction points, each location once: a side's middle
-        // is asked by both its triangles.
-        let mut refine: Vec<(f64, f64)> = Vec::new();
-        let mut refined = std::collections::HashSet::new();
+        // This pass's correction points (`correction::Pass`).
+        let mut pass = crate::correction::Pass::new();
 
         // Emit: drop pole-degenerate triangles, certify the rest.
         let mut triangles = Vec::new();
@@ -530,23 +543,24 @@ pub(crate) fn tessellate_curved(
                 let free = core::array::from_fn(|k| {
                     !cdt.exists_constraint(vs[k].fix(), vs[(k + 1) % 3].fix())
                 });
-                let (u, v) = correction_point(surface, &uv, tri, free);
-                if refined.insert((u.to_bits(), v.to_bits())) {
-                    refine.push((u, v));
-                }
+                // The lattice chart is where this lane's CDT runs, up to
+                // the metric's scaling of each axis, which keeps middles.
+                pass.push(crate::correction::point(
+                    surface,
+                    tri,
+                    free,
+                    |k| crate::correction::chart_middle(&uv, k),
+                    || crate::correction::chart_centroid(&uv),
+                ));
             }
             triangles.push(if flip { [ids[0], ids[2], ids[1]] } else { ids });
         }
-        if !refine.is_empty()
-            && !verdict.worst().is_nan()
-            && corrections < crate::trimmed::correction_rounds()
-        {
-            added.extend(refine);
+        if let Some(points) = pass.round(&verdict, corrections) {
+            added.extend(points);
             corrections += 1;
             continue;
         }
-        #[cfg(test)]
-        crate::trimmed::tests::note_corrections(corrections);
+        crate::correction::note_rounds(corrections);
         break (interior, triangles, verdict);
     };
 
@@ -608,46 +622,6 @@ pub(crate) fn tessellate_curved(
 
     verdict.refusal(fk, tol.delta)?;
     Ok(patch)
-}
-
-/// **The point a triangle read over δ adds**: the chart middle of its
-/// side whose own chord stands farthest from the surface, among its sides
-/// that are no constraint (`free`), and its chart centroid where all
-/// three are. The rule is the chart lane's
-/// (`trimmed::TrimmedFace::correction_point`), in the chart this lane's
-/// triangulation runs in.
-fn correction_point(
-    surface: &Surface<f64>,
-    uv: &[[f64; 2]; 3],
-    p: [Point3<f64>; 3],
-    free: [bool; 3],
-) -> (f64, f64) {
-    let middle = |k: usize| {
-        let j = (k + 1) % 3;
-        (
-            geom::mid_param(uv[k][0], uv[j][0]),
-            geom::mid_param(uv[k][1], uv[j][1]),
-        )
-    };
-    let sag = |k: usize| {
-        let (a, b) = (p[k], p[(k + 1) % 3]);
-        let (u, v) = middle(k);
-        let s = surface.eval(u, v);
-        ((s.x - geom::mid_param(a.x, b.x)).powi(2)
-            + (s.y - geom::mid_param(a.y, b.y)).powi(2)
-            + (s.z - geom::mid_param(a.z, b.z)).powi(2))
-        .sqrt()
-    };
-    match (0..3)
-        .filter(|&k| free[k])
-        .max_by(|&a, &b| sag(a).total_cmp(&sag(b)))
-    {
-        Some(k) => middle(k),
-        None => (
-            (uv[0][0] + uv[1][0] + uv[2][0]) / 3.0,
-            (uv[0][1] + uv[1][1] + uv[2][1]) / 3.0,
-        ),
-    }
 }
 
 /// **The two doors' "rectangle" answer, as a value**: minted by
@@ -1233,15 +1207,7 @@ fn grid_counts(
     has_pole: bool,
     meridian_interior: usize,
 ) -> Result<(usize, usize), TessellateError> {
-    // A row's coarser first guess (`tests::STEP_SCALE`, test-only).
-    #[cfg(test)]
-    let steps = {
-        let scale = tests::STEP_SCALE.with(std::cell::Cell::get);
-        let (hu, hv) = row.steps(delta);
-        (hu * scale, hv * scale)
-    };
-    #[cfg(not(test))]
-    let steps = row.steps(delta);
+    let steps = crate::correction::first_guess(row.steps(delta));
     let (hu, hv) = steps;
     // The lattice the row lays: the periodic steps capped on a torus and
     // a spindle sheet, which this lane reads alone.
@@ -1404,32 +1370,26 @@ mod tests {
         );
     }
 
-    thread_local! {
-        /// Scales the grid's steps, for the row that needs a first guess
-        /// too coarse (`super::grid_counts`). `cfg(test)` only.
-        pub(crate) static STEP_SCALE: std::cell::Cell<f64> =
-            const { std::cell::Cell::new(1.0) };
-    }
-
     /// **The rectangle lane's grid is a first guess, and the certificate
     /// decides** (`crates/mesh/README.md` `[mesh.sizing]`). A sphere
     /// band (a partial revolve of the unit ball, its walk pole to pole)
     /// at `δ = 10⁻²` and `10⁻³`, its grid's steps doubled
-    /// (`STEP_SCALE`, test-only), so the grid's cells deviate by about
-    /// four times δ:
+    /// (`correction::tests::forced`, test-only), so the grid's cells
+    /// deviate by about four times δ:
     ///
-    /// - with no correction round (`trimmed::MAX_CORRECTION_ROUNDS`
-    ///   overridden to zero) the face refuses `CertificateExceeded`;
+    /// - with no correction round (the budget overridden to zero) the
+    ///   face refuses `CertificateExceeded`;
     /// - with the shipped budget each triangle read over δ adds a point,
     ///   the body meshes and checks within at least one round and at most
-    ///   the budget, and no triangle over δ is returned on either path;
-    /// - at the lane's own steps no round is run.
+    ///   the budget, and every sphere triangle, sampled 45 times, stands
+    ///   within δ of the sphere and some stand past a quarter of it;
+    /// - at the lane's own steps no round is run, and the same sampling
+    ///   reads within δ.
     ///
     /// The face map runs on rayon, so the switches are set inside a
     /// one-thread pool, on the worker that runs the faces.
     #[test]
     fn an_over_delta_grid_is_corrected_and_refuses_typed_without_the_correction() {
-        use crate::trimmed::tests::{corrections_used, set_correction_rounds};
         let body = sphere_band(1.0);
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(1)
@@ -1437,14 +1397,35 @@ mod tests {
             .expect("a one-thread pool");
         let run = |scale: f64, budget: Option<usize>, delta: f64| {
             pool.install(|| {
-                STEP_SCALE.with(|s| s.set(scale));
-                set_correction_rounds(budget);
-                let mesh = crate::tessellate(&body, delta, Tol::witness());
-                let rounds = corrections_used();
-                STEP_SCALE.with(|s| s.set(1.0));
-                set_correction_rounds(None);
-                (mesh, rounds)
+                crate::correction::tests::forced(scale, budget, || {
+                    crate::tessellate(&body, delta, Tol::witness())
+                })
             })
+        };
+        // The farthest a sphere-face triangle of `mesh` stands from the
+        // unit sphere about the origin, over a 9-per-side barycentric
+        // lattice of each triangle.
+        let farthest = |mesh: &crate::Mesh| {
+            let mut worst = 0.0_f64;
+            for patch in &mesh.patches {
+                if !matches!(body.face_surface(patch.face), Some(Surface::Sphere { .. })) {
+                    continue;
+                }
+                for t in &patch.triangles {
+                    let [a, b, c] = t.map(|i| mesh.positions[i as usize]);
+                    for i in 0..=8u8 {
+                        for j in 0..=(8 - i) {
+                            let (wa, wb) = (f64::from(i) / 8.0, f64::from(j) / 8.0);
+                            let wc = 1.0 - wa - wb;
+                            let x = wa * a.x + wb * b.x + wc * c.x;
+                            let y = wa * a.y + wb * b.y + wc * c.y;
+                            let z = wa * a.z + wb * b.z + wc * c.z;
+                            worst = worst.max((1.0 - (x * x + y * y + z * z).sqrt()).abs());
+                        }
+                    }
+                }
+            }
+            worst
         };
         for delta in [1e-2, 1e-3] {
             let (uncorrected, _) = run(2.0, Some(0), delta);
@@ -1462,13 +1443,25 @@ mod tests {
                 panic!("δ {delta:e}, steps doubled: the correction meshes the band, got {e:?}")
             });
             crate::validate::check_mesh(&mesh).expect("and the mesh checks");
+            let far = farthest(&mesh);
             assert!(
-                (1..=crate::trimmed::MAX_CORRECTION_ROUNDS).contains(&rounds),
+                far > 0.25 * delta && far <= delta,
+                "δ {delta:e}, steps doubled and corrected: a sphere triangle stands \
+                 {far:e} from the sphere"
+            );
+            assert!(
+                (1..=crate::correction::MAX_CORRECTION_ROUNDS).contains(&rounds),
                 "δ {delta:e}, steps doubled: {rounds} rounds, of a budget of {}",
-                crate::trimmed::MAX_CORRECTION_ROUNDS
+                crate::correction::MAX_CORRECTION_ROUNDS
             );
             let (sized, rounds) = run(1.0, None, delta);
-            sized.unwrap_or_else(|e| panic!("δ {delta:e}: at the lane's steps, {e:?}"));
+            let sized = sized.unwrap_or_else(|e| panic!("δ {delta:e}: at the lane's steps, {e:?}"));
+            let far = farthest(&sized);
+            assert!(
+                far <= delta,
+                "δ {delta:e}, at the lane's steps: a sphere triangle stands {far:e} from \
+                 the sphere"
+            );
             assert_eq!(
                 rounds, 0,
                 "δ {delta:e}: at the lane's steps no round is run"

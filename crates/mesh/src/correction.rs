@@ -1,0 +1,386 @@
+//! **The correction**: what a lane does with a triangle its certificate
+//! reads over δ (`crates/mesh/README.md` `[mesh.sizing]`, "the step is a
+//! first guess, and the certificate decides"). The one home both lanes
+//! read, the chart lane ([`crate::trimmed`]) and the rectangle lane
+//! ([`crate::curved`]): the rule for the point ([`point`]), the budget
+//! ([`MAX_CORRECTION_ROUNDS`]), one pass's points and the condition under
+//! which they buy another round ([`Pass`]), and what happens to a point
+//! that cannot be inserted (below).
+//!
+//! # The rule
+//!
+//! A face's lattice and rim chords are sized at δ from its chart's cell
+//! bound, the coarsest step the bound allows. That is a first guess: a
+//! triangle the constrained triangulation makes on a chord point the
+//! lattice did not place can reach past one cell, and nothing bounds by
+//! how much. So each triangle read over δ adds one point, on every row,
+//! analytic and spline, and the face is triangulated again. The point is
+//! the middle, where the triangulation runs, of the triangle's side whose
+//! own chord stands farthest from the surface, among its sides that are
+//! no constraint. A triangle of three constraint sides takes a point
+//! inside itself. A face still over δ when the budget ends refuses typed
+//! ([`TessellateError::CertificateExceeded`]).
+//!
+//! # Which verdict fires it, and why only that one
+//!
+//! The round fires on [`cert::Verdict::Exceeded`] alone: "reads over δ"
+//! is that verdict. [`cert::verdict`] answers `Exceeded` from the bound,
+//! δ and the rounding allowance at the triangle's own magnitude, and
+//! reads no ε on that path. The one verdict that reads ε is the choice
+//! between `Certified` and [`cert::Verdict::Unresolved`], inside the
+//! rounding band. A point added on `Unresolved` would let ε choose
+//! between two meshes, against `docs/DESIGN.md` `[tolerance.chordal]`
+//! (the mesh is a function of the body and δ) and `[mesh.winding]`. So a
+//! triangle left `Unresolved` adds no point, and its face refuses
+//! [`TessellateError::RoundingUnresolved`].
+//!
+//! # A point that cannot be inserted
+//!
+//! Nothing is merged and nothing is moved, on either lane. A correction's
+//! point that lands on a vertex the triangulation already holds, or on a
+//! constraint (where it would split a boundary side with a vertex the
+//! neighbouring face does not have), refuses the face typed
+//! ([`TessellateError::Triangulation`]). The chart lane refuses in
+//! `TrimmedFace::insert_points` and `constrain_boundary`; the rectangle
+//! lane, whose constraints stand before its points go in, asks the
+//! triangulation where the point lies before it inserts it.
+//!
+//! # Why the rectangle lane has one
+//!
+//! The rectangle lane's boundary runs lie on iso lines, but their chord
+//! points need not be lattice nodes, and a triangle beside such a point
+//! is no half cell: nothing bounds it in closed form
+//! (`work/tesslane/the-curved-lanes-triangles-beside-an-off-lattice-chord-point-have-no-containment-bound.md`).
+//! That face's refusal is `CertificateExceeded`, and this is what answers
+//! it. No body of the `mesh` or `sweep` suites reaches it today: in the
+//! lattice metric every such triangle measured certifies at its first
+//! guess, so the lane's own row forces a coarser guess to run it
+//! (`curved::tests::an_over_delta_grid_is_corrected_and_refuses_typed_without_the_correction`).
+//!
+//! [`TessellateError::CertificateExceeded`]: crate::types::TessellateError::CertificateExceeded
+//! [`TessellateError::RoundingUnresolved`]: crate::types::TessellateError::RoundingUnresolved
+//! [`TessellateError::Triangulation`]: crate::types::TessellateError::Triangulation
+
+use std::collections::HashSet;
+
+use geom::Surface;
+use geom_core::Point3;
+
+use crate::cert;
+
+/// **The correction's round budget.** **Termination.**
+///
+/// A face whose triangles still read over δ after this many rounds of
+/// added points refuses
+/// [`CertificateExceeded`](crate::types::TessellateError::CertificateExceeded).
+/// It is a budget, not a proof: nothing bounds the rounds a face needs.
+///
+/// MEASURED, not held by a row: the most any natural face took is 3 (the
+/// PR that introduced the constant carries the table, per suite and
+/// chart). A first guess forced coarse takes more: the chart lane's
+/// forced row 4, and a guess four times coarse at δ `10⁻³` exactly 6.
+///
+/// Both lanes read it, through [`budget`].
+pub(crate) const MAX_CORRECTION_ROUNDS: usize = 6;
+
+/// The correction's budget: [`MAX_CORRECTION_ROUNDS`], or under
+/// `cfg(test)` an override a row sets (`tests::ROUNDS`).
+pub(crate) fn budget() -> usize {
+    #[cfg(test)]
+    if let Some(k) = tests::ROUNDS.with(std::cell::Cell::get) {
+        return k;
+    }
+    MAX_CORRECTION_ROUNDS
+}
+
+/// A lane's analytic steps as its first guess: the steps themselves, or
+/// under `cfg(test)` scaled by a row's factor (`tests::STEP_SCALE`). Both
+/// lanes' step readers pass through here, so one seam coarsens either.
+pub(crate) fn first_guess((hu, hv): (f64, f64)) -> (f64, f64) {
+    #[cfg(test)]
+    let scale = tests::STEP_SCALE.with(std::cell::Cell::get);
+    #[cfg(not(test))]
+    let scale = 1.0;
+    (hu * scale, hv * scale)
+}
+
+/// The middle of side `k` (corner `k` to corner `k + 1`) in the chart.
+pub(crate) fn chart_middle(uv: &[[f64; 2]; 3], k: usize) -> (f64, f64) {
+    let j = (k + 1) % 3;
+    (
+        geom::mid_param(uv[k][0], uv[j][0]),
+        geom::mid_param(uv[k][1], uv[j][1]),
+    )
+}
+
+/// A triangle's centroid in the chart: a point strictly inside it where
+/// the triangulation runs in the chart (how far down f64 is
+/// `trimmed::TrimmedFace::inside_point`'s to say).
+pub(crate) fn chart_centroid(uv: &[[f64; 2]; 3]) -> (f64, f64) {
+    (
+        (uv[0][0] + uv[1][0] + uv[2][0]) / 3.0,
+        (uv[0][1] + uv[1][1] + uv[2][1]) / 3.0,
+    )
+}
+
+/// **The point a triangle read over δ adds** (module docs, "The rule").
+///
+/// `p` is the triangle's corners in space and `free[k]` whether its side
+/// from corner `k` to corner `k + 1` is no constraint. `middle(k)` is
+/// that side's middle in the chart, taken where the lane's triangulation
+/// runs; `inside` is the lane's point inside the triangle, asked only
+/// where all three sides are constraints.
+///
+/// A side's distance is its chord's middle against the surface at the
+/// side's middle, one surface evaluation for each free side. The side
+/// chosen is the one whose split lowers the reading: on a ruled chart the
+/// longest side can lie along a ruling, where a point moves no
+/// certificate. A constraint side is never chosen: a boundary side's
+/// middle is the neighbouring face's to place, and a crease link's is the
+/// crease's. Among equal distances the later side wins. No ε is read, and
+/// nothing but the triangle's own corners.
+pub(crate) fn point(
+    surface: &Surface<f64>,
+    p: [Point3<f64>; 3],
+    free: [bool; 3],
+    middle: impl Fn(usize) -> (f64, f64),
+    inside: impl FnOnce() -> (f64, f64),
+) -> (f64, f64) {
+    let sag = |k: usize| {
+        let (a, b) = (p[k], p[(k + 1) % 3]);
+        let (u, v) = middle(k);
+        let s = surface.eval(u, v);
+        ((s.x - geom::mid_param(a.x, b.x)).powi(2)
+            + (s.y - geom::mid_param(a.y, b.y)).powi(2)
+            + (s.z - geom::mid_param(a.z, b.z)).powi(2))
+        .sqrt()
+    };
+    let sags: [Option<f64>; 3] = core::array::from_fn(|k| free[k].then(|| sag(k)));
+    match (0..3)
+        .filter_map(|k| sags[k].map(|s| (k, s)))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+    {
+        Some((k, _)) => middle(k),
+        None => inside(),
+    }
+}
+
+/// **One pass's correction points**, each location once: a side's middle
+/// is asked by both its triangles, and a location queued twice would
+/// enter the next pass at a vertex already there, which refuses (module
+/// docs, "A point that cannot be inserted").
+#[derive(Debug, Default)]
+pub(crate) struct Pass {
+    points: Vec<(f64, f64)>,
+    seen: HashSet<(u64, u64)>,
+}
+
+impl Pass {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// Queues the point of a triangle read over δ.
+    pub(crate) fn push(&mut self, (u, v): (f64, f64)) {
+        if self.seen.insert((u.to_bits(), v.to_bits())) {
+            self.points.push((u, v));
+        }
+    }
+
+    /// **Whether this pass buys another round**, and with which points:
+    /// some triangle read over δ, the face's worst bound is a number (a
+    /// NaN bound is `Exceeded` and no point cures it, so the face goes
+    /// to its refusal), and fewer than [`budget`] rounds have `run`.
+    /// `None` sends the face to its verdict.
+    pub(crate) fn round(self, verdict: &cert::FaceVerdict, run: usize) -> Option<Vec<(f64, f64)>> {
+        (!self.points.is_empty() && !verdict.worst().is_nan() && run < budget())
+            .then_some(self.points)
+    }
+}
+
+/// Records the rounds a face ran, for the rows that read them
+/// (`tests::USED`). Nothing in a shipped build.
+#[allow(unused_variables, clippy::missing_const_for_fn)]
+pub(crate) fn note_rounds(rounds: usize) {
+    #[cfg(test)]
+    tests::USED.with(|used| used.set(used.get().max(rounds)));
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+pub(crate) mod tests {
+    use super::*;
+
+    thread_local! {
+        /// A factor on both lanes' analytic steps ([`first_guess`]), 1
+        /// unless a row sets it. A row cannot do without it: no body of
+        /// the lib's rows reaches the rectangle lane's correction or the
+        /// chart lane's budget end at its shipped first guess, and the
+        /// refusal has to be reached through the real call path.
+        pub(crate) static STEP_SCALE: std::cell::Cell<f64> =
+            const { std::cell::Cell::new(1.0) };
+        /// The correction's budget, when a row sets it ([`budget`]). A
+        /// row cannot do without it: "refuses typed without the
+        /// correction" is the same face at a budget of nothing.
+        pub(crate) static ROUNDS: std::cell::Cell<Option<usize>> =
+            const { std::cell::Cell::new(None) };
+        /// The most rounds a face on this thread ran ([`note_rounds`]). A
+        /// row cannot do without it: a mesh does not say how many rounds
+        /// made it, and the rows pin that the correction ran and how often.
+        pub(crate) static USED: std::cell::Cell<usize> =
+            const { std::cell::Cell::new(0) };
+    }
+
+    /// Runs `f` with the first guess scaled by `scale` and the budget at
+    /// `rounds` (`None`: the shipped one), and returns its answer with
+    /// the most rounds a face ran. Restores both seams.
+    pub(crate) fn forced<R>(scale: f64, rounds: Option<usize>, f: impl FnOnce() -> R) -> (R, usize) {
+        STEP_SCALE.with(|s| s.set(scale));
+        ROUNDS.with(|b| b.set(rounds));
+        USED.with(|u| u.set(0));
+        let answer = f();
+        STEP_SCALE.with(|s| s.set(1.0));
+        ROUNDS.with(|b| b.set(None));
+        (answer, USED.with(std::cell::Cell::get))
+    }
+
+    fn unit_cylinder() -> Surface<f64> {
+        Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: 1.0,
+        }
+    }
+
+    /// A chart triangle on the unit cylinder whose sides turn 0.4, 0.3
+    /// and 0.1 about the axis: side 0 sags most, side 2 least.
+    fn triangle() -> (Surface<f64>, [[f64; 2]; 3], [Point3<f64>; 3]) {
+        let s = unit_cylinder();
+        let uv = [[0.0, 0.0], [0.4, 0.0], [0.1, 1.0]];
+        let p = uv.map(|[u, v]| s.eval(u, v));
+        (s, uv, p)
+    }
+
+    /// **The point is never on a constraint side, and three constraint
+    /// sides take the inside point** (module docs, "The rule"). On one
+    /// triangle whose side 0 sags most:
+    ///
+    /// - all sides free: side 0's middle;
+    /// - side 0 a constraint: the middle of the free side that sags most
+    ///   of the rest (side 1), never side 0's. Red where the `free`
+    ///   filter is dropped, and where a constraint side is preferred;
+    /// - every side a constraint: the lane's inside point, and no
+    ///   middle. Red where the fallback is a side's middle.
+    #[test]
+    fn the_point_is_a_free_sides_middle_and_three_constraints_take_the_inside_point() {
+        let (s, uv, p) = triangle();
+        let middle = |k: usize| chart_middle(&uv, k);
+        let inside = || chart_centroid(&uv);
+        let at = |free: [bool; 3]| point(&s, p, free, middle, inside);
+        assert_eq!(at([true; 3]), middle(0), "the side that sags most");
+        assert_eq!(
+            at([false, true, true]),
+            middle(1),
+            "its most-sagging side a constraint: the free side that sags most"
+        );
+        assert_eq!(
+            at([false, false, true]),
+            middle(2),
+            "one free side: that one, though it sags least"
+        );
+        assert_eq!(at([false; 3]), inside(), "three constraints: inside");
+        for k in 0..3 {
+            assert_ne!(at([false; 3]), middle(k), "three constraints: no middle");
+        }
+    }
+
+    /// **A side's chart middle is off the other two sides, down to a
+    /// stated thinness**: the premise "the point is on a free side and so
+    /// on no constraint" rests on. On triangles from height 1 down to
+    /// eight epsilons of their base, at coordinates up to `10⁶`, each
+    /// side's [`chart_middle`] is strictly off the lines of the other two
+    /// sides by an exact orientation, and within the closed side it
+    /// is the middle of. Below that height a middle can round onto a
+    /// neighbouring side; a lane's insertion refuses it (module docs, "A
+    /// point that cannot be inserted").
+    #[test]
+    fn a_sides_middle_is_off_the_other_two_sides_down_to_eight_epsilons() {
+        let side =
+            |a: [f64; 2], b: [f64; 2], q: (f64, f64)| robust_sign(a[0], a[1], b[0], b[1], q.0, q.1);
+        for base in [1.0, 1e3, 1e6] {
+            for k in 0..=49 {
+                let height = base * 0.5_f64.powi(k);
+                if height < 8.0 * f64::EPSILON * base {
+                    break;
+                }
+                for apex in [0.0, 0.3, 0.5, 1.0] {
+                    let uv = [[base, base], [2.0 * base, base], [base + apex * base, base + height]];
+                    for s in 0..3 {
+                        let m = chart_middle(&uv, s);
+                        for other in [(s + 1) % 3, (s + 2) % 3] {
+                            assert_ne!(
+                                side(uv[other], uv[(other + 1) % 3], m),
+                                0,
+                                "base {base}, height {height:e}, apex {apex}: side {s}'s \
+                                 middle on side {other}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The sign of the orientation of `(a, b, q)`, by the exact
+    /// two-product expansion (`geom_core`'s predicate is over points of
+    /// its own types; this row needs three bare pairs).
+    fn robust_sign(ax: f64, ay: f64, bx: f64, by: f64, qx: f64, qy: f64) -> i8 {
+        let two_product = |x: f64, y: f64| {
+            let p = x * y;
+            (p, x.mul_add(y, -p))
+        };
+        // (bx - ax)(qy - ay) - (by - ay)(qx - ax); the differences are
+        // exact at this row's magnitudes (Sterbenz, or a power-of-two
+        // spread under 2⁵³), so the sign is the sign of the two exact
+        // products' difference.
+        let (l, le) = two_product(bx - ax, qy - ay);
+        let (r, re) = two_product(by - ay, qx - ax);
+        let d = (l - r) + (le - re);
+        if d > 0.0 {
+            1
+        } else if d < 0.0 {
+            -1
+        } else {
+            0
+        }
+    }
+
+    /// **The loop tail's condition** ([`Pass::round`]): another round
+    /// only with a point queued, a worst bound that is a number, and the
+    /// budget not yet run; a location queued twice is one point.
+    #[test]
+    fn a_pass_buys_a_round_only_below_the_budget_and_queues_a_location_once() {
+        let eps = crate::sizing::Eps::exactly(1e-9);
+        let over = || {
+            let mut v = cert::FaceVerdict::new();
+            assert_eq!(v.read(2.0, 1.0, 1.0, eps), cert::Verdict::Exceeded);
+            v
+        };
+        let queued = || {
+            let mut pass = Pass::new();
+            pass.push((0.25, 0.5));
+            pass.push((0.25, 0.5));
+            pass
+        };
+        assert_eq!(queued().round(&over(), 0), Some(vec![(0.25, 0.5)]));
+        assert_eq!(queued().round(&over(), MAX_CORRECTION_ROUNDS - 1).map(|p| p.len()), Some(1));
+        assert_eq!(queued().round(&over(), MAX_CORRECTION_ROUNDS), None, "budget run");
+        assert_eq!(Pass::new().round(&over(), 0), None, "nothing queued");
+        let mut nan = cert::FaceVerdict::new();
+        nan.read(f64::NAN, 1.0, 1.0, eps);
+        assert_eq!(queued().round(&nan, 0), None, "a NaN bound is cured by no point");
+    }
+}
