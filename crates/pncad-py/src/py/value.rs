@@ -115,7 +115,13 @@ fn node_failure(
     node: NodeId,
     error: &d::NodeError,
 ) -> PyErr {
-    let err = refused(py, node, &error.kind, error.spoken(doc, evaluation), None);
+    let err = refused(
+        py,
+        node,
+        &error.kind,
+        error.spoken(doc, evaluation).to_string(),
+        None,
+    );
     with_carried(py, err, error.kind.carried_chain(), Some(doc))
 }
 
@@ -156,7 +162,8 @@ fn standing_raise(
         (
             d::NodeStanding::Failed { .. }
             | d::NodeStanding::NotEvaluated { .. }
-            | d::NodeStanding::NotInDocument { .. },
+            | d::NodeStanding::NotInDocument { .. }
+            | d::NodeStanding::Members { .. },
             _,
         ) => eval_err(
             py,
@@ -253,8 +260,8 @@ pub(crate) fn carried_cause(
 ) -> Option<PyErr> {
     let levels: Vec<d::CarriedLevel<'_>> = chain.collect();
     let line = |level: &d::CarriedLevel<'_>| match here {
-        Some(doc) => level.line_in(doc),
-        None => level.line(),
+        Some(doc) => level.line_in(doc).to_string(),
+        None => level.line().to_string(),
     };
     let (linked, folded) = levels.split_at(levels.len().min(LINKED_LEVELS).saturating_sub(1));
     let raise = |level: &d::CarriedLevel<'_>, message: String| {
@@ -270,7 +277,7 @@ pub(crate) fn carried_cause(
     let lines: Vec<String> = folded.iter().rev().map(line).collect();
     let innermost = raise(deepest, lines.join("\n"));
     Some(linked.iter().rev().fold(innermost, |inner, level| {
-        let err = raise(level, line(level));
+        let err = raise(level, line(level).to_string());
         err.set_cause(py, Some(inner));
         err
     }))
@@ -324,7 +331,7 @@ fn poisoning(
         None => {
             fields.push(("kind", py.None().into_any()));
             fields.push(("inner_kind", py.None().into_any()));
-            standing.spoken(doc)
+            standing.spoken(doc).to_string()
         }
     };
     let err = typed_err(
@@ -1225,8 +1232,9 @@ impl Value {
     /// **A family's members** (D10 `[repetition]`), in index order: each
     /// member's index values (one per index the family reaches,
     /// outermost first) and its value. Empty for a node evaluated once.
-    /// A family of bodies also answers them flat (`bodies`); a family
-    /// of anything else (`kind == "family"`) answers them here only.
+    /// A family of bodies also answers them flat (`bodies`). A family
+    /// of anything else is no one value: `Evaluation.value` raises
+    /// `node_members` for it.
     fn members(&self) -> Vec<(Vec<u32>, Value)> {
         self.members.clone()
     }
@@ -1547,6 +1555,8 @@ impl Evaluation {
     /// A node with no ENTRY at all is two states, kept apart:
     /// `unknown_node` for an id this document does not have, and
     /// `node_not_evaluated` for a node a canceled run never reached.
+    /// A node evaluated once per member whose members are no bodies is
+    /// no one value, and raises `node_members`.
     fn value(&self, py: Python<'_>, node: &NodeId) -> PyResult<Value> {
         let standing = match self.inner.usable(node.0) {
             Ok(node_value) => {
@@ -1959,7 +1969,9 @@ impl Evaluation {
                     }
                     return Err(pyo3::exceptions::PyValueError::new_err(format!(
                         "{} defines several outputs; resolve in one of them, by `Doc.output`",
-                        self.doc.spoken(node.0)
+                        pncad::document::sentence!(
+                            pncad::document::Speaker::TAG.mention(&self.doc.spoken(node.0))
+                        )
                     )));
                 }
             },
@@ -2356,7 +2368,8 @@ impl StructureNormalization {
     /// how far the snap moved a point of the surface's faces on `snapped`,
     /// how far the build moved a vertex from its printed point on
     /// `vertex_built`, how far the printed carrier stands off the built one
-    /// on `carrier_built`.
+    /// on `carrier_built`, how far a control point of the side moved on
+    /// `collapsed_side_made_one`.
     #[getter]
     fn moved_by(&self) -> Option<f64> {
         match &self.0.kind {
@@ -2364,7 +2377,10 @@ impl StructureNormalization {
             | pncad::step_import::NormalizationKind::OneRecord { moved_by, .. }
             | pncad::step_import::NormalizationKind::Snapped { moved_by, .. }
             | pncad::step_import::NormalizationKind::VertexBuilt { moved_by }
-            | pncad::step_import::NormalizationKind::CarrierBuilt { moved_by } => Some(*moved_by),
+            | pncad::step_import::NormalizationKind::CarrierBuilt { moved_by }
+            | pncad::step_import::NormalizationKind::CollapsedSideMadeOne { moved_by } => {
+                Some(*moved_by)
+            }
             _ => None,
         }
     }

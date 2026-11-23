@@ -308,11 +308,15 @@ fn prove_row(
             None => Err(((Unreplayed::OtherDecisions, Recourse::Assert), None)),
         });
     }
-    let Some(value) = ev.value(node) else {
+    // A family's rows are its members', in member order, as a value's
+    // are its own.
+    let Some(coincidences) = ev
+        .result(node)
+        .and_then(crate::eval::NodeResult::coincidences)
+    else {
         return left(why_no_value(ev, node));
     };
-    let Some(replayed) = value
-        .coincidences
+    let Some(replayed) = coincidences
         .iter()
         .filter(|r| r.site == row.site)
         .nth(at)
@@ -682,9 +686,8 @@ fn rim_radii(body: &topo::Body<Lane>, face: FaceKey) -> Vec<Lane> {
         .filter_map(|he| {
             let he = body.get_half_edge(he)?;
             match body
-                .get_edge(he.edge)
-                .and_then(|e| body.get_curve_geom(e.curve))
-                .and_then(topo::CurveGeom::certified)
+                .edge(he.edge)
+                .and_then(topo::EdgeView::certified)
                 .map(geom_brep::EdgeCurve::carrier)
             {
                 Some(geom::Curve3::Circle(circle)) => {

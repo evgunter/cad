@@ -31,7 +31,7 @@ fn family(label: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 fn subtract(from: BodyRead<Formula>, xs: RecipeNodeId) -> editor_core::AuthoredNode {
     Node::Subtract {
         from,
-        tool: member(xs, 0),
+        tool: member(xs, 0).into(),
     }
 }
 
@@ -159,7 +159,7 @@ fn an_indexed_read_at_a_body_seat_reads_that_member() {
         doc,
         Node::Subtract {
             from: member(xs, 1),
-            tool: member(xs, 0),
+            tool: member(xs, 0).into(),
         },
     );
     let ev = eval(&doc);
@@ -194,7 +194,7 @@ fn an_index_out_of_range_refuses_typed_and_an_index_edit_restores_it() {
         doc,
         Node::Subtract {
             from: member(xs, 5),
-            tool: member(xs, 0),
+            tool: member(xs, 0).into(),
         },
     );
     let ev = eval(&doc);
@@ -291,7 +291,7 @@ fn an_indexed_read_round_trips_persistence() {
         doc,
         Node::Subtract {
             from: member(xs, 2),
-            tool: member(xs, 0),
+            tool: member(xs, 0).into(),
         },
     );
     let text = editor_core::persist::save(&doc, Tol::witness()).expect("the document saves");
@@ -360,30 +360,62 @@ fn the_doors_refuse_an_index_where_no_family_is_read() {
         ),
         "only a family is indexed"
     );
-    // A family read plainly at a body seat makes its reader a family
-    // under the same index: the subtract is evaluated once per member.
-    let (per_member, cut) = fixture::insert(doc.clone(), subtract(BodyRead::plain(xs), xs));
-    assert_eq!(
-        per_member.node_reach(cut).chain(),
-        doc.node_reach(xs).chain(),
-        "a plain read of a family carries its index to the reader"
-    );
-    // A family argument carries no index.
+    // A family read plainly at a body seat refuses by kind: "each
+    // member" is written, `{k in xs: xs[k] − xs[0]}`.
     assert!(
         matches!(
-            insert_refused(
-                &doc,
-                Node::Union {
-                    members: Bodies::Family(member(xs, 0)),
-                },
-            ),
-            EditError::IndexedRead {
-                fault: editor_core::InputFault::IndexedFamily,
+            insert_refused(&doc, subtract(BodyRead::plain(xs), xs)),
+            EditError::SlotVarKind {
+                slot: SlotId::Operand(OperandSlot::From),
+                found: editor_core::VarKind::Bodies,
                 ..
             }
         ),
-        "a family argument reads every member"
+        "a family at a seat for one body"
     );
+    // The member at the binder's own key is read inside the binder: the
+    // subtract is evaluated once per member.
+    let (per_member, cut) = fixture::insert(
+        doc.clone(),
+        subtract(fixture::member_here(&doc, xs.into()), xs),
+    );
+    assert_eq!(
+        per_member.node_reach(cut).chain(),
+        doc.node_reach(xs).chain(),
+        "the member read at its binder's key carries its index to the reader"
+    );
+    // A family argument carries no index, at every list seat alike.
+    for (seat, node) in [
+        (
+            "union",
+            Node::Union {
+                members: Bodies::Family(member(xs, 0)),
+            },
+        ),
+        (
+            "intersect",
+            Node::Intersect {
+                members: Bodies::Family(member(xs, 0)),
+            },
+        ),
+        (
+            "assemble",
+            Node::Assemble {
+                members: Bodies::Family(member(xs, 0)),
+            },
+        ),
+    ] {
+        assert!(
+            matches!(
+                insert_refused(&doc, node),
+                EditError::IndexedRead {
+                    fault: editor_core::InputFault::IndexedFamily,
+                    ..
+                }
+            ),
+            "{seat}: a family argument reads every member"
+        );
+    }
     // A family is read by one value per index it is keyed by.
     let two = BodyRead::indexed(xs, vec![Formula::count(0), Formula::count(1)]);
     assert!(
@@ -463,14 +495,14 @@ fn a_subtract_of_two_overlapping_members_of_one_family_builds_as_two_parts_do() 
         doc,
         Node::Subtract {
             from: member(xs, 1),
-            tool: member(xs, 0),
+            tool: member(xs, 0).into(),
         },
     );
     let (doc, reversed) = insert(
         doc,
         Node::Subtract {
             from: member(xs, 0),
-            tool: member(xs, 1),
+            tool: member(xs, 1).into(),
         },
     );
     let ev = eval(&doc);

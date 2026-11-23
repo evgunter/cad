@@ -29,9 +29,6 @@ pub enum Reached {
     Chain(Vec<VarId>),
     /// Two indices reached together that are of two binders.
     TwoBinders(VarId, VarId),
-    /// Indices of a binder that yields nothing and holds no assertion,
-    /// by its first index: what the evaluation refuses.
-    YieldsNothing(VarId),
 }
 
 impl Reached {
@@ -40,7 +37,7 @@ impl Reached {
     pub fn chain(&self) -> Option<&[VarId]> {
         match self {
             Self::Chain(chain) => Some(chain),
-            Self::TwoBinders(..) | Self::YieldsNothing(_) => None,
+            Self::TwoBinders(..) => None,
         }
     }
 
@@ -117,12 +114,41 @@ pub struct Reach<'d, P> {
     binders: Binders,
     vars: BTreeMap<VarId, BTreeSet<VarId>>,
     nodes: BTreeMap<RecipeNodeId, BTreeSet<VarId>>,
+    /// Whether a yield reaches its binder's indices because it is one
+    /// ([`Self::own`] reads without these edges).
+    yield_edges: bool,
+}
+
+/// **A yield rule a binder's yields break** ([`Doc::yield_rule`]), the
+/// fault the door and load each say in their own words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum YieldRule {
+    /// The binder yields nothing.
+    Nothing,
+    /// A yield is no live variable.
+    NotLive(VarId),
+    /// A yield is an index.
+    Index(VarId),
+    /// A yield is written twice.
+    Twice(VarId),
+    /// A yield is another binder's.
+    Elsewhere {
+        /// The yield.
+        var: VarId,
+        /// The binder yielding it.
+        binder: VarId,
+    },
+    /// A yield reads none of the binder's indices.
+    Outside(VarId),
 }
 
 /// **A document's binders**, read once: each index's binder and place
-/// in it, each binder's indices in order, and each yield's binder.
+/// in it, each binder's indices in order, and each yield's binder. A
+/// pass that asks of many reads builds it once ([`Doc::binders`]) and
+/// asks it, where each of [`Doc::yielding`] and [`Doc::spell`] reads the
+/// document's binders afresh.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Binders {
+pub struct Binders {
     /// Each index: its binder's first index, and its place in it.
     seat: BTreeMap<VarId, (VarId, usize)>,
     /// Each binder, by its first index: its indices, outermost first.
@@ -173,8 +199,31 @@ impl Binders {
     }
 
     /// The binder yielding `var`, if it is a yield.
-    pub(crate) fn yielding(&self, var: VarId) -> Option<VarId> {
+    #[must_use]
+    pub fn yielding(&self, var: VarId) -> Option<VarId> {
         self.yields.get(&var).copied()
+    }
+
+    /// [`Doc::family_through_sources`] against these binders, `doc`'s.
+    #[must_use]
+    pub fn family_through_sources<P: crate::ProfilePayload>(
+        &self,
+        doc: &Doc<P>,
+        var: VarId,
+    ) -> bool {
+        let read = doc.through_sources(var);
+        !read.is_indexed() && self.yielding(read.read).is_some()
+    }
+
+    /// [`Doc::spell`] against these binders, `doc`'s.
+    #[must_use]
+    pub fn spell<P: crate::ProfilePayload, R>(
+        &self,
+        doc: &Doc<P>,
+        var: VarId,
+        read: R,
+    ) -> crate::Spell<R> {
+        crate::Spell::of(read, self.family_through_sources(doc, var))
     }
 
     /// The binder of the index `index`, and its place there.
@@ -197,6 +246,19 @@ impl<'d, P: crate::ProfilePayload> Reach<'d, P> {
             binders: Binders::of(doc),
             vars: BTreeMap::new(),
             nodes: BTreeMap::new(),
+            yield_edges: true,
+        }
+    }
+
+    /// **A walk of what each variable reads itself**: [`Self::new`]'s,
+    /// without the edge by which a yield reaches its binder's indices
+    /// for being one. What judges whether a yield repeats in its binder
+    /// (`YieldsFault::Outside`).
+    #[must_use]
+    pub fn own(doc: &'d Doc<P>) -> Self {
+        Self {
+            yield_edges: false,
+            ..Self::new(doc)
         }
     }
 
@@ -259,7 +321,9 @@ impl<'d, P: crate::ProfilePayload> Reach<'d, P> {
             Some(VarDef::Free(_)) | None => {}
         }
         // A yield is one member per value of its binder's every index.
-        if let Some(binder) = self.binders.yielding(var) {
+        if self.yield_edges
+            && let Some(binder) = self.binders.yielding(var)
+        {
             out.extend(self.binders.indices(binder).iter().copied());
         }
         self.vars.insert(var, out.clone());
@@ -297,7 +361,7 @@ impl<'d, P: crate::ProfilePayload> Reach<'d, P> {
                 }
                 out.extend(self.of_read(var));
             }
-            for output in doc.outputs(id) {
+            for output in doc.outputs(id).into_iter().filter(|_| self.yield_edges) {
                 if let Some(binder) = self.binders.yielding(output) {
                     out.extend(self.binders.indices(binder).iter().copied());
                 }
@@ -355,37 +419,131 @@ impl<P: crate::ProfilePayload> Doc<P> {
     /// yield: a family to every reader (D10 `[repetition]`).
     #[must_use]
     pub fn yielding(&self, var: VarId) -> Option<VarId> {
-        self.vars
-            .iter()
-            .find_map(|(&id, v)| match &v.def().index()?.seat {
-                crate::IndexSeat::Binder { yields } if yields.contains(&var) => Some(id),
-                _ => None,
-            })
+        Binders::of(self).yielding(var)
+    }
+
+    /// **Why the binder `binder` yielding `yields` breaks a yield rule**
+    /// (D10 `[repetition]`), the first in the order written, or `None`:
+    /// the one home of the rules, which `DocEdit::SetYields`'s door asks
+    /// with what it would write and [`Self::yield_faults`] asks of every
+    /// binder a document holds. `own` is a walk of what each variable
+    /// reads itself ([`Reach::own`]), so a yield is judged by its own
+    /// reads, not by being yielded.
+    pub(crate) fn yield_rule(
+        &self,
+        binder: VarId,
+        yields: &[VarId],
+        own: &mut Reach<'_, P>,
+    ) -> Option<YieldRule> {
+        if yields.is_empty() {
+            return Some(YieldRule::Nothing);
+        }
+        let indices = own.binders().indices(binder).to_vec();
+        let mut seen = BTreeSet::new();
+        for &var in yields {
+            let Some(held) = self.var(var) else {
+                return Some(YieldRule::NotLive(var));
+            };
+            if held.def().index().is_some() {
+                return Some(YieldRule::Index(var));
+            }
+            if !seen.insert(var) {
+                return Some(YieldRule::Twice(var));
+            }
+            if let Some(other) = own.binders().yielding(var).filter(|&other| other != binder) {
+                return Some(YieldRule::Elsewhere { var, binder: other });
+            }
+            if !own.of_var(var).iter().any(|k| indices.contains(k)) {
+                return Some(YieldRule::Outside(var));
+            }
+        }
+        None
+    }
+
+    /// **Every binder whose yields break a yield rule**, by its first
+    /// index ([`Self::yield_rule`]), in declaration order: what every
+    /// edit's door diffs before and after, and what load refuses. A
+    /// binder that yields nothing is no fault here: an edit that deletes
+    /// its last yield reports it (`Maintenance::YieldRemoved`) and the
+    /// evaluation refuses what stands in it (`YieldsNothing`); only
+    /// `SetYields` refuses writing nothing.
+    pub(crate) fn yield_faults(&self) -> Vec<(VarId, YieldRule)> {
+        if !self.declares_index() {
+            return Vec::new();
+        }
+        let mut own = Reach::own(self);
+        let mut written: BTreeMap<VarId, VarId> = BTreeMap::new();
+        let mut out = Vec::new();
+        for (&binder, var) in self.vars() {
+            let Some(crate::IndexSeat::Binder { yields }) = var.def().index().map(|i| &i.seat)
+            else {
+                continue;
+            };
+            // A variable two binders write is the later one's fault.
+            if let Some(&var) = yields
+                .iter()
+                .find(|y| written.get(y).is_some_and(|&b| b != binder))
+            {
+                out.push((
+                    binder,
+                    YieldRule::Elsewhere {
+                        var,
+                        binder: written[&var],
+                    },
+                ));
+                continue;
+            }
+            for &y in yields {
+                written.insert(y, binder);
+            }
+            match self.yield_rule(binder, yields, &mut own) {
+                None | Some(YieldRule::Nothing | YieldRule::Elsewhere { .. }) => {}
+                Some(rule) => out.push((binder, rule)),
+            }
+        }
+        out
+    }
+
+    /// **Whether `read` is a member read at its binder's own key**,
+    /// `xs[k]` inside `{k in xs: …}`: `xs` a yield and its indices
+    /// exactly its binder's, outermost first (D10 `[repetition]`). Such a
+    /// read is the member the reader stands at, as a plain read of a
+    /// k-reader is.
+    #[must_use]
+    pub fn reads_own_member(&self, read: &crate::BodyRead<VarId>) -> bool {
+        read.is_indexed()
+            && self
+                .yielding(read.read)
+                .is_some_and(|binder| self.binder_indices(binder) == read.at)
+    }
+
+    /// **The list entry reading `var` as `read`**: spliced in whole,
+    /// `…var`, where `var` is through its sources a family a binder
+    /// yields, and read as one body otherwise (D10 `[repetition]`).
+    #[must_use]
+    pub fn spell<R>(&self, var: VarId, read: R) -> crate::Spell<R> {
+        self.binders().spell(self, var, read)
     }
 
     /// **Whether `var` is, through its sources, a family a binder
     /// yields**, read whole.
     #[must_use]
     pub fn family_through_sources(&self, var: VarId) -> bool {
-        let read = self.through_sources(var);
-        !read.is_indexed() && self.yielding(read.read).is_some()
+        self.binders().family_through_sources(self, var)
+    }
+
+    /// **The document's binders**, read once, for a pass that asks of
+    /// many reads ([`Binders`]).
+    #[must_use]
+    pub fn binders(&self) -> Binders {
+        Binders::of(self)
     }
 
     /// **The binder of the index `index`**, by its first index; `None`
     /// for a variable that is no index.
     #[must_use]
     pub fn binder_of(&self, index: VarId) -> Option<VarId> {
-        let mut at = self.var(index)?.def().index()?;
-        let mut first = index;
-        let mut seen = BTreeSet::from([index]);
-        while let Some(before) = at.after() {
-            if !seen.insert(before) {
-                return None;
-            }
-            first = before;
-            at = self.var(before)?.def().index()?;
-        }
-        Some(first)
+        Binders::of(self).seat(index).map(|(binder, _)| binder)
     }
 
     /// **The binder's indices**, outermost first, from its first index
@@ -483,15 +641,18 @@ impl<P: crate::ProfilePayload> Doc<P> {
             .into_iter()
             .filter_map(|id| match reach.node(id) {
                 Reached::TwoBinders(a, b) => Some((id, a, b)),
-                Reached::Chain(_) | Reached::YieldsNothing(_) => None,
+                Reached::Chain(_) => None,
             })
             .collect()
     }
 }
 
-/// **A read whose kind a yield decides, refused** (D10 `[repetition]`):
-/// a yield at a seat that takes one body, or a member read of a variable
-/// no binder yields. A source is no such reader: it is what it reads.
+/// **A seat handed a yield where it takes one body, refused** (D10
+/// `[repetition]`): what every edit's door diffs before and after
+/// ([`Doc::family_read_faults`]), so an edit that makes a read a family
+/// at a one-body seat (a redefinition, a new yield) refuses by kind. A
+/// source is no such reader: it is what it reads, and its readers are
+/// asked instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum FamilyReadFault {
     /// An operation's seat.
@@ -518,12 +679,16 @@ impl<P: crate::ProfilePayload> Doc<P> {
         if !self.declares_index() {
             return Vec::new();
         }
+        // The binders, read once: a seat is asked only where it reads a
+        // yield, which is the one family a reader can meet.
+        let binders = Binders::of(self);
         let mut out = Vec::new();
         for (&id, node) in &self.nodes {
             let own = self.outputs(id);
             for (slot, var) in node.operand_rows() {
                 // A placement's mate reads its own copy, one member.
-                if own.contains(&var) {
+                if own.contains(&var) || binders.yielding(self.through_sources(var).read).is_none()
+                {
                     continue;
                 }
                 let Some(held) = self.var(var) else { continue };

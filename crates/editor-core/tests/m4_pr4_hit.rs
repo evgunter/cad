@@ -45,7 +45,6 @@ fn bodies_of(payload: &ValuePayload<f64>) -> Vec<(u32, &Body<f64>)> {
             }
             out
         }
-        ValuePayload::Family => vec![],
         ValuePayload::Instances(v) => v
             .iter()
             .enumerate()
@@ -55,6 +54,7 @@ fn bodies_of(payload: &ValuePayload<f64>) -> Vec<(u32, &Body<f64>)> {
         // Neither sink denotes a body, so neither offers an entity to
         // invert.
         | ValuePayload::Measure { .. }
+        | ValuePayload::Datum(_)
         | ValuePayload::Assertion(_) => vec![],
     }
 }

@@ -63,6 +63,8 @@ pub(crate) fn ring(n: i64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         placed.bundle(),
     );
     let (doc, ring) = insert(doc, node);
+    // The ring is the binder's yield (D10 `[repetition]`).
+    let doc = fixture::yielded(doc, ring);
     (doc, the_block, ring)
 }
 
@@ -189,13 +191,20 @@ fn sunk_fins(n: i64) -> (ProfileDoc, VarId, RecipeNodeId, RecipeNodeId) {
         placed.bundle(),
     );
     let (doc, fins) = insert(doc, node);
-    let doc = editor_core::test_support::assemble_world_copies(doc, Tol::witness());
+    // The fins are the binder's yield, `{k in 0..n: fins = place(fin)}`,
+    // and join the world's copies as one.
+    let doc = fixture::yielded(doc, fins);
     let (doc, gap) = fixture::measure_node(
         &doc,
         MeasurePrimitive::Gap { outer: 0, inner: 1 },
+        // Inside the binder the measure reads the fin of its own member,
+        // `fins[k]` (DM3): a selection of the member read at the key.
         vec![
-            SitedRef::new(fins, fixture::fname(fin, RoleSeg::Cap(CapEnd::Start))),
-            SitedRef::new(base_copy, fixture::fname(base, RoleSeg::Cap(CapEnd::End))),
+            Operand::select(
+                editor_core::BodyRead::indexed(fins, vec![Formula::var(k, Dimension::Count)]),
+                vec![fixture::fname(fin, RoleSeg::Cap(CapEnd::Start))],
+            ),
+            SitedRef::new(base_copy, fixture::fname(base, RoleSeg::Cap(CapEnd::End))).into(),
         ],
     );
     let value = fixture::value_of(&doc, gap);
@@ -273,7 +282,7 @@ fn one_assertion_over_a_family_quiets_each_members_own_finding() {
 }
 
 /// A block of unit footprint at the origin, its own space.
-fn unit_block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn unit_block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
     block(doc, (0.0, 0.5), (0.0, 0.5), 0.5)
 }
 
@@ -420,6 +429,8 @@ fn a_construction_reading_the_index_is_built_per_member() {
             distance: depth(0),
         },
     );
+    // Both extrusions are the binder's yields.
+    let doc = fixture::yielded(fixture::yielded(doc, tall), flat);
     let ev = run(&doc);
     let members = ev
         .value(tall)
@@ -701,8 +712,13 @@ fn a_profile_reading_the_index_is_a_family_named_by_its_pieces() {
             distance: fixture::len(1.0),
         },
     );
+    // The extrusion is the binder's yield.
+    let doc = fixture::yielded(doc, ext);
     let ev = run(&doc);
-    let profiles = ev.value(profile).unwrap().members.as_ref();
+    // A family of profiles is no one value: its members are its result's.
+    let profiles = ev
+        .result(profile)
+        .and_then(editor_core::NodeResult::members);
     assert_eq!(
         profiles.map(|m| m.members.len()),
         Some(3),
@@ -820,6 +836,8 @@ fn a_members_own_values_decide_which_pieces_it_names() {
             distance: fixture::len(1.0),
         },
     );
+    // The extrusion is the binder's yield.
+    let doc = fixture::yielded(doc, ext);
     let ev = run(&doc);
     assert_eq!(bodies(&ev, ext), 3, "one extruded body per member");
     let Some(Node::Profile(program)) = doc.node(profile) else {
@@ -888,6 +906,8 @@ fn a_profile_member_that_refuses_refuses_the_family() {
             distance: fixture::len(1.0),
         },
     );
+    // The extrusion is the binder's yield.
+    let doc = fixture::yielded(doc, ext);
     let ev = run(&doc);
     match ev.result(profile).and_then(|r| r.error()).map(|e| &e.kind) {
         Some(editor_core::NodeErrorKind::MemberRefused { at, source }) => {

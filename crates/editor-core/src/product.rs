@@ -88,6 +88,8 @@
 //! the at-rest check reports. It reports rather than refuses, because a
 //! viewer must keep drawing a document it can diagnose.
 
+use crate::say;
+use crate::sentence;
 use std::sync::Arc;
 
 use geom_core::Decide;
@@ -122,6 +124,16 @@ pub enum ProductError {
     /// before it, or the id is not the document's), failed, or poisoned
     /// through its nearest failed ancestor.
     Read(NodeStanding),
+    /// **The read the product slot makes refused** (D10 `[repetition]`):
+    /// a yielded half of a split inside a binder is the half of each
+    /// member, and a member whose half is empty, or whose half's names
+    /// cannot be gathered, refuses it as it refuses every reader.
+    ReadRefused {
+        /// The split whose half the slot reads.
+        node: RecipeNodeId,
+        /// The refusal, as an operation reading the same half raises it.
+        kind: Box<crate::eval::NodeErrorKind>,
+    },
     /// **The product slot reads nothing** (D10 `[operations]`): there
     /// is no product for a door that needs one, and nothing has gone
     /// wrong. The reading is [`ProductErrorKind::means_no_body`]'s.
@@ -215,7 +227,7 @@ impl core::fmt::Display for ProductError {
 
 /// The refusal under its stage word, each node said by `by`.
 impl Say for ProductError {
-    fn say(&self, f: &mut core::fmt::Formatter<'_>, by: Speaker<'_>) -> core::fmt::Result {
+    fn say(&self, f: &mut crate::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         Labelled::<Self>::open(f, Labels::Kept)?;
         self.fmt_said(f, Labels::Kept, by)
     }
@@ -228,8 +240,13 @@ impl Say for ProductError {
 impl Staged for ProductError {
     const STAGE: &'static str = "product";
 
-    fn fmt_labelled(&self, f: &mut core::fmt::Formatter<'_>, labels: Labels) -> core::fmt::Result {
-        self.fmt_said(f, labels, Speaker::TAG)
+    fn say_labelled(
+        &self,
+        f: &mut crate::Sentence,
+        labels: Labels,
+        by: Speaker<'_>,
+    ) -> core::fmt::Result {
+        self.fmt_said(f, labels, by)
     }
 }
 
@@ -237,8 +254,9 @@ impl Staged for ProductError {
 /// speaker: what a carrier that names the stage draws.
 pub(crate) struct BareSentence<'a>(&'a ProductError, Speaker<'a>);
 
-impl core::fmt::Display for BareSentence<'_> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+/// Said by its own speaker: the one it was made with.
+impl Say for BareSentence<'_> {
+    fn say(&self, f: &mut crate::Sentence, _: Speaker<'_>) -> core::fmt::Result {
         self.0.fmt_said(f, Labels::Stripped, self.1)
     }
 }
@@ -252,7 +270,7 @@ impl ProductError {
     /// **The refusal as the frame holding the gathered document says
     /// it**: each node as `doc` holds it now ([`crate::Doc::spoken`]).
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> String {
+    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 
@@ -260,17 +278,17 @@ impl ProductError {
     /// node said by `by`; the sentence is the same at either `Labels`.
     fn fmt_said(
         &self,
-        f: &mut core::fmt::Formatter<'_>,
+        f: &mut crate::Sentence,
         _labels: Labels,
         by: Speaker<'_>,
     ) -> core::fmt::Result {
         // The findings are the at-rest gate's.
-        let list = |f: &mut core::fmt::Formatter<'_>, errors: &[ValidationError]| {
+        let list = |f: &mut crate::Sentence, errors: &[ValidationError]| {
             crate::finding::render_lines(
                 f,
                 errors
                     .iter()
-                    .map(|e| e.render(geom_brep::recourse::Reading::AtRest)),
+                    .map(|e| e.render(geom_brep::recourse::Reading::AtRest).to_string()),
             )
         };
         let piece = |id: RecipeNodeId| by.node_as(id, "piece");
@@ -280,7 +298,10 @@ impl ProductError {
                 "the evaluation is of document {found}, not of \
                  document {expected}",
             ),
-            Self::Read(standing) => write!(f, "{}", Said(&standing.of_read(), by)),
+            Self::Read(standing) => say!(f, Said(&standing.of_read(), by)),
+            Self::ReadRefused { kind, .. } => {
+                say!(f, sentence!("the body the slot reads: ", Said(&kind, by)))
+            }
             Self::EmptyProduct => write!(
                 f,
                 "the product slot reads nothing, so the document has no product. {}",
@@ -298,16 +319,22 @@ impl ProductError {
                 "the product reads a body outside the world. {}",
                 crate::sentence::Recourse("set the product to a body in the world")
             ),
-            Self::Frame { node, kind } => write!(
+            Self::Frame { node, kind } => say!(
                 f,
-                "{}'s body could not be read into the frame the product computes in: {kind}",
-                piece(*node)
-            ),
-            Self::Graft { node, source } => write!(
-                f,
-                "the kernel could not graft {}'s body: {}",
                 piece(*node),
-                source.render(geom_brep::recourse::Reading::Build)
+                sentence!(
+                    "'s body could not be read into the frame the product computes in: ",
+                    Said(&kind, by)
+                )
+            ),
+            Self::Graft { node, source } => say!(
+                f,
+                "the kernel could not graft ",
+                piece(*node),
+                format_args!(
+                    "'s body: {}",
+                    source.render(geom_brep::recourse::Reading::Build)
+                )
             ),
             Self::ProductInvalid { findings } => {
                 // Every copy is finished in its own frame, so a refusal
@@ -317,14 +344,16 @@ impl ProductError {
                 f.write_str("the product does not finish:")?;
                 list(f, findings.as_slice())
             }
-            Self::ContactLineage { node, what } => write!(
+            Self::ContactLineage { node, what } => say!(
                 f,
-                "{}'s declared contact names {} {what} the \
+                piece(*node),
+                format_args!(
+                    "'s declared contact names {} {what} the \
                  graft's descendant map has no image for — the key bridge is \
                  incomplete; declarations are never dropped to make a gather \
                  succeed",
-                piece(*node),
-                crate::sentence::article(what)
+                    crate::sentence::article(what)
+                )
             ),
         }
     }
@@ -384,6 +413,9 @@ pub enum ProductErrorKind {
     ReadFailed,
     /// [`ProductError::Read`] carrying [`NodeStanding::Poisoned`].
     ReadPoisoned,
+    /// [`ProductError::ReadRefused`], and [`ProductError::Read`] carrying
+    /// [`NodeStanding::Members`]: the read the slot makes refused.
+    ReadRefused,
     /// [`ProductError::EmptyProduct`].
     EmptyProduct,
     /// [`ProductError::StrandedProduct`].
@@ -443,6 +475,7 @@ impl ProductErrorKind {
             | Self::UnknownNode
             | Self::ReadFailed
             | Self::ReadPoisoned
+            | Self::ReadRefused
             | Self::Frame
             | Self::Graft
             | Self::ProductInvalid
@@ -468,7 +501,11 @@ impl ProductError {
                 }
                 NodeStanding::Failed { .. } => ProductErrorKind::ReadFailed,
                 NodeStanding::Poisoned { .. } => ProductErrorKind::ReadPoisoned,
+                // A family that is no one value, and no split whose
+                // yielded half the gather reads: the read refuses.
+                NodeStanding::Members { .. } => ProductErrorKind::ReadRefused,
             },
+            Self::ReadRefused { .. } => ProductErrorKind::ReadRefused,
             Self::EmptyProduct => ProductErrorKind::EmptyProduct,
             Self::StrandedProduct { .. } => ProductErrorKind::StrandedProduct,
             Self::ProductOutsideWorld { .. } => ProductErrorKind::ProductOutsideWorld,
@@ -567,7 +604,7 @@ pub(crate) fn sources_of<T: topo::AtRestPolicy + Decide>(
         ValuePayload::Profile(_)
         | ValuePayload::Measure { .. }
         | ValuePayload::Assertion(_)
-        | ValuePayload::Family => None,
+        | ValuePayload::Datum(_) => None,
     }
 }
 
@@ -1129,7 +1166,24 @@ fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     if doc.space_of(var).is_none() {
         return Err(ProductError::StrandedProduct { read: var });
     }
-    let value = evaluation.usable(node).map_err(ProductError::Read)?;
+    // A yielded half of a split inside a binder is the family of each
+    // member's half, read as an evaluator reader outside the binder
+    // reads it (D10 `[repetition]`): its bodies are the halves, named
+    // per member in its own table.
+    let yielded = match evaluation.yielded_half(node, port) {
+        Some(Ok(family)) => Some(family),
+        Some(Err(kind)) => {
+            return Err(ProductError::ReadRefused {
+                node,
+                kind: Box::new(kind),
+            });
+        }
+        None => None,
+    };
+    let value = match &yielded {
+        Some(family) => family,
+        None => evaluation.usable(node).map_err(ProductError::Read)?,
+    };
     let carry = &value.carry;
     let mut product = match carry.census.as_ref().filter(|census| census.node == node) {
         // A door that assembled pieces: its own census, as it kept it.
@@ -1138,19 +1192,27 @@ fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             let Some(bodies) = sources_of(value) else {
                 return Err(ProductError::Read(NodeStanding::NotEvaluated { node }));
             };
-            // A split's port is its own half.
+            // A split's port is its own half; a yielded half's family is
+            // every body it holds.
             let half = matches!(doc.node(node), Some(crate::node::Node::Split { .. }))
                 .then(|| SplitHalf::of_output_body(u32::from(port)))
                 .flatten()
-                .map(SplitHalf::output_body);
+                .map(SplitHalf::output_body)
+                .filter(|_| yielded.is_none());
             // A copy of a door's body brings the records that door kept.
             let kept = carry
                 .census
                 .as_ref()
                 .and_then(|census| census.records(doc, tol));
-            let table = evaluation
-                .shared_table_at(var)
-                .unwrap_or_else(crate::names::empty);
+            let table = match &yielded {
+                Some(family) => family
+                    .output(0)
+                    .map(crate::eval::OutputNames::shared_table)
+                    .unwrap_or_else(|| unreachable!("a family of halves names its output")),
+                None => evaluation
+                    .shared_table_at(var)
+                    .unwrap_or_else(crate::names::empty),
+            };
             // A family's member brings the records its own door kept,
             // and each body's carry is at its place: an empty member or
             // half holds one, and shifts no later body onto it.
@@ -1663,6 +1725,14 @@ mod tests {
             ProductError::Read(NodeStanding::NotInDocument { node }),
             ProductError::Read(NodeStanding::Failed { node }),
             ProductError::Read(NodeStanding::Poisoned { node, through }),
+            ProductError::Read(NodeStanding::Members { node }),
+            ProductError::ReadRefused {
+                node,
+                kind: Box::new(crate::eval::NodeErrorKind::EmptyHalf {
+                    input: node,
+                    half: crate::SplitHalf::Above,
+                }),
+            },
             ProductError::EmptyProduct,
             ProductError::StrandedProduct {
                 read: crate::VarId::new(0, test_utils::refusal::tagged(1)),
@@ -1722,6 +1792,7 @@ mod tests {
                 ProductErrorKind::UnknownNode => "UnknownNode",
                 ProductErrorKind::ReadFailed => "ReadFailed",
                 ProductErrorKind::ReadPoisoned => "ReadPoisoned",
+                ProductErrorKind::ReadRefused => "ReadRefused",
                 ProductErrorKind::EmptyProduct => "EmptyProduct",
                 ProductErrorKind::StrandedProduct => "StrandedProduct",
                 ProductErrorKind::ProductOutsideWorld => "ProductOutsideWorld",
@@ -1737,6 +1808,8 @@ mod tests {
             "UnknownNode",
             "ReadFailed",
             "ReadPoisoned",
+            "ReadRefused",
+            "ReadRefused",
             "EmptyProduct",
             "StrandedProduct",
             "ProductOutsideWorld",
