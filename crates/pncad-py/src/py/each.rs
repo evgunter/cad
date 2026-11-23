@@ -210,11 +210,9 @@ fn ends(doc: &d::ProfileDoc, opened: &Opened, before: &[d::RecipeNodeId]) -> Vec
             continue;
         }
         let outputs = doc.outputs(id);
-        let read_inside = outputs.iter().any(|&var| {
-            doc.var_readers(var)
-                .into_iter()
-                .any(|reader| reader != id && added.contains(&reader))
-        });
+        let read_inside = added
+            .iter()
+            .any(|&other| other != id && doc.upstream(other).contains(&id));
         if !read_inside {
             out.extend(outputs);
         }
@@ -222,25 +220,57 @@ fn ends(doc: &d::ProfileDoc, opened: &Opened, before: &[d::RecipeNodeId]) -> Vec
     out
 }
 
-/// `Doc.each(domain, body)`: open, call, yield — or put the document
-/// back and raise.
-pub(crate) fn each_call<'py>(
+/// **The binder door over a Rust body**: open the binder `domain`
+/// names, hand `body` its index, write what `body` answers as yields —
+/// or put the document back and raise. `Doc.each`'s body form, and
+/// the preset writers' (`Doc.linear_pattern` and its kin).
+pub(crate) fn each_with<'py>(
     slf: &Bound<'py, Doc>,
     domain: &Domain,
-    body: &Bound<'py, PyAny>,
     name: Option<&str>,
+    body: impl FnOnce(Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = slf.py();
     let snapshot = Snapshot::of(&slf.borrow());
     let run = || -> PyResult<Bound<'py, PyAny>> {
         let opened = open(py, &mut slf.borrow_mut(), domain, name)?;
         let k = handle(py, &slf.borrow().inner, &opened)?;
-        let value = body.call1((k,))?;
+        let value = body(k)?;
         let added = yields_of(&slf.borrow().inner, &value)?;
         write_yields(py, &mut slf.borrow_mut(), &opened, &added)?;
         Ok(value)
     };
     run().inspect_err(|_| snapshot.restore(&mut slf.borrow_mut()))
+}
+
+/// `Doc.each(domain, body)` with a Python `body`.
+pub(crate) fn each_call<'py>(
+    slf: &Bound<'py, Doc>,
+    domain: &Domain,
+    body: &Bound<'py, PyAny>,
+    name: Option<&str>,
+) -> PyResult<Bound<'py, PyAny>> {
+    each_with(slf, domain, name, |k| body.call1((k,)))
+}
+
+/// **A preset writer's body**: insert the one placement `node` builds
+/// from the binder's index, answering its id — the binder's yield.
+pub(crate) fn preset<'py>(
+    slf: &Bound<'py, Doc>,
+    domain: &Domain,
+    name: Option<&str>,
+    node: impl FnOnce(&Bound<'py, PyAny>) -> PyResult<super::doc::Node>,
+) -> PyResult<NodeId> {
+    let py = slf.py();
+    let value = each_with(slf, domain, name, |k| {
+        let node = node(&k)?;
+        let id = slf
+            .borrow_mut()
+            .insert_node(node.inner, None)
+            .map_err(|err| edit_err(py, &err))?;
+        Ok(Bound::new(py, id)?.into_any())
+    })?;
+    Ok(value.extract::<NodeId>()?)
 }
 
 /// **A binder over a block**: `with doc.each(domain) as k:`. The block
@@ -277,7 +307,8 @@ impl Each {
         let doc = self.doc.bind(py);
         let snapshot = Snapshot::of(&doc.borrow());
         let before = doc.borrow().inner.ids();
-        let opened = match open(py, &mut doc.borrow_mut(), &self.domain, self.name.as_deref()) {
+        let opened = open(py, &mut doc.borrow_mut(), &self.domain, self.name.as_deref());
+        let opened = match opened {
             Ok(opened) => opened,
             Err(err) => {
                 snapshot.restore(&mut doc.borrow_mut());
@@ -305,7 +336,8 @@ impl Each {
             return Ok(false);
         }
         let added = ends(&doc.borrow().inner, &opened, &before);
-        if let Err(err) = write_yields(py, &mut doc.borrow_mut(), &opened, &added) {
+        let written = write_yields(py, &mut doc.borrow_mut(), &opened, &added);
+        if let Err(err) = written {
             snapshot.restore(&mut doc.borrow_mut());
             return Err(err);
         }

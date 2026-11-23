@@ -1162,7 +1162,7 @@ impl Doc {
     /// carries no label, then `SetLabel` on the id it minted — recorded
     /// as one action ([`d::Recording`]): both land or neither does, and
     /// the maintenance is the action's.
-    fn insert_node(
+    pub(crate) fn insert_node(
         &mut self,
         node: d::AuthoredNode,
         label: Option<d::Label>,
@@ -1708,6 +1708,124 @@ impl Doc {
             )?
             .into_any()),
         }
+    }
+
+    /// **A row, as a binder** `{k in 0..count: place(source, …)}`
+    /// (D10 `[repetition]`): `Node.linear_pattern`'s placement, written
+    /// inside a binder of `count` members (`Doc.each`) that yields it.
+    /// Answers the placement, a family: `Node.union(row)` fuses it,
+    /// `row[i]` reads one member, `doc.each(row, …)` maps over it.
+    /// `name` names the binder's index (default `k`, fresh where taken).
+    #[pyo3(signature = (count, source, target, steps, across=None, *, name=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn linear_pattern(
+        slf: &Bound<'_, Self>,
+        count: super::expr::SlotArg,
+        source: BodyArg,
+        target: SpaceArg,
+        steps: Vec<(DirectionArg, super::expr::SlotArg)>,
+        across: Option<Vec<String>>,
+        name: Option<&VarName>,
+    ) -> PyResult<NodeId> {
+        let py = slf.py();
+        super::each::preset(
+            slf,
+            &super::each::Domain::One(count),
+            name.map(|n| n.0.as_str()),
+            |k| Node::linear_pattern(py, VarArg::Id(k.extract()?), source, target, steps, across),
+        )
+    }
+
+    /// **A grid, as a binder** `{i in 0..m, j in 0..n: place(…)}`:
+    /// `Node.grid`'s placement inside one binder of two indices, each
+    /// `(count, direction, pitch)`, outermost first. Answers the
+    /// placement, the family indexed `[i, j]`.
+    #[pyo3(signature = (outer, inner, source, target, across=None, *, name=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn grid(
+        slf: &Bound<'_, Self>,
+        outer: (super::expr::SlotArg, DirectionArg, super::expr::SlotArg),
+        inner: (super::expr::SlotArg, DirectionArg, super::expr::SlotArg),
+        source: BodyArg,
+        target: SpaceArg,
+        across: Option<Vec<String>>,
+        name: Option<&VarName>,
+    ) -> PyResult<NodeId> {
+        let py = slf.py();
+        let (outer_n, outer_along, outer_pitch) = outer;
+        let (inner_n, inner_along, inner_pitch) = inner;
+        super::each::preset(
+            slf,
+            &super::each::Domain::Counts(vec![outer_n, inner_n]),
+            name.map(|n| n.0.as_str()),
+            |k| {
+                let (i, j): (Var, Var) = k.extract()?;
+                Node::grid(
+                    py,
+                    (VarArg::Id(i), outer_along, outer_pitch),
+                    (VarArg::Id(j), inner_along, inner_pitch),
+                    source,
+                    target,
+                    across,
+                )
+            },
+        )
+    }
+
+    /// **A ring, as a binder** `{k in 0..count: place(…)}`:
+    /// `Node.circular_pattern`'s placement inside a binder of `count`
+    /// members. Without `step` the ring is full (`turn / count`); with
+    /// it, the members turn `step` apart. Answers the placement.
+    #[pyo3(signature = (count, source, target, axis, *, step=None, slide=None, name=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn circular_pattern(
+        slf: &Bound<'_, Self>,
+        count: super::expr::SlotArg,
+        source: BodyArg,
+        target: SpaceArg,
+        axis: RingAxisArg,
+        step: Option<super::expr::SlotArg>,
+        slide: Option<super::expr::SlotArg>,
+        name: Option<&VarName>,
+    ) -> PyResult<NodeId> {
+        let py = slf.py();
+        let count = super::expr::Formula(count.formula(py, d::Dimension::Count)?);
+        let ring = match step {
+            Some(_) => None,
+            None => Some(super::expr::SlotArg::Formula(count.clone())),
+        };
+        super::each::preset(
+            slf,
+            &super::each::Domain::One(super::expr::SlotArg::Formula(count)),
+            name.map(|n| n.0.as_str()),
+            |k| {
+                Node::circular_pattern(
+                    py,
+                    &slf.borrow(),
+                    VarArg::Id(k.extract()?),
+                    source,
+                    target,
+                    axis,
+                    ring,
+                    step,
+                    slide,
+                )
+            },
+        )
+    }
+
+    /// **A bolt circle, as a binder**: a full ring of `count` copies of
+    /// `source` about `axis` (`Doc.circular_pattern` without `step`).
+    #[pyo3(signature = (count, source, target, axis, *, name=None))]
+    fn bolt_circle(
+        slf: &Bound<'_, Self>,
+        count: super::expr::SlotArg,
+        source: BodyArg,
+        target: SpaceArg,
+        axis: RingAxisArg,
+        name: Option<&VarName>,
+    ) -> PyResult<NodeId> {
+        Self::circular_pattern(slf, count, source, target, axis, None, None, name)
     }
 
     #[pyo3(signature = (node, *, label=None))]

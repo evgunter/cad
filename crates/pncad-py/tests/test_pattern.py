@@ -57,13 +57,15 @@ def index(doc, name, count, within=None):
 
 def row_of(doc, prototype, count=COUNT, pitch=PITCH, name="k"):
     """`count` copies of `prototype` in its own space, member `k` slid
-    `k` pitches along x."""
-    k = index(doc, name, count)
-    row = doc.insert(
-        Node.linear_pattern(k, prototype, doc.space(prototype), [("x", Formula.length_in(pitch, m))])
+    `k` pitches along x: the binder `{k in 0..count: place(…)}`
+    `Doc.linear_pattern` writes."""
+    return doc.linear_pattern(
+        count,
+        prototype,
+        doc.space(prototype),
+        [("x", Formula.length_in(pitch, m))],
+        name=VarName(name),
     )
-    doc.apply(DocEdit.set_yields(k, [doc.output(row)]))
-    return row
 
 
 def slab(doc, x, y, z):
@@ -134,9 +136,7 @@ class TestTheRowIsAFamily(unittest.TestCase):
         member's body, the empty member's place denoting none."""
         doc = Doc()
         family = row_of(doc, box(doc))
-        k = doc.var(VarName("k"))
-        cut = doc.insert(Node.subtract(family[k], family[1]))
-        doc.apply(DocEdit.set_yields(k, [doc.output(family), doc.output(cut)]))
+        cut = doc.each(family, lambda k: doc.insert(Node.subtract(family[k], family[1])))
         ev = evaluate(doc)
         value = ev.value(cut)
         self.assertEqual(value.kind, "instances")
@@ -153,9 +153,7 @@ class TestTheRowIsAFamily(unittest.TestCase):
         is still a family of bodies, holding none."""
         doc = Doc()
         family = row_of(doc, box(doc))
-        k = doc.var(VarName("k"))
-        cut = doc.insert(Node.subtract(family[k], family[k]))
-        doc.apply(DocEdit.set_yields(k, [doc.output(family), doc.output(cut)]))
+        cut = doc.each(family, lambda k: doc.insert(Node.subtract(family[k], family[k])))
         value = evaluate(doc).value(cut)
         self.assertEqual(value.kind, "instances")
         self.assertEqual(len(value.members()), COUNT)
