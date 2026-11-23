@@ -47,12 +47,17 @@
 //!   is no iso line of the chart, so the route sends the wall through
 //!   the pcurve-driven lane with `cert::cert_cylinder` certificates.
 //!   `wide_tilted_above` is the same cut at radius 100, and at its
-//!   first δ it is **the corpus's one corrected face**: its wall's first
+//!   first δ it is **a corrected face**: its wall's first
 //!   triangulation reads over δ and takes three correction rounds
 //!   (`mesh::correction`), the most of any natural face measured, so
 //!   its digest pins a corrected face's bytes, at each ε the suite runs.
-//!   A different rule for the correction's point moves it; no other
-//!   corpus body holds a corrected face.
+//!   A point at the centroid moves it; the middle of the longest free
+//!   side does not, since on that wall the longest free side is the one
+//!   that sags most. `wide_barred_wall` (`common::rowless::walls`' pipe
+//!   with a bar of half-width 0.6 through it) is the second corrected
+//!   body: at δ 0.1 its cylinder faces take ten points, and the longest
+//!   side's middle moves its digest. No other corpus body holds a
+//!   corrected face.
 //!   `notched_wall` and `holed_wall` (`common::rowless::walls`: a pipe
 //!   notched across its seam, and one with a bar through it) are walls
 //!   bounded by rims and rulings, with a ring on the second; the lane lays
@@ -216,6 +221,11 @@ fn corpus() -> Vec<(&'static str, Body<f64>, [f64; 2])> {
             [0.1, 0.01],
         ),
         ("holed_wall", rowless_wall("a bar through"), [0.1, 0.01]),
+        (
+            "wide_barred_wall",
+            rowless_wall("a bar through, half-width 0.6"),
+            [0.1, 0.01],
+        ),
         ("keyway", witness_bodies::keyway().0, [0.05, 0.15]),
         ("slit", witness_bodies::slit().0, [0.05, 0.15]),
         (
@@ -423,6 +433,10 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         [0x4950_051c_3ec1_9c1d, 0x9372_d3b9_4167_c97a],
     ),
     ("holed_wall", [0xe1ff_b951_d586_0e3c, 0xb30d_7e3b_965c_37c6]),
+    (
+        "wide_barred_wall",
+        [0xc0b6_44b2_9ebf_9abc, 0x3b23_e132_16db_071e],
+    ),
     ("keyway", [0xe457_7191_dbec_3540, 0xe457_7191_dbec_3540]),
     ("slit", [0xaed6_09ed_f923_833b, 0xaed6_09ed_f923_833b]),
     (
