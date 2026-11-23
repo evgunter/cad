@@ -392,9 +392,9 @@ impl<'a> AnalyticRow<'a> {
     /// bounds a triangle's span but where those points lie: a triangle
     /// joining two boundary features across free wall can be wider than
     /// the target's column, its certificate refuses, and the lane's
-    /// correction (`trimmed::TrimmedFace::attempt`) puts a point inside it
+    /// correction (`crate::correction`) puts a point on one of its sides
     /// and triangulates again; `mesh`'s
-    /// `rowless_cylinders::two_holes_across_a_column_and_a_half_mesh_by_the_correction`
+    /// `rowless_cylinders::two_holes_some_columns_apart_mesh_and_the_wider_gaps_by_the_correction`
     /// holds that. Measured, debug, against the rows this replaced: over
     /// the `mesh` suite (ε 10⁻⁹, 10⁻⁶ and 10⁻¹²) and `sweep`'s meshing
     /// modules (the default ε) no cylinder face newly refuses, and 1,751
@@ -426,7 +426,7 @@ impl<'a> AnalyticRow<'a> {
     /// between rows. Nothing proves a triangle beside the boundary has no
     /// side longer than a gap, or none far round the axis: the rows shape
     /// the triangulation, and the certificate decides, adding a point
-    /// where a triangle reads over δ (`trimmed`'s "The correction"). Rows
+    /// where a triangle reads over δ (`crate::correction`). Rows
     /// uniform in `v` lay that
     /// gap at the widest radius alone; beside a small end the first row
     /// then stands many such chords from the boundary, the triangulation

@@ -110,7 +110,7 @@
 //! wall: `s_u/s_v ≈ 0.03`; a cone's, square in 3-D at its widest
 //! radius `ρ`, `≈ 1/ρ` in (θ, v)); there, any point off the lattice — a trim
 //! chord point between two rows, a band interface's foreign column, a
-//! refinement centroid — has an empty circle many columns wide and a
+//! correction's point — has an empty circle many columns wide and a
 //! sliver across them. So points enter the CDT at `(u/k, v)`, with `k`
 //! the lattice metric (`crate::nurbs_cert::lattice_metric`, a power of
 //! two near the mean realized aspect: of the NURBS schedule's bands, or
@@ -271,9 +271,16 @@
 //!   every one; its triangles then stand on its boundary points, and the
 //!   per-triangle certificate bounds each as it does any other.
 //!
-//! A point the lane places later (a shared side's or a refinement's,
-//! below) is inside a kept triangle ([`TrimmedFace::inside_point`] says how far
-//! down f64 holds that) and is not held to the clearance. A
+//! A point the lane places later is not held to the clearance. A shared
+//! side's is inside a kept triangle ([`TrimmedFace::inside_point`] says
+//! how far down f64 holds that). A correction's is the middle of a kept
+//! triangle's side that is no constraint, so it is on no side of the
+//! polygon and on no crease link; it can stand nearer the boundary than
+//! a clearance, and the triangles it makes there are held by their
+//! certificates like any other. How far down f64 a side's middle stays
+//! off the triangle's other sides is
+//! `correction::tests::a_sides_middle_is_off_the_other_two_sides_down_to_eight_epsilons`'s
+//! to say. A
 //! point of the mesher's that still enters at an existing vertex, or
 //! that a side or a crease link is realised through, refuses typed
 //! ([`TessellateError::Triangulation`]): it is not dropped and the face
@@ -286,7 +293,7 @@
 //! neighbour may make too is split by a point inside it, and (below) a
 //! triangle read over δ adds a point. The first two count against
 //! [`MAX_GRID_RETRIES`], the third against its own
-//! [`MAX_CORRECTION_ROUNDS`]. Lattice nodes are a fixed, (v, u)-sorted
+//! [`crate::correction::MAX_CORRECTION_ROUNDS`]. Lattice nodes are a fixed, (v, u)-sorted
 //! list computed once, before the loop; a fold drops a node by its index,
 //! and the shared-side and correction arms append, so indices only grow.
 //! A cylinder face lays no lattice node, so a fold there drops only a point
@@ -295,6 +302,34 @@
 //! An attempt's interior positions belong to that attempt: the patch
 //! this lane returns is the ACCEPTED attempt's, and a retried attempt's
 //! points are dropped with it.
+//!
+//! ## The order of the three cures
+//!
+//! An attempt asks for one rebuild, and it reads its causes in the order
+//! shared side, fold, correction. The correction is last because the
+//! other two decide whether the triangulation is one this lane could
+//! return at all (an edge of four triangles, a triangle wound against
+//! its face), and each of them changes the triangles it acts on: a point
+//! added for a triangle the next rebuild takes away would stay in the
+//! face for good, since nothing removes a correction's point but a fold.
+//! So a triangle's reading over δ is acted on only in a triangulation
+//! with no shared side and no fold. Shared side ahead of fold is the
+//! order main had before the correction had a round of its own; nothing
+//! here argues it, and no row holds it.
+//!
+//! What follows from the order, each as built:
+//!
+//! - **A fold at the last structural attempt refuses without a
+//!   correction tried**, whatever the certificates read
+//!   ([`TessellateError::FoldedTriangle`]): the fold arm returns before
+//!   the correction is consulted.
+//! - **A fold can drop a correction's point.** The fold drops its
+//!   triangle's corners that the lane placed, and a correction's point
+//!   is one. If a triangle there reads over δ in a later attempt, the
+//!   same location is queued again, as a new candidate under a new
+//!   index.
+//! - **The fold and shared-side budget is one count across every
+//!   correction round**: a correction's rebuild does not reset it.
 //!
 //! # The correction
 //!
@@ -692,12 +727,12 @@ pub(crate) fn tessellate_trimmed(
     };
     // The lattice the face lays: every node clear of the boundary
     // (`TrimmedFace::lay`), decided once, here. The retry loop appends
-    // shared-side and refinement points, each strictly inside a kept
-    // triangle.
+    // shared-side points, each strictly inside a kept triangle, and
+    // correction points, each on a kept triangle's free side.
     let mut candidates = trimmed.lay(&lattice);
     // The loop's two budgets (module docs, "The retry loop"): the fold
     // drops and shared-side splits count against `MAX_GRID_RETRIES`, the
-    // correction's rounds against `MAX_CORRECTION_ROUNDS`. Each rebuild
+    // correction's rounds against `correction::MAX_CORRECTION_ROUNDS`. Each rebuild
     // raises one of them and an attempt asks for one only below its
     // budget, so the loop ends.
     //
@@ -827,7 +862,7 @@ impl AttemptMeasure {
 /// What an attempt that did not refuse asks of the retry loop.
 enum Next {
     /// Rebuild: a fold's lattice corners dropped, or a shared side's or a
-    /// refinement's points appended.
+    /// correction's points appended.
     Rebuild(Cause),
     /// The attempt's patch, accepted.
     Accept(Patch),
@@ -901,8 +936,8 @@ struct Cdt {
     pinches: Pinches,
 }
 
-/// What the emit pass hands back: the attempt's patch, unless
-/// refinement takes another round.
+/// What the emit pass hands back: the attempt's patch, unless a cure
+/// takes another round.
 struct Emitted {
     interior: Vec<Point3<f64>>,
     triangles: Vec<[PatchVertex; 3]>,
@@ -932,8 +967,9 @@ impl TrimmedFace<'_> {
         cdt_point(self.plane(), u, v, false)
     }
 
-    /// **The point a kept triangle's refinement or shared-side cure
-    /// inserts**, inside the triangle where the CDT runs, in exact arithmetic: in
+    /// **The point a kept triangle's shared-side cure inserts, and the
+    /// correction's for a triangle of three constraint sides**, inside
+    /// the triangle where the CDT runs, in exact arithmetic: in
     /// the chart, the centroid of its corners. In the development, the centroid of its
     /// developed corners (`at`), read back to the chart: its angle by
     /// [`geom::Azimuth::near`] about the developed angle of a corner off
@@ -1041,11 +1077,13 @@ impl TrimmedFace<'_> {
     }
 
     /// One attempt of the retry loop (module docs): the points, the
-    /// boundary constraints, the crease chain, the emit pass, then
-    /// refinement or the verdict.
+    /// boundary constraints, the crease chain, the emit pass, then a
+    /// cure's rebuild or the verdict. `structural` is the fold and
+    /// shared-side rebuilds run so far and `corrections` the correction's
+    /// rounds, each read against its own budget.
     fn attempt(
         &self,
-        attempt: usize,
+        structural: usize,
         corrections: usize,
         candidates: &mut Vec<(f64, f64)>,
         dropped: &mut HashSet<usize>,
@@ -1090,7 +1128,7 @@ impl TrimmedFace<'_> {
         // a lane's side reaches four triangles anyway, the census where
         // `tessellate` joins the patches refuses it (`tessellate::joined`).
         if !shared_sides.is_empty() {
-            if attempt == last_attempt() {
+            if structural == last_attempt() {
                 return Err(TessellateError::UnclearedSharedSide { face: fk });
             }
             candidates.extend(shared_sides);
@@ -1106,7 +1144,7 @@ impl TrimmedFace<'_> {
         match folded {
             (_, true) => return Err(TessellateError::FoldedTriangle { face: fk }),
             (grid, false) if !grid.is_empty() => {
-                if attempt == last_attempt() {
+                if structural == last_attempt() {
                     return Err(TessellateError::FoldedTriangle { face: fk });
                 }
                 dropped.extend(grid);
@@ -1263,8 +1301,9 @@ impl TrimmedFace<'_> {
             .filter(|(k, _)| !dropped.contains(k));
         for ((k, &(u, v)), &h) in kept.zip(&handle_of[self.polygon.points.len()..]) {
             // A point of the mesher's at an existing vertex. Nothing is
-            // merged: the lattice keeps clear of the polygon (`lay`), and
-            // a shared side's or a refinement's point is inside its triangle.
+            // merged: the lattice keeps clear of the polygon (`lay`), a
+            // shared side's point is inside its triangle, and a
+            // correction's is on a side no vertex stands inside.
             if h.index() != meta.len() {
                 return Err(TessellateError::Triangulation { face: fk });
             }
@@ -1313,8 +1352,9 @@ impl TrimmedFace<'_> {
                 // point there is the trim loop touching itself on this
                 // segment. A point of the mesher's there is refused, not
                 // moved: the lattice keeps clear of every side (`lay`),
-                // and a shared side's or a refinement's point is inside its
-                // triangle.
+                // a shared side's point is inside its triangle, and a
+                // correction's is the middle of a side that is no
+                // constraint (`crate::correction`).
                 for e in &realised {
                     let e = cdt.directed_edge(*e);
                     for vh in [e.from(), e.to()] {
@@ -1361,7 +1401,7 @@ impl TrimmedFace<'_> {
 
     /// The emit pass: even-odd interior flags, the kept grid points
     /// numbered, and every kept triangle certified, measured and
-    /// queued for refinement when it certifies above δ.
+    /// queued for the correction when it reads over δ.
     fn emit(
         &self,
         at: &Cdt,
@@ -1383,7 +1423,7 @@ impl TrimmedFace<'_> {
         let flip = orientation == PolygonOrientation::Clockwise;
         // Pass 1: which grid candidates the kept triangles use; number
         // them in (v, u) row-major order over the FINAL kept set —
-        // sorted by coordinates, not by candidate index, so refinement
+        // sorted by coordinates, not by candidate index, so the
         // candidates appended by a later round (`attempt`) keep the same
         // determinism contract. The indices are this attempt's own: a
         // retry starts a fresh `interior` and only the accepted

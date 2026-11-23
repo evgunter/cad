@@ -18,8 +18,8 @@
 //!   NURBS lane spends its `nurbs_cert::LATTICE_SHARE` of δ on its
 //!   lattice (its sliver lands at δ, its lattice cells at an eighth of
 //!   it). The trimmed lane's analytic arms size at δ from their charts'
-//!   cell bounds, a first guess its certificate corrects (`trimmed`'s
-//!   "The correction"); a cylinder or cone face it walks
+//!   cell bounds, a first guess its certificate corrects
+//!   (`crate::correction`); a cylinder or cone face it walks
 //!   (`crate::ruled_walk`) lands at δ by the theorems at
 //!   [`sagitta_step`] and [`cone_grid_step`].
 //! - a **step** — an increment in a *parameter* (a curve parameter, a
@@ -83,7 +83,7 @@
 //! (`work/tesslane/the-nurbs-lattice-share-is-not-chosen-by-measurement.md`).
 //! A triangle beside a trim chord has no theorem on any chart: the
 //! trimmed lane sizes at δ all the same and adds a point where one reads
-//! over δ (`trimmed`'s "The correction"). A
+//! over δ (`crate::correction`). A
 //! cylinder or cone face whose straight side holds a point is the
 //! trimmed lane's (`walk::splits_a_straight_side`), which walks it
 //! (`crate::ruled_walk`) at δ, by the theorems at [`sagitta_step`] and

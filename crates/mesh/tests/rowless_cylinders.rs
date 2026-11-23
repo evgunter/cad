@@ -83,6 +83,19 @@ fn holds(what: &str, delta: f64, counts: &[Count], inserted: impl Fn(usize) -> b
 /// The walls of `common::rowless::walls` whose cylinder faces take the
 /// correction, by wall and δ, with the points inserted over those faces
 /// (`a_cut_wall_is_its_boundary_points_alone`).
+///
+/// **What the counts hold.** These and the two-hole row's are the
+/// correction's present arithmetic: which side of a refused triangle
+/// takes the point decides how many points a face ends with, so a
+/// different rule (a centroid, the longest side's middle) moves them,
+/// and so would any change to the rule that still meshed every wall.
+/// They pin the rule's outcome on these walls and not a property of it.
+/// The rows that hold a property (a body that meshes under the rule and
+/// not under another) are `mesh`'s
+/// `correction::tests::the_point_is_a_free_sides_middle_and_three_constraints_take_the_inside_point`
+/// for the choice among sides, and `sweep`'s
+/// `snowman::two_cut_ins_on_one_face_build_in_either_order` and
+/// `bisector_nodes::slanted_bores_build_every_operation_one_difference_pinched_to_itself`.
 const CORRECTED: [(&str, f64, usize); 6] = [
     ("a bar through, half-width 0.6", 1e-1, 10),
     ("a bar through, half-width 0.9", 1e-1, 8),
@@ -147,12 +160,13 @@ fn a_notched_wall_with_split_rulings_is_its_boundary_points_alone() {
     }
 }
 
-/// **Two small holes a column and a half apart mesh by the correction,
-/// at two triangles a point.** `common::rowless::two_holes`: with no
-/// point between the holes, the triangulation of the boundary points
-/// joins their facing corners across the gap, a side wider than the
-/// target's columns, and its certificate refuses; the lane puts a point
-/// inside each refused triangle and triangulates again. The cells are
+/// **Two small holes some columns apart mesh, the wider gaps by the
+/// correction, at two triangles a point.** `common::rowless::two_holes`:
+/// with no point between the holes, the triangulation of the boundary
+/// points joins their facing corners across the gap. Where that side is
+/// wider than the target's columns its certificate refuses; the lane
+/// puts a point on a free side of each refused triangle and triangulates
+/// again. The cells are
 /// those that refuse with the correction off, at three scales, and the
 /// two of the first probe that refuse on the lane's former rows (`r =
 /// 10`, δ 0.1). Main refuses cells
@@ -163,13 +177,13 @@ fn a_notched_wall_with_split_rulings_is_its_boundary_points_alone() {
 /// **Which cells take it follows the target.** With the face sized at δ
 /// the cells a column and a half apart at `r = 1` and `10⁻³` mesh at the
 /// first attempt, and it is the cells two columns and a half apart, and
-/// the first `r = 10` cell, that refuse with the correction off. Each
-/// takes one round. The points are four to six under the lane's rule
+/// the first `r = 10` cell, that refuse with the correction off. The
+/// points are four to six under the lane's rule
 /// (the middle of the refused triangle's free side whose chord sags
 /// most) and eight under a centroid, which the count would show. Every
 /// cell builds and meshes at every ε the suite runs.
 #[test]
-fn two_holes_across_a_column_and_a_half_mesh_by_the_correction() {
+fn two_holes_some_columns_apart_mesh_and_the_wider_gaps_by_the_correction() {
     for (r, delta, h, gap, inserted) in [
         (1.0, 1e-2, 1.0, 2.5, 4),
         (1.0, 1e-3, 1.33, 2.5, 6),

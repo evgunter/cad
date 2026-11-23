@@ -215,11 +215,19 @@ pub enum TessellateError {
     /// An emitted triangle's closed-form deviation certificate exceeds
     /// δ by more than its own rounding (`cert::verdict`) — the
     /// certified-conservative promise could not be established, and an
-    /// uncertified mesh is never shipped. Each lane's step is a first
-    /// guess and a triangle read over δ adds a point
-    /// (`crates/mesh/README.md` `[mesh.sizing]`), so this is a face whose
-    /// correction's round budget ended (`trimmed::MAX_CORRECTION_ROUNDS`)
-    /// with a triangle still over δ, or degenerate geometry.
+    /// uncertified mesh is never shipped. What it means is the lane's:
+    ///
+    /// - **The rectangle lane and the chart lane's triangulated arms**
+    ///   treat their step as a first guess, and a triangle read over δ
+    ///   adds a point (`crates/mesh/README.md` `[mesh.sizing]`,
+    ///   `crate::correction`). There this is a face whose correction's
+    ///   round budget ended (`correction::MAX_CORRECTION_ROUNDS`) with a
+    ///   triangle still over δ, or one whose bound is a NaN, which no
+    ///   point cures.
+    /// - **The chart lane's walk** (a cylinder or cone face meshed as the
+    ///   triangles between its two rows) lays no point and runs no
+    ///   correction. There it is the first reading: a walked triangle
+    ///   over δ refuses at once.
     CertificateExceeded {
         /// The face whose patch failed.
         face: FaceKey,

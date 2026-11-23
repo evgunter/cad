@@ -680,7 +680,7 @@ impl BandCounts {
 /// and fewer raised rows; it is the lane's sizing split, typed rather
 /// than measured
 /// (`work/tesslane/the-nurbs-lattice-share-is-not-chosen-by-measurement.md`). The only slack is the ceil (`s_u < 1`). The
-/// correction's rounds (`trimmed::MAX_CORRECTION_ROUNDS`) are not part
+/// correction's rounds (`correction::MAX_CORRECTION_ROUNDS`) are not part
 /// of the bound.
 ///
 /// A single off-row vertex has margin: the empty circle keeps its
@@ -1035,7 +1035,7 @@ impl NurbsCellGrid {
     /// **No column snap.** A strip lattice admits a Delaunay-legal
     /// sliver of certificate up to `aspect²/4 · b` beside any point
     /// off its columns (a neighbour band's columns on the shared cut
-    /// line, a rim chord point, a refinement centroid), and no local
+    /// line, a rim chord point, a correction's point), and no local
     /// insertion cures it. The trimmed lane triangulates over the
     /// metric returned here, where each band's lattice is near square,
     /// so bands are not aligned to a shared column count. Aligning them
