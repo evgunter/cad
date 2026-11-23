@@ -1,12 +1,13 @@
-"""Patterns are index variables, from Python (D10 `[repetition]`).
+"""Patterns are binders, from Python (D10 `[repetition]`).
 
-`k = index(N)` is a variable (`VarDecl.index`); a placement whose values
-read it is evaluated once per value of `k`, so its copy is a family of
-`N` members. The pattern writers (`Node.linear_pattern`, `Node.grid`,
-`Node.circular_pattern`, `Node.bolt_circle`) author that placement and
-nothing else; one member is read `row[i]` (`row[i, j]` for a grid), the
-family whole is `Node.union(row)`, and `Doc.recognise` reads a placement
-back as the row or ring it is.
+A binder `{k in 0..N: …}` declares the index `k` and yields what reads
+it, each yield a family of `N` members. The pattern writers
+(`Node.linear_pattern`, `Node.grid`, `Node.circular_pattern`,
+`Node.bolt_circle`) author the placement inside one, and the presets on
+`Doc` (`Doc.linear_pattern` and its kin) write the whole binder; one
+member is read `row[i]` (`row[i, j]` for a grid), the family whole is
+`Node.union(row)`, and `Doc.recognise` reads a placement back as the row
+or ring it is.
 
 The Python mirror of `crates/editor-core/tests/lib_placedunion.rs` and
 the member rows of `crates/editor-core/tests/docm2_part.rs`, asserted
