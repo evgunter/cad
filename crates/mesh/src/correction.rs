@@ -52,10 +52,16 @@
 //! is no half cell: nothing bounds it in closed form
 //! (`work/tesslane/the-curved-lanes-triangles-beside-an-off-lattice-chord-point-have-no-containment-bound.md`).
 //! That face's refusal is `CertificateExceeded`, and this is what answers
-//! it. No body of the `mesh` or `sweep` suites reaches it today: in the
-//! lattice metric every such triangle measured certifies at its first
-//! guess, so the lane's own row forces a coarser guess to run it
+//! it. No valid body found reaches it today: of the rectangle lane's
+//! 24,767 faces over the `mesh` and `sweep` suites none reads over δ at
+//! its first guess, and neither does any of the 1,218 bands of that
+//! row's two sweeps, since in the lattice metric every such triangle
+//! measured certifies. So the lane's own row forces a coarser guess to
+//! run it
 //! (`curved::tests::an_over_delta_grid_is_corrected_and_refuses_typed_without_the_correction`).
+//! It stays because the refusal it answers has no bound behind it: the
+//! day a body's off-lattice chord point makes a triangle over δ, the
+//! face takes a point and not a typed refusal, as on the chart lane.
 //!
 //! [`TessellateError::CertificateExceeded`]: crate::types::TessellateError::CertificateExceeded
 //! [`TessellateError::RoundingUnresolved`]: crate::types::TessellateError::RoundingUnresolved
@@ -234,7 +240,11 @@ pub(crate) mod tests {
     /// Runs `f` with the first guess scaled by `scale` and the budget at
     /// `rounds` (`None`: the shipped one), and returns its answer with
     /// the most rounds a face ran. Restores both seams.
-    pub(crate) fn forced<R>(scale: f64, rounds: Option<usize>, f: impl FnOnce() -> R) -> (R, usize) {
+    pub(crate) fn forced<R>(
+        scale: f64,
+        rounds: Option<usize>,
+        f: impl FnOnce() -> R,
+    ) -> (R, usize) {
         STEP_SCALE.with(|s| s.set(scale));
         ROUNDS.with(|b| b.set(rounds));
         USED.with(|u| u.set(0));
@@ -317,7 +327,11 @@ pub(crate) mod tests {
                     break;
                 }
                 for apex in [0.0, 0.3, 0.5, 1.0] {
-                    let uv = [[base, base], [2.0 * base, base], [base + apex * base, base + height]];
+                    let uv = [
+                        [base, base],
+                        [2.0 * base, base],
+                        [base + apex * base, base + height],
+                    ];
                     for s in 0..3 {
                         let m = chart_middle(&uv, s);
                         for other in [(s + 1) % 3, (s + 2) % 3] {
@@ -376,11 +390,24 @@ pub(crate) mod tests {
             pass
         };
         assert_eq!(queued().round(&over(), 0), Some(vec![(0.25, 0.5)]));
-        assert_eq!(queued().round(&over(), MAX_CORRECTION_ROUNDS - 1).map(|p| p.len()), Some(1));
-        assert_eq!(queued().round(&over(), MAX_CORRECTION_ROUNDS), None, "budget run");
+        assert_eq!(
+            queued()
+                .round(&over(), MAX_CORRECTION_ROUNDS - 1)
+                .map(|p| p.len()),
+            Some(1)
+        );
+        assert_eq!(
+            queued().round(&over(), MAX_CORRECTION_ROUNDS),
+            None,
+            "budget run"
+        );
         assert_eq!(Pass::new().round(&over(), 0), None, "nothing queued");
         let mut nan = cert::FaceVerdict::new();
         nan.read(f64::NAN, 1.0, 1.0, eps);
-        assert_eq!(queued().round(&nan, 0), None, "a NaN bound is cured by no point");
+        assert_eq!(
+            queued().round(&nan, 0),
+            None,
+            "a NaN bound is cured by no point"
+        );
     }
 }

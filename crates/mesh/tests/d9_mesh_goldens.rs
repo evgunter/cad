@@ -46,6 +46,13 @@
 //!   by an oblique plane — the cut rim is an ellipse, whose stored image
 //!   is no iso line of the chart, so the route sends the wall through
 //!   the pcurve-driven lane with `cert::cert_cylinder` certificates.
+//!   `wide_tilted_above` is the same cut at radius 100, and at its
+//!   first δ it is **the corpus's one corrected face**: its wall's first
+//!   triangulation reads over δ and takes three correction rounds
+//!   (`mesh::correction`), the most of any natural face measured, so
+//!   its digest pins a corrected face's bytes, at each ε the suite runs.
+//!   A different rule for the correction's point moves it; no other
+//!   corpus body holds a corrected face.
 //!   `notched_wall` and `holed_wall` (`common::rowless::walls`: a pipe
 //!   notched across its seam, and one with a bar through it) are walls
 //!   bounded by rims and rulings, with a ring on the second; the lane lays
@@ -177,6 +184,12 @@ fn digest(body: &Body<f64>, delta: f64) -> u64 {
 /// NURBS-walled bodies take the δ their own acceptance rows use — a
 /// coarse δ there refuses on the certificate, which is a digest too
 /// but a less informative one.
+/// The δ at which `wide_tilted_above`'s wall takes three correction
+/// rounds: the nineteenth of `m5_pr11_trimmed`'s twenty log-spaced δ at
+/// `r = 100`, written as the literal that expression rounds to, since a
+/// digest's δ is not to pass through `powf`.
+const WIDE_TILTED_CORRECTED_DELTA: f64 = 3.926_997_841_830_231e-2;
+
 fn corpus() -> Vec<(&'static str, Body<f64>, [f64; 2])> {
     vec![
         ("l_prism", l_prism(), [0.05, 0.15]),
@@ -192,6 +205,11 @@ fn corpus() -> Vec<(&'static str, Body<f64>, [f64; 2])> {
         ("washer", washer(), [0.05, 0.15]),
         ("tilted_above", tilted_halves().0, [0.1, 0.01]),
         ("tilted_below", tilted_halves().1, [0.1, 0.01]),
+        (
+            "wide_tilted_above",
+            tilted_halves_of(100.0).0,
+            [WIDE_TILTED_CORRECTED_DELTA, 1.0],
+        ),
         (
             "notched_wall",
             rowless_wall("a notch across the seam"),
@@ -273,20 +291,24 @@ fn rowless_wall(what: &str) -> Body<f64> {
 /// trim rim on an analytic wall — `m5_pr11_trimmed`'s fixture, whose
 /// header carries its provenance.
 pub(crate) fn tilted_halves() -> (Body<f64>, Body<f64>) {
+    tilted_halves_of(1.0)
+}
+
+/// [`tilted_halves`] at cylinder radius `r` (same height, same cut).
+fn tilted_halves_of(r: f64) -> (Body<f64>, Body<f64>) {
     use geom_core::{Point2, Point3, Vec3};
     use profile::{Profile, SketchPlane, test_support::bulge_loop};
     use sweep::{Extrusion, extrude};
     use topo::splitting::{SplitPart, split};
 
-    const R: f64 = 1.0;
     const H: f64 = 2.5;
     const PHI: f64 = 0.3;
 
     let disc = Profile::new(
         SketchPlane::xy(),
         vec![bulge_loop(vec![
-            (Point2::new(-R, 0.0), 1.0),
-            (Point2::new(R, 0.0), 1.0),
+            (Point2::new(-r, 0.0), 1.0),
+            (Point2::new(r, 0.0), 1.0),
         ])],
     )
     .validate(Tol::witness())
@@ -391,6 +413,10 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     (
         "tilted_below",
         [0x9f02_f8b1_d709_be52, 0x066c_5095_98ac_554d],
+    ),
+    (
+        "wide_tilted_above",
+        [0xf997_08a6_fdba_77ae, 0x9984_ab03_c53e_842b],
     ),
     (
         "notched_wall",

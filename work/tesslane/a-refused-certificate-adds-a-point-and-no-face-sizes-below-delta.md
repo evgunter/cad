@@ -60,7 +60,7 @@ Measured behind switches that did not ship, over the `mesh` suite with its slow 
 | the middle of its longest side that is no constraint | 0 | 3 / 7 / 0 |
 | the middle of its side, no constraint, whose own chord stands farthest from the surface | 0 | 3 / 2 / 0 |
 
-The centroid's 7 is one sphere face (`sweep` `snowman::two_cut_ins_on_one_face_build_in_either_order`), the longest side's 7 a bored cylinder wall (`sweep` `bisector_nodes`). With no correction, 10 meshings are lost at δ. No spline face in any suite takes a round. Of the rectangle lane's 24,767 faces one body reads over δ, `loops_the_meridian_guard_admits`' short spur, and no rule cures it within a small budget.
+The centroid's 7 is one sphere face (`sweep` `snowman::two_cut_ins_on_one_face_build_in_either_order`), the longest side's 7 a bored cylinder wall (`sweep` `bisector_nodes`). With no correction, 10 meshings are lost at δ. No spline face in any suite takes a round. Of the rectangle lane's 24,767 faces one body reads over δ, `loops_the_meridian_guard_admits`' short spur, at the two cells that file pins; it is no valid body, and beside those cells the correction does certify its face (ruling 4, corrected below).
 
 **Work** (release, one thread, nothing else running, two repeats; `mesh` and `sweep`, ε `10⁻⁹`; time against the old sizing at δ/2):
 
@@ -77,9 +77,9 @@ The centroid's 7 is one sphere face (`sweep` `snowman::two_cut_ins_on_one_face_b
 
 **Rulings** (the orchestrator, 2026-11-23):
 
-1. The third rule, on every row that triangulates, spline rows included, under its own budget `MAX_CORRECTION_ROUNDS` = 6, apart from `MAX_GRID_RETRIES`.
+1. The third rule, on every row that triangulates, spline rows included, under its own budget `correction::MAX_CORRECTION_ROUNDS` = 6, apart from `MAX_GRID_RETRIES`.
 2. Every chart sizes at δ. No family is sized finer. The torus at 0.9 δ is six faces of two bodies, filed as a measurement owed (`the-torus-arm-at-a-finer-first-guess-is-measured-on-two-bodies`).
 3. The 53 faces are within the owner's condition (the first guess is less work on every chart, and no round is run to get a coarser mesh); the question is put to the owner on PR 7486 and does not hold the build. The cheap round is its own unit (`a-correction-round-triangulates-and-certifies-the-whole-face-again`).
-4. The rectangle lane takes the same correction, with a row that forces an over-δ first guess on it. The spur cap keeps refusing, and its pin stays.
+4. The rectangle lane takes the same correction, with a row that forces an over-δ first guess on it. ~~The spur cap keeps refusing, and its pin stays.~~ **Corrected 2026-11-23, after the review of PR 7615.** That sentence was true at the two pinned cells and argued nowhere, and it was wrong beside them. `loops_the_meridian_guard_admits`' two spur bodies fail `topo::validate_closed` (`ScaffoldingStrutVertex`): they stand outside `tessellate`'s contract (a closed solid at rest), and the join's census names a scaffolding strut as a broken precondition of its assertion. Over 96 cells (tip 0.02 to 1.0 short of the pole, δ 0.3 to 10⁻³) the short spur answered 75 `CertificateExceeded` and 21 census panics before the rectangle lane had a correction, and answers 61, 2 `UnresolvedWinding` and 33 panics with it: the correction certifies the cap's sphere face at 12 more cells, and the census then meets the strut. The two pinned cells stay, under a name and a doc that claim only that. The cure is the strut refused typed at mesh's door, which is `mesh-walk-refuses-a-face-holding-a-lone-ring`'s unit, with its conditions written there.
 5. The folds block this unit's landing, not its build: the fold's cure comes from `tesslane/join-split`, and the PR opens only when all five mesh.
 6. `the-trimmed-cylinder-lane-has-no-worst-triangle-theorem`, `the-trimmed-sphere-arm-has-no-worst-triangle-theorem` and `one-containment-lemma-for-an-oblique-boundary` close with this unit as not owed; `the-boundary-clearance-goes-to-half-a-step-with-the-boundary-run-bound` opens as a measurement.

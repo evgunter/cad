@@ -13,12 +13,33 @@
 //! refuses structurally:
 //!
 //! * **A rim-only cap wearing a spur** — a meridian strut from the rim
-//!   toward the pole, walked up and back. A spur that reaches the pole
-//!   is the one-face seamed statement of the cap, and meshes; one that
-//!   stops short leaves the pole interior — the state the guard
-//!   refuses, in disguise — and is caught only by the deviation
-//!   certificate. A STEP file stating either never reaches this lane:
-//!   import makes the pole a vertex in the two-meridian pole form
+//!   toward the pole, walked up and back.
+//!
+//! **Both spur bodies stand outside `tessellate`'s contract.** The strut
+//! is a scaffolding edge (`EdgeCurveSpec::arc_of_circle`), not the face's
+//! wrap edge, and its tip is a valence-1 vertex: `topo::validate` passes
+//! both bodies and `topo::validate_closed` refuses both
+//! (`ScaffoldingStrutVertex`), the spur short of the pole and the one
+//! that reaches it. `mesh::tessellate` asks for "a closed solid at rest
+//! (tier 2, with tier-3 geometry)" and does not re-validate, and the
+//! census where it joins the patches names this very input, a tier-1
+//! scaffolding strut, as a broken precondition of its assertion
+//! (`tessellate::joined`'s docs). So nothing here is a promise about a
+//! valid body. The rows record what the lanes answer today on a body
+//! tier 2 refuses, kept until mesh's door refuses a strut typed
+//! (`work/tesslane/mesh-walk-refuses-a-face-holding-a-lone-ring.md`
+//! carries that unit and its conditions):
+//!
+//! * the meridian guard admits both loops, which is the one claim about
+//!   the guard;
+//! * the spur that reaches the pole meshes watertight at the two δ
+//!   pinned. It is the shape of the one-face seamed cap, whose valid
+//!   statement carries a wrap edge from rim to pole and back; no builder
+//!   of that body exists in this suite, so the pins stay on the strut;
+//! * the spur that stops short leaves the pole interior, and its answer
+//!   changes cell by cell (the row's doc has the scan). A STEP file
+//!   stating either never reaches this lane: import makes the pole a
+//!   vertex in the two-meridian pole form
 //!   (`step-import/tests/chart_singularity_vertex.rs`).
 //!
 //! Every outcome here is read where debug assertions run, which is
@@ -156,29 +177,31 @@ fn cap_with_a_spur(tip: f64) -> Body<f64> {
     body
 }
 
-/// **What the spur buys, measured at two δ.** The guard admits both
-/// bodies — each loop has a meridian — so neither answer below is
-/// `MeridianFreeCurvedFace`, and that is the row's first claim. The
-/// rest is the record of what stands behind the guard:
+/// **Two spur bodies outside the contract, at two δ each: four cells,
+/// pinned as what they answer today.** The module docs say what the
+/// bodies are (`topo::validate_closed` refuses both) and why nothing
+/// here is a promise.
 ///
-/// * a spur that REACHES the pole is the one-face seamed statement of
-///   the cap, and it meshes watertight at both δ;
-/// * a spur that stops SHORT leaves the pole interior — the state the
-///   guard refuses, wearing a meridian — and is refused
-///   `CertificateExceeded` at both δ tried. That is a typed refusal and
-///   not a hole, but it is a comparison of a deviation bound against δ
-///   and not a statement about the loop: nothing structural refuses
-///   this face, and the row does not claim the answer holds at every δ.
-///
-/// **The correction does not reach it within its budget.** The short
-/// spur's face is the rectangle lane's, and its first guess reads 1.2 δ
-/// at δ 0.1 and 7.6 δ at δ 0.01. Measured with the round budget lifted:
-/// the shipped point (the middle of the free side whose chord sags most)
-/// needs more than 40 rounds at δ 0.1 and 8 at δ 0.01; a centroid 36 and
-/// more than 40; the middle of the longest free side 5 and more than 60.
-/// Past `trimmed::MAX_CORRECTION_ROUNDS` (6) the face refuses, as here.
+/// * The guard admits both: each loop has a meridian, so no answer is
+///   `MeridianFreeCurvedFace`. That is the row's one claim about a guard.
+/// * The spur that REACHES the pole meshes watertight at both δ.
+/// * The spur that stops SHORT refuses `CertificateExceeded` at these
+///   two δ. **That is two cells of a face whose answer changes at the
+///   neighbouring δ.** Over tips 0.02 to 1.0 short of the pole and δ 0.3
+///   to 10⁻³ (96 cells, dev, default ε) the face answers
+///   `CertificateExceeded` at 61, `UnresolvedWinding` at 2, and at 33 its
+///   sphere face certifies and the join's census panics ("chord segment
+///   … is an edge of N face triangles"), which is the broken precondition
+///   that census' doc names and not a defect of a valid body. Before the
+///   rectangle lane had a correction the same scan read 75 refused and
+///   21 panics: the correction moved 12 cells from the typed refusal to
+///   the panic, by certifying a face of a body the contract excludes.
+///   Nothing but a certificate ever stood between this body and that
+///   census, and a certificate is no guard. No scan is committed: a row
+///   that pinned a panic is not wanted, and one that forbade it cannot
+///   pass until the door refuses the strut.
 #[test]
-fn a_spur_on_a_rim_only_cap_gets_past_the_guard_and_this_is_what_answers() {
+fn four_cells_of_two_strutted_caps_outside_the_contract_answer_as_pinned() {
     let measured: Vec<(&str, f64, String)> = [
         ("short of the pole", FRAC_PI_2 - 0.3),
         ("to the pole", FRAC_PI_2),
