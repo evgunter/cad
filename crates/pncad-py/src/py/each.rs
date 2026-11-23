@@ -1,0 +1,324 @@
+//! **The binder door** (D10 `[repetition]`): `Doc.each`, the one way
+//! Python writes repetition.
+//!
+//! A binder `{k in D: …}` is a scope in the recipe. Python opens one
+//! with `Doc.each(domain, body)`: the door declares the binder's index
+//! (or, for a family's own keys, re-enters the family's binder), calls
+//! `body` with the index, and writes what `body` returns as the
+//! binder's yields. `with doc.each(domain) as k:` is the same door
+//! over a block: its yields are the block's ends, each node the block
+//! inserted inside the binder whose outputs nothing else in the block
+//! reads.
+//!
+//! Either form is one action: if `body` raises, the block raises, or
+//! the kernel refuses the yields, the document is as it was before the
+//! door, and the error propagates.
+
+use pncad::document as d;
+use pncad::tolerance::Tol;
+use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::prelude::*;
+use pyo3::types::{PyList, PyTuple};
+
+use super::doc::{Doc, NodeId, Var, edit_err};
+use super::expr::SlotArg;
+
+/// **What a binder ranges over**: a count, one per index, for a binder
+/// of its own; or a family, whose binder is re-entered so its members
+/// are read in lockstep.
+#[derive(FromPyObject)]
+pub(crate) enum Domain {
+    /// A family by its node: a pattern's copy, read whole.
+    Family(NodeId),
+    /// Several counts, one per index, outermost first.
+    Counts(Vec<SlotArg>),
+    /// One count, or a family by its variable.
+    One(SlotArg),
+}
+
+/// The document as it stood before the door: put back on any error.
+struct Snapshot {
+    inner: d::ProfileDoc,
+    maintenance: Vec<d::Maintenance>,
+}
+
+impl Snapshot {
+    fn of(doc: &Doc) -> Self {
+        Self {
+            inner: doc.inner.clone(),
+            maintenance: doc.maintenance.clone(),
+        }
+    }
+
+    fn restore(self, doc: &mut Doc) {
+        doc.inner = self.inner;
+        doc.maintenance = self.maintenance;
+    }
+}
+
+/// The binder a door writes into, by its first index, and its indices.
+struct Opened {
+    binder: d::VarId,
+    indices: Vec<d::VarId>,
+}
+
+/// A name no variable of `doc` holds: `stem`, else `stem_2`, `stem_3`, ….
+fn fresh(doc: &d::ProfileDoc, stem: &str) -> d::VarName {
+    let taken = |name: &str| doc.var_named(name).is_some();
+    let name = if taken(stem) {
+        (2..)
+            .map(|n| format!("{stem}_{n}"))
+            .find(|name| !taken(name))
+            .unwrap_or_else(|| unreachable!("the naturals are unbounded"))
+    } else {
+        stem.to_owned()
+    };
+    d::VarName::new(name).unwrap_or_else(|err| unreachable!("a fresh index name parses: {err}"))
+}
+
+/// The binder of the family `var` reads whole, if `var` is a yield.
+fn family_binder(doc: &d::ProfileDoc, var: d::VarId) -> Option<Opened> {
+    let binder = doc.yielding(var)?;
+    Some(Opened {
+        binder,
+        indices: doc.binder_indices(binder),
+    })
+}
+
+/// Open the binder `domain` names in `doc`: declare its indices, or
+/// find the family's binder.
+fn open(py: Python<'_>, doc: &mut Doc, domain: &Domain, name: Option<&str>) -> PyResult<Opened> {
+    let counts: Vec<&SlotArg> = match domain {
+        Domain::Family(node) => {
+            let outputs = doc.inner.outputs(node.0);
+            return outputs
+                .iter()
+                .find_map(|&out| family_binder(&doc.inner, out))
+                .ok_or_else(|| {
+                    PyValueError::new_err(format!(
+                        "{} is no family a binder yields, so it names no keys to range over",
+                        doc.inner.spoken(node.0)
+                    ))
+                });
+        }
+        Domain::One(SlotArg::Var(var)) if doc.inner.yielding(var.0).is_some() => {
+            return family_binder(&doc.inner, var.0)
+                .ok_or_else(|| unreachable!("a yield has a binder"));
+        }
+        Domain::One(count) => vec![count],
+        Domain::Counts(counts) => counts.iter().collect(),
+    };
+    if counts.is_empty() {
+        return Err(PyValueError::new_err(
+            "a binder ranges over at least one count",
+        ));
+    }
+    let stem = name.unwrap_or("k");
+    let mut indices: Vec<d::VarId> = Vec::with_capacity(counts.len());
+    for (at, count) in counts.into_iter().enumerate() {
+        let name = if at == 0 {
+            fresh(&doc.inner, stem)
+        } else {
+            fresh(&doc.inner, &format!("{stem}{at}"))
+        };
+        let edit = d::DocEdit::DeclareVar {
+            name: name.clone(),
+            def: d::VarDecl::Index {
+                count: count.formula(py, d::Dimension::Count)?,
+                after: indices
+                    .last()
+                    .map(|&prev| d::Formula::var(prev, d::Dimension::Count)),
+            },
+        };
+        let applied = d::apply(&doc.inner, &edit, Tol::witness()).map_err(|err| edit_err(py, &err))?;
+        doc.accept(applied);
+        indices.push(
+            doc.inner
+                .var_named(name.as_str())
+                .unwrap_or_else(|| unreachable!("a declared index is named")),
+        );
+    }
+    Ok(Opened {
+        binder: indices[0],
+        indices,
+    })
+}
+
+/// The index handle `body` takes: one `Var`, or a tuple of them.
+fn handle<'py>(py: Python<'py>, doc: &d::ProfileDoc, opened: &Opened) -> PyResult<Bound<'py, PyAny>> {
+    let vars: Vec<Var> = opened.indices.iter().map(|&k| Var::of(doc, k)).collect();
+    match vars.as_slice() {
+        [one] => Ok(Bound::new(py, one.clone())?.into_any()),
+        _ => Ok(PyTuple::new(py, vars)?.into_any()),
+    }
+}
+
+/// The variables a body's return names as yields: a node's outputs, a
+/// variable itself, or each of a sequence of those.
+fn yields_of(doc: &d::ProfileDoc, value: &Bound<'_, PyAny>) -> PyResult<Vec<d::VarId>> {
+    if value.is_none() {
+        return Ok(Vec::new());
+    }
+    if let Ok(node) = value.extract::<NodeId>() {
+        return Ok(doc.outputs(node.0));
+    }
+    if let Ok(var) = value.extract::<Var>() {
+        return Ok(vec![var.0]);
+    }
+    if value.is_instance_of::<PyList>() || value.is_instance_of::<PyTuple>() {
+        let mut out = Vec::new();
+        for item in value.try_iter()? {
+            out.extend(yields_of(doc, &item?)?);
+        }
+        return Ok(out);
+    }
+    Err(PyTypeError::new_err(format!(
+        "a binder yields nodes and variables, got {}",
+        value.get_type().name()?
+    )))
+}
+
+/// Write `added` after the binder's yields, skipping one it yields.
+fn write_yields(py: Python<'_>, doc: &mut Doc, opened: &Opened, added: &[d::VarId]) -> PyResult<()> {
+    let mut yields: Vec<d::VarId> = doc.inner.yields(opened.binder).to_vec();
+    for &var in added {
+        if !yields.contains(&var) {
+            yields.push(var);
+        }
+    }
+    let edit = d::DocEdit::SetYields {
+        binder: opened.binder.into(),
+        yields: yields.into_iter().map(d::VarRef::from).collect(),
+    };
+    let applied = d::apply(&doc.inner, &edit, Tol::witness()).map_err(|err| edit_err(py, &err))?;
+    doc.accept(applied);
+    Ok(())
+}
+
+/// The block's ends: each node inserted since `before` that stands in
+/// the binder and whose outputs no other inserted node reads.
+fn ends(doc: &d::ProfileDoc, opened: &Opened, before: &[d::RecipeNodeId]) -> Vec<d::VarId> {
+    let added: Vec<d::RecipeNodeId> = doc.ids().into_iter().filter(|id| !before.contains(id)).collect();
+    let inside = |id: d::RecipeNodeId| {
+        doc.node_reach(id)
+            .chain()
+            .is_some_and(|chain| chain.iter().any(|k| opened.indices.contains(k)))
+    };
+    let mut out = Vec::new();
+    for &id in &added {
+        if !inside(id) || matches!(doc.node(id), Some(d::Node::Assertion(_))) {
+            continue;
+        }
+        let outputs = doc.outputs(id);
+        let read_inside = outputs.iter().any(|&var| {
+            doc.var_readers(var)
+                .into_iter()
+                .any(|reader| reader != id && added.contains(&reader))
+        });
+        if !read_inside {
+            out.extend(outputs);
+        }
+    }
+    out
+}
+
+/// `Doc.each(domain, body)`: open, call, yield — or put the document
+/// back and raise.
+pub(crate) fn each_call<'py>(
+    slf: &Bound<'py, Doc>,
+    domain: &Domain,
+    body: &Bound<'py, PyAny>,
+    name: Option<&str>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py = slf.py();
+    let snapshot = Snapshot::of(&slf.borrow());
+    let run = || -> PyResult<Bound<'py, PyAny>> {
+        let opened = open(py, &mut slf.borrow_mut(), domain, name)?;
+        let k = handle(py, &slf.borrow().inner, &opened)?;
+        let value = body.call1((k,))?;
+        let added = yields_of(&slf.borrow().inner, &value)?;
+        write_yields(py, &mut slf.borrow_mut(), &opened, &added)?;
+        Ok(value)
+    };
+    run().inspect_err(|_| snapshot.restore(&mut slf.borrow_mut()))
+}
+
+/// **A binder over a block**: `with doc.each(domain) as k:`. The block
+/// inserts the binder's steps; on leaving it, the binder yields the
+/// block's ends — each node inserted inside the binder whose outputs no
+/// other node of the block reads. An assertion is its own yield. If the
+/// block raises, or the kernel refuses the yields, the document is as
+/// it was before `with`.
+#[pyclass(module = "pncad", unsendable)]
+pub(crate) struct Each {
+    doc: Py<Doc>,
+    domain: Domain,
+    name: Option<String>,
+    entered: Option<(Snapshot, Opened, Vec<d::RecipeNodeId>)>,
+}
+
+impl Each {
+    pub(crate) fn new(doc: Py<Doc>, domain: Domain, name: Option<String>) -> Self {
+        Self {
+            doc,
+            domain,
+            name,
+            entered: None,
+        }
+    }
+}
+
+#[pymethods]
+impl Each {
+    fn __enter__<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        if self.entered.is_some() {
+            return Err(PyValueError::new_err("a binder's block is entered once"));
+        }
+        let doc = self.doc.bind(py);
+        let snapshot = Snapshot::of(&doc.borrow());
+        let before = doc.borrow().inner.ids();
+        let opened = match open(py, &mut doc.borrow_mut(), &self.domain, self.name.as_deref()) {
+            Ok(opened) => opened,
+            Err(err) => {
+                snapshot.restore(&mut doc.borrow_mut());
+                return Err(err);
+            }
+        };
+        let k = handle(py, &doc.borrow().inner, &opened)?;
+        self.entered = Some((snapshot, opened, before));
+        Ok(k)
+    }
+
+    fn __exit__(
+        &mut self,
+        py: Python<'_>,
+        kind: Option<&Bound<'_, PyAny>>,
+        _value: Option<&Bound<'_, PyAny>>,
+        _traceback: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<bool> {
+        let Some((snapshot, opened, before)) = self.entered.take() else {
+            return Err(PyValueError::new_err("a binder's block is left once, after it is entered"));
+        };
+        let doc = self.doc.bind(py);
+        if kind.is_some_and(|k| !k.is_none()) {
+            snapshot.restore(&mut doc.borrow_mut());
+            return Ok(false);
+        }
+        let added = ends(&doc.borrow().inner, &opened, &before);
+        if let Err(err) = write_yields(py, &mut doc.borrow_mut(), &opened, &added) {
+            snapshot.restore(&mut doc.borrow_mut());
+            return Err(err);
+        }
+        Ok(false)
+    }
+
+    fn __repr__(&self) -> &'static str {
+        "Each(…)"
+    }
+}
+
+/// Register the binder door's block type on the module.
+pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<Each>()?;
+    Ok(())
+}

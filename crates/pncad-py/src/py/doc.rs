@@ -1140,7 +1140,7 @@ impl Doc {
     /// single edit, they project a kernel outcome whose document and
     /// maintenance were already paired below this wrapper, and they
     /// carry that pairing across whole.
-    fn accept(&mut self, applied: d::Applied<d::ProfileProgram>) -> d::EditRecord {
+    pub(crate) fn accept(&mut self, applied: d::Applied<d::ProfileProgram>) -> d::EditRecord {
         self.take_up(applied.doc, applied.maintenance);
         applied.record
     }
@@ -1670,6 +1670,46 @@ impl Doc {
     /// a label refuses before anything is applied (`label_blank`,
     /// `label_line_break`, `label_control_character`,
     /// `label_direction_control`).
+    /// **A binder** `{k in domain: …}` (D10 `[repetition]`): the one
+    /// way repetition is written. `domain` is a count (an `int`, a count
+    /// `Formula` or a variable), a sequence of counts for a binder of
+    /// several indices (outermost first, a grid), or a family — a
+    /// pattern's node or a yield's `Var` — whose own binder is
+    /// re-entered, so its members are read in lockstep (`k in holes`).
+    ///
+    /// With `body`, the door declares the binder's indices (named
+    /// `name`, default `k`, made fresh where taken), calls `body` with
+    /// the index (a `Var`, or a tuple of them), and writes what `body`
+    /// returns — a node, a variable, or a sequence of them — as the
+    /// binder's yields: a family to every reader outside. It answers
+    /// `body`'s return. Without `body` it answers a block,
+    /// `with doc.each(n) as k:`, whose yields are the block's ends: each
+    /// node the block inserted inside the binder whose outputs nothing
+    /// else in the block reads.
+    ///
+    /// One action: if `body` or the block raises, or the kernel refuses
+    /// the binder or its yields (`EditError` `index`, `yields`,
+    /// `slot_var_kind`), the document is as it was and the error
+    /// propagates. A binder that yields nothing refuses at evaluation
+    /// (`yields_nothing`); an assertion is its own yield.
+    #[pyo3(signature = (domain, body=None, *, name=None))]
+    fn each<'py>(
+        slf: &Bound<'py, Self>,
+        domain: super::each::Domain,
+        body: Option<&Bound<'py, PyAny>>,
+        name: Option<&VarName>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let name = name.map(|n| n.0.as_str().to_owned());
+        match body {
+            Some(body) => super::each::each_call(slf, &domain, body, name.as_deref()),
+            None => Ok(Bound::new(
+                slf.py(),
+                super::each::Each::new(slf.clone().unbind(), domain, name),
+            )?
+            .into_any()),
+        }
+    }
+
     #[pyo3(signature = (node, *, label=None))]
     fn insert(&mut self, py: Python<'_>, node: &Node, label: Option<&str>) -> PyResult<NodeId> {
         let label = label.map(|text| label_from_text(py, text)).transpose()?;
@@ -3403,7 +3443,7 @@ impl Node {
     #[pyo3(signature = (index, source, target, steps, across=None))]
     fn linear_pattern(
         py: Python<'_>,
-        index: &VarName,
+        index: VarArg,
         source: BodyArg,
         target: SpaceArg,
         steps: Vec<(DirectionArg, super::expr::SlotArg)>,
@@ -3414,7 +3454,7 @@ impl Node {
             .map(|(along, pitch)| pattern_step(py, along, &pitch))
             .collect::<PyResult<Vec<_>>>()?;
         pattern_node(pncad::pattern::linear_pattern(
-            &index.0,
+            &index,
             source.read(),
             target.read(),
             &steps,
@@ -3431,8 +3471,8 @@ impl Node {
     #[pyo3(signature = (outer, inner, source, target, across=None))]
     fn grid(
         py: Python<'_>,
-        outer: (VarName, DirectionArg, super::expr::SlotArg),
-        inner: (VarName, DirectionArg, super::expr::SlotArg),
+        outer: (VarArg, DirectionArg, super::expr::SlotArg),
+        inner: (VarArg, DirectionArg, super::expr::SlotArg),
         source: BodyArg,
         target: SpaceArg,
         across: Option<Vec<String>>,
@@ -3440,8 +3480,8 @@ impl Node {
         let (outer_k, outer_along, outer_pitch) = outer;
         let (inner_k, inner_along, inner_pitch) = inner;
         pattern_node(pncad::pattern::grid(
-            (&outer_k.0, pattern_step(py, outer_along, &outer_pitch)?),
-            (&inner_k.0, pattern_step(py, inner_along, &inner_pitch)?),
+            (&outer_k, pattern_step(py, outer_along, &outer_pitch)?),
+            (&inner_k, pattern_step(py, inner_along, &inner_pitch)?),
             source.read(),
             target.read(),
             slides_across(across)?,
@@ -3467,7 +3507,7 @@ impl Node {
     fn circular_pattern(
         py: Python<'_>,
         doc: &Doc,
-        index: &VarName,
+        index: VarArg,
         source: BodyArg,
         target: SpaceArg,
         axis: RingAxisArg,
@@ -3496,7 +3536,7 @@ impl Node {
         };
         pattern_node(pncad::pattern::circular_pattern(
             &doc.inner,
-            &index.0,
+            &index,
             source.read(),
             target.read(),
             ring_axis(py, axis, slide)?,
@@ -3510,7 +3550,7 @@ impl Node {
     fn bolt_circle(
         py: Python<'_>,
         doc: &Doc,
-        index: &VarName,
+        index: VarArg,
         count: super::expr::SlotArg,
         source: BodyArg,
         target: SpaceArg,
@@ -3519,7 +3559,7 @@ impl Node {
         let count = super::pose::scalar_at(py, d::Dimension::Count, &count, "ring's count")?;
         pattern_node(pncad::pattern::bolt_circle(
             &doc.inner,
-            &index.0,
+            &index,
             count,
             source.read(),
             target.read(),
@@ -3904,6 +3944,16 @@ impl VarArg {
         match self {
             Self::Id(var) => d::VarRef::Id(var.0),
             Self::Name(name) => d::VarRef::Name(name.0.clone()),
+        }
+    }
+}
+
+/// A pattern writer's index, by identity or by name.
+impl pncad::pattern::IndexRead for VarArg {
+    fn count_read(&self) -> d::Formula {
+        match self {
+            Self::Id(var) => pncad::pattern::IndexRead::count_read(&var.0),
+            Self::Name(name) => pncad::pattern::IndexRead::count_read(&name.0),
         }
     }
 }

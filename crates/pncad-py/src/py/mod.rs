@@ -7,6 +7,7 @@ pub(crate) mod doc;
 mod expr;
 mod mate;
 mod measure;
+mod each;
 mod mesh;
 mod path;
 mod pick;
@@ -911,6 +912,7 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     mate::register(m)?;
     assembly::register(m)?;
     refactor::register(m)?;
+    each::register(m)?;
     checks::register(m)?;
     mesh::register(m)?;
     value::register(m)?;
