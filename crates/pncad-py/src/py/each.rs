@@ -97,7 +97,9 @@ fn open(py: Python<'_>, doc: &mut Doc, domain: &Domain, name: Option<&str>) -> P
                 .ok_or_else(|| {
                     PyValueError::new_err(format!(
                         "{} is no family a binder yields, so it names no keys to range over",
-                        doc.inner.spoken(node.0)
+                        pncad::document::sentence!(
+                            pncad::document::Speaker::of(&doc.inner).node(node.0)
+                        )
                     ))
                 });
         }
@@ -130,7 +132,8 @@ fn open(py: Python<'_>, doc: &mut Doc, domain: &Domain, name: Option<&str>) -> P
                     .map(|&prev| d::Formula::var(prev, d::Dimension::Count)),
             },
         };
-        let applied = d::apply(&doc.inner, &edit, Tol::witness()).map_err(|err| edit_err(py, &err))?;
+        let applied =
+            d::apply(&doc.inner, &edit, Tol::witness()).map_err(|err| edit_err(py, &err))?;
         doc.accept(applied);
         indices.push(
             doc.inner
@@ -145,10 +148,14 @@ fn open(py: Python<'_>, doc: &mut Doc, domain: &Domain, name: Option<&str>) -> P
 }
 
 /// The index handle `body` takes: one `Var`, or a tuple of them.
-fn handle<'py>(py: Python<'py>, doc: &d::ProfileDoc, opened: &Opened) -> PyResult<Bound<'py, PyAny>> {
+fn handle<'py>(
+    py: Python<'py>,
+    doc: &d::ProfileDoc,
+    opened: &Opened,
+) -> PyResult<Bound<'py, PyAny>> {
     let vars: Vec<Var> = opened.indices.iter().map(|&k| Var::of(doc, k)).collect();
     match vars.as_slice() {
-        [one] => Ok(Bound::new(py, one.clone())?.into_any()),
+        [one] => Ok(Bound::new(py, *one)?.into_any()),
         _ => Ok(PyTuple::new(py, vars)?.into_any()),
     }
 }
@@ -179,7 +186,12 @@ fn yields_of(doc: &d::ProfileDoc, value: &Bound<'_, PyAny>) -> PyResult<Vec<d::V
 }
 
 /// Write `added` after the binder's yields, skipping one it yields.
-fn write_yields(py: Python<'_>, doc: &mut Doc, opened: &Opened, added: &[d::VarId]) -> PyResult<()> {
+fn write_yields(
+    py: Python<'_>,
+    doc: &mut Doc,
+    opened: &Opened,
+    added: &[d::VarId],
+) -> PyResult<()> {
     let mut yields: Vec<d::VarId> = doc.inner.yields(opened.binder).to_vec();
     for &var in added {
         if !yields.contains(&var) {
@@ -198,7 +210,11 @@ fn write_yields(py: Python<'_>, doc: &mut Doc, opened: &Opened, added: &[d::VarI
 /// The block's ends: each node inserted since `before` that stands in
 /// the binder and whose outputs no other inserted node reads.
 fn ends(doc: &d::ProfileDoc, opened: &Opened, before: &[d::RecipeNodeId]) -> Vec<d::VarId> {
-    let added: Vec<d::RecipeNodeId> = doc.ids().into_iter().filter(|id| !before.contains(id)).collect();
+    let added: Vec<d::RecipeNodeId> = doc
+        .ids()
+        .into_iter()
+        .filter(|id| !before.contains(id))
+        .collect();
     let inside = |id: d::RecipeNodeId| {
         doc.node_reach(id)
             .chain()
@@ -307,7 +323,12 @@ impl Each {
         let doc = self.doc.bind(py);
         let snapshot = Snapshot::of(&doc.borrow());
         let before = doc.borrow().inner.ids();
-        let opened = open(py, &mut doc.borrow_mut(), &self.domain, self.name.as_deref());
+        let opened = open(
+            py,
+            &mut doc.borrow_mut(),
+            &self.domain,
+            self.name.as_deref(),
+        );
         let opened = match opened {
             Ok(opened) => opened,
             Err(err) => {
@@ -328,7 +349,9 @@ impl Each {
         _traceback: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<bool> {
         let Some((snapshot, opened, before)) = self.entered.take() else {
-            return Err(PyValueError::new_err("a binder's block is left once, after it is entered"));
+            return Err(PyValueError::new_err(
+                "a binder's block is left once, after it is entered",
+            ));
         };
         let doc = self.doc.bind(py);
         if kind.is_some_and(|k| !k.is_none()) {
