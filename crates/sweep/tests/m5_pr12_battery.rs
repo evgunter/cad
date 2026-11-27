@@ -320,6 +320,92 @@ fn p3_spine_regularity_refuses_before_the_torus_is_minted() {
     }
 }
 
+/// **The pip rim's ring is predicate 3's decision, and nothing else's.**
+/// The ball rolls outside the pip's sphere (radius `R`, centre `h₀ =
+/// R − depth` over the face) and under the face, so its centre is `R + r`
+/// from the sphere's and `h₀ + r` below it: the spine is
+/// `s = √((R + r)² − (h₀ + r)²)`, and `s = r` at
+/// `r = (R − h₀) + √(2R(R − h₀))` ≈ 0.1614 on this pip. Below it the
+/// battery passes and the torus holds exactly that spine over the tube;
+/// above it predicate 3 refuses and no torus is minted. Either way the
+/// decision trail holds predicate 3's row and neither of the ring
+/// convention's own rows: the ring is minted from predicate 3's token,
+/// not decided a second time.
+///
+/// Mutant: the post-battery mint taking its ring from `RingTorus::of` on
+/// the run's band records `torus_tube_positive` and reds the trail.
+#[test]
+fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
+    let body = pipped(0.5, 0.02);
+    let edges = rim_edges(&body);
+    let (big, h0) = (0.5_f64, 0.48_f64);
+    let spine = |r: f64| ((big + r).powi(2) - (h0 + r).powi(2)).sqrt();
+    let fold = (big - h0) + (2.0 * big * (big - h0)).sqrt();
+    for (r, regular) in [(0.15, true), (0.17, false)] {
+        assert_eq!(
+            spine(r) > r,
+            regular,
+            "the premise: r = {r} is on its side of {fold}"
+        );
+        let req = BlendRequest {
+            body: &body,
+            edges: edges.clone(),
+            size: r,
+        };
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = run_battery(&req, band());
+        let trail = bracket.finish();
+        let decided = |name: &str| {
+            trail
+                .verdicts
+                .iter()
+                .filter(|v| v.predicate == name)
+                .count()
+                + trail
+                    .escalations
+                    .iter()
+                    .filter(|e| e.predicate() == name)
+                    .count()
+        };
+        assert!(
+            decided("fillet3_spine_regularity") >= 1,
+            "r = {r}: predicate 3 decided the spine"
+        );
+        for row in ["torus_tube_positive", "ring_torus_convention"] {
+            assert_eq!(
+                decided(row),
+                0,
+                "r = {r}: the ring is not decided again under {row}"
+            );
+        }
+        match (regular, got) {
+            (true, Ok(verdict)) => {
+                let mut tori = 0;
+                for link in verdict.chains.iter().flat_map(|c| c.links()) {
+                    let geom::Surface::Torus {
+                        major_radius,
+                        minor_radius,
+                        ..
+                    } = link.blend.surface
+                    else {
+                        panic!("r = {r}: a pip rim's band is a torus");
+                    };
+                    tori += 1;
+                    assert!(
+                        (major_radius - spine(r)).abs() < 1e-9,
+                        "r = {r}: the ring's major radius {major_radius} is the spine {}",
+                        spine(r)
+                    );
+                    assert_eq!(minor_radius, r, "r = {r}: the tube is the ball");
+                }
+                assert!(tori > 0, "r = {r}: the rim's links are minted");
+            }
+            (false, Err(BlendError::SpineIrregular { radius, .. })) => assert_eq!(radius, r),
+            (_, other) => panic!("r = {r}: expected regular = {regular}, got {other:?}"),
+        }
+    }
+}
+
 // ---------------------------------------------------------------------
 // Predicate 4 — fillet3_chain_g1.
 // ---------------------------------------------------------------------

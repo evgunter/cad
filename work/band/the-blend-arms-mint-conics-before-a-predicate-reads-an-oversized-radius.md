@@ -2,10 +2,11 @@
 id: the-blend-arms-mint-conics-before-a-predicate-reads-an-oversized-radius
 kind: issue
 title: The blend arms mint their circles before any predicate reads the radius: a finite radius past 1.5e308 panics a fillet, and the cylinder-sphere centre takes a root the room does not decide
-status: open
+status: closed
 opened: 2026-11-23
 priority: P2
 cost: M
+closed: 2026-11-27
 ---
 
 
@@ -57,3 +58,14 @@ a refusal, a predicate that bounds the radius before the arm runs, or
 the root re-posed on the room's own factors. The first two are the
 design question `work/germ/no-sign-decision-gives-a-conic-a-finite-size.md`
 states.
+
+## Closed
+
+2026-11-27, by GERM's S2 (`germ/sizes-s2`): the arms return records of
+numbers and mint every size they compute as they compute it, so no conic
+exists before the battery passes and none is built from an unminted
+size. The lantern at `1.5e308` and `f64::MAX` refuses typed
+(`conic_sizes_are_decided::a_blend_past_half_the_float_range_refuses_typed`),
+and the bare arms no longer panic. The decisions this row named as
+missing stay BAND's:
+`work/band/the-blend-arms-trim-radii-and-cylinder-sphere-root-are-decided-by-no-predicate.md`.

@@ -42,6 +42,7 @@ use geom_brep::SurfaceSide::{self, Inner, Outer};
 use geom_core::{Point3, Vec3};
 use sweep::blend::arms::{BlendArm, Branch, EdgeBlend, Meridian, Ruling, plane_sphere_blend};
 use sweep::blend::{Convexity, FILLET3_SPINE_KIND_RECOURSE, ball_side};
+use sweep::test_support::minted_arm;
 
 const EPS: f64 = 1e-12;
 
@@ -258,7 +259,7 @@ impl Row {
                 "{}: the fixture is coaxial, departures {da}/{db}",
                 self.arm.name()
             );
-            let b = sheet.blend(ta, tb, radius, Branch::Rim);
+            let b = minted_arm(sheet.blend(ta, tb, radius, Branch::Rim));
             let center = sweep::blend::arms::sheet_center(
                 self.rim,
                 sheet.sheet_normal(),
@@ -283,7 +284,7 @@ impl Row {
                 "{}: the fixture shares its ruling, departures {da}/{db}",
                 self.arm.name()
             );
-            let b = sheet.blend(ta, tb, radius, Branch::Rim);
+            let b = minted_arm(sheet.blend(ta, tb, radius, Branch::Rim));
             let center = sweep::blend::arms::sheet_center(
                 self.rim,
                 sheet.tau.get(),
@@ -482,7 +483,7 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
     let rim = Point3::new(1.0, 0.0, 0.0);
     let n = Vec3::new(0.0, -1.0, 0.0);
     for sphere_sense in [true, false] {
-        let old = plane_sphere_blend(
+        let old = minted_arm(plane_sphere_blend(
             Point3::new(0.0, 0.0, 0.0),
             n,
             Vec3::new(1.0, 0.0, 0.0),
@@ -492,7 +493,7 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
             sphere_sense,
             // A CONVEX chain: the ball rests on the material side of both.
             Convexity::Convex,
-        );
+        ));
         let sheet = Meridian {
             axis: geom::Line {
                 origin: Point3::new(0.0, 0.0, 0.0),
@@ -514,7 +515,7 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
                 ball_side(Convexity::Convex, sphere_sense),
             )
             .unwrap();
-        let new = sheet.blend(tp, ts, radius, Branch::Rim);
+        let new = minted_arm(sheet.blend(tp, ts, radius, Branch::Rim));
         let (
             Surface::Torus {
                 frame: torus_frame_2,

@@ -99,7 +99,7 @@ use geom_core::k_stats::TestSite;
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
 
-use super::arms::{chamfer_corner_patch, corner_ball, line_meet};
+use super::arms::{chamfer_corner_patch, corner_ball, line_meet, refused_at};
 use super::battery::{
     Chain, Convexity, Link, MixedVertex, Turn, TurnRunOut, carrier_of, classified,
     face_clearance_margin, outward, same_supports,
@@ -1737,8 +1737,7 @@ fn corner_reach<T: Decide + Bounds>(
     v: VertexKey,
     here: &[(usize, &Link<T>)],
     mixed: &[MixedVertex],
-    size: T,
-    kind: BlendKind,
+    (size, kind, band): (T, BlendKind, Band),
 ) -> Result<Option<CornerReach<T>>, BlendError> {
     let links: Vec<&Link<T>> = here.iter().map(|(_, l)| *l).collect();
     let mut chains: Vec<usize> = here.iter().map(|(ci, _)| *ci).collect();
@@ -1770,14 +1769,22 @@ fn corner_reach<T: Decide + Bounds>(
                 "a corner whose convexity mixes is not a mixed corner the battery admitted",
             )
         })?;
-        return mixed_corner_reach(body, *m, here, (&faces, pv, normals), (size, kind), chains)
-            .map(Some);
+        return mixed_corner_reach(
+            body,
+            *m,
+            here,
+            (&faces, pv, normals),
+            (size, kind, band),
+            chains,
+        )
+        .map(Some);
     }
     let mut bounds = Vec::new();
     let mut confine = None;
     let (q, anchors, surface) = match kind {
         BlendKind::Fillet => {
-            let ball = corner_ball([pv; 3], normals, size, links[0].convexity);
+            let ball = corner_ball([pv; 3], normals, size, links[0].convexity)
+                .map_err(refused_at(EntityId::Vertex(v)))?;
             let c = ball.center;
             bounds.push((Role::Band, Bound::OutsideBall { o: c, r: size }));
             // Every extreme point of the corner's material — the vertex,
@@ -1807,7 +1814,11 @@ fn corner_reach<T: Decide + Bounds>(
                     bounds.push((Role::Other, half_space(c, tau, pv)));
                 }
             }
-            (pv + (c - pv) * T::from_f64(0.25), vec![c], ball.surface)
+            let sphere = Surface::Sphere {
+                frame: ball.frame,
+                radius: ball.radius.get(),
+            };
+            (pv + (c - pv) * T::from_f64(0.25), vec![c], sphere)
         }
         BlendKind::Chamfer => {
             // Each support's foot: where the two trimlines on it cross.
@@ -1937,7 +1948,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
     m: MixedVertex,
     here: &[(usize, &Link<T>)],
     (faces, pv, normals): (&[FaceKey], Point3<T>, [Vec3<T>; 3]),
-    (size, kind): (T, BlendKind),
+    (size, kind, band): (T, BlendKind, Band),
     chains: Vec<usize>,
 ) -> Result<CornerReach<T>, BlendError> {
     let v = m.vertex;
@@ -1948,7 +1959,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
         host_normal: n_e,
         pair,
         ..
-    } = mixed_corner_geometry((v, m), &links, faces, (pv, normals), size, kind)?;
+    } = mixed_corner_geometry((v, m), &links, faces, (pv, normals), (size, band), kind)?;
     // The patch is the pair's link, and does to the material what the
     // pair's bands do: the reach is named by a pair band's chain.
     let chain = here
@@ -2976,7 +2987,7 @@ pub(crate) fn band_reach<T: Decide + Bounds>(
         if !fan.iter().all(|e| requested.binary_search(e).is_ok()) {
             continue;
         }
-        if let Some((r, ends)) = corner_reach(body, v, &at(v), mixed, size, kind)? {
+        if let Some((r, ends)) = corner_reach(body, v, &at(v), mixed, (size, kind, band))? {
             reaches.push(r);
             corners.push((v, ends));
         }
@@ -3403,8 +3414,9 @@ fn metered<T: Decide + Bounds>(
 
 /// The test-support door to [`band_reach`] alone, for a fillet request:
 /// its links resolved, walked into chains and broken at their turns as
-/// the battery builds the verdict's chains, and no other predicate run
-/// but the carve's plan of what the verdict consumes
+/// the battery builds the verdict's chains, their bands minted on
+/// predicate 3's tokens as the battery mints them, and no other
+/// predicate run but the carve's plan of what the verdict consumes
 /// (`consume::plan`) — so a row can pin the reach on a body some earlier
 /// predicate or door refuses, over the chains production meters. No
 /// predicate 6 runs, so it knows no mixed corner, and one with all
@@ -3430,6 +3442,8 @@ pub fn band_reach_for_tests<T: Decide + Bounds>(
     }
     let (chains, _) =
         super::battery::broken_at_turns(req.body, super::battery::walk_chains(links), band)?;
+    let regular = super::battery::spine_tokens(&chains, band)?;
+    let chains = super::battery::minted(chains, regular)?;
     band_reach(
         req.body,
         (&chains, &[], &[]),

@@ -38,7 +38,7 @@ use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{Convexity, blend_sense};
 use sweep::test_support::pappus::{pappus_volume, sector, segment, triangle};
-use sweep::test_support::{domed_cavity, rim_arcs_at, waisted};
+use sweep::test_support::{domed_cavity, minted_arm, rim_arcs_at, waisted};
 use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> Tol {
@@ -193,7 +193,16 @@ fn the_plane_sphere_fold_is_an_xnor_in_all_four_quadrants() {
         (false, Convexity::Concave),
     ] {
         let convex = blend_sense(convexity);
-        let blend = plane_sphere_blend(origin, n, u, sphere_c, big_r, r, sphere_convex, convexity);
+        let blend = minted_arm(plane_sphere_blend(
+            origin,
+            n,
+            u,
+            sphere_c,
+            big_r,
+            r,
+            sphere_convex,
+            convexity,
+        ));
         let Surface::Torus {
             frame: carrier_frame,
             major_radius,

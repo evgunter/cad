@@ -264,7 +264,7 @@ pub(super) fn read<T: Decide>(
     other: &Link<T>,
 ) -> Result<JunctionReading<T>, BlendError> {
     let of = |l: &Link<T>| {
-        BallSection::of(&l.blend, p).ok_or_else(|| {
+        BallSection::of(&l.blend.record.band, p).ok_or_else(|| {
             unbuilt_geometry(
                 EntityId::Edge(l.edge),
                 "a junction's band has no rolling-ball section",

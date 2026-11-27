@@ -207,6 +207,7 @@ fn ball<T: Real>(verts: [[f64; 3]; 3], n: [[f64; 3]; 3], r: f64) -> Point3<T> {
         T::from_f64(r),
         Convexity::Convex,
     )
+    .expect("the ball's radius is a size")
     .center
 }
 

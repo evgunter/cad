@@ -189,10 +189,17 @@ numbers". It is moved to GERM, or closed by this PR with a note.
   - `EdgeBlend.surface` (`arms.rs:610`, `:1207`, …) and its trims are
     filled here.
 - **The blend torus is minted through P3's token in this stage.**
-  - `spine_regularity` (`battery.rs:818`) returns, on `Positive` only, a
-    token that nothing else constructs.
-  - `RingTorus` gains one door that takes the token and the record's
-    `(s, r)`.
+  - The token is `geom::SpineRegular`, beside `RingTorus`: a sweep type
+    cannot reach `RingTorus`'s private fields, and geom cannot name a
+    type only sweep constructs. Its one mint, `SpineRegular::decide`,
+    decides P3's margin `r − r²·(1/s)` (the spelling P3 recorded before,
+    bit for bit) under the caller's row name, as `RingTorus::of_at`'s
+    `RingSites` already lets a reader name its rows.
+  - `spine_regularity` (`battery.rs:818`) calls it under
+    `fillet3_spine_regularity` and returns the token on `Positive` only,
+    mapping every other verdict to its refusals as before.
+  - `RingTorus` gains one door, `RingTorus::of_regular_spine(token)`. It
+    takes no numbers but the token's `(s, r)`.
   - P3's margin is `(s − r)·r/s`. With `0 < r < s`, a positive margin
     implies both ring halves positive on the band (PR 7645, designer A's
     condition).
@@ -237,8 +244,12 @@ numbers". It is moved to GERM, or closed by this PR with a note.
    - It passes an exact mint. The missing battery decision for it stays
      BAND's, filed and not built here.
 2. The arms still never refuse anything a battery predicate refuses
-   first. The only new arm refusal is the mint's overflow, and every arm
-   refusal reaches the request as a typed `BlendError`.
+   first. The only new arm refusal is the mint's, and every arm refusal
+   reaches the request as a typed `BlendError`. The mint refuses an
+   overflow, and an exact zero: a coaxial spine `|s| = 0` or a trim
+   `rho = 0`, a ball centre or a contact exactly on the axis. Before S2
+   such a spine reached P3 as `SpineIrregular`. That case is measure
+   zero; at `Interval` a straddle `[0, x]` is a size and is unchanged.
 3. No `Surface` or `Curve3` is constructed before the battery passes.
    "Run over the inputs before a single surface is minted" is true by
    type.

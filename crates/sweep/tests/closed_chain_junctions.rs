@@ -253,7 +253,7 @@ fn every_junction_of_every_walked_chain_touches_both_its_links() {
 }
 
 /// The incidence assertion itself, on one chain.
-fn assert_incident(chain: &Chain<f64>, name: &str) {
+fn assert_incident<B>(chain: &Chain<f64, B>, name: &str) {
     let links: Vec<_> = chain.links().collect();
     let n = links.len();
     for j in &chain.junctions {

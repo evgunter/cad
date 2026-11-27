@@ -60,7 +60,9 @@ use crate::blend::admit::{
     AdmittedOpen, CornerFaces, CornerLinks, Foot, Joint, Junction, OpenBand, PlannedStation,
     RequestedBoundary, StationKind,
 };
-use crate::blend::arms::{BallSection, chamfer_corner_patch, corner_ball, line_meet};
+use crate::blend::arms::{
+    ArmSize, BallSection, chamfer_corner_patch, corner_ball, line_meet, refused_at, sized,
+};
 use crate::blend::battery::{Convexity, EndSection, Link, MixedVertex, Overrun, Turn, signed};
 use crate::blend::build::{fan_at, octant_chart, outward_of};
 use crate::blend::junction::{self, JunctionReading, MixedTrim, strut_foot};
@@ -185,7 +187,7 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
     body: &Body<T>,
     links: CornerLinks<'a, T>,
     mixed: Option<MixedVertex>,
-    radius: T,
+    (radius, band): (T, Band),
     kind: BlendKind,
 ) -> Result<Corner<'a, T>, BlendError> {
     // Both corner tokens are derived from THIS vertex, here: the
@@ -211,7 +213,7 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
             .vec();
     }
     if let Some(mixed) = mixed {
-        return mixed_corner_plan(links, faces, mixed, (p, normals), radius, kind);
+        return mixed_corner_plan(links, faces, mixed, (p, normals), (radius, band), kind);
     }
     // Any one incident link answers for all of them (`Corner`'s field
     // doc): the battery's corner predicate admits a corner patch only
@@ -219,7 +221,8 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
     let convexity = links.first().convexity();
     let (arcs, feet, surface) = match kind {
         BlendKind::Fillet => {
-            let ball = corner_ball([p; 3], normals, radius, convexity);
+            let ball = corner_ball([p; 3], normals, radius, convexity)
+                .map_err(refused_at(EntityId::Vertex(vertex)))?;
             // The ball at rest is at distance `radius` from every
             // support — inside the material at a convex corner, in the
             // void at a concave one — so its foot on each is the
@@ -248,7 +251,7 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
                 feet.map(Foot::At),
                 Surface::Sphere {
                     frame: geom::Frame::new(ball.center, axis, u_ref),
-                    radius,
+                    radius: ball.radius.get(),
                 },
             )
         }
@@ -292,12 +295,12 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
 ///   its two strips' trimlines cross; on `E`, each pair strip's trimline
 ///   meets the chord strip's, the line `s` in from the chord the odd
 ///   strip leaves in `E`; the patch is the plane through the four.
-fn mixed_corner_plan<'a, T: Real>(
+fn mixed_corner_plan<'a, T: Decide>(
     links: CornerLinks<'a, T>,
     faces: CornerFaces,
     mixed: MixedVertex,
     at: (Point3<T>, [Vec3<T>; 3]),
-    radius: T,
+    radius: (T, Band),
     kind: BlendKind,
 ) -> Result<Corner<'a, T>, BlendError> {
     let vertex = links.vertex();
@@ -353,12 +356,12 @@ pub(in crate::blend) struct PairFeet<T: Real> {
 /// three links, its faces and its vertex's point and outward normals:
 /// the patch ([`MixedGeometry`]). The plan carves it, and the band's
 /// reach meters it (`reach::mixed_corner_reach`).
-pub(in crate::blend) fn mixed_corner_geometry<T: Real>(
+pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
     (vertex, mixed): (VertexKey, MixedVertex),
     links: &[&Link<T>],
     faces: &[FaceKey],
     (p, normals): (Point3<T>, [Vec3<T>; 3]),
-    radius: T,
+    (radius, band): (T, Band),
     kind: BlendKind,
 ) -> Result<MixedGeometry<T>, BlendError> {
     let (odd, pair): (Vec<&Link<T>>, Vec<&Link<T>>) =
@@ -421,16 +424,25 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Real>(
                 feet[slot(f)?] = Foot::At(r.centre + normals[slot(f)?] * toward);
             }
             feet[slot(host)?] = Foot::PerEdge(rests.map(|(e, r)| (e, r.centre + n_e * toward)));
-            let two_r = radius + radius;
+            // The patch's ring: `r + r` through the one mint, then decided a
+            // ring on the run's band like any producer's torus.
+            let two_r = sized(radius + radius, ArmSize::CornerRing)
+                .map_err(refused_at(EntityId::Vertex(vertex)))?;
+            let ring = geom::RingTorus::of(two_r.get(), radius, band).map_err(|not| {
+                BlendError::CornerRing {
+                    vertex,
+                    source: not.escalation(band),
+                }
+            })?;
             (
                 CornerArcs::Mixed {
                     sections: [rests[0], rests[1], section(odd, q, a_odd_unit)],
-                    host: (p_e, two_r),
+                    host: (p_e, two_r.get()),
                 },
                 Surface::Torus {
                     frame: geom::Frame::new(q, a_odd, (rests[0].1.centre - q).normalize()),
-                    major_radius: two_r,
-                    minor_radius: radius,
+                    major_radius: ring.major_radius(),
+                    minor_radius: ring.minor_radius(),
                 },
             )
         }
@@ -2006,7 +2018,8 @@ mod tests {
                     .also(*o)
                     .expect("every filtered link touches v");
             }
-            let corner = corner_plan(&body, corner_links, None, R, BlendKind::Fillet)
+            let band = geom_core::Band::linear(Tol::witness()).expect("the run's band");
+            let corner = corner_plan(&body, corner_links, None, (R, band), BlendKind::Fillet)
                 .expect("either verdict plans");
             let super::CornerArcs::Ball(centre, _) = corner.arcs else {
                 panic!("a fillet corner plans an arc centre");
@@ -2041,5 +2054,131 @@ mod tests {
             (ax + kx).norm() < 1e-14,
             "the two verdicts' chart poles are antipodal (the fold's sign)"
         );
+    }
+
+    /// **The flush mixed corner's links, admitted at its vertex**: the L
+    /// prism 2 tall, its reflex vertical at the origin the odd edge and
+    /// the floor's two edges from the origin the pair, through the
+    /// battery at `size`, with the corner's mixed verdict.
+    fn flush_corner(
+        body: &topo::Body<f64>,
+        size: f64,
+    ) -> (crate::blend::battery::BatteryVerdict<f64>, topo::VertexKey) {
+        let at = |q: (f64, f64, f64)| geom_core::Point3::new(q.0, q.1, q.2);
+        let edge = |a: (f64, f64, f64), b: (f64, f64, f64)| {
+            topo::query::all_edges(body)
+                .into_iter()
+                .find(|&e| {
+                    let (u, v) = body.edge_vertices(e).expect("an edge's ends");
+                    let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                    let near = |x: geom_core::Point3<f64>, y: geom_core::Point3<f64>| {
+                        (x - y).norm() < 1e-12
+                    };
+                    (near(p(u), at(a)) && near(p(v), at(b)))
+                        || (near(p(u), at(b)) && near(p(v), at(a)))
+                })
+                .expect("the fixture's edge")
+        };
+        let o = (0.0, 0.0, 0.0);
+        let edges = vec![
+            edge(o, (0.0, 0.0, 2.0)),
+            edge(o, (1.0, 0.0, 0.0)),
+            edge(o, (0.0, 1.0, 0.0)),
+        ];
+        let req = crate::blend::battery::BlendRequest { body, edges, size };
+        let band = geom_core::Band::linear(Tol::witness()).expect("the run's band");
+        let verdict =
+            crate::blend::battery::run_battery(&req, band).expect("the flush corner passes");
+        let v = verdict.mixed.first().expect("the corner is mixed").vertex;
+        (verdict, v)
+    }
+
+    /// **A mixed corner's ring is minted, `r + r` through the one mint and
+    /// then decided a ring on the run's band.** The corner's links are
+    /// the battery's at a buildable size; its torus is asked at a ball
+    /// past half the float range, where `r + r` is no size, and at one
+    /// inside the band, where the ring is not decided. Both refuse typed
+    /// at the corner's vertex, and the buildable size mints the ring at
+    /// `2r` over `r`.
+    ///
+    /// Mutant: the corner torus stating `major_radius: r + r` unminted
+    /// builds an infinite ring at the first size.
+    #[test]
+    fn a_mixed_corners_ring_is_minted_on_the_runs_band() {
+        let body = crate::test_support::prism_at(
+            crate::test_support::corners::<f64>(&[
+                (
+                    -1.5 * core::f64::consts::FRAC_1_SQRT_2,
+                    -1.5 * core::f64::consts::FRAC_1_SQRT_2,
+                ),
+                (1.0, -1.0),
+                (1.0, 0.0),
+                (0.0, 0.0),
+                (0.0, 1.0),
+                (-1.0, 1.0),
+            ]),
+            0.0,
+            2.0,
+            Tol::witness(),
+        );
+        let (verdict, v) = flush_corner(&body, 0.1);
+        let mixed = verdict.mixed[0];
+        let band = geom_core::Band::linear(Tol::witness()).expect("the run's band");
+        let plan = |size: f64| {
+            let admitted: Vec<AdmittedOpen<'_, f64>> = verdict
+                .chains
+                .iter()
+                .map(|c| {
+                    OpenBand::admit(&body, c)
+                        .expect("plane–plane links")
+                        .first()
+                })
+                .collect();
+            let mut here = admitted.iter().filter(|o| {
+                let l = o.link();
+                l.start == v || l.end == v
+            });
+            let mut links = CornerLinks::seed(v, *here.next().expect("a seed")).expect("at v");
+            for o in here {
+                links.also(*o).expect("at v");
+            }
+            corner_plan(&body, links, Some(mixed), (size, band), BlendKind::Fillet)
+        };
+        let built = plan(0.1).expect("the buildable size plans");
+        let Surface::Torus {
+            major_radius,
+            minor_radius,
+            ..
+        } = built.surface
+        else {
+            panic!("a mixed fillet corner's patch is a torus");
+        };
+        assert_eq!(
+            (major_radius, minor_radius),
+            (0.2, 0.1),
+            "the ring is 2r over r"
+        );
+        let huge = 1.5e308_f64;
+        assert!((huge + huge).is_infinite(), "the premise: r + r overflows");
+        match plan(huge).map(|c| c.surface) {
+            Err(crate::blend::BlendError::ComputedSize {
+                at: topo::EntityId::Vertex(at),
+                size: crate::blend::arms::ArmSize::CornerRing,
+                refusal: geom_core::SizeRefusal::Unbounded { .. },
+            }) => assert_eq!(at, v, "the refusal names the corner"),
+            other => panic!("r + r past the float range refuses at the corner, got {other:?}"),
+        }
+        let tiny = band.zero() / 2.0;
+        match plan(tiny).map(|c| c.surface) {
+            Err(crate::blend::BlendError::CornerRing { vertex, source }) => {
+                assert_eq!(vertex, v, "the refusal names the corner");
+                assert_eq!(
+                    source.predicate,
+                    Some("torus_tube_positive"),
+                    "the tube half"
+                );
+            }
+            other => panic!("a ring inside the band refuses at the corner, got {other:?}"),
+        }
     }
 }

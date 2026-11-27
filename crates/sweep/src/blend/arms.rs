@@ -64,11 +64,21 @@
 //! circles about the axis and the band is the cone through them: a
 //! frustum coaxial with the cylinder, the strip carried round the axis.
 //!
-//! Every arm returns its blend surface, its spine, and the EXACT
-//! setback on each support — and the battery consumes the setback
+//! Every arm returns a record of numbers ([`ArmRecord`]): its band's
+//! frame and sizes, its spine, and on each support the trimline's
+//! numbers and the EXACT setback — and the battery consumes the setback
 //! from HERE, not from a parallel first-order estimate. That is what
 //! makes the ordering claim honest: the quantity predicate 2 refuses
-//! on is bit-for-bit the quantity the constructor would use.
+//! on is bit-for-bit the quantity the entity is minted from. A record
+//! holds no [`Surface`] and no [`Curve3`]; the battery reads its numbers,
+//! and the one post-battery mint ([`ArmRecord::mint`]) states the band
+//! and its trimlines once every predicate has passed.
+//!
+//! **Each size an arm computes is minted as it is computed**
+//! ([`Size::new`]), so a size past the float range, or one at no point
+//! above zero, is the arm's own typed refusal ([`ArmRefusal`]) rather
+//! than a conic built from it. The ball's radius is the request's, minted
+//! at its given role ([`Size::given`]).
 //!
 //! **Sense, from stored structure** (S10/S11): a blend face's chart
 //! normal agrees with the material's outward normal exactly when the
@@ -88,29 +98,304 @@ use geom::Curve3;
 use geom::Surface;
 use geom_brep::SurfaceSide;
 use geom_core::UnitVec3;
-use geom_core::{Circles, Point3, Real, Vec3};
+use geom_core::{Circles, Point3, Real, Size, SizeRefusal, Vec3};
 
 use super::battery::{Convexity, ball_side, sided, signed};
 
-/// A blend surface with its spine and its per-support trimlines —
-/// the complete analytic answer for one link of a chain.
+/// **Which size an arm minted**, named in its refusal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArmSize {
+    /// The rolling ball's radius, or the chamfer's setback: the
+    /// request's size.
+    Ball,
+    /// The circular spine's radius: the torus's major radius.
+    Spine,
+    /// A trim circle's radius.
+    Trim,
+    /// A mixed corner's torus's major radius, `r + r`.
+    CornerRing,
+}
+
+impl ArmSize {
+    /// The size as a refusal names it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Ball => "the ball's radius",
+            Self::Spine => "the spine circle's radius",
+            Self::Trim => "a trim circle's radius",
+            Self::CornerRing => "the corner torus's major radius",
+        }
+    }
+}
+
+/// **A size an arm computed that is not one**: which, and the mint's
+/// refusal of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArmRefusal {
+    /// The size.
+    pub size: ArmSize,
+    /// Why it is not one.
+    pub refusal: SizeRefusal,
+}
+
+/// `x`, a size the arm computed, through the one mint.
+pub(crate) fn sized<T: Real>(x: T, size: ArmSize) -> Result<Size<T>, ArmRefusal> {
+    Size::new(x).map_err(|refusal| ArmRefusal { size, refusal })
+}
+
+/// **An arm's refusal as the request's**, at the link's edge or the
+/// corner's vertex ([`super::BlendError::ComputedSize`]).
+pub(crate) fn refused_at(at: topo::EntityId) -> impl Fn(ArmRefusal) -> super::BlendError {
+    move |ArmRefusal { size, refusal }| super::BlendError::ComputedSize { at, size, refusal }
+}
+
+/// The request's radius, minted at its given role.
+fn ball<T: Real>(radius: T) -> Result<Size<T>, ArmRefusal> {
+    Size::given(radius).map_err(|refusal| ArmRefusal {
+        size: ArmSize::Ball,
+        refusal,
+    })
+}
+
+/// **One link's band as numbers**: what an arm returns. The battery
+/// reads it; the one post-battery mint ([`ArmRecord::mint`]) states the
+/// band and its trimlines from it.
+#[derive(Clone, Copy, Debug)]
+pub struct ArmRecord<T: Real> {
+    /// The band's frame and sizes.
+    pub band: BandRecord<T>,
+    /// The trimline on the FIRST support, and the setback (meters)
+    /// from the original edge to it, measured in that support.
+    pub trim_a: TrimRecord<T>,
+    /// The trimline on the SECOND support, likewise.
+    pub trim_b: TrimRecord<T>,
+}
+
+/// **A band's numbers**, by the surface it is minted as.
+#[derive(Clone, Copy, Debug)]
+pub enum BandRecord<T: Real> {
+    /// The cylinder about a straight spine.
+    Cylinder {
+        /// Its frame: the axis is the spine.
+        frame: geom::Frame<T>,
+        /// The ball's radius.
+        radius: Size<T>,
+    },
+    /// The torus about a circular spine.
+    Torus {
+        /// Its frame: the spine circle's centre and axis.
+        frame: geom::Frame<T>,
+        /// The spine circle's radius, `s`.
+        spine: Size<T>,
+        /// The ball's radius, `r`.
+        tube: Size<T>,
+    },
+    /// The chamfer's flat strip.
+    Strip {
+        /// Its frame.
+        frame: geom::Frame<T>,
+    },
+    /// The chamfer's frustum.
+    Frustum {
+        /// Its frame: the apex and the axis.
+        frame: geom::Frame<T>,
+        /// Its half-angle.
+        half_angle: T,
+    },
+}
+
+/// **A band's spine**, as predicate 3 reads it: straight, or a circle
+/// of radius `s`.
+#[derive(Clone, Copy, Debug)]
+pub enum Spine<T> {
+    /// A straight spine: curvature zero.
+    Straight,
+    /// A circular spine of this radius: curvature `1/s`.
+    Circle(Size<T>),
+}
+
+impl<T: Real> Spine<T> {
+    /// The spine's curvature, 1/meters: `0` straight, `1/s` round.
+    #[must_use]
+    pub fn curvature(self) -> T {
+        match self {
+            Self::Straight => T::zero(),
+            Self::Circle(s) => T::one() / s.get(),
+        }
+    }
+}
+
+impl<T: Real> BandRecord<T> {
+    /// The rolling ball's radius: a cylinder's or a torus's tube; `None`
+    /// for a chamfer's band, which has no ball.
+    #[must_use]
+    pub fn ball(&self) -> Option<Size<T>> {
+        match *self {
+            Self::Cylinder { radius, .. } => Some(radius),
+            Self::Torus { tube, .. } => Some(tube),
+            Self::Strip { .. } | Self::Frustum { .. } => None,
+        }
+    }
+
+    /// The band's spine. A ruled band has none and reads as straight:
+    /// predicate 3 does not run over a chamfer.
+    #[must_use]
+    pub fn spine(&self) -> Spine<T> {
+        match *self {
+            Self::Torus { spine, .. } => Spine::Circle(spine),
+            Self::Cylinder { .. } | Self::Strip { .. } | Self::Frustum { .. } => Spine::Straight,
+        }
+    }
+}
+
+/// **One support's trimline as numbers, and the setback to it.**
+#[derive(Clone, Copy, Debug)]
+pub struct TrimRecord<T: Real> {
+    /// The trimline.
+    pub curve: TrimCurve<T>,
+    /// The setback (meters) from the original edge to it.
+    pub setback: T,
+}
+
+/// **A trimline's numbers**: a line, or a circle by its frame and radius.
+#[derive(Clone, Copy, Debug)]
+pub enum TrimCurve<T: Real> {
+    /// A line.
+    Line(geom::Line<T>),
+    /// A circle: its frame stands at its centre, normal to its plane.
+    Circle {
+        /// Its frame.
+        frame: geom::Frame<T>,
+        /// Its radius.
+        radius: Size<T>,
+    },
+}
+
+impl<T: Real> TrimCurve<T> {
+    /// The trimline as a line; `None` for a circle.
+    #[must_use]
+    pub fn as_line(&self) -> Option<geom::Line<T>> {
+        match *self {
+            Self::Line(line) => Some(line),
+            Self::Circle { .. } => None,
+        }
+    }
+
+    fn circle(center: Point3<T>, axis: Vec3<T>, radius: Size<T>, u_ref: Vec3<T>) -> Self {
+        Self::Circle {
+            frame: geom::Frame::new(center, axis, u_ref),
+            radius,
+        }
+    }
+
+    fn mint(self) -> Curve3<T> {
+        match self {
+            Self::Line(line) => Curve3::Line(line),
+            Self::Circle { frame, radius } => {
+                Curve3::Circle(geom::Circle::new(frame, radius.get()))
+            }
+        }
+    }
+}
+
+/// A pair in support order: the FIRST support's first when
+/// `first_is_a`, else the second's. The one home of that selection,
+/// for a record's trims and a minted band's alike.
+fn in_order<'a, X>(a: &'a X, b: &'a X, first_is_a: bool) -> (&'a X, &'a X) {
+    if first_is_a { (a, b) } else { (b, a) }
+}
+
+impl<T: Real> ArmRecord<T> {
+    /// **The trim on one support, then the other's** ([`EdgeBlend::trims`]).
+    pub(crate) fn trims(&self, first_is_a: bool) -> (&TrimRecord<T>, &TrimRecord<T>) {
+        in_order(&self.trim_a, &self.trim_b, first_is_a)
+    }
+}
+
+/// **A band read as its numbers**: the record itself in the battery,
+/// the record a minted band was stated from after it. A reader that
+/// needs numbers only reads them through this, on either side.
+pub trait Banded<T: Real> {
+    /// The band's numbers.
+    fn record(&self) -> &ArmRecord<T>;
+}
+
+impl<T: Real> Banded<T> for ArmRecord<T> {
+    fn record(&self) -> &ArmRecord<T> {
+        self
+    }
+}
+
+impl<T: Real> Banded<T> for EdgeBlend<T> {
+    fn record(&self) -> &ArmRecord<T> {
+        &self.record
+    }
+}
+
+/// **A record the post-battery mint could not state**: a torus band with
+/// no spine-regularity token, which only a battery that skipped
+/// predicate 3 hands it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unregulated;
+
+impl<T: Real> ArmRecord<T> {
+    /// **The one post-battery mint**: the band and its trimlines, stated
+    /// from the record's numbers once the battery has passed. A torus
+    /// takes its ring from predicate 3's token
+    /// ([`geom::RingTorus::of_regular_spine`]) and nothing else.
+    ///
+    /// # Errors
+    ///
+    /// [`Unregulated`] for a torus band handed no token.
+    pub fn mint(self, regular: Option<geom::SpineRegular<T>>) -> Result<EdgeBlend<T>, Unregulated> {
+        let spine_curvature = self.band.spine().curvature();
+        let surface = match self.band {
+            BandRecord::Cylinder { frame, radius } => Surface::Cylinder {
+                frame,
+                radius: radius.get(),
+            },
+            BandRecord::Torus { frame, .. } => {
+                let ring = geom::RingTorus::of_regular_spine(regular.ok_or(Unregulated)?);
+                Surface::Torus {
+                    frame,
+                    major_radius: ring.major_radius(),
+                    minor_radius: ring.minor_radius(),
+                }
+            }
+            BandRecord::Strip { frame } => Surface::Plane { frame },
+            BandRecord::Frustum { frame, half_angle } => Surface::Cone { frame, half_angle },
+        };
+        Ok(EdgeBlend {
+            surface,
+            spine_curvature,
+            trim_a: (self.trim_a.curve.mint(), self.trim_a.setback),
+            trim_b: (self.trim_b.curve.mint(), self.trim_b.setback),
+            record: self,
+        })
+    }
+}
+
+/// **A minted band**: the blend surface with its spine curvature and its
+/// per-support trimlines, stated by [`ArmRecord::mint`] once the battery
+/// has passed.
 #[derive(Clone, Debug)]
 pub struct EdgeBlend<T: Real> {
     /// The blend surface itself: the fillet's cylinder or torus, or
-    /// the chamfer's plane strip.
+    /// the chamfer's plane strip or frustum.
     pub surface: Surface<T>,
     /// The spine's curvature, 1/meters: `0` for a straight spine,
-    /// `1/s` for a circular one. Predicate 3 reads this.
-    ///
-    /// A rolling-ball fact, so a ruled band has none: the chamfer
-    /// strip stores `0` and predicate 3 does not run over it (a
-    /// chamfer has no rolling ball whose centre locus could fold).
+    /// `1/s` for a circular one ([`Spine::curvature`]). A ruled band has
+    /// none and stores `0`.
     pub spine_curvature: T,
     /// The trimline on the FIRST support, and the setback (meters)
     /// from the original edge to it, measured in that support.
     pub trim_a: (Curve3<T>, T),
     /// The trimline on the SECOND support, likewise.
     pub trim_b: (Curve3<T>, T),
+    /// The numbers it was minted from, which a reader of numbers reads
+    /// on either side of the battery.
+    pub record: ArmRecord<T>,
 }
 
 /// One support's trimline and the setback to it, as [`EdgeBlend`]
@@ -125,11 +410,7 @@ impl<T: Real> EdgeBlend<T> {
     /// `he_plus`, which the request does not choose. The one home of
     /// that selection.
     pub(crate) fn trims(&self, first_is_a: bool) -> (&Trim<T>, &Trim<T>) {
-        if first_is_a {
-            (&self.trim_a, &self.trim_b)
-        } else {
-            (&self.trim_b, &self.trim_a)
-        }
+        in_order(&self.trim_a, &self.trim_b, first_is_a)
     }
 }
 
@@ -148,31 +429,26 @@ pub(crate) struct BallSection<T: Real> {
 }
 
 impl<T: Real> BallSection<T> {
-    pub(crate) fn of(blend: &EdgeBlend<T>, p: Point3<T>) -> Option<Self> {
-        match blend.surface {
-            Surface::Cylinder { frame, radius, .. } => {
+    pub(crate) fn of(band: &BandRecord<T>, p: Point3<T>) -> Option<Self> {
+        match *band {
+            BandRecord::Cylinder { frame, radius } => {
                 let (origin, axis) = (frame.origin(), frame.axis());
                 Some(Self {
                     centre: origin + axis * (p - origin).dot(axis),
                     normal: frame.axis_unit(),
-                    radius,
+                    radius: radius.get(),
                 })
             }
-            Surface::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            BandRecord::Torus { frame, spine, tube } => {
                 let (center, axis) = (frame.origin(), frame.axis());
                 let radial = radial_about(center, axis, p);
                 Some(Self {
-                    centre: center + radial * major_radius,
+                    centre: center + radial * spine.get(),
                     normal: geom_core::UnitVec3::squared(axis.cross(radial)),
-                    radius: minor_radius,
+                    radius: tube.get(),
                 })
             }
-            _ => None,
+            BandRecord::Strip { .. } | BandRecord::Frustum { .. } => None,
         }
     }
 }
@@ -181,19 +457,13 @@ impl<T: Real> BallSection<T> {
 /// trimline's foot of `p`, a frustum's trim circle at `p`'s azimuth. At
 /// a junction point both are the setback along that support's inward
 /// unit, so two links' feet on one support coincide where their bands
-/// share their section, the generator between the two feet. `None` for
-/// a trim that is neither a line nor a circle.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
-pub(crate) fn chamfer_setback_point<T: Real>(trim: &Curve3<T>, p: Point3<T>) -> Option<Point3<T>> {
-    match trim {
-        Curve3::Line(line) => Some(line.foot(p)),
-        Curve3::Circle(c) => {
-            Some(c.frame().origin() + perp_unit(p - c.frame().origin(), c.axis()) * c.radius())
+/// share their section, the generator between the two feet.
+pub(crate) fn chamfer_setback_point<T: Real>(trim: &TrimCurve<T>, p: Point3<T>) -> Point3<T> {
+    match *trim {
+        TrimCurve::Line(line) => line.foot(p),
+        TrimCurve::Circle { frame, radius } => {
+            frame.origin() + perp_unit(p - frame.origin(), frame.axis()) * radius.get()
         }
-        _ => None,
     }
 }
 
@@ -210,14 +480,16 @@ pub(crate) fn radial_about<T: Real>(center: Point3<T>, axis: Vec3<T>, p: Point3<
 /// convex corner and in the void at a concave one.
 #[derive(Clone, Debug)]
 pub struct CornerBall<T: Real> {
-    /// The sphere the octant patch lies on — **measurement-only**: the
-    /// carve reads [`CornerBall::center`] and mints the production
-    /// chart one level up (`build`'s octant chart pick), because the
-    /// iso-rectangle criterion needs the corner's incident LINKS and
-    /// third support, which three normals cannot see. This chart
-    /// ([`corner_chart`] over the side's own feet) exists so the arm is
-    /// measurable as a value, coherent on both sides.
-    pub surface: Surface<T>,
+    /// The frame of the sphere the octant patch lies on —
+    /// **measurement-only**: the carve reads [`CornerBall::center`] and
+    /// mints the production chart one level up (`build`'s octant chart
+    /// pick), because the iso-rectangle criterion needs the corner's
+    /// incident LINKS and third support, which three normals cannot see.
+    /// This chart ([`corner_chart`] over the side's own feet) exists so
+    /// the arm is measurable as a value, coherent on both sides.
+    pub frame: geom::Frame<T>,
+    /// The ball's radius, minted: the corner sphere's radius.
+    pub radius: Size<T>,
     /// The ball centre — the point at distance `r` from all three
     /// support planes, on the side the corner's convexity picks. The
     /// one field the carve consumes.
@@ -232,8 +504,8 @@ pub struct CornerBall<T: Real> {
 
 /// The rim blend of a plane meeting a sphere along a circle — the pip
 /// rims. Named separately from [`EdgeBlend`] only in the docs: it is
-/// produced by [`plane_sphere_blend`] and returned as an
-/// [`EdgeBlend`] like every other arm.
+/// minted from [`plane_sphere_blend`]'s record like every other arm's
+/// band.
 pub type RimBlend<T> = EdgeBlend<T>;
 
 /// Which analytic arm a link took — carried on the link so the report
@@ -448,7 +720,10 @@ pub(in crate::blend) fn perp_unit<T: Real>(x: Vec3<T>, a: Vec3<T>) -> Vec3<T> {
 /// `convexity` picks the side through [`signed`]: on a
 /// concave chain the ball rolls on the far side of both supports, which
 /// is the same formula with `r` negated.
-#[must_use]
+///
+/// # Errors
+///
+/// [`ArmRefusal`] where the radius is not a size.
 pub fn plane_plane_blend<T: Real>(
     p: Point3<T>,
     tau: UnitVec3<T>,
@@ -456,7 +731,8 @@ pub fn plane_plane_blend<T: Real>(
     n_b: Vec3<T>,
     radius: T,
     convexity: Convexity,
-) -> EdgeBlend<T> {
+) -> Result<ArmRecord<T>, ArmRefusal> {
+    let size = ball(radius)?;
     let signed = signed(convexity, radius);
     let d = n_a.dot(n_b);
     let one = T::one();
@@ -469,27 +745,18 @@ pub fn plane_plane_blend<T: Real>(
     let foot_a = a.contact(center, radius);
     let foot_b = b.contact(center, radius);
     let setback = radius * ((one - d) / (one + d)).sqrt();
-    EdgeBlend {
-        surface: Surface::Cylinder {
+    let trim = |origin| TrimRecord {
+        curve: TrimCurve::Line(geom::Line { origin, dir: tau }),
+        setback,
+    };
+    Ok(ArmRecord {
+        band: BandRecord::Cylinder {
             frame: geom::Frame::new(center, tau.get(), a.foot(center)),
-            radius,
+            radius: size,
         },
-        spine_curvature: T::zero(),
-        trim_a: (
-            Curve3::Line(geom::Line {
-                origin: foot_a,
-                dir: tau,
-            }),
-            setback,
-        ),
-        trim_b: (
-            Curve3::Line(geom::Line {
-                origin: foot_b,
-                dir: tau,
-            }),
-            setback,
-        ),
-    }
+        trim_a: trim(foot_a),
+        trim_b: trim(foot_b),
+    })
 }
 
 /// **The plane–sphere rim blend**: a plane with outward normal `n`
@@ -559,8 +826,14 @@ pub fn plane_plane_blend<T: Real>(
 ///   `SpineIrregular` on the FINITE curvature.
 ///
 /// Total arithmetic in, classification at the caller: the crate's
-/// standing posture.
-#[must_use]
+/// standing posture. Its sizes are minted as they are computed: the room
+/// decides `s²` and nothing bounds it, and nothing decides the sphere
+/// trim's `s·R/offset`, so a value past the float range refuses here.
+///
+/// # Errors
+///
+/// [`ArmRefusal`] where the radius, the spine radius or a trim circle's
+/// radius is not a size.
 #[allow(clippy::too_many_arguments)]
 pub fn plane_sphere_blend<T: Real>(
     origin: Point3<T>,
@@ -571,7 +844,8 @@ pub fn plane_sphere_blend<T: Real>(
     radius: T,
     sphere_convex: bool,
     convexity: Convexity,
-) -> EdgeBlend<T> {
+) -> Result<ArmRecord<T>, ArmRefusal> {
+    let size = ball(radius)?;
     let PlaneSphereFold {
         signed,
         depth,
@@ -589,6 +863,7 @@ pub fn plane_sphere_blend<T: Real>(
     );
     let s2 = (offset - h) * (offset + h);
     let s = s2.sqrt();
+    let spine = sized(s, ArmSize::Spine)?;
     let spine_center = sphere_c - n * h;
     let u_ref = perp_unit(plane_u_ref, n);
     // The rim circle the blend replaces: the sphere ∩ plane locus.
@@ -606,27 +881,31 @@ pub fn plane_sphere_blend<T: Real>(
     // straight-line extent would be comparing different quantities.
     let rim_pt = sphere_c - n * depth + u_ref * rim;
     let con_pt = sphere_trim_c + u_ref * sphere_trim_r;
-    EdgeBlend {
-        surface: Surface::Torus {
+    Ok(ArmRecord {
+        band: BandRecord::Torus {
             frame: geom::Frame::new(spine_center, n, u_ref),
-            major_radius: s,
-            minor_radius: radius,
+            spine,
+            tube: size,
         },
-        spine_curvature: T::one() / s,
-        trim_a: (
-            Curve3::circle(spine_center + n * signed, n, s, u_ref),
+        trim_a: TrimRecord {
+            curve: TrimCurve::circle(spine_center + n * signed, n, spine, u_ref),
             // The plane's setback: the POSITIVE displacement of the
             // trimline from the rim in every quadrant (`s < rim` on the
             // inner offset, `s > rim` on the outer — function docs),
             // spelled by the bit rather than as `|s − rim|` so a wrong
             // fold reads as a negative length instead of hiding.
-            sided(side, rim - s),
-        ),
-        trim_b: (
-            Curve3::circle(sphere_trim_c, n, sphere_trim_r, u_ref),
-            (con_pt - rim_pt).norm(),
-        ),
-    }
+            setback: sided(side, rim - s),
+        },
+        trim_b: TrimRecord {
+            curve: TrimCurve::circle(
+                sphere_trim_c,
+                n,
+                sized(sphere_trim_r, ArmSize::Trim)?,
+                u_ref,
+            ),
+            setback: (con_pt - rim_pt).norm(),
+        },
+    })
 }
 
 /// The plane–sphere pair's one fold, read by [`plane_sphere_blend`] and
@@ -1180,39 +1459,49 @@ impl<T: Real> Meridian<T> {
     /// finite curvature past `1/r`. A spine that does not exist at all
     /// never reaches this arm: the caller refuses it from [`offset_room`]
     /// first, as it does [`plane_sphere_blend`]'s.
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// [`ArmRefusal`] where the radius, `|s|` or a trim circle's radius
+    /// is not a size: past the float range, or exactly zero, a ball
+    /// centre or a contact on the axis.
     pub fn blend(
         &self,
         a: SupportTrace<T>,
         b: SupportTrace<T>,
         radius: T,
         branch: Branch<T>,
-    ) -> EdgeBlend<T> {
+    ) -> Result<ArmRecord<T>, ArmRefusal> {
+        let size = ball(radius)?;
         let radial = self.radial();
         let center = sheet_center(self.rim, self.sheet_normal(), a, b, radius, branch);
         let level = |q: Point3<T>| self.axis.foot(q);
         let s = (center - self.axis.origin).dot(radial);
         // The setback is the EUCLIDEAN displacement of the trimline from
         // the rim, the metric predicate 2 measures face extents in.
-        let trim = |t: SupportTrace<T>| {
+        let trim = |t: SupportTrace<T>| -> Result<TrimRecord<T>, ArmRefusal> {
             let q = t.contact(center, radius);
             let (rho, toward) = ring_radius((q - self.axis.origin).dot(radial), radial);
-            (
-                Curve3::circle(level(q), self.axis.dir.get(), rho, toward),
-                (q - self.rim).norm(),
-            )
+            Ok(TrimRecord {
+                curve: TrimCurve::circle(
+                    level(q),
+                    self.axis.dir.get(),
+                    sized(rho, ArmSize::Trim)?,
+                    toward,
+                ),
+                setback: (q - self.rim).norm(),
+            })
         };
         let (spine, toward) = ring_radius(s, radial);
-        EdgeBlend {
-            surface: Surface::Torus {
+        Ok(ArmRecord {
+            band: BandRecord::Torus {
                 frame: geom::Frame::new(level(center), self.axis.dir.get(), toward),
-                major_radius: spine,
-                minor_radius: radius,
+                spine: sized(spine, ArmSize::Spine)?,
+                tube: size,
             },
-            spine_curvature: T::one() / spine,
-            trim_a: trim(a),
-            trim_b: trim(b),
-        }
+            trim_a: trim(a)?,
+            trim_b: trim(b)?,
+        })
     }
 }
 
@@ -1290,25 +1579,34 @@ impl<T: Real> Ruling<T> {
     /// predicate 3 saturates exactly as it does on [`plane_plane_blend`].
     /// Offsets that do not cross never reach this arm: the caller
     /// refuses them from [`offset_room`] first.
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// [`ArmRefusal`] where the radius is not a size.
     pub fn blend(
         &self,
         a: SupportTrace<T>,
         b: SupportTrace<T>,
         radius: T,
         branch: Branch<T>,
-    ) -> EdgeBlend<T> {
+    ) -> Result<ArmRecord<T>, ArmRefusal> {
+        let size = ball(radius)?;
         let center = sheet_center(self.rim, self.tau.get(), a, b, radius, branch);
-        let (q_a, q_b) = (a.contact(center, radius), b.contact(center, radius));
-        EdgeBlend {
-            surface: Surface::Cylinder {
+        let trim = |q: Point3<T>| TrimRecord {
+            curve: TrimCurve::Line(geom::Line {
+                origin: q,
+                dir: self.tau,
+            }),
+            setback: (q - self.rim).norm(),
+        };
+        Ok(ArmRecord {
+            band: BandRecord::Cylinder {
                 frame: geom::Frame::new(center, self.tau.get(), a.foot(center)),
-                radius,
+                radius: size,
             },
-            spine_curvature: T::zero(),
-            trim_a: (Curve3::line(q_a, self.tau), (q_a - self.rim).norm()),
-            trim_b: (Curve3::line(q_b, self.tau), (q_b - self.rim).norm()),
-        }
+            trim_a: trim(a.contact(center, radius)),
+            trim_b: trim(b.contact(center, radius)),
+        })
     }
 }
 
@@ -1373,13 +1671,17 @@ pub fn corner_chart<T: Real>(feet: [Vec3<T>; 3]) -> (Vec3<T>, Vec3<T>) {
 /// foot directions `±n_i` (`+` convex, `−` concave) in argument order,
 /// so its pole is the third foot or that foot's antipode and the
 /// patch holds no chart singularity off its vertices.
-#[must_use]
+///
+/// # Errors
+///
+/// [`ArmRefusal`] where the radius is not a size.
 pub fn corner_ball<T: Real>(
     verts: [Point3<T>; 3],
     normals: [Vec3<T>; 3],
     radius: T,
     convexity: Convexity,
-) -> CornerBall<T> {
+) -> Result<CornerBall<T>, ArmRefusal> {
+    let size = ball(radius)?;
     let [n1, n2, n3] = normals;
     // The rest DEPTH: the NEGATIVE of the one fold, `battery::signed`,
     // which every consumer spells as a FOOT displacement
@@ -1402,14 +1704,12 @@ pub fn corner_ball<T: Real>(
     // a concave one — the same fold as the centre's.
     let foot = |n: Vec3<T>| sided(ball_side(convexity, true), n);
     let (u_ref, axis) = corner_chart([foot(n1), foot(n2), foot(n3)]);
-    CornerBall {
-        surface: Surface::Sphere {
-            frame: geom::Frame::new(c, axis, u_ref),
-            radius,
-        },
+    Ok(CornerBall {
+        frame: geom::Frame::new(c, axis, u_ref),
+        radius: size,
         center: c,
         independence: det.abs(),
-    }
+    })
 }
 
 // ------------------------------------------------------------------
@@ -1484,27 +1784,18 @@ pub fn chamfer_strip<T: Real>(
     n_a: Vec3<T>,
     n_b: Vec3<T>,
     distance: T,
-) -> EdgeBlend<T> {
+) -> ArmRecord<T> {
     let (foot_a, foot_b) = chamfer_feet(p, tau.get(), n_a, n_b, distance);
-    EdgeBlend {
-        surface: Surface::Plane {
+    let trim = |origin| TrimRecord {
+        curve: TrimCurve::Line(geom::Line { origin, dir: tau }),
+        setback: distance,
+    };
+    ArmRecord {
+        band: BandRecord::Strip {
             frame: geom::Frame::new(foot_a, (n_a + n_b).normalize(), tau.get()),
         },
-        spine_curvature: T::zero(),
-        trim_a: (
-            Curve3::Line(geom::Line {
-                origin: foot_a,
-                dir: tau,
-            }),
-            distance,
-        ),
-        trim_b: (
-            Curve3::Line(geom::Line {
-                origin: foot_b,
-                dir: tau,
-            }),
-            distance,
-        ),
+        trim_a: trim(foot_a),
+        trim_b: trim(foot_b),
     }
 }
 
@@ -1532,14 +1823,20 @@ pub fn chamfer_strip<T: Real>(
 /// side the material is, so the band's sense is not this constructor's
 /// to fix: its caller derives it from [`frustum_rim_side`], as the
 /// strip's normal is derived from the supports' outward normals.
-#[must_use]
+///
+/// # Errors
+///
+/// [`ArmRefusal`] where a trim circle's radius is not a size: the plane
+/// foot's is decided positive before the band is asked for, and the
+/// cylinder foot's, the rim's radius moved along the axis, is decided by
+/// nothing.
 pub fn chamfer_frustum<T: Real>(
     sheet: &Meridian<T>,
     tau: Vec3<T>,
     n_a: Vec3<T>,
     n_b: Vec3<T>,
     distance: T,
-) -> EdgeBlend<T> {
+) -> Result<ArmRecord<T>, ArmRefusal> {
     let radial = sheet.radial();
     let k = sheet.axis.dir;
     let (foot_a, foot_b) = chamfer_feet(sheet.rim, tau, n_a, n_b, distance);
@@ -1547,19 +1844,19 @@ pub fn chamfer_frustum<T: Real>(
     let g_r = g.dot(radial);
     let rho_a = (foot_a - sheet.axis.origin).dot(radial);
     let apex = foot_a - g * (rho_a / g_r);
-    let trim = |q: Point3<T>| {
-        (
-            Curve3::circle(
+    let trim = |q: Point3<T>| -> Result<TrimRecord<T>, ArmRefusal> {
+        Ok(TrimRecord {
+            curve: TrimCurve::circle(
                 sheet.axis.foot(q),
                 k.get(),
-                (q - sheet.axis.origin).dot(radial),
+                sized((q - sheet.axis.origin).dot(radial), ArmSize::Trim)?,
                 radial,
             ),
-            distance,
-        )
+            setback: distance,
+        })
     };
-    EdgeBlend {
-        surface: Surface::Cone {
+    Ok(ArmRecord {
+        band: BandRecord::Frustum {
             frame: geom::Frame::new(
                 apex,
                 k.get() * (foot_a - apex).dot(k.get()).unit_sign(),
@@ -1567,10 +1864,9 @@ pub fn chamfer_frustum<T: Real>(
             ),
             half_angle: (g_r.abs() / g.norm()).asin(),
         },
-        spine_curvature: T::zero(),
-        trim_a: trim(foot_a),
-        trim_b: trim(foot_b),
-    }
+        trim_a: trim(foot_a)?,
+        trim_b: trim(foot_b)?,
+    })
 }
 
 /// **Which side of its generator a frustum's rim lies on**, read along

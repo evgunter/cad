@@ -42,13 +42,14 @@ use geom::Surface;
 use geom::{Curve3, EllipseInvalid};
 use geom_brep::SurfaceSide;
 use geom_core::UnitVec3;
-use geom_core::{Band, Bounds, Decide, Lever, Margin, MarginDiag, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Bounds, Decide, Lever, Margin, MarginDiag, Point3, Real, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, SurfaceKey, VertexKey};
 
 use super::arms::{
-    BallSection, BlendArm, Branch, EdgeBlend, Meridian, Ruling, SupportTrace, chamfer_feet,
-    chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit, line_meet, offset_room,
-    plane_plane_blend, plane_sphere_blend, plane_sphere_room,
+    ArmRecord, ArmRefusal, BallSection, BandRecord, Banded, BlendArm, Branch, EdgeBlend, Meridian,
+    Ruling, Spine, SupportTrace, TrimCurve, TrimRecord, chamfer_feet, chamfer_frustum,
+    chamfer_setback_point, chamfer_strip, inward_unit, line_meet, offset_room, plane_plane_blend,
+    plane_sphere_blend, plane_sphere_room, refused_at,
 };
 use super::build::fan_at;
 use super::junction::JUNCTION_NO_HOST;
@@ -258,8 +259,14 @@ pub struct BlendRequest<'a, T: Real> {
 /// One resolved link of a chain: its edge, its two supports (with
 /// their outward normals already folded through the stored sense
 /// bits), the analytic arm it takes, and the blend that arm derives.
+///
+/// **The band is a type parameter, so no entity exists before the
+/// battery passes.** The battery holds `Link<T, ArmRecord<T>>`, the arm's
+/// numbers ([`super::arms::ArmRecord`]); the verdict holds the default,
+/// `Link<T>`, whose band the one post-battery mint stated
+/// ([`super::arms::ArmRecord::mint`]).
 #[derive(Clone, Debug)]
-pub struct Link<T: Real> {
+pub struct Link<T: Real, B = EdgeBlend<T>> {
     /// The edge being blended.
     pub edge: EdgeKey,
     /// The face on the `he_plus` side.
@@ -275,9 +282,10 @@ pub struct Link<T: Real> {
     pub end: VertexKey,
     /// Which analytic arm the support pair takes.
     pub arm: BlendArm,
-    /// The blend the arm derives — surface, spine curvature, and the
-    /// two trimlines with their EXACT setbacks.
-    pub blend: EdgeBlend<T>,
+    /// The blend the arm derives — its band, and the two trimlines with
+    /// their EXACT setbacks: as numbers in the battery, as entities in
+    /// the verdict.
+    pub blend: B,
     /// The link's convexity verdict.
     pub convexity: Convexity,
     /// The margin that verdict was decided from, kept whole: the sign
@@ -304,8 +312,55 @@ impl<T: Real> Link<T> {
     /// **This link's trim on its support `face`** — the trimline there
     /// and the setback to it; `None` when `face` is neither support.
     pub(crate) fn trim_on(&self, face: FaceKey) -> Option<&super::arms::Trim<T>> {
-        (self.face_a == face || self.face_b == face)
+        self.supports(face)
             .then(|| self.blend.trims(self.face_a == face).0)
+    }
+}
+
+impl<T: Real, B: Banded<T>> Link<T, B> {
+    /// **This link's trim on its support `face`, as numbers** — the
+    /// one reading of [`Link::trim_on`] the battery has.
+    pub(crate) fn trim_record(&self, face: FaceKey) -> Option<&TrimRecord<T>> {
+        self.supports(face)
+            .then(|| self.blend.record().trims(self.face_a == face).0)
+    }
+
+    /// The link's band as numbers.
+    pub(crate) fn band(&self) -> &BandRecord<T> {
+        &self.blend.record().band
+    }
+}
+
+impl<T: Real> Link<T, ArmRecord<T>> {
+    /// **The link with its band minted** ([`ArmRecord::mint`]).
+    fn minted(self, regular: Option<geom::SpineRegular<T>>) -> Result<Link<T>, BlendError> {
+        let blend = self.blend.mint(regular).map_err(|_| {
+            invariant_broken(
+                EntityId::Edge(self.edge),
+                "a torus band reached the mint with no spine-regularity token",
+            )
+        })?;
+        Ok(Link {
+            edge: self.edge,
+            face_a: self.face_a,
+            face_b: self.face_b,
+            he_plus: self.he_plus,
+            start: self.start,
+            end: self.end,
+            arm: self.arm,
+            blend,
+            convexity: self.convexity,
+            convexity_margin: self.convexity_margin,
+            arm_len: self.arm_len,
+            support_axis: self.support_axis,
+        })
+    }
+}
+
+impl<T: Real, B> Link<T, B> {
+    /// Whether `face` is one of this link's two supports.
+    fn supports(&self, face: FaceKey) -> bool {
+        self.face_a == face || self.face_b == face
     }
 
     /// **This link's support across from `face`**: the other of its two
@@ -384,11 +439,11 @@ impl Junction {
 /// refusal. The two link fields are private for exactly that reason: a
 /// public `Vec` would re-admit the state the walk cannot produce.
 #[derive(Clone, Debug)]
-pub struct Chain<T: Real> {
+pub struct Chain<T: Real, B = EdgeBlend<T>> {
     /// The chain's first link, in walk order.
-    first: Link<T>,
+    first: Link<T, B>,
     /// The links after [`Chain::first`], in walk order.
-    rest: Vec<Link<T>>,
+    rest: Vec<Link<T, B>>,
     /// The vertices at which consecutive links meet — the junctions
     /// predicate 4 judges — each with the two links that meet there.
     /// One per adjacent pair, plus the wrap-around on a closed chain,
@@ -404,15 +459,15 @@ pub struct Chain<T: Real> {
     pub closure: ChainClosure,
 }
 
-impl<T: Real> Chain<T> {
+impl<T: Real, B> Chain<T, B> {
     /// Assemble a chain from its first link and the rest.
     ///
     /// The signature is the invariant: there is no way to spell a chain
     /// with no links, here or anywhere else.
     #[must_use]
     pub(crate) fn new(
-        first: Link<T>,
-        rest: Vec<Link<T>>,
+        first: Link<T, B>,
+        rest: Vec<Link<T, B>>,
         junctions: Vec<Junction>,
         closure: ChainClosure,
     ) -> Self {
@@ -425,17 +480,17 @@ impl<T: Real> Chain<T> {
     }
 
     /// The chain's first link in walk order — always present.
-    pub fn first(&self) -> &Link<T> {
+    pub fn first(&self) -> &Link<T, B> {
         &self.first
     }
 
     /// The links after [`Chain::first`], in walk order.
-    pub fn rest(&self) -> &[Link<T>] {
+    pub fn rest(&self) -> &[Link<T, B>] {
         &self.rest
     }
 
     /// Every link, in walk order. Never empty.
-    pub fn links(&self) -> impl Iterator<Item = &Link<T>> + Clone {
+    pub fn links(&self) -> impl Iterator<Item = &Link<T, B>> + Clone {
         core::iter::once(&self.first).chain(self.rest.iter())
     }
 
@@ -446,6 +501,78 @@ impl<T: Real> Chain<T> {
     /// question is open.
     pub fn link_count(&self) -> usize {
         1 + self.rest.len()
+    }
+}
+
+/// **Predicate 3 over every link of `chains`**
+/// ([`spine_regularity`]), on each band's own spine and ball: the
+/// tokens its circular spines were decided regular by, keyed by the
+/// link's edge.
+///
+/// # Errors
+///
+/// [`spine_regularity`]'s; a fillet link whose band has no ball breaks
+/// an invariant.
+pub(crate) fn spine_tokens<T: Decide + Bounds>(
+    chains: &[Chain<T, ArmRecord<T>>],
+    band: Band,
+) -> Result<Vec<(EdgeKey, geom::SpineRegular<T>)>, BlendError> {
+    let mut regular = Vec::new();
+    for link in chains.iter().flat_map(Chain::links) {
+        let tube = link.band().ball().ok_or_else(|| {
+            invariant_broken(
+                EntityId::Edge(link.edge),
+                "a fillet link's band is not a rolling ball's",
+            )
+        })?;
+        if let Some(token) = spine_regularity(link.band().spine(), tube, band)? {
+            regular.push((link.edge, token));
+        }
+    }
+    Ok(regular)
+}
+
+/// **The one post-battery mint, over every chain** ([`Chain::minted`]).
+///
+/// # Errors
+///
+/// A torus link with no token breaks an invariant.
+pub(crate) fn minted<T: Real>(
+    chains: Vec<Chain<T, ArmRecord<T>>>,
+    mut regular: Vec<(EdgeKey, geom::SpineRegular<T>)>,
+) -> Result<Vec<Chain<T>>, BlendError> {
+    chains
+        .into_iter()
+        .map(|chain| chain.minted(&mut regular))
+        .collect()
+}
+
+impl<T: Real> Chain<T, ArmRecord<T>> {
+    /// **The chain with every band minted** ([`Link::minted`]), each
+    /// torus link taking its own token out of `regular`.
+    fn minted(
+        self,
+        regular: &mut Vec<(EdgeKey, geom::SpineRegular<T>)>,
+    ) -> Result<Chain<T>, BlendError> {
+        let mut mint = |link: Link<T, ArmRecord<T>>| {
+            let token = regular
+                .iter()
+                .position(|(e, _)| *e == link.edge)
+                .map(|i| regular.swap_remove(i).1);
+            link.minted(token)
+        };
+        let first = mint(self.first)?;
+        let rest = self
+            .rest
+            .into_iter()
+            .map(&mut mint)
+            .collect::<Result<_, _>>()?;
+        Ok(Chain {
+            first,
+            rest,
+            junctions: self.junctions,
+            closure: self.closure,
+        })
     }
 }
 
@@ -801,8 +928,8 @@ pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
 /// straight spine `κ_spine = 0` and the margin saturates at `r`; for
 /// the pip rims' circular spine of radius `s` it is `(1 − r/s)·r`,
 /// which is the ring-torus condition `s > r` in meters — so the
-/// torus constructor's degenerate case is REFUSED HERE, before the
-/// surface is used. A spine's curvature is its radius's reciprocal,
+/// torus constructor's degenerate case is REFUSED HERE, before any
+/// torus exists. A spine's curvature is its radius's reciprocal,
 /// never negative: the coaxial arm mints its spine at `|s|` whichever
 /// side of the axis the ball centre lies ([`crate::blend::arms::Meridian::blend`]),
 /// so a spine the tube swallows is refused on either side.
@@ -815,22 +942,41 @@ pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
 /// # Errors
 ///
 /// [`BlendError::SpineIrregular`] / [`BlendError::Escalated`].
+///
+/// Returns, on a circular spine decided `Positive`, the token its torus's
+/// ring is minted from ([`geom::RingTorus::of_regular_spine`]): the
+/// decision is [`geom::SpineRegular::decide`] under this predicate's
+/// name, so the token's only mint is this predicate's `Positive`.
 pub fn spine_regularity<T: Decide + Bounds>(
-    spine_curvature: T,
-    radius: T,
+    spine: Spine<T>,
+    radius: Size<T>,
     band: Band,
-) -> Result<(), BlendError> {
-    let margin = radius - radius.powi(2) * spine_curvature;
-    match classify(
-        BlendSite::Chain,
-        BlendDecision::SpineRegularity,
-        Margin::of(margin),
-        band,
-    )? {
-        Sign::Positive => Ok(()),
-        sign => Err(BlendError::SpineIrregular {
+) -> Result<Option<geom::SpineRegular<T>>, BlendError> {
+    let name = BlendDecision::SpineRegularity.predicate();
+    let r = radius.get();
+    let (margin, verdict) = match spine {
+        Spine::Straight => {
+            let margin = r - r.powi(2) * spine.curvature();
+            (
+                margin,
+                geom_core::k_stats::decide(name, Margin::of(margin), band),
+            )
+        }
+        Spine::Circle(s) => match geom::SpineRegular::decide(s, radius, name, band) {
+            Ok(regular) => return Ok(Some(regular)),
+            Err(geom::SpineFolds { margin, verdict }) => (margin, verdict),
+        },
+    };
+    match verdict {
+        Ok(Sign::Positive) => Ok(None),
+        Ok(sign) => Err(BlendError::SpineIrregular {
             margin: classified(BlendDecision::SpineRegularity, margin, band, sign),
-            radius: radius.lo(),
+            radius: r.lo(),
+        }),
+        Err(source) => Err(BlendError::Escalated {
+            site: BlendSite::Chain,
+            decision: BlendDecision::SpineRegularity,
+            source,
         }),
     }
 }
@@ -905,7 +1051,8 @@ fn room_at<T: Decide + Bounds>(
 /// plane–sphere arm and the sheet reduction — are reached from the
 /// battery only through its methods, so a resolution that skips the
 /// decision has no token to call them with, and does not compile. The
-/// arms themselves stay total arithmetic, public, and callable bare.
+/// arms themselves stay public and callable bare; each returns its
+/// record or the size it could not mint.
 struct BallRoom(());
 
 impl BallRoom {
@@ -921,7 +1068,7 @@ impl BallRoom {
         radius: T,
         sphere_convex: bool,
         convexity: Convexity,
-    ) -> EdgeBlend<T> {
+    ) -> Result<ArmRecord<T>, ArmRefusal> {
         plane_sphere_blend(
             origin,
             n,
@@ -941,7 +1088,7 @@ impl BallRoom {
         traces: (SupportTrace<T>, SupportTrace<T>),
         radius: T,
         branch: Branch<T>,
-    ) -> EdgeBlend<T> {
+    ) -> Result<ArmRecord<T>, ArmRefusal> {
         sheet.blend(traces.0, traces.1, radius, branch)
     }
 
@@ -952,9 +1099,14 @@ impl BallRoom {
         traces: (SupportTrace<T>, SupportTrace<T>),
         radius: T,
         branch: Branch<T>,
-    ) -> EdgeBlend<T> {
+    ) -> Result<ArmRecord<T>, ArmRefusal> {
         sheet.blend(traces.0, traces.1, radius, branch)
     }
+}
+
+/// **An arm's refusal at `edge`**: a size it computed that is not one.
+fn arm_refused(edge: EdgeKey) -> impl Fn(ArmRefusal) -> BlendError {
+    refused_at(EntityId::Edge(edge))
 }
 
 // ---------------------------------------------------------------
@@ -1081,8 +1233,8 @@ fn decided_as(
 /// seam it leaves as it is.
 #[derive(Clone, Debug)]
 pub(crate) enum Resolved<T: Real> {
-    /// A link with a definite wedge side.
-    Link(Link<T>),
+    /// A link with a definite wedge side, its band as the arm's numbers.
+    Link(Link<T, ArmRecord<T>>),
     /// The smooth seam at this edge, with the margin its class was
     /// decided smooth on: `None` where the fold read it by the faces'
     /// identity (`topo::edge_wedge`).
@@ -1373,7 +1525,7 @@ fn classify_arm<T: Decide + Bounds>(
     (edge, faces): (EdgeKey, (FaceKey, FaceKey)),
     kind: BlendKind,
     band: Band,
-) -> Result<(BlendArm, EdgeBlend<T>, Option<SupportAxis>), BlendError> {
+) -> Result<(BlendArm, ArmRecord<T>, Option<SupportAxis>), BlendError> {
     if matches!(kind, BlendKind::Chamfer) {
         let unsupported = || BlendError::ChamferArmUnsupported {
             edge,
@@ -1408,7 +1560,7 @@ fn classify_arm<T: Decide + Bounds>(
                 radius,
                 convexity,
                 (coaxial, room),
-                unsupported,
+                (unsupported, arm_refused(edge)),
             ),
             _ => Err(unsupported()),
         };
@@ -1434,7 +1586,8 @@ fn classify_arm<T: Decide + Bounds>(
     match (sa, sb) {
         (Surface::Plane { .. }, Surface::Plane { .. }) => Ok((
             BlendArm::PlanePlaneCylinder,
-            plane_plane_blend(p, UnitVec3::squared(tau), n_a, n_b, radius, convexity),
+            plane_plane_blend(p, UnitVec3::squared(tau), n_a, n_b, radius, convexity)
+                .map_err(arm_refused(edge))?,
             None,
         )),
         (
@@ -1461,7 +1614,8 @@ fn classify_arm<T: Decide + Bounds>(
                     radius,
                     senses.1,
                     convexity,
-                ),
+                )
+                .map_err(arm_refused(edge))?,
                 None,
             ))
         }
@@ -1478,16 +1632,18 @@ fn classify_arm<T: Decide + Bounds>(
             let center = sphere_frame.origin();
             let origin = plane_frame.origin();
             let room = ball_room(origin, n_b, center, *r, senses.0)?;
-            let mut b = room.plane_sphere(
-                origin,
-                n_b,
-                plane_u(sb),
-                center,
-                *r,
-                radius,
-                senses.0,
-                convexity,
-            );
+            let mut b = room
+                .plane_sphere(
+                    origin,
+                    n_b,
+                    plane_u(sb),
+                    center,
+                    *r,
+                    radius,
+                    senses.0,
+                    convexity,
+                )
+                .map_err(arm_refused(edge))?;
             core::mem::swap(&mut b.trim_a, &mut b.trim_b);
             Ok((BlendArm::PlaneSphereTorus, b, None))
         }
@@ -1534,8 +1690,8 @@ fn frustum_arm<T: Real>(
         impl FnOnce(T) -> Result<MarginDiag, BlendError>,
         impl FnOnce(T, T) -> Result<(), BlendError>,
     ),
-    unsupported: impl Fn() -> BlendError,
-) -> Result<(BlendArm, EdgeBlend<T>, Option<SupportAxis>), BlendError> {
+    (unsupported, refused): (impl Fn() -> BlendError, impl Fn(ArmRefusal) -> BlendError),
+) -> Result<(BlendArm, ArmRecord<T>, Option<SupportAxis>), BlendError> {
     let sheet = Meridian {
         axis: circle.frame().axis_line(),
         rim: p,
@@ -1560,7 +1716,7 @@ fn frustum_arm<T: Real>(
     )?;
     Ok((
         BlendArm::CylinderPlaneCone,
-        chamfer_frustum(&sheet, tau, n_a, n_b, radius),
+        chamfer_frustum(&sheet, tau, n_a, n_b, radius).map_err(refused)?,
         Some((topo::Relation::Coaxial, margin)),
     ))
 }
@@ -1655,7 +1811,7 @@ fn curved_arm<T: Decide + Bounds>(
     radius: T,
     edge: EdgeKey,
     band: Band,
-) -> Result<(BlendArm, EdgeBlend<T>, SupportAxis), BlendError> {
+) -> Result<(BlendArm, ArmRecord<T>, SupportAxis), BlendError> {
     // The ball exists only where the offset traces cross
     // (`fillet3_knife_room` at a knife, away from the rim;
     // `fillet3_ball_room` at a rim), decided once the pair is known to be
@@ -1685,7 +1841,10 @@ fn curved_arm<T: Decide + Bounds>(
             let axis = (topo::Relation::Coaxial, margin);
             let room = room(ta, tb)?;
             let arm = arm.ok_or_else(|| unsupported(ARM_ROSTER))?;
-            Ok((arm, room.meridian(&sheet, (ta, tb), radius, branch), axis))
+            let record = room
+                .meridian(&sheet, (ta, tb), radius, branch)
+                .map_err(arm_refused(edge))?;
+            Ok((arm, record, axis))
         }
         Curve3::Line(geom::Line { dir, .. }) => {
             let arm = ruling_arm(sa, sb);
@@ -1707,7 +1866,10 @@ fn curved_arm<T: Decide + Bounds>(
             let axis = (topo::Relation::CoRuled, margin);
             let room = room(ta, tb)?;
             let arm = arm.ok_or_else(|| unsupported(ARM_ROSTER))?;
-            Ok((arm, room.ruling(&sheet, (ta, tb), radius, branch), axis))
+            let record = room
+                .ruling(&sheet, (ta, tb), radius, branch)
+                .map_err(arm_refused(edge))?;
+            Ok((arm, record, axis))
         }
         _ => Err(unsupported(ARM_ROSTER)),
     }
@@ -1732,7 +1894,9 @@ fn curved_arm<T: Decide + Bounds>(
 /// (three links meet at every box vertex), while filleting a pip rim
 /// yields one CLOSED chain (two links meet at every rim vertex) —
 /// with no geometric decision taken anywhere in the walk.
-pub(crate) fn walk_chains<T: Decide>(links: Vec<Link<T>>) -> Vec<Chain<T>> {
+pub(crate) fn walk_chains<T: Decide>(
+    links: Vec<Link<T, ArmRecord<T>>>,
+) -> Vec<Chain<T, ArmRecord<T>>> {
     let mut inc: Vec<(VertexKey, Vec<usize>)> = Vec::new();
     let bump = |v: VertexKey, i: usize, inc: &mut Vec<(VertexKey, Vec<usize>)>| match inc
         .iter_mut()
@@ -1755,7 +1919,7 @@ pub(crate) fn walk_chains<T: Decide>(links: Vec<Link<T>>) -> Vec<Chain<T>> {
     };
     let ends = |i: usize| (links[i].start, links[i].end);
     let mut used = vec![false; links.len()];
-    let mut chains: Vec<Chain<T>> = Vec::new();
+    let mut chains: Vec<Chain<T, ArmRecord<T>>> = Vec::new();
     for seed in 0..links.len() {
         if used[seed] {
             continue;
@@ -1907,10 +2071,10 @@ pub(crate) fn walk_chains<T: Decide>(links: Vec<Link<T>>) -> Vec<Chain<T>> {
 /// when a link has no carrier.
 fn chain_turns<T: Decide + Bounds>(
     body: &Body<T>,
-    chain: &Chain<T>,
+    chain: &Chain<T, ArmRecord<T>>,
     band: Band,
 ) -> Result<(Vec<usize>, Vec<topo::Coincidence>), BlendError> {
-    let ring: Vec<&Link<T>> = chain.links().collect();
+    let ring: Vec<&Link<T, ArmRecord<T>>> = chain.links().collect();
     let mut turns = Vec::new();
     let mut tangent = Vec::new();
     for (at, j) in chain.junctions.iter().enumerate() {
@@ -2012,10 +2176,10 @@ fn chain_turns<T: Decide + Bounds>(
 /// surface (a seam-split wall's half-bands) give one band. Which FACE a
 /// mixed rim's links share is the carve's question, and
 /// `surgery::resolve_mixed_rim` asks it of faces.
-pub(crate) fn same_supports<T: Real>(
+pub(crate) fn same_supports<T: Real, B>(
     body: &Body<T>,
-    a: &Link<T>,
-    b: &Link<T>,
+    a: &Link<T, B>,
+    b: &Link<T, B>,
 ) -> Result<bool, BlendError> {
     let surface = |f: FaceKey| -> Result<SurfaceKey, BlendError> {
         body.get_face(f)
@@ -2044,8 +2208,8 @@ pub(crate) fn same_supports<T: Real>(
 /// [`BlendError::Escalated`] in band.
 fn band_g1<T: Decide>(
     body: &Body<T>,
-    a: &Link<T>,
-    b: &Link<T>,
+    a: &Link<T, ArmRecord<T>>,
+    b: &Link<T, ArmRecord<T>>,
     vertex: VertexKey,
     band: Band,
 ) -> Result<(), BlendError> {
@@ -2054,7 +2218,7 @@ fn band_g1<T: Decide>(
         .and_then(|x| body.get_point(x.point))
         .copied()
         .ok_or_else(|| unresolved(EntityId::Vertex(vertex), "a junction"))?;
-    let margin = match (BallSection::of(&a.blend, p), BallSection::of(&b.blend, p)) {
+    let margin = match (BallSection::of(a.band(), p), BallSection::of(b.band(), p)) {
         (Some(ca), Some(cb)) => ca.centre.distance(cb.centre),
         _ if a.arm.is_chamfer() && b.arm.is_chamfer() => feet_apart(a, b, p)?,
         _ => {
@@ -2077,25 +2241,29 @@ fn band_g1<T: Decide>(
 /// Two chamfer links' feet through the junction point `p`, apart: the
 /// larger of the distance between their feet on the face they share and
 /// that between their feet on their two others ([`chamfer_setback_point`]).
-fn feet_apart<T: Real>(a: &Link<T>, b: &Link<T>, p: Point3<T>) -> Result<T, BlendError> {
+fn feet_apart<T: Real>(
+    a: &Link<T, ArmRecord<T>>,
+    b: &Link<T, ArmRecord<T>>,
+    p: Point3<T>,
+) -> Result<T, BlendError> {
     let shared = [a.face_a, a.face_b]
         .into_iter()
         .find(|&f| f == b.face_a || f == b.face_b)
         .ok_or_else(|| unbuilt_chain(a.edge, JUNCTION_NO_HOST))?;
-    let other = |l: &Link<T>| {
+    let other = |l: &Link<T, ArmRecord<T>>| {
         if l.face_a == shared {
             l.face_b
         } else {
             l.face_a
         }
     };
-    let foot = |l: &Link<T>, f: FaceKey| {
-        l.trim_on(f)
-            .and_then(|(c, _)| chamfer_setback_point(c, p))
+    let foot = |l: &Link<T, ArmRecord<T>>, f: FaceKey| {
+        l.trim_record(f)
+            .map(|trim| chamfer_setback_point(&trim.curve, p))
             .ok_or_else(|| {
-                unbuilt_geometry(
+                invariant_broken(
                     EntityId::Edge(l.edge),
-                    "a band's trim at a junction is neither a line nor a circle",
+                    "a junction reads a link's trim on a face it does not stand on",
                 )
             })
     };
@@ -2110,10 +2278,10 @@ fn feet_apart<T: Real>(a: &Link<T>, b: &Link<T>, p: Point3<T>) -> Result<T, Blen
 /// band runs through; with the rows of those junctions, in walk order.
 pub(crate) fn broken_at_turns<T: Decide + Bounds>(
     body: &Body<T>,
-    chains: Vec<Chain<T>>,
+    chains: Vec<Chain<T, ArmRecord<T>>>,
     band: Band,
-) -> Result<(Vec<Chain<T>>, Vec<topo::Coincidence>), BlendError> {
-    let mut broken: Vec<Chain<T>> = Vec::with_capacity(chains.len());
+) -> Result<(Vec<Chain<T, ArmRecord<T>>>, Vec<topo::Coincidence>), BlendError> {
+    let mut broken: Vec<Chain<T, ArmRecord<T>>> = Vec::with_capacity(chains.len());
     let mut joints = Vec::new();
     for chain in chains {
         let (turns, tangent) = chain_turns(body, &chain, band)?;
@@ -2130,12 +2298,15 @@ pub(crate) fn broken_at_turns<T: Decide + Bounds>(
 /// run's own walk order. A closed chain with a turn opens there: its
 /// runs are read starting after its first turn, so the wrap-around
 /// junction, if it is not a turn, falls inside a run like any other.
-fn break_at_turns<T: Real>(chain: Chain<T>, turns: &[usize]) -> Vec<Chain<T>> {
+fn break_at_turns<T: Real>(
+    chain: Chain<T, ArmRecord<T>>,
+    turns: &[usize],
+) -> Vec<Chain<T, ArmRecord<T>>> {
     if turns.is_empty() {
         return vec![chain];
     }
     let n = chain.link_count();
-    let links: Vec<Link<T>> = chain.links().cloned().collect();
+    let links: Vec<Link<T, ArmRecord<T>>> = chain.links().cloned().collect();
     // Each turn ends the run its arriving link belongs to.
     let turn_at = |arriving: usize| -> Option<VertexKey> {
         turns
@@ -2287,14 +2458,14 @@ pub fn run_battery_for<T: Decide + Bounds>(
     consumption_sweep(body, &chains, band)?;
 
     // --- 3. spine regularity, per link. A ball fact: not metered for
-    // a chamfer.
-    if rolling_ball {
-        for chain in &chains {
-            for link in chain.links() {
-                spine_regularity(link.blend.spine_curvature, r, band)?;
-            }
-        }
-    }
+    // a chamfer. A circular spine decided regular hands back the token
+    // its torus's ring is minted from, kept by the link's edge for the
+    // post-battery mint.
+    let regular = if rolling_ball {
+        spine_tokens(&chains, band)?
+    } else {
+        Vec::new()
+    };
 
     // --- 4. chain G1 closure (closed) / termination (open). The
     // junctions the walk recorded are exactly the vertices where two
@@ -2362,6 +2533,10 @@ pub fn run_battery_for<T: Decide + Bounds>(
     turns.sort_by_key(|t| t.vertex);
     mixed.sort_by_key(|m| m.vertex);
 
+    // --- The one post-battery mint: every predicate has passed, so each
+    // link's band and trimlines are stated from its record, a torus's
+    // ring from predicate 3's token for that link.
+    let chains = minted(chains, regular)?;
     Ok(BatteryVerdict {
         chains,
         size: req.size,
@@ -2646,7 +2821,7 @@ impl<T: Real> Turn<T> {
 fn turn_at<T: Decide + Bounds>(
     body: &Body<T>,
     vertex: VertexKey,
-    links: [&Link<T>; 2],
+    links: [&Link<T, ArmRecord<T>>; 2],
     third: EdgeKey,
     radius: T,
     band: Band,
@@ -2792,7 +2967,7 @@ pub(crate) struct TurnReading<T: Real> {
 pub(crate) fn turn_reading<T: Decide>(
     body: &Body<T>,
     vertex: VertexKey,
-    links: [&Link<T>; 2],
+    links: [&Link<T, ArmRecord<T>>; 2],
     third: EdgeKey,
 ) -> Result<TurnReading<T>, BlendError> {
     let [l1, l2] = links;
@@ -2819,7 +2994,7 @@ pub(crate) fn turn_reading<T: Decide>(
     let along_unit = out(third)?;
     let along = along_unit.get();
     let dirs = [out(l1.edge)?.get(), out(l2.edge)?.get()];
-    let other = |l: &Link<T>| {
+    let other = |l: &Link<T, ArmRecord<T>>| {
         if l.face_a == shared {
             l.face_b
         } else {
@@ -2827,8 +3002,11 @@ pub(crate) fn turn_reading<T: Decide>(
         }
     };
     let others = [other(l1), other(l2)];
-    let trimline = |l: &Link<T>, f: FaceKey| match l.trim_on(f) {
-        Some((Curve3::Line(line), _)) => Ok(*line),
+    let trimline = |l: &Link<T, ArmRecord<T>>, f: FaceKey| match l.trim_record(f) {
+        Some(TrimRecord {
+            curve: TrimCurve::Line(line),
+            ..
+        }) => Ok(*line),
         _ => Err(unbuilt_geometry(
             EntityId::Edge(l.edge),
             "a turning band's trimline is not a line",
@@ -2836,7 +3014,7 @@ pub(crate) fn turn_reading<T: Decide>(
     };
     // Each band's trimline on its face of the third edge, crossed with
     // that edge's line; and the two on the shared face, crossed.
-    let foot_of = |l: &Link<T>, f: FaceKey| {
+    let foot_of = |l: &Link<T, ArmRecord<T>>, f: FaceKey| {
         trimline(l, f).map(|t| {
             line_meet(
                 t,
@@ -2854,9 +3032,9 @@ pub(crate) fn turn_reading<T: Decide>(
     // The plane the mitre lies in, for the far band `k`: a chamfer's
     // is that band's plane; a fillet's is one for both, through the
     // axes' crossing, normal to `e₁ − e₂`.
-    let mitre_plane = |k: usize| match (&links[k].blend.surface, &links[1 - k].blend.surface) {
+    let mitre_plane = |k: usize| match (links[k].band(), links[1 - k].band()) {
         (
-            Surface::Plane {
+            BandRecord::Strip {
                 frame: plane_frame, ..
             },
             _,
@@ -2865,11 +3043,11 @@ pub(crate) fn turn_reading<T: Decide>(
             Ok((origin, normal))
         }
         (
-            Surface::Cylinder {
+            BandRecord::Cylinder {
                 frame: cylinder_frame_2,
                 ..
             },
-            Surface::Cylinder {
+            BandRecord::Cylinder {
                 frame: cylinder_frame,
                 ..
             },
@@ -3084,7 +3262,7 @@ fn point_at<T: Decide>(body: &Body<T>, vertex: VertexKey) -> Result<Point3<T>, B
 fn corner_at<T: Decide + Bounds>(
     body: &Body<T>,
     vertex: VertexKey,
-    link: &Link<T>,
+    link: &Link<T, ArmRecord<T>>,
     (requested, turns): (&[EdgeKey], &[Turn<T>]),
     radius: T,
     band: Band,
@@ -3138,7 +3316,7 @@ fn corner_at<T: Decide + Bounds>(
         let normal = carrier_frame.axis();
         // The ruling is the arm's own: a ruled arm's band is the
         // cylinder about it (`Ruling::blend`).
-        let Surface::Cylinder { frame, .. } = link.blend.surface else {
+        let BandRecord::Cylinder { frame, .. } = *link.band() else {
             return Err(invariant_broken(
                 EntityId::Edge(link.edge),
                 "a ruled link's band is not the cylinder about its ruling",
@@ -3238,7 +3416,7 @@ fn corner_at<T: Decide + Bounds>(
     let mut convex = 0usize;
     let mut normals = [Vec3::new(T::zero(), T::zero(), T::zero()); 3];
     let mut faces: Vec<FaceKey> = Vec::new();
-    let mut resolved: Vec<Link<T>> = Vec::with_capacity(edges.len());
+    let mut resolved: Vec<Link<T, ArmRecord<T>>> = Vec::with_capacity(edges.len());
     for e in &edges {
         match resolve_link(body, *e, radius, band, kind) {
             Ok(Resolved::Link(l)) => {
@@ -3397,8 +3575,8 @@ fn corner_at<T: Decide + Bounds>(
 /// on an in-band tilt.
 fn mixed_corner_square<T: Decide + Bounds>(
     vertex: VertexKey,
-    odd: &Link<T>,
-    links: &[Link<T>],
+    odd: &Link<T, ArmRecord<T>>,
+    links: &[Link<T, ArmRecord<T>>],
     faces: &[FaceKey],
     normals: [Vec3<T>; 3],
     radius: T,
@@ -3425,7 +3603,7 @@ fn mixed_corner_square<T: Decide + Bounds>(
             "a mixed corner's three faces include none the odd edge does not lie in",
         ));
     };
-    let Curve3::Line(spine) = &odd.blend.trim_a.0 else {
+    let TrimCurve::Line(spine) = &odd.blend.trim_a.curve else {
         return Err(invariant_broken(
             EntityId::Edge(odd.edge),
             "a plane–plane link's trimline is not a line",
@@ -3458,7 +3636,11 @@ fn mixed_corner_square<T: Decide + Bounds>(
 /// [`mixed_corner_square`] admits its corner, and the fillet's refuses
 /// for good, its partner's band having to stop where that edge runs
 /// smoothly into the cut-off arc.
-fn mixed_end_is_built<T: Real>(links: &[Link<T>], requested: &[EdgeKey], odd: EdgeKey) -> bool {
+fn mixed_end_is_built<T: Real>(
+    links: &[Link<T, ArmRecord<T>>],
+    requested: &[EdgeKey],
+    odd: EdgeKey,
+) -> bool {
     let mut named = links.iter().filter(|l| requested.contains(&l.edge));
     match (named.next(), named.next(), named.next()) {
         (Some(_), None, None) => true,
@@ -3479,7 +3661,7 @@ fn mixed_end_is_built<T: Real>(links: &[Link<T>], requested: &[EdgeKey], odd: Ed
 /// fillet's band is not a cylinder, the verdict disagreeing with itself.
 fn cut_off_section<T: Decide + Bounds>(
     vertex: VertexKey,
-    link: &Link<T>,
+    link: &Link<T, ArmRecord<T>>,
     normal: Vec3<T>,
     radius: T,
     kind: BlendKind,
@@ -3488,7 +3670,7 @@ fn cut_off_section<T: Decide + Bounds>(
     match kind {
         BlendKind::Chamfer => Ok(EndSection::Chord),
         BlendKind::Fillet => {
-            let Surface::Cylinder { frame, .. } = link.blend.surface else {
+            let BandRecord::Cylinder { frame, .. } = *link.band() else {
                 return Err(invariant_broken(
                     EntityId::Edge(link.edge),
                     "a plane–plane fillet link's band is not a cylinder",
@@ -3521,11 +3703,11 @@ pub(super) enum JointVerdict {
 }
 
 /// Judge the junction at `vertex` between `arriving` and `leaving`.
-pub(super) fn joint_verdict<T: Decide>(
+pub(super) fn joint_verdict<T: Decide, B>(
     body: &Body<T>,
     vertex: VertexKey,
-    arriving: &Link<T>,
-    leaving: &Link<T>,
+    arriving: &Link<T, B>,
+    leaving: &Link<T, B>,
 ) -> JointVerdict {
     if !(arriving.arm.is_plane_plane() && leaving.arm.is_plane_plane()) {
         return JointVerdict::NotPlanar;
@@ -3561,7 +3743,7 @@ pub(super) fn joint_verdict<T: Decide>(
 /// the corner patch.
 fn consumption_sweep<T: Decide + Bounds>(
     body: &Body<T>,
-    chains: &[Chain<T>],
+    chains: &[Chain<T, ArmRecord<T>>],
     band: Band,
 ) -> Result<(), BlendError> {
     // Setback of each blended edge on each of its two support faces,
@@ -3573,8 +3755,8 @@ fn consumption_sweep<T: Decide + Bounds>(
     let mut faces: Vec<FaceKey> = Vec::new();
     for (ci, chain) in chains.iter().enumerate() {
         for l in chain.links() {
-            setback.push((l.edge, l.face_a, l.blend.trim_a.1));
-            setback.push((l.edge, l.face_b, l.blend.trim_b.1));
+            setback.push((l.edge, l.face_a, l.blend.trim_a.setback));
+            setback.push((l.edge, l.face_b, l.blend.trim_b.setback));
             chain_of.push((l.edge, ci));
             for f in [l.face_a, l.face_b] {
                 if !faces.contains(&f) {
@@ -3598,9 +3780,9 @@ fn consumption_sweep<T: Decide + Bounds>(
     let mut run_of: Vec<(EdgeKey, usize)> = Vec::new();
     // Per joint: (vertex, the arriving link) — what its feet are read
     // off.
-    let mut joints: Vec<(VertexKey, &Link<T>)> = Vec::new();
+    let mut joints: Vec<(VertexKey, &Link<T, ArmRecord<T>>)> = Vec::new();
     for chain in chains {
-        let ring: Vec<&Link<T>> = chain.links().collect();
+        let ring: Vec<&Link<T, ArmRecord<T>>> = chain.links().collect();
         let mut ids: Vec<usize> = (0..ring.len()).map(|i| run_of.len() + i).collect();
         // Joints are an OPEN chain's: a closed rim is carved by the rim
         // phases, whose arcs this screen meters edge by edge.
@@ -3710,12 +3892,12 @@ fn consumption_sweep<T: Decide + Bounds>(
         // Each joint on this face: its foot against the trimline of
         // every boundary edge that meets its run at an end.
         for (v, link) in &joints {
-            let Some((trim, _)) = link.trim_on(face) else {
+            let Some(trim) = link.trim_record(face) else {
                 continue;
             };
             // A joint is plane–plane by its verdict, and
-            // `arms::plane_plane_blend` mints its trimlines as lines.
-            let Some(line) = trim.as_line() else {
+            // `arms::plane_plane_blend` records its trimlines as lines.
+            let Some(line) = trim.curve.as_line() else {
                 return Err(BlendError::SurgeryInvariant {
                     at: EntityId::Edge(link.edge),
                     detail: "a plane–plane joint's trimline is not a line",
@@ -3777,12 +3959,12 @@ fn consumption_sweep<T: Decide + Bounds>(
 // its wedge's planes.
 fn chain_apart<T: Decide + Bounds>(
     body: &Body<T>,
-    chains: &[Chain<T>],
+    chains: &[Chain<T, ArmRecord<T>>],
 ) -> Result<Vec<(EdgeKey, EdgeKey)>, BlendError> {
     let mut apart = Vec::new();
     for chain in chains {
         let closed = matches!(chain.closure, ChainClosure::Closed);
-        let links: Vec<&Link<T>> = chain.links().collect();
+        let links: Vec<&Link<T, ArmRecord<T>>> = chain.links().collect();
         let n = links.len();
         let mut turning = Vec::with_capacity(n);
         for l in &links {
@@ -3855,7 +4037,7 @@ fn chain_apart<T: Decide + Bounds>(
 /// shape, is screened as before.
 fn strip_decided<T: Decide + Bounds>(
     body: &Body<T>,
-    chains: &[Chain<T>],
+    chains: &[Chain<T, ArmRecord<T>>],
     face: FaceKey,
     rings: &[topo::LoopKey],
     band: Band,
@@ -4067,14 +4249,23 @@ mod coaxial_spine_rows {
                 else {
                     panic!("r = {r}: the rim is a wedge, not a smooth seam");
                 };
-                let Surface::Torus {
+                let BandRecord::Torus {
+                    frame: carrier_frame,
+                    spine,
+                    tube,
+                } = link.blend.band
+                else {
+                    panic!("r = {r}: the coaxial arm's band is a torus");
+                };
+                let (major_radius, minor_radius) = (spine.get(), tube.get());
+                let surface = Surface::Torus {
                     frame: carrier_frame,
                     major_radius,
                     minor_radius,
-                    ..
-                } = link.blend.surface
-                else {
-                    panic!("r = {r}: the coaxial arm's band is a torus");
+                };
+                let circle = |t: &TrimRecord<f64>| match t.curve {
+                    TrimCurve::Circle { frame, radius } => geom::Circle::new(frame, radius.get()),
+                    TrimCurve::Line(_) => panic!("r = {r}: a coaxial trimline is a circle"),
                 };
                 let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 assert!(
@@ -4119,9 +4310,8 @@ mod coaxial_spine_rows {
                 };
                 for (i, j) in (0..6).flat_map(|i| (0..6).map(move |j| (i, j))) {
                     let (u, v) = (f64::from(i) * 1.1, f64::from(j) * 1.1);
-                    let gap = (link.blend.surface.eval(u, core::f64::consts::PI - v)
-                        - signed.eval(u, v))
-                    .norm();
+                    let gap =
+                        (surface.eval(u, core::f64::consts::PI - v) - signed.eval(u, v)).norm();
                     assert!(
                         gap < 1e-12,
                         "r = {r}: the chart at ({u}, {v}) moved by {gap}"
@@ -4129,10 +4319,9 @@ mod coaxial_spine_rows {
                 }
                 // Each trimline, the signed circle's parametrisation at a
                 // positive radius.
-                for (trim, _) in [&link.blend.trim_a, &link.blend.trim_b] {
-                    let Curve3::Circle(c) = trim else {
-                        panic!("r = {r}: a coaxial trimline is a circle");
-                    };
+                for trim in [&link.blend.trim_a, &link.blend.trim_b] {
+                    let c = circle(trim);
+                    let trim = Curve3::Circle(c);
                     assert!(
                         c.radius() > 0.0,
                         "r = {r}: a trimline's radius, {}",
@@ -4165,7 +4354,7 @@ mod coaxial_spine_rows {
                     }
                 }
                 assert!(
-                    (link.blend.spine_curvature - 1.0 / major_radius).abs() < 1e-12,
+                    (link.band().spine().curvature() - 1.0 / major_radius).abs() < 1e-12,
                     "r = {r}: the spine's curvature is its radius's reciprocal"
                 );
                 // On the band: at the tube's radius from the spine circle's
@@ -4179,7 +4368,8 @@ mod coaxial_spine_rows {
                     let (near, far) = (off(major_radius), off(-major_radius));
                     if near.abs() < far.abs() { near } else { far }
                 };
-                for (trim, _) in [link.blend.trim_a.clone(), link.blend.trim_b.clone()] {
+                for trim in [&link.blend.trim_a, &link.blend.trim_b] {
+                    let trim = Curve3::Circle(circle(trim));
                     for k in 0..8 {
                         let p = trim.eval(f64::from(k) * core::f64::consts::FRAC_PI_4);
                         assert!(
@@ -4191,7 +4381,7 @@ mod coaxial_spine_rows {
                 }
                 assert_eq!(
                     matches!(
-                        spine_regularity(link.blend.spine_curvature, r, band),
+                        spine_regularity(link.band().spine(), tube, band),
                         Err(BlendError::SpineIrregular { .. })
                     ),
                     swallowed,

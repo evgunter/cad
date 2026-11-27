@@ -112,11 +112,16 @@ mod certified {
     /// curvature is an enclosure refuses with the enclosure.
     #[test]
     fn a_second_predicate_carries_the_same_enclosure_shape() {
-        // `(1 − r·κ)·r` with r = 0.5 exactly and κ an enclosure around
+        // `(1 − r·κ)·r` with r = 0.5 exactly and κ = 1/s an enclosure around
         // 4 — definitely past the fold, and definitely wide.
         let kappa = Interval::from_bounds(3.0, 5.0);
-        let err = spine_regularity(kappa, Interval::from_f64(0.5), band())
-            .expect_err("a spine curving faster than 1/r folds");
+        let spine = geom_core::Size::new(Interval::from_f64(1.0) / kappa).unwrap();
+        let err = spine_regularity(
+            sweep::blend::arms::Spine::Circle(spine),
+            geom_core::Size::new(Interval::from_f64(0.5)).unwrap(),
+            band(),
+        )
+        .expect_err("a spine curving faster than 1/r folds");
         match err {
             BlendError::SpineIrregular { margin, radius } => {
                 assert_eq!(margin.predicate, "fillet3_spine_regularity");

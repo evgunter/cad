@@ -65,6 +65,127 @@ fn a_blend_of_infinite_size_is_refused_at_the_door() {
     );
 }
 
+/// **A finite size past half the float range refuses typed.** The
+/// door passes it (it is positive and finite), the lip's two straight
+/// traces decide no room, and the sheet's centre overflows: the arm's
+/// sizes are minted as they are computed, so the overflow is the arm's
+/// own refusal, or a predicate's before it, and never a panic.
+///
+/// Mutant: `arms::sized` returning its value unminted panics in
+/// `Circle::new: radius NaN` at the post-battery mint.
+#[test]
+fn a_blend_past_half_the_float_range_refuses_typed() {
+    let t = Tol::witness();
+    let body = finished("the lantern", lantern(t), t);
+    let lip = rim_arcs_at(&body, 0.2, 1.2);
+    assert!(!lip.is_empty(), "the lantern has its lip rim");
+    for size in [1.5e308, f64::MAX] {
+        let f = fillet_edges(&body, &lip, size, t).expect_err("no ball this large is built");
+        assert!(
+            !matches!(
+                f.error,
+                BlendError::SizeBeyondRange { .. } | BlendError::NonpositiveSize { .. }
+            ),
+            "{size:e}: the door passes a finite positive size: {f:?}"
+        );
+        let c = chamfer_edges(&body, &lip, size, t).expect_err("no setback this large is built");
+        assert!(
+            !matches!(
+                c.error,
+                BlendError::SizeBeyondRange { .. } | BlendError::NonpositiveSize { .. }
+            ),
+            "{size:e}: the door passes a finite positive setback: {c:?}"
+        );
+    }
+}
+
+/// **A coaxial arm whose ball centre lies on the axis refuses its spine
+/// at the mint.** In the meridian of the axis `z` through the rim
+/// `(1, 0, 0)`, a horizontal and a vertical trace meeting square put a
+/// ball of radius 1 at `(0, 0, −1)` exactly: the spine `|s| = 0` is no
+/// size. The refusal is the arm's, told as computed and as not positive.
+///
+/// Mutant: `Meridian::blend` storing `|s|` unminted reds the refusal.
+#[test]
+fn a_spine_on_the_axis_is_no_size() {
+    use geom_brep::SurfaceSide;
+    use sweep::blend::arms::{ArmSize, Branch, Meridian, SupportTrace};
+    let sheet = Meridian {
+        axis: geom::Line {
+            origin: geom_core::Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+        },
+        rim: geom_core::Point3::new(1.0, 0.0, 0.0),
+    };
+    let trace = |n: Vec3<f64>| SupportTrace::Straight {
+        normal: n,
+        side: SurfaceSide::Outer,
+    };
+    let centre = sweep::blend::arms::sheet_center(
+        sheet.rim,
+        sheet.sheet_normal(),
+        trace(Vec3::new(1.0, 0.0, 0.0)),
+        trace(Vec3::new(0.0, 0.0, 1.0)),
+        1.0,
+        Branch::Rim,
+    );
+    assert_eq!(
+        centre.x, 0.0,
+        "the premise: the ball centre is on the axis, {centre:?}"
+    );
+    let refused = sheet
+        .blend(
+            trace(Vec3::new(1.0, 0.0, 0.0)),
+            trace(Vec3::new(0.0, 0.0, 1.0)),
+            1.0,
+            Branch::Rim,
+        )
+        .expect_err("a spine of radius zero is no size");
+    assert_eq!(refused.size, ArmSize::Spine);
+    let geom_core::SizeRefusal::Zero { size } = &refused.refusal else {
+        panic!("an exact zero refuses as zero: {refused:?}");
+    };
+    assert_eq!(size.as_given(), None, "the spine is told as computed");
+    assert!(
+        refused.refusal.to_string().ends_with("is not positive"),
+        "{}",
+        refused.refusal
+    );
+}
+
+/// **A chamfer frustum whose plane foot reaches the axis refuses its trim
+/// circle at the mint.** A rim of radius 1 on a plane square to the axis,
+/// chamfered by 1: the plane foot is the axis point, a trim circle of
+/// radius zero. The battery refuses it first (the frustum's plane trim is
+/// `fillet3_face_clearance`'s, decided before the band); the bare arm
+/// refuses it on its own.
+#[test]
+fn a_frustum_trim_on_the_axis_is_no_size() {
+    use sweep::blend::arms::{ArmSize, Meridian, chamfer_frustum};
+    let sheet = Meridian {
+        axis: geom::Line {
+            origin: geom_core::Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+        },
+        rim: geom_core::Point3::new(1.0, 0.0, 0.0),
+    };
+    // The plane `z = 0` (outward `+z`) and the cylinder of radius 1
+    // (outward `+x` at the rim), traversed along `+y`.
+    let refused = chamfer_frustum(
+        &sheet,
+        Vec3::new(0.0, 1.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        1.0,
+    )
+    .expect_err("a trim circle of radius zero is no size");
+    assert_eq!(refused.size, ArmSize::Trim);
+    assert!(
+        matches!(refused.refusal, geom_core::SizeRefusal::Zero { .. }),
+        "{refused:?}"
+    );
+}
+
 fn sphere_faces(body: &Body<f64>) -> Vec<FaceKey> {
     body.faces()
         .map(|(k, _)| k)

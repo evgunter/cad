@@ -299,8 +299,16 @@ fn a_refusal_tells_the_value_in_its_role() {
         SizeRefusal::Negative { size } => size.as_given(),
         other => panic!("{other:?} is not the negative refusal"),
     };
-    assert_eq!(held(&given), Some(x), "the given door holds the given number");
-    assert_eq!(held(&computed), None, "the computed door holds no given number");
+    assert_eq!(
+        held(&given),
+        Some(x),
+        "the given door holds the given number"
+    );
+    assert_eq!(
+        held(&computed),
+        None,
+        "the computed door holds no given number"
+    );
     assert_eq!(given.to_string(), "size -0.19999999999999998 m is negative");
     assert_eq!(computed.to_string(), "size -0.2 m is negative");
     assert_eq!(

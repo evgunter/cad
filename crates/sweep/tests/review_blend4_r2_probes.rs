@@ -479,7 +479,8 @@ fn r2_the_concave_feet_land_on_their_walls_at_an_oblique_trihedron() {
         Point3::new(-0.3, 0.0, 0.75),
         Point3::new(0.0, 1.5, 0.0),
     ];
-    let ball = corner_ball(verts, normals, r, Convexity::Concave);
+    let ball =
+        corner_ball(verts, normals, r, Convexity::Concave).expect("the ball's radius is a size");
     for (i, n) in normals.iter().enumerate() {
         let rest = (ball.center - verts[i]).dot(*n);
         assert!(

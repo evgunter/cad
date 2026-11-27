@@ -21,6 +21,7 @@ use geom_brep::{implicit_residual, tangent_jet};
 use geom_core::{Point3, Vec3};
 use sweep::blend::arms::{corner_ball, plane_plane_blend, plane_sphere_blend};
 use sweep::blend::{Convexity, blend_sense};
+use sweep::test_support::minted_arm;
 
 /// The box edge at `x = y = 0` of the solid `x, y > 0`: outward
 /// normals `−x̂`, `−ŷ`, edge along `+ẑ`. The blend is the cylinder of
@@ -29,14 +30,14 @@ use sweep::blend::{Convexity, blend_sense};
 #[test]
 fn plane_plane_blend_on_a_right_dihedral_is_the_quarter_cylinder() {
     let r = 0.15;
-    let b = plane_plane_blend(
+    let b = minted_arm(plane_plane_blend(
         Point3::new(0.0, 0.0, 0.4),
         geom_core::UnitVec3::exact_z(),
         Vec3::new(-1.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
         r,
         Convexity::Convex,
-    );
+    ));
     let Surface::Cylinder { frame, radius, .. } = b.surface else {
         panic!("a plane–plane blend is a cylinder");
     };
@@ -67,14 +68,14 @@ fn plane_plane_setback_is_r_times_tan_half_the_normal_angle() {
         let phi = phi_deg.to_radians();
         let n_a = Vec3::new(-1.0, 0.0, 0.0);
         let n_b = Vec3::new(-phi.cos(), -phi.sin(), 0.0);
-        let b = plane_plane_blend(
+        let b = minted_arm(plane_plane_blend(
             Point3::new(0.0, 0.0, 0.0),
             geom_core::UnitVec3::exact_z(),
             n_a,
             n_b,
             r,
             Convexity::Convex,
-        );
+        ));
         let want = r * (phi / 2.0).tan();
         assert!(
             (b.trim_a.1 - want).abs() < 1e-12,
@@ -92,22 +93,22 @@ fn plane_plane_setback_is_r_times_tan_half_the_normal_angle() {
 fn a_concave_chain_rolls_the_ball_on_the_other_side_and_reverses_sense() {
     let r = 0.15;
     let (n_a, n_b) = (Vec3::new(-1.0, 0.0, 0.0), Vec3::new(0.0, -1.0, 0.0));
-    let convex = plane_plane_blend(
+    let convex = minted_arm(plane_plane_blend(
         Point3::new(0.0, 0.0, 0.0),
         geom_core::UnitVec3::exact_z(),
         n_a,
         n_b,
         r,
         Convexity::Convex,
-    );
-    let concave = plane_plane_blend(
+    ));
+    let concave = minted_arm(plane_plane_blend(
         Point3::new(0.0, 0.0, 0.0),
         geom_core::UnitVec3::exact_z(),
         n_a,
         n_b,
         r,
         Convexity::Concave,
-    );
+    ));
     let (
         Surface::Cylinder {
             frame: cylinder_frame_2,
@@ -142,20 +143,13 @@ fn the_corner_ball_is_the_point_at_depth_r_inside_all_three_planes() {
         ],
         r,
         Convexity::Convex,
-    );
+    )
+    .expect("the ball's radius is a size");
     assert!((ball.center - Point3::new(r, r, r)).norm() < 1e-15);
     assert!((ball.independence - 1.0).abs() < 1e-15);
-    let Surface::Sphere {
-        frame: carrier_frame,
-        radius,
-        ..
-    } = ball.surface
-    else {
-        panic!("a sphere");
-    };
-    let center = carrier_frame.origin();
+    let center = ball.frame.origin();
     assert!((center - Point3::new(r, r, r)).norm() < 1e-15);
-    assert!((radius - r).abs() < 1e-15);
+    assert!((ball.radius.get() - r).abs() < 1e-15);
 }
 
 /// **The structural fact the octant patch rests on**: the corner
@@ -179,21 +173,22 @@ fn the_corner_ball_centre_lies_on_every_incident_cylinder_axis() {
         normals,
         r,
         Convexity::Convex,
-    );
+    )
+    .expect("the ball's radius is a size");
     // The three edges at the corner, each between a pair of planes.
     for (i, j, tau) in [
         (0usize, 1usize, Vec3::new(0.0, 0.0, 1.0)),
         (1, 2, Vec3::new(1.0, 0.0, 0.0)),
         (2, 0, Vec3::new(0.0, 1.0, 0.0)),
     ] {
-        let b = plane_plane_blend(
+        let b = minted_arm(plane_plane_blend(
             Point3::new(0.0, 0.0, 0.0),
             geom::stated_direction(tau),
             normals[i],
             normals[j],
             r,
             Convexity::Convex,
-        );
+        ));
         let Surface::Cylinder {
             frame: carrier_frame,
             radius,
@@ -220,7 +215,7 @@ fn the_corner_ball_centre_lies_on_every_incident_cylinder_axis() {
 #[test]
 fn plane_sphere_blend_is_the_rim_torus_and_it_widens_the_flat_face() {
     let (big_r, c, r) = (0.5, 0.2, 0.06);
-    let b = plane_sphere_blend(
+    let b = minted_arm(plane_sphere_blend(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
         Vec3::new(1.0, 0.0, 0.0),
@@ -231,7 +226,7 @@ fn plane_sphere_blend_is_the_rim_torus_and_it_widens_the_flat_face() {
         false,
         // A CONVEX chain: the ball rests on the material side of both.
         Convexity::Convex,
-    );
+    ));
     let h = c + r;
     let s = ((big_r + r).powi(2) - h * h).sqrt();
     let a = (big_r * big_r - c * c).sqrt();
@@ -288,7 +283,7 @@ fn plane_sphere_blend_is_the_rim_torus_and_it_widens_the_flat_face() {
 #[test]
 fn plane_sphere_blend_takes_the_inner_offset_against_a_convex_sphere() {
     let (big_r, r) = (1.0, 0.05);
-    let b = plane_sphere_blend(
+    let b = minted_arm(plane_sphere_blend(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, -1.0),
         Vec3::new(1.0, 0.0, 0.0),
@@ -298,7 +293,7 @@ fn plane_sphere_blend_takes_the_inner_offset_against_a_convex_sphere() {
         true,
         // A CONVEX chain: the ball rests on the material side of both.
         Convexity::Convex,
-    );
+    ));
     let h = r;
     let s = ((big_r - r).powi(2) - h * h).sqrt();
     assert!(s < big_r, "s = {s} must fall inside the rim radius {big_r}");
@@ -359,7 +354,7 @@ fn plane_sphere_blend_radii_hold_near_the_pole() {
     let (big_r, r) = (1.0_f64, 2.0_f64.powi(-10));
     let gap = 2.0_f64.powi(-30);
     let c = big_r - gap;
-    let b = plane_sphere_blend(
+    let b = minted_arm(plane_sphere_blend(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
         Vec3::new(1.0, 0.0, 0.0),
@@ -368,7 +363,7 @@ fn plane_sphere_blend_radii_hold_near_the_pole() {
         r,
         false,
         Convexity::Convex,
-    );
+    ));
     let s = (gap * (2.0 * big_r + 2.0 * r - gap)).sqrt();
     let a = (gap * (2.0 * big_r - gap)).sqrt();
     let Surface::Torus { major_radius, .. } = b.surface else {
@@ -411,7 +406,7 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
         ),
         radius: big_r,
     };
-    let b = plane_sphere_blend(
+    let b = minted_arm(plane_sphere_blend(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
         Vec3::new(1.0, 0.0, 0.0),
@@ -422,7 +417,7 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
         false,
         // A CONVEX chain: the ball rests on the material side of both.
         Convexity::Convex,
-    );
+    ));
     for (support, trim, want) in [
         (&plane, &b.trim_a.0, 1.0 / r),
         (&sphere, &b.trim_b.0, 1.0 / big_r + 1.0 / r),

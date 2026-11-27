@@ -131,6 +131,7 @@ use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, BooleanInputs, EdgeKey, FaceKey, LeafBody as _, LoopBoundary};
 
 use crate::blend::BlendKind;
+use crate::blend::arms::ArmRecord;
 use crate::blend::battery::{
     BlendRequest, Chain, Link, Resolved, resolve_link, run_battery, walk_chains,
 };
@@ -2546,6 +2547,31 @@ pub fn assert_full_revolve_rim(arcs: &[EdgeKey], name: &str) {
     );
 }
 
+/// **A bare arm's record, minted as the battery mints it**: predicate 3
+/// run on its own spine and ball at `tol`'s band, then the one
+/// post-battery mint ([`ArmRecord::mint`]) on its token, at the witness
+/// tolerance. For rows that read a bare arm's band as an entity.
+///
+/// # Panics
+///
+/// If the arm refused, predicate 3 refuses the spine, or the record is a
+/// chamfer's: a row minting such a band reads the refusal instead.
+#[must_use]
+pub fn minted_arm<T: Decide + Bounds>(
+    record: Result<ArmRecord<T>, crate::blend::arms::ArmRefusal>,
+) -> crate::blend::EdgeBlend<T> {
+    let record = record.unwrap_or_else(|e| panic!("the arm states its record, got {e:?}"));
+    let band = Band::linear(Tol::witness()).expect("the run's band");
+    let token = match record.band.ball() {
+        Some(ball) => crate::blend::battery::spine_regularity(record.band.spine(), ball, band)
+            .unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e}")),
+        None => None,
+    };
+    record
+        .mint(token)
+        .unwrap_or_else(|_| panic!("a torus band mints on its token"))
+}
+
 /// **The chains the battery's walk builds from `edges`** — each link
 /// resolved as a fillet of `size`, then walked into maximal chains —
 /// BEFORE any predicate judges them. A suite reads a junction's vertex
@@ -2562,7 +2588,7 @@ pub fn walked_chains(
     edges: &[EdgeKey],
     size: f64,
     band: Band,
-) -> Vec<Chain<f64>> {
+) -> Vec<Chain<f64, ArmRecord<f64>>> {
     walked_links(resolved_links(body, edges, size, band))
 }
 
@@ -2579,7 +2605,7 @@ pub fn resolved_links(
     edges: &[EdgeKey],
     size: f64,
     band: Band,
-) -> Vec<Link<f64>> {
+) -> Vec<Link<f64, ArmRecord<f64>>> {
     edges
         .iter()
         .map(
@@ -2599,7 +2625,7 @@ pub fn resolved_links(
 /// `start` and `end` and nothing else, so a row can state an incidence
 /// no door builds yet.
 #[must_use]
-pub fn walked_links(links: Vec<Link<f64>>) -> Vec<Chain<f64>> {
+pub fn walked_links(links: Vec<Link<f64, ArmRecord<f64>>>) -> Vec<Chain<f64, ArmRecord<f64>>> {
     walk_chains(links)
 }
 
