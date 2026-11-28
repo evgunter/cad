@@ -1277,3 +1277,72 @@ pub(super) fn probe17(
         }
     })
 }
+
+
+/// Probe (M17): an INVALID margin traced on its graph — the deepest node
+/// whose enclosure over the box is not a value while its children's are.
+pub(super) fn invalid_trace(node: SymId) {
+    use crate::real::Bounds;
+    if !m17_sink_mode() {
+        return;
+    }
+    let Some(sink) = sink() else { return };
+    SESSION.with(|s| {
+        let slot = s.borrow();
+        let Some(sess) = slot.as_ref() else { return };
+        let boxes = moving(sess);
+        if boxes.is_empty() {
+            return;
+        }
+        let root = forward(sess, node, &boxes, 0);
+        let show = |x: &N17| match x.v {
+            Some(v) => format!("[{:e},{:e}]", v.lo(), v.hi()),
+            None => "none".to_owned(),
+        };
+        let found = M17_MEMO.with(|memo| {
+            let memo = memo.borrow();
+            let get = |id: SymId| memo.get(&(0u8, id.bits())).cloned();
+            let mut at = node;
+            let mut steps = 0;
+            loop {
+                steps += 1;
+                let Some(n) = sess.node_of(at) else { return format!("unknown-node\t\t") };
+                let bad = n.kids().iter().copied().find(|k| get(*k).is_some_and(|x| x.v.is_none()));
+                match bad {
+                    Some(k) if steps < 10_000 => at = k,
+                    _ => {
+                        let kids: Vec<String> = n
+                            .kids()
+                            .iter()
+                            .map(|k| match get(*k) {
+                                Some(x) => format!(
+                                    "{}{}@c{}m{}",
+                                    show(&x),
+                                    if x.flags & F_HULL != 0 { "+hull" } else { "" },
+                                    x.c.map_or("none".to_owned(), |c| format!("[{:e},{:e}]", c.lo(), c.hi())),
+                                    x.m.map(|v| format!("{v:e}")).join("/")
+                                ),
+                                None => "?".to_owned(),
+                            })
+                            .collect();
+                        return format!("{:?}\t{}\t{}", n.op, n.payload as u32 as i32, kids.join(" ; "));
+                    }
+                }
+            }
+        });
+        let _ = writeln!(
+            sink.lock().unwrap(),
+            "INV3\t{}\t{}\t{}\t{found}\t{}\t{}\t{}\t{}",
+            CONTEXT.with(|c| c.borrow().clone()),
+            crate::k_stats::current_predicate(),
+            NODE.with(|c| c.borrow().clone()),
+            root.c.map_or("mc=none".to_owned(), |c| format!("mc=[{:e},{:e}]", c.lo(), c.hi())),
+            match &root.g {
+                Ok(_) => "G=ok".to_owned(),
+                Err(why) => format!("G=declines:{why}"),
+            },
+            root.m.map(|v| format!("{v:e}")).join(","),
+            root.flags,
+        );
+    });
+}

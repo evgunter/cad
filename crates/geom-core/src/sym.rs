@@ -5987,6 +5987,7 @@ impl<T: Decide> Sym<T> {
         let domain_violation = matches!(&numeric, Err(e) if e.margin.is_invalid());
         if domain_violation && m16::on() {
             m16::invalid(numeric.is_err());
+            m16::invalid_trace(self.node);
         }
         // PROBE (M11): an indeterminate pose-disc asks the tier nothing.
         if crate::k_stats::probe_tally::skip_disc()
