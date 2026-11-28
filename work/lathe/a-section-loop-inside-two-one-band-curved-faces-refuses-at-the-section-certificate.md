@@ -2,11 +2,13 @@
 id: a-section-loop-inside-two-one-band-curved-faces-refuses-at-the-section-certificate
 kind: issue
 title: A section loop inside two one-band curved faces (ball and donut) refuses at the no-crossings path's section certificate (R-loop), where a π meridian used to cross it
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: H
 refs: [a-full-revolves-curved-wall-carries-two-seam-meridians-nobody-wrote]
+closed: 2026-11-28
+pr: 7840
 ---
 
 
