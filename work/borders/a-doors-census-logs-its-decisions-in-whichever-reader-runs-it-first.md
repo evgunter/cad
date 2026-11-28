@@ -1,0 +1,57 @@
+---
+id: a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first
+kind: issue
+title: A door's census logs and counts its decisions in whichever reader runs it first, so a reader's log depends on which other reader ran before it
+status: open
+opened: 2026-11-28
+priority: P2
+cost: M
+---
+
+
+
+Found by the BOXFINISH node-store unit (`boxfinish/node-store`), by
+reading; no row is red on it yet.
+
+**What happens.** A `⊔` door's census (`product::Census`, and a cut's
+or a meet's that keeps its operand's pieces) is set on the value by the
+wire (`eval::wire::wire_assemble`, `eval::wire::distribute::assembled`)
+and runs lazily, once, the first time a reader asks for its verdict
+(`Census::verdict`, a `OnceLock`; readers reach it through
+`Carry::kept` in `eval/wire.rs`). Its graft, gate and census decisions
+go through the K-funnel into the frame that is open at that moment,
+which is the FIRST reader's node bracket, and at the symbolic scalar
+into that reader's node scope. Every later reader of the same door, or
+of a copy or pick carrying the same `Arc<Census>`, gets the verdict
+without deciding, so its `verdicts`, `escalations` and record lack the
+census's decisions.
+
+**Why it matters.** A node's verdict log is a function of the node's
+inputs only if the census decisions land in a node that does not depend
+on who read first. Today:
+
+- within one evaluation, which reader logs the census is fixed by the
+  evaluation order, so a reader's log depends on the order of its
+  siblings, not on its own inputs alone;
+- with the evaluator's prior (an edit, D4), a reader rebuilt after the
+  edit can read a door served from the prior whose census an earlier
+  run's reader already ran: the rebuilt reader's log then lacks the
+  census decisions a fresh evaluation's reader holds;
+- the verdict vector (`drive::certifying_vector`) and E6's leaf
+  comparison (`[ev]` PR 7700) read those logs.
+
+**What the store did about it.** It is excluded, not cured: a drive's
+node store neither serves nor publishes a node whose value, or any
+input it stands on, carries a census or pieces (`Carry::touches_census`,
+`eval_node_in` and `eval_node` in `crates/editor-core/src/eval/mod.rs`;
+`crates/editor-core/src/eval/store.rs`'s "What is not served"), so every
+door and every reader of one is built in every leaf, as with the store
+off.
+
+**Owed.** A census whose decisions belong to the door and not to its
+first reader: logged on the door's own value (or replayed into each
+reader's frame, as a certificate read relogs its derivation), so that a
+reader's log is a function of its inputs. Then the store's exclusion
+can go. A row: two readers of one door evaluated in both orders, and a
+reader rebuilt over a prior's door, each holding the log a fresh
+evaluation holds.

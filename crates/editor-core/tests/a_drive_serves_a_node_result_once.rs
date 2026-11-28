@@ -425,3 +425,111 @@ fn a_served_refusal_is_the_refusal_a_run_records() {
         "the leaf's receipt"
     );
 }
+
+/// Two blocks joined by `⊔`, A = [0, 2]² × [0, 1] and B standing on it,
+/// less a tool whose height reads the toleranced `h`: the subtract
+/// reads the door's census (`Carry::kept`), and the door reads no
+/// variable.
+fn a_door_and_its_reader() -> (ProfileDoc, editor_core::RecipeNodeId) {
+    use editor_core::{
+        Bodies, Dimension, Distribution, DocEdit, Formula, FreeVar, Node, UnitSym, VarName,
+    };
+    let doc = ProfileDoc::empty_derived("node-store-census-reader", Tol::witness());
+    let doc = crate::fixture::step(
+        doc,
+        DocEdit::DeclareVar {
+            name: VarName::from_static("h"),
+            def: editor_core::VarDecl::Free(FreeVar::Continuous {
+                dim: Dimension::Length,
+                value: 0.5,
+                display_unit: UnitSym::canonical_for(Dimension::Length),
+                distribution: Some(Distribution::Uniform {
+                    lo: -1.0e-11,
+                    hi: 1.0e-11,
+                }),
+            }),
+        },
+    )
+    .0;
+    let (doc, a) = crate::blocks::block(doc, (0.0, 2.0), (0.0, 2.0), 1.0);
+    let (doc, b) = crate::blocks::block_on(doc, a, (0.5, 1.5), (0.5, 1.5), 1.0, 1.0);
+    let (doc, door) = crate::fixture::insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![a.into(), b.into()]),
+        },
+    );
+    let (doc, profile) = crate::fixture::insert(
+        doc,
+        Node::Profile(crate::fixture::desc(vec![vec![
+            (0.25, 0.25),
+            (0.75, 0.25),
+            (0.75, 0.75),
+            (0.25, 0.75),
+        ]])),
+    );
+    let (doc, tool) = crate::fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: Formula::named(VarName::from_static("h"), Dimension::Length),
+        },
+    );
+    let (doc, tool) = crate::fixture::slid(doc, a, tool, [0.0, 0.0, -0.25]);
+    let (doc, cut) = crate::fixture::insert(
+        doc,
+        Node::Subtract {
+            from: door.into(),
+            tool: tool.into(),
+        },
+    );
+    let _ = door;
+    (doc, cut)
+}
+
+/// **A door's census is run by a reader in every leaf**: two leaves on
+/// one store, the root box and its half along `h`, the second's
+/// subtract (a new key: it reads `h`) logging what a leaf with no store
+/// logs. The census runs in its first reader's frame (`product::Census`),
+/// so a door served to the second leaf with its census run by the
+/// first's reader would hand the second's subtract a verdict it did not
+/// decide (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+///
+/// Mutant: the store serving and publishing a value that carries a
+/// census, and a node that reads one (`Carry::touches_census` taken out
+/// of `eval_node_in` and `eval_node`), leaves the second leaf's subtract
+/// without the census's verdict rows.
+#[test]
+fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
+    let tol = Tol::witness();
+    let (doc, cut) = a_door_and_its_reader();
+    let (root, half, _) = root_and_half(&doc);
+    let store = Store::<Interval>::new(&doc, &opts_over(&root), None);
+    let first = store.serve(&doc, &opts_over(&root), tol);
+    let log = |ev: &Evaluation<Interval>| {
+        let v = ev.value(cut).unwrap_or_else(|| {
+            let failed: Vec<String> = ev
+                .order
+                .iter()
+                .filter_map(|id| match ev.result(*id) {
+                    Some(NodeResult::Failed(e)) => Some(format!("{id:?}: {}", e.kind)),
+                    _ => None,
+                })
+                .collect();
+            panic!("the cut builds: {failed:?}")
+        });
+        (v.verdicts.clone(), v.escalations.clone(), v.marks.clone())
+    };
+    assert!(!log(&first).0.is_empty(), "the cut decided");
+    let second = store.serve(&doc, &opts_over(&half), tol);
+    let fresh = evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts_over(&half), tol);
+    assert!(
+        second.reused > 0,
+        "the second leaf was served what reads no h"
+    );
+    assert_eq!(
+        log(&second),
+        log(&fresh),
+        "the cut's log, served leaf against fresh"
+    );
+}
