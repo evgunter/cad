@@ -182,8 +182,8 @@ use crate::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use crate::distribution::Distribution;
 use crate::doc::{Doc, FreeVar};
 use crate::drive::{
-    BudgetKind, DriveConfig, DriveRefusal, FlipEvidence, LeafVerdict, RefusalReason, SymbolicDials,
-    VerdictVector, VerdictVectorKey, certifying_vector, classify, does_not_build, DriveMemos,
+    BudgetKind, DriveConfig, DriveMemos, DriveRefusal, FlipEvidence, LeafVerdict, RefusalReason,
+    SymbolicDials, VerdictVector, VerdictVectorKey, certifying_vector, classify, does_not_build,
     witness_build,
 };
 use crate::edit::{DocEdit, EditError, apply};

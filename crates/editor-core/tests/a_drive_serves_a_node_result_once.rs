@@ -14,8 +14,7 @@ use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
 use editor_core::eval::testing::{Store, drive_result_key};
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, MemoDial, NodeResult, PriorRefusal, ProfileDoc,
-    evaluate,
+    CancelToken, EvalOptions, Evaluation, MemoDial, NodeResult, PriorRefusal, ProfileDoc, evaluate,
 };
 use geom_core::sym::{DriveMemo, with_session_memo_retry};
 use geom_core::{Interval, Sym, SymBudget, SymCounts, SymRetry, SymRules, Tol};
@@ -112,7 +111,11 @@ fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
             assert_eq!(reference.serialize(), other.serialize(), "{what}");
             assert_eq!(reference.certified(), other.certified(), "{what}");
             assert_eq!(reference.refused(), other.refused(), "{what}");
-            assert_eq!(reference.decisions(), other.decisions(), "{what}: the total");
+            assert_eq!(
+                reference.decisions(),
+                other.decisions(),
+                "{what}: the total"
+            );
             assert_eq!(
                 other.node_store().entries > 0,
                 memo == MemoDial::Nodes,
@@ -223,16 +226,23 @@ fn a_node_result_is_held_under_the_brackets_of_what_the_node_reads() {
             },
             _ => continue,
         };
-        let same = drive_result_key(&doc, *id, keys, &root) == drive_result_key(&doc, *id, keys, &half);
+        let same =
+            drive_result_key(&doc, *id, keys, &root) == drive_result_key(&doc, *id, keys, &half);
         let read = reads.get(id).is_some_and(|r| r.contains(&var));
-        assert_eq!(same, !read, "{id:?}: one key across the split exactly when it does not read it");
+        assert_eq!(
+            same, !read,
+            "{id:?}: one key across the split exactly when it does not read it"
+        );
         if read {
             reading += 1;
         } else {
             blind += 1;
         }
     }
-    assert!(reading > 0 && blind > 0, "nodes on both sides: {reading} read it, {blind} do not");
+    assert!(
+        reading > 0 && blind > 0,
+        "nodes on both sides: {reading} read it, {blind} do not"
+    );
 }
 
 /// **A store built under another table, or under none, is not read**:
@@ -328,9 +338,16 @@ fn a_family_served_whole_carries_its_record() {
         let v = ev.value(row).expect("the row built");
         (v.sym.counts(), v.sym.registrations(), v.sym.read())
     };
-    assert!(served.reused > 0, "the second run took its nodes from the first");
+    assert!(
+        served.reused > 0,
+        "the second run took its nodes from the first"
+    );
     assert!(record(&first).0.decisions() > 0, "the family decided");
-    assert_eq!(record(&served), record(&first), "the family's record, served or built");
+    assert_eq!(
+        record(&served),
+        record(&first),
+        "the family's record, served or built"
+    );
 }
 
 /// The planted notch over its whole box, which straddles the branch

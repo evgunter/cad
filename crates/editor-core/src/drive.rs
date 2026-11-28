@@ -1509,16 +1509,17 @@ pub fn drive(
                 tol,
             )
         };
-        let verdicts: Result<Vec<(LeafVerdict, SymCounts, Rests)>, crate::Stopped> = if config.parallel {
-            // Every leaf is collected before a stop is chosen, so the one
-            // reported is the first in frontier order whatever the
-            // schedule, as the stackup's and the MC lane's maps do.
-            geom_core::k_stats::par_map(&frontier, leaf)
-                .into_iter()
-                .collect()
-        } else {
-            frontier.iter().map(leaf).collect()
-        };
+        let verdicts: Result<Vec<(LeafVerdict, SymCounts, Rests)>, crate::Stopped> =
+            if config.parallel {
+                // Every leaf is collected before a stop is chosen, so the one
+                // reported is the first in frontier order whatever the
+                // schedule, as the stackup's and the MC lane's maps do.
+                geom_core::k_stats::par_map(&frontier, leaf)
+                    .into_iter()
+                    .collect()
+            } else {
+                frontier.iter().map(leaf).collect()
+            };
         let verdicts = verdicts.map_err(DriveRefusal::Stopped)?;
         let mut next = Vec::new();
         let level = frontier.len();
@@ -1781,7 +1782,9 @@ pub(crate) fn classify(
         ));
     }
     let leaf: Evaluation<Interval> = match &memo.nodes {
-        LaneStore::Plain(store) => crate::eval::evaluate_served(doc, store, &stop.cancel, &opts, tol),
+        LaneStore::Plain(store) => {
+            crate::eval::evaluate_served(doc, store, &stop.cancel, &opts, tol)
+        }
         LaneStore::None | LaneStore::Sym(_) => evaluate(doc, None, &stop.cancel, &opts, tol),
     };
     if let Some(stopped) = crate::Stopped::of(leaf.outcome) {
@@ -1850,7 +1853,10 @@ impl Total {
             let held = self.distinct.entry(key).or_insert(counts);
             // One key, one record: the store serves by it, and a leaf
             // that built the node again built the same record.
-            debug_assert_eq!(*held, counts, "two leaves hold one node result with two counts");
+            debug_assert_eq!(
+                *held, counts,
+                "two leaves hold one node result with two counts"
+            );
         }
         self.beyond.absorb(beyond(receipt, rested));
     }
