@@ -1,0 +1,79 @@
+---
+id: an-offset-read-twice-through-its-own-foot-or-axial-part-widens-over-a-box-in-twenty-five-generic-readings
+kind: issue
+title: Twenty-five generic readings take a norm or dot of an offset built from a box input and a parameter derived from that input (x − a·(x·a), x + d·t at a foot), so over a box the input is read twice
+status: open
+opened: 2026-11-28
+---
+
+
+Found by `boxfinish/wall-roots`'s second sweep (PR 7724's review, item
+4). That PR fixed the class in `geom_brep::curve_face::line_quadric`
+(`Moved::nearest`, `Moved::along`, `wall_quadratic`) and in `pose.rs`'s
+drift rung, and SPLICE holds the torus arm
+(`work/splice/line-torus-quartic-reads-its-closest-approach-off-an-offset-that-counts-the-start-twice.md`).
+Everything below was read from the code, not measured on a fixture.
+
+**The class.** A norm or dot of an offset built from a box-carrying
+input `x` and a parameter derived from that same `x`:
+- the axial part's complement `x − a·(x·a)`;
+- a point at a foot, `x + d·t` with `t = −(x·d)/|d|²`.
+
+Over an enclosure, `x` is read twice and the cancellation is lost. A
+single-read spelling exists in each case: `|x × a|` for the distance
+from an axis, `|x × d|²/|d|²` for the square across a line, and
+`x·(v − d(d·v)/|d|²)` for a dot. Where the foot is clamped to a span,
+the two readings are met (`Real::meet_readings`), as PR 7724 does.
+
+**Hits whose result reaches a decision** (owner by
+`work.py territory`):
+
+| site | decision | owner |
+|---|---|---|
+| `geom_brep::implicit::axial_radial`, under `implicit_residual` (cylinder, torus) and `cone_elevation` | every on-surface reading built on the implicit residual | germ |
+| `geom_brep::ssi::enclose::axial_split` (cylinder, cone, torus box residuals) | the SSI box sign (met with a mean-value form, which narrows the loss without removing it) | ssiarith, ssiedge |
+| `geom_brep::curve_face::end_root::is_the_circle` | `END_ROOT_RIM_CARRIER` | splice |
+| `geom::curves::Line::distance_within` (`|p − foot_within(p)|`), `geom_core::line2::Line2::distance_within` | read by the rows below | germ, splice |
+| `topo::solid_contain::vertex`, `edge_clearance`, `wall_elevation` | the ray's vertex, edge-clearance and wall-elevation margins | inside |
+| `topo::contain::curved_interior_placement` | `ruled_face_containment` | inside, reachhold |
+| `topo::census::distance` | `Margin::of(distance_within)` | atrest, censusread |
+| `topo::ray_walk::segment_distance` (3D and 2D) | the boundary pre-pass band test | planar |
+| `geom::curves::on_carrier` `distance_within`, circle arm (`v = w − axis(w·axis)`) | the circle gaps read by `solid_contain`, `ring_path`, `sphere_region` | conic, onecopy |
+| `topo::boolean::reduce::junction_end_held` | `junction_end_on_rim` | the boolean programs |
+| `topo::boolean::section_cert::cone_sphere` (`d = |δ − w(δ·w)|`) | `section_cone_sphere_generator` | the boolean programs |
+| `topo::boolean::ops::interior_cuts::meridian_chord` (`|k − n(n·k)|²`) | `bool_sphere_cut_meridian_crosses` | the boolean programs |
+| `topo::ring_path::ruled_paths` (`|wt|` off `param_and_offset`) | `split_ring_path_turn` | germ, onehome, oneround |
+| `topo::offset_axial::cap_pair_corner` | `offset_axial_cap_pair` | shell |
+| `topo::pcurves::decision::half_turn_off` | `pcurve_singular_sheet` | charttail |
+| `topo::sector_shape::apex_extrema_inside`, `tangent_extrema_inside` | `SECTOR_APEX_TILT`, `bool_sector_partner_tilt` | (unowned) |
+| `topo::splitting::order::in_plane_frame`, `splitting::containment::walk_schedule`, `topo::sphere_region::contains` (the box on the normal or axis, read twice) | each its `decide` | gauge and the boolean programs; orbit |
+| `geom_brep::curve_pair::pose::coplanar_circles` | `row::CENTRES`, `RADII` | cpair, onecopy, planar |
+| `geom_brep::intersect::section_bounds::sphere_cylinder_cos` (at `Interval` only) | the finish floor's positivity | (unowned) |
+| `geom_brep::props::curved::torus_classify` | `props_meridian_fit` | nearpoint, spiricarm |
+| `sweep::blend::surgery::arc_within` | `ARC_CLEAR` | band |
+
+**Hits whose result reaches only a bound or a charge:**
+- `geom_brep::implicit::implicit_hessian_form` and `scan_arc`;
+- `pcurve_cache::chart_distance`;
+- `curve_face::circle_torus::axes`;
+- `intersect::separation_range`;
+- `extent::turn_lever`;
+- `geom::cover::segment_range`;
+- `curve_pair::pose::window::along_b`;
+- `pair_section::cylinders::region_span`;
+- `curve_pair::polish::held_across`;
+- `tangent::tangent_step_bounds`;
+- `sweep::blend::surgery::piece_distance`, `arc_along`, `arc_distance`;
+- `topo::link::to_segment` (callers not traced).
+
+**Not this class:**
+- direction-only reads (normalized): `implicit_gradient`, `ring_path::chart_normal`, `solid_contain::wall_crosses_by_turn`, `props::curved::torus_chart_loop` and `pcurve_cache::sphere_meridian_direction`;
+- `f64`-only code: `mesh`, `step-import`, `conic_oracle`, `line_incidence`, `ssi::jet`, `topo::boxes`;
+- no derived parameter: `injective::gradient_norm`, `projected_envelope`, `tangent::circle_span_bounds`, `geom::cover::circle_about`.
+- `geom::curves::Line::distance` and `height_and_distance` already take the cross form.
+
+**What the patterns could not match:**
+- a cancellation spread across a quadratic form, such as `line_quadric::apex_root_spread` (twice-read, but a spread bound);
+- twice-reads through box types that are not `T: Real` (`ssi::enclose`'s `[Interval; 3]` helpers beyond `axial_split`).
+
+Each fix is its owner's. Say what moved at `f64`, and keep any pin that reads the old bits.
