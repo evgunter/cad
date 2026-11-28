@@ -851,3 +851,7 @@
 - **What the repair does not reach, each with a row:** a sphere wall is pinned for parity only (filed here, P3 E: `a-sphere-walls-premises-are-pinned-for-parity-and-not-for-the-lifted-pass-being-off-the-log`); a cone leaf still parts on the count of lever rounds (`limb-2-logs-other-decisions-at-an-enclosure-scalar-than-at-the-witness`, moved to ISOTAIL's slate, P1); at one point with no box the two lanes' vectors part on 10 of 34 corpus documents, none on a premise count (the class row `the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same`, which gained the table and a read of the at-rest policy's four lanes).
 - **Merged on my judgement.** The hosted run on the lane's last head is green in lint and both test jobs; its one red is the `tools` job's triangle-count pin, main's own (GREEN holds it). My merge of main after it brought tracker files only.
 - **Next on this ground:** the moved-leaf row's first step (reproduce on the probe tree with PRs 7716 and 7723 on main) waits only on PR 7723 now.
+
+**2026-11-28 22:36 UTC — The two-lanes class row is parked on the parted-path row (`[ev]` PR 7700).** (BOXFINISH orchestrator)
+
+- With PR 7716 merged the class row carries the corpus table (11 of 36 documents part at one point, four pairs untraced). It read as dispatchable and was not: whether a log parting refuses a leaf at all is the question PR 7700 puts to Ev. Logged as a sequencing call: trace nothing until the answer; if Ev keeps the log as the certificate, a measurement lane traces the four pairs.

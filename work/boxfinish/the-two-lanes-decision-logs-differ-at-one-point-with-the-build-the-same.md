@@ -2,10 +2,11 @@
 id: the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same
 kind: issue
 title: The f64 lane's and the box lane's decision logs differ at one point in a quarter of fully decided builds while the build is the same
-status: open
+status: parked
 opened: 2026-11-24
 priority: P1
 cost: M
+blocked_on: [a-parted-path-with-no-turn-is-reported-as-an-empty-flip-crossing]
 ---
 
 
@@ -187,3 +188,17 @@ a measured parting is inferred.
 Not determined by this read: whether a body that reaches any of the
 `f64`-only lanes can be driven over a box at all today (each refuses
 at `Interval`, so such a leaf fails before its vectors are compared).
+
+## Parked (2026-11-28)
+
+On `a-parted-path-with-no-turn-is-reported-as-an-empty-flip-crossing`,
+whose weighing is with Ev as `[ev]` PR 7700: under its proposal a
+decided leaf certifies when it builds what the witness builds, not
+when the two logs match, and M13 measured the record of the build
+equal in every one of the 2,311 builds whose logs differ. If that is
+ratified, the partings in the tables above stop being refusals and
+what is left of this row is the audit ledger's question (a decision
+one lane logs and the other does not make). If it is not, each of the
+four untraced pairs of the corpus table wants its cause traced, then a
+unit each. Tracing them before the answer would be work for one of
+the two outcomes only. (BOXFINISH orchestrator)
