@@ -712,6 +712,20 @@ pub(super) fn m17_mode() -> bool {
     m17_sink_mode() || m17_answers() != 0
 }
 
+/// Member points: five along the box's diagonal, then the eight corners
+/// of the first three moving parameters (the others at their middle).
+const NM: usize = 13;
+
+fn frac(j: usize, param: usize) -> f64 {
+    if j < 5 {
+        [0.0, 0.25, 0.5, 0.75, 1.0][j]
+    } else if param < 3 {
+        f64::from((((j - 5) >> param) & 1) as u8)
+    } else {
+        0.5
+    }
+}
+
 const F_HULL: u8 = 1;
 const F_SELECT: u8 = 2;
 const F_KINK: u8 = 4;
@@ -726,12 +740,13 @@ struct N17 {
     v: Option<Interval>,
     g: Result<Vec<Interval>, String>,
     c: Option<Interval>,
-    m: [f64; 5],
+    m: [f64; NM],
     flags: u8,
 }
 
 thread_local! {
     static M17_MEMO: RefCell<HashMap<(u8, u128), N17>> = RefCell::new(HashMap::new());
+    static HULLED: RefCell<HashMap<&'static str, u32>> = RefCell::new(HashMap::new());
 }
 
 fn hull2(a: Interval, b: Interval) -> Interval {
@@ -778,7 +793,7 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                         v: None,
                         g: Err("unknown-node".into()),
                         c: None,
-                        m: [f64::NAN; 5],
+                        m: [f64::NAN; NM],
                         flags: F_OPAQUE,
                     },
                 );
@@ -797,7 +812,7 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
             let kg = |i: usize| -> Result<Vec<Interval>, String> {
                 k.get(i).map_or(Err("missing-kid".into()), |x| x.g.clone())
             };
-            let km = |i: usize| k.get(i).map_or([f64::NAN; 5], |x| x.m);
+            let km = |i: usize| k.get(i).map_or([f64::NAN; NM], |x| x.m);
             let map1 = |f: &dyn Fn(Interval) -> Interval,
                         i: usize|
              -> (Option<Interval>, Option<Interval>) {
@@ -806,7 +821,7 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
             let m1 = |f: &dyn Fn(f64) -> f64| km(0).map(f);
             let m2 = |f: &dyn Fn(f64, f64) -> f64| {
                 let (a, b) = (km(0), km(1));
-                [0, 1, 2, 3, 4].map(|j| f(a[j], b[j]))
+                core::array::from_fn(|j| f(a[j], b[j]))
             };
             // g = sum of coefficient * kid gradient
             let lin = |terms: &[(Interval, usize)]| -> Result<Vec<Interval>, String> {
@@ -832,7 +847,7 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                 Option<Interval>,
                 Option<Interval>,
                 Result<Vec<Interval>, String>,
-                [f64; 5],
+                [f64; NM],
             ) = match n.op {
                 SymOp::Param => {
                     let indet = super::indet_param(n.payload);
@@ -846,7 +861,7 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                                 Some(Interval::from_bounds(lo, hi)),
                                 Some(lit(0.5 * (lo + hi))),
                                 Ok(g),
-                                [0.0, 0.25, 0.5, 0.75, 1.0].map(|f| wlo + f * (whi - wlo)),
+                                core::array::from_fn(|j| wlo + frac(j, i) * (whi - wlo)),
                             )
                         }
                         None => match sess.params.get(&indet) {
@@ -854,32 +869,32 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                                 Some(Interval::from_bounds(lo, hi)),
                                 Some(Interval::from_bounds(lo, hi)),
                                 Ok(zero_g()),
-                                [lo; 5],
+                                [lo; NM],
                             ),
                             None => (
                                 None,
                                 None,
                                 Err("param-without-bracket".into()),
-                                [f64::NAN; 5],
+                                [f64::NAN; NM],
                             ),
                         },
                     }
                 }
                 SymOp::Lit => {
                     let x = f64::from_bits(n.payload);
-                    (Some(lit(x)), Some(lit(x)), Ok(zero_g()), [x; 5])
+                    (Some(lit(x)), Some(lit(x)), Ok(zero_g()), [x; NM])
                 }
                 SymOp::Pi => {
                     let p = <Interval as R>::pi();
-                    (Some(p), Some(p), Ok(zero_g()), [core::f64::consts::PI; 5])
+                    (Some(p), Some(p), Ok(zero_g()), [core::f64::consts::PI; NM])
                 }
                 SymOp::Free => {
                     fl |= F_FREE;
-                    (None, None, Err("free".into()), [f64::NAN; 5])
+                    (None, None, Err("free".into()), [f64::NAN; NM])
                 }
                 SymOp::Opaque => {
                     fl |= F_OPAQUE;
-                    (None, None, Err("opaque".into()), [f64::NAN; 5])
+                    (None, None, Err("opaque".into()), [f64::NAN; NM])
                 }
                 SymOp::Add | SymOp::Sub => {
                     let s = if n.op == SymOp::Add { 1.0 } else { -1.0 };
@@ -1065,7 +1080,7 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                         f(kv(0), kv(1)),
                         f(kc(0), kc(1)),
                         hullg(kg(0), kg(1)),
-                        [f64::NAN; 5],
+                        [f64::NAN; NM],
                     )
                 }
                 SymOp::Select => {
@@ -1093,7 +1108,7 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                         sel(kv(0), kv(1), kv(2)),
                         sel(kc(0), kc(1), kc(2)),
                         g,
-                        [0, 1, 2, 3, 4].map(|j| if cm[j] <= 0.0 { am[j] } else { bm[j] }),
+                        core::array::from_fn(|j| if cm[j] <= 0.0 { am[j] } else { bm[j] }),
                     )
                 }
                 SymOp::LessSin => {
@@ -1105,14 +1120,14 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                     (v, c, g, m1(&|x| x - x.sin()))
                 }
                 SymOp::Floor | SymOp::Copysign => {
-                    (None, None, Err(format!("op:{:?}", n.op)), [f64::NAN; 5])
+                    (None, None, Err(format!("op:{:?}", n.op)), [f64::NAN; NM])
                 }
             };
             let g = match (&v, g) {
                 (None, Ok(_)) => Err("no-value-over-the-box".to_owned()),
                 (_, g) => g,
             };
-            let m = if variant == 0 { m } else { [f64::NAN; 5] };
+            let m = if variant == 0 { m } else { [f64::NAN; NM] };
             // TIGHT: each node's enclosure over the box is also read by its
             // own centred form, and the two are intersected.
             let v = match (m17_tight(), v, &g, c) {
@@ -1148,7 +1163,7 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
             v: None,
             g: Err("no-node".into()),
             c: None,
-            m: [f64::NAN; 5],
+            m: [f64::NAN; NM],
             flags: 0,
         })
     })
@@ -1230,6 +1245,58 @@ pub(super) fn probe17(
             }
             _ => ("-".to_owned(), None),
         };
+        if n.flags & F_HULL != 0 && sink().is_some() {
+            let take = HULLED.with(|m| {
+                let mut m = m.borrow_mut();
+                let k = m.entry(name).or_insert(0);
+                *k += 1;
+                *k <= 3
+            });
+            if take {
+                let line = M17_MEMO.with(|memo| {
+                    let memo = memo.borrow();
+                    let get = |id: SymId| memo.get(&(0u8, id.bits())).cloned();
+                    let show = |x: Option<N17>| match x {
+                        Some(x) => format!(
+                            "box={} c={} m={}",
+                            x.v.map_or("none".to_owned(), |v| format!("[{:e},{:e}]", v.lo(), v.hi())),
+                            x.c.map_or("none".to_owned(), |v| format!("[{:e},{:e}]", v.lo(), v.hi())),
+                            x.m.map(|v| format!("{v:e}")).join("/")
+                        ),
+                        None => "?".to_owned(),
+                    };
+                    let mut queue = std::collections::VecDeque::from([node]);
+                    let mut seen: HashMap<SymId, ()> = HashMap::new();
+                    while let Some(id) = queue.pop_front() {
+                        if seen.insert(id, ()).is_some() {
+                            continue;
+                        }
+                        let Some(nd) = sess.node_of(id) else { continue };
+                        if nd.op == SymOp::Hull {
+                            let ops: Vec<String> = nd
+                                .kids()
+                                .iter()
+                                .map(|k| sess.node_of(*k).map_or("?".to_owned(), |x| format!("{:?}", x.op)))
+                                .collect();
+                            return format!(
+                                "kid ops {ops:?}\tA: {}\tB: {}",
+                                show(get(nd.kids[0])),
+                                show(get(nd.kids[1]))
+                            );
+                        }
+                        queue.extend(nd.kids().iter().copied());
+                    }
+                    "no hull found".to_owned()
+                });
+                if let Some(f) = sink() {
+                    let _ = writeln!(
+                        f.lock().unwrap(),
+                        "HULL3\t{}\t{name}\t{line}",
+                        CONTEXT.with(|c| c.borrow().clone())
+                    );
+                }
+            }
+        }
         if let Some(f) = sink() {
             let form = if m17_form() {
                 let plain = plain_form(sess, node);
@@ -1334,11 +1401,40 @@ pub(super) fn invalid_trace(node: SymId) {
                                 None => "?".to_owned(),
                             })
                             .collect();
+                        let back: Vec<String> = n
+                            .kids()
+                            .iter()
+                            .map(|k| match sess.node_of(*k) {
+                                Some(kn) => format!(
+                                    "{:?}({})",
+                                    kn.op,
+                                    kn.kids()
+                                        .iter()
+                                        .map(|kk| match (sess.node_of(*kk), get(*kk)) {
+                                            (Some(o), Some(x)) => format!(
+                                                "{:?}{}{}m{:e}..{:e}",
+                                                o.op,
+                                                show(&x),
+                                                if x.flags & F_HULL != 0 { "+hull" } else { "" },
+                                                x.m.iter().copied().fold(f64::INFINITY, f64::min),
+                                                x.m.iter()
+                                                    .copied()
+                                                    .fold(f64::NEG_INFINITY, f64::max)
+                                            ),
+                                            _ => "?".to_owned(),
+                                        })
+                                        .collect::<Vec<_>>()
+                                        .join(", ")
+                                ),
+                                None => "?".to_owned(),
+                            })
+                            .collect();
                         return format!(
-                            "{:?}\t{}\t{}",
+                            "{:?}\t{}\t{} || one step back: {}",
                             n.op,
                             n.payload as u32 as i32,
-                            kids.join(" ; ")
+                            kids.join(" ; "),
+                            back.join(" ; ")
                         );
                     }
                 }

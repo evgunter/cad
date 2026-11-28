@@ -1,0 +1,15 @@
+leaves 1023 splits 511 terminal 512 Counter({'refused': 301, 'certified': 211})
+depth of terminal leaves: certified {1: 1, 4: 3, 5: 2, 6: 2, 7: 9, 8: 6, 9: 9, 10: 22, 11: 25, 12: 84, 13: 48} refused {12: 87, 13: 214}
+depth of splits: {0: 1, 1: 1, 2: 2, 3: 4, 4: 5, 5: 8, 6: 14, 7: 19, 8: 32, 9: 55, 10: 88, 11: 151, 12: 131}
+deciding nodes of the splits: {'91:d12af0af878c7bcd': 511}
+SPLITS: kind of the parent's deciding margin | predicate | children -> count, leaf time under them (s)
+   300   3490.2 s  (a) crosses: members hold both signs | assert_bound | both split or refused
+   145   1142.3 s  (a) crosses: members hold both signs | assert_bound | one certified
+    66    149.3 s  (a2) members reach the band from one side | assert_bound | one certified
+cross-tab kind x fate:
+  (a) both split or refused   300   3490.2 s
+  (a) one certified           145   1142.3 s
+  (a2 one certified            66    149.3 s
+  e.g. ('(a) crosses: members hold both signs', 'assert_bound') ('1:e2382e0f27e19466=[-5e-5,5e-5] 2:89dbd35508e1848a=[-2.999976992703383e-5,2.999976992703383e-5] 3:17', ['6e-05', '8e-05', '0.0001', '0.00012', '0.00014', '6e-05', '0.00026', '2.17e-19', '0.0002', '2.17e-19', '0.0002', '-6e-05', '0.000
+  e.g. ('(a2) members reach the band from one side', 'assert_bound') ('1:e2382e0f27e19466=[-5e-5,0e0] 2:89dbd35508e1848a=[-2.999976992703383e-5,0e0] 3:177e9277194fc0b7=[-2', ['6e-05', '7e-05', '8e-05', '9e-05', '0.0001', '6e-05', '0.00016', '3e-05', '0.00013', '3e-05', '0.00013', '2.17e-19', '0.0001
+leaf time 438 s: in leaves that split 240 s, end certified 90 s, end refused 109 s
