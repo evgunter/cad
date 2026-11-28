@@ -1417,7 +1417,9 @@ pub(super) fn invalid_trace(node: SymId) {
                                                 show(&x),
                                                 if x.flags & F_HULL != 0 { "+hull" } else { "" },
                                                 x.m.iter().copied().fold(f64::INFINITY, f64::min),
-                                                x.m.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+                                                x.m.iter()
+                                                    .copied()
+                                                    .fold(f64::NEG_INFINITY, f64::max)
                                             ),
                                             _ => "?".to_owned(),
                                         })
