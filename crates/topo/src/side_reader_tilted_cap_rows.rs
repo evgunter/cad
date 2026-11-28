@@ -333,6 +333,94 @@ fn the_f64_turn_decides_as_the_three_component_form_did() {
     println!("f64 turn: {n} points, worst |new − old| = {worst:e}");
 }
 
+/// **The `f64` turn seen along a ray decides as the turn about its
+/// crossing point did**: the caps of the three tilts, their vertices
+/// jittered off the plane by up to the band; a ray through a point of
+/// the cap's plane, from deep inside the cap to a nanometre off an edge
+/// or a vertex, along a direction from the cap's normal to `87°` off
+/// it, its line's own point anywhere within two lengths of the plane.
+/// The walk reads the turn only for a ray decided clear of every edge
+/// of the face, so a ray whose line passes within the band's escalation
+/// of an edge's line is left out (within the band the two forms may
+/// differ: a vertex a nanometre off the plane, seen `87°` off the
+/// normal, stands twenty nanometres aside). On every other ray the turn
+/// along the ray, about the line's point, and the turn across the
+/// normal about the crossing point must agree on `|turn| > π`. A
+/// counterexample search: it goes red only on a ray where the two
+/// decide differently.
+#[test]
+fn the_f64_turn_along_a_ray_decides_as_the_turn_about_its_crossing_point() {
+    use crate::solid_contain::{planar_turn, planar_turn_along};
+    let tol = Tol::witness();
+    let mut rng = test_utils::fuzz::start("planar_turn_along_a_ray");
+    let replay = test_utils::fuzz::replay();
+    let mut next = move || rng.unit();
+    let rays = test_utils::fuzz::scaled(20_000);
+    let (mut worst, mut n) = (0.0_f64, 0);
+    for tilt in TILTS {
+        let body = tilted::<f64>(1.0, tilt, false, tol);
+        let (face, normal) = top_cap(&body, |z| z);
+        let mut jittered = body.clone();
+        for e in body.proven_face(face).edges() {
+            let v = jittered.get_vertex(e.ends[0]).expect("a vertex").point;
+            let p = *jittered.get_point(v).expect("a point");
+            *jittered.points.get_mut(v).expect("a point") = p + normal * ((next() - 0.5) * 2e-9);
+        }
+        let corners: Vec<Point3<f64>> = jittered
+            .proven_face(face)
+            .edges()
+            .iter()
+            .map(|e| {
+                *jittered
+                    .get_point(jittered.get_vertex(e.ends[0]).unwrap().point)
+                    .unwrap()
+            })
+            .collect();
+        let (b1, b2) = normal.orthonormal_basis();
+        for _ in 0..rays {
+            let scale = [0.5, 1e-3, 1e-6, 1e-9][(next() * 4.0) as usize];
+            let near = |next: &mut dyn FnMut() -> f64| {
+                (next() - 0.5) * scale + f64::from(u8::from(next() < 0.5))
+            };
+            let (x, y) = match (next() * 3.0) as usize {
+                0 => (next(), next()),
+                1 => (near(&mut next), next()),
+                _ => (near(&mut next), near(&mut next)),
+            };
+            let p = Point3::new(x, y, 1.0 + tilt.0 * x + tilt.1 * y);
+            let (off, about) = (next() * 1.52, next() * core::f64::consts::TAU);
+            let sign = if next() < 0.5 { 1.0 } else { -1.0 };
+            let d = (normal * (sign * off.cos())
+                + (b1 * about.cos() + b2 * about.sin()) * off.sin())
+            .normalize();
+            let q = p - d * ((next() - 0.5) * 4.0);
+            let clear = corners.iter().enumerate().all(|(i, &a)| {
+                let across = d.cross(corners[(i + 1) % corners.len()] - a);
+                (a - q).dot(across).abs() > 1e-8 * across.norm()
+            });
+            if !clear {
+                continue;
+            }
+            let along = planar_turn_along(&jittered, face, normal, (d, q)).expect("four lines");
+            let was = planar_turn(&jittered, face, normal, p).expect("four lines");
+            n += 1;
+            assert_eq!(
+                along.abs() > core::f64::consts::PI,
+                was.abs() > core::f64::consts::PI,
+                "{tilt:?} at ({x}, {y}) along {d:?} from {q:?}: along the ray {along}, about the \
+                 crossing point {was} ({replay})"
+            );
+            worst = worst.max((along.abs() - was.abs()).abs());
+        }
+    }
+    assert!(
+        n * 2 > 3 * rays,
+        "most rays drawn are clear of every edge: {n} of {}",
+        3 * rays
+    );
+    println!("f64 turn along a ray: {n} rays, worst ||along| − |about|| = {worst:e}");
+}
+
 /// **A family that turns inside out within its box is read as neither
 /// side.** The upright brick with every plane's stated normal scaled by
 /// a parameter over `[−0.5, 1]`: the member at `1` is the brick, whose

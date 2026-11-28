@@ -37,21 +37,23 @@ each carry `h`. Read at `± 0.05` on the tilt `(0.3, 0.2)`:
 Every member's direction is one vector; the enclosure holds lines no
 member has.
 
-**What it stops** (the built unit; each box's own six lines cast at 41
-`f64` members across the box by
-`side_reader::line_crossings_report`). A ray whose line every member
-is crossed by alike is set aside on a reading of such an edge
-(`side_at_infinity_edge`, or a graze from `side_at_infinity_edge_span`),
-or on the turn of the tilted cap once its own advance is unplaced:
+**What it stops** (the built unit, `Sym<Interval>`, eps 1e-9). A ray
+set aside over these bodies stops on a reading of such an edge
+(`side_at_infinity_edge`), where the lined brick's rays stop only where
+a member's crossings change:
 
-| tilt | top cap's ray reads to | bottom cap's | first width a wall's ray is set aside with every member crossed alike |
-|---|---|---|---|
-| `(0.3, 0.2)` | `± 0.22` | `± 0.20` | `± 0.04` (a graze at an edge of the cap) |
-| `(−0.45, 0.6)` | `± 0.34` | `± 0.14` | `± 0.08` (`side_at_infinity_edge`) |
+| body | top cap's ray reads to | bottom cap's | walls' | the reader's rays answer to |
+|---|---|---|---|---|
+| lined brick, level cap (every line stated) | `± 0.45` | `± 0.45` | `± 0.16` (then members differ) | `± 0.45` |
+| the same brick with no line stated | `± 0.16` | `± 0.16` | `± 0.05` | `± 0.16`, unread from `± 0.25` |
+| tilt `(0.3, 0.2)` | `± 0.2` | `± 0.2` | two of four at `± 0.05`, none from `± 0.1` | `± 0.2`, unread from `± 0.25` |
+| tilt `(−0.45, 0.6)` | `± 0.34` | `± 0.1` | `± 0.05` | `± 0.34`, unread at `± 0.45` |
 
-The lined brick with a level cap (every edge's line stated, exact
-direction) has no such stop: each of its rays reads until a member's
-crossings change
+On an earlier build of the unit each box's own six lines were cast at
+41 `f64` members across the box
+(`side_reader::line_crossings_report`): on both tilts the first rays
+set aside (a wall's at `± 0.04` and `± 0.08`) cross every member
+alike. The lined brick's row holds the other half
 (`each_ray_of_a_lined_boxed_brick_reads_until_a_members_crossings_change`).
 
 **Whose it is.** Not the reader's: it reads the line the edge stores.
