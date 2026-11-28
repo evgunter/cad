@@ -1,0 +1,27 @@
+== slab|pop2\|cut\|0\. : undecided asks reaching the tier 180 | INVALID margins (never reach it) 0 {}
+   Free in the graph: 0 (counted out below); hull-carrying: 0; opaque/unknown node: 0; read through a straddling Select: 0
+  centred, all without Free         n=   180 sign     40 zero     0 sliver    0 straddles    136 declines      4 EMPTY 0 | 408.2 us/ask
+        declines: {'declines:atan2-over-its-cut': 2, 'declines:sqrt-reaches-0': 2} | one bisection of the reading on the straddles: {'decides': 42, 'no': 94}
+  by predicate (without Free): n | sign zero straddles declines | bisect-decides | straddles: corners-cross/members agree/differ/NA | medians: value width, m(c) width, radius, member range
+     bool_ring_run_winding              56 |     0    0     56      0 |    40 | 0/56/0/0 | 1.94e+00 0.00e+00 1.35e+00 2.59e-01 | {}
+     side_at_infinity_edge              52 |     0    0     52      0 |     0 | 0/52/0/0 | 1.46e+00 3.89e-15 6.09e+05 9.73e-01 | {}
+     side_at_infinity_order             30 |    30    0      0      0 |     0 | 0/0/0/0 | 2.68e+00 2.66e-15 4.57e-01 9.14e-01 | {}
+     side_at_infinity_edge_span         20 |     0    0     20      0 |     0 | 0/16/4/0 | 9.18e+00 5.33e-14 2.08e+08 4.60e+00 | {}
+     bool_join_nearest                   6 |     2    0      4      0 |     2 | 0/4/0/0 | 3.12e-01 1.55e-14 1.55e-02 0.00e+00 | {}
+     positive_volume                     4 |     4    0      0      0 |     0 | 0/0/0/0 | 7.13e+00 4.44e-16 4.92e-01 6.90e-01 | {}
+     positive_volume_enclosure           4 |     4    0      0      0 |     0 | 0/0/0/0 | 7.13e+00 4.44e-16 4.92e-01 6.90e-01 | {}
+     side_at_infinity_advance            4 |     0    0      4      0 |     0 | 0/0/4/0 | 1.41e+01 4.53e-14 8.73e+15 8.25e+00 | {}
+     side_at_infinity_winding            2 |     0    0      0      2 |     0 | 0/0/0/0 | 1.18e+01 nan nan 2.52e+00 | {'declines:atan2-over-its-cut': 2}
+     curve_pair_span_end_chord           2 |     0    0      0      2 |     0 | 0/0/0/0 | 2.07e+00 nan nan 9.00e-01 | {'declines:sqrt-reaches-0': 2}
+  soundness: centred decides 40 asks with 5 members each; differing 0; members not evaluable 0 {}
+  form (step 47) vs centred, ask by ask:
+     form Positive   centred straddles     88
+     form straddles  centred straddles     36
+     form Positive   centred Positive      30
+     form Negative   centred straddles     12
+     form Negative   centred Negative      10
+     form Positive   centred declines       4
+     form-Zero asks by predicate -> centred: {}
+  NOTE pop1|slab|0.05|census	findings=0	SymCounts { symbolic: 861, registrations_refused: 0, numeric: 1052, retried: 0, frozen: 0 }	[]
+  NOTE pop1|slab|0.05|finish	findings=0	SymCounts { symbolic: 1209, registrations_refused: 0, numeric: 1529, retried: 0, frozen: 0 }	[]
+  NOTE pop1|slab|0.1|census	findings=0	SymCounts { symbolic: 861, registrations_refused: 0, numeric: 1052, retried: 0, frozen: 0 }	[]

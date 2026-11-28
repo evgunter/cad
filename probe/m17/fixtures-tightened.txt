@@ -1,0 +1,32 @@
+== pop1 : undecided asks reaching the tier 329 | INVALID margins (never reach it) 0 {}
+   Free in the graph: 0 (counted out below); hull-carrying: 0; opaque/unknown node: 0; read through a straddling Select: 0
+  centred, all without Free         n=   329 sign     92 zero    80 sliver    0 straddles     75 declines     82 EMPTY 0 | 42.7 us/ask
+        declines: {'declines:sqrt-reaches-0': 82} | one bisection of the reading on the straddles: {'decides': 45, 'no': 30}
+  by predicate (without Free): n | sign zero straddles declines | bisect-decides | straddles: corners-cross/members agree/differ/NA | medians: value width, m(c) width, radius, member range
+     carrier_endpoint_end               64 |     0    0      0     64 |     0 | 0/0/0/0 | 3.50e-01 nan nan 1.11e-16 | {'declines:sqrt-reaches-0': 64}
+     pcurve_line_chart_incident         32 |     0   32      0      0 |     0 | 0/0/0/0 | 9.13e-01 2.53e-15 0.00e+00 8.33e-17 | {}
+     curve_carrier_gap                  27 |    12    0     15      0 |    13 | 0/15/0/0 | 7.84e+00 2.94e-15 1.02e+00 8.62e-01 | {}
+     pm_census_ee_span                  25 |    25    0      0      0 |     0 | 0/0/0/0 | 6.71e+00 6.22e-15 1.81e-15 2.66e-15 | {}
+     pm_census_ef_residual              24 |     0   24      0      0 |     0 | 0/0/0/0 | 5.88e-01 1.64e-15 0.00e+00 1.67e-16 | {}
+     pm_census_ef_residual_side         24 |     0    0     24      0 |     0 | 0/7/17/0 | 5.88e-01 1.64e-15 0.00e+00 1.67e-16 | {}
+     pcurve_point_chart_incident        24 |     0   24      0      0 |     0 | 0/0/0/0 | 2.94e-01 9.37e-16 0.00e+00 0.00e+00 | {}
+     bool_contact_vertex                18 |     0    0      0     18 |     0 | 0/0/0/0 | 8.08e-01 nan nan 4.44e-16 | {'declines:sqrt-reaches-0': 18}
+     bool_ring_run_winding              15 |     5    0     10      0 |    10 | 0/10/0/0 | 1.74e+00 0.00e+00 5.32e-01 2.37e-01 | {}
+     curve_carrier_clear                14 |     6    0      8      0 |     7 | 0/8/0/0 | 3.34e+00 5.22e-15 9.83e-01 8.62e-01 | {}
+     curve_pair_span_end_chord          14 |     6    0      8      0 |     7 | 0/8/0/0 | 2.70e+00 2.16e-15 1.11e+00 9.00e-01 | {}
+     pm_census_ee_line_gap              13 |     3    0     10      0 |     8 | 0/10/0/0 | 3.49e+00 3.55e-15 1.16e+00 8.62e-01 | {}
+  soundness: centred decides 172 asks with 5 members each; differing 0; members not evaluable 0 {}
+  form (step 47) vs centred, ask by ask:
+     form Positive   centred Positive      88
+     form Zero       centred declines      81
+     form Zero       centred Zero          80
+     form Positive   centred straddles     57
+     form Negative   centred straddles     12
+     form declines   centred straddles      6
+     form declines   centred Positive       3
+     form declines   centred declines       1
+     form Negative   centred Negative       1
+     form-Zero asks by predicate -> centred: {('carrier_endpoint_end', 'declines'): 64, ('pm_census_ef_residual', 'Zero'): 24, ('bool_contact_vertex', 'declines'): 17, ('pcurve_point_chart_incident', 'Zero'): 24, ('pcurve_line_chart_incident', 'Zero'): 32}
+  NOTE pop1|brick|0.05|census	findings=0	SymCounts { symbolic: 204, registrations_refused: 0, numeric: 96, retried: 0, frozen: 0 }	[]
+  NOTE pop1|brick|0.05|finish	findings=12	SymCounts { symbolic: 312, registrations_refused: 0, numeric: 283, retried: 0, frozen: 0 }	["ScaffoldAtRest { edge: EdgeKey(1
+  NOTE pop1|brick|0.1|census	findings=0	SymCounts { symbolic: 204, registrations_refused: 0, numeric: 96, retried: 0, frozen: 0 }	[]

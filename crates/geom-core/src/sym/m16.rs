@@ -69,11 +69,12 @@ pub(super) fn value_note<T: 'static>(id: SymId, value: &T) {
 
 #[must_use]
 pub fn on() -> bool {
-    sink().is_some() || answers()
+    sink().is_some() || answers() || m17_mode()
 }
 
 thread_local! {
     static CONTEXT: RefCell<String> = const { RefCell::new(String::new()) };
+    static NODE: RefCell<String> = const { RefCell::new(String::new()) };
     static SAMPLED: RefCell<HashMap<&'static str, u32>> = RefCell::new(HashMap::new());
     static VALUED: RefCell<HashMap<&'static str, u32>> = RefCell::new(HashMap::new());
     static STRADDLED: RefCell<HashMap<&'static str, u32>> = RefCell::new(HashMap::new());
@@ -86,6 +87,18 @@ thread_local! {
 pub fn context(what: &str) {
     CONTEXT.with(|c| *c.borrow_mut() = what.to_owned());
     VALUES.with(|t| t.borrow_mut().clear());
+    M17_MEMO.with(|t| t.borrow_mut().clear());
+}
+
+/// Names the document node being evaluated on this thread.
+pub fn node(id: &str) {
+    NODE.with(|c| *c.borrow_mut() = id.to_owned());
+}
+
+/// The current context's name.
+#[must_use]
+pub fn context_now() -> String {
+    CONTEXT.with(|c| c.borrow().clone())
 }
 
 /// A free line in the sink.
@@ -327,10 +340,11 @@ pub(super) fn invalid(today_err: bool) {
     if let Some(f) = sink() {
         let _ = writeln!(
             f.lock().unwrap(),
-            "INVALID\t{}\t{}\t{}",
+            "INVALID\t{}\t{}\t{}\t{}",
             CONTEXT.with(|c| c.borrow().clone()),
             crate::k_stats::current_predicate(),
-            if today_err { "undecided" } else { "decided" }
+            if today_err { "undecided" } else { "decided" },
+            NODE.with(|c| c.borrow().clone())
         );
     }
 }
@@ -338,6 +352,9 @@ pub(super) fn invalid(today_err: bool) {
 /// A sample of the asks the VALUE signs: is each member's `f64` margin
 /// inside the leaf's value enclosure?
 pub(super) fn definite(node: SymId, enc: (f64, f64)) {
+    if m17_mode() {
+        return;
+    }
     let Some(sink) = sink() else { return };
     let name = crate::k_stats::current_predicate();
     let take = DEFINITE.with(|m| {
@@ -358,7 +375,14 @@ pub(super) fn definite(node: SymId, enc: (f64, f64)) {
         let ms: Vec<String> = [0.0, 0.25, 0.5, 0.75, 1.0]
             .iter()
             .map(|&f| match member(sess, node, f) {
-                Ok(v) => format!("{}:{v:e}", if enc.0 <= v && v <= enc.1 { "in" } else { "OUT" }),
+                Ok(v) => format!(
+                    "{}:{v:e}",
+                    if enc.0 <= v && v <= enc.1 {
+                        "in"
+                    } else {
+                        "OUT"
+                    }
+                ),
                 Err(why) => format!("NA:{why}"),
             })
             .collect();
@@ -513,6 +537,9 @@ pub(super) fn probe(
     if !pre.boxed {
         return None;
     }
+    if m17_mode() {
+        return probe17(node, enc, band, today);
+    }
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
@@ -651,5 +678,602 @@ pub(super) fn probe(
             }
         }
         (answers() && undecided).then_some(answer).flatten()
+    })
+}
+
+// ---- probe (M17): the centred (mean-value) reading on the expression graph ----
+
+fn m17_sink_mode() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("BOXFINISH_M17").is_some())
+}
+
+/// `1`: the centred reading answers; `2`: it, else its once-bisected form.
+fn m17_answers() -> u8 {
+    static ON: OnceLock<u8> = OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("BOXFINISH_M17_ON")
+            .ok()
+            .map_or(0, |v| v.parse::<u8>().unwrap_or(1))
+    })
+}
+
+fn m17_form() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("BOXFINISH_M17_FORM").is_some())
+}
+
+fn m17_tight() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("BOXFINISH_M17_TIGHT").is_some())
+}
+
+pub(super) fn m17_mode() -> bool {
+    m17_sink_mode() || m17_answers() != 0
+}
+
+const F_HULL: u8 = 1;
+const F_SELECT: u8 = 2;
+const F_KINK: u8 = 4;
+const F_FREE: u8 = 8;
+const F_OPAQUE: u8 = 16;
+
+/// One node of the forward pass: its enclosure over the box, its
+/// gradient's enclosure over the box, its enclosure at the centre, and
+/// its `f64` value at five members.
+#[derive(Clone)]
+struct N17 {
+    v: Option<Interval>,
+    g: Result<Vec<Interval>, String>,
+    c: Option<Interval>,
+    m: [f64; 5],
+    flags: u8,
+}
+
+thread_local! {
+    static M17_MEMO: RefCell<HashMap<(u8, u128), N17>> = RefCell::new(HashMap::new());
+}
+
+fn hull2(a: Interval, b: Interval) -> Interval {
+    use crate::real::Bounds;
+    Interval::from_bounds(a.lo().min(b.lo()), a.hi().max(b.hi()))
+}
+
+fn cert(x: Interval) -> Option<Interval> {
+    x.is_certified().then_some(x)
+}
+
+/// The moving parameters (bracket of non-zero width), in a fixed order.
+fn moving(sess: &Session) -> Vec<(u128, (f64, f64))> {
+    let mut out: Vec<(u128, (f64, f64))> = sess
+        .params
+        .iter()
+        .filter(|(_, b)| b.0 < b.1)
+        .map(|(k, b)| (*k, *b))
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// The forward pass over `node`'s graph: `boxes` are the moving
+/// parameters' brackets for this variant (`variant` keys the leaf memo;
+/// members are evaluated for variant 0 only).
+#[allow(clippy::too_many_lines)]
+fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u8) -> N17 {
+    use crate::real::{Bounds, Real as R};
+    let np = boxes.len();
+    let lit = |x: f64| <Interval as R>::from_f64(x);
+    let zero_g = || vec![Interval::zero(); np];
+    M17_MEMO.with(|memo| {
+        let mut memo = memo.borrow_mut();
+        let mut stack = vec![(node, false)];
+        while let Some((id, expanded)) = stack.pop() {
+            if memo.contains_key(&(variant, id.bits())) {
+                continue;
+            }
+            let Some(n) = sess.node_of(id) else {
+                memo.insert(
+                    (variant, id.bits()),
+                    N17 {
+                        v: None,
+                        g: Err("unknown-node".into()),
+                        c: None,
+                        m: [f64::NAN; 5],
+                        flags: F_OPAQUE,
+                    },
+                );
+                continue;
+            };
+            if !expanded {
+                stack.push((id, true));
+                stack.extend(n.kids().iter().map(|k| (*k, false)));
+                continue;
+            }
+            let kid = |i: usize| memo.get(&(variant, n.kids[i].bits())).cloned();
+            let k: Vec<N17> = (0..n.kids().len()).filter_map(kid).collect();
+            let flags = k.iter().fold(0u8, |a, x| a | x.flags);
+            let kv = |i: usize| k.get(i).and_then(|x| x.v);
+            let kc = |i: usize| k.get(i).and_then(|x| x.c);
+            let kg = |i: usize| -> Result<Vec<Interval>, String> {
+                k.get(i).map_or(Err("missing-kid".into()), |x| x.g.clone())
+            };
+            let km = |i: usize| k.get(i).map_or([f64::NAN; 5], |x| x.m);
+            let map1 = |f: &dyn Fn(Interval) -> Interval,
+                        i: usize|
+             -> (Option<Interval>, Option<Interval>) {
+                (kv(i).map(f).and_then(cert), kc(i).map(f).and_then(cert))
+            };
+            let m1 = |f: &dyn Fn(f64) -> f64| km(0).map(f);
+            let m2 = |f: &dyn Fn(f64, f64) -> f64| {
+                let (a, b) = (km(0), km(1));
+                [0, 1, 2, 3, 4].map(|j| f(a[j], b[j]))
+            };
+            // g = sum of coefficient * kid gradient
+            let lin = |terms: &[(Interval, usize)]| -> Result<Vec<Interval>, String> {
+                let mut out = zero_g();
+                for (coef, i) in terms {
+                    let g = kg(*i)?;
+                    for j in 0..np {
+                        out[j] = out[j] + *coef * g[j];
+                    }
+                }
+                if out.iter().all(|x| x.is_certified()) {
+                    Ok(out)
+                } else {
+                    Err("poison:gradient".into())
+                }
+            };
+            let hullg = |a: Result<Vec<Interval>, String>, b: Result<Vec<Interval>, String>| {
+                let (a, b) = (a?, b?);
+                Ok((0..np).map(|j| hull2(a[j], b[j])).collect::<Vec<_>>())
+            };
+            let mut fl = flags;
+            let (v, c, g, m): (
+                Option<Interval>,
+                Option<Interval>,
+                Result<Vec<Interval>, String>,
+                [f64; 5],
+            ) = match n.op {
+                SymOp::Param => {
+                    let indet = super::indet_param(n.payload);
+                    match boxes.iter().position(|(k, _)| *k == indet) {
+                        Some(i) => {
+                            let (lo, hi) = boxes[i].1;
+                            let mut g = zero_g();
+                            g[i] = lit(1.0);
+                            let (wlo, whi) = sess.params.get(&indet).copied().unwrap_or((lo, hi));
+                            (
+                                Some(Interval::from_bounds(lo, hi)),
+                                Some(lit(0.5 * (lo + hi))),
+                                Ok(g),
+                                [0.0, 0.25, 0.5, 0.75, 1.0].map(|f| wlo + f * (whi - wlo)),
+                            )
+                        }
+                        None => match sess.params.get(&indet) {
+                            Some(&(lo, hi)) => (
+                                Some(Interval::from_bounds(lo, hi)),
+                                Some(Interval::from_bounds(lo, hi)),
+                                Ok(zero_g()),
+                                [lo; 5],
+                            ),
+                            None => (
+                                None,
+                                None,
+                                Err("param-without-bracket".into()),
+                                [f64::NAN; 5],
+                            ),
+                        },
+                    }
+                }
+                SymOp::Lit => {
+                    let x = f64::from_bits(n.payload);
+                    (Some(lit(x)), Some(lit(x)), Ok(zero_g()), [x; 5])
+                }
+                SymOp::Pi => {
+                    let p = <Interval as R>::pi();
+                    (Some(p), Some(p), Ok(zero_g()), [core::f64::consts::PI; 5])
+                }
+                SymOp::Free => {
+                    fl |= F_FREE;
+                    (None, None, Err("free".into()), [f64::NAN; 5])
+                }
+                SymOp::Opaque => {
+                    fl |= F_OPAQUE;
+                    (None, None, Err("opaque".into()), [f64::NAN; 5])
+                }
+                SymOp::Add | SymOp::Sub => {
+                    let s = if n.op == SymOp::Add { 1.0 } else { -1.0 };
+                    let f = |a: Option<Interval>, b: Option<Interval>| match (a, b) {
+                        (Some(a), Some(b)) => cert(a + lit(s) * b),
+                        _ => None,
+                    };
+                    (
+                        f(kv(0), kv(1)),
+                        f(kc(0), kc(1)),
+                        lin(&[(lit(1.0), 0), (lit(s), 1)]),
+                        m2(&|a, b| a + s * b),
+                    )
+                }
+                SymOp::Neg => {
+                    let (v, c) = map1(&|x| -x, 0);
+                    (v, c, lin(&[(lit(-1.0), 0)]), m1(&|x| -x))
+                }
+                SymOp::Mul => {
+                    let f = |a: Option<Interval>, b: Option<Interval>| match (a, b) {
+                        (Some(a), Some(b)) => cert(a * b),
+                        _ => None,
+                    };
+                    let g = match (kv(0), kv(1)) {
+                        (Some(a), Some(b)) => lin(&[(b, 0), (a, 1)]),
+                        _ => Err(kg(0).err().or(kg(1).err()).unwrap_or("no-value".into())),
+                    };
+                    (f(kv(0), kv(1)), f(kc(0), kc(1)), g, m2(&|a, b| a * b))
+                }
+                SymOp::Inv => {
+                    let inv = |x: Interval| lit(1.0) / x;
+                    let (v, c) = map1(&inv, 0);
+                    let g = match kv(0) {
+                        Some(a) if a.lo() <= 0.0 && a.hi() >= 0.0 => Err("quotient-over-0".into()),
+                        Some(a) => lin(&[(-(lit(1.0) / (a * a)), 0)]),
+                        None => Err(kg(0).err().unwrap_or("no-value".into())),
+                    };
+                    (v, c, g, m1(&|x| 1.0 / x))
+                }
+                SymOp::Powi => {
+                    let e = n.payload as u32 as i32;
+                    let (v, c) = map1(&|x| R::powi(x, e), 0);
+                    let g = match kv(0) {
+                        Some(_) if e == 0 => Ok(zero_g()),
+                        Some(a) => lin(&[(lit(f64::from(e)) * R::powi(a, e - 1), 0)]),
+                        None => Err(kg(0).err().unwrap_or("no-value".into())),
+                    };
+                    (v, c, g, m1(&|x| R::powi(x, e)))
+                }
+                SymOp::Sqrt => {
+                    let (v, c) = map1(&|x| R::sqrt(x), 0);
+                    let g = match (kv(0), v) {
+                        (Some(a), _) if a.lo() <= 0.0 => Err("sqrt-reaches-0".into()),
+                        (Some(_), Some(r)) => lin(&[(lit(1.0) / (lit(2.0) * r), 0)]),
+                        _ => Err(kg(0).err().unwrap_or("no-value".into())),
+                    };
+                    (v, c, g, m1(&|x| x.sqrt()))
+                }
+                SymOp::Abs => {
+                    let (v, c) = map1(&|x| R::abs(x), 0);
+                    let g = match kv(0) {
+                        Some(a) if a.lo() >= 0.0 => kg(0),
+                        Some(a) if a.hi() <= 0.0 => lin(&[(lit(-1.0), 0)]),
+                        Some(_) => {
+                            fl |= F_KINK;
+                            hullg(kg(0), lin(&[(lit(-1.0), 0)]))
+                        }
+                        None => Err(kg(0).err().unwrap_or("no-value".into())),
+                    };
+                    (v, c, g, m1(&|x| x.abs()))
+                }
+                SymOp::Sin | SymOp::Cos => {
+                    let sin = n.op == SymOp::Sin;
+                    let pick = move |x: Interval| {
+                        if sin {
+                            R::sin_cos(x).0
+                        } else {
+                            R::sin_cos(x).1
+                        }
+                    };
+                    let (v, c) = map1(&pick, 0);
+                    let g = match kv(0) {
+                        Some(a) => {
+                            let (s, co) = R::sin_cos(a);
+                            lin(&[(if sin { co } else { -s }, 0)])
+                        }
+                        None => Err(kg(0).err().unwrap_or("no-value".into())),
+                    };
+                    (v, c, g, m1(&|x| if sin { x.sin() } else { x.cos() }))
+                }
+                SymOp::Tan => {
+                    let (v, c) = map1(&|x| R::tan(x), 0);
+                    let g = match v {
+                        Some(t) => lin(&[(lit(1.0) + t * t, 0)]),
+                        None => Err(kg(0).err().unwrap_or("tan-over-pole".into())),
+                    };
+                    (v, c, g, m1(&|x| x.tan()))
+                }
+                SymOp::Atan => {
+                    let (v, c) = map1(&|x| R::atan(x), 0);
+                    let g = match kv(0) {
+                        Some(a) => lin(&[(lit(1.0) / (lit(1.0) + a * a), 0)]),
+                        None => Err(kg(0).err().unwrap_or("no-value".into())),
+                    };
+                    (v, c, g, m1(&|x| x.atan()))
+                }
+                SymOp::Asin | SymOp::Acos => {
+                    let asin = n.op == SymOp::Asin;
+                    let f = move |x: Interval| if asin { R::asin(x) } else { R::acos(x) };
+                    let (v, c) = map1(&f, 0);
+                    let g = match kv(0) {
+                        Some(a) if a.lo() <= -1.0 || a.hi() >= 1.0 => Err("asin-reaches-1".into()),
+                        Some(a) => {
+                            let d = lit(1.0) / R::sqrt(lit(1.0) - a * a);
+                            lin(&[(if asin { d } else { -d }, 0)])
+                        }
+                        None => Err(kg(0).err().unwrap_or("no-value".into())),
+                    };
+                    (v, c, g, m1(&|x| if asin { x.asin() } else { x.acos() }))
+                }
+                SymOp::Atan2 => {
+                    let f = |a: Option<Interval>, b: Option<Interval>| match (a, b) {
+                        (Some(y), Some(x)) => cert(R::atan2(y, x)),
+                        _ => None,
+                    };
+                    let g = match (kv(0), kv(1)) {
+                        (Some(y), Some(x)) if x.lo() <= 0.0 && y.lo() <= 0.0 && y.hi() >= 0.0 => {
+                            Err("atan2-over-its-cut".into())
+                        }
+                        (Some(y), Some(x)) => {
+                            let den = x * x + y * y;
+                            if den.lo() <= 0.0 {
+                                Err("atan2-over-its-cut".into())
+                            } else {
+                                lin(&[(x / den, 0), (-(y / den), 1)])
+                            }
+                        }
+                        _ => Err(kg(0).err().or(kg(1).err()).unwrap_or("no-value".into())),
+                    };
+                    (f(kv(0), kv(1)), f(kc(0), kc(1)), g, m2(&|y, x| y.atan2(x)))
+                }
+                SymOp::Min | SymOp::Max => {
+                    let min = n.op == SymOp::Min;
+                    let f = |a: Option<Interval>, b: Option<Interval>| match (a, b) {
+                        (Some(a), Some(b)) => cert(if min { R::min(a, b) } else { R::max(a, b) }),
+                        _ => None,
+                    };
+                    let g = match (kv(0), kv(1)) {
+                        (Some(a), Some(b)) if a.hi() <= b.lo() => {
+                            if min {
+                                kg(0)
+                            } else {
+                                kg(1)
+                            }
+                        }
+                        (Some(a), Some(b)) if b.hi() <= a.lo() => {
+                            if min {
+                                kg(1)
+                            } else {
+                                kg(0)
+                            }
+                        }
+                        (Some(_), Some(_)) => {
+                            fl |= F_KINK;
+                            hullg(kg(0), kg(1))
+                        }
+                        _ => Err(kg(0).err().or(kg(1).err()).unwrap_or("no-value".into())),
+                    };
+                    (
+                        f(kv(0), kv(1)),
+                        f(kc(0), kc(1)),
+                        g,
+                        m2(&|a, b| if min { a.min(b) } else { a.max(b) }),
+                    )
+                }
+                SymOp::Hull => {
+                    fl |= F_HULL;
+                    let f = |a: Option<Interval>, b: Option<Interval>| match (a, b) {
+                        (Some(a), Some(b)) => Some(hull2(a, b)),
+                        _ => None,
+                    };
+                    (
+                        f(kv(0), kv(1)),
+                        f(kc(0), kc(1)),
+                        hullg(kg(0), kg(1)),
+                        [f64::NAN; 5],
+                    )
+                }
+                SymOp::Select => {
+                    let sel =
+                        |c: Option<Interval>, a: Option<Interval>, b: Option<Interval>| match c {
+                            Some(c) if c.hi() <= 0.0 => a,
+                            Some(c) if c.lo() > 0.0 => b,
+                            Some(_) => match (a, b) {
+                                (Some(a), Some(b)) => Some(hull2(a, b)),
+                                _ => None,
+                            },
+                            None => None,
+                        };
+                    let g = match kv(0) {
+                        Some(c) if c.hi() <= 0.0 => kg(1),
+                        Some(c) if c.lo() > 0.0 => kg(2),
+                        Some(_) => {
+                            fl |= F_SELECT;
+                            hullg(kg(1), kg(2))
+                        }
+                        None => Err(kg(0).err().unwrap_or("no-value".into())),
+                    };
+                    let (cm, am, bm) = (km(0), km(1), km(2));
+                    (
+                        sel(kv(0), kv(1), kv(2)),
+                        sel(kc(0), kc(1), kc(2)),
+                        g,
+                        [0, 1, 2, 3, 4].map(|j| if cm[j] <= 0.0 { am[j] } else { bm[j] }),
+                    )
+                }
+                SymOp::LessSin => {
+                    let (v, c) = map1(&|x| R::less_sin(x), 0);
+                    let g = match kv(0) {
+                        Some(a) => lin(&[(lit(1.0) - R::sin_cos(a).1, 0)]),
+                        None => Err(kg(0).err().unwrap_or("no-value".into())),
+                    };
+                    (v, c, g, m1(&|x| x - x.sin()))
+                }
+                SymOp::Floor | SymOp::Copysign => {
+                    (None, None, Err(format!("op:{:?}", n.op)), [f64::NAN; 5])
+                }
+            };
+            let g = match (&v, g) {
+                (None, Ok(_)) => Err("no-value-over-the-box".to_owned()),
+                (_, g) => g,
+            };
+            let m = if variant == 0 { m } else { [f64::NAN; 5] };
+            // TIGHT: each node's enclosure over the box is also read by its
+            // own centred form, and the two are intersected.
+            let v = match (m17_tight(), v, &g, c) {
+                (true, Some(v), Ok(g), Some(c)) => {
+                    let mut mv = c;
+                    for (i, (_, (lo, hi))) in boxes.iter().enumerate() {
+                        let mid = 0.5 * (lo + hi);
+                        mv = mv + g[i] * Interval::from_bounds(lo - mid, hi - mid);
+                    }
+                    if mv.is_certified() && mv.lo().max(v.lo()) <= mv.hi().min(v.hi()) {
+                        Some(Interval::from_bounds(
+                            mv.lo().max(v.lo()),
+                            mv.hi().min(v.hi()),
+                        ))
+                    } else {
+                        Some(v)
+                    }
+                }
+                (_, v, _, _) => v,
+            };
+            memo.insert(
+                (variant, id.bits()),
+                N17 {
+                    v,
+                    g,
+                    c,
+                    m,
+                    flags: fl,
+                },
+            );
+        }
+        memo.get(&(variant, node.bits())).cloned().unwrap_or(N17 {
+            v: None,
+            g: Err("no-node".into()),
+            c: None,
+            m: [f64::NAN; 5],
+            flags: 0,
+        })
+    })
+}
+
+/// The centred reading over `boxes`: `m(c) + Σ G_i (X_i − c_i)`, with its
+/// centre term and its radius.
+fn centred(
+    n: &N17,
+    boxes: &[(u128, (f64, f64))],
+) -> Result<(Interval, Interval, f64, usize), String> {
+    use crate::real::{Bounds, Real as R};
+    let g = n.g.clone()?;
+    let c = n.c.ok_or_else(|| "no-value-at-the-centre".to_owned())?;
+    let mut acc = c;
+    let mut radius = 0.0f64;
+    let mut widest = (0usize, -1.0f64);
+    for (i, (_, (lo, hi))) in boxes.iter().enumerate() {
+        let mid = 0.5 * (lo + hi);
+        let dx = Interval::from_bounds(lo - mid, hi - mid);
+        acc = acc + g[i] * dx;
+        let term = g[i].lo().abs().max(g[i].hi().abs()) * 0.5 * (hi - lo);
+        radius += term;
+        if term > widest.1 {
+            widest = (i, term);
+        }
+    }
+    let _ = <Interval as R>::from_f64(0.0);
+    if acc.is_certified() {
+        Ok((acc, c, radius, widest.0))
+    } else {
+        Err("poison:centred".into())
+    }
+}
+
+pub(super) fn probe17(
+    node: SymId,
+    enc: (f64, f64),
+    band: Band,
+    today: &'static str,
+) -> Option<Sign> {
+    use crate::real::Bounds;
+    if today != "undecided" {
+        return None;
+    }
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        let name = crate::k_stats::current_predicate();
+        let boxes = moving(sess);
+        let t0 = std::time::Instant::now();
+        let n = forward(sess, node, &boxes, 0);
+        let mv = centred(&n, &boxes);
+        let ns = t0.elapsed().as_nanos();
+        let widest = mv.as_ref().ok().map(|x| x.3);
+        let detail = mv.as_ref().ok().map(|(_, c, radius, _)| (c.lo(), c.hi(), *radius));
+        let read = classify(mv.map(|x| x.0), enc, band);
+        // One bisection of the READING along the parameter that carries most of the radius.
+        let (bis, bis_sign) = match (read.sign, widest) {
+            (None, Some(i)) if read.class != "EMPTY" => {
+                let (lo, hi) = boxes[i].1;
+                let mid = 0.5 * (lo + hi);
+                let halves: Vec<Read> = [(lo, mid), (mid, hi)]
+                    .iter()
+                    .enumerate()
+                    .map(|(h, half)| {
+                        let mut b = boxes.clone();
+                        b[i].1 = *half;
+                        let variant = 1 + 2 * (i as u8) + h as u8;
+                        let nh = forward(sess, node, &b, variant);
+                        classify(centred(&nh, &b).map(|x| x.0), enc, band)
+                    })
+                    .collect();
+                match (halves[0].sign, halves[1].sign) {
+                    (Some(a), Some(b)) if a == b => (format!("both:{a:?}"), Some(a)),
+                    (Some(a), Some(b)) => (format!("halves-differ:{a:?}/{b:?}"), None),
+                    _ => (format!("{}/{}", halves[0].class, halves[1].class), None),
+                }
+            }
+            _ => ("-".to_owned(), None),
+        };
+        if let Some(f) = sink() {
+            let form = if m17_form() {
+                let plain = plain_form(sess, node);
+                let early = sess.rules.early.then(|| early_form(sess, node));
+                let g = graph(sess, node);
+                let mut frozen = Frozen::new();
+                let (r, _, _) =
+                    read_at(sess, (&plain, early.as_deref()), &g, &mut frozen, &HashMap::new(), 47, enc, band);
+                r.class
+            } else {
+                "-".to_owned()
+            };
+            let grads = match &n.g {
+                Ok(g) => g.iter().map(|x| format!("{:e}:{:e}", x.lo(), x.hi())).collect::<Vec<_>>().join(","),
+                Err(_) => String::new(),
+            };
+            let (clo, chi, radius) = detail.unwrap_or((f64::NAN, f64::NAN, f64::NAN));
+            let _ = writeln!(
+                f.lock().unwrap(),
+                "ASK3\t{}\t{name}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{:e}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{}\t{ns}\t{}",
+                CONTEXT.with(|c| c.borrow().clone()),
+                enc.0,
+                enc.1,
+                band.zero(),
+                band.escalate(),
+                n.flags,
+                read.class,
+                read.lo,
+                read.hi,
+                clo,
+                chi,
+                radius,
+                grads,
+                n.m.map(|x| format!("{x:e}")).join(","),
+                bis,
+                form,
+                boxes.iter().map(|(_, (lo, hi))| format!("{:e}", 0.5 * (hi - lo))).collect::<Vec<_>>().join(","),
+                NODE.with(|c| c.borrow().clone()),
+            );
+        }
+        match m17_answers() {
+            1 => read.sign,
+            2 => read.sign.or(bis_sign),
+            _ => None,
+        }
     })
 }
