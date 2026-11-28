@@ -960,6 +960,11 @@ pub(crate) fn shell_aims_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<St
         .collect()
 }
 
+/// An aim's line as the rows read it: the face aimed at, the point
+/// aimed at and the unit direction the ray runs along ([`aim_lines_report`]).
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) type AimLineReport = (FaceKey, Point3<f64>, Vec3<f64>);
+
 /// **Each aim's line** ([`AimedLine`]), every face of every solid in the
 /// order [`each_aim_report`] reads them, as `(aim, direction)`: the
 /// point aimed at and the unit direction the ray runs along, at `f64`.
@@ -968,7 +973,7 @@ pub(crate) fn shell_aims_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<St
 pub(crate) fn aim_lines_report<T: Decide>(
     body: &Body<T>,
     band: Band,
-) -> Vec<Option<(FaceKey, Point3<f64>, Vec3<f64>)>> {
+) -> Vec<Option<AimLineReport>> {
     let mut out = Vec::new();
     for (solid, _) in body.solids() {
         let Ok(sel) = SolidFaces::of(body, solid) else {

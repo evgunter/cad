@@ -659,13 +659,17 @@ pub mod test_support {
         crate::side_reader::shell_aims_report(body, band)
     }
 
+    /// An aim's line: the face aimed at, the point aimed at and the
+    /// unit direction its ray runs along ([`aim_lines`]).
+    pub type AimLine = (crate::FaceKey, geom_core::Point3<f64>, geom_core::Vec3<f64>);
+
     /// Each aim's line as `(face, aim, direction)` at `f64`
     /// (`side_reader`'s `AimedLine`), in [`each_aim`]'s order: the rows
     /// cast a box's own lines at its members.
     pub fn aim_lines<T: geom_core::Decide>(
         body: &Body<T>,
         band: geom_core::Band,
-    ) -> Vec<Option<(crate::FaceKey, geom_core::Point3<f64>, geom_core::Vec3<f64>)>> {
+    ) -> Vec<Option<AimLine>> {
         crate::side_reader::aim_lines_report(body, band)
     }
 
