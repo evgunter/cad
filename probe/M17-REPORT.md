@@ -1,8 +1,7 @@
 # M17 — a centred (mean-value) reading of the undecided margins
 
-Trees: all runs on `boxfinish/probe-switch-off` (box arm off, today's main, head
-fa5b1c4886); probe code also on `boxfinish/probe-side-reading`. **Measured**
-unless marked *inferred*. Tables: `probe/m17/`.
+All runs on `boxfinish/probe-switch-off` (box arm off, today's main); probe code
+also on `boxfinish/probe-side-reading`. **Measured** unless *inferred*. Tables: `probe/m17/`.
 
 ## What the probe does
 
@@ -148,5 +147,4 @@ leaves, **199 of the 211 certified leaves among them**: the builds tolerate them
 **No refused leaf's deciding node holds one** (all 301 name a third node, whose
 last undecided margin is `assert_bound`).
 
-M16b's two notes: answered in M16b's section 7. Not measured: members off the box
-diagonal; the tour past its first drive; a `Select`-safe derivative rule.
+Not measured: members off the box diagonal; the tour past its first drive.
