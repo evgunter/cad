@@ -40,7 +40,6 @@ crates/geom-brep/src/curve_face/line_quadric.rs	prod	5	re-pose
 crates/geom-brep/src/curve_face/line_quadric.rs	test	1	oracle
 crates/geom-brep/src/curve_face/pose.rs	prod	3	re-pose
 crates/geom-brep/src/curve_face/window_rows.rs	test	2	oracle
-crates/geom-brep/src/curve_pair/far_graze_rows.rs	test	2	oracle
 crates/geom-brep/src/curve_pair/one_curve_rows.rs	test	2	oracle
 crates/geom-brep/src/curve_pair/pose.rs	prod	4	re-pose,far-centre
 crates/geom-brep/src/curve_pair/pose/window.rs	prod	2	re-pose
@@ -72,9 +71,9 @@ crates/geom-brep/src/pcurve_cache/envelope_lemma_fuzz/projected_searches.rs	test
 crates/geom-brep/src/pcurve_cache/harmonic_sup_rows.rs	test	2	oracle
 crates/geom-brep/src/pcurve_cache/iso_arc_weight_rows.rs	test	1	oracle
 crates/geom-brep/src/pcurve_cache/line_incidence_rows.rs	test	1	oracle
+crates/geom-brep/src/pcurve_cache/radial_reader_rows.rs	test	3	oracle
 crates/geom-brep/src/pcurve_cache/projected.rs	prod	1	re-pose
 crates/geom-brep/src/pcurve_cache/radial_pair_rows.rs	test	1	oracle
-crates/geom-brep/src/pcurve_cache/radial_reader_rows.rs	test	3	oracle
 crates/geom-brep/src/pcurve_cache/spline_incidence.rs	prod	5	re-pose
 crates/geom-brep/src/pcurve_cache/spline_incidence/rows.rs	test	1	oracle
 crates/geom-brep/src/piece.rs	test	3	oracle
@@ -244,7 +243,6 @@ crates/topo/src/separation.rs	prod	1	re-pose
 crates/topo/src/solid_contain.rs	prod	5	re-pose
 crates/topo/src/spline_region_rows.rs	test	1	oracle
 crates/topo/src/spline_trim.rs	prod	8	re-pose
-crates/topo/src/splitting/section_loops.rs	test	2	oracle
 crates/topo/src/test_support_samples.rs	test	1	oracle
 crates/topo/src/transform.rs	test	1	oracle
 crates/topo/src/vertex_section.rs	prod	6	re-pose
@@ -265,3 +263,5 @@ demos/tour/src/skinned.rs	test	2	oracle
 demos/tour/src/twopeg.rs	test	1	oracle
 interval-transcendentals/src/arith.rs	test	1	oracle
 tools/tess-meter/tests/derivations.rs	test	1	oracle
+crates/geom-brep/src/curve_pair/far_graze_rows.rs	test	2	oracle
+crates/topo/src/splitting/section_loops.rs	test	2	oracle
