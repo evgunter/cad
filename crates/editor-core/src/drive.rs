@@ -1350,6 +1350,7 @@ pub fn drive(
         return Err(DriveRefusal::NothingVaries);
     }
 
+    M19_NAME.get_or_init(|| std::thread::current().name().unwrap_or("?").to_owned());
     let witness = witness_build(doc, analyzed, None, stop, tol)?;
     geom_core::k_stats::probe_tally::dump("witness");
     let witness_vector = Arc::new(certifying_vector(doc, &witness));
@@ -1604,7 +1605,7 @@ pub fn drive(
         }
         geom_core::sym::m16::note(&format!(
             "DRIVE\t{}\td{drive}\tcertified={}\trefused={}\tsplits={}\tleaves_so_far={}\t{classes:?}{members}",
-            std::thread::current().name().unwrap_or("?"),
+            M19_NAME.get().map_or("?", String::as_str),
             certified.len(),
             refused.len(),
             splits,
@@ -1716,6 +1717,7 @@ pub(crate) enum LeafVerdict {
 // none is written — so a bundle would be a struct that exists to
 // satisfy a count.
 #[allow(clippy::too_many_arguments)]
+static M19_NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 static M16_DRIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static M16_LEAF: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
@@ -1738,7 +1740,8 @@ pub(crate) fn classify(
     };
     if symbolic.enabled {
         geom_core::sym::m16::context(&format!(
-            "tour|d{}|l{}",
+            "{}|d{}|l{}",
+            M19_NAME.get().map_or("?", String::as_str),
             M16_DRIVE.load(std::sync::atomic::Ordering::Relaxed),
             M16_LEAF.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
