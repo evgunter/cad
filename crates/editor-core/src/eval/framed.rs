@@ -580,7 +580,7 @@ enum Gathered<T: topo::AtRestPolicy> {
     /// Every member was handed over finished ([`topo::gather_finished`]).
     Carried(T::Finished),
     /// Some member was not: grafted as data ([`Framed::graft_into`]).
-    AsData(Body<T>),
+    AsData(Box<Body<T>>),
 }
 
 impl<T: topo::AtRestPolicy> Held<T> {
@@ -616,7 +616,7 @@ impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
         let held = match gathered {
             Gathered::Carried(body) => Held::Finished(Arc::new(body)),
             Gathered::AsData(body) => Held::Leaf(Arc::new(
-                T::leaf(body, tol).map_err(GatherRefusal::Aggregate)?,
+                T::leaf(*body, tol).map_err(GatherRefusal::Aggregate)?,
             )),
         };
         Ok((held, keys))
@@ -639,7 +639,7 @@ impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
         let (gathered, keys) = Self::gather(frame, members, tol)?;
         let body = match gathered {
             Gathered::Carried(body) => body,
-            Gathered::AsData(body) => T::finish(body, tol).map_err(GatherRefusal::Aggregate)?,
+            Gathered::AsData(body) => T::finish(*body, tol).map_err(GatherRefusal::Aggregate)?,
         };
         Ok((body, keys))
     }
@@ -665,7 +665,7 @@ impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
                         .map_err(|refusal| GatherRefusal::Member { at, refusal })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            return Ok((Gathered::AsData(fused), keys));
+            return Ok((Gathered::AsData(Box::new(fused)), keys));
         }
         let finished = members
             .iter()
