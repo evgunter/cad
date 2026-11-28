@@ -481,8 +481,12 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
         }
         // A zero-area ring in a curved face is not measured, so the
         // parting refuses on any face it would part that is no plane.
-        let plane =
-            |f: FaceKey| matches!(body.proven_face(f).surface(), geom::Surface::Plane { .. });
+        let plane = |f: FaceKey| {
+            matches!(
+                body.proven_face(f).expect_described(),
+                geom::Surface::Plane { .. }
+            )
+        };
         if let Some(&(curved, ..)) = parting.iter().find(|&&(f, ..)| !plane(f)) {
             return Err(BooleanError::EdgeInFace {
                 edge,
@@ -1007,7 +1011,10 @@ impl CutRoots {
 /// # Errors
 ///
 /// [`BooleanError::JoinDesync`] where a piece lies between faces on two
-/// surfaces, or as [`part_cut`]; [`BooleanError::JoinDesync`] where a
+/// surfaces, or as [`part_cut`], which answers
+/// [`BooleanError::CutOutlineUndecided`] where no part of a face bounded
+/// by section circles alone has its chart pole beyond it;
+/// [`BooleanError::JoinDesync`] where a
 /// piece with both ends free is its face's outline, and
 /// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a piece with a free
 /// end lies in a curved face ([`crate::strut::StrutRefusal`]); the Euler operators'
@@ -1128,12 +1135,14 @@ fn half<T: geom_core::Real>(body: &Body<T>, h: HalfEdgeKey) -> &crate::entity::H
 /// # Errors
 ///
 /// [`BooleanError::Escalated`] where the pole's side of a circle is in
-/// band ([`pole_beyond`]); [`BooleanError::JoinDesync`] where the halves
-/// lie in two loops, where of the outline neither part is circles, or
-/// where both are and not one has the pole beyond it: a cut runs
-/// through the circles that crossed it to the face's boundary, so a
-/// piece left with one face on both sides joins circles to the rest;
-/// `kemr`'s refusals.
+/// band ([`pole_beyond`]); [`BooleanError::CutOutlineUndecided`] where
+/// both parts of the outline are circles and not one has the pole beyond
+/// it, so which keeps the outline is not decided (a circle through the
+/// chart's poles, `work/lathe/a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read.md`);
+/// [`BooleanError::JoinDesync`] where the halves lie in two loops, or
+/// where of the outline neither part is circles: a cut runs through the
+/// circles that crossed it to the face's boundary, so a piece left with
+/// one face on both sides joins circles to the rest; `kemr`'s refusals.
 fn part_cut<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     edge: EdgeKey,
@@ -1180,12 +1189,7 @@ fn part_cut<T: Decide + crate::props::AtRestPolicy>(
         ) {
             (false, true) => (plus, minus),
             (true, false) => (minus, plus),
-            _ => {
-                return Err(BooleanError::JoinDesync {
-                    what: "of a chart cut's two circle-bounded parts, not one keeps the face's \
-                           chart pole beyond it",
-                });
-            }
+            _ => return Err(BooleanError::CutOutlineUndecided { face }),
         },
         _ => {
             return Err(BooleanError::JoinDesync {
@@ -1278,14 +1282,17 @@ fn pole_beyond<T: Decide>(
     section: &BTreeSet<EdgeKey>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    let &geom::Surface::Sphere { frame, radius, .. } = body.proven_face(face).surface() else {
+    let &geom::Surface::Sphere { frame, radius, .. } = body.proven_face(face).expect_described()
+    else {
         return Err(BooleanError::JoinDesync {
             what: "a chart cut's face is not on a sphere",
         });
     };
     // Either pole serves: the face holds no edge of its own boundary
     // here, so its chart's seam, which joins the two poles, lies outside
-    // it, both poles beyond one loop.
+    // it, both poles beyond one loop. Where neither part reads the pole
+    // beyond it, `part_cut` answers [`BooleanError::CutOutlineUndecided`],
+    // and a crossings-path cut-in leaves the op uncut.
     let pole = frame.origin() + frame.axis() * radius;
     let Some(&first) = other.first() else {
         return Err(BooleanError::JoinDesync {
@@ -1313,9 +1320,8 @@ fn pole_beyond<T: Decide>(
             continue;
         }
         let Some(geom::Curve3::Circle(circle)) = body
-            .get_edge(e)
-            .and_then(|d| body.curves.get(d.curve))
-            .and_then(crate::null::CurveGeom::certified)
+            .edge(e)
+            .and_then(|view| view.certified())
             .map(|c| c.carrier().clone())
         else {
             continue;
@@ -1823,7 +1829,7 @@ pub(super) fn carrier_on_surface<T: crate::props::AtRestPolicy>(
     f: FaceKey,
     band: Band,
 ) -> Result<Placed, BooleanError> {
-    let surface = body.proven_face(f).surface();
+    let surface = body.proven_face(f).expect_described();
     conic_or_line_on(carrier, (t0, t1), surface, band)
 }
 
@@ -1918,7 +1924,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         {
             use geom_brep::curve_face::{Pose, PoseRefusal};
             let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
-            return match geom_brep::curve_face::pose(&span, surface, band) {
+            return match geom_brep::curve_face::pose(&span, surface, band).map_err(|u| u.why) {
                 Ok(Pose::Lies) => Ok(Placed::On),
                 Ok(Pose::Apart | Pose::Tangent(_) | Pose::Isolated(_) | Pose::Through(_)) => {
                     Ok(Placed::Off)
@@ -2023,15 +2029,12 @@ fn clears_plane<T: Decide>(
 /// clear of the surface or monotone across it, so no piece lies on it. A
 /// touch, or a piece within the band of the surface, refuses there, and
 /// is no reading that the carrier is on.
-fn spline_crosses<T: crate::props::AtRestPolicy>(
+fn spline_crosses<T: Decide>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     surface: &geom::Surface<T>,
     band: Band,
 ) -> bool {
-    let geom::Curve3::Nurbs(net) = carrier else {
-        return false;
-    };
     // A plane is read on the hull alone ([`clears_plane`]).
     if matches!(surface, geom::Surface::Plane { .. }) {
         return false;
@@ -2039,10 +2042,12 @@ fn spline_crosses<T: crate::props::AtRestPolicy>(
     let composite = geom_brep::curve_face::route(carrier.kind(), surface.kind()).door
         == geom_brep::curve_face::Door::SplineComposite;
     composite
-        && matches!(
-            T::spline_face_crossings(net, (t0.min(t1), t0.max(t1)), surface, band),
-            Some(Ok(_))
+        && geom_brep::curve_face::cross(
+            &Span::new(carrier, (t0.min(t1), t0.max(t1))),
+            surface,
+            band,
         )
+        .is_ok()
 }
 
 /// The rows [`spiric_on_curved`] reads a spiric's regime under
@@ -2468,14 +2473,19 @@ fn walls_inside<T: Decide>(
             },
         }),
     };
-    // A face the point door reads no normal on (a spline or an
-    // approximating face, `Ok(None)`) is an input this reading does not
-    // read; a key that no longer resolves is the parting's own desync.
+    // A face the point door reads no normal on, by its kind
+    // (`NoNormalAt::UnreadKind`, a spline, approximating or spindle
+    // sheet), is an input this reading does not read; a key that no
+    // longer resolves, or a face with no surface, is the parting's own
+    // desync.
     let normal_at =
-        |face: FaceKey| match crate::face_normal::face_outward_normal_at(body, face, mid, band) {
-            Ok(None) if body.get_face(face).is_some() => Err(refused(EdgeInFaceGap::NoNormal)),
-            Ok(None) => Err(desync()),
-            read => normal(read),
+        |face: FaceKey| match crate::face_normal::face_outward_normal_or_why(body, face, mid, band)
+        {
+            Ok(Err(crate::face_normal::NoNormalAt::UnreadKind(_))) => {
+                Err(refused(EdgeInFaceGap::NoNormal))
+            }
+            Ok(Err(crate::face_normal::NoNormalAt::Unresolved)) => Err(desync()),
+            read => normal(read.map(Result::ok)),
         };
     // The edge is read as lying on the floor's surface, or within the
     // band of it where `holding` asks whether that reading matters: the
@@ -2490,6 +2500,10 @@ fn walls_inside<T: Decide>(
         Err(crate::face_normal::FootNormalError::NoFoot { .. }) => {
             return Err(refused(EdgeInFaceGap::NoNormal));
         }
+        Err(crate::face_normal::FootNormalError::Pending) => unreachable!(
+            "{f:?} is pending in a boolean operand: operands are finished bodies, and tier 3 \
+             refuses a pending face at rest"
+        ),
     };
     let floor_flat =
         super::sectors::FaceShape::of_face(body, f, "a face an edge lies in lost its carrier")?
@@ -2515,7 +2529,7 @@ fn walls_inside<T: Decide>(
         // Bent alike, the wall's sheet and the floor's are one to the
         // order read ([`coplanar_wall_inside`]).
         let coplanar = || coplanar_wall_inside(normal, floor, arm, band, refused);
-        let surface = |face: FaceKey| body.proven_face(face).surface();
+        let surface = |face: FaceKey| body.proven_face(face).expect_described();
         inside[k] = match crate::validate::decide(
             "bool_rider_wall_side",
             Margin::levered(into.dot(floor), arm),
@@ -2607,7 +2621,7 @@ fn spline_floor<T: Decide>(
     band: Band,
 ) -> Result<Option<geom_core::Vec3<T>>, BooleanError> {
     use crate::face_normal::{NormalAtError, SplineNormalError};
-    let chart = body.proven_face(f).surface();
+    let chart = body.proven_face(f).expect_described();
     if chart.spline_chart().is_none() {
         return Ok(None);
     }
@@ -2647,7 +2661,7 @@ fn spline_floor<T: Decide>(
         }
         Err(SplineNormalError::StaleFace) => crate::contain::driver_face_stale(f),
         // The chart was read as a spline above, so the point door's arm
-        // and the placeholder's are a chart with no one normal here.
+        // and a pending face's are a chart with no one normal here.
         Err(SplineNormalError::NotSpline | SplineNormalError::PlaceholderChart) => Ok(None),
         Err(SplineNormalError::At(why)) => match why.refusal() {
             Ok(_) => Ok(None),
@@ -3897,7 +3911,7 @@ mod spline_rider {
         );
         crate::test_support_fixtures::describe_as_intersections(&mut keel_body, tol);
         crate::instance::graft_disjoint(&mut body, &keel_body).unwrap();
-        let normal = body.proven_face(face).surface().clone();
+        let normal = body.proven_face(face).expect_described().clone();
         assert!(
             matches!(normal, geom::Surface::Plane { frame, .. }
                 if (frame.origin().x - 1.0).abs() < 1e-12 && frame.axis().x.abs() > 0.99),
