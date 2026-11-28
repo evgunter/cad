@@ -713,7 +713,7 @@ fn a_ray_whose_exit_face_differs_across_the_box_reads() {
 /// that moves `w` along its normal moves `w·sin 10°` across the line.
 #[test]
 fn a_moving_caps_turn_seen_along_a_fixed_line_is_as_wide_as_it_moves() {
-    use crate::solid_contain::planar_turn;
+    use crate::solid_contain::planar_turn_along;
     let tau = core::f64::consts::TAU;
     let (along, across) = AIM_INCIDENCE;
     let d = Vec3::new(across * 0.6, across * 0.8, -along).map(Boxed::from_f64);
@@ -722,11 +722,12 @@ fn a_moving_caps_turn_seen_along_a_fixed_line_is_as_wide_as_it_moves() {
         let mut last = 0.0;
         for half in HALVES {
             let turn = over_lined(half, |body, _| {
-                let (face, _) = top_cap(body, geom_core::Bounds::lo);
-                planar_turn(body, face, d, q).expect("a brick's cap is four lines")
+                let (face, normal) = top_cap(body, geom_core::Bounds::lo);
+                planar_turn_along(body, face, normal, (d, q)).expect("a brick's cap is four lines")
             });
             let (lo, hi) = (geom_core::Bounds::lo(turn), geom_core::Bounds::hi(turn));
-            // Seen from above, the cap's loop turns clockwise.
+            // Seen along a line running down through it, the cap's
+            // loop turns clockwise.
             assert!(
                 lo <= -turns * tau && -turns * tau <= hi && hi - lo < core::f64::consts::PI,
                 "{what}, top 1 ± {half}: the cap's turn is [{lo}, {hi}]"

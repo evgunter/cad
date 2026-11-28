@@ -3177,17 +3177,13 @@ struct TurnRay {
 }
 
 /// **Whether the line through `q` along `d` crosses planar `face`**, off
-/// the turn of its loops seen along the line, about `q` ([`loop_turn`]);
-/// `None` where an edge of it is neither a line nor a circle arc. Seen
-/// along `d`, a face the line is not parallel to is carried one to one
-/// onto the plane square to `d`, and the line to the point `q`, so the
-/// loops turn `±2π` about `q` where the line crosses the face and `0`
-/// where it passes beside it: `|turn| − π` is `±π`, definite by
-/// construction ([`turned_inside`]). No crossing point is formed: each
-/// vertex is read once, against the line's own point, so over a box the
-/// turn is as wide as the vertices move across the line and no wider.
-/// The caller reads it only where the ray rises off the face's plane
-/// and every edge bounding `face` is one the ray was decided clear of
+/// the turn of its loops seen along the line ([`turn_along`]); `None`
+/// where an edge of it is neither a line nor a circle arc. The loops
+/// turn `±2π` about the line's point where the line crosses the face
+/// and `0` where it passes beside it: `|turn| − π` is `±π`, definite by
+/// construction ([`turned_inside`]). The caller reads it only where the
+/// ray rises off the face's plane (`d·n̂` decided off zero) and every
+/// edge bounding `face` is one the ray was decided clear of
 /// ([`EdgeMeets::clear`]); a seam inside the face, which bounds nothing
 /// and was read nowhere, is left out ([`loop_turn`]). No auxiliary
 /// direction is cast, so no tie the face's geometry does not hold is
@@ -3195,14 +3191,49 @@ struct TurnRay {
 fn crosses_by_turn<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
+    normal: Vec3<T>,
     (d, q): (Vec3<T>, Point3<T>),
     reach: T,
     ray: TurnRay,
 ) -> Result<Option<bool>, RayFault<PointInSolidError>> {
-    match loop_turn(body, face, d, q, |x| x)? {
+    match turn_along(body, face, normal, (d, q))? {
         Some(turn) => turned_inside(face, turn, reach, ray).map(Some),
         None => Ok(None),
     }
+}
+
+/// **The turn of planar `face`'s loops seen along the line through `q`
+/// along `d`**, about the line's own point. No crossing point is formed
+/// and the plane's stored origin is not read: each vertex is held once
+/// against `q`, so over a box the turn is as wide as the vertices move
+/// across the line and no wider.
+///
+/// - A face whose edges are all lines is read on the plane square to
+///   `d`: seen along `d` a segment is a segment, so the turn about `q`
+///   is the face's, and the face's stored normal is not read either.
+/// - A face with a circle arc is carried along `d` onto the plane
+///   through `q` across its `normal`,
+///   `(x − q) − d·((x − q)·n̂)/(d·n̂)`: a rigid copy of the face about
+///   the point the line crosses its plane at, where an arc stays an
+///   arc (seen along `d` it is an ellipse's, which [`arc_turn`] does
+///   not read). What an enclosure leaves along the normal is dropped
+///   ([`planar_cross_dot`]).
+fn turn_along<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    normal: Vec3<T>,
+    (d, q): (Vec3<T>, Point3<T>),
+) -> Result<Option<T>, RayFault<PointInSolidError>> {
+    if let Some(turn) = loop_turn(body, face, d, q, |x| x, false)? {
+        return Ok(Some(turn));
+    }
+    let rise = d.dot(normal);
+    let o = Point3::new(T::zero(), T::zero(), T::zero());
+    let onto = |x: Point3<T>| {
+        let v = x - q;
+        o + (v - d * (v.dot(normal) / rise))
+    };
+    loop_turn(body, face, normal, o, onto, true)
 }
 
 /// **Whether a root `p` of a cylinder face's wall lies in the face**, off
@@ -3315,7 +3346,7 @@ fn wall_crosses_by_turn<T: Decide>(
         }
     }
     let up = Vec3::new(T::zero(), T::zero(), T::one());
-    match loop_turn(body, face, up, image(p), image)? {
+    match loop_turn(body, face, up, image(p), image, true)? {
         Some(turn) => turned_inside(face, turn, reach, ray).map(Some),
         None => Ok(None),
     }
@@ -3343,20 +3374,23 @@ fn turned_inside<T: Decide>(
         == Sign::Positive)
 }
 
-/// **`n̂·(u × w)` and `u·w` of two vectors seen along the unit
-/// `normal`**, the dot read as `(n̂ × u)·(n̂ × w)`: the cross and dot of
-/// their parts square to `n̂`, with nothing along `n̂` multiplied. It
-/// chooses no frame ([`Vec3::orthonormal_basis`] selects one).
+/// **`n̂·(u × w)` and `u·w` of two vectors across the unit `normal`**,
+/// the dot read as `(n̂ × u)·(n̂ × w)`: equal to `u·w` where neither has
+/// a part along `n̂`, and it multiplies nothing along `n̂`, so a part
+/// along the normal that an enclosure leaves is never squared into the
+/// dot. It chooses no frame ([`Vec3::orthonormal_basis`] selects one).
 fn planar_cross_dot<T: Decide>(normal: Vec3<T>, u: Vec3<T>, w: Vec3<T>) -> (T, T) {
     (normal.dot(u.cross(w)), normal.cross(u).dot(normal.cross(w)))
 }
-/// **The turn of `face`'s loops about `p`**, seen along `normal`, every
-/// point of them first carried by `map` (the identity for a planar face
-/// seen along a ray through `p`; an image of a curved face in the plane
-/// `p`'s image lies in): a line edge, carried to a segment, turns by the
-/// angle its ends make at `p`, and a circle arc, carried to a circle arc,
-/// by [`arc_turn`] over its two halves, each read along the normal
-/// ([`planar_cross_dot`]). `None` where an edge is neither.
+/// **The turn of `face`'s loops about `p`**, about `normal`, every point
+/// of them first carried by `map` (a planar face's copy about the point
+/// a ray crosses its plane at, [`turn_along`]; an image of a curved face
+/// in the plane `p`'s image lies in): a line edge, carried to a segment,
+/// turns by the angle its ends make at `p`, and a circle arc, carried to
+/// a circle arc, by [`arc_turn`] over its two halves, each read across
+/// the normal ([`planar_cross_dot`]). `None` where an edge is neither,
+/// and at a circle arc where `arcs` is `false` (an image in which an
+/// arc is no arc).
 ///
 /// An arc's turn subtracts its own stored points from each other (its
 /// ends and middles), so an arc that moves over a box is read as wide
@@ -3367,6 +3401,7 @@ fn loop_turn<T: Decide>(
     normal: Vec3<T>,
     p: Point3<T>,
     map: impl Fn(Point3<T>) -> Point3<T>,
+    arcs: bool,
 ) -> Result<Option<T>, RayFault<PointInSolidError>> {
     let corrupt = || RayFault::Fatal(PointInSolidError::CorruptFace { face });
     let at = |v| {
@@ -3394,7 +3429,7 @@ fn loop_turn<T: Decide>(
             .ok_or_else(corrupt)?;
         match *curve.carrier() {
             geom::Curve3::Line(_) => turn = turn + angle(a, b),
-            geom::Curve3::Circle(..) => {
+            geom::Curve3::Circle(..) if arcs => {
                 let on = |f: f64| {
                     along_half(body, e.half, f)
                         .map(|(x, _)| map(x))
@@ -3411,8 +3446,19 @@ fn loop_turn<T: Decide>(
     Ok(Some(turn))
 }
 
-/// [`loop_turn`] of planar `face` about `p` seen along `normal`, for the
-/// rows that hold its enclosure over a box.
+/// [`turn_along`], for the rows that hold its enclosure over a box.
+#[cfg(test)]
+pub(crate) fn planar_turn_along<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    normal: Vec3<T>,
+    line: (Vec3<T>, Point3<T>),
+) -> Option<T> {
+    turn_along(body, face, normal, line).ok().flatten()
+}
+
+/// [`loop_turn`] of planar `face` about `p`, for the rows that hold its
+/// enclosure over a box.
 #[cfg(test)]
 pub(crate) fn planar_turn<T: Decide>(
     body: &Body<T>,
@@ -3420,7 +3466,7 @@ pub(crate) fn planar_turn<T: Decide>(
     normal: Vec3<T>,
     p: Point3<T>,
 ) -> Option<T> {
-    loop_turn(body, face, normal, p, |x| x).ok().flatten()
+    loop_turn(body, face, normal, p, |x| x, true).ok().flatten()
 }
 
 /// **The turn about `p` of a circle arc** from `a` through `m` to `b`,
@@ -3488,20 +3534,58 @@ pub(crate) fn edge_clearance<T: Decide>(
     m: Point3<T>,
     across: Option<Vec3<T>>,
 ) -> Option<T> {
+    edge_clearance_as(
+        body,
+        e,
+        |a, b| segment_clearance(a, b, m, across),
+        |carrier, span| carrier.distance_within(m, span),
+    )
+}
+
+/// **[`edge_clearance`] from a place `m`, across the place `across`**,
+/// as a place: a line edge's read at `f64` between the middles of its
+/// two vertices, so a part two vertices' enclosures share is not
+/// summed; a circle arc's read at the lane against the stated `m`,
+/// then at its middle. At `f64` it is [`edge_clearance`], bit for bit.
+pub(crate) fn edge_clearance_place<T: Decide>(
+    body: &Body<T>,
+    e: &crate::live::FaceEdge,
+    m: Point3<f64>,
+    across: Vec3<f64>,
+) -> Option<f64> {
+    edge_clearance_as(
+        body,
+        e,
+        |a, b| segment_clearance(a.map(T::place), b.map(T::place), m, Some(across)),
+        |carrier, span| {
+            let m = m.map(crate::side_reader::at_place);
+            Some(carrier.distance_within(m, span)?.place())
+        },
+    )
+}
+
+/// The one reading of an edge's kind for its clearance: `segment` of a
+/// line edge's two vertices, `arc` of a circle arc's carrier and span.
+fn edge_clearance_as<T: Decide, R>(
+    body: &Body<T>,
+    e: &crate::live::FaceEdge,
+    segment: impl FnOnce(Point3<T>, Point3<T>) -> Option<R>,
+    arc: impl FnOnce(&geom::Curve3<T>, (T, T)) -> Option<R>,
+) -> Option<R> {
     let at = |v| Some(*body.get_point(body.get_vertex(v)?.point)?);
     let curve = body
         .edge(e.edge)
         .and_then(crate::live::EdgeView::certified)?;
     match *curve.carrier() {
-        geom::Curve3::Line(_) => segment_clearance(at(e.ends[0])?, at(e.ends[1])?, m, across),
-        geom::Curve3::Circle(_) => curve.carrier().distance_within(m, curve.params()),
+        geom::Curve3::Line(_) => segment(at(e.ends[0])?, at(e.ends[1])?),
+        geom::Curve3::Circle(_) => arc(curve.carrier(), curve.params()),
         _ => None,
     }
 }
 
 /// **A lower bound on the distance from `m` to the segment `a → b`**,
 /// read across `across` where one is given ([`edge_clearance`]).
-pub(crate) fn segment_clearance<T: Decide>(
+fn segment_clearance<T: Decide>(
     a: Point3<T>,
     b: Point3<T>,
     m: Point3<T>,
@@ -4378,7 +4462,7 @@ pub(crate) fn ray_crossings<T: Decide>(
         // grazed, when the face itself is elsewhere.
         let point = (c.t - c.slack, c.t + c.slack);
         let turned = match every_bound_read(body, face, &meets.clear) {
-            true => match crosses_by_turn(body, face, (d.get(), q), reach, turn_ray) {
+            true => match crosses_by_turn(body, face, c.normal, (d.get(), q), reach, turn_ray) {
                 Ok(turned) => turned,
                 // A turn the loops do not decide holds members the ray
                 // crosses the face at and members it passes beside. Each

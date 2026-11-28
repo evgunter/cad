@@ -1388,13 +1388,16 @@ Flagged, NOT fixed here (dispositions):
   `topo/src/solid_contain.rs` `crosses_by_turn`, under the
   ray's `winding` row (`bool_point_in_solid_winding`,
   `side_at_infinity_winding`): `(|turn| − π)·reach`, the turn of a
-  planar face's loops about a ray's hit less `π`, levered by the
-  selection's reach. It is read only where the ray was decided
-  definitely clear of every edge of the face, so the turn is `±2π` or `0`
-  to rounding and the margin `±π·reach`, definite by construction: it
-  can never escalate, and as a logged verdict it would be a margin no
-  value of the variables moves, counted by the flip lane and the tie
-  census as if it could. **Carried as `k_stats::check_unlogged(..,
+  planar face's loops seen along the ray, about the ray's own point,
+  less `π`, levered by the selection's reach. It is read only where the
+  ray was decided definitely clear of every edge of the face, so at a
+  point scalar the turn is `±2π` or `0` to rounding and the margin
+  `±π·reach`, definite by construction: it never escalates there, and
+  as a logged verdict it would be a margin no value of the variables
+  moves, counted by the flip lane and the tie census as if it could.
+  Over a box it is as wide as the face's vertices move across the ray,
+  and an undecided one marks the face at its plane's advance
+  (`solid_contain::Mark::Unplaced`). **Carried as `k_stats::check_unlogged(..,
   "F23")`**, the same door as F18, F20 and F21. Not a `decide_flagged`
   site; `LEDGER_FLAGGED_SITES` does not move.
 

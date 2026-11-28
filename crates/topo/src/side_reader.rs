@@ -423,7 +423,7 @@ fn aim_at<T: Decide>(
 /// stepped into the face along `normal × τ` ([`crate::stands::inward`])
 /// by half a lower bound on `m`'s distance from every other edge of every
 /// loop, read in the face's plane
-/// ([`crate::solid_contain::segment_clearance`], across the normal), and
+/// ([`crate::solid_contain::edge_clearance_place`], across the normal), and
 /// by at most half its own arc's radius. Each stored value it is built
 /// from (`m`, `τ`, the normal, a line edge's two vertices) is read at
 /// its middle first and the aim worked at `f64` from those, so over a
@@ -444,7 +444,6 @@ fn loop_aim<T: Decide>(body: &Body<T>, face: FaceKey, normal: Vec3<T>) -> Option
         return None;
     }
     let curve = |e: crate::entity::EdgeKey| body.proven_edge(e).certified();
-    let at = |v| Some(body.get_point(body.get_vertex(v)?.point)?.map(T::place));
     let (m, tau) =
         crate::solid_contain::along_half(body, first.half, 1.0 - geom_core::GOLDEN_SECTION)?;
     let (m, tau, normal_at) = (m.map(T::place), tau.map(T::place), normal.map(T::place));
@@ -457,16 +456,7 @@ fn loop_aim<T: Decide>(body: &Body<T>, face: FaceKey, normal: Vec3<T>) -> Option
         if e.edge == first.edge || e.across == face {
             continue;
         }
-        let room = match *curve(e.edge)?.carrier() {
-            geom::Curve3::Line(_) => crate::solid_contain::segment_clearance(
-                at(e.ends[0])?,
-                at(e.ends[1])?,
-                m,
-                Some(normal_at),
-            )?,
-            _ => crate::solid_contain::edge_clearance(body, e, m.map(T::from_f64), Some(normal))?
-                .place(),
-        } * 0.5;
+        let room = crate::solid_contain::edge_clearance_place(body, e, m, normal_at)? * 0.5;
         step = Some(step.map_or(room, |s| Real::min(s, room)));
     }
     let into = crate::stands::inward(normal_at, tau);
@@ -764,11 +754,28 @@ enum Aimed {
 /// - At `Interval` and `Sym<Interval>` it is one line for every member
 ///   of the box: each reading the walk takes holds one stored value
 ///   against it, and so encloses every member's reading of that line.
+///   At `Sym` the line is its own unknowns ([`at_place`]).
 /// - At a dual it is the base value's line, with no tangent.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AimedLine {
     aim: Point3<f64>,
     out: Vec3<f64>,
+}
+
+/// **The step from a place to the lane** for the reader's own places
+/// (an aimed line's aim and direction, the point an aim's clearance is
+/// read from). What it means at each scalar:
+///
+/// - `f64` and the probe: the number itself.
+/// - `Interval`: the point `[x, x]`.
+/// - `Sym`: its own unknown. The place was chosen at the nominal
+///   values, so it is no function of the document's unknowns anything
+///   tracks: a re-valuation of what is read against it at other values
+///   has no place to read at and refuses, where an exact constant would
+///   re-value against a line nobody would have chosen there.
+/// - a dual: the base value's place, with no tangent.
+pub(crate) fn at_place<T: Decide>(x: f64) -> T {
+    T::from_computed(x)
 }
 
 impl AimedLine {
@@ -785,9 +792,9 @@ impl AimedLine {
         }
     }
 
-    /// The point aimed at, stated in the lane.
+    /// The point aimed at, in the lane.
     fn aim<T: Decide>(&self) -> Point3<T> {
-        self.aim.map(T::from_f64)
+        self.aim.map(at_place)
     }
 
     /// **The ray along this line from advance `start`**, in the lane:
@@ -796,7 +803,7 @@ impl AimedLine {
     fn ray<T: Decide>(&self, start: T) -> geom::Ray<T> {
         geom::Ray::starting(
             self.aim(),
-            -UnitVec3::squared(self.out.map(T::from_f64)),
+            -UnitVec3::squared(self.out.map(at_place)),
             start,
         )
     }

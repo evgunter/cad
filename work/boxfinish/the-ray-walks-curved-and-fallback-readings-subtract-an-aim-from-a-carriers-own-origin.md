@@ -60,3 +60,35 @@ per reading: its enclosure against members' `f64` values, as the
 unit's rows hold the planar two
 (`side_reader::boxed_brick_rows::a_moving_caps_turn_is_as_narrow_as_a_members`,
 `a_moving_caps_aim_is_stepped_by_its_members_step`).
+
+## After the fixed ray (`boxfinish/fixed-ray`, 2026-11-28)
+
+The side reader's ray is now a place
+(`side_reader::AimedLine`: the aim and direction are plain numbers,
+stated in the lane), so the aimed ray's `q` and `d` in every reading
+above are exact, and `q − origin`, `q − apex`, `q − center` and
+`(v − q)·m` each hold one stored value against the line. Still **read
+from the code, not measured**: no door finishes a curved body over a
+box.
+
+What still forms a point that carries a stored value and then
+subtracts another stored value from it, left as built:
+
+- `wall_crosses_by_turn`: the root `p = q + d·t` (`t` carries the
+  wall's axis and radius), its radial frame, and each vertex's image
+  against it; `edge_clearance(.., p, ..)`. The planar turn's re-posing
+  (seen along the ray, about `q`) is not the same edit: the wall's
+  image is laid out about `p`'s own radial, so it needs a pose of its
+  own. See also
+  `a-wall-crossings-chart-point-reads-tens-of-metres-wide-with-its-root-bounded`.
+- `root_held(.., q + d·t, ..)` and the partial arms' `q + d·t − anchor`,
+  `p − apex`.
+- the planar face's in-face walk at the crossing point
+  (`point_in_face(.., c.p, ..)`), taken where a face has an edge that is
+  neither a line nor a circle arc, or an edge not read clear, and for a
+  met edge's crossing on a face not every edge of which is a line.
+- `arc_turn`: an arc's turn subtracts the arc's own stored points (its
+  ends and middles) from each other.
+- `curved_edges`: an unplaced gap at a curved edge still refuses the
+  whole ray (`edge_gap::set_aside`), where a line edge's is now a mark
+  at its passage that stops the ray only where its count reaches it.

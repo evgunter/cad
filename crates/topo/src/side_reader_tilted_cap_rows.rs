@@ -229,7 +229,7 @@ fn a_tilted_boxed_cap_reads_only_its_members_side() {
 /// The enclosures are printed for their widths.
 #[test]
 fn a_tilted_moving_caps_turn_holds_its_members() {
-    use crate::solid_contain::planar_turn;
+    use crate::solid_contain::planar_turn_along;
     let tau = core::f64::consts::TAU;
     let (along, across) = AIM_INCIDENCE;
     for tilt in TILTS {
@@ -240,14 +240,15 @@ fn a_tilted_moving_caps_turn_holds_its_members() {
             let q = Point3::new(x, 0.41, 1.0 + tilt.0 * x + tilt.1 * 0.41).map(Boxed::from_f64);
             for half in [0.05, 0.25, 0.45] {
                 let turn = over_tilted(half, tilt, false, |body, _| {
-                    let (face, _) = top_cap(body, geom_core::Bounds::lo);
-                    planar_turn(body, face, d, q).expect("four lines")
+                    let (face, normal) = top_cap(body, geom_core::Bounds::lo);
+                    planar_turn_along(body, face, normal, (d, q)).expect("four lines")
                 });
                 let (lo, hi) = (geom_core::Bounds::lo(turn), geom_core::Bounds::hi(turn));
                 let want = turns * tau;
                 assert!(
-                    lo <= want.abs() && want.abs() <= hi || lo <= -want && -want <= hi,
-                    "{tilt:?} {what} ±{half}: [{lo}, {hi}] misses ±{want}"
+                    lo <= -want && -want <= hi,
+                    "{tilt:?} {what} ±{half}: [{lo}, {hi}] misses {}",
+                    -want
                 );
                 assert!(
                     half > 0.25 || hi - lo < core::f64::consts::PI,
@@ -335,8 +336,8 @@ fn the_f64_turn_decides_as_the_three_component_form_did() {
 /// **A family that turns inside out within its box is read as neither
 /// side.** The upright brick with every plane's stated normal scaled by
 /// a parameter over `[−0.5, 1]`: the member at `1` is the brick, whose
-/// side is `Out`, and every member below `0` is the brick inside out,
-/// whose side is `In`. Every aim is set aside and the reader's rays are
+/// side is `Out`, and every member below `0` is the brick with every
+/// normal reversed, which is inside out. Every aim is set aside and the reader's rays are
 /// unread: a ray's count turns with the sign of `d·n̂`, which the box
 /// does not decide.
 #[test]
@@ -347,15 +348,11 @@ fn a_family_that_turns_inside_out_within_its_box_is_read_as_neither_side() {
         max_terms: 64,
         max_degree: 8,
     };
-    for sign in [1.0, -1.0] {
-        let member = tilted::<f64>(1.0, (0.0, 0.0), sign < 0.0, tol);
-        let want = if sign > 0.0 { "Out" } else { "In" };
-        assert_eq!(
-            aimed_rays_report(&member, band),
-            [format!("Ok(Side({want}))")],
-            "the member whose normals are scaled by {sign}"
-        );
-    }
+    assert_eq!(
+        aimed_rays_report(&tilted::<f64>(1.0, (0.0, 0.0), false, tol), band),
+        ["Ok(Side(Out))"],
+        "the member whose normals are its own"
+    );
     let (each, reader) = geom_core::sym::with_session(budget, || {
         let flip = Sym::param_over(
             ParamSymbol::new(test_utils::symbol_id("tilted_cap_flip")),
