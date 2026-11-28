@@ -344,25 +344,23 @@ pub(super) fn wall_quadratic<T: Decide>(
     let w0p = wall.offset(q);
     let dp = d.get() - axis.get() * d.get().dot(axis.get());
     let a2 = dp.norm_squared();
-    let Moved {
-        shift,
-        slope,
-        square,
-    } = match about {
+    let moved = match about {
         About::Start => Moved::at_start(w0p, dp),
         About::Nearest => Moved::nearest(w0p, dp, Some((T::zero() - span, span))),
     };
-    let w = w0p + dp * shift;
     Centred::new(
-        (w0, d.get(), shift, w),
-        [a2, slope, square - radius.powi(2)],
+        (w0, d.get(), moved.shift, moved.square),
+        [a2, moved.slope, moved.square - radius.powi(2)],
         radius,
     )
 }
 
 /// **An offset `w₀` moved along `d` by `shift`**, as a quadratic read
-/// about the moved point needs it: `w·d` and `|w|²` for `w = w₀ + d·shift`.
-struct Moved<T> {
+/// about the moved point needs it: `w·d`, `|w|²` and `w·v` for
+/// `w = w₀ + d·shift`.
+struct Moved<T: geom_core::Real> {
+    w0: Vec3<T>,
+    d: Vec3<T>,
     shift: T,
     /// `w·d`.
     slope: T,
@@ -371,24 +369,32 @@ struct Moved<T> {
 }
 
 impl<T: Decide> Moved<T> {
-    /// Not moved: both read off `w₀` itself.
+    /// Not moved: each read off `w₀` itself.
     fn at_start(w0: Vec3<T>, d: Vec3<T>) -> Self {
         Self {
+            w0,
+            d,
             shift: T::zero(),
             slope: w0.dot(d),
             square: w0.norm_squared(),
         }
     }
 
-    /// **Moved to the closest approach to `w₀`'s origin, held to `run`**
-    /// where there is one. With `w_free` the approach, square to `d`, and
-    /// the run moving it by `held` along `d`, `w = w_free + d·held`, so
-    /// `w·d = |d|²·held` and `|w|² = (|w₀ × d|² + (w·d)²)/|d|²`: each the
-    /// fact, read off `w₀` once, rather than recomputed from a `w` that
-    /// counts `w₀` twice (directly and through the shift). With `g = w₀·d`,
-    /// `|d|²·held` is `min(|d|²·hi + g, 0) − min(−g − |d|²·lo, 0)`: zero
-    /// wherever the approach `−g/|d|²` is inside the run, and the slope at
-    /// the end that holds it back elsewhere, with no division by `|d|²`.
+    /// **Moved to the closest approach to `w₀`'s origin, clamped to `run`**
+    /// where there is one, `excess` being how far the clamp moves it along
+    /// `d`: `w = w_free + d·excess`, with `w_free` the approach, square to
+    /// `d`.
+    ///
+    /// - `w·d = |d|²·excess`, spelled with `g = w₀·d` as
+    ///   `min(|d|²·hi + g, 0) − min(−g − |d|²·lo, 0)`: zero wherever the
+    ///   approach `−g/|d|²` is inside the run, the slope at the clamping
+    ///   end elsewhere, read off `w₀` once in both.
+    /// - `|w|² = (|w₀ × d|² + (w·d)²)/|d|²`, which reads `w₀` once where
+    ///   the approach is inside the run and twice where the clamp binds,
+    ///   where `|w₀ + d·shift|²` reads it once instead (the shift is the
+    ///   run's end there) and twice inside the run. The two are readings
+    ///   of one real, met ([`geom_core::Real::meet_readings`]): at an
+    ///   enclosure, no wider than either.
     fn nearest(w0: Vec3<T>, d: Vec3<T>, run: Option<(T, T)>) -> Self {
         let (a2, g) = (d.norm_squared(), w0.dot(d));
         let free = (T::zero() - g) / a2;
@@ -399,11 +405,28 @@ impl<T: Decide> Moved<T> {
             ),
             None => (free, T::zero()),
         };
+        let square = T::meet_readings((w0.cross(d).norm_squared() + slope.powi(2)) / a2, || {
+            (w0 + d * shift).norm_squared()
+        });
         Self {
+            w0,
+            d,
             shift,
             slope,
-            square: (w0.cross(d).norm_squared() + slope.powi(2)) / a2,
+            square,
         }
+    }
+
+    /// **`w·v`**: `w_free·v + (d·v)·excess`, with `w_free·v = w₀·(v −
+    /// d·(d·v)/|d|²)` reading `w₀` once, met with `(w₀ + d·shift)·v` as
+    /// [`Self::nearest`] meets `|w|²`. Not moved, it is `w₀·v`.
+    fn along(&self, v: Vec3<T>) -> T {
+        let dv = self.d.dot(v);
+        let a2 = self.d.norm_squared();
+        T::meet_readings(
+            self.w0.dot(v - self.d * (dv / a2)) + dv * self.slope / a2,
+            || (self.w0 + self.d * self.shift).dot(v),
+        )
     }
 }
 
@@ -418,18 +441,13 @@ pub(super) fn sphere_quadratic<T: Decide>(
     let geom::Line { origin: q, dir: d } = line;
     let w0 = q - center;
     let a2 = d.get().norm_squared();
-    let Moved {
-        shift,
-        slope,
-        square,
-    } = match about {
+    let moved = match about {
         About::Start => Moved::at_start(w0, d.get()),
         About::Nearest => Moved::nearest(w0, d.get(), None),
     };
-    let w = w0 + d.get() * shift;
     Centred::new(
-        (w0, d.get(), shift, w),
-        [a2, slope, square - radius.powi(2)],
+        (w0, d.get(), moved.shift, moved.square),
+        [a2, moved.slope, moved.square - radius.powi(2)],
         radius,
     )
 }
@@ -466,14 +484,15 @@ pub struct Centred<T> {
 
 impl<T: Decide> Centred<T> {
     /// The quadratic `coeffs`, read `shift` along `d` from a start
-    /// offset `w0` from the quadric, at the moved offset `w` (across the
-    /// axis, for a wall), of a quadric of `radius` (`0` for a cone).
-    fn new((w0, d, shift, w): (Vec3<T>, Vec3<T>, T, Vec3<T>), coeffs: [T; 3], radius: T) -> Self {
+    /// offset `w0` from the quadric, at a moved offset whose square is
+    /// `square` (across the axis, for a wall), of a quadric of `radius`
+    /// (`0` for a cone).
+    fn new((w0, d, shift, square): (Vec3<T>, Vec3<T>, T, T), coeffs: [T; 3], radius: T) -> Self {
         Self {
             shift,
             coeffs,
             far: w0.norm() + d.norm() * shift.abs(),
-            near: w.norm() + radius,
+            near: square.max(T::zero()).sqrt() + radius,
             speed: d.norm(),
         }
     }
@@ -595,20 +614,15 @@ pub(super) fn line_cone_quadratic<T: Decide>(
         dir: axis,
     } = cone;
     let w0 = q - apex;
-    let Moved {
-        shift,
-        slope,
-        square,
-    } = Moved::nearest(w0, d.get(), Some(run));
-    let w = w0 + d.get() * shift;
+    let moved = Moved::nearest(w0, d.get(), Some(run));
     let cos2 = half_angle.cos().powi(2);
-    let (da, wa) = (d.get().dot(axis.get()), w.dot(axis.get()));
+    let (da, wa) = (d.get().dot(axis.get()), moved.along(axis.get()));
     let coeffs = [
         da.powi(2) - d.get().norm_squared() * cos2,
-        da * wa - slope * cos2,
-        wa.powi(2) - square * cos2,
+        da * wa - moved.slope * cos2,
+        wa.powi(2) - moved.square * cos2,
     ];
-    Centred::new((w0, d.get(), shift, w), coeffs, T::zero())
+    Centred::new((w0, d.get(), moved.shift, moved.square), coeffs, T::zero())
 }
 
 /// The certified roots of the LINE `q + d·t` against the sphere
