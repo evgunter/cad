@@ -4,6 +4,8 @@ kind: issue
 title: A deferring session's discharge climbs the whole ladder with no point reading, so a margin an eager session refutes is climbed there and a registration false at the point is proven
 status: open
 opened: 2026-11-28
+priority: P2
+cost: M
 ---
 
 

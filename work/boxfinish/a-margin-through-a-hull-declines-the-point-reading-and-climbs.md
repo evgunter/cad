@@ -4,6 +4,9 @@ kind: issue
 title: A margin whose graph reaches a hull declines the point reading and climbs: the carrier gap's 3,208 climbs, 44 s of the box-arm-off tour drive
 status: open
 opened: 2026-11-24
+priority: P2
+cost: M
+refs: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
