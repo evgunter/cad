@@ -859,10 +859,8 @@ fn at_consumed_extent<T: geom_core::Real>(
 /// Per kind (`c` the ball's centre, `R` its radius, `t` the tilt as
 /// [`line_tilt`]'s chord, which bounds how far a unit offset turns):
 ///
-/// - plane — the pair's offset read at `c`
-///   ([`crate::plane_eq::pair_offset`]), plus `‖n̂₁ × n̂₂‖·R`, plus
-///   `‖n̂₁ × n̂₂‖²·(|d₁| + |d₂|)` with `dᵢ = n̂ᵢ·(oᵢ − c)`
-///   ([`reading`]);
+/// - plane — the pair's offset ([`crate::plane_eq::PairReading`]) plus
+///   `‖n̂₁ × n̂₂‖·R` ([`reading`]);
 /// - sphere — the centre separation plus the radius difference;
 /// - cylinder — the axis offset at `p` (the foot of `c` on the second
 ///   axis) plus `t` times the reach from `p` or from its foot on the
@@ -914,20 +912,18 @@ const CONE_REACH: (&str, &str) = ("carrier_cone_reach", "carrier_cone_reach_stra
 /// At `f64` it is that bound to rounding; at `Interval` its upper end
 /// is a certified bound for every pose the descriptions admit. At a
 /// symbolic scalar the plane arm is zero as an expression where the
-/// normals' cross product is and either mirror offset is; the cylinder
-/// and cone arms read the axes' chord under the nearer sign
+/// pair's offset and the normals' cross product are; the cylinder and
+/// cone arms read the axes' chord under the nearer sign
 /// ([`line_tilt`]), which is zero as an expression only where both axes
 /// carry one sign spelling.
 ///
-/// The plane arm, in the terms of [`crate::plane_eq`]'s module docs: a
-/// point `x` of the second plane in the ball stands
-/// `|n₁·(x − f₂) + e₁₂|` off the first, and `x − f₂` lies in the second
+/// The plane arm, in [`crate::plane_eq::PairReading`]'s terms and on
+/// its premise: a point `x` of the second plane in the ball stands
+/// `|n₁·(x − p₂) + e₁₂|` off the first, and `x − p₂` lies in the second
 /// plane no longer than `R`, so that is at most `‖n₁ × n₂‖·R + |e₁₂|`;
 /// a point of the first stands off the second by at most
-/// `‖n₁ × n₂‖·R + |e₂₁|`. The pair's offset is no less than the smaller
-/// of `|e₁₂|` and `|e₂₁|`, which differ by no more than
-/// `‖n₁ × n₂‖²·max(|d₁|, |d₂|)`, so with the third term the one sum
-/// bounds both.
+/// `‖n₁ × n₂‖·R + |e₂₁|`. The offset is the larger of the two, so the
+/// one sum bounds both.
 fn reading<T: Decide>(
     c1: &CarrierDesc<T>,
     c2: &CarrierDesc<T>,
@@ -944,15 +940,17 @@ fn reading<T: Decide>(
                 normal: n2,
             }),
         ) => {
-            let centre = reach.center();
-            let (d1, d2) = (n1.dot(o1 - centre), n2.dot(o2 - centre));
-            let cross = n1.cross(n2);
-            let offset = crate::plane_eq::pair_offset(d1, d2, n1.dot(n2));
-            let swing = Margin::levered(cross.norm(), reach.lever()).value();
-            (
-                PLANE_REACH,
-                offset + swing + cross.norm_squared() * (d1.abs() + d2.abs()),
-            )
+            let (p1, p2) = (
+                PlaneDesc {
+                    origin: o1,
+                    normal: n1,
+                },
+                PlaneDesc {
+                    origin: o2,
+                    normal: n2,
+                },
+            );
+            (PLANE_REACH, plane_pair_bound(&p1, &p2, reach))
         }
         (
             CarrierDesc::Sphere {
@@ -1019,6 +1017,17 @@ fn reading<T: Decide>(
         }
         _ => return None,
     })
+}
+
+/// [`reading`]'s plane arm: the pair's offset plus the normals' sine
+/// levered at the ball's radius.
+pub(crate) fn plane_pair_bound<T: Decide>(
+    p1: &PlaneDesc<T>,
+    p2: &PlaneDesc<T>,
+    reach: crate::ExtentBall<T>,
+) -> T {
+    let pair = crate::plane_eq::PairReading::of(p1, p2, reach);
+    pair.offset + Margin::levered(pair.cross.norm(), reach.lever()).value()
 }
 
 /// The curved arms' rungs: the kind's margin list read as an identity
@@ -1795,18 +1804,17 @@ mod tests {
         );
     }
 
-    /// **The plane pair's bound holds from either plane, and is no
-    /// looser than it says.** Two planes at tilts up to past a right
-    /// angle and offsets up to most of the ball's radius from its
-    /// centre, each origin stated three radii along its plane, in both
-    /// operand orders. The exact largest distance from a point of either
-    /// plane's disc in the ball to the other plane is `|e| + ρ·sin` for
-    /// that plane's mirror offset `e` and disc radius `ρ`: the bound is
-    /// no less than it, exceeds it by no more than `sin·(R − ρ)` and the
-    /// second-order term, and is the same number in both orders. Red
-    /// without the second-order term (below the exact distance, the
+    /// **The plane pair's bound at stated poses**: tilts from the band
+    /// to past a right angle, offsets up to most of the ball's radius,
+    /// each origin stated three radii along its plane, in both operand
+    /// orders. The bound is no less than the exact largest distance
+    /// from either plane's disc in the ball to the other plane, exceeds
+    /// it by no more than `sin·(R − ρ)`, and is one number in both
+    /// orders (the sweep `plane_eq::order_fuzz` searches the same over
+    /// random poses; these are the witnesses a mutant is named at). Red
+    /// where the smaller mirror offset is read for the larger, at the
     /// first plane through the centre and the second half a radius off
-    /// it, a radian apart), and red where the bound is inflated.
+    /// it, a radian apart.
     #[test]
     fn the_plane_bound_holds_from_either_plane_and_is_no_looser() {
         let ball = unit_ball([0.0; 3]);
@@ -1820,22 +1828,13 @@ mod tests {
                     origin: Point3::origin() + n * d + u * 3.0,
                     normal: n,
                 };
-                let upper = |x, y| {
-                    reading(
-                        &CarrierDesc::Plane(desc(x)),
-                        &CarrierDesc::Plane(desc(y)),
-                        ball,
-                    )
-                    .expect("two planes")
-                    .1
-                };
+                let upper = |x, y| plane_pair_bound(&desc(x), &desc(y), ball);
                 let got = upper(flat, leant);
                 assert_eq!(
                     got.to_bits(),
                     upper(leant, flat).to_bits(),
                     "tilt {theta}, offsets ({d1}, {d2}): one bound in both orders"
                 );
-                // Each plane's disc: its farthest point from the other plane.
                 let sin = flat.0.cross(leant.0).norm();
                 let exact = [(flat, leant), (leant, flat)]
                     .map(|((n, _, d), other)| {
@@ -1846,7 +1845,7 @@ mod tests {
                     .into_iter()
                     .fold(0.0, f64::max);
                 let least_disc = (1.0 - d1.abs().max(d2.abs()).powi(2)).sqrt();
-                let slack = sin * (1.0 - least_disc) + sin * sin * (d1.abs() + d2.abs());
+                let slack = sin * (1.0 - least_disc);
                 assert!(
                     exact <= got + 1e-12 && got <= exact + slack + 1e-12,
                     "tilt {theta}, offsets ({d1}, {d2}): the bound {got} against the exact \
