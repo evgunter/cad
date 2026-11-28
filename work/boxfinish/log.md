@@ -855,3 +855,9 @@
 **2026-11-28 22:36 UTC — The two-lanes class row is parked on the parted-path row (`[ev]` PR 7700).** (BOXFINISH orchestrator)
 
 - With PR 7716 merged the class row carries the corpus table (11 of 36 documents part at one point, four pairs untraced). It read as dispatchable and was not: whether a log parting refuses a leaf at all is the question PR 7700 puts to Ev. Logged as a sequencing call: trace nothing until the answer; if Ev keeps the log as the certificate, a measurement lane traces the four pairs.
+
+**2026-11-28 22:50 UTC — M17's addendum: the tour drive's invalid margins cost asks, not verdicts, and come from two values.** (BOXFINISH orchestrator)
+
+- **Where they are** (`probe/M17-REPORT.md` on `boxfinish/probe-side-reading` at `8331fe3a7b`, measured): 35,046 asks in two document nodes, in 977 of the drive's 1,023 boxes, **199 of the 211 certified leaves among them**. No refused leaf's deciding node holds one. A leaf certifies with them in it, so on this drive they are leaf time and nothing else.
+- **What they are.** `curve_carrier_clear`, `curve_pair_span_end_chord` and `curve_carrier_gap` (26,784 asks) divide by ONE denominator, enclosed [−5.4e-5, 3.4e-4] over the box and 1.87e-4 to 1.92e-4 at five members: definite at every member, undecided only by the enclosure's width. `side_at_infinity_winding` (8,262) takes `atan2` of a vector about 1e-13 long at every member: that one is not a width at all but an angle read off rounding noise, a vector that is presumably zero as a formula. Which stored value the denominator is, and what mints it, is not traced (M18 carries that).
+- **For the row to be filed from M18:** two site units at most on this drive (the denominator's value; the winding's vector), each priced by leaf time saved, not by leaves certified. This lowers what the released site work is worth on the tour and does not touch the nominal-point row, whose `Invalid` margins do block.
