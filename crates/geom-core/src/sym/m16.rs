@@ -74,6 +74,7 @@ pub fn on() -> bool {
 
 thread_local! {
     static CONTEXT: RefCell<String> = const { RefCell::new(String::new()) };
+    static NODE: RefCell<String> = const { RefCell::new(String::new()) };
     static SAMPLED: RefCell<HashMap<&'static str, u32>> = RefCell::new(HashMap::new());
     static VALUED: RefCell<HashMap<&'static str, u32>> = RefCell::new(HashMap::new());
     static STRADDLED: RefCell<HashMap<&'static str, u32>> = RefCell::new(HashMap::new());
@@ -87,6 +88,11 @@ pub fn context(what: &str) {
     CONTEXT.with(|c| *c.borrow_mut() = what.to_owned());
     VALUES.with(|t| t.borrow_mut().clear());
     M17_MEMO.with(|t| t.borrow_mut().clear());
+}
+
+/// Names the document node being evaluated on this thread.
+pub fn node(id: &str) {
+    NODE.with(|c| *c.borrow_mut() = id.to_owned());
 }
 
 /// The current context's name.
@@ -334,10 +340,11 @@ pub(super) fn invalid(today_err: bool) {
     if let Some(f) = sink() {
         let _ = writeln!(
             f.lock().unwrap(),
-            "INVALID\t{}\t{}\t{}",
+            "INVALID\t{}\t{}\t{}\t{}",
             CONTEXT.with(|c| c.borrow().clone()),
             crate::k_stats::current_predicate(),
-            if today_err { "undecided" } else { "decided" }
+            if today_err { "undecided" } else { "decided" },
+            NODE.with(|c| c.borrow().clone())
         );
     }
 }
@@ -1150,7 +1157,7 @@ pub(super) fn probe17(node: SymId, enc: (f64, f64), band: Band, today: &'static 
             let (clo, chi, radius) = detail.unwrap_or((f64::NAN, f64::NAN, f64::NAN));
             let _ = writeln!(
                 f.lock().unwrap(),
-                "ASK3\t{}\t{name}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{:e}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{}\t{ns}",
+                "ASK3\t{}\t{name}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{:e}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{}\t{ns}\t{}",
                 CONTEXT.with(|c| c.borrow().clone()),
                 enc.0,
                 enc.1,
@@ -1168,6 +1175,7 @@ pub(super) fn probe17(node: SymId, enc: (f64, f64), band: Band, today: &'static 
                 bis,
                 form,
                 boxes.iter().map(|(_, (lo, hi))| format!("{:e}", 0.5 * (hi - lo))).collect::<Vec<_>>().join(","),
+                NODE.with(|c| c.borrow().clone()),
             );
         }
         match m17_answers() {

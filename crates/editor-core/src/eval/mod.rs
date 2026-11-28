@@ -5682,6 +5682,7 @@ where
     // another document (an instantiated part) has that document's
     // nodes open and close their own frames ABOVE this one, so theirs
     // land on their own nodes and this frame receives only this node's.
+    geom_core::sym::m16::node(&format!("{}", id.0));
     // PROBE (M9): when this node began and the session's counts then.
     let m9 = geom_core::k_stats::probe_tally::m8()
         .then(|| (std::time::Instant::now(), geom_core::sym::probe_counts()));

@@ -1889,7 +1889,7 @@ pub(crate) fn classify(
             {
                 let first = match &verdict {
                     LeafVerdict::Bisect { deciding, unsettled } => {
-                        Some(format!("node {deciding:?} {unsettled:?}"))
+                        Some(format!("deciding={} {unsettled:?}", deciding.0))
                     }
                     _ => leaf.order.iter().find_map(|id| match leaf.result(*id) {
                         Some(NodeResult::Failed(e)) => Some(format!("{:?}", e.kind)),
