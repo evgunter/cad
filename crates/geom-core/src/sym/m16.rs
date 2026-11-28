@@ -1330,9 +1330,21 @@ pub(super) fn invalid_trace(node: SymId) {
                 }
             }
         });
+        let band = crate::predicate::Band::linear(crate::tolerance::Tol::witness()).ok();
+        let mv = match (centred(&root, &boxes), band) {
+            (Ok((mv, _, radius, _)), Some(band)) => {
+                let class = match mv.sign_within(band) {
+                    Ok(d) => format!("{:?}", d.sign),
+                    Err(_) => "straddles".to_owned(),
+                };
+                format!("MV={class}|{:e}|{:e}|r={radius:e}", mv.lo(), mv.hi())
+            }
+            (Err(why), _) => format!("MV=declines:{why}"),
+            _ => "MV=?".to_owned(),
+        };
         let _ = writeln!(
             sink.lock().unwrap(),
-            "INV3\t{}\t{}\t{}\t{found}\t{}\t{}\t{}\t{}",
+            "INV3\t{}\t{}\t{}\t{found}\t{}\t{}\t{}\t{}\t{mv}",
             CONTEXT.with(|c| c.borrow().clone()),
             crate::k_stats::current_predicate(),
             NODE.with(|c| c.borrow().clone()),
