@@ -8,7 +8,7 @@ priority: P0
 cost: M
 branch: boxfinish/witness-premises
 pr: 7716
-closed: 2026-11-24
+closed: 2026-11-28
 ---
 
 
@@ -69,4 +69,14 @@ A parted path with no turn is still reported as an empty
 `FlipCrossing`:
 `a-parted-path-with-no-turn-is-reported-as-an-empty-flip-crossing`
 holds it. The sweep's one hit is
-`limb-2-logs-other-decisions-at-an-enclosure-scalar-than-at-the-witness`.
+`limb-2-logs-other-decisions-at-an-enclosure-scalar-than-at-the-witness`
+(ISOTAIL's slate).
+
+Merged 2026-11-28, after a single FULL review and its fix pass. The
+review's member, named-flip and parity probes are rows
+(`crates/editor-core/tests/witness_premises_rows.rs`), with a cone row.
+A sphere wall is pinned for parity only:
+`a-sphere-walls-premises-are-pinned-for-parity-and-not-for-the-lifted-pass-being-off-the-log`.
+What still parts the two lanes' vectors at one point, on 10 of the 34
+corpus documents, is on
+`the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same`.
