@@ -1886,6 +1886,24 @@ pub(crate) fn classify(
                     LeafVerdict::Refused(r) => format!("REFUSED {}", render_reason(r)),
                 }
             );
+            {
+                let first = leaf.order.iter().find_map(|id| match leaf.result(*id) {
+                    Some(NodeResult::Failed(e)) => Some(format!("{:?}", e.kind)),
+                    _ => None,
+                });
+                geom_core::sym::m16::note(&format!(
+                    "LEAF\t{}\t{}\t{:.1}\t{}\t{}",
+                    geom_core::sym::m16::context_now(),
+                    spans.join(" "),
+                    started.elapsed().as_secs_f64() * 1e3,
+                    match &verdict {
+                        LeafVerdict::Certified(_) => "CERTIFIED".to_owned(),
+                        LeafVerdict::Bisect { .. } => "BISECT".to_owned(),
+                        LeafVerdict::Refused(r) => format!("REFUSED {}", render_reason(r)),
+                    },
+                    first.unwrap_or_default().chars().take(900).collect::<String>()
+                ));
+            }
             for id in &leaf.order {
                 if let Some(NodeResult::Failed(e)) = leaf.result(*id) {
                     let text = format!("{:?}", e.kind);
