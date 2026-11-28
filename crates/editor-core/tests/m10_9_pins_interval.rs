@@ -317,9 +317,10 @@ fn m10_9_the_plates_registrants_discharge_through_the_door() {
         "the plate certifies whole at 1.6e3·ε with the door shut and open alike: \
          {shut_refusal:?}, {open_refusal:?}"
     );
-    assert!(
-        open.symbolic > shut.symbolic,
-        "the registrants discharge on the plate: {open:?} vs {shut:?}"
+    assert_eq!(
+        open.symbolic - shut.symbolic,
+        32,
+        "the registrants discharge thirty-two decisions on the plate: {open:?} vs {shut:?}"
     );
     assert_eq!(
         (open.decisions(), open.symbolic - shut.symbolic),

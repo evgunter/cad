@@ -1179,7 +1179,7 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
     (
         "fillet",
         ["validation", "gate: CanonicalOrderX"],
-        ["validation", "gate: LineSpan"],
+        ["validation", "gate: CarrierLineCircle"],
     ),
     (
         "arc len",

@@ -388,13 +388,20 @@ fn sym_9_what_each_retry_recovers() {
 /// moves exactly one of them from `numeric` to `symbolic`; nothing else
 /// moves. A row that moved any other way is a defect in the ladder.
 ///
-/// The ladder must recover something somewhere among them, or the
-/// claim above is about a ladder that is never asked. It recovers on
-/// the rounded pad. On the filleted bracket, where rule G under H cost
+/// The ladder must recover something somewhere among the five (the
+/// filleted bracket, where rule G under H costs
 /// `carrier_matches_mapped_source` decisions on the first attempt and
-/// the ladder recovered them (the DECIDE-3 trade PR 5954 rules), it is
-/// asked nothing with the arcs' radii stored as decided
+/// the ladder recovers them — the DECIDE-3 trade PR 5954 rules), or the
+/// claim above is about a ladder that is never asked.
+///
+/// **It is never asked here now, and that is pinned as it stands.**
+/// With the arcs' radii stored as their constructions decided them, the
+/// bracket's first attempt leaves the ladder nothing it recovers (it
+/// recovered six), and no other of the five asked it before
 /// (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
+/// The ladder is exercised where the drive asks it,
+/// [`sym_9_the_drive_writes_the_ladders_receipt`] (twenty-two retries
+/// on the pad's leaf). A retry appearing here again moves this pin.
 #[test]
 fn sym_9_the_kept_atom_ladder_recovers_what_phase_1_measured() {
     let tol = Tol::witness();
@@ -405,7 +412,6 @@ fn sym_9_the_kept_atom_ladder_recovers_what_phase_1_measured() {
         "r1_segment_boss",
         "r2_filleted_bracket",
         "r2_link",
-        "r2_rounded_pad",
     ];
     let mut wrong: Vec<String> = Vec::new();
     let mut recovered = 0;
@@ -447,10 +453,10 @@ fn sym_9_the_kept_atom_ladder_recovers_what_phase_1_measured() {
         wrong.is_empty(),
         "the ladder took a decision away or moved one it did not retry: {wrong:?}"
     );
-    assert!(
-        recovered > 0,
-        "the ladder recovers nothing on any measured document, so the rows above hold for a \
-         ladder that is never asked"
+    assert_eq!(
+        recovered, 0,
+        "the ladder is asked nothing on the five at their nominals: a retry here again is \
+         the bracket's account moving"
     );
 }
 

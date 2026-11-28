@@ -339,9 +339,10 @@ fn the_slabs_walks_build_one_ledger_and_freeze_nothing() {
 }
 
 /// The plate's largest form under the growth guard ([`PLATE_MAX_TERMS`]).
-/// The largest form is a rim gap's squared offset (`geom_core::radius_gap`
-/// over an arc's vertex), 111 terms, so a change to how a point is read
-/// against a radius is what moves it.
+/// The largest form is 111 terms under every dial set, where it was 38
+/// before an arc stored its radius as decided; which op builds it is not
+/// identified
+/// (`work/sym/the-plates-largest-form-tripled-and-no-one-has-named-the-operation.md`).
 ///
 /// **And the cap apex's lines freeze nothing** — the witness of an open
 /// row, not a baseline: rule D folds `sin` and `cos` of `q·atan X` but

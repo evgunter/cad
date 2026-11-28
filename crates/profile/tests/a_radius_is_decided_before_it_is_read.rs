@@ -202,3 +202,46 @@ fn a_far_arc_is_stored_by_the_path_door_at_the_default_tolerance() {
             .unwrap_or_else(|e| panic!("{verb} at q = {q:e} (radius {radius:e}): {e:?}"));
     }
 }
+
+/// **At a far pose a recorded radial misses its vertex by the pose's
+/// rounding, and validation escalates on it**: today's truth, pinned
+/// (`work/boxfinish/a-recorded-radial-walked-the-radius-misses-its-vertex-by-a-rounding-at-far-poses.md`).
+/// A clockwise bulge arc of radius about `3e6` drawn `5e6` from the
+/// origin: the centre plus the stored radius along the recorded radial
+/// is the vertex to one rounding of a coordinate there, `1.86e-9`,
+/// between the band's zero and its escalation at the default tolerance.
+#[test]
+fn a_far_poses_recorded_radial_escalates_in_validation() {
+    if tol().eps().to_bits() != 1.0e-9_f64.to_bits() {
+        return;
+    }
+    let w = tol();
+    let p = |x: f64, y: f64| Point2::new(5.0e6 + 1.0e6 * x, 5.0e6 + 1.0e6 * y);
+    let lp = Open
+        .at(p(0.0, 0.0))
+        .line_to(p(4.0, 0.0), w)
+        .unwrap()
+        .arc_to(
+            Bulge {
+                p: p(4.0, 4.0),
+                b: -3.891_660_468_318_744_5e-1,
+            },
+            w,
+        )
+        .unwrap()
+        .line_to(p(0.0, 4.0), w)
+        .unwrap()
+        .line_to(Start, w)
+        .unwrap()
+        .loop_
+        .into_loop();
+    let refusal = Profile::new(SketchPlane::xy(), vec![lp])
+        .validate(w)
+        .map(|_| ())
+        .map_err(|e| debug(&e))
+        .expect_err("the far arc's recorded radial is undecided");
+    assert!(
+        refusal.starts_with("Escalated") && refusal.contains("SegmentDirection"),
+        "{refusal}"
+    );
+}
