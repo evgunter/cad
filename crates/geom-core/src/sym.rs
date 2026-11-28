@@ -5860,6 +5860,7 @@ impl<T: Decide> Sym<T> {
         let domain_violation = matches!(&numeric, Err(e) if e.margin.is_invalid());
         if domain_violation && m16::on() {
             m16::invalid(numeric.is_err());
+            m16::invalid_trace(self.node);
         }
         let m16_pre = (!domain_violation && m16::on()).then(|| m16::prebuild(self.node));
         let m16_t0 = std::time::Instant::now();

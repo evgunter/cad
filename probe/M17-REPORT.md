@@ -9,22 +9,17 @@ unless marked *inferred*. Tables: `probe/m17/`.
 For each ask the value leaves undecided (not a domain violation), in
 `geom_core::sym::m16::probe17`, on the margin's EXPRESSION GRAPH:
 
-- **c** is the midpoint of every moving bracket (PR 7712's `point_of` is not on
-  this tree).
-- **One forward pass over the graph**, per leaf, carrying at each node: its
-  enclosure over the WHOLE box (interval arithmetic), the enclosure over the whole
-  box of its gradient in each moving parameter (forward mode, interval-valued
-  intermediates), its enclosure at c (m(c), outward-rounded), and five `f64`
-  members. Remembered per leaf in a thread-local table keyed by node id.
-- Kinks as specified: `abs` straddling 0, undecided `min`/`max`, a straddling
-  `Select`, a hull node → the hull of the one-sided derivatives. Declines: `sqrt`
-  over an argument enclosure reaching 0, a quotient over 0, `atan2` over its cut,
-  `Free`, an opaque or unknown node, `Floor`, `Copysign`.
-- The reading: `m(c) + Σ G_i (X_i − c_i)`, intersected with the value, read at
-  the decision's band. **Bisected variant**: the box halved once along the
-  parameter carrying most of the radius, both halves read.
-- **A second variant, added by me ("tightened")**: each node's enclosure over the
-  box is intersected with that node's own centred form before its parents use it.
+- **c**: the midpoint of every moving bracket (PR 7712's `point_of` is not here).
+- **One forward pass over the graph, per leaf**: each node carries its enclosure
+  over the WHOLE box, the enclosure over the whole box of its gradient per moving
+  parameter (forward mode, interval intermediates), its enclosure at c, and five
+  `f64` members; remembered per leaf in a thread-local table keyed by node id.
+- Kinks (`abs`, `min`/`max`, a straddling `Select`, a hull) and declines (`sqrt`
+  reaching 0, a quotient over 0, `atan2` over its cut, `Free`, opaque) as specified.
+- The reading `m(c) + Σ G_i (X_i − c_i)` ∩ value, at the decision's band;
+  **bisected**: the box halved once along the parameter carrying most radius.
+- **"Tightened", added by me**: each node's box enclosure is intersected with that
+  node's own centred form before its parents use it.
 
 *Caveat I am flagging:* a straddling `Select` is not continuous in general, so the
 hull-of-derivatives rule is not a proof there; 21,436 of the drive's asks read
@@ -136,12 +131,34 @@ tightened 58; the rest straddle. Verb-built with it on: ± 0.05 builds; ± 0.1 a
 `positive_volume_exact`); ± 0.45 refused. Door slab: refuses at 0.6 and 0.9 (off:
 from 0.488).
 
-## The two notes during M16b
+## The invalid margins, traced (35,046 asks; your note of 20:40, read late)
 
-They reached me after M16b was sent and are answered in M16b's section 7 (invalid
-margins, the point reading's hold-back column, value enclosure ⊇ member).
+Run on the same graphs (`m16::invalid_trace`): the deepest node whose enclosure
+over the box is no value while its children's are.
 
-## Not measured
+| predicate | asks | the operation | its operand over the box | at five members |
+|---|---|---|---|---|
+| `curve_carrier_clear` | 13,392 | a quotient (`Inv`) | denominator [−5.4e-5, 3.4e-4] | 1.874e-4 … 1.920e-4, definite |
+| `curve_pair_span_end_chord` | 8,928 | the same quotient | the same denominator | the same |
+| `curve_carrier_gap` | 4,464 | the same quotient | the same denominator | the same |
+| `side_at_infinity_winding` | 8,262 | `atan2` | y [−2.9e-12, 1.4e-13], x [−1.8e-12, 1.3e-12] | y −6.9e-13 … −7.6e-13, x −4.1e-14 … −4.5e-14 |
 
-Members off the box diagonal (which matters: see `assert_bound`); the tour past
-its first drive; a `Select`-safe derivative rule; timing without the sink.
+In each the operand is definite at every member and the violation is the
+enclosure's width (960 of the quotient asks first meet a `sqrt` reaching 0). The
+three curve predicates share ONE denominator; the winding's `atan2` is of a vector
+1e-13 long at every member. **Not traced:** which stored value that denominator
+is, or the function that mints it (the predicates are `geom`'s `on_carrier` and
+the curve pair's span end; the winding is `solid_contain`'s loop turn).
+
+The centred reading: untightened it declines all of them (quotient over 0 25,824;
+`atan2` over its cut 8,262; `sqrt` 960). **Tightened it reads all 26,784 of the
+three curve predicates Positive** (m(c) e.g. 7.47e-3, members 7.38e-3 … 7.56e-3)
+and still declines the winding's 8,260 (`sqrt` reaching 0).
+
+They sit in two document nodes (19,466 and 15,578 asks) and in 977 of the 1,023
+leaves, **199 of the 211 certified leaves among them**: the builds tolerate them.
+**No refused leaf's deciding node holds one** (all 301 name a third node, whose
+last undecided margin is `assert_bound`).
+
+M16b's two notes: answered in M16b's section 7. Not measured: members off the box
+diagonal; the tour past its first drive; a `Select`-safe derivative rule.
