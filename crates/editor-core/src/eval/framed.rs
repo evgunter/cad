@@ -39,9 +39,11 @@
 //! intersection through a placed operand ([`topo::Placed`],
 //! `topo::boolean_placed`, `topo::nary_placed`), each gather of copies
 //! into one aggregate (the `⊔`, a distribute's assembly, the product)
-//! through [`Framed::graft_into`], which moves the copy's data into the
-//! aggregate's and asks the session box of the image. Every such motion
-//! is counted once, at [`Framed::moving_into`].
+//! through [`topo::gather_finished`] where every copy is handed over
+//! finished, which moves each image with its verdict, and through
+//! [`Framed::graft_into`] otherwise, which moves the copy's data into the
+//! aggregate's; either asks the session box of the image. Every such
+//! motion is counted once, at [`Framed::moving_into`].
 //!
 //! A construction computes in its own coordinates ([`Frame::Own`]). A
 //! one-input construction over a body — blend, shell, split, mirror —
@@ -66,9 +68,11 @@
 //! inside their hull. A split keeps pieces of the operand. A shell is the
 //! operand less its inward offset. The twist moves its body whole and
 //! asks as a move does, and a tube is built in the world and finished
-//! there. A gather builds one body out of its operands, each grafted
-//! into its computing frame ([`Framed::graft_into`]), which asks the box
-//! of each image there, and its finish asks of the whole.
+//! there. A gather builds one body out of its operands, each moved into
+//! its computing frame, which asks the box of each image there; it
+//! carries finished operands' verdicts ([`topo::gather_finished`]), and
+//! otherwise grafts their data ([`Framed::graft_into`]) and its finish
+//! asks of the whole.
 //!
 //! Nothing here composes a body into its space's coordinates for a
 //! reader outside the model: that is `crate::mate::in_space`'s, and only

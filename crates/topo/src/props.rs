@@ -7555,7 +7555,8 @@ pub trait AtRestPolicy: Decide {
     /// The final state is every door finishing its own result
     /// ([`AtRestPolicy::finish`]). The doors behind the switch end in
     /// this leaf instead: the sweep doors (extrude, revolve, loft, sweep,
-    /// the tube) and, in the evaluator, the `⊔` graft. A move of a leaf
+    /// the tube) and, in the evaluator, the `⊔` graft where a member is a
+    /// leaf (a `⊔` of finished members carries their verdicts). A move of a leaf
     /// is a leaf of the same kind ([`crate::LeafBody::moved`]): at `f64`
     /// and `Probe` the image is finished again, held off the log, so its
     /// record is what the box lane's taker decides of the same body, and

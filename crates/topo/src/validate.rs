@@ -10689,10 +10689,13 @@ pub fn validate_pseudomanifold_certificate_structural<
 /// the finished body does not copy them, and [`AtRestBody::into_body`]
 /// drops them with the verdict.
 ///
-/// Its one constructor is the certifying scalars' [`AtRestPolicy::finish`]
+/// It is constructed by the certifying scalars' [`AtRestPolicy::finish`]
 /// (`[topology.tiers]`), which runs [`validate_geometric`] and keeps its
-/// `Ok`; a scalar without certification rights cannot construct one
-/// (its finished type is [`crate::Replay`]). Nothing else can reach
+/// `Ok`, and from finished bodies alone: their move
+/// ([`AtRestBody::moved_by`]) and their disjoint union
+/// ([`crate::FinishedBody::disjoint_union`]), which carry verdicts a
+/// finish derived. A scalar without certification rights cannot
+/// construct one (its finished type is [`crate::Replay`]). Nothing else can reach
 /// inside: the body is read through [`Deref`](core::ops::Deref) and
 /// never borrowed mutably, and [`AtRestBody::into_body`] hands it back
 /// only by giving up the verdict. So a kept verdict cannot be carried to
@@ -10710,7 +10713,8 @@ pub fn validate_pseudomanifold_certificate_structural<
 ///
 /// **A sweep leaf's finish record** (`AtRestPolicy::leaf`, the box
 /// scalars' switch): at `f64` and `Probe` a door behind the switch (the
-/// sweep doors, the twist, the mirror, the `⊔` graft) finishes its leaf
+/// sweep doors, the twist, the mirror, the `⊔` graft where a member is a
+/// leaf) finishes its leaf
 /// where it builds it, with the finish's decisions held off that node's
 /// verdict log and kept here, and the one taker door ([`crate::take`])
 /// relogs them where it takes the body. The box scalars' leaf is tier 2

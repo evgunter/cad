@@ -34,12 +34,14 @@
 //! aggregate table of its own, and the per-node tables it reads are
 //! untouched).
 //!
-//! Validation is the kernel's F8/D7 shape, gated once: the graft is a
-//! door that returns a body, so the aggregate is finished at its end
-//! ([`topo::AtRestPolicy::finish`]). Every source is an evaluation's
-//! value, finished in its own frame; one in another frame is grafted as
-//! its image, its data moved into the computing frame and the session
-//! box asked of it ([`crate::eval::Framed::graft_into`]), every other fact
+//! Validation is the kernel's F8/D7 shape, gated once: the gather is a
+//! door that returns a finished body ([`crate::eval::Framed::gather_finishing`]).
+//! Where every source is a finished body, the aggregate carries their
+//! verdicts ([`topo::gather_finished`]); where one is not, the aggregate
+//! is finished at its end ([`topo::AtRestPolicy::finish`]). Every source
+//! is an evaluation's value, finished in its own frame; one in another
+//! frame is grafted as its image, moved into the computing frame and the
+//! session box asked of it, every other fact
 //! of it left to the aggregate's finish. So an aggregate the finish
 //! refuses ([`ProductError::ProductInvalid`]) is a graft defect, or an
 //! image whose rounding under its motion tips a fact its source held

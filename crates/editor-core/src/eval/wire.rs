@@ -5298,8 +5298,8 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     // The frame it computes in, its first operand's
-    // ([`super::Framed::computing_among`]); every body is grafted into it
-    // through its own placement ([`super::Framed::graft_into`]).
+    // ([`super::Framed::computing_among`]); every body is gathered into
+    // it through its own placement ([`super::Framed::gather_as_leaf`]).
     let frame =
         super::Framed::computing_among(operands.iter().flat_map(|(_, _, bodies, _)| bodies.iter()))
             .map_or(super::Frame::Own, |first| first.frame().clone());
