@@ -6049,10 +6049,13 @@ impl<T: Decide> Sym<T> {
                 let margin = match numeric {
                     Ok(Decided { margin, .. }) | Err(Indeterminate { margin, .. }) => margin,
                 };
-                return Ok(Decided {
-                    sign,
-                    margin: margin.as_proven(),
-                });
+                // PROBE: the reading's answer is marked proven only on request.
+                let margin = if std::env::var_os("BOXFINISH_M16_ON_PROVEN").is_some() {
+                    margin.as_proven()
+                } else {
+                    margin
+                };
+                return Ok(Decided { sign, margin });
             }
         }
         count_decision(answered.is_some());

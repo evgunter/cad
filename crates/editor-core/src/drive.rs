@@ -1545,8 +1545,66 @@ pub fn drive(
     }
     {
         let drive = M16_DRIVE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let mut classes = std::collections::BTreeMap::<String, usize>::new();
+        for l in &refused {
+            *classes.entry(format!("{:?}", l.reason.class())).or_default() += 1;
+        }
+        // PROBE (M19): each certified leaf's document replayed at `f64` at
+        // the box's corners and three interior members, its certifying
+        // vector compared with the witness's.
+        let mut members = String::new();
+        if std::env::var_os("BOXFINISH_M19_MEMBERS").is_some() {
+            let (mut equal, mut differ, mut listed) = (0usize, 0usize, Vec::new());
+            for leaf in &certified {
+                let vary: Vec<(crate::VarId, f64, f64)> = leaf.box_.varying().collect();
+                let k = vary.len().min(3);
+                let mut points: Vec<Vec<f64>> = (0..(1usize << k))
+                    .map(|bits| {
+                        (0..vary.len())
+                            .map(|i| if i < k { f64::from(((bits >> i) & 1) as u8) } else { 0.5 })
+                            .collect()
+                    })
+                    .collect();
+                for f in [[0.5, 0.5, 0.5], [0.123, 0.61, 0.377], [0.889, 0.25, 0.7]] {
+                    points.push((0..vary.len()).map(|i| f[i % 3]).collect());
+                }
+                for fr in points {
+                    let axes = leaf
+                        .box_
+                        .axes()
+                        .iter()
+                        .map(|(&id, axis)| {
+                            let at = match vary.iter().position(|(v, _, _)| *v == id) {
+                                Some(i) => {
+                                    let m = vary[i].1 + fr[i] * (vary[i].2 - vary[i].1);
+                                    crate::analysis::BoxAxis::Varying { lo: m, hi: m }
+                                }
+                                None => *axis,
+                            };
+                            (id, at)
+                        })
+                        .collect();
+                    let member = ParamBox::from_axes_in(axes, leaf.box_.order());
+                    let opts = EvalOptions {
+                        param_box: Some(Arc::new(member)),
+                        ..lane_opts(stop)
+                    };
+                    let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol);
+                    if certifying_vector(doc, &ev) == *witness_vector {
+                        equal += 1;
+                    } else {
+                        differ += 1;
+                        if listed.len() < 6 {
+                            listed.push(format!("{:?}@{fr:?}", vary));
+                        }
+                    }
+                }
+            }
+            members = format!("\tmembers_equal={equal}\tmembers_differ={differ}\t{listed:?}");
+        }
         geom_core::sym::m16::note(&format!(
-            "tour|d{drive}\tcertified={}\trefused={}\tsplits={}\tleaves_so_far={}",
+            "DRIVE\t{}\td{drive}\tcertified={}\trefused={}\tsplits={}\tleaves_so_far={}\t{classes:?}{members}",
+            std::thread::current().name().unwrap_or("?"),
             certified.len(),
             refused.len(),
             splits,
@@ -2105,6 +2163,40 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     // the whole evaluation, its per-node deltas come back unaltered,
     // and the filter is the SAME predicate `certifying_vector` uses, spelled
     // once here so the two cannot drift.
+    if std::env::var_os("BOXFINISH_M19_DIFF").is_some() {
+        let (a, b) = (&witness_vector.rows, &vector.rows);
+        let mut line = format!("rows witness {} leaf {}", a.len(), b.len());
+        for (wr, lr) in a.iter().zip(b.iter()) {
+            if wr == lr {
+                continue;
+            }
+            line += &format!(
+                " | first differing row: node {} outcome {:?}/{:?} verdicts {}/{}",
+                wr.node.0,
+                wr.outcome,
+                lr.outcome,
+                wr.verdicts.len(),
+                lr.verdicts.len()
+            );
+            match wr.verdicts.iter().zip(lr.verdicts.iter()).enumerate().find(|(_, (x, y))| x != y) {
+                Some((i, (x, y))) => {
+                    line += &format!(" | verdict #{i}: witness {x:?} leaf {y:?}");
+                }
+                None => {
+                    let extra = if wr.verdicts.len() > lr.verdicts.len() {
+                        format!("witness has more, next {:?}", wr.verdicts.get(lr.verdicts.len()))
+                    } else {
+                        format!("leaf has more, next {:?}", lr.verdicts.get(wr.verdicts.len()))
+                    };
+                    line += &format!(" | a common prefix, then {extra}");
+                }
+            }
+            break;
+        }
+        let cut: String = line.chars().take(1500).collect();
+        eprintln!("[m19-diff] {cut}");
+        geom_core::sym::m16::note(&format!("DIFF\t{}\t{cut}", geom_core::sym::m16::context_now()));
+    }
     let mut verdicts = diff_verdicts(witness, leaf);
     verdicts
         .nodes

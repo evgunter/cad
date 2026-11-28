@@ -582,7 +582,13 @@ pub(super) fn probe(
             STEPS
                 .iter()
                 .copied()
-                .filter(|st| st & 64 == 0 || take_values)
+                .filter(|st| {
+                    let cap = std::env::var("BOXFINISH_M16_STEPS_MAX")
+                        .ok()
+                        .and_then(|v| v.parse::<u8>().ok())
+                        .unwrap_or(u8::MAX);
+                    *st <= cap && (st & 64 == 0 || take_values)
+                })
                 .collect()
         };
         let reads: Vec<(u8, Read, &'static str, u128)> = steps
