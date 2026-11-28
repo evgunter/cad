@@ -1,7 +1,7 @@
 ---
-id: the-ball-first-ops-of-the-ball-donut-spline-placement-run-for-minutes-at-1e-12
+id: the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12
 kind: issue
-title: The ball-first ops of the ball-donut spline placement run past 300 s each at ε 1e-12, on main and on lathe/strut-ring-homing
+title: The ball-donut spline placement's six ops run for 13 to 20+ minutes each at ε 1e-12, in both member orders
 status: open
 opened: 2026-11-28
 priority: P2
@@ -10,25 +10,29 @@ refs: [a-section-loop-inside-two-one-band-curved-faces-refuses-at-the-section-ce
 ---
 
 
-Found by the LATHE strut-ring lane (`lathe/strut-ring-homing`,
+Found by the LATHE strut-ring lane (`lathe/strut-ring-homing`, PR 7840,
 2026-11-28) while it wrote
 `sweep` `germ_sphere_torus_placements::the_spline_edge_placement_under_every_op`.
 
 ## What
 
 The ball turned 1.1 rad about `(0.3, 1, 0.2)` and moved to
-`(0.42, −0.15, 0.3)` (`moved`), against the donut at the origin
-(`donut0`), with the ball first: `topo::union(moved, donut0)`,
-`intersect` and `subtract`.
+`(0.42, −0.15, 0.3)` (`moved_ball`), against the donut at the origin.
+Release, one op per process:
 
-| ε | release |
-|---|---|
-| 1e-9, 1e-6 | each builds in well under a minute (the whole row takes 58 s and 6 s) |
-| 1e-12 | each runs past a 300 s cap, and the row past 50 minutes |
+| op | 1e-9 | 1e-6 | 1e-12 |
+|---|---|---|---|
+| donut first, ∪ | builds | builds | builds, 943 s |
+| donut first, ∩ | builds | builds | past a 1200 s cap |
+| donut first, ∖ | builds | builds | builds, 774 s |
+| ball first, ∪ ∩ ∖ | builds | builds | each past a 300 s cap, on main `1460fc7dbc1` too |
 
-Main at `1460fc7dbc1`, with `chord_join.rs` as main has it, runs
-`union(moved, donut0)` past the same 300 s cap at 1e-12. So this is not
-the strut-ring change.
+At 1e-9 and 1e-6 the whole six-op row takes 136 s and 10 s.
+
+The donut-first ops refused at once on main (the strut ring 6v1), so
+their 1e-12 cost is new to measure, not a regression of a build. The
+ball-first ops ran past their cap on main with `chord_join.rs` as main
+has it, so that cost is not the strut-ring change.
 
 Not bisected. It may be the class of
 `inside/main-slow-since-7801-the-face-door-spline-arm-runs-slow-rows-and-the-mesh-budget-job-for-hours`;
@@ -36,8 +40,12 @@ nobody has checked.
 
 ## Pin
 
-At ε 1e-12, `the_spline_edge_placement_under_every_op` holds only the
-donut-first three. The ball-first three are a row of their own,
-`the_spline_edge_placement_ball_first_ops`, `#[ignore]`d with a reason
-citing this item, so a run lists it as ignored. At the other ε the
-every-op row reads all six.
+- `the_spline_edge_placement_under_every_op` reads all six at 1e-9 and
+  1e-6, and none at 1e-12.
+- `the_spline_edge_placement_under_every_op_at_1e_12` is the same six at
+  1e-12, `#[ignore]`d with a reason citing this item, so a run lists it
+  as ignored. It asserts ε 1e-12 and is run with
+  `CAD_TOLERANCE_EPS=1e-12 … --run-ignored only`.
+- `a_ball_against_a_donut_carries_onto_the_torus_and_builds` runs the
+  donut-first ∪ at every ε: 1012 s at 1e-12, so it is in `.config/nextest.toml`'s
+  start-first list.

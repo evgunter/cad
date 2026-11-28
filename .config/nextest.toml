@@ -931,6 +931,7 @@ filter = '''(binary_id(sweep::all) & (
   test(=cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops_turned) |
   test(=cylinder_sphere_frame::a_ball_across_a_cylinder_wall_turned_chart) |
   test(=cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall) |
+  test(=germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds) |
   test(=a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume) |
   test(=germ_tilted_rod::other_spins_and_steeper_tilts_refuse_at_their_germs) |
   test(=germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint) |

@@ -225,72 +225,51 @@ fn every_op_meets_once(
 ///   on main each refuses `RingHomingAmbiguous` at the torus face's strut
 ///   ring 6v1.
 /// - **Ball first, ∪, ∩ and ∖** — a regression guard: these build on main
-///   too, to the same volumes. At ε 1e-12 they run past 300 s each, on
-///   main as here, so they are a row of their own, ignored
-///   ([`the_spline_edge_placement_ball_first_ops`]).
+///   too.
 ///
 /// All six are held to tier 3′ and to one `V(O ∩ B)` by
 /// inclusion–exclusion, so the donut-first bodies are checked against the
-/// ball-first ones.
+/// ball-first ones. At ε 1e-12 the ops run from about 13 minutes to past
+/// 20 each, so this row reads none there, and
+/// [`the_spline_edge_placement_under_every_op_at_1e_12`] holds them,
+/// ignored.
 #[test]
 fn the_spline_edge_placement_under_every_op() {
+    if Tol::witness().eps() == 1e-12 {
+        return;
+    }
+    every_op();
+}
+
+/// **[`the_spline_edge_placement_under_every_op`] at ε 1e-12**, ignored:
+/// the donut-first ∪ and ∖ build in 943 s and 774 s (release), the ∩ runs
+/// past 1200 s, and the ball-first three run past 300 s each, on main as
+/// here
+/// (`work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md`).
+/// Run it with `CAD_TOLERANCE_EPS=1e-12`.
+#[test]
+#[ignore = "each op runs 13 to 20+ minutes at ε 1e-12: work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md"]
+fn the_spline_edge_placement_under_every_op_at_1e_12() {
+    assert_eq!(
+        Tol::witness().eps(),
+        1e-12,
+        "this row is its sibling's ε 1e-12 reading: run it with CAD_TOLERANCE_EPS=1e-12"
+    );
+    every_op();
+}
+
+fn every_op() {
     use crate::common::op_census::Keep;
     let tol = Tol::witness();
     let o = placed(&donut(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
     let b = moved_ball();
-    let mut ops = vec![
+    let ops = [
         ("O∪B", Keep::Union, topo::union(&o, &b, tol)),
         ("O∩B", Keep::Meet, topo::intersect(&o, &b, tol)),
         ("O∖B", Keep::OLessB, topo::subtract(&o, &b, tol)),
+        ("B∪O", Keep::Union, topo::union(&b, &o, tol)),
+        ("B∩O", Keep::Meet, topo::intersect(&b, &o, tol)),
+        ("B∖O", Keep::BLessO, topo::subtract(&b, &o, tol)),
     ];
-    if tol.eps() != 1e-12 {
-        ops.extend(ball_first(&o, &b));
-    }
     every_op_meets_once(&ops, &o, &b);
-}
-
-fn ball_first(
-    o: &AtRestBody<f64>,
-    b: &AtRestBody<f64>,
-) -> [(
-    &'static str,
-    crate::common::op_census::Keep,
-    Result<topo::BooleanResult<f64>, BooleanError>,
-); 3] {
-    use crate::common::op_census::Keep;
-    let tol = Tol::witness();
-    [
-        ("B∪O", Keep::Union, topo::union(b, o, tol)),
-        ("B∩O", Keep::Meet, topo::intersect(b, o, tol)),
-        ("B∖O", Keep::BLessO, topo::subtract(b, o, tol)),
-    ]
-}
-
-/// **The ball-first ops at ε 1e-12**, where
-/// [`the_spline_edge_placement_under_every_op`] holds only the donut-first
-/// three: each runs past 300 s, on main as here
-/// (`work/lathe/the-ball-first-ops-of-the-ball-donut-spline-placement-run-for-minutes-at-1e-12.md`).
-/// At the other ε it adds nothing to that row, which reads all six.
-#[test]
-#[ignore = "past 300 s per op at ε 1e-12, on main too: work/lathe/the-ball-first-ops-of-the-ball-donut-spline-placement-run-for-minutes-at-1e-12.md"]
-fn the_spline_edge_placement_ball_first_ops() {
-    let o = placed(&donut(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
-    let b = moved_ball();
-    every_op_meets_once(&ball_first(&o, &b), &o, &b);
-}
-
-#[test]
-#[ignore]
-fn zz_probe_one_op() {
-    let tol = Tol::witness();
-    let o = placed(&donut(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
-    let b = moved_ball();
-    let op = std::env::var("PROBE_OP").unwrap();
-    let t = std::time::Instant::now();
-    let r = match op.as_str() {
-        "u" => topo::union(&o, &b, tol),
-        "i" => topo::intersect(&o, &b, tol),
-        _ => topo::subtract(&o, &b, tol),
-    };
-    println!("PROBE {op} {:?} {}", t.elapsed(), outcome(&r));
 }
