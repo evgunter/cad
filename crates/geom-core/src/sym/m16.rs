@@ -658,7 +658,7 @@ pub(super) fn probe(
                 .collect();
             let _ = writeln!(
                 f.lock().unwrap(),
-                "ASK2\t{}\t{name}\t{today}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{p_cell}",
+                "ASK2\t{}\t{name}\t{today}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{p_cell}\t{}",
                 CONTEXT.with(|c| c.borrow().clone()),
                 enc.0,
                 enc.1,
@@ -668,6 +668,7 @@ pub(super) fn probe(
                 ladder_ns,
                 cells.join(";"),
                 members,
+                NODE.with(|c| c.borrow().clone()),
             );
             if undecided && straddles && sampled(2, &RENDERED) {
                 let _ = writeln!(
