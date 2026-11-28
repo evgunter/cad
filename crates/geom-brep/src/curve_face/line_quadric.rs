@@ -258,13 +258,13 @@ pub enum About {
     /// The line's own origin, for a line given at the body's own scale
     /// (an edge's carrier line): its residual there is already of that
     /// scale, and the move buys nothing. It costs: at `Interval` the
-    /// shift is itself an enclosure, and the moved offset `w₀ + d·shift`
-    /// and the root `s + shift` each carry its width, so a root read
-    /// about the shift is wider than one read where the line starts. The
-    /// edge door reads a wall and a sphere from here.
+    /// shift is itself an enclosure, and the root `s + shift` carries its
+    /// width, as does the root's charge (through `|shift|`), so a root
+    /// read about the shift is wider than one read where the line starts.
+    /// The edge door reads a wall and a sphere from here.
     Start,
     /// The line's closest approach to the quadric's axis, apex or
-    /// centre, held to the run its caller reads where it names one (a
+    /// centre, clamped to the run its caller reads where it names one (a
     /// wall's run either side of the start, a cone's span): where the
     /// residual over the run is read at the run's own scale, for a ray
     /// whose line's origin may lie far from the quadric and for every
@@ -331,7 +331,7 @@ pub fn line_wall_roots<T: Decide>(
 
 /// **The line × wall quadratic** `|d⊥|²s² + 2(w⊥·d⊥)s + (|w⊥|² − r²)`,
 /// read `about` the line's start or its closest approach to the axis,
-/// held to the run `span` ([`Centred`]).
+/// clamped to the run `span` ([`Centred`]).
 pub(super) fn wall_quadratic<T: Decide>(
     line: geom::Line<T>,
     (wall, radius): (geom::Line<T>, T),
@@ -595,7 +595,7 @@ pub struct WallRootFault {
 /// line `q + d·t`, negated, `(w·â)² − |w|²·cos²α = A s² + 2B s + C` with
 /// `w = q + d·t − apex`, `s = t − shift` — `A` in `d`'s units squared,
 /// `B` in metres times them, `C` in m² — read about the line's closest
-/// approach to the apex held to the run `(lo, hi)` ([`About::Nearest`],
+/// approach to the apex clamped to the run `(lo, hi)` ([`About::Nearest`],
 /// [`Centred`]), where it is well-conditioned over the run whatever the
 /// line's start. Its zero set is the DOUBLE cone; which nappe a root
 /// lands on is the caller's question.
@@ -864,7 +864,7 @@ impl<T: geom_core::Real> ConeRoots<T> {
 /// the run of its line inside the ball holding the face. The cone's
 /// quadric form along it is the quadratic [`line_cone_quadratic`]
 /// `G = A s² + 2B s + C` (`G = −Q`, `Q = cos²α·ρ² − sin²α·h²`), read
-/// about the line's closest approach to the apex held to the run
+/// about the line's closest approach to the apex clamped to the run
 /// ([`About::Nearest`]), whose zero set is the double cone. Its
 /// rungs, each a length:
 ///
@@ -957,7 +957,7 @@ pub fn line_cone_roots<T: Decide>(
 }
 
 /// **The line × cone method**: a crossing line's two roots, from the
-/// quadratic about its closest approach to the apex held to the run,
+/// quadratic about its closest approach to the apex clamped to the run,
 /// each metered (`line_quadric_cone_root_slack`): its slack along the
 /// line ([`Centred::roots`]' bound read at that root, in metres, the
 /// line's parameter being arc length), less the root's distance outside
@@ -1071,7 +1071,9 @@ mod wall_root_rows {
         );
     }
 
-    /// **A near-axis ray's in-span exit root is right to its row's ε.**
+    /// **A near-axis ray's exit root does not cancel**: read from the
+    /// line's start it is right to its row's ε, and about the closest
+    /// approach to its row's bound.
     /// Each line runs all but parallel to the axis, so the lead
     /// `|d⊥|²` is tiny, and its exit root's numerator `−b + √disc`
     /// cancels: spelled that way, the root is off by `1.1e-11` (against
@@ -1081,10 +1083,10 @@ mod wall_root_rows {
     /// `f64` data, rounded once. Read about the closest approach, the
     /// second row's run holds the approach back and its residual is read
     /// at the run's end, `2·10⁶` along the line, where the offset's
-    /// rounding costs the root `1.2·10⁻⁷`: that reading is held to
+    /// rounding costs the root `1.2·10⁻⁷`: that reading is bounded by
     /// `10⁻¹²` of the root, the row's ε being the cancellation's.
     #[test]
-    fn a_near_axis_rays_exit_root_is_right_to_the_band() {
+    fn a_near_axis_rays_exit_root_does_not_cancel() {
         let tol = Tol::witness();
         let z = Vec3::new(0.0, 0.0, 1.0);
         let rows = [
@@ -2017,7 +2019,7 @@ mod nearest_rows {
     /// that end, at `f64` and inside the box's enclosure at every point
     /// sampled.
     #[test]
-    fn a_held_back_approachs_b_is_the_slope_at_the_runs_end() {
+    fn a_clamped_approachs_b_and_c_are_the_moved_offsets() {
         let span = 1e-4;
         let enclosure = {
             let (ray, wall) = boxed(Interval::from_bounds(-1.0, 1.0));
@@ -2057,7 +2059,7 @@ mod nearest_rows {
                 ));
             }
         }
-        assert!(off.is_empty(), "the held-back approach's b: {off:#?}");
+        assert!(off.is_empty(), "the clamped approach's b and c: {off:#?}");
     }
 
     /// **The wall's crossings of the boxed ray are bounded and hold every
@@ -2257,7 +2259,7 @@ mod nearest_fuzz {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod cone_charge_fuzz {
-    //! **The cone's coefficients about its held approach at `f64` are
+    //! **The cone's coefficients about its clamped approach at `f64` are
     //! within the charge `Centred` carries for them**: a counterexample
     //! search against their exact values at the shift the reading took.
 

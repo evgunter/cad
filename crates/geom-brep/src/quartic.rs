@@ -23,7 +23,7 @@ use crate::roots::{RootRefusal, Roots, Unsettled};
 /// also `c` over the other numerator, which adds magnitudes, and that is
 /// the spelling taken for it. Which numerator adds magnitudes is the
 /// sign of `b`, read by [`geom_core::Real::select_le_zero`] as a value
-/// selection, not a decision, and each arm reads `b` held to its own
+/// selection, not a decision, and each arm reads `b` clamped to its own
 /// side of zero (`min(b, 0)` where `b ≤ 0` is read, `max(b, 0)` where
 /// `b > 0` is), so each divisor is at least `√disc` in magnitude
 /// wherever its arm is read.
@@ -32,12 +32,23 @@ use crate::roots::{RootRefusal, Roots, Unsettled};
 ///   each root is the plain spelling's bits.
 /// - `Interval`: where `b` is decided, that arm over the whole box;
 ///   where it straddles zero, the hull of the two arms, each over its
-///   own half of `b` and bounded by `√disc` below its divisor: an
-///   enclosure of both roots over the box, finite wherever the inputs
-///   are.
+///   own half of `b`. With `disc`'s enclosure positive, each divisor is
+///   bounded away from zero by `√disc`'s lower end, so both roots are
+///   finite wherever the inputs are, and each is an enclosure of its root
+///   over the box. Where `disc`'s enclosure reaches zero, the divisor of
+///   the arm `c` is read over can contain zero and that root is the
+///   whole line. The reading is no wider than the plain spelling's where
+///   that is bounded; against the members' own spread it is as wide as
+///   `disc`, an independent input, makes it (up to 58 times where `b`
+///   touches zero).
 /// - `Dual<T>`: the value channel is the scalar's; the tangent follows
 ///   `b`'s at a tie (`min` and `max` keep `self`).
-/// - `Sym<T>`: the value channel is `T`'s, the same arms recorded.
+/// - `Sym<T>`: the value channel is `T`'s, the same arms recorded. A
+///   caller whose `disc` the symbolic tier decides positive over a value
+///   channel that straddles zero gets `Interval`'s reading of that
+///   straddling `disc`: possibly a whole-line root. The wall's and the
+///   sphere's discriminant rung never answered so over the tour's first
+///   drive (every straddling reading there ended undecided).
 pub fn quadratic_roots<T: Decide>(a: T, b: T, c: T, disc: T) -> [T; 2] {
     let root = disc.max(T::zero()).sqrt();
     let (b_le, b_gt) = (b.min(T::zero()), b.max(T::zero()));
