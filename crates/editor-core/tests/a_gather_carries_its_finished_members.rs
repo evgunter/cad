@@ -41,6 +41,12 @@ fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
 /// rest at `x = at_rest`, gathered. Returns the document and its
 /// product's `⊔`.
 fn product(finished: bool, at_rest: f64) -> (ProfileDoc, RecipeNodeId) {
+    let (r, gather) = recorded(finished, at_rest);
+    (r.doc, gather)
+}
+
+/// [`product`]'s recorder, to add to.
+fn recorded(finished: bool, at_rest: f64) -> (Recorder, RecipeNodeId) {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: VarName::from_static("theta"),
@@ -76,12 +82,58 @@ fn product(finished: bool, at_rest: f64) -> (ProfileDoc, RecipeNodeId) {
     );
     r.in_world_by(member, fixture::turned_to([at_rest, 0.0, 0.0], &[]));
     r.assemble_world_copies();
-    let doc = r.doc;
-    let gather = doc
+    let gather = r
+        .doc
         .product()
-        .and_then(|var| doc.operation_of(var))
+        .and_then(|var| r.doc.operation_of(var))
         .expect("the product is a gather");
-    (doc, gather)
+    (r, gather)
+}
+
+/// A `⊔` of the two finished copies, cut by a block standing clear of
+/// both: a cut of a `⊔` is a cut of each piece, assembled again
+/// (`distribute::assembled`). Returns the document and the cut.
+fn cut_product() -> (ProfileDoc, RecipeNodeId) {
+    let mut r = Recorder::new();
+    r.push(DocEdit::DeclareVar {
+        name: VarName::from_static("theta"),
+        def: editor_core::VarDecl::Free(FreeVar::Continuous {
+            dim: Dimension::Angle,
+            value: 0.02,
+            display_unit: UnitSym::canonical_for(Dimension::Angle),
+            distribution: Some(editor_core::Distribution::Uniform {
+                lo: -0.03,
+                hi: 0.03,
+            }),
+        }),
+    });
+    let a = block(&mut r, 0.0);
+    let b = block(&mut r, 0.004);
+    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
+    let member = r.insert(Node::Union {
+        members: Bodies::spelled(vec![a.into(), b.into()]),
+    });
+    let turned = r.in_world_by(
+        member,
+        fixture::turned_to(
+            [0.03, 0.0, 0.0],
+            &[(
+                TargetAxis::Z,
+                Formula::named(VarName::from_static("theta"), Dimension::Angle),
+            )],
+        ),
+    );
+    let rest = r.in_world_by(member, fixture::turned_to([-0.03, 0.0, 0.0], &[]));
+    let tool = block(&mut r, 0.0);
+    let tool = r.in_world_by(tool, fixture::turned_to([0.0, 0.1, 0.0], &[]));
+    let gather = r.insert(Node::Assemble {
+        members: Bodies::spelled(vec![turned.into(), rest.into()]),
+    });
+    let cut = r.insert(Node::Subtract {
+        from: gather.into(),
+        tool: tool.into(),
+    });
+    (r.doc, cut)
 }
 
 /// Options over the document's whole analyzed box.
@@ -215,18 +267,119 @@ fn a_gather_of_finished_members_logs_one_vector_at_every_lane() {
     );
 }
 
-/// **What lies between members is still asked**: two finished copies
-/// that overlap are carried into one finished body, and the product's
-/// census, which reads that body, still finds them overlapping.
+/// **A cut of a `⊔` of finished members carries at a box scalar**: each
+/// piece is cut by itself and the pieces assembled again
+/// (`distribute::assembled`) through the same gather, which finishes
+/// nothing: at plain `Interval` on the nominal turn the cut builds, and
+/// its evaluation runs the finishes of its operands and of each piece's
+/// cut, none of the assembly. A gather that derived its aggregate runs
+/// one more.
+#[cfg(debug_assertions)]
 #[test]
-fn carrying_the_members_verdicts_does_not_certify_them_apart() {
+fn a_cut_of_a_gather_of_finished_members_carries_at_interval() {
+    let tol = Tol::witness();
+    let (doc, cut) = cut_product();
+    let before = topo::finishes_on_this_thread();
+    let ev: Evaluation<Interval> = evaluate(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    );
+    let finishes = topo::finishes_on_this_thread() - before;
+    if let Some(e) = ev.node_error(cut) {
+        panic!("Interval: the cut builds: {:?}", e.kind);
+    }
+    assert_eq!(
+        finishes, 6,
+        "Interval: the cut's evaluation finishes its operands and each piece's cut, and the \
+         assembly none (measured 6)"
+    );
+}
+
+/// **The product's body measures through its members' kept
+/// certificates**, at `f64`: two copies of a union of two blocks, `1.4e-6`
+/// m³ each, read through the carried runs and the same as a finish of the
+/// body from values reads. A gather that carried another part's runs, or
+/// fewer of them, reds here.
+#[test]
+fn a_products_body_measures_through_its_members_kept_certificates() {
+    let tol = Tol::witness();
+    let (doc, gather) = product(true, -0.03);
+    let ev: Evaluation<f64> = evaluate(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    );
+    let Held::Finished(body) = held(&ev, gather) else {
+        panic!("f64: the gather of finished members holds a finished body")
+    };
+    let settle = || topo::Settle::Resolution(quantity::Length::from_meters(tol.get().eps));
+    let carried = body
+        .measure(settle())
+        .expect("the carried certificate measures");
+    let derived = topo::finish(topo::Body::clone(&body), tol)
+        .expect("the product finishes from values at f64")
+        .measure(settle())
+        .expect("the derived certificate measures");
+    let (c, d) = (carried.enclosure.volume, derived.enclosure.volume);
+    let close = |a: f64, b: f64| (a - b).abs() <= 16.0 * f64::EPSILON * a.abs().max(b.abs());
+    assert!(close(c, d), "the carried volume {c:e} is the derived {d:e}");
+    assert!(
+        (c - 2.8e-6).abs() <= 1e-15,
+        "two copies of the union, 2.8e-6: {c:e}"
+    );
+}
+
+/// **What lies between members is still asked, at `f64`**: two finished
+/// copies standing in one place are carried into one finished body, and
+/// the product's census, which reads that body, finds them: an `Ok` census
+/// naming a finding.
+#[test]
+fn two_copies_in_one_place_are_found_overlapping_at_f64() {
     let tol = Tol::witness();
     let (doc, _) = product(true, 0.03);
-    let opts = over_the_box(&doc);
-    let ev: Evaluation<Interval> = evaluate(&doc, None, &CancelToken::new(), &opts, tol);
+    let ev: Evaluation<f64> = evaluate(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    );
     let census = editor_core::product_recorded(&doc, &ev, tol).map(|p| p.census);
     assert!(
-        !matches!(&census, Ok(found) if found.is_empty()),
-        "two copies standing in one place are not certified apart: {census:?}"
+        matches!(&census, Ok(found) if !found.is_empty()),
+        "f64: the census finds the two copies overlapping: {census:?}"
     );
+}
+
+/// **What the census reads between carried members at plain `Interval`
+/// over the joint's box: undecided, in one place and apart alike.** The
+/// gather carries both copies finished; the census between them reads its
+/// residuals over the turned copy's box and escalates whether the copies
+/// overlap or stand 6 cm apart, so at this scalar it tells neither from
+/// the other (`work/boxfinish/the-census-between-carried-members-at-plain-interval-reads-undecided-for-copies-apart.md`).
+#[test]
+fn at_interval_the_census_between_carried_members_reads_undecided_in_one_place_and_apart() {
+    let tol = Tol::witness();
+    for (what, at_rest) in [("in one place", 0.03), ("apart", -0.03)] {
+        let (doc, _) = product(true, at_rest);
+        let ev: Evaluation<Interval> =
+            evaluate(&doc, None, &CancelToken::new(), &over_the_box(&doc), tol);
+        let census = editor_core::product_recorded(&doc, &ev, tol)
+            .map(|p| p.census)
+            .unwrap_or_else(|e| panic!("{what}: the product gathers: {e:?}"));
+        assert!(
+            !census.is_empty()
+                && census.iter().all(|f| matches!(
+                    f,
+                    topo::ValidationError::CensusEscalated { .. }
+                        | topo::ValidationError::CensusUndecidable { .. }
+                )),
+            "{what}: the census escalates and finds nothing definite: {census:?}"
+        );
+    }
 }

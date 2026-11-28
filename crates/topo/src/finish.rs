@@ -108,6 +108,25 @@ pub trait FinishedBody:
     /// the parts' and no other body: [`gather_finished`] states why that
     /// aggregate asks nothing else.
     ///
+    /// No body can be handed in beside the parts to be finished with their
+    /// verdicts:
+    ///
+    /// ```compile_fail,E0061
+    /// use topo::{AtRestBody, Body, FinishedBody, GraftKeys};
+    /// fn forge(other: Body<f64>, part: &AtRestBody<f64>, keys: &[GraftKeys]) {
+    ///     let _ = <AtRestBody<f64> as FinishedBody>::disjoint_union(other, &[part], keys);
+    /// }
+    /// ```
+    ///
+    /// and the parts alone are the call, which compiles:
+    ///
+    /// ```
+    /// use topo::{AtRestBody, FinishedBody};
+    /// fn union(part: &AtRestBody<f64>) {
+    ///     let _ = <AtRestBody<f64> as FinishedBody>::disjoint_union(&[part, part]);
+    /// }
+    /// ```
+    ///
     /// # Errors
     ///
     /// [`GatherError::NoMember`] for no part; [`GatherError::Hollow`] for

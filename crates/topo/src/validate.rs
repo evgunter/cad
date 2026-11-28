@@ -6293,6 +6293,17 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///
 /// # The two halves, and why the entry carries both bounds
 ///
+/// **Tier 3 is local.** Every check of the battery reads one face, edge,
+/// vertex, loop or solid (checks 1-6, 8, 9 and 11 an entity; 7 and 10 a
+/// solid), and the session box one decision on the largest reach. A
+/// gather of finished bodies rests on that ([`crate::gather_finished`]):
+/// its graft is disjoint, so it carries each member's verdict and asks
+/// none of them again. A check added here that reads two solids, or two
+/// faces of different solids, is one no gather asks; it is the tier-3′
+/// census's, or the gather has to ask it. The row that goes red when one
+/// is added is `topo`'s `at_f64_a_carried_gather_is_what_a_finish_derives`
+/// (its copies standing in one place, overlapping and touching).
+///
 /// Tier 3 is a battery of eleven checks, nine of which any deciding
 /// scalar can answer and two of which — check 7, the +V invariant, and
 /// check 10, shell winding, which reads each shell's role off the same
@@ -7630,6 +7641,9 @@ pub(crate) fn tier3_local_checks_marked<
     let mut errors = Vec::new();
     let mut certificate = None;
 
+    // Every check below reads one face, edge, vertex, loop or solid: a
+    // gather carries its members' verdicts on that (`validate_geometric`,
+    // "Tier 3 is local"), so a check reading two solids is not added here.
     // ------------------------------------------------------------------
     // Tier 3, check 1: surface implementedness (face-arena order).
     //
