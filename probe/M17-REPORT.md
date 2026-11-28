@@ -21,9 +21,8 @@ For each ask the value leaves undecided (not a domain violation), in
 - **"Tightened", added by me**: each node's box enclosure is intersected with that
   node's own centred form before its parents use it.
 
-*Caveat I am flagging:* a straddling `Select` is not continuous in general, so the
-hull-of-derivatives rule is not a proof there; 21,436 of the drive's asks read
-through one. No soundness difference showed, but that is a sample.
+*Caveat:* a straddling `Select` is not continuous in general, so its hull rule is
+not a proof; 21,436 of the drive's asks read through one (no difference seen).
 
 ## The verdict question
 
@@ -41,11 +40,10 @@ The tour's first drive, each run whole, leaves compared by box:
 **The 301 refused leaves, by their deciding node's last undecided margin** (the
 node the leaf's `Bisect` names; with the tightened reading on):
 
-| reason | leaves |
-|---|---|
-| `assert_bound`: the range crosses the band at the box's corners, derivative tight: a real flip | 301 |
-| a margin that still straddles with members agreeing | 0 |
-| a value with no expression / a hull / `atan2`'s cut / not a margin | 0 |
+All 301: `assert_bound`, its range crossing the band at the box's corners with
+a tight derivative (a real flip). None stops on a margin that straddles with
+members agreeing, a value with no expression, a hull, `atan2`'s cut or a
+non-margin.
 
 `assert_bound` is a document assertion's measured-versus-bound comparand. Its
 gradient is tight (e.g. `(1.98…2.02, −1, −1)`), m(c) is a point, so `c ± radius`
@@ -87,49 +85,39 @@ m(c) width, radius `Σ|G_i|·half-width`, members' range):
 | `assert_bound` | 812 | 0 | 812 | 0 | 2.0e-5 | 3e-18 | 1.0e-5 | 5.0e-6 |
 | `bool_ruled_region_frame` | 648 | 648 | 0 | 0 | 2.0e-2 | 4e-16 | 1.0e-5 | 7.5e-6 |
 
-Untightened, the same predicates: `curve_face_pose_disc` radius 2.7e-4 against a
-member range of 7.4e-6, `azimuth_near_cut_side` 1.2e-6 against 7.0e-9: **the
-derivative's enclosure is loose by dependency in the node enclosures it is taken
-over** (and most asks decline first, a `sqrt` or `atan2` argument reaching 0 or
-the cut for the same reason). Tightening each node by its own centred form
-removes that: radius ≈ the members' range.
+Untightened: `curve_face_pose_disc` radius 2.7e-4 against a member range of
+7.4e-6, `azimuth_near_cut_side` 1.2e-6 against 7.0e-9: **the derivative's
+enclosure is loose by dependency in the node enclosures it is taken over**.
+Tightening each node by its own centred form removes that.
 
-## Where it still fails (tightened), one line each
+## Where it still fails (tightened)
 
-- `period_near_mark` (3,188) and `curve_pair_span_end_side` (3,048): **m(c) is
-  wide** (50 and 7.1e-2: a hull node at the centre itself); G is small.
-- `curve_carrier_clear` (3,048) and `side_at_infinity_winding` (2,954): decline, a
-  `sqrt` argument's enclosure still reaches 0.
-- `curve_carrier_gap` (1,084): m(c) wide (hull-carrying, 2.9e-3); one bisection of
-  the reading decides all 1,084.
-- `assert_bound` (812): the margin's true range crosses the band (above).
+`period_near_mark` (3,188), `curve_pair_span_end_side` (3,048): **m(c) is wide**
+(a hull node at the centre), G small. `curve_carrier_clear` (3,048),
+`side_at_infinity_winding` (2,954): a `sqrt` argument still reaches 0.
+`curve_carrier_gap` (1,084): m(c) wide (hull); one bisection decides all.
+`assert_bound` (812): the true range crosses.
 
 ## Soundness
 
-Five members per decided ask: centred 744 asks, 0 differ (420 more not
-evaluable); tightened **20,356 asks, 0 differ** (2,788 not evaluable, hulls).
-Fixtures 122 and 172, slab/verb 40 and 58: 0 differ. Document replay at `f64`
-members of newly certified leaves: **not applicable, no leaf is newly certified.**
+Five members per decided ask: centred 744, 0 differ; tightened **20,356, 0
+differ** (2,788 not evaluable, hulls); fixtures and slab/verb 0 differ. Document
+replay at members of newly certified leaves: not applicable, none is.
 
 ## Form against centred, ask by ask (fixtures, slab, verb-built)
 
-Fixtures (329 undecided; form decides 319): centred reads the same on 122, straddles
-48, declines 149 (`sqrt` reaching 0); tightened: same 169, straddles 69, declines 81.
-**The in-band zeros split by shape.** Where the margin is a polynomial residual the
-derivative cancels exactly (radius 0) and the centred reading is the point
-reading, in band: `pm_census_ef_residual` 24/24 Zero (the tilted cap),
-`pcurve_line_chart_incident` 32/32, `pcurve_point_chart_incident` 24/24. Where it
-is a norm at zero it declines: `carrier_endpoint_end` 64, `bool_contact_vertex`
-17 (`sqrt` over an argument reaching 0). `pm_census_ef_residual_side` (least
-band): centred straddles all 24, so it makes none of M16's 17 differing calls.
-Census with the centred reading on: tilt (0.3, 0.2) 0 / 0 / 0 / 8 findings, tilt
-(−0.45, 0.6) 0 / 0 / 3 / 8 (off: 6 / 6 / 6 / 14 and 6 / 6 / 9 / 14).
-
-Slab + verb-built (180 undecided; form decides 144): centred the same on 40,
-tightened 58; the rest straddle. Verb-built with it on: ± 0.05 builds; ± 0.1 and
-± 0.25 still refused at `bool_join_nearest` (tightened: past the join, refused
-`positive_volume_exact`); ± 0.45 refused. Door slab: refuses at 0.6 and 0.9 (off:
-from 0.488).
+Fixtures (form decides 319 of 329): centred the same on 122, straddles 48,
+declines 149; tightened 169 / 69 / 81. **The in-band zeros split by shape**: a
+polynomial residual's derivative cancels exactly (radius 0), so the centred
+reading is the point reading, in band (`pm_census_ef_residual` 24/24 Zero,
+`pcurve_line_chart_incident` 32/32, `pcurve_point_chart_incident` 24/24); a norm
+at zero declines (`carrier_endpoint_end` 64, `bool_contact_vertex` 17: `sqrt`
+reaching 0). `pm_census_ef_residual_side` (least band) straddles all 24. Census
+with centred on: tilts 0 / 0 / 0 / 8 and 0 / 0 / 3 / 8 findings (off 6 / 6 / 6 / 14,
+6 / 6 / 9 / 14). Slab + verb-built (form decides 144 of 180): centred the same on
+40, tightened 58. Verb-built with it on: ± 0.05 builds; ± 0.1, ± 0.25 refused
+(`bool_join_nearest`; tightened: `positive_volume_exact`); ± 0.45 refused. Door
+slab refuses at 0.6 and 0.9 (off: from 0.488).
 
 ## The invalid margins, traced (35,046 asks; your note of 20:40, read late)
 
