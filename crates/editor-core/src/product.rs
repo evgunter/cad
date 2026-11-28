@@ -1358,10 +1358,10 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     // over the source however many solids it spans, so the carries
     // below are the same code for N as for 1.
     // The gather computes in its first non-empty source's frame
-    // ([`crate::eval::Framed::computing_among`]), and gathers there
-    // ([`crate::eval::Framed::gathered`]): finished sources carry their
-    // verdicts into the aggregate, else the aggregate finishes, once,
-    // below, before any name is carried, so a product that is not a
+    // ([`crate::eval::Framed::computing_among`]), and gathers there,
+    // finished ([`crate::eval::Framed::gather_finishing`]): finished
+    // sources carry their verdicts into the aggregate, else the aggregate
+    // finishes, once, before any name is carried, so a product that is not a
     // finished body refuses as that before any naming collision is read.
     // The census over this product reads the finished body and pays the
     // census alone. An empty source contributes nothing; the graft door
@@ -1378,30 +1378,40 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         .filter(|source| source.body.body().solids().next().is_some())
         .collect();
     let bodies: Vec<&crate::eval::Framed<T>> = live.iter().map(|source| &source.body).collect();
-    let (aggregate, keys) =
-        crate::eval::Framed::gathered(&frame, &bodies, tol).map_err(|(at, e)| {
-            let node = live[at].node;
-            match e {
-                crate::eval::GraftIn::Graft(source) => ProductError::Graft { node, source },
-                // The image is the aggregate's data: past the box, it is
-                // the aggregate that stands there.
-                crate::eval::GraftIn::Moved(findings) => ProductError::ProductInvalid { findings },
-                read @ crate::eval::GraftIn::Motion(_) => ProductError::Frame {
-                    node,
-                    kind: Box::new(read.into()),
-                },
+    let (aggregate, keys) = crate::eval::Framed::gather_finishing(&frame, &bodies, tol).map_err(
+        |refusal| match refusal {
+            crate::eval::GatherRefusal::Member { at, refusal } => {
+                let node = live[at].node;
+                match refusal {
+                    crate::eval::GraftIn::Graft(source) => ProductError::Graft { node, source },
+                    // The image is the aggregate's data: past the box, it
+                    // is the aggregate that stands there.
+                    crate::eval::GraftIn::Moved(findings) => {
+                        ProductError::ProductInvalid { findings }
+                    }
+                    read @ crate::eval::GraftIn::Motion(_) => ProductError::Frame {
+                        node,
+                        kind: Box::new(read.into()),
+                    },
+                }
             }
-        })?;
+            crate::eval::GatherRefusal::Taken { at, findings } => {
+                let node = live[at].node;
+                ProductError::Frame {
+                    node,
+                    kind: Box::new(crate::eval::NodeErrorKind::unfinished(node)(findings)),
+                }
+            }
+            crate::eval::GatherRefusal::Aggregate(findings) => {
+                ProductError::ProductInvalid { findings }
+            }
+        },
+    )?;
     let grafted: Vec<Grafted<'_, T>> = live
         .into_iter()
         .zip(keys)
         .map(|(source, keys)| (source, Arc::new(keys)))
         .collect();
-    let aggregate = match aggregate {
-        crate::eval::Gathered::Finished(body) => body,
-        crate::eval::Gathered::Grafted(aggregate) => T::finish(*aggregate, tol)
-            .map_err(|findings| ProductError::ProductInvalid { findings })?,
-    };
 
     // Pass 3: the carries, per grafted source, each across the key
     // bridge its graft minted: the source's name rows, its contact

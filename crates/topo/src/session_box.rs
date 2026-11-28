@@ -131,7 +131,7 @@ fn reach_of<T: Decide, E>(
     let mut reach = body
         .vertices()
         .map(|(v, data)| (place(body.point_of(v, data)) - origin).norm_inf())
-        .fold(T::zero(), T::max);
+        .fold(T::zero(), reach_max);
     for view in body.edge_views() {
         let (e, data) = (view.key(), view.record());
         let Some(stored) = view.certified() else {
@@ -141,13 +141,29 @@ fn reach_of<T: Decide, E>(
         let curve = moved.as_ref().unwrap_or(stored);
         let end = |he, which| place(crate::cover::edge_end_point(body, e, he, which));
         let ends = (end(data.he_plus, "he_plus"), end(data.he_minus, "he_minus"));
-        reach = reach.max(geom_brep::edge_coordinate_reach_below(
-            curve.carrier(),
-            curve.params(),
-            world_box(curve, ends),
-        ));
+        reach = reach_max(
+            reach,
+            geom_brep::edge_coordinate_reach_below(
+                curve.carrier(),
+                curve.params(),
+                world_box(curve, ends),
+            ),
+        );
     }
     Ok(reach)
+}
+
+/// **The larger of two reaches, a coordinate that is not a number kept**:
+/// `max` drops one (`f64::max(0, NaN)` is `0`), which would read a body
+/// with a poisoned coordinate as one at the origin.
+fn reach_max<T: Decide>(a: T, b: T) -> T {
+    if !geom_core::is_finite_length(a) {
+        a
+    } else if !geom_core::is_finite_length(b) {
+        b
+    } else {
+        a.max(b)
+    }
 }
 
 /// The session box's decision: its margin the box's extent less the
@@ -163,7 +179,23 @@ pub(crate) const SESSION_BOX_REACH: &str = "session_box_reach";
 ///
 /// [`ValidationError::OutsideSessionBox`], with the margin.
 pub(crate) fn in_session_box<T: Decide>(body: &Body<T>, band: Band) -> Result<(), ValidationError> {
-    box_decided(body_reach(body), band)
+    box_decided(body_reach(body), band, Poison::Passes)
+}
+
+/// **[`in_session_box`] of a moved image**, which is all a move asks: the
+/// same decision, and a reach that is not a number refuses rather than
+/// passes. A finish reads every datum after the box and refuses a
+/// poisoned one by name; a move reads nothing else, so a poisoned image
+/// would otherwise be carried finished.
+///
+/// # Errors
+///
+/// [`ValidationError::OutsideSessionBox`], with the margin.
+pub(crate) fn image_in_session_box<T: Decide>(
+    image: &Body<T>,
+    band: Band,
+) -> Result<(), ValidationError> {
+    box_decided(body_reach(image), band, Poison::Refuses)
 }
 
 /// **`session_box_reach` of `body` where it stands under `motion`**:
@@ -181,18 +213,32 @@ pub(crate) fn in_session_box_at<T: Decide>(
     band: Band,
 ) -> Result<(), crate::MoveError> {
     let reach = body_reach_at(body, motion).map_err(crate::MoveError::Map)?;
-    box_decided(reach, band)
+    box_decided(reach, band, Poison::Refuses)
         .map_err(|finding| crate::MoveError::NotFinished(crate::NotFinished::new(vec![finding])))
 }
 
+/// Whether a reach that is not a number passes the box ([`box_decided`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Poison {
+    /// It passes: the finish's ask, which reads every datum after it.
+    Passes,
+    /// It refuses: a move's ask, which reads nothing else.
+    Refuses,
+}
+
 /// The box's decision on a reach: its margin the box's extent less it.
-fn box_decided<T: Decide>(reach: T, band: Band) -> Result<(), ValidationError> {
+fn box_decided<T: Decide>(reach: T, band: Band, poison: Poison) -> Result<(), ValidationError> {
     let margin = Margin::of(Lever::<T>::session_box().length() - reach);
     match crate::validate::decide_reported(SESSION_BOX_REACH, margin, band) {
         Ok(geom_core::Decided {
             sign: Sign::Negative,
             margin,
         }) => Err(ValidationError::OutsideSessionBox { margin }),
+        Err(undecided) if poison == Poison::Refuses && undecided.margin.is_invalid() => {
+            Err(ValidationError::OutsideSessionBox {
+                margin: undecided.margin,
+            })
+        }
         _ => Ok(()),
     }
 }

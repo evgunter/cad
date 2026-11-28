@@ -109,7 +109,7 @@ pub struct NaryMember<'m, T: crate::props::AtRestPolicy> {
 /// ([`super::Placed`]), and its records and rank.
 pub struct NaryPlaced<'m, 'i, T: crate::props::AtRestPolicy> {
     /// The member, placed.
-    pub placed: super::Placed<'m, T::Finished>,
+    pub placed: crate::Placed<'m, T::Finished>,
     /// Its records and rank.
     pub inputs: &'i MemberInputs,
 }
@@ -595,7 +595,7 @@ pub fn nary_boolean_apart<T: Decide + Bounds + AtRestPolicy>(
     let placed: Vec<NaryPlaced<'_, '_, T>> = members
         .iter()
         .map(|m| NaryPlaced {
-            placed: super::Placed::own(m.body),
+            placed: crate::Placed::own(m.body),
             inputs: m.inputs,
         })
         .collect();

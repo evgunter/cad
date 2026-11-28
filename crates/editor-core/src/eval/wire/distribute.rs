@@ -198,8 +198,9 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> OpResult<T> {
     // Computed in its first result's frame
-    // ([`crate::eval::Framed::computing_among`]), and gathered there
-    // ([`crate::eval::Framed::gathered`]).
+    // ([`crate::eval::Framed::computing_among`]), and gathered there,
+    // finished ([`crate::eval::Framed::gather_finishing`]), before any
+    // piece's records are carried.
     let frame = crate::eval::Framed::computing_among(
         outs.iter()
             .filter_map(|(_, out)| out.payload.one_body().flatten()),
@@ -224,8 +225,18 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         ));
     }
     let bodies: Vec<&crate::eval::Framed<T>> = outs.iter().map(|(_, _, body, _)| body).collect();
-    let (fused, keys) = crate::eval::Framed::gathered(&frame, &bodies, tol)
-        .map_err(|(_, e)| NodeErrorKind::from(e))?;
+    let (fused, keys) = crate::eval::Framed::gather_finishing(&frame, &bodies, tol).map_err(
+        |refusal| match refusal {
+            crate::eval::GatherRefusal::Member { refusal, .. } => NodeErrorKind::from(refusal),
+            // A piece is what this node's Boolean made of it, so a piece
+            // that does not finish is this node's result not finishing.
+            crate::eval::GatherRefusal::Taken { findings, .. }
+            | crate::eval::GatherRefusal::Aggregate(findings) => {
+                NodeErrorKind::NotFinished { findings }
+            }
+        },
+    )?;
+    let fused = Arc::new(fused);
     let mut named: Vec<(crate::VarId, Arc<NameTable>, Vec<topo::GraftKeys>)> = Vec::new();
     let mut pieces: Vec<Piece<T>> = Vec::new();
     let mut contacts = topo::ContactRecords::default();
@@ -297,12 +308,6 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         _ => topo::BooleanResultKind::Assembly,
     };
     let table = names::name_assemble(id, &named, &fused).map_err(NodeErrorKind::Naming)?;
-    let fused = match fused {
-        crate::eval::Gathered::Finished(body) => Arc::new(body),
-        crate::eval::Gathered::Grafted(fused) => Arc::new(
-            T::finish(*fused, tol).map_err(|findings| NodeErrorKind::NotFinished { findings })?,
-        ),
-    };
     let pieces = Arc::new(Pieces { by: id, pieces });
     // What it made is the `⊔` of what each piece's boolean made, so the
     // census of that `⊔` runs at this door, over the pieces made here

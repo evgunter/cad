@@ -84,7 +84,7 @@ fn the_corpus_runs_its_pinned_count_of_finishes() {
 /// (`checks::at_rest::written_pair`), and reading each member's pair
 /// finishes: 390 -> 398, all in heat_sink (29 -> 37). Offering the pair
 /// without the members' reading puts back 390. Then a gather of finished
-/// members carries their verdicts (`topo::boolean::gather_finished`):
+/// members carries their verdicts (`topo::gather_finished`):
 /// 398 -> 375, one finish fewer in each document whose product's census
 /// gathers finished copies, and two in cut_cylinder.
 #[cfg(debug_assertions)]

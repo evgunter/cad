@@ -1,5 +1,5 @@
 //! **A product of finished members carries their verdicts**
-//! (`Framed::gathered`, `topo::boolean::gather_finished`): each member finished in its own
+//! (`Framed::gathered`, `topo::gather_finished`): each member finished in its own
 //! frame and placed by a joint, the aggregate finished by carrying, at
 //! every scalar alike.
 //!

@@ -1121,8 +1121,10 @@ pub enum ContactMark {
 pub enum ValidationError {
     /// The body reaches definitely past the session box
     /// (`session_box_reach`, D4 ¶4): no coordinate of a model is larger
-    /// in magnitude than `geom_core::tolerance::SESSION_BOX_EXTENT`.
-    /// Reported alone, before any check reads a margin on the geometry.
+    /// in magnitude than `geom_core::tolerance::SESSION_BOX_EXTENT`. A
+    /// moved image whose reach is not a number refuses here too, its
+    /// margin unreadable: a move asks nothing else of it. Reported alone,
+    /// before any check reads a margin on the geometry.
     OutsideSessionBox {
         /// The box's extent less the body's reach, metres (negative).
         margin: geom_core::MarginDiag,
@@ -10771,24 +10773,48 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         })
     }
 
-    /// **`body`, the disjoint graft of `parts` in order, finished by
-    /// carrying** ([`crate::boolean::gather_finished`], which states why the
-    /// aggregate asks nothing else): check 7's kept certificate the parts'
-    /// own, each run re-keyed to the face its graft minted (`keys`, one per
-    /// part). A held finish record is the part's own node's to relog and is
-    /// not carried.
-    pub(crate) fn gathered(body: Body<T>, parts: &[&Self], keys: &[crate::GraftKeys]) -> Self {
-        let sign = crate::props::KeptSign::gathered(
+    /// **`parts` grafted beside each other, finished by carrying**
+    /// ([`crate::FinishedBody::disjoint_union`]; [`crate::gather_finished`]
+    /// states why the aggregate asks nothing else): their disjoint graft
+    /// ([`crate::finish::graft_parts`]), and check 7's kept certificate
+    /// their own, re-keyed onto the faces the graft minted and assembled
+    /// through [`crate::SignCertificate::assembled`], which checks that
+    /// the parts share one band, tolerance and lane and partition the
+    /// aggregate's face arena. A held finish record is the part's own
+    /// node's to relog and is not carried.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::GatherError::NoMember`] for no part,
+    /// [`crate::GatherError::Hollow`] for a part holding no solid.
+    pub(crate) fn disjoint_union(
+        parts: &[&Self],
+    ) -> Result<(Self, Vec<crate::GraftKeys>), crate::GatherError> {
+        let (body, keys) = crate::finish::graft_parts(parts.iter().map(|part| &part.body))?;
+        let Some(first) = parts.first() else {
+            return Err(crate::GatherError::NoMember);
+        };
+        let (band, tol, quad) = first.sign.read_at();
+        let assembled = crate::props::SignCertificate::assembled(
+            &body,
+            band,
+            tol,
+            quad,
             parts
                 .iter()
-                .zip(keys)
-                .map(|(part, keys)| (&*part.sign, keys)),
-        );
-        Self {
-            body,
-            sign: std::sync::Arc::new(sign),
-            held: None,
-        }
+                .zip(&keys)
+                .map(|(part, keys)| part.sign.grafted_into(&body, keys))
+                .collect(),
+        )
+        .into_parts();
+        Ok((
+            Self {
+                body,
+                sign: std::sync::Arc::new(assembled),
+                held: None,
+            },
+            keys,
+        ))
     }
 
     /// **Relogs the held finish record** into this thread's open frame:

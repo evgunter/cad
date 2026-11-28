@@ -5303,12 +5303,21 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     let frame =
         super::Framed::computing_among(operands.iter().flat_map(|(_, _, bodies, _)| bodies.iter()))
             .map_or(super::Frame::Own, |first| first.frame().clone());
+    // Every body, and the node whose value holds it, in member order: a
+    // refusal names the member it is about. The gather runs before any
+    // member's records are carried, so of two refusals the gather's is
+    // the one a document reads.
     let every: Vec<&super::Framed<T>> = operands
         .iter()
         .flat_map(|(_, _, bodies, _)| bodies.iter())
         .collect();
-    let (fused, keys) =
-        super::Framed::gathered(&frame, &every, tol).map_err(|(_, e)| NodeErrorKind::from(e))?;
+    let owners: Vec<RecipeNodeId> = members
+        .iter()
+        .zip(&operands)
+        .flat_map(|(&(of, ..), (_, _, bodies, _))| bodies.iter().map(move |_| of))
+        .collect();
+    let (fused, keys) = super::Framed::gather_as_leaf(&frame, &every, tol)
+        .map_err(|refusal| gather_refused(refusal, &owners))?;
     let mut keys = keys.into_iter();
     let mut named: Vec<(crate::VarId, Arc<NameTable>, Vec<topo::GraftKeys>)> =
         Vec::with_capacity(members.len());
@@ -5345,19 +5354,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         named.push((read, table, bridges));
     }
     let table = names::name_assemble(id, &named, &fused).map_err(NodeErrorKind::Naming)?;
-    // Finished members carry their verdicts into the aggregate; a graft
-    // of leaves the switch keeps unfinished is its scalar's leaf
-    // (`topo::AtRestPolicy::leaf`), as they are: finished at `f64`, tier
-    // 2 at the box scalars, where a taker finishes it.
-    let body = match fused {
-        super::Gathered::Finished(body) => super::Framed::in_frame(Arc::new(body), frame),
-        super::Gathered::Grafted(fused) => super::Framed::in_frame_leaf(
-            Arc::new(
-                T::leaf(*fused, tol).map_err(|findings| NodeErrorKind::NotFinished { findings })?,
-            ),
-            frame,
-        ),
-    };
+    let body = super::Framed::held(fused, frame);
     let pieces = Arc::new(super::Pieces { by: id, pieces });
     Ok(
         OpOut::plain(ValuePayload::Body(body), table).carrying(super::Carry {
@@ -5376,6 +5373,25 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
             members: None,
         }),
     )
+}
+
+/// **A gather's refusal as the operation that gathered raises it**: a
+/// member's, as its graft into the aggregate raises it
+/// ([`super::GraftIn`]); a leaf member that did not finish where the
+/// gather took it, as [`NodeErrorKind::UnfinishedLeaf`] naming the node
+/// that holds it (`owners`, one per member); the aggregate's own, as
+/// [`NodeErrorKind::NotFinished`].
+pub(super) fn gather_refused(
+    refusal: super::GatherRefusal,
+    owners: &[RecipeNodeId],
+) -> NodeErrorKind {
+    match refusal {
+        super::GatherRefusal::Member { refusal, .. } => refusal.into(),
+        super::GatherRefusal::Taken { at, findings } => {
+            NodeErrorKind::unfinished(owners[at])(findings)
+        }
+        super::GatherRefusal::Aggregate(findings) => NodeErrorKind::NotFinished { findings },
+    }
 }
 
 mod distribute;
