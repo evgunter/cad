@@ -36,24 +36,27 @@
 //! The key is built here and nowhere else: a lookup is handed the leaf's
 //! box and finds the brackets itself.
 //!
-//! # Each entry computed once
+//! # One publisher per key
 //!
 //! A slot is absent, claimed by the leaf computing it, or held. A leaf
-//! that finds a slot claimed waits for it; one that finds it absent
-//! claims it, computes, and publishes. A claim dropped unpublished (a
-//! canceled run, an unwinding one) empties the slot and wakes its
-//! waiters, one of which claims it again.
+//! that finds a slot absent claims it, computes, and publishes; one
+//! that finds it held is served. **One that finds it claimed does not
+//! wait**: it computes the node itself, uses its own result, and
+//! publishes nothing, so no result is ever chosen between two writers.
+//! The duplicate's result equals the held one because the key is the
+//! proof, which is what the store-off dial rests on in full, every leaf
+//! computing its own; a debug build compares the two where the entry
+//! is held by the time the duplicate finishes ([`Duplicate::check`]).
+//! A claim dropped unpublished (a canceled run, an unwinding one) empties
+//! its slot, and a later leaf claims it.
 //!
-//! **Why a wait cannot close a cycle.** A leaf looks the store up only
-//! between nodes of the drive's own document, holding no claim: a
-//! claim is held while its node computes, and computing a node looks
-//! nothing up (a part's run and a nested document take no prior), so no
-//! thread waits while it holds a claim. **That holds only while no
-//! thread that can wait is a worker of a pool whose tasks a claim
-//! holder can steal**: a holder that nests a parallel map would
-//! otherwise run a waiting leaf on its own stack, under the claim it
-//! is waiting for.
-//!
+//! **Why no leaf waits.** A leaf of a parallel drive is a rayon task,
+//! and a claim holder whose op nests a parallel map steals tasks while
+//! it waits for its own: a leaf that waited on the holder's claim could
+//! be stolen onto the holder's stack, under the claim it is waiting
+//! for, and neither would return. With no wait there is no such edge,
+//! whatever pool the leaves run on and whatever the op nests.
+
 //! # What is not served
 //!
 //! - A node that instantiates a part: its keys name the part by
@@ -73,7 +76,7 @@
 //!   by, and nothing ran that a store would save.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::{ContentKey, NamingKey, NodeResult};
 use crate::analysis::ParamBox;
@@ -173,8 +176,6 @@ pub(crate) struct NodeStore<T: topo::AtRestPolicy + Decide> {
     reads: Arc<ReadSets>,
     seat: super::PriorSeat,
     slots: Mutex<HashMap<StoreKey, Slot<T>>>,
-    /// Signalled whenever a slot is published or emptied.
-    settled: Condvar,
 }
 
 /// What a lookup found.
@@ -184,6 +185,17 @@ pub(crate) enum Taken<'a, T: topo::AtRestPolicy + Decide> {
     /// Nothing: this leaf computes it, and publishes it through the
     /// claim.
     Claim(Claim<'a, T>),
+    /// Another leaf is computing it: this leaf computes it too, uses its
+    /// own result, and publishes nothing.
+    Duplicate(Duplicate<'a, T>),
+}
+
+/// **A result this leaf computes while another leaf holds its claim**
+/// (module docs): never published, and in a debug build compared with
+/// the held result where there is one by the time it is done.
+pub(crate) struct Duplicate<'a, T: topo::AtRestPolicy + Decide> {
+    store: &'a NodeStore<T>,
+    key: StoreKey,
 }
 
 /// **A slot this leaf is computing.** Dropped unpublished, it empties
@@ -210,7 +222,6 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
             reads,
             seat,
             slots: Mutex::new(HashMap::new()),
-            settled: Condvar::new(),
         }
     }
 
@@ -226,8 +237,8 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
         self.slots.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// **The result held under `node`'s keys at `box_`**, waiting for a
-    /// leaf that is computing it, or a claim to compute it.
+    /// **The result held under `node`'s keys at `box_`**, a claim to
+    /// compute it, or, where another leaf holds the claim, a duplicate.
     pub(crate) fn take(
         &self,
         node: RecipeNodeId,
@@ -237,22 +248,15 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
     ) -> Taken<'_, T> {
         let key = self.reads.key(node, content, naming, box_);
         let mut slots = self.slots();
-        loop {
-            match slots.get(&key) {
-                Some(Slot::Held(result)) => return Taken::Held(result.clone()),
-                Some(Slot::Claimed) => {
-                    slots = self
-                        .settled
-                        .wait(slots)
-                        .unwrap_or_else(PoisonError::into_inner);
-                }
-                None => {
-                    slots.insert(key.clone(), Slot::Claimed);
-                    return Taken::Claim(Claim {
-                        store: self,
-                        key: Some(key),
-                    });
-                }
+        match slots.get(&key) {
+            Some(Slot::Held(result)) => Taken::Held(result.clone()),
+            Some(Slot::Claimed) => Taken::Duplicate(Duplicate { store: self, key }),
+            None => {
+                slots.insert(key.clone(), Slot::Claimed);
+                Taken::Claim(Claim {
+                    store: self,
+                    key: Some(key),
+                })
             }
         }
     }
@@ -277,18 +281,138 @@ impl<T: topo::AtRestPolicy + Decide> Claim<'_, T> {
         let Some(key) = self.key.take() else { return };
         let mut slots = self.store.slots();
         slots.insert(key, Slot::Held(result.clone()));
-        drop(slots);
-        self.store.settled.notify_all();
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> Duplicate<'_, T> {
+    /// **The duplicate's result is the held one** (module docs), in a
+    /// debug build and where the claim holder has published by now: the
+    /// kernel-bug check for "the key is the proof", run where the
+    /// schedule could have shown a difference. Compared: the keys, the
+    /// verdict rows, escalations and marks a value logged (a refusal's
+    /// kind as it prints, and its escalations), and the record
+    /// (`geom_core::sym::NodeRecord`'s equality); the geometry is the
+    /// keys' to vouch for and is not compared.
+    pub(crate) fn check(&self, result: &NodeResult<T>) {
+        if !cfg!(debug_assertions) {
+            return;
+        }
+        let slots = self.store.slots();
+        let Some(Slot::Held(held)) = slots.get(&self.key) else {
+            return;
+        };
+        let same = match (held, result) {
+            (NodeResult::Ok(a), NodeResult::Ok(b)) => {
+                (a.content_key, a.naming_key) == (b.content_key, b.naming_key)
+                    && a.verdicts == b.verdicts
+                    && a.escalations == b.escalations
+                    && a.marks == b.marks
+                    && a.sym == b.sym
+            }
+            (NodeResult::Failed(a), NodeResult::Failed(b)) => {
+                a.keys == b.keys
+                    && format!("{:?}", a.kind) == format!("{:?}", b.kind)
+                    && a.escalations == b.escalations
+                    && a.sym == b.sym
+            }
+            _ => false,
+        };
+        debug_assert!(
+            same,
+            "two leaves computed two results under one key: {:?}",
+            self.key
+        );
     }
 }
 
 impl<T: topo::AtRestPolicy + Decide> Drop for Claim<'_, T> {
     fn drop(&mut self) {
         if let Some(key) = self.key.take() {
-            let mut slots = self.store.slots();
-            slots.remove(&key);
-            drop(slots);
-            self.store.settled.notify_all();
+            self.store.slots().remove(&key);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::*;
+
+    fn store() -> NodeStore<f64> {
+        NodeStore::new(
+            Arc::new(ReadSets {
+                reads: BTreeMap::new(),
+                whole: BTreeSet::new(),
+            }),
+            super::super::PriorSeat {
+                document: crate::ident::DocumentId::derive("node-store-schedule"),
+                twist: None,
+                symbols: false,
+                boolean_sweep: topo::SweepStrategy::Realized,
+                table: None,
+            },
+        )
+    }
+
+    /// **A claim holder that nests a parallel map while another leaf
+    /// reaches its key finishes.** On a one-thread pool the holder's
+    /// `join` runs its second half itself, which is the case a stealing
+    /// holder meets on any pool: a leaf that reaches the held key there
+    /// is on the holder's own stack, under the claim. It computes a
+    /// duplicate and returns, so the holder publishes. Bounded, so a
+    /// regression is a red row and not a stuck suite.
+    ///
+    /// Mutant: a lookup that waits for a claimed slot to be published
+    /// never returns here.
+    #[test]
+    fn a_holder_that_nests_a_parallel_map_finishes_while_another_leaf_reaches_its_key() {
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let store = store();
+            let node = RecipeNodeId::new(0, test_utils::refusal::tagged(1));
+            let box_ = ParamBox::from_axes(BTreeMap::new());
+            let key = || store.take(node, ContentKey(1), NamingKey(2), &box_);
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(1)
+                .build()
+                .expect("a one-thread pool");
+            let (holder, other) = pool.install(|| {
+                let Taken::Claim(claim) = key() else {
+                    panic!("the first leaf claims the key")
+                };
+                let ((), other) = rayon::join(|| (), || matches!(key(), Taken::Duplicate(_)));
+                claim.publish(&NodeResult::Poisoned {
+                    through: RecipeNodeId::new(0, test_utils::refusal::tagged(2)),
+                });
+                (true, other)
+            });
+            let served = matches!(key(), Taken::Held(_));
+            let _ = done.send((holder, other, served));
+        });
+        let (holder, other, served) = finished
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("the holder finished: no leaf waited on its claim");
+        assert!(holder, "the holder published");
+        assert!(other, "the other leaf computed a duplicate");
+        assert!(served, "a later leaf is served the published result");
+    }
+
+    /// **A claim dropped unpublished leaves no entry and no stuck
+    /// claim**: a canceled or unwinding holder empties its slot, and the
+    /// next leaf claims it.
+    #[test]
+    fn a_claim_dropped_unpublished_is_claimed_again() {
+        let store = store();
+        let node = RecipeNodeId::new(0, test_utils::refusal::tagged(1));
+        let box_ = ParamBox::from_axes(BTreeMap::new());
+        let key = || store.take(node, ContentKey(1), NamingKey(2), &box_);
+        let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _claim = key();
+            panic!("the holder's own failure");
+        }));
+        assert!(unwound.is_err());
+        assert!(matches!(key(), Taken::Claim(_)), "the next leaf claims it");
+        assert_eq!(store.size().entries, 0, "and nothing was held");
     }
 }

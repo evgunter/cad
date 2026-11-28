@@ -5779,12 +5779,14 @@ where
     // A value that carries a census is not published: its census is
     // run by this leaf's readers, and another leaf's reader would find
     // it run (the reader rule in `eval_node_in`).
-    if let Some(claim) = claim {
-        match &step.result {
+    match claim {
+        Some(store::Taken::Claim(claim)) => match &step.result {
             NodeResult::Ok(v) if v.carry.touches_census() => {}
             NodeResult::Ok(_) | NodeResult::Failed(_) => claim.publish(&step.result),
             NodeResult::Poisoned { .. } => {}
-        }
+        },
+        Some(store::Taken::Duplicate(duplicate)) => duplicate.check(&step.result),
+        Some(store::Taken::Held(_)) | None => {}
     }
     step
 }
@@ -5819,7 +5821,7 @@ fn eval_node_in<'a, T>(
     prior: NodePrior<'a, T>,
     op_env: &wire::OpEnv<'_, T>,
     at: &[(crate::VarId, i64)],
-    claim: &mut Option<store::Claim<'a, T>>,
+    claim: &mut Option<store::Taken<'a, T>>,
     tol: Tol,
 ) -> NodeStep<T>
 where
@@ -6147,7 +6149,11 @@ where
         NodePrior::Store(store, box_) => match store.take(id, content_key, naming_key, box_) {
             store::Taken::Held(result) => Some(result),
             store::Taken::Claim(taken) => {
-                *claim = Some(taken);
+                *claim = Some(store::Taken::Claim(taken));
+                None
+            }
+            store::Taken::Duplicate(taken) => {
+                *claim = Some(store::Taken::Duplicate(taken));
                 None
             }
         },
