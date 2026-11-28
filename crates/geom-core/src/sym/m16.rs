@@ -688,6 +688,11 @@ fn m17_form() -> bool {
     *ON.get_or_init(|| std::env::var_os("BOXFINISH_M17_FORM").is_some())
 }
 
+fn m17_tight() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("BOXFINISH_M17_TIGHT").is_some())
+}
+
 pub(super) fn m17_mode() -> bool {
     m17_sink_mode() || m17_answers() != 0
 }
@@ -1033,6 +1038,23 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                 (_, g) => g,
             };
             let m = if variant == 0 { m } else { [f64::NAN; 5] };
+            // TIGHT: each node's enclosure over the box is also read by its
+            // own centred form, and the two are intersected.
+            let v = match (m17_tight(), v, &g, c) {
+                (true, Some(v), Ok(g), Some(c)) => {
+                    let mut mv = c;
+                    for (i, (_, (lo, hi))) in boxes.iter().enumerate() {
+                        let mid = 0.5 * (lo + hi);
+                        mv = mv + g[i] * Interval::from_bounds(lo - mid, hi - mid);
+                    }
+                    if mv.is_certified() && mv.lo().max(v.lo()) <= mv.hi().min(v.hi()) {
+                        Some(Interval::from_bounds(mv.lo().max(v.lo()), mv.hi().min(v.hi())))
+                    } else {
+                        Some(v)
+                    }
+                }
+                (_, v, _, _) => v,
+            };
             memo.insert((variant, id.bits()), N17 { v, g, c, m, flags: fl });
         }
         memo.get(&(variant, node.bits())).cloned().unwrap_or(N17 {

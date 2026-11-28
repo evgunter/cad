@@ -1887,10 +1887,15 @@ pub(crate) fn classify(
                 }
             );
             {
-                let first = leaf.order.iter().find_map(|id| match leaf.result(*id) {
-                    Some(NodeResult::Failed(e)) => Some(format!("{:?}", e.kind)),
-                    _ => None,
-                });
+                let first = match &verdict {
+                    LeafVerdict::Bisect { deciding, unsettled } => {
+                        Some(format!("node {deciding:?} {unsettled:?}"))
+                    }
+                    _ => leaf.order.iter().find_map(|id| match leaf.result(*id) {
+                        Some(NodeResult::Failed(e)) => Some(format!("{:?}", e.kind)),
+                        _ => None,
+                    }),
+                };
                 geom_core::sym::m16::note(&format!(
                     "LEAF\t{}\t{}\t{:.1}\t{}\t{}",
                     geom_core::sym::m16::context_now(),
