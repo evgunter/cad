@@ -278,3 +278,19 @@ fn the_spline_edge_placement_ball_first_ops() {
     let b = moved_ball();
     every_op_meets_once(&ball_first(&o, &b), &o, &b);
 }
+
+#[test]
+#[ignore]
+fn zz_probe_one_op() {
+    let tol = Tol::witness();
+    let o = placed(&donut(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
+    let b = moved_ball();
+    let op = std::env::var("PROBE_OP").unwrap();
+    let t = std::time::Instant::now();
+    let r = match op.as_str() {
+        "u" => topo::union(&o, &b, tol),
+        "i" => topo::intersect(&o, &b, tol),
+        _ => topo::subtract(&o, &b, tol),
+    };
+    println!("PROBE {op} {:?} {}", t.elapsed(), outcome(&r));
+}
