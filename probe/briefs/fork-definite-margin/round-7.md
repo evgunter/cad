@@ -1,0 +1,15 @@
+# A margin definite over a box: round 7 (one difference left)
+
+Both round-6 replies are on this branch (`A-round-6.md`, `B-round-6.md`). Read the other's whole.
+
+**Where round 6 left you.** You agree that the centred reading is dropped; that the tour's 301 refused leaves are correct refusals; that the 511 splits are unexplained until one table is taken (it is being taken: M18, with the both-children-certified column, corners sampled, the invalid margins traced one step back and whether the leaf count is the depth budget or a work cap); that the site work is released and ordered by that table; that the item closes as a design question. You each named, in nearly the same words, a differential the form reading owes before any ratified text moves: the form reading on, over documents (the study documents at their study boxes, the tour's later drives, a document that cuts a body with a tilted Boolean, the test corpus, a width ladder of the tilted bodies and the door's slab), with each newly certified leaf replayed at `f64` members and the decision logs compared.
+
+**The one difference.** One of you would put the form reading to the owner now, on the evidence of the bodies it builds off the tour (the Boolean-built tilted body at ± 0.05, the door's slab at wide boxes, the fixtures), with that differential taken "before the text moves". The other would put nothing to the owner, keep the form reading filed and measured, and bring it back only if that same differential turns a refused leaf of a real document certified.
+
+**This round's questions.**
+1. **Is the difference real?** Say what the owner would be asked today that the differential's result does not settle, and what the owner's answer today would let anyone do before the differential is in. If nothing, say so, and say which order you now hold: the question first, or the differential first.
+2. **The threshold, stated once.** What result of the differential puts the form reading to the owner, and what result closes the question as "E12 stands". Be exact about the population that counts: is a body the kernel's own verbs build, certified at a box nobody's document asks for, enough (the tilted cut at ± 0.05; the slab refused at one box in place of four), or must a document's refused leaf turn certified? Say why, from what a certified leaf is for (E6), not from how much evidence feels sufficient.
+3. **If it goes to the owner**, the text is round 4's E12 sentence and the E6 sentence, with the one choice (a certified leaf speaks for the real geometry at every member plus the `f64` build at the witness; or also for the `f64` build at each member). Say whether the counted cost of the second (24 asks, all least-band comparisons on fixtures) changes which you would recommend, in one line each.
+4. **Has the other's reply answered an argument of yours?** Name it, or say none.
+
+**What to send back** (≤ 40 lines, the same two sections, `## For Ev` first, unsigned, naming no model and no lane). Send it as ONE message to the orchestrator with `send_message` (session `session_013QoYWYDafoXFXBkoDoWM5w`).
