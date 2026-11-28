@@ -110,3 +110,9 @@ Both moved, to the same diagnosis and nearly the same place.
 - **Site work:** both keep the hold on re-spellings whose only reason is occurrence count until M17; B releases, now, value-layer work: `period_near_mark`'s 170 asks through a hull, `azimuth_near_cut_side` and `curve_carrier_gap` (a hull or a measured bound in the graph: a trace first), and anything read across `atan2`'s cut.
 
 The difference on the form reading is decided by M17's ask-by-ask comparison, which both asked for. No round 6 until it is in.
+
+## M17 (in at 22:04 UTC 2026-11-28) and round 6
+
+M17 (`probe/M17-REPORT.md` on `boxfinish/probe-side-reading` at `5494d7d45a`): the tour's first drive does not move under the centred reading, a "tightened" centred reading, or that with one bisection of the reading (211 / 301 / 511 each time, the same boxes and verdicts). All 301 refused leaves stop on `assert_bound`, a document assertion's measured value against its bound, whose range really crosses the band in the leaf: the drive's refusals are correct. On asks, plain centred decides 1,164 of 37,278 (declines 29,526); tightened 23,144 at about 600 µs an ask, no member differing on 21,100. On the fixtures, the slab and the verb-built body the form reading decides more than the centred one (319 of 329 against 122, tightened 169; 144 of 180 against 40, tightened 58); in-band zeros split by shape (a polynomial residual's derivative cancels and the centred reading is in band; a norm at zero declines). 35,044 further undecided asks are invalid margins that reach no reading.
+
+**Round 6 dispatched 22:08 UTC** to both: whether "the drive is at its geometry" is the conclusion, given that the 511 splits are not explained by it; what is put to the owner, if anything (nothing; the form reading alone; the centred reading); the invalid margins and the site work; what the item now says.
