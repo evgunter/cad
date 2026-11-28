@@ -1,0 +1,29 @@
+M17 summary (probe lane). Report `probe/M17-REPORT.md` (147 lines) + tables `probe/m17/` on `boxfinish/probe-side-reading`, head 5494d7d45a; all runs on `boxfinish/probe-switch-off` (arm off, today's main), head fa5b1c4886. Measured unless marked. Your two notes during M16b reached me after M16b was sent; they are answered in M16b's section 7 (sent as an addendum).
+
+THE VERDICT: the tour's first drive does not move under any centred reading, and it should not.
+ run | certified / refused / splits | leaves | leaf time | wall
+ observe only | 211 / 301 / 511 | 1,023 | 1,452 s | 394 s
+ centred ON | 211 / 301 / 511 | 1,023 | 1,498 s | 399 s
+ tightened centred ON | 211 / 301 / 511 | 1,023 | 1,472 s | 390 s
+ tightened + one bisection of the reading ON | 211 / 301 / 511 | 1,023 | 1,523 s | 404 s
+ Compared by box: no leaf changes verdict, none turns.
+ THE 301 REFUSED LEAVES (item e), by the last undecided margin of the node each leaf's `Bisect` names: ALL 301 are `assert_bound`, a document assertion's measured-versus-bound comparand, whose range really crosses the band inside the leaf. Its gradient is tight (e.g. (1.98…2.02, −1, −1)), m(c) is a point, so c ± radius is attained at the box's corners; of its 812 asks 796 hold both definite signs in the leaf. 0 leaves stop on a margin that straddles with members agreeing, 0 on a value with no expression, a hull, atan2's cut or a non-margin. So the drive's refusals are the assertion's own boundary reached at the depth budget; no reading certifies them. (M16b's "members agree" on assert_bound was the diagonal sample: the terms cancel along the diagonal.)
+
+WHAT THE PROBE DID (item d): c = midpoint of each moving bracket (PR 7712's `point_of` is not on this tree). One forward pass over the margin's expression graph per leaf, each node carrying its enclosure over the WHOLE box, the enclosure over the whole box of its gradient per moving parameter (forward mode, interval intermediates), its enclosure at c, and five f64 members; remembered per leaf in a thread-local table keyed by node id. Kinks and declines as you specified. A second variant I added, "tightened": each node's box enclosure is intersected with that node's own centred form before its parents use it. Caveat I flag: a straddling `Select` is not continuous in general, so hull-of-derivatives is not a proof there; 21,436 of the drive's asks read through one (no soundness difference seen).
+
+NEW ROWS of the cumulative table (37,278 undecided asks reaching the tier; zero-in-band 0, sliver 0, EMPTY 0 throughout):
+ M16b form, everything entered: sign 1,964 / straddles 22,812 / declines 12,442 (39 ms/ask)
+ centred: 1,164 / 6,640 / 29,526 (521 µs/ask); bisected once: +868. Declines: sqrt over an enclosure reaching 0: 19,164; atan2 over its cut: 10,362.
+ centred, tightened: 23,144 / 8,132 / 6,002 (597 µs/ask); bisected once: +1,084. Declines: sqrt 6,002.
+ Free in the graph: 0 asks (item c). Hull-carrying: 13,152 (tightened: 2,788 sign / 7,316 straddle / 3,048 decline). Invalid margins, never reaching the tier: 35,044 more.
+ By predicate, tightened (sign / straddles / declines): curve_carrier_clear 9,504 / 0 / 3,048; azimuth_near_cut_side 5,476 / 0 / 0; period_near_mark 2,264 / 3,188 / 0; curve_carrier_gap 3,736 / 1,084 / 0; curve_pair_span_end_side 0 / 3,048 / 0; side_at_infinity_winding 0 / 0 / 2,954; curve_face_pose_disc 1,516 / 0 / 0; assert_bound 0 / 812 / 0; bool_ruled_region_frame 648 / 0 / 0.
+
+WIDTHS (item b), medians: untightened, the derivative's enclosure is loose by dependency in the node enclosures it is taken over — curve_face_pose_disc radius Σ|G_i|·hw 2.7e-4 against a members' range of 7.4e-6; azimuth_near_cut_side 1.2e-6 against 7.0e-9 — and most asks decline first for the same reason. Tightened, radius ≈ members' range (curve_carrier_clear 1.8e-6 vs 1.8e-6; curve_face_pose_disc 8.6e-6 vs 7.4e-6; azimuth 4.7e-9 vs 7.0e-9), m(c) width ~1e-16.
+WHERE IT STILL FAILS (tightened): period_near_mark (3,188) and curve_pair_span_end_side (3,048): m(c) itself is wide (50 and 7.1e-2: a hull node at the centre), G small. curve_carrier_clear (3,048) and side_at_infinity_winding (2,954): a sqrt argument's enclosure still reaches 0. curve_carrier_gap (1,084): m(c) wide (hull), one bisection of the reading decides all of them. assert_bound (812): the true range crosses.
+
+SOUNDNESS: five members per decided ask — centred 744 asks, 0 differ; tightened 20,356 asks, 0 differ (2,788 not evaluable, hulls); fixtures and slab/verb 0 differ. Document replay at members of newly certified leaves: not applicable, none is newly certified.
+
+FORM AGAINST CENTRED (item a). Fixtures (329 undecided; form decides 319): centred the same on 122, straddles 48, declines 149; tightened same 169 / straddles 69 / declines 81. The in-band zeros split by shape: a polynomial residual's derivative cancels exactly (radius 0) and the centred reading is the point reading, in band — pm_census_ef_residual 24/24 Zero (the tilted cap), pcurve_line_chart_incident 32/32, pcurve_point_chart_incident 24/24; a norm at zero declines (sqrt over an argument reaching 0) — carrier_endpoint_end 64, bool_contact_vertex 17. So both designers are right about different margins. pm_census_ef_residual_side (least band): centred straddles all 24, making none of M16's 17 differing calls. Census with centred ON: tilt (0.3,0.2) 0/0/0/8 findings, tilt (−0.45,0.6) 0/0/3/8 (off 6/6/6/14 and 6/6/9/14; the form reading gave all 0).
+ Slab + verb-built (180 undecided; form decides 144): centred the same on 40, tightened 58, the rest straddle — weaker than the form there. Verb-built with it ON: ±0.05 builds; ±0.1 and ±0.25 still refused at bool_join_nearest (tightened: past the join, refused positive_volume_exact); ±0.45 refused. Door slab: refuses at 0.6 and 0.9 (off: from 0.488).
+
+NOT MEASURED: members off the box diagonal; the tour past its first drive; a Select-safe derivative rule; timing without the sink. Standing by.
