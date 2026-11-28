@@ -346,7 +346,15 @@ pub(super) fn wall_quadratic<T: Decide>(
     let a2 = dp.norm_squared();
     let moved = match about {
         About::Start => Moved::at_start(w0p, dp),
-        About::Nearest => Moved::nearest(w0p, dp, Some((T::zero() - span, span))),
+        // `w₀⊥` is `w₀`'s part across the axis, a difference that reads
+        // `w₀` twice; `w₀⊥·d⊥ = w₀·d⊥` and `w₀⊥ × d⊥ = ((w₀ × d)·â)·â` read
+        // it once.
+        About::Nearest => Moved::nearest_read(
+            w0p,
+            dp,
+            Some((T::zero() - span, span)),
+            (w0.dot(dp), w0.cross(d.get()).dot(axis.get()).powi(2)),
+        ),
     };
     Centred::new(
         (w0, d.get(), moved.shift, moved.square),
@@ -396,8 +404,16 @@ impl<T: Decide> Moved<T> {
     ///   of one real, met ([`geom_core::Real::meet_readings`]): at an
     ///   enclosure, no wider than either.
     fn nearest(w0: Vec3<T>, d: Vec3<T>, run: Option<(T, T)>) -> Self {
-        let (a2, g) = (d.norm_squared(), w0.dot(d));
-        let free = (T::zero() - g) / a2;
+        Self::nearest_read(w0, d, run, (w0.dot(d), w0.cross(d).norm_squared()))
+    }
+
+    /// [`Self::nearest`] with `g = w₀·d` and `|w₀ × d|²` read by the
+    /// caller, for an offset `w₀` that is itself a part of one read off
+    /// the box once (a wall's offset across its axis). The shift is read
+    /// off `w₀` itself, the spelling the moved offset's own reading takes.
+    fn nearest_read(w0: Vec3<T>, d: Vec3<T>, run: Option<(T, T)>, (g, cross): (T, T)) -> Self {
+        let a2 = d.norm_squared();
+        let free = (T::zero() - w0.dot(d)) / a2;
         let (shift, slope) = match run {
             Some((lo, hi)) => (
                 free.max(lo).min(hi),
@@ -405,7 +421,7 @@ impl<T: Decide> Moved<T> {
             ),
             None => (free, T::zero()),
         };
-        let square = T::meet_readings((w0.cross(d).norm_squared() + slope.powi(2)) / a2, || {
+        let square = T::meet_readings((cross + slope.powi(2)) / a2, || {
             (w0 + d * shift).norm_squared()
         });
         Self {
@@ -2211,7 +2227,7 @@ mod nearest_fuzz {
             let got = wall_quadratic(line, (wall, lift(r)), lift(span), About::Nearest).coeffs[2];
             let base = moved_c(line, r, span);
             let (gw, bw) = (got.hi() - got.lo(), base.hi() - base.lo());
-            if gw > bw * (1.0 + 1e-12) + f64::MIN_POSITIVE {
+            if gw > bw {
                 off.push(format!(
                     "case {case}: c [{:e}, {:e}] is wider than the moved offset's [{:e}, {:e}]",
                     got.lo(),
