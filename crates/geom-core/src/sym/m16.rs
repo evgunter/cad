@@ -375,7 +375,14 @@ pub(super) fn definite(node: SymId, enc: (f64, f64)) {
         let ms: Vec<String> = [0.0, 0.25, 0.5, 0.75, 1.0]
             .iter()
             .map(|&f| match member(sess, node, f) {
-                Ok(v) => format!("{}:{v:e}", if enc.0 <= v && v <= enc.1 { "in" } else { "OUT" }),
+                Ok(v) => format!(
+                    "{}:{v:e}",
+                    if enc.0 <= v && v <= enc.1 {
+                        "in"
+                    } else {
+                        "OUT"
+                    }
+                ),
                 Err(why) => format!("NA:{why}"),
             })
             .collect();
@@ -674,7 +681,6 @@ pub(super) fn probe(
     })
 }
 
-
 // ---- probe (M17): the centred (mean-value) reading on the expression graph ----
 
 fn m17_sink_mode() -> bool {
@@ -686,7 +692,9 @@ fn m17_sink_mode() -> bool {
 fn m17_answers() -> u8 {
     static ON: OnceLock<u8> = OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var("BOXFINISH_M17_ON").ok().map_or(0, |v| v.parse::<u8>().unwrap_or(1))
+        std::env::var("BOXFINISH_M17_ON")
+            .ok()
+            .map_or(0, |v| v.parse::<u8>().unwrap_or(1))
     })
 }
 
@@ -737,8 +745,12 @@ fn cert(x: Interval) -> Option<Interval> {
 
 /// The moving parameters (bracket of non-zero width), in a fixed order.
 fn moving(sess: &Session) -> Vec<(u128, (f64, f64))> {
-    let mut out: Vec<(u128, (f64, f64))> =
-        sess.params.iter().filter(|(_, b)| b.0 < b.1).map(|(k, b)| (*k, *b)).collect();
+    let mut out: Vec<(u128, (f64, f64))> = sess
+        .params
+        .iter()
+        .filter(|(_, b)| b.0 < b.1)
+        .map(|(k, b)| (*k, *b))
+        .collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
@@ -762,7 +774,13 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
             let Some(n) = sess.node_of(id) else {
                 memo.insert(
                     (variant, id.bits()),
-                    N17 { v: None, g: Err("unknown-node".into()), c: None, m: [f64::NAN; 5], flags: F_OPAQUE },
+                    N17 {
+                        v: None,
+                        g: Err("unknown-node".into()),
+                        c: None,
+                        m: [f64::NAN; 5],
+                        flags: F_OPAQUE,
+                    },
                 );
                 continue;
             };
@@ -780,7 +798,9 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                 k.get(i).map_or(Err("missing-kid".into()), |x| x.g.clone())
             };
             let km = |i: usize| k.get(i).map_or([f64::NAN; 5], |x| x.m);
-            let map1 = |f: &dyn Fn(Interval) -> Interval, i: usize| -> (Option<Interval>, Option<Interval>) {
+            let map1 = |f: &dyn Fn(Interval) -> Interval,
+                        i: usize|
+             -> (Option<Interval>, Option<Interval>) {
                 (kv(i).map(f).and_then(cert), kc(i).map(f).and_then(cert))
             };
             let m1 = |f: &dyn Fn(f64) -> f64| km(0).map(f);
@@ -797,14 +817,23 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                         out[j] = out[j] + *coef * g[j];
                     }
                 }
-                if out.iter().all(|x| x.is_certified()) { Ok(out) } else { Err("poison:gradient".into()) }
+                if out.iter().all(|x| x.is_certified()) {
+                    Ok(out)
+                } else {
+                    Err("poison:gradient".into())
+                }
             };
             let hullg = |a: Result<Vec<Interval>, String>, b: Result<Vec<Interval>, String>| {
                 let (a, b) = (a?, b?);
                 Ok((0..np).map(|j| hull2(a[j], b[j])).collect::<Vec<_>>())
             };
             let mut fl = flags;
-            let (v, c, g, m): (Option<Interval>, Option<Interval>, Result<Vec<Interval>, String>, [f64; 5]) = match n.op {
+            let (v, c, g, m): (
+                Option<Interval>,
+                Option<Interval>,
+                Result<Vec<Interval>, String>,
+                [f64; 5],
+            ) = match n.op {
                 SymOp::Param => {
                     let indet = super::indet_param(n.payload);
                     match boxes.iter().position(|(k, _)| *k == indet) {
@@ -827,7 +856,12 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                                 Ok(zero_g()),
                                 [lo; 5],
                             ),
-                            None => (None, None, Err("param-without-bracket".into()), [f64::NAN; 5]),
+                            None => (
+                                None,
+                                None,
+                                Err("param-without-bracket".into()),
+                                [f64::NAN; 5],
+                            ),
                         },
                     }
                 }
@@ -853,7 +887,12 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                         (Some(a), Some(b)) => cert(a + lit(s) * b),
                         _ => None,
                     };
-                    (f(kv(0), kv(1)), f(kc(0), kc(1)), lin(&[(lit(1.0), 0), (lit(s), 1)]), m2(&|a, b| a + s * b))
+                    (
+                        f(kv(0), kv(1)),
+                        f(kc(0), kc(1)),
+                        lin(&[(lit(1.0), 0), (lit(s), 1)]),
+                        m2(&|a, b| a + s * b),
+                    )
                 }
                 SymOp::Neg => {
                     let (v, c) = map1(&|x| -x, 0);
@@ -914,7 +953,13 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                 }
                 SymOp::Sin | SymOp::Cos => {
                     let sin = n.op == SymOp::Sin;
-                    let pick = move |x: Interval| if sin { R::sin_cos(x).0 } else { R::sin_cos(x).1 };
+                    let pick = move |x: Interval| {
+                        if sin {
+                            R::sin_cos(x).0
+                        } else {
+                            R::sin_cos(x).1
+                        }
+                    };
                     let (v, c) = map1(&pick, 0);
                     let g = match kv(0) {
                         Some(a) => {
@@ -983,15 +1028,32 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                         _ => None,
                     };
                     let g = match (kv(0), kv(1)) {
-                        (Some(a), Some(b)) if a.hi() <= b.lo() => if min { kg(0) } else { kg(1) },
-                        (Some(a), Some(b)) if b.hi() <= a.lo() => if min { kg(1) } else { kg(0) },
+                        (Some(a), Some(b)) if a.hi() <= b.lo() => {
+                            if min {
+                                kg(0)
+                            } else {
+                                kg(1)
+                            }
+                        }
+                        (Some(a), Some(b)) if b.hi() <= a.lo() => {
+                            if min {
+                                kg(1)
+                            } else {
+                                kg(0)
+                            }
+                        }
                         (Some(_), Some(_)) => {
                             fl |= F_KINK;
                             hullg(kg(0), kg(1))
                         }
                         _ => Err(kg(0).err().or(kg(1).err()).unwrap_or("no-value".into())),
                     };
-                    (f(kv(0), kv(1)), f(kc(0), kc(1)), g, m2(&|a, b| if min { a.min(b) } else { a.max(b) }))
+                    (
+                        f(kv(0), kv(1)),
+                        f(kc(0), kc(1)),
+                        g,
+                        m2(&|a, b| if min { a.min(b) } else { a.max(b) }),
+                    )
                 }
                 SymOp::Hull => {
                     fl |= F_HULL;
@@ -999,18 +1061,24 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                         (Some(a), Some(b)) => Some(hull2(a, b)),
                         _ => None,
                     };
-                    (f(kv(0), kv(1)), f(kc(0), kc(1)), hullg(kg(0), kg(1)), [f64::NAN; 5])
+                    (
+                        f(kv(0), kv(1)),
+                        f(kc(0), kc(1)),
+                        hullg(kg(0), kg(1)),
+                        [f64::NAN; 5],
+                    )
                 }
                 SymOp::Select => {
-                    let sel = |c: Option<Interval>, a: Option<Interval>, b: Option<Interval>| match c {
-                        Some(c) if c.hi() <= 0.0 => a,
-                        Some(c) if c.lo() > 0.0 => b,
-                        Some(_) => match (a, b) {
-                            (Some(a), Some(b)) => Some(hull2(a, b)),
-                            _ => None,
-                        },
-                        None => None,
-                    };
+                    let sel =
+                        |c: Option<Interval>, a: Option<Interval>, b: Option<Interval>| match c {
+                            Some(c) if c.hi() <= 0.0 => a,
+                            Some(c) if c.lo() > 0.0 => b,
+                            Some(_) => match (a, b) {
+                                (Some(a), Some(b)) => Some(hull2(a, b)),
+                                _ => None,
+                            },
+                            None => None,
+                        };
                     let g = match kv(0) {
                         Some(c) if c.hi() <= 0.0 => kg(1),
                         Some(c) if c.lo() > 0.0 => kg(2),
@@ -1055,14 +1123,26 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
                         mv = mv + g[i] * Interval::from_bounds(lo - mid, hi - mid);
                     }
                     if mv.is_certified() && mv.lo().max(v.lo()) <= mv.hi().min(v.hi()) {
-                        Some(Interval::from_bounds(mv.lo().max(v.lo()), mv.hi().min(v.hi())))
+                        Some(Interval::from_bounds(
+                            mv.lo().max(v.lo()),
+                            mv.hi().min(v.hi()),
+                        ))
                     } else {
                         Some(v)
                     }
                 }
                 (_, v, _, _) => v,
             };
-            memo.insert((variant, id.bits()), N17 { v, g, c, m, flags: fl });
+            memo.insert(
+                (variant, id.bits()),
+                N17 {
+                    v,
+                    g,
+                    c,
+                    m,
+                    flags: fl,
+                },
+            );
         }
         memo.get(&(variant, node.bits())).cloned().unwrap_or(N17 {
             v: None,
@@ -1076,7 +1156,10 @@ fn forward(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))], variant: u
 
 /// The centred reading over `boxes`: `m(c) + Σ G_i (X_i − c_i)`, with its
 /// centre term and its radius.
-fn centred(n: &N17, boxes: &[(u128, (f64, f64))]) -> Result<(Interval, Interval, f64, usize), String> {
+fn centred(
+    n: &N17,
+    boxes: &[(u128, (f64, f64))],
+) -> Result<(Interval, Interval, f64, usize), String> {
     use crate::real::{Bounds, Real as R};
     let g = n.g.clone()?;
     let c = n.c.ok_or_else(|| "no-value-at-the-centre".to_owned())?;
@@ -1094,10 +1177,19 @@ fn centred(n: &N17, boxes: &[(u128, (f64, f64))]) -> Result<(Interval, Interval,
         }
     }
     let _ = <Interval as R>::from_f64(0.0);
-    if acc.is_certified() { Ok((acc, c, radius, widest.0)) } else { Err("poison:centred".into()) }
+    if acc.is_certified() {
+        Ok((acc, c, radius, widest.0))
+    } else {
+        Err("poison:centred".into())
+    }
 }
 
-pub(super) fn probe17(node: SymId, enc: (f64, f64), band: Band, today: &'static str) -> Option<Sign> {
+pub(super) fn probe17(
+    node: SymId,
+    enc: (f64, f64),
+    band: Band,
+    today: &'static str,
+) -> Option<Sign> {
     use crate::real::Bounds;
     if today != "undecided" {
         return None;

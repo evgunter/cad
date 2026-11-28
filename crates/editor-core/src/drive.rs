@@ -1888,9 +1888,10 @@ pub(crate) fn classify(
             );
             {
                 let first = match &verdict {
-                    LeafVerdict::Bisect { deciding, unsettled } => {
-                        Some(format!("deciding={} {unsettled:?}", deciding.0))
-                    }
+                    LeafVerdict::Bisect {
+                        deciding,
+                        unsettled,
+                    } => Some(format!("deciding={} {unsettled:?}", deciding.0)),
                     _ => leaf.order.iter().find_map(|id| match leaf.result(*id) {
                         Some(NodeResult::Failed(e)) => Some(format!("{:?}", e.kind)),
                         _ => None,
@@ -1906,7 +1907,11 @@ pub(crate) fn classify(
                         LeafVerdict::Bisect { .. } => "BISECT".to_owned(),
                         LeafVerdict::Refused(r) => format!("REFUSED {}", render_reason(r)),
                     },
-                    first.unwrap_or_default().chars().take(900).collect::<String>()
+                    first
+                        .unwrap_or_default()
+                        .chars()
+                        .take(900)
+                        .collect::<String>()
                 ));
             }
             for id in &leaf.order {
