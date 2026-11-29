@@ -18,9 +18,10 @@
 //!   and its parents are decided distinct from that wall, so it is an
 //!   ON event, and the two rims are one seam of the zip. A tube revolved
 //!   rather than extruded, and an inverted dome in the tube's place (a
-//!   lens), build the same way. A rim offset in band of the partner's
-//!   wall escalates; offset inside the zero band, it answers alike in
-//!   both member orders.
+//!   lens), build the same way; the lens turned so that its rim vertices
+//!   read in band of each other refuses at their fusion. A rim offset in
+//!   band of the partner's wall escalates; offset inside the zero band,
+//!   it answers alike in both member orders.
 //! - **A tube ending on a ball, or on a torus's 45° latitude**: the rim
 //!   lies inside the partner's face rather than on its boundary, and
 //!   passes the crossing layer the same way; the union stops in the
@@ -587,24 +588,94 @@ fn lens_volume() -> f64 {
     2.0 * cap_volume(2.0_f64.sqrt() * R, (2.0_f64.sqrt() - 1.0) * R)
 }
 
-/// The union of the lens with its dome turned `deg` about the axis,
-/// both member orders, against its census and volume.
-fn lens_turned_builds(deg: f64, want_census: (usize, usize, usize, usize)) {
+/// How the lens answers with its dome turned about the axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LensArm {
+    /// The rim vertices fuse: the plain lens.
+    Fused,
+    /// The rim vertices' reading is in band, and refuses.
+    InBand,
+    /// The rim vertices stay apart: the turned lens.
+    Apart,
+}
+
+/// A turn of the lens's dome: by an angle, or by the angle that puts
+/// its rim vertices a given distance apart.
+#[derive(Debug, Clone, Copy)]
+enum LensTurn {
+    Degrees(f64),
+    Gap(f64),
+}
+
+/// The lens with its dome turned, both member orders, checked against
+/// the arm its rim-vertex gap `2R·sin(θ/2)` reads in the run's band:
+/// the two domes at tiers 3 and 3′, discs consumed, census by the arm;
+/// or, in band, the refusal at the vertex reading, its margin the gap.
+fn lens_turned(turn: LensTurn) -> LensArm {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let (deg, gap) = match turn {
+        LensTurn::Degrees(deg) => (deg, 2.0 * R * (deg.to_radians() / 2.0).sin().abs()),
+        LensTurn::Gap(gap) => ((2.0 * (gap / (2.0 * R)).asin()).to_degrees(), gap),
+    };
+    let arm = if gap <= band.zero() {
+        LensArm::Fused
+    } else if gap >= band.escalate() {
+        LensArm::Apart
+    } else {
+        LensArm::InBand
+    };
     let (dome, bowl) = lens_members();
     let want = lens_volume();
     for (order, r) in unions_both_ways(&bowl, &turned(&dome, deg))
         .into_iter()
         .enumerate()
     {
-        let label = format!("turned {deg}°, order {order}");
+        let label = format!("turned {deg}°, order {order}, rim vertices {gap:e} apart, {arm:?}");
+        if arm == LensArm::InBand {
+            let Err(BooleanError::Escalated { decision, diag }) = &r else {
+                panic!("{label}: the rim vertices' reading refuses: {r:?}");
+            };
+            assert_eq!(
+                (decision, diag.predicate),
+                (
+                    &topo::BooleanDecision::Containment {
+                        decision: Some(topo::ContainDecision::Loop(topo::LoopDecision::Boundary)),
+                        escalation: topo::Escalation::Margin,
+                    },
+                    Some("bool_contact_vertex")
+                ),
+                "{label}: the vertex reading on the loop's boundary"
+            );
+            let margin: f64 = format!("{:e}", diag.margin)
+                .parse()
+                .unwrap_or_else(|e| panic!("{label}: a point margin {:e}: {e}", diag.margin));
+            assert!(
+                (margin - gap).abs() <= 1e-9 * gap,
+                "{label}: the margin is the rim vertices' separation: {margin:e}"
+            );
+            continue;
+        }
+        if let Ok(BooleanResult::Body(b)) = &r {
+            assert!(
+                planes_at_z(&b.body, H).is_empty(),
+                "{label}: the discs are consumed"
+            );
+        }
         let (v, c, k) = built(&label, r);
         assert_eq!(k, [0; 6], "{label}: no contact records");
-        assert_eq!(c, want_census, "{label}: F, E, V, shells");
+        let census = if arm == LensArm::Fused {
+            (2, 3, 3, 1)
+        } else {
+            (2, 4, 4, 1)
+        };
+        assert_eq!(c, census, "{label}: F, E, V, shells");
         assert!(
             (v - want).abs() <= 1e-12 * want,
             "{label}: the two domes: {v} vs {want}"
         );
     }
+    arm
 }
 
 /// **A lens**: the dome on an inverted dome of the same rim, its discs
@@ -634,51 +705,35 @@ fn a_lens_of_two_domes_builds() {
         volume(&bowl),
         want / 2.0
     );
-    lens_turned_builds(0.0, (2, 3, 3, 1));
-    lens_turned_builds(180.0 / 7.0, (2, 4, 4, 1));
-    lens_turned_builds(90.0, (2, 4, 4, 1));
+    for (deg, arm) in [
+        (0.0, LensArm::Fused),
+        (180.0 / 7.0, LensArm::Apart),
+        (90.0, LensArm::Apart),
+    ] {
+        assert_eq!(lens_turned(LensTurn::Degrees(deg)), arm, "turned {deg}°");
+    }
 }
 
 /// **The lens at every turn**: turned, the domes' rim vertices stand
 /// `2R·sin(θ/2)` apart, and whether they are one vertex is a structural
 /// act. Fused at Zero, it is the plain lens; kept apart past the band,
-/// the turned one; in band, the vertex reading refuses.
+/// the turned one; in band, the vertex reading refuses. The row's
+/// literal turns, and turns scaled to the run's band so that every arm
+/// is read at every ε.
 #[test]
 fn a_lens_turned_by_any_angle_builds_or_refuses_where_its_rim_vertices_read() {
     let band = Band::linear(Tol::witness()).unwrap();
-    let (dome, bowl) = lens_members();
-    for deg in [
-        0.000003_f64,
-        0.0001,
-        0.01,
-        0.03,
-        7.0,
-        30.0,
-        45.0,
-        173.0,
-        359.99,
-    ] {
-        let gap = 2.0 * R * (deg.to_radians() / 2.0).sin().abs();
-        if gap <= band.zero() {
-            lens_turned_builds(deg, (2, 3, 3, 1));
-        } else if gap >= band.escalate() {
-            lens_turned_builds(deg, (2, 4, 4, 1));
-        } else {
-            for (order, r) in unions_both_ways(&bowl, &turned(&dome, deg))
-                .into_iter()
-                .enumerate()
-            {
-                assert!(
-                    matches!(
-                        &r,
-                        Err(BooleanError::Escalated { diag, .. })
-                            if diag.predicate == Some("bool_contact_vertex")
-                    ),
-                    "turned {deg}°, order {order}: rim vertices {gap:e} apart, in band, \
-                     refuse at their reading: {r:?}"
-                );
-            }
-        }
+    let (zero, escalate) = (band.zero(), band.escalate());
+    let turns = [0.000003, 0.0001, 0.01, 0.03, 7.0, 30.0, 45.0, 173.0, 359.99]
+        .map(LensTurn::Degrees)
+        .into_iter()
+        .chain([0.01 * zero, 2.0 * (zero * escalate).sqrt(), 5.0 * escalate].map(LensTurn::Gap));
+    let arms: Vec<LensArm> = turns.map(lens_turned).collect();
+    for arm in [LensArm::Fused, LensArm::InBand, LensArm::Apart] {
+        assert!(
+            arms.contains(&arm),
+            "the sweep reads the {arm:?} arm: {arms:?}"
+        );
     }
 }
 
