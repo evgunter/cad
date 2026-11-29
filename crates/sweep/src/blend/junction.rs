@@ -45,8 +45,9 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
 use super::admit::{RequestedBoundary, StationKind};
 use super::arms::{BallSection, EdgeBlend, radial_about};
-use super::battery::{Link, same_supports};
+use super::battery::same_supports;
 use super::build::{fan_at, outward_of};
+use super::chain::Link;
 use super::naming::BlendNaming;
 use super::open::end_face::feet_in_order;
 use super::surgery::{
