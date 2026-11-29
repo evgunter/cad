@@ -2046,7 +2046,9 @@ already and reads no extent.
 
 - Inside one body the `EdgeFacePierce` arm (issue 973) refuses typed;
   nothing admits it (C6).
-- The glued-cusp wedge-0/2π arm is defined, unbuilt (941).
+- A tangent line whose crescents are material, inside one result, owes
+  two coincident cusp edges, which no op builds yet
+  (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 - Sphere, cone and torus cross-description recorded pairs refuse
   `ChartDivergence`; the C9 exclusion ring for same-solid distinct-key
   curved pairs is built for the closed-form tangent line only (C2).

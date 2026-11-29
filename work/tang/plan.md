@@ -101,7 +101,6 @@ Nothing dispatched.
 | pri | item | cost | status | title |
 |---|---|---|---|---|
 | P3 | `a-chorded-ring-on-the-run-at-every-vertex-has-no-homing-reading` | M | open | A ring already chorded with every vertex on the run, or a chart ring every vertex of which has a degenerate ray, refuses RingHomingAmbiguous though a point of it decides |
-| P3 | `a-difference-leaving-a-cusp-along-a-wall-ruling-refuses-sector-straight` | M | open | A difference whose result has a zero-angle cusp along a cylinder wall's ruling refuses Escalated at sector_straight; does a cusp-edged result build or refuse typed? |
 | P3 | `a-glued-rod-answers-differently-by-order-off-the-pinned-angles` | M | open | A rod glued in its bore still answers differently by operand order one step off the pinned angles, and coaxial nested equal rods do too |
 | P3 | `an-approx-walls-edge-residual-is-recorded-against-its-fit` | M | open | An edge on an Approx wall records its residual against the fit, and nothing adds the fit's own distance from the description |
 | P3 | `an-edge-crossing-two-wedges-about-a-contact-line-is-unbuilt` | H | open | An edge crossing two wedges about a contact line is unbuilt: two sections along one edge at one vertex pair do not zip |
