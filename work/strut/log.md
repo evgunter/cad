@@ -168,3 +168,4 @@ ratified text, so the orchestrator adopted them rather than opening an
 - Friction: the lanes' CI waits ran past 90 min on the stuck budget
   job. One lane's disk filled during the wait (the session total
   reached 81%), and finished lanes' targets were reclaimed.
+- 2026-11-29 — PR 7867 merged at `ae87056a8a` after a style review (all four claims held, one MINOR fixed) over the same inherited reds. The review's class findings were filed: `blend-turn-and-junction-vocabulary-spells-one-fact-in-parallel-shapes` (P1, M), dispatched at once as `strut/turn-vocabulary-one-shape` with a **single STYLE review** (one small design choice inside, argued by the lane), and `blend-public-types-keep-two-or-three-public-paths` (P4, E, tail).
