@@ -5383,7 +5383,13 @@ impl BooleanError {
                 | edge_join::JoinReading::Crease(diag)
                 | edge_join::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(
                     diag,
+                ))
+                | edge_join::JoinReading::Carrier(geom::CarrierRefusal::Escalated(
+                    geom::CarrierEscalation::InBand(diag) | geom::CarrierEscalation::Straddle(diag),
                 )) => Ok(Refusal::Margin(*diag)),
+                edge_join::JoinReading::Carrier(geom::CarrierRefusal::Unwalked(why)) => {
+                    Ok(why.refusal())
+                }
                 edge_join::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(_)) => {
                     Err(Aborts)
                 }

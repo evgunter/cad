@@ -1104,14 +1104,22 @@ reparents only within one shell (`EulerOpError::CrossShell`).
   there (tangent arms one order up), or the chart is regular there.
   Distinct components of one locus never share a point, so the vertex
   decides the branch, and nothing is compared between the two edges.
-  The iso-family arm is a class reading of each carrier, so a boolean
-  whose join makes two of its input edges one on it records that
-  reading's Zero, the most either carrier misses its family by, as one
-  coincidence row naming the two (`DecisionSite::IsoJoin`, one carrier
+  Where the pair under-determines the locus (an `OnPair` edge, beside
+  another or beside a tangency piece of the same seam), the locus is
+  the edge's carrier, so the two are one where one lies on the other's
+  carrier run on through the vertex: by structure where they are
+  pieces of one stated carrier, else read at its stations. The joined
+  edge of a smooth pair stores what the must-carry rule reads over its
+  span. The iso-family arm and the carrier reading each read a
+  carrier, so a boolean whose join makes two of its input edges one on
+  either records that reading's Zero, the most a carrier misses its
+  family or the other carrier by, as one coincidence row naming the
+  two (`DecisionSite::IsoJoin`, one carrier
   continuing) for the `unproven-coincidence` lint ([coincidence]); a
   join of two pieces of one input edge is that edge read twice, and a
-  join of two edges whose descriptions name one surface pair is that
-  pair's locus read twice, so neither records anything. A pole, a
+  join of two edges whose descriptions name one surface pair that
+  determines their locus is that pair's locus read twice, so neither
+  records anything. A pole, a
   cone's apex or any point where the locus is not one curve is never
   joinable; a reading of the vertex in the margin band refuses
   typed. A closed edge the join makes keeps one *conventional vertex*:

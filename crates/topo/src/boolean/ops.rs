@@ -5403,9 +5403,9 @@ fn cite_rows(
 
 /// **The rows of the class Zeros the joins acted on**
 /// (`[coincidence.door]`): one [`crate::DecisionSite::IsoJoin`] row per
-/// join made on an iso-family reading, naming the two edges as the
-/// input edges they lie on ([`join_input_edge`]), `gone` first, decided
-/// one carrier continuing through the joined vertex
+/// join made on an iso-family or a carrier reading, naming the two
+/// edges as the input edges they lie on ([`join_input_edge`]), `gone`
+/// first, decided one carrier continuing through the joined vertex
 /// ([`crate::Relation::SameOriented`]). Two pieces of one input edge
 /// are one construction read twice, and an edge the op minted (a chord
 /// or a section edge) lies on no input edge, so neither is a row: the
