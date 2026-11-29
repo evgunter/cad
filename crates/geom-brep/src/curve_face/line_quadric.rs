@@ -2279,8 +2279,6 @@ mod cone_charge_fuzz {
     //! within the charge `Centred` carries for them**: a counterexample
     //! search against their exact values at the shift the reading took.
 
-    test_utils::gated_to!["crates/geom-brep/src/curve_face/line_quadric.rs"];
-
     use super::*;
     use crate::exact_q::Q;
     use geom_core::UnitVec3;
