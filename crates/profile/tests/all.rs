@@ -160,6 +160,8 @@ mod r2_bool9_review_probes;
 mod raw_door_census;
 #[path = "recorded_directions.rs"]
 mod recorded_directions;
+#[path = "review_signed_radius_r1_directors.rs"]
+mod review_signed_radius_r1_directors;
 #[path = "recourse_roster.rs"]
 mod recourse_roster;
 #[path = "review_fillet_recourse_arm_r2_probes.rs"]
