@@ -48,7 +48,7 @@ fn tol() -> Tol {
 const WAIST_R: f64 = 0.05;
 
 /// The one link the battery resolves for a rim, with its arm's blend.
-fn rim_link(body: &Body<f64>, arcs: &[EdgeKey], r: f64) -> sweep::blend::battery::Link<f64> {
+fn rim_link(body: &Body<f64>, arcs: &[EdgeKey], r: f64) -> sweep::blend::Link<f64> {
     let req = BlendRequest {
         body,
         edges: arcs.to_vec(),

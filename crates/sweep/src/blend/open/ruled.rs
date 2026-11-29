@@ -73,7 +73,7 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, VertexKey};
 use super::end_face::{CapSliver, CutRims, EndCut, cut_off, end_rims, fold_sliver};
 use crate::blend::BlendError;
 use crate::blend::admit::AdmittedOpen;
-use crate::blend::battery::EndSection;
+use crate::blend::band_end::EndSection;
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     ContactCarrier, Described, SourceFaces, chord_site, disagrees, halves_of, op, open_trimline,
