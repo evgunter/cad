@@ -2214,6 +2214,20 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
             {
                 Some((i, (x, y))) => {
                     line += &format!(" | verdict #{i}: witness {x:?} leaf {y:?}");
+                    let show = |v: &[geom_core::k_stats::Verdict]| {
+                        v.iter()
+                            .skip(i.saturating_sub(8))
+                            .take(14)
+                            .map(|x| format!("{}:{:?}", x.predicate, x.sign))
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    };
+                    line += &format!(
+                        " | witness from #{}: {} | leaf: {}",
+                        i.saturating_sub(8),
+                        show(&wr.verdicts),
+                        show(&lr.verdicts)
+                    );
                 }
                 None => {
                     let extra = if wr.verdicts.len() > lr.verdicts.len() {
