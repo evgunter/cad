@@ -626,7 +626,7 @@ fn a_faces_work_is_the_pieces_its_rounds_read() {
     let entries = vec![
         face.loops[0]
             .iter()
-            .map(|e| edge_entry(e, chart).unwrap())
+            .map(|e| edge_entry(e, chart, None).unwrap())
             .collect::<Vec<_>>(),
     ];
     assert_eq!(entries[0][1].schedule.0, vec![1; 40], "one piece a span");
@@ -636,5 +636,102 @@ fn a_faces_work_is_the_pieces_its_rounds_read() {
             (W_CYLINDER * EDGE_INIT_PIECES + w_rational(2) * 40) << round,
             "round {round}"
         );
+    }
+}
+
+/// **Round 0 reads its chord's pieces once, at the rule's order**: a
+/// round-0 window over a 40-span chord, one piece a span, reads each
+/// piece's jets at full order twice (the node and the piece), the turn
+/// and the terms in one pass ([`RoundZero`]), and below it only where
+/// the entry bounds its length (four pieces a span, two coefficients)
+/// and schedules it (one coefficient).
+#[test]
+fn round_zero_reads_a_chords_pieces_once_at_the_rules_order() {
+    use crate::props::rational_rim::piece_reads_by;
+    let chart = Chart::tilted(Point3::new(0.4, -0.2, 0.3), 0.8);
+    let section = Section::new("past a quarter turn", (0.2, 2.9), (1.4, 0.7), -0.2, 40);
+    let ((_, face), _, _) = section.faces(chart, chart.o);
+    let band = Band::linear(Tol::witness()).unwrap();
+    let (run, [low, full]) = piece_reads_by(|| {
+        rotational_cut_face_rounds::<f64>(&face, band, RoundWindow::at(0), &mut to_target(1e6))
+    });
+    assert!(run.is_ok(), "round 0 reads: {run:?}");
+    let EdgeTermQ::Projected(chord) = &face.loops[0][2] else {
+        panic!("the section's chord is its third edge")
+    };
+    let FramedQ::Net(net) = &chord.carrier else {
+        panic!("the section's chord is a net")
+    };
+    let spans = net.span_count();
+    let edge = span_schedule(chord, face.chart).0;
+    let term = term_schedule(&face.chart_term.rationals[0], piece_reach(face.chart)).0;
+    assert_eq!(spans, 40, "the section's spans");
+    assert_eq!(edge, vec![1; spans], "the chord: one piece a span");
+    assert_eq!(term, vec![1; spans], "the chart term: one piece a span");
+    assert_eq!(
+        full,
+        2 * (spans + spans),
+        "full-order reads: each round-0 piece's node and the piece, once, the chord's and \
+         the chart term's"
+    );
+    assert_eq!(
+        low,
+        4 * spans + spans + spans,
+        "low-order reads: the chord's length and schedule, and the chart term's schedule"
+    );
+}
+
+/// **A round-0 reading through the entry is the round read on its own,
+/// bit for bit**, on the cylinder and the sphere, a chord's either
+/// traversal: the turn's pass reads round 0's terms ([`RoundZero`]),
+/// and each round past it reads them itself.
+#[test]
+fn round_zero_read_with_the_turn_is_the_round_read_alone() {
+    let radius = pt(0.8);
+    for forward in [true, false] {
+        let mut p = frame_section(23, (0.0, 1.0));
+        p.forward = forward;
+        let edge = EdgeTermQ::Projected(p.clone());
+        for (chart, zero) in [
+            (
+                RotationalChartQ::Cylinder { radius },
+                RoundZero::Cylinder {
+                    radius,
+                    anchor: 0.3,
+                },
+            ),
+            (
+                RotationalChartQ::Sphere {
+                    radius,
+                    outward: true,
+                },
+                RoundZero::Sphere { radius },
+            ),
+        ] {
+            let read = edge_entry(&edge, chart, Some(zero)).unwrap();
+            let alone = edge_entry(&edge, chart, None).unwrap();
+            assert!(read.round_zero.is_some() && alone.round_zero.is_none());
+            let bits = |(t, r): ([Interval; 2], [f64; 2])| {
+                (
+                    t.map(|x| (x.lo().to_bits(), x.hi().to_bits())),
+                    r.map(f64::to_bits),
+                )
+            };
+            for round in 0..2 {
+                assert_eq!(
+                    bits(projected_at(&p, &read, round, zero)),
+                    bits(projected_at(&p, &alone, round, zero)),
+                    "forward {forward}, {chart:?}, round {round}"
+                );
+            }
+            assert_eq!(
+                read.turn
+                    .map(|t| t.map(|x| (x.lo().to_bits(), x.hi().to_bits()))),
+                alone
+                    .turn
+                    .map(|t| t.map(|x| (x.lo().to_bits(), x.hi().to_bits()))),
+                "forward {forward}, {chart:?}: the turn"
+            );
+        }
     }
 }

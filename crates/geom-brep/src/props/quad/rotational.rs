@@ -234,8 +234,8 @@ use crate::props::rational_rim::{
 };
 use crate::props::spiric::{SpiricEdgeQ, WallImageQ, spiric_length_bound};
 use crate::props::taylor::{
-    Integrand, Jet, PIECE_TURN, Primitive, W_SPIRIC, composite_each, pieces_where, primitive_each,
-    rate_bound_over, trig_jets, trig_of, w_rational,
+    Integrand, Jet, ORDER, PIECE_TURN, Primitive, W_SPIRIC, composite_each, pieces_where,
+    primitive_each, rate_bound_over, trig_jets, trig_of, w_rational,
 };
 use crate::props::trig::{limit, rotate, spread_cos, spread_sin, trig_at, trig_over};
 
@@ -341,7 +341,8 @@ const MOST_SPAN_PIECES: usize = 1024;
 /// read so at [`MOST_SPAN_PIECES`], where the rounds read it as they can
 /// and refuse what they cannot.
 fn span_schedule(p: &ProjectedEdgeQ, chart: RotationalChartQ) -> Schedule {
-    let fits = |at: &FrameJets, h: f64| {
+    // The rates' values alone: a net's piece is read at one coefficient.
+    fn fits<const K: usize>(chart: RotationalChartQ, at: &FrameJets<K>, h: f64) -> bool {
         at.du.0[0].mag() * h <= PIECE_TURN
             && match chart {
                 RotationalChartQ::Torus { major, .. } => {
@@ -349,10 +350,10 @@ fn span_schedule(p: &ProjectedEdgeQ, chart: RotationalChartQ) -> Schedule {
                 }
                 _ => true,
             }
-    };
+    }
     Schedule(match &p.carrier {
         FramedQ::Net(net) => {
-            rational_span_pieces(net, MOST_SPAN_PIECES, |j, h| fits(&net_rate(j), h))
+            rational_span_pieces::<1>(net, MOST_SPAN_PIECES, |j, h| fits(chart, &net_rate(j), h))
         }
         FramedQ::Conic { cuts, .. } | FramedQ::Line { cuts, .. } => cuts
             .windows(2)
@@ -361,7 +362,7 @@ fn span_schedule(p: &ProjectedEdgeQ, chart: RotationalChartQ) -> Schedule {
                     (w[0], w[1]),
                     MOST_SPAN_PIECES,
                     |_, _| (),
-                    |(), t, h| fits(&analytic_rate(&p.carrier, t), h),
+                    |(), t, h| fits(chart, &analytic_rate(&p.carrier, t), h),
                 )
             })
             .collect(),
@@ -383,7 +384,7 @@ fn piece_reach(chart: RotationalChartQ) -> f64 {
 /// each of which the carrier `B/w` certifies and its length,
 /// `Σ|B′w − Bw′|/w²` read over the piece, is at most `reach`.
 fn term_schedule(e: &RationalEdgeQ, reach: f64) -> Schedule {
-    Schedule(rational_span_pieces(e, MOST_SPAN_PIECES, |j, h| {
+    Schedule(rational_span_pieces::<2>(e, MOST_SPAN_PIECES, |j, h| {
         let (b, db) = (j.b, j.db);
         let (w0, dw) = (j.w.0[0], j.w.0[1]);
         let speed = (0..3).fold(Interval::zero(), |acc, c| {
@@ -600,7 +601,7 @@ impl RotationalChartQ {
     /// sphere the speed of the carrier's radial projection,
     /// `r·|p × p′|/|p|²` (the weight cancels), its cross product read in
     /// `L1`, which exceeds the norm.
-    fn projected_speed(self, at: &FrameJets) -> Interval {
+    fn projected_speed<const K: usize>(self, at: &FrameJets<K>) -> Interval {
         match self {
             Self::Cylinder { radius } => {
                 chart_speed(radius, Interval::one(), at.du.0[0], at.height().0[1])
@@ -720,13 +721,13 @@ fn torus_whole(major: Interval, minor: Interval) -> [Interval; 2] {
 /// B_y²) − R·w′`. Every name of the point shares the cosine and the sine
 /// (the deck map is checked at the image,
 /// [`ProjectedEdgeQ::of_image`]); the rate is every name's.
-struct TubeJets {
-    cos: Jet,
-    sin: Jet,
-    rate: Jet,
+struct TubeJets<const K: usize = ORDER> {
+    cos: Jet<K>,
+    sin: Jet<K>,
+    rate: Jet<K>,
 }
 
-fn tube_jets(major: Interval, at: &FrameJets) -> TubeJets {
+fn tube_jets<const K: usize>(major: Interval, at: &FrameJets<K>) -> TubeJets<K> {
     let [bx, by, bz] = at.p;
     let [dx, dy, dz] = at.dp;
     let s = bx.sqr().add(by.sqr()).sqrt();
@@ -749,17 +750,17 @@ fn tube_jets(major: Interval, at: &FrameJets) -> TubeJets {
 /// chart table reads it: the azimuth's rate `u′`, and the carrier's
 /// homogeneous point `p`, its derivative `p′`, its weight `w` and the
 /// weight's derivative `w′` (a conic's or a line's weight is `1`).
-struct FrameJets {
-    du: Jet,
-    p: [Jet; 3],
-    dp: [Jet; 3],
-    w: Jet,
-    dw: Jet,
+struct FrameJets<const K: usize = ORDER> {
+    du: Jet<K>,
+    p: [Jet<K>; 3],
+    dp: [Jet<K>; 3],
+    w: Jet<K>,
+    dw: Jet<K>,
 }
 
-impl FrameJets {
+impl<const K: usize> FrameJets<K> {
     /// The frame height `z = p_z/w`.
-    fn height(&self) -> Jet {
+    fn height(&self) -> Jet<K> {
         self.p[2].mul(self.w.recip())
     }
 }
@@ -990,14 +991,14 @@ fn iso_harmonic_shape(e: &TrimEdgeQ) -> bool {
 /// The azimuth's rate `u′ = (x·y′ − y·x′)/(x² + y²)` at a frame point
 /// `p` moving at `p′`, which reads no branch; on a net, in homogeneous
 /// coordinates, where the weight cancels from it.
-fn azimuth_rate(p: &[Jet; 3], dp: &[Jet; 3]) -> Jet {
+fn azimuth_rate<const K: usize>(p: &[Jet<K>; 3], dp: &[Jet<K>; 3]) -> Jet<K> {
     p[0].mul(dp[1])
         .sub(p[1].mul(dp[0]))
         .mul(p[0].sqr().add(p[1].sqr()).recip())
 }
 
 /// The frame point of a projected net in homogeneous coordinates.
-fn net_rate(j: &RationalJets) -> FrameJets {
+fn net_rate<const K: usize>(j: &RationalJets<K>) -> FrameJets<K> {
     FrameJets {
         du: azimuth_rate(&j.b, &j.db),
         p: j.b,
@@ -1093,6 +1094,30 @@ fn projected_integrals<const N: usize>(
     (if e.forward { terms } else { terms.map(|t| -t) }, removable)
 }
 
+/// A projected edge's chart terms `zero` names at `round`, traversal
+/// folded in, and the part of each width a later round removes: round 0's
+/// as its entry read them, where it did ([`RoundZero`]), else read here.
+fn projected_at(
+    e: &ProjectedEdgeQ,
+    entry: &EdgeEntry,
+    round: usize,
+    zero: RoundZero,
+) -> ([Interval; 2], [f64; 2]) {
+    match entry.round_zero {
+        Some(read) if round == 0 => (
+            if e.forward {
+                read.terms
+            } else {
+                read.terms.map(|t| -t)
+            },
+            read.removable,
+        ),
+        _ => projected_integrals(e, entry.schedule.at(round), |at| {
+            round_zero_integrand(zero, e, at)
+        }),
+    }
+}
+
 /// Pieces per span or cut interval at which a projected edge's metric
 /// length is read, before the rounds: an upper bound at any count, which
 /// pads every round's enclosure ([`RotationalChartQ::residual`],
@@ -1108,23 +1133,51 @@ const PROJECTED_ENTRY_PIECES: usize = 4;
 /// A reading still that wide at the cap is the one [`branch_turns`]
 /// refuses. `Δv` is read on the torus alone, whose level is an angle;
 /// elsewhere it is `0`.
-fn entry_turn(p: &ProjectedEdgeQ, schedule: &Schedule, chart: RotationalChartQ) -> [Interval; 2] {
-    told_turns(
+///
+/// The first reading's pieces are the schedule's round 0, so it also
+/// reads the chart terms `zero` names ([`RoundZero`]).
+fn entry_turn(
+    p: &ProjectedEdgeQ,
+    schedule: &Schedule,
+    chart: RotationalChartQ,
+    zero: Option<RoundZero>,
+) -> ([Interval; 2], Option<ProjectedTerms>) {
+    let rates = |at: &FrameJets| {
+        [
+            at.du,
+            match chart {
+                RotationalChartQ::Torus { major, .. } => tube_jets(major, at).rate,
+                _ => Jet::cst(Interval::zero()),
+            },
+        ]
+    };
+    let (first, round_zero) = match zero {
+        Some(zero) => {
+            let ([du, dv, a, b], [_, _, ra, rb]) =
+                framed_integrals(&p.carrier, schedule.at(0), |at| {
+                    let [du, dv] = rates(at);
+                    let [a, b] = round_zero_integrand(zero, p, at);
+                    [du, dv, a, b]
+                });
+            let terms = ProjectedTerms {
+                terms: [a, b],
+                removable: [ra, rb],
+            };
+            ([du, dv], Some(terms))
+        }
+        None => (framed_integrals(&p.carrier, schedule.at(0), rates).0, None),
+    };
+    let turn = told_turns(
         |scale| {
+            if scale == 1 {
+                return first;
+            }
             let pieces = |i: usize| (schedule.0[i] * scale).min(MOST_SPAN_PIECES);
-            framed_integrals(&p.carrier, pieces, |at| {
-                [
-                    at.du,
-                    match chart {
-                        RotationalChartQ::Torus { major, .. } => tube_jets(major, at).rate,
-                        _ => Jet::cst(Interval::zero()),
-                    },
-                ]
-            })
-            .0
+            framed_integrals(&p.carrier, pieces, rates).0
         },
         |scale| schedule.0.iter().all(|&n| n * scale >= MOST_SPAN_PIECES),
-    )
+    );
+    (turn, round_zero)
 }
 
 /// **The ladder an edge's turns are read on**: `read(scale)` at scale
@@ -1195,23 +1248,25 @@ fn torus_projected(
 /// `Σ h·sup speed` over its pieces ([`RotationalChartQ::projected_speed`]);
 /// `NaN` where a piece reads no bound.
 fn projected_metric_length(e: &ProjectedEdgeQ, chart: RotationalChartQ) -> f64 {
-    let rate = |at: &FrameJets| {
+    // The speed reads the frame's values and the height's slope: a
+    // net's piece is read at two coefficients.
+    fn rate<const K: usize>(chart: RotationalChartQ, at: &FrameJets<K>) -> f64 {
         let speed = chart.projected_speed(at);
         if speed.is_certified() {
             speed.hi()
         } else {
             f64::NAN
         }
-    };
+    }
     match &e.carrier {
         FramedQ::Net(net) => {
-            rational_rate_bound(net, PROJECTED_ENTRY_PIECES, |j| rate(&net_rate(j)))
+            rational_rate_bound::<2>(net, PROJECTED_ENTRY_PIECES, |j| rate(chart, &net_rate(j)))
         }
         FramedQ::Conic { cuts, .. } | FramedQ::Line { cuts, .. } => rate_bound_over(
             cut_intervals(cuts),
             PROJECTED_ENTRY_PIECES,
             |(), _, _| (),
-            |(), t| rate(&analytic_rate(&e.carrier, t)),
+            |(), t| rate(chart, &analytic_rate(&e.carrier, t)),
         ),
     }
 }
@@ -1229,10 +1284,74 @@ struct EdgeEntry {
     /// A projected edge's pieces per span; empty for a harmonic or a
     /// spiric edge.
     schedule: Schedule,
+    /// A projected edge's round-0 chart terms, where the entry read them
+    /// ([`RoundZero`]).
+    round_zero: Option<ProjectedTerms>,
 }
 
-/// What the lane reads of `e` before the rounds.
-fn edge_entry(e: &EdgeTermQ, chart: RotationalChartQ) -> Result<EdgeEntry, PropsError> {
+/// **The chart terms a call's round 0 reads, read with the turn.** Round
+/// 0's pieces are the turn's first reading's ([`entry_turn`]), and the
+/// rule integrates each integrand on its own, so one pass over those
+/// pieces reads both, bit for bit as two would: a call whose window
+/// opens at round 0 hands its chart's integrand to the entry. The torus
+/// reads its terms through a running primitive ([`torus_projected`]), a
+/// rule of its own, and has none.
+#[derive(Clone, Copy)]
+enum RoundZero {
+    /// [`cylinder_edge_terms`]' `[−∫F du, −∫G du]` about `anchor`.
+    Cylinder { radius: Interval, anchor: f64 },
+    /// [`sphere_edge_area`]'s `−∫G du`, read in the first slot.
+    Sphere { radius: Interval },
+}
+
+/// A projected edge's chart terms at round 0, the traversal NOT folded
+/// in, and the part of each width a later round removes.
+#[derive(Clone, Copy)]
+struct ProjectedTerms {
+    terms: [Interval; 2],
+    removable: [f64; 2],
+}
+
+/// The round-0 integrand a call whose window opens at `first` hands its
+/// entries ([`RoundZero`]): `None` for a later window, for the torus, and
+/// for a cylinder whose anchor the lane refuses after the entries.
+fn round_zero_reading(face: &RotationalFaceQ, first: usize) -> Option<RoundZero> {
+    if first != 0 {
+        return None;
+    }
+    match face.chart {
+        RotationalChartQ::Cylinder { radius } => level_anchor(&face.loops)
+            .ok()
+            .map(|anchor| RoundZero::Cylinder { radius, anchor }),
+        RotationalChartQ::Sphere { radius, .. } => Some(RoundZero::Sphere { radius }),
+        RotationalChartQ::Torus { .. } => None,
+    }
+}
+
+/// `[F·du, G·du]` negated, as [`cylinder_edge_terms`] and
+/// [`sphere_edge_area`] integrate them at a frame point (the sphere's in
+/// the first slot).
+fn round_zero_integrand(zero: RoundZero, p: &ProjectedEdgeQ, at: &FrameJets) -> [Jet; 2] {
+    let neg = -Interval::one();
+    match zero {
+        RoundZero::Cylinder { radius, anchor } => {
+            let [f, g] = cylinder_projected_forms(radius, p, at, anchor);
+            [f.mul(at.du).scale(neg), g.mul(at.du).scale(neg)]
+        }
+        RoundZero::Sphere { radius } => [
+            sphere_projected_g(radius, at).mul(at.du).scale(neg),
+            Jet::cst(Interval::zero()),
+        ],
+    }
+}
+
+/// What the lane reads of `e` before the rounds, and with the turn the
+/// chart terms `zero` names.
+fn edge_entry(
+    e: &EdgeTermQ,
+    chart: RotationalChartQ,
+    zero: Option<RoundZero>,
+) -> Result<EdgeEntry, PropsError> {
     Ok(match e {
         EdgeTermQ::Harmonic(h) => {
             if !matches!(chart, RotationalChartQ::Cylinder { .. }) && !iso_harmonic_shape(h) {
@@ -1244,12 +1363,13 @@ fn edge_entry(e: &EdgeTermQ, chart: RotationalChartQ) -> Result<EdgeEntry, Props
                 length: harmonic_metric_length(h, chart),
                 turn: None,
                 schedule: Schedule::default(),
+                round_zero: None,
             }
         }
         EdgeTermQ::Projected(p) => {
             let length = projected_metric_length(p, chart);
             let schedule = span_schedule(p, chart);
-            let turn = entry_turn(p, &schedule, chart);
+            let (turn, round_zero) = entry_turn(p, &schedule, chart, zero);
             if !(length.is_finite() && turn.iter().all(|t| t.is_certified())) {
                 return Err(PropsError::QuadratureUnsupported {
                     what: "a projected edge whose chart speed or turn reads no enclosure — its \
@@ -1260,6 +1380,7 @@ fn edge_entry(e: &EdgeTermQ, chart: RotationalChartQ) -> Result<EdgeEntry, Props
                 length,
                 turn: Some(turn),
                 schedule,
+                round_zero,
             }
         }
         EdgeTermQ::Spiric(w) => {
@@ -1296,6 +1417,7 @@ fn edge_entry(e: &EdgeTermQ, chart: RotationalChartQ) -> Result<EdgeEntry, Props
                 length,
                 turn: Some([du, dv]),
                 schedule: Schedule::default(),
+                round_zero: None,
             }
         }
     })
@@ -1320,13 +1442,8 @@ fn cylinder_edge_terms(
             )
         }
         EdgeTermQ::Projected(p) => {
-            let (terms, [rf, _]) = projected_integrals(p, entry.schedule.at(round), |at| {
-                let [f, g] = cylinder_projected_forms(radius, p, at, anchor);
-                [
-                    f.mul(at.du).scale(-Interval::one()),
-                    g.mul(at.du).scale(-Interval::one()),
-                ]
-            });
+            let (terms, [rf, _]) =
+                projected_at(p, entry, round, RoundZero::Cylinder { radius, anchor });
             (terms, rf)
         }
         EdgeTermQ::Spiric(_) => ([Interval::refused(); 2], f64::INFINITY),
@@ -1351,11 +1468,7 @@ fn sphere_edge_area(
     let (area, removable) = match e {
         EdgeTermQ::Harmonic(h) => (rim_terms(h, |v| [sphere_g(radius, v)]).0[0], 0.0),
         EdgeTermQ::Projected(p) => {
-            let ([g], [rg]) = projected_integrals(p, entry.schedule.at(round), |at| {
-                [sphere_projected_g(radius, at)
-                    .mul(at.du)
-                    .scale(-Interval::one())]
-            });
+            let ([g, _], [rg, _]) = projected_at(p, entry, round, RoundZero::Sphere { radius });
             (g, rg * radius.mag())
         }
         EdgeTermQ::Spiric(_) => (Interval::refused(), f64::INFINITY),
@@ -1653,10 +1766,18 @@ fn chart_term_at(term: &ChartTermQ, schedules: &[Schedule], round: usize) -> (In
 
 /// Each edge's entry on the chart ([`edge_entry`]), loop by loop: what
 /// the lane and the side reader both start from.
-fn face_entries(face: &RotationalFaceQ) -> Result<Vec<Vec<EdgeEntry>>, PropsError> {
+fn face_entries(
+    face: &RotationalFaceQ,
+    zero: Option<RoundZero>,
+) -> Result<Vec<Vec<EdgeEntry>>, PropsError> {
     face.loops
         .iter()
-        .map(|edges| edges.iter().map(|e| edge_entry(e, face.chart)).collect())
+        .map(|edges| {
+            edges
+                .iter()
+                .map(|e| edge_entry(e, face.chart, zero))
+                .collect()
+        })
         .collect()
 }
 
@@ -1768,7 +1889,7 @@ pub fn rotational_cut_face_rounds<T: Decide>(
             return Err(unsupported());
         }
     }
-    let entries = face_entries(face)?;
+    let entries = face_entries(face, round_zero_reading(face, window.first))?;
     let (turns, counts) = loop_windings::<T>(face, &entries, band)?;
     let term_pad = chart_term_pad(face, &entries, band);
     if !term_pad.is_finite() {
@@ -2010,7 +2131,7 @@ pub fn rotational_material_sign<T: Decide>(
     // Every edge's entry before any side is read: the windings below
     // need them all, and a pole count that settles the side early still
     // reads them (the cost item, `work/lathe/`).
-    let entries = face_entries(face)?;
+    let entries = face_entries(face, round_zero_reading(face, 0))?;
     let (turns, counts) = loop_windings::<T>(face, &entries, band)?;
     // The poles' count: holding one, the azimuth turns say the side.
     // Reachable only by a face whose bit this reading agrees with: a
@@ -2930,7 +3051,7 @@ mod tests {
                 .collect();
             let anchor = level_anchor(&loops).unwrap();
             let a_s = loops.iter().flatten().fold(Interval::zero(), |a, e| {
-                let entry = edge_entry(e, chart).unwrap();
+                let entry = edge_entry(e, chart, None).unwrap();
                 a + cylinder_edge_terms(e, &entry, pt(1.0), anchor, 0).0[0]
             });
             let bounds = FaceCutBounds {
