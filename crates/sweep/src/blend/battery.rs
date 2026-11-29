@@ -16,6 +16,29 @@
 //! (`dihedral_sign`), and whose in-band or mixed
 //! reading refuses as [`super::BlendError::WedgeUnsettled`].
 //!
+//! The file holds:
+//!
+//! - the request ([`BlendRequest`]) and [`run_battery`] with the
+//!   [`BatteryVerdict`] it returns;
+//! - the predicates, with the arm dispatch each link resolves through
+//!   ([`resolve_link`]), the turn readings predicate 6 decides on
+//!   ([`TurnVerdict`], [`TurnReading`]) and the junction verdict the
+//!   open-chain door shares with predicate 2 ([`JointVerdict`]);
+//! - the refusal-payload helpers every predicate writes its margin
+//!   through ([`measured`], [`classified`]);
+//! - the geometry readers the predicates share with the reach and the
+//!   planar plan ([`outward`], [`carrier_of`], [`same_supports`]), and
+//!   the face-corner reading at a band's end vertex the surgery shares
+//!   ([`cap_incidence`]);
+//! - the [`Convexity`] re-export and the readers that turn a stored
+//!   convexity into a sense, a signed radius or a side
+//!   ([`blend_sense`], [`signed`], [`ball_side`], [`sided`]), read
+//!   mostly by the arms and the planar plan.
+//!
+//! What the predicates read and hand on is modelled beside it: the
+//! links and the chains walked from them in [`super::chain`], the band
+//! ends predicate 6 decides in [`super::band_end`].
+//!
 //! # The ordering claim, stated so it can be attacked
 //!
 //! The claim this module makes is: **if [`run_battery`] returns
@@ -43,14 +66,16 @@ use geom::{Curve3, EllipseInvalid};
 use geom_brep::SurfaceSide;
 use geom_core::UnitVec3;
 use geom_core::{Band, Bounds, Decide, Lever, Margin, MarginDiag, Point3, Real, Sign, Vec3};
-use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, SurfaceKey, VertexKey};
+use topo::{Body, EdgeKey, EntityId, FaceKey, SurfaceKey, VertexKey};
 
 use super::arms::{
     BallSection, BlendArm, Branch, EdgeBlend, Meridian, Ruling, SupportTrace, chamfer_feet,
     chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit, line_meet, offset_room,
     plane_plane_blend, plane_sphere_blend, plane_sphere_room,
 };
+use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnRunOut};
 use super::build::fan_at;
+use super::chain::{Chain, ChainClosure, Link, break_at_turns, walk_chains};
 use super::junction::JUNCTION_NO_HOST;
 use super::open::end_face::CycleReading;
 use super::surgery::{
@@ -255,200 +280,6 @@ pub struct BlendRequest<'a, T: Real> {
     pub size: T,
 }
 
-/// One resolved link of a chain: its edge, its two supports (with
-/// their outward normals already folded through the stored sense
-/// bits), the analytic arm it takes, and the blend that arm derives.
-#[derive(Clone, Debug)]
-pub struct Link<T: Real> {
-    /// The edge being blended.
-    pub edge: EdgeKey,
-    /// The face on the `he_plus` side.
-    pub face_a: FaceKey,
-    /// The face on the `he_minus` side.
-    pub face_b: FaceKey,
-    /// The `he_plus` half-edge — the traversal whose direction the
-    /// convexity margin is signed against.
-    pub he_plus: HalfEdgeKey,
-    /// The edge's start vertex (`he_plus`'s start).
-    pub start: VertexKey,
-    /// The edge's end vertex.
-    pub end: VertexKey,
-    /// Which analytic arm the support pair takes.
-    pub arm: BlendArm,
-    /// The blend the arm derives — surface, spine curvature, and the
-    /// two trimlines with their EXACT setbacks.
-    pub blend: EdgeBlend<T>,
-    /// The link's convexity verdict.
-    pub convexity: Convexity,
-    /// The margin that verdict was decided from, kept whole: the sign
-    /// the edge's wedge fold decided at its first station
-    /// (`dihedral_sign`) on a crease, and on a knife link, whose
-    /// faces meet smoothly, the end its convexity came from
-    /// (`material_cusp_side`).
-    /// The chain's sign-consistency check refuses on a link whose
-    /// verdict disagrees with the chain's, and the number that refusal
-    /// owes its reader is THIS one — the reading the classifier
-    /// actually judged — not a fresh quantity sampled at the refusal.
-    pub convexity_margin: ClassifiedMargin,
-    /// The folded lever arm used by this link's angular predicates.
-    pub arm_len: Lever<T>,
-    /// A curved arm's coaxiality, decided from values: the two supports
-    /// read as sharing the axis ([`topo::Relation::Coaxial`]) or the
-    /// ruling ([`topo::Relation::CoRuled`]) the band is minted on, the
-    /// margin `fillet3_support_coaxiality` decided Zero. `None` on a
-    /// planar row, which decides none.
-    pub support_axis: Option<topo::Coincidence>,
-}
-
-impl<T: Real> Link<T> {
-    /// **This link's trim on its support `face`** — the trimline there
-    /// and the setback to it; `None` when `face` is neither support.
-    pub(crate) fn trim_on(&self, face: FaceKey) -> Option<&super::arms::Trim<T>> {
-        (self.face_a == face || self.face_b == face)
-            .then(|| self.blend.trims(self.face_a == face).0)
-    }
-
-    /// **This link's support across from `face`**: the other of its two
-    /// supports when `face` is one, `face_a` otherwise.
-    pub(crate) fn across(&self, face: FaceKey) -> FaceKey {
-        if self.face_a == face {
-            self.face_b
-        } else {
-            self.face_a
-        }
-    }
-}
-
-/// How a chain terminates.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChainClosure {
-    /// The chain closes on itself: predicate 4 is the G1 closure test
-    /// at every junction, wrap-around included.
-    Closed,
-    /// The chain has two ends: predicate 4 is the termination
-    /// classification, and predicate 6 judges each end's corner.
-    Open {
-        /// The first end.
-        head: VertexKey,
-        /// The last end.
-        tail: VertexKey,
-    },
-}
-
-/// A junction of a chain: the vertex at which two consecutive links
-/// meet, with the two links that meet there.
-///
-/// The links are carried BY POSITION in [`Chain::links`]' order, read
-/// off the walk that found them incident to the vertex — so the check
-/// that judges the junction is handed the two carriers that actually
-/// arrive there, and no reader reconstructs the pair from where the
-/// junction sits in a list. On a closed chain the wrap-around junction
-/// pairs the last link with the first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Junction {
-    /// The vertex the two links meet at.
-    pub vertex: VertexKey,
-    /// The link arriving at the vertex, as a position in walk order.
-    /// Crate-private with [`Junction::arriving`] as its reader: the
-    /// positions index [`Chain`]'s private links, so a consumer can
-    /// read a junction's pair but not spell one the chain does not have.
-    pub(crate) arriving: usize,
-    /// The link leaving it: the position after `arriving` in walk
-    /// order, or `0` for a closed chain's wrap-around. Read through
-    /// [`Junction::leaving`], for the reason `arriving` is private.
-    pub(crate) leaving: usize,
-}
-
-impl Junction {
-    /// The link arriving at the vertex, as a position in
-    /// [`Chain::links`]' order.
-    #[must_use]
-    pub fn arriving(&self) -> usize {
-        self.arriving
-    }
-
-    /// The link leaving the vertex, as a position in
-    /// [`Chain::links`]' order.
-    #[must_use]
-    pub fn leaving(&self) -> usize {
-        self.leaving
-    }
-}
-
-/// One resolved chain.
-///
-/// **A chain has a first link.** [`walk_chains`] mints one from a seed
-/// link and only ever grows it, so "no links" is not a state this type
-/// can hold — which is why [`Chain::first`] hands one back without an
-/// `Option`, and why nothing downstream carries an empty-chain
-/// refusal. The two link fields are private for exactly that reason: a
-/// public `Vec` would re-admit the state the walk cannot produce.
-#[derive(Clone, Debug)]
-pub struct Chain<T: Real> {
-    /// The chain's first link, in walk order.
-    first: Link<T>,
-    /// The links after [`Chain::first`], in walk order.
-    rest: Vec<Link<T>>,
-    /// The vertices at which consecutive links meet — the junctions
-    /// predicate 4 judges — each with the two links that meet there.
-    /// One per adjacent pair, plus the wrap-around on a closed chain,
-    /// in walk order: `junctions[i]` sits between links `i` and
-    /// `i + 1`. The check reads each junction's OWN pair and not this
-    /// order; the order is kept so the record is the same chain from
-    /// any seed, which is what a row that names "the first junction"
-    /// of an open chain reads (`junctions[0]`) whichever link seeded
-    /// the walk. The closed-chain pairing rows compare sets and read
-    /// no order.
-    pub junctions: Vec<Junction>,
-    /// How it terminates.
-    pub closure: ChainClosure,
-}
-
-impl<T: Real> Chain<T> {
-    /// Assemble a chain from its first link and the rest.
-    ///
-    /// The signature is the invariant: there is no way to spell a chain
-    /// with no links, here or anywhere else.
-    #[must_use]
-    pub(crate) fn new(
-        first: Link<T>,
-        rest: Vec<Link<T>>,
-        junctions: Vec<Junction>,
-        closure: ChainClosure,
-    ) -> Self {
-        Self {
-            first,
-            rest,
-            junctions,
-            closure,
-        }
-    }
-
-    /// The chain's first link in walk order — always present.
-    pub fn first(&self) -> &Link<T> {
-        &self.first
-    }
-
-    /// The links after [`Chain::first`], in walk order.
-    pub fn rest(&self) -> &[Link<T>] {
-        &self.rest
-    }
-
-    /// Every link, in walk order. Never empty.
-    pub fn links(&self) -> impl Iterator<Item = &Link<T>> + Clone {
-        core::iter::once(&self.first).chain(self.rest.iter())
-    }
-
-    /// How many links the chain has — at least one.
-    ///
-    /// Not `len`, so that no `is_empty` is owed: a constant `false`
-    /// would be an accessor whose only effect is to suggest the
-    /// question is open.
-    pub fn link_count(&self) -> usize {
-        1 + self.rest.len()
-    }
-}
-
 /// The battery's verdict: every chain resolved, every predicate
 /// definitely satisfied. Holding one of these is the licence to
 /// construct.
@@ -510,37 +341,6 @@ impl<T: Real> BatteryVerdict<T> {
             .chain(&self.joints)
             .chain(self.turns.iter().filter_map(Turn::coincidence))
     }
-}
-
-/// **How a band ends**: predicate 6's verdict at each end of an open
-/// chain, which the plans read rather than re-deciding it. The pair's
-/// chain through a mixed corner is a link, not an end, so that corner
-/// rides on the patch its three requested edges close.
-enum BandEnd<T: Real> {
-    /// All three edges of a trivalent vertex requested: the corner
-    /// patch, and at a vertex whose edges round both ways the mixed
-    /// corner, the odd band cut off in `E` and the pair's link through
-    /// it.
-    Patch(Option<MixedVertex>),
-    /// One edge requested: cut off in the section its end face cuts.
-    CutOff(EndSection<T>),
-    /// Two edges requested, their bands' feet on the third one point.
-    Mitre(Box<Turn<T>>),
-    /// Two edges requested, their bands' feet on the third apart.
-    Overrun(Box<Turn<T>>),
-}
-
-/// **A mixed corner predicate 6 admitted with all three edges
-/// requested** ([`mixed_corner_square`]): the odd edge, whose convexity
-/// differs from the other two, and `E`, the face it does not lie in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct MixedVertex {
-    /// The corner's vertex.
-    pub(crate) vertex: VertexKey,
-    /// The odd edge.
-    pub(crate) odd: EdgeKey,
-    /// The face the pair shares, `E`.
-    pub(crate) host: FaceKey,
 }
 
 /// A face's outward normal at `p`: the implicit gradient folded
@@ -1712,186 +1512,6 @@ fn curved_arm<T: Decide + Bounds>(
     }
 }
 
-/// Walk the requested links into maximal chains.
-///
-/// The rule is structural and it is the one that makes predicates 4
-/// and 6 disjoint. It counts link ENDS — a self-closed link has two,
-/// both at its one vertex. At a vertex holding **exactly two**
-/// requested link ends of two distinct links, the chain CONTINUES and
-/// the vertex is a junction, judged by predicate 4 (G1). At a vertex
-/// holding any other number — one (a free end) or three or more (a
-/// corner) — the chain TERMINATES and the vertex is judged by
-/// predicate 6 (corner configuration). A self-closed link's vertex
-/// holds its own two ends, so the link walks alone: with nothing else
-/// there its chain closes on itself, and beside anything else the
-/// vertex is a corner.
-///
-/// That is why filleting all twelve edges of a box yields twelve
-/// one-link OPEN chains terminating in eight trihedral corners
-/// (three links meet at every box vertex), while filleting a pip rim
-/// yields one CLOSED chain (two links meet at every rim vertex) —
-/// with no geometric decision taken anywhere in the walk.
-pub(crate) fn walk_chains<T: Decide>(links: Vec<Link<T>>) -> Vec<Chain<T>> {
-    let mut inc: Vec<(VertexKey, Vec<usize>)> = Vec::new();
-    let bump = |v: VertexKey, i: usize, inc: &mut Vec<(VertexKey, Vec<usize>)>| match inc
-        .iter_mut()
-        .find(|(k, _)| *k == v)
-    {
-        Some((_, xs)) => xs.push(i),
-        None => inc.push((v, vec![i])),
-    };
-    // Every link counts at both its ends, a self-closed link's one
-    // vertex included (the header's rule).
-    for (i, l) in links.iter().enumerate() {
-        bump(l.start, i, &mut inc);
-        bump(l.end, i, &mut inc);
-    }
-    let junction = |v: VertexKey, inc: &[(VertexKey, Vec<usize>)]| -> Option<Vec<usize>> {
-        inc.iter()
-            .find(|(k, _)| *k == v)
-            .filter(|(_, xs)| xs.len() == 2)
-            .map(|(_, xs)| xs.clone())
-    };
-    let ends = |i: usize| (links[i].start, links[i].end);
-    let mut used = vec![false; links.len()];
-    let mut chains: Vec<Chain<T>> = Vec::new();
-    for seed in 0..links.len() {
-        if used[seed] {
-            continue;
-        }
-        used[seed] = true;
-        let (mut head, mut tail) = ends(seed);
-        // The run is held as its SEED plus the two directions it grew
-        // in, rather than as one `Vec` that happens never to be empty.
-        // Non-emptiness is then the shape — there is always a seed —
-        // and "the walk produced no links" is a state this loop does
-        // not spell.
-        let mut before: Vec<usize> = Vec::new();
-        let mut after: Vec<usize> = Vec::new();
-        // The run's two end links, by input index: the link whose far
-        // end is `head` and the one whose far end is `tail`.
-        let (mut head_link, mut tail_link) = (seed, seed);
-        // Every junction met, as `(vertex, arriving, leaving)` in INPUT
-        // indices — the two links the walk found incident there, the
-        // arriving one earlier in walk order. Remapped to chain
-        // positions once the run's order is fixed, below.
-        let mut joints: Vec<(VertexKey, usize, usize)> = Vec::new();
-        let mut closed = head == tail;
-        // Forward, then backward, through junction vertices only.
-        for forward in [true, false] {
-            loop {
-                let at = if forward { tail } else { head };
-                let Some(pair) = junction(at, &inc) else {
-                    break;
-                };
-                let own = if forward { tail_link } else { head_link };
-                let Some(&next) = pair.iter().find(|&&j| !used[j]) else {
-                    // Both links at this junction are already in the
-                    // run: the chain has closed on itself, and the
-                    // junction is between the run's own end link and
-                    // the other link at this vertex.
-                    let grew = !before.is_empty() || !after.is_empty();
-                    if pair.iter().all(|&j| used[j]) && grew {
-                        closed = true;
-                        // The junction holds exactly two links and one
-                        // of them is the run's own end link; a pair
-                        // that does not contain `own` is a walk that
-                        // arrived here along a link the vertex does
-                        // not carry, and that is loud rather than a
-                        // pairing taken on the wrong link.
-                        let other = match pair[..] {
-                            [a, b] if a == own => b,
-                            [a, b] if b == own => a,
-                            _ => unreachable!(
-                                "chain walk: the run arrived at this junction along its own \
-                                 end link, so that link is one of the two incident here"
-                            ),
-                        };
-                        joints.push(if forward {
-                            (at, own, other)
-                        } else {
-                            (at, other, own)
-                        });
-                    }
-                    break;
-                };
-                used[next] = true;
-                let (a, b) = ends(next);
-                let other = if a == at { b } else { a };
-                if forward {
-                    joints.push((at, own, next));
-                    after.push(next);
-                    tail = other;
-                    tail_link = next;
-                } else {
-                    joints.push((at, next, own));
-                    before.push(next);
-                    head = other;
-                    head_link = next;
-                }
-                if head == tail {
-                    closed = true;
-                    break;
-                }
-            }
-        }
-        let closure = if closed {
-            ChainClosure::Closed
-        } else {
-            ChainClosure::Open { head, tail }
-        };
-        // Head-first order: the backward run reversed, then the seed,
-        // then the forward run. Both arms are ordinary — a run that
-        // never extended backwards heads at its own seed.
-        before.reverse();
-        let (first, rest) = match before.split_first() {
-            Some((&far, between)) => {
-                let mut rest: Vec<usize> = between.to_vec();
-                rest.push(seed);
-                rest.extend(after);
-                (far, rest)
-            }
-            None => (seed, after),
-        };
-        // A junction's links as POSITIONS in the chain's walk order,
-        // which is what the check indexes. Every link a junction names
-        // was pushed into this run by the step that recorded it.
-        let position = |i: usize| -> usize {
-            if i == first {
-                return 0;
-            }
-            match rest.iter().position(|&j| j == i) {
-                Some(p) => p + 1,
-                None => unreachable!(
-                    "chain walk: a junction names a link the run it was recorded in \
-                     does not carry"
-                ),
-            }
-        };
-        let mut junctions: Vec<Junction> = joints
-            .into_iter()
-            .map(|(vertex, arriving, leaving)| Junction {
-                vertex,
-                arriving: position(arriving),
-                leaving: position(leaving),
-            })
-            .collect();
-        // Walk order along the chain, so `junctions[i]` sits between
-        // links `i` and `i + 1` — the wrap-around, recorded last by the
-        // backward pass, sorts to the end by its arriving link. Nothing
-        // in the battery reads the order (`Chain::junctions`' doc says
-        // who does).
-        junctions.sort_by_key(|j| j.arriving);
-        chains.push(Chain::new(
-            links[first].clone(),
-            rest.into_iter().map(|i| links[i].clone()).collect(),
-            junctions,
-            closure,
-        ));
-    }
-    chains
-}
-
 /// **Predicate 4 over one walked chain**: every junction judged by
 /// [`chain_g1`] at its own two carriers, returning the junctions (as
 /// positions in [`Chain::junctions`]) where two plane–plane links turn
@@ -2120,83 +1740,6 @@ pub(crate) fn broken_at_turns<T: Decide + Bounds>(
         broken.extend(break_at_turns(chain, &turns));
     }
     Ok((broken, joints))
-}
-
-/// **Break a chain at its turns** — `turns` indexes
-/// [`Chain::junctions`] — into the runs between them, each an OPEN
-/// chain whose ends are the turn vertices (or the chain's own ends).
-/// The junctions inside a run keep their pairing, re-indexed to the
-/// run's own walk order. A closed chain with a turn opens there: its
-/// runs are read starting after its first turn, so the wrap-around
-/// junction, if it is not a turn, falls inside a run like any other.
-fn break_at_turns<T: Real>(chain: Chain<T>, turns: &[usize]) -> Vec<Chain<T>> {
-    if turns.is_empty() {
-        return vec![chain];
-    }
-    let n = chain.link_count();
-    let links: Vec<Link<T>> = chain.links().cloned().collect();
-    // Each turn ends the run its arriving link belongs to.
-    let turn_at = |arriving: usize| -> Option<VertexKey> {
-        turns
-            .iter()
-            .map(|&t| chain.junctions[t])
-            .find(|j| j.arriving == arriving)
-            .map(|j| j.vertex)
-    };
-    let (start, mut head) = match chain.closure {
-        ChainClosure::Open { head, .. } => (0, head),
-        ChainClosure::Closed => {
-            let first = chain.junctions[turns[0]];
-            (first.leaving, first.vertex)
-        }
-    };
-    let mut runs: Vec<(Vec<usize>, VertexKey, VertexKey)> = Vec::new();
-    let mut run: Vec<usize> = Vec::new();
-    for step in 0..n {
-        let i = (start + step) % n;
-        run.push(i);
-        if let Some(v) = turn_at(i) {
-            runs.push((core::mem::take(&mut run), head, v));
-            head = v;
-        }
-    }
-    if let ChainClosure::Open { tail, .. } = chain.closure {
-        runs.push((run, head, tail));
-    } else {
-        // A closed chain's walk starts after a turn and so ends on one.
-        // One turn is enough: a rim of straight links closes only by
-        // turning at three junctions or more, but a teardrop's two
-        // lines meet at one corner and are closed by an arc tangent to
-        // both, so its one run starts and ends at that corner, where the
-        // end names two of three edges, the turn
-        // (`band_planar_cut_off::a_closed_rim_with_one_turn_breaks_there_into_one_open_mixed_chain`).
-        debug_assert!(run.is_empty(), "a closed chain's runs end at turns");
-    }
-    runs.into_iter()
-        .filter_map(|(run, head, tail)| {
-            let (&first, rest) = run.split_first()?;
-            let position = |i: usize| run.iter().position(|&k| k == i);
-            let mut junctions: Vec<Junction> = chain
-                .junctions
-                .iter()
-                .filter_map(|j| {
-                    Some(Junction {
-                        vertex: j.vertex,
-                        arriving: position(j.arriving)?,
-                        leaving: position(j.leaving)?,
-                    })
-                })
-                .filter(|j| j.leaving == j.arriving + 1)
-                .collect();
-            junctions.sort_by_key(|j| j.arriving);
-            Some(Chain::new(
-                links[first].clone(),
-                rest.iter().map(|&i| links[i].clone()).collect(),
-                junctions,
-                ChainClosure::Open { head, tail },
-            ))
-        })
-        .collect()
 }
 
 /// **Run the battery** — C8's six predicates over the request's
@@ -2481,132 +2024,6 @@ fn is_seam_vertex<T: Decide>(
         // door's answer: both rim arcs here are in the rim it lists.
         1 => rim_lists(arrive, &rim.iter().map(|(e, _)| *e).collect::<Vec<_>>()),
         _ => false,
-    }
-}
-
-/// **What a band's plane end face cuts from it**: a chord from a plane
-/// band, and from a cylinder band the kind [`cap_transverse`] picked —
-/// one kind per configuration (D3).
-#[derive(Clone, Debug)]
-pub enum EndSection<T: Real> {
-    /// A plane band's (the chamfer's) section, at any angle: the
-    /// straight chord between the feet.
-    Chord,
-    /// The end face is perpendicular to the spine: the section is the
-    /// circle of the band's radius about the spine's crossing.
-    Circle,
-    /// The end face is oblique: the section is this ellipse, as
-    /// [`geom::Curve3::ellipse`] admitted it — about the origin, its
-    /// axis the end face's unit normal, its minor semi-axis the band's
-    /// radius across the tilt and its major the radius over the
-    /// cosine of the tilt, along the tilt's trace. The plan carries it
-    /// to the spine's crossing.
-    Ellipse(Curve3<T>),
-}
-
-/// **A turn predicate 6 admitted**: two of a trivalent vertex's three
-/// edges requested, the third, `edge`, not, and the two bands' feet on
-/// it decided one point or definitely apart ([`turn_at`]). The two
-/// bands meet along their intersection, from `crossing` on the face
-/// they share down to `edge`'s face that the nearer foot lies on; where
-/// the feet stand apart, the band reaching further is cut off past the
-/// mitre by that face ([`Overrun`]). `edge` ends at `foot`. The
-/// battery's reading of the turn is the only one: the planar band's
-/// plan carves from these fields.
-#[derive(Clone, Debug)]
-pub struct Turn<T: Real> {
-    /// The vertex the two bands end at.
-    pub vertex: VertexKey,
-    /// The two requested edges, in key order; `others` and `out` are
-    /// in the same order.
-    pub requested: [EdgeKey; 2],
-    /// The unrequested edge.
-    pub edge: EdgeKey,
-    /// The face both requested edges bound.
-    pub shared: FaceKey,
-    /// Each requested edge's other support: a face of `edge`.
-    pub others: [FaceKey; 2],
-    /// Each requested edge's unit direction out of `vertex`.
-    pub out: [Vec3<T>; 2],
-    /// Where the two bands' trimlines on `shared` cross.
-    pub crossing: Point3<T>,
-    /// Where `edge` ends: at a mitre the midpoint of the two bands'
-    /// feet on it, which the verdict put within its zero band of each
-    /// other; at an overrun the far band's foot.
-    pub foot: Point3<T>,
-    /// What the verdict decided of the feet.
-    pub run_out: TurnRunOut<T>,
-}
-
-/// **How a turn's mitre meets its third edge** ([`Turn::run_out`]).
-#[derive(Clone, Debug)]
-pub enum TurnRunOut<T: Real> {
-    /// The two bands' feet on the third edge are one point, so the mitre
-    /// lands on it and four edges meet there: the coincidence the
-    /// verdict decided ([`topo::Relation::CommonFoot`], the gap and the
-    /// chord both decided Zero).
-    Mitre(topo::Coincidence),
-    /// The feet stand definitely apart, both readings on one side: the
-    /// OVERRUN.
-    Overrun(Overrun<T>),
-}
-
-/// **A turn's overrun**: the mitre lands first on the near band's face
-/// of the third edge, at `end` on that band's trimline, and the far band
-/// `far` is cut off past it by that face, from `end` down to its own
-/// foot ([`Turn::foot`]) — band `far`'s cut-off at that face, clipped at
-/// `end`. A fillet's cut-off arc is tangent to the mitre at `end` and to
-/// the third edge at the far foot (the crate README's turn clause). A
-/// just-definite overrun leaves an edge from `end` to the far foot, a
-/// chord or an arc, barely longer than the band's `escalate` width.
-#[derive(Clone, Debug)]
-pub struct Overrun<T: Real> {
-    /// The far band, as an index into [`Turn::requested`].
-    pub far: usize,
-    /// The mitre's end `q`, on the near band's trimline on its face of
-    /// the third edge: the mitre's plane met with that trimline.
-    pub end: Point3<T>,
-    /// The far band's section by the near band's face of the third
-    /// edge: a chamfer's chord, a fillet's circle or ellipse as
-    /// `fillet3_cap_transverse` picks it for any cut-off.
-    pub section: EndSection<T>,
-}
-
-impl<T: Real> Overrun<T> {
-    /// The near band, as an index into [`Turn::requested`]: the one the
-    /// mitre is cut across, whose face of the third edge the far band's
-    /// cut-off runs on.
-    pub fn near(&self) -> usize {
-        1 - self.far
-    }
-}
-
-impl<T: Real> Turn<T> {
-    /// The coincidence a mitred turn recorded; an overrun records none.
-    pub fn coincidence(&self) -> Option<&topo::Coincidence> {
-        match &self.run_out {
-            TurnRunOut::Mitre(row) => Some(row),
-            TurnRunOut::Overrun(_) => None,
-        }
-    }
-
-    /// The overrun, where the feet stand apart.
-    pub fn overrun(&self) -> Option<&Overrun<T>> {
-        match &self.run_out {
-            TurnRunOut::Mitre(_) => None,
-            TurnRunOut::Overrun(o) => Some(o),
-        }
-    }
-
-    /// The band's foot on `face`, where its trimline there starts: the
-    /// turn foot, but on the near band's face at an overrun, the mitre's
-    /// end. `None` for a face not in [`Turn::others`].
-    pub fn foot_on(&self, face: FaceKey) -> Option<Point3<T>> {
-        let i = self.others.iter().position(|f| *f == face)?;
-        Some(match self.overrun() {
-            Some(o) if o.near() == i => o.end,
-            _ => self.foot,
-        })
     }
 }
 
