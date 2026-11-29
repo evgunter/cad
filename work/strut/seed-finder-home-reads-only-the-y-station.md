@@ -2,10 +2,12 @@
 id: seed-finder-home-reads-only-the-y-station
 kind: issue
 title: the homed seed finder reads center.y, so every z-poled fixture rolls its own scan
-status: open
+status: review
 opened: 2026-09-08
 priority: P1
-cost: E
+cost: H
+pr: 7869
+branch: strut/rims-by-record
 ---
 
 
