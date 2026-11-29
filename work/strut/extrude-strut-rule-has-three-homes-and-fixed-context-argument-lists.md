@@ -2,10 +2,13 @@
 id: extrude-strut-rule-has-three-homes-and-fixed-context-argument-lists
 kind: issue
 title: extrude's strut rule is spelled in three places and three functions carry the same fixed context as loose arguments
-status: open
+status: closed
 opened: 2026-09-08
 priority: P1
-cost: D
+cost: M
+closed: 2026-11-29
+pr: 7866
+branch: strut/extrude-strut-rule-one-home
 ---
 
 
@@ -72,3 +75,21 @@ and its prose (`work/blend/ambiguity-k-below-the-cap-rim-crossover.md`). The
 strut lane is untouched behaviour: neither half changes what `extrude`
 builds, and a context struct is a signature change across the file that wants
 its own review.
+
+## Closed
+
+2026-11-29, PR 7866. The rule is stated once, at step 4 of
+`crates/sweep/src/extrude.rs`'s module docs, rewritten against the
+whole-wedge reading (`topo::edge_wedge_description`, the
+`SmoothJoinRefuted` arm). `crates/sweep/src/lib.rs`'s joins and rims
+bullets point at steps 4 and 6 and no longer describe
+`classify_dihedral` or the chord-lever crossover. The strut arm's
+comment in `sweep_loop` now keeps only the same-key seam note. The fixed
+context is one `SweepContext { sweep, place, top_place, band, tol }`
+built once in `extrude()`, which derives `top_place`. The per-loop
+vectors became one `Collapsed` per loop. `sweep_loop`, `side_surface`
+and `sweep_full_turn` dropped their `too_many_arguments` allows
+(`upgrade_rim` had already been fixed). Re-priced M: this was a legacy D,
+and the work was a signature change across the file. The revolve's
+sibling is filed as
+`work/lathe/revolve-sweep-loop-carries-its-fixed-context-as-loose-arguments.md`.
