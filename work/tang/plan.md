@@ -34,7 +34,7 @@ contact corners nearest them: **28 budget points**, 20 live rows.
 |---|---|---|---|---|
 | P1 | `a-declared-seam-subtract-and-intersect-stop-at-the-fallback-extent` | M | parked | The sphere-capped tube declared a Seam builds its union, and its subtract and intersect stop at the fallback extent |
 | P1 | `a-torus-seam-graze-needs-the-rim-root-deflated` | M | parked | A G1 torus chain declared a Seam stops at the graze of an edge leaving the rim: a torus×torus seam certifies no side |
-| P1 | `a-turned-lens-keeps-the-door` | M | parked | The turned lens builds only with its discs declared Rest, which D10 retires |
+| P1 | `a-turned-lens-keeps-the-door` | M | closed | The turned lens builds only with its discs declared Rest, which D10 retires |
 | P1 | `declared-cusps-second-order-wedge-arm` | H | parked | Implementation - declared cusps, the second-order wedge arm (#131 ruling) |
 | P1 | `dev1-cylinder-sphere-circle-locus-arm` | H | parked | The circle loci in general form: TangentLocus as a curve carrier with tangent_at, the certified side as data, wedge routing run on the locus, banked with the kissing arm |
 | P1 | `pinch-carrying-machinery-valence-4` | H | open | design - pinch-carrying machinery to support the intersecting equal-radius boolean family (valence-4 section vertices) |
