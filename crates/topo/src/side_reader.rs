@@ -18,7 +18,7 @@
 
 use geom_brep::ladder::{Answering, Climb, Rung, climb};
 use geom_core::UnitVec3;
-use geom_core::{Band, Decide, Indeterminate, Point3, Real, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Lever, Point3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey};
@@ -303,12 +303,11 @@ impl<V> SideUnread<V> {
     }
 }
 
-/// An aim: a point on a face and the face's outward normal there, each
-/// a place ([`AimedLine`]).
-type Aim = (Point3<f64>, Vec3<f64>);
+/// An aim: a point on a face and the face's outward normal there.
+type Aim<T> = (Point3<T>, Vec3<T>);
 
 /// **Where a ray aimed at `face` aims**, and the face's outward normal
-/// there, each read at its middle ([`AimedLine`]). A planar face whose every edge is a line or a circle arc aims at
+/// there. A planar face whose every edge is a line or a circle arc aims at
 /// a point stepped in from its first edge ([`loop_aim`]), which asks
 /// nothing: the ray meets the edges it passes, however near, and crosses
 /// the face by the turn of its loops ([`ray_crossings`]). Another planar
@@ -339,15 +338,12 @@ fn aim_at<T: Decide>(
     face: FaceKey,
     geo: &FaceGeo<T>,
     band: Band,
-) -> Result<Option<Aim>, PointInSolidError> {
-    let place = |aim: Point3<T>, normal: Vec3<T>| (aim.map(T::place), normal.map(T::place));
+) -> Result<Option<Aim<T>>, PointInSolidError> {
     if let Some(geom_brep::PlaneDesc { normal, .. }) = crate::face_normal::face_plane(body, face) {
         if let Some(aim) = loop_aim(body, face, normal) {
-            return Ok(Some((aim, normal.map(T::place))));
+            return Ok(Some((aim, normal)));
         }
-        return Ok(
-            crate::stands::planar_interior_point(body, face, band)?.map(|aim| place(aim, normal))
-        );
+        return Ok(crate::stands::planar_interior_point(body, face, band)?.map(|aim| (aim, normal)));
     }
     let f = body
         .face(face)
@@ -385,7 +381,7 @@ fn aim_at<T: Decide>(
             );
             let jet = chart.ders((u0 + u1) / two, (v0 + v1) / two);
             let normal = geom_brep::OutwardNormal::from_chart(jet.du.cross(jet.dv), f.sense());
-            return Ok(Some(place(jet.point, normal.vec())));
+            return Ok(Some((jet.point, normal.vec())));
         }
         _ => return Ok(None),
     };
@@ -405,38 +401,32 @@ fn aim_at<T: Decide>(
             crate::face_normal::face_outward_normal_at(body, face, aim, band)
                 .ok()
                 .flatten()
-                .map(|normal| place(aim, normal.vec())),
+                .map(|normal| (aim, normal.vec())),
         );
     }
     let chart = geom_brep::implicit_gradient(surface, aim);
-    Ok(Some(place(
+    Ok(Some((
         aim,
         geom_brep::OutwardNormal::from_chart(chart, f.sense()).vec(),
     )))
 }
 
 /// **Where a ray aimed at planar `face` aims**, where every edge of it is
-/// a line or a circle arc, found by evaluation alone and as a place
-/// ([`AimedLine`]): the point `m` of the outer loop's first edge (in walk
-/// order, so a body rebuilt with another first half-edge aims elsewhere)
-/// at the golden section of its span ([`geom_core::GOLDEN_SECTION`]),
-/// stepped into the face along `normal × τ` ([`crate::stands::inward`])
-/// by half a lower bound on `m`'s distance from every other edge of every
-/// loop, read in the face's plane
-/// ([`crate::solid_contain::edge_clearance_place`], across the normal), and
-/// by at most half its own arc's radius. Each stored value it is built
-/// from (`m`, `τ`, the normal, a line edge's two vertices) is read at
-/// its middle first and the aim worked at `f64` from those, so over a
-/// box it is the aim of the body whose every stored value stands at its
-/// middle, and at `f64` the aim itself; a circle edge's clearance is
-/// read at the lane against the stated `m`, then at its middle. The
-/// step's path meets no edge of that body, so the aim lies in its face,
-/// off its middles and its boundary; a face narrower than the rounding
-/// there steps nowhere, and its aim only steers. It asks nothing, and
-/// the ray crosses the face edge by edge or by the turn of its loops
-/// however near an edge it lands ([`ray_crossings`]). `None` for a face
-/// with another edge, or one whose outer loop has none.
-fn loop_aim<T: Decide>(body: &Body<T>, face: FaceKey, normal: Vec3<T>) -> Option<Point3<f64>> {
+/// a line or a circle arc, found by evaluation alone: the point `m` of the
+/// outer loop's first edge (in walk order, so a body rebuilt with another
+/// first half-edge aims elsewhere) at the golden section of its span
+/// ([`geom_core::GOLDEN_SECTION`]), stepped into the face along
+/// `normal × τ` ([`crate::stands::inward`]) by half a lower bound on `m`'s
+/// distance from every other edge of every loop, read in the face's
+/// plane ([`crate::solid_contain::edge_clearance`], across the normal), and
+/// by at most half its own arc's radius. The step's path meets no edge,
+/// so the aim lies in the face, off its middles and its boundary; a face
+/// narrower than the rounding there steps nowhere, and its aim only
+/// steers. It asks nothing, and the ray crosses the face edge by edge or
+/// by the turn of its loops however near an edge it lands
+/// ([`ray_crossings`]). `None` for a face with another edge, or one whose
+/// outer loop has none.
+fn loop_aim<T: Decide>(body: &Body<T>, face: FaceKey, normal: Vec3<T>) -> Option<Point3<T>> {
     let edges = body.proven_face(face).edges();
     let outer = proven(&body.faces, face, EntityId::Face).outer;
     let first = *edges.first()?;
@@ -446,21 +436,24 @@ fn loop_aim<T: Decide>(body: &Body<T>, face: FaceKey, normal: Vec3<T>) -> Option
     let curve = |e: crate::entity::EdgeKey| body.proven_edge(e).certified();
     let (m, tau) =
         crate::solid_contain::along_half(body, first.half, 1.0 - geom_core::GOLDEN_SECTION)?;
-    let (m, tau, normal_at) = (m.map(T::place), tau.map(T::place), normal.map(T::place));
+    let half = T::from_f64(0.5);
     let mut step = match *curve(first.edge)?.carrier() {
         geom::Curve3::Line(_) => None,
-        geom::Curve3::Circle(circle) => Some(circle.radius().place() * 0.5),
+        geom::Curve3::Circle(circle) => {
+            let radius = circle.radius();
+            Some(radius * half)
+        }
         _ => return None,
     };
     for e in &edges {
         if e.edge == first.edge || e.across == face {
             continue;
         }
-        let room = crate::solid_contain::edge_clearance_place(body, e, m, normal_at)? * 0.5;
-        step = Some(step.map_or(room, |s| Real::min(s, room)));
+        let room = crate::solid_contain::edge_clearance(body, e, m, Some(normal))? * half;
+        step = Some(step.map_or(room, |s: T| s.min(room)));
     }
-    let into = crate::stands::inward(normal_at, tau);
-    Some(m + into.normalize() * Real::max(step.unwrap_or(0.0), 0.0))
+    let into = crate::stands::inward(normal, tau);
+    Some(m + into.normalize() * step.unwrap_or(T::zero()).max(T::zero()))
 }
 
 /// **Whether faces `a` and `b` meet**, so that a ray's two crossings of
@@ -581,9 +574,10 @@ pub(crate) fn side_at_infinity<T: Decide, V>(
     body: &Body<T>,
     sel: &SolidFaces,
     band: Band,
+    door: Option<impl crate::AimDoorOf<T>>,
     volume: impl FnOnce() -> Result<SolidContainment, V>,
 ) -> Result<Result<SolidContainment, SideUnread<V>>, PointInSolidError> {
-    let read = match geom_core::k_stats::checking(|| cast_aims(body, sel, band))? {
+    let read = match geom_core::k_stats::checking(|| cast_aims(body, sel, door, band))? {
         Rays::Side(side) => Ok(side),
         Rays::InBand(pair) => Err(SideUnread::InBand(pair)),
         Rays::Unread { aimed, set_aside } => {
@@ -654,6 +648,7 @@ enum Rays {
 fn cast_aims<T: Decide>(
     body: &Body<T>,
     sel: &SolidFaces,
+    door: Option<impl crate::AimDoorOf<T>>,
     band: Band,
 ) -> Result<Rays, PointInSolidError> {
     let faces = sel.faces();
@@ -702,19 +697,23 @@ fn cast_aims<T: Decide>(
     // the volume, not a refusal, is what follows it.
     let (mut aimed, mut set_aside) = (0, Vec::new());
     let read = climb(Answering::Any, &geos, |&(face, ref geo)| {
-        let line = match aim_at(body, face, geo, band) {
-            Ok(Some(aimed_at)) => AimedLine::at_incidence(aimed_at),
+        let line = match aim_at(body, face, geo, band).and_then(|aim| {
+            aim.map(|aim| aimed_line(body, faces, aim, door, band))
+                .transpose()
+        }) {
+            Ok(Some(line)) => line,
             Ok(None) => return Rung::Passes,
             Err(e) => return Rung::Aborts(Err(e)),
         };
         aimed += 1;
-        match aimed_ray(body, faces, &geos, face, line, band) {
+        let at = crate::census::witness(line.0.line().origin);
+        match aimed_ray(body, &geos, face, line, band) {
             Ok(Aimed::Side(side)) => Rung::Answers(Ok(side)),
             Ok(Aimed::Pair(pair)) => Rung::InBand(pair),
             Ok(Aimed::SetAside(why)) => {
                 set_aside.push(SetAside {
                     aimed: face,
-                    aim: Some(crate::census::witness(line.aim)),
+                    aim: Some(at),
                     why,
                 });
                 Rung::Passes
@@ -740,115 +739,80 @@ enum Aimed {
     SetAside(SetAsideWhy),
 }
 
-/// **An aimed ray's line**: the point it is aimed at and the direction
-/// it runs against, as plain numbers. The ray is scratch: no output
-/// keeps it and any ray from beyond the selection reads the same side,
-/// so where it runs is a choice and never a claim (DESIGN `[scalars]`),
-/// and a place the code chose to evaluate at is never a lane value
-/// (`geom-core`'s DL5.2). It is chosen from the lane's aim and outward
-/// direction and read off the middle of each ([`geom_core::Real::place`]),
-/// which is the only way one is built, so a line that rides a boxed
-/// body cannot be written.
+/// **An aimed ray and the reach it is levered over**: the line through
+/// `aim` on a face at [`AIM_INCIDENCE`] to `normal`, turned off the
+/// coordinate planes ([`aim_turn`]), started twice the selection's
+/// reach before its aim.
 ///
-/// - At `f64` it is the aim and direction themselves, bit for bit.
-/// - At `Interval` and `Sym<Interval>` it is one line for every member
-///   of the box: each reading the walk takes holds one stored value
-///   against it, and so encloses every member's reading of that line.
-///   At `Sym` the line is its own unknowns ([`at_place`]).
-/// - At a dual it is the base value's line, with no tangent.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct AimedLine {
-    aim: Point3<f64>,
-    out: Vec3<f64>,
-}
-
-/// **The step from a place to the lane** for the reader's own places
-/// (an aimed line's aim and direction, the point an aim's clearance is
-/// read from). What it means at each scalar:
+/// The ray is scratch: no output keeps it and any ray from beyond the
+/// selection reads the same side, so where it runs is a choice and
+/// never a claim (DESIGN `[scalars]`), and a place the code chose to
+/// evaluate at is never a lane value (`geom-core`'s DL5.2).
 ///
-/// - `f64` and the probe: the number itself.
-/// - `Interval`: the point `[x, x]`.
-/// - `Sym`: its own unknown. The place was chosen at the nominal
-///   values, so it is no function of the document's unknowns anything
-///   tracks: a re-valuation of what is read against it at other values
-///   has no place to read at and refuses, where an exact constant would
-///   re-value against a line nobody would have chosen there.
-/// - a dual: the base value's place, with no tangent.
-pub(crate) fn at_place<T: Decide>(x: f64) -> T {
-    T::from_computed(x)
-}
-
-impl AimedLine {
-    /// **The line aimed at `aim` at [`AIM_INCIDENCE`] to `normal`**,
-    /// turned about it off the coordinate planes ([`aim_turn`]).
-    fn at_incidence((aim, normal): Aim) -> Self {
-        let (along, across) = AIM_INCIDENCE;
-        let (b1, b2) = normal.orthonormal_basis();
-        let (turn_sin, turn_cos) = aim_turn();
-        let tangent = b1 * turn_cos + b2 * turn_sin;
-        Self {
-            aim,
-            out: normal * along + tangent * across,
-        }
-    }
-
-    /// The point aimed at, in the lane.
-    fn aim<T: Decide>(&self) -> Point3<T> {
-        self.aim.map(at_place)
-    }
-
-    /// **The ray along this line from advance `start`**, in the lane:
-    /// its origin the aim and its direction `−out` squared there, each
-    /// a stated constant.
-    fn ray<T: Decide>(&self, start: T) -> geom::Ray<T> {
-        geom::Ray::starting(
-            self.aim(),
-            -UnitVec3::squared(self.out.map(at_place)),
-            start,
-        )
-    }
-}
-
-/// **One aimed ray**: the line through `aim` on `face` at
-/// [`AIM_INCIDENCE`] to `normal`, turned off the coordinate planes
-/// ([`aim_turn`]), fixed as a place ([`AimedLine`]) and read from twice
-/// the selection's reach before its aim off the sign of its count.
+/// - **Through the scalar's aim door** ([`crate::AimDoor`]): the line
+///   is a place ([`geom::LinePlace`]), read off the middle of the aim's
+///   and the normal's enclosures and stated in the lane. At `f64` it is
+///   the aim and direction themselves, bit for bit. At `Interval` and
+///   `Sym<Interval>` it is one line for every member of the box: each
+///   reading the walk takes holds one stored value against it, and so
+///   encloses every member's reading of that line; at `Sym` the line is
+///   its own unknowns.
+/// - **With no door** (a dual, which reads no bracket): the line through
+///   the lane's own aim along the lane's own direction, tangent and
+///   all.
 ///
-/// The ray is its line through the aim along `−out` and the advance it
-/// starts at, never a start point and a direction read back off it: the
-/// crossing walk reads every crossing from the aim
-/// ([`geom::Ray::starting`]), so a crossing is as wide as the face
-/// crossed makes it, and the start's width, which is the reach's from
-/// the fixed aim, enters only the forward tests ([`geom::Ray::ahead`]),
-/// where a crossing of a face lies at least the reach past the start.
-/// `out` is unit as `normal` is, so an advance along it is a length;
-/// that a face's stored normal is unit is the body's to hold, and
-/// nothing here checks it.
-fn aimed_ray<T: Decide>(
+/// The ray is its line and the advance it starts at, never a start
+/// point and a direction read back off it: the crossing walk reads
+/// every crossing from the line's origin ([`geom::Ray::starting`]), and
+/// the start's width, which is the reach's, enters only the forward
+/// tests ([`geom::Ray::ahead`]), where a crossing of a face lies at
+/// least the reach past the start. The direction is unit as `normal`
+/// is, so an advance along it is a length; that a face's stored normal
+/// is unit is the body's to hold, and nothing here checks it.
+fn aimed_line<T: Decide>(
     body: &Body<T>,
     faces: &[FaceKey],
+    (aim, normal): Aim<T>,
+    door: Option<impl crate::AimDoorOf<T>>,
+    band: Band,
+) -> Result<(geom::Ray<T>, Lever<T>), PointInSolidError> {
+    let line = match door {
+        Some(door) => door.line(aim, normal, AIM_INCIDENCE, aim_turn()),
+        None => {
+            let (along, across) = AIM_INCIDENCE;
+            let (b1, b2) = normal.orthonormal_basis();
+            let (turn_sin, turn_cos) = aim_turn();
+            let tangent = b1 * T::from_f64(turn_cos) + b2 * T::from_f64(turn_sin);
+            let out = normal * T::from_f64(along) + tangent * T::from_f64(across);
+            // The direction squared: the face's normal is unit only to
+            // its carrier's convention, and the ray's advance is in
+            // metres.
+            geom::Line {
+                origin: aim,
+                dir: -UnitVec3::squared(out),
+            }
+        }
+    };
+    let reach = selection_reach(body, faces, line.origin, band)?;
+    let start = reach.length() * T::from_f64(-2.0);
+    Ok((geom::Ray::starting(line.origin, line.dir, start), reach))
+}
+
+/// **One aimed ray** ([`aimed_line`]) aimed at `face`, read off the
+/// sign of its count.
+fn aimed_ray<T: Decide>(
+    body: &Body<T>,
     geos: &[(FaceKey, FaceGeo<T>)],
     face: FaceKey,
-    line: AimedLine,
+    (ray, reach): (geom::Ray<T>, Lever<T>),
     band: Band,
 ) -> Result<Aimed, PointInSolidError> {
+    let at = crate::census::witness(ray.line().origin);
     let shell = body
         .get_face(face)
         .ok_or(PointInSolidError::CorruptFace { face })?
         .shell;
-    let at = crate::census::witness(line.aim);
-    let reach = selection_reach(body, faces, line.aim(), band)?;
-    let start = reach.length() * T::from_f64(-2.0);
-    let crossings = match ray_crossings(
-        body,
-        geos,
-        // The direction squared: the face's normal is unit only to its
-        // carrier's convention, and the ray's advance is in metres.
-        &line.ray(start),
-        reach,
-        band,
-        AIMED_ROWS,
-    ) {
+    let crossings = match ray_crossings(body, geos, &ray, reach, band, AIMED_ROWS) {
         Ok(crossings) => crossings,
         Err(RayFault::Blocked(e) | RayFault::Fatal(e)) => {
             return Ok(Aimed::SetAside(SetAsideWhy::Limit(e)));
@@ -937,10 +901,13 @@ pub(crate) fn beyond_report(
 /// **What each solid's aimed rays read**, before the volume, as text:
 /// the probe surface `test_support::aimed_rays` renders.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn aimed_rays_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<String> {
+pub(crate) fn aimed_rays_report<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    band: Band,
+) -> Vec<String> {
     body.solids()
         .map(|(solid, _)| match SolidFaces::of(body, solid) {
-            Ok(sel) => format!("{:?}", cast_aims(body, &sel, band)),
+            Ok(sel) => format!("{:?}", cast_aims(body, &sel, T::aim_door(), band)),
             Err(e) => format!("no selection: {e:?}"),
         })
         .collect()
@@ -949,31 +916,40 @@ pub(crate) fn aimed_rays_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<St
 /// **What each shell's aimed rays read**, before the volume, as text:
 /// a shell's role is read off its own faces (`SolidFaces::of_shell`).
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn shell_aims_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<String> {
+pub(crate) fn shell_aims_report<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    band: Band,
+) -> Vec<String> {
     body.shells()
         .map(|(shell, _)| {
             format!(
                 "{:?}",
-                cast_aims(body, &SolidFaces::of_shell(body, shell), band)
+                cast_aims(
+                    body,
+                    &SolidFaces::of_shell(body, shell),
+                    T::aim_door(),
+                    band
+                )
             )
         })
         .collect()
 }
 
-/// An aim's line as the rows read it: the face aimed at, the point
-/// aimed at and the unit direction the ray runs along ([`aim_lines_report`]).
+/// An aim's line as the rows read it, in the lane: the face aimed at,
+/// the ray's origin and the unit direction it runs along
+/// ([`aim_lines_report`]).
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) type AimLineReport = (FaceKey, Point3<f64>, Vec3<f64>);
+pub(crate) type AimLineReport<T> = (FaceKey, Point3<T>, Vec3<T>);
 
-/// **Each aim's line** ([`AimedLine`]), every face of every solid in the
-/// order [`each_aim_report`] reads them, as `(aim, direction)`: the
-/// point aimed at and the unit direction the ray runs along, at `f64`.
-/// `None` for a face that offers no aim. The rows cast it at members.
+/// **Each aim's line** ([`aimed_line`]), every face of every solid in
+/// the order [`each_aim_report`] reads them. `None` for a face that
+/// offers no aim. The rows read its numbers off the lane and cast it at
+/// members.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn aim_lines_report<T: Decide>(
+pub(crate) fn aim_lines_report<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
-) -> Vec<Option<AimLineReport>> {
+) -> Vec<Option<AimLineReport<T>>> {
     let mut out = Vec::new();
     for (solid, _) in body.solids() {
         let Ok(sel) = SolidFaces::of(body, solid) else {
@@ -983,8 +959,8 @@ pub(crate) fn aim_lines_report<T: Decide>(
             let line = face_geo(body, face, &sel.charts, band)
                 .ok()
                 .and_then(|geo| aim_at(body, face, &geo, band).ok().flatten())
-                .map(AimedLine::at_incidence);
-            out.push(line.map(|l| (face, l.aim, -l.out.normalize())));
+                .and_then(|aim| aimed_line(body, sel.faces(), aim, T::aim_door(), band).ok());
+            out.push(line.map(|(ray, _)| (face, ray.line().origin, ray.line().dir.get())));
         }
     }
     out
@@ -994,7 +970,10 @@ pub(crate) fn aim_lines_report<T: Decide>(
 /// only until one decides), as `(face, reading)` text: the curved
 /// edge-meeting ray's probes read it.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn each_aim_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<String> {
+pub(crate) fn each_aim_report<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    band: Band,
+) -> Vec<String> {
     let mut out = Vec::new();
     for (solid, _) in body.solids() {
         let Ok(sel) = SolidFaces::of(body, solid) else {
@@ -1018,14 +997,8 @@ pub(crate) fn each_aim_report<T: Decide>(body: &Body<T>, band: Band) -> Vec<Stri
                 Ok(Some(aim)) => {
                     format!(
                         "{:?}",
-                        aimed_ray(
-                            body,
-                            sel.faces(),
-                            &geos,
-                            *face,
-                            AimedLine::at_incidence(aim),
-                            band
-                        )
+                        aimed_line(body, sel.faces(), aim, T::aim_door(), band)
+                            .and_then(|line| aimed_ray(body, &geos, *face, line, band))
                     )
                 }
                 Ok(None) => "no aim".to_owned(),
@@ -1131,7 +1104,7 @@ pub(crate) fn edge_rays_report(body: &Body<f64>, offsets: &[f64], band: Band) ->
 /// aimed incidence to `normal`, read as an aimed ray is: the probes aim
 /// it at and about an edge.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn ray_at_report<T: Decide>(
+pub(crate) fn ray_at_report<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     aim: Point3<T>,
@@ -1156,14 +1129,8 @@ pub(crate) fn ray_at_report<T: Decide>(
     match geos {
         Ok(geos) => format!(
             "{:?}",
-            aimed_ray(
-                body,
-                sel.faces(),
-                &geos,
-                face,
-                AimedLine::at_incidence((aim.map(T::place), normal.map(T::place))),
-                band
-            )
+            aimed_line(body, sel.faces(), (aim, normal), T::aim_door(), band)
+                .and_then(|line| aimed_ray(body, &geos, face, line, band))
         ),
         Err(e) => format!("no geometry: {e:?}"),
     }
@@ -1388,9 +1355,13 @@ mod pre_filter_tests {
         *body.surfaces.get_mut(key).expect("its surface resolves") =
             geom::test_support::unit_patch().into();
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
-        let read = side_at_infinity(&body, &sel, band, || {
-            Err::<SolidContainment, _>("the volume")
-        });
+        let read = side_at_infinity(
+            &body,
+            &sel,
+            band,
+            <f64 as crate::props::AtRestPolicy>::aim_door(),
+            || Err::<SolidContainment, _>("the volume"),
+        );
         let want = PointInSolidError::PartialSplineFace { face: spline };
         assert!(
             matches!(
@@ -1475,9 +1446,15 @@ mod pre_filter_tests {
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
 
         let bracket = Bracket::open();
-        let read = side_at_infinity(&body, &sel, band, || -> Result<SolidContainment, ()> {
-            panic!("the volume is read only where no aim decides")
-        });
+        let read = side_at_infinity(
+            &body,
+            &sel,
+            band,
+            <f64 as crate::props::AtRestPolicy>::aim_door(),
+            || -> Result<SolidContainment, ()> {
+                panic!("the volume is read only where no aim decides")
+            },
+        );
         let log = bracket.finish();
 
         assert!(

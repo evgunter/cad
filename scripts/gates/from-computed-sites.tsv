@@ -98,7 +98,6 @@ crates/topo/src/ring_path/spline_wall.rs	1	owed(a-place-read-inside-a-reading-he
 crates/topo/src/ring_path/spline_wall.rs	1	owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel)	piece	from.min(to)	SplineWall::piece: a path's span, decided on, never stored
 crates/topo/src/ring_path/spline_wall.rs	1	owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel)	outward	u	SplineWall::outward: a foot read at T
 crates/topo/src/ring_path/spline_wall.rs	1	owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel)	outward	v	SplineWall::outward: a foot read at T
-crates/topo/src/side_reader.rs	1	place-step	at_place	x	side_reader::at_place, the step of the side reader's own places: an aimed line's aim and direction, and the point an aim's clearance is read from
 crates/topo/src/spline_trim.rs	1	owed(f64-data-left-lifted-when-the-built-at-t-unit-closed)	surface	a	Patch::surface: a cell's knot, f64 structure (its row closed without it)
 crates/topo/src/spline_trim.rs	1	owed(f64-data-left-lifted-when-the-built-at-t-unit-closed)	surface	b	Patch::surface: as a
 crates/topo/src/spline_trim.rs	1	owed(f64-data-left-lifted-when-the-built-at-t-unit-closed)	bezier_cells	geom::bracket_mid((lo[0], hi[0]))	bezier_cells: the cell walk's translation origin, data (its row closed without it)

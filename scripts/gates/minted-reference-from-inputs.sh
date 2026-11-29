@@ -33,6 +33,9 @@
 #                                 read only through the norm of a
 #                                 direction's components in it;
 #   topo/src/side_reader.rs       a ray's aim, which no output keeps;
+#   geom/src/places.rs            the same aim as a place of a line: the
+#                                 frame its direction is turned off, which
+#                                 no output keeps and no caller sees;
 #   topo/src/boolean/section_cert.rs  a ruling chart and the section
 #                                 witnesses: no output keeps them, but a
 #                                 verdict may read them, which is filed
@@ -61,6 +64,7 @@ BASIS_HOMES=(
   crates/topo/src/boxes.rs
   crates/topo/src/cover.rs
   crates/topo/src/side_reader.rs
+  crates/geom/src/places.rs
   crates/topo/src/boolean/section_cert.rs
 )
 

@@ -740,7 +740,7 @@ BOUNDS_ALLOWLIST=(
   # retires with the policy's spline reader: the curve × face table reads
   # a spline span against an analytic face at every deciding scalar, so
   # no door hands a reader in (INSIDE, the face door's spline arm).
-  'crates/topo/src/props.rs 16 M5 PR 11, the certified-quadrature plumbing'
+  'crates/topo/src/props.rs 17 M5 PR 11, the certified-quadrature plumbing; the seventeenth (AimDoor::certified) under the side reader aim, pull request 7835, the place of a line'
   # quad_lane.rs 14 -> 15: `closed_form` re-derives a closed-form
   # face's flux at the interval scalar, lifting the face's geometry
   # through `Interval::from_certified` (`Decide + CertifiedBounds`), and

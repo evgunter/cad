@@ -157,7 +157,6 @@ FROM_COMPUTED_PLACE_STEPS=(
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
   crates/topo/src/spline_trim.rs:split
   crates/topo/src/spline_trim.rs:refined
-  crates/topo/src/side_reader.rs:at_place
 )
 
 gate() {

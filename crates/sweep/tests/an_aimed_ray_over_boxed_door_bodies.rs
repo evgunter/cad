@@ -382,6 +382,11 @@ fn each_ray_of_a_door_slab_reads_until_a_members_crossings_change() {
         assert_eq!(each.len(), 6, "a slab offers six aims");
         for (read, line) in each.iter().zip(lines) {
             let (face, aim, dir) = line.expect("every face of a slab offers an aim");
+            // The line is a place stated in the lane: its numbers.
+            let (aim, dir) = (
+                aim.map(geom_core::Bounds::lo),
+                dir.map(geom_core::Bounds::lo),
+            );
             let cap = dir.z.abs() > 0.5;
             let out = kind(read) == "out";
             assert!(kind(read) != "IN", "depth 1 ± {half}: a wrong side: {read}");

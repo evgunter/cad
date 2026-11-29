@@ -3534,72 +3534,26 @@ pub(crate) fn edge_clearance<T: Decide>(
     m: Point3<T>,
     across: Option<Vec3<T>>,
 ) -> Option<T> {
-    edge_clearance_as(
-        body,
-        e,
-        |a, b| segment_clearance(a, b, m, across),
-        |carrier, span| carrier.distance_within(m, span),
-    )
-}
-
-/// **[`edge_clearance`] from a place `m`, across the place `across`**,
-/// as a place: a line edge's read at `f64` between the middles of its
-/// two vertices, so a part two vertices' enclosures share is not
-/// summed; a circle arc's read at the lane against the stated `m`,
-/// then at its middle. At `f64` it is [`edge_clearance`], bit for bit.
-pub(crate) fn edge_clearance_place<T: Decide>(
-    body: &Body<T>,
-    e: &crate::live::FaceEdge,
-    m: Point3<f64>,
-    across: Vec3<f64>,
-) -> Option<f64> {
-    edge_clearance_as(
-        body,
-        e,
-        |a, b| segment_clearance(a.map(T::place), b.map(T::place), m, Some(across)),
-        |carrier, span| {
-            let m = m.map(crate::side_reader::at_place);
-            Some(carrier.distance_within(m, span)?.place())
-        },
-    )
-}
-
-/// The one reading of an edge's kind for its clearance: `segment` of a
-/// line edge's two vertices, `arc` of a circle arc's carrier and span.
-fn edge_clearance_as<T: Decide, R>(
-    body: &Body<T>,
-    e: &crate::live::FaceEdge,
-    segment: impl FnOnce(Point3<T>, Point3<T>) -> Option<R>,
-    arc: impl FnOnce(&geom::Curve3<T>, (T, T)) -> Option<R>,
-) -> Option<R> {
     let at = |v| Some(*body.get_point(body.get_vertex(v)?.point)?);
     let curve = body
         .edge(e.edge)
         .and_then(crate::live::EdgeView::certified)?;
     match *curve.carrier() {
-        geom::Curve3::Line(_) => segment(at(e.ends[0])?, at(e.ends[1])?),
-        geom::Curve3::Circle(_) => arc(curve.carrier(), curve.params()),
+        geom::Curve3::Line(_) => {
+            let (a, b) = (at(e.ends[0])?, at(e.ends[1])?);
+            // The chord and the point, each turned across the normal
+            // where one is given.
+            let o = Point3::new(T::zero(), T::zero(), T::zero());
+            let (from, to, at) = match across {
+                Some(n) => (o, o + n.cross(b - a), o + n.cross(m - a)),
+                None => (a, b, m),
+            };
+            let (line, length) = geom::Line::chord(from, to);
+            geom::Curve3::Line(line).distance_within(at, (T::zero(), length))
+        }
+        geom::Curve3::Circle(_) => curve.carrier().distance_within(m, curve.params()),
         _ => None,
     }
-}
-
-/// **A lower bound on the distance from `m` to the segment `a → b`**,
-/// read across `across` where one is given ([`edge_clearance`]).
-fn segment_clearance<T: Decide>(
-    a: Point3<T>,
-    b: Point3<T>,
-    m: Point3<T>,
-    across: Option<Vec3<T>>,
-) -> Option<T> {
-    // The chord and the point, each turned across the normal where one
-    // is given.
-    let o = Point3::new(T::zero(), T::zero(), T::zero());
-    let (from, to, at) = match across {
-        Some(n) => (o, o + n.cross(b - a), o + n.cross(m - a)),
-        None => (a, b, m),
-    };
-    let (line, length) = geom::Line::chord(from, to);
-    geom::Curve3::Line(line).distance_within(at, (T::zero(), length))
 }
 
 /// Whether every edge bounding `face` is one of `read`: a seam inside it
@@ -4887,7 +4841,7 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
         return Ok(side);
     }
     let read = read.get_or_init(|| {
-        side_at_infinity(body, sel, band, || {
+        side_at_infinity(body, sel, band, T::aim_door(), || {
             let volume = |measure| {
                 sel.volume.get(measure, (band, tol), || {
                     at_infinity_side(body, sel.faces(), band, tol, measure)

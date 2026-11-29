@@ -6256,7 +6256,7 @@ pub(crate) fn shell_role<T: AtRestPolicy>(
 }
 
 /// [`shell_role`], its volume read by `volume` where no aim reads.
-fn shell_role_reading<T: Decide>(
+fn shell_role_reading<T: AtRestPolicy>(
     body: &Body<T>,
     shell: ShellKey,
     band: Band,
@@ -6276,7 +6276,13 @@ fn shell_role_reading<T: Decide>(
         ShellRole::Outer => Ok(SolidContainment::Out),
         ShellRole::Void => Ok(SolidContainment::In),
     };
-    match side_at_infinity(body, &SolidFaces::of_shell(body, shell), band, volume) {
+    match side_at_infinity(
+        body,
+        &SolidFaces::of_shell(body, shell),
+        band,
+        T::aim_door(),
+        volume,
+    ) {
         Ok(Ok(SolidContainment::In)) => Ok(ShellRole::Void),
         Ok(Ok(_)) => Ok(ShellRole::Outer),
         Ok(Err(SideUnread::InBand(pair))) => Err(ShellClassifyError::RayInBand {
@@ -6985,6 +6991,98 @@ impl<T: AtRestPolicy> ShellDoorOf<T> for geom_core::NoLane {
 
 // SHELL-TOLERANCE-CHAIN END.
 
+/// **The aim door**: where an aimed ray of the side reader runs
+/// ([`crate::side_reader`]), as a value the reader takes rather than a
+/// bound it carries.
+///
+/// The reader's ray is scratch, so over a box it is one line for every
+/// member: a place ([`geom::LinePlace`]), read off the middle of the
+/// aim's and the normal's enclosures. That read is a bracket read, and
+/// the reader and its callers are decision code that grants none; the
+/// one constructor ([`AimDoor::certified`]) spells the bound, and the
+/// seam that answers it is [`AtRestPolicy::aim_door`]. Its body is
+/// [`geom::LinePlace::aimed`] and [`geom::LinePlace::line`]: the place
+/// is made and turned into the ray's line in one step, and no number of
+/// it reaches the reader.
+///
+/// A dual reads no bracket and holds [`AtRestPolicy::AimDoor`] with no
+/// values; the reader then casts the lane's own ray:
+///
+/// ```compile_fail,E0277
+/// use geom_core::Dual64;
+/// use topo::AimDoor;
+/// let _ = AimDoor::<Dual64>::certified();
+/// ```
+#[allow(clippy::type_complexity)]
+pub struct AimDoor<T: geom_core::Certifies> {
+    line: fn(geom_core::Point3<T>, geom_core::Vec3<T>, (f64, f64), (f64, f64)) -> geom::Line<T>,
+}
+
+impl<T: geom_core::Certifies + geom_core::CertifiedBounds> AimDoor<T> {
+    /// The aim door: the whole inventory of it, and the only
+    /// constructor there is.
+    #[must_use]
+    pub const fn certified() -> Self {
+        Self {
+            line: |aim, normal, incidence, turn| {
+                geom::LinePlace::aimed(aim, normal, incidence, turn).line()
+            },
+        }
+    }
+}
+
+impl<T: geom_core::Certifies> Clone for AimDoor<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: geom_core::Certifies> Copy for AimDoor<T> {}
+
+/// **An [`AimDoor`] as the reader holds it at every scalar**: the door
+/// at a scalar that certifies, [`geom_core::NoLane`] (no values) at one
+/// that does not. Sealed: the door and `NoLane` are its only
+/// implementors.
+pub trait AimDoorOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
+    /// **The line of the ray aimed at `aim`**, standing off `normal` by
+    /// `incidence` (`(cos, sin)`), turned about it by `turn`
+    /// (`(sin, cos)`): [`geom::LinePlace::aimed`], as a line in the
+    /// lane.
+    fn line(
+        self,
+        aim: geom_core::Point3<T>,
+        normal: geom_core::Vec3<T>,
+        incidence: (f64, f64),
+        turn: (f64, f64),
+    ) -> geom::Line<T>;
+}
+
+impl<T: geom_core::Certifies> crate::lane_seal::Sealed for AimDoor<T> {}
+
+impl<T: geom_core::Certifies> AimDoorOf<T> for AimDoor<T> {
+    fn line(
+        self,
+        aim: geom_core::Point3<T>,
+        normal: geom_core::Vec3<T>,
+        incidence: (f64, f64),
+        turn: (f64, f64),
+    ) -> geom::Line<T> {
+        (self.line)(aim, normal, incidence, turn)
+    }
+}
+
+impl<T: Decide> AimDoorOf<T> for geom_core::NoLane {
+    fn line(
+        self,
+        _aim: geom_core::Point3<T>,
+        _normal: geom_core::Vec3<T>,
+        _incidence: (f64, f64),
+        _turn: (f64, f64),
+    ) -> geom::Line<T> {
+        match self {}
+    }
+}
+
 /// **The doors' WIRING** — the rows that say which free function
 /// [`QuadLane::certified`] and [`ShellDoor::certified`] hold, rather
 /// than what they answered.
@@ -7194,14 +7292,15 @@ mod wiring_rows {
 /// bounds admit; this trait only decides which scalars'
 /// evaluation-service gates consult them.
 ///
-/// The trait also carries the nine INJECTED DOORS whose presence is a
+/// The trait also carries the ten INJECTED DOORS whose presence is a
 /// per-scalar fact, for the same reason it carries the gates: it is
 /// the per-scalar policy home. [`AtRestPolicy::offset_fit_lane`] is
 /// the offset fit's, [`AtRestPolicy::fitted_lane`] is the fitted
 /// pcurve derivations', [`AtRestPolicy::spline_foot`] is the spline
 /// re-anchor's, [`AtRestPolicy::section_lane`] and
 /// [`AtRestPolicy::ssi_lane`] are the two marches', [`AtRestPolicy::shell_door`]
-/// is the hollowing verb's, [`AtRestPolicy::quad_lane`] the
+/// is the hollowing verb's, [`AtRestPolicy::aim_door`] the side
+/// reader's aimed ray's, [`AtRestPolicy::quad_lane`] the
 /// quadrature's, [`AtRestPolicy::region_lane`] the chart-region
 /// doors', and [`AtRestPolicy::clearance_lane`] the clearance engine's;
 /// each answers `None` for its own reason — a derivation written at
@@ -7243,7 +7342,7 @@ pub trait AtRestPolicy: Decide {
     /// as the per-scalar policy that cut leaves standing): the door
     /// itself is a value the passes take as a parameter, and this is
     /// the one place each scalar's answer is written. The same holds
-    /// of every door beside it: ten doors, one policy. No door is a
+    /// of every door beside it: eleven doors, one policy. No door is a
     /// trait a scalar implements; each door's value is held through a
     /// sealed `…Of` trait whose implementors are the door and
     /// [`geom_core::NoLane`].
@@ -7424,6 +7523,18 @@ pub trait AtRestPolicy: Decide {
     /// [`AtRestPolicy::offset_fit_lane`] above, which is about where a
     /// derivation is written.
     fn shell_door() -> Option<Self::ShellDoor>;
+
+    /// What this scalar holds [`AtRestPolicy::aim_door`]'s door as: the
+    /// door where the scalar certifies, [`geom_core::NoLane`] at a dual.
+    type AimDoor: AimDoorOf<Self>;
+
+    /// **This scalar's aim door** (a dual's holder has no values, so
+    /// `None` is the only answer its type has): where the side reader's
+    /// aimed rays run ([`crate::side_reader`]). `Some` casts one line
+    /// for every member of a box, a place read off the aim's middle;
+    /// `None` casts the lane's own ray. Certification rights, as
+    /// [`AtRestPolicy::shell_door`]: the place is a bracket read.
+    fn aim_door() -> Option<Self::AimDoor>;
 
     /// What this scalar holds [`AtRestPolicy::quad_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
@@ -7626,8 +7737,8 @@ pub trait AtRestPolicy: Decide {
 /// those two lanes by their constructors and hands them to passes and
 /// certificates that hold [`AtRestPolicy::QuadLane`] and
 /// [`AtRestPolicy::RegionLane`]; this bound says the two spellings are
-/// one type. It equates two of the ten doors, the two a certified door
-/// constructs; the other eight are read from the policy wherever they
+/// one type. It equates two of the eleven doors, the two a certified door
+/// constructs; the other nine are read from the policy wherever they
 /// are held.
 pub trait CertifiedPolicy:
     geom_core::Certifies + AtRestPolicy<QuadLane = QuadLane<Self>, RegionLane = crate::RegionLane<Self>>
@@ -7731,6 +7842,12 @@ impl AtRestPolicy for f64 {
     /// The decide-with-escalation lane certifies, so it runs the door.
     fn shell_door() -> Option<Self::ShellDoor> {
         Some(ShellDoor::certified())
+    }
+
+    type AimDoor = AimDoor<Self>;
+
+    fn aim_door() -> Option<Self::AimDoor> {
+        Some(AimDoor::certified())
     }
 
     type QuadLane = QuadLane<Self>;
@@ -7910,6 +8027,12 @@ impl AtRestPolicy for geom_core::Probe {
         Some(ShellDoor::certified())
     }
 
+    type AimDoor = AimDoor<Self>;
+
+    fn aim_door() -> Option<Self::AimDoor> {
+        Some(AimDoor::certified())
+    }
+
     type QuadLane = QuadLane<Self>;
 
     fn quad_lane() -> Option<Self::QuadLane> {
@@ -8082,6 +8205,12 @@ impl AtRestPolicy for geom_core::interval::Interval {
         Some(ShellDoor::certified())
     }
 
+    type AimDoor = AimDoor<Self>;
+
+    fn aim_door() -> Option<Self::AimDoor> {
+        Some(AimDoor::certified())
+    }
+
     type QuadLane = QuadLane<Self>;
 
     fn quad_lane() -> Option<Self::QuadLane> {
@@ -8252,6 +8381,12 @@ where
     /// would otherwise stop hollowing the bodies it certifies.
     fn shell_door() -> Option<Self::ShellDoor> {
         Some(ShellDoor::certified())
+    }
+
+    type AimDoor = AimDoor<Self>;
+
+    fn aim_door() -> Option<Self::AimDoor> {
+        Some(AimDoor::certified())
     }
 
     type QuadLane = QuadLane<Self>;
@@ -8438,6 +8573,12 @@ where
     /// sensitivities meets a typed refusal at its shell node rather
     /// than an unvalidated hollow.
     fn shell_door() -> Option<Self::ShellDoor> {
+        None
+    }
+
+    type AimDoor = geom_core::NoLane;
+
+    fn aim_door() -> Option<Self::AimDoor> {
         None
     }
 

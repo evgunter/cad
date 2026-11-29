@@ -19,7 +19,7 @@ use super::*;
 use crate::construction::FaceSurface;
 use crate::test_support_fixtures::{FaceGeometry, brick, prism_ops};
 use geom::Surface;
-use geom_core::{Interval, ParamSymbol, Sym, SymBudget, Tol};
+use geom_core::{Interval, ParamSymbol, Real as _, Sym, SymBudget, Tol};
 
 type Boxed = Sym<Interval>;
 
@@ -549,34 +549,42 @@ fn a_moving_caps_turn_is_as_narrow_as_a_members() {
     }
 }
 
-/// **A moving cap's aim over a box is its middle member's aim**
-/// (`side_reader::loop_aim`): a place chosen from the middle of each
-/// stored value the aim is built from, so it stands where the member of
-/// height `1` aims, to `1e-12` on every axis, at every width. The step
-/// is half the least clearance of the cap's other edges, `0.19` at
-/// every height.
+/// **A moving cap's aim is stepped in by its members' step**
+/// (`side_reader::loop_aim`): across the cap it stands where every
+/// member's does, to `1e-12`, and along the normal it is as wide as the
+/// box. The step is half the least clearance of the cap's other edges,
+/// `0.19` at every height, read between points that each carry the
+/// cap's height.
+///
+/// **Red where the step reads `solid_contain::edge_clearance` with no
+/// normal** (`None` for `Some(normal)` in `loop_aim`): a clearance then
+/// carries the height's width along the normal, and at a twentieth of
+/// the height the aim's `x` is `[0.191, 0.216]`.
 #[test]
-fn a_moving_caps_aim_is_its_middle_members() {
+fn a_moving_caps_aim_is_stepped_by_its_members_step() {
     let at = |top: f64| {
         let body = member(top);
         let (face, normal) = top_cap(&body, |z| z);
         loop_aim(&body, face, normal).expect("a brick's cap aims")
     };
-    let middle = at(1.0);
+    let (low, high) = (at(0.55), at(1.45));
+    assert!(
+        (low.x - high.x).abs() < 1e-15 && (low.y - high.y).abs() < 1e-15,
+        "the members' aims stand at one place across the cap: {low:?}, {high:?}"
+    );
     for half in HALVES {
         let aim = over_lined(half, |body, _| {
             let (face, normal) = top_cap(body, geom_core::Bounds::lo);
             loop_aim(body, face, normal).expect("a brick's cap aims")
         });
-        for (axis, got, want) in [
-            ("x", aim.x, middle.x),
-            ("y", aim.y, middle.y),
-            ("z", aim.z, middle.z),
+        for (axis, got, want, width) in [
+            ("x", aim.x, low.x, 1e-12),
+            ("y", aim.y, low.y, 1e-12),
+            ("z", aim.z, 1.0, 2.0 * half + 1e-12),
         ] {
-            assert!(
-                (got - want).abs() < 1e-12,
-                "top 1 ± {half}: the aim's {axis} is {got}, the middle member's {want}"
-            );
+            if let Err(why) = held(got, want, width) {
+                panic!("top 1 ± {half}: the aim's {axis} is {why}");
+            }
         }
     }
 }
@@ -592,12 +600,16 @@ fn reads_out(reading: &str) -> bool {
 /// member is crossed by alike; more is a box holding members whose
 /// crossings truly differ.
 fn ways(
-    line: (FaceKey, Point3<f64>, Vec3<f64>),
+    line: AimLineReport<Boxed>,
     member: impl Fn(f64) -> Body<f64>,
     half: f64,
     band: Band,
 ) -> usize {
     let (face, aim, dir) = line;
+    let (aim, dir) = (
+        aim.map(geom_core::Bounds::lo),
+        dir.map(geom_core::Bounds::lo),
+    );
     (0..=40)
         .map(|k| {
             let top = 1.0 + half * (f64::from(k) / 20.0 - 1.0);
@@ -648,7 +660,7 @@ fn each_ray_of_a_lined_boxed_brick_reads_until_a_members_crossings_change() {
         assert_eq!(each.len(), 6, "a brick offers six aims");
         for (read, line) in each.iter().zip(lines) {
             let line = line.expect("every face of a brick offers an aim");
-            let cap = line.2.z.abs() > 0.5;
+            let cap = geom_core::Bounds::lo(line.2.z).abs() > 0.5;
             assert!(!read.contains("Side(In)"), "top 1 ± {half}: {read}");
             if cap || half <= 0.16 {
                 assert!(
@@ -696,7 +708,7 @@ fn a_ray_whose_exit_face_differs_across_the_box_reads() {
         .iter()
         .zip(lines)
         .filter_map(|(read, line)| Some((read, line?)))
-        .find(|(_, line)| line.2.z > 0.5)
+        .find(|(_, line)| geom_core::Bounds::lo(line.2.z) > 0.5)
         .expect("the bottom cap's ray runs up");
     assert!(
         ways(line, member, half, band) > 1,
