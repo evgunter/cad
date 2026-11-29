@@ -168,7 +168,7 @@ enum Slot<T: topo::AtRestPolicy + Decide> {
     /// A leaf is computing it.
     Claimed,
     /// The result, with its record.
-    Held(NodeResult<T>),
+    Held(Box<NodeResult<T>>),
 }
 
 /// **One drive's node results** (module docs).
@@ -249,7 +249,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
         let key = self.reads.key(node, content, naming, box_);
         let mut slots = self.slots();
         match slots.get(&key) {
-            Some(Slot::Held(result)) => Taken::Held(result.clone()),
+            Some(Slot::Held(result)) => Taken::Held(NodeResult::clone(result)),
             Some(Slot::Claimed) => Taken::Duplicate(Duplicate { store: self, key }),
             None => {
                 slots.insert(key.clone(), Slot::Claimed);
@@ -268,7 +268,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
         for slot in slots.values() {
             if let Slot::Held(result) = slot {
                 size.entries += 1;
-                size.refusals += usize::from(matches!(result, NodeResult::Failed(_)));
+                size.refusals += usize::from(matches!(**result, NodeResult::Failed(_)));
             }
         }
         size
@@ -280,7 +280,7 @@ impl<T: topo::AtRestPolicy + Decide> Claim<'_, T> {
     pub(crate) fn publish(mut self, result: &NodeResult<T>) {
         let Some(key) = self.key.take() else { return };
         let mut slots = self.store.slots();
-        slots.insert(key, Slot::Held(result.clone()));
+        slots.insert(key, Slot::Held(Box::new(result.clone())));
     }
 }
 
@@ -301,7 +301,7 @@ impl<T: topo::AtRestPolicy + Decide> Duplicate<'_, T> {
         let Some(Slot::Held(held)) = slots.get(&self.key) else {
             return;
         };
-        let same = match (held, result) {
+        let same = match (&**held, result) {
             (NodeResult::Ok(a), NodeResult::Ok(b)) => {
                 (a.content_key, a.naming_key) == (b.content_key, b.naming_key)
                     && a.verdicts == b.verdicts
