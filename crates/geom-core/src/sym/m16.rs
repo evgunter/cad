@@ -95,6 +95,12 @@ pub fn node(id: &str) {
     NODE.with(|c| *c.borrow_mut() = id.to_owned());
 }
 
+/// The document node being evaluated on this thread.
+#[must_use]
+pub fn node_now() -> String {
+    NODE.with(|c| c.borrow().clone())
+}
+
 /// The current context's name.
 #[must_use]
 pub fn context_now() -> String {
@@ -103,6 +109,7 @@ pub fn context_now() -> String {
 
 /// A free line in the sink.
 pub fn note(line: &str) {
+    crate::k_stats::m20::line(&format!("NOTE\t{line}"));
     if let Some(f) = sink() {
         let _ = writeln!(f.lock().unwrap(), "NOTE\t{line}");
     }

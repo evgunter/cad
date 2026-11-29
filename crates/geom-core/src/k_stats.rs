@@ -1245,12 +1245,137 @@ pub fn straddle(name: &'static str, lower: Decided, upper: Decided, band: Band) 
 /// `ledger_row` is the obligation [`decide_flagged`] carries: the audit
 /// row in `docs/predicate-dimension-audit.md` that argues why the
 /// readings are taken outside the log.
+#[track_caller]
 pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
-    let _ = ledger_row;
+    let at = std::panic::Location::caller();
     let scope = Bracket::open();
     let out = work();
-    drop(scope.finish());
+    let rec = scope.finish();
+    if m20::on() {
+        m20::door(ledger_row, at, &rec);
+    }
     out
+}
+
+/// PROBE (M20): what the unlogged door dropped. `BOXFINISH_M20=<file>`
+/// writes one line per door that held an undecided outcome;
+/// `BOXFINISH_M20_FORWARD` forwards those escalations to the caller's
+/// frame; `BOXFINISH_M20_NOTE` keeps them as notes for the driver.
+pub mod m20 {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+    use std::io::Write;
+    use std::sync::{Mutex, OnceLock};
+
+    fn sink() -> Option<&'static Mutex<std::fs::File>> {
+        static SINK: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
+        SINK.get_or_init(|| {
+            std::env::var("BOXFINISH_M20").ok().map(|p| {
+                Mutex::new(
+                    std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(p)
+                        .expect("the M20 sink opens"),
+                )
+            })
+        })
+        .as_ref()
+    }
+    pub fn on() -> bool {
+        sink().is_some()
+    }
+    pub fn forward() -> bool {
+        static V: OnceLock<bool> = OnceLock::new();
+        *V.get_or_init(|| std::env::var_os("BOXFINISH_M20_FORWARD").is_some())
+    }
+    /// Rows the forwarding switch leaves alone (comma list).
+    fn exempt(row: &str) -> bool {
+        static V: OnceLock<Vec<String>> = OnceLock::new();
+        V.get_or_init(|| {
+            std::env::var("BOXFINISH_M20_EXEMPT")
+                .map(|v| v.split(',').map(str::to_owned).collect())
+                .unwrap_or_default()
+        })
+        .iter()
+        .any(|r| r == row)
+    }
+    pub fn note_mode() -> bool {
+        static V: OnceLock<bool> = OnceLock::new();
+        *V.get_or_init(|| std::env::var_os("BOXFINISH_M20_NOTE").is_some())
+    }
+    thread_local! {
+        static NOTES: RefCell<Vec<(String, &'static str)>> = const { RefCell::new(Vec::new()) };
+        static CALLS: RefCell<BTreeMap<&'static str, [u64; 3]>> = const { RefCell::new(BTreeMap::new()) };
+    }
+    /// One whole line, one write.
+    pub fn line(text: &str) {
+        if let Some(f) = sink() {
+            let mut buf = String::with_capacity(text.len() + 1);
+            buf.push_str(text);
+            buf.push('\n');
+            let _ = f.lock().unwrap().write_all(buf.as_bytes());
+        }
+    }
+    pub fn clear_notes() {
+        NOTES.with(|n| n.borrow_mut().clear());
+    }
+    #[must_use]
+    pub fn notes() -> Vec<(String, &'static str)> {
+        NOTES.with(|n| n.borrow().clone())
+    }
+    /// The door calls since the last take, per row: calls, undecided
+    /// doors, undecided outcomes.
+    #[must_use]
+    pub fn take_calls() -> String {
+        CALLS.with(|c| format!("{:?}", std::mem::take(&mut *c.borrow_mut())))
+    }
+    pub fn tie_zero(name: &'static str, row: &'static str, at: &std::panic::Location<'_>) {
+        line(&format!(
+            "TIE0\t{}\t{}\t{row}\t{}:{}\t{name}",
+            crate::sym::m16::context_now(),
+            crate::sym::m16::node_now(),
+            at.file(),
+            at.line()
+        ));
+    }
+    pub(super) fn door(row: &'static str, at: &std::panic::Location<'_>, rec: &super::Recorded) {
+        CALLS.with(|c| {
+            let mut c = c.borrow_mut();
+            let r = c.entry(row).or_insert([0; 3]);
+            r[0] += 1;
+            r[1] += u64::from(!rec.escalations.is_empty());
+            r[2] += rec.escalations.len() as u64;
+        });
+        if rec.escalations.is_empty() {
+            return;
+        }
+        let mut names = BTreeMap::<&str, usize>::new();
+        for e in &rec.escalations {
+            *names.entry(e.source.predicate.unwrap_or("?")).or_default() += 1;
+        }
+        let first = &rec.escalations[0].source;
+        let node = crate::sym::m16::node_now();
+        line(&format!(
+            "DOOR\t{}\t{node}\t{row}\t{}:{}\t{}\t{names:?}\t{:e}\t{:e}\t{:e}\tinvalid={}",
+            crate::sym::m16::context_now(),
+            at.file(),
+            at.line(),
+            rec.escalations.len(),
+            first.margin,
+            first.band.zero(),
+            first.band.escalate(),
+            first.margin.is_invalid(),
+        ));
+        if note_mode() {
+            NOTES.with(|n| n.borrow_mut().push((node, row)));
+        }
+        if forward() && !exempt(row) {
+            for e in &rec.escalations {
+                super::record_escalation(e.source);
+            }
+        }
+    }
 }
 
 /// **One check named for the recorder and NOT logged**: [`unlogged`]
@@ -1260,6 +1385,7 @@ pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
 /// closed form at the driver's point witness and not at the box leaf
 /// (C4; ledger row F20), and limb 2's image-miss tell, which names a
 /// refusal the certificate has already made (ledger row F21).
+#[track_caller]
 pub fn check_unlogged<T: Decide>(
     name: &'static str,
     margin: T,
@@ -1395,12 +1521,17 @@ pub enum Pick {
 /// band it is passed (F31's `Period::near` mark walk and
 /// `Azimuth::near`'s cut side) is the compound form: that reader runs
 /// inside [`unlogged`] under its row, at [`Band::least`].
+#[track_caller]
 pub fn choose<T: Decide, A: MarginTerms>(
     name: &'static str,
     margin: Margin<T, A>,
     ledger_row: &'static str,
 ) -> Pick {
-    match unlogged(ledger_row, || classify(name, margin, Band::least())).map(|d| d.sign) {
+    let read = unlogged(ledger_row, || classify(name, margin, Band::least())).map(|d| d.sign);
+    if m20::on() && matches!(read, Ok(Sign::Zero)) {
+        m20::tie_zero(name, ledger_row, std::panic::Location::caller());
+    }
+    match read {
         Ok(Sign::Positive) => Pick::Positive,
         Ok(Sign::Negative) => Pick::Negative,
         Ok(Sign::Zero) | Err(_) => Pick::Tie,

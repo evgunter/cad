@@ -1351,7 +1351,36 @@ pub fn drive(
     }
 
     M19_NAME.get_or_init(|| std::thread::current().name().unwrap_or("?").to_owned());
+    let m20_drive = format!(
+        "{}|d{}",
+        M19_NAME.get().map_or("?", String::as_str),
+        M16_DRIVE.load(std::sync::atomic::Ordering::Relaxed)
+    );
+    geom_core::sym::m16::context(&format!("{m20_drive}|w"));
+    let _ = geom_core::k_stats::m20::take_calls();
     let witness = witness_build(doc, analyzed, None, stop, tol)?;
+    if geom_core::k_stats::m20::on() {
+        geom_core::k_stats::m20::line(&format!(
+            "CALLS\t{m20_drive}|w\t{}",
+            geom_core::k_stats::m20::take_calls()
+        ));
+        let nodes: Vec<String> = witness
+            .order
+            .iter()
+            .map(|id| {
+                format!(
+                    "{}:{}",
+                    id.0,
+                    match witness.result(*id) {
+                        Some(NodeResult::Ok(_)) => "ok",
+                        Some(NodeResult::Failed(_)) => "fail",
+                        _ => "skip",
+                    }
+                )
+            })
+            .collect();
+        geom_core::k_stats::m20::line(&format!("NODES\t{m20_drive}|w\t{}", nodes.join(",")));
+    }
     geom_core::k_stats::probe_tally::dump("witness");
     let witness_vector = Arc::new(certifying_vector(doc, &witness));
     let witness_key = witness_vector.key();
@@ -1380,6 +1409,48 @@ pub fn drive(
     // an `Option` every call site below would open for a case
     // `symbolic.enabled` already answers.
     let memo = drive_memo(config.plain_memo, config.symbolic);
+    // PROBE (M20): the witness replayed in the leaf lane over a box of no
+    // width, in a memo of its own.
+    if geom_core::k_stats::m20::on() && config.symbolic.enabled {
+        let axes = root
+            .axes()
+            .iter()
+            .map(|(&id, axis)| {
+                let at = match axis {
+                    crate::analysis::BoxAxis::Varying { .. } => {
+                        crate::analysis::BoxAxis::Varying { lo: 0.0, hi: 0.0 }
+                    }
+                    crate::analysis::BoxAxis::Fixed => *axis,
+                };
+                (id, at)
+            })
+            .collect();
+        let zero = ParamBox::from_axes_in(axes, root.order());
+        M20_ZERO.with(|z| z.set(true));
+        let read = classify(
+            doc,
+            &zero,
+            &witness,
+            &witness_vector,
+            witness_key,
+            config.symbolic,
+            &drive_memo(config.plain_memo, config.symbolic),
+            None,
+            stop,
+            tol,
+        );
+        M20_ZERO.with(|z| z.set(false));
+        geom_core::k_stats::m20::line(&format!(
+            "ZERO\t{m20_drive}|z\t{}",
+            match &read {
+                Ok((LeafVerdict::Certified(_), _)) => "CERTIFIED".to_owned(),
+                Ok((LeafVerdict::Bisect { deciding, .. }, _)) =>
+                    format!("BISECT at {}", deciding.0),
+                Ok((LeafVerdict::Refused(r), _)) => format!("REFUSED {:?}", r.class()),
+                Err(_) => "STOPPED".to_owned(),
+            }
+        ));
+    }
 
     // A level-synchronous frontier, so the sequential and the parallel
     // schedule visit the same boxes in the same order and combine them
@@ -1552,13 +1623,52 @@ pub fn drive(
                 .entry(format!("{:?}", l.reason.class()))
                 .or_default() += 1;
         }
+        if geom_core::k_stats::m20::on() {
+            let vol = |b: &ParamBox| -> f64 {
+                root.varying()
+                    .map(|(v, lo, hi)| b.get(v).map_or(1.0, |a| a.width() / (hi - lo)))
+                    .product()
+            };
+            let name = M19_NAME.get().map_or("?", String::as_str);
+            for l in &certified {
+                geom_core::k_stats::m20::line(&format!(
+                    "FINAL\t{name}|d{drive}\tCertified\t{}\t{:e}\t{:e}",
+                    m20_spans(&l.box_),
+                    vol(&l.box_),
+                    l.box_.mass(analyzed).unwrap_or(f64::NAN)
+                ));
+            }
+            for l in &refused {
+                let detail: String = match &l.reason {
+                    RefusalReason::FlipCrossing { flipped } => format!(
+                        "turned={} structure={}",
+                        flipped.verdicts.nodes.len(),
+                        flipped.structure.len()
+                    ),
+                    RefusalReason::Budget(k) => format!("{k:?}"),
+                    _ => String::new(),
+                };
+                geom_core::k_stats::m20::line(&format!(
+                    "FINAL\t{name}|d{drive}\t{:?}\t{}\t{:e}\t{:e}\t{detail}",
+                    l.reason.class(),
+                    m20_spans(&l.box_),
+                    vol(&l.box_),
+                    l.box_.mass(analyzed).unwrap_or(f64::NAN)
+                ));
+            }
+        }
         // PROBE (M19): each certified leaf's document replayed at `f64` at
         // the box's corners and three interior members, its certifying
         // vector compared with the witness's.
         let mut members = String::new();
         if std::env::var_os("BOXFINISH_M19_MEMBERS").is_some() {
             let (mut equal, mut differ, mut listed) = (0usize, 0usize, Vec::new());
+            geom_core::sym::m16::context(&format!(
+                "{}|d{drive}|m",
+                M19_NAME.get().map_or("?", String::as_str)
+            ));
             for leaf in &certified {
+                let m20_before = (equal, differ);
                 let vary: Vec<(crate::VarId, f64, f64)> = leaf.box_.varying().collect();
                 let k = vary.len().min(3);
                 let mut points: Vec<Vec<f64>> = (0..(1usize << k))
@@ -1608,6 +1718,13 @@ pub fn drive(
                         }
                     }
                 }
+                geom_core::k_stats::m20::line(&format!(
+                    "MEMBER\t{}|d{drive}\t{}\tequal={}\tdiffer={}",
+                    M19_NAME.get().map_or("?", String::as_str),
+                    m20_spans(&leaf.box_),
+                    equal - m20_before.0,
+                    differ - m20_before.1
+                ));
             }
             members = format!("\tmembers_equal={equal}\tmembers_differ={differ}\t{listed:?}");
         }
@@ -1726,7 +1843,22 @@ pub(crate) enum LeafVerdict {
 // none is written — so a bundle would be a struct that exists to
 // satisfy a count.
 #[allow(clippy::too_many_arguments)]
+/// PROBE (M20): a box's spans, as the leaf lines spell them.
+fn m20_spans(b: &ParamBox) -> String {
+    b.order()
+        .iter()
+        .filter_map(|n| Some((n, b.get(*n)?)))
+        .map(|(n, axis)| {
+            let (lo, hi) = axis.span();
+            format!("{}=[{lo:e},{hi:e}]", n.full())
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 static M19_NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+thread_local! {
+    static M20_ZERO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 static M16_DRIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static M16_LEAF: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
@@ -1748,12 +1880,22 @@ pub(crate) fn classify(
         ..lane_opts(stop)
     };
     if symbolic.enabled {
-        geom_core::sym::m16::context(&format!(
-            "{}|d{}|l{}",
-            M19_NAME.get().map_or("?", String::as_str),
-            M16_DRIVE.load(std::sync::atomic::Ordering::Relaxed),
-            M16_LEAF.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-        ));
+        if M20_ZERO.with(std::cell::Cell::get) {
+            geom_core::sym::m16::context(&format!(
+                "{}|d{}|z",
+                M19_NAME.get().map_or("?", String::as_str),
+                M16_DRIVE.load(std::sync::atomic::Ordering::Relaxed),
+            ));
+        } else {
+            geom_core::sym::m16::context(&format!(
+                "{}|d{}|l{}",
+                M19_NAME.get().map_or("?", String::as_str),
+                M16_DRIVE.load(std::sync::atomic::Ordering::Relaxed),
+                M16_LEAF.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            ));
+        }
+        geom_core::k_stats::m20::clear_notes();
+        let _ = geom_core::k_stats::m20::take_calls();
         // PROBE (boxfinish/probe-switch-off): one line per leaf.
         let probe = geom_core::k_stats::probe_tally::on();
         let started = std::time::Instant::now();
@@ -1998,6 +2140,35 @@ pub(crate) fn classify(
                         .chars()
                         .take(900)
                         .collect::<String>()
+                ));
+            }
+            if geom_core::k_stats::m20::on() {
+                let nodes: Vec<String> = leaf
+                    .order
+                    .iter()
+                    .map(|id| {
+                        format!(
+                            "{}:{}",
+                            id.0,
+                            match leaf.result(*id) {
+                                Some(NodeResult::Ok(v)) if v.escalations.is_empty() => "ok",
+                                Some(NodeResult::Ok(_)) => "ok+esc",
+                                Some(NodeResult::Failed(_)) => "fail",
+                                _ => "skip",
+                            }
+                        )
+                    })
+                    .collect();
+                geom_core::k_stats::m20::line(&format!(
+                    "NODES\t{}\t{}\tevals={}",
+                    geom_core::sym::m16::context_now(),
+                    nodes.join(","),
+                    evals.get()
+                ));
+                geom_core::k_stats::m20::line(&format!(
+                    "CALLS\t{}\t{}",
+                    geom_core::sym::m16::context_now(),
+                    geom_core::k_stats::m20::take_calls()
                 ));
             }
             for id in &leaf.order {
@@ -2258,6 +2429,36 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     verdicts
         .nodes
         .retain(|id, _| !matches!(doc.node(*id), Some(Node::Assertion(_))));
+    // PROBE (M20): a log that parts with no turned decision, and the note.
+    if geom_core::k_stats::m20::on() && verdicts.nodes.is_empty() && structure_flips.is_empty() {
+        if let Some(row) = witness_vector
+            .rows
+            .iter()
+            .zip(vector.rows.iter())
+            .find(|(a, b)| a != b)
+        {
+            let at = leaf.order.iter().position(|id| *id == row.0.node);
+            let pos = |n: &str| leaf.order.iter().position(|id| format!("{}", id.0) == n);
+            let notes = geom_core::k_stats::m20::notes();
+            let before: Vec<String> = notes
+                .iter()
+                .filter(|(n, _)| matches!((pos(n), at), (Some(p), Some(a)) if p <= a))
+                .map(|(n, r)| format!("{r}@{n}"))
+                .collect();
+            geom_core::k_stats::m20::line(&format!(
+                "PARTED\t{}\t{}\t{}",
+                geom_core::sym::m16::context_now(),
+                row.0.node.0,
+                before.join(",")
+            ));
+            if geom_core::k_stats::m20::note_mode() && !before.is_empty() {
+                return LeafVerdict::Bisect {
+                    deciding: row.0.node,
+                    unsettled: Unsettled::Undecided,
+                };
+            }
+        }
+    }
     // PROBE (M19a): a log that parts with no turned decision bisects.
     if std::env::var_os("BOXFINISH_M19_BISECT_PARTED").is_some()
         && verdicts.nodes.is_empty()
