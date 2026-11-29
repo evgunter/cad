@@ -1703,6 +1703,28 @@ pub(super) fn of_pair_section<T: Decide>(
     }
 }
 
+/// **Whether the value reads the pair's carriers tangent along one closed
+/// loop and meeting nowhere else**: a tangency decided `Zero` (a margin
+/// in band is no reading of it), no node, and the counted components
+/// exactly that loop. [`of_pair_section`] refuses such a section R-tan,
+/// since the loop's count is not certified across the poses the margin
+/// admits; a rim junction glued on the loop answers it by its own arm
+/// (`ops::Exempt::NoCrossings`).
+pub(crate) fn lone_tangent_loop<T: Decide>(
+    read: &Result<geom_brep::PairSection<T>, geom_brep::SectionError>,
+) -> bool {
+    use geom_brep::{ComponentShape, Components};
+    let Ok(section) = read else {
+        return false;
+    };
+    let Components::Counted(components) = section.components() else {
+        return false;
+    };
+    section.tangency().is_some()
+        && section.nodes().is_empty()
+        && matches!(components.as_slice(), [c] if c.shape == ComponentShape::Loop)
+}
+
 /// **Whether each side of `surface`'s chart `reach` names bounds a face
 /// on it** (W1′, [`crate::pcurves::chart_side_bounds`]), side by side.
 fn bounding<'a, T: Decide>(

@@ -2789,6 +2789,11 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// the containment fallback's extent scans exempt, read rather than
     /// re-verified.
     pub(crate) rest_contacts: Vec<(FaceKey, FaceKey)>,
+    /// The rim junctions the glue door glued, `(A face, B face)`
+    /// (C4's `Junction`): the pairs the no-crossings section pass
+    /// answers by the junction's arm where the section is one tangent
+    /// loop ([`ops::Exempt::NoCrossings`]).
+    pub(crate) junction_contacts: Vec<(FaceKey, FaceKey)>,
     /// Every cross-operand face pair the declaration door verified ONE
     /// carrier on the operands at rest (rung 2), sorted and
     /// deduplicated. The whole-shell `On` verdict reads these
@@ -7635,6 +7640,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         .map(|d| (d.a, d.b))
         .filter(|pair| declared.verified.one_carrier.contains(pair))
         .collect();
+    let junction_contacts = declared.verified.junction.keys().copied().collect();
 
     a.sweep_and_close();
     b.sweep_and_close();
@@ -7699,6 +7705,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             .collect(),
         fates,
         rest_contacts,
+        junction_contacts,
         coincident,
         mints,
         edge_classes,
