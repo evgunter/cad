@@ -8100,6 +8100,33 @@ mod meet_rows {
         );
     }
 
+    /// **Two disjoint readings at `Sym<Interval>` are a defect**, as at
+    /// `Interval`: a debug assertion, and the value poisoned where
+    /// assertions are off.
+    #[test]
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(expected = "two readings of one real are disjoint")
+    )]
+    fn a_disjoint_meet_at_sym_interval_is_a_defect() {
+        let (poisoned, _) = with_session(budget(), || {
+            let x = Sym::param_over(
+                ParamSymbol::new(0x6d68),
+                Interval::from_bounds(1.0, 2.0),
+                1.0,
+                2.0,
+            );
+            let y = Sym::param_over(
+                ParamSymbol::new(0x6d69),
+                Interval::from_bounds(3.0, 4.0),
+                3.0,
+                4.0,
+            );
+            Real::is_poison(<Sym<Interval> as Real>::meet_readings(x, || y).value)
+        });
+        assert!(poisoned, "a disjoint meet poisons the value channel");
+    }
+
     /// **A meet mints no name**: a value with no expression minted after
     /// a meet at `Sym<Interval>` has the name it has in a session that
     /// took no meet, so a node's names are a function of the document
