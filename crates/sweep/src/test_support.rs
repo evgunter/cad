@@ -131,10 +131,9 @@ use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, BooleanInputs, EdgeKey, FaceKey, LeafBody as _, LoopBoundary};
 
 use crate::blend::BlendKind;
-use crate::blend::battery::{
-    BlendRequest, Chain, Link, Resolved, resolve_link, run_battery, walk_chains,
-};
+use crate::blend::battery::{BlendRequest, Resolved, resolve_link, run_battery};
 use crate::blend::build::Blended;
+use crate::blend::chain::{Chain, Link, walk_chains};
 pub use crate::blend::reach::band_reach_for_tests as band_reach;
 pub use crate::blend::surgery::ring_clearance_for_tests as ring_clearance;
 use crate::skin::{Section, segment_curve};
