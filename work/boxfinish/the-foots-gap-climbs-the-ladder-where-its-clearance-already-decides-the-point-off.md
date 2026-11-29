@@ -2,7 +2,7 @@
 id: the-foots-gap-climbs-the-ladder-where-its-clearance-already-decides-the-point-off
 kind: unit
 title: A foot's gap climbs the symbolic ladder to no answer where the clearance read after it decides the point off the carrier: a third of the tour's leaf time with the box arm off, once the wall's roots are bounded
-status: spec
+status: dispatched
 opened: 2026-11-29
 priority: P1
 cost: M
