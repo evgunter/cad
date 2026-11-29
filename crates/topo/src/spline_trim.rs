@@ -15,7 +15,8 @@
 //! ([`crate::pcurves::Lift::read_past_placeholders`]: mid-boolean, the
 //! sweep's null edges at the crossing vertices), each half-edge's image
 //! taken over its edge's span and in its walk's direction, and the
-//! chart-space gap at a joint closed by a segment. A loop that winds a
+//! chart-space gap at a joint closed by a segment. A ring of
+//! placeholders alone is a point and bounds nothing. A loop that winds a
 //! closed channel bounds no chart polygon and is not read. Each loop's
 //! lift starts on one of its own rows, so on a closed channel a ring is
 //! first moved the one whole number of periods that places it in its
@@ -964,8 +965,9 @@ pub(crate) fn ring_decks<T: Decide>(
 }
 
 impl Trim {
-    /// The trim of `face` on `chart` (`cells` its Bézier decomposition);
-    /// `None` where a loop's chain is not read past its placeholders
+    /// The trim of `face` on `chart` (`cells` its Bézier decomposition),
+    /// a ring of placeholders alone left out; `None` where a loop's
+    /// chain is not read past its placeholders
     /// ([`TrimChart::chain`]), the chart states no period or another one
     /// on a channel it is decided closed in, or a ring's place in the
     /// outer loop's cover is not decided.
@@ -980,8 +982,12 @@ impl Trim {
         let view = body.proven_face(face);
         let sheet = TrimChart::of(view.surface().ok()?, chart, band).ok()?;
         let mut chains = Vec::new();
-        for (lk, _, _) in view.loops() {
+        for (lk, _, role) in view.loops() {
             let lift = Lift::read_past_placeholders(body, lk).ok()?;
+            // As `crate::region::boundary` leaves it out.
+            if lift.is_empty() && !role.is_outer() {
+                continue;
+            }
             chains.push(sheet.chain(body, &lift).ok()?);
         }
         let mut chains = chains.into_iter();

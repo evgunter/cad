@@ -1057,6 +1057,76 @@ fn a_spline_trim_reads_past_a_placeholder_and_no_other_rowless_half() {
     gaps_at(&disc, planted.r#loop, &circle, "a closed certified edge");
 }
 
+/// **A ring of placeholders alone bounds nothing**: the sheet with a
+/// ring that is one null edge at an interior point (the pierce pass's
+/// ring before its rows are minted) reads its trim, its outer loop's
+/// alone, and places every point as the bare sheet does, as the
+/// analytic region reader leaves such a ring out (`region::boundary`).
+/// Its lift past placeholders is empty; an outer loop's would still
+/// refuse.
+#[test]
+fn a_ring_of_placeholders_alone_bounds_nothing_in_a_spline_trim() {
+    let c = 0.6;
+    let chart = twisted(c);
+    let uv = rect((0.25, 0.75), (0.25, 0.75));
+    let (plain, plain_face) = sheet(&chart, &uv);
+    let (mut ringed, face) = sheet(&chart, &uv);
+    let outer = ringed.get_face(face).unwrap().outer;
+    let crate::entity::LoopBoundary::Cycle { first } = ringed.get_loop(outer).unwrap().boundary
+    else {
+        unreachable!("the sheet's outer loop is a cycle")
+    };
+    let strut = ringed
+        .mev_null(
+            MevSite::Fan {
+                he1: first,
+                he2: first,
+            },
+            crate::construction::NewVertexSide::Above,
+        )
+        .unwrap();
+    let ring = ringed.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
+    let inside = ringed.add_point(chart.eval(0.4, 0.6));
+    ringed.get_vertex_mut(strut.vertex).unwrap().point = inside;
+    let null = ringed
+        .mev_null(
+            MevSite::Lone { r#loop: ring },
+            crate::construction::NewVertexSide::Above,
+        )
+        .unwrap();
+    assert!(
+        crate::null::is_placeholder(&ringed, null.edge),
+        "the ring's one edge is a placeholder"
+    );
+    assert!(
+        crate::pcurves::Lift::read_past_placeholders(&ringed, ring)
+            .unwrap()
+            .is_empty(),
+        "the ring lifts to nothing past its placeholder"
+    );
+    let b = band();
+    let cells = bezier_cells(&chart).unwrap();
+    let trim = Trim::of(&ringed, face, &chart, &cells, Caps::READ.pieces, b);
+    assert!(trim.is_some(), "the ringed sheet's trim reads");
+    for q in [
+        chart.eval(0.5, 0.5),
+        chart.eval(0.6, 0.3),
+        chart.eval(0.9, 0.4),
+        chart.eval(0.3, 0.6),
+    ] {
+        let got = place(&ringed, face, q);
+        assert!(
+            matches!(got, CurvedPlacement::Trim(Some(_))),
+            "the ringed sheet places {q:?}: {got:?}"
+        );
+        assert_eq!(
+            got,
+            place(&plain, plain_face, q),
+            "as the bare sheet at {q:?}"
+        );
+    }
+}
+
 /// **A placeholder at any joint of a face across a closed chart's seam,
 /// outer loop and hole alike, is read past.** Each half of each loop in turn gets a null strut fanned
 /// at its start (the seam-crossing joints among them); the trim lifts
