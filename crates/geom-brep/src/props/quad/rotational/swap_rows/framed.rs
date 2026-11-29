@@ -639,23 +639,14 @@ fn a_faces_work_is_the_pieces_its_rounds_read() {
     }
 }
 
-/// **Round 0 reads its chord's pieces once, at the rule's order**: a
-/// round-0 window over a 40-span chord, one piece a span, reads each
-/// piece's jets at full order twice (the node and the piece), the turn
-/// and the terms in one pass ([`RoundZero`]), and below it only where
-/// the entry bounds its length (four pieces a span, two coefficients)
-/// and schedules it (one coefficient).
+/// **A section's round 0 reads one piece a span**: a 40-span chord and
+/// its chart term each schedule one piece on every span, so round 0
+/// reads 40 of each ([`span_schedule`], [`term_schedule`]).
 #[test]
-fn round_zero_reads_a_chords_pieces_once_at_the_rules_order() {
-    use crate::props::rational_rim::piece_reads_by;
+fn a_sections_round_zero_reads_one_piece_a_span() {
     let chart = Chart::tilted(Point3::new(0.4, -0.2, 0.3), 0.8);
     let section = Section::new("past a quarter turn", (0.2, 2.9), (1.4, 0.7), -0.2, 40);
     let ((_, face), _, _) = section.faces(chart, chart.o);
-    let band = Band::linear(Tol::witness()).unwrap();
-    let (run, [low, full]) = piece_reads_by(|| {
-        rotational_cut_face_rounds::<f64>(&face, band, RoundWindow::at(0), &mut to_target(1e6))
-    });
-    assert!(run.is_ok(), "round 0 reads: {run:?}");
     let EdgeTermQ::Projected(chord) = &face.loops[0][2] else {
         panic!("the section's chord is its third edge")
     };
@@ -663,21 +654,45 @@ fn round_zero_reads_a_chords_pieces_once_at_the_rules_order() {
         panic!("the section's chord is a net")
     };
     let spans = net.span_count();
-    let edge = span_schedule(chord, face.chart).0;
-    let term = term_schedule(&face.chart_term.rationals[0], piece_reach(face.chart)).0;
     assert_eq!(spans, 40, "the section's spans");
-    assert_eq!(edge, vec![1; spans], "the chord: one piece a span");
-    assert_eq!(term, vec![1; spans], "the chart term: one piece a span");
     assert_eq!(
-        full,
-        2 * (spans + spans),
-        "full-order reads: each round-0 piece's node and the piece, once, the chord's and \
-         the chart term's"
+        span_schedule(chord, face.chart).0,
+        vec![1; spans],
+        "the chord: one piece a span"
     );
     assert_eq!(
-        low,
-        4 * spans + spans + spans,
-        "low-order reads: the chord's length and schedule, and the chart term's schedule"
+        term_schedule(&face.chart_term.rationals[0], piece_reach(face.chart)).0,
+        vec![1; spans],
+        "the chart term: one piece a span"
+    );
+}
+
+/// **Round 0's terms read for one integrand are not handed to another**:
+/// an entry read about one anchor, asked about another, panics rather
+/// than answer the first anchor's terms ([`projected_at`]).
+#[test]
+#[should_panic(expected = "round 0's terms were read for")]
+fn round_zero_read_for_one_anchor_refuses_another() {
+    let radius = pt(0.8);
+    let p = frame_section(23, (0.0, 1.0));
+    let chart = RotationalChartQ::Cylinder { radius };
+    let read = edge_entry(
+        &EdgeTermQ::Projected(p.clone()),
+        chart,
+        Some(RoundZero::Cylinder {
+            radius,
+            anchor: 0.3,
+        }),
+    )
+    .unwrap();
+    let _ = projected_at(
+        &p,
+        &read,
+        0,
+        RoundZero::Cylinder {
+            radius,
+            anchor: 0.4,
+        },
     );
 }
 

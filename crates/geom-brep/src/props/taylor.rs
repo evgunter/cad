@@ -75,7 +75,9 @@ impl<const K: usize> Jet<K> {
 
     /// The Cauchy product by the linear jet `v₀ + v₁·s`: [`Jet::mul`]'s
     /// sums without their terms in `v`'s zero coefficients, which are
-    /// exact zeros there, so bit for bit its product.
+    /// exact zeros there, so its bounds bit for bit. A decoration or a
+    /// poisoned coefficient carried only by a dropped term does not
+    /// propagate; `piece_jets`, its one caller, reads certified forms.
     pub(super) fn mul_linear(self, v0: Interval, v1: Interval) -> Self {
         Self(core::array::from_fn(|k| {
             if k == 0 {

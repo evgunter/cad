@@ -2,7 +2,8 @@
 //! the divergence-theorem contributions of a face on a chart of
 //! revolution whose trim loops are curved, and the loop windings and
 //! ring readings the face rests on. The chart table
-//! ([`RotationalChartQ`]) holds the cylinder and the sphere.
+//! ([`RotationalChartQ`]) holds the cylinder, the sphere and the ring
+//! torus.
 //!
 //! # Formulation
 //!
@@ -602,6 +603,7 @@ impl RotationalChartQ {
     /// `r·|p × p′|/|p|²` (the weight cancels), its cross product read in
     /// `L1`, which exceeds the norm.
     fn projected_speed<const K: usize>(self, at: &FrameJets<K>) -> Interval {
+        const { assert!(K >= 2, "the speed reads the height's slope") };
         match self {
             Self::Cylinder { radius } => {
                 chart_speed(radius, Interval::one(), at.du.0[0], at.height().0[1])
@@ -1082,6 +1084,11 @@ fn framed_integrals<const N: usize>(
     }
 }
 
+/// Terms read in a carrier's own order, under the edge's traversal.
+fn traversed<const N: usize>(forward: bool, terms: [Interval; N]) -> [Interval; N] {
+    if forward { terms } else { terms.map(|t| -t) }
+}
+
 /// `σ·∫ g(frame point) dt` of a projected edge at `pieces(i)` pieces on
 /// span or cut interval `i`, `σ` its traversal, and the part of each width a later
 /// round removes.
@@ -1091,12 +1098,17 @@ fn projected_integrals<const N: usize>(
     g: impl Fn(&FrameJets) -> [Jet; N],
 ) -> ([Interval; N], [f64; N]) {
     let (terms, removable) = framed_integrals(&e.carrier, pieces, g);
-    (if e.forward { terms } else { terms.map(|t| -t) }, removable)
+    (traversed(e.forward, terms), removable)
 }
 
 /// A projected edge's chart terms `zero` names at `round`, traversal
 /// folded in, and the part of each width a later round removes: round 0's
 /// as its entry read them, where it did ([`RoundZero`]), else read here.
+///
+/// # Panics
+///
+/// Where the entry read round 0's terms for another integrand than
+/// `zero`: the lane's own entries and rounds disagree.
 fn projected_at(
     e: &ProjectedEdgeQ,
     entry: &EdgeEntry,
@@ -1104,14 +1116,14 @@ fn projected_at(
     zero: RoundZero,
 ) -> ([Interval; 2], [f64; 2]) {
     match entry.round_zero {
-        Some(read) if round == 0 => (
-            if e.forward {
-                read.terms
-            } else {
-                read.terms.map(|t| -t)
-            },
-            read.removable,
-        ),
+        Some(read) if round == 0 => {
+            assert!(
+                read.zero.same(zero),
+                "round 0's terms were read for {:?}, asked for {zero:?}",
+                read.zero
+            );
+            (traversed(e.forward, read.terms), read.removable)
+        }
         _ => projected_integrals(e, entry.schedule.at(round), |at| {
             round_zero_integrand(zero, e, at)
         }),
@@ -1160,6 +1172,7 @@ fn entry_turn(
                     [du, dv, a, b]
                 });
             let terms = ProjectedTerms {
+                zero,
                 terms: [a, b],
                 removable: [ra, rb],
             };
@@ -1296,7 +1309,13 @@ struct EdgeEntry {
 /// opens at round 0 hands its chart's integrand to the entry. The torus
 /// reads its terms through a running primitive ([`torus_projected`]), a
 /// rule of its own, and has none.
-#[derive(Clone, Copy)]
+///
+/// No row guards that the pass stays one: its loss changes no answer,
+/// only the time (a second full-order pass over round 0's pieces, about
+/// 0.026 s of a 498-span chord's 0.055 s entry), and counting passes
+/// needs a hook the lane has no use for. The same holds for the entry's
+/// low-order readings ([`projected_metric_length`], [`span_schedule`]).
+#[derive(Clone, Copy, Debug)]
 enum RoundZero {
     /// [`cylinder_edge_terms`]' `[−∫F du, −∫G du]` about `anchor`.
     Cylinder { radius: Interval, anchor: f64 },
@@ -1304,10 +1323,30 @@ enum RoundZero {
     Sphere { radius: Interval },
 }
 
-/// A projected edge's chart terms at round 0, the traversal NOT folded
-/// in, and the part of each width a later round removes.
+impl RoundZero {
+    /// Whether `self` and `other` name one integrand, bit for bit.
+    fn same(self, other: Self) -> bool {
+        let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
+        match (self, other) {
+            (
+                Self::Cylinder { radius, anchor },
+                Self::Cylinder {
+                    radius: r,
+                    anchor: a,
+                },
+            ) => bits(radius) == bits(r) && anchor.to_bits() == a.to_bits(),
+            (Self::Sphere { radius }, Self::Sphere { radius: r }) => bits(radius) == bits(r),
+            _ => false,
+        }
+    }
+}
+
+/// A projected edge's chart terms at round 0, read for `zero`, the
+/// traversal NOT folded in, and the part of each width a later round
+/// removes.
 #[derive(Clone, Copy)]
 struct ProjectedTerms {
+    zero: RoundZero,
     terms: [Interval; 2],
     removable: [f64; 2],
 }
@@ -1501,12 +1540,11 @@ fn torus_edge_terms(
     let RotationalChartQ::Torus { major, minor, .. } = chart else {
         return ([Interval::refused(); 2], f64::INFINITY);
     };
-    let sign = |forward: bool, t: [Interval; 2]| if forward { t } else { t.map(|x| -x) };
     let (terms, removable) = match e {
         EdgeTermQ::Harmonic(h) => (rim_terms(h, |v| torus_forms(major, minor, v)).0, 0.0),
         EdgeTermQ::Projected(p) => {
             let run = torus_projected(p, major, minor, entry.schedule.at(round));
-            (sign(p.forward, run.total), run.removable[0])
+            (traversed(p.forward, run.total), run.removable[0])
         }
         EdgeTermQ::Spiric(w) => {
             let ([f, g, _], rem) = crate::props::spiric::wall_terms(
@@ -1515,7 +1553,7 @@ fn torus_edge_terms(
                 (major, minor),
                 round_pieces(round),
             );
-            (sign(w.edge.forward, [f, g]), rem)
+            (traversed(w.edge.forward, [f, g]), rem)
         }
     };
     let residual = chart.residual(pt(entry.length) * edge_env(e));
@@ -2131,7 +2169,13 @@ pub fn rotational_material_sign<T: Decide>(
     // Every edge's entry before any side is read: the windings below
     // need them all, and a pole count that settles the side early still
     // reads them (the cost item, `work/lathe/`).
-    let entries = face_entries(face, round_zero_reading(face, 0))?;
+    // Holding one pole the side is read off the turns alone, before any
+    // round.
+    let rounds = held[0] == held[1];
+    let entries = face_entries(
+        face,
+        round_zero_reading(face, RoundWindow::SCHEDULE.first).filter(|_| rounds),
+    )?;
     let (turns, counts) = loop_windings::<T>(face, &entries, band)?;
     // The poles' count: holding one, the azimuth turns say the side.
     // Reachable only by a face whose bit this reading agrees with: a

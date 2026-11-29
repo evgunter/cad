@@ -300,12 +300,6 @@ fn piece_form(span: &RationalSpanQ, p: f64, q: f64) -> PieceForm {
 /// enclosure `t` of the rule's node or of the whole piece, carried to
 /// `K` coefficients.
 fn piece_jets<const K: usize>(f: &PieceForm, t: Interval) -> RationalJets<K> {
-    #[cfg(test)]
-    PIECE_READS.with(|r| {
-        let mut r = r.get();
-        r[usize::from(K == super::taylor::ORDER)] += 1;
-        PIECE_READS.set(r);
-    });
     // `v = (t − p)/(q − p) − ½`, enclosed: the centre the forms are
     // about, whatever `f64` the rule's node rounds to.
     let v = [(t - pt(f.p)) * f.inv_len - pt(0.5), f.inv_len];
@@ -318,22 +312,6 @@ fn piece_jets<const K: usize>(f: &PieceForm, t: Interval) -> RationalJets<K> {
         w: horner(&f.weight, v),
         dw: horner(&f.weight_slope, v).scale(f.inv_len),
     }
-}
-
-#[cfg(test)]
-thread_local! {
-    /// This thread's [`piece_jets`] reads: `[below the rule's order, at it]`.
-    static PIECE_READS: core::cell::Cell<[usize; 2]> = const { core::cell::Cell::new([0, 0]) };
-}
-
-/// `run`'s [`piece_jets`] reads on this thread, `[below the rule's
-/// order, at it]`.
-#[cfg(test)]
-pub(super) fn piece_reads_by<R>(run: impl FnOnce() -> R) -> (R, [usize; 2]) {
-    let before = PIECE_READS.get();
-    let answer = run();
-    let after = PIECE_READS.get();
-    (answer, [after[0] - before[0], after[1] - before[1]])
 }
 
 /// A rational carrier's homogeneous point on a piece as jets: the
@@ -527,10 +505,17 @@ mod tests {
     /// coefficients against the rule's five.
     #[test]
     fn a_shorter_jet_is_the_full_jets_leading_coefficients() {
-        let bits = |j: &Jet<1>| (j.0[0].lo().to_bits(), j.0[0].hi().to_bits());
-        let lead = |j: &Jet<2>| j.0.map(|x| (x.lo().to_bits(), x.hi().to_bits()));
-        let full1 = |j: &Jet| (j.0[0].lo().to_bits(), j.0[0].hi().to_bits());
-        let full2 = |j: &Jet| [0, 1].map(|k| (j.0[k].lo().to_bits(), j.0[k].hi().to_bits()));
+        /// Every jet's first `n` coefficients' bits.
+        fn lead<const K: usize>(j: &RationalJets<K>, n: usize) -> Vec<(u64, u64)> {
+            [j.b[0], j.b[1], j.b[2], j.db[0], j.db[1], j.db[2], j.w, j.dw]
+                .iter()
+                .flat_map(|jet| {
+                    jet.0[..n]
+                        .iter()
+                        .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+                })
+                .collect()
+        }
         let mut read = 0;
         for (label, c) in cases() {
             let (lo, hi) = domain(&c);
@@ -544,25 +529,18 @@ mod tests {
                         );
                         let f = piece_form(s, p, q);
                         for t in [pt(geom::bracket_mid((p, q))), Interval::from_bounds(p, q)] {
-                            let (j1, j2, j5) = (
-                                piece_jets::<1>(&f, t),
-                                piece_jets::<2>(&f, t),
-                                piece_jets::<5>(&f, t),
+                            let full = piece_jets::<5>(&f, t);
+                            assert_eq!(
+                                lead(&piece_jets::<1>(&f, t), 1),
+                                lead(&full, 1),
+                                "{label}: one coefficient"
                             );
-                            let all1 = |j: &RationalJets<1>| {
-                                [j.b[0], j.b[1], j.b[2], j.db[0], j.db[1], j.db[2], j.w, j.dw]
-                            };
-                            let all2 = |j: &RationalJets<2>| {
-                                [j.b[0], j.b[1], j.b[2], j.db[0], j.db[1], j.db[2], j.w, j.dw]
-                            };
-                            let all5 = |j: &RationalJets| {
-                                [j.b[0], j.b[1], j.b[2], j.db[0], j.db[1], j.db[2], j.w, j.dw]
-                            };
-                            for ((a, b), c) in all1(&j1).iter().zip(&all2(&j2)).zip(&all5(&j5)) {
-                                assert_eq!(bits(a), full1(c), "{label}: one coefficient");
-                                assert_eq!(lead(b), full2(c), "{label}: two coefficients");
-                                read += 1;
-                            }
+                            assert_eq!(
+                                lead(&piece_jets::<2>(&f, t), 2),
+                                lead(&full, 2),
+                                "{label}: two coefficients"
+                            );
+                            read += 1;
                         }
                     }
                 }
