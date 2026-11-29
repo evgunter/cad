@@ -38,3 +38,11 @@ and `germ/the-half-angle-ladder-certifies-in-band-configurations`.
 
 This reproduces locally with that command (2026-11-27). Once the cause is known, pin the pose as a deterministic row beside the
 fix.
+
+## 2026-11-29 — another seed, red on main (TANG's `tang/tangent-witness-limb2` lane)
+
+`CAD_FUZZ_SEED=0x0ca449810f9ad01d CAD_FUZZ_EFFORT=1 CAD_TOLERANCE_EPS=1e-12`:
+`ε 1e-12, depth 1.0959665506195634e-5, g 2.1044984463162293, b
+1.5682690432295958: Miss on 2 true roots`. Replayed red on `origin/main`
+(`a597476cc7`'s base) and on the lane's branch alike, so the lane's limb-2
+changes do not reach it.
