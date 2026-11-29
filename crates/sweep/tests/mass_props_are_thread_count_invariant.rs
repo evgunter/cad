@@ -434,29 +434,43 @@ fn the_walk_matches_the_serial_walk_at_one_and_four_threads() {
     }
 }
 
-/// A live walk records the props lanes' OWN predicates rather than
-/// someone else's: the described-spline body reaches the quadrature
-/// lane, so the comparison above is over a walk that does something.
+/// A live walk runs the quadrature and records the props lanes' OWN
+/// predicates rather than someone else's: the described-spline body
+/// reaches the quadrature lane, so the comparison above is over a walk
+/// that does something. A resolution's walk asks no lane predicate of a
+/// quadrature round (it accepts none, so no face-extent gate runs), so
+/// the quadrature is read off the rounds the finish and the measurement
+/// ran: the finish's reading may already meet the resolution.
 #[test]
 fn the_roster_records_the_props_lanes_own_verdicts() {
-    let prism =
-        topo::test_support::finished("the loft prism", loft_prism(Tol::witness()), Tol::witness());
     let bracket = Bracket::open();
-    let _ = topo::mass_properties(
-        &prism,
-        Tol::witness(),
-        topo::test_support::pinned_resolution(Tol::witness()),
-    );
+    let rounds = crate::common::quad_rounds(|| {
+        let prism = topo::test_support::finished(
+            "the loft prism",
+            loft_prism(Tol::witness()),
+            Tol::witness(),
+        );
+        let _ = topo::mass_properties(
+            &prism,
+            Tol::witness(),
+            topo::test_support::pinned_resolution(Tol::witness()),
+        );
+    });
     let log = bracket.finish();
-    let quad = log
+    assert!(
+        rounds > 0,
+        "the described-spline body ran no quadrature round — the roster no longer reaches \
+         the quadrature lane"
+    );
+    let props = log
         .verdicts
         .iter()
-        .filter(|v| v.predicate.starts_with("props_quad"))
+        .filter(|v| v.predicate.starts_with("props_"))
         .count();
     assert!(
-        quad > 0,
-        "the described-spline body recorded no props_quad verdict — the roster no longer \
-         reaches the quadrature lane"
+        props > 0,
+        "the described-spline body recorded no props verdict — the walk records someone \
+         else's predicates"
     );
 }
 

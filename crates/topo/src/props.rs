@@ -3250,15 +3250,21 @@ mod continuation_refusal_order_tests {
     }
 
     /// A certificate over `runs` of `body`.
+    /// A certificate over `runs` of `body`, under a question that may
+    /// spend the kernel's constant.
     fn certificate(body: &Body<f64>, runs: Vec<FaceRun<f64>>) -> SignCertificate<'_, f64> {
         let band = Band::linear(Tol::witness()).expect("the witness band builds");
-        SignCertificate::of_runs(
+        let mut certificate = SignCertificate::of_runs(
             body,
             band,
             Tol::witness(),
             Some(QuadLane::certified()),
             runs,
-        )
+        );
+        certificate
+            .ask(Budget::KERNEL)
+            .expect("the kernel's constant is a budget");
+        certificate
     }
 
     /// The continuation's refusal at an explicit pool width, over a
@@ -3281,7 +3287,7 @@ mod continuation_refusal_order_tests {
                 certificate(
                     &body,
                     vec![
-                        run_of(early, LaneStop::Wall),
+                        run_of(early, LaneStop::Floor),
                         run_of(skeletal, LaneStop::Refinable),
                     ],
                 )
@@ -3369,26 +3375,34 @@ mod continuation_refusal_order_tests {
         );
     }
 
-    /// **A face its lane stopped short of the resolution is not
-    /// resumed**: it has no round to run, so the measurement answers its
-    /// bracket, stopped at the wall. The face is skeletal, so a
-    /// resumption would refuse outright.
+    /// **A face short of the resolution is not resumed where it cannot
+    /// be**: at its floor it has no round to run, and with a budget its
+    /// next round does not fit, it has no work to run one with. Either
+    /// way the measurement answers its bracket, stopped where it stood.
+    /// The face is skeletal, so a resumption would refuse outright.
     #[test]
-    fn a_stopped_face_short_of_the_resolution_answers_its_bracket_without_resuming() {
+    fn a_face_that_cannot_refine_answers_its_bracket_without_resuming() {
         let mut body = Body::<f64>::new();
         let skeletal = body
             .mvfs(Point3::new(0.0, 0.0, 0.0), true)
             .expect("the skeletal body builds")
             .face;
-        let measured = certificate(&body, vec![run_of(skeletal, LaneStop::Wall)])
-            .measure(crate::test_support::pinned_resolution(Tol::witness()))
-            .unwrap_or_else(|err| {
-                panic!(
-                    "the continuation resumed a face its lane had stopped: {err_at}",
-                    err_at = err.render(geom_brep::recourse::Reading::AtRest)
-                )
-            });
-        assert_eq!(measured.stop, Stop::Wall, "the bracket, at the wall");
+        let resolution = Settle::Resolution(Length::from_meters(1024.0 * Tol::witness().eps()));
+        for (stop, budget, want) in [
+            (LaneStop::Floor, Budget::KERNEL, Stop::Floor),
+            (LaneStop::Refinable, Budget::work(0), Stop::Wall),
+        ] {
+            let measured = certificate(&body, vec![run_of(skeletal, stop)])
+                .measure(resolution.within(budget))
+                .unwrap_or_else(|err| {
+                    panic!(
+                        "{stop:?}: the continuation resumed a face that could not refine: \
+                         {err_at}",
+                        err_at = err.render(geom_brep::recourse::Reading::AtRest)
+                    )
+                });
+            assert_eq!(measured.stop, want, "{stop:?}: the bracket, where it stood");
+        }
     }
 
     #[test]
@@ -4264,6 +4278,9 @@ enum FaceState {
     },
 }
 
+/// The mantissa bits a walk ranks a yield to ([`FaceWork::yield_per_work`]).
+const YIELD_BITS: u32 = 3;
+
 /// **What a quadrature face costs a walk** ([`walk_set`]): the walk's
 /// unit, `geom_brep::props::quad::KERNEL_QUESTION_WORK`'s.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -4281,12 +4298,24 @@ struct FaceWork {
 
 impl FaceWork {
     /// **What refining the face buys for its cost**: the width its next
-    /// round removes per unit of work. The walk refines the faces it buys
-    /// most of first.
+    /// round removes per unit of work, kept to [`YIELD_BITS`] bits of its
+    /// mantissa. The walk refines the faces it buys most of first.
+    ///
+    /// Two readings of one geometry agree only to their arithmetic's
+    /// rounding (a patch read whole and as its tiles, a face and its
+    /// mirror image), so a yield ranked at every bit would order them by
+    /// that rounding. At three bits, yields within an eighth of a binade
+    /// of each other are one rank, and a rank is refined whole
+    /// ([`widest_first`]).
     fn yield_per_work(self) -> f64 {
         #[allow(clippy::cast_precision_loss)]
         let cost = self.next_cost.max(1) as f64;
-        self.removable / cost
+        let y = self.removable / cost;
+        if y.is_finite() && y > 0.0 {
+            f64::from_bits(y.to_bits() & !((1u64 << (52 - YIELD_BITS)) - 1))
+        } else {
+            0.0
+        }
     }
 }
 
