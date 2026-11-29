@@ -1244,3 +1244,55 @@ fn a_disc_by_the_pole_measures_at_every_round_on_one_span_or_many() {
         }
     }
 }
+
+/// Review probe (PR 7873): print every enclosure's bits a sphere disc
+/// by the pole reads, per window, for a main/head diff.
+#[test]
+fn review_probe_sphere_bits() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let b = |x: Interval| format!("{:016x}:{:016x}", x.lo().to_bits(), x.hi().to_bits());
+    for (ball, about) in [
+        (Ball::tilted(Point3::new(0.4, -0.2, 0.3), 0.7), Point3::new(0.1, 0.5, -0.2)),
+        (Ball::tilted(Point3::new(0.0, 0.0, 0.0), 1.0), Point3::new(0.0, 0.0, 0.0)),
+    ] {
+        for theta in [0.4, 1.1] {
+            for segments in [1, 7, 16, 64, 128] {
+                for miss in [0.02, 1e-3, -0.3] {
+                    let at = (0.7, FRAC_PI_2 - theta - miss);
+                    for inside in [true, false] {
+                        let loops = [vec![tilted(ball, at, theta, inside)]];
+                        with_arc_segments(segments, || {
+                            for name in [Name::Own, Name::Twin] {
+                                let tag = format!("{}|{theta}|{segments}|{miss}|{inside}|{}", ball.r, name.twin());
+                                let Ok(f) = sphere_face(ball, true, &loops, about, name) else {
+                                    println!("PROBE {tag}: no face");
+                                    continue;
+                                };
+                                for (wname, window) in [
+                                    ("at0", RoundWindow::at(0)),
+                                    ("at1", RoundWindow::at(1)),
+                                    ("sched", RoundWindow::SCHEDULE),
+                                ] {
+                                    for target in [1e6, 1e-3, 1e-9] {
+                                        let got = rotational_cut_face_rounds::<f64>(
+                                            &f, band, window, &mut to_target(target),
+                                        );
+                                        let s = match got {
+                                            Ok(r) => format!("{} {}", b(r.bounds.flux), b(r.bounds.area)),
+                                            Err(e) => format!("ERR {e:?}"),
+                                        };
+                                        println!("PROBE {tag}|{wname}|{target}: {s}");
+                                    }
+                                }
+                                for poles in [None, Some([true, false]), Some([false, false]), Some([true, true])] {
+                                    let sign = rotational_material_sign::<f64>(&f, poles, band);
+                                    println!("PROBE {tag}|sign {poles:?}: {sign:?}");
+                                }
+                            }
+                        });
+                    }
+                }
+            }
+        }
+    }
+}

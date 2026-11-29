@@ -735,3 +735,52 @@ fn round_zero_read_with_the_turn_is_the_round_read_alone() {
         }
     }
 }
+
+/// Review probe (PR 7873): print every enclosure's bits a cylinder
+/// section reads, per window, for a main/head diff.
+#[test]
+fn review_probe_section_bits() {
+    let chart = Chart::tilted(Point3::new(0.4, -0.2, 0.3), 0.8);
+    let about = Point3::new(1.1, 0.5, -0.7);
+    let band = Band::linear(Tol::witness()).unwrap();
+    let b = |x: Interval| format!("{:016x}:{:016x}", x.lo().to_bits(), x.hi().to_bits());
+    for (label, us, plane, v0) in [
+        ("winding most of a turn", (-2.8, 2.8), (2.0, 0.9), 0.0),
+        ("across the seam", (-1.0, 0.8), (1.3, -0.5), 0.0),
+        ("past a quarter turn", (0.2, 2.9), (1.4, 0.7), -0.2),
+        ("steep and nearly a turn", (-3.1, 3.1), (0.0, 3.0), -3.0),
+    ] {
+        for segments in [8, 16, 23, 64, 200] {
+            let Ok(((own, swapped), _, _)) = std::panic::catch_unwind(|| {
+                Section::new(label, us, plane, v0, segments).faces(chart, about)
+            }) else {
+                println!("PROBE {label}|{segments}: no section");
+                continue;
+            };
+            for (fname, face) in [("own", &own), ("swapped", &swapped)] {
+                for (wname, window) in [
+                    ("at0", RoundWindow::at(0)),
+                    ("at1", RoundWindow::at(1)),
+                    ("at2", RoundWindow::at(2)),
+                    ("sched", RoundWindow::SCHEDULE),
+                ] {
+                    for target in [1e6, 1e-3, 1e-9] {
+                        let got = rotational_cut_face_rounds::<f64>(
+                            face,
+                            band,
+                            window,
+                            &mut to_target(target),
+                        );
+                        let s = match got {
+                            Ok(r) => format!("{} {}", b(r.bounds.flux), b(r.bounds.area)),
+                            Err(e) => format!("ERR {e:?}"),
+                        };
+                        println!("PROBE {label}|{segments}|{fname}|{wname}|{target}: {s}");
+                    }
+                }
+                let sign = rotational_material_sign::<f64>(face, None, band);
+                println!("PROBE {label}|{segments}|{fname}|sign: {sign:?}");
+            }
+        }
+    }
+}

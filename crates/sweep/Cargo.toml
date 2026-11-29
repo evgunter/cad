@@ -121,3 +121,7 @@ rayon = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[example]]
+name = "review_7873_ball_rod"
+required-features = ["test-support"]
