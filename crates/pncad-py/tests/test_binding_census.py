@@ -3594,6 +3594,8 @@ NOT_BOUND = {
     "MassBasis": SHAPE,
     "MassBudget": SHAPE,
     "MeasureAccounting": SHAPE,
+    "MemoDial": SHAPE,
+    "NodeStoreSize": SHAPE,
     "ParamBox": SHAPE,
     "ParamBoxVerdict": SHAPE,
     "PerParam": SHAPE,
@@ -4488,6 +4490,10 @@ MEMBERS_NOT_BOUND = {
     # `variant == "unplaced_below"`, its `parts` naming each.
     "Evaluation::epoch": INTERIOR,
     "Evaluation::appearance": SHAPE,
+    # What each part run left in the symbolic session: a record read
+    # only at the symbolic scalar, which Python's `f64` evaluation never
+    # runs (`EvalOutcome`'s certified-scalar row above).
+    "Evaluation::parts_sym": INTERIOR,
     # The one recipe node kind with no Python constructor, and it is not
     # an omission: `wire_sweep` refuses unconditionally (U4/LQ3,
     # kernel-owned), so the door could not succeed. `sweep_body` carries
