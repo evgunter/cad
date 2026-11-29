@@ -7158,7 +7158,12 @@ mod the_hollowed_box_through_the_facade {
 }
 
 /// The three consistency checks D1 puts on a stored arc.
-const CONSISTENCY: [&str; 3] = ["arc_start_on_carrier", "arc_landing", "arc_sweep_range"];
+const CONSISTENCY: [&str; 4] = [
+    "arc_radius",
+    "arc_start_on_carrier",
+    "arc_landing",
+    "arc_sweep_range",
+];
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
 fn consistency_asked(run: impl FnOnce()) -> Vec<&'static str> {
