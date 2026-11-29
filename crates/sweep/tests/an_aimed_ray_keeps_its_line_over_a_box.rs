@@ -82,47 +82,61 @@ fn bottom_cap_ray(lo: f64, hi: f64) -> String {
     })
 }
 
-/// **A slab whose depth is a box a twentieth of it wide reads its side
-/// by its rays, and its taker finishes it**: the extrude door's leaf at
-/// the symbolic box scalar, depth `1 ± 0.025`, read by the side reader's
+/// **A slab whose depth is a box reads its side by its rays, and its
+/// taker finishes it**, from a twentieth of the depth wide to nine
+/// tenths: the extrude door's leaf at the symbolic box scalar, depth
+/// `1 ± 0.025`, `1 ± 0.25` and `1 ± 0.45`, read by the side reader's
 /// rays alone (no volume), and taken through tier 3. The plane normals
-/// are the extrude's own. Red against a ray rebuilt from a start point
-/// derived from its aim: every ray is then set aside at this width and
-/// the reading falls to the volume.
+/// are the extrude's own. Red at the narrowest against a ray rebuilt
+/// from a start point derived from its aim: every ray is then set aside
+/// and the reading falls to the volume.
 #[test]
 fn a_boxed_slab_reads_its_side_by_its_rays_and_is_taken() {
-    let (rays, taken) = over_slab(0.975, 1.025, |leaf, tol, band| {
-        let rays = topo::test_support::aimed_rays(&leaf.clone().into_body(), band);
-        (rays, topo::take::<Boxed>(&Arc::new(leaf), tol).map(|_| ()))
-    });
-    assert_eq!(rays, ["Ok(Side(Out))"], "the slab's rays read its side");
-    taken.unwrap_or_else(|e| panic!("the taker finishes the slab: {e}"));
+    for half in [0.025, 0.25, 0.45] {
+        let (rays, taken) = over_slab(1.0 - half, 1.0 + half, |leaf, tol, band| {
+            let rays = topo::test_support::aimed_rays(&leaf.clone().into_body(), band);
+            (rays, topo::take::<Boxed>(&Arc::new(leaf), tol).map(|_| ()))
+        });
+        assert_eq!(
+            rays,
+            ["Ok(Side(Out))"],
+            "depth 1 ± {half}: the slab's rays read its side"
+        );
+        taken.unwrap_or_else(|e| panic!("depth 1 ± {half}: the taker finishes the slab: {e}"));
+    }
 }
 
 /// **A ray whose exit moves from one face to its neighbour across the
-/// box is set aside**: over depths that hold `1.469` the bottom cap's
-/// ray leaves through the top cap for some members and through the wall
-/// for others, and for one it runs through the edge between them. How
-/// far it passes that edge is then no one reading (`side_at_infinity_edge`,
-/// an enclosure from zero up), and an edge met on such a gap would stand
-/// for crossings only some members make. Over a box a hundredth as wide,
-/// wholly below, every member leaves through the top cap clear of the
-/// edge and the ray reads `Out`. Red under
-/// `.or(Ok(Magnitude::Zero))` on the gap's decision in `topo`'s
-/// `solid_contain::edge_meets` (an undecided gap handed to the door as
-/// decided, so read as an edge met): the straddling ray is then not set aside at that edge.
+/// box reads at its entry**: over depths that hold `1.469` the bottom
+/// cap's ray leaves through the top cap for some members and through
+/// the wall for others, and for one it runs through the edge between
+/// them. How far it passes that edge is then no one reading (an
+/// enclosure from zero up), and neither face's turn is decided: the
+/// edge and both faces are read nowhere, each at its own advance, all
+/// definitely after the entry through the bottom cap, which every
+/// member makes alike. The count reads there: `Out`, as over a box a
+/// hundredth as wide, wholly below, where every member leaves through
+/// the top cap.
+///
+/// **Red** with an unplaced edge gap refusing the ray
+/// (`edge_gap::set_aside` for the mark in `topo`'s
+/// `solid_contain::edge_meets`: set aside on `side_at_infinity_edge`),
+/// and with an undecided turn refusing it (`crosses_by_turn(..)?` in
+/// `solid_contain::ray_crossings`: set aside on
+/// `side_at_infinity_winding`). That a ray whose FIRST crossing only
+/// some members make is not read is
+/// [`a_ray_whose_crossing_only_some_members_have_is_not_read`].
 #[test]
-fn a_ray_whose_exit_moves_across_an_edge_over_the_box_is_set_aside() {
+fn a_ray_whose_exit_moves_across_an_edge_over_the_box_reads_at_its_entry() {
     assert_eq!(
         bottom_cap_ray(1.44, 1.445),
         "Ok(Side(Out))",
         "depth in [1.44, 1.445], leaving through the top cap"
     );
-    let straddling = bottom_cap_ray(1.44, 1.50);
-    assert!(
-        straddling.starts_with("Ok(SetAside(Crossing(")
-            && straddling.contains("side_at_infinity_edge"),
-        "depth in [1.44, 1.50], leaving through either: {straddling}"
+    assert_eq!(
+        bottom_cap_ray(1.44, 1.50),
+        "Ok(Side(Out))",
+        "depth in [1.44, 1.50], leaving through either"
     );
 }
 

@@ -144,6 +144,7 @@ mod memo;
 mod net;
 mod periodic;
 pub mod places;
+pub use places::LinePlace;
 pub mod pole_form;
 mod projection_policy;
 pub mod rows;

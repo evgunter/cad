@@ -2192,6 +2192,44 @@ pub mod bounds_allowlist {
     //! empty refusing side since D1 (also true). Both establish that SOME
     //! bracket bound is needed, never that the WEAK one is.
     //!
+    //! **The side reader's aim (pull request 7835) — the place of a line.**
+    //! `topo`'s `AimDoor::certified` writes
+    //! `T: Certifies + CertifiedBounds`: it is the one constructor of the
+    //! door through which the side reader's aimed ray becomes a place
+    //! (`geom::LinePlace::aimed`, itself a sole
+    //! [`CertifiedBounds`](super::CertifiedBounds) and so outside the
+    //! rule's class), and the door is the reader's, which decides.
+    //!
+    //! *The read is necessary.* The reader's ray is scratch, and over a
+    //! parameter box it must be ONE line for every member of the family:
+    //! a ray built from the body's own enclosures is a family of rays
+    //! riding the body, and every reading against it subtracts two stored
+    //! copies of one moving quantity. A line that is one for every member
+    //! is a line of plain numbers, and only the values held at the scalar
+    //! say where the face it is aimed at stands. What is taken from the
+    //! bracket is its middle, for the aim's point and the face's normal,
+    //! and nothing else has it.
+    //!
+    //! *The read decides nothing.* The place has no accessor: nothing
+    //! compares it, stores it, prints it or turns it back into a scalar
+    //! but the line a ray runs along. Every branch the reader takes is a
+    //! named predicate on what is evaluated against that line (the
+    //! `side_at_infinity_*` rows), and the frame the direction is turned
+    //! off is selected inside the constructor, on the normal's middle,
+    //! where no caller sees which was chosen.
+    //!
+    //! *Why any place will do (the admission test).* Any line from
+    //! outside a region the selection bounds reads the same side of it,
+    //! so where the line stands changes whether a side is read, never
+    //! which. Where a selection bounds no region, the first ray's side is
+    //! the one read, as it was. A place that reads a different side than
+    //! another would be a defect of the walk, not of the place.
+    //!
+    //! The door is supplied by the scalar's at-rest policy
+    //! (`AtRestPolicy::aim_door`) and held as a value, so the reader and
+    //! the three chains that reach it stay `T: Decide` and carry no
+    //! bracket bound. A dual holds none and casts the scalar's own ray.
+    //!
     //! **Not an extension — a spelling.** The pair
     //! `Bounds + CertifiedEnclosure` — both bracket doors, no `Decide` — is
     //! spelled [`CertifiedBounds`](super::CertifiedBounds) and is a **sole** bound by construction,

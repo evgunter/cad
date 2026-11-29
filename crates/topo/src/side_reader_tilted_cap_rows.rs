@@ -200,6 +200,17 @@ fn a_tilted_boxed_cap_reads_only_its_members_side() {
                     rays[0] == want || rays[0].starts_with("Ok(Unread"),
                     "{tilt:?} io={inside_out} ±{half}: {rays:?}"
                 );
+                // The top cap's own ray and the reader read by rays to
+                // `± 0.15` at every tilt: wider, a tilted body's stops
+                // are its edges' stored lines, as wide as their chords.
+                if half <= 0.15 {
+                    assert_eq!(rays[0], want, "{tilt:?} ±{half}: the reader");
+                    assert!(
+                        each[0].ends_with(&format!(": {want}")),
+                        "{tilt:?} ±{half}: the top cap's ray: {}",
+                        each[0]
+                    );
+                }
                 println!(
                     "tilt {tilt:?} inside_out {inside_out} ±{half}: {reads}/6 aims read; reader: {}",
                     &rays[0][..rays[0].len().min(60)]
@@ -209,45 +220,39 @@ fn a_tilted_boxed_cap_reads_only_its_members_side() {
     }
 }
 
-/// **A tilted moving cap's turn holds its members'**: about
-/// a point of the cap `±2π`, about a point beside it `0`, the
-/// enclosure printed for its width.
+/// **A tilted moving cap's turn seen along a fixed line holds its
+/// members' and decides**: about a point of a line through the cap
+/// `±2π`, beside it `0`, each narrower than `π` at `± 0.25`, where the
+/// turn about a point riding the cap is `5` to `9` wide under every
+/// spelling. Each vertex's enclosure enters once, against the line's
+/// own point, so the turn is as wide as the cap moves across the line.
+/// The enclosures are printed for their widths.
 #[test]
 fn a_tilted_moving_caps_turn_holds_its_members() {
-    use crate::solid_contain::planar_turn;
+    use crate::solid_contain::planar_turn_along;
     let tau = core::f64::consts::TAU;
+    let (along, across) = AIM_INCIDENCE;
     for tilt in TILTS {
-        for (what, x, turns) in [
-            ("inside", 0.37, 1.0),
-            ("beside", 1.5, 0.0),
-            ("near", 0.999, 1.0),
-        ] {
+        let n = Vec3::new(-tilt.0, -tilt.1, 1.0).normalize();
+        let (b1, _) = n.orthonormal_basis();
+        let d = (n * -along + b1 * across).map(Boxed::from_f64);
+        for (what, x, turns) in [("through", 0.37, 1.0), ("beside", 1.5, 0.0)] {
+            let q = Point3::new(x, 0.41, 1.0 + tilt.0 * x + tilt.1 * 0.41).map(Boxed::from_f64);
             for half in [0.05, 0.25, 0.45] {
                 let turn = over_tilted(half, tilt, false, |body, _| {
                     let (face, normal) = top_cap(body, geom_core::Bounds::lo);
-                    // The cap's corner over the origin carries `top` itself.
-                    let corner = body
-                        .proven_face(face)
-                        .edges()
-                        .iter()
-                        .map(|e| {
-                            *body
-                                .get_point(body.get_vertex(e.ends[0]).unwrap().point)
-                                .unwrap()
-                        })
-                        .find(|c| {
-                            geom_core::Bounds::hi(c.x) == 0.0 && geom_core::Bounds::hi(c.y) == 0.0
-                        })
-                        .expect("a corner over the origin");
-                    let height = corner.z + Boxed::from_f64(tilt.0 * x + tilt.1 * 0.41);
-                    let p = Point3::new(Boxed::from_f64(x), Boxed::from_f64(0.41), height);
-                    planar_turn(body, face, normal, p).expect("four lines")
+                    planar_turn_along(body, face, normal, (d, q)).expect("four lines")
                 });
                 let (lo, hi) = (geom_core::Bounds::lo(turn), geom_core::Bounds::hi(turn));
                 let want = turns * tau;
                 assert!(
-                    lo <= want && want <= hi,
-                    "{tilt:?} {what} ±{half}: [{lo}, {hi}] misses {want}"
+                    lo <= -want && -want <= hi,
+                    "{tilt:?} {what} ±{half}: [{lo}, {hi}] misses {}",
+                    -want
+                );
+                assert!(
+                    half > 0.25 || hi - lo < core::f64::consts::PI,
+                    "{tilt:?} {what} ±{half}: [{lo}, {hi}] decides nothing"
                 );
                 println!(
                     "turn {tilt:?} {what} ±{half}: [{lo}, {hi}] width {:e}",
@@ -326,4 +331,157 @@ fn the_f64_turn_decides_as_the_three_component_form_did() {
         }
     }
     println!("f64 turn: {n} points, worst |new − old| = {worst:e}");
+}
+
+/// **The `f64` turn seen along a ray decides as the turn about its
+/// crossing point did**: the caps of the three tilts, their vertices
+/// jittered off the plane by up to the band; a ray through a point of
+/// the cap's plane, from deep inside the cap to a nanometre off an edge
+/// or a vertex, along a direction from the cap's normal to `87°` off
+/// it, its line's own point anywhere within two lengths of the plane.
+/// The walk reads the turn only for a ray decided clear of every edge
+/// of the face, so a ray whose line passes within the band's escalation
+/// of an edge's line is left out (within the band the two forms may
+/// differ: a vertex a nanometre off the plane, seen `87°` off the
+/// normal, stands twenty nanometres aside). On every other ray the turn
+/// along the ray, about the line's point, and the turn across the
+/// normal about the crossing point must agree on `|turn| > π`. A
+/// counterexample search: it goes red only on a ray where the two
+/// decide differently.
+#[test]
+fn the_f64_turn_along_a_ray_decides_as_the_turn_about_its_crossing_point() {
+    use crate::solid_contain::{planar_turn, planar_turn_along};
+    let tol = Tol::witness();
+    let mut rng = test_utils::fuzz::start("planar_turn_along_a_ray");
+    let replay = test_utils::fuzz::replay();
+    let mut next = move || rng.unit();
+    let rays = test_utils::fuzz::scaled(20_000);
+    let (mut worst, mut n) = (0.0_f64, 0);
+    for tilt in TILTS {
+        let body = tilted::<f64>(1.0, tilt, false, tol);
+        let (face, normal) = top_cap(&body, |z| z);
+        let mut jittered = body.clone();
+        for e in body.proven_face(face).edges() {
+            let v = jittered.get_vertex(e.ends[0]).expect("a vertex").point;
+            let p = *jittered.get_point(v).expect("a point");
+            *jittered.points.get_mut(v).expect("a point") = p + normal * ((next() - 0.5) * 2e-9);
+        }
+        let corners: Vec<Point3<f64>> = jittered
+            .proven_face(face)
+            .edges()
+            .iter()
+            .map(|e| {
+                *jittered
+                    .get_point(jittered.get_vertex(e.ends[0]).unwrap().point)
+                    .unwrap()
+            })
+            .collect();
+        let (b1, b2) = normal.orthonormal_basis();
+        for _ in 0..rays {
+            let scale = [0.5, 1e-3, 1e-6, 1e-9][(next() * 4.0) as usize];
+            let near = |next: &mut dyn FnMut() -> f64| {
+                (next() - 0.5) * scale + f64::from(u8::from(next() < 0.5))
+            };
+            let (x, y) = match (next() * 3.0) as usize {
+                0 => (next(), next()),
+                1 => (near(&mut next), next()),
+                _ => (near(&mut next), near(&mut next)),
+            };
+            let p = Point3::new(x, y, 1.0 + tilt.0 * x + tilt.1 * y);
+            let (off, about) = (next() * 1.52, next() * core::f64::consts::TAU);
+            let sign = if next() < 0.5 { 1.0 } else { -1.0 };
+            let d = (normal * (sign * off.cos())
+                + (b1 * about.cos() + b2 * about.sin()) * off.sin())
+            .normalize();
+            let q = p - d * ((next() - 0.5) * 4.0);
+            let clear = corners.iter().enumerate().all(|(i, &a)| {
+                let across = d.cross(corners[(i + 1) % corners.len()] - a);
+                (a - q).dot(across).abs() > 1e-8 * across.norm()
+            });
+            if !clear {
+                continue;
+            }
+            let along = planar_turn_along(&jittered, face, normal, (d, q)).expect("four lines");
+            let was = planar_turn(&jittered, face, normal, p).expect("four lines");
+            n += 1;
+            assert_eq!(
+                along.abs() > core::f64::consts::PI,
+                was.abs() > core::f64::consts::PI,
+                "{tilt:?} at ({x}, {y}) along {d:?} from {q:?}: along the ray {along}, about the \
+                 crossing point {was} ({replay})"
+            );
+            worst = worst.max((along.abs() - was.abs()).abs());
+        }
+    }
+    assert!(
+        n * 2 > 3 * rays,
+        "most rays drawn are clear of every edge: {n} of {}",
+        3 * rays
+    );
+    println!("f64 turn along a ray: {n} rays, worst ||along| − |about|| = {worst:e}");
+}
+
+/// **A family that turns inside out within its box is read as neither
+/// side.** The upright brick with every plane's stated normal scaled by
+/// a parameter over `[−0.5, 1]`: the member at `1` is the brick, whose
+/// side is `Out`, and every member below `0` is the brick with every
+/// normal reversed, which is inside out. Every aim is set aside and the reader's rays are
+/// unread: a ray's count turns with the sign of `d·n̂`, which the box
+/// does not decide.
+#[test]
+fn a_family_that_turns_inside_out_within_its_box_is_read_as_neither_side() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    assert_eq!(
+        aimed_rays_report(&tilted::<f64>(1.0, (0.0, 0.0), false, tol), band),
+        ["Ok(Side(Out))"],
+        "the member whose normals are its own"
+    );
+    let (each, reader) = geom_core::sym::with_session(budget, || {
+        let flip = Sym::param_over(
+            ParamSymbol::new(test_utils::symbol_id("tilted_cap_flip")),
+            Interval::from_bounds(-0.5, 1.0),
+            -0.5,
+            1.0,
+        );
+        let mut body = tilted(Boxed::from_f64(1.0), (0.0, 0.0), false, tol);
+        let faces: Vec<_> = body.faces().map(|(face, _)| face).collect();
+        for face in faces {
+            let Surface::Plane { frame } = *body.proven_face(face).surface().expect("a plane")
+            else {
+                panic!("a brick's face is planar");
+            };
+            body.set_face_surface(
+                face,
+                FaceSurface::New {
+                    surface: Surface::Plane {
+                        frame: geom::Frame::new(
+                            frame.origin(),
+                            frame.axis().map(|x| x * flip),
+                            frame.u_ref(),
+                        ),
+                    },
+                    sense: true,
+                },
+            )
+            .expect("the face takes its plane");
+        }
+        (each_aim_report(&body, band), aimed_rays_report(&body, band))
+    })
+    .0;
+    assert_eq!(each.len(), 6, "a brick offers six aims");
+    for read in &each {
+        assert!(
+            read.contains("Ok(SetAside("),
+            "an aim of a family that turns inside out reads a side: {read}"
+        );
+    }
+    assert!(
+        reader[0].starts_with("Ok(Unread"),
+        "the reader's rays: {reader:?}"
+    );
 }

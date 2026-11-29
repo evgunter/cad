@@ -589,33 +589,168 @@ fn a_moving_caps_aim_is_stepped_by_its_members_step() {
     }
 }
 
-/// **A brick whose lines are stated as a door states them reads its
-/// side by its caps' rays over a box half its height wide**
-/// ([`lined_brick`]): both caps' aims read `Out` at `1 ± 0.25`, the
-/// walls' are set aside, and no aim reads `In`.
-///
-/// **Red where the loops' turn is read on all three components**
-/// (`u.dot(w)` for the second reading of `solid_contain::planar_cross_dot`):
-/// neither cap's ray reads.
-///
-/// A wall's ray is not asked for: its aim hangs a fixed step under its
-/// moving top edge
-/// (`work/boxfinish/a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-tenth-as-wide.md`).
-#[test]
-fn a_lined_boxed_brick_reads_by_its_caps_own_rays() {
-    let own = over_lined(0.25, each_aim_report);
-    assert_eq!(own.len(), 6, "a brick offers six aims");
-    for read in &own {
-        assert!(!read.contains("Side(In)"), "a wrong side: {read}");
-    }
-    let out = own
-        .iter()
-        .filter(|read| read.ends_with(": Ok(Side(Out))"))
-        .count();
-    assert_eq!(
-        out, 2,
-        "top 1 ± 0.25: both caps' rays read, the walls' do not: {own:#?}"
+/// Whether an aim's reading is `Out`.
+fn reads_out(reading: &str) -> bool {
+    reading.ends_with(": Ok(Side(Out))")
+}
+
+/// **In how many ways a box's own aimed line crosses its members**: the
+/// line cast at 41 `f64` members across `1 ± half`, counted by what it
+/// crosses in order (`line_crossings_report`). One way is a line every
+/// member is crossed by alike; more is a box holding members whose
+/// crossings truly differ.
+fn ways(
+    line: AimLineReport<Boxed>,
+    member: impl Fn(f64) -> Body<f64>,
+    half: f64,
+    band: Band,
+) -> usize {
+    let (face, aim, dir) = line;
+    let (aim, dir) = (
+        aim.map(geom_core::Bounds::lo),
+        dir.map(geom_core::Bounds::lo),
     );
+    (0..=40)
+        .map(|k| {
+            let top = 1.0 + half * (f64::from(k) / 20.0 - 1.0);
+            line_crossings_report(&member(top), face, (aim, dir), band)
+        })
+        .collect::<std::collections::BTreeSet<_>>()
+        .len()
+}
+
+/// **Each ray of a lined boxed brick reads its members' side over a
+/// wide box** ([`lined_brick`], top `1 ± w`). A ray is one line for
+/// every member:
+/// - the caps' rays read `Out` at every width to `± 0.45`;
+/// - the walls' rays read `Out` to `± 0.2`;
+/// - at `± 0.25` and `± 0.45` a wall's ray is set aside on the turn of
+///   the top cap (`side_at_infinity_winding`), though its line crosses
+///   every member alike: the ray runs `7°` off the cap's plane, so seen
+///   along it the cap's four corners, which move as one, are each as
+///   wide as `8` times the box, and their turn about the line decides
+///   nothing
+///   (`work/boxfinish/a-face-a-ray-is-shallow-to-turns-as-wide-as-its-corners-move-together.md`);
+/// - the reader answers `Out` by its rays at every width, as every
+///   member reads.
+///
+/// **Red** with the ray built from the lane's own aim and direction
+/// (the walls' rays are set aside at `± 0.1` on `side_at_infinity_edge`),
+/// and with the loops' turn read across the face's normal about the
+/// ray's crossing point (the walls' rays are set aside from `± 0.12`).
+#[test]
+fn each_ray_of_a_lined_boxed_brick_reads_its_members_side_over_a_wide_box() {
+    let band = Band::linear(Tol::witness()).expect("the witness band");
+    for top in [0.55, 0.775, 1.0, 1.225, 1.45] {
+        assert_eq!(
+            aimed_rays_report(&member(top), band),
+            ["Ok(Side(Out))"],
+            "the member of height {top}"
+        );
+    }
+    for half in [0.05, 0.1, 0.16, 0.2, 0.25, 0.45] {
+        let (each, lines, reader) = over_lined(half, |body, band| {
+            (
+                each_aim_report(body, band),
+                aim_lines_report(body, band),
+                aimed_rays_report(body, band),
+            )
+        });
+        assert_eq!(reader, ["Ok(Side(Out))"], "top 1 ± {half}: the reader");
+        assert_eq!(each.len(), 6, "a brick offers six aims");
+        for (read, line) in each.iter().zip(lines) {
+            let line = line.expect("every face of a brick offers an aim");
+            let cap = geom_core::Bounds::lo(line.2.z).abs() > 0.5;
+            assert!(!read.contains("Side(In)"), "top 1 ± {half}: {read}");
+            if cap || half <= 0.2 {
+                assert!(
+                    reads_out(read),
+                    "top 1 ± {half}: a {} ray is set aside: {read}",
+                    if cap { "cap's" } else { "wall's" }
+                );
+            } else {
+                assert!(
+                    read.contains("side_at_infinity_winding"),
+                    "top 1 ± {half}: a wall's ray stops on the top cap's turn: {read}"
+                );
+            }
+            println!(
+                "lined brick ±{half}: {} ray {}, crossing its members {} way(s)",
+                if cap { "cap" } else { "wall" },
+                if reads_out(read) {
+                    "reads"
+                } else {
+                    "set aside"
+                },
+                ways(line, member, half, band)
+            );
+        }
+    }
+}
+
+/// **A ray whose exit face differs from member to member reads.** At
+/// top `1 ± 0.48` the bottom cap's ray enters every member through the
+/// bottom cap and leaves the tall ones through a wall and the short
+/// ones through the top cap: the exit's faces are undecided over the
+/// box, each read nowhere at its own advance, all definitely after the
+/// entry, and the count reads at the entry.
+///
+/// **Red** with an undecided turn refusing the ray
+/// (`crosses_by_turn(..)?` in `solid_contain::ray_crossings`: set aside
+/// on `side_at_infinity_winding`), and with an unplaced edge gap
+/// refusing it (`edge_gap::set_aside` in `edge_meets`: set aside on
+/// `side_at_infinity_edge`).
+#[test]
+fn a_ray_whose_exit_face_differs_across_the_box_reads() {
+    let half = 0.48;
+    let (each, lines) = over_lined(half, |body, band| {
+        (each_aim_report(body, band), aim_lines_report(body, band))
+    });
+    let band = Band::linear(Tol::witness()).expect("the witness band");
+    let (read, line) = each
+        .iter()
+        .zip(lines)
+        .filter_map(|(read, line)| Some((read, line?)))
+        .find(|(_, line)| geom_core::Bounds::lo(line.2.z) > 0.5)
+        .expect("the bottom cap's ray runs up");
+    assert!(
+        ways(line, member, half, band) > 1,
+        "the box holds members the bottom cap's ray leaves by different faces"
+    );
+    assert!(reads_out(read), "the bottom cap's ray: {read}");
+}
+
+/// **The turn of a moving cap's loop seen along a fixed line** holds
+/// its members' and is as wide as the cap moves across the line
+/// (`solid_contain::loop_turn`, as a ray reads it): about a point of a
+/// line through the cap `2π`, beside it `0`, decided (narrower than `π`)
+/// to `± 0.45`. The line stands `10°` off the cap's normal, so a cap
+/// that moves `w` along its normal moves `w·sin 10°` across the line.
+#[test]
+fn a_moving_caps_turn_seen_along_a_fixed_line_is_as_wide_as_it_moves() {
+    use crate::solid_contain::planar_turn_along;
+    let tau = core::f64::consts::TAU;
+    let (along, across) = AIM_INCIDENCE;
+    let d = Vec3::new(across * 0.6, across * 0.8, -along).map(Boxed::from_f64);
+    for (what, x, turns) in [("through", 0.37, 1.0), ("beside", 1.5, 0.0)] {
+        let q = Point3::new(x, 0.41, 1.0).map(Boxed::from_f64);
+        let mut last = 0.0;
+        for half in HALVES {
+            let turn = over_lined(half, |body, _| {
+                let (face, normal) = top_cap(body, geom_core::Bounds::lo);
+                planar_turn_along(body, face, normal, (d, q)).expect("a brick's cap is four lines")
+            });
+            let (lo, hi) = (geom_core::Bounds::lo(turn), geom_core::Bounds::hi(turn));
+            // Seen along a line running down through it, the cap's
+            // loop turns clockwise.
+            assert!(
+                lo <= -turns * tau && -turns * tau <= hi && hi - lo < core::f64::consts::PI,
+                "{what}, top 1 ± {half}: the cap's turn is [{lo}, {hi}]"
+            );
+            assert!(hi - lo > last, "{what}: the turn widens with the box");
+            last = hi - lo;
+        }
+    }
 }
 
 /// **A brick over a box a twentieth of its height wide reads its side

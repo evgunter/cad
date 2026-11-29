@@ -77,6 +77,81 @@ fn at_place<T: Real<Value = T>>(x: f64) -> T {
     T::from_computed(x)
 }
 
+/// **The place of a line**: a point and a direction read off the middle
+/// of values held at the lane, for a ray that is scratch (one any ray
+/// from elsewhere would stand in for). It has no accessor: nothing
+/// compares it, stores it in a body, prints it or turns it back into
+/// lane values but [`LinePlace::line`], the line a ray runs along.
+///
+/// One constructor makes it, bounded on the bracket read alone
+/// ([`CertifiedBounds`]): a dual reads no bracket and builds none.
+///
+/// ```compile_fail,E0277
+/// use geom_core::{Dual64, Point3, Vec3};
+/// fn at_a_dual(aim: Point3<Dual64>, normal: Vec3<Dual64>) {
+///     let _ = geom::LinePlace::aimed(aim, normal, (1.0, 0.0), (0.0, 1.0));
+/// }
+/// ```
+///
+/// ```compile_fail,E0616
+/// fn read(place: geom::LinePlace) -> f64 {
+///     place.aim.x
+/// }
+/// ```
+#[derive(Clone, Copy)]
+pub struct LinePlace {
+    aim: Point3<f64>,
+    out: Vec3<f64>,
+}
+
+impl core::fmt::Debug for LinePlace {
+    /// A place prints nowhere: its numbers are no payload.
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("LinePlace")
+    }
+}
+
+impl LinePlace {
+    /// **The line aimed at the middle of `aim`, standing off the middle
+    /// of `normal`** by the incidence `(along, across)` (its cosine and
+    /// sine), turned about the normal by `turn` (`(sin, cos)`) off the
+    /// normal's frame ([`Vec3::orthonormal_basis`], selected here, once,
+    /// on the normal's middle). Its direction is not unit:
+    /// [`LinePlace::line`] squares it.
+    ///
+    /// At `f64` the middle of a value is the value, and the line is the
+    /// one these operations give at the lane, bit for bit. At an
+    /// enclosure it is one line for every member of the family.
+    #[must_use]
+    pub fn aimed<T: CertifiedBounds>(
+        aim: Point3<T>,
+        normal: Vec3<T>,
+        (along, across): (f64, f64),
+        (turn_sin, turn_cos): (f64, f64),
+    ) -> Self {
+        let middle = |x: T| geom_core::mid_param(x.lo(), x.hi());
+        let (aim, normal) = (aim.map(middle), normal.map(middle));
+        let (b1, b2) = normal.orthonormal_basis();
+        let tangent = b1 * turn_cos + b2 * turn_sin;
+        Self {
+            aim,
+            out: normal * along + tangent * across,
+        }
+    }
+
+    /// **The line a ray aimed here runs along**, in the lane: through
+    /// the aim, against the direction it stands off by, squared. Each
+    /// coordinate takes the place step ([`at_place`]): at `Sym` its own
+    /// unknown.
+    #[must_use]
+    pub fn line<T: Real<Value = T>>(&self) -> crate::curves::Line<T> {
+        crate::curves::Line {
+            origin: self.aim.map(at_place),
+            dir: -geom_core::UnitVec3::squared(self.out.map(at_place)),
+        }
+    }
+}
+
 macro_rules! value_views {
     ($($family:ident: $($ty:ident)::+;)*) => {$(
         /// The family `Real::view` maps this type through.

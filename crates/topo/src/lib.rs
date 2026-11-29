@@ -649,7 +649,10 @@ pub mod test_support {
 
     /// What each solid's aimed rays read before the volume, as text
     /// (`side_reader`): the edge-meeting ray's probes read it.
-    pub fn aimed_rays<T: geom_core::Decide>(body: &Body<T>, band: geom_core::Band) -> Vec<String> {
+    pub fn aimed_rays<T: crate::AtRestPolicy>(
+        body: &Body<T>,
+        band: geom_core::Band,
+    ) -> Vec<String> {
         crate::side_reader::aimed_rays_report(body, band)
     }
 
@@ -659,15 +662,41 @@ pub mod test_support {
         crate::side_reader::shell_aims_report(body, band)
     }
 
+    /// An aim's line, in the lane: the face aimed at, the ray's origin
+    /// and the unit direction it runs along ([`aim_lines`]).
+    pub type AimLine<T> = (crate::FaceKey, geom_core::Point3<T>, geom_core::Vec3<T>);
+
+    /// Each aim's line in the lane (`side_reader`'s `aimed_line`), in
+    /// [`each_aim`]'s order: the rows read its numbers off the lane and
+    /// cast a box's own lines at its members.
+    pub fn aim_lines<T: crate::AtRestPolicy>(
+        body: &Body<T>,
+        band: geom_core::Band,
+    ) -> Vec<Option<AimLine<T>>> {
+        crate::side_reader::aim_lines_report(body, band)
+    }
+
+    /// What the line `(aim, dir)` aimed at `face` crosses in `member`,
+    /// in order, as text (`side_reader`): two members whose texts
+    /// differ are crossed differently by one line.
+    pub fn line_crossings(
+        member: &Body<f64>,
+        face: crate::FaceKey,
+        line: (geom_core::Point3<f64>, geom_core::Vec3<f64>),
+        band: geom_core::Band,
+    ) -> String {
+        crate::side_reader::line_crossings_report(member, face, line, band)
+    }
+
     /// Each face's aimed ray's own reading, every face aimed at
     /// (`side_reader`): the curved edge-meeting ray's probes read it.
-    pub fn each_aim<T: geom_core::Decide>(body: &Body<T>, band: geom_core::Band) -> Vec<String> {
+    pub fn each_aim<T: crate::AtRestPolicy>(body: &Body<T>, band: geom_core::Band) -> Vec<String> {
         crate::side_reader::each_aim_report(body, band)
     }
 
     /// One aimed ray at `aim` on `face`, at the aimed incidence to
     /// `normal` (`side_reader`): the probes aim it at and about an edge.
-    pub fn ray_at<T: geom_core::Decide>(
+    pub fn ray_at<T: crate::AtRestPolicy>(
         body: &Body<T>,
         face: crate::FaceKey,
         aim: geom_core::Point3<T>,
@@ -1699,11 +1728,11 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
     pcurves::mint_pcurves_of(body, faces, tol)
 }
 pub use props::{
-    AtRestPolicy, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError, QuadLane,
-    QuadLaneOf, RoleNames, Settle, SettleVerdict, ShellClassification, ShellClassifyError,
-    ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, SignNames,
-    Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of, classify_shells_structural,
-    mass_properties, mass_properties_structural,
+    AimDoor, AimDoorOf, AtRestPolicy, CertifiedPolicy, MassMeasurement, MassProperties,
+    MassPropsError, QuadLane, QuadLaneOf, RoleNames, Settle, SettleVerdict, ShellClassification,
+    ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate,
+    SignLimit, SignNames, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
+    classify_shells_structural, mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle};
 // The query VOCABULARY rides at the root like every other type;
