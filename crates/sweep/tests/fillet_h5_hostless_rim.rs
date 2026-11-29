@@ -25,9 +25,11 @@
 use geom::Surface;
 use geom_core::Tol;
 use sweep::blend::build::fillet_edges;
+use sweep::test_support::lantern_rims::{LIP, NECK, SHOULDER};
+use sweep::test_support::waisted_rims::{BASE, TOP};
 use sweep::test_support::{
-    assert_full_revolve_rim, assert_naming_totality, boss, bowl, hemisphere_on_flat_base, lantern,
-    plane_sphere_cut, rim_arcs_at, waisted, wedge_fill,
+    RevolvedBody, assert_full_revolve_rim, assert_naming_totality, boss_keyed, bowl_keyed,
+    hemisphere_on_flat_base_keyed, lantern_keyed, plane_sphere_cut, waisted_keyed, wedge_fill,
 };
 use topo::{Body, EdgeKey, FaceKey, LoopBoundary, VertexKey, validate_geometric};
 
@@ -116,6 +118,28 @@ fn repaired(mut body: Body<f64>) -> Body<f64> {
     body
 }
 
+/// `made` repaired, and its rim at loop 0's vertex `v` read through
+/// the record's edge, which the repair keeps.
+fn repaired_rim(made: &RevolvedBody<f64>, v: usize) -> (Body<f64>, Vec<EdgeKey>) {
+    let body = repaired(made.body.clone());
+    let rim =
+        topo::query::rim_of(&body, made.rim_seed(0, v)).expect("the repair keeps the rim's edge");
+    (body, rim)
+}
+
+/// `made` as built, and its rim at loop 0's vertex `v`.
+fn raw_rim(made: RevolvedBody<f64>, v: usize) -> (Body<f64>, Vec<EdgeKey>) {
+    let rim = made.rim(0, v);
+    (made.body, rim)
+}
+
+/// The bowl's floor rim: its profile vertex `(1, 1)`.
+const BOWL_FLOOR: usize = 3;
+/// The hemisphere's equator: its profile vertex `(1, 0)`.
+const HEMISPHERE_EQUATOR: usize = 1;
+/// The boss's (and dimple's) dome rim: its profile vertex `(0.5, 1)`.
+const BOSS_DOME: usize = 3;
+
 // ------------------------------------------------------------------
 // The rows.
 // ------------------------------------------------------------------
@@ -134,22 +158,27 @@ fn repaired(mut body: Body<f64>) -> Body<f64> {
 /// band and the bowl's concave floor gains it, through one carve.
 #[test]
 fn the_plane_hosted_rim_carves_on_either_material_side() {
-    let fixtures: Vec<(&str, Body<f64>, f64, f64, bool)> = vec![
-        ("lantern neck", repaired(lantern(tol())), 1.0, 0.0, false),
-        ("lantern lip", repaired(lantern(tol())), 0.2, 1.2, false),
+    let (lantern, waisted) = (lantern_keyed(tol()), waisted_keyed(tol()));
+    let fixtures: Vec<(&str, (Body<f64>, Vec<EdgeKey>), bool)> = vec![
+        ("lantern neck", repaired_rim(&lantern, NECK), false),
+        ("lantern lip", repaired_rim(&lantern, LIP), false),
         (
             "hemisphere equator",
-            repaired(hemisphere_on_flat_base(1.0, tol())),
-            1.0,
-            0.0,
+            repaired_rim(
+                &hemisphere_on_flat_base_keyed(1.0, tol()),
+                HEMISPHERE_EQUATOR,
+            ),
             false,
         ),
-        ("waisted base", repaired(waisted(tol())), 1.0, 0.0, false),
-        ("waisted top", repaired(waisted(tol())), 1.0, 1.0, false),
-        ("bowl floor", repaired(bowl(tol())), 1.0, 1.0, true),
+        ("waisted base", repaired_rim(&waisted, BASE), false),
+        ("waisted top", repaired_rim(&waisted, TOP), false),
+        (
+            "bowl floor",
+            repaired_rim(&bowl_keyed(tol()), BOWL_FLOOR),
+            true,
+        ),
     ];
-    for (name, body, r, y, concave) in &fixtures {
-        let arcs = rim_arcs_at(body, *r, *y);
+    for (name, (body, arcs), concave) in &fixtures {
         assert_full_revolve_rim(&arcs, name);
 
         let hosts = planar_supports(body, &arcs);
@@ -256,8 +285,7 @@ fn the_plane_hosted_rim_carves_on_either_material_side() {
 /// scaffolded build.
 #[test]
 fn the_plane_host_carries_both_arcs_which_is_the_half_band_gates_own_fact() {
-    let body = repaired(lantern(tol()));
-    let arcs = rim_arcs_at(&body, 1.0, 0.0);
+    let (body, arcs) = repaired_rim(&lantern_keyed(tol()), NECK);
     let host = planar_supports(&body, &arcs)[0];
     let carried: Vec<EdgeKey> = loop_edges(&body, body.get_face(host).unwrap().outer)
         .into_iter()
@@ -294,11 +322,10 @@ fn the_plane_host_carries_both_arcs_which_is_the_half_band_gates_own_fact() {
 /// them.
 #[test]
 fn the_plane_hosted_shape_reaches_either_material_side() {
-    for (name, body, r, y, adds) in [
-        ("bowl floor", bowl(tol()), 1.0, 1.0, true),
-        ("lantern neck", lantern(tol()), 1.0, 0.0, false),
+    for (name, (body, arcs), adds) in [
+        ("bowl floor", raw_rim(bowl_keyed(tol()), BOWL_FLOOR), true),
+        ("lantern neck", raw_rim(lantern_keyed(tol()), NECK), false),
     ] {
-        let arcs = rim_arcs_at(&body, r, y);
         let before = volume(&body);
         let out = fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
@@ -326,13 +353,12 @@ fn the_plane_hosted_shape_reaches_either_material_side() {
 fn a_pole_touching_revolve_builds_its_plane_walls_whole() {
     for up in [true, false] {
         let name = if up { "boss" } else { "dimple" };
-        let body = boss(up, tol());
+        let (body, arcs) = raw_rim(boss_keyed(up, tol()), BOSS_DOME);
         assert_eq!(
             body.faces().count(),
             4,
             "{name}: base disc, cylinder, flat top and dome, each one face"
         );
-        let arcs = rim_arcs_at(&body, 0.5, 1.0);
         assert_full_revolve_rim(&arcs, name);
         let hosts = planar_supports(&body, &arcs);
         assert_eq!(hosts.len(), 1, "{name}: the flat top is one face");
@@ -356,8 +382,7 @@ fn a_pole_touching_revolve_builds_its_plane_walls_whole() {
 fn a_repaired_boss_is_ring_hosted_and_takes_the_ladder_door() {
     for up in [true, false] {
         let name = if up { "boss" } else { "dimple" };
-        let body = repaired(boss(up, tol()));
-        let arcs = rim_arcs_at(&body, 0.5, 1.0);
+        let (body, arcs) = repaired_rim(&boss_keyed(up, tol()), BOSS_DOME);
         let hosts = planar_supports(&body, &arcs);
         assert_eq!(hosts.len(), 1, "{name}: the repair leaves one plane host");
         let fd = body.get_face(hosts[0]).unwrap();
@@ -411,11 +436,10 @@ fn a_repaired_boss_is_ring_hosted_and_takes_the_ladder_door() {
 fn the_hostless_carves_match_their_hand_closed_forms() {
     let r = 0.05;
     let s2 = core::f64::consts::SQRT_2;
-    for (name, body, rim, k, da, db, adds) in [
+    for (name, (body, arcs), k, da, db, adds) in [
         (
             "bowl floor (concave)",
-            repaired(bowl(tol())),
-            (1.0, 1.0),
+            repaired_rim(&bowl_keyed(tol()), BOWL_FLOOR),
             (1.0, 1.0),
             (-1.0, 0.0),
             (1.0 / s2, 1.0 / s2),
@@ -423,15 +447,13 @@ fn the_hostless_carves_match_their_hand_closed_forms() {
         ),
         (
             "waisted base (convex)",
-            repaired(waisted(tol())),
-            (1.0, 0.0),
+            repaired_rim(&waisted_keyed(tol()), BASE),
             (1.0, 0.0),
             (-1.0, 0.0),
             (-1.0 / s2, 1.0 / s2),
             false,
         ),
     ] {
-        let arcs = rim_arcs_at(&body, rim.0, rim.1);
         let before = topo::mass_properties(
             &topo::test_support::finished("the measured body", topo::Body::clone(&body), tol()),
             tol(),
@@ -480,8 +502,7 @@ fn the_hostless_carves_match_their_hand_closed_forms() {
 /// would fail (b)'s "a retirement names a SOURCE key".
 #[test]
 fn a_hostless_band_is_naming_total() {
-    let source = repaired(lantern(tol()));
-    let arcs = rim_arcs_at(&source, 1.0, 0.0);
+    let (source, arcs) = repaired_rim(&lantern_keyed(tol()), NECK);
     let out = fillet_edges(
         &sweep::test_support::at_rest(&source, tol()),
         &arcs,
@@ -509,12 +530,15 @@ fn a_hostless_band_is_naming_total() {
 #[test]
 fn a_hostless_rim_composes_with_a_shared_wall_neighbour() {
     let r = 0.05;
-    let neck = (1.0, 0.0);
-    let shoulder = (0.8, 0.6);
-    let source = repaired(lantern(tol()));
+    let (neck, shoulder) = (NECK, SHOULDER);
+    let lantern = lantern_keyed(tol());
+    let source = repaired(lantern.body.clone());
+    let rim = |body: &Body<f64>, v: usize| {
+        topo::query::rim_of(body, lantern.rim_seed(0, v)).expect("each carve keeps the other rim")
+    };
 
-    let mut both = rim_arcs_at(&source, neck.0, neck.1);
-    both.extend(rim_arcs_at(&source, shoulder.0, shoulder.1));
+    let mut both = rim(&source, neck);
+    both.extend(rim(&source, shoulder));
     assert_eq!(both.len(), 2, "two rims of one edge each");
     let one_call = fillet_edges(
         &sweep::test_support::at_rest(&source, tol()),
@@ -538,11 +562,11 @@ fn a_hostless_rim_composes_with_a_shared_wall_neighbour() {
     assert_eq!(one.enclosure.volume_pad, 0.0, "closed-form faces only");
 
     for order in [[neck, shoulder], [shoulder, neck]] {
-        let mut body = repaired(lantern(tol()));
-        for (rim_r, rim_y) in order {
-            let arcs = rim_arcs_at(&body, rim_r, rim_y);
+        let mut body = repaired(lantern.body.clone());
+        for v in order {
+            let arcs = rim(&body, v);
             body = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &arcs, r, tol())
-                .unwrap_or_else(|e| panic!("the ({rim_r}, {rim_y}) rim carves alone, got {e:?}"))
+                .unwrap_or_else(|e| panic!("the vertex {v} rim carves alone, got {e:?}"))
                 .body
                 .into_body();
         }
@@ -612,14 +636,19 @@ fn the_plane_sphere_hostless_carve_matches_its_hand_closed_form() {
         "the convex plane-sphere rim's band removes material: {removed}"
     );
 
-    for (name, body) in [
-        ("the lantern's neck", repaired(lantern(tol()))),
+    for (name, (body, arcs)) in [
+        (
+            "the lantern's neck",
+            repaired_rim(&lantern_keyed(tol()), NECK),
+        ),
         (
             "the hemisphere's equator",
-            repaired(hemisphere_on_flat_base(1.0, tol())),
+            repaired_rim(
+                &hemisphere_on_flat_base_keyed(1.0, tol()),
+                HEMISPHERE_EQUATOR,
+            ),
         ),
     ] {
-        let arcs = rim_arcs_at(&body, 1.0, 0.0);
         let before = topo::mass_properties(
             &topo::test_support::finished("the measured body", topo::Body::clone(&body), tol()),
             tol(),
