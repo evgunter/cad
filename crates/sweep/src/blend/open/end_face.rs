@@ -49,7 +49,8 @@ use topo::construction::{FaceSurface, MefSite};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
 use crate::blend::arms::perp_unit;
-use crate::blend::battery::{EndSection, cap_incidence};
+use crate::blend::band_end::EndSection;
+use crate::blend::battery::cap_incidence;
 use crate::blend::naming::BlendNaming;
 use crate::blend::reach::{EDGE_SAMPLES, sure};
 use crate::blend::surgery::{

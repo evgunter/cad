@@ -61,8 +61,10 @@ use crate::blend::admit::{
     RequestedBoundary, StationKind,
 };
 use crate::blend::arms::{BallSection, chamfer_corner_patch, corner_ball, line_meet};
-use crate::blend::battery::{Convexity, EndSection, Link, MixedVertex, Overrun, Turn, signed};
+use crate::blend::band_end::{EndSection, MixedVertex, Overrun, Turn};
+use crate::blend::battery::{Convexity, signed};
 use crate::blend::build::{fan_at, octant_chart, outward_of};
+use crate::blend::chain::Link;
 use crate::blend::junction::{self, JunctionReading, MixedTrim, strut_foot};
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
@@ -1937,7 +1939,8 @@ mod tests {
     use geom::Surface;
 
     use super::{AdmittedOpen, BlendKind, CornerLinks, Foot, OpenBand, corner_plan};
-    use crate::blend::battery::{Chain, ChainClosure, Convexity, Link, blend_sense};
+    use crate::blend::battery::{Convexity, blend_sense};
+    use crate::blend::chain::{Chain, ChainClosure, Link};
     use crate::test_support::{L, R, all_links, cube};
 
     /// One open chain per link of a cube, so the door has something to
