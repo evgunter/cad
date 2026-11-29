@@ -5866,7 +5866,7 @@ fn strut_in_run<T: Decide>(
     band: Band,
 ) -> Result<Option<bool>, JoinError> {
     use crate::contain::{ContainError, CurvedPlacement, FaceContainment};
-    use geom_brep::ladder::Refusal;
+    use geom_core::ladder::Refusal;
     let surface = body
         .face(newf)
         .ok_or_else(|| corrupt_face(newf))?
