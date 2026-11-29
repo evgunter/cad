@@ -52,3 +52,41 @@ Especially tricky design work is held for a later sitting with Fable.
 The slate is two and a half months old, so the first act is a
 read-only triage of every row against today's tree before any
 dispatch; the legacy `cost: D` rows are re-priced from it.
+
+## 2026-11-29 — blend-side triage, three lanes dispatched
+
+Triage (read-only lane, main at `20dc54cd7`) of the six blend rows:
+
+- `blend-spells-the-half-edge-to-face-walk-five-times` — partly fixed
+  (TQUERY's `edge_sides` took battery and build); left: surgery.rs's
+  `face_of_half` (a twin of `Body::face_of_half_edge`, now with ~15
+  callers), one test_support chain, two examples. Dispatched
+  `strut/half-edge-walk-folds`. Tier: **orchestrator's read** — a
+  helper folded onto an existing door, no logic moves.
+- `battery-holds-the-chain-data-model-beside-the-predicates` — live;
+  the recourse audit it names is gone (PR 6507), a turn/end-section
+  model grew in its place. Re-priced D→M, no design (a module move,
+  PR 1916's rule). Dispatched `strut/chain-model-leaves-battery`.
+  Tier: **single STYLE review** — where each type lands is a
+  structural call worth a second reader; no behaviour changes.
+- `cylinder-cylinder-cylinder-arm-has-a-body-after-all` — live, and the
+  README clause is now wrong on both halves (the parallel-cylinder
+  union builds today, `fillet_h7_transverse_cap.rs`). Dispatched
+  `strut/ccc-arm-row`. Tier: **single FULL review** — a closed-form
+  ΔV row on the concave side, where believing the expectation takes
+  more than reading it.
+- `contact-edge-arm-is-picked-from-the-carrier-kind-not-the-dihedral` —
+  live, premise drifted: the sweep verbs now meter through
+  `topo::edge_wedge_description` / `Body::dihedral_across`, not
+  `classify_dihedral`, and that fold reads the stored curve that
+  `attach_contact` is what attaches. Re-priced D→H, `design: true`.
+  **Held** for a sitting with Fable designers (Ev, 2026-11-29: hold
+  especially tricky design work until the reset).
+- `perp-unit-takes-an-unchecked-unit-axis` (P3) duplicates
+  `work/band/blend-arms-perp-unit-is-an-undecided-gram-schmidt.md`
+  (P2); tail work, not this sitting's — noted for whoever takes either.
+- `blend-mod-recourse-docs-accumulate` (P4) — live and grown (33
+  constants, 379 doc lines); tail, left.
+
+Rows 1 and 2 share import lines in open/planar.rs and test_support.rs;
+run concurrently, the second to merge takes main in.
