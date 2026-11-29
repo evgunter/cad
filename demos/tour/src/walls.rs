@@ -137,16 +137,12 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
             "a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound",
         ],
     },
-    // At ε 1e-6 and 1e-9 the union stops at the result's volume, a
-    // rational spline face in the trimmed lane; at 1e-12, in the join
-    // (`teapot::wall3_pinned`).
+    // At ε 1e-6 and 1e-9 the union builds; at 1e-12 it stops in the
+    // join (`teapot::wall3_probe`).
     JoinStop {
         scene: "teapot",
         wall: 3,
-        rows: &[
-            "a-rational-spline-face-with-a-general-row-has-no-volume-lane",
-            "a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung",
-        ],
+        rows: &["a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung"],
     },
     // At the tour's scalar the union gets past its torus × spline
     // sections and stops at the pierce pass. The K sweep's scalar, which

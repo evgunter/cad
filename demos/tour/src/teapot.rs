@@ -171,26 +171,22 @@
 //!    sides at its chords, each held inside a spout wall and read by that
 //!    wall's normal at the chart point its placement found. The
 //!    inside/outside test sends its rays through the spout and crosses
-//!    its spline walls, and the union stops one layer later, at the
-//!    result's volume: a face on
-//!    a rational spline chart reaches the trimmed quadrature lane, which
-//!    reads polynomial charts only (`VolumeUncomputable { Face {
-//!    QuadratureUnsupported } }`), at the default ε and at ε = 1e-6
-//!    (`work/quad/a-rational-spline-face-with-a-general-row-has-no-volume-lane`).
+//!    its spline walls, and at the default ε and at ε = 1e-6 the result
+//!    validates, its volume included: the spout's cut walls are faces on
+//!    rational spline charts bounded by `General` rows, which the trimmed
+//!    quadrature lane's rational arm measures. The montage still draws
+//!    the spout and the pot as two bodies
+//!    (`work/splice/the-teapots-spout-union-builds-and-the-montage-draws-it-apart`).
 //!    At ε = 1e-12 it stops in the join, where a chord's at-rest
 //!    certificate reads its own image of the arc on the wall a hair past
 //!    that ε (`Escalated { check: PlaneNurbsHullValue }`, 1.01e-12 m;
 //!    `work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`).
-//!    Making the spout the shape a potter draws did not make it
-//!    joinable; it moved the refusal off a pair the model does not care
-//!    about, through the meeting itself, and onto the question of what
-//!    is inside a solid with a spline wall. Wall 3 pins it and the note
-//!    carries the payload.
+//!    Wall 3's probe reads the outcome by ε and the note carries it.
 //!
-//!    **The refusal arrives through the DOCUMENT**: each join is a
-//!    `Node::Union` that lowers to the same kernel `union`; the spout's
-//!    fails at `evaluate`, and what the note quotes is that node's own
-//!    carried refusal rather than a second measurement of it.
+//!    **The outcome arrives through the DOCUMENT**: each join is a
+//!    `Node::Union` that lowers to the same kernel `union`, and what the
+//!    note quotes is that node's own carried outcome rather than a
+//!    second measurement of it.
 //!
 //!    Wall 3's probe pins no arena KEY, and that is why it survived a
 //!    re-authoring that moved one: the same physical face, the
@@ -1765,29 +1761,62 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
     // point off their trims, the join reads the section of the belly's
     // sphere and the spout's outer wall and certifies its chords, the
     // section loop reads its sides by the spout walls' normals at its
-    // chords, the inside/outside test crosses the spout's walls, and the union stops
-    // at the result's volume, a rational spline face in the trimmed
-    // quadrature lane
-    // (`work/quad/a-rational-spline-face-with-a-general-row-has-no-volume-lane`).
-    //
-    // The predicate pins the gate's one finding by its shape
-    // ([`wall3_pinned`]), not by an arena key, which moves whenever the
-    // model is re-authored.
-    crate::walls::join_wall(
-        "teapot",
-        3,
+    // chords, the inside/outside test crosses the spout's walls, and at
+    // ε 1e-6 and 1e-9 the result validates, its volume included: the
+    // spout's cut walls are rational spline faces the trimmed quadrature
+    // lane's rational arm measures. At 1e-12 the union stops in the join
+    // ([`wall3_probe`]).
+    wall3_probe(
         "join the CANAL to the vessel (union; the root disc wholly inside the belly)",
         join_outcome(ev, r.spout_union),
-        |e| wall3_pinned(e, Tol::witness()),
-        "make the teapot ONE solid: union the spout into the joined pot the montage \
-         ships, and re-state the montage caption, which currently says three solids",
+        Tol::witness(),
     );
+}
+
+/// **Wall 3's probe**, by ε. At ε = 1e-6 and 1e-9 the union builds and
+/// validates; the montage still draws the spout and the pot as two
+/// bodies (`work/splice/the-teapots-spout-union-builds-and-the-montage-draws-it-apart`).
+/// At ε = 1e-12 it stops in the join, pinned by [`wall3_pinned`] by the
+/// refusal's shape, not by an arena key, which moves whenever the model
+/// is re-authored.
+///
+/// # Panics
+///
+/// As [`crate::walls::join_wall`] does at 1e-12; where the union refuses
+/// at 1e-6 or 1e-9; at an ε the wall was not measured at.
+fn wall3_probe(what: &str, outcome: Result<(), &BooleanError>, tol: Tol) {
+    let eps = tol.eps();
+    if eps == 1e-12 {
+        crate::walls::join_wall(
+            "teapot",
+            3,
+            what,
+            outcome,
+            |e| wall3_pinned(e, tol),
+            "make the teapot ONE solid: union the spout into the joined pot the \
+             montage ships, and re-state the montage caption",
+        );
+        return;
+    }
+    assert!(
+        eps == 1e-9 || eps == 1e-6,
+        "wall 3 was measured at ε = 1e-6, 1e-9 and 1e-12, not at {eps:e}"
+    );
+    match outcome {
+        Ok(()) => println!("   wall 3 — {what}: BUILDS at ε = {eps:e}"),
+        Err(e) => panic!(
+            "wall 3 ({what}) built at ε = {eps:e} when last measured, and refuses again \
+             ({e:?}) — re-derive this probe, its walls::CURVED_JOIN_STOPS entry and {}'s \
+             table row with it",
+            crate::walls::UMBRELLA
+        ),
+    }
 }
 
 /// **Wall 3 with its union's members the other way round**: the spout,
 /// then the cup, as a second document request. The section loop's
-/// chords are read from the other operand's seat, and the union stops
-/// where wall 3 does ([`wall3_pinned`]).
+/// chords are read from the other operand's seat, and the union ends
+/// where wall 3 does ([`wall3_probe`]).
 ///
 /// # Panics
 ///
@@ -1808,45 +1837,27 @@ pub fn wall3_reversed_probe(tol: Tol) {
         &EvalOptions::default(),
         tol,
     );
-    crate::walls::join_wall(
-        "teapot",
-        3,
+    wall3_probe(
         "join the vessel to the CANAL (union, the spout first)",
         join_outcome(&ev, reversed),
-        |e| wall3_pinned(e, tol),
-        "make the teapot ONE solid, as wall 3's retirement says",
+        tol,
     );
 }
 
-/// **Wall 3's pinned refusal**, by ε.
-///
-/// At the default ε and at ε = 1e-6 the join completes, the
-/// inside/outside test crosses the spout's spline walls, and the union
-/// stops at the result's volume: a face on a rational spline chart
-/// reaches the trimmed quadrature lane, which reads polynomial charts
-/// only (`ResultInvalid { VolumeUncomputable { Face { QuadratureUnsupported
-/// } } }`, the gate's one finding;
-/// `work/quad/a-rational-spline-face-with-a-general-row-has-no-volume-lane`).
-///
-/// At ε = 1e-12 the union stops in the join instead: a chord of the
+/// **Wall 3's pinned refusal**, at ε = 1e-12, the one ε it refuses at
+/// ([`wall3_probe`]): the union stops in the join, where a chord of the
 /// belly's sphere on a spout wall escalates at its at-rest certificate,
 /// whose image of the arc on the wall misses by 1.01e-12 m
 /// (`Escalated { check: PlaneNurbsHullValue }`;
 /// `work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`).
-///
-/// # Panics
-///
-/// At an ε the wall was not measured at.
 pub fn wall3_pinned(e: &BooleanError, tol: Tol) -> bool {
-    use pncad::geom_brep::props::PropsError;
     use pncad::geom_brep::{CertCheck, CertifyError};
-    use pncad::topo::{EulerOpError, JoinError, MassPropsError, ValidationError};
-    let eps = tol.eps();
-    if eps == 1e-12 {
-        let BooleanError::Join(join) = e else {
-            return false;
-        };
-        return matches!(
+    use pncad::topo::{EulerOpError, JoinError};
+    let BooleanError::Join(join) = e else {
+        return false;
+    };
+    tol.eps() == 1e-12
+        && matches!(
             join.error(),
             JoinError::Euler(EulerOpError::DescriptionUncertified {
                 error: CertifyError::Escalated {
@@ -1855,25 +1866,7 @@ pub fn wall3_pinned(e: &BooleanError, tol: Tol) -> bool {
                 },
                 ..
             })
-        );
-    }
-    assert!(
-        eps == 1e-9 || eps == 1e-6,
-        "wall 3 was measured at ε = 1e-6, 1e-9 and 1e-12, not at {eps:e}"
-    );
-    let BooleanError::ResultInvalid { findings } = e else {
-        return false;
-    };
-    matches!(
-        findings.as_slice(),
-        [ValidationError::VolumeUncomputable {
-            source: MassPropsError::Face {
-                source: PropsError::QuadratureUnsupported { what },
-                ..
-            },
-            ..
-        }] if what.starts_with("a RATIONAL chart reached the trimmed lane")
-    )
+        )
 }
 
 /// The scene's recipe, built and evaluated. Both the render walk and
@@ -2834,8 +2827,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     vec![TourStop {
         name: "teapot",
         caption: "THE TEAPOT (FOUR solids drawn: the opened pot, the lid lifted, the \
-                  handle, which joins the pot but cannot be drawn joined, and the spout \
-                  it will not join)"
+                  handle, which joins the pot but cannot be drawn joined, and the spout, \
+                  which joins the pot and is drawn apart)"
             .to_string(),
         montage: true,
         story: "shell's designated demo, and ONE recipe document: every body below is a \
@@ -2847,8 +2840,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 does not mesh, so it is drawn as its own body. The lid is a SECOND \
                 solid, rendered lifted: an exploded view, not a mate. The spout is \
                 another, and its union with the pot is attempted on every pass and \
-                REFUSES — so what the montage shows is four bodies sitting where a \
-                teapot's parts sit",
+                BUILDS, but the montage still draws it as its own body — so what the \
+                montage shows is four bodies sitting where a teapot's parts sit",
         ops: "ONE recipe document: Profile -> Revolve -> Node::Shell(t = 7.8125 mm, the \
               mouth disc BY NAME) for the vessel; Profile -> Revolve -> \
               ONE Node::Fillet over the flange rim, the dome foot and the knob top, \
@@ -2857,8 +2850,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
               on a frame read off the pot) for the spout; \
               Node::Tube -> Place against the pot (its spine's axis on a frame read off \
               the pot) -> Node::Union with the opened vessel for the handle. Two walls \
-              pinned: the joined pot's mesh, and the spout's union, a Node::Union that \
-              refuses at evaluate",
+              probed: the joined pot's mesh, and the spout's union, a Node::Union that \
+              builds at evaluate and refuses at ε = 1e-12",
         delta: DELTA,
         note: Some(format!(
             "ONE RECIPE DOCUMENT, AND EVERY BODY HERE IS A NODE'S VALUE — the mouth and \
@@ -2979,20 +2972,18 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              evidence is both caps', because a translation cannot rotate a normal. On THIS platform the \
              angle's cosine and sine come back as {cos_t} and {sin_t}, which are the \
              direction's components bit for bit; that is reported and not asserted, \
-             because a bitwise pin here would gate the scene on one libm's last ulp. THE SPOUT DOES NOT JOIN. spout ∪ vessel: {spout_refusal} — and this \
-             refusal moved when the spout became a canal. A loft's walls are Nurbs and the pair rung HAS a Nurbs arm, so the \
-             request now gets past it into the sweep, which meets the belly's revolve seam \
+             because a bitwise pin here would gate the scene on one libm's last ulp. THE SPOUT JOINS AND IS DRAWN APART. spout ∪ vessel: {spout_refusal}. A loft's walls are Nurbs and the pair rung HAS a Nurbs arm, so the \
+             request gets past it into the sweep, which meets the belly's revolve seam \
              (a meridian, where the spout leaves the belly) with one of the spout's NURBS walls, on that wall's seam, \
              splits both there, reads the section of the belly's sphere and the spout's outer wall, \
-             certifies its chords, and stops one layer later: the inside/outside test sends a ray \
-             through the spout and cannot cross a spline face. The shape a potter \
-             draws did not become joinable; the refusal moved off a pair nobody modelled, \
-             through the meeting itself, and onto what is inside a solid with a spline wall \
-             (at ε = 1e-12 it stops in the join, on a chord's own image of the arc). The schedule is \
-             the ray test's spline arm. THE REFUSAL ARRIVES \
+             certifies its chords, sends the inside/outside test's rays through the spout's \
+             spline walls, and validates the result, its volume measured on the spout's cut \
+             walls, rational spline faces trimmed by General rows (at ε = 1e-12 it stops in \
+             the join, on a chord's own image of the arc). The montage still draws the spout \
+             as its own body. THE OUTCOME ARRIVES \
              THROUGH THE DOCUMENT: the union is a `Node::Union` that lowers to the \
-             same kernel `union` and fails at `evaluate`, so what is quoted here is \
-             the evaluation's own carried refusal. THE PROBE PINS NO ARENA KEY, which \
+             same kernel `union`, so what is quoted here is \
+             the evaluation's own carried outcome. THE PROBE PINS NO ARENA KEY, which \
              is why it survives a re-authoring that moves one — the mouth-rim annulus \
              at y = 1/8 was FaceKey(1v1) off the plane scan and is FaceKey(2v1) off \
              the document. Wall 3 matches the face it names by its geometry, never \
