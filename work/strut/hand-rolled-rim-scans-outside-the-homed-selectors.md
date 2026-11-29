@@ -52,12 +52,19 @@ near `:79` read an intersection's crossing set, not a body's rim.
 ## The fix
 
 Each site moves onto the record its fixture or operation returns
-(`sweep::test_support::{RevolvedBody, ExtrudedBody, RealizedBody}`,
-`SplitNaming::sections`), with any placement it still means stated as
-an `assert_circle` of its own tolerance. The editor-core and mesh
-sites cannot reach `sweep::test_support`; theirs is the sweep door's
-own record (`Revolved::rims`, `Extruded::{top, bottom, walls}`) read
-through `CanonicalStructure::canonical_vertex` and
-`topo::query::edges_between`. Where the pass's pattern stops: a scan
-spelled through `readback::edge_pose` or a vertex point rather than
-the circle frame is not matched, and was not searched for.
+(`sweep::test_support::{RevolvedBody, ExtrudedBody, RealizedBody}` and
+their `keyed::` fixtures, `SplitNaming::sections`), with any placement
+it still means stated as an `assert_circle` of its own tolerance. The
+editor-core and mesh sites reach `sweep::test_support` like the sweep
+ones: both dev-depend on sweep with `features = ["test-support"]`
+(`crates/editor-core/Cargo.toml:160`, `crates/mesh/Cargo.toml:87`).
+The step-import site dev-depends on sweep without that feature
+(`crates/step-import/Cargo.toml:60`), so it either turns the feature on
+or builds the record from the sweep door's result through
+`RevolvedBody::new` once it can see it, or reads `Revolved::rims`
+through `CanonicalStructure::canonical_vertex` directly. The topo site
+cannot reach sweep at all (sweep depends on topo); its record is the
+operation's own, read through `topo::query::{rim_of, edges_between}`.
+Where the pass's pattern stops: a scan spelled through
+`readback::edge_pose` or a vertex point rather than the circle frame is
+not matched, and was not searched for.
