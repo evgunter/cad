@@ -12,7 +12,7 @@ cost: M
 Found by `quad/ball-cylinder-round-zero` (2026-11-29), measuring the
 unit ball ∪ rod of
 `crates/sweep/tests/the_door_reads_seam_regions_as_tier_3_does.rs`
-(opt-level 2, debug assertions off, `CARGO_INCREMENTAL=0`, 4 cores).
+(opt-level 2, debug assertions off, `CARGO_INCREMENTAL=0`, 4 cores), on PR 7873's branch.
 
 ## Measured
 
