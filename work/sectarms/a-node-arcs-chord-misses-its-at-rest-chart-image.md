@@ -129,7 +129,8 @@ introduce a fake cache like (2) has".
     share goes.
 
   This recovers the march's branch on folded walls and across
-  closed-wall seams, and treats imports as traced edges.
+  closed-wall seams, and treats imports as traced edges. (Ev, PR 7758,
+  2026-11-29: "this sounds good!"; fork-log row 7758.)
 - **No stored-fit fallback.** Keeping the trace's own fit is not taken,
   even as a temporary measure. If the function refuses where the march
   did not, that is a defect of the projection: stop and report it.
