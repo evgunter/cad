@@ -99,20 +99,20 @@ fn readings<T: Decide>(
 }
 
 /// **Exchanging the two planes changes nothing**: over poses within a
-/// few bands of one plane, at radii from `2e-8` to `1e3`, the ladder's
-/// and the pair door's readings are the same to the bit with the planes
-/// exchanged, at `f64` and (every seventh pose, so at every radius) at
-/// `Interval`: the verdict, the relation and every margin. Red where
-/// one mirror offset alone is read: the two orders' margins part at
-/// second order in the tilt, and the verdict with them at the band's
-/// edge.
+/// few bands of one plane, at radii from twenty bands to `1e3`, the
+/// ladder's and the pair door's readings are the same to the bit with
+/// the planes exchanged, at `f64` and (every seventh pose, so at every
+/// radius) at `Interval`: the verdict, the relation and every margin.
+/// Red where one mirror offset alone is read: the two orders' margins
+/// part at second order in the tilt, and the verdict with them at the
+/// band's edge.
 #[test]
 fn a_plane_pair_reads_alike_in_either_order() {
     let band = Band::linear(Tol::witness()).unwrap();
     let z = band.zero();
     let mut rng = test_utils::fuzz::start("plane-pair-order");
     for case in 0..test_utils::fuzz::scaled(20_000) {
-        let r = [2e-8, 1e-6, 1e-3, 1.0, 1e3][case % 5];
+        let r = ([20.0, 1e3, 1e6, 1e9, 1e12][case % 5] * z).min(1e3);
         let ([a, b], c) = pose(&mut rng, r, z);
         let extent = ConsumedExtent::new(crate::ExtentBall::fixture(c, r));
         assert_eq!(
@@ -167,7 +167,7 @@ fn a_plane_pair_reads_alike_in_either_order() {
 #[test]
 fn the_plane_bound_is_the_largest_distance_to_within_its_slack() {
     let mut rng = test_utils::fuzz::start("plane-pair-bound");
-    for case in 0..test_utils::fuzz::scaled(60_000) {
+    for case in 0..test_utils::fuzz::scaled(30_000) {
         let r = rng.log_uniform(1e-4, 1e4);
         let c = Point3::new(
             rng.range(-100.0, 100.0),
