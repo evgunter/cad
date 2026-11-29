@@ -590,13 +590,33 @@ pub(crate) fn side_at_infinity<T: Decide, V>(
             at.line()
         )
     };
-    let read = match geom_core::k_stats::checking(|| cast_aims(body, sel, band))? {
+    // PROBE (M20, "answer only"): the casts run in a frame of their own,
+    // dropped; the answer is logged below as it is today.
+    let m20_only = geom_core::k_stats::m20::answer_only();
+    let cast = if m20_only {
+        let scope = geom_core::k_stats::Bracket::open();
+        let cast = geom_core::k_stats::checking(|| cast_aims(body, sel, band));
+        drop(scope.finish());
+        cast?
+    } else {
+        geom_core::k_stats::checking(|| cast_aims(body, sel, band))?
+    };
+    let m20_reading = |s: &SetAside| match &s.why {
+        SetAsideWhy::Crossing(crate::solid_contain::PointInSolidError::Escalated {
+            diag, ..
+        }) => Some(*diag),
+        why => why.mark().map(|(_, _, gap)| gap),
+    };
+    let read = match cast {
         Rays::Side(side) => {
             geom_core::k_stats::m20::after(&format!("SIDE {m20_at} cast answers {side:?}"));
             Ok(side)
         }
         Rays::InBand(pair) => {
             geom_core::k_stats::m20::after(&format!("SIDE {m20_at} cast in band"));
+            if m20_only {
+                geom_core::k_stats::m20::escalate(pair.gap);
+            }
             Err(SideUnread::InBand(pair))
         }
         Rays::Unread { aimed, set_aside } => {
@@ -609,6 +629,11 @@ pub(crate) fn side_at_infinity<T: Decide, V>(
                     Err(_) => "refuses".to_owned(),
                 }
             ));
+            if m20_only && fell.is_err() {
+                if let Some(reading) = set_aside.iter().find_map(m20_reading) {
+                    geom_core::k_stats::m20::escalate(reading);
+                }
+            }
             fell.map_err(|volume| SideUnread::Fallback {
                 volume,
                 aimed,

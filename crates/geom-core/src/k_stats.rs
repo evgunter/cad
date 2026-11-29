@@ -1325,6 +1325,17 @@ pub mod m20 {
         static V: OnceLock<bool> = OnceLock::new();
         *V.get_or_init(|| std::env::var_os("BOXFINISH_M20_DEEP").is_some())
     }
+    /// `BOXFINISH_M20_ANSWER_ONLY`: the side reader's casts leave no step
+    /// on the record; only its answer does, or its escalation where no
+    /// reading answers.
+    pub fn answer_only() -> bool {
+        static V: OnceLock<bool> = OnceLock::new();
+        *V.get_or_init(|| std::env::var_os("BOXFINISH_M20_ANSWER_ONLY").is_some())
+    }
+    /// Records `source` on this thread's open frame.
+    pub fn escalate(source: crate::predicate::Indeterminate) {
+        super::record_escalation(source);
+    }
     pub fn note_mode() -> bool {
         static V: OnceLock<bool> = OnceLock::new();
         *V.get_or_init(|| std::env::var_os("BOXFINISH_M20_NOTE").is_some())
