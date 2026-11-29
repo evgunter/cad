@@ -6332,6 +6332,12 @@ mod wiring_rows {
             return Err("analytic_limbs is not `edge_nurbs::analytic_edge_limbs`");
         }
         if !std::ptr::fn_addr_eq(
+            lane.tangent_witness,
+            crate::edge_nurbs::tangent_witness_limb::<T> as fn(_, _, _, _) -> _,
+        ) {
+            return Err("tangent_witness is not `edge_nurbs::tangent_witness_limb`");
+        }
+        if !std::ptr::fn_addr_eq(
             lane.pair_limbs,
             crate::edge_nurbs::nurbs_pair_limbs::<T> as fn(_, _, _, _, _, _) -> _,
         ) {
@@ -6369,7 +6375,7 @@ mod wiring_rows {
         assert_eq!(
             holds_the_certified_nurbs_lane::<f64>(),
             Ok(()),
-            "`NurbsLane::<f64>::certified()` holds something other than `residual_nurbs_limbs`, `nurbs_pair_limbs`, `plane_nurbs_incidence`, `analytic_edge_limbs`, `project`, `certified_chart_arm` and `admitted_crossing`"
+            "`NurbsLane::<f64>::certified()` holds something other than `residual_nurbs_limbs`, `nurbs_pair_limbs`, `plane_nurbs_incidence`, `analytic_edge_limbs`, `tangent_witness_limb`, `project`, `certified_chart_arm` and `admitted_crossing`"
         );
     }
 

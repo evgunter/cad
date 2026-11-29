@@ -29,3 +29,18 @@ Owed: a derivation of `sup|dκ_rel/dt|` for the torus and cone arms off coaxial 
 
 - Extend `off_coaxial_drift_oracle.rs` to meridian poses (a sphere centred on the spine, `dev` at its clamp) before trusting any derivation. The oracle samples only near-coaxial misses (δ ≤ 1e-3).
 - The bound is loose there too: `dev` is clamped at the circle radius, so the term is `8·r_c/r_eff²`, about 107 per nine-sample span for the torus–sphere meridian against `κ_rel` ≈ 16.5. It converges after three halvings. `must_carry_over_edge` reads the same drift, so it may answer `UnderDetermined` on determinate edges.
+
+## 2026-11-29 — the certificates gate on it; the walk does not (TANG, `tang/tangent-witness-limb2`)
+
+The edge certificate and `contact_verify` now read the drift through
+`TangentSpanBounds::argued_drift`, which refuses where a torus or cone
+operand's coaxiality defect `dev` is not decided zero
+(`tangent_drift_coaxial`; `CertifyError::TangentDriftUnargued`,
+`Uncertified::DriftUnargued`). The second-order walk
+(`geom_brep::dihedral::WalkSpan`, read by `must_carry_over_edge` and
+`edge_wedge_over`) still reads the raw `kappa_drift`, so on an
+off-axis torus or cone pair it can demand `ContactMark::Tangent` of an
+edge whose certificate then refuses at the gate: a demanded-but-not-
+certifiable pair, as the meridian class was before the residual sag
+retired. This derivation closes both; until then the walk's demand
+rests on the same unargued bound.

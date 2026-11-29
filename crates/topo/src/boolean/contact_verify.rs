@@ -31,8 +31,9 @@
 //!
 //! **The Tangent lane reuses the jet machinery, it does not restate
 //! it.** `tangent_jet`, `tangent_certificate_lane`,
-//! `tangent_span_bounds` and the certification schedule's own
-//! stations (`schedule_param`) all come from `geom_brep` — the lane
+//! `tangent_span_bounds` (the drift), the certification schedule's own
+//! stations (`schedule_param`) and C2's limb 2 for the witness between
+//! samples (`NurbsLane::tangent_witness`) all come from `geom_brep` — the lane
 //! this gates on is the certificate's own, which is C3's order-k boundary
 //! as a fact about the code rather than a promise about it. Outside the lane, this
 //! reads [`TangentVerdict::NotCertifiable`]: an order-k > 1 contact
@@ -154,9 +155,10 @@ pub fn rest_pair_verdict<T: Decide>(
 /// again on, [`tangent_table`]):
 ///
 /// - **must-verify-DEFINITE**: the two surfaces touch, their
-///   separation along the shared normal within ε (`touching`, and the
-///   span line after the loop); the witness lies within ε of each
-///   surface (`on_surface_as`); and the two outward normals are parallel
+///   separation along the shared normal within ε (`touching` at each
+///   sample, and between samples the two surfaces' limb-2 bounds
+///   summed); the witness lies within ε of each surface (`on_surface_at`
+///   at each sample, C2's limb 2 between them); and the two outward normals are parallel
 ///   within the derived angle at lever arm `1/κ_rel`, the C7 threshold
 ///   verbatim, and definitely OPPOSED;
 /// - **rules out** ([`TangentVerdict::Ruled`]): definite separation or
@@ -166,16 +168,19 @@ pub fn rest_pair_verdict<T: Decide>(
 ///   at that arm, or the normals perpendicular), or aligned normals at
 ///   a tangent sample (containment, not tangency);
 /// - **is in band**: an in-band margin on ANY arm (the touch at a
-///   sample, a residual, the senses, first-order parallelism, the
-///   second-order `κ_rel`, in band or exactly zero), and a span bound
-///   still in band on the finest schedule;
-/// - **is not certifiable**: a span bound still beyond the band on the
-///   finest schedule, every other reading decided.
+///   sample or between them, a residual, limb 2, the senses, first-order
+///   parallelism, the second-order `κ_rel`, in band or exactly zero), and
+///   the drift still in band on the finest schedule;
+/// - **is not certifiable**, every other reading decided: limb 2's bound
+///   not reaching the band ([`Uncertified::WitnessUnbounded`]), a scalar
+///   with no lane to read it through ([`Uncertified::NoLane`], a dual), a
+///   circle off a torus's or cone's axis ([`Uncertified::DriftUnargued`]),
+///   or the drift still beyond the band on the finest schedule.
 ///
-/// The span bounds between samples come from the same
-/// `tangent_span_bounds` the edge certifier uses, so the hull
-/// discipline is shared rather than mirrored. [`TangentVerdict::Touch`]
-/// carries the touch's margin ([`tangent_locus_relation`]).
+/// Limb 2 and the drift are the edge certifier's own readings, so the
+/// discipline between samples is shared rather than mirrored.
+/// [`TangentVerdict::Touch`] carries the touch's margin
+/// ([`tangent_locus_relation`]).
 #[allow(clippy::too_many_arguments)]
 pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
     a: &Body<T>,
@@ -226,7 +231,7 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
 /// both materials in the crescent between the walls). A definite
 /// overlap rules it out ([`TangentRow::Overlap`]).
 /// [`TangentVerdict::Touch`] carries the margin the touch was decided
-/// on: the span line's reading of the pair's separation
+/// on: the two limb-2 bounds summed between samples
 /// (`contact_tangent_touch`), the margin a verified pair's row records.
 #[allow(clippy::too_many_arguments)]
 #[must_use]

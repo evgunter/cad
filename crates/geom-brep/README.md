@@ -1604,7 +1604,11 @@ surface, normal parallelism within the derived angle at lever arm
 `1/κ_rel` (the witness's offset across the locus), and the relative
 transverse normal curvature
 `κ_rel = κ₁ − κ₂` bounded away from zero (the IFT denominator of the jet
-system), with C2's hull bounds and tube between samples. Where
+system), with C2's hull bounds and tube between samples: the witness
+within ε of each surface by C2's limb 2 against it, the touch by the two
+limbs' bounds summed, and the tube by the sampled `κ_rel` less its drift,
+which off the axis of a torus or a cone has no argument and refuses
+(`TangentDriftUnargued`). Where
 first-order sector ranking ties exactly, classification descends one
 order. Two curves or sheets leaving along one tangent part by the one
 parting reading (`parting`, `(κ₁ − κ₂)·û·l²/2`, decided by each site
@@ -1635,7 +1639,8 @@ Readings of different equations are never
 summed: the witness's offset along the shared normal and across the
 locus are perpendicular, and a residual is a defect of its equation, not
 a distance to the locus (as for `Intersection`). Two terms are summed
-only when both move one reading, as a residual and its span sag do. Tier 3 has two levels: every
+only when both bound one reading, as the two surfaces' limb-2 bounds
+bound the touch, `|r₁ − σ·r₂| ≤ |r₁| + |r₂|`. Tier 3 has two levels: every
 definitely-tangent edge carries a recorded `ContactMark` (`Tangent` when
 jet-determinate, `SmoothUnderdetermined` when the surfaces
 under-determine the locus, e.g. a G2 sketch join), and the must-carry
