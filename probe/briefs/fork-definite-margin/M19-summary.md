@@ -1,0 +1,23 @@
+M19 summary (probe lane). Report `probe/M19-REPORT.md` (120 lines) + `probe/m19/` (tables, the probe row's source) on `boxfinish/probe-side-reading`, head 21a4d1342e; runs on `boxfinish/probe-switch-off` (today's main, PR 7712 in, arm off), head f6b1f241ba. ON = `BOXFINISH_M16_ON=7` (shipped atoms + trig + Select + hull, frozen closed, depth 8), answering where today is undecided. Every population is a verb-built document run through the driver; no hand-built fixture. Measured.
+
+1. THE DECISIVE CASE (sent earlier, unchanged): the tilted-cut document, `max_leaves: 64`.
+ half 0.05: OFF 16 certified / 0 / 15 splits → ON 0 / 4 FlipCrossing / 3
+ half 0.1: OFF 32 / 0 / 31 → ON 0 / 8 FlipCrossing / 7
+ half 0.2: OFF 53 / 11 Budget / 63 → ON 5 / 13 FlipCrossing / 17
+ half 0.4: OFF 0 / 64 Budget / 63 → ON 42 / 13 FlipCrossing + 9 Budget / 63
+ A box that certifies whole OFF is refused ON (±0.05, ±0.1): FlipCrossing with empty evidence; the leaf's log in the Subtract node has a common prefix of 4,291 verdicts with the witness's and then reads `side_at_infinity_denom` where the witness reads `side_at_infinity_advance` — the side reader takes a different ray sequence once the earlier asks are answered instead of forcing a Bisect, and `classify_replay` reads any vector difference as a terminal flip. And leaves stopped at the budget OFF certify ON (47 leaves at ±0.2/±0.4): each replayed at f64 at its corners and five interior members, 329 builds, ALL EQUAL the witness's vector; the drive's own member replay agrees (235 equal, 0 differ).
+
+2. OFF AGAINST ON, the other populations:
+ THE TOUR (4 drives; it stops at chaintol on this tree): 3 identical, incl. the first (211/301/511, same boxes). ONE leaf differs: the `cut_wall` probe (`demos/tour/src/tolerance.rs`: the cut plate's whole box at 1e-9 of the study, `max_leaves: 1`): refused Budget OFF, CERTIFIED ON; the reading decides its 24 `curve_carrier_gap` asks (band 1e-9). Replayed at f64 at 8 corners + 3 interior: 11 equal, 0 differ. All the tour's ON-certified leaves: 2,354 member builds equal, 0 differ. Leaf time 657 → 673 s.
+ EDITOR-CORE'S TESTS THAT DRIVE (113 tests, 312 drives, run one at a time because a sink shared across test processes loses lines): 109 tests identical — the study rows among them (stack-up plates, pins, clearance and report rows) and `a_taken_slab_over_a_box_is_never_refused_as_a_flip`, which I take to be E12's `slab(1.0, half)`. The four that differ: `a_planted_flip_refuses_flip_crossing_and_names_what_flipped` 66/92/157 → 25/49/73 and `the_margin_thin_accounting_is_goldened_bit_exact` (same document) 79/104/181 → 38/61/97 — a planted, real flip (`segment_gap`, witness Negative, leaf Positive) reached at larger boxes; the golden test goes RED with the reading on; `containment_fires_when_the_chamber_is_strictly_inside_the_box` 30/126/155 → 24/118/141 (same kind); `the_certification_width_is_no_longer_bounded_by_epsilon` (54 drives) 108/1/55 → 106/1/53 (two drives certify whole instead of after one split: splits move, no verdict). Same-box changes: Bisect → Certified 53; Bisect → FlipCrossing 39 (all `segment_gap` / the planted documents); Certified → anything else: 0. 142 leaves certify ON that did not (as that box) OFF. All ON-certified leaves of the corpus replayed at f64 (corners + 3 interior): 3,694 builds, ALL EQUAL. Suite: 9 red OFF (the probe tree's own), 10 ON. Leaf time 783 → 782 s.
+ Totals: tilted cut certified 101 → 47; tour 213 → 214; corpus 694 → 604 (fewer, larger leaves where flips are reached sooner; I did not measure certified MASS).
+
+3. NEWLY CERTIFIED LEAVES AGAINST f64 MEMBERS, all populations: 329 + 235 + 2,354 + 3,694 member builds; not one member's certifying vector differs from the witness's.
+
+4. EMPTY INTERSECTIONS: none anywhere, off or on.
+
+5. THE LEAST BAND (asks undecided at 5e-324, and what the form reading decides): tilted cut 0 asked; tour 15,307 (`period_near_mark`), decided 0; corpus 12,215, decided 0; only M16's hand-built fixtures have any (24 `pm_census_ef_residual_side`, all ≤ 7e-17, none macroscopic). A rule "no sign from the form at the least band" gives up nothing on any driven document here.
+
+6. SPLITS/TIME WITHOUT A VERDICT: the tour's first drive none; the corpus's width test (two fewer splits); the tilted cut every drive.
+
+NOT RUN: M13's 11,028 builds (harness not located on this tree); the study documents one by one (covered only where editor-core's tests drive them; 39 leaves come from drives whose thread carries no test name); the tour past its chaintol stop; a rotated-brick Boolean as nodes; decision-by-decision member diffs (no member's vector differed). Standing by.
