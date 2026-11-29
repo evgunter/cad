@@ -2,11 +2,10 @@
 id: a-recorded-direction-claims-a-unit-and-is-held-as-two-numbers
 kind: unit
 title: A profile's recorded direction claims to be a unit and is held as two numbers: the claim is a comment in three places, a lift carries it through from_f64, and a door turns a frame onto it
-status: parked
+status: spec
 opened: 2026-11-22
 priority: P1
 cost: H
-blocked_on: [a-verb-stores-a-radius-as-a-magnitude-and-the-symbolic-tier-cannot-use-the-sign-its-gate-decided]
 ---
 
 
