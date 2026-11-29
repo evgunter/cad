@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-02
 priority: P1
 cost: H
-blocked_on: [a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span, a-ball-and-cylinder-results-volume-is-a-fifth-of-the-boolean, a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean, check-twos-turn-reads-first-speed-meters-at-a-tenth-of-a-ball-cylinder-boolean]
+blocked_on: [a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span, a-ball-and-cylinder-results-volume-is-a-fifth-of-the-boolean, a-ball-and-cylinder-booleans-result-gate-is-mostly-its-ray-readers, a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean, check-twos-turn-reads-first-speed-meters-at-a-tenth-of-a-ball-cylinder-boolean]
 ---
 
 
@@ -266,3 +266,15 @@ projected certificates (0.5 s), the turn's first speed-meter computes
 of those three made cheaper, and the largest is check 4 on a fitted
 carrier's row. At 1e-12 the ops are 4.5–5.5× the default ε and the
 target is out of sight on any of these levers.
+
+## 2026-11-29: on main the op costs 20 s, mostly in two ray readers (by QUAD)
+
+Re-measured on main `20dc54cd`. The unit ball ∪ rod costs 19.8–22.3 s at
+the default ε, opt-level 2, debug assertions off and `CARGO_INCREMENTAL=0`,
+on an idle 4-core box. About 18 s of that is check 7's side reader
+(12.8–15.2 s) and the structural pass before check 7 (4.9–5.0 s). Both are
+ray walks, and neither is in the table above. The volume is 0.61–0.69 s.
+Filed as `a-ball-and-cylinder-booleans-result-gate-is-mostly-its-ray-readers`,
+which this row now waits on. An incremental build at the same opt level
+reads the same op at 37–43 s, so compare only like builds.
+(QUAD `quad/ball-cylinder-round-zero`)
