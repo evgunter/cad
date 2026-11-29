@@ -357,7 +357,7 @@ mod tests {
 
     /// **A claim holder that nests a parallel map while another leaf
     /// reaches its key finishes.** On a one-thread pool the holder's
-    /// `join` runs its second half itself, which is the case a stealing
+    /// map runs its second item itself, which is the case a stealing
     /// holder meets on any pool: a leaf that reaches the held key there
     /// is on the holder's own stack, under the claim. It computes a
     /// duplicate and returns, so the holder publishes. Bounded, so a
@@ -381,7 +381,10 @@ mod tests {
                 let Taken::Claim(claim) = key() else {
                     panic!("the first leaf claims the key")
                 };
-                let ((), other) = rayon::join(|| (), || matches!(key(), Taken::Duplicate(_)));
+                let reached = geom_core::k_stats::par_map(vec![false, true], |looks| {
+                    looks && matches!(key(), Taken::Duplicate(_))
+                });
+                let other = reached[1];
                 claim.publish(&NodeResult::Poisoned {
                     through: RecipeNodeId::new(0, test_utils::refusal::tagged(2)),
                 });
