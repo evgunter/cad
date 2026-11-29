@@ -66,7 +66,7 @@ Refs FILLET-H7 (#1736), `crates/sweep/tests/fillet_h7_transverse_cap.rs`.
 
 ## Closed
 
-`crates/sweep/tests/a_fused_rod_pair_fillets_its_concave_creases.rs`
+`crates/sweep/tests/a_rod_pair_fillets_its_cylinder_cylinder_creases.rs`
 carries the arm on two bodies, the extruded waist and the union of two
 extruded rods (the same body): the battery reads
 `CylinderCylinderCylinder`, concave, on both creases, `fillet_edges`

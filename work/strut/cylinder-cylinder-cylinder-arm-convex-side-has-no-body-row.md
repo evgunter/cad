@@ -2,10 +2,12 @@
 id: cylinder-cylinder-cylinder-arm-convex-side-has-no-body-row
 kind: issue
 title: The CylinderCylinderCylinder arm's convex side has no body row: only an arm-level equation row covers it
-status: open
+status: closed
 opened: 2026-11-29
 priority: P1
 cost: E
+closed: 2026-11-29
+branch: strut/ccc-convex-row
 ---
 
 
@@ -13,7 +15,7 @@ cost: E
 chosen in `blend/battery.rs` `ruling_arm`, built in
 `blend/open/ruled.rs`) has an end-to-end row only on its CONCAVE side:
 two rods fused along a common ruling, built either by extrude or by
-union (`crates/sweep/tests/a_fused_rod_pair_fillets_its_concave_creases.rs`,
+union (`crates/sweep/tests/a_rod_pair_fillets_its_cylinder_cylinder_creases.rs`,
 ΔV = +2·A·L). The convex side (the ball rests inside both cylinders,
 with material inside each) is covered only by the arm-level equation
 row in `crates/sweep/tests/verbs_arms2_arms.rs`. No body carries that
