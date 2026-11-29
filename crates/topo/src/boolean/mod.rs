@@ -1714,7 +1714,7 @@ impl<T: Real> GluedPair<T> {
         band: Band,
     ) -> Self
     where
-        T: Decide,
+        T: Decide + crate::props::AtRestPolicy,
     {
         if !class.is_one_carrier() {
             let glue = verify_distinct(a, fa, b, fb, DeclarationRead::Moot, band);

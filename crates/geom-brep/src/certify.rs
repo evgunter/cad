@@ -245,11 +245,11 @@ pub enum CertCheck {
     /// (D4 ¶1), which must be definitely positive (the jet system's
     /// IFT denominator).
     TangentSecondOrder,
-    /// TangentIntersection: the C2.2 between-samples statements — the
-    /// worst sampled residual plus the certified quadratic sag bound
-    /// (`tangent_hull_sup`), and the worst sampled separation plus the
-    /// sum of both surfaces' sags (`tangent_gap_hull_sup`), each within
-    /// ε (a sup bound, never a sampled max pretending to be one).
+    /// TangentIntersection: the touch between samples — the two
+    /// surfaces' limb-2 bounds on the witness's distance from each,
+    /// summed (`tangent_gap_hull_sup`), within ε: a sup bound on the
+    /// separation `|r₁ − σ·r₂| ≤ |r₁| + |r₂|`, never a sampled max
+    /// pretending to be one.
     TangentHull,
     /// TangentIntersection: the C2.3-style tube statement on the JET
     /// system — the sampled `|κ_rel|` minus its certified
@@ -409,7 +409,7 @@ impl core::fmt::Display for CertCheck {
             Self::TangentParallel => "the normal-parallelism defect",
             Self::TangentGap => "the surfaces' separation along their shared normal",
             Self::TangentSecondOrder => CURVATURE_DIFFERENCE,
-            Self::TangentHull => "the between-samples sag bound",
+            Self::TangentHull => "the touch's between-samples bound",
             Self::TangentTube => TUBE_CURVATURE_BOUND,
             Self::MappedSource => "the mapped-source residual",
             Self::ChartImage => "the chart-image mint",
@@ -2228,11 +2228,12 @@ pub struct Certificate<T: Real> {
     /// The maximum magnitude over every value the schedule decides as
     /// coincident with zero — the endpoint, surface, mapped-source,
     /// chart and witness residuals, and the tangent lane's parallelism
-    /// defect and sag bound — together with the plane × NURBS lane's
+    /// defect — together with the plane × NURBS lane's
     /// limb-1 on-locus maximum and limb-2 sup bound, and a stated chart
     /// image's pcurve certificate's residual and envelope. Transversality
     /// margins (clearance margins, not residuals) and the analytic
-    /// rung-3 limbs are not folded. Certified ≤ ε by construction.
+    /// limbs (an `Intersection`'s, and a tangent witness's with the touch
+    /// they bound) are not folded. Certified ≤ ε by construction.
     ///
     /// **This number may MOVE at the conventional arms across the U2
     /// collapse** (D2): the three pre-collapse forms did not measure
@@ -4249,6 +4250,19 @@ fn check_residual<T: Decide>(
     max_residual: &mut T,
 ) -> Result<(), CertifyError> {
     *max_residual = max_residual.max(residual.value().abs());
+    decide_residual(name, check, sample, residual, band)
+}
+
+/// [`check_residual`]'s decision, the value folded into no record: a
+/// reading of limb-2 bounds, which [`Certificate::max_residual`] does not
+/// hold.
+fn decide_residual<T: Decide>(
+    name: &'static str,
+    check: CertCheck,
+    sample: u32,
+    residual: Margin<T>,
+    band: Band,
+) -> Result<(), CertifyError> {
     match decide_reported(name, residual, band) {
         Ok(Decided {
             sign: Sign::Zero, ..
@@ -5744,17 +5758,15 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         };
         let mut witness = [T::zero(); 2];
         for (bound, surf) in witness.iter_mut().zip([surf1, surf2]) {
-            *bound =
-                crate::edge_nurbs::tangent_witness_limb(&spec.carrier, (t0, t1), surf, band)
-                    .map_err(CertifyError::AnalyticRung3)?;
+            *bound = crate::edge_nurbs::tangent_witness_limb(&spec.carrier, (t0, t1), surf, band)
+                .map_err(CertifyError::AnalyticRung3)?;
         }
-        check_residual(
+        decide_residual(
             "tangent_gap_hull_sup",
             CertCheck::TangentHull,
             NOT_A_SAMPLE,
             Margin::of(witness[0] + witness[1]),
             band,
-            &mut max_residual,
         )?;
         // Every interior sample of a tangent edge folded its arm in the
         // loop above or returned its refusal, and there is one. Each
@@ -6670,7 +6682,7 @@ mod tests {
                 margin: MarginDiag::value(3e-8),
             }
             .render(Reading::Build),
-            "the between-samples sag bound at sample 4 definitely exceeds the tolerance \
+            "the touch's between-samples bound at sample 4 definitely exceeds the tolerance \
              band (the certificate cannot show the cache represents the description, D4 ¶2). \
              Recourse: loosen the tolerance, as a last resort; this refusal may indicate a \
              kernel bug worth reporting"
