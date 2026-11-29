@@ -166,6 +166,29 @@ fn bracket(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
     (v.volume, v.volume_pad)
 }
 
+/// **The operands' certified volumes bracket their closed forms**: the
+/// donut's `2π²Rr²` (`R = 0.6`, `r = 0.2`) and the ball's `π/6`, so the
+/// inclusion–exclusion oracle reads against operands that are right.
+/// Returns each `(volume, pad)`.
+fn operands_at_their_closed_forms(
+    o: &AtRestBody<f64>,
+    b: &AtRestBody<f64>,
+) -> ((f64, f64), (f64, f64)) {
+    use std::f64::consts::PI;
+    let read = |what: &str, body, closed: f64| {
+        let (v, pad) = bracket(what, body);
+        assert!(
+            (v - closed).abs() <= pad + 1e-9 * closed,
+            "{what}: V = {v} ± {pad:e}, closed form {closed}"
+        );
+        (v, pad)
+    };
+    (
+        read("the donut", o, 2.0 * PI * PI * 0.6 * 0.2 * 0.2),
+        read("the ball", b, PI / 6.0),
+    )
+}
+
 /// One op: its name, what it keeps, and its outcome.
 type Op = (
     &'static str,
@@ -183,8 +206,7 @@ fn every_op_meets_once(ops: &[Op], o: &AtRestBody<f64>, b: &AtRestBody<f64>) {
     use crate::common::op_census::assert_one_meet;
     use topo::{BooleanResult, ValidationError};
     let tol = Tol::witness();
-    let (vo, pad_o) = bracket("the donut", o);
-    let (vb, pad_b) = bracket("the ball", b);
+    let ((vo, pad_o), (vb, pad_b)) = operands_at_their_closed_forms(o, b);
     let mut implied = Vec::new();
     for (op, keep, got) in ops {
         let r = got
@@ -228,13 +250,20 @@ fn every_op_meets_once(ops: &[Op], o: &AtRestBody<f64>, b: &AtRestBody<f64>) {
 ///
 /// All six are held to tier 3′ and to one `V(O ∩ B)` by
 /// inclusion–exclusion, so the donut-first bodies are checked against the
-/// ball-first ones. At ε 1e-12 the ops run from about 13 minutes to past
-/// 20 each, so this row reads none there, and
-/// [`the_spline_edge_placement_under_every_op_at_1e_12`] holds them,
-/// ignored.
+/// ball-first ones, and the operands' certified volumes are held to
+/// their closed forms. At ε 1e-12 the ops run from about 13 minutes to
+/// past 20 each, so there this row reads only the operands' volumes, and
+/// [`the_spline_edge_placement_under_every_op_at_1e_12`] holds the six
+/// ops, `#[ignore]`d: the nightly's full-suite coverage
+/// (`scripts/full-suite-coverage.py`) requires every listed row reported
+/// at every ε, so an `-E` exclusion of this row at 1e-12 would leave it
+/// unreported there.
 #[test]
 fn the_spline_edge_placement_under_every_op() {
     if Tol::witness().eps() == 1e-12 {
+        // The operands only: the ops are the ignored sibling's.
+        let o = placed(&donut(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
+        operands_at_their_closed_forms(&o, &moved_ball());
         return;
     }
     every_op();
