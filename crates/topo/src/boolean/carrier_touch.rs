@@ -133,8 +133,17 @@ pub(super) fn off_face<T: Decide + Bounds>(
     let parting = parting(rho, bend);
     let half = T::from_f64(0.5);
     let escalate = T::from_f64(band.escalate());
-    let [start, stop] =
-        [t0, t1].map(|t| exit(y, face, surface, carrier.eval(t), (rho, parting), band));
+    let [start, stop] = [t0, t1].map(|t| {
+        exit(
+            y,
+            face,
+            surface,
+            carrier.eval(t),
+            (rho, parting),
+            escalate,
+            band,
+        )
+    });
     let exits = [start?, stop?];
     // A piece's ball: about its middle's foot on the carrier, holding
     // every meeting of the piece within the band (module docs).
@@ -235,7 +244,7 @@ impl<T: Decide> Exit<T> {
         let side = (m - self.base).dot(self.inward)
             + ell
             + self.slack
-            + self.curl * (r * r + escalate * r);
+            + self.curl * (r.powi(2) + escalate * r);
         self.holds(m, ell)
             && matches!(
                 prove("bool_touch_exit_side", Margin::sign_of(side)),
@@ -283,9 +292,10 @@ fn exit<T: Decide + Bounds>(
     surface: &geom::Surface<T>,
     p: Point3<T>,
     (rho, parting): (MedialDistance<T>, T),
+    escalate: T,
     band: Band,
 ) -> Result<Option<Exit<T>>, BooleanError> {
-    let reach = (parting * T::from_f64(band.escalate())).sqrt();
+    let reach = (parting * escalate).sqrt();
     let Some((dist, _, normal)) = distance(surface, p) else {
         return Ok(None);
     };
@@ -337,8 +347,7 @@ fn exit<T: Decide + Bounds>(
         slack = slack.max(apart + d.cross(along).norm() * reach);
         bent = bent.max(k);
     }
-    let across = normal.cross(along);
-    let across = across * (T::one() / across.norm());
+    let across = normal.cross(along).normalize();
     let curl = bent
         + match rho {
             MedialDistance::Bounded(rho) => T::one() / rho,
@@ -396,7 +405,7 @@ fn tangent_line<T: Decide>(
             let d = circle.derivative_at(at);
             Some((
                 circle.point_at(at),
-                d * (T::one() / d.norm()),
+                d.normalize(),
                 T::one() / circle.radius(),
             ))
         }
@@ -422,7 +431,7 @@ struct Walk<'a, T: geom_core::Real> {
     band: Band,
 }
 
-impl<T: Decide + Bounds> Walk<'_, T> {
+impl<T: Decide> Walk<'_, T> {
     /// The parameter runs of `(t0, t1)` that may meet the carrier on the
     /// face, in order (module docs), each piece also settled where `off`
     /// certifies it off the face; `None` past the budgets.
