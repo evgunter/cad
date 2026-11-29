@@ -27,7 +27,8 @@ use geom::Curve3;
 use geom_core::{Point2, Tol};
 use sweep::Revolution;
 use sweep::test_support::{
-    arcs_at, assert_circle, dome, dome_keyed, one_edge_rim_at, revolved_about_y, rim_arcs_at,
+    CircleAt, Within, arcs_at, assert_closed_circle, dome, keyed, one_edge_rim_at,
+    revolved_about_y, rim_arcs_at,
 };
 use topo::{Body, EdgeKey};
 
@@ -271,7 +272,7 @@ fn one_edge_rim_at_panics_on_an_empty_answer() {
 #[test]
 fn a_domes_vertex_names_the_same_rim_after_posing() {
     use sweep::test_support::dome_rims::{BORE_FOOT, BORE_MOUTH, EQUATOR, SHOULDER};
-    let d = dome_keyed(1.0, tol());
+    let d = keyed::dome(1.0, tol());
     let posed = topo::transform_rigid(
         &d.body,
         &geom_core::test_support::rigid(
@@ -293,23 +294,26 @@ fn a_domes_vertex_names_the_same_rim_after_posing() {
     ] {
         let rim = d.rim(0, v);
         assert_eq!(
-            topo::query::rim_of(&posed, d.rim_seed(0, v)).unwrap(),
+            d.rim_in(&posed, 0, v),
             rim,
             "{name}: the posed body's rim through the vertex's edge is the same edges"
         );
-        for &e in &rim {
-            assert_circle(
-                &posed,
-                e,
-                (
-                    geom_core::Point3::new(0.0, 0.0, y),
-                    geom_core::Vec3::unit_z(),
-                    r,
-                ),
-                1e-12,
-                name,
-            );
-        }
+        // 1e-12 (a length, a sine, a sum of turns): rounding of one
+        // quarter-turn pose at unit scale.
+        assert_closed_circle(
+            &posed,
+            &rim,
+            CircleAt {
+                centre: geom_core::Point3::new(0.0, 0.0, y),
+                axis: geom_core::Vec3::unit_z(),
+                radius: r,
+            },
+            Within {
+                length: 1e-12,
+                angle: 1e-12,
+            },
+            name,
+        );
     }
     assert_ne!(
         d.one_edge_rim(0, BORE_FOOT),

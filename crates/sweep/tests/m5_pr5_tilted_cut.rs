@@ -18,7 +18,9 @@ use geom_core::Tol;
 use geom_core::{Point2, Point3, Vec3};
 use profile::{Profile, SketchPlane, ValidatedProfile, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::test_support::{assert_circle, face_edges};
+use sweep::test_support::{
+    CircleAt, Within, assert_circle_census, assert_closed_circle, face_edges,
+};
 use sweep::{Extrusion, extrude};
 use topo::splitting::{PlaneSide, SplitPart, split};
 use topo::{Body, validate, validate_closed, validate_geometric};
@@ -154,9 +156,11 @@ fn perpendicular_cut_stays_rung_1_circles() {
         assert_eq!(validate_geometric(part, Tol::witness()), Ok(()));
         assert!(ellipse_edges(part).is_empty(), "no ellipse minted");
         // The section face the split recorded for this side, and the
-        // edges it is cut along: two arcs of the circle radius 0.5
-        // about (0, 0, 0.5) on the cylinder's axis, one per wall piece.
-        // 1e-12 is rounding at unit scale: the cut plane, the axis and
+        // edges it is cut along: two arcs that between them cover the
+        // circle radius 0.5 about (0, 0, 0.5) on the cylinder's axis
+        // once, one per wall piece — and no other edge of the part lies
+        // on that circle. 1e-12 (a length, a sine and a sum of turns
+        // alike) is rounding at unit scale: the cut plane, the axis and
         // the radius are all dyadic, and the plane–cylinder rung minted
         // the circle from them by one projection of the axis origin.
         let [section] = result
@@ -171,15 +175,17 @@ fn perpendicular_cut_stays_rung_1_circles() {
         };
         let edges = face_edges(part, section);
         assert_eq!(edges.len(), 2, "two rim arcs bound the section");
-        for e in edges {
-            assert_circle(
-                part,
-                e,
-                (Point3::new(0.0, 0.0, 0.5), Vec3::unit_z(), 0.5),
-                1e-12,
-                "a section edge",
-            );
-        }
+        let rim = CircleAt {
+            centre: Point3::new(0.0, 0.0, 0.5),
+            axis: Vec3::unit_z(),
+            radius: 0.5,
+        };
+        let within = Within {
+            length: 1e-12,
+            angle: 1e-12,
+        };
+        assert_closed_circle(part, &edges, rim, within, "the section rim");
+        assert_circle_census(part, &edges, rim, within, "the section rim");
     }
 }
 

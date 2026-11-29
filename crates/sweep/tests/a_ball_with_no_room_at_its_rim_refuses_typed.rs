@@ -21,8 +21,7 @@ use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::lantern_rims::{NECK, SHOULDER};
 use sweep::test_support::sphere_zone_rims::{SPHERE_HI, SPHERE_LO};
 use sweep::test_support::{
-    RevolvedBody, boss_keyed, dome_keyed, domed_cavity_keyed, finished,
-    hemisphere_on_flat_base_keyed, lantern_keyed, revolved_about_y_keyed, sphere_zone_keyed,
+    RevolvedBody, boss_rims, domed_cavity_rims, finished, hemisphere_on_flat_base_rims, keyed,
 };
 use topo::EdgeKey;
 
@@ -35,9 +34,12 @@ fn tol() -> Tol {
 /// is a CONVEX sphere×sphere rim — two circle traces in the meridian.
 /// The offset circles `1 − r` about centres `1.2` apart cross while
 /// `r < 0.4`. Its equator is the rim at vertex 1.
+/// [`lentil`]'s profile vertex `(0.8, 0)`: the equator.
+const LENTIL_EQUATOR: usize = 1;
+
 fn lentil() -> RevolvedBody<f64> {
     let bulge = (0.96f64.acos() / 4.0).tan();
-    revolved_about_y_keyed(
+    keyed::revolved_about_y(
         vec![
             (Point2::new(0.6, -0.2), bulge),
             (Point2::new(0.8, 0.0), bulge),
@@ -148,13 +150,13 @@ where
 /// `r = R`, where the offset sphere's radius `R − r` turns negative.
 #[test]
 fn a_plane_sphere_rim_refuses_its_ball_past_half_the_sphere() {
-    let d = dome_keyed(1.0, tol());
+    let d = keyed::dome(1.0, tol());
     let rim = d.one_edge_rim(0, EQUATOR);
     let d = finished("dome", d.body, tol());
     let n = ladder("dome equator", &d, &[rim], Some(0.5), |r| 1.0 - 2.0 * r);
     assert!(n >= 10, "dome equator: {n} rungs past the boundary");
-    let h = hemisphere_on_flat_base_keyed(1.0, tol());
-    let rim = h.rim(0, 1);
+    let h = keyed::hemisphere_on_flat_base(1.0, tol());
+    let rim = h.rim(0, hemisphere_on_flat_base_rims::EQUATOR);
     let h = finished("hemisphere", h.body, tol());
     let n = ladder("hemisphere equator", &h, &rim, Some(0.5), |r| 1.0 - 2.0 * r);
     assert!(n >= 10, "hemisphere equator: {n} rungs past the boundary");
@@ -166,8 +168,8 @@ fn a_plane_sphere_rim_refuses_its_ball_past_half_the_sphere() {
 /// `0.5 − 2r`, gone at `r = 0.25`.
 #[test]
 fn a_pockets_floor_rim_refuses_its_ball_past_half_the_pocket() {
-    let c = domed_cavity_keyed(tol());
-    let rim = c.rim(0, 5);
+    let c = keyed::domed_cavity(tol());
+    let rim = c.rim(0, domed_cavity_rims::FLOOR);
     let c = finished("cavity", c.body, tol());
     let n = ladder("cavity floor", &c, &rim, Some(0.25), |r| 0.5 - 2.0 * r);
     assert!(n >= 10, "cavity floor: {n} rungs past the boundary");
@@ -180,7 +182,7 @@ fn a_pockets_floor_rim_refuses_its_ball_past_half_the_pocket() {
 /// side.
 #[test]
 fn an_off_centre_plane_sphere_rim_refuses_its_ball_where_its_cap_runs_out() {
-    let z = sphere_zone_keyed(0.5, Revolution::Full, tol());
+    let z = keyed::sphere_zone(0.5, Revolution::Full, tol());
     let hi = z.one_edge_rim(0, SPHERE_HI);
     let z = finished("zone", z.body, tol());
     let n = ladder("zone top", &z, &[hi], Some(1.5), |r| {
@@ -194,7 +196,7 @@ fn an_off_centre_plane_sphere_rim_refuses_its_ball_where_its_cap_runs_out() {
 /// `r = 1.25`.
 #[test]
 fn the_zones_bottom_rim_refuses_its_ball_where_its_cap_runs_out() {
-    let z = sphere_zone_keyed(0.5, Revolution::Full, tol());
+    let z = keyed::sphere_zone(0.5, Revolution::Full, tol());
     let lo = z.one_edge_rim(0, SPHERE_LO);
     let z = finished("zone", z.body, tol());
     let n = ladder("zone bottom", &z, &[lo], Some(1.25), |r| {
@@ -209,8 +211,8 @@ fn the_zones_bottom_rim_refuses_its_ball_where_its_cap_runs_out() {
 /// dome rim is concave, the ball in the void above the flat top.
 #[test]
 fn a_ball_outside_a_boss_never_runs_out_of_room() {
-    let b = boss_keyed(true, tol());
-    let rim = b.rim(0, 3);
+    let b = keyed::boss(true, tol());
+    let rim = b.rim(0, boss_rims::DOME);
     let b = finished("boss", b.body, tol());
     assert_eq!(ladder("boss dome rim", &b, &rim, None, |_| 0.5), 0);
 }
@@ -219,8 +221,8 @@ fn a_ball_outside_a_boss_never_runs_out_of_room() {
 /// material around the pocket, outside the sphere, room `0.5`.
 #[test]
 fn a_ball_outside_a_dimple_never_runs_out_of_room() {
-    let b = boss_keyed(false, tol());
-    let rim = b.rim(0, 3);
+    let b = keyed::boss(false, tol());
+    let rim = b.rim(0, boss_rims::DOME);
     let b = finished("dimple", b.body, tol());
     assert_eq!(ladder("dimple rim", &b, &rim, None, |_| 0.5), 0);
 }
@@ -231,7 +233,7 @@ fn a_ball_outside_a_dimple_never_runs_out_of_room() {
 #[test]
 fn a_sphere_sphere_rim_refuses_its_ball_where_the_offset_circles_part() {
     let l = lentil();
-    let rim = l.one_edge_rim(0, 1);
+    let rim = l.one_edge_rim(0, LENTIL_EQUATOR);
     let l = finished("lentil", l.body, tol());
     let n = ladder("lentil equator", &l, &[rim], Some(0.4), |r| 0.8 - 2.0 * r);
     assert!(n >= 10, "lentil equator: {n} rungs past the boundary");
@@ -242,7 +244,7 @@ fn a_sphere_sphere_rim_refuses_its_ball_where_the_offset_circles_part() {
 /// `r = 0.5`.
 #[test]
 fn a_lanterns_neck_refuses_its_ball_past_half_the_belly() {
-    let lan = lantern_keyed(tol());
+    let lan = keyed::lantern(tol());
     let neck = lan.rim(0, NECK);
     let lan = finished("lantern", lan.body, tol());
     let n = ladder("lantern neck", &lan, &neck, Some(0.5), |r| 1.0 - 2.0 * r);
@@ -257,7 +259,7 @@ fn a_lanterns_neck_refuses_its_ball_past_half_the_belly() {
 /// `r ≈ 0.994975`.
 #[test]
 fn a_lanterns_shoulder_refuses_its_ball_where_the_offset_traces_part() {
-    let lan = lantern_keyed(tol());
+    let lan = keyed::lantern(tol());
     let shoulder = lan.rim(0, SHOULDER);
     let lan = finished("lantern", lan.body, tol());
     let n = ladder(

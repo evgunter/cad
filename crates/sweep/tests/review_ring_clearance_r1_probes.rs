@@ -26,8 +26,8 @@ use sweep::ExtrudeSide;
 use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{
-    Cap, RevolvedBody, ball_poled_y, ball_poled_z, bored_cylinder_keyed, boss_keyed, finished,
-    prism, realized_keyed, revolved_about_y, revolved_about_y_keyed,
+    Cap, RevolvedBody, ball_poled_y, ball_poled_z, boss_rims, finished, keyed, prism,
+    revolved_about_y,
 };
 use sweep::{Extrusion, Revolution, extrude};
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
@@ -43,15 +43,12 @@ fn repaired(up: bool) -> Body<f64> {
 
 /// [`repaired`] with the boss's rims, which the repair keeps.
 fn repaired_keyed(up: bool) -> RevolvedBody<f64> {
-    let mut b = boss_keyed(up, tol());
+    let mut b = keyed::boss(up, tol());
     b.body
         .merge_coplanar_faces(tol())
         .expect("the pole-split caps repair");
     b
 }
-
-/// The boss's (and dimple's) dome rim: its profile vertex `(0.5, 1)`.
-const BOSS_DOME: usize = 3;
 
 /// The two faces of an edge.
 fn faces_of(body: &Body<f64>, e: EdgeKey) -> [FaceKey; 2] {
@@ -108,7 +105,7 @@ fn r1_the_dome_rims_material_side_is_read_off_the_body() {
     for up in [true, false] {
         let name = if up { "boss" } else { "dimple" };
         let boss = repaired_keyed(up);
-        let arcs = boss.rim(0, BOSS_DOME);
+        let arcs = boss.rim(0, boss_rims::DOME);
         let body = topo::test_support::finished("body", boss.body, tol());
         assert_eq!(arcs.len(), 1);
         let [fa, fb] = faces_of(&body, arcs[0]);
@@ -200,7 +197,7 @@ fn dimpled_plate(rho: f64, a: f64, cx: f64, cy: f64) -> (Body<f64>, Vec<EdgeKey>
     )
     .expect("the plate extrudes")
     .body;
-    let made = realized_keyed(
+    let made = keyed::realized(
         BooleanOp::Subtract,
         &plate,
         &ball_poled_z(a, Vec3::new(cx, cy, 0.4), tol()),
@@ -263,7 +260,7 @@ fn r1_a_convex_corner_arc_of_a_mixed_outer_cycle_takes_the_external_term() {
 #[test]
 fn r1_a_bored_cylinders_off_axis_ring_reaches_the_annulus_backstop_at_the_front_door() {
     let phi = 11.25f64.to_radians();
-    let made = bored_cylinder_keyed(0.16, 0.75, phi, tol());
+    let made = keyed::bored_cylinder(0.16, 0.75, phi, tol());
     let arcs = made.cap_rim(0, Cap::Top);
     let body = made.body;
     validate_geometric(&body, tol()).expect("the bored cylinder is tier-3 valid");
@@ -286,7 +283,7 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_annulus_backstop_at_the_front_
         (read - (0.9 - (0.75 + 0.16))).abs() < 1e-12,
         "the containment reading `si − (d + a)` (read {read})"
     );
-    let wide = bored_cylinder_keyed(0.14, 0.75, phi, tol());
+    let wide = keyed::bored_cylinder(0.14, 0.75, phi, tol());
     let arcs = wide.cap_rim(0, Cap::Top);
     let wide = wide.body;
     let out = fillet_edges(
@@ -323,7 +320,7 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_ladder_backstop_at_the_front_d
     let phi = 11.25f64.to_radians();
     let (a, r) = (0.16, 0.03);
     let d = 0.82;
-    let made = bored_cylinder_keyed(a, d, phi, tol());
+    let made = keyed::bored_cylinder(a, d, phi, tol());
     let arcs = made.cap_rim(1, Cap::Top);
     let body = made.body;
     validate_geometric(&body, tol()).expect("the bored cylinder is tier-3 valid");
@@ -342,7 +339,7 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_ladder_backstop_at_the_front_d
         "the containment reading `R − (d + si)` (read {read}, want {})",
         1.0 - (d + a + r)
     );
-    let wide = bored_cylinder_keyed(a, 0.80, phi, tol());
+    let wide = keyed::bored_cylinder(a, 0.80, phi, tol());
     let arcs = wide.cap_rim(1, Cap::Top);
     let wide = wide.body;
     let out = fillet_edges(&sweep::test_support::at_rest(&wide, tol()), &arcs, r, tol())
@@ -478,7 +475,7 @@ fn r1_diag_cylinder_pierces() {
 fn r1_print_the_coaxial_refusal_readings() {
     let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
     let v = |x: f64, y: f64, b: f64| (Point2::new(x, y), b);
-    let mut narrowed = revolved_about_y_keyed(
+    let mut narrowed = keyed::revolved_about_y(
         vec![
             v(0.0, 0.0, 0.0),
             v(0.55, 0.0, 0.0),
@@ -490,7 +487,7 @@ fn r1_print_the_coaxial_refusal_readings() {
         tol(),
     );
     narrowed.body.merge_coplanar_faces(tol()).unwrap();
-    let mut domed = revolved_about_y_keyed(
+    let mut domed = keyed::revolved_about_y(
         vec![
             v(0.0, 0.0, 0.0),
             v(1.0, 0.0, 0.0),
@@ -539,12 +536,12 @@ mod recorded {
     use geom_core::k_stats::{self, Probe};
     use geom_core::{Point2, Tol};
     use sweep::blend::build::fillet_edges;
-    use sweep::test_support::{RevolvedBody, revolved_about_y_keyed_at};
+    use sweep::test_support::{RevolvedBody, keyed};
 
     fn boss() -> RevolvedBody<Probe> {
         let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
         let p = |x: f64, y: f64, b: f64| (Point2::new(Probe(x), Probe(y)), Probe(b));
-        let mut b = revolved_about_y_keyed_at(
+        let mut b = keyed::revolved_about_y_at(
             vec![
                 p(0.0, 0.0, 0.0),
                 p(1.0, 0.0, 0.0),

@@ -27,9 +27,8 @@ use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Real, Tol};
 use sweep::blend::BlendError;
 use sweep::chamfer::{Chamfered, chamfer_edges};
 use sweep::test_support::{
-    Cap, RevolvedBody, assert_naming_totality, at_rest, bored_block_of_arcs_keyed,
-    boss_of_arcs_keyed, corners, cube, cylinder_of_arcs_at, cylinder_of_arcs_at_keyed, prism_at,
-    prism_at_keyed, realized, realized_keyed, revolved_about_y_keyed_at,
+    Cap, RevolvedBody, assert_naming_totality, at_rest, corners, cube, cylinder_of_arcs_at, keyed,
+    prism_at, realized,
 };
 use topo::boolean::BooleanOp;
 use topo::{Body, EdgeKey, validate_geometric};
@@ -105,7 +104,7 @@ fn built<T: Decide + CertifiedBounds + topo::CertifiedPolicy>(
 /// height)` that stays off the axis, so every wall is ONE face and
 /// every latitude rim ONE closed edge — the one-edge annulus shape.
 fn revolved<T: Decide + topo::AtRestPolicy>(profile: &[(f64, f64)]) -> RevolvedBody<T> {
-    revolved_about_y_keyed_at(
+    keyed::revolved_about_y_at(
         profile
             .iter()
             .map(|&(x, y)| (Point2::new(T::from_f64(x), T::from_f64(y)), T::zero()))
@@ -123,7 +122,10 @@ fn revolved<T: Decide + topo::AtRestPolicy>(profile: &[(f64, f64)]) -> RevolvedB
 fn one_edge_annuli<T: Decide + CertifiedBounds + topo::CertifiedPolicy>() {
     let s = 0.1;
     let washer = revolved::<T>(&[(0.3, 0.0), (1.0, 0.0), (1.0, 0.5), (0.3, 0.5)]);
-    let rims = [washer.rim(0, 3), washer.rim(0, 2)].concat();
+    // The washer's vertices `(0.3, 0.5)` and `(1, 0.5)`: its bore's mouth
+    // and its top edge.
+    let (mouth, top_edge) = (3, 2);
+    let rims = [washer.rim(0, mouth), washer.rim(0, top_edge)].concat();
     let washer = washer.body;
     assert_eq!(rims.len(), 2, "the washer's two top rims, one edge each");
     built(
@@ -143,7 +145,14 @@ fn one_edge_annuli<T: Decide + CertifiedBounds + topo::CertifiedPolicy>() {
         (0.6, 0.5),
         (0.3, 0.5),
     ]);
-    let step = [counterbore.rim(0, 4), counterbore.rim(0, 5)].concat();
+    // The counterbore's vertices `(0.6, 0.5)` and `(0.3, 0.5)`: its wide
+    // wall's foot and its narrow bore's mouth, both in the step.
+    let (wide_foot, narrow_mouth) = (4, 5);
+    let step = [
+        counterbore.rim(0, wide_foot),
+        counterbore.rim(0, narrow_mouth),
+    ]
+    .concat();
     let counterbore = counterbore.body;
     assert_eq!(step.len(), 2, "the step's two rims, one edge each");
     built(
@@ -175,7 +184,7 @@ fn one_edge_annulus_rims_chamfer_at_their_frustum_rings_at_the_certified_scalar(
 fn ladder_and_seam_split_rims_chamfer_at_their_frustum_rings() {
     let (r, s) = (0.5, 0.1);
     for n in 2..=4 {
-        let block = bored_block_of_arcs_keyed(n, 2.0, 1.0, r, tol());
+        let block = keyed::bored_block_of_arcs(n, 2.0, 1.0, r, tol());
         let (mouth, exit) = (block.cap_rim(1, Cap::Top), block.cap_rim(1, Cap::Bottom));
         let body = block.body;
         let what = format!("the {n}-arc bore's mouth");
@@ -191,7 +200,7 @@ fn ladder_and_seam_split_rims_chamfer_at_their_frustum_rings() {
             -2.0 * ring(s, r + s / 3.0),
         );
     }
-    let post = cylinder_of_arcs_at_keyed(2, r, Point2::new(0.0, 0.0), 0.0, 1.0, tol());
+    let post = keyed::cylinder_of_arcs_at(2, r, Point2::new(0.0, 0.0), 0.0, 1.0, tol());
     let top = post.cap_rim(0, Cap::Top);
     let post = post.body;
     built(
@@ -204,9 +213,9 @@ fn ladder_and_seam_split_rims_chamfer_at_their_frustum_rings() {
     );
 
     let r = 0.4;
-    let boss = boss_of_arcs_keyed(2, 2.0, r, 1.0, 2.0, tol());
-    let foot = boss.foot;
-    let boss = boss.body;
+    let boss = keyed::boss_of_arcs(2, 2.0, r, 1.0, 2.0, tol());
+    let foot = boss.foot();
+    let boss = boss.into_body();
     built(
         "a boss's foot",
         &boss,
@@ -226,17 +235,17 @@ fn ladder_and_seam_split_rims_chamfer_at_their_frustum_rings() {
 #[test]
 fn a_counterbores_step_chamfers_both_rings_in_sequence() {
     let (r1, r2, s) = (0.6, 0.3, 0.1);
-    let wide = cylinder_of_arcs_at_keyed(2, r1, Point2::new(1.0, 1.0), 1.5, 1.0, tol());
+    let wide = keyed::cylinder_of_arcs_at(2, r1, Point2::new(1.0, 1.0), 1.5, 1.0, tol());
     let narrow = cylinder_of_arcs_at(2, r2, Point2::new(1.0, 1.0), -0.5, 3.0, tol());
     // The step is the wide tool's floor: its outer rim is that floor's
     // rim, carried through both cuts, and its inner rim the narrow
     // cut's seam in that same face.
-    let first = realized_keyed(BooleanOp::Subtract, &cube(2.0, tol()), &wide.body, tol());
+    let first = keyed::realized(BooleanOp::Subtract, &cube(2.0, tol()), &wide.body, tol());
     let outer = first.b_rim(&wide.cap_edges(0, Cap::Bottom));
     let step = first
-        .b_face(wide.bottom)
+        .b_face(wide.cap(Cap::Bottom))
         .expect("the wide tool's floor is the step");
-    let second = realized_keyed(BooleanOp::Subtract, &first.body, &narrow, tol());
+    let second = keyed::realized(BooleanOp::Subtract, &first.body, &narrow, tol());
     let inner = second.seam_rim_in(second.a_face(step).expect("the step survives the bore"));
     let body = second.body;
     assert_eq!(
@@ -277,19 +286,20 @@ fn plate_with_holes(holes: &[(f64, f64, f64)]) -> Body<f64> {
 /// [`plate_with_holes`] and the first hole's mouth: its drill's seam in
 /// the plate's top cap.
 fn plate_with_mouths(holes: &[(f64, f64, f64)]) -> (Body<f64>, Vec<EdgeKey>) {
-    let plate = prism_at_keyed(
+    let plate = keyed::prism_at(
         corners(&[(0.0, 0.0), (6.0, 0.0), (6.0, 4.0), (0.0, 4.0)]),
         0.0,
         0.5,
         tol(),
     );
-    let mut body = plate.body;
+    let top_face = plate.cap(Cap::Top);
+    let mut body = plate.into_body();
     let mut mouth: Option<Vec<EdgeKey>> = None;
     for &(x, y, r) in holes {
         let drill = cylinder_of_arcs_at(2, r, Point2::new(x, y), -0.5, 1.5, tol());
-        let made = realized_keyed(BooleanOp::Subtract, &body, &drill, tol());
+        let made = keyed::realized(BooleanOp::Subtract, &body, &drill, tol());
         let top = made
-            .a_face(plate.top)
+            .a_face(top_face)
             .expect("the plate's top survives each drill");
         mouth.get_or_insert_with(|| made.seam_rim_in(top));
         body = made.body;
@@ -477,7 +487,7 @@ fn an_arc_between_lines_chamfers_with_its_lines() {
 #[test]
 fn a_posts_top_past_its_radius_refuses_at_the_screen() {
     let r = 0.5;
-    let post = cylinder_of_arcs_at_keyed(2, r, Point2::new(0.0, 0.0), 0.0, 1.0, tol());
+    let post = keyed::cylinder_of_arcs_at(2, r, Point2::new(0.0, 0.0), 0.0, 1.0, tol());
     let top = post.cap_rim(0, Cap::Top);
     let post = post.body;
     let s = 0.49;

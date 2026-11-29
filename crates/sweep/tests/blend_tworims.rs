@@ -51,9 +51,9 @@ use geom_core::Tol;
 use sweep::Revolution;
 use sweep::blend::BlendError;
 use sweep::blend::build::{Filleted, fillet_edges};
-use sweep::test_support::lantern_rims::{LIP, NECK, SHOULDER};
+use sweep::test_support::lantern_rims::{self, NECK, SHOULDER};
 use sweep::test_support::sphere_zone_rims::{SPHERE_HI, SPHERE_LO};
-use sweep::test_support::{RevolvedBody, assert_naming_totality, lantern_keyed, sphere_zone_keyed};
+use sweep::test_support::{RevolvedBody, assert_naming_totality, keyed};
 use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> Tol {
@@ -68,26 +68,13 @@ fn tol() -> Tol {
 /// The #935 zone at its issue bore. Two one-edge sphere rims sharing
 /// the sphere wall; two cap rims sharing the caps with them.
 fn zone() -> RevolvedBody<f64> {
-    sphere_zone_keyed(0.6, Revolution::Full, tol())
+    keyed::sphere_zone(0.6, Revolution::Full, tol())
 }
 
 /// The BLEND-1 lantern. Its three latitude rims chain the sharing:
 /// neck and shoulder share the sphere wall, shoulder and lip the cone.
 fn lantern() -> RevolvedBody<f64> {
-    lantern_keyed(tol())
-}
-
-/// The lantern's three rims by the profile vertex each revolves from,
-/// in bottom-up order.
-const LANTERN_RIMS: [usize; 3] = [NECK, SHOULDER, LIP];
-
-/// The one closed rim through `seed` in `body` — a rim a record named,
-/// read in a body a carve made from the recorded one, whose surviving
-/// edges keep their keys.
-fn one_rim(body: &Body<f64>, seed: EdgeKey) -> EdgeKey {
-    let hits = topo::query::rim_of(body, seed).expect("the seed is a rim's");
-    assert_eq!(hits, [seed], "exactly one closed rim through {seed:?}");
-    seed
+    keyed::lantern(tol())
 }
 
 fn volume(body: &Body<f64>) -> f64 {
@@ -107,7 +94,7 @@ fn lantern_sequential(order: &[usize], r: f64) -> (f64, topo::readback::EulerCou
     let lantern = lantern();
     let mut body = lantern.body.clone();
     for &v in order {
-        let arcs = topo::query::rim_of(&body, lantern.rim_seed(0, v)).expect("the rim survives");
+        let arcs = lantern.rim_in(&body, 0, v);
         assert_eq!(
             arcs.len(),
             1,
@@ -136,8 +123,8 @@ fn the_request_order_of_a_shared_wall_pair_is_structurally_inert() {
     let zone = zone();
     let body = &zone.body;
     let (lo, hi) = (
-        one_rim(body, zone.rim_seed(0, SPHERE_LO)),
-        one_rim(body, zone.rim_seed(0, SPHERE_HI)),
+        zone.one_edge_rim_in(body, 0, SPHERE_LO),
+        zone.one_edge_rim_in(body, 0, SPHERE_HI),
     );
     let a = fillet_edges(
         &sweep::test_support::at_rest(body, tol()),
@@ -190,16 +177,16 @@ fn a_lantern_rim_pair_on_a_shared_wall_composes_in_one_call() {
     let r = 0.05;
     let lantern = lantern();
     let body = &lantern.body;
-    let mut both = lantern.rim(0, LANTERN_RIMS[0]);
-    both.extend(lantern.rim(0, LANTERN_RIMS[1]));
+    let mut both = lantern.rim(0, NECK);
+    both.extend(lantern.rim(0, SHOULDER));
     assert_eq!(both.len(), 2, "two rims, one edge each");
     let one = fillet_edges(&sweep::test_support::at_rest(body, tol()), &both, r, tol())
         .unwrap_or_else(|e| panic!("neck + shoulder build in one call, got {e:?}"));
     assert_eq!(one.band_faces.len(), 2, "one band per rim");
     validate_geometric(&one.body, tol()).unwrap_or_else(|e| panic!("tier 3, got {e:?}"));
     let (v1, cells) = (volume(&one.body), topo::readback::euler_counts(&one.body));
-    let (v_ns, cells_ns) = lantern_sequential(&[LANTERN_RIMS[0], LANTERN_RIMS[1]], r);
-    let (v_sn, cells_sn) = lantern_sequential(&[LANTERN_RIMS[1], LANTERN_RIMS[0]], r);
+    let (v_ns, cells_ns) = lantern_sequential(&[NECK, SHOULDER], r);
+    let (v_sn, cells_sn) = lantern_sequential(&[SHOULDER, NECK], r);
     assert_eq!(
         cells, cells_ns,
         "one call == neck-then-shoulder, cell for cell"
@@ -228,7 +215,7 @@ fn three_chained_shared_wall_rims_carve_in_one_call() {
     let lantern = lantern();
     let body = &lantern.body;
     let mut all: Vec<EdgeKey> = Vec::new();
-    for v in LANTERN_RIMS {
+    for v in lantern_rims::ALL {
         all.extend(lantern.rim(0, v));
     }
     assert_eq!(all.len(), 3, "three rims, one edge each");
@@ -237,7 +224,7 @@ fn three_chained_shared_wall_rims_carve_in_one_call() {
     assert_eq!(one.band_faces.len(), 3, "one band per rim");
     validate_geometric(&one.body, tol()).unwrap_or_else(|e| panic!("tier 3, got {e:?}"));
     let (v1, cells) = (volume(&one.body), topo::readback::euler_counts(&one.body));
-    let (v3, cells3) = lantern_sequential(&LANTERN_RIMS, r);
+    let (v3, cells3) = lantern_sequential(&lantern_rims::ALL, r);
     assert_eq!(cells, cells3, "one call == three sequential, cell for cell");
     assert!(
         summation_close(v1, v3),
@@ -261,8 +248,8 @@ fn a_shared_wall_carve_records_every_birth_and_every_death_once() {
     let zone = zone();
     let zone_body = &zone.body;
     let (lo, hi) = (
-        one_rim(zone_body, zone.rim_seed(0, SPHERE_LO)),
-        one_rim(zone_body, zone.rim_seed(0, SPHERE_HI)),
+        zone.one_edge_rim_in(zone_body, 0, SPHERE_LO),
+        zone.one_edge_rim_in(zone_body, 0, SPHERE_HI),
     );
     let zone_out = fillet_edges(
         &sweep::test_support::at_rest(zone_body, tol()),
@@ -276,7 +263,7 @@ fn a_shared_wall_carve_records_every_birth_and_every_death_once() {
     let lantern = lantern();
     let lantern_body = &lantern.body;
     let mut all: Vec<EdgeKey> = Vec::new();
-    for v in LANTERN_RIMS {
+    for v in lantern_rims::ALL {
         all.extend(lantern.rim(0, v));
     }
     let lantern_out = fillet_edges(
@@ -323,8 +310,8 @@ fn a_seam_two_bands_split_is_named_after_its_source_by_every_row() {
     let zone = zone();
     let zone_body = &zone.body;
     let pair = [
-        one_rim(zone_body, zone.rim_seed(0, SPHERE_LO)),
-        one_rim(zone_body, zone.rim_seed(0, SPHERE_HI)),
+        zone.one_edge_rim_in(zone_body, 0, SPHERE_LO),
+        zone.one_edge_rim_in(zone_body, 0, SPHERE_HI),
     ];
     let zone_out = fillet_edges(
         &sweep::test_support::at_rest(zone_body, tol()),
@@ -342,7 +329,7 @@ fn a_seam_two_bands_split_is_named_after_its_source_by_every_row() {
     let lantern = lantern();
     let lantern_body = &lantern.body;
     let mut all: Vec<EdgeKey> = Vec::new();
-    for v in LANTERN_RIMS {
+    for v in lantern_rims::ALL {
         all.extend(lantern.rim(0, v));
     }
     let lantern_out = fillet_edges(
@@ -437,8 +424,8 @@ fn colliding_bands_on_a_shared_wall_refuse_upfront() {
     let zone = zone();
     let body = sweep::test_support::finished("body", zone.body.clone(), tol());
     let rims = [
-        one_rim(&body, zone.rim_seed(0, SPHERE_LO)),
-        one_rim(&body, zone.rim_seed(0, SPHERE_HI)),
+        zone.one_edge_rim_in(&body, 0, SPHERE_LO),
+        zone.one_edge_rim_in(&body, 0, SPHERE_HI),
     ];
     for r in [0.749, 0.8] {
         match fillet_edges(&body, &rims, r, tol()).map_err(|r| r.error) {
@@ -483,7 +470,7 @@ fn colliding_bands_on_a_shared_wall_refuse_upfront() {
         .expect("the bottom rim alone builds at r = 0.749");
     fillet_edges(
         &sweep::test_support::at_rest(&first.body, tol()),
-        &[one_rim(&first.body, zone.rim_seed(0, SPHERE_HI))],
+        &[zone.one_edge_rim_in(&first.body, 0, SPHERE_HI)],
         r,
         tol(),
     )
@@ -503,8 +490,8 @@ fn every_band_crossing_names_the_seam_its_foot_split() {
     let zone = zone();
     let zone_body = &zone.body;
     let pair = [
-        one_rim(zone_body, zone.rim_seed(0, SPHERE_LO)),
-        one_rim(zone_body, zone.rim_seed(0, SPHERE_HI)),
+        zone.one_edge_rim_in(zone_body, 0, SPHERE_LO),
+        zone.one_edge_rim_in(zone_body, 0, SPHERE_HI),
     ];
     let zone_out = fillet_edges(
         &sweep::test_support::at_rest(zone_body, tol()),
@@ -517,12 +504,12 @@ fn every_band_crossing_names_the_seam_its_foot_split() {
 
     let lantern = lantern();
     let lantern_body = sweep::test_support::finished("lantern_body", lantern.body.clone(), tol());
-    let one = lantern.rim(0, LANTERN_RIMS[1]);
+    let one = lantern.rim(0, SHOULDER);
     let one_out = fillet_edges(&lantern_body, &one, 0.05, tol()).expect("one lantern rim builds");
     foot_touches_its_seams_remnant(&one_out);
 
     let mut all: Vec<EdgeKey> = Vec::new();
-    for v in LANTERN_RIMS {
+    for v in lantern_rims::ALL {
         all.extend(lantern.rim(0, v));
     }
     let lantern_out =

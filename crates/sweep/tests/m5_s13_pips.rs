@@ -32,11 +32,14 @@ use geom::Surface;
 use geom_core::Tol;
 use geom_core::{Band, Point2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use sweep::test_support::{assert_circle, ball_poled_y, finished};
+use sweep::test_support::{
+    CircleAt, RealizedBody, Within, assert_circle, assert_circle_census, assert_closed_circle,
+    ball_poled_y, finished,
+};
 use sweep::{Extrusion, extrude};
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::test_support::GraftBridge;
-use topo::{AtRestBody, Body, BooleanError, EdgeKey};
+use topo::{AtRestBody, Body, BooleanError};
 
 // ---------------------------------------------------------------------
 // Fixtures and helpers (the S12 suite's, radius-generalized).
@@ -63,15 +66,11 @@ fn cap(r: f64, h: f64) -> f64 {
 /// Both sweep strategies, bit-identical, tier-3 valid (the S12 door),
 /// on `a` and `b` each finished once as an operand.
 fn both_lanes(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
-    both_lanes_named(op, a, b).0
+    both_lanes_named(op, a, b).into_body()
 }
 
 /// [`both_lanes`] with the realized lane's naming record kept.
-fn both_lanes_named(
-    op: BooleanOp,
-    a: &Body<f64>,
-    b: &Body<f64>,
-) -> (Body<f64>, topo::BooleanNaming) {
+fn both_lanes_named(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> RealizedBody {
     let a = &finished("operand A", a.clone(), Tol::witness());
     let b = &finished("operand B", b.clone(), Tol::witness());
     let realized = boolean_op_with(
@@ -102,20 +101,18 @@ fn both_lanes_named(
             e_at = e.render(geom_brep::recourse::Reading::Build)
         )
     });
-    let topo::boolean::BooleanResult::Body(realized) = realized else {
-        panic!("{op:?} (realized): a body")
-    };
-    let rb = realized.body.into_body();
+    let made = RealizedBody::of(realized).unwrap_or_else(|| panic!("{op:?} (realized): a body"));
+    let rb = &made.body;
     let ib = idealized.body().expect("a body").body.clone().into_body();
     assert_eq!(
         format!("{rb:?}"),
         format!("{ib:?}"),
         "{op:?}: the two sweep strategies must produce bit-identical results"
     );
-    if let Err(errs) = topo::validate_geometric(&rb, Tol::witness()) {
+    if let Err(errs) = topo::validate_geometric(rb, Tol::witness()) {
         panic!("{op:?} result is not tier-3 valid: {errs:?}");
     }
-    (rb, realized.naming)
+    made
 }
 
 /// The pip: radius 0.5, center 0.2 above the top face — the cavity is
@@ -144,12 +141,13 @@ fn pip_ball(x: f64, y: f64) -> AtRestBody<f64> {
 fn die_pip_subtract_is_green() {
     let a = slab();
     let b = pip_ball(2.0, 2.0);
-    let (cut, naming) = both_lanes_named(BooleanOp::Subtract, &a, &b);
+    let made = both_lanes_named(BooleanOp::Subtract, &a, &b);
+    let cut = &made.body;
 
     assert!(
-        (vol(&cut) - (16.0 - cap(PIP_R, PIP_H))).abs() < slack(),
+        (vol(cut) - (16.0 - cap(PIP_R, PIP_H))).abs() < slack(),
         "pip volume: got {}, want {}",
-        vol(&cut),
+        vol(cut),
         16.0 - cap(PIP_R, PIP_H)
     );
     assert_eq!(cut.shells().count(), 1, "a pip is a dent, not a void");
@@ -171,24 +169,24 @@ fn die_pip_subtract_is_green() {
     // `slack()`: the ball's centre and radius reach the circle through
     // the plane–sphere rung's square root, which this suite reads
     // eps-scaled on purpose.
-    // The record's rows are historical: a seam edge a later stage
-    // consumed is listed and dead, so the live ones are the seam.
-    let live: Vec<EdgeKey> = naming
-        .seam_edges
-        .iter()
-        .copied()
-        .filter(|&e| cut.get_edge(e).is_some())
-        .collect();
+    // One closed edge covering the circle once, and no other edge of
+    // the body on it; the turn summed within the same slack.
+    let live = made.seam_edges();
     let [ek] = live[..] else {
         panic!("the seam circle survives as one exact closed circle edge, got {live:?}")
     };
-    let curve = assert_circle(
-        &cut,
-        ek,
-        (geom_core::Point3::new(2.0, 2.0, 1.0), Vec3::unit_z(), rho),
-        slack(),
-        "the pip's seam",
-    );
+    let rim = CircleAt {
+        centre: geom_core::Point3::new(2.0, 2.0, 1.0),
+        axis: Vec3::unit_z(),
+        radius: rho,
+    };
+    let within = Within {
+        length: slack(),
+        angle: slack(),
+    };
+    assert_closed_circle(cut, &live, rim, within, "the pip's seam");
+    assert_circle_census(cut, &live, rim, within, "the pip's seam");
+    let curve = assert_circle(cut, ek, rim, within, "the pip's seam");
     // Certified pcurve on the seam circle: the plane-side chart image
     // certifies through the ordinary PR 6 gate.
     let (t0, t1) = curve.params();

@@ -74,8 +74,7 @@ use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::lantern_rims::NECK;
 use sweep::test_support::waisted_rims::{BASE, WAIST};
 use sweep::test_support::{
-    Cap, ROD_FILLET, cube, disc_of_arcs_keyed, dome_keyed, prism, realized, rod_creases,
-    rod_with_flat, spool, waisted_keyed,
+    Cap, ROD_FILLET, cube, keyed, prism, realized, rod_creases, rod_with_flat, spool,
 };
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::boolean::BooleanOp;
@@ -212,7 +211,7 @@ fn carries(err: &BlendError, recourse: &str, what: &str) {
 /// this one, and is not pinned here.
 #[test]
 fn the_radius_recourse_reduces_to_a_radius_that_builds() {
-    let disc = disc_of_arcs_keyed(2, 1.0, 1.0, tol());
+    let disc = keyed::disc_of_arcs(2, 1.0, 1.0, tol());
     let rim = disc.cap_rim(0, Cap::Bottom);
     let body = disc.body;
     let err = refusal(&body, &rim, 2.0, "r = 2 on a unit cylinder's rim", false);
@@ -235,7 +234,7 @@ fn the_radius_recourse_reduces_to_a_radius_that_builds() {
 /// different body, and is not pinned here.
 #[test]
 fn the_clearance_recourse_reduces_to_a_blend_size_that_builds() {
-    let waisted = waisted_keyed(tol());
+    let waisted = keyed::waisted(tol());
     let rim = waisted.rim(0, BASE);
     let body = waisted.body;
     assert_eq!(rim.len(), 1, "the base rim is one closed edge");
@@ -307,7 +306,7 @@ fn lune_slit_plate() -> (Body<f64>, EdgeKey, EdgeKey) {
 /// refuses so, and the reduced radius builds and validates.
 #[test]
 fn the_ball_room_recourse_is_followed_by_a_ball_that_fits() {
-    let dome = dome_keyed(1.0, tol());
+    let dome = keyed::dome(1.0, tol());
     let rim = [dome.one_edge_rim(0, EQUATOR)];
     let body = dome.body;
     let err = refusal(&body, &rim, 0.6, "a ball past half the sphere", false);
@@ -412,7 +411,7 @@ fn the_chain_recourse_is_followed_by_a_tangent_continuous_chain() {
         !FILLET3_CHAIN_RECOURSE.contains("EVERY corner"),
         "the retired clause is gone: {FILLET3_CHAIN_RECOURSE}"
     );
-    let d = dome_keyed(1.0, tol());
+    let d = keyed::dome(1.0, tol());
     builds(
         &d.body,
         &[d.one_edge_rim(0, EQUATOR)],
@@ -875,7 +874,7 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         );
     }
 
-    let d = dome_keyed(1.0, tol());
+    let d = keyed::dome(1.0, tol());
     let equator = d.one_edge_rim(0, EQUATOR);
     let d = d.body;
 
@@ -926,7 +925,7 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         "plane–plane links joined where consecutive links share both supports",
     );
     builds(&d, &[equator], 0.1, "a closed circular plane–sphere rim");
-    let waisted = waisted_keyed(tol());
+    let waisted = keyed::waisted(tol());
     let waist = waisted.rim(0, WAIST);
     let body = waisted.body;
     assert_eq!(waist.len(), 1, "the waist rim is one closed edge");
@@ -936,13 +935,12 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         0.05,
         "a concave closed rim, on the other material side",
     );
-    let lantern = sweep::test_support::lantern_keyed(tol());
+    let lantern = sweep::test_support::keyed::lantern(tol());
     let mut repaired = lantern.body.clone();
     repaired
         .merge_coplanar_faces(tol())
         .expect("the pole-split caps repair");
-    let neck = topo::query::rim_of(&repaired, lantern.rim_seed(0, NECK))
-        .expect("the neck's edge survives the repair as one rim");
+    let neck = lantern.rim_in(&repaired, 0, NECK);
     assert_eq!(neck.len(), 1, "the repaired neck rim is one closed edge");
     builds(
         &repaired,
@@ -989,7 +987,7 @@ fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
     let err = refusal(&s, &torus_edges[..1], 0.05, "a torus-supported edge", false);
     carries(&err, FILLET3_SPINE_KIND_RECOURSE, "spine unsupported");
 
-    let coaxial = dome_keyed(1.0, tol());
+    let coaxial = keyed::dome(1.0, tol());
     builds(
         &coaxial.body,
         &[coaxial.one_edge_rim(0, EQUATOR)],
@@ -1019,7 +1017,7 @@ fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
 /// and a rounded outline's top, and each chamfers.
 #[test]
 fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
-    let d = dome_keyed(1.0, tol());
+    let d = keyed::dome(1.0, tol());
     let err = refusal(
         &d.body,
         &[d.one_edge_rim(0, EQUATOR)],
@@ -1040,7 +1038,7 @@ fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
         0.1,
         "a both-planes chamfer request",
     );
-    let post = sweep::test_support::cylinder_of_arcs_at_keyed(
+    let post = sweep::test_support::keyed::cylinder_of_arcs_at(
         2,
         0.5,
         Point2::new(0.0, 0.0),
@@ -1202,7 +1200,7 @@ fn a_repeated_edge_gives_advice_the_recourse_table_says_it_has_none_of() {
 /// that is when the composed row is owed.
 #[test]
 fn the_spine_recourse_has_no_witness_in_this_suite_the_clearance_screen_answers_first() {
-    let dome = dome_keyed(1.0, tol());
+    let dome = keyed::dome(1.0, tol());
     let rim = [dome.one_edge_rim(0, EQUATOR)];
     let body = sweep::test_support::finished("body", dome.body, tol());
     let (mut built, mut clearance, mut no_room) = (0, 0, 0);

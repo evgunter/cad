@@ -34,7 +34,7 @@ use sweep::blend::BlendError;
 use sweep::blend::build::{chamfer_edges, fillet_edges};
 use sweep::test_support::lantern_rims::{LIP, NECK};
 use sweep::test_support::{
-    RevolvedBody, assert_full_revolve_rim, bowl_keyed, lantern_keyed, revolved_about_y_keyed,
+    RevolvedBody, assert_full_revolve_rim, bowl_rims, hemisphere_on_flat_base_rims, keyed,
 };
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite, MevSite};
@@ -51,20 +51,11 @@ fn repaired(mut made: RevolvedBody<f64>) -> RevolvedBody<f64> {
     made
 }
 
-/// The rim through `made`'s loop-0 vertex `v` in `body`, a body a carve
-/// or a split made from `made`'s, which keeps the recorded edge's key.
-fn rim_in(body: &Body<f64>, made: &RevolvedBody<f64>, v: usize) -> Vec<EdgeKey> {
-    topo::query::rim_of(body, made.rim_seed(0, v)).expect("the recorded edge's rim survives")
-}
-
 /// [`pole_cylinder`]'s and [`stepped`]'s rims, by profile vertex.
 const BASE: usize = 1;
 const TOP: usize = 2;
 const BOSS_ROOT: usize = 3;
 const BOSS_TOP: usize = 4;
-/// [`hemisphere_on_flat_base`]'s equator and the bowl's floor.
-const EQUATOR: usize = 1;
-const BOWL_FLOOR: usize = 3;
 
 fn faces_of(body: &Body<f64>, e: EdgeKey) -> (FaceKey, FaceKey) {
     let ed = body.get_edge(e).unwrap();
@@ -98,7 +89,7 @@ fn census(b: &Body<f64>) -> (i64, i64, i64) {
 
 /// A pole-touching hemisphere of radius 1 on a flat base disc.
 fn hemisphere_on_flat_base() -> RevolvedBody<f64> {
-    revolved_about_y_keyed(
+    keyed::revolved_about_y(
         vec![
             (Point2::new(0.0, 0.0), 0.0),
             (
@@ -116,7 +107,7 @@ fn hemisphere_on_flat_base() -> RevolvedBody<f64> {
 /// BOTH its rims are hostless (one disc each) and they share the
 /// cylinder wall as their mate.
 fn pole_cylinder() -> RevolvedBody<f64> {
-    revolved_about_y_keyed(
+    keyed::revolved_about_y(
         vec![
             (Point2::new(0.0, 0.0), 0.0),
             (Point2::new(1.0, 0.0), 0.0),
@@ -134,7 +125,7 @@ fn pole_cylinder() -> RevolvedBody<f64> {
 /// `(0.5, 1)` is a RING of the annular top, and the top's outer rim
 /// `(1, 1)` lies in the outer cycle of a face that also carries a ring.
 fn stepped() -> RevolvedBody<f64> {
-    revolved_about_y_keyed(
+    keyed::revolved_about_y(
         vec![
             (Point2::new(0.0, 0.0), 0.0),
             (Point2::new(1.0, 0.0), 0.0),
@@ -185,7 +176,7 @@ fn curved_supports(body: &Body<f64>, arcs: &[EdgeKey]) -> Vec<FaceKey> {
 /// tip, so the operand never reaches the blend door.
 #[test]
 fn a_host_with_a_strut_spur_in_its_outer_cycle_does_not_finish() {
-    let lantern = repaired(lantern_keyed(tol()));
+    let lantern = repaired(keyed::lantern(tol()));
     let arcs = lantern.rim(0, NECK);
     let mut body = lantern.body;
     assert_full_revolve_rim(&arcs, "the repaired lantern base");
@@ -350,7 +341,7 @@ fn a_curved_single_face_carrying_both_arcs_is_construction_state() {
         let split = body
             .split_edge(rim[0], 0.5 * (t0 + t1), tol())
             .expect("the rim splits at its antipode");
-        let arcs = rim_in(&body, &cylinder, BASE);
+        let arcs = cylinder.rim_in(&body, 0, BASE);
         assert_eq!(arcs.len(), 2, "repair = {repair}: the rim is two arcs");
         assert_eq!(
             curved_supports(&body, &arcs).len(),
@@ -424,7 +415,7 @@ fn compose_two_rims(
     for order in [[rims[0], rims[1]], [rims[1], rims[0]]] {
         let mut body = source.clone();
         for v in order {
-            let arcs = rim_in(&body, made, v);
+            let arcs = made.rim_in(&body, 0, v);
             body = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &arcs, r, tol())
                 .map_err(|e| format!("{what}: rim at vertex {v} refused alone: {:?}", e.error))?
                 .body
@@ -491,7 +482,7 @@ fn two_hostless_rims_on_a_shared_mate_wall_compose_in_one_call() {
 /// is refreshed; the plan's own keys carry both.
 #[test]
 fn two_hostless_rims_sharing_no_wall_compose_in_one_call() {
-    let source = repaired(lantern_keyed(tol()));
+    let source = repaired(keyed::lantern(tol()));
     compose_two_rims(&source, [NECK, LIP], 0.05, "lantern neck + lip")
         .unwrap_or_else(|m| panic!("{m}"));
 }
@@ -546,20 +537,20 @@ fn the_hostless_closed_forms_match_an_independent_derivation() {
     let cases: [Case; 3] = [
         (
             "bowl floor",
-            repaired(bowl_keyed(tol())),
-            BOWL_FLOOR,
+            repaired(keyed::bowl(tol())),
+            bowl_rims::FLOOR,
             BOWL_FILL,
         ),
         (
             "lantern neck",
-            repaired(lantern_keyed(tol())),
+            repaired(keyed::lantern(tol())),
             NECK,
             -PLANE_SPHERE_CUT,
         ),
         (
             "hemisphere equator",
             repaired(hemisphere_on_flat_base()),
-            EQUATOR,
+            hemisphere_on_flat_base_rims::EQUATOR,
             -PLANE_SPHERE_CUT,
         ),
     ];

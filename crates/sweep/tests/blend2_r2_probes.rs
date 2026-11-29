@@ -33,12 +33,12 @@ fn v(x: f64, y: f64, bulge: f64) -> (Point2<f64>, f64) {
 /// there in the fix pass; this suite's independent authoring moved
 /// with it).
 fn zone() -> RevolvedBody<f64> {
-    sweep::test_support::sphere_zone_keyed(0.6, Revolution::Full, tol())
+    sweep::test_support::keyed::sphere_zone(0.6, Revolution::Full, tol())
 }
 
 /// The BLEND-1 lantern — `test_support`'s fixture.
 fn lantern() -> RevolvedBody<f64> {
-    sweep::test_support::lantern_keyed(tol())
+    sweep::test_support::keyed::lantern(tol())
 }
 
 /// The zone's four closed rims by the profile vertex each revolves
@@ -65,8 +65,7 @@ fn volume(body: &Body<f64>) -> f64 {
 fn sequential(src: &Body<f64>, rec: &RevolvedBody<f64>, order: &[usize], r: f64) -> f64 {
     let mut body = src.clone();
     for &sel in order {
-        let arcs = topo::query::rim_of(&body, rec.rim_seed(0, sel))
-            .unwrap_or_else(|e| panic!("rim {sel:?} still selectable, got {e}"));
+        let arcs = rec.rim_in(&body, 0, sel);
         assert!(!arcs.is_empty(), "rim {sel:?} still selectable");
         body = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &arcs, r, tol())
             .unwrap_or_else(|e| panic!("rim {sel:?} fillets sequentially at r = {r}, got {e:?}"))
