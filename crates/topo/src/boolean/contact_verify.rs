@@ -303,7 +303,7 @@ pub(crate) fn tangency_reading<T: Decide>(
 /// bend in band at every sample, or of one sign, is `false`, and the
 /// table's reading stands.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bend_changes_sign<T: Decide>(
+pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
     diag: &Indeterminate,
     s1: &geom::Surface<T>,
     s2: &geom::Surface<T>,
