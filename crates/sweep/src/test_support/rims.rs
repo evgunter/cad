@@ -349,15 +349,17 @@ fn sorted(keys: &[EdgeKey]) -> Vec<EdgeKey> {
 /// operation that minted the edge may move a value the fixture stated
 /// analytically.
 ///
+/// The place is read where the edge IS — points of its carrier across
+/// its span, each at distance `radius` from `centre` in the plane
+/// through `centre` normal to `axis` — rather than off the circle's
+/// stored centre, so a carrier whose frame is right and whose span is
+/// not is still read.
+///
 /// # Panics
 ///
 /// Where the edge does not resolve, carries no certified curve, its
-/// carrier is not a circle, or any of the three reads misses.
+/// carrier is not a circle, or any read misses.
 #[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub fn assert_circle<'b>(
     body: &'b Body<f64>,
     edge: EdgeKey,
@@ -375,20 +377,26 @@ pub fn assert_circle<'b>(
     let geom::Curve3::Circle(k) = *c.carrier() else {
         panic!("{what}: edge {edge:?} is a circle, got {:?}", c.carrier())
     };
-    let frame = k.frame();
-    let (got_c, got_a, got_r) = (frame.origin(), frame.axis().normalize(), k.radius());
-    assert!(
-        (got_c - centre).norm() < within,
-        "{what}: edge {edge:?}'s centre is {centre:?} within {within:e}, got {got_c:?}"
-    );
+    let (got_a, got_r) = (k.axis().normalize(), k.radius());
+    let axis = axis.normalize();
     assert!(
         (got_r - radius).abs() < within,
         "{what}: edge {edge:?}'s radius is {radius} within {within:e}, got {got_r}"
     );
     assert!(
-        got_a.cross(axis.normalize()).norm() < within,
+        got_a.cross(axis).norm() < within,
         "{what}: edge {edge:?}'s axis is along {axis:?} within {within:e}, got {got_a:?}"
     );
+    let (t0, t1) = c.params();
+    for i in 0..=4 {
+        let p = c.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 4.0) - centre;
+        let (off_plane, off_axis) = (p.dot(axis), (p - axis * p.dot(axis)).norm());
+        assert!(
+            off_plane.abs() < within && (off_axis - radius).abs() < within,
+            "{what}: edge {edge:?} runs on the circle {radius} about {centre:?} within \
+             {within:e}, but a point stands {off_plane:e} off its plane and {off_axis} off its axis"
+        );
+    }
     c
 }
 

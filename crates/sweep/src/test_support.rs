@@ -824,14 +824,13 @@ pub fn reflex_edge_and_floor_leg(body: &Body<f64>, (x, y): (f64, f64)) -> [EdgeK
 /// they are not one. Selecting them is a fixture's job; what the door
 /// says about them is the row's subject.
 ///
-/// **The station is `center.y` and nothing else**: this home names a
-/// latitude of a body poled along +y, which is the axis
-/// [`revolved_about_y`] mints and every fixture it builds. A body poled
-/// along z states its stations in `center.z`, so a z-poled fixture
-/// cannot ask this question here and rolls its own scan —
-/// `seed-finder-home-reads-only-the-y-station` carries the sites and
-/// the two shapes a fix could take. The premise is pinned by
-/// `review_blend4_r4_probes::arcs_at_reads_the_y_station_and_nothing_else`.
+/// **Retiring**: a rim is selected by the record its builder returns
+/// ([`RevolvedBody::rim`], [`ExtrudedBody::cap_rim`],
+/// [`RealizedBody`]), and this scan goes once its last caller has moved
+/// (`seed-finder-home-reads-only-the-y-station`). Its station is
+/// `center.y` and nothing else, the premise a posed body breaks and a
+/// record-named rim does not have
+/// (`review_blend4_r4_probes::a_domes_vertex_names_the_same_rim_after_posing`).
 ///
 /// The `1e-9` and the sole [`Bounds`] bound are [`rim_arcs_at`]'s, for
 /// its reasons.
