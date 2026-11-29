@@ -60,3 +60,34 @@ The failure on main, as PR 7808's evidence lane reported it, reads `outer equato
 HELDRECORDS's `heldrecords/interior-minted` lane (PR 7832) saw the PR gate's `mesh budget meter + certificate falsifier` job cancelled at 6 h on two heads, a258c91 and f9a6cc7. The test that sticks is `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` (`quadric_pair_sections.rs:288`).
 
 The lane ran that test locally, in release with the budget feature and a 1500 s cap. It **timed out on main `91f1ee7873` as well as on its head**, so the hang is main's. Evidence is on https://github.com/evgunter/cad/pull/7832#issuecomment-7240767550. It has not been bisected to PR 7801. If it turns out not to be PR 7801's, split it into its own row.
+
+## 2026-11-29: a second witness, the unit ball ∪ rod (QUAD ball-cylinder lane)
+
+The unit ball ∪ the rod of
+`crates/sweep/tests/the_door_reads_seam_regions_as_tier_3_does.rs` is
+`ball_poled(1.0, 0, +z)` ∪ `cyl(0.1, 0, r 0.3, z −2..2)`. It cost 2.43 s
+at `afa8184d` (SECT's P1 row, 2026-11-21). It was measured on main
+`20dc54cd`, on an idle 4-core box, at opt-level 2 with debug assertions
+and overflow checks off, timed alone by a throwaway example with
+temporary in-process timers in `validate.rs` (not committed). Three runs
+of each build:
+
+| stage | incremental build (cargo's default) | `CARGO_INCREMENTAL=0` |
+|---|---|---|
+| the whole `union` | 36.7–43.2 s | 19.8–22.3 s |
+| check 7's side reader (`plus_v_errors` → `side_reader::side_at_infinity` → `cast_aims`) | 24.5–29.7 s | 12.8–15.2 s |
+| the structural pass before check 7 (`structural_via(…, BeforeCertifiedCheck7)`) | 8.8–10.6 s | 4.9–5.0 s |
+| the volume's round 0 (`SignCertificate::at_round_zero`) | 0.61–0.78 s | 0.61–0.69 s |
+
+gdb samples of the main thread put both readers in ray walks:
+- **side reader**: `cast_aims` → `solid_contain.rs` → `ruled_region.rs`/`sphere_region.rs` → `ray_walk.rs` → `geom_core::ladder`, its leaves in `pcurve_cache/spline_incidence.rs` and `geom_core::spline::locate`;
+- **structural pass**: `validate.rs` → `one_region.rs` → `contain.rs` → `sphere_region.rs` → `ray_walk.rs`.
+
+These are the point-in-solid and ray paths PR 7801 reaches. The commits
+between `afa8184d` and `20dc54cd` were not bisected for this witness.
+
+**Compare like builds.** An incremental build at the same opt level
+reads this op twice as slow as a fresh non-incremental one. Two
+incremental binaries that differed only in code the side reader never
+runs read its stage 5 s apart.
+
