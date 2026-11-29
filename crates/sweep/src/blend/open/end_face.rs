@@ -55,9 +55,8 @@ use crate::blend::naming::BlendNaming;
 use crate::blend::reach::{EDGE_SAMPLES, sure};
 use crate::blend::surgery::{
     ContactCarrier, Piece, SourceFaces, SplitFragments, arc_window, chord_site, disagrees,
-    face_of_half, halves_of, op, piece_along, piece_distance, point_of, retire_fragment,
-    split_fragment, split_param_in_span, stored_piece, surface_missed, unbuilt_end,
-    unbuilt_geometry, unresolved,
+    halves_of, op, piece_along, piece_distance, point_of, retire_fragment, split_fragment,
+    split_param_in_span, stored_piece, surface_missed, unbuilt_end, unbuilt_geometry, unresolved,
 };
 use crate::blend::{BlendDecision, BlendError, BlendSite, UnbuiltEnd, classify};
 
@@ -1293,7 +1292,7 @@ pub(in crate::blend) fn fold_sliver<T: Decide>(
     let (ahp, ahm) = halves_of(body, rims.a.near)
         .ok_or_else(|| unresolved(EntityId::Edge(rims.a.near), "a split rim's near piece"))?;
     // The sliver is on whichever side of the near piece is NOT the band.
-    let dying = if face_of_half(body, ahp) == Some(band) {
+    let dying = if body.face_of_half_edge(ahp) == Some(band) {
         ahm
     } else {
         ahp

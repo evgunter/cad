@@ -1521,9 +1521,8 @@ pub fn faces_around<T: Real>(body: &Body<T>, face: FaceKey) -> Vec<FaceKey> {
         .into_iter()
         .map(|he| {
             let mate = body.mate(he).unwrap();
-            body.get_loop(body.get_half_edge(mate).unwrap().parent_loop)
-                .unwrap()
-                .face
+            body.face_of_half_edge(mate)
+                .expect("a band edge's mate bounds a face")
         })
         .filter(|&f| f != face)
         .collect();

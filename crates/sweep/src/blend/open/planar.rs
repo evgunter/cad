@@ -69,8 +69,8 @@ use crate::blend::junction::{self, JunctionReading, MixedTrim, strut_foot};
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     CORNER_SUPPORT_NOT_PLANAR, ContactCarrier, Described, ExpectedSource, SourceFaces, chord_site,
-    disagrees, face_of_half, halves_of, host_side_half, invariant_broken, op, open_trimline,
-    point_of, retire_fragment, split_fragment, unbuilt_geometry, unresolved, unwalked,
+    disagrees, halves_of, host_side_half, invariant_broken, op, open_trimline, point_of,
+    retire_fragment, split_fragment, unbuilt_geometry, unresolved, unwalked,
 };
 use crate::blend::{BlendDecision, BlendError, BlendKind, BlendSite};
 
@@ -1563,7 +1563,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         // incidence lists in ascending edge order, which `sorted`
         // exists precisely not to depend on.
         let quad = hex_face(body, seed.edge());
-        let patch = match (face_of_half(body, ahp), face_of_half(body, ahm)) {
+        let patch = match (body.face_of_half_edge(ahp), body.face_of_half_edge(ahm)) {
             (Some(f1), Some(f2)) => {
                 if Some(f1) == quad {
                     f2
@@ -1873,12 +1873,12 @@ fn turn_fusion<T: Decide + topo::AtRestPolicy>(
     let (sp, sm) = halves_of(body, strut)
         .ok_or_else(|| unresolved(EntityId::Edge(strut), "a turn's strut"))?;
     let triangle = created.face;
-    let dying = if face_of_half(body, sp) == Some(triangle) {
+    let dying = if body.face_of_half_edge(sp) == Some(triangle) {
         sp
     } else {
         sm
     };
-    if face_of_half(body, dying) != Some(triangle) {
+    if body.face_of_half_edge(dying) != Some(triangle) {
         return Err(disagrees(
             EntityId::Edge(strut),
             "a turn's strut does not bound the triangle the mitre cut off",
