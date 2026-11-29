@@ -37,24 +37,24 @@ each carry `h`. Read at `± 0.05` on the tilt `(0.3, 0.2)`:
 Every member's direction is one vector; the enclosure holds lines no
 member has.
 
-**What it stops** (the built unit, `Sym<Interval>`, eps 1e-9). A ray
-set aside over these bodies stops on a reading of such an edge
-(`side_at_infinity_edge`), where the lined brick's rays stop only where
-a member's crossings change:
+**What it stops.** How far the built unit reads (`Sym<Interval>`, eps
+1e-9), the tilted bodies against the lined brick:
 
-| body | top cap's ray reads to | bottom cap's | walls' | the reader's rays answer to |
-|---|---|---|---|---|
-| lined brick, level cap (every line stated) | `± 0.45` | `± 0.45` | `± 0.16` (then members differ) | `± 0.45` |
-| the same brick with no line stated | `± 0.16` | `± 0.16` | `± 0.05` | `± 0.16`, unread from `± 0.25` |
-| tilt `(0.3, 0.2)` | `± 0.2` | `± 0.2` | two of four at `± 0.05`, none from `± 0.1` | `± 0.2`, unread from `± 0.25` |
-| tilt `(−0.45, 0.6)` | `± 0.34` | `± 0.1` | `± 0.05` | `± 0.34`, unread at `± 0.45` |
+| body | the caps' rays read to | walls' | the reader's rays answer to |
+|---|---|---|---|
+| lined brick, level cap (every line stated) | `± 0.45` | `± 0.2` | `± 0.45` |
+| tilt `(0.3, 0.2)` | six, four, two, one of six aims at `± 0.05`, `0.1`, `0.15`, `0.25` | | `± 0.25`, unread from `± 0.35` |
+| tilt `(−0.45, 0.6)` | six, five, two of six aims at `± 0.05`, `0.1`, `0.15` | | `± 0.15`, unread from `± 0.25` |
 
-On an earlier build of the unit each box's own six lines were cast at
-41 `f64` members across the box
-(`side_reader::line_crossings_report`): on both tilts the first rays
-set aside (a wall's at `± 0.04` and `± 0.08`) cross every member
-alike. The lined brick's row holds the other half
-(`each_ray_of_a_lined_boxed_brick_reads_until_a_members_crossings_change`).
+On an earlier build of the unit (the aim read from its ingredients'
+middles; see
+`the-finished-aims-middle-stands-off-a-tilted-bricks-faces-where-its-ingredients-middles-do-not`)
+the same brick with no line stated read by its caps to `± 0.16` and was
+unread from `± 0.25`, and each box's own six lines were cast at 41
+`f64` members (`side_reader::line_crossings_report`): on both tilts the
+first rays set aside (a wall's at `± 0.04` and `± 0.08`) crossed every
+member alike, on `side_at_infinity_edge` or a graze from the edge's
+span.
 
 **Whose it is.** Not the reader's: it reads the line the edge stores.
 The same holds of a door's body wherever the door stores a moving
