@@ -1,13 +1,14 @@
 ---
 id: a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice
 kind: issue
-title: A margin that is definite at every member of a box reads no sign at the box scalar where its value reads one parameter through two stored values: the expression knows the parameter cancels and no reader asks it
+title: a margin whose parameter cancels in its expression reads undecided over a box where an enclosure of its form would decide it; whether any document's leaf needs that reading is being measured (M19)
 status: open
 opened: 2026-11-28
 priority: P1
 cost: H
-design: true
 refs: [real-margin-dependency-widening, a-margin-whose-form-is-a-nonzero-constant-escalates-over-a-box]
+design: true
+pr: 7852
 ---
 
 
@@ -63,4 +64,81 @@ Rows of the same shape, each found at its own site:
 undecided after refuting them.
 
 A design question; designers weigh it before a lane builds anything.
+(BOXFINISH orchestrator)
+
+## Weighed (2026-11-28): nothing goes to Ev unless a document's leaf moves
+
+Two designers, seven rounds, five counts (M16, M16b with its addendum,
+M17; the briefs, replies and summaries are on `boxfinish/briefs` under
+`probe/briefs/fork-definite-margin/`; the reports on
+`boxfinish/probe-side-reading`). They end agreed.
+
+**The framing above was wrong for the drive this program exists for.**
+"The expression knows the parameter cancels" is true of the hand-built
+fixtures and of simple bodies. On the tour's first drive the margins
+are loose in the form too, no reading changes a leaf (211 certified,
+301 refused, 511 splits under every reading tried), and all 301
+refused leaves stop on `assert_bound`, a document assertion's measured
+value against its bound, whose range really crosses inside the leaf:
+they are correct refusals. Half of that drive's undecided asks
+(35,044) are invalid margins, a domain violation over the box, that
+reach no reading at all.
+
+**What the designers agree.**
+- **The form reading** (a decision reads the intersection of its
+  margin's value enclosure and the enclosure of its normal form over
+  the box's brackets, each atom enclosed from its own arguments) is
+  sound as measured and cheap (19 to 46 µs an ask), and changes
+  findings on the tilted fixtures, the extrude door's slab at wide
+  boxes and a Boolean-built tilted body at ± 0.05. Those were builds
+  and census findings from calling the verbs directly, not certified
+  leaves of a drive.
+- **A centred (mean-value) reading is dropped**: plain, it is loose by
+  the same dependency; tightened, it decides less than the form off
+  the tour and is no proof through a straddling `select`. The dual
+  rulings are not reopened.
+- **Nothing is put to Ev now.** E12's "Everything else decides
+  numerically as today" stands. A certified leaf is what E6 prices, so
+  the evidence that counts is a leaf: a document made through the
+  kernel's verbs and doors, driven over a box, with a leaf refused or
+  stopped at the budget today and certified with the form reading on,
+  and that leaf replayed at `f64` at its corners and interior members
+  with the witness's decision log. M19 takes that differential. If a
+  leaf moves, the form reading goes to Ev with the text kept below. If
+  none does, this row closes as "E12 stands" and its measurements move
+  to `work/tier/real-margin-dependency-widening`.
+- **Site work is released**; it was held only to wait for a general
+  reading. The invalid margins are owed work at the value that feeds
+  them (DESIGN `[simple.conditioned]`: a quantity that can vanish is a
+  pose decided before anything takes its root), and the hull at the
+  centre of `period_near_mark` and `curve_pair_span_end_side` at what
+  mints it. Their row is filed from M18's trace.
+
+**One point left open between them, live only if M19 shows it:** a
+result with no verdict moved but fewer splits or less leaf time. One
+designer would put that to Ev as a cost case; the other would record
+it and not move ratified text for it.
+
+**Kept for a reopened question.**
+- E12, in place of "Everything else decides numerically as today":
+  "Every other margin decides on the intersection of its value's
+  enclosure and its normal form's enclosure over the box's brackets,
+  each atom enclosed from its own arguments; where the form cannot be
+  enclosed, on the value's." The enclosure enters trig, `select` and
+  hull atoms; frozen ring nodes stay closed. Entering a hull needs the
+  hull minted as an atom that carries its children (today nothing
+  leads from the indeterminate back to them): check content keys and
+  determinism first.
+- E6: "Every decision of a certified leaf holds of its margin's real
+  value at every member, and the leaf takes the decisions the witness
+  took."
+- The one choice Ev would be given with it: a certified leaf speaks
+  for the real geometry at every member plus the `f64` build at the
+  witness (both designers' recommendation, and what E6, E12 and
+  `[simple.conditioned]` already say), or also for the `f64` build at
+  each member (a hold-back rule; counted, it holds back 24 asks, all
+  least-band comparisons on fixtures, but it rests on one sampled
+  member and can refuse a box whose sub-box certifies).
+- Sampling a box's diagonal hid a real crossing once (M16b's "members
+  agree" on `assert_bound`): member samples take the corners.
 (BOXFINISH orchestrator)
