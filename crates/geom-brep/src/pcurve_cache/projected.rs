@@ -1395,7 +1395,7 @@ pub enum SectorChannel {
     /// The metre lever a carrier span's incidence divides by
     /// ([`Meters::over`]) is not positive: a cone's `ρ·cos α + σz·sin α`
     /// (the span reaches the apex or the other nappe), or a torus's
-    /// `(ρ + R)² − r²` (the span reaches a spindle torus's inner sheet).
+    /// `ρ + R − r` (the span reaches a spindle torus's inner sheet).
     Lever,
     /// On a spindle sheet, the span's nearest points on its meridian
     /// circle lie across the axis, past an apex ([`Meters::over`]'s side
@@ -2477,7 +2477,8 @@ impl<S: Real> Meters<S> {
     /// at most `f`, whose `ρ` ranges over `rho` and whose `z` over `z`.
     /// Each lever it divides by is `positive`'s answer on it first,
     /// since the division needs it positive: on a cone
-    /// `ρ cos α + (σz) sin α`, on a torus `(ρ + R)² − r²`.
+    /// `ρ cos α + (σz) sin α`, on a torus `(ρ + R)² − r²` through the
+    /// length `ρ + R − r` that carries its sign.
     ///
     /// On a spindle sheet `f = (m² − r²)(M² − r²)` vanishes on both of
     /// the torus's sheets: `m` is the distance from the sheet's tube
@@ -2534,10 +2535,13 @@ impl<S: Real> Meters<S> {
                 f / (radius + rho.max(radius - f / radius))
             }
             Self::Cone { sin, cos, .. } => f / positive(rho * cos + axial * sin, Lever::Divisor)?,
-            Self::Torus { major, minor } => torus(
-                positive((rho + major).powi(2) - minor.powi(2), Lever::Divisor)?,
-                minor,
-            ),
+            // The divisor is the area `(ρ + R)² − r²`; its sign is the
+            // length `ρ + R − r`'s (`ρ + R + r > 0`), which is what is
+            // decided, so a positive lever reads positive at every scale.
+            Self::Torus { major, minor } => {
+                positive(rho + major - minor, Lever::Divisor)?;
+                torus((rho + major).powi(2) - minor.powi(2), minor)
+            }
             Self::Spindle { major, minor } => {
                 // `M² − r²` over the box: its least value where `ρ + R`
                 // keeps one sign (every apple), its greatest everywhere,

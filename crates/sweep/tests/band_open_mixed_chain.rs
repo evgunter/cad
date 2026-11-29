@@ -273,8 +273,24 @@ fn teardrop_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     let (a, d) = section(r);
     let s3 = 3f64.sqrt();
     let truth = a * (1.0 - d) * (2.0 * s3 + 4.0 * PI / 3.0);
-    let tightest = assert_shared_row_unadmitted;
+    let tightest = assert_torus_limb_or_shared_row_unadmitted;
     run_row(what, &body, &rim, r, size, (3, 2), (-1.0, truth), tightest);
+}
+
+/// **The teardrop at `Interval` at the tightest ε**: its section's shared
+/// row does not admit ([`assert_shared_row_unadmitted`]), or the arc
+/// band's contact edge's witness stalls first, limb 2's enclosure of its
+/// distance from the band's torus just past ε: the torus composite's
+/// conditioning, the kernel's limit there
+/// (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
+/// Which reads first is the carve's edge order's.
+fn assert_torus_limb_or_shared_row_unadmitted(what: &str, e: &BlendError) {
+    let text = format!("{e:?}");
+    let torus_limb = text.contains("surgery contact edge")
+        && text.contains("AnalyticRung3(Stalled { operand: Torus");
+    if !torus_limb {
+        assert_shared_row_unadmitted(what, e);
+    }
 }
 
 /// **The teardrop's rim, which turns once, breaks at its turn into one

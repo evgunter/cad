@@ -2,7 +2,8 @@
 id: limb-2s-torus-lever-is-an-area-decided-against-a-length
 kind: issue
 title: Limb 2's torus metre lever (ρ + R)² − r² is an area decided against the band in metres, so a torus under ~16 µm at ε 1e-9 has no limb-2 bound
-status: open
+status: closed
+closed: 2026-11-29
 opened: 2026-11-29
 priority: P2
 cost: C
@@ -48,3 +49,18 @@ a fillet torus with `r = 2.1·Kε`).
 Decide a length: `ρ + R − r` (with `ρ + R + r > 0`, since `R > 0` and
 `ρ ≥ 0`, the area's sign is that length's), or the square root of a
 lower bound. The divisor's value is unchanged.
+
+## Closed (2026-11-29, TANG, `tang/tangent-witness-limb2`)
+
+Built in TANG's tangent-witness PR, which reaches the lever on fillet
+tori and lands limb 2's other C2-reader change (the `u_ref`-free twin
+frame) beside it. `Meters::over_at`'s torus arm decides the length
+`ρ + R − r` positive and divides by the area as before, so no
+divisor's value moves. Pinned by
+`crates/geom-brep/tests/tangent_witness_reads_limb_2.rs`
+(`a_small_toruss_lever_is_decided_as_a_length`: a torus `R = 900ε`,
+`r = 100ε` and its top latitude, limb 2 passing against both), and the
+sweep probe this row named
+(`r1_a_sphere_supported_rim_in_the_octave_refuses_typed_at_the_annulus_door`)
+reaches the must-carry rule's escalation again.
+

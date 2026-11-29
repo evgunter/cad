@@ -161,3 +161,38 @@ fn the_certificate_reads_the_meridian_to_the_drift_gate_and_certifies_the_equato
     let got = certify(bore, circle);
     assert!(got.is_ok(), "the coaxial equator certifies: {got:?}");
 }
+
+/// **A small torus's limb 2 reads its lever as the length it is**: a
+/// torus `R = 900ε`, `r = 100ε` and its top latitude circle, exactly on
+/// it. The lever's sign is `ρ + R − r`'s, about `1700ε`, while the area
+/// `(ρ + R)² − r²` it carries lies under ε at ε 1e-9 and 1e-12, where an
+/// area decided against the band read zero and the limb had no bound.
+#[test]
+fn a_small_toruss_lever_is_decided_as_a_length() {
+    let eps = band().zero();
+    let s = 100.0 * eps;
+    let small = Surface::Torus {
+        frame: frame(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        major_radius: 9.0 * s,
+        minor_radius: s,
+    };
+    let top = Surface::Plane {
+        frame: frame(
+            Point3::new(0.0, 0.0, s),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+    };
+    let latitude = Curve3::circle(
+        Point3::new(0.0, 0.0, s),
+        Vec3::new(0.0, 0.0, 1.0),
+        9.0 * s,
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let got = geom_brep::analytic_edge_limbs(&latitude, WHOLE, &small, &top, band());
+    assert_eq!(got, Ok(()), "limb 2 bounds the latitude against both");
+}
