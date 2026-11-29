@@ -16,13 +16,28 @@
 //! (`dihedral_sign`), and whose in-band or mixed
 //! reading refuses as [`super::BlendError::WedgeUnsettled`].
 //!
-//! The file holds the request ([`BlendRequest`]), the predicates with
-//! the arm dispatch each link resolves through ([`resolve_link`]) and
-//! the convexity-sign helpers they share, and [`run_battery`] with the
-//! [`BatteryVerdict`] it returns. What the predicates read and hand on
-//! is modelled beside it: the links and the chains walked from them in
-//! [`super::chain`], the band ends predicate 6 decides in
-//! [`super::band_end`].
+//! The file holds:
+//!
+//! - the request ([`BlendRequest`]) and [`run_battery`] with the
+//!   [`BatteryVerdict`] it returns;
+//! - the predicates, with the arm dispatch each link resolves through
+//!   ([`resolve_link`]), the turn readings predicate 6 decides on
+//!   ([`TurnVerdict`], [`TurnReading`]) and the junction verdict the
+//!   open-chain door shares with predicate 2 ([`JointVerdict`]);
+//! - the refusal-payload helpers every predicate writes its margin
+//!   through ([`measured`], [`classified`]);
+//! - the geometry readers the predicates share with the reach and the
+//!   planar plan ([`outward`], [`carrier_of`], [`same_supports`]), and
+//!   the face-corner reading at a band's end vertex the surgery shares
+//!   ([`cap_incidence`]);
+//! - the [`Convexity`] re-export and the readers that turn a stored
+//!   convexity into a sense, a signed radius or a side
+//!   ([`blend_sense`], [`signed`], [`ball_side`], [`sided`]), read
+//!   mostly by the arms and the planar plan.
+//!
+//! What the predicates read and hand on is modelled beside it: the
+//! links and the chains walked from them in [`super::chain`], the band
+//! ends predicate 6 decides in [`super::band_end`].
 //!
 //! # The ordering claim, stated so it can be attacked
 //!
@@ -58,7 +73,7 @@ use super::arms::{
     chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit, line_meet, offset_room,
     plane_plane_blend, plane_sphere_blend, plane_sphere_room,
 };
-use super::band_end::{EndSection, Overrun, Turn, TurnRunOut};
+use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnRunOut};
 use super::build::fan_at;
 use super::chain::{Chain, ChainClosure, Link, break_at_turns, walk_chains};
 use super::junction::JUNCTION_NO_HOST;
@@ -326,37 +341,6 @@ impl<T: Real> BatteryVerdict<T> {
             .chain(&self.joints)
             .chain(self.turns.iter().filter_map(Turn::coincidence))
     }
-}
-
-/// **How a band ends**: predicate 6's verdict at each end of an open
-/// chain, which the plans read rather than re-deciding it. The pair's
-/// chain through a mixed corner is a link, not an end, so that corner
-/// rides on the patch its three requested edges close.
-enum BandEnd<T: Real> {
-    /// All three edges of a trivalent vertex requested: the corner
-    /// patch, and at a vertex whose edges round both ways the mixed
-    /// corner, the odd band cut off in `E` and the pair's link through
-    /// it.
-    Patch(Option<MixedVertex>),
-    /// One edge requested: cut off in the section its end face cuts.
-    CutOff(EndSection<T>),
-    /// Two edges requested, their bands' feet on the third one point.
-    Mitre(Box<Turn<T>>),
-    /// Two edges requested, their bands' feet on the third apart.
-    Overrun(Box<Turn<T>>),
-}
-
-/// **A mixed corner predicate 6 admitted with all three edges
-/// requested** ([`mixed_corner_square`]): the odd edge, whose convexity
-/// differs from the other two, and `E`, the face it does not lie in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct MixedVertex {
-    /// The corner's vertex.
-    pub(crate) vertex: VertexKey,
-    /// The odd edge.
-    pub(crate) odd: EdgeKey,
-    /// The face the pair shares, `E`.
-    pub(crate) host: FaceKey,
 }
 
 /// A face's outward normal at `p`: the implicit gradient folded

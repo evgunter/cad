@@ -31,7 +31,7 @@ other curved supports) is registered in `docs/KERNEL-VERBS.md`; the canal blend 
 | Shared blend vocabulary: `BlendKind`, `BlendRefusal`, `BlendError`, `UnbuiltEnd`, `OddEdge`, recourse sentences | `crates/sweep/src/blend/mod.rs` |
 | Validity battery, per-verb predicate gating, arm dispatch (`coaxial_arm`), `is_seam_vertex`, the verdict (`BatteryVerdict`) | `crates/sweep/src/blend/battery.rs` |
 | The chain model: `Link`, `Chain`, `Junction`, `ChainClosure`; the walk into chains (`walk_chains`) and the break at turns | `crates/sweep/src/blend/chain.rs` |
-| The band-end model predicate 6 hands the plans: `EndSection`, `Turn`, `TurnRunOut`, `Overrun` | `crates/sweep/src/blend/band_end.rs` |
+| The band-end model predicate 6 hands the plans: the per-end verdict (`BandEnd`), `EndSection`, `Turn`, `TurnRunOut`, `Overrun`, the mixed corner (`MixedVertex`) | `crates/sweep/src/blend/band_end.rs` |
 | Analytic arms: sheet derivation, `BlendArm`, chamfer strip and frustum, corner ball | `crates/sweep/src/blend/arms.rs` |
 | Admission tokens (holding the value is the fact) | `crates/sweep/src/blend/admit.rs` |
 | Assembly front doors, `Blended` result type, octant charts | `crates/sweep/src/blend/build.rs` |
@@ -635,8 +635,8 @@ the three edges to round one way; at a vertex where they mix, the ODD
 edge being the one that rounds unlike the other two, one requested edge
 and the other two alone end as below.
 
-- *All three* — the corner patch (`BandEnd::Patch`, the battery's
-  private per-end verdict): the ball at rest (a sphere octant), or the
+- *All three* — the corner patch (`BandEnd::Patch`, the band-end
+  model's per-end verdict, private to the blend module): the ball at rest (a sphere octant), or the
   chamfer's plane through the three feet. Uniform convexity only; the
   mixed corner below rides on the same verdict.
 - *One* — the CUT-OFF: the band ends in the end face's plane section of

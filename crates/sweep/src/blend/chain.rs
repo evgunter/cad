@@ -1,12 +1,17 @@
-//! **The chain model**: the links a blend request resolves to, the
-//! chains [`walk_chains`] walks them into, and the junctions between
-//! consecutive links; with [`break_at_turns`], which splits a walked
-//! chain at the junctions predicate 4 read as turns. Structure only —
-//! the predicates that judge a link or a chain are
+//! **The chain model**: the links a blend request resolves to
+//! ([`Link`]), the chains ([`Chain`], [`ChainClosure`]) and the
+//! junctions between consecutive links ([`Junction`]); the walk that
+//! groups links into maximal chains by counting link ends at each
+//! vertex, grows each run both ways through the two-link vertices,
+//! records each junction with its arriving and leaving link and closes
+//! or ends the chain ([`walk_chains`]); and the split of a walked chain at the junctions
+//! predicate 4 read as turns ([`break_at_turns`]). The walk and the
+//! split are topological: they read keys and incidence and take no
+//! geometric decision. The predicates that judge a link or a chain are
 //! [`super::battery`]'s.
 
 use geom_brep::Convexity;
-use geom_core::{Decide, Lever, Real};
+use geom_core::{Lever, Real};
 use topo::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 
 use super::ClassifiedMargin;
@@ -225,7 +230,7 @@ impl<T: Real> Chain<T> {
 /// (three links meet at every box vertex), while filleting a pip rim
 /// yields one CLOSED chain (two links meet at every rim vertex) —
 /// with no geometric decision taken anywhere in the walk.
-pub(crate) fn walk_chains<T: Decide>(links: Vec<Link<T>>) -> Vec<Chain<T>> {
+pub(crate) fn walk_chains<T: Real>(links: Vec<Link<T>>) -> Vec<Chain<T>> {
     let mut inc: Vec<(VertexKey, Vec<usize>)> = Vec::new();
     let bump = |v: VertexKey, i: usize, inc: &mut Vec<(VertexKey, Vec<usize>)>| match inc
         .iter_mut()

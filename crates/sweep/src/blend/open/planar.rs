@@ -61,8 +61,8 @@ use crate::blend::admit::{
     RequestedBoundary, StationKind,
 };
 use crate::blend::arms::{BallSection, chamfer_corner_patch, corner_ball, line_meet};
-use crate::blend::band_end::{EndSection, Overrun, Turn};
-use crate::blend::battery::{Convexity, MixedVertex, signed};
+use crate::blend::band_end::{EndSection, MixedVertex, Overrun, Turn};
+use crate::blend::battery::{Convexity, signed};
 use crate::blend::build::{fan_at, octant_chart, outward_of};
 use crate::blend::chain::Link;
 use crate::blend::junction::{self, JunctionReading, MixedTrim, strut_foot};

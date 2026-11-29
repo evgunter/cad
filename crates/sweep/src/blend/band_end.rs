@@ -1,8 +1,12 @@
 //! **The band-end model**: what predicate 6 decided at an open chain's
 //! end, as the plans read it — the section a plane end face cuts from a
 //! band ([`EndSection`]), and a turn ([`Turn`]) with how its mitre meets
-//! the third edge ([`TurnRunOut`], [`Overrun`]). Data only: the
-//! decisions that mint these are [`super::battery`]'s.
+//! the third edge ([`TurnRunOut`], [`Overrun`]), with the accessors the
+//! plans read a turn through (which foot a band ends at on each face,
+//! [`Turn::foot_on`]); the per-end verdict itself ([`BandEnd`]); and
+//! the mixed corner predicate 6 admitted ([`MixedVertex`]). The
+//! decisions that mint these are [`super::battery`]'s; nothing here
+//! decides.
 
 use geom::Curve3;
 use geom_core::{Point3, Real, Vec3};
@@ -134,4 +138,35 @@ impl<T: Real> Turn<T> {
             _ => self.foot,
         })
     }
+}
+
+/// **How a band ends**: predicate 6's verdict at each end of an open
+/// chain, which the plans read rather than re-deciding it. The pair's
+/// chain through a mixed corner is a link, not an end, so that corner
+/// rides on the patch its three requested edges close.
+pub(super) enum BandEnd<T: Real> {
+    /// All three edges of a trivalent vertex requested: the corner
+    /// patch, and at a vertex whose edges round both ways the mixed
+    /// corner, the odd band cut off in `E` and the pair's link through
+    /// it.
+    Patch(Option<MixedVertex>),
+    /// One edge requested: cut off in the section its end face cuts.
+    CutOff(EndSection<T>),
+    /// Two edges requested, their bands' feet on the third one point.
+    Mitre(Box<Turn<T>>),
+    /// Two edges requested, their bands' feet on the third apart.
+    Overrun(Box<Turn<T>>),
+}
+
+/// **A mixed corner predicate 6 admitted with all three edges
+/// requested** (the battery's `mixed_corner_square`): the odd edge, whose convexity
+/// differs from the other two, and `E`, the face it does not lie in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MixedVertex {
+    /// The corner's vertex.
+    pub(crate) vertex: VertexKey,
+    /// The odd edge.
+    pub(crate) odd: EdgeKey,
+    /// The face the pair shares, `E`.
+    pub(crate) host: FaceKey,
 }
