@@ -11,7 +11,7 @@ cost: E
 
 Two test helpers are spelled per suite in `crates/sweep/tests/`, and
 PR 7868 adds one more of each
-(`a_fused_rod_pair_fillets_its_concave_creases.rs`):
+(`a_rod_pair_fillets_its_cylinder_cylinder_creases.rs`):
 
 - `fn census(body: &Body<f64>) -> (usize, usize, usize)`, the
   `(vertices, edges, faces)` count, in 21 files. Hashing each body

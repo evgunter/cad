@@ -1,13 +1,14 @@
-//! **Two rods fused along a common chord fillet their concave creases**
-//! — the `CylinderCylinderCylinder` arm's body row.
+//! **Two parallel rods fillet their cylinder–cylinder creases on either
+//! side** — the `CylinderCylinderCylinder` arm's body rows.
 //!
-//! The profile is two circles of radius `R` whose centres are `D`
-//! apart, each cut at the common chord `x = D/2`; the loop is their two
-//! major arcs. Extruded, its two straight creases are cylinder–cylinder
-//! rulings ending in the two caps, and the material is OUTSIDE the
-//! rolling ball, so the band adds the region under the waist. The
-//! union of two extruded rods builds the same body, and carves the
-//! same.
+//! Two circles of radius `R` whose centres are `D` apart cross at
+//! `(D/2, ±h)`. The WAIST (their union) is the loop of the two major
+//! arcs: its creases are concave, the material is outside the rolling
+//! ball, and the band adds the region under the waist. The LENS (their
+//! intersection) is the loop of the two minor arcs: its creases are
+//! convex, the ball rests inside both rods, and the band removes the
+//! lens's tip. Each comes through the extrude door and through the
+//! boolean (`rod ∪ rod`, `rod ∩ rod`), which builds the same body.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -83,10 +84,38 @@ fn waist() -> ProfileLoop<f64> {
         .into()
 }
 
-fn fused_pair() -> AtRestBody<f64> {
-    let profile = Profile::new(SketchPlane::xy(), vec![waist()])
+/// The lens authored by centre: round the circle about `(D, 0)` from the
+/// upper crossing to the lower (the lens's left side), round the circle
+/// about the origin back.
+fn lens() -> ProfileLoop<f64> {
+    let t = tol();
+    let h = crease_h();
+    Open.at(Point2::new(0.5 * D, h))
+        .arc_to(
+            Center {
+                c: Point2::new(D, 0.0),
+                winding: ArcSweep::Ccw,
+                p: Point2::new(0.5 * D, -h),
+            },
+            t,
+        )
+        .expect("the left minor arc authors")
+        .arc_to(
+            Center {
+                c: Point2::new(0.0, 0.0),
+                winding: ArcSweep::Ccw,
+                p: Start,
+            },
+            t,
+        )
+        .expect("the right minor arc closes the loop")
+        .into()
+}
+
+fn extruded(lp: ProfileLoop<f64>) -> AtRestBody<f64> {
+    let profile = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(tol())
-        .expect("the waist validates");
+        .expect("the profile validates");
     extrude(
         &profile,
         Extrusion::Distance {
@@ -95,7 +124,25 @@ fn fused_pair() -> AtRestBody<f64> {
         },
         tol(),
     )
-    .expect("the waist extrudes")
+    .expect("the profile extrudes")
+    .body
+}
+
+/// A rod of radius `R` about `(cx, 0, z)`, `z ∈ [0, L]`.
+fn rod(cx: f64) -> AtRestBody<f64> {
+    let disc = profile::circle(Point2::new(cx, 0.0), BIG_R, tol()).expect("a disc");
+    let p = Profile::new(SketchPlane::xy(), vec![disc.into()])
+        .validate(tol())
+        .expect("the disc validates");
+    extrude(
+        &p,
+        Extrusion::Distance {
+            depth: L,
+            side: ExtrudeSide::Along,
+        },
+        tol(),
+    )
+    .expect("the disc extrudes")
     .body
 }
 
@@ -132,30 +179,79 @@ fn added_section(big_r: f64, d: f64, r: f64) -> f64 {
     0.5 * d * (k - h) - big_r * big_r * psi - r * r * beta
 }
 
-/// Two discs less the lens between their arcs, over the length: the
-/// lens is twice the circular segment beyond the chord,
-/// `R²(φ − sin φ cos φ)` with `cos φ = (D/2)/R`.
-fn pair_volume() -> f64 {
-    let phi = (0.5 * D / BIG_R).acos();
-    L * (2.0 * core::f64::consts::PI * BIG_R * BIG_R
-        - 2.0 * BIG_R * BIG_R * (phi - phi.sin() * phi.cos()))
+/// **The section one convex crease removes**, by the centres. The ball
+/// rests inside both circles, so its centre is `c = (D/2, k)` with
+/// `k = √((R−r)² − (D/2)²)`, and its foot on the circle about `O₁` lies
+/// on the ray `O₁c`. By symmetry about `x = D/2`, take the half the
+/// circle about `O₁` bounds. It is the sector of that circle between its
+/// rays to `c` and to `V` (angle `ψ = atan2(h, D/2) − α`, with
+/// `α = atan2(k, D/2)`), less the triangle `O₁ c V` (area
+/// `½·(D/2)·(h − k)`), less the ball's sector between its ray to the
+/// foot and the vertical through `c` (angle `π/2 − α`). Doubled:
+///
+/// ```text
+/// A = R²·ψ − (D/2)·(h − k) − r²·(π/2 − α)
+/// ```
+fn removed_section(big_r: f64, d: f64, r: f64) -> f64 {
+    let half = 0.5 * d;
+    let h = (big_r * big_r - half * half).sqrt();
+    let k = ((big_r - r).powi(2) - half * half).sqrt();
+    let alpha = k.atan2(half);
+    let psi = h.atan2(half) - alpha;
+    big_r * big_r * psi - half * (h - k) - r * r * (core::f64::consts::FRAC_PI_2 - alpha)
 }
 
-/// **Every claim on a fused pair, whichever door built it**: the
-/// source's census and closed-form volume, the battery's arm on both
-/// creases, the carve's census, tier 3, and `ΔV = +2·A·L`.
+/// The lens's area over the length: twice the circular segment beyond
+/// the chord, `R²(φ − sin φ cos φ)` with `cos φ = (D/2)/R`.
+fn lens_volume() -> f64 {
+    let phi = (0.5 * D / BIG_R).acos();
+    L * 2.0 * BIG_R * BIG_R * (phi - phi.sin() * phi.cos())
+}
+
+/// Two discs less the lens between them, over the length.
+fn waist_volume() -> f64 {
+    2.0 * core::f64::consts::PI * BIG_R * BIG_R * L - lens_volume()
+}
+
+/// Which side of the arm a body exercises, and its closed forms.
+struct Side {
+    convexity: Convexity,
+    volume: f64,
+    /// `V₁ − V₀`: `+2·A·L` where the band adds, `−2·A·L` where it removes.
+    dv: f64,
+}
+
+fn waist_side() -> Side {
+    Side {
+        convexity: Convexity::Concave,
+        volume: waist_volume(),
+        dv: 2.0 * added_section(BIG_R, D, R) * L,
+    }
+}
+
+fn lens_side() -> Side {
+    Side {
+        convexity: Convexity::Convex,
+        volume: lens_volume(),
+        dv: -2.0 * removed_section(BIG_R, D, R) * L,
+    }
+}
+
+/// **Every claim on a rod pair, whichever side and door**: the
+/// source's census and closed-form volume, the battery's arm and
+/// convexity on both creases, the carve's census, tier 3, and `ΔV`.
 ///
 /// Both volumes are read off a closed-form inventory (no quadrature
 /// pad) of an O(1) body, and the band is the arm's exact cylinder at any
 /// eps, so `1e-12` is rounding headroom, not a modelling allowance.
-fn carve_and_check(source: &AtRestBody<f64>, what: &str) {
+fn carve_and_check(source: &AtRestBody<f64>, side: &Side, what: &str) {
     assert_eq!(census(source), (4, 6, 4), "{what}: the pair's census");
     validate_geometric(source, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     let vol0 = volume(source);
     assert!(
-        (vol0 - pair_volume()).abs() < 1e-12,
+        (vol0 - side.volume).abs() < 1e-12,
         "{what}: the pair's volume {vol0} vs {}",
-        pair_volume()
+        side.volume
     );
 
     let edges = creases(source);
@@ -187,9 +283,8 @@ fn carve_and_check(source: &AtRestBody<f64>, what: &str) {
             link.edge
         );
         assert_eq!(
-            link.convexity,
-            Convexity::Concave,
-            "{what}: edge {:?} is concave",
+            link.convexity, side.convexity,
+            "{what}: edge {:?}'s convexity",
             link.edge
         );
     }
@@ -214,41 +309,39 @@ fn carve_and_check(source: &AtRestBody<f64>, what: &str) {
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
 
     let dv = volume(&out.body) - vol0;
-    let want = 2.0 * added_section(BIG_R, D, R) * L;
     assert!(
-        (dv - want).abs() < 1e-12,
-        "{what}: ΔV = +2·A·L: measured {dv} vs the closed form {want}"
+        (dv - side.dv).abs() < 1e-12,
+        "{what}: ΔV = ±2·A·L: measured {dv} vs the closed form {}",
+        side.dv
     );
 }
 
 #[test]
 fn the_extruded_waist_fillets_both_creases_at_the_closed_form() {
-    carve_and_check(&fused_pair(), "the extruded waist");
+    carve_and_check(&extruded(waist()), &waist_side(), "the extruded waist");
 }
 
-/// The same body spelled as a user who has two rods would: the union
-/// of two extruded circles.
+/// The waist spelled as a user who has two rods would.
 #[test]
 fn the_union_of_two_rods_fillets_both_creases_at_the_closed_form() {
-    let rod = |cx: f64| {
-        let disc = profile::circle(Point2::new(cx, 0.0), BIG_R, tol()).expect("a disc");
-        let p = Profile::new(SketchPlane::xy(), vec![disc.into()])
-            .validate(tol())
-            .expect("the disc validates");
-        extrude(
-            &p,
-            Extrusion::Distance {
-                depth: L,
-                side: ExtrudeSide::Along,
-            },
-            tol(),
-        )
-        .expect("the disc extrudes")
-        .body
-    };
     let built = topo::union(&rod(0.0), &rod(D), tol());
     let Ok(topo::BooleanResult::Body(bb)) = built else {
         panic!("the parallel pair unions: {built:?}");
     };
-    carve_and_check(&bb.body, "the union");
+    carve_and_check(&bb.body, &waist_side(), "the union");
+}
+
+#[test]
+fn the_extruded_lens_fillets_both_creases_at_the_closed_form() {
+    carve_and_check(&extruded(lens()), &lens_side(), "the extruded lens");
+}
+
+/// The lens spelled as the overlap of two rods.
+#[test]
+fn the_intersection_of_two_rods_fillets_both_creases_at_the_closed_form() {
+    let built = topo::intersect(&rod(0.0), &rod(D), tol());
+    let Ok(topo::BooleanResult::Body(bb)) = built else {
+        panic!("the parallel pair intersects: {built:?}");
+    };
+    carve_and_check(&bb.body, &lens_side(), "the intersection");
 }
