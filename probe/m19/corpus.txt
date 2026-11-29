@@ -1,0 +1,60 @@
+== editor-core driving tests, one at a time : drives in both runs 312 (only off 0 , only on 0 ); identical 277
+   OFF certified 694 refused 16386 splits 16768 | ON certified 604 refused 16292 splits 16584
+   leaf time OFF 783.4 s (33858 leaves) | ON 782.3 s (33358 leaves)
+   DRIVE DIFFERS _interval::a_planted_flip_refuses_flip_crossing_and_names_what_flipped d0: OFF 66/92/157 {"Budget": 8, "FlipCrossing": 84} | ON 25/49/73 {"Budget": 3, "FlipCrossing": 46}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d1: OFF 25/1/25 {"Budget": 1} | ON 24/1/24 {"Budget": 1}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d10: OFF 2/0/1 {} | ON 1/0/0 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d17: OFF 1/0/0 {} | ON 2/0/1 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d19: OFF 2/0/1 {} | ON 1/0/0 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d2: OFF 2/0/1 {} | ON 1/0/0 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d25: OFF 1/0/0 {} | ON 2/0/1 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d26: OFF 1/0/0 {} | ON 2/0/1 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d29: OFF 2/0/1 {} | ON 1/0/0 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d3: OFF 1/0/0 {} | ON 2/0/1 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d31: OFF 1/0/0 {} | ON 2/0/1 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d32: OFF 1/0/0 {} | ON 2/0/1 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d36: OFF 1/0/0 {} | ON 2/0/1 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d37: OFF 2/0/1 {} | ON 1/0/0 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d39: OFF 2/0/1 {} | ON 1/0/0 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d4: OFF 1/0/0 {} | ON 2/0/1 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d42: OFF 2/0/1 {} | ON 1/0/0 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d48: OFF 2/0/1 {} | ON 1/0/0 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d51: OFF 1/0/0 {} | ON 2/0/1 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d52: OFF 2/0/1 {} | ON 1/0/0 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d6: OFF 1/0/0 {} | ON 2/0/1 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d7: OFF 2/0/1 {} | ON 1/0/0 {}
+   DRIVE DIFFERS iver_interval::the_certification_width_is_no_longer_bounded_by_epsilon d8: OFF 2/0/1 {} | ON 1/0/0 {}
+   DRIVE DIFFERS nterval::containment_fires_when_the_chamber_is_strictly_inside_the_box d0: OFF 30/126/155 {"Budget": 8, "FlipCrossing": 118} | ON 24/118/141 {"Budget": 6, "FlipCrossing": 112}
+   DRIVE DIFFERS ::the_certification_width_threshold_is_no_longer_a_fraction_of_epsilon d10: OFF 0/1/0 {"Budget": 1} | ON 1/0/0 {}
+   DRIVE DIFFERS ::the_certification_width_threshold_is_no_longer_a_fraction_of_epsilon d17: OFF 1/0/0 {} | ON 0/1/0 {"Budget": 1}
+   DRIVE DIFFERS ::the_certification_width_threshold_is_no_longer_a_fraction_of_epsilon d19: OFF 0/1/0 {"Budget": 1} | ON 1/0/0 {}
+   DRIVE DIFFERS ::the_certification_width_threshold_is_no_longer_a_fraction_of_epsilon d2: OFF 0/1/0 {"Budget": 1} | ON 1/0/0 {}
+   DRIVE DIFFERS ::the_certification_width_threshold_is_no_longer_a_fraction_of_epsilon d25: OFF 1/0/0 {} | ON 0/1/0 {"Budget": 1}
+   DRIVE DIFFERS ::the_certification_width_threshold_is_no_longer_a_fraction_of_epsilon d3: OFF 1/0/0 {} | ON 0/1/0 {"Budget": 1}
+   DRIVE DIFFERS ::the_certification_width_threshold_is_no_longer_a_fraction_of_epsilon d4: OFF 1/0/0 {} | ON 0/1/0 {"Budget": 1}
+   DRIVE DIFFERS ::the_certification_width_threshold_is_no_longer_a_fraction_of_epsilon d6: OFF 1/0/0 {} | ON 0/1/0 {"Budget": 1}
+   DRIVE DIFFERS ::the_certification_width_threshold_is_no_longer_a_fraction_of_epsilon d7: OFF 0/1/0 {"Budget": 1} | ON 1/0/0 {}
+   DRIVE DIFFERS ::the_certification_width_threshold_is_no_longer_a_fraction_of_epsilon d8: OFF 0/1/0 {"Budget": 1} | ON 1/0/0 {}
+   DRIVE DIFFERS 0_6_ci_rows_interval::the_margin_thin_accounting_is_goldened_bit_exact d0: OFF 66/92/157 {"Budget": 8, "FlipCrossing": 84} | ON 25/49/73 {"Budget": 3, "FlipCrossing": 46}
+   ON-certified leaves replayed at f64 members: equal 3694, differ 0
+   leaves present in both with a different verdict: {('BISECT', 'CERTIFIED'): 53, ('BISECT', 'REFUSED:flip_crossing'): 39} | boxes only OFF 560 only ON 132
+     BISECT -> CERTIFIED  x16  :a_planted_flip_refuses_flip_crossing_and_names_what_flipped | -
+     BISECT -> CERTIFIED  x16  s_interval::the_margin_thin_accounting_is_goldened_bit_exact | -
+     BISECT -> CERTIFIED  x9  ? | path_junction_turn
+     BISECT -> CERTIFIED  x4  ontainment_fires_when_the_chamber_is_strictly_inside_the_box | -
+     BISECT -> CERTIFIED  x3  ? | -
+     BISECT -> CERTIFIED  x2  ? | segment_gap
+     BISECT -> CERTIFIED  x2  val::the_certification_width_is_no_longer_bounded_by_epsilon | side_at_infinity_edge
+     BISECT -> CERTIFIED  x1  ification_width_threshold_is_no_longer_a_fraction_of_epsilon | side_at_infinity_edge
+     BISECT -> REFUSED:flip_crossing  x11  :a_planted_flip_refuses_flip_crossing_and_names_what_flipped | 12: witness Verdict { predicate: "segment_gap", sign: Negative, role: Choice } leaf Verdict { predicate: "segment_gap", sign: Positive, role: Choice }
+     BISECT -> REFUSED:flip_crossing  x11  s_interval::the_margin_thin_accounting_is_goldened_bit_exact | 12: witness Verdict { predicate: "segment_gap", sign: Negative, role: Choice } leaf Verdict { predicate: "segment_gap", sign: Positive, role: Choice }
+     BISECT -> REFUSED:flip_crossing  x8  ontainment_fires_when_the_chamber_is_strictly_inside_the_box | 06: witness Verdict { predicate: "segment_gap", sign: Negative, role: Choice } leaf Verdict { predicate: "segment_gap", sign: Positive, role: Choice }
+     BISECT -> REFUSED:flip_crossing  x4  ? | path_junction_turn
+     BISECT -> REFUSED:flip_crossing  x2  ? | segment_gap
+     BISECT -> REFUSED:flip_crossing  x1  :a_planted_flip_refuses_flip_crossing_and_names_what_flipped | 06: witness Verdict { predicate: "segment_gap", sign: Negative, role: Choice } leaf Verdict { predicate: "segment_gap", sign: Positive, role: Choice }
+     BISECT -> REFUSED:flip_crossing  x1  s_interval::the_margin_thin_accounting_is_goldened_bit_exact | 06: witness Verdict { predicate: "segment_gap", sign: Negative, role: Choice } leaf Verdict { predicate: "segment_gap", sign: Positive, role: Choice }
+     BISECT -> REFUSED:flip_crossing  x1  ? | 59: witness Verdict { predicate: "segment_gap", sign: Positive, role: Choice } leaf Verdict { predicate: "segment_gap", sign: Negative, role: Choice }
+   leaves certified ON and not (as that box) OFF: 142; certified OFF and not ON (same box): 0
+   EMPTY intersections: OFF 0 ON 0
+   least band (OFF run): asked undecided 12215; the form reading decides 0; of those macroscopic 0 {}
+   least band (ON run): asked undecided 12215; the form reading decides 0; of those macroscopic 0 {}

@@ -1,0 +1,11 @@
+== tour : drives in both runs 4 (only off 0 , only on 0 ); identical 3
+   OFF certified 213 refused 302 splits 511 | ON certified 214 refused 301 splits 511
+   leaf time OFF 657.2 s (1026 leaves) | ON 672.7 s (1026 leaves)
+   DRIVE DIFFERS main d3: OFF 0/1/0 {"Budget": 1} | ON 1/0/0 {}
+   ON-certified leaves replayed at f64 members: equal 2354, differ 0
+   leaves present in both with a different verdict: {('BISECT', 'CERTIFIED'): 1} | boxes only OFF 0 only ON 0
+     BISECT -> CERTIFIED  x1  main | period_near_mark
+   leaves certified ON and not (as that box) OFF: 1; certified OFF and not ON (same box): 0
+   EMPTY intersections: OFF 0 ON 0
+   least band (OFF run): asked undecided 15307; the form reading decides 0; of those macroscopic 0 {}
+   least band (ON run): asked undecided 15483; the form reading decides 0; of those macroscopic 0 {}

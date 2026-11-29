@@ -1,0 +1,13 @@
+== tilted-cut : drives in both runs 4 (only off 0 , only on 0 ); identical 0
+   OFF certified 101 refused 75 splits 172 | ON certified 47 refused 47 splits 90
+   leaf time OFF 0.0 s (0 leaves) | ON 0.0 s (0 leaves)
+   DRIVE DIFFERS boxfinish_m19_probe::m19_tilted_cut d0: OFF 16/0/15 {} | ON 0/4/3 {"FlipCrossing": 4}
+   DRIVE DIFFERS boxfinish_m19_probe::m19_tilted_cut d1: OFF 32/0/31 {} | ON 0/8/7 {"FlipCrossing": 8}
+   DRIVE DIFFERS boxfinish_m19_probe::m19_tilted_cut d2: OFF 53/11/63 {"Budget": 11} | ON 5/13/17 {"FlipCrossing": 13}
+   DRIVE DIFFERS boxfinish_m19_probe::m19_tilted_cut d3: OFF 0/64/63 {"Budget": 64} | ON 42/22/63 {"Budget": 9, "FlipCrossing": 13}
+   ON-certified leaves replayed at f64 members: equal 235, differ 0
+   leaves present in both with a different verdict: {} | boxes only OFF 0 only ON 0
+   leaves certified ON and not (as that box) OFF: 0; certified OFF and not ON (same box): 0
+   EMPTY intersections: OFF 0 ON 0
+   least band (OFF run): asked undecided 0; the form reading decides 0; of those macroscopic 0 {}
+   least band (ON run): asked undecided 0; the form reading decides 0; of those macroscopic 0 {}

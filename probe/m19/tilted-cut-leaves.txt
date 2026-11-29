@@ -1,0 +1,132 @@
+off64.out:M19 half 0.05: receipt Receipt { certified: 16, refused: 0, splits: 15 }; nominal f64 vector EQUALS the witness's; certified 16 refused 0 in 4.9 s
+off64.out:M19 half 0.1: receipt Receipt { certified: 32, refused: 0, splits: 31 }; nominal f64 vector EQUALS the witness's; certified 32 refused 0 in 9.5 s
+off64.out:M19 half 0.2: receipt Receipt { certified: 53, refused: 11, splits: 63 }; nominal f64 vector EQUALS the witness's; certified 53 refused 11 in 18.4 s
+off64.out:M19 half 0.2: REFUSED [(-0.2, -0.19375)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.2: REFUSED [(-0.19375, -0.1875)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.2: REFUSED [(-0.1875, -0.18125000000000002)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.2: REFUSED [(-0.18125000000000002, -0.17500000000000002)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.2: REFUSED [(-0.17500000000000002, -0.16875)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.2: REFUSED [(-0.16875, -0.16250000000000003)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.2: REFUSED [(-0.16250000000000003, -0.15625000000000003)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.2: REFUSED [(-0.15625000000000003, -0.15000000000000002)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.2: REFUSED [(-0.15000000000000002, -0.14375000000000002)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.2: REFUSED [(-0.14375000000000002, -0.1375)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.2: REFUSED [(-0.1375, -0.13125)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: receipt Receipt { certified: 0, refused: 64, splits: 63 }; nominal f64 vector EQUALS the witness's; certified 0 refused 64 in 13.5 s
+off64.out:M19 half 0.4: REFUSED [(-0.4, -0.3875)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.3875, -0.375)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.375, -0.36250000000000004)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.36250000000000004, -0.35000000000000003)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.35000000000000003, -0.3375)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.3375, -0.32500000000000007)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.32500000000000007, -0.31250000000000006)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.31250000000000006, -0.30000000000000004)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.30000000000000004, -0.28750000000000003)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.28750000000000003, -0.275)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.275, -0.2625)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.2625, -0.25)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.25, -0.2375)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.2375, -0.225)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.225, -0.21250000000000002)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.21250000000000002, -0.2)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.2, -0.1875)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.1875, -0.17500000000000002)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.17500000000000002, -0.16250000000000003)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.16250000000000003, -0.15000000000000002)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.15000000000000002, -0.1375)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.1375, -0.125)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.125, -0.1125)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.1125, -0.1)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.1, -0.08750000000000001)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.08750000000000001, -0.07500000000000001)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.07500000000000001, -0.0625)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.0625, -0.05)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.05, -0.037500000000000006)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.037500000000000006, -0.025)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.025, -0.0125)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(-0.0125, 0.0)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.0, 0.0125)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.0125, 0.025)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.025, 0.037500000000000006)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.037500000000000006, 0.05)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.05, 0.0625)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.0625, 0.07500000000000001)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.07500000000000001, 0.08750000000000001)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.08750000000000001, 0.1)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.1, 0.1125)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.1125, 0.125)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.125, 0.1375)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.1375, 0.15000000000000002)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.15000000000000002, 0.16250000000000003)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.16250000000000003, 0.17500000000000002)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.17500000000000002, 0.1875)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.1875, 0.2)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.2, 0.21250000000000002)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.21250000000000002, 0.225)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.225, 0.2375)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.2375, 0.25)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.25, 0.2625)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.2625, 0.275)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.275, 0.28750000000000003)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.28750000000000003, 0.30000000000000004)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.30000000000000004, 0.31250000000000006)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.31250000000000006, 0.32500000000000007)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.32500000000000007, 0.3375)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.3375, 0.35000000000000003)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.35000000000000003, 0.36250000000000004)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.36250000000000004, 0.375)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.375, 0.3875)] | Budget(Leaves { max_leaves: 64 })
+off64.out:M19 half 0.4: REFUSED [(0.3875, 0.4)] | Budget(Leaves { max_leaves: 64 })
+on64u.out:M19 half 0.05: receipt Receipt { certified: 0, refused: 4, splits: 3 }; nominal f64 vector EQUALS the witness's; certified 0 refused 4 in 1.7 s
+on64u.out:M19 half 0.05: REFUSED [(-0.05, -0.025)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.05: REFUSED [(-0.025, 0.0)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.05: REFUSED [(0.0, 0.025)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.05: REFUSED [(0.025, 0.05)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.1: receipt Receipt { certified: 0, refused: 8, splits: 7 }; nominal f64 vector EQUALS the witness's; certified 0 refused 8 in 3.2 s
+on64u.out:M19 half 0.1: REFUSED [(-0.1, -0.07500000000000001)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.1: REFUSED [(-0.07500000000000001, -0.05)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.1: REFUSED [(-0.05, -0.025)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.1: REFUSED [(-0.025, 0.0)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.1: REFUSED [(0.0, 0.025)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.1: REFUSED [(0.025, 0.05)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.1: REFUSED [(0.05, 0.07500000000000001)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.1: REFUSED [(0.07500000000000001, 0.1)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.2: receipt Receipt { certified: 5, refused: 13, splits: 17 }; nominal f64 vector EQUALS the witness's; certified 5 refused 13 in 7.0 s
+on64u.out:M19 half 0.2: REFUSED [(-0.2, -0.17500000000000002)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.2: REFUSED [(-0.17500000000000002, -0.15000000000000002)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.2: REFUSED [(-0.15000000000000002, -0.125)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.2: REFUSED [(-0.125, -0.1)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.2: REFUSED [(-0.1, -0.07500000000000001)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.2: REFUSED [(-0.07500000000000001, -0.05)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.2: REFUSED [(-0.05, -0.025)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.2: REFUSED [(-0.025, 0.0)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.2: REFUSED [(0.0, 0.025)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.2: REFUSED [(0.025, 0.05)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.2: REFUSED [(0.05, 0.07500000000000001)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.2: REFUSED [(0.07500000000000001, 0.1)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.2: REFUSED [(0.1, 0.125)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.4: receipt Receipt { certified: 42, refused: 22, splits: 63 }; nominal f64 vector EQUALS the witness's; certified 42 refused 22 in 22.6 s
+on64u.out:M19 half 0.4: REFUSED [(-0.2, -0.17500000000000002)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.4: REFUSED [(-0.17500000000000002, -0.15000000000000002)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.4: REFUSED [(-0.15000000000000002, -0.125)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.4: REFUSED [(-0.125, -0.1)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.4: REFUSED [(-0.1, -0.07500000000000001)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.4: REFUSED [(-0.07500000000000001, -0.05)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.4: REFUSED [(-0.05, -0.025)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.4: REFUSED [(-0.025, 0.0)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.4: REFUSED [(0.0, 0.025)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.4: REFUSED [(0.025, 0.05)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.4: REFUSED [(0.05, 0.07500000000000001)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.4: REFUSED [(0.07500000000000001, 0.1)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.4: REFUSED [(0.1, 0.125)] | FlipCrossing { flipped: FlipEvidence { verdicts: FlipSet { nodes: {} }, structure: [] } }
+on64u.out:M19 half 0.4: REFUSED [(0.35000000000000003, 0.35625000000000007)] | Budget(Leaves { max_leaves: 64 })
+on64u.out:M19 half 0.4: REFUSED [(0.35625000000000007, 0.36250000000000004)] | Budget(Leaves { max_leaves: 64 })
+on64u.out:M19 half 0.4: REFUSED [(0.36250000000000004, 0.36875)] | Budget(Leaves { max_leaves: 64 })
+on64u.out:M19 half 0.4: REFUSED [(0.36875, 0.375)] | Budget(Leaves { max_leaves: 64 })
+on64u.out:M19 half 0.4: REFUSED [(0.375, 0.38125)] | Budget(Leaves { max_leaves: 64 })
+on64u.out:M19 half 0.4: REFUSED [(0.38125, 0.3875)] | Budget(Leaves { max_leaves: 64 })
+on64u.out:M19 half 0.4: REFUSED [(0.3875, 0.39375000000000004)] | Budget(Leaves { max_leaves: 64 })
+on64u.out:M19 half 0.4: REFUSED [(0.39375000000000004, 0.4)] | Budget(Leaves { max_leaves: 64 })
+on64u.out:M19 half 0.4: REFUSED [(-0.203125, -0.2)] | Budget(Leaves { max_leaves: 64 })
+[m19-diff] rows witness 6 leaf 6 | first differing row: node 57:10b4b50505e59d78 outcome Ok/Ok verdicts 4319/4346 | verdict #4291: witness Verdict { predicate: "side_at_infinity_advance", sign: Positive, role: Check } leaf Verdict { predicate: "side_at_infinity_denom", sign: Positive, role: Check }
+[m19-diff] rows witness 6 leaf 6 | first differing row: node 57:10b4b50505e59d78 outcome Ok/Ok verdicts 4319/4346 | verdict #4291: witness Verdict { predicate: "side_at_infinity_advance", sign: Positive, role: Check } leaf Verdict { predicate: "side_at_infinity_denom", sign: Positive, role: Check }

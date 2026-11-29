@@ -547,7 +547,7 @@ pub(super) fn probe(
         let undecided = today == "undecided";
         let plain = plain_form(sess, node);
         if !undecided && plain.is_zero() {
-            if let Some(f) = sink() {
+            if let (Some(f), true) = (sink(), std::env::var_os("BOXFINISH_M16_FULL").is_some()) {
                 let _ = writeln!(
                     f.lock().unwrap(),
                     "ZERO\t{}\t{name}\t{today}\t{}",
@@ -582,7 +582,13 @@ pub(super) fn probe(
             STEPS
                 .iter()
                 .copied()
-                .filter(|st| st & 64 == 0 || take_values)
+                .filter(|st| {
+                    let cap = std::env::var("BOXFINISH_M16_STEPS_MAX")
+                        .ok()
+                        .and_then(|v| v.parse::<u8>().ok())
+                        .unwrap_or(u8::MAX);
+                    *st <= cap && (st & 64 == 0 || take_values)
+                })
                 .collect()
         };
         let reads: Vec<(u8, Read, &'static str, u128)> = steps
@@ -643,7 +649,10 @@ pub(super) fn probe(
         } else {
             String::new()
         };
-        if let Some(f) = sink() {
+        let keep = undecided
+            || std::env::var_os("BOXFINISH_M16_FULL").is_some()
+            || reads.iter().any(|(_, r, ..)| r.class == "EMPTY");
+        if let (Some(f), true) = (sink(), keep) {
             let cells: Vec<String> = reads
                 .iter()
                 .map(|(st, r, form, ns)| {
@@ -652,7 +661,7 @@ pub(super) fn probe(
                 .collect();
             let _ = writeln!(
                 f.lock().unwrap(),
-                "ASK2\t{}\t{name}\t{today}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{p_cell}",
+                "ASK2\t{}\t{name}\t{today}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{p_cell}\t{}",
                 CONTEXT.with(|c| c.borrow().clone()),
                 enc.0,
                 enc.1,
@@ -662,6 +671,7 @@ pub(super) fn probe(
                 ladder_ns,
                 cells.join(";"),
                 members,
+                NODE.with(|c| c.borrow().clone()),
             );
             if undecided && straddles && sampled(2, &RENDERED) {
                 let _ = writeln!(
