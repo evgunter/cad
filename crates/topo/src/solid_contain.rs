@@ -3320,8 +3320,17 @@ fn turned_inside<T: Decide>(
 ) -> Result<bool, RayFault<PointInSolidError>> {
     // PROBE (M12): the winding's operands.
     if geom_core::k_stats::probe_tally::m11() {
-        let s = |x: &dyn core::fmt::Debug| geom_core::k_stats::probe_tally::strip_nodes(&format!("{x:?}"));
-        eprintln!("[m12-wind] face={face:?} turn={} reach={}", s(&turn), s(&reach));
+        let s = |x: &dyn core::fmt::Debug| {
+            geom_core::k_stats::probe_tally::strip_nodes(&format!("{x:?}"))
+        };
+        eprintln!(
+            "[m12-wind] face={face:?} turn={} reach={}",
+            s(&turn),
+            s(&reach)
+        );
+    }
+    if geom_core::k_stats::m20::calls_mode() {
+        geom_core::k_stats::m20::tag(format!("{face:?}"));
     }
     Ok(geom_core::k_stats::check_unlogged(
         ray.rows.winding(),
@@ -3368,10 +3377,18 @@ fn loop_turn<T: Decide>(
         let out = cross.atan2(dot);
         // PROBE (M12): an angle that lost its domain.
         if geom_core::k_stats::probe_tally::m11() {
-            let s = |x: &dyn core::fmt::Debug| geom_core::k_stats::probe_tally::strip_nodes(&format!("{x:?}"));
+            let s = |x: &dyn core::fmt::Debug| {
+                geom_core::k_stats::probe_tally::strip_nodes(&format!("{x:?}"))
+            };
             let text = s(&out);
             if text.contains("Trv") {
-                eprintln!("[m12-angle] face={face:?} atan2={text} cross={} dot={} a_minus_p={} p={}", s(&cross), s(&dot), s(&(a - p)), s(&p));
+                eprintln!(
+                    "[m12-angle] face={face:?} atan2={text} cross={} dot={} a_minus_p={} p={}",
+                    s(&cross),
+                    s(&dot),
+                    s(&(a - p)),
+                    s(&p)
+                );
             }
         }
         out

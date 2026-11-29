@@ -498,6 +498,7 @@ impl<T: Decide> Period<T> {
                 Err(WalkStop { astride, .. }) => astride.map(|[_, upper]| upper),
             }
         });
+        crate::k_stats::m20::after(&format!("{k:?}"));
         match k {
             Some(0) => t,
             Some(k) => t + self.times(k),

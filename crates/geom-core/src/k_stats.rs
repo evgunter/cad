@@ -1300,6 +1300,25 @@ pub mod m20 {
         .iter()
         .any(|r| r == row)
     }
+    /// `BOXFINISH_M20_CALLS`: one line per F23 or F31 door call.
+    pub fn calls_mode() -> bool {
+        static V: OnceLock<bool> = OnceLock::new();
+        *V.get_or_init(|| on() && std::env::var_os("BOXFINISH_M20_CALLS").is_some())
+    }
+    /// Names the next door call on this thread (a face, an aim).
+    pub fn tag(text: String) {
+        TAG.with(|t| *t.borrow_mut() = text);
+    }
+    /// A line about the door call just made, in the call log.
+    pub fn after(what: &str) {
+        if calls_mode() {
+            line(&format!(
+                "K\t{}\t{}\t{what}",
+                crate::sym::m16::context_now(),
+                crate::sym::m16::node_now()
+            ));
+        }
+    }
     pub fn note_mode() -> bool {
         static V: OnceLock<bool> = OnceLock::new();
         *V.get_or_init(|| std::env::var_os("BOXFINISH_M20_NOTE").is_some())
@@ -1307,6 +1326,7 @@ pub mod m20 {
     thread_local! {
         static NOTES: RefCell<Vec<(String, &'static str)>> = const { RefCell::new(Vec::new()) };
         static CALLS: RefCell<BTreeMap<&'static str, [u64; 3]>> = const { RefCell::new(BTreeMap::new()) };
+        static TAG: RefCell<String> = const { RefCell::new(String::new()) };
     }
     /// One whole line, one write.
     pub fn line(text: &str) {
@@ -1347,6 +1367,37 @@ pub mod m20 {
             r[1] += u64::from(!rec.escalations.is_empty());
             r[2] += rec.escalations.len() as u64;
         });
+        let tag = TAG.with(|t| std::mem::take(&mut *t.borrow_mut()));
+        if calls_mode() && matches!(row, "F23" | "F31") {
+            let v: Vec<String> = rec
+                .verdicts
+                .iter()
+                .take(8)
+                .map(|v| format!("{}:{:?}", v.predicate, v.sign))
+                .collect();
+            let e: Vec<String> = rec
+                .escalations
+                .iter()
+                .take(3)
+                .map(|e| {
+                    format!(
+                        "{}:{:e}:invalid={}",
+                        e.source.predicate.unwrap_or("?"),
+                        e.source.margin,
+                        e.source.margin.is_invalid()
+                    )
+                })
+                .collect();
+            line(&format!(
+                "CALL\t{}\t{}\t{row}\t{}:{}\t{}\t{}\t{tag}",
+                crate::sym::m16::context_now(),
+                crate::sym::m16::node_now(),
+                at.file().rsplit('/').next().unwrap_or("?"),
+                at.line(),
+                v.join(","),
+                e.join(",")
+            ));
+        }
         if rec.escalations.is_empty() {
             return;
         }

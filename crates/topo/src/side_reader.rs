@@ -886,7 +886,11 @@ fn aimed_ray_inner<T: Decide>(
     let (aim, normal) = match mode {
         "mid" => (
             Point3::new(probe_mid(aim.x), probe_mid(aim.y), probe_mid(aim.z)),
-            Vec3::new(probe_mid(normal.x), probe_mid(normal.y), probe_mid(normal.z)),
+            Vec3::new(
+                probe_mid(normal.x),
+                probe_mid(normal.y),
+                probe_mid(normal.z),
+            ),
         ),
         "midaim" => (
             Point3::new(probe_mid(aim.x), probe_mid(aim.y), probe_mid(aim.z)),

@@ -227,14 +227,21 @@ pub(super) fn read<T: Decide>(
             let (mut decided, mut clear) = (true, true);
             // PROBE (M12): a crossing parameter that is unbounded.
             if geom_core::k_stats::probe_tally::m11() {
-                let w = |x: &dyn core::fmt::Debug| geom_core::k_stats::probe_tally::strip_nodes(&format!("{x:?}"));
+                let w = |x: &dyn core::fmt::Debug| {
+                    geom_core::k_stats::probe_tally::strip_nodes(&format!("{x:?}"))
+                };
                 for (which, list) in [(face, &ca), (other, &cb)] {
                     for &(_, t) in list.iter() {
                         let text = w(&t);
                         if text.contains("inf") {
                             eprintln!(
                                 "[m12-t] edge {e:?} crossing of face {which:?} kind={} t={text} n_crossings={}",
-                                body.face_surface(which).map_or("?".to_owned(), |s| format!("{s:?}").chars().take(12).collect()),
+                                body.face_surface(which).map_or("?".to_owned(), |s| format!(
+                                    "{s:?}"
+                                )
+                                .chars()
+                                .take(12)
+                                .collect()),
                                 list.len(),
                             );
                         }
@@ -336,10 +343,16 @@ fn narrow<T: Decide>(
                 };
                 let faces = [face, fe.across];
                 if geom_core::k_stats::probe_tally::m11() {
-                    let w = |x: &dyn core::fmt::Debug| geom_core::k_stats::probe_tally::strip_nodes(&format!("{x:?}"));
+                    let w = |x: &dyn core::fmt::Debug| {
+                        geom_core::k_stats::probe_tally::strip_nodes(&format!("{x:?}"))
+                    };
                     let text = format!("{} {}", w(&m.span.0), w(&m.span.1));
                     if text.contains("inf") || text.contains("Trv") {
-                        eprintln!("[m12-span] met edge {:?} span=({text}) at={}", m.edge, w(&m.at));
+                        eprintln!(
+                            "[m12-span] met edge {:?} span=({text}) at={}",
+                            m.edge,
+                            w(&m.at)
+                        );
                     }
                 }
                 for seed in [m.span.0, m.span.1] {
@@ -388,7 +401,9 @@ fn passes<T: Decide>(
     // PROBE (M12): the clearance's operands where it reads unbounded.
     if geom_core::k_stats::probe_tally::m11() {
         if let Some(lower) = carrier.clearance(seed) {
-            let w = |x: &dyn core::fmt::Debug| geom_core::k_stats::probe_tally::strip_nodes(&format!("{x:?}"));
+            let w = |x: &dyn core::fmt::Debug| {
+                geom_core::k_stats::probe_tally::strip_nodes(&format!("{x:?}"))
+            };
             let text = w(&lower);
             if text.contains("inf") || text.contains("Trv") {
                 let l = ray.line();

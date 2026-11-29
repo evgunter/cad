@@ -10735,7 +10735,10 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         geom_core::k_stats::probe_tally::finish_add(started.elapsed().as_nanos());
         geom_core::k_stats::probe_tally::finish_report(&format!(
             "{} faces={}",
-            core::any::type_name::<T>().rsplit("::").next().unwrap_or(""),
+            core::any::type_name::<T>()
+                .rsplit("::")
+                .next()
+                .unwrap_or(""),
             body.faces().count()
         ));
         if probe {
@@ -10790,8 +10793,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         // PROBE (M3): the stored data check 1 reads, as stored. Level 2
         // prints every finish's; level 1 a refusing finish's.
         if probe
-            && (certificate.is_err()
-                || std::env::var("BOXFINISH_TRACE").is_ok_and(|v| v == "2"))
+            && (certificate.is_err() || std::env::var("BOXFINISH_TRACE").is_ok_and(|v| v == "2"))
         {
             for (f, _) in body.faces() {
                 if let Ok(s) = body.face_surface(f) {
