@@ -233,10 +233,9 @@ impl core::fmt::Display for SegmentError {
             Self::ArcSweepUndecided { which, margin } => write!(
                 f,
                 "an arc leaves {which} undecided over the values it stands for: what it reads \
-                 is {margin} from the breakpoint. Recourse: narrow the range of that sweep or \
-                 those endpoints until it clears the breakpoint; the width may be rounding alone \
-                 (a constant sweep of exactly a full turn), and then \
-                 {SEGMENT_POINT_SCALAR_LEVER}"
+                 is {margin} from the breakpoint. Recourse: narrow that sweep or those endpoints \
+                 until it clears the breakpoint; if the width is rounding alone (a constant sweep \
+                 of exactly a full turn), {SEGMENT_POINT_SCALAR_LEVER}"
             ),
             Self::Structure(e) if scalar_limit(e.refusal()) => write!(
                 f,

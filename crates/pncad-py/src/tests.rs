@@ -5971,7 +5971,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "structure",
             "too_few_sections",
         ],
-        delegates: &["section_error_tag", "section_error_tag"],
+        delegates: &["section_error_tag"],
     },
     TagEntry {
         function: "slot_id_tag",
