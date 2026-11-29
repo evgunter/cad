@@ -1732,7 +1732,7 @@ fn feet_apart<T: Real>(a: &Link<T>, b: &Link<T>, p: Point3<T>) -> Result<T, Blen
 /// chain broken at every turn
 /// ([`break_at_turns`]), so a multi-link chain spans only junctions one
 /// band runs through; with the rows of those junctions, in walk order.
-pub(crate) fn decide_junctions<T: Decide + Bounds>(
+pub(crate) fn split_at_decided_turns<T: Decide + Bounds>(
     body: &Body<T>,
     chains: Vec<Chain<T>>,
     band: Band,
@@ -1850,7 +1850,7 @@ pub fn run_battery_for<T: Decide + Bounds>(
     // breaks there into two ends, which predicate 6 judges with every
     // other chain end; in band, it escalates. At a junction involving a
     // curved link a definite turn refuses.
-    let (chains, joints) = decide_junctions(body, chains, band)?;
+    let (chains, joints) = split_at_decided_turns(body, chains, band)?;
 
     // --- 5. convexity-sign consistency along each chain (the
     // per-link sign was decided during resolution; here it must AGREE
