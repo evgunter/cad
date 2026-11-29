@@ -4,7 +4,7 @@ kind: issue
 title: The torus's canonical composite bounds a carrier on a thin torus (R/r 19 to 520) at 40 to 800 times the carrier's own rounding: a conditioning limit shared by spline carriers
 status: open
 opened: 2026-10-26
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -58,3 +58,11 @@ composite change; neither is designed.
   at the default ε and at 1e-6.
 
 **Evidence from `tesslane/one-slit-band` (2026-11-23).** A plate section `[0.3, 1] × [0, 1]` with its corner rounded at r = 5e-4, revolved a full turn about `y` (`sweep::revolve`, `Revolution::Full`; the torus (0.3005, 5e-4), R/r ≈ 600), refuses at ε = 1e-12 with `Op { Certification { AnalyticRung3(KernelLimit { operand: Torus, bound: 1.81e-12, width: 1.89e-15, extent: 0.849 }) } }` (b/w ≈ 960). The same section builds at r ≥ 1e-3 for hole 0.3, and at r ≥ 1e-2 for hole 0.9. It builds at ε = 1e-9 and 1e-6. `crates/mesh/tests/the_one_slit_band.rs`'s revolved row says so when it skips at 1e-12.
+
+## 2026-11-29 — re-banded P1, with a fix shape (TANG orchestrator, from two designers)
+
+TANG's tangent witness now reads C2 limb 2 (`work/tang/a-torus-meridian-rims-span-bound-is-wider-than-the-band.md`), so this conditioning reaches fillet rims too. Two designers measured it:
+
+- **Gain.** The torus quartic `(|p|²+R²−r²)² − 4R²(x²+y²)` rounds at about `200·u·R²/r` once converted to metres (`u` is f64's unit roundoff). On coaxial circles, with exact data: 7–9e-14 at R 1, r 0.2; 5e-13 at R 1, r 0.02; 2.4e-12 at R 5, r 0.1; 6e-13 at R 10, r 2. A transverse coaxial circle reads the same, so Intersection carriers pay it as well. A coaxial cylinder stays at the net's rounding, about 1e-14.
+- **Why P1.** By that law, R 1000 with r 1 (a 1 m fillet on a 1 km rim) gives about 2.2e-8 m. That is above the default ε of 1e-9 inside the admitted session box (D4's micron-to-kilometre coverage), so correct geometry is refused at the default ε. This row's own worst case, R 1300, sat outside the box. Extrapolated from the measured law; no km torus was run.
+- **Fix shape** (this row's "Wanted", worked by hand, not built). Write the composite in `q = c + p`, with `c` the span's own point on the tube's core. The R⁴ constant then cancels symbolically, leaving `r⁴ − 4R²r²` and `−4r²·c·p`, with quadratic terms of size `R²r²`. The numerator rounds at about `R²r²` and the bound at about `u·r`. Pose it against the origin and axis alone (z = v·a, ρ² = |v|² − z²) with a point-valued anchor, and never read the parameterisation reference `u_ref`: its construction spread re-enters through any frame built on it (the TANG lane removes that spread from limb 2's twin frame).
