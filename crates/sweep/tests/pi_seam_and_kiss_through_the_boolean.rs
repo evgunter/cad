@@ -566,15 +566,9 @@ fn a_dome_abutting_on_the_rim_at_a_transverse_corner_builds() {
     }
 }
 
-/// **A lens**: the dome on an inverted dome of the same rim, its discs
-/// resting on each other. Both rims lie on the other's sphere, at a 90° corner.
-/// It builds with the two domes' seams aligned, and turned: each dome rim
-/// semicircle then runs along parts of two bowl arcs, and the reduction
-/// splits it at the bowl's rim vertex between them.
-#[test]
-fn a_lens_of_two_domes_builds() {
-    let tol = Tol::witness();
-    let dome = dome_on_the_cap();
+/// The lens's two members: the dome, and the bowl that mirrors it
+/// across the disc they rest on.
+fn lens_members() -> (AtRestBody<f64>, AtRestBody<f64>) {
     let rise = (2.0_f64.sqrt() - 1.0) * R;
     let bowl = cap_on_the_tube(vec![
         (Point2::new(0.0, 0.0), 0.0),
@@ -584,6 +578,45 @@ fn a_lens_of_two_domes_builds() {
         ),
         (Point2::new(R, 0.0), 0.0),
     ]);
+    (dome_on_the_cap(), bowl)
+}
+
+/// The lens's volume: two caps of height `(√2 − 1)·R` on a sphere of
+/// radius `√2·R`.
+fn lens_volume() -> f64 {
+    2.0 * cap_volume(2.0_f64.sqrt() * R, (2.0_f64.sqrt() - 1.0) * R)
+}
+
+/// The union of the lens with its dome turned `deg` about the axis,
+/// both member orders, against its census and volume.
+fn lens_turned_builds(deg: f64, want_census: (usize, usize, usize, usize)) {
+    let (dome, bowl) = lens_members();
+    let want = lens_volume();
+    for (order, r) in unions_both_ways(&bowl, &turned(&dome, deg))
+        .into_iter()
+        .enumerate()
+    {
+        let label = format!("turned {deg}°, order {order}");
+        let (v, c, k) = built(&label, r);
+        assert_eq!(k, [0; 6], "{label}: no contact records");
+        assert_eq!(c, want_census, "{label}: F, E, V, shells");
+        assert!(
+            (v - want).abs() <= 1e-12 * want,
+            "{label}: the two domes: {v} vs {want}"
+        );
+    }
+}
+
+/// **A lens**: the dome on an inverted dome of the same rim, its discs
+/// resting on each other. Both rims lie on the other's sphere, at a 90° corner.
+/// It builds with the two domes' seams aligned, and turned: each dome rim
+/// semicircle then runs along parts of two bowl arcs, and the reduction
+/// splits it at the bowl's rim vertex between them. The body is the two
+/// domes in both member orders at tiers 3 and 3′, its discs consumed.
+#[test]
+fn a_lens_of_two_domes_builds() {
+    let tol = Tol::witness();
+    let (dome, bowl) = lens_members();
     let volume = |b: &Body<f64>| {
         topo::test_support::pinned_volume(
             "the measured body",
@@ -592,46 +625,59 @@ fn a_lens_of_two_domes_builds() {
         )
         .volume
     };
-    let want = 2.0 * volume(&dome);
+    let want = lens_volume();
     assert!(
-        (volume(&bowl) - volume(&dome)).abs() <= 1e-12 * want,
-        "the bowl is the dome mirrored"
+        (volume(&dome) - want / 2.0).abs() <= 1e-12 * want
+            && (volume(&bowl) - want / 2.0).abs() <= 1e-12 * want,
+        "each member is one cap: {} and {} vs {}",
+        volume(&dome),
+        volume(&bowl),
+        want / 2.0
     );
-    for (order, r) in unions_both_ways(&bowl, &dome).into_iter().enumerate() {
-        let b = match r {
-            Ok(BooleanResult::Body(b)) => b.body,
-            other => panic!("order {order}: the lens builds: {other:?}"),
-        };
-        topo::validate_geometric(&b, tol)
-            .unwrap_or_else(|e| panic!("order {order}: tier 3: {e:?}"));
-        assert_eq!(census(&b), (2, 3, 3, 1), "order {order}: F, E, V, shells");
-        assert!(
-            (volume(&b) - want).abs() <= 1e-12 * want,
-            "order {order}: the two domes: {} vs {want}",
-            volume(&b)
-        );
-        assert!(
-            planes_at_z(&b, H).is_empty(),
-            "order {order}: the discs are consumed"
-        );
-    }
-    for angle in [PI / 7.0, PI / 2.0] {
-        let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), angle);
-        let turned = finished(
-            "the turned dome",
-            topo::transform_rigid(&dome, &geom_core::test_support::rigid(&turn, tol)).unwrap(),
-            tol,
-        );
-        for (order, r) in unions_both_ways(&bowl, &turned).into_iter().enumerate() {
-            let label = format!("turned {angle}, order {order}");
-            let (v, c, k) = built(&label, r);
-            assert_eq!(k, [0; 6], "{label}: no contact records");
-            // Each dome's two rim vertices and pole: minimal.
-            assert_eq!(c, (2, 4, 4, 1), "{label}: F, E, V, shells");
-            assert!(
-                (v - want).abs() <= 1e-12 * want,
-                "{label}: the two domes: {v} vs {want}"
-            );
+    lens_turned_builds(0.0, (2, 3, 3, 1));
+    lens_turned_builds(180.0 / 7.0, (2, 4, 4, 1));
+    lens_turned_builds(90.0, (2, 4, 4, 1));
+}
+
+/// **The lens at every turn**: turned, the domes' rim vertices stand
+/// `2R·sin(θ/2)` apart, and whether they are one vertex is a structural
+/// act. Fused at Zero, it is the plain lens; kept apart past the band,
+/// the turned one; in band, the vertex reading refuses.
+#[test]
+fn a_lens_turned_by_any_angle_builds_or_refuses_where_its_rim_vertices_read() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let (dome, bowl) = lens_members();
+    for deg in [
+        0.000003_f64,
+        0.0001,
+        0.01,
+        0.03,
+        7.0,
+        30.0,
+        45.0,
+        173.0,
+        359.99,
+    ] {
+        let gap = 2.0 * R * (deg.to_radians() / 2.0).sin().abs();
+        if gap <= band.zero() {
+            lens_turned_builds(deg, (2, 3, 3, 1));
+        } else if gap >= band.escalate() {
+            lens_turned_builds(deg, (2, 4, 4, 1));
+        } else {
+            for (order, r) in unions_both_ways(&bowl, &turned(&dome, deg))
+                .into_iter()
+                .enumerate()
+            {
+                assert!(
+                    matches!(
+                        &r,
+                        Err(BooleanError::Escalated { diag, .. })
+                            if diag.predicate == Some("bool_contact_vertex")
+                    ),
+                    "turned {deg}°, order {order}: rim vertices {gap:e} apart, in band, \
+                     refuse at their reading: {r:?}"
+                );
+            }
         }
     }
 }
