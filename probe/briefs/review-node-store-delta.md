@@ -1,0 +1,48 @@
+# PR 7850 (node-store): the delta review
+
+You reviewed PR 7850 at the frozen head `9fb4bbae9b8`. Two reviews ran on that head, yours and one other; the implementer was sent the adjudicated union of both as fifteen items and has finished. This is the re-review, by the same two reviewers on one brief, of what changed.
+
+**The new frozen head is `4d12ed1d3ce73222d519a10969553bead4a033e3`** (`git fetch origin boxfinish/node-store`; if it does not resolve, tell me and stop). Check it out detached and review exactly it. Main is merged in at `0697f55f2f`; the diff against main is this unit's own. Your checkout is shallow: `git fetch --unshallow origin` first.
+
+Everything in your first brief still binds (`probe/briefs/review-node-store.md` on `boxfinish/briefs`): the reading list, `docs/prompts/reviewer-style-lane.md` with its confidence vocabulary on every finding, the verdict ladder, MAJOR / MINOR / NOTE, DEMONSTRATED or BY-INSPECTION on each, the rubric, the report's shape, your own target and scratch directories, no trailer and no model or lane names anywhere, nothing pushed to the unit's branch. Push probes to your own review branch as before. Do not look for the other reviewer's branch or report.
+
+The PR body is rewritten for this head. Read it as the author's account, a hypothesis like the first.
+
+## Claims to falsify
+
+**The two things that blocked, each claimed fixed.**
+1. **The unit's own census row at ε 1e-12.** `a_doors_census_is_run_by_a_reader_in_every_leaf` refused at the tool's extrude before reaching its subject, because its fixture's tolerance was a literal inside the band there. Claimed: scaled by the tolerance; the other new fixtures swept for literals of the same kind; every row the PR adds run at 1e-6 and 1e-12. Run them at both.
+2. **A record's identity is no longer where it sits in memory.** Under a duplicate (a leaf computing a node another leaf holds the claim on) a record had two addresses, a node reading both got it twice (`EachOnce` de-duplicated by address), `over` and `read()` depended on the schedule, and `Duplicate::check` panicked on a schedule the design permits. Ruled: `over`, `read()` and every count on a record are the same on every schedule, duplicates forced or not. The author's plan, accepted on three conditions: a record's id is a digest of its content and of the ids of the records it was built over; nothing additive is summed over a de-duplicated set; a row exists for two DISTINCT nodes whose records are content-identical; the digest is the kernel's own content hash and not a second hasher. Check all four, and the claim itself: force duplicates (the dial is now test support, with a row driving it over the suite's parallel drives) and compare a duplicate's record with the held entry's, and totals and receipts with duplicates forced against not. Then attack the new identity: can two records that should count twice now count once (the same content reached by two routes, a count that was additive)? Can one record now count twice? What does the digest cost per node on the tour's study?
+
+**The key.**
+3. **What the brackets in the key are for.** The author was asked to settle tour node 91 (1,023 entries for 366 content keys): are entries that share a content key identical in result and record, or different? Its answer: node 91's entries that share a content key are identical in logs and payloads (1,026 results over 369 content keys, no differing hash), but their RECORDS differ in `over` (its earlier probe compared `Debug`, which prints only `over`'s length); with the brackets dropped the forced-duplicate check fails at another node. So the brackets stay, the header is corrected to say why, and the pin is the bracket row rewritten as one store over a root and its quarters, red under the no-brackets mutant. Check the answer on the node, and that the row or the removal that follows from it is what the answer implies; and the header's corrected premise.
+4. **The clearance's whole-box arm**: pinned by a fixture red under the emptied arm, or shown unbuildable with what breaks without it; and one home for which nodes key by the whole box. Claimed: a new row (`m10_6_clearance_assertion_interval::a_drives_store_serves_a_clearance_only_at_its_own_box`) red with the whole-box arm removed from `ReadSets::key`; the rule's one home is `eval::reads_the_rebuild`..
+
+**The claims that did not hold as written.**
+5. "It needs no bound" is struck; the body states the measured memory (docm9 +35% peak RSS, the planted notch +71%, about 88 kB an entry) and a row is filed for a bound or eviction. Is the row's account right, and does the body now claim anything about memory it does not show?
+6. The total: counts by `StoreKey`, as before, on the ground that two brackets under one content key are two records whose `over` differ (claim 3's answer); and a part's run counted per replay is filed or argued.
+7. The evaluator's prior outside a drive (a top-level node reused from a prior now adds the held record's counts to the root receipt): said in the body and pinned by a row.
+8. `DriveMemos::new` read `sym::reports_decisions()` once on the constructing thread: now read where a leaf is served, or shown unreachable.
+
+**The rest.**
+9. `drive.rs` `beyond`'s guarded `saturating_sub`: loud in every build, or impossible by construction.
+10. Stale or unsupported text swept ("wakes the waiters", "each computed once", "one address", "needs no bound", the merge base).
+11. One spelling each: `plain_memo` gone; `Prior` and `NodePrior` one enum; the census rule one home; one constructor for a leaf's options.
+12. Types that admitted what never happens (`Option<Taken>` holding `Held`; "options differ" standing for "no box"; `MemoDial::Nodes` degrading silently).
+13. `Duplicate::check`'s comparison of a refusal by printing: compared typed, or the reason printing is the comparison.
+14. `the_growth_guard_reads_the_same_with_the_node_store_on_and_off`: a gate now, or deleted with the guard under serving stated as argued.
+15. The deep clone under the one mutex in `NodeStore::take` and `Claim::publish`: measured at four threads on the tour's study, and fixed if it showed. The number: 12 ms of clone under the lock in an 8.5 s drive (0.14%); replaced with an `Arc` anyway..
+16. **The Python census** (`Evaluation::parts_sym`): dispositioned in this PR.
+
+**What the pass cost, and the author's own doubts. Attack these first.**
+- **A record's id is a 128-bit FNV-1a content hash (`Hash128`), and `PartialEq` on a record compares ids**, with a debug assertion that equal ids mean equal content. Is that the kernel's own content hash, as the plan's condition required, or a second hasher? What does a build without the assertion do on a collision, and is the field order the hash covers complete (a field left out is two different records read as one)?
+- **Reader-visible numbers moved.** Against main, over 107 drive tests (76,604 node results), 17 results in two tests move from `read()` 42 to 21 (two content-identical upstream records, now read once); and in the 300-drive differential, verdicts and every leaf's receipt are identical while **77 multi-leaf totals moved, all down**, and no single-leaf total. The author's account is that these are records that were counted twice and are one record. Check it on the tests that moved: for each kind of move, is the lower number the right one (the same record reached twice), or a count that was additive and is now lost (two different things with one content)? This is the claim most worth your time.
+- The record row for two distinct nodes with content-identical records (`two_nodes_with_one_records_content_read_as_one_record_on_every_schedule`) and the forced-duplicate row (`every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees`, five parallel drives) are said to be red under `EachOnce` keyed by address. Run that mutant.
+- A row was filed during the pass (`…-key-at-the-same-moment-and-each-computes-it.md`, on duplicates as a follow-up): read it and say whether what it defers is safe to defer.
+- The growth-guard row is deleted (no mutant turned it red); the guard under serving is argued in the body, not pinned.
+
+17. **The whole unit:** anything your first review HELD that the pass broke. Your differential over `editor-core`'s drives at every dial state and several thread counts: re-run it on this head, with duplicates forced too.
+18. **The gate.** Say what the hosted run on this head showed at step level when you looked. The author ran: on the merged head, at CI's profile: the twelve rows the PR adds at three ε; `editor-core` whole with the slow set (3,792 run, 14 red, each said to be main's and on an open row); the Python suite (999 tests); fmt, clippy as CI spells it, the demos' clippy, the gates, the payload sweep, the doc gate and the lint; the 300-drive differential. Not run: `geom-core`'s whole suite after the pass, the hosted gate, the viewer and wasm32 rows. Take what a reviewer's run adds. Main's standing reds are not this unit's (`work/green/`; the `revalue_corpus` rows are held by `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`; `sweep` slow rows that read material through `point_in_solid` run for tens of minutes on main since PR 7801: do not run those).
+
+## The report
+One message to the orchestrator, in the first report's shape, titled as the delta round, ≤ 150 lines. Lead with the verdict on THIS head. For each first-round finding of yours say confirmed fixed, partly, or not, with what you ran. New findings are numbered on from your first report's. Say what you executed and what you only read.
