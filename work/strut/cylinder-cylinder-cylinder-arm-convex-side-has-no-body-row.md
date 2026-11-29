@@ -8,6 +8,7 @@ priority: P1
 cost: E
 closed: 2026-11-29
 branch: strut/ccc-convex-row
+pr: 7879
 ---
 
 
@@ -31,3 +32,13 @@ section is a dart minus three sectors, in the same shape as the
 concave row's closed form. A taker should check first that the
 boolean builds the intersection, and that the cut-off arcs fit inside
 the lens's thin caps at the chosen `r`.
+
+## Closed
+
+`crates/sweep/tests/a_rod_pair_fillets_its_cylinder_cylinder_creases.rs`
+carries the convex side on the lens of the two rods, built two ways:
+the extruded minor arcs and `rod ∩ rod`. The battery reads
+`CylinderCylinderCylinder`, convex, on both creases, and `fillet_edges`
+builds tier-3 valid. `ΔV = −2·A·L` holds at `1e-12` against the
+closed form `A = R²·ψ − (D/2)·(h − k) − r²·(π/2 − α)`. The concave
+rows share the file's checker.
