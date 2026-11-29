@@ -166,21 +166,20 @@ fn bracket(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
     (v.volume, v.volume_pad)
 }
 
+/// One op: its name, what it keeps, and its outcome.
+type Op = (
+    &'static str,
+    crate::common::op_census::Keep,
+    Result<topo::BooleanResult<f64>, BooleanError>,
+);
+
 /// Each op builds a body that passes tier 3′ (or leaves only pairs the
 /// census cannot decide), and the ops agree on one `V(O ∩ B)` within
 /// `[0, min(V(donut), V(ball))]` by inclusion–exclusion against the
 /// operands' certified volumes
 /// ([`crate::common::op_census::assert_one_meet`]). The pose has no
 /// independent volume, so the agreement is the oracle.
-fn every_op_meets_once(
-    ops: &[(
-        &'static str,
-        crate::common::op_census::Keep,
-        Result<topo::BooleanResult<f64>, BooleanError>,
-    )],
-    o: &AtRestBody<f64>,
-    b: &AtRestBody<f64>,
-) {
+fn every_op_meets_once(ops: &[Op], o: &AtRestBody<f64>, b: &AtRestBody<f64>) {
     use crate::common::op_census::assert_one_meet;
     use topo::{BooleanResult, ValidationError};
     let tol = Tol::witness();
