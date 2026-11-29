@@ -2,10 +2,11 @@
 id: a-validated-arcs-turn-is-a-sign-that-admits-zero
 kind: issue
 title: A validated arc's turn is a Sign, so SegmentKind::Arc { turn: Zero } can be written and a check holds it off
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: M
+branch: boxfinish/arc-turn
 ---
 
 
