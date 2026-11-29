@@ -133,16 +133,33 @@ pub(super) fn off_face<T: Decide + Bounds>(
     let parting = parting(rho, bend);
     let half = T::from_f64(0.5);
     let escalate = T::from_f64(band.escalate());
+    // The exit's reach about an end (module docs), and the face's edges
+    // within it of `p`: `None` where an isolated vertex is.
+    let exit_reach = (parting * escalate).sqrt();
+    let near = |p: Point3<T>| -> Result<Option<Vec<EdgeKey>>, BooleanError> {
+        let mut near = Vec::new();
+        for member in y.proven_face(face).boundary() {
+            match member {
+                BoundaryMember::Isolated { point, .. } => {
+                    if !gap_clears((point - p).norm(), exit_reach, band) {
+                        return Ok(None);
+                    }
+                }
+                BoundaryMember::Edge { edge, .. } => {
+                    if !edge_clear_of_ball(y, edge.key(), p, exit_reach, band)? {
+                        near.push(edge.key());
+                    }
+                }
+            }
+        }
+        Ok(Some(near))
+    };
     let [start, stop] = [t0, t1].map(|t| {
-        exit(
-            y,
-            face,
-            surface,
-            carrier.eval(t),
-            (rho, parting),
-            escalate,
-            band,
-        )
+        let p = carrier.eval(t);
+        match near(p)? {
+            Some(edges) => exit(y, face, surface, (p, &edges), (rho, exit_reach), band),
+            None => Ok(None),
+        }
     });
     let exits = [start?, stop?];
     // A piece's ball: about its middle's foot on the carrier, holding
@@ -276,26 +293,24 @@ impl<T: Decide> Exit<T> {
 }
 
 /// **The exit at the span's end `p`** (module docs, "An end on the face's
-/// boundary"): `None` where `p` is not on the carrier, where an isolated
-/// vertex comes within the reach `√(parting·escalate)` of it, or no edge
-/// does, or the edges that do have no common foot or a carrier neither a
-/// line nor a circle, where the reach is not within a quarter of the
+/// boundary"), given the face's edges `near` within the `reach` about
+/// it: `None` where `p` is not on the carrier, where no edge is near, or
+/// the near edges have no common foot or a carrier neither a line nor a
+/// circle, where the reach is not within a quarter of the
 /// radius the edge and carrier turn over, or where the face's two sides
 /// of the edge do not place `In` and `Out`.
 ///
 /// # Errors
 ///
 /// An edge of the face with no certified carrier.
-fn exit<T: Decide + Bounds>(
+fn exit<T: Decide>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,
-    p: Point3<T>,
-    (rho, parting): (MedialDistance<T>, T),
-    escalate: T,
+    (p, near): (Point3<T>, &[EdgeKey]),
+    (rho, reach): (MedialDistance<T>, T),
     band: Band,
 ) -> Result<Option<Exit<T>>, BooleanError> {
-    let reach = (parting * escalate).sqrt();
     let Some((dist, _, normal)) = distance(surface, p) else {
         return Ok(None);
     };
@@ -305,27 +320,12 @@ fn exit<T: Decide + Bounds>(
     ) {
         return Ok(None);
     }
-    let mut near = Vec::new();
-    for member in y.proven_face(face).boundary() {
-        match member {
-            BoundaryMember::Isolated { point, .. } => {
-                if !gap_clears((point - p).norm(), reach, band) {
-                    return Ok(None);
-                }
-            }
-            BoundaryMember::Edge { edge, .. } => {
-                if !edge_clear_of_ball(y, edge.key(), p, reach, band)? {
-                    near.push(edge.key());
-                }
-            }
-        }
-    }
     // Every near edge's tangent line at the end's foot: the boundary near
     // the end is one curve through it where they agree (two arcs of a
     // rim split at the end), its curvature the largest, and the slack
     // between their lines charged to the side.
     let mut lines = Vec::with_capacity(near.len());
-    for &edge in &near {
+    for &edge in near {
         let curve = super::reduce::certified(y.proven_edge(edge))?;
         let Some(line) = tangent_line(curve.carrier(), p, band) else {
             return Ok(None);
@@ -431,7 +431,7 @@ struct Walk<'a, T: geom_core::Real> {
     band: Band,
 }
 
-impl<T: Decide> Walk<'_, T> {
+impl<T: Decide + Bounds> Walk<'_, T> {
     /// The parameter runs of `(t0, t1)` that may meet the carrier on the
     /// face, in order (module docs), each piece also settled where `off`
     /// certifies it off the face; `None` past the budgets.
