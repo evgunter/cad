@@ -140,7 +140,7 @@ fn decide_3_no_predicate_loses_a_decision() {
             // are numeric with it on.
             let pinned: Option<([u64; 2], [u64; 2])> = match (*name, *p) {
                 ("r2_link", "carrier_on_surface_1" | "carrier_on_surface_2") => {
-                    Some(([98, 10], [98, 10]))
+                    Some(([103, 5], [103, 5]))
                 }
                 ("r2_link", "carrier_matches_mapped_source") => Some(([160, 20], [160, 20])),
                 // **The one decision rule G trades, against rule H**: on
@@ -157,11 +157,14 @@ fn decide_3_no_predicate_loses_a_decision() {
                 // holding: `[345, 6] -> [327, 6]`, `[341, 10] -> [323, 10]`.
                 // The fillet arcs storing their carrier's radius as
                 // decided: two fewer on both sides, the trade holding,
-                // `[327, 6] -> [325, 8]`, `[323, 10] -> [321, 12]` (which
-                // two, and whether they freeze at the coefficient budget
-                // as the link's do, is not isolated).
+                // `[327, 6] -> [325, 8]`, `[323, 10] -> [321, 12]`. With
+                // main's direction mint under it the two sides meet,
+                // `[315, 18]` on both: twelve and eight fewer than main's
+                // `[327, 6]`, `[323, 10]`, and no trade left for the
+                // ladder to take back
+                // (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
                 ("r2_filleted_bracket", "carrier_matches_mapped_source") => {
-                    Some(([325, 8], [321, 12]))
+                    Some(([315, 18], [315, 18]))
                 }
                 // **A second trade on the bracket**, one decision: with
                 // the fillet arcs' radius stored as decided, one
@@ -169,8 +172,10 @@ fn decide_3_no_predicate_loses_a_decision() {
                 // and the decision read shut and numeric with them on
                 // (`work/sym/the-canonical-root-trades-one-of-the-brackets-wall-margins.md`;
                 // which dial, and which margin, is not isolated).
-                // The `_2` slot holds.
-                ("r2_filleted_bracket", "carrier_on_surface_1") => Some(([242, 1], [241, 2])),
+                // The `_2` slot holds. With main's direction mint under it
+                // the two sides meet here too, `[235, 8]` on both: seven
+                // and six fewer, the trade gone with them (the same row).
+                ("r2_filleted_bracket", "carrier_on_surface_1") => Some(([235, 8], [235, 8])),
                 _ => None,
             };
             let traded = matches!(

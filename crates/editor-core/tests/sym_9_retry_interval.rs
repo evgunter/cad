@@ -393,6 +393,15 @@ fn sym_9_what_each_retry_recovers() {
 /// `carrier_matches_mapped_source` decisions on the first attempt and
 /// the ladder recovers them — the DECIDE-3 trade PR 5954 rules), or the
 /// claim above is about a ladder that is never asked.
+///
+/// **It is never asked here now, and that is pinned as it stands.**
+/// With the arcs' radii stored as their constructions decided them, the
+/// bracket's first attempt leaves the ladder nothing it recovers (it
+/// recovered six), and no other of the five asked it before
+/// (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
+/// The ladder is exercised where the drive asks it,
+/// [`sym_9_the_drive_writes_the_ladders_receipt`] (twenty-two retries
+/// on the pad's leaf). A retry appearing here again moves this pin.
 #[test]
 fn sym_9_the_kept_atom_ladder_recovers_what_phase_1_measured() {
     let tol = Tol::witness();
@@ -444,10 +453,10 @@ fn sym_9_the_kept_atom_ladder_recovers_what_phase_1_measured() {
         wrong.is_empty(),
         "the ladder took a decision away or moved one it did not retry: {wrong:?}"
     );
-    assert!(
-        recovered > 0,
-        "the ladder recovers nothing on any measured document, so the rows above hold for a \
-         ladder that is never asked"
+    assert_eq!(
+        recovered, 0,
+        "the ladder is asked nothing on the five at their nominals: a retry here again is \
+         the bracket's account moving"
     );
 }
 
@@ -523,13 +532,17 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // never proved (the least turn's pole verdicts took it 1801 -> 1803).
     // `symbolic` fell 1390 -> 1381 when validation stopped reading an
     // adjacent line pair's shared vertex (PROFILE, `dbc608ffba`): decisions
-    // no longer asked. 1381 -> 1410 with the arcs' radii stored as
-    // decided and the rim read as the rationalized gap: twenty-nine
+    // no longer asked. It fell 1381 -> 1369 with the profile's direction
+    // mint asking the chord's expression whether it is zero
+    // (`geom_core::Expression::proves_zero`, no decision): eleven axes'
+    // proved-Zero readings and one door-only radial's leave the count.
+    // 1369 -> 1398 with the arcs' radii stored as decided and a vertex's
+    // gap from its rim read through `geom_core::radius_gap`: twenty-nine
     // decisions out of `numeric`, twenty-two through the ladder.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
-        d.symbolic, 1410,
-        "the shipped ladder's leaf proves 1410 theorems: {d:?}"
+        d.symbolic, 1398,
+        "the shipped ladder's leaf proves 1398 theorems: {d:?}"
     );
     let retried = d.retried > 0;
     assert_eq!(

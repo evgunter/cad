@@ -262,6 +262,36 @@ fn walk_ledger(name: &str, doc: &ProfileDoc, tol: Tol) -> (String, usize) {
     (ledger, largest)
 }
 
+/// The walk ledger of one replay of `doc` at its nominal at
+/// `Sym<Interval>`, at the drive's budget, with the contradiction
+/// instrument asked over its definite decisions after it: the lines of
+/// origin `Instrument` are its walks.
+fn instrumented_ledger(doc: &ProfileDoc, tol: Tol) -> String {
+    let (_, nominal) = boxes(doc).into_iter().next().unwrap();
+    let opts = EvalOptions {
+        param_box: Some(Arc::new(nominal)),
+        ..EvalOptions::default()
+    };
+    let budget = SymBudget {
+        max_terms: DEFAULT_SYM_MAX_TERMS,
+        max_degree: DEFAULT_SYM_MAX_DEGREE,
+    };
+    start_profile();
+    let (report, _) = with_session_rules(budget, SymRules::shipped(), || {
+        let ((), decisions) = geom_core::sym::revalue::record(|| {
+            let _: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
+                evaluate(doc, None, &CancelToken::new(), &opts, tol);
+        });
+        geom_core::sym::contradiction::check(&decisions).expect("inside the session")
+    });
+    let ledger = take_profile().walk_ledger();
+    println!(
+        "\nINSTRUMENTED LEDGER eps {:e} {report:?}\n{ledger}",
+        tol.eps()
+    );
+    ledger
+}
+
 /// The frozen count of each line of a walk ledger, by its line's
 /// `walk/origin` label.
 fn frozen_by_line(ledger: &str) -> Vec<(String, u64)> {
@@ -309,24 +339,30 @@ fn the_slabs_walks_build_one_ledger_and_freeze_nothing() {
 }
 
 /// The plate's largest form under the growth guard ([`PLATE_MAX_TERMS`]).
-/// The largest form is a rim gap's squared offset (`geom_core::radius_gap`
-/// over an arc's vertex), 111 terms, so a change to how a point is read
-/// against a radius is what moves it.
+/// The largest form is 111 terms under every dial set, where it was 38
+/// before an arc stored its radius as decided; which op builds it is not
+/// identified
+/// (`work/sym/the-plates-largest-form-tripled-and-no-one-has-named-the-operation.md`).
 ///
 /// **And the cap apex's lines freeze nothing** — the witness of an open
 /// row, not a baseline: rule D folds `sin` and `cos` of `q·atan X` but
 /// not `tan`, and a cap apex read through `tan(|Δθ|/4)` froze 104 nodes
-/// on each of `Early/Assertion` and `Door/Decision`
+/// on each of the early and door walks of every definite margin
 /// (`work/sym/rule-d-leaves-tan-of-atan-opaque-and-the-cap-apex-mints-it.md`).
-/// The apex reads `Arc2::quarter_tan` now; a reader that mints the
-/// `tan` atom again reds here. It goes when that row closes.
+/// A definite margin's forms are walked by the test instrument alone
+/// (`geom_core::sym::contradiction`), so the replay here is asked by it
+/// ([`instrumented_ledger`]) and the apex's lines are its
+/// `Early/Instrument` and `Door/Instrument`. The apex reads
+/// `Arc2::quarter_tan` now; a reader that mints the `tan` atom again
+/// reds here. It goes when that row closes.
 #[test]
 fn the_plates_largest_form_is_under_the_growth_guard() {
     let tol = Tol::witness();
-    let (ledger, largest) = walk_ledger("plate", &the_plate(tol), tol);
+    let (_, largest) = walk_ledger("plate", &the_plate(tol), tol);
+    let ledger = instrumented_ledger(&the_plate(tol), tol);
     let apex: Vec<_> = frozen_by_line(&ledger)
         .into_iter()
-        .filter(|(label, _)| label == "Early/Assertion" || label == "Door/Decision")
+        .filter(|(label, _)| label == "Early/Instrument" || label == "Door/Instrument")
         .collect();
     assert!(
         apex.len() == 2 && apex.iter().all(|(_, n)| *n == 0),
@@ -433,25 +469,20 @@ fn the_plains_ledger_lines_are_the_same_under_every_dial_set() {
             .and_then(|l| l.split_whitespace().nth(2))
             .and_then(|n| n.parse::<u64>().ok())
     };
-    let sets: [(&str, SymRules, bool); 4] = [
-        ("shipped", SymRules::shipped(), false),
-        (
-            "without_canonical_root",
-            SymRules::without_canonical_root(),
-            false,
-        ),
-        ("without_the_reads", SymRules::without_the_reads(), false),
+    let sets: [(&str, SymRules); 4] = [
+        ("shipped", SymRules::shipped()),
+        ("without_canonical_root", SymRules::without_canonical_root()),
+        ("without_the_reads", SymRules::without_the_reads()),
         (
             "both new dials off",
             SymRules {
                 decision_read: false,
                 ..SymRules::without_canonical_root()
             },
-            false,
         ),
     ];
     let mut seen: Option<(&str, Vec<String>)> = None;
-    for (name, rules, blocked) in sets {
+    for (name, rules) in sets {
         start_profile();
         let _ = replay(&doc, &nominal, rules, tol);
         let p = take_profile();
@@ -463,10 +494,9 @@ fn the_plains_ledger_lines_are_the_same_under_every_dial_set() {
             report_calls(&ledger),
             lines.join("\n    ")
         );
-        assert_eq!(
-            report_calls(&ledger).is_some_and(|n| n > 0),
-            blocked,
-            "{name}: the plain walk renders the blocked residuals its set is pinned to: {:?}",
+        assert!(
+            !report_calls(&ledger).is_some_and(|n| n > 0),
+            "{name}: the plain walk renders no blocked residual on the plate: {:?}",
             report_calls(&ledger)
         );
         match &seen {
