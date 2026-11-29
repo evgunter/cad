@@ -1719,9 +1719,9 @@ pub(crate) fn joint_tangency<T: Decide>(
 /// form where the construction made the line tangent: an `abs` is an
 /// atom whose square the tier does not reduce, so the fillet verb over
 /// a wide box stops here. Spelled at `√(h²)` the numerator is `h² − r²`
-/// and that verb passes, at a measured cost elsewhere (ten of the
-/// filleted bracket's `carrier_matches_mapped_source` theorems), so the
-/// magnitude it is. Returned with the SCALE its arithmetic passes through — the
+/// and that verb passes, at a measured cost elsewhere (one of the
+/// filleted bracket's theorems and more frozen forms on three
+/// documents), so the magnitude it is. Returned with the SCALE its arithmetic passes through — the
 /// radius and the two points' own coordinate magnitudes — because both
 /// the subtraction and the `C − a` inside `h` cancel first-order in
 /// that magnitude, and the clearance therefore resolves only to about

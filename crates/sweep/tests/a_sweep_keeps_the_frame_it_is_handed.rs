@@ -1318,14 +1318,17 @@ fn slab_of<T: Decide + topo::AtRestPolicy>(lp: ProfileLoop<T>) -> Extruded<T> {
 /// `‖c + r·d − p‖`, which bounds the stretch times the radius), and the
 /// extrude turns the wall's and the rims' frames onto it through
 /// `geom_core::RigidMotion::spun_onto`, which measures the frame it
-/// mints and squares one past its rounding. So the body builds, at a
-/// stretch of `0.1·ε` and of `0.4·ε` alike, and every `u_ref` it stores
-/// is a unit to rounding.
+/// mints: one past its rounding it squares, and one too far off to
+/// square it poisons, which the door refuses typed at the carrier's
+/// start. At a stretch of `0.1·ε` and of `0.4·ε` the body either builds
+/// with every stored `u_ref` a unit to rounding (the default tolerance
+/// and tighter) or is refused at `EndpointStart` (at ε `1e-6`, where
+/// the stretch is `1e-7`).
 ///
 /// Red when a written stretch reaches a stored frame (a frame door that
 /// takes a direction for a unit without measuring it).
 #[test]
-fn a_tables_stretched_radial_is_squared_at_the_frame_door() {
+fn a_tables_stretched_radial_reaches_no_stored_frame() {
     let half = geom_core::Arc2 {
         centre: Point2::new(0.0, 0.0),
         radius: 1.0,
@@ -1344,7 +1347,21 @@ fn a_tables_stretched_radial_is_squared_at_the_frame_door() {
             ),
             (Point2::new(-1.0, 0.0), profile::Segment::Arc(half), None),
         ]);
-        let built = slab(SketchPlane::xy(), lp, 1.0);
+        let profile = Profile::new(SketchPlane::xy(), vec![lp])
+            .validate(tol())
+            .expect("validation accepts a stretch inside its band");
+        let side = ExtrudeSide::Along;
+        let built = match extrude(&profile, Extrusion::Distance { depth: 1.0, side }, tol()) {
+            Ok(built) => built,
+            Err(refusal) => {
+                let refusal = format!("{refusal:?}");
+                assert!(
+                    refusal.contains("EndpointStart"),
+                    "a stretch of {stretch:e} is refused at the carrier's start: {refusal}"
+                );
+                continue;
+            }
+        };
         let body: &Body<f64> = &built.body;
         let mut longest = 0.0_f64;
         for (face, _) in body.faces() {

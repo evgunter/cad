@@ -12,6 +12,7 @@ test_utils::gated_to![
     "crates/profile/src/validate.rs",
     "crates/geom-core/src/arc.rs",
     "crates/geom-core/src/real.rs",
+    "crates/profile/tests/common/",
 ];
 
 use geom_core::{Arc2, Bounds, Interval, Point2, Real};
@@ -54,7 +55,7 @@ fn halves<T: Real>(x: T, radius: T) -> ProfileLoop<T> {
 #[test]
 fn a_table_arc_whose_radius_is_not_positive_is_refused_at_its_door() {
     for radius in [-1.0, -1.0 + 1e-13] {
-        for x in [1.0, 1.0 + 2.0 * f64::EPSILON] {
+        for x in [1.0, 1.0_f64.next_up().next_up()] {
             let got = Profile::new(SketchPlane::xy(), vec![halves(x, radius)])
                 .validate(tol())
                 .map(|_| ())

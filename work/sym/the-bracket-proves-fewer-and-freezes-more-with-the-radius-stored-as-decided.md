@@ -50,3 +50,12 @@ form that newly freezes reds there, and this is one.
   frozen ceiling at or under `53`, or each lost theorem is shown to be
   a reading no longer taken.
 - The ladder row's bracket retries are accounted for.
+
+**Two predicates that carry part of it** (`decide_3_split_rows_interval`,
+the rule-G-shut and shipped columns, theorem / numeric):
+`carrier_matches_mapped_source` is `[315, 18]` on both sides where main
+reads `[327, 6]` and `[323, 10]`; `carrier_on_surface_1` is `[235, 8]`
+on both, where this unit read `[242, 1]` and `[241, 2]` before main's
+direction mint was under it (main does not pin it). On both the two
+columns now agree, so the rule-G-against-H trade the ladder used to
+take back is not there to take.
