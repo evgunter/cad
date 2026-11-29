@@ -3816,6 +3816,23 @@ pub enum BooleanError {
         /// geometry.
         wedge: geom_brep::WedgeEnd,
     },
+    /// **A shared rim two faces leave on one side, where one runs into
+    /// the other beside it** (the glue door, [`verify_distinct`]). Both
+    /// faces end on one circle, their outward normals aligned all round
+    /// (the routing's seam) and both leaving it on the same side (a
+    /// nested touch), and their relative curvature across the rim reads
+    /// definitely positive at one station and definitely negative at
+    /// another: the sheets cross beside the rim, from where the bend
+    /// passes through zero, so the two operands' materials overlap there.
+    /// A decided pose, which no tolerance makes one contact; building it
+    /// needs the overlap arm, the branches of the section that leave the
+    /// rim where the bend changes sign, which is not built.
+    ///
+    /// A limit: the overlap arm at a nested rim not built (row 2).
+    RimOverlapArmUnbuilt {
+        /// The two faces, A's first, each with its carrier's kind.
+        faces: [(FaceKey, geom::SurfaceKind); 2],
+    },
     /// **A pierce point that a curved face of the piercing operand may
     /// hold, where the Boolean cannot build a vertex**
     /// (`vtxfac::faces_holding_pierce`). An operand whose solids touch,
@@ -4939,6 +4956,8 @@ pub enum BooleanErrorKind {
     TangencyUnsupported,
     /// [`BooleanError::RimCuspArmUnbuilt`].
     RimCuspArmUnbuilt,
+    /// [`BooleanError::RimOverlapArmUnbuilt`].
+    RimOverlapArmUnbuilt,
     /// [`BooleanError::HeldPierceUnbuilt`].
     HeldPierceUnbuilt,
     /// [`BooleanError::InvalidInput`].
@@ -5270,6 +5289,7 @@ impl BooleanError {
             Self::PoisonedCarrierDatum { .. } => BooleanErrorKind::PoisonedCarrierDatum,
             Self::TangencyUnsupported => BooleanErrorKind::TangencyUnsupported,
             Self::RimCuspArmUnbuilt { .. } => BooleanErrorKind::RimCuspArmUnbuilt,
+            Self::RimOverlapArmUnbuilt { .. } => BooleanErrorKind::RimOverlapArmUnbuilt,
             Self::HeldPierceUnbuilt { .. } => BooleanErrorKind::HeldPierceUnbuilt,
             Self::InvalidInput { .. } => BooleanErrorKind::InvalidInput,
             Self::PairingMismatch { .. } => BooleanErrorKind::PairingMismatch,
@@ -5426,6 +5446,7 @@ impl BooleanError {
             | Self::UnderflowedSectorChord { .. }
             | Self::TangencyUnsupported
             | Self::RimCuspArmUnbuilt { .. }
+            | Self::RimOverlapArmUnbuilt { .. }
             | Self::HeldPierceUnbuilt { .. }
             | Self::SharedVertexCrossings { .. }
             | Self::PinchRaysInAFace { .. }
@@ -6065,6 +6086,17 @@ impl BooleanError {
                  tangent locus for these two surfaces. There is no way through this in \
                  the kernel yet",
                 pair.class.name()
+            ),
+            Self::RimOverlapArmUnbuilt {
+                faces: [(_, ka), (_, kb)],
+            } => write!(
+                f,
+                "a {} face of the first operand and a {} face of the second end on one rim \
+                 and leave it on the same side, one running into the other beside it, and \
+                 the Boolean cannot yet build that overlap. Recourse: turn one part so its \
+                 face leaves the rim away from the other part",
+                ka.word(),
+                kb.word()
             ),
             Self::HeldPierceUnbuilt {
                 operand,
@@ -8718,6 +8750,14 @@ pub(in crate::boolean) fn verify_distinct<T: Decide>(
             )));
         }
         TangentVerdict::InBand(diag) => {
+            if let crate::rim_wedge::Locus::Rim(rim) = locus
+                && contact_verify::bend_changes_sign(&diag, &sa, &sb, &carrier, t0, t1, band)
+                && nested_rim(a, fa, b, fb, rim, band)
+            {
+                return Err(Refused(BooleanError::RimOverlapArmUnbuilt {
+                    faces: [(fa, kinds.0), (fb, kinds.1)],
+                }));
+            }
             return Err(Refused(BooleanError::coincidence(
                 Coincide::Contact,
                 read,
@@ -8744,6 +8784,36 @@ pub(in crate::boolean) fn verify_distinct<T: Decide>(
         line: carrier.as_line(),
         overlap,
     }))
+}
+
+/// **Whether two faces sharing `rim` make a nested touch there**: the
+/// routing reads the seam all round (outward normals aligned) and the
+/// two faces leave the rim on the same side ([`crate::rim_wedge::departures`]).
+/// A reading that does not decide is `false`.
+fn nested_rim<T: Decide>(
+    a: &Body<T>,
+    fa: FaceKey,
+    b: &Body<T>,
+    fb: FaceKey,
+    rim: crate::rim_wedge::Rim<T>,
+    band: Band,
+) -> bool {
+    let (Ok((sa, sense_a)), Ok((sb, sense_b))) =
+        (glued_face(a, fa, Operand::A), glued_face(b, fb, Operand::B))
+    else {
+        return false;
+    };
+    let circle = geom::Curve3::circle(rim.center, rim.axis.get(), rim.radius, rim.u_ref);
+    let whole = (T::zero(), T::tau());
+    let reach = crate::wedge_reach(a, [fa; 2], &circle, whole)
+        .max(crate::wedge_reach(b, [fb; 2], &circle, whole));
+    matches!(
+        crate::rim_wedge::classify_shared_rim(&sa, sense_a, &sb, sense_b, rim, reach, band),
+        Ok(crate::rim_wedge::RimRouting::Seam)
+    ) && matches!(
+        crate::rim_wedge::departures(a, fa, b, fb, crate::rim_wedge::Locus::Rim(rim), band),
+        Ok(crate::rim_wedge::Departure::Same)
+    )
 }
 
 /// What the glue door returns for one face pair, as a row outside the
@@ -10352,6 +10422,12 @@ mod tests {
             },
             BooleanError::plane_identity(PlaneRung::Parallel, diag),
             BooleanError::TangencyUnsupported,
+            BooleanError::RimOverlapArmUnbuilt {
+                faces: [
+                    (face, geom::SurfaceKind::Cylinder),
+                    (face, geom::SurfaceKind::Torus),
+                ],
+            },
             BooleanError::InvalidInput {
                 operand: Operand::A,
                 what: "a stale key",
@@ -10607,6 +10683,7 @@ mod tests {
                 BooleanErrorKind::PoisonedCarrierDatum => "PoisonedCarrierDatum",
                 BooleanErrorKind::TangencyUnsupported => "TangencyUnsupported",
                 BooleanErrorKind::RimCuspArmUnbuilt => "RimCuspArmUnbuilt",
+                BooleanErrorKind::RimOverlapArmUnbuilt => "RimOverlapArmUnbuilt",
                 BooleanErrorKind::HeldPierceUnbuilt => "HeldPierceUnbuilt",
                 BooleanErrorKind::InvalidInput => "InvalidInput",
                 BooleanErrorKind::PairingMismatch => "PairingMismatch",

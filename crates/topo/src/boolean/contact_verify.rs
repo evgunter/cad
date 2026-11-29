@@ -292,6 +292,44 @@ pub(crate) fn tangency_reading<T: Decide>(
     )
 }
 
+/// **Whether the table's in-band reading `diag` is a bend that changes
+/// sign along `carrier`**: the table refused on its second-order row
+/// ([`SECOND_ORDER`]), and on the certification schedule over `[t0, t1]`
+/// the signed relative curvature `κ_rel` reads definitely positive at one
+/// sample and definitely negative at another, each levered as the table
+/// levers it. `κ_rel` is continuous along a locus both surfaces are
+/// tangent along, so it passes through zero between them: the sheets
+/// cross there, a decided pose, which no tolerance makes one contact. A
+/// bend in band at every sample, or of one sign, is `false`, and the
+/// table's reading stands.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bend_changes_sign<T: Decide>(
+    diag: &Indeterminate,
+    s1: &geom::Surface<T>,
+    s2: &geom::Surface<T>,
+    carrier: &Curve3<T>,
+    t0: T,
+    t1: T,
+    band: Band,
+) -> bool {
+    if diag.predicate != Some(SECOND_ORDER) {
+        return false;
+    }
+    let extent = geom_brep::edge_extent_sup(carrier, t0, t1);
+    let mut seen = [false; 2];
+    for i in 0..CERT_SAMPLES {
+        let (p, tau) = carrier.ders1(schedule_param(t0, t1, i, CERT_SAMPLES));
+        let arm = geom_brep::folded_lever_arm(s1, s2, p, extent);
+        let bend = Margin::sagitta(tangent_jet(s1, s2, p, tau).kappa_rel, arm);
+        match crate::validate::decide("contact_tangent_bend_sign", bend, band) {
+            Ok(Sign::Positive) => seen[0] = true,
+            Ok(Sign::Negative) => seen[1] = true,
+            Ok(Sign::Zero) | Err(_) => {}
+        }
+    }
+    seen == [true, true]
+}
+
 /// What the table is asked to verify.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Claim {
@@ -1657,6 +1695,71 @@ mod tests {
             at.map(|d| d.sign),
             [Sign::Negative, Sign::Positive],
             "the earlier sample's reading first: {at:?}"
+        );
+    }
+
+    /// **A rim whose bend changes sign is read so, and only that one**:
+    /// a cylinder of radius 1 about `z` and a torus about the line
+    /// through `(3, 0, 2)` along `y`, major radius 3 and minor 1, share the
+    /// rim of radius 1 at `z = 2`, where the torus's curvature across the
+    /// rim passes through zero at `y = ±1`. The table refuses on its
+    /// second-order row, and the stations read the bend both signs. A
+    /// sphere of radius 1 on the rim's centre bends one way all round, and
+    /// a reading on another row is not the bend's.
+    #[test]
+    fn a_rim_whose_bend_changes_sign_reads_both_signs_at_its_stations() {
+        let frame = |c: [f64; 3], a: [f64; 3], u: [f64; 3]| {
+            geom::Frame::new(
+                Point3::from_array(c),
+                Vec3::from_array(a),
+                Vec3::from_array(u),
+            )
+        };
+        let cylinder = Surface::Cylinder {
+            frame: frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+            radius: 1.0,
+        };
+        let torus = Surface::Torus {
+            frame: frame([3.0, 0.0, 2.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]),
+            major_radius: 3.0,
+            minor_radius: 1.0,
+        };
+        let sphere = Surface::Sphere {
+            frame: frame([0.0, 0.0, 2.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+            radius: 1.0,
+        };
+        let rim = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 2.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            1.0,
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let turn = std::f64::consts::TAU;
+        let TangentVerdict::InBand(diag) =
+            tangency_reading(&cylinder, false, &torus, false, &rim, 0.0, turn, band())
+        else {
+            panic!("the bend's zeros keep the table from certifying the rim");
+        };
+        assert_eq!(
+            diag.predicate,
+            Some(SECOND_ORDER),
+            "on the second-order row"
+        );
+        assert!(
+            bend_changes_sign(&diag, &cylinder, &torus, &rim, 0.0, turn, band()),
+            "the torus bends both ways across the rim"
+        );
+        assert!(
+            !bend_changes_sign(&diag, &cylinder, &sphere, &rim, 0.0, turn, band()),
+            "the sphere bends one way all round"
+        );
+        let elsewhere = Indeterminate {
+            predicate: Some("contact_tangent_parallel"),
+            ..diag
+        };
+        assert!(
+            !bend_changes_sign(&elsewhere, &cylinder, &torus, &rim, 0.0, turn, band()),
+            "a reading on another row is not the bend's"
         );
     }
 }
