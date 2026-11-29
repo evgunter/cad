@@ -185,9 +185,14 @@ form gives no sign at an exact comparison); no sampled hold-back.
 - the side reader's fixed ray landed, or the unlogged-check row
   repaired, and a row that the tilted cut certifies whole at ± 0.05
   and ± 0.1 with the reading on;
-- certified and refused mass measured, reading off against on, per
-  population (leaf counts fall where a real flip is reached at a
-  larger box: corpus 694 to 604);
+- certified and refused mass, reading off against on, per population.
+  Measured (M21, `probe/M21-REPORT.md` at `87d12fef5b`): the corpus's
+  certified mass is unchanged (235.71 of its root boxes both ways; the
+  same set in 604 leaves where it took 694) and the refused mass
+  around each real flip is the same union; the tour gains one drive's
+  whole box (2.95 to 3.95 of 4); the tilted cut falls 2.83 to 0.71 of
+  4, all of it the parted leaves, none with a turned decision. The
+  gate that remains is the tilted cut's;
 - the corpus differential holding "certified to anything else: none"
   on the same box, as a gate;
 - the planted-flip golden re-cut with its reason, not repaired;
