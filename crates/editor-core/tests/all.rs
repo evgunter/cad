@@ -422,11 +422,11 @@ mod onb_seam_class_interval;
 #[path = "onb_wall_normal_census.rs"]
 mod onb_wall_normal_census;
 // PROBE: M3's ignored print rows no longer compile against main (operand spelling); gated out.
+#[path = "boxfinish_m19_probe.rs"]
+mod boxfinish_m19_probe;
 #[cfg(any())]
 #[path = "boxfinish_m3_probe.rs"]
 mod boxfinish_m3_probe;
-#[path = "boxfinish_m19_probe.rs"]
-mod boxfinish_m19_probe;
 #[path = "onehome_switch_parity_interval.rs"]
 mod onehome_switch_parity_interval;
 #[path = "rv_payloadrefs_probes.rs"]

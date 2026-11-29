@@ -1548,7 +1548,9 @@ pub fn drive(
         let drive = M16_DRIVE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut classes = std::collections::BTreeMap::<String, usize>::new();
         for l in &refused {
-            *classes.entry(format!("{:?}", l.reason.class())).or_default() += 1;
+            *classes
+                .entry(format!("{:?}", l.reason.class()))
+                .or_default() += 1;
         }
         // PROBE (M19): each certified leaf's document replayed at `f64` at
         // the box's corners and three interior members, its certifying
@@ -1562,7 +1564,13 @@ pub fn drive(
                 let mut points: Vec<Vec<f64>> = (0..(1usize << k))
                     .map(|bits| {
                         (0..vary.len())
-                            .map(|i| if i < k { f64::from(((bits >> i) & 1) as u8) } else { 0.5 })
+                            .map(|i| {
+                                if i < k {
+                                    f64::from(((bits >> i) & 1) as u8)
+                                } else {
+                                    0.5
+                                }
+                            })
                             .collect()
                     })
                     .collect();
@@ -2181,15 +2189,27 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                 wr.verdicts.len(),
                 lr.verdicts.len()
             );
-            match wr.verdicts.iter().zip(lr.verdicts.iter()).enumerate().find(|(_, (x, y))| x != y) {
+            match wr
+                .verdicts
+                .iter()
+                .zip(lr.verdicts.iter())
+                .enumerate()
+                .find(|(_, (x, y))| x != y)
+            {
                 Some((i, (x, y))) => {
                     line += &format!(" | verdict #{i}: witness {x:?} leaf {y:?}");
                 }
                 None => {
                     let extra = if wr.verdicts.len() > lr.verdicts.len() {
-                        format!("witness has more, next {:?}", wr.verdicts.get(lr.verdicts.len()))
+                        format!(
+                            "witness has more, next {:?}",
+                            wr.verdicts.get(lr.verdicts.len())
+                        )
                     } else {
-                        format!("leaf has more, next {:?}", lr.verdicts.get(wr.verdicts.len()))
+                        format!(
+                            "leaf has more, next {:?}",
+                            lr.verdicts.get(wr.verdicts.len())
+                        )
                     };
                     line += &format!(" | a common prefix, then {extra}");
                 }
@@ -2198,7 +2218,10 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
         }
         let cut: String = line.chars().take(1500).collect();
         eprintln!("[m19-diff] {cut}");
-        geom_core::sym::m16::note(&format!("DIFF\t{}\t{cut}", geom_core::sym::m16::context_now()));
+        geom_core::sym::m16::note(&format!(
+            "DIFF\t{}\t{cut}",
+            geom_core::sym::m16::context_now()
+        ));
     }
     let mut verdicts = diff_verdicts(witness, leaf);
     verdicts

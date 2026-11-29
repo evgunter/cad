@@ -547,7 +547,7 @@ pub(super) fn probe(
         let undecided = today == "undecided";
         let plain = plain_form(sess, node);
         if !undecided && plain.is_zero() {
-            if let Some(f) = sink() {
+            if let (Some(f), true) = (sink(), std::env::var_os("BOXFINISH_M16_FULL").is_some()) {
                 let _ = writeln!(
                     f.lock().unwrap(),
                     "ZERO\t{}\t{name}\t{today}\t{}",
@@ -649,7 +649,10 @@ pub(super) fn probe(
         } else {
             String::new()
         };
-        if let Some(f) = sink() {
+        let keep = undecided
+            || std::env::var_os("BOXFINISH_M16_FULL").is_some()
+            || reads.iter().any(|(_, r, ..)| r.class == "EMPTY");
+        if let (Some(f), true) = (sink(), keep) {
             let cells: Vec<String> = reads
                 .iter()
                 .map(|(st, r, form, ns)| {

@@ -11,8 +11,8 @@ use crate::m10_3_driver_interval::uniform;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, certifying_vector, drive};
 use editor_core::{
-    Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, Operand,
-    ProfileDoc, ProfileProgram, UnitSym, VarName,
+    Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, Operand, ProfileDoc,
+    ProfileProgram, UnitSym, VarName,
 };
 use geom_core::Tol;
 
@@ -93,7 +93,8 @@ fn m19_tilted_cut() {
             &doc,
             &analyzed,
             &DriveConfig {
-                max_leaves: std::env::var("BOXFINISH_M19_LEAVES").map_or(64, |v| v.parse().unwrap()),
+                max_leaves: std::env::var("BOXFINISH_M19_LEAVES")
+                    .map_or(64, |v| v.parse().unwrap()),
                 ..DriveConfig::default()
             },
             &editor_core::Stop::default(),
@@ -111,7 +112,11 @@ fn m19_tilted_cut() {
             {
                 let nominal = tilted_cut(0.5, half);
                 let ev = crate::blocks::run(&nominal);
-                if certifying_vector(&nominal, &ev).key() == v.witness_vector().key() { "EQUALS" } else { "DIFFERS FROM" }
+                if certifying_vector(&nominal, &ev).key() == v.witness_vector().key() {
+                    "EQUALS"
+                } else {
+                    "DIFFERS FROM"
+                }
             },
             v.certified().len(),
             v.refused().len(),
@@ -124,7 +129,10 @@ fn m19_tilted_cut() {
         let witness_key = v.witness_vector().key();
         for l in v.certified() {
             let span = spans(&l.box_);
-            println!("M19 half {half}: CERTIFIED {span:?} key {:032x}", l.verdict_vector_key);
+            println!(
+                "M19 half {half}: CERTIFIED {span:?} key {:032x}",
+                l.verdict_vector_key
+            );
             let (lo, hi) = span[0];
             for f in [0.0, 1.0, 0.5, 0.123, 0.377, 0.61, 0.889] {
                 let at = lo + f * (hi - lo);
@@ -143,8 +151,16 @@ fn m19_tilted_cut() {
                     .collect();
                 println!(
                     "M19 half {half}:   member lift={at:.6} f64 vector {} the witness's{}",
-                    if key == witness_key { "EQUALS" } else { "DIFFERS FROM" },
-                    if failed.is_empty() { String::new() } else { format!(" | failed nodes: {failed:?}") }
+                    if key == witness_key {
+                        "EQUALS"
+                    } else {
+                        "DIFFERS FROM"
+                    },
+                    if failed.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" | failed nodes: {failed:?}")
+                    }
                 );
             }
         }
