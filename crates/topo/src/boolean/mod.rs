@@ -2793,7 +2793,7 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// (C4's `Junction`): the pairs the no-crossings section pass
     /// answers by the junction's arm where the section is one tangent
     /// loop ([`ops::Exempt::NoCrossings`]).
-    pub(crate) junction_contacts: Vec<(FaceKey, FaceKey)>,
+    pub(in crate::boolean) junction_contacts: Vec<(FaceKey, FaceKey)>,
     /// Every cross-operand face pair the declaration door verified ONE
     /// carrier on the operands at rest (rung 2), sorted and
     /// deduplicated. The whole-shell `On` verdict reads these

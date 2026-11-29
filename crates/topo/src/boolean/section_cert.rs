@@ -1710,7 +1710,7 @@ pub(super) fn of_pair_section<T: Decide>(
 /// since the loop's count is not certified across the poses the margin
 /// admits; a rim junction glued on the loop answers it by its own arm
 /// (`ops::Exempt::NoCrossings`).
-pub(crate) fn lone_tangent_loop<T: Decide>(
+pub(in crate::boolean) fn lone_tangent_loop<T: Decide>(
     read: &Result<geom_brep::PairSection<T>, geom_brep::SectionError>,
 ) -> bool {
     use geom_brep::{ComponentShape, Components};
