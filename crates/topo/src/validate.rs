@@ -7081,6 +7081,17 @@ fn plus_v_errors<T: Decide>(
         errors.push(ValidationError::NegativeVolume { solid });
         return errors;
     }
+    geom_core::k_stats::m20::after(&format!(
+        "WALKED {}",
+        match walked {
+            Some(PlusVVerdict::Pass) => "Pass",
+            Some(PlusVVerdict::Refuse) => "Refuse",
+            Some(PlusVVerdict::Unresolved { .. }) => "Unresolved",
+            Some(PlusVVerdict::Undecided(_)) => "Undecided",
+            Some(PlusVVerdict::Uncomputable(_)) => "Uncomputable",
+            None => "None",
+        }
+    ));
     let undecided = |reading| ValidationError::OrientationUndecided { solid, reading };
     // The walk's verdict as the reader's fallback: a side, or why not.
     let volume = || match walked {

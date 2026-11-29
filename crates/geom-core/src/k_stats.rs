@@ -1319,6 +1319,12 @@ pub mod m20 {
             ));
         }
     }
+    /// `BOXFINISH_M20_DEEP`: an undecided outcome inside the door makes
+    /// its node undecided to the driver, wherever the door's caller sits.
+    pub fn deep() -> bool {
+        static V: OnceLock<bool> = OnceLock::new();
+        *V.get_or_init(|| std::env::var_os("BOXFINISH_M20_DEEP").is_some())
+    }
     pub fn note_mode() -> bool {
         static V: OnceLock<bool> = OnceLock::new();
         *V.get_or_init(|| std::env::var_os("BOXFINISH_M20_NOTE").is_some())
@@ -1418,7 +1424,7 @@ pub mod m20 {
             first.band.escalate(),
             first.margin.is_invalid(),
         ));
-        if note_mode() {
+        if (note_mode() || deep()) && !exempt(row) {
             NOTES.with(|n| n.borrow_mut().push((node, row)));
         }
         if forward() && !exempt(row) {

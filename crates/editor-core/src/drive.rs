@@ -2287,6 +2287,23 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
         if let Some(undecided) = log_read(escalations) {
             return undecided.at(node);
         }
+        // PROBE (M20): an undecided outcome inside the unlogged door, deep.
+        if geom_core::k_stats::m20::deep() {
+            let id = format!("{}", node.0);
+            if let Some((_, row)) = geom_core::k_stats::m20::notes()
+                .iter()
+                .find(|(n, _)| *n == id)
+            {
+                geom_core::k_stats::m20::line(&format!(
+                    "DEEP\t{}\t{id}\t{row}",
+                    geom_core::sym::m16::context_now()
+                ));
+                return LeafVerdict::Bisect {
+                    deciding: node,
+                    unsettled: Unsettled::Undecided,
+                };
+            }
+        }
         // (2) The error-enum arms.
         let Some(err) = failure else {
             continue;

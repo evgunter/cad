@@ -575,17 +575,41 @@ fn aim_turn() -> (f64, f64) {
 ///
 /// A refusal about the body: a face that does not walk, or whose plane
 /// or in-face walk refuses other than in band.
+#[track_caller]
 pub(crate) fn side_at_infinity<T: Decide, V>(
     body: &Body<T>,
     sel: &SolidFaces,
     band: Band,
     volume: impl FnOnce() -> Result<SolidContainment, V>,
 ) -> Result<Result<SolidContainment, SideUnread<V>>, PointInSolidError> {
+    let m20_at = {
+        let at = std::panic::Location::caller();
+        format!(
+            "{}:{}",
+            at.file().rsplit('/').next().unwrap_or("?"),
+            at.line()
+        )
+    };
     let read = match geom_core::k_stats::checking(|| cast_aims(body, sel, band))? {
-        Rays::Side(side) => Ok(side),
-        Rays::InBand(pair) => Err(SideUnread::InBand(pair)),
+        Rays::Side(side) => {
+            geom_core::k_stats::m20::after(&format!("SIDE {m20_at} cast answers {side:?}"));
+            Ok(side)
+        }
+        Rays::InBand(pair) => {
+            geom_core::k_stats::m20::after(&format!("SIDE {m20_at} cast in band"));
+            Err(SideUnread::InBand(pair))
+        }
         Rays::Unread { aimed, set_aside } => {
-            geom_core::k_stats::checking(volume).map_err(|volume| SideUnread::Fallback {
+            let n = set_aside.len();
+            let fell = geom_core::k_stats::checking(volume);
+            geom_core::k_stats::m20::after(&format!(
+                "SIDE {m20_at} unread aimed={aimed} set_aside={n} fallback={}",
+                match &fell {
+                    Ok(side) => format!("side {side:?}"),
+                    Err(_) => "refuses".to_owned(),
+                }
+            ));
+            fell.map_err(|volume| SideUnread::Fallback {
                 volume,
                 aimed,
                 set_aside,
