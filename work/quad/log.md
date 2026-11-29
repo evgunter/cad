@@ -493,3 +493,6 @@ PR 5568's fix pass.
   - **M1, ruled:** the `#[cfg(test)]` read counter in `piece_jets` is a hook added for a check's sake (implementer-discipline §8, DESIGN `[simple.checks]`), so it is dropped. The schedule's piece-count asserts stay; the remaining regressions get a written unguardable reason at the claim site.
   - **Class finding:** a fused or cached read whose key nothing checks is guarded only by containment rows. The equivalence row that both sides feed one key cannot see it. Brief future cache units to assert the key.
   - The fix pass is the lane's. The delta gets the orchestrator's read, not a second review.
+- 2026-11-29 — **PR 7873 merges** (head `c540c249`; merge `0104dd6c`). It closes the P1 `a-ball-and-cylinder-results-volume-is-a-fifth-of-the-boolean`.
+  - **Fix pass (orchestrator's read):** the round-0 cache is keyed and asserted; the test-only counter is gone; the material-sign read is lazy for a face holding exactly one pole; P4 `a-torus-chords-turn-and-round-zero-read-the-same-pieces-twice` was filed.
+  - **Merged over two reds that are not 7873's,** annotated on the PR: the `tools` job's tess-lint census (inherited; INSTR's main-red row) and the mesh-budget hang (INSIDE's P0).
