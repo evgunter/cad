@@ -808,7 +808,8 @@ enum OneCarrier {
 /// carrier ([`geom::Curve3::on_carrier`]), each foot seeded at the last
 /// so a closed carrier's parameter walks on through its turn, and the
 /// last foot, `gone`'s far end, must lie past `w` on the side away from
-/// `kept`, so the two do not overlap.
+/// `kept`, so the two do not overlap. A station read definitely off
+/// answers [`OneCarrier::Off`] whatever the others read.
 ///
 /// # Errors
 ///
@@ -840,17 +841,26 @@ fn one_carrier<T: Decide>(
     if carried_far(carrier, tw, backward, g.stored_carrier(), (gw, gx)).is_some() {
         return Ok(OneCarrier::Same);
     }
+    // A station read off answers whatever the others read; an undecided
+    // one refuses only where none is off.
     let mut from = tw;
     let mut zero: Option<geom_core::MarginDiag> = None;
+    let mut undecided = None;
     for i in 1..geom_brep::CERT_SAMPLES {
         let q = g.stored_carrier().eval(geom_brep::sample_param(gw, gx, i));
-        match carrier.on_carrier(q, from, band)? {
-            geom::OnCarrier::On { t, margin } => {
+        match carrier.on_carrier(q, from, band) {
+            Ok(geom::OnCarrier::On { t, margin }) => {
                 from = t;
                 zero = Some(zero.map_or(margin, |held| held.worst(margin)));
             }
-            geom::OnCarrier::Off => return Ok(OneCarrier::Off),
+            Ok(geom::OnCarrier::Off) => return Ok(OneCarrier::Off),
+            Err(why) => {
+                undecided.get_or_insert(why);
+            }
         }
+    }
+    if let Some(why) = undecided {
+        return Err(why);
     }
     let away = if backward {
         Sign::Negative
