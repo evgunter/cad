@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-02
 priority: P1
 cost: H
-blocked_on: [a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span, a-ball-and-cylinder-results-volume-is-a-fifth-of-the-boolean, a-ball-and-cylinder-booleans-result-gate-is-mostly-its-ray-readers, a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean, check-twos-turn-reads-first-speed-meters-at-a-tenth-of-a-ball-cylinder-boolean]
+blocked_on: [a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span, a-ball-and-cylinder-booleans-result-gate-is-mostly-its-ray-readers, a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean, check-twos-turn-reads-first-speed-meters-at-a-tenth-of-a-ball-cylinder-boolean]
 ---
 
 
