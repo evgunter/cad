@@ -153,7 +153,9 @@ use pncad::step_import::{
     StepImportError,
 };
 use pncad::sweep::blend::{BlendError, UnbuiltEnd};
-use pncad::sweep::{ExtrudeError, LoftError, RevolveError, SkinError, TubeError};
+use pncad::sweep::{
+    ExtrudeError, LoftError, RevolveError, SectionError, SegmentError, SkinError, TubeError,
+};
 use pncad::topo::splitting::SplitError as SplitOpError;
 use pncad::topo::{
     BooleanErrorKind, CensusContact, CensusSubject, CrossingSideVerdict, EntityId, JoinRefusal,
@@ -1736,10 +1738,8 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
     match err {
         SkinError::TooFewSections { .. } => "too_few_sections",
         SkinError::SectionShapeMismatch { .. } => "section_shape_mismatch",
-        SkinError::SectionProfile { .. } => "section_profile",
-        SkinError::EmptyProfile { .. } => "empty_profile",
+        SkinError::Section { source, .. } | SkinError::Profile(source) => section_error_tag(source),
         SkinError::DomainNotUnit { .. } => "domain_not_unit",
-        SkinError::DegenerateSection { .. } => "degenerate_section",
         SkinError::BadDegree { .. } => "bad_degree",
         SkinError::NoParameterStep { .. } => "no_parameter_step",
         SkinError::PathTangentVanishes { .. } => "path_tangent_vanishes",
@@ -1750,11 +1750,32 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
         SkinError::StationNotFinite { .. } => "station_not_finite",
         SkinError::Band(_) => "band",
         SkinError::RowMotionUndecided { .. } => "row_motion_undecided",
-        SkinError::ArcSweepUndecided { .. } => "arc_sweep_undecided",
         SkinError::ParametersInvalid { .. } => "parameters_invalid",
         SkinError::Fit(_) => "fit",
         SkinError::KnotAlgebra(_) => "knot_algebra",
         SkinError::Structure(_) => "structure",
+    }
+}
+
+/// The stable tag for one profile's refusal in a loft or path sweep —
+/// the inner arm of [`SkinError::Section`] and [`SkinError::Profile`],
+/// which a loft's section and a sweep's profile share.
+pub fn section_error_tag(err: &SectionError) -> &'static str {
+    match err {
+        SectionError::Profile(_) => "section_profile",
+        SectionError::Empty => "empty_profile",
+        SectionError::Segment(inner) => segment_error_tag(inner),
+    }
+}
+
+/// The stable tag for a segment's refusal to convert to a curve
+/// (`sweep::segment_curve`), and the inner arm of
+/// [`SectionError::Segment`].
+pub fn segment_error_tag(err: &SegmentError) -> &'static str {
+    match err {
+        SegmentError::Degenerate { .. } => "degenerate_segment",
+        SegmentError::ArcSweepUndecided { .. } => "arc_sweep_undecided",
+        SegmentError::Structure(_) => "segment_structure",
     }
 }
 

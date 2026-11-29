@@ -423,7 +423,8 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
 /// (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`):
 /// - an arc's weight `cos(Δ/2)` is an enclosure at `Interval`, from a
 ///   wide bulge or from rounding alone, so an arc section refuses at the
-///   carrier's door (`CarrierWeightNotAPoint`, until C6's S4/S5);
+///   carrier's door (`CarrierWeightNotAPoint`, until C6's S4/S5): a loft
+///   names the section holding it, and a path sweep its one profile;
 /// - four sections at v-degree 2 put a mean of their middle parameters
 ///   in the skin's knot vector: the fit encloses over a wide one (C6
 ///   S5c), and the skinned wall's carrier refuses it at its door
@@ -434,7 +435,11 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
 fn what_a_carrier_cannot_hold_refuses_typed_at_interval() {
     use geom_core::Interval;
     use geom_core::spline::SplineError;
-    use sweep::{LoftError, SkinError};
+    use sweep::{LoftError, SectionError, SegmentError, SkinError};
+    let weight = |e: &SegmentError| {
+        matches!(e, SegmentError::Structure(e)
+            if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }))
+    };
     let places = [0.0, 1.0].map(|z| at_height(Interval::from_f64(z)));
     for (what, b) in [
         ("a wide bulge", {
@@ -446,11 +451,28 @@ fn what_a_carrier_cannot_hold_refuses_typed_at_interval() {
             Interval::from_f64(0.2),
         ),
     ] {
-        match loft_body::<Interval>(&[section(b), section(b)], &places, 1, Tol::witness()) {
-            Err(LoftError::Skin(SkinError::Structure(e)))
-                if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }) => {}
+        let square = quad(Interval::one());
+        match loft_body::<Interval>(&[square, section(b)], &places, 1, Tol::witness()) {
+            Err(LoftError::Skin(SkinError::Section {
+                section: 1,
+                source: SectionError::Segment(e),
+            })) if weight(&e) => {}
             other => panic!(
-                "{what}: expected section 0's arc refusal, got {:?}",
+                "{what}: expected section 1's arc refusal, got {:?}",
+                other.map(|_| ())
+            ),
+        }
+        match sweep::test_support::sweep_body_construction::<Interval>(
+            &section(b),
+            SketchPlane::xy(),
+            &sweep::test_support::elbow_path(),
+            3,
+            1,
+            Tol::witness(),
+        ) {
+            Err(LoftError::Skin(SkinError::Profile(SectionError::Segment(e)))) if weight(&e) => {}
+            other => panic!(
+                "{what}: expected the swept profile's arc refusal, got {:?}",
                 other.map(|_| ())
             ),
         }
@@ -543,8 +565,10 @@ fn point_inputs_loft_in_t_at_interval() {
     }
 
     match at_interval(&[section(0.2), section(0.2)], &[0.0, 1.0], 1) {
-        Err(LoftError::Skin(SkinError::Structure(e)))
-            if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }) => {}
+        Err(LoftError::Skin(SkinError::Section {
+            section: 0,
+            source: sweep::SectionError::Segment(sweep::SegmentError::Structure(e)),
+        })) if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }) => {}
         other => panic!(
             "an arc section: expected its weight's refusal, got {:?}",
             other.map(|_| ())
@@ -767,7 +791,6 @@ fn make_compatible_at_interval_runs_the_knot_algebra_homogeneous() {
     let i = Interval::from_f64;
     let p = |x: f64, y: f64| Point2::new(i(x), i(y));
     let line = segment_curve::<Interval>(
-        0,
         SketchSegment::Line {
             a: p(0.0, 0.0),
             b: p(1.0, 0.0),
@@ -1022,9 +1045,8 @@ fn strip_skin<T: geom_core::spline::ProjectiveScalar>(b: T) -> geom::NurbsSurfac
     let curves: Vec<geom::NurbsCurve3<T>> = segs
         .into_iter()
         .zip([0.0, 1.0, 2.0, 4.0])
-        .enumerate()
-        .map(|(i, (seg, z))| {
-            segment_curve(i, seg, at_height(T::from_f64(z)).placement()).expect("a section curve")
+        .map(|(seg, z)| {
+            segment_curve(seg, at_height(T::from_f64(z)).placement()).expect("a section curve")
         })
         .collect();
     let compatible = make_compatible(&curves).expect("the strip is made compatible");

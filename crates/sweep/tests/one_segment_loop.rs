@@ -675,11 +675,13 @@ fn a_lofted_one_segment_section_is_four_quarter_walls() {
                 1,
                 tol(),
             ) {
-                Err(sweep::LoftError::Skin(sweep::SkinError::Structure(e)))
-                    if matches!(
-                        e.refusal(),
-                        geom_core::spline::SplineError::CarrierWeightNotAPoint { .. }
-                    ) => {}
+                Err(sweep::LoftError::Skin(sweep::SkinError::Section {
+                    section: 0,
+                    source: sweep::SectionError::Segment(sweep::SegmentError::Structure(e)),
+                })) if matches!(
+                    e.refusal(),
+                    geom_core::spline::SplineError::CarrierWeightNotAPoint { .. }
+                ) => {}
                 other => panic!(
                     "{what}: at Interval the loft refuses its arc weights at the carrier's \
                      door; once it builds, ask its tiers here: {:?}",
@@ -1185,15 +1187,14 @@ fn segment_curve_converts_a_closed_arc_only_as_one_full_turn() {
     ] {
         assert!(
             matches!(
-                sweep::segment_curve(0, seg, place),
-                Err(sweep::SkinError::DegenerateSection { section: 0, .. })
+                sweep::segment_curve(seg, place),
+                Err(sweep::SegmentError::Degenerate { .. })
             ),
             "{what}"
         );
     }
     for sweep in [TAU, -TAU] {
         let curve = sweep::segment_curve(
-            0,
             SketchSegment::Arc {
                 a,
                 b: a,

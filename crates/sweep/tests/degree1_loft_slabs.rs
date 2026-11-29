@@ -105,7 +105,7 @@ impl Shape {
         segments
             .into_iter()
             .map(|s| {
-                let curve = sweep::segment_curve(0, s, geom_core::Affine3::identity())
+                let curve = sweep::segment_curve(s, geom_core::Affine3::identity())
                     .expect("the segment converts");
                 curve.knot_values().runs().count() - 1
             })

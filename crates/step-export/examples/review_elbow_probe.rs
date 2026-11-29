@@ -31,7 +31,6 @@ fn duplicate_elbow(tol: Tol) -> topo::AtRestBody<f64> {
         [(-H, -H), (H, -H), (H, H), (-H, H)].map(|(x, y)| Point2::new(x, y)),
     )];
     let path = sweep::skin::segment_curve(
-        0,
         SketchSegment::Arc {
             a: Point2::new(0.0, 0.0),
             b: Point2::new(R, R),

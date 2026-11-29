@@ -898,11 +898,11 @@ fn an_extruded_box_and_an_euler_box_describe_every_edge_alike() {
 
 /// **A profile with no loops validates, and every sweep refuses it at
 /// its own door**: the empty region sweeps nothing. The extrude, the
-/// revolve and a path sweep refuse `EmptyProfile` in its words; a loft
-/// names the first empty section in the same words.
+/// revolve refuse `EmptyProfile` in its words; a loft names the first
+/// empty section in the same words, and a path sweep its one profile.
 #[test]
 fn a_profile_with_no_loops_refuses_at_every_sweep() {
-    use sweep::{LoftError, Revolution, RevolveAxis, RevolveError, SkinError};
+    use sweep::{LoftError, Revolution, RevolveAxis, RevolveError, SectionError, SkinError};
     const WORDS: &str =
         "profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
     let tol = Tol::witness();
@@ -937,7 +937,10 @@ fn a_profile_with_no_loops_refuses_at_every_sweep() {
         "revolve"
     );
 
-    let in_section_1 = SkinError::EmptyProfile { section: Some(1) };
+    let in_section_1 = SkinError::Section {
+        section: 1,
+        source: SectionError::Empty,
+    };
     assert_eq!(
         in_section_1.to_string(),
         format!("section 1's {WORDS}"),
@@ -961,10 +964,13 @@ fn a_profile_with_no_loops_refuses_at_every_sweep() {
     );
 
     // A path sweep's caller passed one profile: its words, no section.
-    let one_profile = SkinError::EmptyProfile { section: None };
-    assert_eq!(one_profile.to_string(), WORDS, "a path sweep");
+    let one_profile = SkinError::Profile(SectionError::Empty);
+    assert_eq!(
+        one_profile.to_string(),
+        format!("the {WORDS}"),
+        "a path sweep"
+    );
     let path = sweep::segment_curve(
-        0,
         geom_brep::SketchSegment::Line {
             a: Point2::new(0.0, 0.0),
             b: Point2::new(1.0, 0.0),

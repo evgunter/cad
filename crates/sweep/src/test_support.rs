@@ -1236,7 +1236,6 @@ pub fn bulge_arc(a: Point2<f64>, b: Point2<f64>, bulge: f64) -> SketchSegment<f6
 /// `(0, y, x)`.
 pub fn elbow_path() -> NurbsCurve3<f64> {
     segment_curve(
-        0,
         bulge_arc(
             Point2::new(0.0, 0.0),
             Point2::new(ELBOW_R, ELBOW_R),

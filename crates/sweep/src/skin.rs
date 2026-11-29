@@ -40,7 +40,7 @@
 //! value channel of the data ([`SpanLocate::point_value`]): same
 //! sections in, same structure out. An arc's sub-arc count and its turn
 //! and endpoint branches are decided over the brackets they read, for
-//! every member ([`SkinError::ArcSweepUndecided`]).
+//! every member ([`SegmentError::ArcSweepUndecided`]).
 //! A positivity the structure asks of a value (a chord that is not
 //! empty, a parameter step that ascends) holds for every value it
 //! stands for ([`SpanLocate::structure_positive`]), so at an enclosure
@@ -76,7 +76,7 @@
 //! the fit encloses over it, C6 S5c, and the wall's carrier refuses it
 //! until S5z). An arc's sweep structure
 //! (non-zero, its sub-arc count, a turn) is certified for every value
-//! it stands for ([`SkinError::ArcSweepUndecided`]). The knot algebra
+//! it stands for ([`SegmentError::ArcSweepUndecided`]). The knot algebra
 //! that makes sections compatible runs homogeneous at an enclosure
 //! scalar ([`make_compatible`], C6 S4), and its result enters through
 //! the same door. No topology decision is made here. A path sweep's
@@ -122,7 +122,7 @@ const SUB_ARC_ETA: f64 = 1.0 / 16.0;
 /// conditioned (`cos(Δ/2) ≥ cos((π/4)(1 + η))`).
 const MAX_SUB_ARC: f64 = core::f64::consts::FRAC_PI_2 * (1.0 + SUB_ARC_ETA);
 
-/// Which of an arc's sweep decisions [`SkinError::ArcSweepUndecided`]
+/// Which of an arc's sweep decisions [`SegmentError::ArcSweepUndecided`]
 /// names: each is structure read off the sweep, certified for every
 /// value it stands for (C6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,14 +180,118 @@ impl core::fmt::Display for PathDecision {
     }
 }
 
+/// **Why one segment does not convert to a curve** ([`segment_curve`]):
+/// a refusal about the segment alone, which names no place it sits —
+/// the door that knows where the segment is wraps it
+/// ([`SectionError::Segment`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum SegmentError {
+    /// The segment is degenerate (`what` says how): a zero-length
+    /// chord, a zero or non-finite sweep, an arc whose start is no
+    /// finite, positive distance from its centre, an arc between two
+    /// points sweeping a full turn or more, or an arc back to its own
+    /// start that is not one full turn. A section's validation decides
+    /// its segments' degeneracy under the band before a loft or sweep
+    /// converts them (`profile::validate`'s `vertex_separation`,
+    /// `segment_straightness` and `arc_diameter_clearance`), and this
+    /// arm names the same recourse those doors do.
+    Degenerate {
+        /// What was degenerate.
+        what: &'static str,
+    },
+    /// The arc's structure is not decided over the values it stands
+    /// for (C6): the bracket a decision reads (`which` names it; the
+    /// sweep's, or for [`ArcSweepDecision::Endpoints`] the endpoints'
+    /// distance) straddles that decision's breakpoint. The margin is
+    /// the bracket's distance to the breakpoint, as read; inputs narrow
+    /// enough that it clears zero lift the refusal. A bracket may be
+    /// wide from rounding alone: a constant sweep of exactly a full turn
+    /// between two points reads `T::tau()`'s own enclosure, which no
+    /// narrower input clears.
+    ArcSweepUndecided {
+        /// The decision.
+        which: ArcSweepDecision,
+        /// The sweep's distance to the breakpoint, as read.
+        margin: MarginDiag,
+    },
+    /// The curve's spline refused validated construction
+    /// (`CarrierWeightNotAPoint` for a weight wider than a point, C6's
+    /// interim until S4/S5).
+    Structure(Built<SplineError>),
+}
+
+/// The lever a segment refused over a value that is no point holds: the
+/// scalar it is converted in.
+const SEGMENT_POINT_SCALAR_LEVER: &str = "convert it at a point scalar";
+
+impl core::fmt::Display for SegmentError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Degenerate { what } => {
+                write!(f, "a segment is degenerate ({what}). {MOVE_RECOURSE}")
+            }
+            Self::ArcSweepUndecided { which, margin } => write!(
+                f,
+                "an arc leaves {which} undecided over the values it stands for: what it reads \
+                 is {margin} from the breakpoint. Recourse: narrow the range of that sweep or \
+                 those endpoints until it clears the breakpoint; the width may be rounding alone \
+                 (a constant sweep of exactly a full turn), and then \
+                 {SEGMENT_POINT_SCALAR_LEVER}"
+            ),
+            Self::Structure(e) if scalar_limit(e.refusal()) => write!(
+                f,
+                "the segment's spline refused: {e}. Recourse: {SEGMENT_POINT_SCALAR_LEVER}"
+            ),
+            Self::Structure(e) => write!(
+                f,
+                "the segment's spline refused: {e}. {KERNEL_LIMIT_RECOURSE}"
+            ),
+        }
+    }
+}
+
+impl core::error::Error for SegmentError {}
+
+/// **Why one section or profile does not skin**, read off that one
+/// profile alone: it names no index, and the door that knows which
+/// profile it is wraps it — a loft's section ([`SkinError::Section`]),
+/// a path sweep's one profile ([`SkinError::Profile`]). Its words open
+/// on the profile's noun, so each wrapper puts its own subject in
+/// front.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SectionError {
+    /// The profile failed the profile crate's validation door — the
+    /// same gate every extruded/revolved profile passes (one profile
+    /// vocabulary for all four body ops, so a profile that would not
+    /// extrude does not skin either).
+    Profile(ProfileError),
+    /// A profile with no loops: the empty region, which sweeps nothing.
+    Empty,
+    /// One of the profile's segments does not convert to a curve.
+    Segment(SegmentError),
+}
+
+impl core::fmt::Display for SectionError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Profile(e) => write!(f, "profile is not valid: {e}"),
+            Self::Empty => f.write_str(crate::EMPTY_PROFILE),
+            Self::Segment(e) => write!(f, "profile does not convert to curves: {e}"),
+        }
+    }
+}
+
+impl core::error::Error for SectionError {}
+
 /// Typed refusal of the §10.3/§10.4 constructions (closed enum, D4 ¶3).
 ///
-/// Every arm but the path sweep's is a STRUCTURAL statement about the
-/// inputs — section counts, loop counts, degrees, weights,
-/// solvability. Structure selection is exact-`f64` (C6), so none of
-/// those has an in-band twin; [`SkinError::DegenerateSection`]
-/// documents where the banded half of its user situation actually
-/// lives and carries that door's recourse. The path sweep decides its
+/// A refusal about one profile's own data is a [`SectionError`], and
+/// the door that knows which profile it is names it: a loft's section
+/// ([`SkinError::Section`], from [`loft_geometry`] and the loft body),
+/// a path sweep's one profile ([`SkinError::Profile`], from
+/// [`sweep_geometry`] and the sweep body). The flat arms are refusals
+/// across sections — counts, shapes, the parameterization, the fit and
+/// the knot algebra — and the path's. The path sweep decides its
 /// station tangents, chords and fold-backs under the band
 /// ([`sweep_places`]), so [`SkinError::PathTangentVanishes`],
 /// [`SkinError::PathStationsCoincide`] and [`SkinError::PathFoldsBack`]
@@ -216,26 +320,17 @@ pub enum SkinError {
         /// Which count disagreed (`"loops"` or `"segments"`).
         what: &'static str,
     },
-    /// A section failed the profile crate's validation door — the
-    /// same gate every extruded/revolved profile passes (one
-    /// profile vocabulary for all four body ops, so a section that
-    /// would not extrude does not skin either). Open chains are not a
-    /// case this door can meet: [`ProfileLoop`] closes by
-    /// construction, so the former open/closed-mixed refusal has
-    /// nothing left to refuse and the mixed skin is unrepresentable.
-    SectionProfile {
-        /// The offending section.
+    /// Loft section `section` does not skin, for a reason read off it
+    /// alone.
+    Section {
+        /// The section.
         section: usize,
-        /// The profile door's typed refusal.
-        source: ProfileError,
+        /// Why.
+        source: SectionError,
     },
-    /// A profile with no loops: the empty region, which sweeps
-    /// nothing.
-    EmptyProfile {
-        /// The first loft section with no loops; `None` for a path
-        /// sweep's one profile.
-        section: Option<usize>,
-    },
+    /// The path sweep's one profile does not skin, for a reason read
+    /// off it alone.
+    Profile(SectionError),
     /// A section curve does not live on the unit parameter domain the
     /// compatibility pass requires (`[0, 1]`, clamped).
     DomainNotUnit {
@@ -243,29 +338,6 @@ pub enum SkinError {
         section: usize,
         /// Its domain.
         domain: (f64, f64),
-    },
-    /// A section, or the path, is degenerate: a zero-length chord or a
-    /// zero-radius arc.
-    ///
-    /// **Where the in-band twin lives** (M5 PR 10 fix pass, review
-    /// MIN-1): not here. This module decides no section's degeneracy —
-    /// every comparison about a section is exact-`f64` structure
-    /// selection (C6), so there is no `Escalated` arm to pair with, and
-    /// inventing one would advertise a refusal nothing can produce. The banded half
-    /// of the user's situation sits one layer UP, in
-    /// `profile::validate`'s `vertex_separation` /
-    /// `segment_straightness` / `arc_diameter_clearance` predicates,
-    /// which every section passes before it reaches this module. This
-    /// arm catches the exactly-zero residue those doors let through by
-    /// construction, and it names the SAME recourse they do, so both
-    /// halves of one user situation still read alike across the layer
-    /// boundary (D4 ¶1's intent, honoured where the decision actually
-    /// is).
-    DegenerateSection {
-        /// Where it sits.
-        section: usize,
-        /// What was degenerate.
-        what: &'static str,
     },
     /// The chord-length v-parameterization takes no `f64` step from
     /// section `section − 1` to section `section`: the control rows it
@@ -347,23 +419,6 @@ pub enum SkinError {
         /// The control row, counted down the rows the
         /// parameterization reads.
         row: usize,
-    },
-    /// Section `section` has an arc whose structure is not decided
-    /// over the values it stands for (C6): the bracket a decision reads
-    /// (`which` names it; the sweep's, or for [`ArcSweepDecision::Endpoints`]
-    /// the endpoints' distance) straddles that decision's breakpoint.
-    /// The margin is the bracket's distance to the breakpoint, as read;
-    /// inputs narrow enough that it clears zero lift the refusal. A
-    /// bracket may be wide from rounding alone: a constant sweep of
-    /// exactly a full turn between two points reads `T::tau()`'s own
-    /// enclosure, which no narrower input clears.
-    ArcSweepUndecided {
-        /// The section.
-        section: usize,
-        /// The decision.
-        which: ArcSweepDecision,
-        /// The sweep's distance to the breakpoint, as read.
-        margin: MarginDiag,
     },
     /// The parameterization a caller gave [`skin_on`] is not one per
     /// section, clamped `0 → 1` and strictly ascending.
@@ -453,22 +508,13 @@ impl core::fmt::Display for SkinError {
                 "section {section} has {found} {what} and section 0 has {expected}, but \
                  sections are matched by index. Recourse: supply sections with the same shape"
             ),
-            Self::SectionProfile { section, source } => {
-                write!(f, "section {section} is not a valid profile: {source}")
-            }
-            Self::EmptyProfile { section: None } => f.write_str(crate::EMPTY_PROFILE),
-            Self::EmptyProfile {
-                section: Some(section),
-            } => write!(f, "section {section}'s {}", crate::EMPTY_PROFILE),
+            Self::Section { section, source } => write!(f, "section {section}'s {source}"),
+            Self::Profile(source) => write!(f, "the {source}"),
             Self::DomainNotUnit { section, domain } => write!(
                 f,
                 "section {section} lives on [{}, {}], not the unit domain the sections are \
                  matched on",
                 domain.0, domain.1
-            ),
-            Self::DegenerateSection { section, what } => write!(
-                f,
-                "section {section} is degenerate ({what}). {MOVE_RECOURSE}"
             ),
             Self::NoParameterStep { section } => write!(
                 f,
@@ -528,18 +574,6 @@ impl core::fmt::Display for SkinError {
                 "whether control row {row} moves between the sections is not decided over the \
                  values they stand for, so the skin's parameterization is not one for them \
                  all. Recourse: narrow the range, or {POINT_SCALAR_LEVER}"
-            ),
-            Self::ArcSweepUndecided {
-                section,
-                which,
-                margin,
-            } => write!(
-                f,
-                "section {section} has an arc that leaves {which} undecided over the values it \
-                 stands for: what it reads is {margin} from the breakpoint. Recourse: narrow the \
-                 range of that sweep or those endpoints until it clears the breakpoint; the width \
-                 may be rounding alone (a constant sweep of exactly a full turn), and then \
-                 {POINT_SCALAR_LEVER}"
             ),
             Self::ParametersInvalid { params, sections } if params == sections => write!(
                 f,
@@ -639,19 +673,22 @@ pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Option<Vec<(f64
 ///
 /// The 2-D control points are mapped through `place` — an affine map,
 /// under which a NURBS is exactly a NURBS with the same weights and
-/// knots (control points transform, nothing else moves).
+/// knots (control points transform, nothing else moves). No decision
+/// reads `place`: a segment refuses alike on every placement, and its
+/// curve on one placement is its curve on another mapped through the
+/// change of placement.
 ///
 /// # Errors
 ///
-/// [`SkinError::DegenerateSection`] for a line of zero length, a zero
+/// [`SegmentError::Degenerate`] for a line of zero length, a zero
 /// or non-finite sweep, an arc whose start is not a finite, positive
 /// distance from its centre, an arc between two points sweeping a full
 /// turn or more, or an arc back to its own start that is not one full
 /// turn (D1's full turn, one segment at one vertex, is the one that
-/// converts); [`SkinError::ArcSweepUndecided`] for an arc whose sweep
+/// converts); [`SegmentError::ArcSweepUndecided`] for an arc whose sweep
 /// or endpoints leave one of those decisions, or its sub-arc count,
 /// undecided over the values they stand for;
-/// [`SkinError::Structure`] if validated construction refuses
+/// [`SegmentError::Structure`] if validated construction refuses
 /// (`CarrierWeightNotAPoint` for a weight wider than a point, C6's
 /// interim until S4/S5).
 // `!(x > 0)` and `!(a < b)` are deliberate NaN-catching (the
@@ -659,11 +696,11 @@ pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Option<Vec<(f64
 // the refusal arm, not slip through a negated comparison.
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub fn segment_curve<T: SpanLocate>(
-    section: usize,
     seg: SketchSegment<T>,
     place: Affine3<T>,
-) -> Result<NurbsCurve3<T>, SkinError> {
-    let degenerate = |what: &'static str| SkinError::DegenerateSection { section, what };
+) -> Result<NurbsCurve3<T>, SegmentError> {
+    let degenerate = |what: &'static str| SegmentError::Degenerate { what };
+    let built = |e| SegmentError::Structure(Built::new(e));
     let world = |p: Point2<T>| place.transform_point(Point3::new(p.x, p.y, T::zero()));
     let (two, three) = (
         NonZeroUsize::MIN.saturating_add(1),
@@ -691,8 +728,7 @@ pub fn segment_curve<T: SpanLocate>(
             // and over the endpoints' distance, which of those two it is.
             // A bracket that straddles a breakpoint refuses typed, with
             // the margin a narrower box lifts.
-            let undecided = |which, lo: f64, hi: f64| SkinError::ArcSweepUndecided {
-                section,
+            let undecided = |which, lo: f64, hi: f64| SegmentError::ArcSweepUndecided {
                 which,
                 margin: MarginDiag::enclosure(lo, hi),
             };
@@ -1309,7 +1345,8 @@ pub struct LoftGeometry<T: Real = f64> {
     pub sections: Vec<Vec<Vec<NurbsCurve3<T>>>>,
     /// **Each input section's canonical form**, in input order — the
     /// `ValidatedProfile` [`validate_sections`] decided at the door and
-    /// the walls were skinned from. Kept for the same reason
+    /// the walls were skinned from; a path sweep's one profile's, on
+    /// each station's plane. Kept for the same reason
     /// [`Self::sections`] is: the body assembly's end caps ARE section
     /// 0's and section `k − 1`'s profiles, so handing the decided form
     /// over is what makes the caps the walls' own sections rather than
@@ -1465,7 +1502,7 @@ fn validate_sections<T: Decide, L: SectionLoop<T>>(
         .enumerate()
         .map(|(i, (loops, place))| {
             L::validate_recording(*place, loops.clone(), tol)
-                .map_err(|source| SkinError::SectionProfile { section: i, source })
+                .map_err(|e| section_refusal(i, SectionError::Profile(e)))
         })
         .collect()
 }
@@ -1475,7 +1512,7 @@ fn validate_sections<T: Decide, L: SectionLoop<T>>(
 ///
 /// # Errors
 ///
-/// [`SkinError::SectionProfile`] for a section that does not validate.
+/// [`SkinError::Section`] for a section that does not validate.
 pub(crate) fn validate_at_t<T: Decide, L: SectionLoop<T>>(
     sections: &[Section<L>],
     places: &[SketchPlane<T>],
@@ -1494,7 +1531,7 @@ pub(crate) fn validate_at_t<T: Decide, L: SectionLoop<T>>(
 ///
 /// # Errors
 ///
-/// [`SkinError::SectionProfile`] for a section whose values this scalar
+/// [`SkinError::Section`] for a section whose values this scalar
 /// cannot validate along the record.
 pub(crate) fn validate_guided<T: Decide, L: SectionLoop<T>>(
     sections: &[Section<L>],
@@ -1509,7 +1546,7 @@ pub(crate) fn validate_guided<T: Decide, L: SectionLoop<T>>(
         .enumerate()
         .map(|(i, ((loops, place), structure))| {
             L::validate_guided(*place, loops.clone(), tol, structure)
-                .map_err(|source| SkinError::SectionProfile { section: i, source })
+                .map_err(|e| section_refusal(i, SectionError::Profile(e)))
         })
         .collect()
 }
@@ -1555,12 +1592,12 @@ pub(crate) fn validate_guided<T: Decide, L: SectionLoop<T>>(
 ///
 /// [`SkinError::TooFewSections`], [`SkinError::SectionShapeMismatch`]
 /// naming the disagreeing section and count,
-/// [`SkinError::SectionProfile`] for a section the profile door
-/// refuses, [`SkinError::EmptyProfile`] for one with no loops,
+/// [`SkinError::Section`] for a section the profile door refuses, one
+/// with no loops, or one a segment of which [`segment_curve`] refuses,
 /// [`SkinError::BadDegree`], [`SkinError::ParametersInvalid`] for
 /// `params` that are not one per section, clamped `0 → 1` and strictly
-/// ascending, and every refusal [`segment_curve`], [`make_compatible`]
-/// and [`skin_on`] carry.
+/// ascending, and every refusal [`make_compatible`] and [`skin_on`]
+/// carry.
 pub fn loft_geometry<L: SectionLoop>(
     sections: &[Section<L>],
     places: &[SketchPlane<f64>],
@@ -1570,7 +1607,7 @@ pub fn loft_geometry<L: SectionLoop>(
 ) -> Result<LoftGeometry, SkinError> {
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
     check_parameters(params, sections.len())?;
-    let compat = compatible_strips(&validated, places)?;
+    let compat = compatible_strips(&loft_curves(&validated, places)?)?;
     skin_strips(validated, compat, v_degree, params)
 }
 
@@ -1630,14 +1667,11 @@ pub(crate) fn check_counts(k: usize, places: usize, v_degree: usize) -> Result<(
 ///
 /// # Errors
 ///
-/// [`SkinError::EmptyProfile`] naming the first section with no loops,
-/// then [`SkinError::SectionShapeMismatch`] naming the disagreeing
+/// [`SkinError::Section`] naming the first section with no loops, then [`SkinError::SectionShapeMismatch`] naming the disagreeing
 /// section and count.
 pub(crate) fn check_shapes<T: Real>(validated: &[ValidatedProfile<T>]) -> Result<(), SkinError> {
     if let Some(section) = validated.iter().position(|s| s.loops().is_empty()) {
-        return Err(SkinError::EmptyProfile {
-            section: Some(section),
-        });
+        return Err(section_refusal(section, SectionError::Empty));
     }
     let loops = validated[0].loops().len();
     for (i, s) in validated.iter().enumerate().skip(1) {
@@ -1663,25 +1697,87 @@ pub(crate) fn check_shapes<T: Real>(validated: &[ValidatedProfile<T>]) -> Result
     Ok(())
 }
 
-/// The compatible section curves of every strip, `[loop][segment]`,
-/// each strip one curve per section.
+/// Loft section `section`'s refusal of its own data.
+const fn section_refusal(section: usize, source: SectionError) -> SkinError {
+    SkinError::Section { section, source }
+}
+
+/// A profile's section curves, `[loop][segment]`: each canonical
+/// segment converted on `place` ([`segment_curve`]).
+fn section_curves<T: SpanLocate>(
+    profile: &ValidatedProfile<T>,
+    place: Affine3<T>,
+) -> Result<Vec<Vec<NurbsCurve3<T>>>, SegmentError> {
+    profile
+        .loops()
+        .iter()
+        .map(|lp| {
+            (0..lp.vertices().len())
+                .map(|j| segment_curve(vertex_segment(lp, j), place))
+                .collect()
+        })
+        .collect()
+}
+
+/// A loft's section curves, `[section][loop][segment]`: each section
+/// converted on its own placement, a refusal naming the section.
 #[allow(clippy::type_complexity)]
-pub(crate) fn compatible_strips<T: SpanLocate>(
+pub(crate) fn loft_curves<T: SpanLocate>(
     validated: &[ValidatedProfile<T>],
     places: &[SketchPlane<T>],
 ) -> Result<Vec<Vec<Vec<NurbsCurve3<T>>>>, SkinError> {
-    (0..validated[0].loops().len())
+    validated
+        .iter()
+        .zip(places)
+        .enumerate()
+        .map(|(i, (s, place))| {
+            section_curves(s, place.placement())
+                .map_err(|e| section_refusal(i, SectionError::Segment(e)))
+        })
+        .collect()
+}
+
+/// A path sweep's section curves, `[station][loop][segment]`: the one
+/// profile converted once in its sketch coordinates, each curve then
+/// carried onto every station's placement. A placement is affine, so
+/// the carried curve is the one [`segment_curve`] makes on it, and no
+/// refusal of the conversion reads the placement.
+#[allow(clippy::type_complexity)]
+pub(crate) fn swept_curves<T: SpanLocate>(
+    profile: &ValidatedProfile<T>,
+    places: &[SketchPlane<T>],
+) -> Result<Vec<Vec<Vec<NurbsCurve3<T>>>>, SkinError> {
+    let sketch = section_curves(profile, Affine3::identity())
+        .map_err(|e| SkinError::Profile(SectionError::Segment(e)))?;
+    Ok(places
+        .iter()
+        .map(|place| {
+            let place = place.placement();
+            sketch
+                .iter()
+                .map(|lp| {
+                    lp.iter()
+                        .map(|c| c.map_points(|p| place.transform_point(p)))
+                        .collect()
+                })
+                .collect()
+        })
+        .collect())
+}
+
+/// The compatible section curves of every strip, `[loop][segment]`,
+/// each strip one curve per section, from each section's curves
+/// `[section][loop][segment]`.
+#[allow(clippy::type_complexity)]
+pub(crate) fn compatible_strips<T: SpanLocate>(
+    sections: &[Vec<Vec<NurbsCurve3<T>>>],
+) -> Result<Vec<Vec<Vec<NurbsCurve3<T>>>>, SkinError> {
+    (0..sections[0].len())
         .map(|l| {
-            (0..validated[0].loops()[l].vertices().len())
+            (0..sections[0][l].len())
                 .map(|j| {
-                    let raw: Vec<NurbsCurve3<T>> = validated
-                        .iter()
-                        .zip(places)
-                        .enumerate()
-                        .map(|(i, (s, place))| {
-                            segment_curve(i, vertex_segment(&s.loops()[l], j), place.placement())
-                        })
-                        .collect::<Result<_, _>>()?;
+                    let raw: Vec<NurbsCurve3<T>> =
+                        sections.iter().map(|s| s[l][j].clone()).collect();
                     make_compatible(&raw)
                 })
                 .collect()
@@ -1949,8 +2045,8 @@ fn section_slab<T: SpanLocate>(pair: &[NurbsCurve3<T>]) -> Result<Arc<NurbsSurfa
 /// # Errors
 ///
 /// [`SkinError::TooFewSections`], [`SkinError::SectionShapeMismatch`]
-/// (placement, loop and segment counts), [`SkinError::SectionProfile`],
-/// [`SkinError::BadDegree`], and every refusal [`segment_curve`],
+/// (placement, loop and segment counts), [`SkinError::Section`],
+/// [`SkinError::BadDegree`], and every refusal
 /// [`make_compatible`] and [`skin_parameters`] carry.
 ///
 /// ```
@@ -2001,7 +2097,7 @@ pub fn loft_parameters<L: SectionLoop>(
     tol: Tol,
 ) -> Result<Vec<f64>, SkinError> {
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
-    strip_parameters(&compatible_strips(&validated, places)?)
+    strip_parameters(&compatible_strips(&loft_curves(&validated, places)?)?)
 }
 
 // ---------------------------------------------------------------------
@@ -2031,10 +2127,11 @@ pub fn loft_parameters<L: SectionLoop>(
 ///
 /// # Errors
 ///
-/// [`SkinError::EmptyProfile`] (no section) for a profile with no
-/// loops, [`SkinError::TooFewSections`] for `stations < 2`, every
-/// refusal [`sweep_places`] makes, plus every refusal [`loft_geometry`]
-/// carries.
+/// [`SkinError::Profile`] for a profile with no loops, one the profile
+/// door refuses, or one a segment of which [`segment_curve`] refuses;
+/// [`SkinError::TooFewSections`] for `stations < 2`, every refusal
+/// [`sweep_places`] makes, [`SkinError::BadDegree`], and every refusal
+/// [`make_compatible`] and [`skin_on`] carry.
 pub fn sweep_geometry<L: SectionLoop>(
     profile: &[L],
     plane: SketchPlane<f64>,
@@ -2044,12 +2141,19 @@ pub fn sweep_geometry<L: SectionLoop>(
     tol: Tol,
 ) -> Result<LoftGeometry, SkinError> {
     if profile.is_empty() {
-        return Err(SkinError::EmptyProfile { section: None });
+        return Err(SkinError::Profile(SectionError::Empty));
     }
     let carry = PathCarry::of(path, stations, tol)?;
     let places = carry.place(plane)?;
-    let sections: Vec<Section<L>> = core::iter::repeat_n(profile.to_vec(), stations).collect();
-    loft_geometry(&sections, &places, v_degree, &carry.params(), tol)
+    check_counts(places.len(), places.len(), v_degree)?;
+    let (validated, _) = L::validate_recording(plane, profile.to_vec(), tol)
+        .map_err(|e| SkinError::Profile(SectionError::Profile(e)))?;
+    let compat = compatible_strips(&swept_curves(&validated, &places)?)?;
+    let canonical = places
+        .iter()
+        .map(|p| validated.clone().on_plane(*p))
+        .collect();
+    skin_strips(canonical, compat, v_degree, &carry.params())
 }
 
 /// The K funnel name of a path sweep's station tangent: the path's

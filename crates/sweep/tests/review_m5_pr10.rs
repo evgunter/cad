@@ -46,7 +46,7 @@ fn review_arc_exactness_dense_and_signed_turn() {
         // chord endpoint at angle theta from a.
         let theta = 4.0 * f64::atan(bulge);
         let b = Point2::new(theta.cos(), theta.sin());
-        let c = segment_curve(0, bulge_arc(a, b, bulge), Affine3::identity()).expect("converts");
+        let c = segment_curve(bulge_arc(a, b, bulge), Affine3::identity()).expect("converts");
         let n = 4096usize;
         let mut prev = f64::atan2(0.0, 1.0);
         let mut turn = 0.0f64;
@@ -308,7 +308,6 @@ fn small_rectangle() -> sweep::Section {
 fn a_half_turn_arc_sweeps_its_exact_tangents() {
     use sweep::skin::sweep_geometry;
     let path = segment_curve(
-        0,
         bulge_arc(Point2::new(0.0, 0.0), Point2::new(0.0, 2.0), 1.0),
         Affine3::identity(),
     )

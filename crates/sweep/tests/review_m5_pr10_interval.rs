@@ -47,7 +47,6 @@ fn review_interval_containment_dense_loft_and_sweep() {
     }
     // A curved path: rotated frames exercise every affine component.
     let path = segment_curve(
-        0,
         bulge_arc(Point2::new(0.0, 0.0), Point2::new(3.0, 3.0), 0.4),
         geom_core::Affine3::identity(),
     )

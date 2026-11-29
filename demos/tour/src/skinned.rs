@@ -187,7 +187,7 @@ pub fn narration(tol: Tol) {
     let Segment::Arc(arc) = lp.segments()[0] else {
         unreachable!("a bulge of 0.4 lowers to an arc");
     };
-    let path = segment_curve(0, SketchSegment::Arc { a, b, arc }, Affine3::identity())
+    let path = segment_curve(SketchSegment::Arc { a, b, arc }, Affine3::identity())
         .expect("the path converts");
     // The starting placement is the world frame at the path's start,
     // turned onto its start tangent by the least turn.

@@ -122,8 +122,9 @@ use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::skin::{
-    PathCarry, Section, SectionLoop, SkinError, body_walls, check_counts, check_shapes,
-    compatible_strips, validate_at_t, validate_guided, validate_loft,
+    PathCarry, Section, SectionError, SectionLoop, SkinError, body_walls, check_counts,
+    check_shapes, compatible_strips, loft_curves, swept_curves, validate_at_t, validate_guided,
+    validate_loft,
 };
 use crate::swept::{
     CapEnd, SweptSeg, cap_plane, describe_face_rim_at_rest, face_surface_key, placed_segment_spec,
@@ -841,11 +842,15 @@ fn build<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>>(
 
 /// Where a loft's sections at `T` come from.
 enum SectionsAtT<'a, T: Real, L> {
-    /// Loops: [`loft_body`]'s and [`sweep_body`]'s.
+    /// Loops: [`loft_body`]'s.
     Loops(&'a [Section<L>]),
     /// Canonical forms the caller validated at `T`
     /// ([`loft_profiles`]).
     Validated(&'a [ValidatedProfile<T>]),
+    /// A path sweep's one profile, at every one of its `stations`
+    /// ([`sweep_body`]'s): validated once and converted once, its
+    /// refusals the profile's ([`SkinError::Profile`]).
+    Swept { profile: &'a [L], stations: usize },
 }
 
 impl<T: Decide, L: SectionLoop<T>> SectionsAtT<'_, T, L> {
@@ -853,6 +858,7 @@ impl<T: Decide, L: SectionLoop<T>> SectionsAtT<'_, T, L> {
         match self {
             Self::Loops(s) => s.len(),
             Self::Validated(s) => s.len(),
+            Self::Swept { stations, .. } => *stations,
         }
     }
 
@@ -870,6 +876,10 @@ impl<T: Decide, L: SectionLoop<T>> SectionsAtT<'_, T, L> {
             Self::Validated(sections) => {
                 sections.iter().position(|p| !profile_all(p, T::is_bounded))
             }
+            Self::Swept { profile, .. } => (!profile
+                .iter()
+                .all(|lp| loop_all(lp.as_profile_loop(), T::is_bounded)))
+            .then_some(0),
         }
     }
 }
@@ -893,6 +903,16 @@ struct LoftBuild<'a, T: Real, L> {
 }
 
 impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
+    /// A path sweep's one validated profile at every station: validation
+    /// is 2-D, so the canonical form holds on every station's plane
+    /// ([`ValidatedProfile::on_plane`]).
+    fn at_stations(&self, validated: &ValidatedProfile<T>) -> Vec<ValidatedProfile<T>> {
+        self.places
+            .iter()
+            .map(|p| validated.clone().on_plane(*p))
+            .collect()
+    }
+
     /// **The loft in `T`**, over `canonical`, the sections validated at
     /// `T`: the stacking door, the walls ([`body_walls`]: the section
     /// curves, their compatibility, the parameters and the solve) and the caps
@@ -901,9 +921,17 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
     /// functions of them, and one wider than a point gives walls and
     /// caps that enclose its family.
     fn in_t(&self, canonical: Vec<ValidatedProfile<T>>) -> Result<Lofted<T, Body<T>>, LoftError> {
+        let curves = match self.sections {
+            SectionsAtT::Swept { .. } => swept_curves(&canonical[0], self.places),
+            SectionsAtT::Loops(_) | SectionsAtT::Validated(_) => {
+                loft_curves(&canonical, self.places)
+            }
+        }
+        .map_err(LoftError::Skin)?;
         let (walls, section_params, pinned) = loft_walls(
             self.places,
             &canonical,
+            &curves,
             self.v_degree,
             self.params,
             self.tol,
@@ -920,7 +948,8 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
 }
 
 /// A loft's walls `[loop][segment][slab]`, the v each section sits at
-/// and the stacking door's verdict, over sections validated at `T`: the
+/// and the stacking door's verdict, over sections validated at `T` and
+/// their curves `[section][loop][segment]`: the
 /// compatible strips and their sub-arc joints ([`strip_joints`]), the
 /// door over them, then the walls ([`body_walls`]) with the corners and
 /// joints the door pinned.
@@ -928,6 +957,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
 fn loft_walls<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
     canonical: &[ValidatedProfile<T>],
+    curves: &[Vec<Vec<geom::NurbsCurve3<T>>>],
     v_degree: usize,
     shares: Option<&[f64]>,
     tol: Tol,
@@ -940,7 +970,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
     LoftError,
 > {
     let band = Band::linear(tol).map_err(LoftError::Band)?;
-    let compat = compatible_strips(canonical, places).map_err(LoftError::Skin)?;
+    let compat = compatible_strips(curves).map_err(LoftError::Skin)?;
     let joints = strip_joints(&compat)?;
     let strips = compat.iter().map(|lp| strip_points(lp)).collect();
     let pinned = stacking::stacking_door(places, canonical, &strips, &joints, v_degree, band, tol)?;
@@ -990,6 +1020,22 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> ProjectiveSplit<T> for L
                 check_shapes(sections).map_err(LoftError::Skin)?;
                 sections.to_vec()
             }
+            SectionsAtT::Swept { profile, .. } => {
+                let start = self.places[0];
+                let channel_start = start.point_value().unwrap_or_else(|| {
+                    unreachable!("a finite placement at a projective scalar has a point value")
+                });
+                let channel = profile.iter().map(SectionLoop::channel).collect();
+                let (_, structure) = <L::Channel as SectionLoop>::validate_recording(
+                    channel_start,
+                    channel,
+                    self.tol,
+                )
+                .map_err(profile_refusal)?;
+                let validated = L::validate_guided(start, profile.to_vec(), self.tol, &structure)
+                    .map_err(profile_refusal)?;
+                self.at_stations(&validated)
+            }
         };
         self.in_t(canonical)
     }
@@ -1007,10 +1053,21 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> ProjectiveSplit<T> for L
                 validate_at_t(sections, self.places, self.tol).map_err(LoftError::Skin)?
             }
             SectionsAtT::Validated(sections) => sections.to_vec(),
+            SectionsAtT::Swept { profile, .. } => {
+                let (validated, _) =
+                    L::validate_recording(self.places[0], profile.to_vec(), self.tol)
+                        .map_err(profile_refusal)?;
+                return self.in_t(self.at_stations(&validated));
+            }
         };
         check_shapes(&canonical).map_err(LoftError::Skin)?;
         self.in_t(canonical)
     }
+}
+
+/// A path sweep's refusal of its one profile's validation.
+fn profile_refusal(e: profile::ProfileError) -> LoftError {
+    LoftError::Skin(SkinError::Profile(SectionError::Profile(e)))
 }
 
 /// **A wall cut at its creases in `u`**: one wall per stretch between
@@ -1881,8 +1938,9 @@ fn arc_all<T: Real>(arc: &geom_core::Arc2<T>, holds: impl Fn(T) -> bool + Copy) 
 ///
 /// [`loft_body`]'s paragraph of that name applies, and lands softly
 /// here for a reason worth knowing: every section is the SAME profile,
-/// so every section canonicalizes identically and the index pairing is
-/// the identity whatever the profile's vertex order was. What the
+/// validated once and converted once, so every station holds one
+/// canonical form and the index pairing is the identity whatever the
+/// profile's vertex order was. What the
 /// authored start still decides is which wall of the
 /// built body is which — the segment order the returned
 /// [`Lofted::side_faces`] is keyed in. The body's roll comes from the
@@ -1907,9 +1965,9 @@ fn arc_all<T: Real>(arc: &geom_core::Arc2<T>, holds: impl Fn(T) -> bool + Copy) 
 /// # Errors
 ///
 /// [`LoftError`] — every door named on the enum, with every refusal
-/// [`crate::sweep_places`] makes arriving through [`LoftError::Skin`];
-/// a profile with no loops is [`SkinError::EmptyProfile`] with no
-/// section.
+/// [`crate::sweep_places`] makes arriving through [`LoftError::Skin`],
+/// and every refusal of the one profile's own data as
+/// [`SkinError::Profile`].
 ///
 /// # Panics
 ///
@@ -1940,24 +1998,17 @@ pub(crate) fn sweep_body_construction<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
     if profile.is_empty() {
-        return Err(LoftError::Skin(SkinError::EmptyProfile { section: None }));
+        return Err(LoftError::Skin(SkinError::Profile(SectionError::Empty)));
     }
     let carry = PathCarry::of(path, stations, tol).map_err(LoftError::Skin)?;
     let places = carry.place(plane).map_err(LoftError::Skin)?;
-    let sections: Vec<Section<_>> = core::iter::repeat_n(profile.to_vec(), places.len()).collect();
     build(
-        SectionsAtT::Loops(&sections),
-        &places,
-        // The stations at `f64`, minted from the start frame's point
-        // value: read only where the structure is selected on the value
-        // channel.
-        &|| {
-            plane
-                .point_value()
-                .map(|start| carry.place(start))
-                .transpose()
-                .map_err(LoftError::Skin)
+        SectionsAtT::Swept {
+            profile,
+            stations: places.len(),
         },
+        &places,
+        &|| Ok(None),
         Some(&carry.params()),
         v_degree,
         tol,
@@ -1989,7 +2040,8 @@ pub(crate) fn f64_body_held_as_points<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
     let (canonical, _) = validate_loft(sections, places, v_degree, tol).map_err(LoftError::Skin)?;
-    let (walls, params, pinned) = loft_walls(places, &canonical, v_degree, None, tol)?;
+    let curves = loft_curves(&canonical, places).map_err(LoftError::Skin)?;
+    let (walls, params, pinned) = loft_walls(places, &canonical, &curves, v_degree, None, tol)?;
     let held_places = crate::test_support::lift_places::<T>(places, tol);
     let held: Vec<ValidatedProfile<T>> = canonical
         .into_iter()

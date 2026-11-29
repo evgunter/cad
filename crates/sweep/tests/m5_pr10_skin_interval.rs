@@ -27,7 +27,6 @@ fn ring() -> f64 {
 fn strip() -> Vec<NurbsCurve3<f64>> {
     let at = |z: f64, s: f64| {
         segment_curve(
-            0,
             bulge_arc(
                 Point2::new(2.0 * s, 0.0),
                 Point2::new(2.0 * s, 1.0 * s),
