@@ -311,7 +311,8 @@ fn review_fuzz_head_against_main_and_order() {
                 note("f64 BOUND VIOLATED".into(), format!("{ex} upper {upper:e}"));
             }
         }
-        if k % 20 == 0 {
+        let meets = |p: &PlaneDesc<f64>| p.normal.dot(p.origin - c).abs() < r * 0.999_999;
+        if k % 20 == 0 && meets(&a) && meets(&b) {
             use geom_core::Interval;
             let iv = |p: &PlaneDesc<f64>| PlaneDesc {
                 origin: Point3::new(

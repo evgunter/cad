@@ -207,7 +207,7 @@ fn review2_fuzz_wide() {
             let d2 = b.normal.dot(b.origin - c);
             let cos = a.normal.dot(b.normal);
             let m_off = (d1 - cos.signum() * d2).abs();
-            let h_off = crate::plane_eq::pair_offset(d1, d2, cos);
+            let h_off = crate::plane_eq::PairReading::of(&a, &b, e.reach).offset;
             let ex = format!(
                 "R {r:e} main offset {m_off:e} head offset {h_off:e} d1 {d1:e} d2 {d2:e} \
                  sin {:e} truth {t:?} a {a:?} b {b:?} c {c:?}",
@@ -381,6 +381,11 @@ fn review2_interval_one_holds_over_its_box() {
         let (a, b, c) = wide_pose(&mut rng, r, z, 1.0, 1.0, 1.0);
         let w = rng.pick([0.0, 1e-3, 1e-2, 1e-1]) * z;
         let wn = w / r;
+        // The head guards its premise at `Interval`: both planes meet the ball.
+        let meets = |p: &PlaneDesc<f64>| p.normal.dot(p.origin - c).abs() + 4.0 * w < r * 0.999_999;
+        if !(meets(&a) && meets(&b)) {
+            continue;
+        }
         let iv = |x: f64, w: f64| Interval::from_bounds(x - w, x + w);
         let lift = |p: &PlaneDesc<f64>| PlaneDesc {
             origin: Point3::new(iv(p.origin.x, w), iv(p.origin.y, w), iv(p.origin.z, w)),

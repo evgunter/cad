@@ -201,6 +201,47 @@ fn review3_factors_in_both_normals() {
                     ]
                 }),
             ),
+            (
+                "two chords of one line, quotient-minted apart",
+                Box::new(move |x: &[S]| {
+                    let (dx, dy) = (side(size, x, 0), side(size.min(2), x, 8));
+                    let kk = x[19];
+                    let unit = |ax: S, ay: S| {
+                        let len = (ax * ax + ay * ay).sqrt();
+                        Vec3::new(-(ay / len), ax / len, k(0.0))
+                    };
+                    let p = Point3::new(x[20], x[21], k(0.0));
+                    let t = x[22];
+                    [
+                        PlaneDesc {
+                            origin: p,
+                            normal: unit(dx, dy),
+                        },
+                        PlaneDesc {
+                            origin: Point3::new(p.x + t * dx, p.y + t * dy, x[23]),
+                            normal: unit(kk * dx, kk * dy),
+                        },
+                    ]
+                }),
+            ),
+            (
+                "a factor that is no sign (cos² + sin²) in the second normal",
+                Box::new(move |x: &[S]| {
+                    let t = side(size, x, 0);
+                    let mu = t.cos() * t.cos() + t.sin() * t.sin();
+                    let y = -(x[20] / k(2.0));
+                    [
+                        PlaneDesc {
+                            origin: Point3::new(k(0.0), k(0.0), y),
+                            normal: Vec3::new(k(0.0), k(0.0), unitise(x[1])),
+                        },
+                        PlaneDesc {
+                            origin: Point3::new(x[7], k(0.0), y),
+                            normal: Vec3::new(k(0.0), k(0.0), mu),
+                        },
+                    ]
+                }),
+            ),
         ];
         for (name, build) in &shapes {
             for max_terms in [256usize, 4096] {
