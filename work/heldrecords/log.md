@@ -427,7 +427,7 @@
 
   Row closed. A P2 for the twin rule's blind spots was filed.
 
-  **Hand-back: HELDRECORDS is blocked.** Every remaining P0/P1 row waits on EMBED's PR 7124 (`a-finished-body-holds-its-contact-records-at-every-door`), open and untouched since 2026-11-24 06:20Z:
+  **Hand-back: HELDRECORDS goes to `ready`.** Its P2 and P3 rows can still be picked up, and every remaining P0/P1 row waits on EMBED's PR 7124 (`a-finished-body-holds-its-contact-records-at-every-door`), open and untouched since 2026-11-24 06:20Z:
   - the split stack: PR 7421 → PR 7481, the latter carrying the merged parting-division (PR 7783);
   - the nested-assemble cut;
   - the parted record;
