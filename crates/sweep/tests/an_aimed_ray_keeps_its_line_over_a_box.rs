@@ -82,21 +82,28 @@ fn bottom_cap_ray(lo: f64, hi: f64) -> String {
     })
 }
 
-/// **A slab whose depth is a box a twentieth of it wide reads its side
-/// by its rays, and its taker finishes it**: the extrude door's leaf at
-/// the symbolic box scalar, depth `1 ± 0.025`, read by the side reader's
+/// **A slab whose depth is a box reads its side by its rays, and its
+/// taker finishes it**, from a twentieth of the depth wide to nine
+/// tenths: the extrude door's leaf at the symbolic box scalar, depth
+/// `1 ± 0.025`, `1 ± 0.25` and `1 ± 0.45`, read by the side reader's
 /// rays alone (no volume), and taken through tier 3. The plane normals
-/// are the extrude's own. Red against a ray rebuilt from a start point
-/// derived from its aim: every ray is then set aside at this width and
-/// the reading falls to the volume.
+/// are the extrude's own. Red at the narrowest against a ray rebuilt
+/// from a start point derived from its aim: every ray is then set aside
+/// and the reading falls to the volume.
 #[test]
 fn a_boxed_slab_reads_its_side_by_its_rays_and_is_taken() {
-    let (rays, taken) = over_slab(0.975, 1.025, |leaf, tol, band| {
-        let rays = topo::test_support::aimed_rays(&leaf.clone().into_body(), band);
-        (rays, topo::take::<Boxed>(&Arc::new(leaf), tol).map(|_| ()))
-    });
-    assert_eq!(rays, ["Ok(Side(Out))"], "the slab's rays read its side");
-    taken.unwrap_or_else(|e| panic!("the taker finishes the slab: {e}"));
+    for half in [0.025, 0.25, 0.45] {
+        let (rays, taken) = over_slab(1.0 - half, 1.0 + half, |leaf, tol, band| {
+            let rays = topo::test_support::aimed_rays(&leaf.clone().into_body(), band);
+            (rays, topo::take::<Boxed>(&Arc::new(leaf), tol).map(|_| ()))
+        });
+        assert_eq!(
+            rays,
+            ["Ok(Side(Out))"],
+            "depth 1 ± {half}: the slab's rays read its side"
+        );
+        taken.unwrap_or_else(|e| panic!("depth 1 ± {half}: the taker finishes the slab: {e}"));
+    }
 }
 
 /// **A ray whose exit moves from one face to its neighbour across the
