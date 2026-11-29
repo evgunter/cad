@@ -85,8 +85,13 @@ both orders, at ε 1e-9, 1e-6 and 1e-12 (the same at each row):
   crossings path exempts and the no-crossings path did not read.
 
 Fixed at that reader: the no-crossings section pass answers a glued
-junction whose held section is the one loop the carriers are tangent
-along (`section_cert::lone_tangent_loop`, `ops::Exempt::NoCrossings`).
+junction whose held section is the one parallel the carriers are
+tangent along, read by the pair's own coaxial pose
+(`geom_brep::coaxial_tangent_circle`, through
+`section_cert::lone_tangent_parallel`; `ops::Exempt::NoCrossings`). A
+tangent pose's one listed component is no count on its own
+(`work/secttorus/torus-torus-tangent-arm-counts-a-stand-in-loop.md`),
+so the G1 torus chain of `mate7a_torus_rest` keeps refusing.
 `tube ∖ cap` is the tube (2π), `cap ∖ tube` the half ball (2π/3), and
 `∩` empty in both orders, aligned and at every turn of
 `the_sphere_capped_tube_builds_with_its_hemisphere_turned`. Pinned in

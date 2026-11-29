@@ -2543,9 +2543,9 @@ pub(crate) enum Exempt<'r> {
     Rest(&'r [(FaceKey, FaceKey)]),
     /// The no-crossings section pass: the `Rest` pairs ([`Self::Rest`]),
     /// and the rim junctions the glue door glued whose section the value
-    /// reads as the one loop the carriers are tangent along
-    /// ([`super::section_cert::lone_tangent_loop`]). That loop is the
-    /// rim both faces end on, which lies on both carriers, and the
+    /// reads as the one parallel the carriers are tangent along
+    /// ([`super::section_cert::lone_tangent_parallel`]). That parallel is
+    /// the rim both faces end on, which lies on both carriers, and the
     /// junction's departures place every point of it the two faces share
     /// on an edge of each, with the interiors leaving it on opposite
     /// sides (`[topo]` README, C4's `Junction`): no point of it lies in
@@ -2553,7 +2553,7 @@ pub(crate) enum Exempt<'r> {
     NoCrossings {
         /// The `Rest` pairs.
         rest: &'r [(FaceKey, FaceKey)],
-        /// The junctions on a lone tangent loop.
+        /// The junctions on a lone tangent parallel.
         junctions: &'r [(FaceKey, FaceKey)],
     },
 }
@@ -2580,7 +2580,7 @@ struct Evidence<'r> {
     /// their section.
     rest: &'r [(FaceKey, FaceKey)],
     /// The rim junctions the glue door glued, which the section pass
-    /// answers where the section is their lone tangent loop
+    /// answers where the section is their lone tangent parallel
     /// ([`Exempt::NoCrossings`]).
     junctions: &'r [(FaceKey, FaceKey)],
     /// The pairs the reduction settled one carrier, whose refusals are
@@ -2716,7 +2716,7 @@ fn section_extent_pass(
 
 /// **The no-crossings path's section pairs, every one**, as
 /// [`section_extent_pass`] reads them: a verified `Rest` pair, and a
-/// glued junction whose held section is its lone tangent loop, exempt
+/// glued junction whose held section is its lone tangent parallel, exempt
 /// ([`Exempt::NoCrossings`]); the sweep's touches as events.
 fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
@@ -2732,7 +2732,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         .filter(|&(fa, fb)| {
             sections
                 .held((a, fa), (b, fb))
-                .is_some_and(super::section_cert::lone_tangent_loop)
+                .is_some_and(|read| super::section_cert::lone_tangent_parallel(read, band))
         })
         .collect();
     section_pairs(

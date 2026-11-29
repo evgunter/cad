@@ -56,3 +56,34 @@ parallel) and a stand-in. Arms that list the same stand-in shape:
 
 Where the value certifies a whole parallel it says so beside the count,
 in `pair_section::coaxial_tangent_circle`.
+
+## What is owed
+
+The fix owed is a typed split in the section result between a
+component count the value certifies and a tangent stand-in, so that a
+stand-in cannot be read as a count anywhere (TANG orchestrator,
+2026-11-29). It covers every arm that lists a stand-in:
+
+- `pair_section/torus.rs` `torus_torus`, the
+  `(Parallel | General, Tangent)` arm;
+- `pair_section/torus.rs`, the other `tangent_component` callers (the
+  sphere × torus and cylinder × torus tangent arms);
+- `pair_section/plane_torus.rs`, the tangent touch;
+- `pair_section/cone_torus.rs`, the tangent arm;
+- `pair_section.rs` `cylinder_sphere`, the off-axis touch (`Point`,
+  `NoCarrier::Tangent`) beside the coaxial parallel.
+
+It also covers the readers of `Components::Counted`:
+
+- `topo` `boolean/section_cert.rs`: `of_pair_section`, whose touch path
+  builds `Section::Touch` from the same list, and `lone_tangent_parallel`;
+- `PairSection::carry`, `PairSection::counted` and `PairSection::seeds`;
+- the rows that match the list: `topo` `section_cert_spline_rows.rs`,
+  `sweep` `tests/nurbs_plane_guard.rs`, `geom-brep` `tests/pair_section.rs`,
+  `tests/cylinder_pair_section.rs`, and the `spline_implicit` rows.
+
+Until then, the one reader that needs a whole-section claim
+(`section_cert::lone_tangent_parallel`, the no-crossings pass's junction
+exemption) reads `pair_section::coaxial_tangent_circle` beside the
+count. That is the pair's own coaxial pose deciding tangency along one
+parallel, which for these meridians is the whole section.
