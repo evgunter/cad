@@ -214,24 +214,3 @@ fn the_plane_bound_is_the_largest_distance_to_within_its_slack() {
         );
     }
 }
-
-/// **A plane that does not meet the extent's ball is the kernel's
-/// defect, checked where an enclosure reads it.** At `Interval`, two
-/// copies of one plane ten thousand radii from the ball's centre: the
-/// debug check refuses the extent.
-#[test]
-#[cfg(debug_assertions)]
-#[should_panic(expected = "does not meet the extent's ball")]
-fn a_plane_off_the_extents_ball_is_refused_in_debug_at_interval() {
-    let k = Interval::from_f64;
-    let far = PlaneDesc {
-        origin: Point3::new(k(0.0), k(0.0), k(1e4)),
-        normal: Vec3::new(k(0.0), k(0.0), k(1.0)),
-    };
-    let extent = ConsumedExtent::new(crate::ExtentBall::fixture(
-        Point3::new(k(0.0), k(0.0), k(0.0)),
-        k(1.0),
-    ));
-    let band = Band::linear(Tol::witness()).unwrap();
-    let _ = plane_ladder(&far, &far, &extent, band);
-}

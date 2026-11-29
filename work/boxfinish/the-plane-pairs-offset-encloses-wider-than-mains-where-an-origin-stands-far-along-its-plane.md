@@ -33,7 +33,16 @@ form at head `e0d35ce7692e` against main's two source files:
 - With an origin 30 or more extent radii along its plane, it is about
   1.0 of the band against main's 0.45: 2.2 times.
 
-No corpus document moved on it: `editor-core`'s whole suite has the
+The delta review's poses (in-ball, origins to 1e3 radii; its
+distribution, not this lane's): 425 of 8,850 boxed poses `Undecided`
+where main reads `One`, 1 the other way.
+
+The one driven instance found, by the delta review: the corpus
+document `axis_projection`, whose plane pair's `Interval` margin is
+`[0, 4.44e-15]` where main's is `[−2.22e-15, 2.22e-15]`, the same
+verdict.
+
+No corpus verdict moved on it: `editor-core`'s whole suite has the
 base's reds and no other, and the `docm2` width ladder certifies from a
 narrower width than on main.
 

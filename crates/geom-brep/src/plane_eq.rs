@@ -20,8 +20,7 @@
 //!    near-coincidence never silently becomes contact (F6).
 //!
 //! The offset holds no decided sign and is the same with the planes
-//! exchanged ([`PairReading`], which says what it reads and on what
-//! premise); the orientation rung only labels the verdict.
+//! exchanged ([`PairReading`], which says what it reads and where); the orientation rung only labels the verdict.
 //!
 //! In-band parallelism and orientation margins escalate typed
 //! ([`CarrierEqError::Escalated`]), naming the rung that could not decide
@@ -233,15 +232,14 @@ pub(crate) fn plane_ladder<T: Decide>(
 /// offset is zero as an expression only where both magnitudes are (the
 /// tier folds a `max` of two zero forms and no other).
 ///
-/// **The premise: each plane meets the region's ball.** Only then is
-/// `pᵢ` in the region, and only then does the offset at the two points
-/// speak for the planes over the ball: the two mirror offsets differ by
-/// `‖n₁ × n₂‖²` times a plane's distance from the centre, which the
-/// parallelism rung bounds only out to the ball's radius. An extent
-/// that encloses a face of each plane meets both, so an extent that
-/// does not is the kernel's defect, checked in debug builds at a scalar
-/// that reads a certified enclosure (`Interval`); `f64` and the
-/// symbolic scalars read none.
+/// **Where a plane misses the region's ball.** `pᵢ` is the centre's
+/// foot, in the ball, only where plane `i` meets the ball. The bound
+/// the door forms of this reading ([`crate::carrier_eq::plane_pair_bound`])
+/// argues from the points of one plane in the ball alone, so off the
+/// ball it is still a bound for whichever plane meets it, vacuous where
+/// neither does, and loose: the two mirror offsets differ by
+/// `‖n₁ × n₂‖²` times a plane's distance from the centre, which grows
+/// with that distance.
 pub(crate) struct PairReading<T: geom_core::Real> {
     /// The normals' cross product, `n₁ × n₂`.
     pub(crate) cross: Vec3<T>,
@@ -255,17 +253,6 @@ impl<T: Decide> PairReading<T> {
     /// The reading of `p1` and `p2` over `reach`.
     pub(crate) fn of(p1: &PlaneDesc<T>, p2: &PlaneDesc<T>, reach: crate::ExtentBall<T>) -> Self {
         let centre = reach.center();
-        debug_assert!(
-            [p1, p2].iter().all(|p| {
-                // Asked only of a scalar that reads an enclosure, so a
-                // symbolic one builds nothing for the check.
-                p.normal.x.enclosure_probe().is_none()
-                    || (p.normal.dot(p.origin - centre).abs() - reach.radius())
-                        .enclosure_probe()
-                        .is_none_or(|(lo, _)| lo <= 0.0)
-            }),
-            "a plane of the pair does not meet the extent's ball: the extent encloses no face of it"
-        );
         let off = |a: &PlaneDesc<T>, b: &PlaneDesc<T>| {
             a.normal.dot(b.origin - a.origin)
                 + a.normal

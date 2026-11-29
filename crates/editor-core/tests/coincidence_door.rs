@@ -3316,11 +3316,10 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
 /// zero, and names one construction as the recourse; three of the
 /// four pairs' residuals pass the term budget, and the door names the
 /// budget. With the union's members named in the other order the same
-/// rows are proven and the abutting pair's residual fits the budget:
-/// the reason is read off the margin the union recorded, which follows
-/// the order of its members, where the door's own reading of each pair
-/// is the same in both orders
-/// (`work/boxfinish/an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget.md`).
+/// rows are proven. The two literal lists pin what the union records
+/// today, the abutting pair's reason included, which is not the same in
+/// the two orders; why is held by
+/// `work/boxfinish/an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget.md`.
 /// The world's `⊔`
 /// records the union's base, which the union mints from the two, on the
 /// floor's top at rest, and the carrier verdict proves it: the base and

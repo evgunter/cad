@@ -75,7 +75,23 @@ union's rows also come out in a different order in the two scenes. So
 a union hands the ladder a different description or a different extent
 per member order (its glue reads over the faces the verdict moves, and
 which side moves follows the member order). Which of the two is not
-traced. On main all four rungs read `OneConstruction` in both scenes,
+traced by a run.
+
+The delta review's candidate, by inspection and not run: the extent,
+not the description. `ExtentBall::enclosing`
+(`crates/geom-brep/src/extent.rs:193`) builds its centre as
+`first.center + Σ(b.center − first.center)/n`: one value, spelled by
+the order of its parts. `seated_extent`
+(`crates/topo/src/boolean/carrier_pair.rs:152`) passes the two faces'
+balls in operand order, and the centre enters every offset that is not
+zero as an expression through the placement term. So the reading is
+handed an input that follows order, upstream of `PairReading`. The
+class: an extent or a pivot built by folding from `first`. To read for
+it: `geom_brep::carrier_eq::consumed_arm`, and `enclosing`'s other
+callers (`carrier_pair.rs:300`, `topo/src/boolean/join.rs:1483` and
+`:3031`).
+
+On main all four rungs read `OneConstruction` in both scenes,
 so main neither shows nor rules out the same dependence.
 
 Earlier readings of this row, withdrawn: that no verdict moved under

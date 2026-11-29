@@ -917,8 +917,7 @@ const CONE_REACH: (&str, &str) = ("carrier_cone_reach", "carrier_cone_reach_stra
 /// ([`line_tilt`]), which is zero as an expression only where both axes
 /// carry one sign spelling.
 ///
-/// The plane arm, in [`crate::plane_eq::PairReading`]'s terms and on
-/// its premise: a point `x` of the second plane in the ball stands
+/// The plane arm, in [`crate::plane_eq::PairReading`]'s terms: a point `x` of the second plane in the ball stands
 /// `|n₁·(x − p₂) + e₁₂|` off the first, and `x − p₂` lies in the second
 /// plane no longer than `R`, so that is at most `‖n₁ × n₂‖·R + |e₁₂|`;
 /// a point of the first stands off the second by at most
