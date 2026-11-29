@@ -1482,3 +1482,78 @@ pub(super) fn invalid_trace(node: SymId) {
         );
     });
 }
+
+/// PROBE (wall-roots split): `BOXFINISH_SPLIT=1` times each decision by
+/// predicate: the whole decision, its numeric reading, the point
+/// reading, the ladder. Dumped by [`split::dump`].
+pub mod split {
+    use std::cell::Cell;
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Mutex, OnceLock};
+
+    pub fn on() -> bool {
+        static ON: OnceLock<bool> = OnceLock::new();
+        *ON.get_or_init(|| std::env::var_os("BOXFINISH_SPLIT").is_some())
+    }
+    thread_local! {
+        static PART: Cell<[u128; 3]> = const { Cell::new([0; 3]) };
+        static TIER: Cell<Option<(bool, bool, bool)>> = const { Cell::new(None) };
+    }
+    static INTERNED: AtomicU64 = AtomicU64::new(0);
+    static NEW: AtomicU64 = AtomicU64::new(0);
+    /// asks, ns whole, ns numeric, ns point, ns ladder, undecided out,
+    /// reached the tier, invalid, refuted, answered.
+    static ROWS: Mutex<BTreeMap<&'static str, [u128; 10]>> = Mutex::new(BTreeMap::new());
+
+    pub fn part(i: usize, ns: u128) {
+        PART.with(|p| {
+            let mut v = p.get();
+            v[i] += ns;
+            p.set(v);
+        });
+    }
+    pub fn tier(invalid: bool, refuted: bool, answered: bool) {
+        TIER.with(|t| t.set(Some((invalid, refuted, answered))));
+    }
+    pub fn interned(new: bool) {
+        if on() {
+            if new { &NEW } else { &INTERNED }.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    pub fn decided(ns: u128, ok: bool) {
+        let parts = PART.with(|p| p.replace([0; 3]));
+        let tier = TIER.with(Cell::take);
+        let name = crate::k_stats::current_predicate();
+        let mut rows = ROWS.lock().unwrap();
+        let r = rows.entry(name).or_insert([0; 10]);
+        r[0] += 1;
+        r[1] += ns;
+        r[2] += parts[0];
+        r[3] += parts[1];
+        r[4] += parts[2];
+        r[5] += u128::from(!ok);
+        if let Some((invalid, refuted, answered)) = tier {
+            r[6] += 1;
+            r[7] += u128::from(invalid);
+            r[8] += u128::from(refuted);
+            r[9] += u128::from(answered);
+        }
+    }
+    pub fn dump() {
+        if !on() {
+            return;
+        }
+        eprintln!(
+            "[bf-split] interned={} new={}",
+            INTERNED.load(Ordering::Relaxed),
+            NEW.load(Ordering::Relaxed)
+        );
+        for (name, r) in ROWS.lock().unwrap().iter() {
+            eprintln!(
+                "[bf-split] {name}\tasks={}\tns={}\tnumeric_ns={}\tpoint_ns={}\tladder_ns={}\tundecided={}\ttier={}\tinvalid={}\trefuted={}\tanswered={}",
+                r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9]
+            );
+        }
+    }
+}

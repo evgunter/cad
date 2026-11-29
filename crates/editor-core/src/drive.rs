@@ -1620,6 +1620,7 @@ pub fn drive(
             M16_LEAF.load(std::sync::atomic::Ordering::Relaxed)
         ));
     }
+    geom_core::sym::m16::split::dump();
     if geom_core::k_stats::probe_tally::on() {
         eprintln!(
             "[bf-drive] certified={} refused={} splits={} decisions sym={} num={} frozen={}",

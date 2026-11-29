@@ -3611,7 +3611,9 @@ fn intern(node: SymNode) -> SymId {
             // A node new to this leaf's cache is recorded in the
             // drive's table too. Hash-consing means a node is interned
             // many times and is new once.
+            m16::split::interned(false);
             if let std::collections::hash_map::Entry::Vacant(e) = sess.nodes.entry(id) {
+                m16::split::interned(true);
                 e.insert(node);
                 if let Some(memo) = &sess.memo {
                     memo.record_node(id, node);
@@ -5952,7 +5954,11 @@ impl<T: Decide> Decide for Sym<T> {
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
         #[cfg(feature = "sym-revalue-testing")]
         let noted = revalue::note(self.node, self.value);
+        let split_t0 = m16::split::on().then(std::time::Instant::now);
         let decided = self.decide_sign(band);
+        if let Some(t) = split_t0 {
+            m16::split::decided(t.elapsed().as_nanos(), decided.is_ok());
+        }
         #[cfg(feature = "sym-revalue-testing")]
         revalue::settle(noted, &decided);
         decided
@@ -5985,7 +5991,11 @@ impl<T: Decide> Sym<T> {
         #[cfg(feature = "probe")]
         let mark = crate::k_stats::sink_mark();
         note_witness(T::WITNESS);
+        let split_t0 = m16::split::on().then(std::time::Instant::now);
         let numeric = self.value.sign_within(band);
+        if let Some(t) = split_t0 {
+            m16::split::part(0, t.elapsed().as_nanos());
+        }
         if let Some(deferred) = deferred::defer(self.node, numeric, self.value.enclosure_probe()) {
             count_decision(false);
             return deferred;
@@ -6027,11 +6037,19 @@ impl<T: Decide> Sym<T> {
         let refuted = !domain_violation
             && matches!(T::WITNESS, crate::Witness::Exact)
             && point::refutes(self.node);
+        if m16::split::on() {
+            m16::split::part(1, m16_t0.elapsed().as_nanos());
+        }
+        let split_t1 = std::time::Instant::now();
         let answered = if domain_violation || refuted {
             None
         } else {
             discharge_checked(self.node, self.value.enclosure_probe())
         };
+        if m16::split::on() {
+            m16::split::part(2, split_t1.elapsed().as_nanos());
+            m16::split::tier(domain_violation, refuted, answered.is_some());
+        }
         if let (Some(pre), Some(enc)) = (m16_pre, self.value.enclosure_probe()) {
             let today = match (&numeric, answered.is_some()) {
                 (_, true) => "ladder-zero",
