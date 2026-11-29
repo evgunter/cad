@@ -4,6 +4,8 @@ kind: issue
 title: A measured norm less a stored radius is read raw by identity readers outside the pcurve cache's distance, so a point built on a cylinder or sphere misses it by √(r²) − r over a box
 status: open
 opened: 2026-11-15
+priority: P2
+cost: M
 ---
 
 Found by the audit of `a-radial-distance-and-a-rulings-azimuth-recover-the-radius-through-a-root`
@@ -73,6 +75,11 @@ function and usually one caller; only the first is measured):
 - `geom/src/curves/on_carrier.rs`: `clearance`'s circle arm,
   `√(h² + (ρ − radius)²)`, read by `Foot::on_carrier`; whether a Zero
   is asked of it there was not traced.
+
+- `topo/src/boolean/reduce.rs`: `junction_end_held` reads
+  `(w − axis·h).norm() − rim.radius` into `junction_end_on_rim`, asked
+  for a Zero of an edge's end on a junction's rim. The signed-radius
+  unit's sweep did not list it; its review found it (2026-11-24).
 
 Not this class (real margins, each a point that is off in general):
 `sweep`'s `blend/reach.rs` region functions and `blend/surgery.rs`

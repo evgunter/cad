@@ -883,7 +883,7 @@ fn a_slab_along_a_boxed_vector_stores_exact_caps_and_wide_walls() {
 fn worst_vertex_off_plane(body: &Body<f64>) -> f64 {
     let mut worst = 0.0_f64;
     for (fk, _) in body.faces() {
-        let Some(Surface::Plane {
+        let Ok(Surface::Plane {
             frame: carrier_frame,
             ..
         }) = body.face_surface(fk)
@@ -993,15 +993,24 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// revolve's one reading of the side of its axis the profile lies on.
 /// Validation then stopped reading the four corners' shared vertices
 /// (`profile::seg`'s `line_line`), six decisions a corner, 20 symbolic
-/// and 4 numeric: 481 / 458 and 473 / 608. Then a carrier's distance
-/// from its wall and a ruling's phase read the stored radius through the
-/// rationalized gap, and an arc's frame turned onto its recorded radial:
-/// 503 / 440 and 485 / 600, eighteen and eight decisions out of the
-/// numeric count and four more symbolic on each.
+/// and 4 numeric: 481 / 458 and 473 / 608. The profile's direction mint
+/// then asks the chord's expression whether it is zero
+/// (`geom_core::Expression::proves_zero`, no decision) where it read a
+/// proved Zero: four symbolic fewer, 477 / 458 and 469 / 608. Of the
+/// full washer's decisions, nine that read a carrier's distance from
+/// the wall of radius `r0` and nine that rest on a ruling's phase there
+/// are then theorems (`geom_core::radius_gap`; the phase read off the
+/// offset over the radius), where a measured norm less the radius and
+/// the angle of the offset at its length left them to the numeric
+/// count: 495 / 440. The partial washer's eight are all the distance's:
+/// 477 / 600. A full revolve's curved wall is one band closed on its
+/// wrap edge, which is certified once more, restated from what it stores
+/// so its certificate is a fresh run's (`revolve/upgrade.rs`,
+/// `upgrade_meridian_wrap`): the full washer reads 503 / 442.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 503, 440), "the full washer");
-    assert_eq!(washer_counts(false), (true, 485, 600), "the partial washer");
+    assert_eq!(washer_counts(true), (true, 503, 442), "the full washer");
+    assert_eq!(washer_counts(false), (true, 477, 600), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
@@ -1135,7 +1144,7 @@ fn wide_box() -> f64 {
 /// Each arc verb, what its slab does over a box validation decides
 /// ([`vertex_box`]) and what it does over a wide one ([`wide_box`]): a
 /// stage and a word its refusal carries.
-const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 12] = [
+const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
     ("circle", ["finished", ""], ["finish", "VolumeUncomputable"]),
     ("split circle", ["finished", ""], ["door", "MappedSource"]),
     ("bulge", ["finished", ""], ["validation", "gate: ArcSpan"]),
@@ -1170,7 +1179,22 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 12] = [
     (
         "fillet",
         ["validation", "gate: CanonicalOrderX"],
+        ["validation", "gate: CarrierLineCircle"],
+    ),
+    (
+        "arc len",
+        ["finished", ""],
         ["validation", "gate: LineSpan"],
+    ),
+    (
+        "arc len cw",
+        ["finished", ""],
+        ["validation", "gate: LineSpan"],
+    ),
+    (
+        "radius",
+        ["validation", "gate: ArcSpan"],
+        ["validation", "gate: ArcStartOnCarrier"],
     ),
 ];
 
@@ -1178,11 +1202,14 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 12] = [
 /// arc's radius.** Over a box validation decides, the door builds the
 /// slab and its consumer finishes it: every cylinder wall's `u_ref` and
 /// every rim circle's is a unit through the tier (its squared length
-/// less one decides zero), and every member's `f64` build lies in the
-/// stored enclosures. Two fixtures stop short there: the clockwise
-/// bulge's mapped-source residual reads a hair over the band at the
-/// door, and the fillet's four-fold loop ties its canonical order over
-/// any box.
+/// less one is the zero form, a theorem and not an enclosure inside the
+/// band), and every member's `f64` build lies in the stored enclosures.
+/// Three fixtures stop short there: the clockwise bulge's mapped-source
+/// residual reads a hair over the band at the door, the fillet's
+/// four-fold loop ties its canonical order over any box, and the
+/// `Radius` arrival's fillet leaves a tangent point validation's span
+/// reader cannot place
+/// (`work/boxfinish/the-fillet-reads-two-signs-off-numbers-into-what-it-stores.md`).
 ///
 /// Over a wide box the circle alone passes the door, and its
 /// finish stops at the volume reading's rim premise
@@ -1207,12 +1234,15 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 12] = [
 #[test]
 fn each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage() {
     let band = geom_core::Band::linear(tol()).unwrap();
+    // A unit as a theorem: the squared length less one is the zero
+    // form. An enclosure inside the band reads Zero too, and is not one.
     let unit = |what: &str, u: Vec3<S>| {
         let miss = u.norm_squared() - lit(1.0);
+        let read = miss.sign_within(band).ok();
         assert_eq!(
-            miss.sign_within(band).map(|d| d.sign).ok(),
-            Some(geom_core::Sign::Zero),
-            "{what} is a unit through the tier"
+            read.map(|d| (d.sign, d.margin.proven())),
+            Some((geom_core::Sign::Zero, true)),
+            "{what} is a unit through the tier, as a theorem"
         );
     };
     let mut moved = Vec::new();
@@ -1288,14 +1318,17 @@ fn slab_of<T: Decide + topo::AtRestPolicy>(lp: ProfileLoop<T>) -> Extruded<T> {
 /// `‖c + r·d − p‖`, which bounds the stretch times the radius), and the
 /// extrude turns the wall's and the rims' frames onto it through
 /// `geom_core::RigidMotion::spun_onto`, which measures the frame it
-/// mints and squares one past its rounding. So the body builds, at a
-/// stretch of `0.1·ε` and of `0.4·ε` alike, and every `u_ref` it stores
-/// is a unit to rounding.
+/// mints: one past its rounding it squares, and one too far off to
+/// square it poisons, which the door refuses typed at the carrier's
+/// start. At a stretch of `0.1·ε` and of `0.4·ε` the body either builds
+/// with every stored `u_ref` a unit to rounding (the default tolerance
+/// and tighter) or is refused at `EndpointStart` (at ε `1e-6`, where
+/// the stretch is `1e-7`).
 ///
 /// Red when a written stretch reaches a stored frame (a frame door that
 /// takes a direction for a unit without measuring it).
 #[test]
-fn a_tables_stretched_radial_is_squared_at_the_frame_door() {
+fn a_tables_stretched_radial_reaches_no_stored_frame() {
     let half = geom_core::Arc2 {
         centre: Point2::new(0.0, 0.0),
         radius: 1.0,
@@ -1314,7 +1347,21 @@ fn a_tables_stretched_radial_is_squared_at_the_frame_door() {
             ),
             (Point2::new(-1.0, 0.0), profile::Segment::Arc(half), None),
         ]);
-        let built = slab(SketchPlane::xy(), lp, 1.0);
+        let profile = Profile::new(SketchPlane::xy(), vec![lp])
+            .validate(tol())
+            .expect("validation accepts a stretch inside its band");
+        let side = ExtrudeSide::Along;
+        let built = match extrude(&profile, Extrusion::Distance { depth: 1.0, side }, tol()) {
+            Ok(built) => built,
+            Err(refusal) => {
+                let refusal = format!("{refusal:?}");
+                assert!(
+                    refusal.contains("EndpointStart"),
+                    "a stretch of {stretch:e} is refused at the carrier's start: {refusal}"
+                );
+                continue;
+            }
+        };
         let body: &Body<f64> = &built.body;
         let mut longest = 0.0_f64;
         for (face, _) in body.faces() {
@@ -1336,6 +1383,74 @@ fn a_tables_stretched_radial_is_squared_at_the_frame_door() {
             longest <= 4.0 * f64::EPSILON,
             "a stretch of {stretch:e} is squared out of every frame: {longest:e}"
         );
+    }
+}
+
+/// **At an enclosure scalar a table's stretched radial is refused,
+/// typed.** The same table at `Interval` and at `Sym<Interval>`: the
+/// frame mint keeps an enclosure's bits, so a radial `0.1·ε` or `0.4·ε`
+/// too long gives a frame that is no rotation, poisoned, and the door
+/// refuses at the carrier's start (`EndpointStart`, an invalid margin).
+/// Unstretched it builds.
+///
+/// Red where a stretched radial builds a body at an enclosure scalar.
+#[test]
+fn a_tables_stretched_radial_is_refused_typed_at_the_enclosure_scalars() {
+    fn door<T: Decide + topo::AtRestPolicy>(stretch: f64) -> Result<(), String> {
+        let l = T::from_f64;
+        let half = geom_core::Arc2 {
+            centre: Point2::new(l(0.0), l(0.0)),
+            radius: l(1.0),
+            sweep: l(core::f64::consts::PI),
+        };
+        let lp: ProfileLoop<T> = RawLoop::new_directed([
+            (
+                Point2::new(l(1.0), l(0.0)),
+                profile::Segment::Arc(half),
+                Some(profile::SegmentDirections::Arc {
+                    start: Vec2::new(l(1.0 + stretch), l(0.0)),
+                    end: Vec2::new(l(-1.0), l(0.0)),
+                }),
+            ),
+            (
+                Point2::new(l(-1.0), l(0.0)),
+                profile::Segment::Arc(half),
+                None,
+            ),
+        ]);
+        let profile = Profile::new(SketchPlane::xy(), vec![lp])
+            .validate(tol())
+            .map_err(|e| format!("validation: {e:?}"))?;
+        let side = ExtrudeSide::Along;
+        extrude(
+            &profile,
+            Extrusion::Distance {
+                depth: l(1.0),
+                side,
+            },
+            tol(),
+        )
+        .map(|_| ())
+        .map_err(|e| format!("door: {e:?}"))
+    }
+    for part in [0.0, 0.1, 0.4] {
+        let stretch = part * tol().eps();
+        let mut at_sym = Ok(());
+        in_session(|| at_sym = door::<S>(stretch));
+        for (lane, got) in [
+            ("Interval", door::<Interval>(stretch)),
+            ("Sym<Interval>", at_sym),
+        ] {
+            if part == 0.0 {
+                assert_eq!(got, Ok(()), "{lane}: the unstretched table builds");
+            } else {
+                let refusal = got.expect_err("a stretched radial builds nowhere");
+                assert!(
+                    refusal.starts_with("door:") && refusal.contains("EndpointStart"),
+                    "{lane}, stretch {stretch:e}: {refusal}"
+                );
+            }
+        }
     }
 }
 
@@ -1400,6 +1515,14 @@ fn a_loft_of_arc_sections_at_interval_turns_its_rims_onto_enclosed_units() {
         assert!(
             width(u.x) > 0.0 || width(u.y) > 0.0,
             "rim {edge:?}: the u_ref is an enclosure, not the f64 radial's point: {u:?}"
+        );
+        // And a tight one: a normalization's rounding, not a width the
+        // lift made up.
+        assert!(
+            n.hi() - n.lo() <= ROUNDING,
+            "rim {edge:?}: the u_ref's length is one to rounding: [{}, {}]",
+            n.lo(),
+            n.hi()
         );
     }
     assert!(rims > 0, "the loft's caps have circle rims");

@@ -86,7 +86,7 @@ fn point(c: Point3<f64>) -> Point3<S> {
 /// proved it.
 fn reading(d: S) -> (Sign, bool) {
     let Decided { sign, margin } = decide_reported("radial_reader_row", Margin::of(d), band())
-        .unwrap_or_else(|e| panic!("a length that does not decide: {e:?} ({:?})", d.value));
+        .unwrap_or_else(|e| panic!("a length that does not decide: {e:?} ({:?})", d.value()));
     (sign, margin.proven())
 }
 
@@ -189,7 +189,7 @@ fn a_ruling_built_on_a_cylinder_is_placed_at_its_own_angle_over_a_box() {
             };
             let line = geom::Line {
                 origin: point(c) + lit3(x) * r,
-                dir: geom_core::UnitVec3::squared(lit3(axis)),
+                dir: geom_core::UnitVec3::exact_z(),
             };
             let image = chart_pcurve(&Curve3::Line(line), &cylinder, band())
                 .unwrap_or_else(|e| panic!("along {name}: no image: {e:?}"));
@@ -211,7 +211,7 @@ fn a_ruling_built_on_a_cylinder_is_placed_at_its_own_angle_over_a_box() {
                         "along {name} at {t}: the image maps onto the line"
                     );
                 } else {
-                    let (lo, hi) = (q.x.value.lo(), q.x.value.hi());
+                    let (lo, hi) = (q.x.value().lo(), q.x.value().hi());
                     assert!(
                         lo <= angle && angle <= hi && hi - lo < 1e-14,
                         "along {name} at {t}: [{lo}, {hi}] is the literal {angle}"
@@ -551,10 +551,12 @@ fn a_point_built_on_an_exactly_orthonormal_tilt_is_on_it_over_a_box() {
 /// **On a frame made of normalized `f64` directions the point is NOT
 /// proven on the wall: today's truth, pinned**
 /// (`work/boxfinish/a-point-built-on-a-frame-of-normalized-directions-does-not-fold-onto-its-wall`).
-/// Such axes are unit only to rounding, so `w·w − r²` keeps a residue
-/// of the radius's box and the reading is its enclosure. Over a box of
-/// half-width `0.1` it is undecided, `[0, 0.32]` where the direct
-/// spelling's is `[0, 0.21]`; from a half-width of `1e-3` down the two
+/// Such axes are unit only to rounding, so the gap's numerator keeps a
+/// residue of the radius's box and the reading is its enclosure. Over a
+/// box of half-width `0.1` it is undecided, `[0, 0.42]` where the direct
+/// spelling's is `[0, 0.21]` (the gap is wider than the difference by
+/// `(1 + ρ)/(1 − ρ)`, `ρ` the relative half-width of the norm plus the
+/// radius: [`geom_core::radius_gap`]); from a half-width of `1e-3` down the two
 /// spellings' enclosures agree to four digits (`2.06e-6` at `1e-6`),
 /// and at a quarter of the band's zero (`2.5e-10` at the default ε) it
 /// reads Zero, unproven, as the direct spelling does.
@@ -570,14 +572,14 @@ fn a_point_built_on_a_normalized_tilt_is_not_proven_on_it_over_a_box() {
             let read = decide_reported("radial_reader_row", Margin::of(d), band())
                 .ok()
                 .map(|g| (g.sign, g.margin.proven()));
-            (read, d.value.hi())
+            (read, d.value().hi())
         })
         .0
     };
     let (wide, hi) = at(0.1);
     assert!(
-        wide.is_none() && (0.30..0.33).contains(&hi),
-        "a wide box: undecided at [0, 0.32], read {wide:?} at {hi}"
+        wide.is_none() && (0.41..0.43).contains(&hi),
+        "a wide box: undecided at [0, 0.42], read {wide:?} at {hi}"
     );
     let (mid, hi) = at(1.0e-6);
     assert!(
@@ -654,7 +656,7 @@ fn an_extruded_circles_wall_places_its_seam_and_rims_at_zero() {
         };
         let seam = Curve3::Line(geom::Line {
             origin: start,
-            dir: geom_core::UnitVec3::squared(lit3(axis)),
+            dir: geom_core::UnitVec3::exact_z(),
         });
         let rim = Curve3::Circle(geom::Circle::new(wall, r.abs()));
         for (name, carrier) in [("the seam", seam), ("a rim", rim)] {

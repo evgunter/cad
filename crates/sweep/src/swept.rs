@@ -461,6 +461,24 @@ impl<T: Real> Traversed<T> {
         })
     }
 
+    /// Part of this traversal, from a point on it onward: a line stays
+    /// a line and keeps its director, and an arc keeps its centre,
+    /// radius and turn, sweeps `sweep` and takes `radials`, its unit
+    /// radials at the part's two ends (a loft's sub-arc piece,
+    /// `loft::segment_pieces`, which hands in the arc's own at the
+    /// segment's ends and its start radial turned by the cut's angle
+    /// between them).
+    pub(crate) fn part(self, sweep: T, radials: [Vec2<T>; 2]) -> Self {
+        Self(match self.0 {
+            line @ SegmentKind::Line { .. } => line,
+            SegmentKind::Arc { arc, turn, .. } => SegmentKind::Arc {
+                arc: Arc2 { sweep, ..arc },
+                turn,
+                radials,
+            },
+        })
+    }
+
     /// The carrier class, in this traversal's orientation.
     pub(crate) fn get(self) -> SegmentKind<T> {
         self.0
@@ -715,17 +733,14 @@ pub(crate) fn sketch_direction<T: Real, S: SweptChord<T>>(seg: &S) -> Unit2<T> {
 }
 
 /// **The sketch vector a line's frame is turned onto**
-/// ([`Placing::frame_toward`], which normalizes it once): a line's chord
-/// `b − a`; for an arc, its start vertex's offset `a − centre`, which
-/// no door reads (an arc's frame is turned onto its recorded radial,
-/// [`Placing::frame_onto`]). Its right normal `(y, 0 − x)` is spelled
-/// as [`Unit2::right`] spells it, so a frame turned onto it holds that
-/// normal placed bit for bit ([`sketch_right_vector`]).
+/// ([`Placing::frame_toward`], which normalizes it once): the chord
+/// `b − a`. Its right normal `(y, 0 − x)` is spelled as
+/// [`Unit2::right`] spells it, so a frame turned onto it holds that
+/// normal placed bit for bit ([`sketch_right_vector`]). An arc's frame
+/// is turned onto its recorded radial ([`Placing::frame_onto`],
+/// [`sketch_direction`]) and reads no chord.
 pub(crate) fn sketch_vector<T: Real, S: SweptChord<T>>(seg: &S) -> Vec2<T> {
-    match seg.kind().get() {
-        SegmentKind::Line { .. } => seg.b() - seg.a(),
-        SegmentKind::Arc { arc, .. } => seg.a() - arc.centre,
-    }
+    seg.b() - seg.a()
 }
 
 /// The right normal of [`sketch_vector`], `(y, 0 − x)`: normalized, it is
@@ -782,48 +797,34 @@ pub(crate) fn turn_negates(turn: Sign) -> bool {
 /// ([`geom_core::Real::register_equal`]), per component, at the
 /// carrier's start and at its span.
 ///
-/// **The proof.** The carrier is the circle about `place(centre)` with
-/// radius `radius`, its frame the station's turned onto the arc's
-/// recorded unit radial `radial` ([`Placing::frame_onto`]) and run back
-/// where the turn negates the axis. At parameter 0 it is `place(centre)
-/// + radius·L·radial`, which is `place(centre + radius·radial)` for a
-/// placement with linear part `L`: [`Arc2::on_radial`]. A rigid
-/// placement maps the sketch plane's rotation about `centre` by the
-/// signed sweep onto the 3-space rotation about that axis by `|Δθ|`, so
-/// the carrier at its span is `place` of the sketch point the sweep
-/// turns `radial` to, [`Arc2::on_turned_radial`]. Each is one function
-/// of the centre, the radius, the direction and the sweep at every
-/// value of them, the radius's sign included: neither takes a root, and
-/// neither reads whether `radial` points at a vertex or the radius is
-/// one's distance, so both hold for every carrier, a copied or table
-/// one included. Where the placement is not rigid the door's own
-/// witness refuses typed (`Disputed` at an inexact witness, and at
-/// [`geom_core::Interval`] the exact witness's `Contradicted`, which
-/// `SymRegistration::handle` turns into an assertion).
+/// **The invariant, and its premise.** For a unit `radial` and a rigid
+/// placement, the carrier (the circle about `place(centre)` of radius
+/// `radius`, its frame turned onto `radial`, [`Placing::frame_onto`])
+/// is `place(centre + radius·radial)` at parameter 0
+/// ([`Arc2::on_radial`]) and `place` of that radial turned by the sweep
+/// at its span ([`Arc2::on_turned_radial`]). Neither takes a root or
+/// reads a vertex, so each is one function of the centre, the radius,
+/// the radial and the sweep at every value of them, either sign of the
+/// radius included.
 ///
-/// **Why they are stated and not left to the algebra.** A frame's axes
-/// claim that they are a rotation; the symbolic tier holds them as
-/// atoms and does not know they are orthonormal, so the carrier's
-/// `u·cos + v·sin` at a span that is no half turn does not meet the
-/// placed sketch point as a form; and a start whose radial is a
-/// rational function of a bulge can outrun the tier's coefficient ring
-/// before it folds.
+/// The premise is that `radial` is a unit: the frame mint keeps a
+/// radial as its `u` only where it is one. Every radial a verb records
+/// or validation mints is. A table's written radial need not be, and
+/// off unit these ends are not the stored carrier's
+/// (`work/boxfinish/a-recorded-direction-claims-a-unit-and-is-held-as-two-numbers.md`).
+/// Where the placement is not rigid the door's own witness refuses
+/// typed.
+///
+/// **Why they are stated.** A frame's axes are atoms to the symbolic
+/// tier, which does not know they are orthonormal, so the carrier at a
+/// span that is no half turn does not meet the placed sketch point as a
+/// form.
 ///
 /// `radial` is carried by `place` everywhere but one site: a full
 /// revolve's sphere meridian whose start is pinned on the axis takes
 /// its frame from the unturned placement (`revolve::full`). That radial
-/// lies along the axis, which the half turn fixes, so the two placings
-/// carry it to the same direction over the reals and the identities
-/// registered here, against `place`, hold there too.
-///
-/// **What they chain through.** A construction that records radials
-/// registers the sketch facts at its vertices: `centre + radius·radial`
-/// IS the vertex each radial points at, and the turned start radial IS
-/// the far vertex (`Arc2::register_radials`). The tier's alias applies
-/// inside the early walk, so the placed carrier's ends take the placed
-/// vertices' forms. A carrier whose radial was minted from its points
-/// claims nothing past rigidity, and its ends discharge numerically or
-/// escalate.
+/// lies along the axis, which the half turn fixes, so both placings
+/// carry it to the same direction.
 ///
 /// **What it touches: nothing.** `Curve3::circle_at` over the spec's
 /// own carrier and span is the node the certifier evaluates; the
@@ -1042,8 +1043,6 @@ pub(crate) struct FullTurn {
     pub(crate) strut: EdgeKey,
     /// The near rim's plus half, in the wall.
     pub(crate) near_in_wall: HalfEdgeKey,
-    /// The near rim's minus half, in `near_face`.
-    pub(crate) near_minus: HalfEdgeKey,
     /// The near rim.
     pub(crate) near: EdgeKey,
     /// The face holding the near rim's minus half.
@@ -1106,7 +1105,6 @@ pub(crate) fn build_full_turn<T: Decide + topo::AtRestPolicy>(
         wall: far.face,
         strut: strut.edge,
         near_in_wall: near.he_plus,
-        near_minus: near.he_minus,
         near: near.edge,
         near_face: near.face,
     })
@@ -1203,6 +1201,36 @@ pub(crate) fn describe_wrap_edge<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), EulerOpError> {
     body.restate_stored_edge(edge, EdgeDescriptionSpec::wrap(wall), tol)?;
+    Ok(())
+}
+
+/// [`describe_wrap_edge`], and then the edge restated once more from
+/// what it stores, so its stored certificate is the run a fresh
+/// re-certification mints: the wrap restatement derives the edge's
+/// chart image, and a run over a derived image can differ in the last
+/// bits from a run over the same image stated
+/// (`work/select/a-run-over-a-derived-chart-image-certifies-apart-from-the-same-image-stated.md`).
+/// A revolve's wrap edges take it (the full revolve's meridian, the
+/// full-turn torus's latitude); extrude's strut is one of that row's
+/// sites.
+///
+/// # Panics
+///
+/// As [`Body::restate_stored_edge`], on a kernel bug.
+pub(crate) fn describe_wrap_edge_fresh<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    edge: EdgeKey,
+    wall: SurfaceKey,
+    tol: Tol,
+) -> Result<(), EulerOpError> {
+    describe_wrap_edge(body, edge, wall, tol)?;
+    let stored = body
+        .edge(edge)
+        .and_then(topo::EdgeView::certified)
+        .unwrap_or_else(|| unreachable!("the edge was restated certified just above"))
+        .restated_spec()
+        .description;
+    body.restate_stored_edge(edge, stored, tol)?;
     Ok(())
 }
 
@@ -1605,9 +1633,10 @@ mod tests {
     }
 
     /// An arc from `a` to `b` with the radials validation mints from its
-    /// points where no axis is proven: each vertex's offset over the
-    /// stored radius. A second spelling of `profile`'s private mint, for
-    /// the reason [`line_from`] gives.
+    /// points where no axis is proven: each vertex's offset over its own
+    /// length, a unit by construction (`seg::mint_radial`'s quotient).
+    /// A second spelling of `profile`'s private mint, for the reason
+    /// [`line_from`] gives.
     pub(super) fn arc_from<T: Real>(
         arc: Arc2<T>,
         turn: Sign,
@@ -1617,7 +1646,7 @@ mod tests {
         SegmentKind::Arc {
             arc,
             turn,
-            radials: [(a - arc.centre) / arc.radius, (b - arc.centre) / arc.radius],
+            radials: [(a - arc.centre).normalize(), (b - arc.centre).normalize()],
         }
     }
 
@@ -2025,7 +2054,11 @@ mod tests {
     /// [`placed_segment_spec`] at the identity placement.
     fn lowered<T: Real>(bulge: T, turn: Sign) -> EdgeCurveSpec<T> {
         let lit = T::from_f64;
-        let sigma = lit(if turn_negates(turn) { -1.0 } else { 1.0 });
+        let sigma = if turn_negates(turn) {
+            geom_core::ArcSweep::Cw
+        } else {
+            geom_core::ArcSweep::Ccw
+        };
         let (a, b) = (
             Point2::new(lit(0.0), lit(0.0)),
             Point2::new(lit(2.0), lit(0.0)),
