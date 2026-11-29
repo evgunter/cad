@@ -44,19 +44,20 @@ for dr,fs in A['final'].items():
         if f['cls']!='Certified': continue
         bx=box(f['spans']); c=la.get((dr,f['spans']),(None,))[0]
         rows=tuple(sorted({d['row'] for d in A['doors'].get(c,[])})) if c else ('?',)
-        parts=[g for (b2,g) in fb_ if inside(b2,bx)]
         whole=[g for (b2,g) in fb_ if b2==bx]
-        cls=collections.Counter(); 
-        for g in parts: cls[g['cls']]+=g['vol']
+        cls=collections.Counter()
+        for b2,g in fb_:
+            fr=1.0
+            for (al,ah),(bl,bh) in zip(bx,b2):
+                if bh>bl: fr*=max(0.0,min(ah,bh)-max(al,bl))/(bh-bl)
+                elif not (al<=bl<=ah): fr=0.0
+            if fr>0: cls[g['cls']]+=g['vol']*fr
         tot=sum(cls.values())
         if whole and whole[0]['cls']=='Certified': out='same leaf certified'
-        elif not parts:
-            sup=[g for (b2,g) in fb_ if inside(bx,b2)]
-            out=('inside a larger leaf: '+sup[0]['cls']) if sup else 'not found (drive differs)'
-            if sup and sup[0]['cls']=='Certified': cls['Certified']=f['vol']
-        elif cls['Certified']>=tot*0.999999: out='re-certified whole at narrower widths'
-        elif cls['Certified']>0: out='partly re-certified, rest '+'+'.join(sorted(k for k in cls if k!='Certified'))
-        else: out='none certified: '+'+'.join(sorted(cls))
+        elif tot<f['vol']*0.5: out='not found (the drive ended otherwise)'
+        elif cls['Certified']>=tot*0.999999: out='certified again, in other boxes'
+        elif cls['Certified']>0: out='partly certified, rest '+'+'.join(sorted(k for k in cls if k!='Certified' and cls[k]>tot*1e-9))
+        else: out='none certified: '+'+'.join(sorted(k for k in cls if cls[k]>tot*1e-9))
         fate[rows or ('none held',)][out]+=1
         fate[rows or ('none held',)]['~vol base']+=f['vol']; fate[rows or ('none held',)]['~vol certified after']+=cls['Certified']
 print("  today's certified leaves, by rows held today -> under the switch:")
