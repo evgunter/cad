@@ -825,7 +825,8 @@ impl Quotient {
             let rw = pt(w);
             [rw * c[0], rw * c[1], rw * c[2]]
         }));
-        let w = PatchGrid::base(&net.map_points(|_, w| [pt(w), Interval::zero(), Interval::zero()]));
+        let w =
+            PatchGrid::base(&net.map_points(|_, w| [pt(w), Interval::zero(), Interval::zero()]));
         let (du, dv) = (net.knots_u().domain(), net.knots_v().domain());
         let rect = PatchRect::new((
             tb_u.lo().max(du.0),
@@ -903,7 +904,10 @@ impl Chart {
     /// `S_u×S_v`; on the rational chart `(w·A_u×A_v − w_u·A×A_v)/w³`.
     fn normal(&self, u: Collapse<'_>, v: Collapse<'_>) -> RVec3 {
         match self {
-            Self::Polynomial(c) => cross(&grid_vec(c.su.as_ref(), u, v), &grid_vec(c.sv.as_ref(), u, v)),
+            Self::Polynomial(c) => cross(
+                &grid_vec(c.su.as_ref(), u, v),
+                &grid_vec(c.sv.as_ref(), u, v),
+            ),
             Self::Rational(q) => {
                 let (a, w) = (q.a.vec(u, v), q.weight(u, v));
                 let wu = grid_vec(q.wu.as_ref(), u, v)[0];
@@ -1631,9 +1635,8 @@ fn quotient_piece(
     p: f64,
     q: f64,
 ) -> Option<Piece> {
-    let flux = |u: Collapse<'_>, v: Collapse<'_>| {
-        quotient.numerator(u, v) / quotient.weight(u, v).powi(3)
-    };
+    let flux =
+        |u: Collapse<'_>, v: Collapse<'_>| quotient.numerator(u, v) / quotient.weight(u, v).powi(3);
     let PieceSite { h, band, m, cell } = PieceSite::of(chord, vbreaks, gaps, p, q);
     let Some(cell) = cell else {
         return column_bound(vbreaks, p, q, band, flux);
@@ -1782,11 +1785,8 @@ fn chord_polygon_area(
                 let hv = c1 - c0;
                 let vm = geom::mid_param(c0, c1);
                 let (cell_g, cell_gu, cell_gv) = cell_reading(sub, cell_v);
-                let mean = widen(
-                    g_at(um, vm),
-                    0.5 * hu * cell_gu + 0.5 * hv * cell_gv,
-                )
-                .clamped_to(lo_or_refuse(cell_g), certified_hi(cell_g));
+                let mean = widen(g_at(um, vm), 0.5 * hu * cell_gu + 0.5 * hv * cell_gv)
+                    .clamped_to(lo_or_refuse(cell_g), certified_hi(cell_g));
                 col = col + (pt(c1) - pt(c0)) * mean;
             }
             if top < v0 {
@@ -1968,14 +1968,13 @@ pub fn trimmed_patch_face_rounds<T: Decide>(
     // along `du`. The sups are over the COLUMN `G` integrates, the trim
     // box's `u` extent from the domain's `v₀` up, not over the trim box.
     let v_reach = (kv_v.domain().1 - kv_v.domain().0).abs();
-    let (col_normal, col_f) =
-        match certified_box(tb_u, Interval::hull(pt(kv_v.domain().0), tb_v)) {
-            Some(over) => (
-                chart.normal(over.0, over.1),
-                chart.flux(over.0, over.1).mag(),
-            ),
-            None => (refused_vec(), Interval::refused().mag()),
-        };
+    let (col_normal, col_f) = match certified_box(tb_u, Interval::hull(pt(kv_v.domain().0), tb_v)) {
+        Some(over) => (
+            chart.normal(over.0, over.1),
+            chart.flux(over.0, over.1).mag(),
+        ),
+        None => (refused_vec(), Interval::refused().mag()),
+    };
     let col_g = (col_normal[0].sqr() + col_normal[1].sqr() + col_normal[2].sqr())
         .sqrt()
         .mag();
@@ -2072,15 +2071,7 @@ pub fn trimmed_patch_face_rounds<T: Decide>(
             flux: flux_raw,
             sliver,
             removable: remainder,
-        } = chord_polygon_flux(
-            &chart,
-            &rule,
-            kv_u,
-            kv_v,
-            &cells,
-            &per_cell,
-            &wv,
-        );
+        } = chord_polygon_flux(&chart, &rule, kv_u, kv_v, &cells, &per_cell, &wv);
         // **Two of the terms below and one inside `chord_polygon_flux`
         // are not independently guarded, and saying so is cheaper than
         // implying they are.** The GAP term is guarded where its lever
@@ -3926,25 +3917,14 @@ mod tests {
         // The `Trv` rides on the LAST point, so the first step's advance
         // is certified and the row reads the rate, not the span.
         let block = |end: Interval| vec![(pt(0.0), pt(0.5)), (pt(0.5), pt(0.5)), (pt(1.0), end)];
-        let control_row = piece_monotone::<f64>(
-            &block(pt(0.5)),
-            (0.0, 0.5),
-            (1.0, 0.5),
-            &chart,
-            band,
-        );
+        let control_row =
+            piece_monotone::<f64>(&block(pt(0.5)), (0.0, 0.5), (1.0, 0.5), &chart, band);
         assert!(
             matches!(control_row, Ok(Sign::Positive)),
             "CONTROL: a straight chord on the flat chart is monotone: {control_row:?}"
         );
         let trv = trv_zero() + pt(0.5);
-        let got = piece_monotone::<f64>(
-            &block(trv),
-            (0.0, 0.5),
-            (1.0, 0.5),
-            &chart,
-            band,
-        );
+        let got = piece_monotone::<f64>(&block(trv), (0.0, 0.5), (1.0, 0.5), &chart, band);
         assert!(
             !matches!(got, Ok(Sign::Positive)),
             "a Trv block certified a monotone piece: {got:?}"
