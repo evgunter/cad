@@ -2911,6 +2911,9 @@ pub fn reads<'a>(records: impl IntoIterator<Item = &'a Arc<NodeRecord>>) {
 /// Nothing where no node scope is open (the root scope leaves no
 /// record), or outside a session.
 pub fn serve(held: &Arc<NodeRecord>) {
+    if review_mutant("serve_noop") {
+        return;
+    }
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let Some(sess) = slot.as_mut() else { return };
@@ -7996,4 +7999,12 @@ mod tests {
             "it was replaced, not kept"
         );
     }
+}
+
+/// REVIEW PROBE (not for merge): whether `CAD_MUTANT` names `name`.
+#[doc(hidden)]
+#[must_use]
+pub fn review_mutant(name: &str) -> bool {
+    static MUTANT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    MUTANT.get_or_init(|| std::env::var("CAD_MUTANT").unwrap_or_default()) == name
 }

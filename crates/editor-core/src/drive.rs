@@ -1921,6 +1921,10 @@ struct Total {
 
 impl Total {
     fn absorb(&mut self, receipt: SymCounts, rests: Rests) {
+        if sym::review_mutant("sum_total") {
+            self.beyond.absorb(receipt);
+            return;
+        }
         let mut rested = SymCounts::default();
         for (key, counts) in rests {
             rested.absorb(counts);

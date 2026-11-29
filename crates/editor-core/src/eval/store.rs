@@ -133,7 +133,9 @@ impl ReadSets {
                 (var, lo.to_bits(), hi.to_bits())
             })
         };
-        let brackets = if self.whole.contains(&node) {
+        let brackets = if geom_core::sym::review_mutant("no_brackets") {
+            Box::default()
+        } else if self.whole.contains(&node) {
             box_.order().iter().filter_map(|&var| span(var)).collect()
         } else {
             self.reads
@@ -343,9 +345,32 @@ impl<T: topo::AtRestPolicy + Decide> Duplicate<'_, T> {
             }
             _ => false,
         };
+        // REVIEW PROBE (not for merge): which comparison differs.
+        let which = match (&**held, result) {
+            (NodeResult::Ok(a), NodeResult::Ok(b)) => format!(
+                "keys {} verdicts {} escalations {} marks {} record {}\nheld record {:?}\nown record {:?}",
+                (a.content_key, a.naming_key) == (b.content_key, b.naming_key),
+                a.verdicts == b.verdicts,
+                a.escalations == b.escalations,
+                a.marks == b.marks,
+                a.sym == b.sym,
+                a.sym,
+                b.sym
+            ),
+            (NodeResult::Failed(a), NodeResult::Failed(b)) => format!(
+                "keys {} kind {} escalations {} record {}\nheld record {:?}\nown record {:?}",
+                a.keys == b.keys,
+                format!("{:?}", a.kind) == format!("{:?}", b.kind),
+                a.escalations == b.escalations,
+                a.sym == b.sym,
+                a.sym,
+                b.sym
+            ),
+            _ => "one a value, one a refusal".to_string(),
+        };
         debug_assert!(
             same,
-            "two leaves computed two results under one key: {:?}",
+            "two leaves computed two results under one key: {:?}\n{which}",
             self.key
         );
     }

@@ -119,6 +119,9 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
     /// asks for it and logs and counts there, so which reader that is
     /// is a fact about the run, not about any one node's inputs.
     pub(crate) fn touches_census(&self) -> bool {
+        if geom_core::sym::review_mutant("census_in") {
+            return false;
+        }
         self.census.is_some()
             || self.pieces.is_some()
             || self
