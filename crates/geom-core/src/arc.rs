@@ -80,8 +80,10 @@ impl ArcSweep {
     }
 
     /// The sense an authored `f64` constant names: counterclockwise
-    /// where it is positive. For a fixture's literal; a computed value's
-    /// sense is a decision, taken by its gate.
+    /// where it is positive. Test support, for a fixture's literal: a
+    /// computed value's sense is a decision, taken by its gate, and no
+    /// shipped build reads one off a number.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn of_constant(x: f64) -> Self {
         if x > 0.0 { Self::Ccw } else { Self::Cw }

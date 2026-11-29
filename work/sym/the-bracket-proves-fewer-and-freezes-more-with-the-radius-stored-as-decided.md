@@ -27,19 +27,32 @@ none. The other four measured documents hold or gain on the head (the
 plate `951`, the annulus `511`, the link `801 → 805` with its frozen
 count `1493 → 656`, the pad `1455 → 1471` with `127 → 59`).
 
-**What it is not**, measured with three local switches on the head
-(none committed): the gap's spelling (`(n − r)·s/s` against the
-squares' difference over `s`: the same counts, the tier reads one
-polynomial), the line×circle margin's spelling (the same counts; two
-more forms frozen on the bracket with the hand spelling), and the
-fillet offsets' `abs` (the same counts).
+**The cause, measured.** One switch on the unit's head and nothing
+else, `profile/src/path.rs` `fillet_arc` storing `carrier.radius.abs()`
+(a reviewer's measurement on `5bbf0a46c9`), `sym11` symbolic / frozen:
 
-**Not measured:** which predicates lose the nineteen, which forms
-freeze, and whether the cause is the fillet's arcs storing the carrier
-radius as written, the recorded radials' registered facts
-(`Arc2::register_radials`), or the two meeting main's direction mint
-(before that mint landed, the same unit read the bracket eight
-theorems above main).
+| document | head | under the switch | main |
+|---|---|---|---|
+| bracket | 1310 / 374 | 1323 / 25 | 1329 / 53 |
+| pad | 1471 / 59 | 1367 / 55 | 1455 / 127 |
+| link | 805 / 656 | 805 / 656 | 785 / 1501 |
+
+Under the switch the ladder retries again on the bracket (1) and
+`carrier_matches_mapped_source` reads `[321, 12]` against the head's
+`[315, 18]`. So the bracket's loss and the pad's gain are one line: the
+fillet's arcs storing their carrier's radius as written. It merges as
+a cost of that spelling (ruled at the unit's review): no document
+refuses or reads wrong.
+
+**What was switched and found not to be it** (local switches on the
+head, none committed): the gap's spelling (`(n − r)·s/s` against the
+squares' difference over `s`), the line×circle margin's spelling, and
+the fillet offsets' `abs`: the same theorem counts under each.
+**Not switched:** `Arc2::register_radials` and main's direction mint.
+
+**Not measured:** which forms freeze, and why a radius spelled `r`
+where it was `|r|` costs the bracket theorems while it gains the pad
+them.
 
 `sym11`'s floor and frozen ceiling for the bracket are re-cut to the
 head's `1310` and `374` with this row named at the pin; its doc says a

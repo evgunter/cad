@@ -106,7 +106,7 @@ fn decide_3_no_predicate_loses_a_decision() {
             // registered / numeric). Both sides run one attempt per rung
             // (`split_at_the_nominal`, no ladder); what the ladder does
             // is pinned where the ladder is
-            // (`sym_9_retry_interval::sym_9_the_kept_atom_ladder_recovers_what_phase_1_measured`).
+            // (`sym_9_retry_interval::sym_9_the_drive_writes_the_ladders_receipt`).
             //
             // The link's placement reads a declared or toleranced
             // variable, so it runs its map at the nominal (C-5 narrowed,

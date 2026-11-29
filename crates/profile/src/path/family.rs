@@ -1796,7 +1796,7 @@ impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for verbs::Bulge<T, Point2<
             b: spec.b,
         }));
         path.arc_leg_from_the_tip(super::order::site::ARC_TO)?;
-        let leg = path.arc_bulge(spec.p, spec.b, tol)?;
+        let leg = path.arc_bulge(spec.p, spec.b)?;
         path.arc_to_point(spec.p, leg, tol)
     }
 }
@@ -1809,7 +1809,7 @@ impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for verbs::Bulge<T, Start> 
             b: spec.b,
         }));
         path.arc_leg_from_the_tip(super::order::site::ARC_TO_START)?;
-        let leg = path.arc_bulge(path.start_target()?, spec.b, tol)?;
+        let leg = path.arc_bulge(path.start_target()?, spec.b)?;
         path.arc_to_start(leg, SeamArrival::Undeclared, tol)
     }
 }
@@ -1825,7 +1825,7 @@ impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for verbs::Bulge<T, super::
             b: spec.b,
         }));
         path.arc_leg_from_the_tip(super::order::site::ARC_TO_START)?;
-        let leg = path.arc_bulge(path.start_target()?, spec.b, tol)?;
+        let leg = path.arc_bulge(path.start_target()?, spec.b)?;
         path.arc_to_start(leg, SeamArrival::Checked, tol)
     }
 }

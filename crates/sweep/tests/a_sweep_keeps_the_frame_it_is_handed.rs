@@ -1354,14 +1354,23 @@ fn a_tables_stretched_radial_reaches_no_stored_frame() {
         let built = match extrude(&profile, Extrusion::Distance { depth: 1.0, side }, tol()) {
             Ok(built) => built,
             Err(refusal) => {
+                // Only at the coarse row, where the stretch is `1e-7`
+                // and past what the frame mint squares.
                 let refusal = format!("{refusal:?}");
                 assert!(
-                    refusal.contains("EndpointStart"),
-                    "a stretch of {stretch:e} is refused at the carrier's start: {refusal}"
+                    tol().eps() > 1.0e-7 && refusal.contains("EndpointStart"),
+                    "a stretch of {stretch:e} at ε {:e} is refused only at the coarse \
+                     tolerance, at the carrier's start: {refusal}",
+                    tol().eps()
                 );
                 continue;
             }
         };
+        assert!(
+            tol().eps() < 1.0e-7,
+            "at ε {:e} a stretch of {stretch:e} is refused, not built",
+            tol().eps()
+        );
         let body: &Body<f64> = &built.body;
         let mut longest = 0.0_f64;
         for (face, _) in body.faces() {

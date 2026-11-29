@@ -286,6 +286,9 @@ impl fmt::Display for ContactKind {
 /// which the two describe one arc.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArcCheck {
+    /// The stored radius is not definitely positive (`arc_radius`): no
+    /// carrier for a vertex to lie on.
+    Radius,
     /// The start vertex does not lie on the stored carrier
     /// (`arc_start_on_carrier`: ‖a − c‖ − r).
     OnCarrier,
@@ -302,6 +305,7 @@ impl ArcCheck {
     #[must_use]
     pub fn predicate(self) -> &'static str {
         match self {
+            Self::Radius => Gate::ArcRadius.predicate(),
             Self::OnCarrier => Gate::ArcStartOnCarrier.predicate(),
             Self::Landing => Gate::ArcLanding.predicate(),
             Self::SweepRange => Gate::ArcSweepRange.predicate(),
@@ -353,6 +357,7 @@ impl fmt::Display for RecordedDirection {
 impl fmt::Display for ArcCheck {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Radius => "its radius is not positive",
             Self::OnCarrier => "its start vertex is off its carrier circle",
             Self::Landing => "its sweep does not carry its start vertex onto its end vertex",
             Self::SweepRange => "its sweep is not between zero and a full turn",

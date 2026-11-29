@@ -43,8 +43,8 @@ fn halves<T: Real>(x: T, radius: T) -> ProfileLoop<T> {
 }
 
 /// **A table arc whose radius is not positive is refused as an arc
-/// that disagrees with its vertices, before any reader takes the
-/// radius**: negative with its vertices exactly on the mirror circle
+/// that disagrees with its vertices, under its own check, before any
+/// gap takes the radius**: negative with its vertices exactly on the mirror circle
 /// (where a gap over `‖w‖ + radius` is `0/0`), negative a rounding off
 /// it, and zero. Over a box that holds zero the radius's own reading
 /// escalates (`arc_radius`).
@@ -62,7 +62,7 @@ fn a_table_arc_whose_radius_is_not_positive_is_refused_at_its_door() {
                 .map_err(|e| debug(&e));
             let refusal = got.expect_err("a radius that is not positive validates nowhere");
             assert!(
-                refusal.starts_with("InconsistentArc") && refusal.contains("OnCarrier"),
+                refusal.starts_with("InconsistentArc") && refusal.contains("check: Radius"),
                 "radius {radius:e}, vertex at {x:e}: {refusal}"
             );
         }
@@ -106,8 +106,10 @@ fn first_leg_bulge(b: Interval) -> Result<ProfileLoop<Interval>, PathError<Inter
 
 /// **A bulge whose sign does not read stores no arc.** Through the
 /// path door a bulge boxed across zero refuses on its own reading
-/// (`path_arc_bulge`): an escalation where the box is wider than the
-/// band, a degenerate spec where it sits inside it. The fixture door,
+/// (`path_arc_bulge`), an escalation however narrow the box: its
+/// members are a line at zero and an arc either side of it. At `f64`
+/// a bulge of `1e-12` is an arc and one of exactly zero a line, with no
+/// refusal at this leg. The fixture door,
 /// which is total, stores a poisoned radius that validation refuses. A
 /// bulge boxed clear of zero stores a positive radius and its radials.
 ///
@@ -123,12 +125,14 @@ fn a_bulge_whose_sign_does_not_read_stores_no_arc() {
         refusal.contains("Escalated") && refusal.contains("PathArcBulge"),
         "a wide tie: {refusal}"
     );
+    // Inside the band the members still differ (a line at zero, an arc
+    // either side of it), so the narrow box escalates too.
     let narrow = first_leg_bulge(Interval::from_bounds(-1e-12, 1e-12))
         .map(|_| ())
         .map_err(|e| debug(&e));
-    let refusal = narrow.expect_err("a bulge in band of zero names no arc");
+    let refusal = narrow.expect_err("a bulge boxed across zero inside the band names no arc");
     assert!(
-        refusal.contains("DegenerateArcSpec") || refusal.contains("PathArcBulge"),
+        refusal.contains("Escalated") && refusal.contains("PathArcBulge"),
         "a tie inside the band: {refusal}"
     );
     let clear = first_leg_bulge(Interval::from_bounds(0.1, 0.3)).expect("a signed bulge builds");

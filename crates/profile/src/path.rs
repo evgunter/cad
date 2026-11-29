@@ -6494,37 +6494,40 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     /// The `Bulge` mode's arc: the mode's one conversion,
     /// [`crate::bulge_leg`], on the chord from the tip. The bulge is the
     /// authored datum, so its turn is the bulge's own sign as a literal
-    /// ([`seg::literal_sign`]).
+    /// ([`seg::literal_sign`]). What is decided here is that sign and
+    /// nothing else: whether a bulge is too flat to be an arc is the
+    /// gates' downstream of the stored leg.
     ///
     /// # Errors
     ///
-    /// A bulge whose sign does not read as a literal (one boxed across
-    /// zero) names no arc: the leg stores nothing for it and refuses on
-    /// the `path_arc_bulge` reading of it, an escalation where that is
-    /// undecided and [`PathError::DegenerateArcSpec`] where it is zero
-    /// at tolerance.
+    /// A bulge whose sign does not read as a literal names no one arc,
+    /// and the leg stores nothing for it. Over a box that holds zero its
+    /// members differ, however narrow the box: at `f64` a bulge of
+    /// exactly zero is a line and any other, a part in `1e12` included,
+    /// is an arc turning as its sign says. So the box escalates, on
+    /// `path_arc_bulge` read at the least band ([`Band::least`]: a
+    /// bulge is a ratio, and its sign is what is asked, not its size
+    /// against a length). An enclosure the least band itself reads as
+    /// zero is no wider than the least positive `f64` about zero and is
+    /// refused degenerate ([`PathError::DegenerateArcSpec`]).
     pub(super) fn arc_bulge(
         &self,
         end: Point2<T>,
         bulge: T,
-        tol: Tol,
     ) -> Result<Option<BuiltArc<T>>, PathError<T>> {
         let at = self.tip_pos()?.at;
         if crate::is_exact_zero(bulge) {
             return Ok(None);
         }
-        let turn = match seg::literal_sign(bulge) {
-            Some(turn) => turn,
-            None => match decide(Gate::PathArcBulge, Margin::of(bulge), linear_band(tol)?) {
-                Ok(Sign::Positive) => ArcSweep::Ccw,
-                Ok(Sign::Negative) => ArcSweep::Cw,
-                Ok(Sign::Zero) => {
-                    return Err(PathError::DegenerateArcSpec {
+        let Some(turn) = seg::literal_sign(bulge) else {
+            return Err(
+                match decide(Gate::PathArcBulge, Margin::of(bulge), Band::least()) {
+                    Err(source) => PathError::escalated(source),
+                    Ok(_) => PathError::DegenerateArcSpec {
                         value: authored_ratio(bulge),
-                    });
-                }
-                Err(source) => return Err(PathError::escalated(source)),
-            },
+                    },
+                },
+            );
         };
         Ok(
             crate::bulge_leg(at, end, bulge, turn).map(|built| BuiltArc {

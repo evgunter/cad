@@ -1431,42 +1431,21 @@ pub fn is_zero_length<T: Real>(len: T, witness: T) -> bool {
 
 /// **A measured norm less a locus's radius**, `norm − radius`, spelled
 /// `(norm − radius)·(norm + radius) / (norm + radius)`: the same real
-/// wherever `norm + radius ≠ 0`, its one precondition. The sign is the
-/// difference's; a caller that wants the distance takes the `abs` of
-/// the whole quotient.
+/// wherever `norm + radius ≠ 0`. The numerator is the difference of
+/// squares, a polynomial in the vector's and the radius's data, so for
+/// a vector built at the radius's length it is the zero form with
+/// nothing known of the radius's sign. `radius` is positive in value
+/// and passed as its construction spelled it; the doors that admit one
+/// decide it positive first.
 ///
-/// `norm` is a measured length, a root of the vector's own dot product
-/// (or the magnitude of a signed height). The product in the numerator
-/// is the difference of squares, `norm² − radius²`, which is a
-/// polynomial in the vector's and the radius's data: for a vector built
-/// at the radius's length it is the zero form with nothing known of the
-/// radius's sign, where `√(radius²) − radius` is not.
-///
-/// `radius` is the locus's radius, positive in value; how it is spelled
-/// (a literal sign times a signed offset, say) is the caller's and is
-/// passed as it stands. A radius that is not positive is no locus, and
-/// at the mirror of its points `norm + radius` is zero: the doors that
-/// admit a radius decide it positive before this reads it.
-///
-/// A caller holding the vector reads [`crate::Vec3::radius_gap`] or
-/// [`crate::Vec2::radius_gap`], which take its norm.
-///
-/// Per scalar:
-/// - `f64`: the difference `norm − radius`, which is exact where the
-///   two are within a factor of two, times a quotient that rounds twice:
-///   the root form's reading to two roundings of the difference itself,
-///   and exactly zero where `norm` is `radius`. No rounding of the
-///   squares enters, so a point a rounding off a far circle reads that
-///   rounding and not the radius's.
-/// - `Interval`: an enclosure of `norm − radius` wherever the
-///   denominator's enclosure excludes zero, wider than the direct
-///   subtraction by the factor `(1 + ρ)/(1 − ρ)` at most, `ρ` the
-///   relative half-width of `norm + radius` (the sum divided by itself
-///   is not read as one). Where the denominator contains zero the
-///   quotient is invalid, and a decision on it refuses.
-/// - `Dual`: the quotient's tangent is the difference's.
-/// - `Sym<T>`: the value channel is `T`'s sentence; a zero form over an
-///   invalid value refuses.
+/// - `f64`: the difference to two roundings of itself, exactly zero
+///   where `norm` is `radius`; no rounding of the squares enters.
+/// - `Interval`: an enclosure of the difference, wider than the direct
+///   subtraction by `(1 + ρ)/(1 − ρ)` at most, `ρ` the relative
+///   half-width of `norm + radius`; unbounded where that sum's
+///   enclosure holds zero, and a decision on it refuses.
+/// - `Dual`: the difference's tangent.
+/// - `Sym<T>`: `T`'s value, and the zero form above.
 pub fn radius_gap<T: Real>(norm: T, radius: T) -> T {
     let sum = norm + radius;
     (norm - radius) * sum / sum

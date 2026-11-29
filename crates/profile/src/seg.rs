@@ -622,8 +622,8 @@ pub fn resolution_headroom<T: Real>(scale: T, ulps: f64, band: Band) -> T {
 /// the stored radius, meters), ahead of every reading of a point
 /// against it ([`check_carrier`]): a table is the one door a radius
 /// enters by that no gate decided, and one that is not definitely
-/// positive is no carrier for the start to lie on, refused as that
-/// check's ([`ArcCheck::OnCarrier`]). Every gap past it holds
+/// positive is no carrier for the start to lie on, refused under its
+/// own check ([`ArcCheck::Radius`]). Every gap past it holds
 /// [`Arc2::radius`]'s "positive in value" as a decided fact, so its
 /// `‖w‖ + radius` is not zero at a point of the carrier. The shape
 /// readings ahead of it (the arc's length and straightness) take the
@@ -634,7 +634,7 @@ fn radius_positive<T: Decide>(arc: Arc2<T>, band: Band) -> Result<(), SegIssue<T
     match radius.sign {
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(SegIssue::Inconsistent {
-            check: ArcCheck::OnCarrier,
+            check: ArcCheck::Radius,
         }),
     }
 }
