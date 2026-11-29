@@ -1634,10 +1634,9 @@ fn ruling_arm<T: Real>(sa: &Surface<T>, sb: &Surface<T>) -> Option<BlendArm> {
 /// section standing on a block's top edge (the sunk rod, built through
 /// the extrude door —
 /// `review_fillet_h7_r1_probes::a_sunk_rod_has_concave_ruled_creases_that_add_material`
-/// pins its material-adding band at `ΔV = +2·A·L`). The boolean
-/// cannot build either concave fixture (two parallel cylinders unioned
-/// refuse at the curved-pierce door; a block ∪ cylinder at the join
-/// lane), which is the boolean's ground, not this fold's.
+/// pins its material-adding band at `ΔV = +2·A·L`), and the
+/// cylinder–cylinder row's concave side carves two rods fused along a
+/// common ruling (`a_fused_rod_pair_fillets_its_concave_creases`).
 #[allow(clippy::too_many_arguments)]
 #[expect(
     clippy::disallowed_methods,

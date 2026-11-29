@@ -344,8 +344,7 @@ fn a_groove_lip_carves_with_the_cylinder_material_outside() {
 
 /// **A rod sunk into a block** (extrude door): the two creases along
 /// the ruling are CONCAVE, and the band ADDS material — the fold's
-/// other arm, which the unit states and pins nowhere because the
-/// parallel-cylinder union has no body. This body does.
+/// other arm.
 #[test]
 fn a_sunk_rod_has_concave_ruled_creases_that_add_material() {
     let source = block_with_section(true);

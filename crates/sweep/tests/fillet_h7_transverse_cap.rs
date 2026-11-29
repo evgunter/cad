@@ -20,11 +20,10 @@
 //! curved end face refuses before metering; a mutant cut-off arc is
 //! refused at the attachment gate.
 //!
-//! The Phase-1 measurements that framed the unit stay as rows: the
-//! parallel-cylinder union (the `CylinderCylinderCylinder` consumer)
-//! still refuses at the boolean's curved-pierce door, and a box's single
-//! edge is cut off at its end faces by the plane–plane band's own
-//! cut-off.
+//! Two more rows stand beside them: the parallel-cylinder union (the
+//! `CylinderCylinderCylinder` consumer) builds at its closed form, and a
+//! box's single edge is cut off at its end faces by the plane–plane
+//! band's own cut-off.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
