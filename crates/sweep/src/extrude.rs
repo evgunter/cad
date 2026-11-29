@@ -783,7 +783,7 @@ struct LoopBase {
 }
 
 /// One loop's swept traversal, each wall run collapsed to one segment.
-struct LoopRuns<T: Real> {
+struct Collapsed<T: Real> {
     /// The collapsed segments, in swept order.
     segs: Vec<WallSeg<T>>,
     /// How each collapsed segment's wall meets its predecessor's.
@@ -897,12 +897,12 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     // (`swept::collapse_runs`: a station inside a run has no entity),
     // and world points, per loop. The runs are decided up front from
     // the segments alone, before anything is minted. ----
-    let mut runs: Vec<LoopRuns<T>> = Vec::with_capacity(profile.loops().len());
+    let mut runs: Vec<Collapsed<T>> = Vec::with_capacity(profile.loops().len());
     for (li, lp) in profile.loops().iter().enumerate() {
         let segs = wall_segments(lp, reverse);
         if profile::is_full_turn(&segs) {
             // One segment, so no run to collapse.
-            runs.push(LoopRuns {
+            runs.push(Collapsed {
                 members: vec![vec![segs[0].chord.canonical_segment]],
                 joins: vec![swept::Join::Corner],
                 segs,
@@ -924,7 +924,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
             chord: seg.chord.continued(&next.chord),
             ..seg
         });
-        runs.push(LoopRuns {
+        runs.push(Collapsed {
             members: col.canonical_members(|s| segs[s].chord.canonical_segment),
             segs: col.segs,
             joins: col.joins,
@@ -1008,7 +1008,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
 
     // ---- Phase 2: holes (rings in the seed face + kfmrh into the
     // bottom cap). ----
-    for (li, LoopRuns { segs, .. }) in runs.iter().enumerate().skip(1) {
+    for (li, Collapsed { segs, .. }) in runs.iter().enumerate().skip(1) {
         let hq = &points[li];
         let m = segs.len();
         if profile::is_full_turn(segs) {
@@ -1100,7 +1100,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     // re-describes as their `Intersection` through the certified
     // setter: loops in canonical order, segments in swept order, the
     // bottom rim before the top (D9 — fixed order). ----
-    for (li, (LoopRuns { segs, .. }, base)) in runs.iter().zip(&bases).enumerate() {
+    for (li, (Collapsed { segs, .. }, base)) in runs.iter().zip(&bases).enumerate() {
         for j in 0..segs.len() {
             let bottom_rim = body
                 .get_half_edge(base.hes[j])
@@ -1150,11 +1150,11 @@ fn sweep_loop<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     ctx: SweepContext<T>,
     loop_index: usize,
-    lp: &LoopRuns<T>,
+    lp: &Collapsed<T>,
     hes: &[topo::HalfEdgeKey],
     qs: &[Point3<T>],
 ) -> Result<LoopSwept, ExtrudeError> {
-    let LoopRuns {
+    let Collapsed {
         segs,
         joins,
         members,
