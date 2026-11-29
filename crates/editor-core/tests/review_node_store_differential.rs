@@ -77,12 +77,8 @@ fn a_drive_over_a_row_of_holes_is_the_same_under_every_memo_dial() {
 fn a_drive_over_a_ring_of_holes_is_the_same_under_every_memo_dial() {
     let tol = Tol::witness();
     let p = crate::m10_7_plate::plate_with_holes(5.0e-5, 1.0e-5, tol);
-    let (doc, _k, _ring) = crate::fixture::ring(
-        p.doc,
-        p.holes[1],
-        ("k", 4),
-        editor_core::TargetAxis::Z,
-    );
+    let (doc, _k, _ring) =
+        crate::fixture::ring(p.doc, p.holes[1], ("k", 4), editor_core::TargetAxis::Z);
     same_under_every_dial("ring", &doc, tol);
 }
 
@@ -114,18 +110,24 @@ fn review_probe_content_keys_across_a_split() {
     };
     let table = std::sync::Arc::new(DriveMemo::new(budget, SymRules::shipped()));
     let at = |b: &ParamBox| -> Evaluation<Sym<Interval>> {
-        with_session_memo_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), &table, || {
-            evaluate::<Sym<Interval>>(
-                &doc,
-                None,
-                &CancelToken::new(),
-                &EvalOptions {
-                    param_box: Some(std::sync::Arc::new(b.clone())),
-                    ..EvalOptions::default()
-                },
-                tol,
-            )
-        })
+        with_session_memo_retry(
+            budget,
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            &table,
+            || {
+                evaluate::<Sym<Interval>>(
+                    &doc,
+                    None,
+                    &CancelToken::new(),
+                    &EvalOptions {
+                        param_box: Some(std::sync::Arc::new(b.clone())),
+                        ..EvalOptions::default()
+                    },
+                    tol,
+                )
+            },
+        )
         .0
     };
     let keys = |ev: &Evaluation<Sym<Interval>>, id| match ev.result(id) {
@@ -137,7 +139,13 @@ fn review_probe_content_keys_across_a_split() {
     let (mut same, mut moved) = (0, 0);
     for (var, lo, hi) in root.varying().collect::<Vec<_>>() {
         let mut axes = root.axes().clone();
-        axes.insert(var, BoxAxis::Varying { lo, hi: 0.5 * (lo + hi) });
+        axes.insert(
+            var,
+            BoxAxis::Varying {
+                lo,
+                hi: 0.5 * (lo + hi),
+            },
+        );
         let half = ParamBox::from_axes_in(axes, root.order());
         let b = at(&half);
         for id in &a.order {

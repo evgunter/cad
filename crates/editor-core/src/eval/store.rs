@@ -9,29 +9,34 @@
 //! through the evaluator's prior door ([`super::Prior::Store`]) and
 //! does not run the op.
 //!
-//! # The key, and why it is the proof
+//! # The key
 //!
-//! [`StoreKey`]: the node's id, its content key, its naming key, and the
-//! leaf box's brackets on the node's READ SET, by bits. The read set is
-//! [`Doc::free_reads`]'s, transitive through definitions and through
-//! every operation the node reads ([`Doc::upstream_of`], the edges the
-//! schedule runs on), and the whole box for a clearance, whose verifier
-//! reads the `f64` rebuild at the box's midpoint ([`super::wire::Witnessing`]).
+//! [`StoreKey`]: the evaluator's memo key (the node's id, its content
+//! key, its naming key) and the leaf box's brackets on the node's READ
+//! SET, by bits. The read set is [`Doc::free_reads`]'s, transitive
+//! through definitions and through every operation the node reads
+//! ([`Doc::upstream_of`], the edges the schedule runs on); for a node
+//! that reads the `f64` rebuild at the box's midpoint
+//! ([`super::reads_the_rebuild`]: a clearance's verifier) it is the
+//! whole box, since the rebuild's point is the box's and no lane key
+//! hashes it.
 //!
-//! Inside one drive the document is fixed, so every value a node can
-//! read, through a read [`super::wire::seen_reads`] lists or any other
-//! the op makes, is a function of the document and those brackets: two
-//! leaves with equal brackets on the read set hold equal inputs at the
-//! node whatever the op reads
-//! (`work/boxfinish/a-nodes-op-and-its-keys-walk-its-reads-separately`
-//! asks the narrower question of the content key alone). The brackets
-//! are also what a node's decisions read of the box: the symbolic
-//! tier's early walk reads the brackets of the parameters a form
-//! reaches, every one of which is a free variable the node reads, and
-//! the content key hashes no bracket (`geom_core::sym::NodeRecord`).
-//! The content and naming keys are the evaluator's memo key; beside the
-//! brackets they add, inside one drive, only the member a family's step
-//! is (`members::member_key`), which no bracket names.
+//! **Why the content key is not enough.** It hashes each input as the
+//! node's reads see it, so two leaves that agree on it hold equal
+//! inputs on every read [`super::wire::seen_reads`] lists (that the op
+//! reads nothing past that list is
+//! `work/boxfinish/a-nodes-op-and-its-keys-walk-its-reads-separately`,
+//! an open row the store rests on as the evaluator's memo does). But a
+//! result is its record too, and a record is built over the records of
+//! its inputs (`geom_core::sym::NodeRecord`'s `over`), whose counts move
+//! with the box. A node that reads its inputs as numbers alone (a value
+//! assertion reading a measured web) keys alike over boxes that differ
+//! on a variable it reads through them, and is built over different
+//! records there: R2's bracket's assertion keys alike over nine of the
+//! boxes it was evaluated over, and its record differs across them. The
+//! brackets on the read set fix every value reached through
+//! `upstream_of`, the records with them, so equal keys are equal
+//! results whole.
 //!
 //! The key is built here and nowhere else: a lookup is handed the leaf's
 //! box and finds the brackets itself.
@@ -56,7 +61,10 @@
 //! be stolen onto the holder's stack, under the claim it is waiting
 //! for, and neither would return. With no wait there is no such edge,
 //! whatever pool the leaves run on and whatever the op nests.
-
+//!
+//! A result is held behind an `Arc`, so the lock covers a pointer copy;
+//! the copy a leaf owns is made after the lock is released.
+//!
 //! # What is not served
 //!
 //! - A node that instantiates a part: its keys name the part by
@@ -65,61 +73,65 @@
 //! - Anything under another expression table than the drive's
 //!   ([`super::PriorRefusal::Table`]), a deferring session's included:
 //!   it is always on a table of its own.
-//! - Anything while the shape report records decisions: a served node
-//!   pushes no row (`geom_core::sym::reports_decisions`). The drive
-//!   installs no store then.
-//! - A value that carries a door's census, or a node that reads one
-//!   (`Carry::touches_census`): a census runs once, where its first
-//!   reader asks for it, and logs and counts in that reader, so it is
-//!   built in every leaf with every reader of it.
+//! - Any leaf replayed while the shape report records decisions: a
+//!   served node pushes no row (`geom_core::sym::reports_decisions`).
+//! - A door's census and its readers ([`bars_the_store`]).
 //! - A failure before the node's keys: there is nothing to look it up
 //!   by, and nothing ran that a store would save.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::{ContentKey, NamingKey, NodeResult};
+use super::{ContentKey, NamingKey, NodeResult, NodeValue};
 use crate::analysis::ParamBox;
 use crate::doc::Doc;
-use crate::node::Node;
 use crate::{ProfileProgram, RecipeNodeId, VarId};
 use geom_core::predicate::Decide;
 
-/// **What each node of a document reads of a box**: the free variables
-/// it reads, or the whole box. One per drive, shared by the store and
-/// by the drive's count of distinct results, so the two key a result
-/// alike.
+/// **Whether the store may hold or serve a result reached through
+/// `values`** (a node's inputs, or its own value): not where any carries
+/// a door's census or pieces (`Carry::touches_census`). A census runs
+/// once, where its first reader asks for it, and logs and counts in
+/// that reader (`product::Census`), so a door served to one leaf with
+/// its census run by another's reader would hand this leaf's reader a
+/// verdict it did not decide
+/// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+/// So the door and every reader of it are built in every leaf, as with
+/// no store.
+pub(crate) fn bars_the_store<'a, T: topo::AtRestPolicy + Decide + 'a>(
+    mut values: impl Iterator<Item = &'a NodeValue<T>>,
+) -> bool {
+    values.any(|v| v.carry.touches_census())
+}
+
+/// **What a drive reads of each node of its document**: the free
+/// variables it reads (the split's currency, [`Doc::free_reads`]), and
+/// the nodes that read the box's midpoint rebuild. One per drive.
 #[derive(Debug)]
 pub(crate) struct ReadSets {
     reads: BTreeMap<RecipeNodeId, BTreeSet<VarId>>,
-    whole: BTreeSet<RecipeNodeId>,
+    rebuild: BTreeSet<RecipeNodeId>,
 }
 
 impl ReadSets {
-    /// Every node of `doc`: [`Doc::free_reads`], and the whole box for a
-    /// clearance assertion.
+    /// Every node of `doc`.
     pub(crate) fn of(doc: &Doc<ProfileProgram>) -> Self {
         let reads = doc.free_reads();
-        let whole = reads
+        let rebuild = reads
             .keys()
             .copied()
-            .filter(|&id| {
-                matches!(
-                    doc.node(id),
-                    Some(Node::Assertion(claim))
-                        if matches!(claim, crate::measure::Claim::Clearance { .. })
-                )
-            })
+            .filter(|&id| doc.node(id).is_some_and(super::reads_the_rebuild))
             .collect();
-        Self { reads, whole }
+        Self { reads, rebuild }
     }
 
-    /// The read set of `node`.
+    /// The free variables `node` reads.
     pub(crate) fn reads(&self, node: RecipeNodeId) -> Option<&BTreeSet<VarId>> {
         self.reads.get(&node)
     }
 
-    /// **The key a result of `node` is held under** at `box_`.
+    /// **The key a result of `node` is held under** at `box_` (module
+    /// docs).
     pub(crate) fn key(
         &self,
         node: RecipeNodeId,
@@ -133,7 +145,7 @@ impl ReadSets {
                 (var, lo.to_bits(), hi.to_bits())
             })
         };
-        let brackets = if self.whole.contains(&node) {
+        let brackets = if self.rebuild.contains(&node) {
             box_.order().iter().filter_map(|&var| span(var)).collect()
         } else {
             self.reads
@@ -159,7 +171,8 @@ pub(crate) struct StoreKey {
     node: RecipeNodeId,
     content: ContentKey,
     naming: NamingKey,
-    /// The box's brackets on the read set, by bits.
+    /// The box's brackets on the read set by bits; the whole box for a
+    /// node that reads the rebuild.
     brackets: Box<[(VarId, u64, u64)]>,
 }
 
@@ -168,7 +181,7 @@ enum Slot<T: topo::AtRestPolicy + Decide> {
     /// A leaf is computing it.
     Claimed,
     /// The result, with its record.
-    Held(Box<NodeResult<T>>),
+    Held(Arc<NodeResult<T>>),
 }
 
 /// **One drive's node results** (module docs).
@@ -176,17 +189,25 @@ pub(crate) struct NodeStore<T: topo::AtRestPolicy + Decide> {
     reads: Arc<ReadSets>,
     seat: super::PriorSeat,
     slots: Mutex<HashMap<StoreKey, Slot<T>>>,
+    /// Test support: every held entry answered as a duplicate.
+    #[cfg(any(test, feature = "test-support"))]
+    forced: bool,
 }
 
 /// What a lookup found.
 pub(crate) enum Taken<'a, T: topo::AtRestPolicy + Decide> {
     /// An earlier leaf's result.
     Held(NodeResult<T>),
-    /// Nothing: this leaf computes it, and publishes it through the
-    /// claim.
+    /// This leaf computes it ([`Pending`]).
+    Pending(Pending<'a, T>),
+}
+
+/// **A result this leaf computes**: for the store, or beside it.
+pub(crate) enum Pending<'a, T: topo::AtRestPolicy + Decide> {
+    /// Nothing held: published through the claim.
     Claim(Claim<'a, T>),
-    /// Another leaf is computing it: this leaf computes it too, uses its
-    /// own result, and publishes nothing.
+    /// Another leaf is computing it: this leaf uses its own result and
+    /// publishes nothing.
     Duplicate(Duplicate<'a, T>),
 }
 
@@ -199,19 +220,22 @@ pub(crate) struct Duplicate<'a, T: topo::AtRestPolicy + Decide> {
 }
 
 /// **A slot this leaf is computing.** Dropped unpublished, it empties
-/// the slot and wakes the waiters.
+/// the slot, and a later leaf claims it.
 pub(crate) struct Claim<'a, T: topo::AtRestPolicy + Decide> {
     store: &'a NodeStore<T>,
     key: Option<StoreKey>,
 }
 
-/// What the store came to at the drive's end.
+/// What a drive's node store came to at its end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct NodeStoreSize {
-    /// Node results held: each computed once.
+    /// Node results held, one per key: its publisher's.
     pub entries: usize,
     /// Of them, refusals.
     pub refusals: usize,
+    /// Leaves replayed without the store because the shape report was
+    /// recording decisions when they ran.
+    pub unserved_leaves: usize,
 }
 
 impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
@@ -222,7 +246,25 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
             reads,
             seat,
             slots: Mutex::new(HashMap::new()),
+            #[cfg(any(test, feature = "test-support"))]
+            forced: false,
         }
+    }
+
+    /// **Test support: every held entry is answered as a duplicate**, as
+    /// though another leaf had claimed it at this lookup and published
+    /// by the time this leaf's own result is checked: a schedule a
+    /// parallel drive can take at any node, forced at every one.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn force_duplicates(&mut self) {
+        self.forced = true;
+    }
+
+    fn forced(&self) -> bool {
+        #[cfg(any(test, feature = "test-support"))]
+        return self.forced;
+        #[cfg(not(any(test, feature = "test-support")))]
+        false
     }
 
     /// What a run handed this store compares itself to.
@@ -247,18 +289,26 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
         box_: &ParamBox,
     ) -> Taken<'_, T> {
         let key = self.reads.key(node, content, naming, box_);
-        let mut slots = self.slots();
-        match slots.get(&key) {
-            Some(Slot::Held(result)) => Taken::Held(NodeResult::clone(result)),
-            Some(Slot::Claimed) => Taken::Duplicate(Duplicate { store: self, key }),
-            None => {
-                slots.insert(key.clone(), Slot::Claimed);
-                Taken::Claim(Claim {
-                    store: self,
-                    key: Some(key),
-                })
+        let held = {
+            let mut slots = self.slots();
+            match slots.get(&key) {
+                Some(Slot::Held(_)) if self.forced() => {
+                    return Taken::Pending(Pending::Duplicate(Duplicate { store: self, key }));
+                }
+                Some(Slot::Held(result)) => Arc::clone(result),
+                Some(Slot::Claimed) => {
+                    return Taken::Pending(Pending::Duplicate(Duplicate { store: self, key }));
+                }
+                None => {
+                    slots.insert(key.clone(), Slot::Claimed);
+                    return Taken::Pending(Pending::Claim(Claim {
+                        store: self,
+                        key: Some(key),
+                    }));
+                }
             }
-        }
+        };
+        Taken::Held(NodeResult::clone(&held))
     }
 
     /// What the store holds now.
@@ -275,12 +325,30 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
     }
 }
 
+impl<T: topo::AtRestPolicy + Decide> Pending<'_, T> {
+    /// **Hands the result this leaf computed to the store**: published
+    /// under a claim, compared under a duplicate; neither where the
+    /// result carries a door's census ([`bars_the_store`]).
+    pub(crate) fn settle(self, result: &NodeResult<T>) {
+        let barred = match result {
+            NodeResult::Ok(v) => bars_the_store(core::iter::once(v)),
+            NodeResult::Failed(_) => false,
+            NodeResult::Poisoned { .. } => true,
+        };
+        match self {
+            Self::Claim(claim) if !barred => claim.publish(result),
+            Self::Duplicate(duplicate) if !barred => duplicate.check(result),
+            Self::Claim(_) | Self::Duplicate(_) => {}
+        }
+    }
+}
+
 impl<T: topo::AtRestPolicy + Decide> Claim<'_, T> {
     /// Publishes the result this leaf computed, with its record.
-    pub(crate) fn publish(mut self, result: &NodeResult<T>) {
+    fn publish(mut self, result: &NodeResult<T>) {
         let Some(key) = self.key.take() else { return };
-        let mut slots = self.store.slots();
-        slots.insert(key, Slot::Held(Box::new(result.clone())));
+        let held = Arc::new(result.clone());
+        self.store.slots().insert(key, Slot::Held(held));
     }
 }
 
@@ -289,19 +357,21 @@ impl<T: topo::AtRestPolicy + Decide> Duplicate<'_, T> {
     /// debug build and where the claim holder has published by now: the
     /// kernel-bug check for "the key is the proof", run where the
     /// schedule could have shown a difference. Compared: the keys, the
-    /// verdict rows, escalations and marks a value logged (a refusal's
-    /// kind as it prints, and its escalations), and the record
-    /// (`geom_core::sym::NodeRecord`'s equality); the geometry is the
-    /// keys' to vouch for and is not compared.
-    pub(crate) fn check(&self, result: &NodeResult<T>) {
+    /// verdict rows, escalations and marks a value logged, a refusal's
+    /// kind and escalations, and the record (`geom_core::sym::NodeRecord`'s
+    /// equality, by content). A refusal's kind is compared as it prints:
+    /// `NodeErrorKind` carries the kernel's error types unaltered, and
+    /// none of them is `PartialEq`. The geometry is the keys' to vouch
+    /// for and is not compared.
+    fn check(&self, result: &NodeResult<T>) {
         if !cfg!(debug_assertions) {
             return;
         }
-        let slots = self.store.slots();
-        let Some(Slot::Held(held)) = slots.get(&self.key) else {
-            return;
+        let held = match self.store.slots().get(&self.key) {
+            Some(Slot::Held(held)) => Arc::clone(held),
+            Some(Slot::Claimed) | None => return,
         };
-        let same = match (&**held, result) {
+        let same = match (&*held, result) {
             (NodeResult::Ok(a), NodeResult::Ok(b)) => {
                 (a.content_key, a.naming_key) == (b.content_key, b.naming_key)
                     && a.verdicts == b.verdicts
@@ -343,7 +413,7 @@ mod tests {
         NodeStore::new(
             Arc::new(ReadSets {
                 reads: BTreeMap::new(),
-                whole: BTreeSet::new(),
+                rebuild: BTreeSet::new(),
             }),
             super::super::PriorSeat {
                 document: crate::ident::DocumentId::derive("node-store-schedule"),
@@ -378,11 +448,11 @@ mod tests {
                 .build()
                 .expect("a one-thread pool");
             let (holder, other) = pool.install(|| {
-                let Taken::Claim(claim) = key() else {
+                let Taken::Pending(Pending::Claim(claim)) = key() else {
                     panic!("the first leaf claims the key")
                 };
                 let reached = geom_core::k_stats::par_map(vec![false, true], |looks| {
-                    looks && matches!(key(), Taken::Duplicate(_))
+                    looks && matches!(key(), Taken::Pending(Pending::Duplicate(_)))
                 });
                 let other = reached[1];
                 claim.publish(&NodeResult::Poisoned {
@@ -415,7 +485,10 @@ mod tests {
             panic!("the holder's own failure");
         }));
         assert!(unwound.is_err());
-        assert!(matches!(key(), Taken::Claim(_)), "the next leaf claims it");
+        assert!(
+            matches!(key(), Taken::Pending(Pending::Claim(_))),
+            "the next leaf claims it"
+        );
         assert_eq!(store.size().entries, 0, "and nothing was held");
     }
 }

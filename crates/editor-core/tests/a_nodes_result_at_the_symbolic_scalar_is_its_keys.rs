@@ -206,14 +206,19 @@ fn a_plain_documents_receipt_is_the_sum_of_its_nodes_records() {
     }
 }
 
-fn driven(doc: &ProfileDoc, parallel: bool, plain_memo: bool, tol: Tol) -> ParamBoxVerdict {
+fn driven(
+    doc: &ProfileDoc,
+    parallel: bool,
+    memo: editor_core::MemoDial,
+    tol: Tol,
+) -> ParamBoxVerdict {
     drive(
         doc,
         &analyzed_box(doc, &AnalysisPolicy::default()),
         &DriveConfig {
             max_leaves: 8,
             parallel,
-            memo: table_dial(plain_memo),
+            memo,
             ..DriveConfig::default()
         },
         &editor_core::Stop::default(),
@@ -239,7 +244,7 @@ fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without()
         ("retrying", wide_bracket),
         ("registering", registering(tol)),
     ] {
-        let reference = driven(&doc, false, true, tol);
+        let reference = driven(&doc, false, editor_core::MemoDial::Table, tol);
         assert!(
             reference.certified().len() + reference.refused().len() > 1,
             "{label}: the drive has more than one leaf"
@@ -248,9 +253,13 @@ fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without()
             label != "retrying" || reference.decisions().retried > 0,
             "the ladder closed a decision in the retrying drive"
         );
-        for (parallel, plain_memo) in [(true, true), (false, false), (true, false)] {
-            let other = driven(&doc, parallel, plain_memo, tol);
-            let what = format!("{label}: parallel {parallel}, the table serving {plain_memo}");
+        for (parallel, memo) in [
+            (true, editor_core::MemoDial::Table),
+            (false, editor_core::MemoDial::Off),
+            (true, editor_core::MemoDial::Off),
+        ] {
+            let other = driven(&doc, parallel, memo, tol);
+            let what = format!("{label}: parallel {parallel}, {memo:?}");
             assert_eq!(reference.serialize(), other.serialize(), "{what}");
             assert_eq!(reference.certified(), other.certified(), "{what}");
             assert_eq!(reference.refused(), other.refused(), "{what}");
@@ -794,14 +803,4 @@ fn a_family_with_a_member_taken_from_an_earlier_leaf_carries_that_members_record
         record(&fresh),
         "the family's record is the same served or built"
     );
-}
-
-/// The drive's table serving or not, its node store off: the dial these
-/// rows compare.
-fn table_dial(serves: bool) -> editor_core::MemoDial {
-    if serves {
-        editor_core::MemoDial::Table
-    } else {
-        editor_core::MemoDial::Off
-    }
 }

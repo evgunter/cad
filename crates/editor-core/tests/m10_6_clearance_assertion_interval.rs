@@ -982,18 +982,9 @@ fn scopes_that_meet_are_within_any_upper_bound_over_a_box() {
 
 /// The dumbbell asserting `bound`, with a free length `idle` no body
 /// reads; `idle`; and the document's `Interval` evaluation over a box of
-/// `idle`, as offsets from its nominal, over `prior`.
-#[allow(clippy::type_complexity)]
-fn idle_boxes(
-    bound: ClearanceBounds<f64>,
-) -> (
-    RecipeNodeId,
-    editor_core::VarId,
-    impl Fn(
-        (f64, f64),
-        Option<&editor_core::Evaluation<geom_core::Interval>>,
-    ) -> editor_core::Evaluation<geom_core::Interval>,
-) {
+/// The dumbbell under `bound`, beside a declared `idle` no body reads:
+/// the document, its assertion and `idle`.
+fn idle_doc(bound: ClearanceBounds<f64>) -> (ProfileDoc, RecipeNodeId, editor_core::VarId) {
     let f = dumbbell(&[bound]);
     let (doc, _) = fixture::step(
         f.doc,
@@ -1008,18 +999,84 @@ fn idle_boxes(
         },
     );
     let idle = doc.var_named("idle").expect("declared");
-    let over = move |(lo, hi): (f64, f64),
+    (doc, f.assertions[0], idle)
+}
+
+/// A box of `idle` alone, as offsets from its nominal.
+fn idle_box(idle: editor_core::VarId, (lo, hi): (f64, f64)) -> ParamBox {
+    let axes = [(idle, editor_core::analysis::BoxAxis::Varying { lo, hi })];
+    ParamBox::from_axes(axes.into_iter().collect())
+}
+
+/// The dumbbell under `bound` beside `idle`, and its evaluation over a
+/// box of `idle`, as offsets from its nominal, over `prior`.
+#[allow(clippy::type_complexity)]
+fn idle_boxes(
+    bound: ClearanceBounds<f64>,
+) -> (
+    RecipeNodeId,
+    editor_core::VarId,
+    impl Fn(
+        (f64, f64),
+        Option<&editor_core::Evaluation<geom_core::Interval>>,
+    ) -> editor_core::Evaluation<geom_core::Interval>,
+) {
+    let (doc, assertion, idle) = idle_doc(bound);
+    let over = move |span: (f64, f64),
                      prior: Option<&editor_core::Evaluation<geom_core::Interval>>| {
-        let axes = [(idle, editor_core::analysis::BoxAxis::Varying { lo, hi })];
         let opts = EvalOptions {
-            param_box: Some(std::sync::Arc::new(ParamBox::from_axes(
-                axes.into_iter().collect(),
-            ))),
+            param_box: Some(std::sync::Arc::new(idle_box(idle, span))),
             ..EvalOptions::default()
         };
         editor_core::evaluate(&doc, prior, &CancelToken::new(), &opts, Tol::witness())
     };
-    (f.assertions[0], idle, over)
+    (assertion, idle, over)
+}
+
+/// **A drive's node store serves a clearance only at its own box**: two
+/// leaves on one store over two boxes of `idle`, which no body reads,
+/// so every lane key of the violated clearance is one over both and only
+/// the rebuild's point tells them apart. The second leaf's pair stands
+/// at its own box's midpoint, as a leaf with no store reports it.
+///
+/// Mutant: the store keying a clearance as any other node (no node read
+/// as reading the rebuild, `eval::reads_the_rebuild` false) serves the
+/// first leaf's verdict, pair at `+0.15`, to the second.
+#[test]
+fn a_drives_store_serves_a_clearance_only_at_its_own_box() {
+    let tol = Tol::witness();
+    let (doc, assertion, idle) = idle_doc(ClearanceBounds::AtLeast(0.5));
+    let store = editor_core::eval::testing::Store::<geom_core::Interval>::new(
+        &doc,
+        &EvalOptions::default(),
+        None,
+    );
+    let point = |ev: &editor_core::Evaluation<geom_core::Interval>| {
+        let report = report_of(ev, assertion);
+        let ClearanceVerdict::Violated(w) = report.verdict() else {
+            panic!("0.5 above a 0.4 gap is violated: {}", report.render());
+        };
+        w.param.offsets.clone()
+    };
+    let first = store.serve(&doc, &idle_box(idle, (0.1, 0.2)), tol);
+    let second = store.serve(&doc, &idle_box(idle, (0.3, 0.4)), tol);
+    let fresh = editor_core::evaluate::<geom_core::Interval>(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions {
+            param_box: Some(std::sync::Arc::new(idle_box(idle, (0.3, 0.4)))),
+            ..EvalOptions::default()
+        },
+        tol,
+    );
+    assert_ne!(point(&first), point(&fresh), "the two midpoints differ");
+    assert!(second.reused > 0, "the second leaf was served the bodies");
+    assert_eq!(
+        point(&second),
+        point(&fresh),
+        "the served leaf's pair stands at its own box's midpoint"
+    );
 }
 
 /// **A clearance over a prior of another box, neither box about the

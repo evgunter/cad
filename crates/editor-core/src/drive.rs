@@ -206,11 +206,12 @@ pub enum MemoDial {
     /// argues the column).
     Table,
     /// **The table, and the drive's node results** (`eval::store`): a
-    /// node whose keys at a leaf's box an earlier leaf holds is served
-    /// that leaf's result, value or refusal, with its record, and does
-    /// not run. A drive installs no store while the shape report records
-    /// decisions (`geom_core::sym::reports_decisions`), since a served
-    /// node records no row; it is then [`Self::Table`].
+    /// node whose keys an earlier leaf holds is served that leaf's
+    /// result, value or refusal, with its record, and does not run. A
+    /// leaf replayed while the shape report records decisions on its
+    /// thread (`geom_core::sym::reports_decisions`) is replayed whole,
+    /// since a served node records no row, and is counted on the verdict
+    /// (`NodeStoreSize::unserved_leaves`).
     Nodes,
 }
 
@@ -855,13 +856,15 @@ impl ParamBoxVerdict {
     /// Not part of the receipt: it is the memo's SIZE, a cost, and the
     /// verdict reports it so a guard can be written against it rather
     /// than re-derived by instrumenting the tier.
-    pub fn plain_memo(&self) -> sym::MemoSize {
+    pub fn table_size(&self) -> sym::MemoSize {
         self.memo
     }
 
     /// **What the drive's node results came to** ([`MemoDial::Nodes`]):
-    /// the results held, each computed once. Empty with the store off.
-    /// Not part of the receipt: a cost, as [`Self::plain_memo`] is.
+    /// the results held, one per key, and the leaves replayed without
+    /// the store because the shape report was recording. Empty with the
+    /// store off.
+    /// Not part of the receipt: a cost, as [`Self::table_size`] is.
     pub fn node_store(&self) -> crate::eval::store::NodeStoreSize {
         self.nodes
     }
@@ -1358,6 +1361,9 @@ pub(crate) struct DriveMemos {
     pub(crate) table: Arc<sym::DriveMemo>,
     reads: Arc<crate::eval::store::ReadSets>,
     nodes: LaneStore,
+    /// Leaves replayed without the store while the shape report
+    /// recorded decisions.
+    unserved: std::sync::atomic::AtomicUsize,
 }
 
 /// The node results of one drive, at its leaves' scalar.
@@ -1365,6 +1371,22 @@ enum LaneStore {
     None,
     Sym(crate::eval::store::NodeStore<Sym<Interval>>),
     Plain(crate::eval::store::NodeStore<Interval>),
+}
+
+impl LaneStore {
+    fn sym(&self) -> Option<&crate::eval::store::NodeStore<Sym<Interval>>> {
+        match self {
+            Self::Sym(store) => Some(store),
+            Self::None | Self::Plain(_) => None,
+        }
+    }
+
+    fn plain(&self) -> Option<&crate::eval::store::NodeStore<Interval>> {
+        match self {
+            Self::Plain(store) => Some(store),
+            Self::None | Self::Sym(_) => None,
+        }
+    }
 }
 
 impl core::fmt::Debug for DriveMemos {
@@ -1377,49 +1399,96 @@ impl core::fmt::Debug for DriveMemos {
 }
 
 impl DriveMemos {
-    /// The memos of a drive of `doc` at `dial` and `symbolic`.
-    pub(crate) fn new(doc: &Doc<ProfileProgram>, dial: MemoDial, symbolic: SymbolicDials) -> Self {
-        // REVIEW PROBE: `CAD_REVIEW_FORCE_MEMO=off|table` overrides the dial.
-        let dial = match std::env::var("CAD_REVIEW_FORCE_MEMO").as_deref() {
-            Ok("off") => MemoDial::Off,
-            Ok("table") => MemoDial::Table,
-            _ => dial,
-        };
+    /// The memos of a drive of `doc` at `dial` and `symbolic`, whose
+    /// leaves run at `opts` ([`leaf_options`]).
+    pub(crate) fn new(
+        doc: &Doc<ProfileProgram>,
+        dial: MemoDial,
+        symbolic: SymbolicDials,
+        opts: &EvalOptions,
+    ) -> Self {
         let table = Arc::new(if dial.serves_table() {
             sym::DriveMemo::new(symbolic.budget(), symbolic.rules)
         } else {
             sym::DriveMemo::counting_only(symbolic.budget(), symbolic.rules)
         });
         let reads = Arc::new(crate::eval::store::ReadSets::of(doc));
-        let serves = dial == MemoDial::Nodes && !sym::reports_decisions();
-        // The options every leaf runs at (`lane_opts`), and the table its
-        // session is on: a store's results are read only there.
-        let opts = lane_opts(&crate::Stop::default());
-        let nodes = match (serves, symbolic.enabled) {
-            (false, _) => LaneStore::None,
-            (true, true) => LaneStore::Sym(crate::eval::store::NodeStore::new(
+        // A store's results are read only by runs at its seat: the leaves'
+        // options, and the table their sessions are on.
+        let nodes = match (dial, symbolic.enabled) {
+            (MemoDial::Off | MemoDial::Table, _) => LaneStore::None,
+            (MemoDial::Nodes, true) => LaneStore::Sym(crate::eval::store::NodeStore::new(
                 Arc::clone(&reads),
-                crate::eval::PriorSeat::of(doc, &opts, Some(table.token())),
+                crate::eval::PriorSeat::of(doc, opts, Some(table.token())),
             )),
-            (true, false) => LaneStore::Plain(crate::eval::store::NodeStore::new(
+            (MemoDial::Nodes, false) => LaneStore::Plain(crate::eval::store::NodeStore::new(
                 Arc::clone(&reads),
-                crate::eval::PriorSeat::of(doc, &opts, None),
+                crate::eval::PriorSeat::of(doc, opts, None),
             )),
         };
         Self {
             table,
             reads,
             nodes,
+            unserved: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
+    /// **One leaf's replay over `box_`**: served from `store` where the
+    /// drive has one, and evaluated whole where it has none or where the
+    /// shape report is recording decisions on this thread when the leaf
+    /// runs (a served node records no row: `sym::reports_decisions`).
+    fn replay<T: crate::eval::OwnRecord>(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        store: Option<&crate::eval::store::NodeStore<T>>,
+        box_: &Arc<ParamBox>,
+        opts: &EvalOptions,
+        stop: &crate::Stop,
+        tol: Tol,
+    ) -> Result<Evaluation<T>, crate::Stopped> {
+        let leaf = match store {
+            Some(store) if !sym::reports_decisions() => {
+                crate::eval::evaluate_served(doc, store, box_, &stop.cancel, opts, tol)
+            }
+            served => {
+                if served.is_some() {
+                    self.unserved
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+                let opts = EvalOptions {
+                    param_box: Some(Arc::clone(box_)),
+                    ..opts.clone()
+                };
+                evaluate(doc, None, &stop.cancel, &opts, tol)
+            }
+        };
+        match crate::Stopped::of(leaf.outcome) {
+            Some(stopped) => Err(stopped),
+            None => Ok(leaf),
+        }
+    }
+
+    /// Every held entry answered as a duplicate (test support,
+    /// [`Schedule::EveryHeldADuplicate`]).
+    #[cfg(any(test, feature = "test-support"))]
+    fn force_duplicates(&mut self) {
+        match &mut self.nodes {
+            LaneStore::None => {}
+            LaneStore::Sym(store) => store.force_duplicates(),
+            LaneStore::Plain(store) => store.force_duplicates(),
         }
     }
 
     /// What the node results came to.
     pub(crate) fn size(&self) -> crate::eval::store::NodeStoreSize {
-        match &self.nodes {
+        let mut size = match &self.nodes {
             LaneStore::None => crate::eval::store::NodeStoreSize::default(),
             LaneStore::Sym(store) => store.size(),
             LaneStore::Plain(store) => store.size(),
-        }
+        };
+        size.unserved_leaves = self.unserved.load(std::sync::atomic::Ordering::Relaxed);
+        size
     }
 }
 
@@ -1445,65 +1514,88 @@ pub fn drive(
 ) -> Result<ParamBoxVerdict, DriveRefusal> {
     // REVIEW PROBE: with `CAD_REVIEW_MEMO_DIFF` set, every drive is run
     // again at every state of the memo dial, on one thread and on pools
-    // of 2 and 5, and any difference a reader can see panics.
+    // of 2 and 5, with every held entry forced into a checked duplicate
+    // too, and any difference a reader can see panics.
     thread_local! { static IN_DIFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
     if std::env::var_os("CAD_REVIEW_MEMO_DIFF").is_some() && !IN_DIFF.with(std::cell::Cell::get) {
         IN_DIFF.with(|c| c.set(true));
-        let run = |memo: MemoDial, threads: usize| {
+        let run = |memo: MemoDial, threads: usize, forced: bool| {
             let c = DriveConfig {
                 memo,
                 parallel: threads > 1,
                 ..config.clone()
+            };
+            #[cfg(any(test, feature = "test-support"))]
+            let schedule = if forced {
+                Schedule::EveryHeldADuplicate
+            } else {
+                Schedule::Natural
+            };
+            #[cfg(not(any(test, feature = "test-support")))]
+            let schedule = {
+                let _ = forced;
+                Schedule::Natural
+            };
+            let go = || {
+                IN_DIFF.with(|f| f.set(true));
+                drive_scheduled(doc, analyzed, &c, schedule, stop, tol)
             };
             if threads > 1 {
                 rayon::ThreadPoolBuilder::new()
                     .num_threads(threads)
                     .build()
                     .expect("pool")
-                    .install(|| {
-                        IN_DIFF.with(|f| f.set(true));
-                        let r = drive_inner(doc, analyzed, &c, stop, tol);
-                        IN_DIFF.with(|f| f.set(false));
-                        r
-                    })
+                    .install(go)
             } else {
-                drive_inner(doc, analyzed, &c, stop, tol)
+                go()
             }
         };
-        let reference = run(MemoDial::Off, 1);
-        for (memo, threads) in [
-            (MemoDial::Nodes, 1),
-            (MemoDial::Nodes, 5),
-            (MemoDial::Table, 2),
-            (MemoDial::Off, 5),
-            (MemoDial::Nodes, 2),
+        let reference = run(MemoDial::Off, 1, false);
+        for (memo, threads, forced) in [
+            (MemoDial::Nodes, 1, false),
+            (MemoDial::Nodes, 5, false),
+            (MemoDial::Table, 2, false),
+            (MemoDial::Off, 5, false),
+            (MemoDial::Nodes, 2, true),
+            (MemoDial::Nodes, 1, true),
         ] {
-            let other = run(memo, threads);
+            let other = run(memo, threads, forced);
+            let what = format!("REVIEW-MEMO-DIFF {memo:?} threads {threads} forced {forced}");
             match (&reference, &other) {
                 (Ok(a), Ok(b)) => {
-                    let what = format!("REVIEW-MEMO-DIFF {memo:?} threads {threads}");
                     assert_eq!(a.serialize(), b.serialize(), "{what}: serialize");
                     assert_eq!(a.certified(), b.certified(), "{what}: certified");
                     assert_eq!(a.refused(), b.refused(), "{what}: refused");
                     assert_eq!(a.decisions(), b.decisions(), "{what}: total");
                 }
-                (Err(a), Err(b)) => assert_eq!(
-                    format!("{a:?}"),
-                    format!("{b:?}"),
-                    "REVIEW-MEMO-DIFF {memo:?} threads {threads}: refusal"
-                ),
-                _ => panic!("REVIEW-MEMO-DIFF {memo:?} threads {threads}: one drives, one refuses"),
+                (Err(a), Err(b)) => {
+                    assert_eq!(format!("{a:?}"), format!("{b:?}"), "{what}: refusal")
+                }
+                _ => panic!("{what}: one drives, one refuses"),
             }
         }
         IN_DIFF.with(|c| c.set(false));
     }
-    drive_inner(doc, analyzed, config, stop, tol)
+    drive_scheduled(doc, analyzed, config, Schedule::Natural, stop, tol)
 }
 
-fn drive_inner(
+/// **How a parallel drive's leaves meet the store's claims**: as the
+/// schedule has them, or, as test support, with every held entry
+/// answered as a duplicate (`eval::store::NodeStore::forcing_duplicates`),
+/// a schedule a parallel drive can take at any node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Schedule {
+    Natural,
+    #[cfg(any(test, feature = "test-support"))]
+    EveryHeldADuplicate,
+}
+
+/// [`drive`] under `schedule`.
+pub(crate) fn drive_scheduled(
     doc: &Doc<ProfileProgram>,
     analyzed: &AnalyzedBox,
     config: &DriveConfig,
+    schedule: Schedule,
     stop: &crate::Stop,
     tol: Tol,
 ) -> Result<ParamBoxVerdict, DriveRefusal> {
@@ -1537,7 +1629,13 @@ fn drive_inner(
     // session is installed and nothing reaches it: the alternative is
     // an `Option` every call site below would open for a case
     // `symbolic.enabled` already answers.
-    let memo = DriveMemos::new(doc, config.memo, config.symbolic);
+    let mut memo = DriveMemos::new(doc, config.memo, config.symbolic, &leaf_options(None, stop));
+    #[cfg(any(test, feature = "test-support"))]
+    if schedule == Schedule::EveryHeldADuplicate {
+        memo.force_duplicates();
+    }
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = (&mut memo, schedule);
 
     // A level-synchronous frontier, so the sequential and the parallel
     // schedule visit the same boxes in the same order and combine them
@@ -1594,7 +1692,7 @@ fn drive_inner(
         let mut next = Vec::new();
         let level = frontier.len();
         for (i, (b, (v, counts, rests))) in frontier.drain(..).zip(verdicts).enumerate() {
-            total.absorb(counts, rests);
+            total.absorb(rests);
             match v {
                 LeafVerdict::Certified(leaf) => certified.push(leaf),
                 LeafVerdict::Refused(reason) => refused.push(RefusedLeaf {
@@ -1810,37 +1908,23 @@ pub(crate) fn classify(
     stop: &crate::Stop,
     tol: Tol,
 ) -> Result<(LeafVerdict, SymCounts, Rests), crate::Stopped> {
-    let opts = EvalOptions {
-        param_box: Some(Arc::new(box_.clone())),
-        resolver: resolver.cloned(),
-        ..lane_opts(stop)
-    };
-    if symbolic.enabled {
+    let box_ = Arc::new(box_.clone());
+    let opts = leaf_options(resolver, stop);
+    let (rests, verdict, counts) = if symbolic.enabled {
         let (leaf, counts) = sym::with_session_memo_retry(
             symbolic.budget(),
             symbolic.rules,
             symbolic.retry,
             &memo.table,
-            || {
-                let leaf: Evaluation<Sym<Interval>> = match &memo.nodes {
-                    LaneStore::Sym(store) => {
-                        crate::eval::evaluate_served(doc, store, &stop.cancel, &opts, tol)
-                    }
-                    LaneStore::None | LaneStore::Plain(_) => {
-                        evaluate(doc, None, &stop.cancel, &opts, tol)
-                    }
-                };
-                leaf
-            },
+            || memo.replay(doc, memo.nodes.sym(), &box_, &opts, stop, tol),
         );
-        if let Some(stopped) = crate::Stopped::of(leaf.outcome) {
-            return Err(stopped);
-        }
-        let rests = rests(&memo.reads, box_, &leaf);
-        return Ok((
+        let leaf = leaf?;
+        let rests = rests(&memo.reads, &box_, &leaf, counts);
+        (
+            rests,
             classify_replay(
                 doc,
-                box_,
+                &box_,
                 &leaf,
                 witness,
                 witness_vector,
@@ -1848,67 +1932,107 @@ pub(crate) fn classify(
                 counts,
             ),
             counts,
+        )
+    } else {
+        let leaf = memo.replay(doc, memo.nodes.plain(), &box_, &opts, stop, tol)?;
+        let counts = SymCounts::default();
+        let rests = rests(&memo.reads, &box_, &leaf, counts);
+        (
             rests,
-        ));
-    }
-    let leaf: Evaluation<Interval> = match &memo.nodes {
-        LaneStore::Plain(store) => {
-            crate::eval::evaluate_served(doc, store, &stop.cancel, &opts, tol)
-        }
-        LaneStore::None | LaneStore::Sym(_) => evaluate(doc, None, &stop.cancel, &opts, tol),
-    };
-    if let Some(stopped) = crate::Stopped::of(leaf.outcome) {
-        return Err(stopped);
-    }
-    let counts = SymCounts::default();
-    let rests = rests(&memo.reads, box_, &leaf);
-    Ok((
-        classify_replay(
-            doc,
-            box_,
-            &leaf,
-            witness,
-            witness_vector,
-            witness_key,
+            classify_replay(
+                doc,
+                &box_,
+                &leaf,
+                witness,
+                witness_vector,
+                witness_key,
+                counts,
+            ),
             counts,
-        ),
-        counts,
-        rests,
-    ))
+        )
+    };
+    Ok((verdict, counts, rests))
 }
 
-/// **The node results a leaf's receipt rests on**, each under the key a
-/// drive holds it by (`eval::store::ReadSets::key`), with what its
-/// record counts: every node of the leaf's own document that reached
-/// its keys, built or served. The rest of the receipt (a part's run,
-/// the root scope) is the leaf's alone ([`Total`]).
-pub(crate) type Rests = Vec<(crate::eval::store::StoreKey, SymCounts)>;
+/// **The options every leaf of a drive runs at**: the drive's lane
+/// ([`lane_opts`]) with the part resolver, the leaf's box bound where it
+/// is replayed. The node store's seat is built from the same, so a leaf
+/// is never refused its drive's store over an option ([`DriveMemos::new`]).
+pub(crate) fn leaf_options(
+    resolver: Option<&Arc<dyn crate::part::PartResolver>>,
+    stop: &crate::Stop,
+) -> EvalOptions {
+    EvalOptions {
+        resolver: resolver.cloned(),
+        ..lane_opts(stop)
+    }
+}
+
+/// **What a leaf's receipt rests on** ([`Total`]): every node result of
+/// the leaf's own document that reached its keys, built or served, under
+/// the key a drive holds it by (`eval::store::ReadSets::key`), with what
+/// its record counts; and what the receipt holds beyond them, the
+/// records of a part's run and of a node that refused before its keys.
+pub(crate) struct Rests {
+    keyed: Vec<(crate::eval::store::StoreKey, SymCounts)>,
+    beyond: SymCounts,
+}
 
 fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
     reads: &crate::eval::store::ReadSets,
     box_: &ParamBox,
     leaf: &Evaluation<T>,
+    receipt: SymCounts,
 ) -> Rests {
-    leaf.order
-        .iter()
-        .filter_map(|&id| {
-            let (keys, record) = match leaf.nodes.get(&id)? {
-                NodeResult::Ok(v) => ((v.content_key, v.naming_key), &v.sym),
-                NodeResult::Failed(e) => (e.keys?, &e.sym),
-                NodeResult::Poisoned { .. } => return None,
-            };
-            Some((reads.key(id, keys.0, keys.1, box_), record.counts()))
-        })
-        .collect()
+    let mut out = Rests {
+        keyed: Vec::new(),
+        beyond: SymCounts::default(),
+    };
+    for id in &leaf.order {
+        let (keys, record) = match leaf.nodes.get(id) {
+            Some(NodeResult::Ok(v)) => (Some((v.content_key, v.naming_key)), &v.sym),
+            Some(NodeResult::Failed(e)) => (e.keys, &e.sym),
+            Some(NodeResult::Poisoned { .. }) | None => continue,
+        };
+        match keys {
+            Some((content, naming)) => out
+                .keyed
+                .push((reads.key(*id, content, naming, box_), record.counts())),
+            None => out.beyond.absorb(record.counts()),
+        }
+    }
+    for part in &leaf.parts_sym {
+        out.beyond.absorb(part.counts());
+    }
+    // A replay's receipt is its nodes' records and its parts' runs'
+    // (`Evaluation::parts_sym`), nothing else: every decision is taken
+    // in a node's scope or a part's.
+    debug_assert_eq!(
+        {
+            let mut sum = out.beyond;
+            for (_, counts) in &out.keyed {
+                sum.absorb(*counts);
+            }
+            SymCounts { frozen: 0, ..sum }
+        },
+        SymCounts {
+            frozen: 0,
+            ..receipt
+        },
+        "a leaf's receipt is its nodes' and its parts' records"
+    );
+    out
 }
 
 /// **The drive's `decisions` total** (E6: "the drive's total counts
 /// each distinct node result once"): each distinct node result's
-/// record once, and each leaf's receipt beyond the results it rests on
-/// (a part's run, the root scope) per leaf. Both are read off what each
+/// record once, by the key the store holds it under, and what each
+/// leaf's receipt holds beyond its node results (its parts' runs, a
+/// refusal before its keys) per leaf. Both are read off what each
 /// leaf's results hold, built or served, so the total is the same with
-/// the node store on or off and under either schedule. `frozen` is the
-/// drive's set, written once at the end.
+/// the node store on or off and under either schedule; a duplicate is
+/// not a second result. `frozen` is the drive's set, written once at
+/// the end.
 #[derive(Default)]
 struct Total {
     distinct: BTreeMap<crate::eval::store::StoreKey, SymCounts>,
@@ -1916,10 +2040,8 @@ struct Total {
 }
 
 impl Total {
-    fn absorb(&mut self, receipt: SymCounts, rests: Rests) {
-        let mut rested = SymCounts::default();
-        for (key, counts) in rests {
-            rested.absorb(counts);
+    fn absorb(&mut self, rests: Rests) {
+        for (key, counts) in rests.keyed {
             let held = self.distinct.entry(key).or_insert(counts);
             // One key, one record: the store serves by it, and a leaf
             // that built the node again built the same record.
@@ -1928,7 +2050,7 @@ impl Total {
                 "two leaves hold one node result with two counts"
             );
         }
-        self.beyond.absorb(beyond(receipt, rested));
+        self.beyond.absorb(rests.beyond);
     }
 
     fn total(&self) -> SymCounts {
@@ -1937,30 +2059,6 @@ impl Total {
             total.absorb(*counts);
         }
         total
-    }
-}
-
-/// `receipt` less what its node results' records count, column by
-/// column: a receipt is its nodes' records and what ran outside them,
-/// so no column can go below zero but by a bug.
-fn beyond(receipt: SymCounts, rested: SymCounts) -> SymCounts {
-    let less = |a: u64, b: u64| {
-        debug_assert!(a >= b, "a leaf's node records count more than its receipt");
-        a.saturating_sub(b)
-    };
-    let SymCounts {
-        symbolic,
-        registrations_refused,
-        numeric,
-        retried,
-        frozen,
-    } = receipt;
-    SymCounts {
-        symbolic: less(symbolic, rested.symbolic),
-        registrations_refused: less(registrations_refused, rested.registrations_refused),
-        numeric: less(numeric, rested.numeric),
-        retried: less(retried, rested.retried),
-        frozen,
     }
 }
 

@@ -4577,29 +4577,44 @@ impl RecordBinding {
     }
 }
 
-/// **The memo a run is handed** (spec D4): none, an earlier evaluation
-/// of the document, or a drive's node results ([`store::NodeStore`]).
-/// One door ([`PriorRefusal::of`]) and one lookup, at a node's keys
-/// (`eval_node_in`), for each.
-#[derive(Clone, Copy)]
-pub(crate) enum Prior<'a, T: topo::AtRestPolicy + Decide> {
+/// **A memo** (spec D4): none, an earlier result `R` held for the run
+/// or for one node of it, or a drive's node results
+/// ([`store::NodeStore`]) at the leaf's box. One door
+/// ([`PriorRefusal::of`]) and one lookup, at a node's keys
+/// (`eval_node_in`), for each. A run is handed a [`Prior`], and each of
+/// its nodes a [`NodePrior`].
+pub(crate) enum Memo<'a, T: topo::AtRestPolicy + Decide, R> {
     None,
-    /// An earlier evaluation: one value per node, served where its keys
-    /// are this run's.
-    Run(&'a Evaluation<T>),
+    /// An earlier result: an evaluation for a run, its value for a node,
+    /// served where its keys are this run's.
+    Held(&'a R),
     /// A drive's store, at this leaf's box.
     Store(&'a store::NodeStore<T>, &'a crate::analysis::ParamBox),
 }
 
+impl<T: topo::AtRestPolicy + Decide, R> Clone for Memo<'_, T, R> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide, R> Copy for Memo<'_, T, R> {}
+
+/// The memo a run is handed.
+pub(crate) type Prior<'a, T> = Memo<'a, T, Evaluation<T>>;
+
+/// The memo one node of a run is handed.
+pub(crate) type NodePrior<'a, T> = Memo<'a, T, NodeValue<T>>;
+
 impl<'a, T: topo::AtRestPolicy + Decide> Prior<'a, T> {
     fn run(prior: Option<&'a Evaluation<T>>) -> Self {
-        prior.map_or(Self::None, Self::Run)
+        prior.map_or(Self::None, Self::Held)
     }
 
     fn seat(&self) -> Option<PriorSeat> {
         match self {
             Self::None => None,
-            Self::Run(prior) => Some(PriorSeat::of_run(prior)),
+            Self::Held(prior) => Some(PriorSeat::of_run(prior)),
             Self::Store(store, _) => Some(*store.seat()),
         }
     }
@@ -4609,43 +4624,33 @@ impl<'a, T: topo::AtRestPolicy + Decide> Prior<'a, T> {
     /// in each replay.
     fn parts(&self) -> Option<&'a parts::Carried<T>> {
         match self {
-            Self::Run(prior) => Some(&prior.parts),
+            Self::Held(prior) => Some(&prior.parts),
             Self::None | Self::Store(..) => None,
         }
     }
 }
 
-/// **What one node of a run is handed of the prior**: the value an
-/// evaluation held for it, or the drive's store.
-#[derive(Clone, Copy)]
-pub(crate) enum NodePrior<'a, T: topo::AtRestPolicy + Decide> {
-    None,
-    Value(&'a NodeValue<T>),
-    Store(&'a store::NodeStore<T>, &'a crate::analysis::ParamBox),
-}
-
-/// **A leaf of a drive, served from the drive's store** (`store`): a
-/// node whose keys at `opts`'s box an earlier leaf holds is that leaf's
-/// result, and one it computes is published there. `opts` carries the
-/// leaf's box; a run with none takes nothing from the store
-/// ([`PriorRefusal::Options`]: the store is a prior under a box).
+/// **A leaf of a drive over `box_`, served from the drive's store**
+/// (`store`): a node whose keys an earlier leaf holds is that leaf's
+/// result, and one it computes is published there. `opts`' own box is
+/// replaced by `box_`, so the store is read at the box the run binds.
 pub(crate) fn evaluate_served<T: OwnRecord>(
     doc: &Doc<ProfileProgram>,
     store: &store::NodeStore<T>,
+    box_: &Arc<crate::analysis::ParamBox>,
     cancel: &CancelToken,
     opts: &EvalOptions,
     tol: Tol,
 ) -> Evaluation<T> {
-    let Some(box_) = opts.param_box.as_deref() else {
-        let mut ev = evaluate(doc, None, cancel, opts, tol);
-        ev.prior_refused = Some(PriorRefusal::Options);
-        return ev;
+    let opts = EvalOptions {
+        param_box: Some(Arc::clone(box_)),
+        ..opts.clone()
     };
     evaluate_at_descent(
         doc,
         Prior::Store(store, box_),
         cancel,
-        opts,
+        &opts,
         None,
         None,
         PassTwo::SkippedAtF64,
@@ -5452,14 +5457,23 @@ fn doc_reads_a_trace(doc: &Doc<ProfileProgram>) -> bool {
 
 /// Whether `doc` asserts a clearance ([`crate::Claim::Clearance`]).
 fn doc_asserts_a_clearance(doc: &Doc<ProfileProgram>) -> bool {
-    doc.ids().into_iter().any(|id| {
-        matches!(
-            doc.node(id),
-            Some(crate::node::Node::Assertion(
-                crate::measure::Claim::Clearance { .. }
-            ))
-        )
-    })
+    doc.ids()
+        .into_iter()
+        .any(|id| doc.node(id).is_some_and(reads_the_rebuild))
+}
+
+/// **Whether `node`'s op reads the `f64` rebuild at the run's box's
+/// midpoint** ([`wire::Witnessing`], handed to the op as
+/// `LaneEnv::witness`): a clearance assertion's verifier, the one reader
+/// of it. The rebuild's point is the box's, and no lane key hashes it,
+/// so whatever serves such a node across boxes keys it by the box
+/// (`store::ReadSets`), and a run with no reader of it builds no
+/// rebuild.
+pub(crate) fn reads_the_rebuild(node: &crate::node::Node<ProfileProgram>) -> bool {
+    matches!(
+        node,
+        crate::node::Node::Assertion(crate::measure::Claim::Clearance { .. })
+    )
 }
 
 /// A program's resolution refusal as the node's.
@@ -5547,13 +5561,13 @@ where
     let _mints = node_mints(op_env.mints, id, &[]).enter();
     let prior = match prior {
         Prior::None => NodePrior::None,
-        Prior::Run(p) => p
+        Prior::Held(p) => p
             .value(id)
             .filter(|_| {
                 parts::instantiated(doc, id)
                     .is_none_or(|part| op_env.parts.carried_from(&p.parts, &part, tol))
             })
-            .map_or(NodePrior::None, NodePrior::Value),
+            .map_or(NodePrior::None, NodePrior::Held),
         // A part's run is entered in each replay, and the instance's
         // keys name the part by reference alone (`store`).
         Prior::Store(..) if parts::instantiated(doc, id).is_some() => NodePrior::None,
@@ -5774,19 +5788,9 @@ where
     };
     let step = recorded(step, record);
     // A result this leaf computed for the drive's store goes there with
-    // its record; a claim dropped unpublished (no keyed result) empties
-    // its slot.
-    // A value that carries a census is not published: its census is
-    // run by this leaf's readers, and another leaf's reader would find
-    // it run (the reader rule in `eval_node_in`).
-    match claim {
-        Some(store::Taken::Claim(claim)) => match &step.result {
-            NodeResult::Ok(v) if v.carry.touches_census() => {}
-            NodeResult::Ok(_) | NodeResult::Failed(_) => claim.publish(&step.result),
-            NodeResult::Poisoned { .. } => {}
-        },
-        Some(store::Taken::Duplicate(duplicate)) => duplicate.check(&step.result),
-        Some(store::Taken::Held(_)) | None => {}
+    // its record (`store::Pending::settle`).
+    if let Some(pending) = claim {
+        pending.settle(&step.result);
     }
     step
 }
@@ -5821,7 +5825,7 @@ fn eval_node_in<'a, T>(
     prior: NodePrior<'a, T>,
     op_env: &wire::OpEnv<'_, T>,
     at: &[(crate::VarId, i64)],
-    claim: &mut Option<store::Taken<'a, T>>,
+    claim: &mut Option<store::Pending<'a, T>>,
     tol: Tol,
 ) -> NodeStep<T>
 where
@@ -6131,7 +6135,7 @@ where
     // cannot serve a coincidental id collision from another document.
     let held = match prior {
         NodePrior::None => None,
-        NodePrior::Value(v) => Some(v)
+        NodePrior::Held(v) => Some(v)
             .filter(|v| match (&input, clearance_point(v)) {
                 (wire::OpInput::Clearance { .. }, Some(point)) => {
                     op_env.lane.witness.is_some_and(|w| w.param == *point)
@@ -6140,20 +6144,13 @@ where
             })
             .filter(|v| v.content_key == content_key && v.naming_key == naming_key)
             .map(|v| NodeResult::Ok(v.clone())),
-        // A door's census runs where its first reader asks for it, and
-        // logs and counts in that reader (`product::Census`): a node
-        // that reads a value carrying one is built in every leaf, as
-        // the door is (`eval_node`), so that the reader that runs it is
-        // the reader a leaf with no store would have run it in.
-        NodePrior::Store(..) if stands.values().any(|v| v.carry.touches_census()) => None,
+        // A reader of a door's census is built in every leaf
+        // (`store::bars_the_store`).
+        NodePrior::Store(..) if store::bars_the_store(stands.values().copied()) => None,
         NodePrior::Store(store, box_) => match store.take(id, content_key, naming_key, box_) {
             store::Taken::Held(result) => Some(result),
-            store::Taken::Claim(taken) => {
-                *claim = Some(store::Taken::Claim(taken));
-                None
-            }
-            store::Taken::Duplicate(taken) => {
-                *claim = Some(store::Taken::Duplicate(taken));
+            store::Taken::Pending(pending) => {
+                *claim = Some(pending);
                 None
             }
         },
@@ -9127,14 +9124,22 @@ pub mod testing {
             ))
         }
 
-        /// A run of `doc` at `opts`, served from this store and filling it.
+        /// A run of `doc` over `box_`, served from this store and
+        /// filling it, at the default options.
         pub fn serve(
             &self,
             doc: &crate::Doc<crate::ProfileProgram>,
-            opts: &crate::EvalOptions,
+            box_: &crate::analysis::ParamBox,
             tol: geom_core::Tol,
         ) -> crate::Evaluation<T> {
-            super::evaluate_served(doc, &self.0, &crate::CancelToken::new(), opts, tol)
+            super::evaluate_served(
+                doc,
+                &self.0,
+                &std::sync::Arc::new(box_.clone()),
+                &crate::CancelToken::new(),
+                &crate::EvalOptions::default(),
+                tol,
+            )
         }
 
         /// The results held.
@@ -9143,18 +9148,29 @@ pub mod testing {
         }
     }
 
-    /// **The key a drive holds a result of `node` by** at `box_`
-    /// (`super::store::ReadSets::key`), as text: two results a drive
-    /// tells apart have two texts.
-    pub fn drive_result_key(
+    /// **A drive with every held entry of its node store answered as a
+    /// duplicate** (`crate::drive::Schedule::EveryHeldADuplicate`): a
+    /// schedule a parallel drive can take at any node, forced at all of
+    /// them. A debug build checks each duplicate against the held entry
+    /// (`store::Duplicate::check`).
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::drive::drive`].
+    pub fn drive_forcing_duplicates(
         doc: &crate::Doc<crate::ProfileProgram>,
-        node: crate::RecipeNodeId,
-        keys: (super::ContentKey, super::NamingKey),
-        box_: &crate::analysis::ParamBox,
-    ) -> String {
-        format!(
-            "{:?}",
-            super::store::ReadSets::of(doc).key(node, keys.0, keys.1, box_)
+        analyzed: &crate::analysis::AnalyzedBox,
+        config: &crate::drive::DriveConfig,
+        stop: &crate::Stop,
+        tol: geom_core::Tol,
+    ) -> Result<crate::drive::ParamBoxVerdict, crate::drive::DriveRefusal> {
+        crate::drive::drive_scheduled(
+            doc,
+            analyzed,
+            config,
+            crate::drive::Schedule::EveryHeldADuplicate,
+            stop,
+            tol,
         )
     }
 
