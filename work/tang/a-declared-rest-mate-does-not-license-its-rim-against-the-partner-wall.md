@@ -97,7 +97,9 @@ the rim's semicircles as arcs (`rest::arcs_along`).
 - The dome builds with its discs `Rest`: both orders, seams aligned or
   turned, on an extruded or a revolved tube, at tier 3 and the
   closed-form volume. A lens of two domes builds with its seams aligned;
-  turned, it keeps the door (`a-turned-lens-keeps-the-door`).
+  turned, it keeps the door (`a-turned-lens-keeps-the-door`; closed
+  2026-11-29: undeclared, it builds at every turn but where its rim
+  vertices read in band, and refuses there at their fusion).
 - Undeclared, a dome sunk into the tube builds, and so does every op of a
   tube poking through the dome's base: the rim lies inside the tube's
   wall face (certificate (a)). Turned so the rim crosses the wall's seam
