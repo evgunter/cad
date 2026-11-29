@@ -90,3 +90,33 @@ Triage (read-only lane, main at `20dc54cd7`) of the six blend rows:
 
 Rows 1 and 2 share import lines in open/planar.rs and test_support.rs;
 run concurrently, the second to merge takes main in.
+
+## 2026-11-29 — extrude/skin triage; one lane, two designer pairs, one hold
+
+Triage (read-only lane, main at `20dc54cd7`) of the eight
+extrude/skin/test_support rows:
+
+- `extrude-strut-rule-has-three-homes-and-fixed-context-argument-lists`
+  (re-priced D→M) — partly fixed (`Sweep` struct, `upgrade_rim`), and
+  lib.rs's copy of the rule is now WRONG (it still names
+  `classify_dihedral`; the code reads `topo::edge_wedge_description`).
+  Bundled with `extrude-step-8-doc-names-cusp-joints-which-nothing-reads`
+  (P3, E: same module doc, so cheap here) and dispatched
+  `strut/extrude-strut-rule-one-home`. Tier: **single STYLE review**.
+- `seed-finder-home-reads-only-the-y-station` — live and grown (a
+  sixth spelling `z_rim`; `circle_arcs_where` half-homes it); its two
+  cited rows do not exist. `design: true`. Two Opus designers.
+- `segment-curve-takes-a-section-index-only-to-fill-an-error-payload` —
+  live, the index now fills two payloads. `design: true` (mild).
+  Two Opus designers.
+- `interpolate-columns-averaged-knots-could-be-mirror-symmetric`
+  (re-priced D→H, `design: true`) — premise partly wrong: under the
+  door's exact predicate, equally spaced chord parameters are not
+  themselves mirror-symmetric at k = 7, 8, so symmetric averaging in
+  `fit.rs` alone cannot make `reversed_v` say yes; the parameter
+  construction must mint exact mirrors too, where `1 − x` can round.
+  Exact floating-point design: **held** for a sitting with Fable.
+- Tail, left: `extrude-arc-walls-are-ruled-in-n-not-w` (P2, design),
+  `sweep-body-makes-every-caller-derive-its-start-frame` (P3, design,
+  may touch `[sweep.frame]`), `test-support-has-become-four-modules`
+  (P4, design; serialize after the seed-finder row).

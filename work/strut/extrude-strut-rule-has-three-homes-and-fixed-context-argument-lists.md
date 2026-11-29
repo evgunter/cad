@@ -5,7 +5,7 @@ title: extrude's strut rule is spelled in three places and three functions carry
 status: open
 opened: 2026-09-08
 priority: P1
-cost: D
+cost: M
 ---
 
 
