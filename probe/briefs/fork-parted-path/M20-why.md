@@ -18,3 +18,13 @@ F41: (iii), the clearance engine is not run at the f64 witness at all (0 door ca
 THE TILTED CUT'S 38 PARTED LEAVES (reading ON): as you expected. Each holds exactly one undecided F23 call; the witness read Negative at that face (face 11v3 on 36, 3v1 on 2); the leaf sets that aim aside and takes the next, whose winding calls are at the same faces with the opposite definite signs (2v1 Neg for Pos, 3v1 Pos for Neg, 11v3 Pos, 12v3 Neg): the other path, and the two aims' casts log differently, so the record parts.
 
 NOT MEASURED: what each fallback's caller is on the corpus nodes; the F31 backtraces beyond the two sampled; F23 nodes where the leaf makes MORE calls than the witness (382 on the tour) were not separated from the 2-against-6 shape.
+
+## Correction (05:33 UTC)
+
+M20, one correction to my "why" note of a few minutes ago (probe lane). I called "2 undecided winding calls against the witness's 6" the typical node. It is the CORPUS's dominant shape (70 nodes exactly that, 46 more with 3 calls, of 157), not the tour's. Measured now, on certified leaves' nodes that hold an undecided F23 call:
+
+- Tour, 420 nodes. Dominant shape, 240 nodes: witness 6 calls (faces 1v1 Pos, 2v1 Pos, 3v1 Neg, 4v1 Neg, 3v1 Neg, 4v1 Neg); leaf 12 calls over four aims: `1v1 Pos, 2v1 Pos, 3v1 E, 4v1 E` twice, then `1v1 Neg, 2v1 E` twice. Other shapes are the same with 8, 10 or 16 calls, or the short ones (2 or 3 calls, 38 nodes).
+- THE LAST WINDING CALL OF THE NODE IS UNDECIDED on 384 of the tour's 420 nodes and 141 of the corpus's 157: the casts end with an aim set aside, which is where I inferred the fallback to the walk's volume verdict (`side_at_infinity`'s `SideUnread::Fallback`, read by `validate::plus_v_errors`). On 36 (tour) and 16 (corpus) a definite winding call follows the last undecided one: a later aim answers the cast, and the record is still the witness's.
+- Unchanged: the witness is definite at every one of those faces (never in band), so F23 is case (ii) throughout; and within one leaf node the first aims' definite winding readings agree with the witness's (1v1 Pos, 2v1 Pos) while a later aim reads the same face with the other sign (1v1 Neg): a different aim, as on the tilted cut, but here nothing it logs differs.
+
+Not traced, still: which of the two endings (fallback, or a later aim) each certified node's validation actually took; that needs one probe line in `side_at_infinity` and a rebuild, say if it is wanted before the switch runs finish (they hold the machine until about 07:50).
