@@ -152,3 +152,19 @@ ratified text, so the orchestrator adopted them rather than opening an
   `strut/rims-by-record` dispatched; migration lanes stack on it.
   Tier: **single FULL review** on the foundation; migration batches
   are the orchestrator's read.
+
+## 2026-11-29 — half-edge folds merged; chain move in review
+
+- PR 7861 (`blend-spells-the-half-edge-to-face-walk-five-times`)
+  merged at `5d7b28271a` on the orchestrator's read, over two
+  inherited reds, both main's and both filed elsewhere: the 1e-12 row
+  `a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta`
+  (`work/tesslie/main-red-a-cylinder-wall-through-a-prism-corner-union-is-volume-uncomputable-at-1e-12.md`)
+  and the mesh budget job running for hours
+  (`work/inside/main-slow-since-7801-the-face-door-spline-arm-runs-slow-rows-and-the-mesh-budget-job-for-hours.md`).
+  Every STRUT PR that touches sweep inherits both until they land.
+- PR 7867 (chain model → `blend/chain.rs` + `blend/band_end.rs`) is
+  open, and its style review is dispatched.
+- Friction: the lanes' CI waits ran past 90 min on the stuck budget
+  job. One lane's disk filled during the wait (the session total
+  reached 81%), and finished lanes' targets were reclaimed.
