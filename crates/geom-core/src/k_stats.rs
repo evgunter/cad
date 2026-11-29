@@ -2247,7 +2247,25 @@ pub fn splice(recording: Detached) {
 /// own site: this door cannot tell a superseded escalation from a live
 /// one, and an escalation dropped here that the outcome DID rest on
 /// would read, to the driver, as a node that decided.
+#[track_caller]
 pub fn splice_superseded(recording: Detached) {
+    if std::env::var_os("BOXFINISH_M19_DIFF").is_some() {
+        let at = std::panic::Location::caller();
+        let rec = recording.recorded();
+        if !rec.escalations.is_empty() {
+            let mut names = std::collections::BTreeMap::<&str, usize>::new();
+            for e in &rec.escalations {
+                *names.entry(e.source.predicate.unwrap_or("?")).or_default() += 1;
+            }
+            crate::sym::m16::note(&format!(
+                "SUPERSEDED\t{}\t{}:{}\t{}\t{names:?}",
+                crate::sym::m16::context_now(),
+                at.file(),
+                at.line(),
+                rec.escalations.len()
+            ));
+        }
+    }
     splice_channels(recording, false);
 }
 

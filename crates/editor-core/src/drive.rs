@@ -1960,7 +1960,23 @@ pub(crate) fn classify(
                     LeafVerdict::Bisect {
                         deciding,
                         unsettled,
-                    } => Some(format!("deciding={} {unsettled:?}", deciding.0)),
+                    } => {
+                        let log = match leaf.result(*deciding) {
+                            Some(NodeResult::Ok(v)) => Some(&v.escalations),
+                            Some(NodeResult::Failed(e)) => Some(&e.escalations),
+                            _ => None,
+                        };
+                        let esc = log.map_or(String::new(), |log| {
+                            let first: String = log
+                                .first()
+                                .map_or(String::new(), |e| format!("{:?}", e.source))
+                                .chars()
+                                .take(330)
+                                .collect();
+                            format!(" escalations={} first={first}", log.len())
+                        });
+                        Some(format!("deciding={} {unsettled:?}{esc}", deciding.0))
+                    }
                     _ => leaf.order.iter().find_map(|id| match leaf.result(*id) {
                         Some(NodeResult::Failed(e)) => Some(format!("{:?}", e.kind)),
                         _ => None,
@@ -2227,6 +2243,23 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     verdicts
         .nodes
         .retain(|id, _| !matches!(doc.node(*id), Some(Node::Assertion(_))));
+    // PROBE (M19a): a log that parts with no turned decision bisects.
+    if std::env::var_os("BOXFINISH_M19_BISECT_PARTED").is_some()
+        && verdicts.nodes.is_empty()
+        && structure_flips.is_empty()
+    {
+        if let Some(row) = witness_vector
+            .rows
+            .iter()
+            .zip(vector.rows.iter())
+            .find(|(a, b)| a != b)
+        {
+            return LeafVerdict::Bisect {
+                deciding: row.0.node,
+                unsettled: Unsettled::Undecided,
+            };
+        }
+    }
     LeafVerdict::Refused(RefusalReason::FlipCrossing {
         flipped: Box::new(FlipEvidence {
             verdicts,
