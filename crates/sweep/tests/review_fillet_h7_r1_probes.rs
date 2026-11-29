@@ -9,8 +9,8 @@
 //!   trace; the closed form is `quad − sector − segment` (the rod's has
 //!   `+ segment`: the support arc bulges the other way);
 //! - the CONCAVE ruled band — a rod sunk into a block, whose two creases
-//!   along the ruling add material: the fold the unit states and pins
-//!   nowhere. Both bodies come through the EXTRUDE door as one profile
+//!   along the ruling add material: the cylinder–plane arm's concave
+//!   side. Both bodies come through the EXTRUDE door as one profile
 //!   loop; the boolean builds the groove (`block ∖ cylinder`) and a
 //!   SHORTER sunk rod (`block ∪ cylinder`, the rod ending inside the
 //!   block's length), which are pinned beside them;

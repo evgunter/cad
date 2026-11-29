@@ -13,9 +13,8 @@
 
 use geom_core::{Band, Point2, Tol};
 use profile::{ArcSweep, Center, Open, Profile, ProfileLoop, SketchPlane, Start};
-use sweep::blend::BlendArm;
-use sweep::blend::battery::{BlendRequest, ChainClosure, Convexity, run_battery};
-use sweep::blend::fillet_edges;
+use sweep::blend::battery::{BlendRequest, Convexity, run_battery};
+use sweep::blend::{BlendArm, ChainClosure, fillet_edges};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::query::{self, CurveKind, CurveKindSet, SurfaceKindSet};
 use topo::{AtRestBody, Body, EdgeKey, validate_geometric};
