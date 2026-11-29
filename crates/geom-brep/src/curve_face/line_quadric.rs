@@ -393,16 +393,30 @@ impl<T: Decide> Moved<T> {
     /// `d`: `w = w_free + d·excess`, with `w_free` the approach, square to
     /// `d`.
     ///
+    /// Each of `w·d` and `|w|²` has two readings, met
+    /// ([`geom_core::Real::meet_readings`]). The first is the moved offset
+    /// `w₀ + d·shift` read as it stands, the spelling the quadratic has
+    /// always taken. The second is the clamped form:
+    ///
     /// - `w·d = |d|²·excess`, spelled with `g = w₀·d` as
     ///   `min(|d|²·hi + g, 0) − min(−g − |d|²·lo, 0)`: zero wherever the
     ///   approach `−g/|d|²` is inside the run, the slope at the clamping
-    ///   end elsewhere, read off `w₀` once in both.
+    ///   end elsewhere, read off `w₀` once in both, where `(w₀ + d·shift)·d`
+    ///   reads it twice and, over a box, straddles zero.
     /// - `|w|² = (|w₀ × d|² + (w·d)²)/|d|²`, which reads `w₀` once where
     ///   the approach is inside the run and twice where the clamp binds,
-    ///   where `|w₀ + d·shift|²` reads it once instead (the shift is the
-    ///   run's end there) and twice inside the run. The two are readings
-    ///   of one real, met ([`geom_core::Real::meet_readings`]): at an
-    ///   enclosure, no wider than either.
+    ///   where `|w₀ + d·shift|²` reads it once (the shift is the run's end
+    ///   there) and twice inside the run.
+    ///
+    /// Per scalar:
+    ///
+    /// - `f64`, `Dual<T>`: the first reading alone, the moved offset's
+    ///   own bits; the clamped form is never built.
+    /// - `Interval`: the intersection, no wider than either reading and
+    ///   independent of their order.
+    /// - `Sym<T>`: the value channel is `T`'s meet, the node the first
+    ///   reading's, so at `Sym<f64>` the recorded form is the moved
+    ///   offset's and at `Sym<Interval>` the value is the intersection.
     fn nearest(w0: Vec3<T>, d: Vec3<T>, run: Option<(T, T)>) -> Self {
         Self::nearest_read(w0, d, run, (w0.dot(d), w0.cross(d).norm_squared()))
     }
@@ -421,28 +435,26 @@ impl<T: Decide> Moved<T> {
             ),
             None => (free, T::zero()),
         };
-        let square = T::meet_readings((cross + slope.powi(2)) / a2, || {
-            (w0 + d * shift).norm_squared()
-        });
+        let moved = w0 + d * shift;
+        let square = T::meet_readings(moved.norm_squared(), || (cross + slope.powi(2)) / a2);
         Self {
             w0,
             d,
             shift,
-            slope,
+            slope: T::meet_readings(moved.dot(d), || slope),
             square,
         }
     }
 
-    /// **`w·v`**: `w_free·v + (d·v)·excess`, with `w_free·v = w₀·(v −
-    /// d·(d·v)/|d|²)` reading `w₀` once, met with `(w₀ + d·shift)·v` as
-    /// [`Self::nearest`] meets `|w|²`. Not moved, it is `w₀·v`.
+    /// **`w·v`**: `(w₀ + d·shift)·v` first, met as [`Self::nearest`]
+    /// meets `|w|²` with `w_free·v + (d·v)·excess`, whose `w_free·v =
+    /// w₀·(v − d·(d·v)/|d|²)` reads `w₀` once. Not moved, it is `w₀·v`.
     fn along(&self, v: Vec3<T>) -> T {
         let dv = self.d.dot(v);
         let a2 = self.d.norm_squared();
-        T::meet_readings(
-            self.w0.dot(v - self.d * (dv / a2)) + dv * self.slope / a2,
-            || (self.w0 + self.d * self.shift).dot(v),
-        )
+        T::meet_readings((self.w0 + self.d * self.shift).dot(v), || {
+            self.w0.dot(v - self.d * (dv / a2)) + dv * self.slope / a2
+        })
     }
 }
 
@@ -1087,27 +1099,20 @@ mod wall_root_rows {
         );
     }
 
-    /// **A near-axis ray's exit root does not cancel**: read from the
-    /// line's start it is right to its row's ε, and about the closest
-    /// approach to its row's bound.
+    /// **A near-axis ray's in-span exit root is right to its row's ε.**
     /// Each line runs all but parallel to the axis, so the lead
     /// `|d⊥|²` is tiny, and its exit root's numerator `−b + √disc`
     /// cancels: spelled that way, the root is off by `1.1e-11` (against
     /// ε = 1e-12) and `8.4e-8` (against ε = 1e-9), where
     /// [`quadratic_roots`]' `c/(−b − √disc)` is off by `4.5e-14` and
     /// `4.5e-11`. Each expected root is the exact root of the row's own
-    /// `f64` data, rounded once. Read about the closest approach, the
-    /// second row's run holds the approach back and its residual is read
-    /// at the run's end, `2·10⁶` along the line, where the offset's
-    /// rounding costs the root `1.2·10⁻⁷`: that reading is bounded by
-    /// `10⁻¹²` of the root, the row's ε being the cancellation's.
+    /// `f64` data, rounded once.
     #[test]
-    fn a_near_axis_rays_exit_root_does_not_cancel() {
+    fn a_near_axis_rays_exit_root_is_right_to_the_band() {
         let tol = Tol::witness();
         let z = Vec3::new(0.0, 0.0, 1.0);
         let rows = [
-            // ε, radius, q, d⊥, span, the exit root, the bound about the
-            // closest approach
+            // ε, radius, q, d⊥, span, the exit root
             (
                 1e-12,
                 0.5,
@@ -1115,12 +1120,11 @@ mod wall_root_rows {
                 (2f64.powi(-18), 2f64.powi(-19)),
                 4096.0,
                 2_878.535_214_595_601,
-                1e-12,
             ),
-            (1e-9, 1e3, (999.0, 0.0), (1e-6, 0.0), 2e6, 1e6, 1e-6),
+            (1e-9, 1e3, (999.0, 0.0), (1e-6, 0.0), 2e6, 1e6),
         ];
         let mut off = Vec::new();
-        for (eps, r, (qx, qy), (dx, dy), span, exit, nearest) in rows {
+        for (eps, r, (qx, qy), (dx, dy), span, exit) in rows {
             let band =
                 Band::linear_at(tol, eps).unwrap_or_else(|e| panic!("the band at {eps}: {e:?}"));
             let d = Vec3::new(dx, dy, (1.0 - dx * dx - dy * dy).sqrt());
@@ -1143,13 +1147,9 @@ mod wall_root_rows {
                 let WallRoots::Two([_, t1], _) = got else {
                     panic!("both roots at {eps}, {about:?}: {got:?}");
                 };
-                let bound = match about {
-                    About::Start => eps,
-                    About::Nearest => nearest,
-                };
-                if (t1 - exit).abs() > bound {
+                if (t1 - exit).abs() > eps {
                     off.push(format!(
-                        "at ε = {eps}, {about:?}: {t1} against {exit}, off by {:e} (bound {bound:e})",
+                        "at ε = {eps}, {about:?}: {t1} against {exit}, off by {:e}",
                         (t1 - exit).abs()
                     ));
                 }
