@@ -163,6 +163,25 @@ pub(crate) struct StoreKey {
     brackets: Box<[(VarId, u64, u64)]>,
 }
 
+/// REVIEW PROBE (not for merge): `CAD_PROBE_FORCE_DUP=<seed>` answers
+/// about a third of held lookups, chosen by the key and the seed, as
+/// duplicates.
+fn probe_forced(key: &StoreKey) -> bool {
+    use std::hash::{Hash as _, Hasher as _};
+    static SEED: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    let Some(seed) = *SEED.get_or_init(|| {
+        std::env::var("CAD_PROBE_FORCE_DUP")
+            .ok()
+            .and_then(|s| s.parse().ok())
+    }) else {
+        return false;
+    };
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    seed.hash(&mut h);
+    key.hash(&mut h);
+    h.finish() % 3 == 0
+}
+
 /// One slot of the store.
 enum Slot<T: topo::AtRestPolicy + Decide> {
     /// A leaf is computing it.
@@ -249,6 +268,13 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
         let key = self.reads.key(node, content, naming, box_);
         let mut slots = self.slots();
         match slots.get(&key) {
+            // REVIEW PROBE (not for merge): a held slot answered as if it
+            // had been claimed at this lookup and published by the time
+            // the duplicate is checked, which is a schedule a parallel
+            // drive can take at any node.
+            Some(Slot::Held(_)) if probe_forced(&key) => {
+                Taken::Duplicate(Duplicate { store: self, key })
+            }
             Some(Slot::Held(result)) => Taken::Held(NodeResult::clone(result)),
             Some(Slot::Claimed) => Taken::Duplicate(Duplicate { store: self, key }),
             None => {

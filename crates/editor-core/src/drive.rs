@@ -1437,6 +1437,80 @@ pub fn drive(
     stop: &crate::Stop,
     tol: Tol,
 ) -> Result<ParamBoxVerdict, DriveRefusal> {
+    let base = drive_inner(doc, analyzed, config, stop, tol);
+    // REVIEW PROBE (not for merge): every drive is re-run at each dial
+    // and schedule and compared with the one the caller asked for.
+    thread_local! { static IN_PROBE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    if let Some(log) = std::env::var_os("CAD_PROBE_DRIVE_DIFF")
+        && !IN_PROBE.with(std::cell::Cell::get)
+        && !matches!(base, Err(DriveRefusal::Stopped(_)))
+    {
+        IN_PROBE.with(|c| c.set(true));
+        let show = |v: &Result<ParamBoxVerdict, DriveRefusal>| match v {
+            Ok(v) => format!(
+                "{}\n{:?}\n{:?}\n{:?}\n{:?}",
+                v.serialize(),
+                v.certified(),
+                v.refused(),
+                v.decisions(),
+                v.receipt()
+            ),
+            Err(e) => format!("ERR {e:?}"),
+        };
+        let want = show(&base);
+        let mut line = String::new();
+        for memo in [MemoDial::Off, MemoDial::Table, MemoDial::Nodes] {
+            for parallel in [false, true] {
+                let cfg = DriveConfig {
+                    memo,
+                    parallel,
+                    ..config.clone()
+                };
+                let got = drive_inner(doc, analyzed, &cfg, stop, tol);
+                if matches!(got, Err(DriveRefusal::Stopped(_))) {
+                    continue;
+                }
+                if let (MemoDial::Nodes, Ok(v)) = (memo, &got) {
+                    line = format!(
+                        "leaves={} entries={} refusals={} par={parallel}",
+                        v.certified().len() + v.refused().len(),
+                        v.node_store().entries,
+                        v.node_store().refusals
+                    );
+                }
+                let got = show(&got);
+                if got != want {
+                    use std::io::Write as _;
+                    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(&log) {
+                        let _ = writeln!(
+                            f,
+                            "DIFF thread={:?} asked={:?}/{} got={memo:?}/{parallel}\n--- want\n{want}\n--- got\n{got}\n===",
+                            std::thread::current().name(),
+                            config.memo,
+                            config.parallel
+                        );
+                    }
+                    IN_PROBE.with(|c| c.set(false));
+                    panic!("REVIEW PROBE: a drive differs at {memo:?} parallel={parallel} from the asked {:?}/{}", config.memo, config.parallel);
+                }
+            }
+        }
+        use std::io::Write as _;
+        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(&log) {
+            let _ = writeln!(f, "OK thread={:?} {line}", std::thread::current().name());
+        }
+        IN_PROBE.with(|c| c.set(false));
+    }
+    base
+}
+
+fn drive_inner(
+    doc: &Doc<ProfileProgram>,
+    analyzed: &AnalyzedBox,
+    config: &DriveConfig,
+    stop: &crate::Stop,
+    tol: Tol,
+) -> Result<ParamBoxVerdict, DriveRefusal> {
     let root = ParamBox::of(analyzed);
     if root.varying().next().is_none() {
         return Err(DriveRefusal::NothingVaries);
