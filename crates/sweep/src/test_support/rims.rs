@@ -3,9 +3,9 @@
 //! "loop `l`, authored vertex `v`" ([`RevolvedBody::rim`]); an
 //! extrusion's is "loop `l`, its top or bottom cap"
 //! ([`ExtrudedBody::cap_rim`]); a boolean's is a row of its
-//! [`BooleanNaming`] ([`RealizedBody`]). The record names one seed edge
-//! and [`topo::query::rim_of`] completes the rim, so a rim a chart seam
-//! has split into arcs comes back whole.
+//! [`BooleanNaming`](topo::boolean::BooleanNaming) ([`RealizedBody`]).
+//! The record names one seed edge and [`topo::query::rim_of`] completes
+//! the rim, so a rim a chart seam has split into arcs comes back whole.
 //!
 //! Coordinates appear only in assertions about where the kernel put an
 //! edge, each with its own stated tolerance, which is a statement about
