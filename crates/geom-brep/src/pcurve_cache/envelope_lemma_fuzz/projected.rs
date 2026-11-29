@@ -726,7 +726,8 @@ fn a_spindle_toruss_floor_is_its_inner_sheets_distance() {
 
 /// A spindle torus's incidence lever `(ρ + R)² − r²` goes negative near
 /// its axis, where the bound it divides by would read as no distance at
-/// all: [`Meters::over`] asks it positive first, as the cone's.
+/// all: [`Meters::over`] asks its sign's length `ρ + R − r` positive
+/// first, as the cone's lever.
 ///
 /// [`Meters::over`]: super::super::projected::Meters::over
 #[test]
@@ -739,8 +740,8 @@ fn a_spindle_toruss_bound_asks_its_lever_positive() {
     };
     assert_eq!(
         spindle.over(1e-3, (0.5, 0.5), (0.0, 0.0), ask),
-        Err(-1.75),
-        "the lever (ρ + R)² − r² = −1.75 at ρ = ½ is refused"
+        Err(-0.5),
+        "the lever's length ρ + R − r = −½ at ρ = ½ is refused"
     );
     let ring = Meters::Torus {
         major: 2.0,

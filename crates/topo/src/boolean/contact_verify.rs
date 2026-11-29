@@ -156,8 +156,8 @@ pub fn rest_pair_verdict<T: Decide>(
 ///
 /// - **must-verify-DEFINITE**: the two surfaces touch, their
 ///   separation along the shared normal within ε (`touching` at each
-///   sample, and between samples the two surfaces' limb-2 bounds
-///   summed); the witness lies within ε of each surface (`on_surface_at`
+///   sample, and between samples one signed reading of the separation on
+///   a partition both surfaces share); the witness lies within ε of each surface (`on_surface_at`
 ///   at each sample, C2's limb 2 between them); and the two outward normals are parallel
 ///   within the derived angle at lever arm `1/κ_rel`, the C7 threshold
 ///   verbatim, and definitely OPPOSED;
@@ -231,7 +231,7 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
 /// both materials in the crescent between the walls). A definite
 /// overlap rules it out ([`TangentRow::Overlap`]).
 /// [`TangentVerdict::Touch`] carries the margin the touch was decided
-/// on: the two limb-2 bounds summed between samples
+/// on: the signed separation's enclosure between samples
 /// (`contact_tangent_touch`), the margin a verified pair's row records.
 #[allow(clippy::too_many_arguments)]
 #[must_use]
@@ -314,7 +314,7 @@ enum Claim {
 /// passes it supersedes keep their verdicts and drop their escalations
 /// (`k_stats::splice_superseded`). Every sample decided, the witness
 /// between samples is C2's limb 2 against each surface and the touch the
-/// two limbs' bounds summed ([`span_witness`]), read once over the
+/// pair's signed separation ([`span_witness`]), read once over the
 /// locus. Then the drift refuses where it has no argument
 /// ([`Uncertified::DriftUnargued`]), and past the finest schedule where
 /// it does not reach: an in-band reading is that reading, and one beyond

@@ -4411,7 +4411,13 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
         Limb2Net::of(carrier, window, s1, Limb2Locus::Face, band).map_err(|e| (0, e))?,
         Limb2Net::of(carrier, window, s2, Limb2Locus::Face, band).map_err(|e| (1, e))?,
     ];
-    let sign = |on: bool| Interval::from_f64(if on { 1.0 } else { -1.0 });
+    let sign = |on: bool| {
+        if on {
+            Interval::from_f64(1.0)
+        } else {
+            Interval::from_f64(-1.0)
+        }
+    };
     let (c1, c2) = (sign(side1), sign(side2));
     let mut cuts: Vec<f64> = Vec::new();
     let mut last: Option<f64> = None;
@@ -7190,8 +7196,9 @@ pub(crate) fn orthonormal_chart<T: Real>(surface: &Surface<T>) -> Surface<T> {
     }
 }
 
-/// **Limb 2's twin**: [`orthonormal_chart`] with its reference
-/// direction taken from its axis alone. Limb 2 reads only the chart's
+/// **Limb 2's twin**: the chart in an orthonormal frame, as
+/// [`orthonormal_chart`] makes it, with its reference direction taken
+/// from its axis alone. Limb 2 reads only the chart's
 /// canonical form, which on a plane is the height along the normal and on
 /// a surface of revolution a function of the height and the distance from
 /// the axis, so the reference direction it is framed by enters no
@@ -7203,11 +7210,12 @@ pub(crate) fn orthonormal_chart<T: Real>(surface: &Surface<T>) -> Surface<T> {
 /// surface's, read on the axis's value channel (a selection of a basis,
 /// no decision), its part normal to the axis formed in the scalar.
 pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<T> {
-    let twin = orthonormal_chart(surface);
-    let Some(frame) = twin.frame() else {
+    let Some(stated) = surface.frame() else {
         unreachable!("limb2_twin: a spline chart has no frame")
     };
-    let (origin, axis) = (frame.origin(), frame.axis());
+    // Squared once, as `orthonormal_chart` squares the stated frame: a
+    // second squaring of its result would widen the axis again.
+    let (origin, axis) = (stated.origin(), stated.square().axis);
     let size = |x: T| geom_core::mid_param(x.lo(), x.hi()).abs();
     let (ax, ay, az) = (size(axis.x), size(axis.y), size(axis.z));
     let (zero, one) = (T::zero(), T::one());
@@ -7220,7 +7228,7 @@ pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<
     };
     let u_ref = basis - axis * axis.dot(basis);
     let frame = geom::Frame::new(origin, axis, u_ref);
-    match twin {
+    match *surface {
         Surface::Plane { .. } => Surface::Plane { frame },
         Surface::Cylinder { radius, .. } => Surface::Cylinder { frame, radius },
         Surface::Cone { half_angle, .. } => Surface::Cone { frame, half_angle },

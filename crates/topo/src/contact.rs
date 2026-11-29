@@ -309,7 +309,7 @@ pub enum Uncertified {
     SagUnreached,
     /// Every sample decided, and C2's limb 2 reads no bound within the
     /// band on the witness's distance from a surface between samples, or
-    /// on the touch, the two bounds summed: the kernel's approximation
+    /// on the touch, the pair's signed separation: the kernel's approximation
     /// limit, or no certified bound for the carrier.
     WitnessUnbounded,
     /// The scalar has no certification lane (a dual), so limb 2 is not
@@ -340,7 +340,7 @@ impl Uncertified {
             }
             Self::WitnessUnbounded => {
                 "the witness's certified bound between samples (C2's limb 2 against a surface, \
-                 or the two summed for the touch) does not reach the band"
+                 or the pair's signed separation for the touch) does not reach the band"
             }
             Self::NoLane => {
                 "the scalar has no certification lane, so the witness between samples is not \

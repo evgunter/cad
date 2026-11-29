@@ -116,7 +116,9 @@ reads it per part of the carrier's knot spans, through one reader for
 every carrier (`pcurve_cache::limb2_offset_sup`): the carrier's net
 (`carrier_net::framed_carrier_net`: a spline is its own net, a closed
 form its enclosing net), framed at each operand in the scalar's
-arithmetic (C9's backend at the numeric channel), so the bound rounds at the part's own scale and never at
+arithmetic, by the operand's origin and axis alone (a plane by its
+normal; `pcurve_cache::limb2_twin`), never by its parameterisation
+reference, whose spread at an enclosure scalar would enter every control (C9's backend at the numeric channel), so the bound rounds at the part's own scale and never at
 its distance from the world origin,
 and on the cone a part the lever does not decide positive (one reaching
 the apex) reads `√|f|` instead: `f` is the product of the distances
@@ -1605,8 +1607,12 @@ surface, normal parallelism within the derived angle at lever arm
 transverse normal curvature
 `κ_rel = κ₁ − κ₂` bounded away from zero (the IFT denominator of the jet
 system), with C2's hull bounds and tube between samples: the witness
-within ε of each surface by C2's limb 2 against it, the touch by the two
-limbs' bounds summed, and the tube by the sampled `κ_rel` less its drift,
+within ε of each surface by C2's limb 2 against it; the touch by one
+signed reading of the pair's separation, `ε₁d₁ + ε₂d₂` per part on one
+partition both surfaces share (each `dᵢ` the carrier's signed distance,
+`f` over a divisor certified positive per part, and `εᵢ` its side,
+constant along the edge), refined against its own bound and decided at
+ε; and the tube by the sampled `κ_rel` less its drift,
 which off the axis of a torus or a cone has no argument and refuses
 (`TangentDriftUnargued`). Where
 first-order sector ranking ties exactly, classification descends one
@@ -1639,8 +1645,9 @@ Readings of different equations are never
 summed: the witness's offset along the shared normal and across the
 locus are perpendicular, and a residual is a defect of its equation, not
 a distance to the locus (as for `Intersection`). Two terms are summed
-only when both bound one reading, as the two surfaces' limb-2 bounds
-bound the touch, `|r₁ − σ·r₂| ≤ |r₁| + |r₂|`. Tier 3 has two levels: every
+only when both move one reading, as the two surfaces' signed distances
+move the touch, the witness's position along the shared normal
+cancelling. Tier 3 has two levels: every
 definitely-tangent edge carries a recorded `ContactMark` (`Tangent` when
 jet-determinate, `SmoothUnderdetermined` when the surfaces
 under-determine the locus, e.g. a G2 sketch join), and the must-carry

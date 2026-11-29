@@ -4321,9 +4321,9 @@ fn check_residual<T: Decide>(
     decide_residual(name, check, sample, residual, band)
 }
 
-/// [`check_residual`]'s decision, the value folded into no record: a
-/// reading of limb-2 bounds, which [`Certificate::max_residual`] does not
-/// hold.
+/// [`check_residual`]'s decision, the value folded into no record: the
+/// touch's enclosure between samples, an analytic limb's reading, which
+/// [`Certificate::max_residual`] does not hold.
 fn decide_residual<T: Decide>(
     name: &'static str,
     check: CertCheck,
@@ -5823,9 +5823,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 
     // ---- TangentIntersection only: the span-wide jet statements.
     // Between samples the witness stands within ε of each surface by C2's
-    // limb 2 against it, and the touch by the two limbs' bounds summed,
-    // since `|r₁ − σ·r₂| ≤ |r₁| + |r₂|` whatever σ a span holds. The
-    // tube on the jet system: the sampled |κ_rel| less its certified
+    // limb 2 against it, and the touch by one signed reading of the
+    // pair's separation `r₁ − σ·r₂` on a partition both operands share,
+    // σ the edge's one orientation. The tube on the jet system: the sampled |κ_rel| less its certified
     // drift stays definitely positive over every span, so second-order
     // separation (local uniqueness of the tangency locus, the jet
     // system's IFT margin) holds along the whole edge. Outside the
