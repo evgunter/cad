@@ -19,12 +19,37 @@ use geom::{Curve3, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::{ball_off_face, clusters, edge_clear_of_ball, off_face, reach};
+use super::{Walk, ball_off_face, edge_clear_of_ball, off_face, parting, reach};
 use crate::body::Body;
+use crate::boolean::face_reading::MedialDistance;
 use crate::boxes;
 use crate::entity::EdgeKey;
 use crate::euler::MevSite;
 use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
+
+/// The localization alone: the span's clusters with no exit read and no
+/// piece settled by its ball, as the walk reads the carrier.
+fn clusters(
+    surface: &Surface<f64>,
+    carrier: &Curve3<f64>,
+    (speed, bend): (geom_core::SupSpeed<f64>, f64),
+    rho: MedialDistance<f64>,
+    span: (f64, f64),
+    band: Band,
+) -> Option<Vec<(f64, f64)>> {
+    let walk = Walk {
+        carrier,
+        surface,
+        speed,
+        bend,
+        rho,
+        floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate()),
+        exits: &[None, None],
+        band,
+    };
+    walk.clusters(span, |_| Ok(false))
+        .expect("no piece is read against a face")
+}
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -576,4 +601,57 @@ fn a_creased_spline_crossing_past_the_face_is_off_it_at_interval() {
         matches!(got, Ok(true)),
         "the crossing lies past the sheet: {got:?}"
     );
+}
+
+/// The quadratic Bézier from the unit cylinder's point `p` at azimuth
+/// `u` and height 1, the quarter sheet's top rim. Leaving (`up`), it
+/// runs along `+z` with its tangent along the azimuth growing,
+/// `p + z·s + t·s²/2`: its distance from the axis is `√(1 + s⁴/4)`, so it
+/// leaves the cylinder tangent to fourth order. Entering, it runs along
+/// `−z` and turns in toward the axis, `p − z·s − n·s²/2`: tangent to the
+/// cylinder at the rim, and inside it below.
+fn spline_from_the_rim(u: f64, up: bool) -> Curve3<f64> {
+    use geom::NurbsCurve3;
+    use geom_core::spline::{KnotVector, Knots};
+    let (p, n, t) = on_unit_cylinder(u);
+    let p = p + Vec3::new(0.0, 0.0, 0.5);
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let control = if up {
+        vec![p, p + z * 0.5, p + z + t * 0.5]
+    } else {
+        vec![p, p - z * 0.5, p - z - n * 0.5]
+    };
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(Knots::from(knots), control, vec![1.0; 3]).unwrap(),
+    ))
+}
+
+/// **A spline leaving the wall's face across its rim, tangent to the
+/// wall to fourth order, is off the face, and one entering it is not.**
+/// The face is the quarter sheet over azimuths `[0, π/2]` and heights
+/// `[0, 1]`; each span starts on its top rim at azimuth `7/10`. Leaving
+/// upward, it runs within the band of the carrier over a stretch about
+/// `(4·escalate)^¼` long: every piece beside the start is proved past the
+/// rim's side of the face (the exit), the piece holding the start is the
+/// start's own meeting, and the rest is read off by its balls. Entering
+/// downward, the stretch in the band beside the start lies on the face,
+/// and a cluster stays.
+#[test]
+fn a_spline_leaving_the_face_across_its_rim_is_off_it_and_one_entering_is_not() {
+    let tol = Tol::witness();
+    let mut body = Body::<f64>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
+    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    let surface = frame.surface::<f64>();
+    for (up, want) in [(true, true), (false, false)] {
+        let c = spline_from_the_rim(0.7, up);
+        let got = off_face(&body, face, &surface, &c, (0.0, 1.0), band());
+        assert!(
+            matches!(got, Ok(off) if off == want),
+            "the span from the rim, {}: off the face is {want}: {got:?}",
+            if up { "leaving" } else { "entering" }
+        );
+    }
 }

@@ -138,8 +138,8 @@ mod verbs_gate_r1_probes {
         println!("klein wall 3: {joined:?}");
         assert!(
             wall3_pinned(&joined, &bulb_body, &top),
-            "wall 3 must refuse a seam of the loop meeting the bulb's neck cylinder in the band of \
-             its edge: {joined:?}"
+            "wall 3 must refuse the flare cone's germ pair with a spline wall of the loop, which \
+             has no section frame: {joined:?}"
         );
 
         let trimmed = pncad::topo::subtract(&bulb_body, &top, tol)
