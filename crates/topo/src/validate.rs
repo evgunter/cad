@@ -1121,8 +1121,10 @@ pub enum ContactMark {
 pub enum ValidationError {
     /// The body reaches definitely past the session box
     /// (`session_box_reach`, D4 ¶4): no coordinate of a model is larger
-    /// in magnitude than `geom_core::tolerance::SESSION_BOX_EXTENT`.
-    /// Reported alone, before any check reads a margin on the geometry.
+    /// in magnitude than `geom_core::tolerance::SESSION_BOX_EXTENT`. A
+    /// moved image whose reach is not a number refuses here too, its
+    /// margin unreadable: a move asks nothing else of it. Reported alone,
+    /// before any check reads a margin on the geometry.
     OutsideSessionBox {
         /// The box's extent less the body's reach, metres (negative).
         margin: geom_core::MarginDiag,
@@ -6291,6 +6293,17 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///
 /// # The two halves, and why the entry carries both bounds
 ///
+/// **Tier 3 is local.** Every check of the battery reads one face, edge,
+/// vertex, loop or solid (checks 1-6, 8, 9 and 11 an entity; 7 and 10 a
+/// solid), and the session box one decision on the largest reach. A
+/// gather of finished bodies rests on that ([`crate::gather_finished`]):
+/// its graft is disjoint, so it carries each member's verdict and asks
+/// none of them again. A check added here that reads two solids, or two
+/// faces of different solids, is one no gather asks; it is the tier-3′
+/// census's, or the gather has to ask it. The row that goes red when one
+/// is added is `topo`'s `at_f64_a_carried_gather_is_what_a_finish_derives`
+/// (its copies standing in one place, overlapping and touching).
+///
 /// Tier 3 is a battery of eleven checks, nine of which any deciding
 /// scalar can answer and two of which — check 7, the +V invariant, and
 /// check 10, shell winding, which reads each shell's role off the same
@@ -7628,6 +7641,9 @@ pub(crate) fn tier3_local_checks_marked<
     let mut errors = Vec::new();
     let mut certificate = None;
 
+    // Every check below reads one face, edge, vertex, loop or solid: a
+    // gather carries its members' verdicts on that (`validate_geometric`,
+    // "Tier 3 is local"), so a check reading two solids is not added here.
     // ------------------------------------------------------------------
     // Tier 3, check 1: surface implementedness (face-arena order).
     //
@@ -10673,10 +10689,13 @@ pub fn validate_pseudomanifold_certificate_structural<
 /// the finished body does not copy them, and [`AtRestBody::into_body`]
 /// drops them with the verdict.
 ///
-/// Its one constructor is the certifying scalars' [`AtRestPolicy::finish`]
+/// It is constructed by the certifying scalars' [`AtRestPolicy::finish`]
 /// (`[topology.tiers]`), which runs [`validate_geometric`] and keeps its
-/// `Ok`; a scalar without certification rights cannot construct one
-/// (its finished type is [`crate::Replay`]). Nothing else can reach
+/// `Ok`, and from finished bodies alone: their move
+/// ([`AtRestBody::moved_by`]) and their disjoint union
+/// ([`crate::FinishedBody::disjoint_union`]), which carry verdicts a
+/// finish derived. A scalar without certification rights cannot
+/// construct one (its finished type is [`crate::Replay`]). Nothing else can reach
 /// inside: the body is read through [`Deref`](core::ops::Deref) and
 /// never borrowed mutably, and [`AtRestBody::into_body`] hands it back
 /// only by giving up the verdict. So a kept verdict cannot be carried to
@@ -10694,7 +10713,8 @@ pub fn validate_pseudomanifold_certificate_structural<
 ///
 /// **A sweep leaf's finish record** (`AtRestPolicy::leaf`, the box
 /// scalars' switch): at `f64` and `Probe` a door behind the switch (the
-/// sweep doors, the twist, the mirror, the `⊔` graft) finishes its leaf
+/// sweep doors, the twist, the mirror, the `⊔` graft where a member is a
+/// leaf) finishes its leaf
 /// where it builds it, with the finish's decisions held off that node's
 /// verdict log and kept here, and the one taker door ([`crate::take`])
 /// relogs them where it takes the body. The box scalars' leaf is tier 2
@@ -10769,6 +10789,50 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
             sign: std::sync::Arc::new(self.sign.moved(&iso.to_affine())),
             held: self.held.clone(),
         })
+    }
+
+    /// **`parts` grafted beside each other, finished by carrying**
+    /// ([`crate::FinishedBody::disjoint_union`]; [`crate::gather_finished`]
+    /// states why the aggregate asks nothing else): their disjoint graft
+    /// ([`crate::finish::graft_parts`]), and check 7's kept certificate
+    /// their own, re-keyed onto the faces the graft minted and assembled
+    /// through [`crate::SignCertificate::assembled`], which checks that
+    /// the parts share one band, tolerance and lane and partition the
+    /// aggregate's face arena. A held finish record is the part's own
+    /// node's to relog and is not carried.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::GatherError::NoMember`] for no part,
+    /// [`crate::GatherError::Hollow`] for a part holding no solid.
+    pub(crate) fn disjoint_union(
+        parts: &[&Self],
+    ) -> Result<(Self, Vec<crate::GraftKeys>), crate::GatherError> {
+        let (body, keys) = crate::finish::graft_parts(parts.iter().map(|part| &part.body))?;
+        let Some(first) = parts.first() else {
+            return Err(crate::GatherError::NoMember);
+        };
+        let (band, tol, quad) = first.sign.read_at();
+        let assembled = crate::props::SignCertificate::assembled(
+            &body,
+            band,
+            tol,
+            quad,
+            parts
+                .iter()
+                .zip(&keys)
+                .map(|(part, keys)| part.sign.grafted_into(&body, keys))
+                .collect(),
+        )
+        .into_parts();
+        Ok((
+            Self {
+                body,
+                sign: std::sync::Arc::new(assembled),
+                held: None,
+            },
+            keys,
+        ))
     }
 
     /// **Relogs the held finish record** into this thread's open frame:

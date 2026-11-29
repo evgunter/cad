@@ -247,7 +247,7 @@ pub use nary::{
 #[cfg(any(test, feature = "test-support"))]
 pub use ops::refused_face_kind;
 pub use ops::{
-    BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, OperandKeys, PairTaken, Placed,
+    BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, OperandKeys, PairTaken,
     PlacedBooleanError, SettleError, Settler, boolean_op_with, boolean_placed, intersect, subtract,
     union,
 };

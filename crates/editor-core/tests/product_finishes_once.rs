@@ -1,6 +1,10 @@
-//! **The gather finishes the aggregate once, and runs the census once.**
+//! **A gather of sweeps finishes the aggregate once, and runs the census
+//! once.**
 //!
-//! The gather reads its sources and takes none. It computes in its first
+//! While the box scalars' leaf is tier 2, a gather of sweeps reads its
+//! sources and takes none (a gather of finished sources carries their
+//! verdicts instead, `a_gather_carries_its_finished_members.rs`). It
+//! computes in its first
 //! source's frame (`Framed::computing_among`). A source in that
 //! frame is grafted as its value holds it, and one standing under another
 //! is grafted as its image, its data moved into the product's frame and
@@ -94,23 +98,26 @@ fn a_gather_over_mapped_sources_finishes_once() {
 }
 
 /// **A gather finishes its aggregate at one site and validates nothing
-/// else** in its own text. Red if a per-piece pass comes back (a second
-/// `T::finish`, or a validator call of the gather's own).
+/// else** in its own text: one gather door that ends in a finished body
+/// (`Framed::gather_finishing`), and no finish or validator of its own.
+/// Red if a per-piece pass comes back (a `T::finish`, or a validator call
+/// of the gather's own).
 #[test]
 fn the_gather_finishes_the_aggregate_once() {
     let code = blanked(code_only, "editor-core/src/product.rs", PRODUCT);
     let what = "editor-core/src/product.rs (code view)";
-    let finishes = required_matches(&code, what, "T::finish(aggregate");
-    assert_eq!(finishes.len(), 1, "{what}: one finish, of the aggregate");
+    let finishes = required_matches(&code, what, "Framed::gather_finishing(");
+    assert_eq!(finishes.len(), 1, "{what}: one gather, finished");
     for gate in [
         "T::finish(",
         "topo::finish(",
         "validate_geometric(",
         "validate_pseudomanifold(",
     ] {
-        assert!(
-            code.matches(gate).count() <= usize::from(gate == "T::finish("),
-            "{what}: `{gate}` is called outside the aggregate's finish"
+        assert_eq!(
+            code.matches(gate).count(),
+            0,
+            "{what}: `{gate}` is called beside the gather's own finish"
         );
     }
 }

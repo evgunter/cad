@@ -2370,6 +2370,37 @@ impl<T: AtRestPolicy> KeptSign<T> {
         }
     }
 
+    /// **This certificate over the aggregate `body` its part was grafted
+    /// into** with `keys`: each run re-keyed to the face the graft minted
+    /// for its face, so [`SignCertificate::assembled`] reads the parts
+    /// over one body and checks they partition its face arena.
+    pub(crate) fn grafted_into<'b>(
+        &self,
+        body: &'b Body<T>,
+        keys: &crate::GraftKeys,
+    ) -> SignCertificate<'b, T> {
+        let runs = self
+            .runs
+            .iter()
+            .map(|run| FaceRun {
+                face: keys.face(run.face).unwrap_or_else(|| {
+                    unreachable!(
+                        "the graft that minted these keys maps every face of its source, {:?} \
+                         among them",
+                        run.face
+                    )
+                }),
+                ..run.clone()
+            })
+            .collect();
+        SignCertificate::of_runs(body, self.band, self.tol, self.quad, runs)
+    }
+
+    /// The band, tolerance and lane its runs were read at.
+    pub(crate) fn read_at(&self) -> (Band, Tol, Option<T::QuadLane>) {
+        (self.band, self.tol, self.quad)
+    }
+
     /// **This certificate over `body`**, the one body it was derived
     /// over, its rounds as the gate left them.
     pub(crate) fn of<'b>(&self, body: &'b Body<T>) -> SignCertificate<'b, T> {
@@ -7530,7 +7561,8 @@ pub trait AtRestPolicy: Decide {
     /// The final state is every door finishing its own result
     /// ([`AtRestPolicy::finish`]). The doors behind the switch end in
     /// this leaf instead: the sweep doors (extrude, revolve, loft, sweep,
-    /// the tube) and, in the evaluator, the `⊔` graft. A move of a leaf
+    /// the tube) and, in the evaluator, the `⊔` graft where a member is a
+    /// leaf (a `⊔` of finished members carries their verdicts). A move of a leaf
     /// is a leaf of the same kind ([`crate::LeafBody::moved`]): at `f64`
     /// and `Probe` the image is finished again, held off the log, so its
     /// record is what the box lane's taker decides of the same body, and

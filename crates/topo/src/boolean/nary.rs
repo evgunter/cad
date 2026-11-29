@@ -106,10 +106,10 @@ pub struct NaryMember<'m, T: crate::props::AtRestPolicy> {
 
 /// **A member of an n-ary Boolean where it stands** ([`nary_placed`]):
 /// its finished body placed in the run's computing frame
-/// ([`super::Placed`]), and its records and rank.
+/// ([`crate::Placed`]), and its records and rank.
 pub struct NaryPlaced<'m, 'i, T: crate::props::AtRestPolicy> {
     /// The member, placed.
-    pub placed: super::Placed<'m, T::Finished>,
+    pub placed: crate::Placed<'m, T::Finished>,
     /// Its records and rank.
     pub inputs: &'i MemberInputs,
 }
@@ -595,7 +595,7 @@ pub fn nary_boolean_apart<T: Decide + Bounds + AtRestPolicy>(
     let placed: Vec<NaryPlaced<'_, '_, T>> = members
         .iter()
         .map(|m| NaryPlaced {
-            placed: super::Placed::own(m.body),
+            placed: crate::Placed::own(m.body),
             inputs: m.inputs,
         })
         .collect();
@@ -616,7 +616,7 @@ pub type NaryTaken<'m, T> = Vec<std::borrow::Cow<'m, <T as AtRestPolicy>::Finish
 pub type NaryPlacedRun<'m, T> = Result<(NaryRun<T>, NaryTaken<'m, T>), (usize, crate::NotFinished)>;
 
 /// **[`nary_boolean_apart`] over placed members**: each taken into the
-/// run's computing frame by its placement ([`super::Placed::taken`], in
+/// run's computing frame by its placement ([`crate::Placed::taken`], in
 /// member order), then the run over them, returned with the members it
 /// read ([`NaryTaken`]). The moves are the door's, so a member's data is
 /// read into another's frame here and nowhere in its caller;

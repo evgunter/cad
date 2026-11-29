@@ -1,0 +1,36 @@
+---
+id: the-census-between-carried-members-at-plain-interval-reads-undecided-for-copies-apart
+kind: issue
+title: The census between carried members at plain Interval reads undecided for copies that stand apart
+status: open
+opened: 2026-11-28
+priority: P2
+cost: M
+refs: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
+---
+
+
+Found by PR 7723's review and measured by its fix pass
+(`crates/editor-core/tests/a_gather_carries_its_finished_members.rs`,
+`at_interval_the_census_between_carried_members_reads_undecided_in_one_place_and_apart`).
+
+A product of two finished copies of one union of blocks, one turned by
+a joint `theta` over `±0.03` rad, the other at rest, gathered (the
+gather carries both, finished). At plain `Interval` over the joint's
+box the product's census (`product_recorded`, `census_at_rest` over the
+aggregate) reads only undecided findings, whether the copies stand in
+one place or 6 cm apart: `CensusEscalated` (`pm_census_ef_residual`,
+e.g. `[-0.0039, 0.0039]`; `bool_contact_vertex`, `[0, 0.083]`) and
+`CensusUndecidable { reason: MayOverlap }` ("whether they lie on one
+plane ... cannot be read at this tolerance"). So at this scalar the
+census tells copies that overlap from copies that are apart in neither
+direction. At `f64` it finds the overlap
+(`two_copies_in_one_place_are_found_overlapping_at_f64`).
+
+The residual is a margin definite at every member of the box whose
+value reads the turned copy's box twice: the question
+`a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice`
+puts to its owner (a design question in that queue). Nothing here is
+built; this row is where the census's reading over a box is recorded.
+Not measured: `Sym<Interval>`'s census on the same document.
+(gather-carries lane)

@@ -99,7 +99,149 @@ pub trait FinishedBody:
     ) -> Result<Self, MoveError> {
         self.moved_by(&crate::Isometry::Improper(*reflection), tol)
     }
+
+    /// **`parts` grafted beside each other, finished by carrying their
+    /// verdicts**: the disjoint graft of each in order, one solid per
+    /// source solid and every entity fresh ([`crate::graft_disjoint_all_keyed`]),
+    /// with each part's verdict read through the keys its graft minted,
+    /// and those keys. It grafts what it finishes, so the aggregate is
+    /// the parts' and no other body: [`gather_finished`] states why that
+    /// aggregate asks nothing else.
+    ///
+    /// No body can be handed in beside the parts to be finished with their
+    /// verdicts:
+    ///
+    /// ```compile_fail,E0061
+    /// use topo::{AtRestBody, Body, FinishedBody, GraftKeys};
+    /// fn forge(other: Body<f64>, part: &AtRestBody<f64>, keys: &[GraftKeys]) {
+    ///     let _ = <AtRestBody<f64> as FinishedBody>::disjoint_union(other, &[part], keys);
+    /// }
+    /// ```
+    ///
+    /// and the parts alone are the call, which compiles:
+    ///
+    /// ```
+    /// use topo::{AtRestBody, FinishedBody};
+    /// fn union(part: &AtRestBody<f64>) {
+    ///     let _ = <AtRestBody<f64> as FinishedBody>::disjoint_union(&[part, part]);
+    /// }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`GatherError::NoMember`] for no part; [`GatherError::Hollow`] for
+    /// a part holding no solid; at a dual, [`GatherError::Aggregate`],
+    /// tier 2's findings on the aggregate.
+    fn disjoint_union(parts: &[&Self]) -> Result<(Self, Vec<crate::GraftKeys>), GatherError>;
 }
+
+/// **Why a gather did not finish** ([`gather_finished`],
+/// [`FinishedBody::disjoint_union`]), naming the member by its position
+/// where one is at fault.
+#[derive(Debug)]
+pub enum GatherError {
+    /// The gather was handed no member.
+    NoMember,
+    /// The member's image reaches past the session box.
+    Moved {
+        /// Its position among the members.
+        member: usize,
+        /// The session box's finding.
+        findings: NotFinished,
+    },
+    /// The member holds no solid, so it grafts nothing.
+    Hollow {
+        /// Its position among the members.
+        member: usize,
+    },
+    /// At a dual, tier 2 refused the aggregate.
+    Aggregate(NotFinished),
+}
+
+/// **The gather** (`⊔`, a pattern's assembly, a product's census): each
+/// member in the computing frame ([`crate::Placed::taken`]: moved once,
+/// its verdict carried and the session box asked of its image), and the
+/// images' disjoint union, finished by carrying their verdicts
+/// ([`FinishedBody::disjoint_union`]).
+///
+/// It derives nothing tier 3 asks of each member again, because the
+/// aggregate asks nothing else: the graft is disjoint (one solid per
+/// source solid, no entity shared), every check of tier 3 is local to one
+/// face, edge, vertex, loop or solid (`validate.rs`, "Tier 3 is local"),
+/// and the session box is one decision on the largest reach, which no
+/// image's reach is definitely past. A member is a finished body by type
+/// under a rigid motion by type, so a body in construction state cannot
+/// be one. What lies between members is the tier-3′ census's
+/// ([`AtRestPolicy::census_at_rest`]), which reads the aggregate this
+/// returns. [`crate::boolean::graft_placed`] is the gather of copies
+/// that are not handed over finished.
+///
+/// At each scalar: at `f64` and `Probe`, the members' verdicts at a
+/// point; at `Interval` and `Sym`, their verdicts over the box, which a
+/// rigid motion keeps for every member of the motion's family; at a
+/// dual, the replays grafted and tier 2 run on the aggregate.
+///
+/// # Errors
+///
+/// [`GatherError`]: no member, a member's move, a member holding no
+/// solid, or at a dual the aggregate's tier 2.
+pub fn gather_finished<F: FinishedBody>(
+    members: &[crate::Placed<'_, F>],
+    tol: Tol,
+) -> Result<(F, Vec<crate::GraftKeys>), GatherError> {
+    let images = members
+        .iter()
+        .enumerate()
+        .map(|(member, placed)| {
+            placed
+                .taken(tol)
+                .map_err(|findings| GatherError::Moved { member, findings })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let parts: Vec<&F> = images.iter().map(|image| &**image).collect();
+    F::disjoint_union(&parts)
+}
+
+/// **`bodies` grafted beside each other** into a fresh body, in order
+/// ([`crate::graft_disjoint_all_keyed`]), with each graft's keys: the
+/// graft behind every [`FinishedBody::disjoint_union`].
+///
+/// # Errors
+///
+/// [`GatherError::NoMember`] for no body; [`GatherError::Hollow`] for a
+/// body holding no solid, the one state a minted disjoint graft refuses.
+pub(crate) fn graft_parts<'b, T: geom_core::Decide + 'b>(
+    bodies: impl IntoIterator<Item = &'b Body<T>>,
+) -> Result<(Body<T>, Vec<crate::GraftKeys>), GatherError> {
+    let mut fused = Body::new();
+    let mut keys = Vec::new();
+    for (member, body) in bodies.into_iter().enumerate() {
+        if body.solids().next().is_none() {
+            return Err(GatherError::Hollow { member });
+        }
+        keys.push(
+            crate::graft_disjoint_all_keyed(&mut fused, body).unwrap_or_else(|refusal| {
+                unreachable!(
+                    "a minted disjoint graft of a body holding a solid refuses nothing, and it                      refused {refusal:?} (kernel bug)"
+                )
+            }),
+        );
+    }
+    if keys.is_empty() {
+        return Err(GatherError::NoMember);
+    }
+    Ok((fused, keys))
+}
+
+/// **Whether the box scalars' leaf is a finished body**: `Interval`'s and
+/// `Sym<Interval>`'s [`AtRestPolicy::TAKE_FINISHES`], read as one fact,
+/// so a door that hands a leaf to [`gather_finished`] (through [`take`])
+/// does so at every lane of one build or at none, and every lane logs the
+/// same gather. (At `f64` and `Probe` a leaf is always finished.) False
+/// while the box scalars' leaf is tier 2 alone; it goes with the switch.
+pub const BOX_SCALAR_LEAVES_ARE_FINISHED: bool =
+    !<geom_core::interval::Interval as AtRestPolicy>::TAKE_FINISHES
+        && !<geom_core::Sym<geom_core::interval::Interval> as AtRestPolicy>::TAKE_FINISHES;
 
 /// **Why a move refused**: the data map's own refusal, or the image's
 /// finding where the move asks one ([`FinishedBody::moved_by`]).
@@ -150,6 +292,10 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
 
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
         AtRestBody::moved_by(self, iso, tol)
+    }
+
+    fn disjoint_union(parts: &[&Self]) -> Result<(Self, Vec<crate::GraftKeys>), GatherError> {
+        AtRestBody::disjoint_union(parts)
     }
 }
 
@@ -571,6 +717,13 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for Replay<T> {
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
         Replay::moved_by(self, iso, tol)
     }
+
+    /// The replays grafted, and tier 2 run on the aggregate: a replay
+    /// carries no other verdict.
+    fn disjoint_union(parts: &[&Self]) -> Result<(Self, Vec<crate::GraftKeys>), GatherError> {
+        let (body, keys) = graft_parts(parts.iter().map(|part| &part.body))?;
+        Ok((Self::of(body).map_err(GatherError::Aggregate)?, keys))
+    }
 }
 
 /// **What every scalar's leaf is** ([`AtRestPolicy::Leaf`]): a sweep
@@ -964,7 +1117,7 @@ impl FindingFamily {
     ) -> Result<(), ValidationError> {
         match self.under_isometry() {
             None => Ok(()),
-            Some(AskedAgain::SessionBox) => crate::session_box::in_session_box(image, band),
+            Some(AskedAgain::SessionBox) => crate::session_box::image_in_session_box(image, band),
         }
     }
 

@@ -270,7 +270,7 @@ pub(crate) mod ring_path;
 mod row_walk_proofs;
 pub mod rows;
 mod seat;
-pub use seat::Seat;
+pub use seat::{Placed, Seat};
 pub(crate) mod sector_face;
 pub(crate) mod sector_shape;
 #[cfg(test)]
@@ -1569,7 +1569,7 @@ pub use boolean::{
     JudgedRow, JunctionEndGap, LeverArm, LineUnread, LineWedgeFault, MemberFace, MemberInputs,
     NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun,
     NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandKeys, OperandRecords,
-    OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread, PierceRingRecord, Placed,
+    OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread, PierceRingRecord,
     PlacedBooleanError, ReductionContacts, RefusedRow, SectionUnbuilt, SectorRead, SectorRung,
     SelfCheck, SettleError, Settler, Settling, SharedStarts, ShellOrientation, SideCode,
     SlitFaceGap, SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces,
@@ -1719,8 +1719,8 @@ pub use face_boxes::{FaceBox, FaceBoxes};
 #[cfg(debug_assertions)]
 pub use finish::finishes_on_this_thread;
 pub use finish::{
-    Completed, FindingFamily, FinishedBody, HeldKind, LeafBody, MoveError, NotFinished, Replay,
-    finish, session_box_at, take,
+    BOX_SCALAR_LEAVES_ARE_FINISHED, Completed, FindingFamily, FinishedBody, GatherError, HeldKind,
+    LeafBody, MoveError, NotFinished, Replay, finish, gather_finished, session_box_at, take,
 };
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::curve_face::plane_crossing::ConicRootFault;

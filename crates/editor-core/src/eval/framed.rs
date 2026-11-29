@@ -39,9 +39,11 @@
 //! intersection through a placed operand ([`topo::Placed`],
 //! `topo::boolean_placed`, `topo::nary_placed`), each gather of copies
 //! into one aggregate (the `⊔`, a distribute's assembly, the product)
-//! through [`Framed::graft_into`], which moves the copy's data into the
-//! aggregate's and asks the session box of the image. Every such motion
-//! is counted once, at [`Framed::moving_into`].
+//! through [`topo::gather_finished`] where every copy is handed over
+//! finished, which moves each image with its verdict, and through
+//! [`Framed::graft_into`] otherwise, which moves the copy's data into the
+//! aggregate's; either asks the session box of the image. Every such
+//! motion is counted once, at [`Framed::moving_into`].
 //!
 //! A construction computes in its own coordinates ([`Frame::Own`]). A
 //! one-input construction over a body — blend, shell, split, mirror —
@@ -66,9 +68,11 @@
 //! inside their hull. A split keeps pieces of the operand. A shell is the
 //! operand less its inward offset. The twist moves its body whole and
 //! asks as a move does, and a tube is built in the world and finished
-//! there. A gather builds one body out of its operands, each grafted
-//! into its computing frame ([`Framed::graft_into`]), which asks the box
-//! of each image there, and its finish asks of the whole.
+//! there. A gather builds one body out of its operands, each moved into
+//! its computing frame, which asks the box of each image there; it
+//! carries finished operands' verdicts ([`topo::gather_finished`]), and
+//! otherwise grafts their data ([`Framed::graft_into`]) and its finish
+//! asks of the whole.
 //!
 //! Nothing here composes a body into its space's coordinates for a
 //! reader outside the model: that is `crate::mate::in_space`'s, and only
@@ -539,6 +543,170 @@ impl<T: topo::AtRestPolicy> Framed<T> {
         held: &'a T::Finished,
     ) -> Result<topo::Placed<'a, T::Finished>, RigidMotionError> {
         Ok(topo::Placed::new(held, self.moving_into(frame)?))
+    }
+}
+
+/// **Why a gather of copies refused** ([`Framed::gather_as_leaf`],
+/// [`Framed::gather_finishing`]): a member, by its position among the
+/// members, or the aggregate itself.
+#[derive(Debug)]
+pub(crate) enum GatherRefusal {
+    /// The member did not read into the aggregate's frame, its image is
+    /// past the session box, or its graft refused ([`Framed::graft_into`]).
+    Member {
+        /// Its position among the members.
+        at: usize,
+        /// Why.
+        refusal: GraftIn,
+    },
+    /// The member, a leaf handed over finished, did not finish where the
+    /// gather took it ([`topo::take`]).
+    Taken {
+        /// Its position among the members.
+        at: usize,
+        /// The finish's findings.
+        findings: topo::NotFinished,
+    },
+    /// The aggregate did not finish: its own finish where a member was
+    /// not handed over finished, or at a dual tier 2 on the carried one.
+    Aggregate(topo::NotFinished),
+}
+
+/// **A gather's aggregate before its end**: finished by carrying its
+/// members' verdicts, or construction-state data where some member is not
+/// handed over finished. Private to the two doors below, which each end
+/// it before they return.
+enum Gathered<T: topo::AtRestPolicy> {
+    /// Every member was handed over finished ([`topo::gather_finished`]).
+    Carried(T::Finished),
+    /// Some member was not: grafted as data ([`Framed::graft_into`]).
+    AsData(Box<Body<T>>),
+}
+
+impl<T: topo::AtRestPolicy> Held<T> {
+    /// **Whether a gather takes this as a finished body**, the same at
+    /// every lane of one build: a finished body always; a leaf where the
+    /// box scalars' leaf is finished too
+    /// ([`topo::BOX_SCALAR_LEAVES_ARE_FINISHED`]), so no lane carries
+    /// what another derives.
+    fn hands_over_finished(&self) -> bool {
+        match self {
+            Self::Finished(_) => true,
+            Self::Leaf(_) => topo::BOX_SCALAR_LEAVES_ARE_FINISHED,
+        }
+    }
+}
+
+impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
+    /// **`members` gathered into one body computed in `frame`, ended as
+    /// the scalar's leaf** (the `⊔`): finished by carrying where every
+    /// member is handed over finished ([`Held::hands_over_finished`]),
+    /// else grafted as data and ended in [`topo::AtRestPolicy::leaf`].
+    /// With the keys each member's graft minted, in member order.
+    ///
+    /// # Errors
+    ///
+    /// [`GatherRefusal`].
+    pub(crate) fn gather_as_leaf(
+        frame: &Frame<T>,
+        members: &[&Self],
+        tol: Tol,
+    ) -> Result<(Held<T>, Vec<topo::GraftKeys>), GatherRefusal> {
+        let (gathered, keys) = Self::gather(frame, members, tol)?;
+        let held = match gathered {
+            Gathered::Carried(body) => Held::Finished(Arc::new(body)),
+            Gathered::AsData(body) => Held::Leaf(Arc::new(
+                T::leaf(*body, tol).map_err(GatherRefusal::Aggregate)?,
+            )),
+        };
+        Ok((held, keys))
+    }
+
+    /// **`members` gathered into one finished body computed in `frame`**
+    /// (a pattern's assembly, a product's census): finished by carrying
+    /// where every member is handed over finished, else grafted as data
+    /// and finished ([`topo::AtRestPolicy::finish`]). With the keys each
+    /// member's graft minted, in member order.
+    ///
+    /// # Errors
+    ///
+    /// [`GatherRefusal`].
+    pub(crate) fn gather_finishing(
+        frame: &Frame<T>,
+        members: &[&Self],
+        tol: Tol,
+    ) -> Result<(T::Finished, Vec<topo::GraftKeys>), GatherRefusal> {
+        let (gathered, keys) = Self::gather(frame, members, tol)?;
+        let body = match gathered {
+            Gathered::Carried(body) => body,
+            Gathered::AsData(body) => T::finish(*body, tol).map_err(GatherRefusal::Aggregate)?,
+        };
+        Ok((body, keys))
+    }
+
+    /// The fork behind both doors. A gather of no member is the empty
+    /// body as data: the doors end it as they end any body.
+    fn gather(
+        frame: &Frame<T>,
+        members: &[&Self],
+        tol: Tol,
+    ) -> Result<(Gathered<T>, Vec<topo::GraftKeys>), GatherRefusal> {
+        if members.is_empty()
+            || !members
+                .iter()
+                .all(|member| member.body.hands_over_finished())
+        {
+            let mut fused = Body::new();
+            let keys = members
+                .iter()
+                .enumerate()
+                .map(|(at, member)| {
+                    Self::graft_into(frame, &mut fused, member, tol)
+                        .map_err(|refusal| GatherRefusal::Member { at, refusal })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            return Ok((Gathered::AsData(Box::new(fused)), keys));
+        }
+        let finished = members
+            .iter()
+            .enumerate()
+            .map(|(at, member)| match &member.body {
+                Held::Finished(body) => Ok(Arc::clone(body)),
+                Held::Leaf(leaf) => topo::take::<T>(leaf, tol)
+                    .map_err(|findings| GatherRefusal::Taken { at, findings }),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let placed = members
+            .iter()
+            .zip(&finished)
+            .enumerate()
+            .map(|(at, (member, held))| {
+                member
+                    .placed_in(frame, held)
+                    .map_err(|e| GatherRefusal::Member {
+                        at,
+                        refusal: GraftIn::Motion(e),
+                    })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let (body, keys) = topo::gather_finished(&placed, tol).map_err(|e| match e {
+            topo::GatherError::Moved { member, findings } => GatherRefusal::Member {
+                at: member,
+                refusal: GraftIn::Moved(findings),
+            },
+            topo::GatherError::Aggregate(findings) => GatherRefusal::Aggregate(findings),
+            // The refusal the graft as data gives the same member.
+            topo::GatherError::Hollow { member } => GatherRefusal::Member {
+                at: member,
+                refusal: GraftIn::Graft(Box::new(topo::BooleanError::JoinDesync {
+                    what: "graft source holds no solid to graft",
+                })),
+            },
+            topo::GatherError::NoMember => {
+                unreachable!("a gather of no member is grafted as data above")
+            }
+        })?;
+        Ok((Gathered::Carried(body), keys))
     }
 }
 
