@@ -4850,7 +4850,7 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
                       here and there kills it"
         )
     };
-    let band_face = match (face_of_half(body, hp), face_of_half(body, hm)) {
+    let band_face = match (body.face_of_half_edge(hp), body.face_of_half_edge(hm)) {
         (Some(f1), Some(f2)) => {
             if rim.mates.contains(&f1) {
                 f2
@@ -5009,7 +5009,8 @@ fn lone_host_trim<T: Decide + topo::AtRestPolicy>(
             tol,
         )
         .map_err(|e| op("annulus host trim mef", e))?;
-    let strip = face_of_half(body, trim.he_minus)
+    let strip = body
+        .face_of_half_edge(trim.he_minus)
         .ok_or_else(|| unresolved(EntityId::Edge(trim.edge), "a lone host trim's new face"))?;
     body.ring_move(rim_ring, strip)
         .map_err(|e| op("annulus lone host ring move", e))?;
@@ -5667,7 +5668,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
              carries its first link"
         )
     };
-    let Some(band_face) = face_of_half(body, first_mate.he_minus) else {
+    let Some(band_face) = body.face_of_half_edge(first_mate.he_minus) else {
         unreachable!(
             "annulus band: a mate trim's minus half bounds the strip `mef` minted for \
              it, and the `kef`s above kill the HOST strips"
@@ -5962,7 +5963,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
 
     let mut faces = Vec::with_capacity(n);
     for (i, l) in links.iter().enumerate() {
-        let Some(face) = face_of_half(body, mate_trims[i].he_minus) else {
+        let Some(face) = body.face_of_half_edge(mate_trims[i].he_minus) else {
             unreachable!(
                 "mixed rim: a mate trim's minus half bounds the strip its `mef` minted, and \
                  the `kef`s above kill the host strips"
@@ -6030,10 +6031,6 @@ pub(super) fn halves_of<T: Decide>(
 
 pub(super) fn loop_of_half<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<LoopKey> {
     Some(body.get_half_edge(he)?.parent_loop)
-}
-
-pub(super) fn face_of_half<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<FaceKey> {
-    Some(body.get_loop(loop_of_half(body, he)?)?.face)
 }
 
 // ------------------------------------------------------------------
@@ -6113,7 +6110,7 @@ impl SourceFaces {
         site: &'static str,
         tol: Tol,
     ) -> Result<(), BlendError> {
-        let f = face_of_half(body, dying).ok_or_else(|| {
+        let f = body.face_of_half_edge(dying).ok_or_else(|| {
             invariant_broken(
                 EntityId::HalfEdge(dying),
                 "a carve step's dying half does not resolve to a face",
