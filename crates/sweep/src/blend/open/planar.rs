@@ -775,8 +775,8 @@ pub(in crate::blend) fn planned_stations<T: Real>(
         });
     }
     for t in turns {
-        let mut on = vec![(t.shared, Foot::At(t.crossing), StationKind::Mitre)];
-        on.extend(t.others.iter().filter_map(|&f| {
+        let mut on = vec![(t.meet.shared, Foot::At(t.meet.crossing), StationKind::Mitre)];
+        on.extend(t.meet.others.iter().filter_map(|&f| {
             t.foot_on(f)
                 .map(|p| (f, Foot::At(p), StationKind::TurnFoot))
         }));
@@ -953,8 +953,8 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
             // The two radii are the one request's radius: equal by
             // construction, so the table's radius margin decides Zero.
             let section = cylinder_cylinder_section(
-                &cylinder(l1, turn.out[0])?,
-                &cylinder(l2, turn.out[1])?,
+                &cylinder(l1, turn.meet.out[0])?,
+                &cylinder(l2, turn.meet.out[1])?,
                 // Unsourced lever: the links' sampled diameters
                 // (`Link::arm_len`) taken as a radius about the turn's
                 // vertex, a ball through the edges' samples rather than
@@ -1140,7 +1140,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         if let Some(o) = &t.overrun {
             feet[o.of.near()] = overrun_cut(body, t, o, foot, &mut described, rec, tol)?;
         }
-        for (f, x) in t.turn.others.into_iter().zip(feet) {
+        for (f, x) in t.turn.meet.others.into_iter().zip(feet) {
             once(
                 &mut foot_of,
                 (t.turn.vertex, f),
@@ -1613,8 +1613,8 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         let near = t.overrun.as_ref().map_or(0, |o| o.of.near());
         let v = t.turn.vertex;
         let ends = [
-            foot_at(&foot_of, v, t.turn.shared)?,
-            foot_at(&foot_of, v, t.turn.others[near])?,
+            foot_at(&foot_of, v, t.turn.meet.shared)?,
+            foot_at(&foot_of, v, t.turn.meet.others[near])?,
         ];
         let cut = [b1, b2][near];
         turn_fusion(body, t, cut, strut, ends, sources, &mut described, rec, tol)?;
@@ -1799,7 +1799,7 @@ fn overrun_cut<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<VertexKey, BlendError> {
     let o = planned.of;
-    let near = t.turn.others[o.near()];
+    let near = t.turn.meet.others[o.near()];
     let he = half_from(body, near, foot)?;
     let p =
         point_of(body, foot).ok_or_else(|| unresolved(EntityId::Vertex(foot), "a turn foot"))?;

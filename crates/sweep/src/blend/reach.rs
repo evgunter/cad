@@ -3430,7 +3430,7 @@ pub fn band_reach_for_tests<T: Decide + Bounds>(
         }
     }
     let (chains, _) =
-        super::battery::broken_at_turns(req.body, super::chain::walk_chains(links), band)?;
+        super::battery::decide_junctions(req.body, super::chain::walk_chains(links), band)?;
     band_reach(
         req.body,
         (&chains, &[], &[]),

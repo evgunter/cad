@@ -22,8 +22,9 @@
 //!   [`BatteryVerdict`] it returns;
 //! - the predicates, with the arm dispatch each link resolves through
 //!   ([`resolve_link`]), the turn readings predicate 6 decides on
-//!   ([`TurnVerdict`], [`TurnReading`]) and the junction verdict the
-//!   open-chain door shares with predicate 2 ([`JointVerdict`]);
+//!   ([`TurnReading`], [`turn_verdict`]) and whether an open chain's
+//!   junction is a joint, which the open-chain door shares with
+//!   predicate 2 ([`JointVerdict`]);
 //! - the refusal-payload helpers every predicate writes its margin
 //!   through ([`measured`], [`classified`]);
 //! - the geometry readers the predicates share with the reach and the
@@ -65,7 +66,9 @@ use geom::Surface;
 use geom::{Curve3, EllipseInvalid};
 use geom_brep::SurfaceSide;
 use geom_core::UnitVec3;
-use geom_core::{Band, Bounds, Decide, Lever, Margin, MarginDiag, Point3, Real, Sign, Vec3};
+use geom_core::{
+    Band, Bounds, Decide, Decided, Lever, Margin, MarginDiag, Point3, Real, Sign, Vec3,
+};
 use topo::{Body, EdgeKey, EntityId, FaceKey, SurfaceKey, VertexKey};
 
 use super::arms::{
@@ -73,7 +76,7 @@ use super::arms::{
     chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit, line_meet, offset_room,
     plane_plane_blend, plane_sphere_blend, plane_sphere_room,
 };
-use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnRunOut};
+use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut};
 use super::build::fan_at;
 use super::chain::{Chain, ChainClosure, Link, break_at_turns, walk_chains};
 use super::junction::JUNCTION_NO_HOST;
@@ -308,7 +311,7 @@ pub struct BatteryVerdict<T: Real> {
     /// links' edges, in walk order.
     pub joints: Vec<topo::Coincidence>,
     /// The open-chain ends predicate 6 classified a turn
-    /// ([`BandEnd::Mitre`], [`BandEnd::Overrun`]), each decided once though two
+    /// ([`BandEnd::Turn`]), each decided once though two
     /// chains end there, sorted by vertex. The planar band's plan reads
     /// each turn off this list rather than re-reading the trihedron.
     pub turns: Vec<Turn<T>>,
@@ -1724,11 +1727,12 @@ fn feet_apart<T: Real>(a: &Link<T>, b: &Link<T>, p: Point3<T>) -> Result<T, Blen
     Ok(host.max(mate))
 }
 
-/// **The chains the verdict carries**: each walked chain classified at
-/// its junctions ([`chain_turns`]) and broken at every turn
+/// **Predicate 4 over every walked chain**, and the chains the verdict
+/// carries: each chain's junctions decided ([`chain_turns`]) and the
+/// chain broken at every turn
 /// ([`break_at_turns`]), so a multi-link chain spans only junctions one
 /// band runs through; with the rows of those junctions, in walk order.
-pub(crate) fn broken_at_turns<T: Decide + Bounds>(
+pub(crate) fn decide_junctions<T: Decide + Bounds>(
     body: &Body<T>,
     chains: Vec<Chain<T>>,
     band: Band,
@@ -1846,7 +1850,7 @@ pub fn run_battery_for<T: Decide + Bounds>(
     // breaks there into two ends, which predicate 6 judges with every
     // other chain end; in band, it escalates. At a junction involving a
     // curved link a definite turn refuses.
-    let (chains, joints) = broken_at_turns(body, chains, band)?;
+    let (chains, joints) = decide_junctions(body, chains, band)?;
 
     // --- 5. convexity-sign consistency along each chain (the
     // per-link sign was decided during resolution; here it must AGREE
@@ -1889,13 +1893,11 @@ pub fn run_battery_for<T: Decide + Bounds>(
                     Some(BandEnd::CutOff(section)) => end_faces.push((v, section)),
                     // Both chains a turn ends reach it; it is one turn,
                     // decided once.
-                    Some(BandEnd::Mitre(turn) | BandEnd::Overrun(turn))
-                        if !turns.iter().any(|t| t.vertex == v) =>
-                    {
+                    Some(BandEnd::Turn(turn)) if !turns.iter().any(|t| t.vertex == v) => {
                         turns.push(*turn);
                     }
                     Some(BandEnd::Patch(Some(m))) if !mixed.contains(&m) => mixed.push(m),
-                    Some(BandEnd::Mitre(_) | BandEnd::Overrun(_) | BandEnd::Patch(_)) | None => {}
+                    Some(BandEnd::Turn(_) | BandEnd::Patch(_)) | None => {}
                 }
             }
         }
@@ -2069,31 +2071,29 @@ fn turn_at<T: Decide + Bounds>(
     band: Band,
     kind: BlendKind,
 ) -> Result<Turn<T>, BlendError> {
-    let [l1, l2] = links;
     let TurnReading {
-        shared,
-        others,
-        out,
-        crossing,
+        meet,
         feet,
         gap,
         chords,
         ends,
     } = turn_reading(body, vertex, links, third)?;
-    let requested = [l1.edge, l2.edge];
-    let (foot, run_out) = match turn_verdict(vertex, gap, chords, band)? {
-        TurnVerdict::Mitre(margin) => (
+    let requested = links.map(|l| l.edge);
+    let feet_apart = turn_verdict(vertex, gap, chords, band)?;
+    let (foot, run_out) = match feet_apart.sign {
+        Sign::Zero => (
             feet[0].mid(feet[1]),
             TurnRunOut::Mitre(row(
                 requested.map(|e| topo::RowCell::edge(topo::Operand::A, e)),
                 topo::Relation::CommonFoot,
                 topo::DecisionSite::BatteryTurn,
-                margin,
+                feet_apart.margin,
             )),
         ),
-        TurnVerdict::Overrun { far } => {
+        apart => {
+            let far = usize::from(apart == Sign::Negative);
             // The far band's cut-off at the near band's face of `third`.
-            let near = others[1 - far];
+            let near = meet.others[1 - far];
             let normal = outward(body, near, point_at(body, vertex)?).map_err(|miss| {
                 super::surgery::surface_missed(near, "an overrun's end face's stored plane", miss)
             })?;
@@ -2112,27 +2112,17 @@ fn turn_at<T: Decide + Bounds>(
         vertex,
         requested,
         edge: third,
-        shared,
-        others,
-        out,
-        crossing,
+        meet,
         foot,
         run_out,
     })
 }
 
-/// What a turn's two readings decide ([`turn_verdict`]).
-#[derive(Debug, PartialEq)]
-pub(crate) enum TurnVerdict {
-    /// Both Zero: the feet are one point, and the coincidence records
-    /// this margin.
-    Mitre(MarginDiag),
-    /// Both definite on one side: band `far`'s foot is further.
-    Overrun { far: usize },
-}
-
-/// **The turn's verdict on its two readings** ([`turn_at`]), escalating
-/// where they do not decide one outcome.
+/// **The turn's verdict on its two readings** ([`turn_at`]): the sign
+/// the two decided together, on the gap's orientation — Zero where the
+/// feet are one point, Positive where the first band's is further,
+/// Negative where the second's is — with the margin the coincidence
+/// records at Zero. Escalates where they do not decide one sign.
 ///
 /// # Errors
 ///
@@ -2143,7 +2133,7 @@ pub(crate) fn turn_verdict<T: Decide>(
     gap: T,
     chords: [T; 2],
     band: Band,
-) -> Result<TurnVerdict, BlendError> {
+) -> Result<Decided, BlendError> {
     let site = BlendSite::Joint { vertex };
     let feet = classify_reported(site, BlendDecision::TurnFeetGap, Margin::of(gap), band)?;
     let reach = match feet.sign {
@@ -2173,19 +2163,17 @@ pub(crate) fn turn_verdict<T: Decide>(
             band,
         ));
     }
-    Ok(match feet.sign {
-        Sign::Zero => TurnVerdict::Mitre(feet.margin.jointly(overrun.margin)),
-        Sign::Positive => TurnVerdict::Overrun { far: 0 },
-        Sign::Negative => TurnVerdict::Overrun { far: 1 },
+    Ok(Decided {
+        sign: feet.sign,
+        margin: feet.margin.jointly(overrun.margin),
     })
 }
 
 /// A turn's geometry and its two readings ([`turn_reading`]).
 pub(crate) struct TurnReading<T: Real> {
-    pub(crate) shared: FaceKey,
-    pub(crate) others: [FaceKey; 2],
-    pub(crate) out: [Vec3<T>; 2],
-    pub(crate) crossing: Point3<T>,
+    /// Where the two bands meet, which the turn keeps.
+    pub(crate) meet: TurnMeet<T>,
+    /// Each band's foot on the third edge.
     pub(crate) feet: [Point3<T>; 2],
     /// `fillet3_turn_feet_gap`'s reading.
     pub(crate) gap: T,
@@ -2324,10 +2312,12 @@ pub(crate) fn turn_reading<T: Decide>(
     };
     let ends = [end(0)?, end(1)?];
     Ok(TurnReading {
-        shared,
-        others,
-        out: dirs,
-        crossing,
+        meet: TurnMeet {
+            shared,
+            others,
+            out: dirs,
+            crossing,
+        },
         feet,
         gap: (y1 - y2).dot(along),
         chords: [(feet[0] - ends[0]).norm(), (feet[1] - ends[1]).norm()],
@@ -2781,10 +2771,7 @@ fn corner_at<T: Decide + Bounds>(
                 Some(decided) => decided.clone(),
                 None => turn_at(body, vertex, [l1, l2], *third, radius, band, kind)?,
             };
-            Ok(Some(match turn.run_out {
-                TurnRunOut::Mitre(_) => BandEnd::Mitre(Box::new(turn)),
-                TurnRunOut::Overrun(_) => BandEnd::Overrun(Box::new(turn)),
-            }))
+            Ok(Some(BandEnd::Turn(Box::new(turn))))
         }
         // A plane band's section by the end face is a chord at any
         // angle; a cylinder band's is the kind the picker decides.
@@ -2917,8 +2904,8 @@ fn cut_off_section<T: Decide + Bounds>(
     }
 }
 
-/// **What a junction of an open chain is**, read once for every reader:
-/// the open-chain door (`admit::Joint::admit`) refuses each non-joint
+/// **Whether an open chain's junction is a joint**, and if not why not,
+/// read once for every reader: the open-chain door (`admit::Joint::admit`) refuses each non-joint
 /// arm by name, and predicate 2 groups exactly the [`JointVerdict::Joint`]
 /// junctions into one feature — so the two cannot disagree on which
 /// junctions are joints.
@@ -3409,18 +3396,10 @@ mod turn_verdict_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let v = VertexKey::default();
         let (z, d) = (1e-10, 1e-6);
-        assert!(matches!(
-            turn_verdict(v, z, [z, 0.0], band),
-            Ok(TurnVerdict::Mitre(_))
-        ));
-        assert_eq!(
-            turn_verdict(v, d, [d, 1.0], band).unwrap(),
-            TurnVerdict::Overrun { far: 0 }
-        );
-        assert_eq!(
-            turn_verdict(v, -d, [1.0, d], band).unwrap(),
-            TurnVerdict::Overrun { far: 1 }
-        );
+        let sign = |gap: f64, chords: [f64; 2]| turn_verdict(v, gap, chords, band).unwrap().sign;
+        assert_eq!(sign(z, [z, 0.0]), Sign::Zero, "the mitre");
+        assert_eq!(sign(d, [d, 1.0]), Sign::Positive, "the first band far");
+        assert_eq!(sign(-d, [1.0, d]), Sign::Negative, "the second band far");
         for (gap, chords, decision) in [
             (5e-9, [d, d], BlendDecision::TurnFeetGap),
             (d, [5e-9, d], BlendDecision::TurnOverrunChord),
