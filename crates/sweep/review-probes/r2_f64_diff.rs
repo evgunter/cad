@@ -334,7 +334,7 @@ fn review_r2_a_stretched_table_radial_at_interval() {
             Ok(x) => {
                 let mut refs = Vec::new();
                 for (face, _) in x.body.faces() {
-                    if let Some(geom::Surface::Cylinder { frame, .. }) = x.body.face_surface(face) {
+                    if let Ok(geom::Surface::Cylinder { frame, .. }) = x.body.face_surface(face) {
                         let u = frame.u_ref();
                         refs.push(format!("[{:e},{:e}]", u.x.lo(), u.x.hi()));
                     }
