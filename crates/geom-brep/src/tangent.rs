@@ -209,7 +209,7 @@ impl<T: geom_core::Decide> TangentSpanBounds<T> {
 /// torus's. The class is real, it is jet-determinate, and it is INSIDE
 /// this lane. Its witness reads C2's limb 2 like any carrier's, and
 /// clears; its drift off the torus's axis has no soundness argument
-/// ([`TangentSpanBounds::drift_unargued`]), so its certificate refuses
+/// ([`TangentSpanBounds::argued_drift`]), so its certificate refuses
 /// there, typed, instead of certifying something it has not bounded:
 /// **in-lane but uncertifiable**. A blend's section is of this class:
 /// where a rounded outline's line link meets an arc link, the cylinder

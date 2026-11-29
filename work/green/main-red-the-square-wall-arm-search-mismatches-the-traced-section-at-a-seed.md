@@ -27,3 +27,10 @@ Not diagnosed: whether the search's oracle or the arm is wrong at a
 crossing within a few ε of the tube circle's top.
 
 **The test that says it is closed.** The row is green at that seed.
+
+## 2026-11-29 — another seed, red on main (TANG's `tang/tangent-witness-limb2` PR #7880)
+
+`CAD_FUZZ_SEED=0xcc37c3fb2877d549 CAD_FUZZ_EFFORT=1`: four mismatches, each
+"a strip crossing at a tube circle's top" reading
+`Tangent("section_torus_square_wall_fold_half")`. Replayed red on
+`origin/main` as of 2026-11-29.
