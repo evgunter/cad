@@ -227,11 +227,12 @@ use topo::{
 
 use super::admit::{AdmittedOpen, CornerLinks, OpenBand, RequestedBoundary, StationKind};
 use super::arms::{BallSection, BlendArm};
+use super::band_end::Turn;
 use super::battery::{
-    BatteryVerdict, Chain, ChainClosure, Convexity, Link, Turn, blend_sense, face_clearance_margin,
-    same_supports,
+    BatteryVerdict, Convexity, blend_sense, face_clearance_margin, same_supports,
 };
 use super::build::{Blended, face_cycle, face_cycle_edges, fan_at, outward_of};
+use super::chain::{Chain, ChainClosure, Link};
 use super::consume::Feature;
 use super::junction::{self, RimCarrier, rim_carrier, rim_trim_circles, scaled, strut_foot};
 use super::naming::{BlendNaming, RimSide, second_support_is_host};

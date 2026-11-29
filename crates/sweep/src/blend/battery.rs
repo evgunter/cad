@@ -16,6 +16,14 @@
 //! (`dihedral_sign`), and whose in-band or mixed
 //! reading refuses as [`super::BlendError::WedgeUnsettled`].
 //!
+//! The file holds the request ([`BlendRequest`]), the predicates with
+//! the arm dispatch each link resolves through ([`resolve_link`]) and
+//! the convexity-sign helpers they share, and [`run_battery`] with the
+//! [`BatteryVerdict`] it returns. What the predicates read and hand on
+//! is modelled beside it: the links and the chains walked from them in
+//! [`super::chain`], the band ends predicate 6 decides in
+//! [`super::band_end`].
+//!
 //! # The ordering claim, stated so it can be attacked
 //!
 //! The claim this module makes is: **if [`run_battery`] returns
@@ -43,14 +51,16 @@ use geom::{Curve3, EllipseInvalid};
 use geom_brep::SurfaceSide;
 use geom_core::UnitVec3;
 use geom_core::{Band, Bounds, Decide, Lever, Margin, MarginDiag, Point3, Real, Sign, Vec3};
-use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, SurfaceKey, VertexKey};
+use topo::{Body, EdgeKey, EntityId, FaceKey, SurfaceKey, VertexKey};
 
 use super::arms::{
     BallSection, BlendArm, Branch, EdgeBlend, Meridian, Ruling, SupportTrace, chamfer_feet,
     chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit, line_meet, offset_room,
     plane_plane_blend, plane_sphere_blend, plane_sphere_room,
 };
+use super::band_end::{EndSection, Overrun, Turn, TurnRunOut};
 use super::build::fan_at;
+use super::chain::{Chain, ChainClosure, Link, break_at_turns, walk_chains};
 use super::junction::JUNCTION_NO_HOST;
 use super::open::end_face::CycleReading;
 use super::surgery::{

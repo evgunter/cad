@@ -42,8 +42,9 @@ use geom_core::{Decide, Point3, Real};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
 use super::BlendError;
-use super::battery::{Chain, Convexity, JointVerdict, Link, joint_verdict};
+use super::battery::{Convexity, JointVerdict, joint_verdict};
 use super::build::{fan_at, outward_of};
+use super::chain::{Chain, Link};
 use super::junction::{self, JUNCTION_ON_ONE_PAIR};
 use super::surgery::{
     CORNER_SUPPORT_NOT_PLANAR, disagrees, unbuilt_chain, unbuilt_geometry, unresolved, unwalked,
@@ -240,7 +241,7 @@ impl Junction {
 /// frustum links lie between two junctions. A chain is one or the other: a joint
 /// inside a mixed chain refuses.
 ///
-/// Non-emptiness is the shape, as on [`super::battery::Chain`]: the
+/// Non-emptiness is the shape, as on [`super::chain::Chain`]: the
 /// first link lives in its own field.
 pub(super) struct OpenBand<'a, T: Real> {
     first: AdmittedOpen<'a, T>,
@@ -925,7 +926,7 @@ mod tests {
     use topo::FaceKey;
 
     use super::super::BlendError;
-    use super::super::battery::{Chain, ChainClosure, Link};
+    use super::super::chain::{Chain, ChainClosure, Link};
     use super::{AdmittedOpen, CornerFaces, CornerLinks, OpenBand};
     use crate::test_support::{L, all_links, cube};
 

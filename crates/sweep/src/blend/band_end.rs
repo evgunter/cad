@@ -11,6 +11,8 @@ use topo::{EdgeKey, FaceKey, VertexKey};
 /// **What a band's plane end face cuts from it**: a chord from a plane
 /// band, and from a cylinder band the kind [`cap_transverse`] picked —
 /// one kind per configuration (D3).
+///
+/// [`cap_transverse`]: super::battery::cap_transverse
 #[derive(Clone, Debug)]
 pub enum EndSection<T: Real> {
     /// A plane band's (the chamfer's) section, at any angle: the
@@ -30,7 +32,7 @@ pub enum EndSection<T: Real> {
 
 /// **A turn predicate 6 admitted**: two of a trivalent vertex's three
 /// edges requested, the third, `edge`, not, and the two bands' feet on
-/// it decided one point or definitely apart ([`turn_at`]). The two
+/// it decided one point or definitely apart (`battery::turn_at`). The two
 /// bands meet along their intersection, from `crossing` on the face
 /// they share down to `edge`'s face that the nearer foot lies on; where
 /// the feet stand apart, the band reaching further is cut off past the

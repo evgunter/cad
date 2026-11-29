@@ -393,7 +393,7 @@ pub(crate) fn walk_chains<T: Decide>(links: Vec<Link<T>>) -> Vec<Chain<T>> {
 /// run's own walk order. A closed chain with a turn opens there: its
 /// runs are read starting after its first turn, so the wrap-around
 /// junction, if it is not a turn, falls inside a run like any other.
-fn break_at_turns<T: Real>(chain: Chain<T>, turns: &[usize]) -> Vec<Chain<T>> {
+pub(super) fn break_at_turns<T: Real>(chain: Chain<T>, turns: &[usize]) -> Vec<Chain<T>> {
     if turns.is_empty() {
         return vec![chain];
     }
