@@ -441,6 +441,181 @@ impl<'c> Run<'c> {
     }
 }
 
+/// **Which round each span cell of a face is read at** — the cells in
+/// the face's cell order ([`CellsRun::cells`]).
+#[derive(Clone, Copy, Debug)]
+pub enum CellRounds<'a> {
+    /// Every cell at one round.
+    Every(usize),
+    /// Each cell at its own round, `None` for a cell not read; one slot
+    /// per cell.
+    Each(&'a [Option<usize>]),
+}
+
+impl CellRounds<'_> {
+    /// The round cell `cell` is read at, if it is read.
+    #[must_use]
+    pub fn of(self, cell: usize) -> Option<usize> {
+        match self {
+            Self::Every(round) => Some(round),
+            Self::Each(rounds) => rounds.get(cell).copied().flatten(),
+        }
+    }
+}
+
+/// **One span cell of a face, read at one round**: its share of the
+/// face's flux, which the face sums with its other cells' and its own
+/// rest ([`CellsRun`]).
+#[derive(Clone, Copy, Debug)]
+pub struct CellRead {
+    /// The round it was read at.
+    pub round: usize,
+    /// Its flux enclosure.
+    pub flux: Interval,
+    /// The part of its width a later round removes (the rule's
+    /// remainder).
+    pub removable: f64,
+    /// The work of this round.
+    pub spent: usize,
+    /// The work of its next round.
+    pub next_cost: usize,
+}
+
+impl CellRead {
+    /// **Whether refinement stopped paying on this cell**: the part of
+    /// its width a later round removes is at most [`FLOOR_SHARE`] of it
+    /// ([`LaneStop::Floor`]'s test, read on the cell).
+    #[must_use]
+    pub fn at_floor(&self) -> bool {
+        self.removable * FLOOR_SHARE_INV <= self.flux.width()
+    }
+}
+
+/// **A rectangle face read per knot-span cell** — the cells a call read
+/// and what the face adds whole. The face's flux is its cells' summed
+/// and its `rest`; each cell's enclosure is sound at any round, so the
+/// cells of one face may stand at different rounds.
+///
+/// The cells are the face's knot spans, clipped to its rectangle,
+/// u-major: a cell is a function of its span's ends and its round alone,
+/// so a patch read whole and the same patch split into one face per span
+/// read the same cells (`docs/DESIGN.md` `[topology]`'s C⁰-knot split).
+#[derive(Clone, Debug)]
+pub struct CellsRun {
+    /// One slot per cell: the cells read, `None` for those not asked.
+    pub cells: Vec<Option<CellRead>>,
+    /// The flux the face adds once, whatever its cells' rounds: the
+    /// boundary defect's pad.
+    pub rest: Interval,
+    /// The face's area enclosure, read with a read of every cell (a
+    /// walk refining some keeps the area its first reading read), `None`
+    /// otherwise.
+    pub area: Option<Interval>,
+}
+
+/// **A rectangle lane once set up**: what [`drive_rounds`] and a
+/// per-cell caller read it through.
+pub(in crate::props) struct CellLane<'l> {
+    /// The cells at the rounds asked.
+    pub(in crate::props) read: &'l dyn Fn(CellRounds<'_>) -> Result<CellsRun, PropsError>,
+    /// The work of the round every cell is read at.
+    pub(in crate::props) cost: &'l dyn Fn(usize) -> usize,
+    /// The gate an accepted enclosure passes ([`face_extent`]), on its
+    /// area.
+    pub(in crate::props) gate: &'l dyn Fn(Interval) -> Result<(), PropsError>,
+}
+
+/// **A rectangle lane's rounds, every cell at one round**: the
+/// [`Run`] a whole-face caller drives, over `window`, asking `accept` of
+/// each round's enclosure (its cells summed with the face's rest).
+pub(in crate::props) fn drive_rounds(
+    lane: &CellLane<'_>,
+    window: RoundWindow,
+    accept: &mut Accept<'_>,
+) -> Result<LaneRun, PropsError> {
+    let mut run = Run::enter(window, lane.cost);
+    let mut round = run.first();
+    loop {
+        let read = (lane.read)(CellRounds::Every(round))?;
+        let Some(area) = read.area else {
+            unreachable!("a read of every cell reads the area")
+        };
+        let (flux, removable) = read
+            .cells
+            .iter()
+            .flatten()
+            .fold((read.rest, 0.0_f64), |(flux, removable), cell| {
+                (flux + cell.flux, removable + cell.removable)
+            });
+        let bounds = FaceCutBounds { flux, area };
+        let (stop, accepted) = run.ask(round, bounds, removable, accept, || (lane.gate)(area))?;
+        if let Some(out) = run.exit(round, stop, accepted, bounds) {
+            return Ok(out);
+        }
+        round += 1;
+    }
+}
+
+/// The mantissa bits a walk ranks a yield to ([`yield_rank`]).
+const YIELD_BITS: u32 = 3;
+
+/// **What refining a unit buys for its cost** (`[tolerance.measure]`:
+/// a measurement refines where its enclosure is widest): the width its
+/// next round removes per unit of work, kept to three bits of its
+/// mantissa. A walk refines the units it buys most of first
+/// ([`batch_end`]).
+///
+/// Two readings of one geometry agree only to their arithmetic's
+/// rounding (a patch read whole and as its tiles, a face and its mirror
+/// image), so a yield ranked at every bit would order them by that
+/// rounding. At three bits, yields within an eighth of a binade of each
+/// other are one rank, and a rank is refined whole.
+#[must_use]
+pub fn yield_rank(removable: f64, next_cost: usize) -> f64 {
+    #[allow(clippy::cast_precision_loss)]
+    let y = removable / next_cost.max(1) as f64;
+    if y.is_finite() && y > 0.0 {
+        f64::from_bits(y.to_bits() & !((1u64 << (52 - YIELD_BITS)) - 1))
+    } else {
+        0.0
+    }
+}
+
+/// **How far a batch runs down units ranked widest first**: over
+/// `units`, `(rank, cost)` pairs sorted by [`yield_rank`] most first, the
+/// count a step refines and the work it takes, for a question that has
+/// spent `spent` and has `left` to spend.
+///
+/// The batch takes the ranks in order while the next rank's whole cost
+/// fits `left`, and stops once it holds as much work as `spent`, so each
+/// step about doubles the question's work and a question takes a number
+/// of steps logarithmic in its budget. A rank is the units of one yield,
+/// taken whole or not at all, so the batch depends on the units' yields
+/// and costs alone, never on their order or on how the surface is cut
+/// into faces. `(0, 0)` where nothing can refine or the best rank does
+/// not fit.
+#[must_use]
+pub fn batch_end(units: &[(f64, usize)], spent: usize, left: usize) -> (usize, usize) {
+    let target = spent.max(1);
+    let (mut taken, mut end) = (0usize, 0usize);
+    while end < units.len() && taken < target {
+        let rank = units[end].0.to_bits();
+        let width = units[end..]
+            .iter()
+            .take_while(|(y, _)| y.to_bits() == rank)
+            .count();
+        let cost = units[end..end + width]
+            .iter()
+            .fold(0usize, |sum, (_, cost)| sum.saturating_add(*cost));
+        if taken.saturating_add(cost) > left {
+            break;
+        }
+        taken += cost;
+        end += width;
+    }
+    (end, taken)
+}
+
 /// **Whether a later round can decide a ring reading this round left
 /// undecided.** The predicates the ringed lanes' `rings` reach are
 /// `props_chart_area_side` (the face's whole) and `props_ring_winding`

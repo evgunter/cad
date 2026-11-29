@@ -54,6 +54,8 @@ mod shared;
 
 #[path = "a_blend_section_is_a_shared_row_of_its_bands.rs"]
 mod a_blend_section_is_a_shared_row_of_its_bands;
+#[path = "a_conic_torus_whole_and_as_tiles_spend_alike.rs"]
+mod a_conic_torus_whole_and_as_tiles_spend_alike;
 #[path = "a_plane_against_a_torus_routes_as_its_pose_reads.rs"]
 mod a_plane_against_a_torus_routes_as_its_pose_reads;
 #[path = "a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever.rs"]

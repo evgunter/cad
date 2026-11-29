@@ -434,43 +434,44 @@ fn the_walk_matches_the_serial_walk_at_one_and_four_threads() {
     }
 }
 
-/// A live walk runs the quadrature and records the props lanes' OWN
+/// A live walk reaches the quadrature and records the props lanes' OWN
 /// predicates rather than someone else's: the described-spline body
 /// reaches the quadrature lane, so the comparison above is over a walk
-/// that does something. A resolution's walk asks no lane predicate of a
-/// quadrature round (it accepts none, so no face-extent gate runs), so
-/// the quadrature is read off the rounds the finish and the measurement
-/// ran: the finish's reading may already meet the resolution.
+/// that does something. Its walls take the exact per-span rule, which
+/// runs no round and, with no round accepted, asks no lane gate, so the
+/// quadrature is read off the enclosure: a body with no quadrature face
+/// has no pad.
 #[test]
 fn the_roster_records_the_props_lanes_own_verdicts() {
     let bracket = Bracket::open();
-    let rounds = crate::common::quad_rounds(|| {
-        let prism = topo::test_support::finished(
-            "the loft prism",
-            loft_prism(Tol::witness()),
-            Tol::witness(),
-        );
-        let _ = topo::mass_properties(
-            &prism,
-            Tol::witness(),
-            topo::test_support::pinned_resolution(Tol::witness()),
-        );
-    });
+    let prism =
+        topo::test_support::finished("the loft prism", loft_prism(Tol::witness()), Tol::witness());
+    let measured = topo::mass_properties(
+        &prism,
+        Tol::witness(),
+        topo::test_support::pinned_resolution(Tol::witness()),
+    )
+    .expect("the loft prism measures");
     let log = bracket.finish();
     assert!(
-        rounds > 0,
-        "the described-spline body ran no quadrature round — the roster no longer reaches \
-         the quadrature lane"
+        measured.enclosure.volume_pad > 0.0,
+        "the described-spline body carries no quadrature pad — the roster no longer reaches \
+         the quadrature lane: {measured:?}"
     );
-    let props = log
+    let props: Vec<&str> = log
         .verdicts
         .iter()
-        .filter(|v| v.predicate.starts_with("props_"))
-        .count();
+        .map(|v| v.predicate)
+        .filter(|p| p.starts_with("props_"))
+        .collect();
     assert!(
-        props > 0,
+        !props.is_empty(),
         "the described-spline body recorded no props verdict — the walk records someone \
-         else's predicates"
+         else's predicates: {:?}",
+        log.verdicts
+            .iter()
+            .map(|v| v.predicate)
+            .collect::<std::collections::BTreeSet<_>>()
     );
 }
 

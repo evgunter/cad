@@ -77,7 +77,7 @@ pub use area::boundary_chord_perimeter_lo;
 pub use super::trig::trig_at_limit;
 pub use green::bspline_green_integral;
 pub use net::{PatchNet, RVec3};
-pub use patch::{nurbs_patch_face, nurbs_patch_face_rounds};
+pub use patch::{nurbs_patch_face, nurbs_patch_face_cells, nurbs_patch_face_rounds};
 pub use rotational::{
     ChartTermQ, EdgeTermQ, FramedQ, HarmChan, ProjectedEdgeQ, RotationalChartQ, RotationalFaceQ,
     SpiricWallQ, TrimEdgeQ, rotational_cut_face_rounds, rotational_material_sign,
@@ -85,8 +85,9 @@ pub use rotational::{
 #[cfg(any(test, feature = "test-support"))]
 pub use run::rounds_run_by;
 pub use run::{
-    Accept, FLOOR_SHARE, FaceCutBounds, KERNEL_QUESTION_WORK, LaneEnd, LaneRun, LaneStop,
-    RoundWindow, mean_boundary_displacement, narrower,
+    Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, KERNEL_QUESTION_WORK,
+    LaneEnd, LaneRun, LaneStop, RoundWindow, batch_end, mean_boundary_displacement, narrower,
+    yield_rank,
 };
 pub(super) use run::{EDGE_INIT_PIECES, Run, face_extent};
 pub use trimmed::{TrimChord, TrimPiece, trimmed_patch_face_rounds};
