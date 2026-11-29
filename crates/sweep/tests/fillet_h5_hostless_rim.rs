@@ -120,7 +120,7 @@ fn repaired(mut body: Body<f64>) -> Body<f64> {
 
 /// `made` repaired, and its rim at loop 0's vertex `v` read through
 /// the record's edge, which the repair keeps.
-fn repaired_rim(made: &RevolvedBody<f64>, v: usize) -> (Body<f64>, Vec<EdgeKey>) {
+fn repaired_rim(made: &RevolvedBody<f64>, v: usize) -> BodyAndRim {
     let body = repaired(made.body.clone());
     let rim =
         topo::query::rim_of(&body, made.rim_seed(0, v)).expect("the repair keeps the rim's edge");
@@ -128,10 +128,13 @@ fn repaired_rim(made: &RevolvedBody<f64>, v: usize) -> (Body<f64>, Vec<EdgeKey>)
 }
 
 /// `made` as built, and its rim at loop 0's vertex `v`.
-fn raw_rim(made: RevolvedBody<f64>, v: usize) -> (Body<f64>, Vec<EdgeKey>) {
+fn raw_rim(made: RevolvedBody<f64>, v: usize) -> BodyAndRim {
     let rim = made.rim(0, v);
     (made.body, rim)
 }
+
+/// A body and the rim a row carves on it.
+type BodyAndRim = (Body<f64>, Vec<EdgeKey>);
 
 /// The bowl's floor rim: its profile vertex `(1, 1)`.
 const BOWL_FLOOR: usize = 3;
@@ -159,7 +162,7 @@ const BOSS_DOME: usize = 3;
 #[test]
 fn the_plane_hosted_rim_carves_on_either_material_side() {
     let (lantern, waisted) = (lantern_keyed(tol()), waisted_keyed(tol()));
-    let fixtures: Vec<(&str, (Body<f64>, Vec<EdgeKey>), bool)> = vec![
+    let fixtures: Vec<(&str, BodyAndRim, bool)> = vec![
         ("lantern neck", repaired_rim(&lantern, NECK), false),
         ("lantern lip", repaired_rim(&lantern, LIP), false),
         (
@@ -179,9 +182,9 @@ fn the_plane_hosted_rim_carves_on_either_material_side() {
         ),
     ];
     for (name, (body, arcs), concave) in &fixtures {
-        assert_full_revolve_rim(&arcs, name);
+        assert_full_revolve_rim(arcs, name);
 
-        let hosts = planar_supports(body, &arcs);
+        let hosts = planar_supports(body, arcs);
         assert_eq!(hosts.len(), 1, "{name}: ONE plane face hosts every arc");
         let host = hosts[0];
         let fd = body.get_face(host).unwrap();
@@ -200,7 +203,7 @@ fn the_plane_hosted_rim_carves_on_either_material_side() {
             "{name}: the rim lies in the host's OUTER cycle, not in a ring"
         );
 
-        for v in rim_vertices(body, &arcs) {
+        for v in rim_vertices(body, arcs) {
             let inc = body.edges_of_vertex(v).unwrap();
             assert_eq!(
                 inc.len(),
@@ -235,7 +238,7 @@ fn the_plane_hosted_rim_carves_on_either_material_side() {
         let c0 = census(body);
         let out = fillet_edges(
             &sweep::test_support::at_rest(body, tol()),
-            &arcs,
+            arcs,
             0.05,
             tol(),
         )

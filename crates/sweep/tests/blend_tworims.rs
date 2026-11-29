@@ -136,18 +136,18 @@ fn the_request_order_of_a_shared_wall_pair_is_structurally_inert() {
     let zone = zone();
     let body = &zone.body;
     let (lo, hi) = (
-        one_rim(&body, zone.rim_seed(0, SPHERE_LO)),
-        one_rim(&body, zone.rim_seed(0, SPHERE_HI)),
+        one_rim(body, zone.rim_seed(0, SPHERE_LO)),
+        one_rim(body, zone.rim_seed(0, SPHERE_HI)),
     );
     let a = fillet_edges(
-        &sweep::test_support::at_rest(&body, tol()),
+        &sweep::test_support::at_rest(body, tol()),
         &[lo, hi],
         r,
         tol(),
     )
     .expect("the pair builds");
     let b = fillet_edges(
-        &sweep::test_support::at_rest(&body, tol()),
+        &sweep::test_support::at_rest(body, tol()),
         &[hi, lo],
         r,
         tol(),
@@ -193,7 +193,7 @@ fn a_lantern_rim_pair_on_a_shared_wall_composes_in_one_call() {
     let mut both = lantern.rim(0, LANTERN_RIMS[0]);
     both.extend(lantern.rim(0, LANTERN_RIMS[1]));
     assert_eq!(both.len(), 2, "two rims, one edge each");
-    let one = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &both, r, tol())
+    let one = fillet_edges(&sweep::test_support::at_rest(body, tol()), &both, r, tol())
         .unwrap_or_else(|e| panic!("neck + shoulder build in one call, got {e:?}"));
     assert_eq!(one.band_faces.len(), 2, "one band per rim");
     validate_geometric(&one.body, tol()).unwrap_or_else(|e| panic!("tier 3, got {e:?}"));
@@ -232,7 +232,7 @@ fn three_chained_shared_wall_rims_carve_in_one_call() {
         all.extend(lantern.rim(0, v));
     }
     assert_eq!(all.len(), 3, "three rims, one edge each");
-    let one = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &all, r, tol())
+    let one = fillet_edges(&sweep::test_support::at_rest(body, tol()), &all, r, tol())
         .unwrap_or_else(|e| panic!("all three lantern rims build in one call, got {e:?}"));
     assert_eq!(one.band_faces.len(), 3, "one band per rim");
     validate_geometric(&one.body, tol()).unwrap_or_else(|e| panic!("tier 3, got {e:?}"));
@@ -261,17 +261,17 @@ fn a_shared_wall_carve_records_every_birth_and_every_death_once() {
     let zone = zone();
     let zone_body = &zone.body;
     let (lo, hi) = (
-        one_rim(&zone_body, zone.rim_seed(0, SPHERE_LO)),
-        one_rim(&zone_body, zone.rim_seed(0, SPHERE_HI)),
+        one_rim(zone_body, zone.rim_seed(0, SPHERE_LO)),
+        one_rim(zone_body, zone.rim_seed(0, SPHERE_HI)),
     );
     let zone_out = fillet_edges(
-        &sweep::test_support::at_rest(&zone_body, tol()),
+        &sweep::test_support::at_rest(zone_body, tol()),
         &[lo, hi],
         0.08,
         tol(),
     )
     .expect("the zone pair builds");
-    partition_check(&zone_body, &zone_out, &[lo, hi]);
+    partition_check(zone_body, &zone_out, &[lo, hi]);
 
     let lantern = lantern();
     let lantern_body = &lantern.body;
@@ -280,13 +280,13 @@ fn a_shared_wall_carve_records_every_birth_and_every_death_once() {
         all.extend(lantern.rim(0, v));
     }
     let lantern_out = fillet_edges(
-        &sweep::test_support::at_rest(&lantern_body, tol()),
+        &sweep::test_support::at_rest(lantern_body, tol()),
         &all,
         0.05,
         tol(),
     )
     .expect("the lantern triple builds");
-    partition_check(&lantern_body, &lantern_out, &all);
+    partition_check(lantern_body, &lantern_out, &all);
 }
 
 /// The partition identity on a shared-wall result (no open chains
@@ -323,18 +323,18 @@ fn a_seam_two_bands_split_is_named_after_its_source_by_every_row() {
     let zone = zone();
     let zone_body = &zone.body;
     let pair = [
-        one_rim(&zone_body, zone.rim_seed(0, SPHERE_LO)),
-        one_rim(&zone_body, zone.rim_seed(0, SPHERE_HI)),
+        one_rim(zone_body, zone.rim_seed(0, SPHERE_LO)),
+        one_rim(zone_body, zone.rim_seed(0, SPHERE_HI)),
     ];
     let zone_out = fillet_edges(
-        &sweep::test_support::at_rest(&zone_body, tol()),
+        &sweep::test_support::at_rest(zone_body, tol()),
         &pair,
         0.08,
         tol(),
     )
     .expect("the zone pair builds");
     assert_eq!(
-        twice_split_seams(&zone_body, &zone_out),
+        twice_split_seams(zone_body, &zone_out),
         1,
         "the zone's sphere wall has one seam meridian, both bands split it"
     );
@@ -346,14 +346,14 @@ fn a_seam_two_bands_split_is_named_after_its_source_by_every_row() {
         all.extend(lantern.rim(0, v));
     }
     let lantern_out = fillet_edges(
-        &sweep::test_support::at_rest(&lantern_body, tol()),
+        &sweep::test_support::at_rest(lantern_body, tol()),
         &all,
         0.05,
         tol(),
     )
     .expect("the lantern triple builds");
     assert_eq!(
-        twice_split_seams(&lantern_body, &lantern_out),
+        twice_split_seams(lantern_body, &lantern_out),
         1,
         "the lantern's shared walls are one band each, and one of them is \
          both its bands' MATE: its one seam is split by both"
@@ -503,11 +503,11 @@ fn every_band_crossing_names_the_seam_its_foot_split() {
     let zone = zone();
     let zone_body = &zone.body;
     let pair = [
-        one_rim(&zone_body, zone.rim_seed(0, SPHERE_LO)),
-        one_rim(&zone_body, zone.rim_seed(0, SPHERE_HI)),
+        one_rim(zone_body, zone.rim_seed(0, SPHERE_LO)),
+        one_rim(zone_body, zone.rim_seed(0, SPHERE_HI)),
     ];
     let zone_out = fillet_edges(
-        &sweep::test_support::at_rest(&zone_body, tol()),
+        &sweep::test_support::at_rest(zone_body, tol()),
         &pair,
         0.08,
         tol(),

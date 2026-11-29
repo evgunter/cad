@@ -266,7 +266,7 @@ fn two_rims_sharing_a_wall_in_one_call_carve_both_bands() {
     both.extend(lantern.rim(0, SHOULDER_RIM));
     assert_eq!(both.len(), 2, "two rims, one edge each");
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(source, tol()),
         &both,
         0.05,
         tol(),
@@ -418,7 +418,7 @@ fn the_one_edge_annulus_fingerprint_is_stable() {
     for (name, v) in [("neck", NECK), ("shoulder", SHOULDER_RIM), ("lip", LIP)] {
         let arcs = bored.rim(0, v);
         assert_eq!(arcs.len(), 1, "{name} is one closed edge on the twin");
-        let fp = fingerprint(&source, &arcs, 0.05);
+        let fp = fingerprint(source, &arcs, 0.05);
         println!("FINGERPRINT {name}: {fp}");
         lines.push(format!("{name}: {fp}"));
     }

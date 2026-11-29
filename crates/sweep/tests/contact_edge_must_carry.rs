@@ -78,10 +78,14 @@ use sweep::blend::{
     BlendDecision, BlendError, BlendRefusal, BlendSite, FILLET3_CONTACT_RECOURSE, Filleted,
     fillet_edges,
 };
+use sweep::test_support::dome_rims::EQUATOR;
+use sweep::test_support::lantern_rims::{LIP, NECK, SHOULDER};
+use sweep::test_support::sphere_zone_rims::{SPHERE_HI, SPHERE_LO};
+use sweep::test_support::waisted_rims::{BASE, TOP, WAIST};
 use sweep::test_support::{
-    ROD_FILLET, ball_poled_z, bored_block_of_arcs, boss_of_arcs, circle_arcs_at_z, cube,
-    disc_of_arcs, dome, lantern, one_edge_rim_at, pocket_of_arcs, realized, rim_arcs_at,
-    rod_creases, rod_upper_crease, rod_with_flat, rod_with_flat_at, sphere_zone, waisted,
+    Cap, ROD_FILLET, ball_poled_z, bored_block_of_arcs_keyed, boss_keyed, boss_of_arcs_keyed, cube,
+    disc_of_arcs_keyed, dome_keyed, lantern_keyed, pocket_of_arcs_keyed, realized, rod_creases,
+    rod_upper_crease, rod_with_flat, rod_with_flat_at, sphere_zone_keyed, waisted_keyed,
 };
 use topo::boolean::BooleanOp;
 use topo::query::{self, SurfaceKindSet};
@@ -272,43 +276,39 @@ fn corpus() -> Vec<(String, Body<f64>)> {
     all.extend(plane_sphere_rim(&pipped));
     rows.push(carve("pip rims r=0.05", &pipped, &all, 0.05));
     let r = 0.05;
-    let body = dome(1.0, tol);
+    let dome = dome_keyed(1.0, tol);
     rows.push(carve(
         "dome equator",
-        &body,
-        &[one_edge_rim_at(&body, 1.0, 0.0)],
+        &dome.body,
+        &[dome.one_edge_rim(0, EQUATOR)],
         r,
     ));
-    let body = sphere_zone(0.5, Revolution::Full, tol);
-    let mut pair = rim_arcs_at(&body, 3.75f64.sqrt(), -0.5);
-    pair.extend(rim_arcs_at(&body, 3f64.sqrt(), 1.0));
-    rows.push(carve("sphere zone rim pair", &body, &pair, r));
-    let body = lantern(tol);
-    for (name, rim_r, rim_y) in [
-        ("lantern neck", 1.0, 0.0),
-        ("lantern shoulder", 0.8, 0.6),
-        ("lantern lip", 0.2, 1.2),
+    let zone = sphere_zone_keyed(0.5, Revolution::Full, tol);
+    let mut pair = zone.rim(0, SPHERE_LO);
+    pair.extend(zone.rim(0, SPHERE_HI));
+    rows.push(carve("sphere zone rim pair", &zone.body, &pair, r));
+    let lantern = lantern_keyed(tol);
+    for (name, v) in [
+        ("lantern neck", NECK),
+        ("lantern shoulder", SHOULDER),
+        ("lantern lip", LIP),
     ] {
-        rows.push(carve(name, &body, &rim_arcs_at(&body, rim_r, rim_y), r));
+        rows.push(carve(name, &lantern.body, &lantern.rim(0, v), r));
     }
-    let body = waisted(tol);
-    for (name, rim_y) in [("waist base", 0.0), ("waist top", 1.0)] {
-        rows.push(carve(name, &body, &rim_arcs_at(&body, 1.0, rim_y), r));
+    let waisted = waisted_keyed(tol);
+    for (name, v) in [("waist base", BASE), ("waist top", TOP)] {
+        rows.push(carve(name, &waisted.body, &waisted.rim(0, v), r));
     }
-    let mut body = sweep::test_support::boss(true, tol);
-    body.merge_coplanar_faces(tol)
+    let mut boss = boss_keyed(true, tol);
+    boss.body
+        .merge_coplanar_faces(tol)
         .expect("the pole-split caps repair");
-    rows.push(carve(
-        "boss base rim",
-        &body,
-        &rim_arcs_at(&body, 1.0, 0.0),
-        r,
-    ));
-    let body = waisted(tol);
+    // The boss's base rim: its profile vertex `(1, 0)`.
+    rows.push(carve("boss base rim", &boss.body, &boss.rim(0, 1), r));
     rows.push(carve(
         "waist annulus (concave)",
-        &body,
-        &rim_arcs_at(&body, 0.5, 0.5),
+        &waisted.body,
+        &waisted.rim(0, WAIST),
         r,
     ));
     let ball = ball_poled_z(0.3, Vec3::new(0.5, 0.5, 1.0 - (0.3 - 0.1)), tol);
@@ -319,26 +319,17 @@ fn corpus() -> Vec<(String, Body<f64>)> {
         &plane_sphere_rim(&boss),
         0.02,
     ));
-    for (name, body, z) in [
-        ("two-arc disc", disc_of_arcs(2, 0.5, 1.0, tol), 1.0),
-        (
-            "two-arc bore",
-            bored_block_of_arcs(2, 2.0, 1.0, 0.5, tol),
-            1.0,
-        ),
-        (
-            "two-arc boss",
-            boss_of_arcs(2, 2.0, 0.5, 1.0, 2.0, tol),
-            2.0,
-        ),
-        ("two-arc pocket", pocket_of_arcs(2, 2.0, 0.5, 1.5, tol), 1.5),
+    let disc = disc_of_arcs_keyed(2, 0.5, 1.0, tol);
+    let bore = bored_block_of_arcs_keyed(2, 2.0, 1.0, 0.5, tol);
+    let boss = boss_of_arcs_keyed(2, 2.0, 0.5, 1.0, 2.0, tol);
+    let pocket = pocket_of_arcs_keyed(2, 2.0, 0.5, 1.5, tol);
+    for (name, body, rim) in [
+        ("two-arc disc", &disc.body, disc.cap_rim(0, Cap::Top)),
+        ("two-arc bore", &bore.body, bore.cap_rim(1, Cap::Top)),
+        ("two-arc boss", &boss.body, boss.foot.clone()),
+        ("two-arc pocket", &pocket.body, pocket.floor.clone()),
     ] {
-        rows.push(carve(
-            &format!("{name} r=0.1"),
-            &body,
-            &circle_arcs_at_z(&body, z),
-            0.1,
-        ));
+        rows.push(carve(&format!("{name} r=0.1"), body, &rim, 0.1));
     }
     rows
 }
