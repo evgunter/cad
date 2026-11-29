@@ -3,31 +3,104 @@
 //! "loop `l`, authored vertex `v`" ([`RevolvedBody::rim`]); an
 //! extrusion's is "loop `l`, its top or bottom cap"
 //! ([`ExtrudedBody::cap_rim`]); a boolean's is a row of its
-//! [`BooleanNaming`](topo::boolean::BooleanNaming) ([`RealizedBody`]).
-//! The record names one seed edge and [`topo::query::rim_of`] completes
-//! the rim, so a rim a chart seam has split into arcs comes back whole.
+//! [`BooleanNaming`] ([`RealizedBody`]). The record names one seed edge
+//! and [`topo::query::rim_of`] completes the rim, so a rim a chart seam
+//! has split into arcs comes back whole.
+//!
+//! **Each record type is a door's result plus nothing only a fixture
+//! can supply**: [`RevolvedBody::new`] takes any [`crate::revolve()`]
+//! result (any loop set, any axis) and the [`CanonicalStructure`] its
+//! profile's validation recorded, [`ExtrudedBody::new`] any
+//! [`crate::extrude()`] result likewise, and [`RealizedBody`]'s two
+//! fields are a boolean door's own. A suite with its own profile builds
+//! the same record the fixtures here return.
+//!
+//! **A record derefs to its body** ([`Deref`]), so a caller that only
+//! wants the body reads it as one. Mutating the body in place
+//! ([`DerefMut`]) leaves the record as the door wrote it: every read
+//! below resolves a recorded key in the body as it now is and panics on
+//! a key that has died, so a read after a mutation is a statement about
+//! the mutated body or a loud refusal, never a stale answer. A body
+//! derived by value (a fillet's output, a posed copy) is read through
+//! the `_in` methods, which take that body.
 //!
 //! Coordinates appear only in assertions about where the kernel put an
 //! edge, each with its own stated tolerance, which is a statement about
 //! the kernel rather than a way of finding the edge.
 
-use geom_core::Real;
+use core::ops::{Deref, DerefMut};
+use geom_core::{Decide, Real};
 use profile::CanonicalStructure;
 use topo::boolean::{BooleanNaming, OperandKeys};
-use topo::{Body, EdgeKey, FaceKey};
+use topo::{Body, EdgeKey, FaceKey, FinishedBody as _, LeafBody as _};
 
-/// **A fixture revolve and the rims its door recorded**: the body as
+use crate::SideWall;
+
+/// [`Deref`]/[`DerefMut`] to the `body` field, `into_body`, and
+/// [`topo::test_support::Finishing`] through the body, for a record
+/// type.
+macro_rules! derefs_to_body {
+    ($ty:ident) => {
+        impl<T: Real> Deref for $ty<T> {
+            type Target = Body<T>;
+            fn deref(&self) -> &Body<T> {
+                &self.body
+            }
+        }
+        impl<T: Real> DerefMut for $ty<T> {
+            fn deref_mut(&mut self) -> &mut Body<T> {
+                &mut self.body
+            }
+        }
+        impl<T: topo::AtRestPolicy> topo::test_support::Finishing for $ty<T> {
+            type Scalar = T;
+            #[track_caller]
+            fn finished(self, what: &str, tol: geom_core::Tol) -> T::Finished {
+                topo::test_support::Finishing::finished(self.body, what, tol)
+            }
+        }
+        impl<T: Real> $ty<T> {
+            /// The body, the record given up.
+            #[must_use]
+            pub fn into_body(self) -> Body<T> {
+                self.body
+            }
+        }
+    };
+}
+
+/// **A revolve and the rims its door recorded**: the body as
 /// construction state, and the revolve's `rims` table read through the
 /// profile's [`CanonicalStructure`], so a caller names a rim by the
 /// author's loop and vertex and never by a canonical index.
+///
+/// "Authored" is [`profile::CanonicalStructure::canonical_vertex`]'s:
+/// the loops and vertices handed to validation.
 #[derive(Debug)]
 pub struct RevolvedBody<T: Real> {
     /// The revolved body.
     pub body: Body<T>,
     /// [`crate::Revolved::rims`], per canonical loop and vertex.
-    pub(crate) rims: Vec<Vec<Option<EdgeKey>>>,
+    rims: Vec<Vec<Option<EdgeKey>>>,
     /// How validation canonicalized the authored profile.
-    pub(crate) structure: CanonicalStructure,
+    structure: CanonicalStructure,
+}
+
+derefs_to_body!(RevolvedBody);
+
+impl<T: Decide + topo::AtRestPolicy> RevolvedBody<T> {
+    /// **The record of `made`**, a [`crate::revolve()`] result, read
+    /// through `structure`, the [`CanonicalStructure`] validation
+    /// recorded for the profile it revolved
+    /// ([`profile::Profile::validate_recording`]).
+    #[must_use]
+    pub fn new(made: crate::Revolved<T>, structure: CanonicalStructure) -> Self {
+        Self {
+            body: made.body.into_body(),
+            rims: made.rims,
+            structure,
+        }
+    }
 }
 
 impl<T: Real> RevolvedBody<T> {
@@ -57,12 +130,26 @@ impl<T: Real> RevolvedBody<T> {
     ///
     /// # Panics
     ///
-    /// As [`Self::rim_seed`], and where the door refuses the seed (a
-    /// partial revolve's open arc is no rim): a statement about the
-    /// fixture, louder here than as an empty answer.
+    /// As [`Self::rim_in`] on this record's own body.
     #[must_use]
     pub fn rim(&self, loop_: usize, vertex: usize) -> Vec<EdgeKey> {
-        rim_whole(&self.body, self.rim_seed(loop_, vertex), || {
+        self.rim_in(&self.body, loop_, vertex)
+    }
+
+    /// **The rim through the recorded edge at authored vertex `vertex`
+    /// of loop `loop_`, in `derived`** — a body made from this one by
+    /// an operation that keeps the recorded key (a fillet of another
+    /// rim, a repair, a rigid pose, a clone): the one spelling of
+    /// `rim_of(derived, self.rim_seed(..))`.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::rim_seed`], and where `derived` refuses the seed (it
+    /// died, or a partial revolve's open arc is no rim): a statement
+    /// about the fixture, louder here than as an empty answer.
+    #[must_use]
+    pub fn rim_in(&self, derived: &Body<T>, loop_: usize, vertex: usize) -> Vec<EdgeKey> {
+        rim_whole(derived, self.rim_seed(loop_, vertex), || {
             format!("the rim at vertex {vertex} of loop {loop_}")
         })
     }
@@ -75,7 +162,17 @@ impl<T: Real> RevolvedBody<T> {
     /// As [`Self::rim`], and where the rim is not exactly one edge.
     #[must_use]
     pub fn one_edge_rim(&self, loop_: usize, vertex: usize) -> EdgeKey {
-        one_edge(&self.rim(loop_, vertex), || {
+        self.one_edge_rim_in(&self.body, loop_, vertex)
+    }
+
+    /// [`Self::rim_in`] for a rim that is one closed edge.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::rim_in`], and where the rim is not exactly one edge.
+    #[must_use]
+    pub fn one_edge_rim_in(&self, derived: &Body<T>, loop_: usize, vertex: usize) -> EdgeKey {
+        one_edge(&self.rim_in(derived, loop_, vertex), || {
             format!("the rim at vertex {vertex} of loop {loop_}")
         })
     }
@@ -91,22 +188,41 @@ pub enum Cap {
     Bottom,
 }
 
-/// **A fixture extrusion and the faces its door recorded**: the body as
-/// construction state, its two caps, and each loop's walls, so a rim
-/// is "loop `l`'s edge on cap `c`" — the edges that cap shares with
-/// the loop's walls ([`topo::query::edges_between`]).
+/// **An extrusion and what its door recorded**: the body as
+/// construction state, its two caps, and each loop's walls with the
+/// rim each wall leaves on each cap ([`SideWall::top_rim`],
+/// [`SideWall::bottom_rim`]), so a rim is "loop `l`'s edges on cap `c`"
+/// read off the record.
 #[derive(Debug)]
 pub struct ExtrudedBody<T: Real> {
     /// The extruded body.
     pub body: Body<T>,
     /// [`crate::Extruded::top`].
-    pub top: FaceKey,
+    top: FaceKey,
     /// [`crate::Extruded::bottom`].
-    pub bottom: FaceKey,
-    /// The wall faces of each canonical loop ([`crate::Extruded::walls`]).
-    pub(crate) walls: Vec<Vec<FaceKey>>,
+    bottom: FaceKey,
+    /// [`crate::Extruded::walls`], per canonical loop.
+    walls: Vec<Vec<SideWall>>,
     /// How validation canonicalized the authored profile.
-    pub(crate) structure: CanonicalStructure,
+    structure: CanonicalStructure,
+}
+
+derefs_to_body!(ExtrudedBody);
+
+impl<T: Decide + topo::AtRestPolicy> ExtrudedBody<T> {
+    /// **The record of `made`**, a [`crate::extrude()`] result, read
+    /// through `structure`, the [`CanonicalStructure`] validation
+    /// recorded for the profile it swept.
+    #[must_use]
+    pub fn new(made: crate::Extruded<T>, structure: CanonicalStructure) -> Self {
+        Self {
+            top: made.top,
+            bottom: made.bottom,
+            walls: made.walls,
+            body: made.body.into_body(),
+            structure,
+        }
+    }
 }
 
 impl<T: Real> ExtrudedBody<T> {
@@ -119,34 +235,45 @@ impl<T: Real> ExtrudedBody<T> {
         }
     }
 
-    /// The walls authored loop `loop_` sweeps, in the door's order.
+    /// The side walls authored loop `loop_` sweeps, in the door's
+    /// order.
     ///
     /// # Panics
     ///
     /// Where the fixture authored no loop `loop_`.
     #[must_use]
-    pub fn walls(&self, loop_: usize) -> &[FaceKey] {
-        let (l, _) = self
+    pub fn side_walls(&self, loop_: usize) -> &[SideWall] {
+        let l = self
             .structure
-            .canonical_vertex(loop_, 0)
+            .canonical_loop(loop_)
             .unwrap_or_else(|| panic!("the fixture authored no loop {loop_}"));
         &self.walls[l]
     }
 
-    /// **Every edge of authored loop `loop_` on cap `cap`**, wall by
-    /// wall in the door's order: the loop's whole outline on that cap,
-    /// lines and arcs alike.
+    /// The wall faces authored loop `loop_` sweeps, in the door's order.
     ///
     /// # Panics
     ///
-    /// As [`Self::walls`].
+    /// As [`Self::side_walls`].
+    #[must_use]
+    pub fn walls(&self, loop_: usize) -> Vec<FaceKey> {
+        self.side_walls(loop_).iter().map(|w| w.face).collect()
+    }
+
+    /// **Every edge authored loop `loop_` leaves on cap `cap`, as the
+    /// door recorded them**: one per wall, in the door's order — the
+    /// loop's whole outline on that cap, lines and arcs alike.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::side_walls`].
     #[must_use]
     pub fn cap_edges(&self, loop_: usize, cap: Cap) -> Vec<EdgeKey> {
-        let face = self.cap(cap);
-        self.walls(loop_)
+        self.side_walls(loop_)
             .iter()
-            .flat_map(|&w| {
-                topo::query::edges_between(&self.body, face, w).expect("the cap is a live face")
+            .map(|w| match cap {
+                Cap::Top => w.top_rim,
+                Cap::Bottom => w.bottom_rim,
             })
             .collect()
     }
@@ -157,43 +284,79 @@ impl<T: Real> ExtrudedBody<T> {
     ///
     /// # Panics
     ///
-    /// As [`Self::walls`]; where the door refuses the outline's first
-    /// edge; and where the rim it hands back is not the loop's whole
-    /// outline on the cap — a loop with straight legs has no one rim.
+    /// As [`Self::cap_rim_in`] on this record's own body.
     #[must_use]
     pub fn cap_rim(&self, loop_: usize, cap: Cap) -> Vec<EdgeKey> {
+        self.cap_rim_in(&self.body, loop_, cap)
+    }
+
+    /// [`Self::cap_rim`] in `derived`, a body made from this one by an
+    /// operation that keeps the recorded keys.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::side_walls`]; where `derived` refuses the outline's
+    /// first edge; and where the rim it hands back is not every
+    /// recorded edge — a loop with straight legs has no one rim.
+    #[must_use]
+    pub fn cap_rim_in(&self, derived: &Body<T>, loop_: usize, cap: Cap) -> Vec<EdgeKey> {
         let outline = self.cap_edges(loop_, cap);
         let seed = *outline
             .first()
             .unwrap_or_else(|| panic!("loop {loop_} has edges on the {cap:?} cap"));
-        let rim = rim_whole(&self.body, seed, || {
+        let rim = rim_whole(derived, seed, || {
             format!("loop {loop_}'s rim on the {cap:?} cap")
         });
         assert_eq!(
             sorted(&rim),
             sorted(&outline),
-            "loop {loop_}'s rim on the {cap:?} cap is its whole outline there"
+            "loop {loop_}'s rim on the {cap:?} cap is its whole recorded outline there"
         );
         rim
     }
 }
 
-/// **A fixture boolean and its naming record**: the realized body as
+/// **A boolean and its naming record**: the result body as
 /// construction state, and the [`BooleanNaming`] its door returned, so
 /// a rim of the result is a row of the record — a seam the operation
 /// minted ([`Self::seam_rim`]) or an operand rim it kept
-/// ([`Self::b_rim`]).
+/// ([`Self::b_rim`]). Both fields are the door's own, so any caller of
+/// a boolean fills one, at any scalar the door takes.
 #[derive(Debug)]
-pub struct RealizedBody {
+pub struct RealizedBody<T: Real = f64> {
     /// The boolean's result body.
-    pub body: Body<f64>,
+    pub body: Body<T>,
     /// The door's naming record.
     pub naming: BooleanNaming,
 }
 
-impl RealizedBody {
-    /// The seam edges the boolean minted that are still live, in the
-    /// record's order ([`BooleanNaming::seam_edges`]).
+derefs_to_body!(RealizedBody);
+
+impl<T: topo::AtRestPolicy> RealizedBody<T> {
+    /// **The record of `made`**, a boolean door's result body.
+    #[must_use]
+    pub fn new(made: topo::boolean::BooleanBody<T>) -> Self {
+        Self {
+            body: made.body.into_body(),
+            naming: made.naming,
+        }
+    }
+
+    /// The record of a boolean door's `result`, or `None` where it is
+    /// empty.
+    #[must_use]
+    pub fn of(result: topo::boolean::BooleanResult<T>) -> Option<Self> {
+        match result {
+            topo::boolean::BooleanResult::Body(made) => Some(Self::new(made)),
+            topo::boolean::BooleanResult::Empty => None,
+        }
+    }
+}
+
+impl<T: Real> RealizedBody<T> {
+    /// **The live seam**: the seam edges the boolean minted that are
+    /// still live, in the record's order. [`BooleanNaming::seam_edges`]
+    /// lists consumed rows too; this is the one spelling of the filter.
     #[must_use]
     pub fn seam_edges(&self) -> Vec<EdgeKey> {
         self.naming
@@ -339,21 +502,54 @@ fn sorted(keys: &[EdgeKey]) -> Vec<EdgeKey> {
     v
 }
 
-/// **Edge `edge` of `body` is a certified circle of radius `radius`
-/// about `centre`, its axis along `axis`** (either sense), each within
-/// `within` — an assertion about where the kernel PUT an edge a record
-/// named, never a way of finding one. Hands the certified curve back
-/// for the row's further reads.
+/// A circle a fixture states analytically: where an assertion expects
+/// the kernel to have put an edge.
+#[derive(Clone, Copy, Debug)]
+pub struct CircleAt {
+    /// Its centre.
+    pub centre: geom_core::Point3<f64>,
+    /// Its axis, either sense, any length.
+    pub axis: geom_core::Vec3<f64>,
+    /// Its radius.
+    pub radius: f64,
+}
+
+/// **How far an operation may move what a fixture stated**, the
+/// caller's with the caller's reason, in two units because a place and
+/// a direction are different reads.
+#[derive(Clone, Copy, Debug)]
+pub struct Within {
+    /// A distance in the body's length unit: a radius, a point off the
+    /// circle.
+    pub length: f64,
+    /// Dimensionless: the sine of the angle between two directions in
+    /// [`assert_circle`]; an angle in radians in
+    /// [`assert_closed_circle`]'s sum of turns.
+    pub angle: f64,
+}
+
+/// **Edge `edge` of `body` lies on the circle `at`** — an assertion
+/// about where the kernel PUT an edge a record named, never a way of
+/// finding one. Hands the certified curve back for the row's further
+/// reads.
 ///
-/// `within` is the caller's, with the caller's reason: how far the
-/// operation that minted the edge may move a value the fixture stated
-/// analytically.
+/// What it reads, all off the edge's stored certified curve: the
+/// carrier is a circle; its stored radius is `at.radius` within
+/// `within.length`; its stored axis is along `at.axis` within
+/// `within.angle`; and five points of the carrier, evaluated across the
+/// curve's stored parameter span, each stand within `within.length` of
+/// the circle `at` (in its plane, at its radius from its centre). The
+/// points place the circle without reading its centre door, which the
+/// conic-centre gate holds closed.
 ///
-/// The place is read where the edge IS — points of its carrier across
-/// its span, each at distance `radius` from `centre` in the plane
-/// through `centre` normal to `axis` — rather than off the circle's
-/// stored centre, so a carrier whose frame is right and whose span is
-/// not is still read.
+/// What it does not read: which part of the circle the edge covers
+/// (any span of the right circle passes) and the edge's vertices.
+/// Where a census claims a closed circle, [`assert_closed_circle`]
+/// reads the cover.
+///
+/// It stays at `f64`: at an interval scalar "within" is a decision
+/// about enclosures (`Decide`), not a `<`, and no interval suite asks
+/// it yet.
 ///
 /// # Panics
 ///
@@ -363,8 +559,8 @@ fn sorted(keys: &[EdgeKey]) -> Vec<EdgeKey> {
 pub fn assert_circle<'b>(
     body: &'b Body<f64>,
     edge: EdgeKey,
-    (centre, axis, radius): (geom_core::Point3<f64>, geom_core::Vec3<f64>, f64),
-    within: f64,
+    at: CircleAt,
+    within: Within,
     what: &str,
 ) -> &'b geom_brep::EdgeCurve<f64> {
     let e = body
@@ -374,30 +570,120 @@ pub fn assert_circle<'b>(
         .get_curve_geom(e.curve)
         .and_then(|g| g.certified())
         .unwrap_or_else(|| panic!("{what}: edge {edge:?} carries a certified curve"));
+    if let Err(miss) = on_circle(c, at, within) {
+        panic!("{what}: edge {edge:?} {miss}");
+    }
+    c
+}
+
+/// [`assert_circle`]'s reads of one certified curve, the miss named.
+fn on_circle(c: &geom_brep::EdgeCurve<f64>, at: CircleAt, within: Within) -> Result<(), String> {
     let geom::Curve3::Circle(k) = *c.carrier() else {
-        panic!("{what}: edge {edge:?} is a circle, got {:?}", c.carrier())
+        return Err(format!("is a circle, got {:?}", c.carrier()));
     };
+    let CircleAt {
+        centre,
+        axis,
+        radius,
+    } = at;
     let (got_a, got_r) = (k.axis().normalize(), k.radius());
     let axis = axis.normalize();
-    assert!(
-        (got_r - radius).abs() < within,
-        "{what}: edge {edge:?}'s radius is {radius} within {within:e}, got {got_r}"
-    );
-    assert!(
-        got_a.cross(axis).norm() < within,
-        "{what}: edge {edge:?}'s axis is along {axis:?} within {within:e}, got {got_a:?}"
-    );
+    if (got_r - radius).abs() >= within.length {
+        return Err(format!(
+            "has radius {radius} within {:e}, got {got_r}",
+            within.length
+        ));
+    }
+    if got_a.cross(axis).norm() >= within.angle {
+        return Err(format!(
+            "has its axis along {axis:?} within sine {:e}, got {got_a:?}",
+            within.angle
+        ));
+    }
     let (t0, t1) = c.params();
     for i in 0..=4 {
         let p = c.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 4.0) - centre;
         let (off_plane, off_axis) = (p.dot(axis), (p - axis * p.dot(axis)).norm());
-        assert!(
-            off_plane.abs() < within && (off_axis - radius).abs() < within,
-            "{what}: edge {edge:?} runs on the circle {radius} about {centre:?} within \
-             {within:e}, but a point stands {off_plane:e} off its plane and {off_axis} off its axis"
-        );
+        if off_plane.abs() >= within.length || (off_axis - radius).abs() >= within.length {
+            return Err(format!(
+                "runs on the circle {radius} about {centre:?} within {:e}, but a point stands \
+                 {off_plane:e} off its plane and {off_axis} off its axis",
+                within.length
+            ));
+        }
     }
-    c
+    Ok(())
+}
+
+/// **Every live edge of `body` that lies on the circle `at`**, by
+/// [`assert_circle`]'s reads, in arena order — a census's body-wide
+/// count, to stand beside the record it checks so that an edge the
+/// record does not name is still seen. An assertion's count, never a
+/// way of selecting an edge to operate on.
+#[must_use]
+pub fn circle_edges_on(body: &Body<f64>, at: CircleAt, within: Within) -> Vec<EdgeKey> {
+    body.edges()
+        .filter(|(_, e)| {
+            body.get_curve_geom(e.curve)
+                .and_then(|g| g.certified())
+                .is_some_and(|c| on_circle(c, at, within).is_ok())
+        })
+        .map(|(k, _)| k)
+        .collect()
+}
+
+/// **The census of the circle `at` is exactly `named`**: the edges the
+/// record named are every edge of the body on that circle
+/// ([`circle_edges_on`]), so a stray the record misses fails here.
+///
+/// # Panics
+///
+/// Where the two sets differ.
+#[track_caller]
+pub fn assert_circle_census(
+    body: &Body<f64>,
+    named: &[EdgeKey],
+    at: CircleAt,
+    within: Within,
+    what: &str,
+) {
+    assert_eq!(
+        sorted(&circle_edges_on(body, at, within)),
+        sorted(named),
+        "{what}: the edges on the circle are the record's, no more and no fewer"
+    );
+}
+
+/// **The edges `rim` cover the circle `at` exactly once**: each lies on
+/// it ([`assert_circle`]), and their stored parameter spans sum to one
+/// full turn, `2π`, within `within.angle` radians. With the chain
+/// [`topo::query::rim_of`] hands back closing, a sum of one turn is a
+/// cover with no gap and no lap.
+///
+/// # Panics
+///
+/// As [`assert_circle`] on any edge, and where the spans do not sum to
+/// one turn.
+#[track_caller]
+pub fn assert_closed_circle(
+    body: &Body<f64>,
+    rim: &[EdgeKey],
+    at: CircleAt,
+    within: Within,
+    what: &str,
+) {
+    let turned: f64 = rim
+        .iter()
+        .map(|&e| {
+            let (t0, t1) = assert_circle(body, e, at, within, what).params();
+            (t1 - t0).abs()
+        })
+        .sum();
+    assert!(
+        (turned - core::f64::consts::TAU).abs() < within.angle,
+        "{what}: the rim's {} arcs cover the circle once, but they turn {turned} rad",
+        rim.len()
+    );
 }
 
 /// Every edge bounding face `f`, each once, in its boundary's order —

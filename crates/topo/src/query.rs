@@ -597,9 +597,12 @@ fn continuation<T: Real>(
 ///
 /// # Panics
 ///
-/// Where a record on the walk from a live `f` does not resolve (D2 row
-/// 4): a dangling mate or a mate's dead loop is structural corruption of
-/// the body, not an answer.
+/// As `FaceView::edges`, which it walks (D2 row 4, structural
+/// corruption of the body, not an answer): where a record on the walk
+/// from a live `f` does not resolve — a loop, a half-edge, a dangling
+/// mate, a mate's dead loop — where a loop walk does not close on the
+/// half-edges that claim the loop, or where an edge does not claim a
+/// half-edge that names it.
 #[track_caller]
 #[must_use]
 pub fn edges_between<T: Real>(body: &Body<T>, f: FaceKey, g: FaceKey) -> Option<Vec<EdgeKey>> {
