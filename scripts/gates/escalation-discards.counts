@@ -19,9 +19,10 @@ crates/geom-brep/src/ssi/boundary.rs 1
 # profile seg: a poisoned straightness reading falls through to the
 # carrier's checks after it, which read the same segment.
 crates/profile/src/seg.rs 1
-# contact_verify bend_changes_sign: a station whose signed bend is in band
-# is no evidence of either sign; where no two stations decide opposite
-# signs the table's own in-band reading is the refusal, kept whole.
+# contact_verify signs_both_ways: a station whose signed bend is in band
+# or poisoned is no evidence of either sign; where no two stations decide
+# opposite signs the table's own in-band reading is the refusal, kept whole
+# (and a poisoned datum is the table's to refuse on its own rows).
 crates/topo/src/boolean/contact_verify.rs 1
 # census: the detector's posture: a pair whose interiors do not decide is
 # neither overlap nor apart, and the census reports what decided.

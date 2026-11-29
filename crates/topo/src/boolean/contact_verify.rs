@@ -296,12 +296,19 @@ pub(crate) fn tangency_reading<T: Decide>(
 /// sign along `carrier`**: the table refused on its second-order row
 /// ([`SECOND_ORDER`]), and on the certification schedule over `[t0, t1]`
 /// the signed relative curvature `κ_rel` reads definitely positive at one
-/// sample and definitely negative at another, each levered as the table
-/// levers it. `κ_rel` is continuous along a locus both surfaces are
-/// tangent along, so it passes through zero between them: the sheets
-/// cross there, a decided pose, which no tolerance makes one contact. A
-/// bend in band at every sample, or of one sign, is `false`, and the
-/// table's reading stands.
+/// sample and definitely negative at another ([`signs_both_ways`]), each
+/// levered as the table levers it.
+///
+/// **The tangency is the caller's premise**, not this reading's: the
+/// table stops at its first refusing sample, so it has not read the
+/// first-order rows at every sample. The glue door asks this only of a
+/// rim the routing read as the seam all round
+/// ([`crate::rim_wedge::RimRouting::Seam`]: tangent planes, outward
+/// normals aligned, at every station). There `κ_rel` is continuous along
+/// the rim, so opposite signs pass through zero between them and the
+/// sheets cross there, a decided pose that no tolerance makes one contact.
+/// The schedule is the table's first, not its refinement
+/// (`work/tang/the-bend-sign-reading-keeps-its-own-copy-of-the-tables-schedule.md`).
 #[allow(clippy::too_many_arguments)]
 pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
     diag: &Indeterminate,
@@ -316,12 +323,21 @@ pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
         return false;
     }
     let extent = geom_brep::edge_extent_sup(carrier, t0, t1);
-    let mut seen = [false; 2];
-    for i in 0..CERT_SAMPLES {
+    signs_both_ways((0..CERT_SAMPLES).map(|i| {
         let (p, tau) = carrier.ders1(schedule_param(t0, t1, i, CERT_SAMPLES));
         let arm = geom_brep::folded_lever_arm(s1, s2, p, extent);
         let bend = Margin::sagitta(tangent_jet(s1, s2, p, tau).kappa_rel, arm);
-        match crate::validate::decide("contact_tangent_bend_sign", bend, band) {
+        crate::validate::decide("contact_tangent_bend_sign", bend, band)
+    }))
+}
+
+/// Whether `readings` hold a definite positive and a definite negative.
+/// A zero, an in-band reading and a poisoned one are evidence of neither
+/// sign.
+fn signs_both_ways(readings: impl IntoIterator<Item = Result<Sign, Indeterminate>>) -> bool {
+    let mut seen = [false; 2];
+    for reading in readings {
+        match reading {
             Ok(Sign::Positive) => seen[0] = true,
             Ok(Sign::Negative) => seen[1] = true,
             Ok(Sign::Zero) | Err(_) => {}
@@ -1760,6 +1776,44 @@ mod tests {
         assert!(
             !bend_changes_sign(&elsewhere, &cylinder, &torus, &rim, 0.0, turn, band()),
             "a reading on another row is not the bend's"
+        );
+    }
+
+    /// **Only a definite sign of each kind is a bend that changes sign**:
+    /// one decided sign beside in-band stations, and every station in band
+    /// (an osculating pair), read no change, so a reading that counted an
+    /// escalation as either sign turns one of them.
+    #[test]
+    fn an_in_band_station_is_evidence_of_no_sign() {
+        use Sign::{Negative, Positive, Zero};
+        let in_band = || {
+            Err(Indeterminate {
+                margin: geom_core::MarginDiag::value(0.5 * band().zero()),
+                band: band(),
+                predicate: Some("contact_tangent_bend_sign"),
+                terminal_sliver: false,
+            })
+        };
+        let reads = |r: Vec<Result<Sign, Indeterminate>>| signs_both_ways(r);
+        assert!(
+            reads(vec![Ok(Positive), in_band(), Ok(Negative)]),
+            "both signs decided"
+        );
+        assert!(
+            !reads(vec![Ok(Positive), in_band(), Ok(Positive), in_band()]),
+            "one decided sign beside in-band stations"
+        );
+        assert!(
+            !reads(vec![Ok(Negative), in_band(), Ok(Negative), in_band()]),
+            "the other decided sign beside in-band stations"
+        );
+        assert!(
+            !reads(vec![in_band(), in_band(), in_band()]),
+            "every station in band, an osculating pair"
+        );
+        assert!(
+            !reads(vec![Ok(Positive), Ok(Zero), Ok(Positive)]),
+            "a decided zero is no sign"
         );
     }
 }

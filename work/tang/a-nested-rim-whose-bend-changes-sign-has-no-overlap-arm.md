@@ -25,7 +25,7 @@ cap's rim with the outward normals aligned all round (the routing reads
 `RimRouting::Seam`) and both faces leaving it on the same side
 (`rim_wedge::departures` reads `Departure::Same`): a nested touch. The
 torus's curvature across the rim passes through zero at the two points
-where the rim's tangent points along the bend's axis, so `κ_rel` reads
+where the rim's radius points along the bend's axis, `(0, ±1, 2)`, so `κ_rel` reads
 both signs round the rim, and the walls cross beside it. For the outer
 pair the crossing is closed form: on the cylinder `x² + y² = 1` the torus
 `(√((x−3)² + (z−2)²) − 3)² + y² = 1` reduces to `(z − 2)² = 0` (the

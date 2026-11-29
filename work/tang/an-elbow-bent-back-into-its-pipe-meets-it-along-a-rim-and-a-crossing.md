@@ -57,9 +57,9 @@ bend passes through zero. The pose is decided, not ill-conditioned:
 definitely negative at others, so the walls cross beside it. The door
 now reads that (`contact_verify::bend_changes_sign`) on a nested rim
 (`nested_rim`: the seam routing, one departure side) and refuses
-`BooleanError::RimOverlapArmUnbuilt`, a limit whose recourse (turn
-one part so its face leaves the rim away from the other) the poses bent
-away follow. Pinned in
+`BooleanError::RimOverlapArmUnbuilt`, a limit whose recourse (bend
+one part the other way, so that its face leaves the rim away from the
+other) the poses bent away follow. Pinned in
 `an_elbow_bent_back_into_its_pipe_refuses_its_rims_as_an_unbuilt_overlap`
 (the pipe and the rod, every wall pair at the door and the union) and
 `contact_verify`'s

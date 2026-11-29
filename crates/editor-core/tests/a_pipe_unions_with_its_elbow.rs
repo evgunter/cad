@@ -350,7 +350,7 @@ fn an_elbow_bent_back_into_its_pipe_refuses_its_rims_as_an_unbuilt_overlap() {
             );
             let text = j.ev.node_error(j.union).unwrap().kind.to_string();
             assert!(
-                text.contains("Recourse: turn one part"),
+                text.contains("Recourse: bend one part the other way"),
                 "{what}: the refusal ends on its recourse: {text}"
             );
         }
