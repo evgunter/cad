@@ -778,6 +778,8 @@ mod kstats_bracket_rows;
 #[path = "m10_9_r1_probes_interval.rs"]
 mod m10_9_r1_probes_interval;
 
+#[path = "review_node_store_differential.rs"]
+mod review_node_store_differential;
 #[path = "a_drive_serves_a_node_result_once.rs"]
 mod a_drive_serves_a_node_result_once;
 #[path = "a_nodes_result_at_the_symbolic_scalar_is_its_keys.rs"]

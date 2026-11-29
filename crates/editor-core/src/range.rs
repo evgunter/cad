@@ -1435,6 +1435,29 @@ impl RangeSearch {
     /// Replays one interval under the E6 leaf protocol and reads what
     /// it decided.
     fn replay(&self, cell: &Cell, stop: &crate::Stop) -> Result<Ground, crate::Stopped> {
+        // REVIEW PROBE: the same replay against a fresh store-off memo.
+        let ground = self.replay_with(&self.memo, cell, stop)?;
+        if std::env::var_os("CAD_REVIEW_MEMO_DIFF").is_some() {
+            let off = DriveMemos::new(
+                &self.derived.doc,
+                crate::drive::MemoDial::Off,
+                self.budget.symbolic,
+            );
+            let fresh = self.replay_with(&off, cell, stop)?;
+            assert_eq!(
+                ground, fresh,
+                "REVIEW-MEMO-DIFF range: a replay served from the store differs"
+            );
+        }
+        Ok(ground)
+    }
+
+    fn replay_with(
+        &self,
+        memo: &DriveMemos,
+        cell: &Cell,
+        stop: &crate::Stop,
+    ) -> Result<Ground, crate::Stopped> {
         let (lo, hi) = cell.span();
         let axis = BoxAxis::Varying { lo, hi };
         let mut axes = self.root.axes().clone();
@@ -1447,7 +1470,7 @@ impl RangeSearch {
             &self.witness_vector,
             self.witness_key,
             self.budget.symbolic,
-            &self.memo,
+            memo,
             self.resolver.as_ref(),
             stop,
             self.tol,

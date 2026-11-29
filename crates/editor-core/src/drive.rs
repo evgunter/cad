@@ -1437,6 +1437,70 @@ pub fn drive(
     stop: &crate::Stop,
     tol: Tol,
 ) -> Result<ParamBoxVerdict, DriveRefusal> {
+    // REVIEW PROBE: with `CAD_REVIEW_MEMO_DIFF` set, every drive is run
+    // again at every state of the memo dial, on one thread and on pools
+    // of 2 and 5, and any difference a reader can see panics.
+    thread_local! { static IN_DIFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    if std::env::var_os("CAD_REVIEW_MEMO_DIFF").is_some() && !IN_DIFF.with(std::cell::Cell::get) {
+        IN_DIFF.with(|c| c.set(true));
+        let run = |memo: MemoDial, threads: usize| {
+            let c = DriveConfig {
+                memo,
+                parallel: threads > 1,
+                ..config.clone()
+            };
+            if threads > 1 {
+                rayon::ThreadPoolBuilder::new()
+                    .num_threads(threads)
+                    .build()
+                    .expect("pool")
+                    .install(|| {
+                        IN_DIFF.with(|f| f.set(true));
+                        let r = drive_inner(doc, analyzed, &c, stop, tol);
+                        IN_DIFF.with(|f| f.set(false));
+                        r
+                    })
+            } else {
+                drive_inner(doc, analyzed, &c, stop, tol)
+            }
+        };
+        let reference = run(MemoDial::Off, 1);
+        for (memo, threads) in [
+            (MemoDial::Nodes, 1),
+            (MemoDial::Nodes, 5),
+            (MemoDial::Table, 2),
+            (MemoDial::Off, 5),
+            (MemoDial::Nodes, 2),
+        ] {
+            let other = run(memo, threads);
+            match (&reference, &other) {
+                (Ok(a), Ok(b)) => {
+                    let what = format!("REVIEW-MEMO-DIFF {memo:?} threads {threads}");
+                    assert_eq!(a.serialize(), b.serialize(), "{what}: serialize");
+                    assert_eq!(a.certified(), b.certified(), "{what}: certified");
+                    assert_eq!(a.refused(), b.refused(), "{what}: refused");
+                    assert_eq!(a.decisions(), b.decisions(), "{what}: total");
+                }
+                (Err(a), Err(b)) => assert_eq!(
+                    format!("{a:?}"),
+                    format!("{b:?}"),
+                    "REVIEW-MEMO-DIFF {memo:?} threads {threads}: refusal"
+                ),
+                _ => panic!("REVIEW-MEMO-DIFF {memo:?} threads {threads}: one drives, one refuses"),
+            }
+        }
+        IN_DIFF.with(|c| c.set(false));
+    }
+    drive_inner(doc, analyzed, config, stop, tol)
+}
+
+fn drive_inner(
+    doc: &Doc<ProfileProgram>,
+    analyzed: &AnalyzedBox,
+    config: &DriveConfig,
+    stop: &crate::Stop,
+    tol: Tol,
+) -> Result<ParamBoxVerdict, DriveRefusal> {
     let root = ParamBox::of(analyzed);
     if root.varying().next().is_none() {
         return Err(DriveRefusal::NothingVaries);
