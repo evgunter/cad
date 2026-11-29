@@ -77,7 +77,7 @@ of each build:
 | the whole `union` | 36.7–43.2 s | 19.8–22.3 s |
 | check 7's side reader (`plus_v_errors` → `side_reader::side_at_infinity` → `cast_aims`) | 24.5–29.7 s | 12.8–15.2 s |
 | the structural pass before check 7 (`structural_via(…, BeforeCertifiedCheck7)`) | 8.8–10.6 s | 4.9–5.0 s |
-| the volume's round 0 (`SignCertificate::at_round_zero`) | 0.61–0.78 s | 0.61–0.69 s |
+| the volume's round 0 (`SignCertificate::at_round_zero`) | 0.66–0.78 s | 0.61–0.69 s |
 
 gdb samples of the main thread put both readers in ray walks:
 - **side reader**: `cast_aims` → `solid_contain.rs` → `ruled_region.rs`/`sphere_region.rs` → `ray_walk.rs` → `geom_core::ladder`, its leaves in `pcurve_cache/spline_incidence.rs` and `geom_core::spline::locate`;
