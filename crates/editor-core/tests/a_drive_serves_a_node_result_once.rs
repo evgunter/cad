@@ -210,7 +210,13 @@ fn a_node_result_is_held_under_the_brackets_of_what_the_node_reads() {
             table,
             || match store {
                 Some(store) => store.serve(&doc, box_, tol),
-                None => evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(box_), tol),
+                None => evaluate::<Sym<Interval>>(
+                    &doc,
+                    None,
+                    &CancelToken::new(),
+                    &opts_over(box_),
+                    tol,
+                ),
             },
         )
         .0
@@ -236,7 +242,10 @@ fn a_node_result_is_held_under_the_brackets_of_what_the_node_reads() {
             );
         }
     }
-    assert!(served > 0, "leaves were served what reads no variable they split");
+    assert!(
+        served > 0,
+        "leaves were served what reads no variable they split"
+    );
 }
 
 /// **A store built under another table, or under none, is not read**:
@@ -555,7 +564,13 @@ fn a_run_served_from_its_prior_counts_what_it_rests_on() {
             &shared,
             || evaluate::<Sym<Interval>>(&doc, prior, &CancelToken::new(), &opts, tol),
         );
-        (ev, SymCounts { frozen: 0, ..counts })
+        (
+            ev,
+            SymCounts {
+                frozen: 0,
+                ..counts
+            },
+        )
     };
     let (first, built) = session(None);
     let (second, served) = session(Some(&first));
@@ -670,7 +685,9 @@ fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
         let config = eight(parallel, memo);
         let stop = editor_core::Stop::default();
         if forced {
-            editor_core::eval::testing::drive_forcing_duplicates(&doc, &analyzed, &config, &stop, tol)
+            editor_core::eval::testing::drive_forcing_duplicates(
+                &doc, &analyzed, &config, &stop, tol,
+            )
         } else {
             drive(&doc, &analyzed, &config, &stop, tol)
         }
@@ -688,7 +705,11 @@ fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
         assert_eq!(reference.serialize(), other.serialize(), "{what}");
         assert_eq!(reference.certified(), other.certified(), "{what}");
         assert_eq!(reference.refused(), other.refused(), "{what}");
-        assert_eq!(reference.decisions(), other.decisions(), "{what}: the total");
+        assert_eq!(
+            reference.decisions(),
+            other.decisions(),
+            "{what}: the total"
+        );
     }
 }
 
@@ -708,7 +729,13 @@ fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
 fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
     let tol = Tol::witness();
     let p = crate::m10_7_plate::plate_with_holes(5.0e-5, 1.0e-5, tol);
-    let (row, _, _) = crate::fixture::row(p.doc, p.holes[0], ("k", 3), editor_core::TargetAxis::Y, 5.0e-3);
+    let (row, _, _) = crate::fixture::row(
+        p.doc,
+        p.holes[0],
+        ("k", 3),
+        editor_core::TargetAxis::Y,
+        5.0e-3,
+    );
     for (label, doc) in [
         ("retrying", retrying(tol)),
         ("registering", registering(tol)),

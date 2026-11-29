@@ -485,7 +485,10 @@ mod tests {
             panic!("the holder's own failure");
         }));
         assert!(unwound.is_err());
-        assert!(matches!(key(), Taken::Pending(Pending::Claim(_))), "the next leaf claims it");
+        assert!(
+            matches!(key(), Taken::Pending(Pending::Claim(_))),
+            "the next leaf claims it"
+        );
         assert_eq!(store.size().entries, 0, "and nothing was held");
     }
 }

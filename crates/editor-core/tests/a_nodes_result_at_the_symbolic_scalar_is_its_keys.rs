@@ -206,7 +206,12 @@ fn a_plain_documents_receipt_is_the_sum_of_its_nodes_records() {
     }
 }
 
-fn driven(doc: &ProfileDoc, parallel: bool, memo: editor_core::MemoDial, tol: Tol) -> ParamBoxVerdict {
+fn driven(
+    doc: &ProfileDoc,
+    parallel: bool,
+    memo: editor_core::MemoDial,
+    tol: Tol,
+) -> ParamBoxVerdict {
     drive(
         doc,
         &analyzed_box(doc, &AnalysisPolicy::default()),
@@ -799,4 +804,3 @@ fn a_family_with_a_member_taken_from_an_earlier_leaf_carries_that_members_record
         "the family's record is the same served or built"
     );
 }
-

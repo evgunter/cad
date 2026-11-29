@@ -9174,7 +9174,6 @@ pub mod testing {
         )
     }
 
-
     /// **A scalar a test evaluates at, whichever door its runs take**: a
     /// scalar that is its own build of record through
     /// [`crate::evaluate`], a dual through [`evaluate_bound`]. What a test

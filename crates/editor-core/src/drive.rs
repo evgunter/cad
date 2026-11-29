@@ -1856,12 +1856,36 @@ pub(crate) fn classify(
         );
         let leaf = leaf?;
         let rests = rests(&memo.reads, &box_, &leaf, counts);
-        (rests, classify_replay(doc, &box_, &leaf, witness, witness_vector, witness_key, counts), counts)
+        (
+            rests,
+            classify_replay(
+                doc,
+                &box_,
+                &leaf,
+                witness,
+                witness_vector,
+                witness_key,
+                counts,
+            ),
+            counts,
+        )
     } else {
         let leaf = memo.replay(doc, memo.nodes.plain(), &box_, &opts, stop, tol)?;
         let counts = SymCounts::default();
         let rests = rests(&memo.reads, &box_, &leaf, counts);
-        (rests, classify_replay(doc, &box_, &leaf, witness, witness_vector, witness_key, counts), counts)
+        (
+            rests,
+            classify_replay(
+                doc,
+                &box_,
+                &leaf,
+                witness,
+                witness_vector,
+                witness_key,
+                counts,
+            ),
+            counts,
+        )
     };
     Ok((verdict, counts, rests))
 }

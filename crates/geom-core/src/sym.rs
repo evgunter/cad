@@ -2640,7 +2640,13 @@ pub struct NodeRecord {
 
 impl Default for NodeRecord {
     fn default() -> Self {
-        Self::made(Vec::new(), Vec::new(), SymCounts::default(), Vec::new(), Vec::new())
+        Self::made(
+            Vec::new(),
+            Vec::new(),
+            SymCounts::default(),
+            Vec::new(),
+            Vec::new(),
+        )
     }
 }
 

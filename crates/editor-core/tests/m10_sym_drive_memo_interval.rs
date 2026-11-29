@@ -34,9 +34,9 @@ test_utils::gated_to![
 use std::collections::BTreeSet;
 use std::time::Instant;
 
-use editor_core::{MemoDial, ProfileDoc};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
+use editor_core::{MemoDial, ProfileDoc};
 use geom_core::sym::profile::{start_profile, take_profile};
 use geom_core::{SymBudget, SymRules, Tol};
 
@@ -368,8 +368,16 @@ fn a_freezing_drive_is_identical_across_schedules_and_the_dial() {
         seq_on.decisions(),
         seq_on.table_size()
     );
-    assert_same("plate seq on vs par on", &run(true, MemoDial::Table), &seq_on);
-    assert_same("plate seq on vs seq off", &run(false, MemoDial::Off), &seq_on);
+    assert_same(
+        "plate seq on vs par on",
+        &run(true, MemoDial::Table),
+        &seq_on,
+    );
+    assert_same(
+        "plate seq on vs seq off",
+        &run(false, MemoDial::Off),
+        &seq_on,
+    );
 }
 
 /// **The adversary drives**, and the one place their numbers are
@@ -894,4 +902,3 @@ fn the_leaf_column_across_schedules_probe() {
     let off = run(false, MemoDial::Off);
     report("seq off", &off, Some(&seq));
 }
-
