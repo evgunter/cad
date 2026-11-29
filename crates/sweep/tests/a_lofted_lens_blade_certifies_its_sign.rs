@@ -94,7 +94,7 @@ fn blade(tol: Tol) -> topo::Body<f64> {
 /// 500 km high: its loft's refusal by the box is asserted, and the tube
 /// is `None`. Its 64 km form at 1e-9 is `pncad-py`'s
 /// `oversized_round_loft_refusal`, refused by the box.
-fn round_tube(tol: Tol) -> Option<(topo::Body<f64>, topo::Settle<f64>)> {
+fn round_tube(tol: Tol) -> Option<(topo::Body<f64>, topo::Question<f64>)> {
     let circle = |r: f64| {
         vec![bulge_loop(vec![
             (Point2::new(r, 0.0), -1.0),

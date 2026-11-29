@@ -292,6 +292,13 @@ pub enum MassPropsError {
         /// The run's ε (m).
         eps: f64,
     },
+    /// The caller's [`Budget`] is not finite or is less than one reading:
+    /// the reading is the budget's unit, and a measurement reads its
+    /// surface before it refines anything.
+    Budget {
+        /// The multiple of the reading asked for.
+        readings: f64,
+    },
     /// The caller's [`Settle::Contains`] has its least volume definitely
     /// above its greatest: the claim names no volume, so there is
     /// nothing to decide.
@@ -302,11 +309,12 @@ pub enum MassPropsError {
         /// The poisoned decision.
         cause: Indeterminate,
     },
-    /// **A deciding predicate still undecided where no face can refine**
-    /// (`[tolerance.measure]`: the one quadrature refusal): the walk ran
-    /// every face to its own stop and the enclosure still straddles the
-    /// predicate's threshold. A [`Settle::Resolution`] left unmet is no
-    /// refusal; it is the bracket, with its stop.
+    /// **A deciding predicate still undecided where the question can
+    /// refine no further** (`[tolerance.measure]`: the one quadrature
+    /// refusal): its budget ran out, or refinement stopped paying on
+    /// every face, and the enclosure still straddles the predicate's
+    /// threshold. A [`Settle::Resolution`] left unmet is no refusal; it
+    /// is the bracket, with its stop.
     Undecided {
         /// The volume's outward bracket `(lo, hi)` (m³) where the walk
         /// stopped: the true volume lies between them. It is
@@ -315,7 +323,7 @@ pub enum MassPropsError {
         /// re-derivation, falling back to the walk's own enclosure stepped
         /// outward where no lane re-derives it.
         volume: (f64, f64),
-        /// Why no face could refine further: [`Stop::Wall`] or
+        /// Why the question could refine no further: [`Stop::Wall`] or
         /// [`Stop::Floor`].
         stop: Stop,
     },
@@ -372,6 +380,12 @@ impl MassPropsError {
                  tolerance of {eps:e} m, which is the most it defines a measure to. Recourse: \
                  ask for a resolution of at least the tolerance"
             ),
+            Self::Budget { readings } => write!(
+                f,
+                "a measurement was given a budget of {readings} readings of its surface, and \
+                 it reads its surface once before it refines anything. Recourse: give a \
+                 budget of at least one reading"
+            ),
             Self::EmptyContains => write!(
                 f,
                 "a measurement was asked whether the volume lies between a least and a \
@@ -389,13 +403,13 @@ impl MassPropsError {
                 stop,
             } => {
                 let at = match stop {
-                    Stop::Wall => "a face reached its work wall",
+                    Stop::Wall => "its budget ran out",
                     _ => "refinement stopped paying",
                 };
                 write!(
                     f,
-                    "the measurement's question is still undecided where no face can refine \
-                     ({at}); the volume lies in [{lo:e}, {hi:e}] m³. {}",
+                    "the measurement's question is still undecided where it can refine no \
+                     further ({at}); the volume lies in [{lo:e}, {hi:e}] m³. {}",
                     geom_core::NOT_YET_ENDING
                 )
             }
@@ -447,9 +461,9 @@ impl std::error::Error for MassPropsError {}
 ///
 /// ```compile_fail,E0277
 /// use geom_core::{Dual64, Tol};
-/// use topo::{Replay, Settle, mass_properties};
-/// fn measure(b: &Replay<Dual64>, tol: Tol, settle: Settle<Dual64>) {
-///     let _ = mass_properties(b, tol, settle);
+/// use topo::{Question, Replay, mass_properties};
+/// fn measure(b: &Replay<Dual64>, tol: Tol, question: Question<Dual64>) {
+///     let _ = mass_properties(b, tol, question);
 /// }
 /// ```
 ///
@@ -467,12 +481,12 @@ impl std::error::Error for MassPropsError {}
 pub fn mass_properties<F: crate::FinishedBody>(
     body: &F,
     tol: Tol,
-    settle: Settle<F::Scalar>,
+    question: Question<F::Scalar>,
 ) -> Result<MassMeasurement<F::Scalar>, MassPropsError>
 where
     F::Scalar: CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    measure_body(body, tol, settle)
+    measure_body(body, tol, question)
 }
 
 pub(crate) use raw_door::{
@@ -503,13 +517,13 @@ pub(crate) mod raw_door {
     pub fn measure_body<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         body: &Body<T>,
         tol: Tol,
-        settle: Settle<T>,
+        question: Question<T>,
     ) -> Result<MassMeasurement<T>, MassPropsError> {
         let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
-        let deciding = !matches!(settle, Settle::Resolution(_));
+        let deciding = !matches!(question.settle, Settle::Resolution(_));
         let faces = crate::query::all_faces(body);
         let lane = Some(QuadLane::certified());
-        let (stop, certificate) = measure_to(body, &faces, band, tol, (lane, lane), settle)?;
+        let (stop, certificate) = measure_to(body, &faces, band, tol, (lane, lane), question)?;
         certificate.answer(deciding, stop)
     }
 
@@ -611,20 +625,44 @@ fn resolution_len(len: Length, tol: Tol) -> Result<f64, MassPropsError> {
     }
 }
 
+/// **The measured surface's width as a whole**: the mean boundary
+/// displacement of the summed enclosure, the faces' flux widths summed
+/// over three times their summed area (`[tolerance.measure]`: a
+/// resolution is read over the measured surface as a whole, so a face
+/// cut into tiles meets it exactly where the whole face does).
+fn whole_width_len<T: Decide + geom_core::Bounds>(runs: &[FaceRun<T>]) -> Result<f64, PropsError> {
+    let whole = fold_runs(runs);
+    let flux = (Interval::from_bounds(whole.volume_pad, whole.volume_pad)
+        * Interval::from_bounds(3.0, 3.0))
+    .hi();
+    let area = whole.surface_area;
+    geom_brep::props::quad::mean_boundary_displacement(
+        Interval::from_bounds(-flux, flux),
+        Interval::from_bounds(geom_core::Bounds::lo(area), geom_core::Bounds::hi(area))
+            + Interval::from_bounds(-whole.area_pad, whole.area_pad),
+    )
+}
+
 /// **A resolution's stop over the faces as they stand**: [`Stop::Met`]
-/// where every face meets `len`; else the first face, in the runs'
-/// order, that a later round refused outright or whose kept enclosure
-/// has no width to meter ([`FaceRun::width_len`]) is the refusal; else
-/// why the rest could refine no further ([`SignCertificate::ran_out`]).
-fn resolution_stop<T: AtRestPolicy>(
+/// where the measured surface as a whole meets `len`
+/// ([`whole_width_len`]); else, where the question can refine no
+/// further, the first face in the runs' order that a later round refused
+/// outright, or whose kept enclosure has no width to meter
+/// ([`FaceRun::width_len`]), is the refusal, and otherwise why the walk
+/// stopped ([`SignCertificate::ran_out`]). `None` while it can refine.
+fn resolution_stop<T: AtRestPolicy + geom_core::Bounds>(
     certificate: &SignCertificate<'_, T>,
     len: f64,
-) -> Result<Stop, MassPropsError> {
-    if certificate.runs.iter().all(|run| run.meets(len)) {
-        return Ok(Stop::Met);
+    exhausted: bool,
+) -> Option<Result<Stop, MassPropsError>> {
+    if whole_width_len(&certificate.runs).is_ok_and(|width| width <= len) {
+        return Some(Ok(Stop::Met));
+    }
+    if !exhausted {
+        return None;
     }
     if let Some(refusal) = certificate.held_refusal() {
-        return Err(refusal);
+        return Some(Err(refusal));
     }
     if let Some((face, Err(source))) = certificate
         .runs
@@ -632,9 +670,30 @@ fn resolution_stop<T: AtRestPolicy>(
         .map(|run| (run.face, run.width_len()))
         .find(|(_, width)| width.is_err())
     {
-        return Err(MassPropsError::Face { face, source });
+        return Some(Err(MassPropsError::Face { face, source }));
     }
-    Ok(certificate.ran_out())
+    Some(Ok(certificate.ran_out()))
+}
+
+/// **A resolution's walk**: the question's faces refined widest first
+/// ([`walk_set`]) until the measured surface as a whole meets `len`, or
+/// the question can refine no further ([`resolution_stop`]).
+fn resolution_walk<T: AtRestPolicy + geom_core::Bounds>(
+    certificate: &mut SignCertificate<'_, T>,
+    len: f64,
+) -> Result<Stop, MassPropsError> {
+    let met = |runs: &[FaceRun<T>]| whole_width_len(runs).is_ok_and(|width| width <= len);
+    let _ = walk_set(&mut [&mut *certificate], None, |rounds| {
+        if met(rounds[0].runs) {
+            Ask::Decided(())
+        } else {
+            Ask::Refine(vec![true])
+        }
+    });
+    let Some(stop) = resolution_stop(certificate, len, true) else {
+        unreachable!("an exhausted resolution reads a stop")
+    };
+    stop
 }
 
 /// **The hook, one home**: the lane the caller holds, entered over
@@ -683,72 +742,48 @@ fn round_hook<T: AtRestPolicy>(
     }
 }
 
-/// **Every face to `len`**, each in one entry over its whole schedule:
-/// a face's lane ends at the first round whose mean boundary
-/// displacement is at most `len`, or at its own stop, keeping its
-/// narrowest round. A face left short of `len` is no refusal: its
-/// enclosure is sound, and the sum keeps it.
-fn resolution_runs<T: AtRestPolicy>(
-    body: &Body<T>,
-    faces: &[FaceKey],
-    band: Band,
-    tol: Tol,
-    quad: Option<T::QuadLane>,
-    len: f64,
-) -> Result<Vec<FaceRun<T>>, MassPropsError> {
-    let hook = round_hook(quad);
-    let refs = References::of(body, faces.iter().copied(), band, quad);
-    decide_faces(faces, |&face_key| {
-        face_flux(
-            body,
-            face_key,
-            band,
-            &hook,
-            tol,
-            RoundWindow::SCHEDULE,
-            &refs,
-            Some(len),
-        )
-    })
-}
-
 /// **The measurement door** (`[tolerance.measure]`): `faces` measured
-/// through `measure` until `settle` resolves over their enclosure, until
-/// refinement stops paying on every face it still needs, or until a
-/// face it needs reaches the work wall. It answers the narrowest
-/// enclosure each face reached, why the measurement stopped, and the
-/// certificate the walk holds.
+/// through `measure` until the question's predicate resolves over their
+/// enclosure, until refinement stops paying on every face it could
+/// refine, or until its budget runs out. It reads every face's round 0
+/// (the reading its budget is a multiple of, and counts), then refines
+/// widest first across the faces ([`walk_set`]), and answers the
+/// narrowest enclosure each face reached, why the measurement stopped,
+/// and the certificate the walk holds.
 ///
-/// - [`Settle::Resolution`] is per face: each face refines until its own
-///   width is at most the length, in one entry over its whole schedule.
-///   [`Stop::Met`] when every face met it; otherwise [`Stop::Wall`] when a
-///   face that did not reached its work wall, and [`Stop::Floor`].
-/// - A deciding predicate is over the whole: round 0 for every face, then
-///   every face its lane can refine a round further at a time
+/// - [`Settle::Resolution`] is read over the measured surface as a whole
+///   ([`whole_width_len`]): [`Stop::Met`] where it meets the length,
+///   otherwise [`Stop::Wall`] where the budget ran out and
+///   [`Stop::Floor`] where no face could refine.
+/// - A deciding predicate is over the whole too
 ///   ([`SignCertificate::settle_on`]).
 ///
 /// # Errors
 ///
 /// [`MassPropsError`] where a face has no enclosure at all, a
-/// predicate's margin is poisoned, or a resolution is finer than ε,
-/// which the model defines no measure to.
-pub(crate) fn measure_to<'b, T: AtRestPolicy>(
+/// predicate's margin is poisoned, a resolution is finer than ε, which
+/// the model defines no measure to, or the budget is under one reading.
+pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
     body: &'b Body<T>,
     faces: &[FaceKey],
     band: Band,
     tol: Tol,
     (measure, certify): (Option<T::QuadLane>, Option<T::QuadLane>),
-    settle: Settle<T>,
+    question: Question<T>,
 ) -> Result<(Stop, SignCertificate<'b, T>), MassPropsError> {
-    if let Settle::Resolution(len) = settle {
-        let len = resolution_len(len, tol)?;
-        let runs = resolution_runs(body, faces, band, tol, measure, len)?;
-        let certificate = SignCertificate::of_runs(body, band, tol, measure, runs);
-        return Ok((resolution_stop(&certificate, len)?, certificate));
+    if let Settle::Resolution(len) = question.settle {
+        resolution_len(len, tol)?;
     }
-    let mut certificate =
-        SignCertificate::at_round_zero(body, faces, band, tol, measure, FaceWalk::Mapped)?;
-    let stop = certificate.settle_on(certify, settle)?;
+    let mut certificate = SignCertificate::at_round_zero(
+        body,
+        faces,
+        band,
+        tol,
+        measure,
+        FaceWalk::Mapped,
+        question.budget,
+    )?;
+    let stop = certificate.settle_to(certify, question.settle)?;
     Ok((stop, certificate))
 }
 
@@ -838,24 +873,27 @@ pub(crate) enum Walked<V> {
     },
 }
 
-/// **One walk over a set of certificates**: each round, `settle` reads
-/// every member's enclosure as it stands ([`Round`], one per member in
-/// the set's order) and answers whether the set's question is decided
-/// ([`Ask`]). If not, every face its lane can refine, in every member it
-/// marked, is taken one round further (its next round alone,
-/// [`RoundWindow::at`]) and keeps the narrower of its two enclosures
-/// ([`FaceRun::advance`]); and the walk asks again.
+/// **One walk over a set of certificates, each one question**: each
+/// step, `settle` reads every member's enclosure as it stands
+/// ([`Round`], one per member in the set's order) and answers whether the
+/// set's question is decided ([`Ask`]). If not, each member it marked
+/// refines its widest-first batch ([`widest_first`]) within its own
+/// budget, each face of the batch taken its next round alone
+/// ([`RoundWindow::at`]) and keeping the narrower of its two enclosures
+/// ([`FaceRun::advance`]); and the walk asks again. A member whose next
+/// batch does not fit its budget, or that has no face its lane can
+/// refine, stands where it is.
 ///
 /// **A face a later round refuses outright** stands at the enclosure it
 /// held, which is sound, and refines no further ([`FaceStop::Refused`]);
-/// every other face of the round still advances, and the walk asks again
+/// every other face of the batch still advances, and the walk asks again
 /// on what it holds. The refusal surfaces only where the walk then runs
 /// out undecided ([`Walked::Exhausted`]), the decision being one it
 /// could not make without that face.
 ///
-/// A round is taken member by member in the set's order, each member's
-/// faces one indexed map in its own order ([`decide_each`]), so the
-/// recordings splice in that order.
+/// A step is taken member by member in the set's order, each member's
+/// batch one indexed map in its faces' own order ([`decide_each`]), so
+/// the recordings splice in that order.
 pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
     members: &mut [&mut SignCertificate<'b, T>],
     certify: Option<T::QuadLane>,
@@ -885,13 +923,7 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
         );
         let mut moved = false;
         for (member, _) in members.iter_mut().zip(&wants).filter(|(_, want)| **want) {
-            // Every refinable face: (slot, face, next round).
-            let open: Vec<(usize, FaceKey, usize)> = member
-                .runs
-                .iter()
-                .enumerate()
-                .filter_map(|(slot, run)| run.next_round().map(|round| (slot, run.face, round)))
-                .collect();
+            let open = widest_first(&member.runs, member.spend);
             if open.is_empty() {
                 continue;
             }
@@ -900,19 +932,25 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
             let (body, band, tol) = (member.body, member.band, member.tol);
             // Each face about what round 0 read it about.
             let runs = &member.runs;
-            let decided = decide_each(&open, |&(slot, face, round)| {
+            let decided = decide_each(&open, |&(slot, round, budget)| {
                 face_flux_read(
                     body,
-                    face,
+                    runs[slot].face,
                     band,
                     &hook,
                     tol,
-                    RoundWindow::at(round),
+                    RoundWindow::at(round).within(budget),
                     runs[slot].about,
                     None,
                 )
             });
-            for (&(slot, _, _), run) in open.iter().zip(decided) {
+            for (&(slot, _, budget), run) in open.iter().zip(decided) {
+                let spent = run
+                    .as_ref()
+                    .ok()
+                    .and_then(FaceRun::work)
+                    .map_or(budget, |work| work.spent);
+                member.spend.spent = member.spend.spent.saturating_add(spent);
                 member.runs[slot].advance(run);
             }
         }
@@ -926,6 +964,78 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
             return Walked::Exhausted { refused };
         }
     }
+}
+
+/// **What one question may spend, and has spent**, in the walk's unit
+/// (`geom_brep::props::quad::KERNEL_QUESTION_WORK`'s).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Spend {
+    /// What the question may spend, its reading included.
+    budget: usize,
+    /// What it has spent.
+    spent: usize,
+}
+
+impl Spend {
+    /// What is left of the budget.
+    fn left(self) -> usize {
+        self.budget.saturating_sub(self.spent)
+    }
+}
+
+/// **A question's next batch, widest first** (`[tolerance.measure]`):
+/// `(slot, round, budget)` for each face it refines, in the runs' order.
+///
+/// Every face whose lane can refine is ranked by what its next round buys
+/// for its cost ([`FaceWork::yield_per_work`]), most first. The batch
+/// takes the ranks in that order while the next rank's whole cost fits
+/// what is left of `spend`, and stops once it holds as much work as the
+/// question has spent so far, so each step about doubles the question's
+/// work and a question takes a number of steps logarithmic in its budget.
+/// A rank is the faces of one equal yield, taken whole or not at all: no
+/// face is preferred to another of equal yield, so the batch depends on
+/// the faces' yields and costs alone, never on their order or on how the
+/// surface is cut into them. Empty where no face can refine or the best
+/// rank does not fit.
+///
+/// Each face's window may spend its own next round and whatever the
+/// batch leaves of the budget: a ringed lane refines past the round it
+/// was asked for while a ring stays undecided ([`RoundWindow`]), and is
+/// charged what it spent.
+fn widest_first<T: Real>(runs: &[FaceRun<T>], spend: Spend) -> Vec<(usize, usize, usize)> {
+    let mut open: Vec<(usize, usize, FaceWork)> = runs
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, run)| Some((slot, run.next_round()?, run.work()?)))
+        .collect();
+    open.sort_by(|a, b| b.2.yield_per_work().total_cmp(&a.2.yield_per_work()));
+    let (left, target) = (spend.left(), spend.spent.max(1));
+    let mut taken = 0usize;
+    let mut end = 0usize;
+    while end < open.len() && taken < target {
+        let rank = open[end].2.yield_per_work();
+        let width = open[end..]
+            .iter()
+            .take_while(|(_, _, work)| work.yield_per_work().to_bits() == rank.to_bits())
+            .count();
+        let cost = open[end..end + width]
+            .iter()
+            .fold(0usize, |sum, (_, _, work)| {
+                sum.saturating_add(work.next_cost)
+            });
+        if taken.saturating_add(cost) > left {
+            break;
+        }
+        taken += cost;
+        end += width;
+    }
+    let slack = left - taken;
+    let mut batch: Vec<(usize, usize, usize)> = open[..end]
+        .iter()
+        .map(|&(slot, round, work)| (slot, round, work.next_cost.saturating_add(slack)))
+        .collect();
+    batch.sort_unstable_by_key(|&(slot, _, _)| slot);
+    batch
 }
 
 /// **How a walk's faces are decided**: [`decide_faces`]' map, or on the
@@ -985,16 +1095,23 @@ pub struct SignCertificate<'b, T: AtRestPolicy> {
     tol: Tol,
     quad: Option<T::QuadLane>,
     runs: Vec<FaceRun<T>>,
+    /// What the question the certificate is walked under may spend, and
+    /// has spent ([`Self::ask`]).
+    spend: Spend,
 }
 
 impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
-    /// `faces` at round 0, in the caller's order: the walk's first
-    /// reading, its faces decided as `walk` says. The faces' seam regions
-    /// are read here, once.
+    /// `faces` at round 0, in the caller's order: the reading of a
+    /// question that may spend `budget`, its faces decided as `walk`
+    /// says. The reading is spent; the budget is a multiple of it, or the
+    /// kernel's own constant. The faces' seam regions are read here,
+    /// once.
     ///
     /// # Errors
     ///
-    /// [`MassPropsError`] where a face has no enclosure.
+    /// [`MassPropsError`] where a face has no enclosure, or
+    /// [`MassPropsError::Budget`] before anything is read, where the
+    /// budget is under one reading.
     pub(crate) fn at_round_zero(
         body: &'b Body<T>,
         faces: &[FaceKey],
@@ -1002,7 +1119,11 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
         tol: Tol,
         quad: Option<T::QuadLane>,
         walk: FaceWalk,
+        budget: Budget,
     ) -> Result<Self, MassPropsError> {
+        budget
+            .of_reading(0)
+            .map_err(|readings| MassPropsError::Budget { readings })?;
         let hook = round_hook(quad);
         let refs = References::of(body, faces.iter().copied(), band, quad);
         let run = |&face_key: &FaceKey| {
@@ -1021,10 +1142,13 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             FaceWalk::Mapped => decide_faces(faces, run),
             FaceWalk::Serial => decide_faces_serially(faces, run),
         }?;
-        Ok(Self::of_runs(body, band, tol, quad, runs))
+        let mut certificate = Self::of_runs(body, band, tol, quad, runs);
+        certificate.ask(budget)?;
+        certificate.spend.spent = certificate.reading();
+        Ok(certificate)
     }
 
-    /// The certificate holding `runs`.
+    /// The certificate holding `runs`, under no question yet.
     fn of_runs(
         body: &'b Body<T>,
         band: Band,
@@ -1038,7 +1162,32 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             tol,
             quad,
             runs,
+            spend: Spend::default(),
         }
+    }
+
+    /// **The work of reading the certificate's surface once**: every
+    /// quadrature face's round 0, the unit a caller's budget is a
+    /// multiple of.
+    fn reading(&self) -> usize {
+        self.runs
+            .iter()
+            .filter_map(FaceRun::work)
+            .fold(0usize, |sum, work| sum.saturating_add(work.reading))
+    }
+
+    /// **A new question on the faces as they stand**, which may spend
+    /// `budget` from here: the rounds already run cost it nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`MassPropsError::Budget`] where the budget is under one reading.
+    fn ask(&mut self, budget: Budget) -> Result<(), MassPropsError> {
+        let budget = budget
+            .of_reading(self.reading())
+            .map_err(|readings| MassPropsError::Budget { readings })?;
+        self.spend = Spend { budget, spent: 0 };
+        Ok(())
     }
 
     /// The first face, in the runs' order, that a later round refused
@@ -1054,19 +1203,15 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
         fold_runs(&self.runs)
     }
 
-    /// Why no face of this certificate can refine: [`Stop::Wall`] where a
-    /// face reached its work wall, else [`Stop::Floor`].
+    /// Why a walk over this certificate stopped refining: [`Stop::Wall`]
+    /// where a face its lane can refine stands, which only the budget
+    /// stops ([`widest_first`]), else [`Stop::Floor`].
     fn ran_out(&self) -> Stop {
-        let walled = self.runs.iter().any(|run| {
-            matches!(
-                run.state,
-                FaceState::Quad {
-                    stop: FaceStop::Lane(LaneStop::Wall),
-                    ..
-                }
-            )
-        });
-        if walled { Stop::Wall } else { Stop::Floor }
+        if self.runs.iter().any(|run| run.next_round().is_some()) {
+            Stop::Wall
+        } else {
+            Stop::Floor
+        }
     }
 
     /// **A deciding predicate over this certificate's faces**, walked on
@@ -2037,6 +2182,7 @@ impl<T: AtRestPolicy> fmt::Debug for SignCertificate<'_, T> {
             band: _,
             tol: _,
             quad: _,
+            spend: _,
             runs,
         } = self;
         let VolumeEnclosure {
@@ -2155,20 +2301,6 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             .map(|r| (r.volume.lo(), r.volume.hi()))
     }
 
-    /// The faces walked on under `settle` from where they stand: sized to
-    /// a resolution, or walked until a deciding predicate settles or
-    /// no face can refine, answering why the walk stopped.
-    fn settle_to(&mut self, settle: Settle<T>) -> Result<Stop, MassPropsError> {
-        match settle {
-            Settle::Resolution(len) => {
-                let len = resolution_len(len, self.tol)?;
-                self.resume_to(len);
-                resolution_stop(self, len)
-            }
-            settle => self.settle_on(self.quad, settle),
-        }
-    }
-
     /// The certificate's parts without its borrow of the body, for the
     /// finished body to keep beside the body it certified.
     pub(crate) fn into_parts(self) -> KeptSign<T> {
@@ -2178,6 +2310,7 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             tol,
             quad,
             runs,
+            spend: _,
         } = self;
         KeptSign {
             band,
@@ -2186,97 +2319,65 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             runs,
         }
     }
-
-    /// Every face short of `len` whose lane can refine, resumed at its
-    /// next round over the rest of its schedule.
-    fn resume_to(&mut self, len: f64) {
-        let Self {
-            body,
-            band,
-            tol,
-            quad,
-            runs,
-        } = self;
-        let (body, band, tol) = (*body, *band, *tol);
-        let hook = round_hook(*quad);
-        // One slot per face in ARENA order, holding that face's
-        // resumption ([`decide_each`]: every resumption decided, its
-        // recording spliced in arena order), each face read about what the
-        // walk read it about.
-        let wanted: Vec<(usize, usize)> = runs
-            .iter()
-            .enumerate()
-            .filter_map(|(slot, run)| run.resumes_to(len).map(|first| (slot, first)))
-            .collect();
-        if wanted.is_empty() {
-            return;
-        }
-        let resumed = decide_each(&wanted, |&(slot, first)| {
-            face_flux_read(
-                body,
-                runs[slot].face,
-                band,
-                &hook,
-                tol,
-                RoundWindow {
-                    first,
-                    last: usize::MAX,
-                },
-                runs[slot].about,
-                Some(len),
-            )
-        });
-        for (&(slot, _), resumed) in wanted.iter().zip(resumed) {
-            runs[slot].advance(resumed);
-        }
-    }
 }
 
 impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
+    /// The faces walked on under `settle` from where they stand: refined
+    /// widest first until the measured surface meets a resolution, or a
+    /// deciding predicate settles, or the question can refine no further,
+    /// answering why the walk stopped.
+    fn settle_to(
+        &mut self,
+        certify: Option<T::QuadLane>,
+        settle: Settle<T>,
+    ) -> Result<Stop, MassPropsError> {
+        match settle {
+            Settle::Resolution(len) => {
+                let len = resolution_len(len, self.tol)?;
+                resolution_walk(self, len)
+            }
+            settle => self.settle_on(certify, settle),
+        }
+    }
+
     /// **The measurement, continued from here** — the door
-    /// ([`crate::mass_properties`]) under `settle`, over the faces as the
+    /// ([`crate::mass_properties`]) under `question`, over the faces as the
     /// certificate holds them, reusing every round already taken.
     ///
-    /// Under [`Settle::Resolution`] a face short of the resolution at
-    /// round `k` resumes at `k + 1`, a face whose enclosure already meets
-    /// it is not touched, and the sum is over the same terms in the same
-    /// arena order. Where the walk stopped before a face met the
-    /// resolution, the face's enclosure and its piece evaluations are the
-    /// door's, so a certificate whose sign settled before any face met it
-    /// continues bit-identical to that door. A face the walk had refined
-    /// past the resolution keeps its narrower enclosure. A deciding
-    /// predicate walks on from where the faces stand
-    /// ([`Self::settle_on`]), certified through the certificate's lane.
+    /// It is a new question: its budget is a multiple of the certificate's
+    /// reading, and the rounds already run cost it nothing. It refines
+    /// widest first from where the faces stand, so a face the walk that
+    /// made the certificate refined past what the question needs keeps
+    /// its narrower enclosure, and a face it left short is refined if the
+    /// question's predicate needs it. A deciding predicate is certified
+    /// through the certificate's lane ([`Self::settle_on`]).
     ///
     /// **Its refusal is the door's too** — [`SignCertificate`]'s refusal
-    /// rule: the open faces are resumed by an indexed parallel map into
-    /// one slot per face in arena order (D9's addendum idiom 1, through
+    /// rule: each batch is resumed by an indexed parallel map into one
+    /// slot per face in arena order (D9's addendum idiom 1, through
     /// [`geom_core::k_stats::map_detached`], each resumption under a
     /// K-funnel frame of its own) and the walk over those slots is
     /// sequential in that order (idiom 2), so the verdict log, the
     /// escalation log and the `probe` sample population are the serial
-    /// continuation's at any thread count. Under a symbolic session the
-    /// continuation is the SERIAL walk instead, for
-    /// [`decide_faces_serially`]'s reason.
+    /// continuation's at any thread count.
     ///
     /// **What the continuation costs against one measurement.** The
     /// piece evaluations compose exactly, but each entry into a face's
     /// lane re-derives that face's round-independent SETUP — the
     /// derivative grids, the block hulls — because a `RoundWindow` enters
-    /// the lane at its front door. A certificate whose walk ran every face
-    /// to its own stop re-enters no lane; one that stopped part-way pays
-    /// the setup again for every face it left open. Removing it is
-    /// `work/perf/`'s `quadrature-setup-is-re-derived-per-round-window`,
-    /// which carries the measurements.
+    /// the lane at its front door. Removing it is `work/perf/`'s
+    /// `quadrature-setup-is-re-derived-per-round-window`, which carries
+    /// the measurements.
     ///
     /// # Errors
     ///
     /// [`MassPropsError`], as [`crate::mass_properties`]: a deciding
-    /// predicate still undecided where no face can refine is
-    /// [`MassPropsError::Undecided`].
-    pub fn measure(mut self, settle: Settle<T>) -> Result<MassMeasurement<T>, MassPropsError> {
-        let deciding = !matches!(settle, Settle::Resolution(_));
-        let stop = self.settle_to(settle)?;
+    /// predicate still undecided where the question can refine no further
+    /// is [`MassPropsError::Undecided`].
+    pub fn measure(mut self, question: Question<T>) -> Result<MassMeasurement<T>, MassPropsError> {
+        let deciding = !matches!(question.settle, Settle::Resolution(_));
+        self.ask(question.budget)?;
+        let stop = self.settle_to(self.quad, question.settle)?;
         self.answer(deciding, stop)
     }
 
@@ -2413,9 +2514,21 @@ pub(crate) fn mass_properties_closed_form_of<T: AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<MassProperties<T>, MassPropsError> {
-    // No lane refines, so the resolution is ε's, which every closed form
-    // meets.
-    let runs = resolution_runs(body, faces, band, tol, None, tol.eps())?;
+    // No lane refines: every face is its closed form, at round 0.
+    let hook = round_hook(None);
+    let refs = References::of(body, faces.iter().copied(), band, None);
+    let runs = decide_faces(faces, |&face_key| {
+        face_flux(
+            body,
+            face_key,
+            band,
+            &hook,
+            tol,
+            RoundWindow::at(0),
+            &refs,
+            None,
+        )
+    })?;
     Ok(fold_runs(&runs))
 }
 
@@ -2657,6 +2770,12 @@ mod face_walk_composition_tests {
                 taken: round,
                 ran: round,
                 stop: FaceStop::Lane(stop),
+                work: FaceWork {
+                    reading: 1,
+                    spent: 1,
+                    next_cost: 4,
+                    removable: w,
+                },
             },
             about: ReadAbout::Shell(Point3::origin()),
         }
@@ -2711,27 +2830,8 @@ mod face_walk_composition_tests {
         );
     }
 
-    /// **A face stopped short of a resolution keeps the narrower held
-    /// enclosure**: a wider round that reaches the wall leaves the face at
-    /// the held round's width, short of the resolution, refining no
-    /// further.
-    #[test]
-    fn a_face_stopped_short_keeps_its_held_width() {
-        let mut run = round_run(4, 1.0, LaneStop::Refinable);
-        run.advance(Ok(round_run(5, 2.0, LaneStop::Wall)));
-        assert_eq!(
-            run.width_len(),
-            Ok(len_of(1.0)),
-            "the width is the held round's"
-        );
-        assert!(!run.meets(len_of(0.5)), "short of the resolution");
-        assert_eq!(taken(&run), 4);
-        assert_eq!(run.next_round(), None, "and refines no further");
-    }
-
-    /// **A face stopped at its floor keeps its held width**, as at the
-    /// wall: a wider round that floors keeps the narrower held
-    /// enclosure, short of the resolution however close that width is
+    /// **A face stopped at its floor keeps its held width**: a wider round
+    /// that floors keeps the narrower held enclosure, short of the resolution however close that width is
     /// to it, and refines no further.
     #[test]
     fn a_floor_stop_keeps_the_held_width() {
@@ -2756,9 +2856,9 @@ mod face_walk_composition_tests {
     fn a_met_round_keeps_its_number_past_a_round_that_stops_short() {
         let len = len_of(1.5);
         let mut run = round_run(3, 1.0, LaneStop::Refinable);
-        run.advance(Ok(round_run(4, 2.0, LaneStop::Wall)));
+        run.advance(Ok(round_run(4, 2.0, LaneStop::Floor)));
         assert!(run.meets(len), "the met round's number stands");
-        assert_eq!(run.resumes_to(len), None, "and the face refines no further");
+        assert_eq!(run.next_round(), None, "and the face refines no further");
         assert_eq!(taken(&run), 3);
         let mut run = round_run(3, 2.0, LaneStop::Refinable);
         run.advance(Ok(round_run(4, 1.0, LaneStop::Refinable)));
@@ -3138,6 +3238,12 @@ mod continuation_refusal_order_tests {
                 taken: 0,
                 ran: 0,
                 stop: FaceStop::Lane(stop),
+                work: FaceWork {
+                    reading: 1,
+                    spent: 1,
+                    next_cost: 4,
+                    removable: 1.5,
+                },
             },
             about: ReadAbout::Shell(Point3::origin()),
         }
@@ -3324,7 +3430,8 @@ mod measure_door_rows {
         let band = Band::linear(tol).expect("the witness band builds");
         let lane = Some(QuadLane::certified());
         let faces = crate::query::all_faces(body);
-        measure_to(body, &faces, band, tol, (lane, lane), settle)
+        let question = settle.within(crate::test_support::pinned_budget());
+        measure_to(body, &faces, band, tol, (lane, lane), question)
             .expect("the cube measures")
             .0
     }
@@ -3395,7 +3502,8 @@ mod measure_door_rows {
             hi: 0.5,
             name: "measure_door_row",
         };
-        let refusal = measure_to(&cube, &faces, band, tol, (lane, lane), settle)
+        let question = settle.within(crate::test_support::pinned_budget());
+        let refusal = measure_to(&cube, &faces, band, tol, (lane, lane), question)
             .expect_err("an empty containment is refused");
         assert_eq!(refusal, MassPropsError::EmptyContains);
     }
@@ -3411,7 +3519,8 @@ mod measure_door_rows {
         let lane = Some(QuadLane::certified());
         let faces = crate::query::all_faces(&cube);
         let settle = Settle::Resolution(Length::from_meters(fine));
-        let refusal = measure_to(&cube, &faces, band, tol, (lane, lane), settle)
+        let question = settle.within(crate::test_support::pinned_budget());
+        let refusal = measure_to(&cube, &faces, band, tol, (lane, lane), question)
             .expect_err("a resolution finer than ε is refused");
         assert_eq!(
             refusal,
@@ -3483,12 +3592,12 @@ pub fn fold_order_bound(terms: &[FaceTerm]) -> (f64, f64) {
 pub fn mass_properties_with_face_terms(
     body: &Body<f64>,
     tol: Tol,
-    settle: Settle<f64>,
+    question: Question<f64>,
 ) -> Result<(MassMeasurement<f64>, Vec<FaceTerm>), MassPropsError> {
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let lane = Some(QuadLane::certified());
-    let (stop, certificate) = measure_to(body, &faces, band, tol, (lane, lane), settle)?;
+    let (stop, certificate) = measure_to(body, &faces, band, tol, (lane, lane), question)?;
     let props = MassMeasurement {
         enclosure: certificate.props(),
         stop,
@@ -3501,11 +3610,10 @@ pub fn mass_properties_with_face_terms(
     Ok((props, terms))
 }
 
-/// [`mass_properties`], with the kept width (mean boundary
-/// displacement, m) of the first face in arena order that a
-/// [`Settle::Resolution`] left unmet: `None` where every face met it, or
-/// under a deciding predicate. Test vocabulary: the rows that pin how far
-/// short of a resolution a lane stopped.
+/// [`mass_properties`], with the width (mean boundary displacement over
+/// the measured surface, m) a [`Settle::Resolution`] left unmet: `None`
+/// where it met it, or under a deciding predicate. Test vocabulary: the
+/// rows that pin how far short of a resolution a measurement stopped.
 ///
 /// # Errors
 ///
@@ -3515,18 +3623,16 @@ pub fn mass_properties_with_face_terms(
 pub fn measure_with_unmet_width(
     body: &crate::AtRestBody<f64>,
     tol: Tol,
-    settle: Settle<f64>,
+    question: Question<f64>,
 ) -> Result<(MassMeasurement<f64>, Option<f64>), MassPropsError> {
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let lane = Some(QuadLane::certified());
-    let (stop, certificate) = measure_to(body, &faces, band, tol, (lane, lane), settle)?;
-    let unmet = match settle {
-        Settle::Resolution(len) => certificate
-            .runs
-            .iter()
-            .find(|run| !run.meets(len.meters()))
-            .and_then(|run| run.width_len().ok()),
+    let (stop, certificate) = measure_to(body, &faces, band, tol, (lane, lane), question)?;
+    let unmet = match (question.settle, stop) {
+        (Settle::Resolution(_), Stop::Wall | Stop::Floor) => {
+            whole_width_len(&certificate.runs).ok()
+        }
         _ => None,
     };
     Ok((
@@ -3574,7 +3680,7 @@ pub fn face_flux_terms(
                 band,
                 &hook,
                 tol,
-                RoundWindow::SCHEDULE,
+                RoundWindow::schedule(geom_brep::props::quad::KERNEL_QUESTION_WORK),
                 &refs,
                 Some(len),
             )?;
@@ -3611,7 +3717,7 @@ pub fn mass_properties_one_point(
             band,
             &hook,
             tol,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(geom_brep::props::quad::KERNEL_QUESTION_WORK),
             &refs,
             Some(len),
         )
@@ -3624,8 +3730,8 @@ pub fn mass_properties_one_point(
 /// the reporting walk ([`mass_properties`]'s), the target walk
 /// ([`measure_to`]) and its continuation ([`SignCertificate::measure`]),
 /// a sign walk settled at round 0 ([`walk_set`]) and its continuation,
-/// which resumes only the faces round 0 left short of the resolution, the sign walk refined until no face
-/// can refine and its interval re-derivation ([`rederive`]), and each
+/// which refines from where round 0 left the faces, the sign walk refined
+/// until it can refine no further and its interval re-derivation ([`rederive`]), and each
 /// shell's role walk ([`shell_volume_role`]). Test vocabulary: the
 /// rows that pin every door to one point per region.
 ///
@@ -3637,7 +3743,7 @@ pub fn mass_properties_one_point(
 pub fn every_door(
     body: &Body<f64>,
     tol: Tol,
-    settle: Settle<f64>,
+    settle: Question<f64>,
 ) -> Result<Vec<DoorRead>, MassPropsError> {
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
@@ -3676,8 +3782,15 @@ pub fn every_door(
         Ok(DoorOutcome::Span(span(&walked.measure(settle)?.enclosure)))
     })?;
     door("a sign walk settled at round 0", &mut || {
-        let mut walked =
-            SignCertificate::at_round_zero(body, &faces, band, tol, lane, FaceWalk::Mapped)?;
+        let mut walked = SignCertificate::at_round_zero(
+            body,
+            &faces,
+            band,
+            tol,
+            lane,
+            FaceWalk::Mapped,
+            Budget::KERNEL,
+        )?;
         let _ = walk_set(&mut [&mut walked], lane, |_| Ask::Decided(()));
         certificate = Some(walked);
         Ok(DoorOutcome::Span(None))
@@ -3690,8 +3803,15 @@ pub fn every_door(
     })?;
     let mut past = None;
     door("the sign walk refined past the target", &mut || {
-        let mut walked =
-            SignCertificate::at_round_zero(body, &faces, band, tol, lane, FaceWalk::Mapped)?;
+        let mut walked = SignCertificate::at_round_zero(
+            body,
+            &faces,
+            band,
+            tol,
+            lane,
+            FaceWalk::Mapped,
+            Budget::KERNEL,
+        )?;
         let _ = walk_set(&mut [&mut walked], lane, |_| Ask::<()>::Refine(vec![true]));
         let props = walked.props();
         past = Some(walked);
@@ -3751,8 +3871,15 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let lane = QuadLane::certified();
-    let walked =
-        SignCertificate::at_round_zero(body, &faces, band, tol, Some(lane), FaceWalk::Mapped)?;
+    let walked = SignCertificate::at_round_zero(
+        body,
+        &faces,
+        band,
+        tol,
+        Some(lane),
+        FaceWalk::Mapped,
+        Budget::KERNEL,
+    )?;
     let ends =
         |(flux, area): (Interval, Interval)| [(flux.lo(), flux.hi()), (area.lo(), area.hi())];
     let mut reads = Vec::new();
@@ -3946,7 +4073,9 @@ fn face_reading_with(
     let refs = References::of(body, faces.iter().copied(), band, lane);
     let len = resolution_len(Length::from_meters(resolution), tol)?;
     let read = |window| face_flux(body, face, band, &hook, tol, window, &refs, Some(len));
-    let run = read(RoundWindow::SCHEDULE)?;
+    let run = read(RoundWindow::schedule(
+        geom_brep::props::quad::KERNEL_QUESTION_WORK,
+    ))?;
     let mut met_at = None;
     if run.contribution.enclosure.is_some() {
         // Each lane's schedule ends long before this bound; a lane that
@@ -4130,14 +4259,44 @@ enum FaceState {
         ran: usize,
         /// Why the face would stop after `ran`.
         stop: FaceStop,
+        /// What the walk spends on it, and what refining it buys.
+        work: FaceWork,
     },
+}
+
+/// **What a quadrature face costs a walk** ([`walk_set`]): the walk's
+/// unit, `geom_brep::props::quad::KERNEL_QUESTION_WORK`'s.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct FaceWork {
+    /// The work of its round 0: its share of reading the surface once.
+    reading: usize,
+    /// The work its lane's last call spent.
+    spent: usize,
+    /// The work of the round after `ran`.
+    next_cost: usize,
+    /// The part of the last round's flux width that round removes: what
+    /// it buys.
+    removable: f64,
+}
+
+impl FaceWork {
+    /// **What refining the face buys for its cost**: the width its next
+    /// round removes per unit of work. The walk refines the faces it buys
+    /// most of first.
+    fn yield_per_work(self) -> f64 {
+        #[allow(clippy::cast_precision_loss)]
+        let cost = self.next_cost.max(1) as f64;
+        self.removable / cost
+    }
 }
 
 /// **Why a quadrature face would stop after its last round.**
 #[derive(Clone, Debug, PartialEq)]
 enum FaceStop {
     /// The lane's own stop: [`LaneStop::Refinable`] where a later round
-    /// fits in its work wall and can narrow.
+    /// can narrow, or [`LaneStop::Floor`]. Whether that round fits is the
+    /// walk's budget's question, so a lane's [`LaneStop::Wall`] is read as
+    /// refinable.
     Lane(LaneStop),
     /// A later round refused outright. The face stands at the enclosure
     /// it held, which is sound, and refines no further; the refusal
@@ -4171,6 +4330,11 @@ impl<T: Real> FaceRun<T> {
             }
         };
         let held = core::mem::replace(self, run);
+        if let (FaceState::Quad { work, .. }, FaceState::Quad { work: kept, .. }) =
+            (&mut self.state, &held.state)
+        {
+            work.reading = kept.reading;
+        }
         let (Some((was, _)), Some((now, _))) =
             (held.contribution.enclosure, self.contribution.enclosure)
         else {
@@ -4184,6 +4348,14 @@ impl<T: Real> FaceRun<T> {
             (&mut self.state, &held.state)
         {
             *taken = *kept;
+        }
+    }
+
+    /// What the face costs a walk, where it is a quadrature face.
+    fn work(&self) -> Option<FaceWork> {
+        match self.state {
+            FaceState::Quad { work, .. } => Some(work),
+            FaceState::Closed => None,
         }
     }
 
@@ -4226,15 +4398,11 @@ impl<T: Real> FaceRun<T> {
         }
     }
 
-    /// Whether this face's kept enclosure meets a resolution of `len`.
+    /// Whether this face's kept enclosure meets a resolution of `len` on
+    /// its own.
+    #[cfg(any(test, feature = "test-support"))]
     fn meets(&self, len: f64) -> bool {
         self.width_len().is_ok_and(|width| width <= len)
-    }
-
-    /// The round a continuation to a resolution of `len` resumes this
-    /// face at: a face short of it whose lane can refine.
-    fn resumes_to(&self, len: f64) -> Option<usize> {
-        self.next_round().filter(|_| !self.meets(len))
     }
 }
 
@@ -5431,16 +5599,25 @@ fn face_flux_about<T: Decide>(
                     round,
                     rounds,
                     end,
+                    spent,
+                    next_cost,
+                    removable,
                 }) => {
                     state = FaceState::Quad {
                         taken: round,
                         ran: rounds.saturating_sub(1),
                         stop: FaceStop::Lane(match end {
-                            LaneEnd::Accepted(stop) => stop,
-                            LaneEnd::Window => LaneStop::Refinable,
-                            LaneEnd::Floor => LaneStop::Floor,
-                            LaneEnd::Wall => LaneStop::Wall,
+                            LaneEnd::Accepted(LaneStop::Floor) | LaneEnd::Floor => LaneStop::Floor,
+                            LaneEnd::Accepted(_) | LaneEnd::Window | LaneEnd::Wall => {
+                                LaneStop::Refinable
+                            }
                         }),
+                        work: FaceWork {
+                            reading: spent,
+                            spent,
+                            next_cost,
+                            removable,
+                        },
                     };
                     let (at, fp, ap) = quadrature_contribution(bounds.flux, bounds.area);
                     flux_pad += fp;
@@ -6203,9 +6380,16 @@ pub(crate) fn classify_shells_through<T: AtRestPolicy>(
             source,
         };
         // Serial, for [`decide_faces_serially`]'s reason.
-        let mut certificate =
-            SignCertificate::at_round_zero(body, &shell.faces, band, tol, quad, FaceWalk::Serial)
-                .map_err(props)?;
+        let mut certificate = SignCertificate::at_round_zero(
+            body,
+            &shell.faces,
+            band,
+            tol,
+            quad,
+            FaceWalk::Serial,
+            Budget::KERNEL,
+        )
+        .map_err(props)?;
         let role = shell_role_reading(body, shell_key, band, || {
             shell_volume_role_of(shell_key, &mut certificate, quad)
         })?;
@@ -6317,9 +6501,16 @@ pub(crate) fn shell_volume_role<T: AtRestPolicy>(
     quad: Option<T::QuadLane>,
 ) -> Result<ShellRole, ShellClassifyError> {
     let faces = body.get_shell(shell).map_or(&[][..], |s| &s.faces[..]);
-    let mut certificate =
-        SignCertificate::at_round_zero(body, faces, band, tol, quad, FaceWalk::Mapped)
-            .map_err(|source| ShellClassifyError::Props { shell, source })?;
+    let mut certificate = SignCertificate::at_round_zero(
+        body,
+        faces,
+        band,
+        tol,
+        quad,
+        FaceWalk::Mapped,
+        Budget::KERNEL,
+    )
+    .map_err(|source| ShellClassifyError::Props { shell, source })?;
     shell_volume_role_of(shell, &mut certificate, quad)
 }
 
@@ -6410,8 +6601,15 @@ pub(crate) fn role_walk<'b, T: AtRestPolicy>(
     certify: Option<T::QuadLane>,
     names: SignNames,
 ) -> Result<(Result<ShellRole, RoleWalkRefusal>, SignCertificate<'b, T>), MassPropsError> {
-    let mut certificate =
-        SignCertificate::at_round_zero(body, faces, band, tol, measure, FaceWalk::Mapped)?;
+    let mut certificate = SignCertificate::at_round_zero(
+        body,
+        faces,
+        band,
+        tol,
+        measure,
+        FaceWalk::Mapped,
+        Budget::KERNEL,
+    )?;
     let Some(role) = role_walk_set(&mut [&mut certificate], certify, names).pop() else {
         unreachable!("a role walk over one member reads one role")
     };
@@ -8859,7 +9057,9 @@ mod at_rest_policy_tests {
 mod quad_lane;
 pub(crate) mod settle;
 pub(crate) use settle::RelOp;
-pub use settle::{MassMeasurement, Settle, SettleVerdict, SignNames, Stop, Unmet};
+pub use settle::{
+    Budget, MassMeasurement, Question, Settle, SettleVerdict, SignNames, Stop, Unmet,
+};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -9108,6 +9308,7 @@ mod face_list_door_tests {
                         tol,
                         Some(QuadLane::certified()),
                         FaceWalk::Mapped,
+                        Budget::KERNEL,
                     )
                     .unwrap();
                     let positive = matches!(
@@ -9519,7 +9720,7 @@ mod exact_enclosure_rows {
                                 band,
                                 &hook,
                                 tol,
-                                RoundWindow::SCHEDULE,
+                                RoundWindow::schedule(geom_brep::props::quad::KERNEL_QUESTION_WORK),
                                 &refs,
                                 Some(crate::test_support::pinned_len(tol)),
                             )
@@ -9596,7 +9797,7 @@ mod shell_reference_rows {
                 band,
                 &hook,
                 tol,
-                RoundWindow::SCHEDULE,
+                RoundWindow::schedule(geom_brep::props::quad::KERNEL_QUESTION_WORK),
                 about,
                 Some(crate::test_support::pinned_len(tol)),
             )
@@ -9708,7 +9909,7 @@ mod shell_reference_rows {
                     band,
                     &hook,
                     tol,
-                    RoundWindow::SCHEDULE,
+                    RoundWindow::schedule(geom_brep::props::quad::KERNEL_QUESTION_WORK),
                     first_start(f),
                     Some(crate::test_support::pinned_len(tol)),
                 )
@@ -9828,7 +10029,7 @@ mod shell_reference_rows {
                 band,
                 &hook,
                 tol,
-                RoundWindow::SCHEDULE,
+                RoundWindow::schedule(geom_brep::props::quad::KERNEL_QUESTION_WORK),
                 &refs,
                 Some(crate::test_support::pinned_len(tol)),
             )
@@ -9930,7 +10131,7 @@ mod lifted_pass_rows {
                 band,
                 &hook,
                 tol,
-                RoundWindow::SCHEDULE,
+                RoundWindow::schedule(geom_brep::props::quad::KERNEL_QUESTION_WORK),
                 &refs,
                 Some(crate::test_support::pinned_len(tol)),
             )

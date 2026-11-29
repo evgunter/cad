@@ -225,7 +225,10 @@ use geom_core::interval::{Interval, certified_hi};
 use geom_core::{Band, Bounds, Decide};
 
 use super::RVec3;
-use super::run::{Accept, EDGE_INIT_PIECES, FaceCutBounds, LaneRun, RoundWindow, Run, face_extent};
+use super::run::{
+    Accept, EDGE_INIT_PIECES, FaceCutBounds, KERNEL_QUESTION_WORK, LaneRun, RoundWindow, Run,
+    face_extent,
+};
 use crate::props::PropsError;
 use crate::props::bracket::{AbsEnclosure, exact_point, mid, pt};
 use crate::props::rational_rim::{
@@ -2050,7 +2053,7 @@ pub fn rotational_material_sign<T: Decide>(
         cylinder_connectors(face, (&entries, &counts), band, radius, anchor)
     };
     let cost = |round: usize| face_cost(face, &entries, &[], round);
-    let mut run = Run::enter(RoundWindow::SCHEDULE, &cost);
+    let mut run = Run::enter(RoundWindow::schedule(KERNEL_QUESTION_WORK), &cost);
     let mut round = run.first();
     loop {
         let mut removable = 0.0_f64;
@@ -2668,7 +2671,7 @@ mod tests {
         let got = rotational_cut_face_rounds::<f64>(
             &unit_face(&[&edges]),
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(1e-9),
         )
         .expect("the tall face measures")
@@ -2705,7 +2708,7 @@ mod tests {
         let got = rotational_cut_face_rounds::<f64>(
             &unit_face(&[&edges]),
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(1e-9),
         )
         .expect("the square measures")
@@ -2771,7 +2774,7 @@ mod tests {
         let out = met(rotational_cut_face_rounds::<f64>(
             &unit_face(&[&edges]),
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(eps),
         ))
         .expect("the band face converges");
@@ -2969,7 +2972,7 @@ mod tests {
             let whole = met(rotational_cut_face_rounds::<f64>(
                 &unit_face(&loops),
                 band,
-                RoundWindow::SCHEDULE,
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
                 &mut to_target(target),
             ))
             .unwrap_or_else(|e| {
@@ -3017,7 +3020,14 @@ mod tests {
             got => panic!("{window:?}: a ring wholly in the band escalates: {got:?}"),
         };
         let round0 = read(RoundWindow::at(0));
-        for window in [RoundWindow { first: 0, last: 2 }, RoundWindow::SCHEDULE] {
+        for window in [
+            RoundWindow {
+                first: 0,
+                last: 2,
+                budget: crate::props::quad::KERNEL_QUESTION_WORK,
+            },
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        ] {
             assert_eq!(
                 read(window),
                 round0,
@@ -3037,7 +3047,7 @@ mod tests {
         let out = met(rotational_cut_face_rounds::<f64>(
             &unit_face(&[&outer, &ring]),
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(eps),
         ))
         .expect("the ringed rectangle converges");
@@ -3080,7 +3090,7 @@ mod tests {
         let got = met(rotational_cut_face_rounds::<f64>(
             &unit_face(&loops),
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(eps),
         ));
         assert!(
@@ -3103,7 +3113,7 @@ mod tests {
         let out = met(rotational_cut_face_rounds::<f64>(
             &unit_face(&[&outer, &ring]),
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(eps),
         ))
         .expect("the shifted ring converges");
@@ -3153,7 +3163,7 @@ mod tests {
             let out = met(rotational_cut_face_rounds::<f64>(
                 &unit_face(&[&[bottom], &[top]]),
                 band,
-                RoundWindow::SCHEDULE,
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
                 &mut to_target(eps),
             ))
             .unwrap_or_else(|e| panic!("k {k}, lift {lift}: the band refuses: {e:?}"));
@@ -3179,7 +3189,7 @@ mod tests {
                 met(rotational_cut_face_rounds::<f64>(
                     &unit_face(loops),
                     band,
-                    RoundWindow::SCHEDULE,
+                    RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
                     &mut to_target(eps),
                 )),
             ),
@@ -3188,7 +3198,7 @@ mod tests {
                 met(rotational_cut_face_rounds::<Interval>(
                     &unit_face(loops),
                     band,
-                    RoundWindow::SCHEDULE,
+                    RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
                     &mut to_target(eps),
                 )),
             ),
@@ -3532,7 +3542,7 @@ mod tests {
         let run = rotational_cut_face_rounds::<f64>(
             &unit_face(&[&[e]]),
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(eps),
         )
         .expect("the hopeless loop has an enclosure");
@@ -3741,7 +3751,7 @@ mod tests {
             match rotational_cut_face_rounds::<f64>(
                 &unit_face(&[&edges]),
                 band,
-                RoundWindow::SCHEDULE,
+                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
                 &mut to_target(eps),
             ) {
                 Ok(run) => {

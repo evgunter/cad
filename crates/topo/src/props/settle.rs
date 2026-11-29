@@ -52,11 +52,100 @@ pub enum Settle<T: Real> {
         /// The funnel predicate the decisions are recorded under.
         name: &'static str,
     },
-    /// The mean boundary displacement a face's enclosure may span: each
-    /// face refines until its own width, `width(flux)/(3·area)`, is at
-    /// most this length. Never finer than ε, which is the most the model
-    /// defines a measure to.
+    /// The mean boundary displacement the enclosure may span over the
+    /// measured surface as a whole: the measurement refines until the
+    /// sum of its faces' flux widths over three times their summed area
+    /// is at most this length. Never finer than ε, which is the most the
+    /// model defines a measure to.
     Resolution(Length),
+}
+
+impl<T: Real> Settle<T> {
+    /// **The question this predicate is asked as**, spending at most
+    /// `budget` to resolve it.
+    #[must_use]
+    pub const fn within(self, budget: Budget) -> Question<T> {
+        Question {
+            settle: self,
+            budget,
+        }
+    }
+}
+
+/// **What a measurement may spend** (`[tolerance.measure]`): a multiple
+/// of the work of reading the measured surface once, that reading
+/// included, in one unit for every lane. There is no default: a caller
+/// states it with its predicate ([`Settle::within`]).
+///
+/// The reading is every measured face's first round, counted in weighted
+/// cell evaluations (`geom_brep::props::quad::KERNEL_QUESTION_WORK`'s
+/// unit), so it depends on the geometry and not on how the surface is
+/// cut into faces. A budget of one reading reads the surface and refines
+/// nothing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Budget(Spendable);
+
+/// The two forms a budget takes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Spendable {
+    /// A multiple of the reading: the public doors' form.
+    Readings(f64),
+    /// A fixed amount of work: the kernel's own questions' constant.
+    Work(usize),
+}
+
+impl Budget {
+    /// `readings` times the work of reading the measured surface once.
+    /// The door refuses one that is not finite or is less than one
+    /// reading ([`super::MassPropsError::Budget`]).
+    #[must_use]
+    pub const fn readings(readings: f64) -> Self {
+        Self(Spendable::Readings(readings))
+    }
+
+    /// **The fixed constant the kernel's own questions state**
+    /// (the validity gate, a boolean's decisions):
+    /// `geom_brep::props::quad::KERNEL_QUESTION_WORK`.
+    pub(crate) const KERNEL: Self = Self(Spendable::Work(
+        geom_brep::props::quad::KERNEL_QUESTION_WORK,
+    ));
+
+    /// A fixed amount of `work`: the kernel's form, for the rows that
+    /// measure as the kernel's own questions do.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn work(work: usize) -> Self {
+        Self(Spendable::Work(work))
+    }
+
+    /// **The work this budget allows a question whose reading cost
+    /// `reading`**, or the multiple the door refuses.
+    pub(crate) fn of_reading(self, reading: usize) -> Result<usize, f64> {
+        match self.0 {
+            Spendable::Work(work) => Ok(work),
+            Spendable::Readings(k) if k.is_finite() && k >= 1.0 => {
+                #[allow(
+                    clippy::cast_precision_loss,
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss
+                )]
+                let work = (k * reading as f64).ceil().min(usize::MAX as f64) as usize;
+                Ok(work.max(reading))
+            }
+            Spendable::Readings(k) => Err(k),
+        }
+    }
+}
+
+/// **A measurement's question**: its predicate and the budget its caller
+/// states with it ([`Settle::within`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Question<T: Real> {
+    /// What is asked.
+    pub settle: Settle<T>,
+    /// What answering it may spend.
+    pub budget: Budget,
 }
 
 /// **Which side of a bound a relation claims** (`≤`, `≥`): the reading
@@ -101,12 +190,12 @@ pub enum SettleVerdict {
 pub enum Stop {
     /// A deciding predicate settled.
     Settled(SettleVerdict),
-    /// Every face met the resolution.
+    /// The measured surface met the resolution.
     Met,
-    /// Refinement stopped paying on every face still short of the
-    /// question.
+    /// Refinement stopped paying on every face the question could
+    /// refine.
     Floor,
-    /// A face still short of the question reached the work wall.
+    /// The question's budget ran out with a face it could refine.
     Wall,
     /// The enclosure lies wholly in the band of a deciding predicate's
     /// threshold, where no narrower enclosure decides it.

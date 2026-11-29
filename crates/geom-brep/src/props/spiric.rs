@@ -803,7 +803,7 @@ mod tests {
         let _ = rim_face_rounds::<f64>(
             &face,
             Band::linear(geom_core::Tol::witness()).unwrap(),
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut |_, stop| {
                 first.get_or_insert(stop);
                 Ok(true)

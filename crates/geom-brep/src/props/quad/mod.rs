@@ -43,18 +43,19 @@
 //! the width a later round removes (the rule's remainder) is at most
 //! [`FLOOR_SHARE`] of it, the rest being the part the rule does not
 //! remove (the honesty pads and the arithmetic),
-//! and the work WALL, [`FACE_WORK_WALL`], one bound in one unit for every
-//! lane, on the weighted cell evaluations a face spends over all its
-//! rounds. A call that ends unaccepted answers with its narrowest round
-//! and says why it stopped ([`LaneRun`]), never silently wide.
+//! and the WALL, where the next round would take the call past the work
+//! its caller gave it ([`RoundWindow::budget`]), in one unit for every
+//! lane: weighted cell evaluations. A call that ends unaccepted answers
+//! with its narrowest round and says why it stopped ([`LaneRun`]), never
+//! silently wide, and every call answers what it spent and what its next
+//! round would cost, so the caller that spends one budget over many faces
+//! (`topo`'s walk, one budget per question) admits each round itself.
 //!
-//! The rounds are independent recomputations, and a round's stop reads
-//! that round alone, so the windows of one face compose: running
-//! `0..=k` and then `k+1..=…` ([`RoundWindow`]) runs each round the
-//! uninterrupted run runs, once, and ends in the same place. Each entry
+//! The rounds are independent recomputations, so the windows of one
+//! face compose: running `0..=k` and then `k+1..=…` ([`RoundWindow`])
+//! runs each round the uninterrupted run runs, once. Each entry
 //! re-derives the face's setup (its hull blocks, its spans), which the
 //! uninterrupted run derives once.
-//! A caller deciding a SIGN can stop between rounds and resume.
 //!
 //! **One arm has no rounds to address and ignores the window's
 //! start**: [`nurbs_patch_face`]'s exact per-span rule, which answers
@@ -84,8 +85,8 @@ pub use rotational::{
 #[cfg(any(test, feature = "test-support"))]
 pub use run::rounds_run_by;
 pub use run::{
-    Accept, FACE_WORK_WALL, FLOOR_SHARE, FaceCutBounds, LaneEnd, LaneRun, LaneStop, RoundWindow,
-    mean_boundary_displacement, narrower,
+    Accept, FLOOR_SHARE, FaceCutBounds, KERNEL_QUESTION_WORK, LaneEnd, LaneRun, LaneStop,
+    RoundWindow, mean_boundary_displacement, narrower,
 };
 pub(super) use run::{EDGE_INIT_PIECES, Run, face_extent};
 pub use trimmed::{TrimChord, TrimPiece, trimmed_patch_face_rounds};

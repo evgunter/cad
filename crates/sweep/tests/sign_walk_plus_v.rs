@@ -62,7 +62,7 @@ fn arc_loft(s: f64) -> Body<f64> {
 /// cylinder lane are the boolean cuts, and they reach it through the
 /// same `validate_geometric` this suite drives; what this roster
 /// cannot claim is that it exercised that lane itself.
-fn roster() -> (Vec<(String, Body<f64>)>, topo::Settle<f64>) {
+fn roster() -> (Vec<(String, Body<f64>)>, topo::Question<f64>) {
     // The coarse loft reaches `2·1e11` units (its top station).
     let unit = unit(2.0e11);
     assert!(
@@ -179,7 +179,8 @@ fn a_relation_run_out_at_the_wall_is_the_refusal_carrying_the_bracket() {
     let asked = topo::Settle::AtMost {
         bound: truth,
         name: "sign_walk_plus_v_undecided",
-    };
+    }
+    .within(topo::test_support::pinned_budget());
     // Raw door: tier 3 refuses the strip (VolumeSignUnresolved), and the measurement's own refusal is the subject.
     match topo::test_support::measure_unvalidated(&body, tol, asked) {
         Err(topo::MassPropsError::Undecided {

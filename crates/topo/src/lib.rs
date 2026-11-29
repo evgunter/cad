@@ -388,20 +388,30 @@ pub mod test_support {
 
     /// **The resolution the suites' pinned numbers are stated at**:
     /// [`crate::Settle::Resolution`] of 1024·ε of mean boundary
-    /// displacement. A test that reads a volume or an area as a number,
-    /// against a closed form or a pin, measures through this: its
-    /// tolerances and pins were set where every face met 1024·ε, and a
-    /// face that converges within the work wall keeps its bits under it.
-    /// A test whose assertion needs another width states that one.
+    /// displacement over the measured surface, asked within
+    /// [`pinned_budget`]. A test that reads a volume or an area as a
+    /// number, against a closed form or a pin, measures through this. A
+    /// test whose assertion needs another width states that one.
     #[must_use]
-    pub fn pinned_resolution<T: Real>(tol: geom_core::Tol) -> crate::Settle<T> {
+    pub fn pinned_resolution<T: Real>(tol: geom_core::Tol) -> crate::Question<T> {
         resolution(pinned_len(tol))
     }
 
-    /// [`crate::Settle::Resolution`] of `meters`: the width a row states.
+    /// [`crate::Settle::Resolution`] of `meters` within [`pinned_budget`]:
+    /// the width a row states.
     #[must_use]
-    pub fn resolution<T: Real>(meters: f64) -> crate::Settle<T> {
-        crate::Settle::Resolution(quantity::Length::from_meters(meters))
+    pub fn resolution<T: Real>(meters: f64) -> crate::Question<T> {
+        crate::Settle::Resolution(quantity::Length::from_meters(meters)).within(pinned_budget())
+    }
+
+    /// **The budget the suites' questions are asked within**: the kernel's
+    /// own questions' constant (`geom_brep::props::quad::KERNEL_QUESTION_WORK`),
+    /// so a suite's row spends what the validity gate may, however large
+    /// its body's reading. A row whose subject is the public form, a
+    /// multiple of the reading, states one ([`crate::Budget::readings`]).
+    #[must_use]
+    pub fn pinned_budget() -> crate::Budget {
+        crate::Budget::work(geom_brep::props::quad::KERNEL_QUESTION_WORK)
     }
 
     /// **`body`'s volume and area as numbers met at
@@ -438,8 +448,7 @@ pub mod test_support {
         tol: geom_core::Tol,
         resolution: f64,
     ) -> crate::MassProperties<f64> {
-        let settle = crate::Settle::Resolution(quantity::Length::from_meters(resolution));
-        match crate::mass_properties(body, tol, settle) {
+        match crate::mass_properties(body, tol, self::resolution(resolution)) {
             Ok(measured) => match measured.met() {
                 Ok(enclosure) => enclosure,
                 Err(unmet) => panic!("{what}: {unmet}"),
@@ -1022,7 +1031,7 @@ pub mod test_support {
 
     /// **The measurement door** ([`crate::props::measure_to`]) over every
     /// face of `body`, measured and certified through the certified lane,
-    /// under `settle`: why it stopped and the enclosure it reached, or the
+    /// under `settle` within [`pinned_budget`]: why it stopped and the enclosure it reached, or the
     /// refusal's text: [`crate::mass_properties`] over a body tier 3 has
     /// not admitted, read as its stop and volume enclosure.
     ///
@@ -1037,7 +1046,8 @@ pub mod test_support {
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
         let lane = Some(crate::props::QuadLane::certified());
         let faces = crate::query::all_faces(body);
-        crate::props::measure_to(body, &faces, band, tol, (lane, lane), settle)
+        let question = settle.within(pinned_budget());
+        crate::props::measure_to(body, &faces, band, tol, (lane, lane), question)
             .map(|(stop, certificate)| (stop, certificate.enclosure()))
             .map_err(|refusal| format!("{refusal:?}"))
     }
@@ -1700,11 +1710,11 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
     pcurves::mint_pcurves_of(body, faces, tol)
 }
 pub use props::{
-    AtRestPolicy, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError, QuadLane,
-    QuadLaneOf, RoleNames, Settle, SettleVerdict, ShellClassification, ShellClassifyError,
-    ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, SignNames,
-    Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of, classify_shells_structural,
-    mass_properties, mass_properties_structural,
+    AtRestPolicy, Budget, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError,
+    QuadLane, QuadLaneOf, Question, RoleNames, Settle, SettleVerdict, ShellClassification,
+    ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate,
+    SignLimit, SignNames, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
+    classify_shells_structural, mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle};
 // The query VOCABULARY rides at the root like every other type;

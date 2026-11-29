@@ -78,7 +78,7 @@ from pncad import (
 
 from placing import against, placed, assemble_world_copies
 from test_assembly_eval import opened
-from measuring import PINNED, pinned
+from measuring import BUDGET, PINNED, pinned
 
 RUNGS = ("validate", "validate_closed", "validate_geometric", "validate_pseudomanifold")
 
@@ -653,7 +653,7 @@ body = stacked_loft(
     64.0,
     lambda t: circle_split((0.0 * m, 0.0 * m), (r0 * (1 - t) + r1 * t) * m, 2, 0.0 * rad),
 )
-meas = body.mass_properties(Settle.resolution(1.28e-10 * m))
+meas = body.mass_properties(Settle.resolution(1.28e-10 * m).within(65536.0))
 e = meas.enclosure
 said = {
     "frustum": math.pi * 64.0 * (r0 ** 2 + r0 * r1 + r1 ** 2) / 3.0,
@@ -662,7 +662,7 @@ said = {
     "bracket": [e.volume - e.volume_pad, e.volume + e.volume_pad],
 }
 try:
-    body.mass_properties(Settle.at_most(e.volume))
+    body.mass_properties(Settle.at_most(e.volume).within(65536.0))
 except ValidationError as r:
     said["refusal"] = r.measure_refusal
     said["refusal_stop"] = r.stop
@@ -812,7 +812,7 @@ class TestSettle(unittest.TestCase):
         return evaluate(doc).value(node).body()
 
     def test_a_sign_reads_the_cube_outer(self):
-        measured = self.cube().mass_properties(Settle.sign())
+        measured = self.cube().mass_properties(Settle.sign().within(BUDGET))
         self.assertEqual((measured.stop, measured.verdict), ("settled", "outer"))
 
     def test_a_relation_settles_on_either_side(self):
@@ -824,19 +824,19 @@ class TestSettle(unittest.TestCase):
             (Settle.at_least(2.0), False),
         ]:
             with self.subTest(settle=repr(settle)):
-                measured = cube.mass_properties(settle)
+                measured = cube.mass_properties(settle.within(BUDGET))
                 self.assertEqual((measured.stop, measured.verdict), ("settled", holds))
 
     def test_a_containment_holds_where_the_closed_form_lies(self):
         cube = self.cube()
-        inside = cube.mass_properties(Settle.contains(0.5, 1.5))
+        inside = cube.mass_properties(Settle.contains(0.5, 1.5).within(BUDGET))
         self.assertEqual((inside.stop, inside.verdict), ("settled", True))
-        outside = cube.mass_properties(Settle.contains(2.0, 3.0))
+        outside = cube.mass_properties(Settle.contains(2.0, 3.0).within(BUDGET))
         self.assertEqual((outside.stop, outside.verdict), ("settled", False))
 
     def test_a_containment_whose_least_is_above_its_greatest_is_refused(self):
         with self.assertRaises(ValidationError) as refused:
-            self.cube().mass_properties(Settle.contains(1.5, 0.5))
+            self.cube().mass_properties(Settle.contains(1.5, 0.5).within(BUDGET))
         self.assertEqual(refused.exception.reason, "mass_properties_failed")
         self.assertEqual(refused.exception.measure_refusal, "empty_contains")
 
@@ -847,9 +847,15 @@ class TestSettle(unittest.TestCase):
 
     def test_a_resolution_finer_than_the_tolerance_is_refused(self):
         with self.assertRaises(ValidationError) as refused:
-            self.cube().mass_properties(Settle.resolution(1e-10 * m))
+            self.cube().mass_properties(Settle.resolution(1e-10 * m).within(BUDGET))
         self.assertEqual(refused.exception.reason, "mass_properties_failed")
         self.assertEqual(refused.exception.measure_refusal, "resolution_finer_than_eps")
+
+    def test_a_budget_under_one_reading_is_refused(self):
+        with self.assertRaises(ValidationError) as refused:
+            self.cube().mass_properties(Settle.sign().within(0.5))
+        self.assertEqual(refused.exception.reason, "mass_properties_failed")
+        self.assertEqual(refused.exception.measure_refusal, "budget")
 
 
 if __name__ == "__main__":

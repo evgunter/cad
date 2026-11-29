@@ -4913,6 +4913,7 @@ fn volume_refusal(
         | M::RingOnCurvedFace { .. }
         | M::Face { .. }
         | M::ResolutionFinerThanEps { .. }
+        | M::Budget { .. }
         | M::EmptyContains
         | M::Poisoned { .. }
         | M::Undecided { .. } => PointInSolidError::VolumeUncertified,

@@ -472,7 +472,7 @@ import json, sys, threading
 
 from pncad import Doc, Formula, LiteralError, Node, ParseError, Settle, evaluate, load, m
 
-PINNED = Settle.resolution(1.024e-6 * m)
+PINNED = Settle.resolution(1.024e-6 * m).within(65536.0)
 
 bound, far = int(sys.argv[1]), int(sys.argv[2])
 said = {}

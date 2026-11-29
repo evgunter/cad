@@ -2609,7 +2609,7 @@ mod tests {
                     band,
                     &hook,
                     tol,
-                    RoundWindow::SCHEDULE,
+                    RoundWindow::schedule(geom_brep::props::quad::KERNEL_QUESTION_WORK),
                     &refs,
                     Some(crate::test_support::pinned_len(tol)),
                 )
@@ -3335,7 +3335,9 @@ mod tests {
                 &[(Vec::new(), Vec::new()), (Vec::new(), Vec::new())],
                 Band::linear(tol).unwrap(),
                 tol,
-                geom_brep::props::quad::RoundWindow::SCHEDULE,
+                geom_brep::props::quad::RoundWindow::schedule(
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                ),
                 None,
                 None,
             );

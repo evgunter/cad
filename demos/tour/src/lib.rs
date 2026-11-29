@@ -97,7 +97,7 @@ use pncad::geom_core::Tol;
 use pncad::mesh::validate::{check_mesh, signed_volume, triangle_count};
 use pncad::prelude::{Evaluation, RecipeNodeId};
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{Body, ContactRecords, EulerCounts, MassMeasurement, Settle};
+use pncad::topo::{Body, Budget, ContactRecords, EulerCounts, MassMeasurement, Question, Settle};
 
 /// One body of a tour scene: its own STL/STEP exports, its own
 /// validation posture. `contacts` is `Some` exactly when the body is a
@@ -454,11 +454,17 @@ fn mesh_area(mesh: &pncad::mesh::Mesh) -> f64 {
     area
 }
 
+/// **What the tour may spend on a measurement**: 2^16 readings of the
+/// measured surface, which buys a one-span rational face the round the
+/// kernel's own questions were calibrated on.
+pub const BUDGET: Budget = Budget::readings(65536.0);
+
 /// **The tour's stated precision**: every number it prints is read to
-/// 1.024 µm of mean boundary displacement, a fixed length whatever ε a
-/// run is at. A row whose own claim needs a finer width states that one.
-pub fn printed<T: pncad::geom_core::Real>() -> Settle<T> {
-    Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6))
+/// 1.024 µm of mean boundary displacement over the measured surface, a
+/// fixed length whatever ε a run is at, within [`BUDGET`]. A row whose
+/// own claim needs a finer width states that one.
+pub fn printed<T: pncad::geom_core::Real>() -> Question<T> {
+    Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6)).within(BUDGET)
 }
 
 /// The measurement door at the printed precision, for the one arm that

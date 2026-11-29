@@ -103,7 +103,7 @@ fn a_many_span_faces_set_up_is_linear_in_its_span_cells() {
         &wavy,
         &|a, b| if (a + b).is_multiple_of(2) { 1.0 } else { w },
         (0.0, 1.0, 0.0, 1.0),
-        RoundWindow::SCHEDULE,
+        RoundWindow::schedule(geom_brep::props::quad::KERNEL_QUESTION_WORK),
     );
     let took = t.elapsed();
     println!("delta-6092 {spans}x{spans} w {w}: {r:?} in {took:?}");

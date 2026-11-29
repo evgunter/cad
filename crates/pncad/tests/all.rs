@@ -59,7 +59,7 @@ use test_utils::source::{ItemBody, balanced_end, code_and_literals, code_only, i
 /// The resolution these rows read a number at: `1024 ε`, read from its
 /// one home, `topo::test_support::pinned_resolution`, through the
 /// façade (this crate's self dev-dependency turns `test-support` on).
-fn pinned_resolution(tol: Tol) -> Settle<f64> {
+fn pinned_resolution(tol: Tol) -> pncad::topo::Question<f64> {
     pncad::topo::test_support::pinned_resolution(tol)
 }
 

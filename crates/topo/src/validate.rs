@@ -4012,6 +4012,10 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             "a measurement was asked for finer than the tolerance",
             "Recourse: ask for a resolution of at least the tolerance".into(),
         ),
+        M::Budget { .. } => reading(
+            "a measurement was given a budget of less than one reading of its surface",
+            "Recourse: give a budget of at least one reading".into(),
+        ),
         M::EmptyContains => reading(
             "a measurement was asked whether the volume lies in a range whose least value is above its greatest",
             "Recourse: give the least value first".into(),
@@ -6664,6 +6668,7 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
             tol,
             quad,
             crate::props::FaceWalk::Mapped,
+            crate::props::Budget::KERNEL,
         ) {
             Ok(certificate) => {
                 unmeasured.push(None);
@@ -10786,7 +10791,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         self.body
     }
 
-    /// **The body measured under `settle` through its finish's
+    /// **The body measured under `question` through its finish's
     /// certificate**: [`crate::SignCertificate::measure`] continued from
     /// the rounds check 7 took, so it pays only the rounds the gate did
     /// not run. The certificate is left as it was, so each call continues
@@ -10798,12 +10803,12 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     /// As [`crate::SignCertificate::measure`].
     pub fn measure(
         &self,
-        settle: crate::Settle<T>,
+        question: crate::Question<T>,
     ) -> Result<crate::MassMeasurement<T>, crate::MassPropsError>
     where
         T: geom_core::Bounds,
     {
-        self.sign.of(&self.body).measure(settle)
+        self.sign.of(&self.body).measure(question)
     }
 
     /// **[`validate_pseudomanifold`] over this body**, the same pass with

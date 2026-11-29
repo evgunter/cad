@@ -98,10 +98,10 @@ fn strip_loft(s: f64, delta: f64) -> Body<f64> {
 /// door), `loft_prism` (described splines, the finding's own body), the
 /// arc lofts scaled against the run's own ε so no row goes vacuous at
 /// one point of the matrix, and the thin strip.
-fn roster() -> Vec<(String, Body<f64>, topo::Settle<f64>)> {
+fn roster() -> Vec<(String, Body<f64>, topo::Question<f64>)> {
     let unit = unit();
     let pinned = topo::test_support::pinned_resolution(Tol::witness());
-    let mut out: Vec<(String, Body<f64>, topo::Settle<f64>)> = vec![
+    let mut out: Vec<(String, Body<f64>, topo::Question<f64>)> = vec![
         ("quintic_prism".to_string(), quintic_prism(), pinned),
         ("tilted_cut_upper".to_string(), tilted_cut_upper(), pinned),
         ("bulged_extrusion".to_string(), bulged_extrusion(), pinned),
@@ -147,13 +147,13 @@ fn unit() -> f64 {
     )
 }
 
-fn resolution<T: geom_core::Real>() -> topo::Settle<T> {
+fn resolution<T: geom_core::Real>() -> topo::Question<T> {
     crate::common::unit_resolution(unit())
 }
 
 /// One body's line: the reading (bits, or the typed refusal — which is
 /// where the refusing FACE is named) and both recorded channels.
-fn line(name: &str, body: &Body<f64>, resolution: topo::Settle<f64>) -> String {
+fn line(name: &str, body: &Body<f64>, resolution: topo::Question<f64>) -> String {
     // Finished outside the bracket, so the line is the measurement's own
     // readings. Every body here finishes at every ε, and one that did not
     // would panic here rather than reach the pinned line.

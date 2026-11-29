@@ -22,7 +22,8 @@ use super::net::{
 };
 use super::rational::rational_patch_face;
 use super::run::{
-    Accept, FaceCutBounds, LaneEnd, LaneRun, LaneStop, RoundWindow, Run, face_extent,
+    Accept, FaceCutBounds, KERNEL_QUESTION_WORK, LaneEnd, LaneRun, LaneStop, RoundWindow, Run,
+    face_extent,
 };
 use crate::props::PropsError;
 use crate::props::bracket::pt;
@@ -141,6 +142,9 @@ pub(super) fn composite_round_cost(
 /// The flux is signed by the CHART normal `S_u×S_v`; the caller owns
 /// the loop-winding sign (S10: winding-derived end to end).
 ///
+/// The whole schedule, one of the kernel's own questions: it spends at
+/// most [`KERNEL_QUESTION_WORK`].
+///
 /// # Errors
 ///
 /// [`PropsError`] — `accept`'s own refusal, an escalated funnel
@@ -159,7 +163,7 @@ pub fn nurbs_patch_face<T: Decide>(
         perimeter,
         boundary_defect,
         band,
-        RoundWindow::SCHEDULE,
+        RoundWindow::schedule(KERNEL_QUESTION_WORK),
         accept,
     )
 }
@@ -374,6 +378,9 @@ pub fn nurbs_patch_face_rounds<T: Decide>(
             } else {
                 LaneEnd::Floor
             },
+            spent: 0,
+            next_cost: 0,
+            removable: 0.0,
         });
     }
 
@@ -570,7 +577,7 @@ mod tests {
             2.0f64.mul_add(2.0, core::f64::consts::PI),
             0.0,
             Band::linear(Tol::witness()).unwrap(),
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut |_, _| Ok(false),
         )
         .expect("the quarter cylinder has an enclosure");

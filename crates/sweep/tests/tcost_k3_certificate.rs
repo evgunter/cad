@@ -202,7 +202,7 @@ const EXHAUSTING_REACH: f64 = core::f64::consts::SQRT_2 * EXHAUSTING;
 
 /// [`split_unit`]'s resolution: the pinned `1024·ε` scaled as the
 /// prisms are.
-fn split_resolution(eps: f64) -> topo::Settle<f64> {
+fn split_resolution(eps: f64) -> topo::Question<f64> {
     crate::common::unit_resolution(split_unit(eps))
 }
 
