@@ -92,3 +92,64 @@ fn a_refusing_drive_is_the_same_under_every_memo_dial() {
     let doc = crate::m10_3_driver_interval::notch(-0.25, 0.3);
     same_under_every_dial("refusing", &doc, tol);
 }
+
+/// **Probe: does a node's content key at the symbolic scalar move with
+/// the brackets of what it reads?** The store's header says it does
+/// not, which is why the key carries the brackets. Prints, per node
+/// that reads the split variable, whether its content key is the same
+/// over the root box and over its lower half.
+#[test]
+fn review_probe_content_keys_across_a_split() {
+    use editor_core::analysis::{BoxAxis, ParamBox};
+    use editor_core::{CancelToken, EvalOptions, Evaluation, NodeResult, evaluate};
+    use geom_core::sym::{DriveMemo, with_session_memo_retry};
+    use geom_core::{Interval, Sym, SymBudget, SymRetry, SymRules};
+    let tol = Tol::witness();
+    let doc = crate::m10_7_plate::plate(5.0e-5, 1.0e-5, tol).0;
+    let root = ParamBox::of(&analyzed_box(&doc, &AnalysisPolicy::default()));
+    let reads = doc.free_reads();
+    let budget = SymBudget {
+        max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
+        max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
+    };
+    let table = std::sync::Arc::new(DriveMemo::new(budget, SymRules::shipped()));
+    let at = |b: &ParamBox| -> Evaluation<Sym<Interval>> {
+        with_session_memo_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), &table, || {
+            evaluate::<Sym<Interval>>(
+                &doc,
+                None,
+                &CancelToken::new(),
+                &EvalOptions {
+                    param_box: Some(std::sync::Arc::new(b.clone())),
+                    ..EvalOptions::default()
+                },
+                tol,
+            )
+        })
+        .0
+    };
+    let keys = |ev: &Evaluation<Sym<Interval>>, id| match ev.result(id) {
+        Some(NodeResult::Ok(v)) => Some((v.content_key, v.naming_key)),
+        Some(NodeResult::Failed(e)) => e.keys,
+        _ => None,
+    };
+    let a = at(&root);
+    let (mut same, mut moved) = (0, 0);
+    for (var, lo, hi) in root.varying().collect::<Vec<_>>() {
+        let mut axes = root.axes().clone();
+        axes.insert(var, BoxAxis::Varying { lo, hi: 0.5 * (lo + hi) });
+        let half = ParamBox::from_axes_in(axes, root.order());
+        let b = at(&half);
+        for id in &a.order {
+            if !reads.get(id).is_some_and(|r| r.contains(&var)) {
+                continue;
+            }
+            match (keys(&a, *id), keys(&b, *id)) {
+                (Some(x), Some(y)) if x == y => same += 1,
+                (Some(_), Some(_)) => moved += 1,
+                _ => {}
+            }
+        }
+    }
+    println!("REVIEW content keys of reading nodes across a split: {same} same, {moved} moved");
+}

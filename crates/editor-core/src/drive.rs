@@ -1379,6 +1379,12 @@ impl core::fmt::Debug for DriveMemos {
 impl DriveMemos {
     /// The memos of a drive of `doc` at `dial` and `symbolic`.
     pub(crate) fn new(doc: &Doc<ProfileProgram>, dial: MemoDial, symbolic: SymbolicDials) -> Self {
+        // REVIEW PROBE: `CAD_REVIEW_FORCE_MEMO=off|table` overrides the dial.
+        let dial = match std::env::var("CAD_REVIEW_FORCE_MEMO").as_deref() {
+            Ok("off") => MemoDial::Off,
+            Ok("table") => MemoDial::Table,
+            _ => dial,
+        };
         let table = Arc::new(if dial.serves_table() {
             sym::DriveMemo::new(symbolic.budget(), symbolic.rules)
         } else {
