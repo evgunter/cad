@@ -2077,6 +2077,7 @@ fn each_conversion_reads_its_stated_floors() {
             z,
             meters: f64::NAN,
             floors: (0.0, 0.0),
+            signed: (f64::NAN, f64::NAN),
         }],
     };
     let close = |got: f64, want: f64| (got - want).abs() <= 1e-12 * want.abs();

@@ -1990,6 +1990,12 @@ pub(crate) struct SpanHull {
     /// Certified lower bounds in metres on the distance from the chart
     /// at the part's two ends ([`Meters::divisor`]), `0` where none is.
     pub(crate) floors: (f64, f64),
+    /// A certified enclosure in metres of the part's SIGNED distance from
+    /// the chart, positive where `f` is ([`Meters::signed_divisor`]): the
+    /// enclosure of `f` over the part divided by its signed divisor's.
+    /// NaN where `f` or the divisor is not certified, or the divisor not
+    /// positive over the part.
+    pub(crate) signed: (f64, f64),
 }
 
 /// The floors of a Bézier part's points, read off its controls `q`:
@@ -2047,6 +2053,57 @@ pub(crate) fn part_reach(
 }
 
 impl Meters<geom_core::Interval> {
+    /// **The factor `D` with `f = d·D`** over a part whose `ρ` lies in
+    /// `rho` and whose `z` in `z`, `d` the signed distance from the
+    /// chart's surface (positive on the side `f` is): `1` on the plane
+    /// (`f = z`); `ρ + R` on the cylinder and `|p| + r` on the sphere
+    /// (`f = (ρ − R)(ρ + R)`, `(|p| − r)(|p| + r)`); on the torus
+    /// `(m + r)·((ρ + R)² + z² − r²)`, with `m` the distance from the
+    /// tube's core circle and `d = m − r` the ring torus's distance; on a
+    /// cone's nappe the other generator line's `ρ cos α + σz sin α`, `σ`
+    /// the nappe's sign, with `d = ρ cos α − σz sin α` the distance from
+    /// the nappe's generator, which is the nappe's own where the foot
+    /// `ρ sin α + σz cos α` is past the apex. `None` where the factor (or
+    /// that foot) does not certify positive over the part, and on the
+    /// double cone and the sheet, whose distances are not one factor's.
+    pub(crate) fn signed_divisor(
+        self,
+        rho: geom_core::Interval,
+        z: geom_core::Interval,
+    ) -> Option<geom_core::Interval> {
+        use geom_core::{Bounds, Interval};
+        let positive = |x: Interval| x.is_certified() && x.lo() > 0.0;
+        let d = match self {
+            Self::Plane => Interval::from_f64(1.0),
+            Self::Cylinder { radius } => rho + radius,
+            Self::Sphere { radius } => (rho.powi(2) + z.powi(2)).sqrt() + radius,
+            Self::Torus { major, minor } => {
+                let core = ((rho - major).powi(2) + z.powi(2)).sqrt();
+                (core + minor) * ((rho + major).powi(2) + z.powi(2) - minor.powi(2))
+            }
+            Self::Cone {
+                sin,
+                cos,
+                locus: Locus::Nappe(nappe),
+            } => {
+                let sz = match nappe {
+                    Nappe::Opening => z,
+                    Nappe::Mirror => Interval::from_f64(0.0) - z,
+                };
+                if !positive(rho * sin + sz * cos) {
+                    return None;
+                }
+                rho * cos + sz * sin
+            }
+            Self::Cone {
+                locus: Locus::Carrier,
+                ..
+            }
+            | Self::Spindle { .. } => return None,
+        };
+        positive(d).then_some(d)
+    }
+
     /// **A part's metres bound** — the one cell-to-metres step: a part
     /// whose `|f|` is at most `f_sup`, whose `ρ` ranges over
     /// `(rho_lo, rho_hi)` and whose `z` over `z`, read through
@@ -3910,6 +3967,7 @@ mod tests {
                 z: (0.5, 2.0),
                 meters: f64::NAN,
                 floors: (0.0, 0.0),
+                signed: (f64::NAN, f64::NAN),
             }],
         };
         let none = |_| None;

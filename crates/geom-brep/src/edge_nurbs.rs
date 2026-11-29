@@ -2249,13 +2249,12 @@ pub fn analytic_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 
 /// **C2's limb 2 of a `TangentIntersection` carrier against one
 /// operand** (C7: the witness within ε of each surface between
-/// samples), decided as [`analytic_edge_limbs`] decides it, with the
-/// certified upper bound on the carrier's distance from the operand it
-/// stood on: the touch reads the two operands' bounds summed. A line or
-/// circle, the tangent lane's carriers, is read through its enclosing
-/// net ([`crate::pcurve_cache::limb2_offset_sup`]); a pass on a line's
-/// ends against a plane leaves the bound above the band, so the touch
-/// refuses there.
+/// samples), decided as [`analytic_edge_limbs`] decides it. A line or
+/// circle, the tangent lane's carriers, is read through its enclosing net
+/// ([`crate::pcurve_cache::limb2_offset_sup`]). It answers the claim
+/// alone: where limb 2's rounds stopped is no reading of the carrier's
+/// distance (they stop at the first round that clears), so no bound is
+/// handed on.
 ///
 /// # Errors
 ///
@@ -2265,38 +2264,53 @@ pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEncl
     params: (T, T),
     operand: &Surface<T>,
     band: Band,
-) -> Result<T, AnalyticRung3Refusal> {
-    use crate::pcurve_cache::projected::Offset;
+) -> Result<(), AnalyticRung3Refusal> {
     if !is_analytic(operand) {
         return Err(AnalyticRung3Refusal::Unsupported {
             what: "the tangent witness's limb 2 reads an analytic operand",
         });
     }
-    let read = crate::pcurve_cache::limb2_offset_sup(
-        carrier,
-        params,
-        operand,
-        crate::pcurve_cache::Limb2Locus::Face,
-        band,
-    );
-    let bound = read.as_ref().ok().and_then(|r| match r.offset {
-        Offset::Bound(b) | Offset::Miss { bound: Ok(b), .. } => Some(b),
-        Offset::Miss { bound: Err(_), .. } => None,
-    });
     limb2(
         carrier,
         params,
         operand,
-        read,
+        crate::pcurve_cache::limb2_offset_sup(
+            carrier,
+            params,
+            operand,
+            crate::pcurve_cache::Limb2Locus::Face,
+            band,
+        ),
         line_plane_ends(carrier, params, operand),
         band,
-    )?;
-    // Every arm of `limb2` that passes read a bound: an enclosure scalar
-    // decides one, and a point scalar's miss arm reads it after the miss.
-    bound.ok_or(AnalyticRung3Refusal::NoOffsetBound {
-        operand: operand.kind(),
-        why: "limb 2 passed on no upper bound",
-    })
+    )
+}
+
+/// **The touch of a `TangentIntersection` carrier between samples**
+/// (C7): a certified enclosure over `params` of the pair's signed
+/// separation `s = c₁·d₁ + c₂·d₂`, `dᵢ` the carrier's signed distance from
+/// operand `i` and `cᵢ` its side (`true` for `+1`), read on one partition
+/// both operands share ([`crate::pcurve_cache::touch_enclosure`]). Its
+/// caller decides it at ε.
+///
+/// # Errors
+///
+/// [`AnalyticRung3Refusal::NoOffsetBound`] (or an escalation, or the
+/// carrier's enclosure) naming the operand whose signed distance has no
+/// certified enclosure; a spline operand.
+pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    operands: [(&Surface<T>, bool); 2],
+    band: Band,
+) -> Result<geom_core::Interval, AnalyticRung3Refusal> {
+    if !operands.iter().all(|(s, _)| is_analytic(s)) {
+        return Err(AnalyticRung3Refusal::Unsupported {
+            what: "the tangent touch reads two analytic operands",
+        });
+    }
+    crate::pcurve_cache::touch_enclosure(carrier, params, operands, band)
+        .map_err(|(at, e)| AnalyticRung3Refusal::of_offset(operands[at].0.kind(), e))
 }
 
 /// Limb 2 against `operand`, decided on what the composite read of the

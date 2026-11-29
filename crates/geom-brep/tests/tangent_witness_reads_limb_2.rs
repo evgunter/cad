@@ -96,17 +96,14 @@ const WHOLE: (f64, f64) = (0.0, core::f64::consts::TAU);
 #[test]
 fn the_meridian_villarceau_and_coaxial_witnesses_clear_through_limb_2() {
     let lane = NurbsLane::<f64>::certified();
-    let eps = band().zero();
     for (what, (partner, circle)) in [
         ("meridian", meridian(0.0)),
         ("villarceau", villarceau()),
         ("coaxial", equator()),
     ] {
         for (side, surface) in [("torus", torus()), ("partner", partner)] {
-            let bound = lane
-                .tangent_witness(&circle, WHOLE, &surface, band())
-                .unwrap_or_else(|e| panic!("{what}, {side}: limb 2 clears: {e:?}"));
-            assert!(bound <= eps, "{what}, {side}: within ε, {bound:e}");
+            let got = lane.tangent_witness(&circle, WHOLE, &surface, band());
+            assert_eq!(got, Ok(()), "{what}, {side}: limb 2 clears");
         }
     }
 }
