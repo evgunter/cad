@@ -153,3 +153,5 @@ Both moved again, and the difference left is one of order.
 - **Ship gates named:** the fixed ray landed or PR 7700 answered; a row that the tilted cut certifies whole at ± 0.05 and ± 0.1 with the reading on; the corpus differential holding "certified to anything else: 0"; the planted-flip golden re-cut with its reason; mass measured; (A) the hull minted as an atom checked for determinism, the per-ask cost in a shipped build; (B) the round-3 test-only instrument with a row asserting it asked.
 
 **Reconciliation ends: agreed recommendation.** The `[ev]` PR is opened with both final `For Ev` sections verbatim; the row is recorded there (first byte 241: two designers; second byte 208, even: Opus 5.5 is A, Fable 5.2 is B; the mapping stays here until Ev decides).
+
+**Put to Ev as `[ev]` PR 7852 at 02:48 UTC 2026-11-29** (branch `boxfinish/ev-a-margin-reads-its-form`): the agreed recommendation with both round-8 `For Ev` sections verbatim, labelled A and B. Row 7852 (two-designer table, the recommendation half) is on that branch; the mapping (A = Opus 5.5, B = Fable 5.2; bytes 241, 208) is filled in once Ev decides.
