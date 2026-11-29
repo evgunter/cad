@@ -419,3 +419,30 @@
     - `minted_read` drops edges as well as faces.
     - The head is 26 commits behind main.
   - Fix pass sent: release refusal; docs matched to code (twins, `fate_of`, the "one home" claim); a wider pin; a removed-member `ci` row; a P2 row for the twin rule's blind spots and the point-key re-derivation; merge main and re-run.
+- 2026-11-29 PR 7832 (interior-minted) merged as 39e0a47f54 on its fix-pass evidence, on the merged tree against main 5b07da25a4:
+  - `ci` at both ε is identical.
+  - The 160 paired slow rows match (147/3/10 on both sides).
+  - Built→refused is empty.
+  - Every job is green except mesh-budget, which is main's hang, filed on INSIDE.
+
+  Row closed. A P2 for the twin rule's blind spots was filed.
+
+  **Hand-back: HELDRECORDS is blocked.** Every remaining P0/P1 row waits on EMBED's PR 7124 (`a-finished-body-holds-its-contact-records-at-every-door`), open and untouched since 2026-11-24 06:20Z:
+  - the split stack: PR 7421 → PR 7481, the latter carrying the merged parting-division (PR 7783);
+  - the nested-assemble cut;
+  - the parted record;
+  - the ringed-wall re-measure;
+  - the at-rest gate flip.
+
+  `a-built-sliver…` stays parked on its own blocker.
+
+  **When PR 7124 merges:**
+  1. Retarget 7421 to main and merge it.
+  2. Merge 7481.
+  3. Pin the tube-in-ball witnesses once the stack carries PR 7602.
+  4. Close the curved-face division row.
+  5. Dispatch the four blocked rows.
+
+  **Lessons from this sitting, already in the log:**
+  - A carry or records change merges only on a full default-profile per-test diff over topo, sweep **and editor-core** against its base. PR 7745 left four reds that a `ci`-only bar missed.
+  - Main's slowdown and its wrong `point_in_solid` answer since INSIDE's PR 7801 are filed P0 on INSIDE. That slowdown makes sweep's slow set and the mesh-budget job impractical until it is fixed.

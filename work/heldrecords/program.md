@@ -2,7 +2,7 @@
 id: heldrecords
 kind: program
 title: HELDRECORDS — a finished body holds its contact records, and every door gates what it returns at tier 3′
-status: active
+status: blocked
 opened: 2026-10-28
 group: kernel/boolean/split
 prefix: heldrecords/
@@ -10,6 +10,7 @@ tag: (HELDRECORDS orchestrator)
 paths: [crates/topo/src/splitting/*, crates/topo/src/boolean/*, crates/topo/src/census.rs, crates/topo/src/census/*, crates/editor-core/src/eval/wire.rs, crates/topo/src/chord_join.rs]
 keep_out: [opened 2026-10-28 by SPLITDOOR's seam cut per work/README.md Track size - SPLITDOOR measured 46 against 30 and its records chain is one story Ev ratified on PR 5967 (2026-10-28) - every row moved by git mv with id and body unchanged and a dated note - shares crates/topo/src/splitting/* and boolean/* with SPLITDOOR, CLEAVE and the HONE family by design, census.rs with ATREST and RESTREAD, wire.rs with WIRE and TALLY, so run scripts/work.py territory on your branch and announce the seam where changes are coupled - ATREST holds the census's curved edge-edge count row (the-census-cannot-settle-a-curved-edge-edge-count-on-a-splits-sliver-sides) and WIRE the document's dropped split records (a-split-in-the-document-drops-its-operands-contact-records), both blockers of this track's gate flip - REACHHOLD holds the Boolean door's census (boolean-door-runs-the-census-over-its-result), which gates the Boolean's own tier-3′ verdict, TOUCHREC merged in on 2026-11-20 (docs/doc-ledger/touchrec-merges-into-heldrecords.md) - it held no P0 or P1 row, from TOUCHREC: opened 2026-11-01 by CLEAVE's split on its semantic seams (Ev, from TOUCHREC: in chat, from TOUCHREC: 2026-11-01) - CLEAVE measured 114 budget points against 30 and was cut into CLEAVE (lines slits rings fate cuts and orbit ties, from TOUCHREC: and every row in flight) TANGRIM PARTING TOUCHREC ONEREAD and SEAL, from TOUCHREC: with one row each to HELDRECORDS and BORDERS - every row moved by git mv with its id and body unchanged and a dated Slate triage note on the row - this track shares crates/topo/src/splitting/* crates/topo/src/boolean/* and chord_join.rs with CLEAVE CLEAVETAIL SPLITDOOR and the HONE family by design, from TOUCHREC: shared ground is legitimate per the README's 2026-09-20 rule and what is owed is awareness while a lane is live, from TOUCHREC: so run scripts/work.py territory on your branch and announce the seam in the PR where the changes are coupled]
 budget: 32
+blocked_on: [a-finished-body-holds-its-contact-records-at-every-door]
 ---
 
 **A finished body holds its own contact records, and every door gates what
