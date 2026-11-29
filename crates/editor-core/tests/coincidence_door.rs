@@ -3315,15 +3315,19 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
 /// each residual whole, a function of the variables it does not show
 /// zero, and names one construction as the recourse; three of the
 /// four pairs' residuals pass the term budget, and the door names the
-/// budget. With the union's members named in the other order every row
-/// reads the same.
+/// budget. With the union's members named in the other order the same
+/// rows are proven and the abutting pair's residual fits the budget:
+/// the reason is read off the margin the union recorded, which follows
+/// the order of its members, where the door's own reading of each pair
+/// is the same in both orders
+/// (`work/boxfinish/an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget.md`).
 /// The world's `⊔`
 /// records the union's base, which the union mints from the two, on the
 /// floor's top at rest, and the carrier verdict proves it: the base and
 /// the floor's top are one plane by their stored carriers.
 ///
-/// Red if the scene's rows change in kind, site or proof, or a row's
-/// proof or reason follows the order of the union's members.
+/// Red if either scene's rows change in kind, site or proof, or a row
+/// is proven in one order of the union's members and not in the other.
 #[test]
 fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
     let cd = crate::corpus::blocks_on_one_floor::document();
@@ -3345,15 +3349,35 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
         ]
     );
     let ev = run(&cd.doc);
-    // The union's members named in the other order: every pair is read
-    // with its operands exchanged.
-    let (_, mut exchanged) = door_lines(&crate::corpus::blocks_on_one_floor::members_exchanged());
-    let mut stated = lines.clone();
-    exchanged.sort();
-    stated.sort();
+    // The union's members named in the other order.
+    let (_, exchanged) = door_lines(&crate::corpus::blocks_on_one_floor::members_exchanged());
+    let proven = |lines: &[String]| -> Vec<String> {
+        let mut kinds: Vec<String> = lines
+            .iter()
+            .map(|line| line.split('/').next().expect("a line").to_owned())
+            .collect();
+        kinds.sort();
+        kinds
+    };
     assert_eq!(
-        exchanged, stated,
-        "every row reads alike with the union's two members exchanged"
+        proven(&exchanged),
+        proven(&lines),
+        "the same rows are proven with the members exchanged"
+    );
+    assert_eq!(
+        exchanged,
+        [
+            flush,
+            "SameOriented PlaneLadder SameConstruction",
+            "SameOriented PlaneLadder unproven/Numeric/Budget",
+            "SameOriented PlaneLadder unproven/Numeric/Budget",
+            "SameOpposite PlaneLadder unproven/Numeric/OneConstruction",
+            on,
+            on,
+            on,
+            on,
+        ],
+        "the members exchanged: the abutting pair's recorded residual fits the budget"
     );
     let at_rest: Vec<String> = at_rest_rows(&cd.doc, &ev)
         .iter()

@@ -10,7 +10,7 @@
 //!    `‖n₁ × n₂‖·arm` (`plane_eq_parallel`, the arm the extent's
 //!    radius, the offsets read at its centre) definitely positive ⇒
 //!    [`CarrierRelation::Distinct`]; else the pair's offset
-//!    ([`pair_offset`], `plane_eq_offset`) definitely positive ⇒
+//!    ([`PairReading`], `plane_eq_offset`) definitely positive ⇒
 //!    parallel-but-offset ⇒ `Distinct`.
 //! 2. **Zero glues** (D10, Booleans): an offset margin decided Zero is
 //!    one plane, `SameOriented` or `SameOpposite` by the decided
@@ -19,29 +19,9 @@
 //!    band is a sliver and refuses ([`CarrierEqError::Undecided`]):
 //!    near-coincidence never silently becomes contact (F6).
 //!
-//! **The offset holds no decided sign and no operand order**
-//! ([`pair_offset`]). With `dᵢ = nᵢ·(oᵢ − c)` each plane's signed
-//! distance from the extent's centre `c` and `fᵢ = c + dᵢ·nᵢ` the
-//! centre's foot on plane `i`, the second plane's foot stands
-//! `e₁₂ = d₁ − (n₁·n₂)·d₂ = n₁·(f₁ − f₂)` off the first plane, and the
-//! first's stands `e₂₁ = d₂ − (n₁·n₂)·d₁` off the second. Each is read
-//! at the feet of the region in use and never at a plane's stored
-//! origin, which may lie any distance along its plane from that region.
-//!
-//! The two are one claim to second order: `e₂₁ = −(n₁·n₂)·e₁₂ +
-//! ‖n₁ × n₂‖²·d₂`, and the same with the planes exchanged, so their
-//! magnitudes differ by no more than `‖n₁ × n₂‖²·max(|d₁|, |d₂|)`,
-//! second order in the tilt the parallelism rung has bounded. Either is
-//! by itself a reading of the planes' offset. The ladder reads their
-//! geometric mean, `√|e₁₂·e₂₁|`, which lies between the two
-//! magnitudes: exchanging the planes exchanges the two factors and
-//! nothing else, so the margin is the same number, and as an expression
-//! it is zero exactly where either factor is. `e₁₂` holds the first
-//! normal once and the second twice, `e₂₁` the other way round, so
-//! where one normal carries a sign factor `λ` the other does not, one
-//! factor is zero given `λ² ≡ 1` and the other with nothing asked of
-//! `λ`: the pair is one plane as an expression whichever plane is named
-//! first. The orientation rung only labels the verdict.
+//! The offset holds no decided sign and is the same with the planes
+//! exchanged ([`PairReading`], which says what it reads and on what
+//! premise); the orientation rung only labels the verdict.
 //!
 //! In-band parallelism and orientation margins escalate typed
 //! ([`CarrierEqError::Escalated`]), naming the rung that could not decide
@@ -136,27 +116,23 @@ pub fn oriented_plane_eq<T: Decide>(
 /// coincidence: the offset's decided Zero.
 ///
 /// The verdict and its margins are the same with `p1` and `p2`
-/// exchanged, at every scalar. At `f64` the margins are the pose's
-/// values to rounding. At `Interval` they enclose every pose the
-/// descriptions admit, so a Zero holds for all of them. At a symbolic
-/// scalar the offset is zero as an expression where either mirror
-/// offset is ([`pair_offset`]), and the orientation is read off the
-/// value alone.
+/// exchanged, at every scalar ([`PairReading`]). At `f64` the margins
+/// are the pose's values to rounding. At `Interval` they enclose every
+/// pose the descriptions admit, so a Zero holds for all of them. At a
+/// symbolic scalar the offset is zero as an expression where both
+/// mirror offsets are, and the orientation is read off the value alone.
 pub(crate) fn plane_ladder<T: Decide>(
     p1: &PlaneDesc<T>,
     p2: &PlaneDesc<T>,
     extent: &ConsumedExtent<T>,
     band: Band,
 ) -> Result<CarrierVerdict, CarrierEqError> {
-    // Offsets read at the extent's centre (`d = n̂·(origin − c)`) for
-    // the geometric rungs, which lever the angular data at its radius.
-    let centre = extent.reach.center();
+    // The angular data are levered at the extent's radius.
     let arm = extent.reach.lever();
-    let d1 = p1.normal.dot(p1.origin - centre);
-    let d2 = p2.normal.dot(p2.origin - centre);
+    let pair = PairReading::of(p1, p2, extent.reach);
 
     // Rung 1: definite-different by geometry. Parallelism first.
-    let parallel_margin = Margin::levered(p1.normal.cross(p2.normal).norm(), arm);
+    let parallel_margin = Margin::levered(pair.cross.norm(), arm);
     // The offset's Zero below decides one plane only with this one, so
     // the row's margin stands for both.
     let parallel = match decide_reported("plane_eq_parallel", parallel_margin, band) {
@@ -189,8 +165,7 @@ pub(crate) fn plane_ladder<T: Decide>(
     // dimensionless, and the length band wants the displacement the
     // orientation flip induces at the arm (rim-dimensional audit,
     // class (c); |cos| ≈ 1 here so the margin is ≈ ±arm, decisive).
-    let cos = p1.normal.dot(p2.normal);
-    let sign_margin = Margin::levered(cos, arm);
+    let sign_margin = Margin::levered(pair.cos, arm);
     // The orientation this decision makes definite is the relation the
     // offset's Zero glues under, and enters no margin. A zero has no
     // side to read, so it is the gate's rejection.
@@ -204,15 +179,18 @@ pub(crate) fn plane_ladder<T: Decide>(
         NonzeroSign::Positive => CarrierRelation::SameOriented,
         NonzeroSign::Negative => CarrierRelation::SameOpposite,
     };
-    let offset_margin = Margin::of(pair_offset(d1, d2, cos));
+    let offset_margin = Margin::of(pair.offset);
     match CoincidenceMeasure::decide("plane_eq_offset", offset_margin, band) {
-        // The offset is a magnitude: a definite sign is apart.
         Ok(
             offset @ Decided {
-                sign: Sign::Positive | Sign::Negative,
+                sign: Sign::Positive,
                 ..
             },
         ) => Ok(CarrierVerdict::Apart(offset)),
+        Ok(Decided {
+            sign: Sign::Negative,
+            ..
+        }) => unreachable!("the offset is the larger of two magnitudes"),
         // Rung 2: one plane, decided by its margin — Zero glues.
         Ok(Decided {
             sign: Sign::Zero,
@@ -228,14 +206,78 @@ pub(crate) fn plane_ladder<T: Decide>(
     }
 }
 
-/// **The offset between two near-parallel planes, read from both**
-/// (module docs): the geometric mean `√|e₁₂·e₂₁|` of the two mirror
-/// offsets, from each plane's signed distance `d1`, `d2` from the
-/// region's centre and the normals' cosine `cos`. Never negative, the
-/// same number with the planes exchanged, and zero as an expression
-/// where either mirror offset is.
-pub(crate) fn pair_offset<T: geom_core::Real>(d1: T, d2: T, cos: T) -> T {
-    ((d1 - cos * d2) * (d2 - cos * d1)).abs().sqrt()
+/// **What the ladder and the face-pair door's bound read of two planes
+/// over a region**: the one home of the pair's reading.
+///
+/// **The point.** With `c` the region's centre, `pᵢ = oᵢ + nᵢ × ((c −
+/// oᵢ) × nᵢ)` is on plane `i` as a polynomial identity, whichever way
+/// `nᵢ` is spelled and whatever its length (`n·(n × w) ≡ 0`). For a unit
+/// normal its value is the centre's foot on the plane; for a normal off
+/// unit by `η` it is a point of the plane `2η` of the foot's in-plane
+/// distance from the origin away. It is never the stored origin, which
+/// may lie any distance along the plane from the region.
+///
+/// **The offsets.** `e₁₂ = n₁·(p₂ − p₁) = n₁·(o₂ − o₁) + (n₁ × n₂)·((c −
+/// o₂) × n₂)` is how far the second plane's point stands off the first
+/// plane (scaled by `|n₁|`), and `e₂₁` the same with the planes
+/// exchanged. Each holds its own normal once outside the cross product,
+/// so a sign factor a normal carries multiplies `m·(o₂ − o₁)`, zero as
+/// an expression where the other plane's origin is on this one as a
+/// formula, and the second term is zero where `n₁ × n₂` is: nothing
+/// asks a normal's square to fold. No decided sign enters.
+///
+/// **The reading.** `offset = max(|e₁₂|, |e₂₁|)`. Exchanging the planes
+/// exchanges the two magnitudes and negates `cross`, so the offset, the
+/// cosine and the cross product's norm are the same numbers at `f64`
+/// and the same enclosures at `Interval`. At a symbolic scalar the
+/// offset is zero as an expression only where both magnitudes are (the
+/// tier folds a `max` of two zero forms and no other).
+///
+/// **The premise: each plane meets the region's ball.** Only then is
+/// `pᵢ` in the region, and only then does the offset at the two points
+/// speak for the planes over the ball: the two mirror offsets differ by
+/// `‖n₁ × n₂‖²` times a plane's distance from the centre, which the
+/// parallelism rung bounds only out to the ball's radius. An extent
+/// that encloses a face of each plane meets both, so an extent that
+/// does not is the kernel's defect, checked in debug builds at a scalar
+/// that reads a certified enclosure (`Interval`); `f64` and the
+/// symbolic scalars read none.
+pub(crate) struct PairReading<T: geom_core::Real> {
+    /// The normals' cross product, `n₁ × n₂`.
+    pub(crate) cross: Vec3<T>,
+    /// The normals' cosine.
+    pub(crate) cos: T,
+    /// The larger of the two mirror offsets' magnitudes.
+    pub(crate) offset: T,
+}
+
+impl<T: Decide> PairReading<T> {
+    /// The reading of `p1` and `p2` over `reach`.
+    pub(crate) fn of(p1: &PlaneDesc<T>, p2: &PlaneDesc<T>, reach: crate::ExtentBall<T>) -> Self {
+        let centre = reach.center();
+        debug_assert!(
+            [p1, p2].iter().all(|p| {
+                // Asked only of a scalar that reads an enclosure, so a
+                // symbolic one builds nothing for the check.
+                p.normal.x.enclosure_probe().is_none()
+                    || (p.normal.dot(p.origin - centre).abs() - reach.radius())
+                        .enclosure_probe()
+                        .is_none_or(|(lo, _)| lo <= 0.0)
+            }),
+            "a plane of the pair does not meet the extent's ball: the extent encloses no face of it"
+        );
+        let off = |a: &PlaneDesc<T>, b: &PlaneDesc<T>| {
+            a.normal.dot(b.origin - a.origin)
+                + a.normal
+                    .cross(b.normal)
+                    .dot((centre - b.origin).cross(b.normal))
+        };
+        Self {
+            cross: p1.normal.cross(p2.normal),
+            cos: p1.normal.dot(p2.normal),
+            offset: off(p1, p2).abs().max(off(p2, p1).abs()),
+        }
+    }
 }
 
 /// The parallelism rung's refusal of a margin decided definitely
@@ -605,10 +647,10 @@ mod tests {
     /// whose normal carries a sign factor spelled ten ways, on one plane
     /// as formulas: at the ladder and at the pair door the coincidence
     /// discharges alike in both orders, at 256 terms and at 4096, and
-    /// every spelling is proven. Red where the offset is read in one
-    /// order only: a spelling whose factor's square does not fold to one
-    /// (the first is spelling 4) then proves in one order and not the
-    /// other.
+    /// every spelling is proven. Red where one mirror offset alone is
+    /// read and it holds a normal twice (`d₁ − (n₁·n₂)·d₂`): a spelling
+    /// whose factor's square does not fold to one (the first is spelling
+    /// 4) then proves in one order and not the other.
     #[test]
     fn a_sign_factor_spelled_ten_ways_proves_alike_in_either_order() {
         for (max_terms, spelling) in (0..10)
@@ -627,6 +669,181 @@ mod tests {
                 stated,
                 [Some(true); 2],
                 "{max_terms} terms, spelling {spelling}: one plane as an expression"
+            );
+        }
+    }
+
+    /// A side of growing size over the variables `x` from `s`: one
+    /// variable, a difference of products, and sums of up to 24 terms.
+    fn side<T: Decide>(size: usize, x: &[T], s: usize) -> T {
+        let k = T::from_f64;
+        let sum = |r: std::ops::Range<usize>| x[r].iter().copied().fold(k(0.0), |a, b| a + b);
+        match size {
+            0 => x[s],
+            1 => x[s] * x[s + 1] - x[s + 2] * x[s + 3] + k(5.0),
+            2 => sum(s..s + 4) * sum(s + 4..s + 8) - sum(s..s + 3) * sum(s + 3..s + 6),
+            3 => sum(s..s + 8) * sum(s..s + 8) * sum(s..s + 4) - sum(s..s + 5),
+            4 => sum(0..24) - k(20.0),
+            5 => sum(s..s + 4) * sum(s + 4..s + 8) * sum(s..s + 2) - sum(s..s + 5),
+            6 => sum(0..23) - k(20.0),
+            7 => sum(0..22) - k(20.0),
+            _ => sum(0..16) - k(10.0),
+        }
+    }
+
+    /// Two walls on one plane as formulas, their normals carrying sign
+    /// factors the `shape`th way: one factor in both (0), one factor and
+    /// its negation's (1), a factor of its own in each (2), a literal
+    /// against a factor (3), one sloped chord's quotient normal in both
+    /// (4), and two literals (5).
+    fn factored_pair<T: Decide>(shape: usize, size: usize, x: &[T]) -> [PlaneDesc<T>; 2] {
+        let k = T::from_f64;
+        let unitise = |v: T| v / (v * v).sqrt();
+        let y = -(x[20] / k(2.0));
+        let level = |a: T, b: T| {
+            [
+                PlaneDesc {
+                    origin: Point3::new(k(0.0), k(0.0), y),
+                    normal: Vec3::new(k(0.0), k(0.0), a),
+                },
+                PlaneDesc {
+                    origin: Point3::new(x[7], k(0.0), y),
+                    normal: Vec3::new(k(0.0), k(0.0), b),
+                },
+            ]
+        };
+        match shape {
+            0 => {
+                let lam = unitise(side(size, x, 0));
+                level(lam, lam)
+            }
+            1 => {
+                let v = side(size, x, 0);
+                level(unitise(v), unitise(-v))
+            }
+            2 => level(unitise(side(size, x, 0)), unitise(side(size, x, 8))),
+            3 => level(k(1.0), unitise(side(size, x, 0))),
+            4 => {
+                let (dx, dy) = (side(size, x, 0), side(size.min(2), x, 8));
+                let len = (dx * dx + dy * dy).sqrt();
+                let n = Vec3::new(-(dy / len), dx / len, k(0.0));
+                let p = Point3::new(x[20], x[21], k(0.0));
+                let t = x[22];
+                [
+                    PlaneDesc {
+                        origin: p,
+                        normal: n,
+                    },
+                    PlaneDesc {
+                        origin: Point3::new(p.x + t * dx, p.y + t * dy, x[23]),
+                        normal: n,
+                    },
+                ]
+            }
+            _ => level(k(1.0), k(-1.0)),
+        }
+    }
+
+    /// Whether the ladder's and the pair door's coincidences discharge
+    /// for [`factored_pair`] at `max_terms`, and why not, the walls
+    /// `exchanged` or not.
+    fn factored_pair_proves(
+        max_terms: usize,
+        (shape, size): (usize, usize),
+        exchanged: bool,
+    ) -> [String; 2] {
+        use crate::carrier_eq::{CarrierDesc, pair_door_reading};
+        use geom_core::sym::deferred::{discharge_or_why, with_deferred_session};
+        use geom_core::{ParamSymbol, Real, Sym, SymBudget, SymRetry, SymRules};
+        type S = Sym<f64>;
+        let budget = SymBudget {
+            max_terms,
+            max_degree: 64,
+        };
+        let band = band();
+        with_deferred_session(budget, SymRules::shipped(), SymRetry::none(), || {
+            let x: Vec<S> = (0..24)
+                .map(|i| {
+                    S::param(
+                        ParamSymbol::new(test_utils::symbol_id(&format!("x{i}"))),
+                        1.0 + 0.1 * f64::from(i),
+                    )
+                })
+                .collect();
+            let [p1, p2] = factored_pair(shape, size, &x);
+            let (a, b) = if exchanged { (p2, p1) } else { (p1, p2) };
+            let extent = ConsumedExtent::arm(S::from_f64(1.0));
+            let ladder = plane_ladder(&a, &b, &extent, band)
+                .ok()
+                .and_then(CarrierVerdict::one);
+            let door = pair_door_reading(
+                &CarrierDesc::Plane(a),
+                &CarrierDesc::Plane(b),
+                &extent,
+                band,
+            )
+            .ok()
+            .and_then(|read| read.verdict().one());
+            [ladder, door].map(|one| match one {
+                None => "not one plane".to_owned(),
+                Some((_, margin)) => match discharge_or_why(margin) {
+                    Ok(()) => "proven".to_owned(),
+                    Err(why) => format!("{why:?}"),
+                },
+            })
+        })
+        .0
+    }
+
+    /// **A sign factor in either normal, in both, or in neither costs no
+    /// proof.** Forty-five pairs that are one plane as formulas (five
+    /// shapes of [`factored_pair`] at nine side sizes) and two literal
+    /// walls: at the ladder and at the pair door each reads alike, proof
+    /// and reason, with the walls exchanged; all 45 prove at 4,096
+    /// terms and 40 at 256, where the five left are the sloped chord at
+    /// sizes 3 to 7, over the budget; the literal pair proves. Red under
+    /// a reading that asks a normal's square to fold, which loses the
+    /// shared factor from about 16 terms (19 at the door at 256 terms),
+    /// and under one that multiplies a normal by the decided orientation
+    /// (20 at 256 terms and 30 at 4,096, no literal against a factor).
+    #[test]
+    fn a_sign_factor_in_either_normal_or_both_costs_no_proof() {
+        for max_terms in [256, 4096] {
+            let mut proven = [0, 0];
+            let mut unproven = Vec::new();
+            for shape in 0..5 {
+                for size in 0..9 {
+                    let stated = factored_pair_proves(max_terms, (shape, size), false);
+                    assert_eq!(
+                        stated,
+                        factored_pair_proves(max_terms, (shape, size), true),
+                        "{max_terms} terms, shape {shape}, size {size}: stated and exchanged"
+                    );
+                    for (count, read) in proven.iter_mut().zip(&stated) {
+                        *count += usize::from(read == "proven");
+                    }
+                    if stated != ["proven", "proven"] {
+                        unproven.push((shape, size, stated));
+                    }
+                }
+            }
+            let want = if max_terms == 256 { 40 } else { 45 };
+            assert_eq!(
+                proven,
+                [want, want],
+                "{max_terms} terms: the ladder's and the door's proofs of 45; unproven {unproven:?}"
+            );
+            assert!(
+                unproven.iter().all(|(shape, size, read)| *shape == 4
+                    && (3..=7).contains(size)
+                    && read == &["OverTheBudget", "OverTheBudget"]),
+                "{max_terms} terms: only the sloped chord at sizes 3 to 7, over the budget: \
+                 {unproven:?}"
+            );
+            assert_eq!(
+                factored_pair_proves(max_terms, (5, 0), false),
+                ["proven", "proven"],
+                "{max_terms} terms: two literal walls"
             );
         }
     }

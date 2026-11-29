@@ -49,6 +49,27 @@ the two directions are spelled as exact `±` copies):
   angle is the normal's. Not this unit's; its Zero rests on the value
   wherever `axis·n` is not a literal.
 
+**Three more, named by the one-plane unit's second review** (read, not
+run; the same magnitude-of-a-cosine shape):
+- `geom-brep/src/props/curved.rs`, the cone's rim arm:
+  `props_cone_circle_tilt`, `(1 − |n_c·axis|)·cos_a`;
+- `geom-brep/src/props/curved.rs`, `props_rim_fit`, where it reads
+  `|w·axis|`;
+- `geom-brep/src/pair_section/cones.rs`, `GeneratorAlongAxis`,
+  `|d·axis| − cos`.
+
+**What the class costs, measured on the plane reading.** A reading
+that squares a description's own unit vector to avoid a sign pays for
+it where both operands share one factor: the one-plane unit's first
+sign-free forms held a normal twice (`d₁ − (n₁·n₂)·d₂`, then the
+geometric mean of the two mirror offsets), and lost proofs main's
+linear `d₁ − σ·d₂` had once the shared side reached about 16 terms
+(the second review's 45-pair matrix: 12 pairs lost at 256 terms, 8 at
+4,096). So the sign-free bound proposed below, `√2·‖a₁ × a₂‖`, and any
+other, is measured against a factor shared by both operands before it
+is built; the plane reading's remedy was a form linear in each
+operand's own vector (`geom_brep::plane_eq::PairReading`).
+
 **A neighbour with the sign fixed by the question** (read, not run):
 `topo/src/shell.rs`'s moved-walls pairing reads two walls as opposed
 through `(a.normal + b.normal).norm()` (`shell_walls_antiparallel`) and

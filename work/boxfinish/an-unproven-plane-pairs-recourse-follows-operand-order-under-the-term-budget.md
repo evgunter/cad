@@ -1,110 +1,113 @@
 ---
 id: an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget
 kind: issue
-title: An unproven plane pair's recourse follows the order its two faces are read in: the one-plane offset holds its second operand's normal twice in one product, so one order passes the term budget and the other fits it
-status: closed
+title: An unproven plane pair that is not one construction reads Budget where main read OneConstruction, because the placement term of the sign-free offset is cubic in the normals; and the reason follows the order of a union's members through the margin the union recorded
+status: open
 opened: 2026-11-24
 priority: P2
 cost: M
-closed: 2026-11-28
-pr: 7710
-branch: boxfinish/one-plane
 ---
 
 
-
 Found by the one-plane unit
-(`the-one-plane-reading-multiplies-a-normal-by-a-decided-sign`,
-`boxfinish/one-plane`, 2026-11-24) while writing its operand-order row.
+(`the-one-plane-reading-multiplies-a-normal-by-a-decided-sign`, PR
+7710). It is a recourse that misstates a cause: for a pair that is NOT
+one plane as a formula, main's door read the residual whole, found it
+not zero, and said so (`unproven/Numeric/OneConstruction`, with the
+construction offered); on PR 7710's form some of those rungs say
+`unproven/Numeric/Budget`, which names the door's limit where the cause
+is the pair. No verdict and no proof is involved: the pairs glue
+numerically either way.
 
-**What is there.** `geom_brep::plane_eq::plane_ladder`'s offset is
-`d₁ − (n₁·n₂)·d₂`, with `dᵢ = nᵢ·(oᵢ − c)`, and the face-pair door's
-bound holds the same product. Where a union's plane pair is not one
-plane as a formula, the coincidence door reports why the replay left
-it: `coincide::replay::prove_row` discharges the margin the union
-RECORDED for the pair (`replayed.margin`), and names `Budget` where a
-form of it passes the door's term budget (256 terms) and
-`OneConstruction` where the forms fit and do not reduce to zero.
+## What is there
 
-**Measured** (the unit's head, default ε, the gate's profile):
-`coincidence_door::two_blocks_resting_on_one_floor_are_one_plane_at_their_bases`.
-- In the corpus scene's order the abutting `SameOpposite PlaneLadder`
-  pair reads `unproven/Numeric/Budget`; with the union's two members
-  named in the other order
-  (`corpus::blocks_on_one_floor::members_exchanged`) it reads
-  `unproven/Numeric/OneConstruction`. The same rows are proven in both
-  orders, and every ring seat of `g_ring_closure_measure` proves alike
-  with its two cells exchanged. On main's form (`d₁ − σ·d₂`) all four
-  of the scene's unproven plane rungs read `OneConstruction` in the
-  stated order; the exchanged order was not run on main.
-- **Asking the exchanged form where the first ends on `Budget` buys
-  nothing at the door's own reading** (a mutant of
-  `coincide::replay::carrier_verdict`, not kept: on
-  `Undischarged::OverTheBudget` it reads the pair again with the two
-  seats exchanged). In each scene two pairs end over the budget, the
-  exchanged ask is over the budget for both too, three forms a margin
-  each time (so six more forms a scene), and no label moves. The door's
-  own ladder reading is over the budget in BOTH operand orders for the
-  pair whose label follows the scene's order, so the label is not that
-  reading's: it is the recorded margin's, which the union took over its
-  own extent in its own order.
-- **It is the budget.** With the door's budget at 1024 terms (a mutant
-  of `replay::BUDGET`, not kept) all four unproven plane rungs read
-  `OneConstruction` in both orders, as on main, and no direct reading
-  ends over the budget. The row cost 5.8 s there against 1.2 s at 256.
-  So every form of these margins lies under 1024 terms, and the
-  recorded margin of the abutting pair straddles 256 between the two
-  orders.
+`geom_brep::plane_eq::PairReading` reads each plane at a point of its
+own in the region that is on the plane as a polynomial identity,
+`pᵢ = oᵢ + nᵢ × ((c − oᵢ) × nᵢ)`. A mirror offset is then
+`n₁·(o₂ − o₁) + (n₁ × n₂)·((c − o₂) × n₂)`. The second term places the
+reading at the region; it is zero as an expression where the normals
+are parallel as formulas, and cubic in the normals where they are not.
+Main's placement term was `(n₁ − σ·n₂)·(c − o₂)`, linear, and holds the
+decided sign the unit removed. So for a pair that is one plane by
+values and not as a formula, the residual is larger than main's, and
+some pass the door's 256-term budget.
 
-**The cause is not traced into the tier.** Which form of the recorded
-margin passes 256 terms in one order and not the other was not looked
-at. The unit first read the cause off the formula (the offset holds
-its second operand's normal twice in one product, so it is larger with
-the heavier normal second); the exchanged-ask mutant does not support
-that as the whole account, since the direct reading is over the budget
-either way.
+## Measured (PR 7710's third form, against its merge base `94786d8ca`)
 
-**What it cost: more than a label.** This row first said no verdict
-moves. That was false, and the review of PR 7710 showed it on the
-frozen head `a99cefc81`: the one offset `d₁ − (n₁·n₂)·d₂` is linear in
-the first normal's sign factor and quadratic in the second's, so
-- whether a pair is PROVEN one plane followed the operand order (of ten
-  spellings of a sign factor, three proved in one order only, at the
-  ladder and at the pair door, one of them still at 4,096 terms), and
-- at `f64` and `Interval` the verdict itself followed the order at the
-  band's edge (121 of 400k near-band poses at the pair door, 151 at the
-  ladder, 34 of 20k at `Interval`; main's form: none).
+The review's corpus differential (43 documents; every row's relation,
+site, margin, discharge and proof at `f64`, and the rows at
+`Interval`): 12 of 722 lines differ, and 6 distinct rungs read
+`unproven/Numeric/Budget` where the base reads
+`unproven/Numeric/OneConstruction`:
+- `blocks_on_one_floor`: 3 of its 4 unproven plane rungs (the two
+  flush pairs after the first, and the abutting `SameOpposite` pair);
+- the same scene with the union's members exchanged
+  (`corpus::blocks_on_one_floor::members_exchanged`): 2 (the abutting
+  pair reads `OneConstruction`);
+- `kitchen_sink`: 1.
 
-The label on the floor row was the same defect seen from below the
-proof level.
+No relation, site, proven row or node outcome differs. (Under the
+unit's second form, the geometric mean of the two mirror offsets, 17
+rungs moved: `corner_table` 4, `kitchen_sink` 2, `kiss_carry` 2, the
+floor's scenes 9.)
 
-## Closed (2026-11-28, PR 7710's fix pass)
+`coincidence_door::two_blocks_resting_on_one_floor_are_one_plane_at_their_bases`
+pins both scenes' labels.
 
-The reading is a symmetric function of the pair
-(`geom_brep::plane_eq::pair_offset`): the ladder and the pair door read
-the geometric mean of the two mirror offsets, `√|e₁₂·e₂₁|`, which is
-the same number with the planes exchanged and is zero as an expression
-where either mirror offset is. Measured on the fix pass:
-- the ten-spelling matrix proves every spelling in both orders, at 256
-  and at 4,096 terms
-  (`plane_eq::tests::a_sign_factor_spelled_ten_ways_proves_alike_in_either_order`);
-- 20,000 near-band poses read alike to the bit in both orders at `f64`
-  and, every twentieth, at `Interval`
-  (`plane_eq::order_fuzz::a_plane_pair_reads_alike_in_either_order`);
-- the floor row reads the same labels with the union's members
-  exchanged, and asserts it: in both orders one flush pair reads
-  `OneConstruction` and the other three unproven plane pairs read
-  `Budget` (one more rung than the one-order form named the budget
-  on; that it is the product of the two mirror offsets passing 256
-  terms is read from the pins, not traced in the tier).
+## Second finding: the reason follows the order of a union's members
 
-**What is left, and where it is.** Nothing of the order dependence.
-The cost of the symmetric form is a larger residual on a pair that is
-NOT one plane as a formula: three of the floor scene's four unproven
-plane pairs now name the budget where main named one construction.
-That is the door's term budget against a form's size, the same
-question as any other `Budget` reason, and no row is opened for it
-here. The measurement above at 1,024 terms was taken on the one-order
-form; it was not re-taken on the symmetric one.
+The two floor scenes differ in one label (the abutting pair: `Budget`
+as stated, `OneConstruction` with the members exchanged). It is not
+the plane reading's operand order:
+- the reading is the same to the bit with its two planes exchanged, at
+  every scalar (`plane_eq::order_fuzz`, the two symbolic matrices);
+- asked at the door through `topo::boolean::seated_pair_decided` in
+  both orders, in each scene (a probe in
+  `coincide::replay::carrier_verdict`, not kept), the four pairs read
+  `Otherwise`, `OverTheBudget`, `OverTheBudget`, `OverTheBudget`, each
+  alike in both orders, and the same in both scenes.
+
+The label is read off the margin the union RECORDED for the pair
+(`coincide::replay::prove_row`, `replayed.margin`), and that margin is
+over the budget in one scene and fits it in the other, while the
+door's own reading of the same pair is over the budget in both. The
+union's rows also come out in a different order in the two scenes. So
+a union hands the ladder a different description or a different extent
+per member order (its glue reads over the faces the verdict moves, and
+which side moves follows the member order). Which of the two is not
+traced. On main all four rungs read `OneConstruction` in both scenes,
+so main neither shows nor rules out the same dependence.
+
+Earlier readings of this row, withdrawn: that no verdict moved under
+the unit's first form (false: the first review showed proofs and
+band-edge verdicts following the operand order, which the symmetric
+reading ended), and that the label followed the plane offset's operand
+order (the probes above).
+
+## The remedy found, as the next step
+
+The caller hands the ladder a point of each face that is on its plane
+as a formula (a vertex of the face). The offset is then
+`n₁·(v₂ − v₁)`, linear, with no placement term, the smallest residual,
+and likely read whole where main's was. What it costs:
+- every caller of the ladder passes a point of each face
+  (`topo::boolean::seated_pair_decided` and the glue, `merge_faces`,
+  `reduce`, `vtxfac`, `chart_region`), and
+  `geom_brep::oriented_plane_eq`'s public signature changes;
+- a face's vertex must be on its own plane AS A FORMULA, or the Zero
+  is a theorem about vertices: either two more claims per pair
+  (`nᵢ·(vᵢ − oᵢ)`, joined to the coincidence) or a premise on every
+  face maker.
+
+Not weighed: whether a larger door budget is the cheaper answer (on
+the unit's first form, 1,024 terms read every such rung
+`OneConstruction` at about five times the floor row's time; not
+re-taken on this form).
+
+**Done when** a plane pair that is not one plane as a formula reads
+the reason main's did on the six rungs above, and the abutting pair's
+reason is the same in both orders of the floor scene's members or the
+union's recorded margin is shown to be where it parts and held by its
+own row.
 
 Signed: (BOXFINISH one-plane lane)

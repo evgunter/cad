@@ -581,9 +581,9 @@ which is what actually moves the number.
 | boolean/ops.rs:1194–1480 | bool_sphere_* | radius/gap differences; sin × radius | m | OK |
 | geom-brep/plane_eq.rs | plane_eq_parallel | sin(n̂1,n̂2) × arm | m | OK |
 | geom-brep/plane_eq.rs | plane_eq_orient | cos(n̂1,n̂2) × arm | m | FIXED (was bare cosine) |
-| geom-brep/plane_eq.rs | plane_eq_offset | the pair's offset `√\|e₁₂·e₂₁\|` (`plane_eq::pair_offset`): the geometric mean of the two mirror offsets `e₁₂ = d₁ − (n̂₁·n̂₂)·d₂` and `e₂₁ = d₂ − (n̂₁·n̂₂)·d₁`, each `dᵢ = n̂ᵢ·(oᵢ − c)` a plane's signed distance from the consumed extent's centre `c`. Each mirror offset is how far the centre's foot on one plane stands off the other, read at the region in use and at no stored origin; the two magnitudes differ by at most `sin²·max(\|d₁\|, \|d₂\|)`, second order in the tilt `plane_eq_parallel` has read within the zero band at the extent's arm. No decided sign enters it, it is the same number with the planes exchanged, and it is never negative | m | OK |
+| geom-brep/plane_eq.rs | plane_eq_offset | the pair's offset (`plane_eq::PairReading`, which states it, its premise and what it means at each scalar): the larger magnitude of the two mirror offsets, each a plane's point in the region off the other plane; never negative, the same with the planes exchanged, no decided sign | m | OK |
 | geom-brep/carrier_eq.rs (`at_consumed_extent`, the undeclared posture through `rest::carrier_pair_verdict`) | plane_eq_parallel / plane_eq_orient / carrier_cyl_axis_parallel at the carrier-pair door | sin (cos) of the two normals or axes × the farthest reach of a ball enclosing both faces from the pivot the kind's position datum is read at, re-anchored nearest the ball's centre: the centre itself (plane, offsets read there), the foot of the centre on the second axis (cylinder) | m | FIXED (TANG; was a 1 m `T::one()` arm) |
-| geom-brep/carrier_eq.rs (`declared_reading`) | carrier_plane_reach / carrier_sphere_reach / carrier_cyl_reach / tt_coincident (the torus pair's bound, `geom_brep::TorusDisplacement`) | the declared pair's displacement over its consumed extent, bounded above at every point of the ball: the position datum read at the pivot + the axes' chord under the nearer sign, `min(\|a₁ − a₂\|, \|a₁ + a₂\|)` (`pair_section::line_tilt`), × the reach from it (a levered value, through `Margin::levered`) + the radius differences, summed; a sum of lengths. A plane pair's is the pair's offset (`plane_eq_offset`'s) read at the ball's centre + the normals' sine `‖n̂₁ × n̂₂‖` × the ball's radius + `‖n̂₁ × n̂₂‖²·(\|d₁\| + \|d₂\|)`, the term that makes the one sum a bound from either plane; it is the same number with the planes exchanged | m | OK (TANG; replaces deciding each datum on its own, which bridged nearly twice the band) |
+| geom-brep/carrier_eq.rs (`declared_reading`) | carrier_plane_reach / carrier_sphere_reach / carrier_cyl_reach / tt_coincident (the torus pair's bound, `geom_brep::TorusDisplacement`) | the declared pair's displacement over its consumed extent, bounded above at every point of the ball: the position datum read at the pivot + the axes' chord under the nearer sign, `min(\|a₁ − a₂\|, \|a₁ + a₂\|)` (`pair_section::line_tilt`), × the reach from it (a levered value, through `Margin::levered`) + the radius differences, summed; a sum of lengths. A plane pair's is the pair's offset (`plane_eq_offset`'s) + the normals' sine `‖n̂₁ × n̂₂‖` × the ball's radius (`carrier_eq::plane_pair_bound`), a bound from either plane and the same with the planes exchanged | m | OK (TANG; replaces deciding each datum on its own, which bridged nearly twice the band) |
 | geom-brep/carrier_eq.rs (`declared_reading`) | carrier_plane_reach_floor / carrier_*_reach_floor / tt_coincident_floor | the larger of the radius difference less the rest of the upper bound (a bound across the whole ball) and each face vertex's distance from the other carrier less its own; floored at zero | m | OK (TANG) |
 | geom-brep/src/pair_section/torus_coincidence.rs (`tori_coincide`) | tt_coincident / carrier_torus_axis_parallel / carrier_torus_center / carrier_torus_major_radius / carrier_torus_minor_radius / tt_coincident_straddle | the bound on two ring tori's distance (centre separation + major-radius difference + the larger of the axes' chord and `\|a₁ × a₂\|`, × the larger major radius + minor-radius difference), and each datum alone (the tilt as `\|a₁ × a₂\|` × the larger major radius), read by the torus pose and the carrier ladder | m | OK |
 | boolean/recl.rs:224–748 | side_code / bool_ee_collinear | side_code as in the sectors.rs row (`flank_key`); cos/sin × sector arms for the rest. The edge-edge membership reads each solid's line cone through `link::Cone` (the `link_*` rows) | m | OK |
@@ -2051,6 +2051,55 @@ Flagged, NOT fixed here (dispositions):
   `fitted_defects`, runs both ways). **Carried as
   `k_stats::unlogged("F47", ..)`**. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
+- **F48** (added by BOXFINISH's witness-premises unit, PR 7716) every
+  `props_*` premise and classification of a closed-form face asked a
+  second time — `topo/src/props.rs` `lifted_closed_form`, whose whole
+  body is the unlogged scope, so both its callers (`rederive_faces` and
+  the test door `closed_form_reads`) read it alike. At a scalar whose
+  sums round (`f64`), check 7's certified read runs a curved face's
+  closed form again at the interval scalar over the face's geometry
+  lifted (`closed_form_or_carried` → `quad_lane::closed_form` →
+  `closed_form_of::<Interval>`). The predicates are the role walk's
+  own, on the same face at the same node (the same function,
+  `closed_form_of`, runs both ways), so the log loses no kind of
+  premise, only the repeat.
+
+  **What keeps it off the log**: a scalar whose sums are enclosures
+  takes the walk's sums and asks nothing again (`walked_closed_form`),
+  so a logged repeat is recorded by the `f64` witness and by no
+  interval leaf, and the two verdict vectors part at it with no
+  decision differing.
+
+  **What its decisions still steer**, each off the log:
+  1. *A refusal refuses the face.* It is returned by value
+     (`MassPropsError::Face`, the refusal's own payload) and the role
+     is `VolumeUncomputable`, as before.
+  2. *A first refusal about the shell's reference is swallowed.*
+     `closed_form_or_carried` then reads the face about the world
+     origin and carries it, answering `moved = false`; that is
+     `Rederived::recentred`, whose `false` is `SignLimit::WorldOrigin`,
+     on which `certify_role` reads again tight and, the sign still
+     unread, answers `Unresolved` where it would answer `Open`. The
+     escalation that first refusal logged is dropped with the scope.
+  3. *Its enclosure is the value `positive_volume_exact` is decided
+     on* at such a scalar. That decision is logged, by its own door.
+
+  **Why no reader loses by it.** The log has two readers
+  (`k_stats::unlogged`'s contract): the verdict-diff engine and the
+  subdivision driver. Both read LEAVES, and a leaf is replayed only at
+  an exact-witness scalar, where this pass is not run at all: nothing
+  it would have logged can be on a leaf's log. Of the witness's log the
+  engine reads the verdicts, which F48 makes the leaf's; a witness's
+  escalations are read by no one — `drive::classify_replay`, the one
+  reader of a node's escalation log that acts on it, is called on
+  leaves. So outcome 2's dropped escalation was a cue no driver took,
+  and outcomes 1 and 3 reach the log by their own doors (the node's
+  failure, and `positive_volume_exact`).
+
+  The margins and their dimensions are the logged checks' own.
+  **Carried as `k_stats::unlogged("F48", ..)`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `topo` `props::lifted_pass_rows`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
