@@ -142,3 +142,64 @@ it and not move ratified text for it.
 - Sampling a box's diagonal hid a real crossing once (M16b's "members
   agree" on `assert_bound`): member samples take the corners.
 (BOXFINISH orchestrator)
+
+## The differential (M18, M19, M19a; 2026-11-29) and what the designers end on
+
+The threshold above is met. Over verb-built documents run through the
+driver, with the box arm off (`probe/M19-REPORT.md` on
+`boxfinish/probe-side-reading`; measured):
+
+- **190 leaves certify with the form reading on that do not today**:
+  47 on a tilted cut made through verbs only, 142 across
+  `editor-core`'s 312 drives, one on the tour (the cut plate's whole
+  box, refused at the budget today). Each rebuilt at `f64` at its
+  corners and interior members: 6,612 builds, no certifying vector
+  differing from the witness's. No empty intersection in any run.
+- **No certified leaf of the corpus becomes anything else.** Same-box
+  changes: bisect to certified 53; bisect to a NAMED flip 39 (planted,
+  real flips reached at larger boxes; one bit-exact golden,
+  `the_margin_thin_accounting_is_goldened_bit_exact`, is re-cut for
+  it).
+- **The tour's first drive does not move, and should not** (M18): all
+  511 splits and all 301 refusals are the document assertion's own
+  boundary.
+- **The least band:** on no driven document does the reading decide an
+  ask at the least band; the 24 asks the hold-back question turned on
+  exist only on the hand-built fixtures.
+- **Leaf time** is flat (tour 657 to 673 s, corpus 783 to 782 s).
+- **One regression, which is not the reading's** (M19a): on the tilted
+  cut a box that certifies whole today is refused with the reading on.
+  With an earlier ask decided the leaf completes, an unlogged check in
+  the side reader comes back undecided and drops the leaf's first ray,
+  and the leaf's record parts from the witness's with nothing turned.
+  It is latent on main behind one undecided margin and has its own
+  row: `an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log`.
+  The side reader's fixed ray removes it on this document.
+
+**Both designers:** the form reading is E12's rule for every margin
+that is not an identity, with the sentences this row keeps; a
+certified leaf speaks for the real geometry at every member and the
+witness's `f64` build, and nothing is built for the other meaning
+unless Ev chooses it (its mechanism is then a rule on the band: the
+form gives no sign at an exact comparison); no sampled hold-back.
+
+**What the unit does not ship without:**
+- the side reader's fixed ray landed, or the unlogged-check row
+  repaired, and a row that the tilted cut certifies whole at ± 0.05
+  and ± 0.1 with the reading on;
+- certified and refused mass, reading off against on, per population.
+  Measured (M21, `probe/M21-REPORT.md` at `87d12fef5b`): the corpus's
+  certified mass is unchanged (235.71 of its root boxes both ways; the
+  same set in 604 leaves where it took 694) and the refused mass
+  around each real flip is the same union; the tour gains one drive's
+  whole box (2.95 to 3.95 of 4); the tilted cut falls 2.83 to 0.71 of
+  4, all of it the parted leaves, none with a turned decision. The
+  gate that remains is the tilted cut's;
+- the corpus differential holding "certified to anything else: none"
+  on the same box, as a gate;
+- the planted-flip golden re-cut with its reason, not repaired;
+- the hull minted as an atom that carries its children, checked for
+  content keys and determinism (D9);
+- a test-only instrument that compares the form's answer with a
+  one-member rounded reading, with a row asserting it asked.
+(BOXFINISH orchestrator)
