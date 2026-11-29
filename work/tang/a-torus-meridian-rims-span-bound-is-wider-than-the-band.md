@@ -61,3 +61,20 @@ Two designers weighed the row (rounds 1 and 2; both Opus 5.5, Fable being out). 
 - **Gate on landing.** Once the residual passes, certificates of off-coaxial circles rest on `kappa_drift`, which has no soundness argument there (`the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument`: the `∇³F` term is uncharged; its oracle covers only near-coaxial misses, δ ≤ 1e-3). So this lands with off-coaxial drift (`dev > 0` on a torus or cone) read as not certifiable. It then certifies nothing new; that row's derivation, with its oracle extended to meridian poses, is what lets the ball-on-a-spine pair certify.
 - **Band.** Stays P1: it is two instruments for one claim (`work/README.md`, Priority).
 - Off-question rows filed: `work/germ/torus-curvature-bound-splits-its-residual-term-by-term.md`. The designers also measured `kappa_drift` on non-coaxial circles as loose (`8·r_c/r_eff²`, about 107 against `κ_rel` ≈ 16.5, converging in three halvings). That note goes onto the drift row.
+
+## 2026-11-29 — the build's 1e-12 fork, decided (TANG orchestrator, from two designers)
+
+The lane's first build read the touch as the two operands' limb-2 bounds summed. About 20 coaxial-fillet sweep rows then refused at ε 1e-12. Two designers weighed the result over two rounds.
+
+- **Not a floor: three causes.**
+  - (1) At f64 the reports were limb 2's stop values. Its rounds stop at the first round that clears ε, so the bound it returns is "something under ε" (m6_5 at 1e-12: sphere 5.79e-13 + cylinder 5.79e-13, against a net rounding of 1.35e-15). Summing two stop values lands in (ε, 2ε].
+  - (2) At Interval, limb 2's twin frame (`pcurve_cache::orthonormal_chart`, `Frame::of(o, te)`) is built from the torus's parameterisation reference `u_ref`, whose construction spread (±7.8e-15) enters every control. `fillet_h5_hostless_rim_interval` reads 1.55e-12 and stalls; with `u_ref` exact it reads 2.9e-13 and passes.
+  - (3) What remains is the quartic's R²/r conditioning, already `work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`, re-banded P1 today with its fix shape.
+- **Decided.**
+  - The **touch is one signed reading** of the pair's separation: per part, on one shared partition, `s = ε₁d₁ + ε₂d₂`, each `dᵢ` limb 2's signed distance (its metre conversion is `f` over a divisor certified positive per part), refined against s's own bound and decided at ε. This replaces the earlier bullet "the touch reads the two operands' limb-2 bounds summed". The sum is sound but answers a stricter question than the claim Ev ratified in PR 4595 (the pair touching within ε, the witness's position along the normal cancelling). A declared witness displaced δ along the shared normal of an exactly touching pair reads `s = 0`, yet the sum refuses once δ > ε/2.
+  - The witness claims stay limb 2's |dᵢ| at ε, and first-clear stopping is right for them.
+  - `NurbsLane::tangent_witness` stops exporting "where limb 2 stopped".
+  - Limb 2 frames a surface of revolution by its origin and axis alone, and a plane by its normal, never by `u_ref`.
+- **The split between the designers.** One leaned at the end to the sum refined toward a target (simpler; it reuses limb 2's data unchanged; stricter by at most a factor of 2 on a witness's offset, and reachable only with a handed-in witness). It called the choice close and named the signed form exact. The other moved to the signed form for that reason. The orchestrator takes the signed form on final-state grounds (`docs/prompts/designer.md` §4).
+- **Sequencing.** The two C2-reader changes (the signed per-part output and the `u_ref`-free frame) land in this row's PR, on PCERT's ground; PCERT has no orchestrator on the track. Any 1e-12 row still red after them is the quartic's, pinned with that reason to the SHELL row.
+- **Rejected:** re-pinning the rows to refuse (a capability loss at an admitted ε, which would be Ev's call); one composite of `f₁ − σf₂` (mixed units: m² against m⁴); a coaxial rung in `tangent.rs` (the claim stated twice).
