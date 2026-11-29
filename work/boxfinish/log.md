@@ -909,7 +909,7 @@
 - **Deviations to weigh in review:** a `PriorRefusal::Deferring` arm added and dropped again; "box arm off" measured by a hand-applied change, not on the probe branch; `Clone` derived on twelve kernel error types off the unit's fence; a clearance keyed by the whole box; docm9's store size not measured. The lane's growth-guard row is not shown red.
 - **Review:** letter H, dual tier, logged at dispatch. Two reviewers, one of each model, concurrently on `9fb4bbae9b8d`, one brief (fourteen claims, among them my three rulings: no wait, the census exclusion, the duplicates to a follow-up row).
 
-**2026-11-29 01:54 UTC — M19 is in: over every driven document the form reading turns no certified leaf into anything else except through the one parting of the tilted cut; it certifies 196 more leaves, each confirmed at its members.** (BOXFINISH orchestrator)
+**2026-11-29 01:54 UTC — M19 is in: over every driven document the form reading turns no certified leaf into anything else except through the one parting of the tilted cut; it certifies 190 leaves that do not certify today (47 on the tilted cut, 142 in the corpus, one on the tour), each confirmed at its members.** (BOXFINISH orchestrator)
 
 - **Populations** (`probe/M19-REPORT.md` on `boxfinish/probe-side-reading` at `21a4d1342e`; box arm off, main with PR 7712; reading on against off; verb-built documents through the driver only; measured): the tilted cut; the tour's four drives; `editor-core`'s 113 tests that drive (312 drives).
 - **The tour:** three drives identical, the first among them. One leaf differs: the cut plate's whole box (`cut_wall`, `max_leaves: 1`) is refused at the budget off and CERTIFIED on, by 24 `curve_carrier_gap` asks; 11 member builds equal the witness.
