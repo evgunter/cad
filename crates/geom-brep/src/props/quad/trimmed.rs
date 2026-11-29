@@ -103,10 +103,66 @@ const fn w_trimmed_composite(p_u: usize, p_v: usize) -> usize {
     }
 }
 
-/// Weight of one piece of the trimmed lane's rational arm
-/// ([`quotient_piece`]), by the chart's bidegree. PLACEHOLDER.
+/// Weight of one piece of the trimmed lane's rational arm, by the
+/// chart's bidegree: [`w_trimmed_composite`]'s piece on the quotient
+/// ([`QuotientIntegrand`]), whose inner rule reads `N`, `N_u` and `N_uu`
+/// where the polynomial piece reads `f_uu`, and whose box reads are taken
+/// span by span. Measured in release on this box (a timing probe,
+/// reverted): rounds 3 and 4 of the iso triangle on the curved chart of
+/// each bidegree (one interior knot each way) with weights constant along
+/// `v` and varying along `u`, twice, the dearest of the four readings.
+/// The same probe re-read the polynomial composite piece at
+/// 593–1 392 of [`w_trimmed_composite`]'s weight a millisecond, median
+/// 977, so a reading here is taken to that table's scale at 1 000
+/// weight a millisecond. The rational piece costs 2.2–2.5 times the
+/// polynomial one at every bidegree both read. A bidegree the table
+/// does not list takes `160·(p_u + 1)·(p_v + 1)²`, never below the
+/// dearest listed weight, as [`w_trimmed_composite`]'s fallback is
+/// stated.
+///
+/// | `(p_u, p_v)` | ms / piece | weight |
+/// |---|---|---|
+/// | (1, 1) | 0.386 | 390 |
+/// | (2, 1) | 0.829 | 830 |
+/// | (3, 1) | 1.254 | 1 250 |
+/// | (4, 1) | 1.977 | 1 980 |
+/// | (5, 1) | 2.844 | 2 840 |
+/// | (1, 2) | 1.315 | 1 310 |
+/// | (2, 2) | 2.088 | 2 090 |
+/// | (3, 2) | 3.171 | 3 170 |
+/// | (4, 2) | 4.463 | 4 460 |
+/// | (1, 3) | 2.755 | 2 760 |
+/// | (2, 3) | 4.499 | 4 500 |
+/// | (3, 3) | 6.758 | 6 760 |
+/// | (4, 3) | 8.615 | 8 620 |
+/// | (1, 4) | 4.757 | 4 760 |
+/// | (2, 4) | 8.079 | 8 080 |
+/// | (3, 4) | 10.92 | 10 920 |
+/// | (4, 4) | 14.78 | 14 780 |
 const fn w_trimmed_rational(p_u: usize, p_v: usize) -> usize {
-    w_trimmed_composite(p_u, p_v)
+    match (p_u, p_v) {
+        (1, 1) => 390,
+        (2, 1) => 830,
+        (3, 1) => 1_250,
+        (4, 1) => 1_980,
+        (5, 1) => 2_840,
+        (1, 2) => 1_310,
+        (2, 2) => 2_090,
+        (3, 2) => 3_170,
+        (4, 2) => 4_460,
+        (1, 3) => 2_760,
+        (2, 3) => 4_500,
+        (3, 3) => 6_760,
+        (4, 3) => 8_620,
+        (1, 4) => 4_760,
+        (2, 4) => 8_080,
+        (3, 4) => 10_920,
+        (4, 4) => 14_780,
+        _ => {
+            let formula = 160 * (p_u + 1) * (p_v + 1) * (p_v + 1);
+            if formula > 14_780 { formula } else { 14_780 }
+        }
+    }
 }
 
 /// Pieces per `General` image at round 0, doubling per round — the
@@ -737,8 +793,8 @@ fn area_cell(
 /// flux integrand `f = ⟨S, S_u×S_v⟩` at one collapse pair. Every global
 /// sup, lune, monotone rate and gap lever is one of these.
 enum Chart {
-    Polynomial(PolyChart),
-    Rational(Quotient),
+    Polynomial(Box<PolyChart>),
+    Rational(Box<Quotient>),
 }
 
 /// A polynomial chart's position grid and its derivative ladder to the
@@ -778,18 +834,23 @@ impl PolyChart {
 /// makes `f = N/w(u)³`, `N = ⟨A, A_u×A_v⟩`, a polynomial in `v` over a
 /// function of `u` alone, so the inner rule stays exact on `N`.
 ///
-/// The quotient's second partial `f_uu` and the area element's range
-/// and slopes are the rational lane's own statement of them
-/// ([`MeasureCells`]), read per hull block ([`QuotientBlocks`]); the
-/// point, tangent and normal reads below are the quotient rule over
-/// interval enclosures of `A`, `w` and their partials, sound over any
-/// collapse because each is a pointwise identity.
+/// The area element's range and slopes are the rational lane's own
+/// statement of them ([`MeasureCells`]), read per hull block
+/// ([`QuotientBlocks`]); the flux rule's reads ([`QuotientIntegrand`])
+/// and the point, tangent and normal reads below are the quotient rule
+/// over interval enclosures of `A`, `w` and their partials, sound over
+/// any collapse because each is a pointwise identity.
 pub(super) struct Quotient {
     a: PatchGrid,
     au: Option<PatchGrid>,
     av: Option<PatchGrid>,
     w: PatchGrid,
+    auu: Option<PatchGrid>,
+    auv: Option<PatchGrid>,
+    avv: Option<PatchGrid>,
     wu: Option<PatchGrid>,
+    wuu: Option<PatchGrid>,
+    breaks: (Vec<f64>, Vec<f64>),
     blocks: QuotientBlocks,
 }
 
@@ -834,12 +895,22 @@ impl Quotient {
             dv.0,
             tb_v.hi().min(dv.1),
         ))?;
+        let (au, av) = (a.deriv_u(), a.deriv_v());
+        let wu = w.deriv_u();
         Ok(Self {
-            au: a.deriv_u(),
-            av: a.deriv_v(),
-            wu: w.deriv_u(),
+            auu: au.as_ref().and_then(PatchGrid::deriv_u),
+            auv: au.as_ref().and_then(PatchGrid::deriv_v),
+            avv: av.as_ref().and_then(PatchGrid::deriv_v),
+            wuu: wu.as_ref().and_then(PatchGrid::deriv_u),
+            au,
+            av,
+            wu,
             a,
             w,
+            breaks: (
+                net.knots_u().breakpoints().collect(),
+                net.knots_v().breakpoints().collect(),
+            ),
             blocks: QuotientBlocks::build(net, rect)?,
         })
     }
@@ -852,14 +923,113 @@ impl Quotient {
     fn numerator(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
         flux_at(&self.a, self.au.as_ref(), self.av.as_ref(), u, v)
     }
+
+    /// `f = N/w³` ([`Self::over`]).
+    fn flux(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
+        self.over(u, v, |u, v| {
+            [self.numerator(u, v) / self.weight(u, v).powi(3)]
+        })[0]
+    }
+
+    /// `A`, `A_u`, `A_v`, `w` and `w_u` at one collapse pair.
+    fn jet(&self, u: Collapse<'_>, v: Collapse<'_>) -> (RVec3, RVec3, RVec3, Interval, Interval) {
+        (
+            self.a.vec(u, v),
+            grid_vec(self.au.as_ref(), u, v),
+            grid_vec(self.av.as_ref(), u, v),
+            self.weight(u, v),
+            grid_vec(self.wu.as_ref(), u, v)[0],
+        )
+    }
+
+    /// `read` at `u × v`, each `Over` side read span by span at its
+    /// enclosed parameter ([`Collapse::AtSpan`]) and the readings
+    /// hulled. A range hull is the control net's, span-granular, and the
+    /// quotient rule's dependency widens it past use (a tangent hull that
+    /// loses its direction refuses every monotone piece); the de Boor
+    /// enclosure at an interval narrows with the interval.
+    fn over<const N: usize>(
+        &self,
+        u: Collapse<'_>,
+        v: Collapse<'_>,
+        read: impl Fn(Collapse<'_>, Collapse<'_>) -> [Interval; N],
+    ) -> [Interval; N] {
+        let (us, vs) = (span_reads(&self.breaks.0, u), span_reads(&self.breaks.1, v));
+        let mut out: Option<[Interval; N]> = None;
+        for su in &us {
+            for sv in &vs {
+                let got = read(su.collapse(), sv.collapse());
+                out = Some(match out {
+                    None => got,
+                    Some(h) => core::array::from_fn(|k| Interval::hull(h[k], got[k])),
+                });
+            }
+        }
+        out.unwrap_or([Interval::refused(); N])
+    }
+}
+
+/// One side of a [`Quotient::over`] read: the collapse as given, or one
+/// span's part of an `Over` range.
+enum SpanRead<'a> {
+    Given(Collapse<'a>),
+    Span { mid: f64, t: Interval },
+}
+
+impl SpanRead<'_> {
+    fn collapse(&self) -> Collapse<'_> {
+        match self {
+            Self::Given(c) => *c,
+            Self::Span { mid, t } => Collapse::AtSpan { mid: *mid, t },
+        }
+    }
+}
+
+/// An `Over` range cut at the interior breakpoints of `breaks` into one
+/// read per span it meets (a point range on a breakpoint reads both
+/// spans beside it); any other collapse as given.
+fn span_reads<'a>(breaks: &[f64], c: Collapse<'a>) -> Vec<SpanRead<'a>> {
+    let Collapse::Over(range) = c else {
+        return vec![SpanRead::Given(c)];
+    };
+    let (lo, hi) = (range.start(), range.end());
+    let n = breaks.len();
+    let mut cuts = vec![lo];
+    cuts.extend(
+        breaks[1..n - 1]
+            .iter()
+            .copied()
+            .filter(|&k| lo < k && k < hi),
+    );
+    cuts.push(hi);
+    let mut out = Vec::new();
+    for w in cuts.windows(2) {
+        if w[0] < w[1] {
+            out.push(SpanRead::Span {
+                mid: geom::mid_param(w[0], w[1]),
+                t: Interval::from_bounds(w[0], w[1]),
+            });
+        }
+    }
+    if out.is_empty() {
+        for w in breaks.windows(2) {
+            if w[0] <= lo && lo <= w[1] {
+                out.push(SpanRead::Span {
+                    mid: geom::mid_param(w[0], w[1]),
+                    t: pt(lo),
+                });
+            }
+        }
+    }
+    out
 }
 
 impl Chart {
     fn of(net: &PatchNet<'_>, tb_u: Interval, tb_v: Interval) -> Result<Self, PropsError> {
         if net.is_rational() {
-            Ok(Self::Rational(Quotient::of(net, tb_u, tb_v)?))
+            Ok(Self::Rational(Box::new(Quotient::of(net, tb_u, tb_v)?)))
         } else {
-            Ok(Self::Polynomial(PolyChart::of(net)))
+            Ok(Self::Polynomial(Box::new(PolyChart::of(net))))
         }
     }
 
@@ -876,10 +1046,10 @@ impl Chart {
     fn point(&self, u: Collapse<'_>, v: Collapse<'_>) -> RVec3 {
         match self {
             Self::Polynomial(c) => c.s.vec(u, v),
-            Self::Rational(q) => {
-                let (a, w) = (q.a.vec(u, v), q.weight(u, v));
+            Self::Rational(q) => q.over(u, v, |u, v| {
+                let (a, _, _, w, _) = q.jet(u, v);
                 a.map(|x| x / w)
-            }
+            }),
         }
     }
 
@@ -889,14 +1059,17 @@ impl Chart {
         match self {
             Self::Polynomial(c) => (grid_vec(c.su.as_ref(), u, v), grid_vec(c.sv.as_ref(), u, v)),
             Self::Rational(q) => {
-                let (a, w) = (q.a.vec(u, v), q.weight(u, v));
-                let wu = grid_vec(q.wu.as_ref(), u, v)[0];
-                let au = grid_vec(q.au.as_ref(), u, v);
-                let av = grid_vec(q.av.as_ref(), u, v);
-                (
-                    core::array::from_fn(|k| (au[k] - a[k] / w * wu) / w),
-                    av.map(|x| x / w),
-                )
+                let t: [Interval; 6] = q.over(u, v, |u, v| {
+                    let (a, au, av, w, wu) = q.jet(u, v);
+                    core::array::from_fn(|k| {
+                        if k < 3 {
+                            (au[k] - a[k] / w * wu) / w
+                        } else {
+                            av[k - 3] / w
+                        }
+                    })
+                });
+                ([t[0], t[1], t[2]], [t[3], t[4], t[5]])
             }
         }
     }
@@ -908,15 +1081,12 @@ impl Chart {
                 &grid_vec(c.su.as_ref(), u, v),
                 &grid_vec(c.sv.as_ref(), u, v),
             ),
-            Self::Rational(q) => {
-                let (a, w) = (q.a.vec(u, v), q.weight(u, v));
-                let wu = grid_vec(q.wu.as_ref(), u, v)[0];
-                let au = grid_vec(q.au.as_ref(), u, v);
-                let av = grid_vec(q.av.as_ref(), u, v);
+            Self::Rational(q) => q.over(u, v, |u, v| {
+                let (a, au, av, w, wu) = q.jet(u, v);
                 let (base, tb) = (cross(&au, &av), cross(&a, &av));
                 let w3 = w.powi(3);
                 core::array::from_fn(|k| (w * base[k] - wu * tb[k]) / w3)
-            }
+            }),
         }
     }
 
@@ -924,22 +1094,19 @@ impl Chart {
     fn flux(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
         match self {
             Self::Polynomial(c) => flux_at(&c.s, c.su.as_ref(), c.sv.as_ref(), u, v),
-            Self::Rational(q) => q.numerator(u, v) / q.weight(u, v).powi(3),
+            Self::Rational(q) => q.flux(u, v),
         }
     }
 }
 
-/// **The quotient statement's per-block hulls** over the trim column:
-/// `f_uu`, and the area element's range and slope bounds, on the
-/// knot-aligned hull blocks ([`HULL_BLOCKS_PER_SPAN`] per span, as the
+/// **The quotient statement's area reads** over the trim column: the
+/// area element's range and slope bounds on the knot-aligned hull blocks ([`HULL_BLOCKS_PER_SPAN`] per span, as the
 /// rational patch lane takes them), read once at face entry. A read over
 /// a region hulls every block the region meets; a region outside the
 /// blocks has no reading.
 struct QuotientBlocks {
     edges_u: Vec<f64>,
     edges_v: Vec<f64>,
-    /// `hull(f_uu)` per block, row-major in `u` then `v`.
-    flux_uu: Vec<Interval>,
     /// `(sup|∂_u(S_u×S_v)|, sup|∂_v(S_u×S_v)|, hull|S_u×S_v|)` per block.
     area: Vec<(f64, f64, Interval)>,
 }
@@ -952,11 +1119,6 @@ impl QuotientBlocks {
         let edges_u = knot_aligned_cuts(u0, u1, HULL_BLOCKS_PER_SPAN, kv_u.knots());
         let edges_v = knot_aligned_cuts(v0, v1, HULL_BLOCKS_PER_SPAN, kv_v.knots());
         let (cells_u, cells_v) = (span_cells(kv_u, &edges_u)?, span_cells(kv_v, &edges_v)?);
-        let flux_uu = measure
-            .block_hulls(&cells_u, &cells_v)?
-            .into_iter()
-            .map(|(uu, _)| uu)
-            .collect();
         let area = cells_u
             .iter()
             .flat_map(|u| cells_v.iter().map(|v| measure.area_bounds(u, v)))
@@ -964,7 +1126,6 @@ impl QuotientBlocks {
         Ok(Self {
             edges_u,
             edges_v,
-            flux_uu,
             area,
         })
     }
@@ -979,32 +1140,6 @@ impl QuotientBlocks {
         let first = (0..n).find(|&i| edges[i + 1] >= lo)?;
         let last = (first..n).rev().find(|&i| edges[i] <= hi)?;
         Some(first..last + 1)
-    }
-
-    /// An enclosure of `∫_{v₀}^{top} f_uu(u, s) ds` for every `u` in
-    /// `[p, q]` and every top in `top`: each block's `v` length under
-    /// the top times its hull over the `u` blocks `[p, q]` meets.
-    fn column_uu(&self, p: f64, q: f64, top: Interval) -> Option<Interval> {
-        let us = Self::meeting(&self.edges_u, p, q)?;
-        let ev = &self.edges_v;
-        let nbv = ev.len() - 1;
-        if !top.is_certified() || top.lo() < ev[0] || top.hi() > ev[nbv] {
-            return None;
-        }
-        let mut acc = Interval::zero();
-        for j in 0..nbv {
-            let (e0, e1) = (ev[j], ev[j + 1]);
-            if e0 >= top.hi() {
-                break;
-            }
-            let reach = Interval::from_bounds(top.lo().clamp(e0, e1), top.hi().clamp(e0, e1));
-            let hull = us
-                .clone()
-                .map(|i| self.flux_uu[i * nbv + j])
-                .reduce(Interval::hull)?;
-            acc = acc + (reach - pt(e0)) * hull;
-        }
-        Some(acc)
     }
 
     /// The area element's reading over the region `u × v`, as
@@ -1196,11 +1331,21 @@ fn column_integral(
     top: Interval,
     integrand: &dyn Fn(Collapse<'_>) -> Interval,
 ) -> Interval {
+    column_integrals(wv, column, top, &|cv| [integrand(cv)])[0]
+}
+
+/// [`column_integral`] of several integrands read at the same nodes.
+fn column_integrals<const N: usize>(
+    wv: &[Interval],
+    column: &Column,
+    top: Interval,
+    integrand: &dyn Fn(Collapse<'_>) -> [Interval; N],
+) -> [Interval; N] {
     let mv = wv.len() - 1;
-    let mut inner = Interval::zero();
+    let mut inner = [Interval::zero(); N];
     let mut leg = |lo: Interval, hi: Interval, locator: f64| {
         let sc = hi - lo;
-        let mut row = Interval::zero();
+        let mut row = [Interval::zero(); N];
         for (k, wv_k) in wv.iter().enumerate() {
             #[allow(clippy::cast_precision_loss)]
             let v_k = lo + sc * (pt(k as f64) / pt(mv as f64));
@@ -1208,9 +1353,14 @@ fn column_integral(
                 mid: locator,
                 t: &v_k,
             };
-            row = row + *wv_k * integrand(cv);
+            let read = integrand(cv);
+            for (r, x) in row.iter_mut().zip(read) {
+                *r = *r + *wv_k * x;
+            }
         }
-        inner = inner + sc * row;
+        for (i, r) in inner.iter_mut().zip(row) {
+            *i = *i + sc * r;
+        }
     };
     for (c0, c1, cm) in &column.below {
         leg(pt(*c0), pt(*c1), *cm);
@@ -1247,17 +1397,18 @@ impl<'g> Curvature<'g> {
     }
 }
 
-/// **The trimmed lane's outer `u` rule**, chosen once at face entry by
-/// whether the exact rule's weights exist for the chord integrand's
-/// degree `3p_u + 3p_v − 1`.
+/// **The trimmed lane's outer `u` rule**, chosen once at face entry: the
+/// rational arm on a rational chart, and otherwise by whether the exact
+/// rule's weights exist for the chord integrand's degree
+/// `3p_u + 3p_v − 1`.
 pub(super) enum OuterRule<'g> {
     /// Closed Newton–Cotes weights of that order: exact on a piece.
     Exact(Vec<Interval>),
     /// The composite midpoint rule with its certified remainder.
     Composite(Box<Curvature<'g>>),
     /// The composite midpoint rule on a rational chart's quotient
-    /// ([`quotient_piece`]).
-    Rational(&'g Quotient),
+    /// ([`QuotientIntegrand`]), with the homogeneous net's curvature.
+    Rational(&'g Quotient, Box<Curvature<'g>>),
 }
 
 impl OuterRule<'_> {
@@ -1266,7 +1417,7 @@ impl OuterRule<'_> {
         match self {
             Self::Exact(_) => w_trimmed(p_u, p_v),
             Self::Composite(_) => w_trimmed_composite(p_u, p_v),
-            Self::Rational(_) => w_trimmed_rational(p_u, p_v),
+            Self::Rational(..) => w_trimmed_rational(p_u, p_v),
         }
     }
 
@@ -1276,7 +1427,7 @@ impl OuterRule<'_> {
     fn iso_pieces(&self, pieces: usize) -> usize {
         match self {
             Self::Exact(_) => 1,
-            Self::Composite(_) | Self::Rational(_) => pieces,
+            Self::Composite(_) | Self::Rational(..) => pieces,
         }
     }
 
@@ -1298,7 +1449,7 @@ impl OuterRule<'_> {
     fn crossing_cut(&self) -> CrossingCut {
         match self {
             Self::Exact(_) => CrossingCut::Midpoint,
-            Self::Composite(_) | Self::Rational(_) => CrossingCut::Bracket,
+            Self::Composite(_) | Self::Rational(..) => CrossingCut::Bracket,
         }
     }
 }
@@ -1373,7 +1524,9 @@ struct ChordFlux {
 ///   enclosure width is the nodes' and weights' ring rounding and
 ///   nothing else. Crossings are cut at their bracket's midpoint, the
 ///   sliver returned for the caller's pad.
-/// - [`OuterRule::Composite`]: the midpoint rule on a piece `[p, q]`,
+/// - [`OuterRule::Composite`] and [`OuterRule::Rational`]: the midpoint
+///   rule on a piece `[p, q]` ([`composite_piece`], reading its
+///   integrand through [`PieceIntegrand`]),
 ///
 ///   ```text
 ///   ∫_p^q φ = h·φ(m) + (h³/24)·φ''(η),   φ'' = G_uu + 2ℓ′·f_u + ℓ′²·f_v,
@@ -1441,11 +1594,26 @@ fn chord_polygon_flux(
                 }
                 OuterRule::Composite(k) => {
                     let c = chart.poly();
-                    let (su, sv) = (c.su.as_ref(), c.sv.as_ref());
-                    composite_piece(&c.s, su, sv, k, wv, &vbreaks, &chord, &cut.gaps, p, q)
+                    let integrand = PolyIntegrand {
+                        s: &c.s,
+                        su: c.su.as_ref(),
+                        sv: c.sv.as_ref(),
+                        k,
+                    };
+                    composite_piece(&integrand, wv, &vbreaks, &chord, &cut.gaps, p, q)
                 }
-                OuterRule::Rational(quotient) => {
-                    quotient_piece(quotient, wv, &vbreaks, &chord, &cut.gaps, p, q)
+                OuterRule::Rational(quotient, k) => {
+                    let integrand = QuotientIntegrand {
+                        numerator: PolyIntegrand {
+                            s: &quotient.a,
+                            su: quotient.au.as_ref(),
+                            sv: quotient.av.as_ref(),
+                            k,
+                        },
+                        q: quotient,
+                        v0: vbreaks[0],
+                    };
+                    composite_piece(&integrand, wv, &vbreaks, &chord, &cut.gaps, p, q)
                 }
             };
             match read {
@@ -1511,14 +1679,143 @@ enum Piece {
     Column(f64),
 }
 
+/// **What the composite rule reads of its integrand** on a piece:
+/// `f` itself, the inner rule's `G_f` and `∫ f_uu`, and `(f_u, f_v)`.
+/// Every read is an enclosure over the collapses it is handed, so the
+/// rule's argument ([`chord_polygon_flux`]'s docs) holds for any
+/// integrand these answer for.
+trait PieceIntegrand {
+    /// `f` at one collapse pair.
+    fn f(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval;
+    /// `(G_f, ∫_{v₀}^{top} f_uu)` at `u`, by the inner rule; the second
+    /// only when `curvature` is asked for.
+    fn columns(
+        &self,
+        wv: &[Interval],
+        column: &Column,
+        u: Collapse<'_>,
+        top: Interval,
+        curvature: bool,
+    ) -> (Interval, Interval);
+    /// `(f_u, f_v)` at one collapse pair.
+    fn slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval);
+}
+
+/// A polynomial chart's integrand `f = ⟨S, S_u×S_v⟩`.
+struct PolyIntegrand<'a> {
+    s: &'a PatchGrid,
+    su: Option<&'a PatchGrid>,
+    sv: Option<&'a PatchGrid>,
+    k: &'a Curvature<'a>,
+}
+
+impl PieceIntegrand for PolyIntegrand<'_> {
+    fn f(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
+        flux_at(self.s, self.su, self.sv, u, v)
+    }
+
+    fn columns(
+        &self,
+        wv: &[Interval],
+        column: &Column,
+        u: Collapse<'_>,
+        top: Interval,
+        curvature: bool,
+    ) -> (Interval, Interval) {
+        let (s, su, sv) = (self.s, self.su, self.sv);
+        if curvature {
+            let uu = column_integral(wv, column, top, &|cv| flux_uu(s, su, sv, self.k, u, cv));
+            (Interval::refused(), uu)
+        } else {
+            let g = column_integral(wv, column, top, &|cv| flux_at(s, su, sv, u, cv));
+            (g, Interval::refused())
+        }
+    }
+
+    fn slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
+        flux_slopes(self.s, self.su, self.sv, self.k, u, v)
+    }
+}
+
+/// A rational chart's integrand `f = N/w³` ([`Quotient`]), `w` a
+/// function of `u` alone: the numerator's reads are the polynomial
+/// integrand's on the homogeneous net, and the quotient rule in `u`
+/// alone carries them through `w`,
+///
+/// ```text
+/// f_u  = (N_u·w − 3N·w_u)/w⁴,    f_v = N_v/w³,
+/// f_uu = (N_uu·w² − 6N_u·w_u·w − 3N·w_uu·w + 12N·w_u²)/w⁵,
+/// ```
+///
+/// the same quotient [`geom_core::spline::cell_measure_quotients`]
+/// states over a block (its `W_v` terms zero here), read pointwise so it
+/// narrows with the piece. `w` leaves every `v` integral, so the inner
+/// rule integrates `N`, `N_u` and `N_uu` exactly.
+struct QuotientIntegrand<'a> {
+    numerator: PolyIntegrand<'a>,
+    q: &'a Quotient,
+    /// A `v` the weight is read at: any, `w` being constant along `v`.
+    v0: f64,
+}
+
+impl QuotientIntegrand<'_> {
+    /// `(w, w_u, w_uu)` at `u`.
+    fn weight(&self, u: Collapse<'_>) -> [Interval; 3] {
+        let v = Collapse::At(self.v0);
+        [
+            self.q.weight(u, v),
+            grid_vec(self.q.wu.as_ref(), u, v)[0],
+            grid_vec(self.q.wuu.as_ref(), u, v)[0],
+        ]
+    }
+}
+
+impl PieceIntegrand for QuotientIntegrand<'_> {
+    fn f(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
+        self.q.flux(u, v)
+    }
+
+    fn columns(
+        &self,
+        wv: &[Interval],
+        column: &Column,
+        u: Collapse<'_>,
+        top: Interval,
+        curvature: bool,
+    ) -> (Interval, Interval) {
+        let n = &self.numerator;
+        let [w, wu, wuu] = self.weight(u);
+        if !curvature {
+            let g = column_integral(wv, column, top, &|cv| n.f(u, cv));
+            return (g / w.powi(3), Interval::refused());
+        }
+        let [g, gu, guu] = column_integrals(wv, column, top, &|cv| {
+            [
+                n.f(u, cv),
+                n.slopes(u, cv).0,
+                flux_uu(n.s, n.su, n.sv, n.k, u, cv),
+            ]
+        });
+        let uu = (w.sqr() * guu - pt(6.0) * w * wu * gu - pt(3.0) * w * wuu * g
+            + pt(12.0) * wu.sqr() * g)
+            / w.powi(5);
+        (Interval::refused(), uu)
+    }
+
+    fn slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
+        let n = &self.numerator;
+        let [w, wu, _] = self.weight(u);
+        let (nu, nv) = n.slopes(u, v);
+        let f = n.f(u, v);
+        ((nu * w - pt(3.0) * f * wu) / w.powi(4), nv / w.powi(3))
+    }
+}
+
 /// One piece by the composite rule ([`chord_polygon_flux`]'s docs);
 /// `None` where a window does not certify.
 #[allow(clippy::too_many_arguments)]
 fn composite_piece(
-    s: &PatchGrid,
-    su: Option<&PatchGrid>,
-    sv: Option<&PatchGrid>,
-    k: &Curvature<'_>,
+    integrand: &dyn PieceIntegrand,
     wv: &[Interval],
     vbreaks: &[f64],
     chord: &Chord,
@@ -1526,146 +1823,45 @@ fn composite_piece(
     p: f64,
     q: f64,
 ) -> Option<Piece> {
-    let PieceSite { h, band, m, cell } = PieceSite::of(chord, vbreaks, gaps, p, q);
-    let Some(cell) = cell else {
-        return column_bound(vbreaks, p, q, band, |u, v| flux_at(s, su, sv, u, v));
-    };
+    let v0 = pt(vbreaks[0]);
     let (pi, qi) = (pt(p), pt(q));
+    let h = qi - pi;
+    let band = Interval::hull(chord.ell(pi), chord.ell(qi));
+    let m = geom::mid_param(p, q);
+    let in_gap = gaps.iter().any(|&(g0, g1)| p >= g0 && q <= g1);
+    let located = (p < m && m < q && !in_gap)
+        .then(|| {
+            let lm = chord.ell(pt(m));
+            let (vk, vk1) = cell_of(vbreaks, mid(lm));
+            (lm.lo() >= vk && lm.hi() <= vk1).then_some((vk, vk1))
+        })
+        .flatten();
+    let Some(cell) = located else {
+        let over_u = Collapse::Over(ParamRange::certified(Interval::hull(pi, qi))?);
+        let col = Collapse::Over(ParamRange::certified(Interval::hull(v0, band))?);
+        let f = integrand.f(over_u, col);
+        return Some(Piece::Column(h.hi() * ((band - v0) * f).mag()));
+    };
     let column = Column::under(vbreaks, cell);
     let mi = geom::mid_param(pi, qi);
     let cu = Collapse::AtSpan { mid: m, t: &mi };
-    let value = h * column_integral(wv, &column, chord.ell(mi), &|cv| flux_at(s, su, sv, cu, cv));
+    let value = h * integrand.columns(wv, &column, cu, chord.ell(mi), false).0;
     // `φ''` over the piece, every term read on the located cells'
     // polynomials at the piece's own brackets, so its enclosure narrows
     // with the piece.
     let piece = Interval::hull(pi, qi);
     let cu_piece = Collapse::AtSpan { mid: m, t: &piece };
-    let g_uu = column_integral(wv, &column, band, &|cv| flux_uu(s, su, sv, k, cu_piece, cv));
+    let g_uu = integrand.columns(wv, &column, cu_piece, band, true).1;
     let cv_band = Collapse::AtSpan {
         mid: column.mid_v,
         t: &band,
     };
-    let (fu, fv) = flux_slopes(s, su, sv, k, cu_piece, cv_band);
+    let (fu, fv) = integrand.slopes(cu_piece, cv_band);
     let slope = chord.slope;
     let phi2 = g_uu + pt(2.0) * slope * fu + slope.sqr() * fv;
     Some(Piece::Rule {
         value,
         remainder: h.sqr() * h / pt(24.0) * phi2,
-    })
-}
-
-/// Where a composite piece `[p, q]` of `chord` reads: its width, the
-/// band `ℓ` sweeps over it, its midpoint locator, and the located `v`
-/// cell — `None` inside a crossing's bracket, or below the resolution
-/// that locates its span.
-struct PieceSite {
-    h: Interval,
-    band: Interval,
-    m: f64,
-    cell: Option<(f64, f64)>,
-}
-
-impl PieceSite {
-    fn of(chord: &Chord, vbreaks: &[f64], gaps: &[(f64, f64)], p: f64, q: f64) -> Self {
-        let (pi, qi) = (pt(p), pt(q));
-        let m = geom::mid_param(p, q);
-        let in_gap = gaps.iter().any(|&(g0, g1)| p >= g0 && q <= g1);
-        let cell = (p < m && m < q && !in_gap)
-            .then(|| {
-                let lm = chord.ell(pt(m));
-                let (vk, vk1) = cell_of(vbreaks, mid(lm));
-                (lm.lo() >= vk && lm.hi() <= vk1).then_some((vk, vk1))
-            })
-            .flatten();
-        Self {
-            h: qi - pi,
-            band: Interval::hull(chord.ell(pi), chord.ell(qi)),
-            m,
-            cell,
-        }
-    }
-}
-
-/// An unlocated piece's first-order column bound `h·|ℓ − v₀|·sup|f|`,
-/// `f` read by `flux` over the piece's column.
-fn column_bound(
-    vbreaks: &[f64],
-    p: f64,
-    q: f64,
-    band: Interval,
-    flux: impl Fn(Collapse<'_>, Collapse<'_>) -> Interval,
-) -> Option<Piece> {
-    let v0 = pt(vbreaks[0]);
-    let (pi, qi) = (pt(p), pt(q));
-    let over_u = Collapse::Over(ParamRange::certified(Interval::hull(pi, qi))?);
-    let col = Collapse::Over(ParamRange::certified(Interval::hull(v0, band))?);
-    let f = flux(over_u, col);
-    Some(Piece::Column((qi - pi).hi() * ((band - v0) * f).mag()))
-}
-
-/// One piece by the rational chart's composite rule; `None` where a
-/// reading does not certify.
-///
-/// With `w` constant along `v`, `G_f(u, v) = G_N(u, v)/w(u)³`, and the
-/// piece's region — the trapezoid under `ℓ` over `[p, q]` — splits at
-/// `T = ℓ(m)`, `m` the exact midpoint:
-///
-/// ```text
-/// ∫_p^q G_f(u, ℓ(u)) du = ∫_p^q g_T + ∫_p^q ∫_T^{ℓ(u)} f(u, s) ds du,
-/// g_T(u) = ∫_{v₀}^{T} f(u, s) ds.
-/// ```
-///
-/// The rectangle is the midpoint rule on `g_T`, with the inner integral
-/// exact on `N` ([`column_integral`]) and divided by `w(m)³` once:
-/// `∫_p^q g_T ∈ h·g_T(m) + (h³/24)·g_T''`, `g_T'' = ∫_{v₀}^{T} f_uu`
-/// enclosed by the quotient statement's block hulls of `f_uu`
-/// ([`QuotientBlocks::column_uu`]). `f` is `C²` in `u` across the whole
-/// column, `[p, q]` lying in one `u` span. The second term is the band
-/// between `ℓ` and its midpoint value: `ℓ` is affine, so a constant
-/// integrates to zero over it, and taking that constant as the centre of
-/// `hull(f)` over the band's box leaves
-/// `|∫∫ (f − c)| ≤ |ℓ′|·(h²/4)·width(hull f)/2`.
-#[allow(clippy::too_many_arguments)]
-fn quotient_piece(
-    quotient: &Quotient,
-    wv: &[Interval],
-    vbreaks: &[f64],
-    chord: &Chord,
-    gaps: &[(f64, f64)],
-    p: f64,
-    q: f64,
-) -> Option<Piece> {
-    let flux =
-        |u: Collapse<'_>, v: Collapse<'_>| quotient.numerator(u, v) / quotient.weight(u, v).powi(3);
-    let PieceSite { h, band, m, cell } = PieceSite::of(chord, vbreaks, gaps, p, q);
-    let Some(cell) = cell else {
-        return column_bound(vbreaks, p, q, band, flux);
-    };
-    let (pi, qi) = (pt(p), pt(q));
-    let column = Column::under(vbreaks, cell);
-    let mi = geom::mid_param(pi, qi);
-    let cu = Collapse::AtSpan { mid: m, t: &mi };
-    let top = chord.ell(mi);
-    let n = column_integral(wv, &column, top, &|cv| quotient.numerator(cu, cv));
-    let w = quotient.weight(cu, Collapse::At(vbreaks[0]));
-    let value = h * n / w.powi(3);
-    let uu = quotient.blocks.column_uu(p, q, top)?;
-    let piece = Interval::hull(pi, qi);
-    let f_band = flux(
-        Collapse::AtSpan { mid: m, t: &piece },
-        Collapse::AtSpan {
-            mid: column.mid_v,
-            t: &band,
-        },
-    );
-    if !f_band.is_certified() {
-        return None;
-    }
-    let spread = pt(f_band.hi()) - pt(f_band.lo());
-    let band_pad = (pt(chord.slope.mag()) * h.sqr() * spread / pt(8.0)).hi();
-    Some(Piece::Rule {
-        value,
-        remainder: h.sqr() * h / pt(24.0) * uu + Interval::from_bounds(-band_pad, band_pad),
     })
 }
 
@@ -1889,12 +2085,21 @@ fn polygon_winding(cells: &[TrimCell]) -> f64 {
 /// visible, because the rule it belongs to is exact and its answer's
 /// width IS that rounding. Recorded rather than claimed guarded.
 ///
+/// **A rational chart** ([`Quotient`]) takes the composite rule on its
+/// quotient integrand `f = N/w³` at every bidegree, no closed rule being
+/// exact on a quotient ([`QuotientIntegrand`]); its weights must be
+/// constant along `v`, which keeps the inner rule exact on `N`. Its
+/// lunes, sups, rates and gap levers read the quotient over each box
+/// span by span ([`Quotient::over`]), and its area pads are the
+/// rational patch lane's quotient statement per hull block
+/// ([`QuotientBlocks`]).
+///
 /// # Errors
 ///
 /// [`PropsError`] — `accept`'s own refusal, an escalated funnel
-/// decision, a degenerate face, and the typed refusals of the rational
-/// chart, the rational image, the non-monotone piece and the inner
-/// Newton–Cotes window.
+/// decision, a degenerate face, and the typed refusals of a rational
+/// chart whose weights vary along `v` or are not positive, the rational
+/// image, the non-monotone piece and the inner Newton–Cotes window.
 #[allow(clippy::too_many_lines)] // one engine, kept whole like the cylinder lane
 pub fn trimmed_patch_face_rounds<T: Decide>(
     net: &PatchNet<'_>,
@@ -1921,7 +2126,14 @@ pub fn trimmed_patch_face_rounds<T: Decide>(
     // A rational chart's integrand is a quotient, which no closed rule
     // integrates exactly: it takes the composite rule on the quotient.
     let rule = match &chart {
-        Chart::Rational(quotient) => OuterRule::Rational(quotient),
+        Chart::Rational(quotient) => OuterRule::Rational(
+            quotient,
+            Box::new(Curvature::of(
+                quotient.auu.as_ref(),
+                quotient.auv.as_ref(),
+                quotient.avv.as_ref(),
+            )),
+        ),
         Chart::Polynomial(c) => match (3 * p_u + 3 * p_v)
             .checked_sub(1)
             .and_then(newton_cotes_weights)
@@ -2909,9 +3121,9 @@ mod tests {
         varying[4] = 2.0;
         match run(&varying) {
             Err(PropsError::QuadratureUnsupported { what }) => {
-                assert!(what.contains("RATIONAL chart"), "{what}");
+                assert_eq!(what, TRIM_RATIONAL_ALONG_V);
             }
-            other => panic!("a varying weight vector is rational: {other:?}"),
+            other => panic!("a weight varying along v is refused: {other:?}"),
         }
     }
 
@@ -3418,13 +3630,18 @@ mod tests {
             pub(super) pu: usize,
             pub(super) pv: usize,
             pub(super) control: Vec<[f64; 3]>,
+            /// One weight per control point: the chart is `A/w`.
+            pub(super) weights: Vec<f64>,
         }
 
         impl Chart {
             /// `f = ⟨S, S_u×S_v⟩` at an interior point of a knot cell.
             fn f(&self, u: f64, v: f64) -> f64 {
                 let (nu, nv) = (self.ku.len() - self.pu - 1, self.kv.len() - self.pv - 1);
+                // The homogeneous sums `A`, `A_u`, `A_v` and `w`, `w_u`,
+                // `w_v`, then `S = A/w` by the quotient rule.
                 let (mut s, mut su, mut sv) = ([0.0; 3], [0.0; 3], [0.0; 3]);
+                let (mut w, mut wu, mut wv) = (0.0, 0.0, 0.0);
                 for i in 0..nu {
                     let (bu, du) = (
                         basis(&self.ku, i, self.pu, u),
@@ -3435,13 +3652,21 @@ mod tests {
                             basis(&self.kv, j, self.pv, v),
                             basis_d(&self.kv, j, self.pv, v),
                         );
-                        let c = self.control[i * nv + j];
+                        let (c, wij) = (self.control[i * nv + j], self.weights[i * nv + j]);
+                        w += bu * bv * wij;
+                        wu += du * bv * wij;
+                        wv += bu * dv * wij;
                         for k in 0..3 {
-                            s[k] += bu * bv * c[k];
-                            su[k] += du * bv * c[k];
-                            sv[k] += bu * dv * c[k];
+                            s[k] += bu * bv * wij * c[k];
+                            su[k] += du * bv * wij * c[k];
+                            sv[k] += bu * dv * wij * c[k];
                         }
                     }
+                }
+                for k in 0..3 {
+                    s[k] /= w;
+                    su[k] = (su[k] - s[k] * wu) / w;
+                    sv[k] = (sv[k] - s[k] * wv) / w;
                 }
                 let n = [
                     su[1] * sv[2] - su[2] * sv[1],
@@ -3608,6 +3833,7 @@ mod tests {
             kv,
             pu,
             pv,
+            weights: vec![1.0; control.len()],
             control,
         }
     }
@@ -3912,7 +4138,7 @@ mod tests {
     fn a_trv_block_does_not_certify_a_piece_monotone() {
         let (ku, kvv, control, w) = flat_chart(3.0);
         let net = patch(&ku, &kvv, &control, &w);
-        let chart = Chart::Polynomial(PolyChart::of(&net));
+        let chart = Chart::Polynomial(Box::new(PolyChart::of(&net)));
         let band = Band::linear(Tol::witness()).unwrap();
         // The `Trv` rides on the LAST point, so the first step's advance
         // is certified and the row reads the rate, not the span.
@@ -3960,5 +4186,199 @@ mod tests {
             ),
             "a Trv trim endpoint converged: {got:?}"
         );
+    }
+
+    // ---------------------------------------------------------------
+    // The rational arm: a chart whose weights are constant along `v`.
+    // ---------------------------------------------------------------
+
+    /// The rational quarter cylinder of radius `r` and height `h` about
+    /// the z axis: `u` the quarter arc from `x̂` to `ŷ` as one rational
+    /// quadratic span (weights `1, √½, 1`), `v` the height, of degree 2
+    /// on the knots `(0, 0.4, 1)` with its net on the Greville abscissae,
+    /// so `z = h·v` exactly and `v` has an interior knot for chords to
+    /// cross.
+    ///
+    /// The arc's angle is `θ(u) = π/4 + 2·atan((2u − 1)·tan(π/8))` (the
+    /// half-angle tangent of a symmetric rational quadratic arc is linear
+    /// in its parameter), and on the cylinder `f = r²h·θ′(u)` and
+    /// `g = r·h·θ′(u)`.
+    fn rational_quarter_cylinder(r: f64, h: f64) -> (KnotVector, KnotVector, Vec<RVec3>, Vec<f64>) {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let kvv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
+        let greville = [0.0, 0.2, 0.7, 1.0];
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for (x, y, w) in [
+            (1.0, 0.0, 1.0),
+            (1.0, 1.0, core::f64::consts::FRAC_1_SQRT_2),
+            (0.0, 1.0, 1.0),
+        ] {
+            for g in greville {
+                control.push([pt(r * x), pt(r * y), pt(h * g)]);
+                weights.push(w);
+            }
+        }
+        (ku, kvv, control, weights)
+    }
+
+    /// `∫₀¹ θ′(u)·ℓ(u) du` in closed form for the quarter cylinder's arc
+    /// and the quadratic Bézier graph `ℓ` with ordinates `c`: by parts,
+    /// `θ(1)ℓ(1) − θ(0)ℓ(0) − ∫ θ·ℓ′`, with `∫θ = π/4` (the `atan` term
+    /// is odd about `u = ½`) and `∫ u·θ = (π/2 + 2I)/4`,
+    /// `I = ∫₋₁¹ s·atan(ks) ds = (π/8)(1 + 1/k²) − 1/k`, `k = tan(π/8)`.
+    fn quarter_arc_moment(c: [f64; 3]) -> f64 {
+        use core::f64::consts::PI;
+        let k = (PI / 8.0).tan();
+        let i = (PI / 8.0) * (1.0 + 1.0 / (k * k)) - 1.0 / k;
+        let u_theta = (PI / 2.0 + 2.0 * i) / 4.0;
+        let (alpha, beta) = (2.0 * (c[1] - c[0]), 2.0 * (c[2] - 2.0 * c[1] + c[0]));
+        PI / 2.0 * c[2] - (alpha * PI / 4.0 + beta * u_theta)
+    }
+
+    /// **A rational wall under a curved `General` trim holds its closed
+    /// form**, flux and area, at whatever round the run's ε ends it.
+    ///
+    /// The region is `{0 ≤ v ≤ ℓ(u)}` under the quadratic Bézier graph
+    /// with ordinates `(0.3, 0.8, 0.5)`, which crosses the `v` knot at
+    /// 0.4, so the arm's crossing cuts, its lunes and its multi-span
+    /// column all run. The truths are `r²h·J` and `r·h·J`,
+    /// `J = ∫ θ′ℓ` ([`quarter_arc_moment`]). A run that stops short of
+    /// the caller's target is a width that really missed it, and it holds
+    /// the truths too.
+    #[test]
+    fn a_rational_wall_under_a_curved_trim_holds_its_closed_form() {
+        let (r, h) = (0.02, 0.05);
+        let c = [0.3, 0.8, 0.5];
+        let (ku, kvv, control, w) = rational_quarter_cylinder(r, h);
+        let net = patch(&ku, &kvv, &control, &w);
+        let chords = vec![
+            iso((0.0, 0.0), (1.0, 0.0)),
+            iso((1.0, 0.0), (1.0, c[2])),
+            general(&[(1.0, c[2]), (0.5, c[1]), (0.0, c[0])], 0.0),
+            iso((0.0, c[0]), (0.0, 0.0)),
+        ];
+        let moment = quarter_arc_moment(c);
+        let (flux, area) = (r * r * h * moment, r * h * moment);
+        let out = trimmed(&net, &chords, RoundWindow::SCHEDULE)
+            .expect("the rational arm answers the quarter cylinder");
+        // The net's `√½` and Greville heights are rounded to `f64`, which
+        // moves the surface by about an ulp of its size.
+        let slack = 1e-13 * flux;
+        for (what, encl, truth) in [
+            ("flux", out.bounds.flux, flux),
+            ("area", out.bounds.area, area),
+        ] {
+            assert!(
+                encl.lo() - slack <= truth && truth <= encl.hi() + slack,
+                "{what} {encl:?} excludes the closed form {truth} ({:?})",
+                out.end
+            );
+        }
+        let eps = Tol::witness().get().eps;
+        let target = test_target::REPORTING_RESOLUTION_FACTOR * eps;
+        match out.end {
+            LaneEnd::Accepted(_) => {}
+            LaneEnd::Floor | LaneEnd::Wall => {
+                let width =
+                    super::super::run::mean_boundary_displacement(out.bounds.flux, out.bounds.area)
+                        .unwrap();
+                assert!(
+                    width > target,
+                    "a stopped run must carry a width that missed: {width:e} vs {target:e}"
+                );
+                assert!(
+                    eps < 1e-9,
+                    "the 2 cm quarter cylinder certifies at ε = {eps:e}, measured"
+                );
+            }
+            LaneEnd::Window => panic!("a whole-schedule run ended at a window: {out:?}"),
+        }
+    }
+
+    /// A rational biquadratic graph over the unit square: the net
+    /// `(i/2, j/2, z_i + y_j)` with `z = (0, 0, 1)`, `y = (0, 0, 0.6)` and
+    /// weights `(1, 3, 1)` along `u`, constant along `v`. Every term of
+    /// the quotient rule's `f_uu`, `f_u` and `f_v` is a sizeable part of
+    /// its read here.
+    fn rational_trough() -> reference::Chart {
+        let (ku, kv) = (clamped(2, &[]), clamped(2, &[]));
+        let mut control = Vec::new();
+        let mut weights = Vec::new();
+        for (i, (z, w)) in [(0.0, 1.0), (0.0, 3.0), (1.0, 1.0)].into_iter().enumerate() {
+            for (j, y) in [0.0, 0.0, 0.6].into_iter().enumerate() {
+                #[allow(clippy::cast_precision_loss)]
+                control.push([i as f64 / 2.0, j as f64 / 2.0, z + y]);
+                weights.push(w);
+            }
+        }
+        reference::Chart {
+            ku,
+            kv,
+            pu: 2,
+            pv: 2,
+            control,
+            weights,
+        }
+    }
+
+    /// **The rational arm's remainder holds the reference at every
+    /// round, and every term of its quotient rule is load-bearing.**
+    /// Rounds 0–4 of three regions on [`rational_trough`] — closed by a
+    /// level, a sloped (`ℓ′ = 0.8`) and a steep (`ℓ′ = 3`) `General`
+    /// chord — against the independent Gauss–Legendre reference on the
+    /// rational chart. The midpoint sum alone misses by `Σ h³/24·φ''`,
+    /// and the remainder carries it. Measured, each of these reds the
+    /// row: halving the rule's `h³/24` or dropping it; halving or
+    /// dropping the quotient's `∫ f_uu`; dropping any one of its four
+    /// terms (`N_uu·w²`'s partners `6N_u·w_u·w`, `3N·w_uu·w`,
+    /// `12N·w_u²`); dropping `f_u`'s `3N·w_u`; dropping or halving `f_v`
+    /// (the steep chord's, as `ℓ′²·f_v`).
+    #[test]
+    fn the_rational_arms_remainder_holds_the_reference_at_every_round() {
+        let chart = rational_trough();
+        let ku = KnotVector::clamped(chart.ku.clone(), chart.pu).unwrap();
+        let kvv = KnotVector::clamped(chart.kv.clone(), chart.pv).unwrap();
+        let net = chart.net();
+        let regions: [(&str, Vec<(f64, f64)>); 3] = [
+            (
+                "level",
+                vec![(0.0, 0.0), (1.0, 0.0), (1.0, 0.5), (0.0, 0.5)],
+            ),
+            (
+                "sloped",
+                vec![(0.0, 0.0), (1.0, 0.0), (1.0, 0.9), (0.0, 0.1)],
+            ),
+            (
+                "steep",
+                vec![(0.3, 0.0), (0.6, 0.0), (0.6, 1.0), (0.3, 0.1)],
+            ),
+        ];
+        for (name, poly) in &regions {
+            let truth = reference::flux(&chart, poly);
+            let n = poly.len();
+            let mut chords: Vec<TrimChord> =
+                (0..n).map(|k| iso(poly[k], poly[(k + 1) % n])).collect();
+            chords[2] = general(&[poly[2], poly[3]], 0.0);
+            let mut rounds = Vec::new();
+            trimmed_patch_face_rounds::<f64>(
+                &patch(&ku, &kvv, &net, &chart.weights),
+                &chords,
+                Band::linear(Tol::witness()).unwrap(),
+                RoundWindow { first: 0, last: 4 },
+                &mut |b, _| {
+                    rounds.push(b.flux);
+                    Ok(false)
+                },
+            )
+            .unwrap_or_else(|e| panic!("{name}: the rational arm answers: {e:?}"));
+            assert_eq!(rounds.len(), 5, "{name}: rounds 0–4 ran");
+            for (r, flux) in rounds.iter().enumerate() {
+                encloses(
+                    *flux,
+                    truth,
+                    &format!("{name}: round {r} against the reference"),
+                );
+            }
+        }
     }
 }
