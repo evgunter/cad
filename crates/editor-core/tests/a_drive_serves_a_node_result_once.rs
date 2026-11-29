@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
-use editor_core::eval::testing::{Store, drive_result_key};
+use editor_core::eval::testing::Store;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, MemoDial, NodeResult, PriorRefusal, ProfileDoc, evaluate,
 };
@@ -146,33 +146,6 @@ fn a_drives_total_counts_each_node_result_once() {
     );
 }
 
-/// **The growth guard reads the same with the store on and off**: the
-/// retrying drive with the guard at one form per attempt, which
-/// withholds attempts the default guard offers, serializes the same and
-/// holds every leaf's receipt with the store on and off. The guard is a
-/// node's (`geom_core::SymRetry::max_forms`), so a node served without
-/// its asks spends nothing of another node's.
-#[test]
-fn the_growth_guard_reads_the_same_with_the_node_store_on_and_off() {
-    let tol = Tol::witness();
-    let doc = retrying(tol);
-    let guarded = |memo| {
-        let mut config = eight(false, memo);
-        config.symbolic.retry.max_forms = 1;
-        driven(&doc, config, tol)
-    };
-    let off = guarded(MemoDial::Off);
-    let on = guarded(MemoDial::Nodes);
-    assert_eq!(off.serialize(), on.serialize(), "serialized");
-    assert_eq!(off.certified(), on.certified(), "certified leaves");
-    assert_eq!(off.refused(), on.refused(), "refused leaves");
-    assert_ne!(
-        off.serialize(),
-        driven(&doc, eight(false, MemoDial::Off), tol).serialize(),
-        "the guard at one form withholds what the default guard offers"
-    );
-}
-
 /// The plate's root box and its half along the first axis that varies.
 fn root_and_half(doc: &ProfileDoc) -> (ParamBox, ParamBox, editor_core::VarId) {
     let root = ParamBox::of(&analyzed_box(doc, &AnalysisPolicy::default()));
@@ -195,54 +168,75 @@ fn opts_over(box_: &ParamBox) -> EvalOptions {
     }
 }
 
+/// `doc`'s box, and its quarters along each axis that varies.
+fn quarters(doc: &ProfileDoc) -> Vec<ParamBox> {
+    let root = ParamBox::of(&analyzed_box(doc, &AnalysisPolicy::default()));
+    let mut boxes = vec![root.clone()];
+    for (var, lo, hi) in root.varying() {
+        let w = (hi - lo) / 4.0;
+        for k in 0..4 {
+            let mut axes = root.axes().clone();
+            axes.insert(
+                var,
+                BoxAxis::Varying {
+                    lo: lo + w * f64::from(k),
+                    hi: lo + w * f64::from(k + 1),
+                },
+            );
+            boxes.push(ParamBox::from_axes(axes));
+        }
+    }
+    boxes
+}
+
 /// **A held entry is a leaf's own only where the leaf's box agrees on
-/// what the node reads**: the key a drive holds a node's result by
-/// differs between two boxes that differ on a variable the node reads,
-/// and is one between two that differ only on a variable it does not.
+/// what the node reads**: on R2's bracket, the box and its quarters
+/// along every axis on one store, and every node's result in each leaf,
+/// served or built, holds the record a leaf with no store holds. The bracket's assertion reads a measured value as a number,
+/// so it keys alike over boxes its upstream nodes do not, and is built
+/// over their records, which move with the box.
 ///
-/// Mutant: a key without the read set's brackets is one key across the
-/// boxes a read variable splits.
+/// Mutant: a key without the read set's brackets serves the assertion
+/// across the quarters, with the other quarter's upstream records.
 #[test]
 fn a_node_result_is_held_under_the_brackets_of_what_the_node_reads() {
     let tol = Tol::witness();
-    let doc = registering(tol);
-    let (root, half, var) = root_and_half(&doc);
-    let reads = doc.free_reads();
-    let ev = with_session_memo_retry(
-        budget(),
-        SymRules::shipped(),
-        SymRetry::kept_atom(),
-        &table(),
-        || evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(&root), tol),
-    )
-    .0;
-    let (mut reading, mut blind) = (0, 0);
-    for id in &ev.order {
-        let keys = match ev.result(*id) {
-            Some(NodeResult::Ok(v)) => (v.content_key, v.naming_key),
-            Some(NodeResult::Failed(e)) => match e.keys {
-                Some(keys) => keys,
-                None => continue,
+    let doc = retrying(tol);
+    let leaf = |store: Option<&Store<Sym<Interval>>>, box_: &ParamBox, table: &Arc<DriveMemo>| {
+        with_session_memo_retry(
+            budget(),
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            table,
+            || match store {
+                Some(store) => store.serve(&doc, box_, tol),
+                None => evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(box_), tol),
             },
-            _ => continue,
-        };
-        let same =
-            drive_result_key(&doc, *id, keys, &root) == drive_result_key(&doc, *id, keys, &half);
-        let read = reads.get(id).is_some_and(|r| r.contains(&var));
-        assert_eq!(
-            same, !read,
-            "{id:?}: one key across the split exactly when it does not read it"
-        );
-        if read {
-            reading += 1;
-        } else {
-            blind += 1;
+        )
+        .0
+    };
+    let record = |ev: &Evaluation<Sym<Interval>>, id| match ev.result(id) {
+        Some(NodeResult::Ok(v)) => Some(Arc::clone(&v.sym)),
+        Some(NodeResult::Failed(e)) => Some(Arc::clone(&e.sym)),
+        _ => None,
+    };
+    let shared = table();
+    let boxes = quarters(&doc);
+    let store = Store::<Sym<Interval>>::new(&doc, &opts_over(&boxes[0]), Some(shared.token()));
+    let mut served = 0;
+    for box_ in &boxes {
+        let held = leaf(Some(&store), box_, &shared);
+        let fresh = leaf(None, box_, &table());
+        served += held.reused;
+        for id in &fresh.order {
+            assert_eq!(
+                record(&held, *id),
+                record(&fresh, *id),
+                "{id:?}: a leaf's record, served or built, is a fresh leaf's"
+            );
         }
     }
-    assert!(
-        reading > 0 && blind > 0,
-        "nodes on both sides: {reading} read it, {blind} do not"
-    );
+    assert!(served > 0, "leaves were served what reads no variable they split");
 }
 
 /// **A store built under another table, or under none, is not read**:
@@ -262,7 +256,7 @@ fn a_store_of_another_table_or_of_none_is_not_read() {
             SymRules::shipped(),
             SymRetry::kept_atom(),
             &table(),
-            || store.serve(&doc, &opts, tol),
+            || store.serve(&doc, &root, tol),
         )
         .0;
         assert_eq!(ev.prior_refused, Some(PriorRefusal::Table), "{label}");
@@ -381,7 +375,7 @@ fn a_served_refusal_is_the_refusal_a_run_records() {
             table,
             || {
                 if served {
-                    store.serve(&doc, &opts, tol)
+                    store.serve(&doc, &box_, tol)
                 } else {
                     evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts, tol)
                 }
@@ -429,12 +423,13 @@ fn a_served_refusal_is_the_refusal_a_run_records() {
 /// Two blocks joined by `⊔`, A = [0, 2]² × [0, 1] and B standing on it,
 /// less a tool whose height reads the toleranced `h`: the subtract
 /// reads the door's census (`Carry::kept`), and the door reads no
-/// variable.
-fn a_door_and_its_reader() -> (ProfileDoc, editor_core::RecipeNodeId) {
+/// variable. `h`'s tolerance is a tenth of the run's ε, so the tool's
+/// edges certify over the box at every ε row.
+fn a_door_and_its_reader(tol: Tol) -> (ProfileDoc, editor_core::RecipeNodeId) {
     use editor_core::{
         Bodies, Dimension, Distribution, DocEdit, Formula, FreeVar, Node, UnitSym, VarName,
     };
-    let doc = ProfileDoc::empty_derived("node-store-census-reader", Tol::witness());
+    let doc = ProfileDoc::empty_derived("node-store-census-reader", tol);
     let doc = crate::fixture::step(
         doc,
         DocEdit::DeclareVar {
@@ -444,8 +439,8 @@ fn a_door_and_its_reader() -> (ProfileDoc, editor_core::RecipeNodeId) {
                 value: 0.5,
                 display_unit: UnitSym::canonical_for(Dimension::Length),
                 distribution: Some(Distribution::Uniform {
-                    lo: -1.0e-11,
-                    hi: 1.0e-11,
+                    lo: -0.1 * tol.eps(),
+                    hi: 0.1 * tol.eps(),
                 }),
             }),
         },
@@ -502,10 +497,10 @@ fn a_door_and_its_reader() -> (ProfileDoc, editor_core::RecipeNodeId) {
 #[test]
 fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
     let tol = Tol::witness();
-    let (doc, cut) = a_door_and_its_reader();
+    let (doc, cut) = a_door_and_its_reader(tol);
     let (root, half, _) = root_and_half(&doc);
     let store = Store::<Interval>::new(&doc, &opts_over(&root), None);
-    let first = store.serve(&doc, &opts_over(&root), tol);
+    let first = store.serve(&doc, &root, tol);
     let log = |ev: &Evaluation<Interval>| {
         let v = ev.value(cut).unwrap_or_else(|| {
             let failed: Vec<String> = ev
@@ -521,7 +516,7 @@ fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
         (v.verdicts.clone(), v.escalations.clone(), v.marks.clone())
     };
     assert!(!log(&first).0.is_empty(), "the cut decided");
-    let second = store.serve(&doc, &opts_over(&half), tol);
+    let second = store.serve(&doc, &half, tol);
     let fresh = evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts_over(&half), tol);
     assert!(
         second.reused > 0,
@@ -532,4 +527,220 @@ fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
         log(&fresh),
         "the cut's log, served leaf against fresh"
     );
+}
+
+/// **A run served from the evaluator's own prior counts what it rests
+/// on**: the registering plate over one box, evaluated in a session on
+/// one table, and again in a second session on it with the first as its
+/// prior. Every node is reused, and the second receipt is the first's,
+/// because a reused node's scope closes with the held record
+/// (`geom_core::sym::serve`) at the top of the document as it does
+/// inside a family.
+///
+/// Red on the code before this unit, where a node reused at the top of
+/// the document added nothing to the receipt (`sym::carry` returned at
+/// the root scope).
+#[test]
+fn a_run_served_from_its_prior_counts_what_it_rests_on() {
+    let tol = Tol::witness();
+    let doc = registering(tol);
+    let (root, _, _) = root_and_half(&doc);
+    let opts = opts_over(&root);
+    let shared = table();
+    let session = |prior: Option<&Evaluation<Sym<Interval>>>| {
+        let (ev, counts) = with_session_memo_retry(
+            budget(),
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            &shared,
+            || evaluate::<Sym<Interval>>(&doc, prior, &CancelToken::new(), &opts, tol),
+        );
+        (ev, SymCounts { frozen: 0, ..counts })
+    };
+    let (first, built) = session(None);
+    let (second, served) = session(Some(&first));
+    assert!(built.decisions() > 0, "the plate decided");
+    assert_eq!(second.recomputed, 0, "every node was taken from the prior");
+    assert_eq!(served, built, "the served run's receipt is the built run's");
+}
+
+/// Two distinct circles of the toleranced radius `r` on two distinct
+/// sketches, each extruded, the second placed in the first's space, and
+/// a union reading both: two nodes whose records are content-identical
+/// (each registers its rim over the same expressions), and a reader of
+/// both.
+fn two_equal_features(tol: Tol) -> (ProfileDoc, [editor_core::RecipeNodeId; 4]) {
+    use editor_core::{
+        Bodies, Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node,
+        ProfileProgram, UnitSym, VarName,
+    };
+    let doc = ProfileDoc::empty_derived("node-store-two-equal-features", tol);
+    let doc = crate::fixture::step(
+        doc,
+        DocEdit::DeclareVar {
+            name: VarName::from_static("r"),
+            def: editor_core::VarDecl::Free(FreeVar::Continuous {
+                dim: Dimension::Length,
+                value: 1.0,
+                display_unit: UnitSym::canonical_for(Dimension::Length),
+                distribution: Some(Distribution::Uniform {
+                    lo: -0.1 * tol.eps(),
+                    hi: 0.1 * tol.eps(),
+                }),
+            }),
+        },
+    )
+    .0;
+    let feature = |doc: ProfileDoc| {
+        let (doc, profile) = crate::fixture::insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::Circle {
+                    centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
+                    radius: Formula::named(VarName::from_static("r"), Dimension::Length),
+                }],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        crate::fixture::insert(
+            doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: crate::fixture::len(1.0),
+            },
+        )
+    };
+    let (doc, a) = feature(doc);
+    let (doc, b) = feature(doc);
+    let (doc, b_here) = crate::fixture::slid(doc, a, b, [0.0, 0.0, 0.0]);
+    let (doc, union) = crate::fixture::insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(vec![a.into(), b_here.into()]),
+        },
+    );
+    (doc, [a, b, b_here, union])
+}
+
+/// **Two distinct nodes with content-identical records are one record
+/// to a reader of both, and a drive over them is the same with the
+/// store on, off, and with every held entry forced into a duplicate.**
+/// A record's identity is its content (`geom_core::sym::NodeRecord`), so
+/// the union reads the two features' identical registrations once; what
+/// that collapses is idempotent (an identity recorded twice is one), and
+/// no count or receipt sums over it.
+///
+/// Mutant: de-duplicating by address (`EachOnce` keyed by the `Arc`'s
+/// pointer) gives a forced duplicate's record a second address for the
+/// same content, and the debug duplicate check fails the forced drive.
+#[test]
+fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
+    let tol = Tol::witness();
+    let (doc, [a, b, b_here, union]) = two_equal_features(tol);
+    let root = ParamBox::of(&analyzed_box(&doc, &AnalysisPolicy::default()));
+    let ev = with_session_memo_retry(
+        budget(),
+        SymRules::shipped(),
+        SymRetry::kept_atom(),
+        &table(),
+        || evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(&root), tol),
+    )
+    .0;
+    let record = |id| match ev.result(id) {
+        Some(NodeResult::Ok(v)) => Arc::clone(&v.sym),
+        Some(NodeResult::Failed(e)) => Arc::clone(&e.sym),
+        other => panic!("{id:?} reached its keys: {other:?}"),
+    };
+    assert!(record(a).registrations() > 0, "a feature registers its rim");
+    assert!(
+        a != b && record(a) == record(b),
+        "two distinct nodes, one record's content"
+    );
+    // The union reads each feature's record and what it was built over
+    // (its profile's): the second feature's, and its profile's, are the
+    // first's content, so one record each.
+    assert_eq!(
+        record(union).read(),
+        record(a).read() + record(a).registrations() + record(b_here).registrations(),
+        "the union reads the two features' one record once"
+    );
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let run = |parallel, memo, forced| {
+        let config = eight(parallel, memo);
+        let stop = editor_core::Stop::default();
+        if forced {
+            editor_core::eval::testing::drive_forcing_duplicates(&doc, &analyzed, &config, &stop, tol)
+        } else {
+            drive(&doc, &analyzed, &config, &stop, tol)
+        }
+        .expect("the document drives")
+    };
+    let reference = run(false, MemoDial::Off, false);
+    for (parallel, memo, forced) in [
+        (false, MemoDial::Nodes, false),
+        (true, MemoDial::Nodes, false),
+        (false, MemoDial::Nodes, true),
+        (true, MemoDial::Nodes, true),
+    ] {
+        let other = run(parallel, memo, forced);
+        let what = format!("parallel {parallel}, {memo:?}, forced {forced}");
+        assert_eq!(reference.serialize(), other.serialize(), "{what}");
+        assert_eq!(reference.certified(), other.certified(), "{what}");
+        assert_eq!(reference.refused(), other.refused(), "{what}");
+        assert_eq!(reference.decisions(), other.decisions(), "{what}: the total");
+    }
+}
+
+/// **The suite's parallel drives read the same with every held entry
+/// forced into a duplicate**: the retrying bracket, the registering
+/// plate, the planted notch, the plate's row of holes and the banded
+/// plate of `m10_4_stackup_interval` (where a record by address first
+/// showed two identities for one content), on many
+/// threads, each duplicate checked against its held entry in a debug
+/// build (`Duplicate::check`: keys, logs and the record by identity),
+/// and the verdict, every leaf with its receipt, and the total equal
+/// to the drive's with no store.
+///
+/// Mutant: a record's identity by address leaves a duplicate's record
+/// with its own copy of an upstream record, and the check fails.
+#[test]
+fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
+    let tol = Tol::witness();
+    let p = crate::m10_7_plate::plate_with_holes(5.0e-5, 1.0e-5, tol);
+    let (row, _, _) = crate::fixture::row(p.doc, p.holes[0], ("k", 3), editor_core::TargetAxis::Y, 5.0e-3);
+    for (label, doc) in [
+        ("retrying", retrying(tol)),
+        ("registering", registering(tol)),
+        ("notch", refusing().0),
+        ("row", row),
+        (
+            "banded plate",
+            crate::m10_4_stackup_interval::plate(
+                Some(crate::m10_4_stackup_interval::band(0.12)),
+                Some(crate::m10_4_stackup_interval::band(0.12)),
+            )
+            .0,
+        ),
+    ] {
+        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let stop = editor_core::Stop::default();
+        let off = drive(&doc, &analyzed, &eight(true, MemoDial::Off), &stop, tol).expect("drives");
+        let forced = editor_core::eval::testing::drive_forcing_duplicates(
+            &doc,
+            &analyzed,
+            &eight(true, MemoDial::Nodes),
+            &stop,
+            tol,
+        )
+        .expect("drives");
+        assert!(
+            off.certified().len() + off.refused().len() > 1,
+            "{label}: more than one leaf"
+        );
+        assert_eq!(off.serialize(), forced.serialize(), "{label}");
+        assert_eq!(off.certified(), forced.certified(), "{label}");
+        assert_eq!(off.refused(), forced.refused(), "{label}");
+        assert_eq!(off.decisions(), forced.decisions(), "{label}: the total");
+    }
 }

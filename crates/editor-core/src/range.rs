@@ -1360,6 +1360,12 @@ impl RangeSearch {
         let witness = witness_build(&derived.doc, &analyzed, resolver.as_ref(), stop, tol)
             .map_err(|e| RangeRefusal::Drive(Box::new(e)))?;
         let witness_vector = certifying_vector(&derived.doc, &witness);
+        let memo = DriveMemos::new(
+            &derived.doc,
+            budget.memo,
+            budget.symbolic,
+            &crate::drive::leaf_options(resolver.as_ref(), stop),
+        );
         Ok(Self {
             field: field.clone(),
             seed,
@@ -1370,7 +1376,7 @@ impl RangeSearch {
             witness_key: witness_vector.key(),
             witness_vector,
             witness,
-            memo: DriveMemos::new(&derived.doc, budget.memo, budget.symbolic),
+            memo,
             reads_axis: derived
                 .doc
                 .free_reads()

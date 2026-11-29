@@ -34,7 +34,7 @@ test_utils::gated_to![
 use std::collections::BTreeSet;
 use std::time::Instant;
 
-use editor_core::ProfileDoc;
+use editor_core::{MemoDial, ProfileDoc};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
 use geom_core::sym::profile::{start_profile, take_profile};
@@ -152,13 +152,13 @@ fn on_and_off(
 ) -> (ParamBoxVerdict, ParamBoxVerdict) {
     let tol = Tol::witness();
     let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
-    let run = |plain_memo| {
+    let run = |memo: MemoDial| {
         drive(
             doc,
             &analyzed,
             &DriveConfig {
                 max_leaves,
-                memo: table_dial(plain_memo),
+                memo,
                 ..DriveConfig::default()
             },
             &editor_core::Stop::default(),
@@ -166,7 +166,7 @@ fn on_and_off(
         )
         .unwrap()
     };
-    (run(true), run(false))
+    (run(MemoDial::Table), run(MemoDial::Off))
 }
 
 /// **The differential: the memo moves no decision.**
@@ -237,13 +237,13 @@ fn the_plain_memo_moves_no_decision() {
         // themselves fell, which is the whole point of the unit and the
         // one thing a memo that silently served nothing would still pass
         // every assertion above with.
-        let memo = on.plain_memo();
+        let memo = on.table_size();
         assert!(
             memo.forms > 0,
             "{label}: the memo held no form, so nothing above was a differential"
         );
         assert_eq!(
-            off.plain_memo().forms,
+            off.table_size().forms,
             0,
             "{label}: the dial off must serve no form"
         );
@@ -340,14 +340,14 @@ fn a_freezing_drive_is_identical_across_schedules_and_the_dial() {
     let tol = Tol::witness();
     let doc = the_plate(tol);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let run = |parallel, plain_memo| {
+    let run = |parallel, memo: MemoDial| {
         drive(
             &doc,
             &analyzed,
             &DriveConfig {
                 max_leaves: FREEZING_LEAVES,
                 parallel,
-                memo: table_dial(plain_memo),
+                memo,
                 ..DriveConfig::default()
             },
             &editor_core::Stop::default(),
@@ -355,21 +355,21 @@ fn a_freezing_drive_is_identical_across_schedules_and_the_dial() {
         )
         .unwrap()
     };
-    let seq_on = run(false, true);
+    let seq_on = run(false, MemoDial::Table);
     assert!(
         seq_on.decisions().frozen > 0,
         "the row is about the moved column and it must be non-zero here: {:?}",
         seq_on.decisions()
     );
-    assert!(seq_on.plain_memo().forms > 0, "the memo held forms");
+    assert!(seq_on.table_size().forms > 0, "the memo held forms");
     println!(
         "plate at {FREEZING_LEAVES} leaves: {:?} decisions {:?} memo {:?}",
         seq_on.receipt(),
         seq_on.decisions(),
-        seq_on.plain_memo()
+        seq_on.table_size()
     );
-    assert_same("plate seq on vs par on", &run(true, true), &seq_on);
-    assert_same("plate seq on vs seq off", &run(false, false), &seq_on);
+    assert_same("plate seq on vs par on", &run(true, MemoDial::Table), &seq_on);
+    assert_same("plate seq on vs seq off", &run(false, MemoDial::Off), &seq_on);
 }
 
 /// **The adversary drives**, and the one place their numbers are
@@ -441,11 +441,11 @@ const RACING: [Racing; 3] = [
     },
 ];
 
-fn racing_config(r: &Racing, parallel: bool, plain_memo: bool) -> DriveConfig {
+fn racing_config(r: &Racing, parallel: bool, memo: MemoDial) -> DriveConfig {
     DriveConfig {
         max_leaves: r.leaves,
         parallel,
-        memo: table_dial(plain_memo),
+        memo,
         symbolic: editor_core::drive::SymbolicDials {
             max_terms: r.terms,
             max_degree: r.degree,
@@ -487,17 +487,17 @@ fn every_leaf_reports_one_column_under_every_schedule_and_both_dials() {
     let doc = slab();
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     for r in &RACING {
-        let run = |parallel, plain_memo| {
+        let run = |parallel, memo: MemoDial| {
             drive(
                 &doc,
                 &analyzed,
-                &racing_config(r, parallel, plain_memo),
+                &racing_config(r, parallel, memo),
                 &editor_core::Stop::default(),
                 tol,
             )
             .unwrap()
         };
-        let seq_on = run(false, true);
+        let seq_on = run(false, MemoDial::Table);
         let base = leaf_column(&seq_on);
         println!(
             "{} slab at {} leaves, budget {}/{}: receipt {:?} | drive frozen {} | \
@@ -508,7 +508,7 @@ fn every_leaf_reports_one_column_under_every_schedule_and_both_dials() {
             r.degree,
             seq_on.receipt(),
             seq_on.decisions().frozen,
-            seq_on.plain_memo(),
+            seq_on.table_size(),
         );
         // Non-vacuity: the document really freezes, the memo really
         // held forms, the leaves do not all need the same amount of the
@@ -516,11 +516,11 @@ fn every_leaf_reports_one_column_under_every_schedule_and_both_dials() {
         // `certified()` comparison below is about something in the arm
         // that says it is.
         assert!(
-            seq_on.decisions().frozen > 0 && seq_on.plain_memo().forms > 0,
+            seq_on.decisions().frozen > 0 && seq_on.table_size().forms > 0,
             "{}: the drive must freeze and the memo must hold forms: {:?} {:?}",
             r.label,
             seq_on.decisions(),
-            seq_on.plain_memo()
+            seq_on.table_size()
         );
         assert!(
             base.iter().collect::<BTreeSet<_>>().len() >= r.min_distinct,
@@ -536,10 +536,10 @@ fn every_leaf_reports_one_column_under_every_schedule_and_both_dials() {
             seq_on.receipt()
         );
         for (label, v) in [
-            ("par@2 on", on_pool(2, || run(true, true))),
-            ("par@4 on", on_pool(4, || run(true, true))),
-            ("seq off", run(false, false)),
-            ("par@4 off", on_pool(4, || run(true, false))),
+            ("par@2 on", on_pool(2, || run(true, MemoDial::Table))),
+            ("par@4 on", on_pool(4, || run(true, MemoDial::Table))),
+            ("seq off", run(false, MemoDial::Off)),
+            ("par@4 off", on_pool(4, || run(true, MemoDial::Off))),
         ] {
             let label = format!("{} {label}", r.label);
             // The column first, because it is what this row is about
@@ -582,14 +582,14 @@ fn a_freezing_drive_is_identical_across_thread_counts_too() {
         ("plate", the_plate(tol)),
     ] {
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        let run = |parallel, plain_memo| {
+        let run = |parallel, memo: MemoDial| {
             drive(
                 &doc,
                 &analyzed,
                 &DriveConfig {
                     max_leaves: PIN_LEAVES,
                     parallel,
-                    memo: table_dial(plain_memo),
+                    memo,
                     ..DriveConfig::default()
                 },
                 &editor_core::Stop::default(),
@@ -598,16 +598,16 @@ fn a_freezing_drive_is_identical_across_thread_counts_too() {
             .unwrap()
         };
         let t0 = Instant::now();
-        let seq_on = run(false, true);
+        let seq_on = run(false, MemoDial::Table);
         let on_wall = t0.elapsed();
         let t0 = Instant::now();
-        let seq_off = run(false, false);
+        let seq_off = run(false, MemoDial::Off);
         println!(
             "{label} at {PIN_LEAVES} leaves: seq on {on_wall:?} off {:?} | decisions {:?} | \
              memo {:?}",
             t0.elapsed(),
             seq_on.decisions(),
-            seq_on.plain_memo()
+            seq_on.table_size()
         );
         assert!(
             seq_on.decisions().frozen > 0,
@@ -615,10 +615,10 @@ fn a_freezing_drive_is_identical_across_thread_counts_too() {
         );
         assert_same(&format!("{label} seq off"), &seq_off, &seq_on);
         for threads in [1, 2, 4] {
-            let par = on_pool(threads, || run(true, true));
+            let par = on_pool(threads, || run(true, MemoDial::Table));
             assert_same(&format!("{label} par@{threads}"), &par, &seq_on);
         }
-        let par_off = on_pool(2, || run(true, false));
+        let par_off = on_pool(2, || run(true, MemoDial::Off));
         assert_same(&format!("{label} par@2 off"), &par_off, &seq_on);
     }
 }
@@ -720,23 +720,23 @@ fn plain_memo_wall_times() {
         ("plate", the_plate(tol), PLATE_WALL_LEAVES),
     ] {
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        for plain_memo in [false, true] {
+        for memo in [MemoDial::Off, MemoDial::Table] {
             for parallel in [false, true] {
                 let cfg = DriveConfig {
                     max_leaves,
                     parallel,
-                    memo: table_dial(plain_memo),
+                    memo,
                     ..DriveConfig::default()
                 };
                 let t0 = Instant::now();
                 let v = drive(&doc, &analyzed, &cfg, &editor_core::Stop::default(), tol).unwrap();
                 println!(
-                    "{label} {max_leaves} leaves memo={plain_memo} parallel={parallel}: \
+                    "{label} {max_leaves} leaves memo={memo:?} parallel={parallel}: \
                      wall {:?} | receipt {:?} | decisions {:?} | memo {:?}",
                     t0.elapsed(),
                     v.receipt(),
                     v.decisions(),
-                    v.plain_memo(),
+                    v.table_size(),
                 );
             }
         }
@@ -771,22 +771,26 @@ fn sym_memo_callgrind_drive() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(8);
-    let plain_memo = std::env::var("CAD_SYM_MEMO").as_deref() != Ok("0");
+    let memo = if std::env::var("CAD_SYM_MEMO").as_deref() == Ok("0") {
+        MemoDial::Off
+    } else {
+        MemoDial::Table
+    };
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let cfg = DriveConfig {
         max_leaves,
-        memo: table_dial(plain_memo),
+        memo,
         ..DriveConfig::default()
     };
     let t0 = Instant::now();
     let v = drive(&doc, &analyzed, &cfg, &editor_core::Stop::default(), tol).unwrap();
     println!(
-        "drive {max_leaves} leaves memo={plain_memo}: wall {:?} receipt {:?} decisions {:?} \
+        "drive {max_leaves} leaves memo={memo:?}: wall {:?} receipt {:?} decisions {:?} \
          memo {:?}",
         t0.elapsed(),
         v.receipt(),
         v.decisions(),
-        v.plain_memo()
+        v.table_size()
     );
 }
 
@@ -830,14 +834,14 @@ fn the_leaf_column_across_schedules_probe() {
         .filter_map(|t| t.parse().ok())
         .collect();
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let run = |parallel, plain_memo| {
+    let run = |parallel, memo: MemoDial| {
         drive(
             &doc,
             &analyzed,
             &DriveConfig {
                 max_leaves,
                 parallel,
-                memo: table_dial(plain_memo),
+                memo,
                 symbolic: dials,
                 ..DriveConfig::default()
             },
@@ -864,7 +868,7 @@ fn the_leaf_column_across_schedules_probe() {
             o.len(),
             nz.len(),
             &nz[..nz.len().min(12)],
-            v.plain_memo(),
+            v.table_size(),
         );
         if let Some(b) = base {
             println!(
@@ -881,22 +885,13 @@ fn the_leaf_column_across_schedules_probe() {
         "doc={:?} leaves={max_leaves} dials={dials:?}",
         std::env::var("CAD_NEED_DOC")
     );
-    let seq = run(false, true);
+    let seq = run(false, MemoDial::Table);
     report("seq on", &seq, None);
     for t in &threads {
-        let par = on_pool(*t, || run(true, true));
+        let par = on_pool(*t, || run(true, MemoDial::Table));
         report(&format!("par@{t} on"), &par, Some(&seq));
     }
-    let off = run(false, false);
+    let off = run(false, MemoDial::Off);
     report("seq off", &off, Some(&seq));
 }
 
-/// The drive's table serving or not, its node store off: the dial these
-/// rows compare.
-fn table_dial(serves: bool) -> editor_core::MemoDial {
-    if serves {
-        editor_core::MemoDial::Table
-    } else {
-        editor_core::MemoDial::Off
-    }
-}

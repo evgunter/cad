@@ -2575,19 +2575,23 @@ struct NodeState {
     served: Option<Arc<NodeRecord>>,
 }
 
-/// **Records, each once**, in the order first put: one record reached
-/// two ways is one address. Two equal records at two addresses are two.
+/// **Records, each once**, in the order first put, by their identity
+/// ([`NodeRecord`]'s `id`, a digest of their content): one record
+/// reached two ways, or held at two addresses (a leaf's own copy of a
+/// node a leaf it was served from also built), is one entry. What this
+/// collects is idempotent: a registry recording an identity twice holds
+/// it once, and a record's `over` lists what it was built over.
 #[derive(Default)]
 struct EachOnce {
     list: Vec<Arc<NodeRecord>>,
-    /// `list`'s addresses, compared and never dereferenced.
-    held: std::collections::HashSet<*const NodeRecord>,
+    held: std::collections::HashSet<u128>,
 }
 
 impl EachOnce {
-    /// Puts `record` unless it is held; whether it was put.
+    /// Puts `record` unless one with its identity is held; whether it
+    /// was put.
     fn put(&mut self, record: &Arc<NodeRecord>) -> bool {
-        let new = self.held.insert(Arc::as_ptr(record));
+        let new = self.held.insert(record.id);
         if new {
             self.list.push(Arc::clone(record));
         }
@@ -2605,9 +2609,14 @@ impl EachOnce {
 /// the parameters its forms reach. The evaluator's content key hashes
 /// each input's number and expression and no bracket, so two replays
 /// hold equal records under one key only where their boxes agree on
-/// those parameters; whatever serves a node across boxes owes that
-/// check.
-#[derive(Clone, Default)]
+/// those parameters.
+///
+/// **Its identity is its content** (`id`): a digest of its own content
+/// and of the identities of the records it was built over, in order,
+/// taken once when it is made. Two records with equal ids are one
+/// record wherever they sit in memory, so what reads records by identity
+/// ([`reads`], a record's `over`) answers the same on every schedule.
+#[derive(Clone)]
 pub struct NodeRecord {
     /// The brackets [`Sym::param_over`] recorded inside the scope, by
     /// the parameter's indeterminate, in the order recorded: a replay
@@ -2625,6 +2634,14 @@ pub struct NodeRecord {
     /// other's value was built over, and not what stands in a results
     /// map when the reader runs.
     over: Vec<Arc<NodeRecord>>,
+    /// The record's identity ([`NodeRecord::made`]).
+    id: u128,
+}
+
+impl Default for NodeRecord {
+    fn default() -> Self {
+        Self::made(Vec::new(), Vec::new(), SymCounts::default(), Vec::new(), Vec::new())
+    }
 }
 
 /// The record's own content and how many records it was built over. A
@@ -2650,23 +2667,73 @@ impl core::fmt::Debug for NodeRecord {
     }
 }
 
-/// Equal content, and built over records of equal content in the same
-/// order. `over` is closed, so each of its entries is compared by its
-/// own content and not by its own `over`, which this record's `over`
-/// already lists: the comparison is linear in what the record holds.
+/// One identity ([`NodeRecord`]'s `id`). A debug build checks the
+/// digest: equal ids are equal own content.
 impl PartialEq for NodeRecord {
     fn eq(&self, other: &Self) -> bool {
-        self.own() == other.own()
-            && self.over.len() == other.over.len()
-            && self
-                .over
-                .iter()
-                .zip(&other.over)
-                .all(|(a, b)| Arc::ptr_eq(a, b) || a.own() == b.own())
+        let same = self.id == other.id;
+        debug_assert!(
+            !same || self.own() == other.own(),
+            "two records of different content under one identity"
+        );
+        same
     }
 }
 
 impl NodeRecord {
+    /// **A record of this content**, its identity taken over it: the
+    /// kernel's node-identity hash ([`Hash128`], FNV-1a at fixed bases,
+    /// the one every `SymId` is), over the brackets (each parameter's
+    /// indeterminate and the bracket's two `f64`s by bits), the
+    /// identities, the four decision columns, the roots, and the
+    /// identities of the records it was built over, in that order, each
+    /// list after its length.
+    fn made(
+        brackets: Vec<(u128, (f64, f64))>,
+        identities: Vec<(SymId, SymId)>,
+        counts: SymCounts,
+        roots: Vec<SymId>,
+        over: Vec<Arc<NodeRecord>>,
+    ) -> Self {
+        let mut h = Hash128::new().word(0x5245_434f_5244_5f5f);
+        h = h.word(brackets.len() as u64);
+        for &(indet, (lo, hi)) in &brackets {
+            h = h.wide(indet).word(lo.to_bits()).word(hi.to_bits());
+        }
+        h = h.word(identities.len() as u64);
+        for &(a, b) in &identities {
+            h = h.wide(a.bits()).wide(b.bits());
+        }
+        let SymCounts {
+            symbolic,
+            registrations_refused,
+            numeric,
+            retried,
+            frozen: _,
+        } = counts;
+        h = h
+            .word(symbolic)
+            .word(registrations_refused)
+            .word(numeric)
+            .word(retried);
+        h = h.word(roots.len() as u64);
+        for root in &roots {
+            h = h.wide(root.bits());
+        }
+        h = h.word(over.len() as u64);
+        for read in &over {
+            h = h.wide(read.id);
+        }
+        Self {
+            brackets,
+            identities,
+            counts,
+            roots,
+            over,
+            id: h.finish(),
+        }
+    }
+
     /// The record's own content, apart from what it was built over.
     #[allow(clippy::type_complexity)] // four fields, named where they are declared
     fn own(
@@ -2696,21 +2763,21 @@ impl NodeRecord {
     /// node an alias chain ends at follow it.
     #[must_use]
     pub fn gather<'a>(records: impl IntoIterator<Item = &'a NodeRecord>) -> Self {
-        let mut all = Self::default();
+        let (mut brackets, mut identities, mut counts, mut roots) =
+            (Vec::new(), Vec::new(), SymCounts::default(), Vec::new());
         let mut over = EachOnce::default();
         for record in records {
-            all.brackets.extend(record.brackets.iter().copied());
-            all.identities.extend(record.identities.iter().copied());
-            all.counts.absorb(record.counts);
-            all.roots.extend(record.roots.iter().copied());
+            brackets.extend(record.brackets.iter().copied());
+            identities.extend(record.identities.iter().copied());
+            counts.absorb(record.counts);
+            roots.extend(record.roots.iter().copied());
             for read in &record.over {
                 over.put(read);
             }
         }
-        all.over = over.list;
-        all.roots.sort_unstable_by_key(|id| id.bits());
-        all.roots.dedup();
-        all
+        roots.sort_unstable_by_key(|id: &SymId| id.bits());
+        roots.dedup();
+        Self::made(brackets, identities, counts, roots, over.list)
     }
 
     /// This record's identities alone: what a reader of a result
@@ -2719,10 +2786,13 @@ impl NodeRecord {
     /// nodes read it).
     #[must_use]
     pub fn identities_alone(&self) -> Self {
-        Self {
-            identities: self.identities.clone(),
-            ..Self::default()
-        }
+        Self::made(
+            Vec::new(),
+            self.identities.clone(),
+            SymCounts::default(),
+            Vec::new(),
+            Vec::new(),
+        )
     }
 
     /// How many identities the node registered.
@@ -2732,9 +2802,8 @@ impl NodeRecord {
     }
 
     /// How many identities the node read: the registrations of every
-    /// record it was opened over, each record once by address, so two
-    /// equal records at two addresses count twice. Read by rows; no
-    /// decision reads it.
+    /// record it was built over, each record once by its identity. Read
+    /// by rows; no decision, receipt or count reads it.
     #[must_use]
     pub fn read(&self) -> usize {
         self.over.iter().map(|record| record.identities.len()).sum()
@@ -2828,16 +2897,16 @@ impl NodeGuard {
                     }
                     let mut roots: Vec<SymId> = inner.plain_roots.keys().copied().collect();
                     roots.sort_unstable_by_key(|id| id.bits());
-                    NodeRecord {
-                        brackets: core::mem::take(&mut inner.brackets),
-                        identities: core::mem::take(&mut inner.identities),
-                        counts: SymCounts {
+                    NodeRecord::made(
+                        core::mem::take(&mut inner.brackets),
+                        core::mem::take(&mut inner.identities),
+                        SymCounts {
                             frozen: 0,
                             ..inner.counts
                         },
                         roots,
-                        over: over.list,
-                    }
+                        over.list,
+                    )
                 }
             };
             // The enclosing scope absorbs the record: its counts and its

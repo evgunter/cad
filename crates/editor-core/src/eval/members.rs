@@ -334,7 +334,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
     // Each member is looked up at its own keys: in the evaluation's
     // family value by its values, or in the drive's store.
     let prior_members = match prior {
-        super::NodePrior::Value(p) => p.members.as_ref(),
+        super::NodePrior::Held(p) => p.members.as_ref(),
         super::NodePrior::None | super::NodePrior::Store(..) => None,
     };
     let mut members = Vec::new();
@@ -377,9 +377,9 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         let over = overlay(results, &bound);
         let prior_member = match prior {
             super::NodePrior::Store(..) => prior,
-            super::NodePrior::None | super::NodePrior::Value(_) => prior_members
+            super::NodePrior::None | super::NodePrior::Held(_) => prior_members
                 .and_then(|m| m.at(&narrow))
-                .map_or(super::NodePrior::None, super::NodePrior::Value),
+                .map_or(super::NodePrior::None, super::NodePrior::Held),
         };
         let step = eval_member(&member_env, &over, prior_member, &member_op_env, &at);
         reused &= step.reused;
