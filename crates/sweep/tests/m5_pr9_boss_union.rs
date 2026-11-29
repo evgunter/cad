@@ -9,11 +9,11 @@
 
 use crate::common::operands::{slab as plate, three_arc_cylinder};
 use geom_core::Point2;
-use geom_core::Point3;
 use geom_core::Tol;
+use geom_core::{Point3, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::test_support::finished;
+use sweep::test_support::{assert_circle, finished};
 use sweep::{Extrusion, extrude};
 use topo::Body;
 
@@ -41,28 +41,29 @@ fn the_boss_union_lands_end_to_end() {
         panic!("shape (ii) must be tier-3 valid: {errs:?}");
     }
 
-    // The seam: circle-carrier edges at z = 1, radius 0.5 about
-    // (2, 2), described intrinsically as Intersection.
-    let mut seam_arcs = 0;
-    for (_, e) in body.edges() {
-        let Some(c) = body.get_curve_geom(e.curve).and_then(|g| g.certified()) else {
-            continue;
-        };
-        if let geom::Curve3::Circle(k) = *c.carrier()
-            && (k.frame().origin().z - 1.0).abs() < 1e-9
-            && (k.radius() - 0.5).abs() < 1e-9
-        {
-            seam_arcs += 1;
-            assert!(
-                matches!(
-                    c.description(),
-                    geom_brep::EdgeDescription::Intersection { .. }
-                ),
-                "a transverse curved seam edge is intrinsic (D6)"
-            );
-        }
+    // The seam the union recorded: three arcs (one per boss wall) of
+    // the circle radius 0.5 about (2, 2, 1) on the boss's axis, each
+    // described intrinsically as Intersection. 1e-9 covers the boss's
+    // centre and radius surviving its three-arc authoring (each arc's
+    // centre is recovered from its bulge) and the plane–cylinder rung.
+    let seam = &out.body().expect("a seamed result").naming.seam_edges;
+    assert_eq!(seam.len(), 3, "the rim seam is three arcs (three walls)");
+    for &e in seam {
+        let c = assert_circle(
+            body,
+            e,
+            (Point3::new(2.0, 2.0, 1.0), Vec3::unit_z(), 0.5),
+            1e-9,
+            "a seam edge",
+        );
+        assert!(
+            matches!(
+                c.description(),
+                geom_brep::EdgeDescription::Intersection { .. }
+            ),
+            "a transverse curved seam edge is intrinsic (D6)"
+        );
     }
-    assert_eq!(seam_arcs, 3, "the rim seam is three arcs (three walls)");
 
     // Volume: plate (16) + protruding boss (π·0.25·0.6), within the
     // exact-B-rep props' honesty.

@@ -662,6 +662,46 @@ pub struct CanonicalStructure {
     pub loops: Vec<LoopCanonical>,
 }
 
+impl CanonicalStructure {
+    /// **Where the author's vertex `vertex` of input loop `loop_` sits
+    /// in the canonical profile**, as `(canonical loop, canonical
+    /// vertex)`: the index a sweep's per-loop, per-vertex records (a
+    /// revolve's rims and poles, an extrusion's struts) are read at.
+    ///
+    /// The canonical order is the outer loop first, then the holes in
+    /// input order ([`crate::ValidatedProfile`]'s canonical form), so
+    /// the outer loop is canonical loop 0 and a hole is one past the
+    /// holes authored before it. Within a loop the canonical start is
+    /// the authored vertex 0, and the one permutation is the recorded
+    /// reversal, which takes vertex `k` of `n` to `(n − k) mod n`
+    /// ([`crate::ProfileLoop::reversed`]).
+    ///
+    /// `None` where `loop_` or `vertex` is past what was authored.
+    #[must_use]
+    pub fn canonical_vertex(&self, loop_: usize, vertex: usize) -> Option<(usize, usize)> {
+        let rec = self.loops.get(loop_)?;
+        let n = rec.segments.len();
+        if vertex >= n {
+            return None;
+        }
+        let canonical_loop = match rec.role {
+            LoopRole::Outer => 0,
+            LoopRole::Hole => {
+                1 + self.loops[..loop_]
+                    .iter()
+                    .filter(|l| l.role == LoopRole::Hole)
+                    .count()
+            }
+        };
+        let k = if rec.reversed {
+            (n - vertex) % n
+        } else {
+            vertex
+        };
+        Some((canonical_loop, k))
+    }
+}
+
 /// A whole profile's structure record: what its replays selected, per
 /// loop in program order, and what its validation canonicalized.
 #[derive(Clone, Debug, PartialEq, Eq)]

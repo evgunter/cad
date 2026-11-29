@@ -28,16 +28,15 @@ use crate::common::oracles::{ball_lens, ball_volume};
 use core::f64::consts::PI;
 use sweep::ExtrudeSide;
 
-use geom::Curve3;
 use geom::Surface;
 use geom_core::Tol;
 use geom_core::{Band, Point2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use sweep::test_support::{ball_poled_y, finished};
+use sweep::test_support::{assert_circle, ball_poled_y, finished};
 use sweep::{Extrusion, extrude};
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::test_support::GraftBridge;
-use topo::{AtRestBody, Body, BooleanError};
+use topo::{AtRestBody, Body, BooleanError, EdgeKey};
 
 // ---------------------------------------------------------------------
 // Fixtures and helpers (the S12 suite's, radius-generalized).
@@ -64,6 +63,15 @@ fn cap(r: f64, h: f64) -> f64 {
 /// Both sweep strategies, bit-identical, tier-3 valid (the S12 door),
 /// on `a` and `b` each finished once as an operand.
 fn both_lanes(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
+    both_lanes_named(op, a, b).0
+}
+
+/// [`both_lanes`] with the realized lane's naming record kept.
+fn both_lanes_named(
+    op: BooleanOp,
+    a: &Body<f64>,
+    b: &Body<f64>,
+) -> (Body<f64>, topo::BooleanNaming) {
     let a = &finished("operand A", a.clone(), Tol::witness());
     let b = &finished("operand B", b.clone(), Tol::witness());
     let realized = boolean_op_with(
@@ -94,7 +102,10 @@ fn both_lanes(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
             e_at = e.render(geom_brep::recourse::Reading::Build)
         )
     });
-    let rb = realized.body().expect("a body").body.clone().into_body();
+    let topo::boolean::BooleanResult::Body(realized) = realized else {
+        panic!("{op:?} (realized): a body")
+    };
+    let rb = realized.body.into_body();
     let ib = idealized.body().expect("a body").body.clone().into_body();
     assert_eq!(
         format!("{rb:?}"),
@@ -104,7 +115,7 @@ fn both_lanes(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
     if let Err(errs) = topo::validate_geometric(&rb, Tol::witness()) {
         panic!("{op:?} result is not tier-3 valid: {errs:?}");
     }
-    rb
+    (rb, realized.naming)
 }
 
 /// The pip: radius 0.5, center 0.2 above the top face — the cavity is
@@ -133,7 +144,7 @@ fn pip_ball(x: f64, y: f64) -> AtRestBody<f64> {
 fn die_pip_subtract_is_green() {
     let a = slab();
     let b = pip_ball(2.0, 2.0);
-    let cut = both_lanes(BooleanOp::Subtract, &a, &b);
+    let (cut, naming) = both_lanes_named(BooleanOp::Subtract, &a, &b);
 
     assert!(
         (vol(&cut) - (16.0 - cap(PIP_R, PIP_H))).abs() < slack(),
@@ -154,40 +165,45 @@ fn die_pip_subtract_is_green() {
     // (never a fitted chord), described as a surface intersection.
     let rho = (PIP_R * PIP_R - (PIP_R - PIP_H) * (PIP_R - PIP_H)).sqrt();
     let band = Band::linear(Tol::witness()).unwrap();
-    let mut seam_arcs = 0;
-    for (ek, e) in cut.edges() {
-        let Some(curve) = cut.get_curve_geom(e.curve).and_then(|g| g.certified()) else {
-            continue;
-        };
-        let &Curve3::Circle(conic_k) = curve.carrier() else {
-            continue;
-        };
-        let center = conic_k.frame().origin();
-        let radius = conic_k.radius();
-        if (radius - rho).abs() < slack() && (center.z - 1.0).abs() < slack() {
-            seam_arcs += 1;
-            // Certified pcurve on the seam circle: the plane-side
-            // chart image certifies through the ordinary PR 6 gate.
-            let (t0, t1) = curve.params();
-            let plane = Surface::Plane {
-                frame: geom::Frame::new(
-                    geom_core::Point3::new(0.0, 0.0, 1.0),
-                    Vec3::new(0.0, 0.0, 1.0),
-                    Vec3::new(1.0, 0.0, 0.0),
-                ),
-            };
-            let p = geom_brep::chart_pcurve(curve.carrier(), &plane, band)
-                .unwrap_or_else(|e| panic!("seam pcurve on the plane chart: {e:?}"));
-            let cache = geom_brep::PcurveCache::certify(p, t0, t1, curve.carrier(), &plane, band)
-                .unwrap_or_else(|e| panic!("seam pcurve certification: {e:?} (edge {ek:?})"));
-            assert!(cache.certificate().max_residual < 1e-9);
-        }
-    }
-    assert_eq!(
-        seam_arcs, 1,
-        "the seam circle survives as one exact closed circle edge: the meridian the ball \
-         was cut along to meet it is a cut of the chart, not an edge"
+    // The seam the subtract recorded: ONE edge, the circle of radius
+    // ρ about (2, 2, 1) in the top face — the meridian the ball was cut
+    // along to meet it is a cut of the chart, not an edge. Within
+    // `slack()`: the ball's centre and radius reach the circle through
+    // the plane–sphere rung's square root, which this suite reads
+    // eps-scaled on purpose.
+    // The record's rows are historical: a seam edge a later stage
+    // consumed is listed and dead, so the live ones are the seam.
+    let live: Vec<EdgeKey> = naming
+        .seam_edges
+        .iter()
+        .copied()
+        .filter(|&e| cut.get_edge(e).is_some())
+        .collect();
+    let [ek] = live[..] else {
+        panic!("the seam circle survives as one exact closed circle edge, got {live:?}")
+    };
+    let curve = assert_circle(
+        &cut,
+        ek,
+        (geom_core::Point3::new(2.0, 2.0, 1.0), Vec3::unit_z(), rho),
+        slack(),
+        "the pip's seam",
     );
+    // Certified pcurve on the seam circle: the plane-side chart image
+    // certifies through the ordinary PR 6 gate.
+    let (t0, t1) = curve.params();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            geom_core::Point3::new(0.0, 0.0, 1.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+    };
+    let p = geom_brep::chart_pcurve(curve.carrier(), &plane, band)
+        .unwrap_or_else(|e| panic!("seam pcurve on the plane chart: {e:?}"));
+    let cache = geom_brep::PcurveCache::certify(p, t0, t1, curve.carrier(), &plane, band)
+        .unwrap_or_else(|e| panic!("seam pcurve certification: {e:?} (edge {ek:?})"));
+    assert!(cache.certificate().max_residual < 1e-9);
 }
 
 /// `slab ∩ ball` is the cap itself (closed form), and ∖/∩ are additive
