@@ -120,3 +120,35 @@ extrude/skin/test_support rows:
   `sweep-body-makes-every-caller-derive-its-start-frame` (P3, design,
   may touch `[sweep.frame]`), `test-support-has-become-four-modules`
   (P4, design; serialize after the seed-finder row).
+
+## 2026-11-29 — two designer pairs agree; both rows dispatched
+
+Two Opus designers on each row, no experiment row recorded (Fable
+unavailable). Both pairs agreed, and neither recommendation contradicts
+ratified text, so the orchestrator adopted them rather than opening an
+`[ev]` PR; Ev reviews retroactively.
+
+- `segment-curve-takes-a-section-index-only-to-fill-an-error-payload`:
+  agreed after two rounds. Positions crossed in round 1 (one designer
+  wanted `Option<usize>` on the wrapper, the other none); the
+  question underneath was whether the path sweep should stop running
+  the loft's per-section loop over a repeated profile. Both checked
+  that validation and segment conversion are station-independent, and
+  agreed: `segment_curve(seg, place) -> SegmentError`; a per-section
+  `SectionError`; `SkinError::Section { section, source }` from the
+  loft and `SkinError::Profile(source)` from a path sweep that
+  validates and converts its one profile once. Dispatched
+  `strut/skin-refusals-name-their-locus`. Tier: **dual review (two
+  Opus)** — a public refusal-type restructure and a pipeline split
+  between two doors, hard to change later.
+- `seed-finder-home-reads-only-the-y-station`: agreed in round 0 —
+  "a seed finder by coordinate station" is the wrong thing to want.
+  Fixtures return their builder's record; a rim is selected by
+  authored vertex or loop/cap and completed by `rim_of`; coordinates
+  only in assertions; the four z-poled "scans" are census assertions
+  that should read the operation's seam record. Editor-core's private
+  `rims_between` moves to `topo::query` (TOPO's ground, announced in
+  the PR). Re-priced E→H (≈250+ call sites). Foundation lane
+  `strut/rims-by-record` dispatched; migration lanes stack on it.
+  Tier: **single FULL review** on the foundation; migration batches
+  are the orchestrator's read.
