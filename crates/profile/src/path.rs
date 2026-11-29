@@ -6505,11 +6505,12 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     /// members differ, however narrow the box: at `f64` a bulge of
     /// exactly zero is a line and any other, a part in `1e12` included,
     /// is an arc turning as its sign says. So the box escalates, on
-    /// `path_arc_bulge` read at the least band ([`Band::least`]: a
-    /// bulge is a ratio, and its sign is what is asked, not its size
-    /// against a length). An enclosure the least band itself reads as
-    /// zero is no wider than the least positive `f64` about zero and is
-    /// refused degenerate ([`PathError::DegenerateArcSpec`]).
+    /// `path_arc_bulge` read as a proof's inequality
+    /// ([`crate::gate::prove`], the exact-order band: a bulge is a
+    /// ratio, and its sign is what is asked, not its size against a
+    /// length). An enclosure that band itself reads as zero is no wider
+    /// than the least positive `f64` about zero and is refused
+    /// degenerate ([`PathError::DegenerateArcSpec`]).
     pub(super) fn arc_bulge(
         &self,
         end: Point2<T>,
@@ -6521,7 +6522,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         }
         let Some(turn) = seg::literal_sign(bulge) else {
             return Err(
-                match decide(Gate::PathArcBulge, Margin::of(bulge), Band::least()) {
+                match crate::gate::prove(Gate::PathArcBulge, Margin::of(bulge)) {
                     Err(source) => PathError::escalated(source),
                     Ok(_) => PathError::DegenerateArcSpec {
                         value: authored_ratio(bulge),
