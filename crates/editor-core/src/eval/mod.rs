@@ -1789,7 +1789,7 @@ pub enum NodeErrorKind {
     /// **An operand that does not finish where this operation takes a
     /// finished body**: a leaf ([`topo::AtRestPolicy::leaf`], the switch:
     /// tier 2 alone at the box scalars); the operation that takes it
-    /// runs tier 3 on it ([`super::NodePrior::finished`]).
+    /// runs tier 3 on it ([`super::Held::finished`]).
     ///
     /// Where the operation placed the operand in another operand's frame
     /// (a union's or an intersect's fold, or a subtract, computes in one
@@ -2183,7 +2183,7 @@ pub enum NodeErrorKind {
 }
 
 impl NodeErrorKind {
-    /// **A taker's refusal** ([`NodePrior::finished`]):
+    /// **A taker's refusal** ([`Held::finished`]):
     /// `input`'s body does not finish where a node takes it. A node's
     /// own finish of what it produced names [`NodeErrorKind::NotFinished`].
     pub(crate) fn unfinished(input: RecipeNodeId) -> impl FnOnce(topo::NotFinished) -> Self {
