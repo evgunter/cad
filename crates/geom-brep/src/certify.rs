@@ -708,6 +708,16 @@ pub enum CertifyError {
     /// (C12.1: per-class retirement with its proof), never a runtime
     /// fallback.
     TangentCertificateUnsupported,
+    /// `TangentIntersection` only: the carrier is a circle off the axis
+    /// of a torus or cone operand, where the tube's curvature-drift bound
+    /// has no soundness argument
+    /// (`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`;
+    /// [`crate::TangentSpanBounds::argued_drift`]). A boundary of what the
+    /// certificate reaches, never a reading of the input.
+    TangentDriftUnargued {
+        /// The operand the carrier is off the axis of.
+        surface: geom::SurfaceKind,
+    },
     /// A classification escalated: the margin landed in the sliver band
     /// or was poisoned (D4 ¶3's escalate-never-guess).
     ///
@@ -1128,6 +1138,11 @@ impl core::fmt::Display for CertifyError {
                  carriers on Plane/Cylinder/Sphere pairs (classes retire one at a time, \
                  each with its proof; no runtime fallback)"
             ),
+            Self::TangentDriftUnargued { surface } => write!(
+                f,
+                "the tangent edge's circle is off the axis of its {surface:?} operand, where the \
+                 jet certificate's curvature-drift bound has no soundness argument"
+            ),
             Self::Escalated {
                 check: CertCheck::TangentPlanes,
                 sample,
@@ -1210,6 +1225,7 @@ impl CertifyError {
             | Self::IntersectionSameSurface { .. }
             | Self::WrapOnNonPeriodic
             | Self::TangentCertificateUnsupported
+            | Self::TangentDriftUnargued { .. }
             | Self::StatedInterval { .. }
             | Self::PeriodicView(_)
             | Self::Band(_) => return None,
@@ -2824,6 +2840,13 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         &Surface<T>,
         Band,
     ) -> Result<(), crate::edge_nurbs::AnalyticRung3Refusal>,
+    /// [`NurbsLane::tangent_witness`] at `T`.
+    tangent_witness: fn(
+        &Curve3<T>,
+        (T, T),
+        &Surface<T>,
+        Band,
+    ) -> Result<T, crate::edge_nurbs::AnalyticRung3Refusal>,
     /// [`crate::plane_nurbs_incidence`] at `T`.
     incidence: fn(
         &Curve3<T>,
@@ -2867,6 +2890,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             limbs: crate::edge_nurbs::residual_nurbs_limbs::<T>,
             pair_limbs: crate::edge_nurbs::nurbs_pair_limbs::<T>,
             analytic_limbs: crate::edge_nurbs::analytic_edge_limbs::<T>,
+            tangent_witness: crate::edge_nurbs::tangent_witness_limb::<T>,
             incidence: crate::edge_nurbs::plane_nurbs_incidence::<T>,
             crossing: Self::admitted_crossing,
             spline_face: Self::spline_face_meetings,
@@ -3094,6 +3118,24 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
         (self.crossing)(carrier, t, surface, band)
     }
 
+    /// **A tangent witness's limb 2 against one operand** (C7, C2): the
+    /// carrier within ε of `operand` over `params`, decided, and the
+    /// certified upper bound on its distance it stood on, which a touch
+    /// sums over the pair.
+    ///
+    /// # Errors
+    ///
+    /// The limb's own [`crate::AnalyticRung3Refusal`].
+    pub fn tangent_witness(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        operand: &Surface<T>,
+        band: Band,
+    ) -> Result<T, crate::AnalyticRung3Refusal> {
+        (self.tangent_witness)(carrier, params, operand, band)
+    }
+
     /// **A span against a spline chart**: the meetings strictly
     /// inside `params`, ascending, each with its chart point, by the
     /// curve × face table's spline-face arm
@@ -3166,6 +3208,24 @@ impl<T: geom_core::Certifies> SplineFoot<T> {
 ///     ) -> Result<f64, geom_brep::ChartArmRefusal> {
 ///         unimplemented!()
 ///     }
+///     fn admit_crossing(
+///         self,
+///         _c: &geom::Curve3<Dual64>,
+///         _t: Dual64,
+///         _s: &geom::Surface<Dual64>,
+///         _b: geom_core::Band,
+///     ) -> Result<Dual64, geom_core::solved::Unadmitted> {
+///         unimplemented!()
+///     }
+///     fn tangent_witness(
+///         self,
+///         _c: &geom::Curve3<Dual64>,
+///         _t: (Dual64, Dual64),
+///         _s: &geom::Surface<Dual64>,
+///         _b: geom_core::Band,
+///     ) -> Result<Dual64, geom_brep::AnalyticRung3Refusal> {
+///         unimplemented!()
+///     }
 /// }
 /// ```
 pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
@@ -3201,6 +3261,18 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         surface: &Surface<T>,
         band: Band,
     ) -> Result<T, geom_core::solved::Unadmitted>;
+
+    /// [`NurbsLane::tangent_witness`].
+    ///
+    /// # Errors
+    /// The limb's own.
+    fn tangent_witness(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        operand: &Surface<T>,
+        band: Band,
+    ) -> Result<T, crate::AnalyticRung3Refusal>;
 }
 
 impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
@@ -3230,6 +3302,16 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
     ) -> Result<T, geom_core::solved::Unadmitted> {
         Self::admit_crossing(self, carrier, t, surface, band)
     }
+
+    fn tangent_witness(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        operand: &Surface<T>,
+        band: Band,
+    ) -> Result<T, crate::AnalyticRung3Refusal> {
+        Self::tangent_witness(self, carrier, params, operand, band)
+    }
 }
 
 impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
@@ -3257,6 +3339,16 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
         _surface: &Surface<T>,
         _band: Band,
     ) -> Result<T, geom_core::solved::Unadmitted> {
+        match self {}
+    }
+
+    fn tangent_witness(
+        self,
+        _carrier: &Curve3<T>,
+        _params: (T, T),
+        _operand: &Surface<T>,
+        _band: Band,
+    ) -> Result<T, crate::AnalyticRung3Refusal> {
         match self {}
     }
 }
@@ -5309,12 +5401,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let canonical = canonical_of(spec, resolved, band)?;
 
     // ---- Check 4: per-sample description residuals. ----
-    // Jet-schedule accumulators (TangentIntersection only): the worst
-    // sampled residual for the C2.2 hull statement, and the weakest
+    // Jet-schedule accumulators (TangentIntersection only): the weakest
     // sampled second-order data for the tube statement.
-    let mut tangent_resid_max = T::zero();
-    let mut tangent_gap_max = T::zero();
-    let mut tangent_prev: Option<(T, T, T)> = None;
     let mut tangent_kappa_min = T::from_f64(f64::MAX);
     let mut tangent_arm_min: Option<geom_core::Lever<T>> = None;
     for i in 0..CERT_SAMPLES {
@@ -5405,18 +5493,6 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 let r1 = implicit_residual(surf1, p);
                 let r2 = implicit_residual(surf2, p);
                 let sigma = gap_orientation(surf1, surf2, p, reach, i, band)?;
-                // The span line reads `s` under one σ per span: each end
-                // under its own σ and under the other end's, so the bound
-                // holds over the span whichever orientation the shared
-                // normal has there.
-                tangent_gap_max = tangent_gap_max.max((r1 - sigma * r2).abs());
-                if let Some((p1, p2, prev_sigma)) = tangent_prev {
-                    tangent_gap_max = tangent_gap_max
-                        .max((p1 - sigma * p2).abs())
-                        .max((r1 - prev_sigma * r2).abs());
-                }
-                tangent_prev = Some((r1, r2, sigma));
-                tangent_resid_max = tangent_resid_max.max(r1.abs()).max(r2.abs());
                 check_residual(
                     "tangent_gap",
                     CertCheck::TangentGap,
@@ -5646,15 +5722,17 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         }
     }
 
-    // ---- TangentIntersection only: the span-wide jet statements
-    // (M5 PR 9). C2.2: the worst sampled residual plus the certified
-    // quadratic sag stays within ε — a SUP bound, not a sampled max.
-    // C2.3-style tube on the jet system: the sampled |κ_rel| minus
-    // its certified drift stays definitely positive over every span,
-    // so second-order separation (local uniqueness of the tangency
-    // locus — the jet system's IFT margin) holds along the whole
-    // edge. Outside the certified span-bound lane: typed refusal,
-    // never a fallback. ----
+    // ---- TangentIntersection only: the span-wide jet statements.
+    // Between samples the witness stands within ε of each surface by C2's
+    // limb 2 against it, and the touch by the two limbs' bounds summed,
+    // since `|r₁ − σ·r₂| ≤ |r₁| + |r₂|` whatever σ a span holds. The
+    // tube on the jet system: the sampled |κ_rel| less its certified
+    // drift stays definitely positive over every span, so second-order
+    // separation (local uniqueness of the tangency locus, the jet
+    // system's IFT margin) holds along the whole edge. Outside the
+    // certified span-bound lane, or off the axis of a torus or cone
+    // where the drift has no argument: typed refusal, never a
+    // fallback. ----
     if let Resolved::Tangent {
         surfs: [(_, surf1), (_, surf2)],
         ..
@@ -5664,19 +5742,17 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         else {
             return Err(CertifyError::TangentCertificateUnsupported);
         };
-        check_residual(
-            "tangent_hull_sup",
-            CertCheck::TangentHull,
-            NOT_A_SAMPLE,
-            Margin::of(tangent_resid_max + bounds.residual_sag),
-            band,
-            &mut max_residual,
-        )?;
+        let mut witness = [T::zero(); 2];
+        for (bound, surf) in witness.iter_mut().zip([surf1, surf2]) {
+            *bound =
+                crate::edge_nurbs::tangent_witness_limb(&spec.carrier, (t0, t1), surf, band)
+                    .map_err(CertifyError::AnalyticRung3)?;
+        }
         check_residual(
             "tangent_gap_hull_sup",
             CertCheck::TangentHull,
             NOT_A_SAMPLE,
-            Margin::of(tangent_gap_max + bounds.gap_sag),
+            Margin::of(witness[0] + witness[1]),
             band,
             &mut max_residual,
         )?;
@@ -5692,7 +5768,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 CERT_SAMPLES - 2
             );
         };
-        tube_separated(tangent_kappa_min, bounds.kappa_drift, arm, band)?;
+        let drift = bounds
+            .argued_drift(band)
+            .map_err(|surface| CertifyError::TangentDriftUnargued { surface })?;
+        tube_separated(tangent_kappa_min, drift, arm, band)?;
     }
 
     // The spline lanes lever their transversality and size their

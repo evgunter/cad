@@ -2247,6 +2247,58 @@ pub fn analytic_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     Ok(())
 }
 
+/// **C2's limb 2 of a `TangentIntersection` carrier against one
+/// operand** (C7: the witness within ε of each surface between
+/// samples), decided as [`analytic_edge_limbs`] decides it, with the
+/// certified upper bound on the carrier's distance from the operand it
+/// stood on: the touch reads the two operands' bounds summed. A line or
+/// circle, the tangent lane's carriers, is read through its enclosing
+/// net ([`crate::pcurve_cache::limb2_offset_sup`]); a pass on a line's
+/// ends against a plane leaves the bound above the band, so the touch
+/// refuses there.
+///
+/// # Errors
+///
+/// [`limb2`]'s, or a spline operand.
+pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    operand: &Surface<T>,
+    band: Band,
+) -> Result<T, AnalyticRung3Refusal> {
+    use crate::pcurve_cache::projected::Offset;
+    if !is_analytic(operand) {
+        return Err(AnalyticRung3Refusal::Unsupported {
+            what: "the tangent witness's limb 2 reads an analytic operand",
+        });
+    }
+    let read = crate::pcurve_cache::limb2_offset_sup(
+        carrier,
+        params,
+        operand,
+        crate::pcurve_cache::Limb2Locus::Face,
+        band,
+    );
+    let bound = read.as_ref().ok().and_then(|r| match r.offset {
+        Offset::Bound(b) | Offset::Miss { bound: Ok(b), .. } => Some(b),
+        Offset::Miss { bound: Err(_), .. } => None,
+    });
+    limb2(
+        carrier,
+        params,
+        operand,
+        read,
+        line_plane_ends(carrier, params, operand),
+        band,
+    )?;
+    // Every arm of `limb2` that passes read a bound: an enclosure scalar
+    // decides one, and a point scalar's miss arm reads it after the miss.
+    bound.ok_or(AnalyticRung3Refusal::NoOffsetBound {
+        operand: operand.kind(),
+        why: "limb 2 passed on no upper bound",
+    })
+}
+
 /// Limb 2 against `operand`, decided on what the composite read of the
 /// carrier's distance from it.
 ///

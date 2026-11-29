@@ -3604,6 +3604,7 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
             ..
         }
         | CertifyError::TangentCertificateUnsupported
+        | CertifyError::TangentDriftUnargued { .. }
         | CertifyError::PlaneNurbs(P::Unsupported { .. })
         | CertifyError::AnalyticRung3(A::Unsupported { .. }) => KIND,
         // A stored edge reaches no lane by a caller's dispatch, so a
@@ -3659,7 +3660,8 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
                 refusal: geom_brep::RowRefusal::OffSide | geom_brep::RowRefusal::Singular,
                 ..
             }
-            | CertifyError::TangentCertificateUnsupported => NOT_YET_ENDING,
+            | CertifyError::TangentCertificateUnsupported
+            | CertifyError::TangentDriftUnargued { .. } => NOT_YET_ENDING,
             CertifyError::Band(_) => TOLERANCE,
             CertifyError::ChartImageUnavailable { .. }
             | CertifyError::StatedImageMissed { .. }

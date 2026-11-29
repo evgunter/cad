@@ -177,7 +177,7 @@ pub fn rest_pair_verdict<T: Decide>(
 /// discipline is shared rather than mirrored. [`TangentVerdict::Touch`]
 /// carries the touch's margin ([`tangent_locus_relation`]).
 #[allow(clippy::too_many_arguments)]
-pub fn tangent_pair_relation<T: Decide>(
+pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -230,7 +230,7 @@ pub fn tangent_pair_relation<T: Decide>(
 /// (`contact_tangent_touch`), the margin a verified pair's row records.
 #[allow(clippy::too_many_arguments)]
 #[must_use]
-pub fn tangent_locus_relation<T: Decide>(
+pub fn tangent_locus_relation<T: Decide + crate::props::AtRestPolicy>(
     s1: &geom::Surface<T>,
     sense1: bool,
     s2: &geom::Surface<T>,
@@ -269,7 +269,7 @@ pub fn tangent_locus_relation<T: Decide>(
 /// tangent can still escalate here. A rim the glue door glued a
 /// junction is never read here.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tangency_reading<T: Decide>(
+pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
     s1: &geom::Surface<T>,
     sense1: bool,
     s2: &geom::Surface<T>,
@@ -303,15 +303,20 @@ enum Claim {
 
 /// The C4 `Tangent` table along `carrier` under `claim`.
 ///
-/// A pass whose only unsettled reading is a span bound ([`Unsettled::Sag`])
-/// is read again on a schedule twice as fine, its sag a quarter as
-/// large, up to [`REFINE_HALVINGS`] times; the passes it supersedes
-/// keep their verdicts and drop their escalations
-/// (`k_stats::splice_superseded`). Past that the bound refuses: an
-/// in-band one is that reading, and one beyond the band is the
-/// certificate not reaching the span ([`Uncertified::SagUnreached`]).
+/// A pass whose only unsettled reading is the curvature drift between
+/// samples ([`Unsettled::Sag`]) is read again on a schedule twice as
+/// fine, its drift half as large, up to [`REFINE_HALVINGS`] times; the
+/// passes it supersedes keep their verdicts and drop their escalations
+/// (`k_stats::splice_superseded`). Every sample decided, the witness
+/// between samples is C2's limb 2 against each surface and the touch the
+/// two limbs' bounds summed ([`span_witness`]), read once over the
+/// locus. Then the drift refuses where it has no argument
+/// ([`Uncertified::DriftUnargued`]), and past the finest schedule where
+/// it does not reach: an in-band reading is that reading, and one beyond
+/// the band is the certificate not reaching the span
+/// ([`Uncertified::SagUnreached`]).
 #[allow(clippy::too_many_arguments)]
-fn tangent_table<T: Decide>(
+fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     s1: &geom::Surface<T>,
     sense1: bool,
     s2: &geom::Surface<T>,
@@ -337,64 +342,129 @@ fn tangent_table<T: Decide>(
     // certifier levers the same pair at its faces' extent; this table
     // has no faces.)
     let extent = geom_brep::edge_extent_sup(carrier, t0, t1);
+    // Off the axis of a torus or cone the drift has no argument, so no
+    // pass reads it, and no finer schedule is read for it.
+    let mut argued = None;
     let mut halvings = 0;
-    loop {
+    let settled = loop {
         let samples = (CERT_SAMPLES - 1) * (1 << halvings) + 1;
-        // Both arms of the span bounds read the carrier and the step and
-        // never where the span stands on it, so the schedule's first
-        // span bounds every one.
+        // The drift reads the carrier and the step and never where the
+        // span stands on it, so the schedule's first span bounds every
+        // one.
         let span_end = schedule_param(t0, t1, CERT_SAMPLES - 1, samples);
         let Some(bounds) = tangent_span_bounds(s1, s2, carrier, t0, span_end) else {
             return TangentVerdict::NotCertifiable(Uncertified::NoSpanBounds);
         };
+        let argued = *argued.get_or_insert_with(|| bounds.argued_drift(band));
         let mut sag_logs = Vec::new();
         let (pass, log) = geom_core::k_stats::detached(|| {
             tangent_pass(
                 (s1, sense1),
                 (s2, sense2),
                 (carrier, t0, t1, samples),
-                &bounds,
+                argued.unwrap_or_else(|_| T::zero()),
                 extent,
                 claim,
                 band,
                 &mut sag_logs,
             )
         });
-        // The span bounds' own runs: what a sag-only answer rests on,
-        // and nothing a refusal or a finer pass does.
-        let settles = matches!(pass, Err(Unsettled::Sag(_))) && halvings == REFINE_HALVINGS;
+        let refine = matches!(pass, Err(Unsettled::Sag(_)))
+            && halvings < REFINE_HALVINGS
+            && argued.is_ok();
+        // The drift's own runs: what a drift-only answer rests on, and
+        // nothing a refusal or a finer pass does.
         for sag_log in sag_logs {
-            if settles {
-                geom_core::k_stats::splice(sag_log);
-            } else {
+            if refine || !matches!(pass, Err(Unsettled::Sag(_))) {
                 geom_core::k_stats::splice_superseded(sag_log);
+            } else {
+                geom_core::k_stats::splice(sag_log);
             }
         }
+        if refine {
+            geom_core::k_stats::splice_superseded(log);
+            halvings += 1;
+            continue;
+        }
+        geom_core::k_stats::splice(log);
         match pass {
-            Err(Unsettled::Sag(_)) if halvings < REFINE_HALVINGS => {
-                geom_core::k_stats::splice_superseded(log);
-                halvings += 1;
-            }
-            Err(Unsettled::Sag(reading)) => {
-                geom_core::k_stats::splice(log);
-                return reading.map_or(
-                    TangentVerdict::NotCertifiable(Uncertified::SagUnreached),
-                    TangentVerdict::InBand,
-                );
-            }
-            Err(Unsettled::Ruled(ruling)) => {
-                geom_core::k_stats::splice(log);
-                return TangentVerdict::Ruled(ruling);
-            }
-            Err(Unsettled::InBand(diag)) => {
-                geom_core::k_stats::splice(log);
-                return TangentVerdict::InBand(diag);
-            }
-            Ok(read) => {
-                geom_core::k_stats::splice(log);
-                return TangentVerdict::Touch(read);
-            }
+            Err(Unsettled::Ruled(ruling)) => return TangentVerdict::Ruled(ruling),
+            Err(Unsettled::InBand(diag)) => return TangentVerdict::InBand(diag),
+            Err(Unsettled::Sag(reading)) => break Some(reading),
+            Ok(()) => break None,
         }
+    };
+    let touch = match span_witness(s1, s2, carrier, (t0, t1), band) {
+        Ok(touch) => touch,
+        Err(verdict) => return verdict,
+    };
+    if let Some(Err(surface)) = argued {
+        return TangentVerdict::NotCertifiable(Uncertified::DriftUnargued(surface));
+    }
+    match settled {
+        None => TangentVerdict::Touch(touch),
+        Some(reading) => reading.map_or(
+            TangentVerdict::NotCertifiable(Uncertified::SagUnreached),
+            TangentVerdict::InBand,
+        ),
+    }
+}
+
+/// **The witness and the touch between samples** (C7): C2's limb 2 of
+/// `carrier` against each surface over `params`, through the scalar's
+/// certification lane, then the touch, the pair's separation
+/// `|r₁ − σ·r₂| ≤ |r₁| + |r₂|`, as the two limbs' bounds summed
+/// (`contact_tangent_touch`, the edge certifier's `tangent_gap_hull_sup`).
+/// Returns the touch's margin.
+///
+/// A measured miss of the witness at a break of the composite rules the
+/// pair out on that side ([`TangentRow::Off`]), as a sample's does; an
+/// escalated or undecided limb is in band; a bound that does not reach
+/// the band, or no bound, is [`Uncertified::WitnessUnbounded`], and a
+/// scalar with no lane (a dual) reads [`Uncertified::NoLane`].
+fn span_witness<T: Decide + crate::props::AtRestPolicy>(
+    s1: &geom::Surface<T>,
+    s2: &geom::Surface<T>,
+    carrier: &Curve3<T>,
+    params: (T, T),
+    band: Band,
+) -> Result<geom_core::MarginDiag, TangentVerdict> {
+    use geom_brep::{AnalyticRung3Refusal as Refusal, NurbsLaneOf};
+    let Some(lane) = T::nurbs_lane() else {
+        return Err(TangentVerdict::NotCertifiable(Uncertified::NoLane));
+    };
+    let mut bounds = [T::zero(); 2];
+    for ((bound, s), side) in bounds
+        .iter_mut()
+        .zip([s1, s2])
+        .zip([PairSide::First, PairSide::Second])
+    {
+        *bound = lane
+            .tangent_witness(carrier, params, s, band)
+            .map_err(|refusal| match refusal {
+                Refusal::Limb { margin, .. } => TangentVerdict::Ruled(TangentRuling::Row {
+                    row: TangentRow::Off(side),
+                    by: Decided {
+                        sign: Sign::Positive,
+                        margin,
+                    },
+                }),
+                Refusal::Escalated { cause, .. } | Refusal::Stalled { cause, .. } => {
+                    TangentVerdict::InBand(cause)
+                }
+                _ => TangentVerdict::NotCertifiable(Uncertified::WitnessUnbounded),
+            })?;
+    }
+    match geom_core::k_stats::decide_magnitude_reported(
+        "contact_tangent_touch",
+        Margin::of(bounds[0] + bounds[1]),
+        band,
+    ) {
+        Ok((Magnitude::Zero, margin)) => Ok(margin),
+        Ok((Magnitude::Positive, _)) => {
+            Err(TangentVerdict::NotCertifiable(Uncertified::WitnessUnbounded))
+        }
+        Err(diag) => Err(TangentVerdict::InBand(diag)),
     }
 }
 
@@ -409,8 +479,9 @@ enum Unsettled {
     Ruled(TangentRuling),
     /// An in-band reading no finer schedule changes.
     InBand(Indeterminate),
-    /// Every sample decided, and a span bound between them not within
-    /// ε: its reading where it was in band, `None` where beyond.
+    /// Every sample decided, and the curvature drift between them keeping
+    /// the second order from deciding: its reading where it was in band,
+    /// `None` where beyond.
     Sag(Option<Indeterminate>),
 }
 
@@ -423,26 +494,26 @@ fn ruled(row: TangentRow, by: Decided) -> Unsettled {
 const SECOND_ORDER: &str = "contact_tangent_second_order";
 
 /// One pass of [`tangent_table`] on a uniform `samples`-point schedule
-/// over `[t0, t1]`, `bounds` its span bounds.
+/// over `[t0, t1]`, `drift` its certified curvature drift between
+/// samples.
 #[allow(clippy::too_many_arguments)]
 fn tangent_pass<T: Decide>(
     (s1, sense1): (&geom::Surface<T>, bool),
     (s2, sense2): (&geom::Surface<T>, bool),
     (carrier, t0, t1, samples): (&Curve3<T>, T, T, u32),
-    bounds: &geom_brep::TangentSpanBounds<T>,
+    drift: T,
     extent: geom_core::Lever<T>,
     claim: Claim,
     band: Band,
     sag_logs: &mut Vec<geom_core::k_stats::Detached>,
-) -> Result<geom_core::MarginDiag, Unsettled> {
-    let mut gap_max = T::zero();
+) -> Result<(), Unsettled> {
     // The first tangent sample's senses: whether its outward normals
     // agree, and the reading that decided it.
     let mut sides: Option<(bool, Decided)> = None;
-    // A span bound left unsettled is the pass's answer only where every
+    // The drift left unsettled is the pass's answer only where every
     // other reading on every sample decides: a later verdict or
-    // escalation answers instead. An in-band bound's reading stands
-    // before one beyond the band.
+    // escalation answers instead. An in-band reading stands before one
+    // beyond the band.
     let mut sag: Option<Option<Indeterminate>> = None;
     let mut unsettled = |reading: Option<Indeterminate>| {
         if !matches!(sag, Some(Some(_))) {
@@ -487,29 +558,11 @@ fn tangent_pass<T: Decide>(
         // along the shared normal ([`touching`]), its orientation σ the
         // one (1) decided, the second face read as reversed where the
         // normals agree so the touch reads one convention.
-        let separation = touching(r1, sense1, r2, sense2 != agree, band)?;
-        gap_max = gap_max.max(separation.abs());
-        // The witness on both surfaces, read across the spans each
-        // sample bounds ([`on_surface_as`]).
-        for (side, r) in [(PairSide::First, r1), (PairSide::Second, r2)] {
-            let on = match side {
-                PairSide::First => CONTACT_TANGENT_ON_1,
-                PairSide::Second => CONTACT_TANGENT_ON_2,
-            };
-            let (read, log) = geom_core::k_stats::detached(|| {
-                on_surface_as((on, side), r, bounds.residual_sag, band)
-            });
-            match read {
-                Err(Unsettled::Sag(reading)) => {
-                    sag_logs.push(log);
-                    unsettled(reading);
-                }
-                read => {
-                    geom_core::k_stats::splice(log);
-                    read?;
-                }
-            }
-        }
+        touching(r1, sense1, r2, sense2 != agree, band)?;
+        // The witness on both surfaces at the sample ([`on_surface_at`]);
+        // between samples it is limb 2's ([`span_witness`]).
+        on_surface_at(PairSide::First, r1, band)?;
+        on_surface_at(PairSide::Second, r2, band)?;
         let jet = tangent_jet(s1, s2, p, tau);
         // (3) and (4) are decided TOGETHER because C7's first-order
         // threshold is derived FROM the second-order margin: the lever
@@ -518,7 +571,7 @@ fn tangent_pass<T: Decide>(
         // second-order margin is therefore computed first and ACTED ON
         // last — computing it early must not let it refuse before the
         // first-order test (which can rule the pair out) has spoken.
-        let so = Margin::sagitta(jet.kappa_rel.abs() - bounds.kappa_drift, arm);
+        let so = Margin::sagitta(jet.kappa_rel.abs() - drift, arm);
         // Both readings run detached so the second-order one's
         // escalation reaches the frame's log only where the outcome
         // rests on it (`k_stats::splice_superseded`, below).
@@ -562,8 +615,8 @@ fn tangent_pass<T: Decide>(
         // returned. Only a verified first order leaves the outcome
         // resting on it. With `κ_rel` decided at the sample and only its
         // drift bound between samples keeping the margin from deciding,
-        // the second order is the schedule's to settle, as the witness's
-        // sag is (its run kept with the sag's).
+        // the second order is the schedule's to settle (its run kept with
+        // the drift's).
         let deferred = !positive && first_zero && {
             let (at, log) = geom_core::k_stats::detached(|| {
                 crate::validate::decide(
@@ -656,26 +709,10 @@ fn tangent_pass<T: Decide>(
             Err(diag) => return Err(Unsettled::InBand(diag)),
         }
     }
-    let (touch, log) = geom_core::k_stats::detached(|| span_touch(gap_max, bounds.gap_sag, band));
-    let touch = match touch {
-        Ok(touch) => {
-            geom_core::k_stats::splice(log);
-            Some(touch)
-        }
-        Err(Unsettled::Sag(reading)) => {
-            sag_logs.push(log);
-            unsettled(reading);
-            None
-        }
-        Err(ended) => {
-            geom_core::k_stats::splice(log);
-            return Err(ended);
-        }
-    };
-    let (Some(touch), None) = (touch, sag) else {
-        return Err(Unsettled::Sag(sag.flatten()));
-    };
-    Ok(touch)
+    match sag {
+        None => Ok(()),
+        Some(reading) => Err(Unsettled::Sag(reading)),
+    }
 }
 
 /// **The touch at a sample**: the two surfaces' separation along their
@@ -717,70 +754,24 @@ fn touching<T: Decide>(
     }
 }
 
-/// **The touch between samples**: the worst sampled separation
-/// `gap_max` plus its certified sag (`TangentSpanBounds::gap_sag`), the
-/// edge certifier's `tangent_gap_hull_sup` statement
-/// (`contact_tangent_touch`). Every sample decided touching, so a span
-/// not within ε is the sag's to settle ([`Unsettled::Sag`]), carrying
-/// the reading where it is in band.
-fn span_touch<T: Decide>(
-    gap_max: T,
-    gap_sag: T,
-    band: Band,
-) -> Result<geom_core::MarginDiag, Unsettled> {
-    match geom_core::k_stats::decide_magnitude_reported(
-        "contact_tangent_touch",
-        Margin::of(gap_max + gap_sag),
-        band,
-    ) {
-        Ok((Magnitude::Zero, margin)) => Ok(margin),
-        Ok((Magnitude::Positive, _)) => Err(Unsettled::Sag(None)),
-        Err(diag) => Err(Unsettled::Sag(Some(diag))),
-    }
-}
-
-/// The names the witness is decided on each surface under ([`on_surface_as`]).
-const CONTACT_TANGENT_ON_1: &str = "contact_tangent_on_1";
-const CONTACT_TANGENT_ON_2: &str = "contact_tangent_on_2";
-
-/// **The witness on a surface, read across the spans a sample bounds**:
-/// `r` the sample's implicit residual on `side`'s surface and `sag` the
-/// span bound (`TangentSpanBounds::residual_sag`). A span's interior
-/// stands within its larger end residual plus `sag` (the edge
-/// certifier's `tangent_hull_sup`), so each verdict is decided on its
-/// own side:
+/// **The witness on a surface at a sample**: `r` the sample's implicit
+/// residual on `side`'s surface.
 ///
-/// - verified on the far side, `|r| + sag` within ε (`on`), which at
-///   every sample bounds every point of the locus;
-/// - ruled out by the sample itself, `r` definitely nonzero
-///   ([`TangentRow::Off`]): a measured point of the witness off the
-///   surface is a miss whatever the spans do, so the sag does not shrink
-///   it. The pair has already been read touching there ([`touching`]),
-///   so the miss is the witness's, a bad cache;
-/// - escalated on an in-band sample, which no finer schedule moves;
-/// - the sag's to settle with the sample decided on the surface
-///   ([`Unsettled::Sag`]), carrying the far side's reading where it is
-///   in band.
+/// - verified, `r` within ε;
+/// - ruled out, `r` definitely nonzero ([`TangentRow::Off`]): a measured
+///   point of the witness off the surface is a miss. The pair has already
+///   been read touching there ([`touching`]), so the miss is the
+///   witness's, a bad cache;
+/// - escalated in band.
 ///
 /// MUST-VERIFY-DEFINITE (C4): "the witness within ε of each surface".
-/// An in-band residual escalates.
-fn on_surface_as<T: Decide>(
-    (on, side): (&'static str, PairSide),
-    r: T,
-    sag: T,
-    band: Band,
-) -> Result<(), Unsettled> {
-    let far =
-        match geom_core::k_stats::decide_magnitude_reported(on, Margin::of(r.abs() + sag), band) {
-            Ok((Magnitude::Zero, _)) => return Ok(()),
-            Ok((Magnitude::Positive, _)) => None,
-            Err(diag) => Some(diag),
-        };
+/// Between samples the claim is limb 2's ([`span_witness`]).
+fn on_surface_at<T: Decide>(side: PairSide, r: T, band: Band) -> Result<(), Unsettled> {
     let row = TangentRow::Off(side);
     match crate::validate::decide_reported(row.predicate(), Margin::of(r), band) {
         Ok(Decided {
             sign: Sign::Zero, ..
-        }) => Err(Unsettled::Sag(far)),
+        }) => Ok(()),
         Ok(by) => Err(ruled(row, by)),
         Err(diag) => Err(Unsettled::InBand(diag)),
     }
