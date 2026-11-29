@@ -126,3 +126,13 @@ M19 and M19a (a probe lane; `probe/M19-REPORT.md` on `boxfinish/probe-side-readi
 This reaches the clause the three settled in round 7 ("refused at once, not bisected", with "if a parting that a narrower box removes is ever measured, that kind gets its own arm"). Ev was told on PR 7700 (23:5x UTC 11-28) to read any answer as not covering that clause until the body is updated.
 
 **Round 8 dispatched 02:38 UTC** to all three (`round-8.md`): what the measurement is evidence of and where the defect starts; whether this leaf is "decided" in E6's sense; whether the clause stands, changes or goes, with the sentences PR 7700 should carry; what would have to be counted to know the class; whether the fixed ray changes the answer.
+
+### Round 8 replies (all three in by 02:41 UTC 2026-11-29)
+
+All three, independently: the measured leaf was never decided; the defect is the unlogged door discarding an undecided outcome that steers, and ledger row F23's "can never escalate" is false over a box; "decided" must mean no steering reading came back undecided, logged or not; the fixed ray removes this instance only; a sweep of the doors by ledger row prices the class.
+
+- **A:** the clause stands. `unlogged` keeps verdicts off the log and FORWARDS escalations to the enclosing frame, so such a leaf bisects by E6's existing rule before its record is compared; ship the gate and the door together, or `Parted` bisects in the interim.
+- **B:** the clause stands, re-worded to state what decided means; the same forwarding; until the repair, refusing a parted leaf at once is a wrong refusal and never a false certificate.
+- **C (moved from round 7):** the clause changes. The door keeps a NOTE on the node, separate from the escalation log; `classify_replay` consults it only on a parting and bisects if one sits at or before the first differing node; a leaf whose record equals the witness's certifies whatever the notes say; until that exists a parted leaf bisects.
+
+**Split on the remedy** (forwarding against a note consulted on a parting: they differ on a leaf with an undecided unlogged reading whose record equals the witness's), and on the interim rule. **Round 9 dispatched 02:44 UTC** (`round-9.md` at `9ec9bdea10e`), each shown the other two. A count is being taken for it (M20: undecided outcomes inside the door per ledger row over the driven documents; how many certified leaves hold one; each remedy as a probe switch).
