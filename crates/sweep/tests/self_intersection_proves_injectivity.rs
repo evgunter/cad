@@ -2736,7 +2736,7 @@ fn mirrored_generically<T: Scalar>(b: &Body<T>) -> Body<T> {
         tol(),
     )
     .unwrap();
-    topo::mirror_body(b, &across, tol()).unwrap()
+    topo::mirror_body(b, &across).unwrap()
 }
 
 /// The cylinder wall of `body`, and the faces that share a vertex with
@@ -2996,7 +2996,7 @@ fn a_generic_mirror_refuses_the_ring_at_f64_and_the_block_at_interval() {
         ("the ring", near_full_ring::<f64>().into_body()),
     ] {
         assert_eq!(
-            embedding_of(&topo::mirror_body(&body, &axis, tol()).unwrap()),
+            embedding_of(&topo::mirror_body(&body, &axis).unwrap()),
             Embedding::Embedded,
             "{what}, mirrored across an axis plane"
         );
