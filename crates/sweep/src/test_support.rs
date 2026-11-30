@@ -1188,6 +1188,26 @@ pub mod lantern_rims {
     pub const ALL: [usize; 3] = [NECK, SHOULDER, LIP];
 }
 
+/// **The lentil**: the solid between two unit spheres centred at
+/// `(0, ∓0.6)`, bored on-axis at `0.6` so the profile stays annular and
+/// every latitude rim is one closed edge. Its equator, radius `0.8`, is
+/// a convex sphere×sphere rim; every crossing is a 3-4-5 point of its
+/// own sphere, exact in binary.
+pub fn lentil(tol: Tol) -> Body<f64> {
+    keyed::lentil(tol).body
+}
+
+/// [`lentil`]'s profile vertices by the rim each revolves to, for
+/// [`RevolvedBody::rim`] on loop 0.
+pub mod lentil_rims {
+    /// `(0.6, −0.2)`: the bore meets the lower wall.
+    pub const BORE_LO: usize = 0;
+    /// `(0.8, 0)`: the two spheres meet.
+    pub const EQUATOR: usize = 1;
+    /// `(0.6, 0.2)`: the upper wall meets the bore.
+    pub const BORE_HI: usize = 2;
+}
+
 // ---------------------------------------------------------------------
 // The swept elbow — the corpus's one curved-path `sweep_body`.
 // ---------------------------------------------------------------------
