@@ -727,6 +727,8 @@ mod cull_rows;
 pub mod ellipse_torus;
 pub mod end_root;
 #[cfg(test)]
+mod end_rule_rows;
+#[cfg(test)]
 mod line_clearance_fuzz;
 pub mod line_patch;
 pub mod line_quadric;

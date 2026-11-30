@@ -11029,3 +11029,60 @@ mod junction_end_rows {
 #[cfg(test)]
 #[path = "curved_posture_rows.rs"]
 mod curved_posture_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::print_stderr)]
+mod end_rule_rows {
+    use super::wall_crossing;
+    use crate::test_support_fixtures::sphere_cap;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    #[test]
+    fn probe() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let zero = band.zero();
+        eprintln!("band zero {zero} escalate {}", band.escalate());
+        let (body, cap) = sphere_cap(0.5, tol);
+        let sphere = geom::Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: 1.0,
+        };
+        for (label, s, sin, from) in [
+            ("A end 9.5 off, root 9.5 along", 9.5, 1.0, 0.0),
+            ("B end 0.5 off, root 5 along", 5.0, 0.1, 0.0),
+            ("C end 3 off, root 3 along", 3.0, 1.0, 0.0),
+            ("D end 0.5 off, root 50 along", 50.0, 0.01, 0.0),
+            ("E end 1.5 off, root 3 along", 3.0, 0.5, 0.0),
+            ("F end 0.9 off, root 0.9 along", 0.9, 1.0, 0.0),
+            ("G root 5 PAST the start, start 0.5 off", 5.0, 0.1, 10.0),
+            ("I root 50 PAST the start, start .5 off", 50.0, 0.01, 100.0),
+        ] {
+            let cos = f64::sqrt(1.0 - sin * sin);
+            let d = Vec3::new(cos, 0.0, sin);
+            // The line enters the ball at the south pole, `s` zero bands
+            // along from its start below it.
+            let origin = Point3::new(0.0, 0.0, -1.0) - d * (s * zero);
+            let line = geom::Curve3::line(origin, geom_core::UnitVec3::squared(d));
+            let got = wall_crossing(
+                &body,
+                cap,
+                crate::boolean::Operand::B,
+                &sphere,
+                &line,
+                from * zero,
+                0.5,
+                band,
+                &super::door_escalates,
+            );
+            let line = match &got {
+                Ok(v) => format!("{v:?}"),
+                Err(crate::boolean::BooleanError::Escalated { decision, diag }) => {
+                    format!("ESCALATED {decision:?} {:?}", diag.predicate)
+                }
+                Err(e) => format!("ERR {e:?}"),
+            };
+            eprintln!("{label}: {line}");
+        }
+    }
+}
