@@ -49,3 +49,42 @@ between arms.
 ## Re-homed at BLEND's exit (2026-09-17)
 
 Filed by BLEND unit 14's fix pass (a program decision, not acted on) and merged with that unit on 2026-09-17, after the cut branch was drawn; moved here at BLEND's exit walk. `attach_contact` is `crates/sweep/src/blend/surgery.rs`, CARVE's ground, and the walk's evidence names this row as the description rule's remaining structural decision.
+
+## The premise, re-read on 2026-11-30
+
+- **The verbs no longer call `classify_dihedral`.** They read the whole
+  edge's wedge, through `swept::rest_by_wedge` / `topo::edge_wedge_description`.
+- **The transverse arm is metered at the write gate.** It is not
+  "unmetered", as the row says: `set_edge_curve` certifies a witness
+  `Intersection` for transversality. Mis-tags refuse in four different
+  shapes, and none of them stores a false description.
+- **The fix this row proposes runs against D2.** Measuring the dihedral
+  as the verbs do contradicts DESIGN `[edges]` (PR 5216): "a
+  construction never classifies its own joins by measurement". SELECT's
+  D2 build list retires construction-time classification (item 2 of
+  `work/select/onpair-has-no-incidence-lane-on-a-spline-adjacent-pair.md`,
+  "Blocker 2, decided").
+
+## The question
+
+Three designers converged on the following.
+
+- **`ContactCarrier` is geometry only.** Its variants that differ only by
+  a contact claim collapse.
+- **The form is read by surface key.**
+- **Every blend contact curve takes a structural selector.** That is the
+  shared row, or a new second form: each wall's closed-form chart image,
+  which need not be a row.
+- **The certificate reads crossing vs touching** by the first-harmonic
+  normal argument.
+- **Admission is three-way.** A curve known in advance that cannot be
+  admitted refuses typed, naming the lane. It never falls back to a
+  witness.
+- **The build is SELECT unit 2's.** This row re-homes there.
+  `swept::rest_by_wedge` is interim under the same unit.
+
+Sub-choices for Ev:
+- whether any closed-form image on a plane is admitted as structural,
+  which makes the answer independent of the plane's frame;
+- the oblique corner arcs on a sphere, an open lane that refuses typed
+  until it exists.
