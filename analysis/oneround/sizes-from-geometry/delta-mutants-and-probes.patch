@@ -251,10 +251,15 @@ index aa17344de..9e780cfb1 100644
          Ruled::Cylinder { .. } => None,
      };
 diff --git a/crates/topo/src/solid_contain.rs b/crates/topo/src/solid_contain.rs
-index 3905cd6ad..464b4d8ba 100644
+index 3905cd6ad..4d8783ba8 100644
 --- a/crates/topo/src/solid_contain.rs
 +++ b/crates/topo/src/solid_contain.rs
-@@ -1156,7 +1156,7 @@ fn partial_wall<T: Decide>(
+@@ -1152,11 +1152,12 @@ fn partial_wall<T: Decide>(
+     (axis, radius): (geom::Line<T>, T),
+     band: Band,
+ ) -> Result<FaceGeo<T>, PointInSolidError> {
++    assert!(!geom_core::sfg_probe::mutant("PANIC_WALL"), "SFG a partial wall is built");
+     let anchor = boundary_point(body, face)?;
      Ok(FaceGeo::PartialWall {
          axis,
          radius,
@@ -263,7 +268,11 @@ index 3905cd6ad..464b4d8ba 100644
      })
  }
  
-@@ -1176,7 +1176,7 @@ fn partial_cone<T: Decide>(
+@@ -1173,10 +1174,11 @@ fn partial_cone<T: Decide>(
+     (axis, half_angle): (geom::Line<T>, T),
+     band: Band,
+ ) -> Result<FaceGeo<T>, PointInSolidError> {
++    assert!(!geom_core::sfg_probe::mutant("PANIC_CONE"), "SFG a partial cone is built");
      Ok(FaceGeo::PartialCone {
          axis,
          half_angle,
@@ -272,7 +281,7 @@ index 3905cd6ad..464b4d8ba 100644
      })
  }
  
-@@ -4223,7 +4223,7 @@ pub(crate) fn ray_crossings<T: Decide>(
+@@ -4223,7 +4225,7 @@ pub(crate) fn ray_crossings<T: Decide>(
                      let p = q + d.get() * t;
                      match decide(
                          "bool_cone_partial_reach",
@@ -281,7 +290,7 @@ index 3905cd6ad..464b4d8ba 100644
                          band,
                      )
                      .map_err(escalate)?
-@@ -4268,7 +4268,7 @@ pub(crate) fn ray_crossings<T: Decide>(
+@@ -4268,7 +4270,7 @@ pub(crate) fn ray_crossings<T: Decide>(
                      }
                      match decide(
                          "bool_wall_outline_reach",
@@ -290,7 +299,7 @@ index 3905cd6ad..464b4d8ba 100644
                          band,
                      )
                      .map_err(escalate)?
-@@ -5869,3 +5869,19 @@ mod cone_ray_rows {
+@@ -5869,3 +5871,19 @@ mod cone_ray_rows {
          }
      }
  }

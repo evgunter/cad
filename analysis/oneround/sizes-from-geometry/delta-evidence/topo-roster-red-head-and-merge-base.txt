@@ -1,0 +1,10 @@
+    thread 'recourse_roster::every_decided_name_has_its_door_and_every_site_is_read' (21669) panicked at crates/topo/tests/recourse_roster.rs:1023:5:
+    source the reader does not walk: live.rs:2421: neither a `#[path = …]` mount nor an `include!` of a data file: let Some(rest) = l.trim().strip_prefix("#[path = \"") else {
+    an indirect site not listed: boolean/join.rs: conic_section_frame_at: sa
+    an indirect site not listed: boolean/section_cert.rs: cone_torus: f
+    an indirect site not listed: census.rs: meeting_point: a.p0 + a.dir.get() * s
+    an indirect site not listed: census.rs: meeting_point: e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along)
+    an indirect site not listed: pcurves/sheet_apex_rows.rs: joint: DescribedChart::of(surface).unwrap()
+    a listed indirect site the census no longer finds: census.rs: meeting_point: a.p0 + a.dir * s
+    a listed indirect site the census no longer finds: census.rs: meeting_point: e.p0 + e.dir * ((f.origin - e.p0).dot(f.normal) / along)
+    a listed indirect site the census no longer finds: ring_path.rs: spline_crossings: 

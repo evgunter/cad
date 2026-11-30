@@ -1,0 +1,19 @@
+NONE      Summary [ 226.381s] 7938 tests run: 7938 passed, 966 skipped
+W1      Summary [ 153.763s] 7938 tests run: 7937 passed, 1 failed, 966 skipped
+W2      Summary [ 251.581s] 7938 tests run: 7937 passed, 1 failed, 966 skipped
+NEGC      Summary [ 265.096s] 7938 tests run: 7937 passed, 1 failed, 966 skipped
+NEGW      Summary [ 244.011s] 7938 tests run: 7937 passed, 1 failed, 966 skipped
+RA      Summary [ 258.388s] 7938 tests run: 7937 passed, 1 failed, 966 skipped
+L2      Summary [ 269.619s] 7938 tests run: 7937 passed, 1 failed, 966 skipped
+L05      Summary [ 163.748s] 7938 tests run: 7935 passed, 3 failed, 966 skipped
+FANL2      Summary [ 138.164s] 7938 tests run: 7937 passed, 1 failed, 966 skipped
+FANL05      Summary [ 132.570s] 7938 tests run: 7936 passed, 2 failed, 966 skipped
+FANC2      Summary [ 131.454s] 7938 tests run: 7937 passed, 1 failed, 966 skipped
+FANC05      Summary [ 130.940s] 7938 tests run: 7937 passed, 1 failed, 966 skipped
+S1      Summary [ 129.541s] 7938 tests run: 7938 passed, 966 skipped
+S2      Summary [ 131.893s] 7938 tests run: 7938 passed, 966 skipped
+S3      Summary [ 133.149s] 7938 tests run: 7938 passed, 966 skipped
+MATE_DOOR      Summary [ 159.047s] 4404 tests run: 4403 passed, 1 failed, 684 skipped
+MATE_CALL      Summary [ 158.225s] 4404 tests run: 4404 passed, 684 skipped
+SWEEP_NONE 
+APEX 
