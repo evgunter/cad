@@ -19,3 +19,4 @@ They stay on Opus as work in flight, reviews included. The Opus designer pairs o
 | 2026-11-30 | pinch-carrying-machinery-valence-4 U2b (the sweep's node split and tag; the node pass's claim and mint) | M | dual (sequential, rule 2's M) | implementer | 141 | Fable |
 
 Order note: the byte was drawn a moment before the letter and tier were committed here. Both were fixed beforehand, from the row's own unit table (U2b M) and the tier rule (a valence-4 topology change is dual). The draw is used as drawn, not redrawn.
+| 2026-11-30 | pinch-carrying-machinery-valence-4 U2b | M | dual (sequential) | first reviewer (head 107497914b) | 141 | Fable |
