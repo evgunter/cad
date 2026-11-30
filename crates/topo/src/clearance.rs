@@ -4424,7 +4424,11 @@ fn row_of<T: CertifiedBounds>(
 ) -> Option<Row> {
     if !monotone_line(pcurve, lift) {
         let t = Interval::from_bounds(t0.lo(), t1.hi());
-        return Some(Row::Bulging(curve_of(pcurve, lift)?.at(t)));
+        let curve = curve_of(pcurve, lift)?;
+        if matches!(curve, injective::ChartCurve::Focal(_)) && std::env::var_os("TMP_CNT").is_some() {
+            eprintln!("TMPCNT EXT");
+        }
+        return Some(Row::Bulging(curve.at(t)));
     }
     Some(Row::Ends(ends))
 }
@@ -4515,6 +4519,9 @@ type Image = (
 fn curve_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<injective::ChartCurve> {
     use injective::ChartCurve;
     if let Pcurve::FocalSection(f) = *p {
+        if injective::tmp_mut("no_focal") {
+            return None;
+        }
         let image = geom_brep::FocalImage {
             u0: lift.of(f.u0),
             t0: lift.of(f.t0),
@@ -8217,3 +8224,49 @@ mod first_finding_rows {
         assert!(r.holds(), "{r:?}");
     }
 }
+
+/// MEASUREMENT ONLY: the verdict door asked of every solid of a body at
+/// rest, printed, never acted on.
+pub(crate) fn tmp_gate<T: CertifiedBounds>(body: &Body<T>, band: Band) {
+    use std::any::Any;
+    let scalar = std::any::type_name::<T>().rsplit("::").next().unwrap_or("?");
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap_or_default();
+        if faces.is_empty() {
+            continue;
+        }
+        let kinds = |fs: &[FaceKey]| {
+            let mut c = std::collections::BTreeMap::<String, usize>::new();
+            for f in fs {
+                if let Some(face) = body.face(*f) {
+                    *c.entry(format!("{:?}", face.surface()).chars().take(5).collect()).or_default() += 1;
+                }
+            }
+            format!("{c:?}")
+        };
+        let any: &dyn Any = body;
+        let report = if let Some(b) = any.downcast_ref::<Body<f64>>() {
+            Some(embedded(&Side { body: b, faces: faces.clone() }, band, GATE_BUDGETS_TMP))
+        } else if let Some(b) = any.downcast_ref::<Body<geom_core::interval::Interval>>() {
+            Some(embedded(&Side { body: b, faces: faces.clone() }, band, GATE_BUDGETS_TMP))
+        } else {
+            None
+        };
+        if let Some(r) = report {
+            let v = format!("{:?}", r.verdict);
+            eprintln!(
+                "TMPGATE {scalar} faces={} {} verdict={} receipt={:?}",
+                faces.len(),
+                kinds(&faces),
+                v.chars().take(150).collect::<String>(),
+                r.receipt
+            );
+        }
+    }
+}
+
+/// MEASUREMENT ONLY.
+const GATE_BUDGETS_TMP: Budgets = Budgets {
+    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+    max_cell_pairs: 1 << 16,
+};

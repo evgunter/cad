@@ -4508,7 +4508,9 @@ impl Form {
             (ChartCurve::Harmonic(chart), _) => {
                 Trig::of(surface, &chart).map(|image| Self::Harmonic { chart, image })
             }
-            (ChartCurve::Focal(f), Surface::Cone { .. }) => Some(Self::Focal(f)),
+            (ChartCurve::Focal(f), Surface::Cone { .. }) if !tmp_mut("no_form") => {
+                Some(Self::Focal(f))
+            }
             (ChartCurve::Focal(_) | ChartCurve::Wall(_), _) => None,
         }
     }
@@ -4861,6 +4863,41 @@ fn cone_regular(surface: &Surface<Interval>, x: (f64, f64), y: (f64, f64)) -> bo
 /// axis over which the run is no graph does not stop the other being
 /// tried.
 fn present_curved<'a>(
+    piece: &Piece<'a>,
+    ei: usize,
+    corner: Option<Corner>,
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Result<Presentation<'a>, Unpresented> {
+    let r = present_curved_inner(piece, ei, corner, near_edges, near_vertices, band);
+    if std::env::var_os("TMP_CNT").is_some()
+        && matches!(r, Ok(Presentation::Of(_)))
+        && matches!(piece.surface, Surface::Cone { .. })
+        && let Some(e) = piece.boundary.edges.get(ei)
+        && matches!(e.uses.as_slice(), [u] if matches!(u.curve, Some(ChartCurve::Focal(_))))
+    {
+        let closed = e.ends[0] == e.ends[1];
+        eprintln!(
+            "TMPCNT {}{}",
+            match corner {
+                Some(c) if c.run => "R2run",
+                Some(_) => "R2",
+                None => "R3",
+            },
+            if closed { " JOINEDGE" } else { "" }
+        );
+    }
+    r
+}
+
+/// MEASUREMENT ONLY: an env-switched mutant.
+pub(crate) fn tmp_mut(name: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("TMP_MUT").unwrap_or_default()) == name
+}
+
+fn present_curved_inner<'a>(
     piece: &Piece<'a>,
     ei: usize,
     corner: Option<Corner>,
@@ -5758,7 +5795,11 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
         };
         match (s, curve) {
             (Surface::Cylinder { .. }, Some(c @ ChartCurve::Harmonic(_)))
-            | (Surface::Cone { .. }, Some(c @ ChartCurve::Focal(_))) => Some(Reading::Line(c)),
+            | (Surface::Cone { .. }, Some(c @ ChartCurve::Focal(_)))
+                if !(tmp_mut("no_line_arm") && matches!(s, Surface::Cone { .. })) =>
+            {
+                Some(Reading::Line(c))
+            }
             (Surface::Torus { .. }, Some(c @ ChartCurve::Wall(_))) if parallel(e) => {
                 Some(Reading::Line(c))
             }
@@ -5835,9 +5876,14 @@ fn one_stated_conic(e: &Curve3<f64>, o: &Curve3<f64>) -> bool {
             // The stored `v`, which no reading of the conic hands out:
             // the centre frame carries the stored axes as they are.
             let v = |e: &geom::Ellipse<f64>| e.frame().motion().v().get();
-            a.restatements()
+            let one = a
+                .restatements()
                 .into_iter()
-                .any(|r| Curve3::Ellipse(r).same_content(o) && v(&r).equals_exactly(v(b)))
+                .any(|r| Curve3::Ellipse(r).same_content(o) && v(&r).equals_exactly(v(b)));
+            if one && std::env::var_os("TMP_CNT").is_some() {
+                eprintln!("TMPCNT ADMIT");
+            }
+            one
         }
         _ => false,
     }
@@ -6217,6 +6263,22 @@ fn line_onward(
 /// leaves the vertex into the face's side ([`leaves_line`]); every
 /// vertex in reach is the corner's.
 fn present_line_corner<'a>(
+    piece: &Piece<'a>,
+    c: Corner,
+    sheet: [Sheet; 2],
+    h: ChartCurve,
+    band: Band,
+) -> Result<Presentation<'a>, Unpresented> {
+    let r = present_line_corner_inner(piece, c, sheet, h, band);
+    if std::env::var_os("TMP_CNT").is_some()
+        && matches!(piece.surface, Surface::Cone { .. })
+    {
+        eprintln!("TMPCNT R1{}", if matches!(r, Ok(Presentation::Of(_))) { "" } else { "refused" });
+    }
+    r
+}
+
+fn present_line_corner_inner<'a>(
     piece: &Piece<'a>,
     c: Corner,
     sheet: [Sheet; 2],

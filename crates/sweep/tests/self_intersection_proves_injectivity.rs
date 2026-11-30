@@ -8884,39 +8884,38 @@ fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
 
 #[test]
 fn tmp_probe_one_band() {
-    use Placed::{AsBuilt, Mirrored, Out, Turned};
-    for (what, shape, cut, above, placements) in [
+    use SplitPose::{AsBuilt, Mirrored, Out, Turned};
+    fn ask<T: Scalar + geom_core::Certifies>(name: &str, body: &Body<T>) {
+        eprintln!("[B] BODY {name}");
+        let r = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+        let v = format!("{:?}", r.verdict);
+        eprintln!("[B] VERDICT {name} | {} | {:?}", v.chars().take(110).collect::<String>(), r.receipt);
+    }
+    for (what, shape, cut, above, poses) in [
         ("wall cut on grid", ON_GRID, (0.5, 0.25, 0.0), true, vec![AsBuilt]),
         ("wall cut off grid", OFF_GRID, (0.43, 0.3, 0.7), true, vec![AsBuilt, Turned, Out, Mirrored]),
         ("wall cut lower side", ON_GRID, (0.5, 0.25, 0.7), false, vec![AsBuilt]),
-        ("cap cut", OFF_GRID, (0.86, 0.3, 0.0), false, vec![AsBuilt, Turned, Out, Mirrored]),
+        ("cap cut", OFF_GRID, (0.86, 0.3, 0.0), false, vec![AsBuilt, Mirrored]),
         ("cap cut generic", OFF_GRID, (0.86, 0.3, 0.7), false, vec![AsBuilt, Mirrored]),
         ("needle", (0.05, 0.02, 2.0), (1.0, 0.3, 0.0), true, vec![AsBuilt]),
         ("near-flat", (2.0, 0.5, 0.1), (0.05, 0.03, 0.0), true, vec![AsBuilt]),
     ] {
-        for placed in placements {
-            let f = match try_placed_cut::<f64>(shape, cut, above, placed) {
-                Ok(b) => b,
-                Err(e) => { eprintln!("[B] {what} {placed:?}: f64 not placed {e:?}"); continue }
-            };
-            let r = injective(&f, Some(cone_faces(&f)), BUDGET);
-            let iv = match try_placed_cut::<Interval>(shape, cut, above, placed) {
-                Ok(t) => door_class(&t),
-                Err(e) => format!("not placed {}", format!("{e:?}").chars().take(60).collect::<String>()),
-            };
-            eprintln!("[B] {what} {placed:?}: cones {} faces {} | f64 {} | wall alone {:?} cornered {} | Interval {}",
-                cone_faces(&f).len(), f.faces().count(), door_class(&f), class(&r.verdict), r.cornered, iv.chars().take(90).collect::<String>());
+        for pose in poses {
+            match try_split_cone::<f64>((shape, cut, above), pose) {
+                Ok(b) => ask(&format!("{what} {pose:?} f64"), &b),
+                Err(e) => eprintln!("[B] NOTPLACED {what} {pose:?} f64 {}", format!("{e:?}").chars().take(80).collect::<String>()),
+            }
+            match try_split_cone::<Interval>((shape, cut, above), pose) {
+                Ok(b) => ask(&format!("{what} {pose:?} Interval"), &b),
+                Err(e) => eprintln!("[B] NOTPLACED {what} {pose:?} Interval {}", format!("{e:?}").chars().take(80).collect::<String>()),
+            }
         }
     }
-    for cut in [(0.5, 0.3, 0.0), (0.5, 0.3, 0.7)] {
-        let f = apex_cut::<f64>(0.7, 1.0, cut).unwrap();
-        eprintln!("[B] apex {cut:?}: cones {} | f64 {}", cone_faces(&f).len(), door_class(&f));
+    for cut in [(0.5, 0.3, 0.0), (0.5, 0.3, 0.7), (0.8, 0.2, 0.7)] {
+        ask(&format!("apex cut {cut:?} f64"), &apex_cut::<f64>(0.7, 1.0, cut).unwrap());
     }
     for (cut, above) in [((1.0, 0.4, 0.0), true), ((1.0, 0.4, 0.7), true), ((1.0, 0.4, 0.7), false), ((0.97, 0.3, 1.3), true)] {
-        let f = pencil_cut::<f64>(cut, above).unwrap();
-        let n = section_arcs(&f).len();
-        let iv = pencil_cut::<Interval>(cut, above).map(|t| door_class(&t)).unwrap_or_else(|e| format!("no split {}", format!("{e:?}").chars().take(50).collect::<String>()));
-        eprintln!("[B] pencil {cut:?} {above}: faces {} ellipse edges {n} | f64 {} | Interval {}", f.faces().count(), door_class(&f), iv.chars().take(90).collect::<String>());
+        ask(&format!("pencil {cut:?} {above} f64"), &pencil_cut::<f64>(cut, above).unwrap());
     }
 }
 
