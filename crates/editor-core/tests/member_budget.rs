@@ -204,8 +204,8 @@ fn raising_the_budget_over_the_run_that_ran_out_evaluates_it() {
     let raised = run(&doc, Some(&out), &budget(8, false));
     assert_eq!(raised.outcome, EvalOutcome::Completed, "8 admits 3 + 5");
     let members = raised
-        .value(b)
-        .and_then(|value| value.members.as_ref())
+        .result(b)
+        .and_then(editor_core::NodeResult::members)
         .expect("the second family evaluates");
     assert_eq!(members.members.len(), 5, "every member of it");
 }

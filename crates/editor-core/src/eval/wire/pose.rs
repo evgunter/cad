@@ -501,7 +501,7 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         PoseDef::Carried { copy, pose: read } => {
             let placement = super::super::read_at(doc, slot, *copy)?;
             let value = pose(read)?;
-            match value_as(results, placement, super::super::phrase::BODY_OR_INSTANCES)?.motion {
+            match value_as(results, placement, super::super::family::BODY)?.motion {
                 None => value,
                 Some(motion) => Posed {
                     frame: value.frame.moved(&motion).map_err(NodeErrorKind::Motion)?,
@@ -642,7 +642,7 @@ fn read_off<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     let projected = super::project_selection(doc, slot, of, results, params)?;
     let results = projected.as_ref().unwrap_or(results);
     let (at, ent) = select_one(doc, results, slot, of, params)?;
-    let framed = super::read_named_body(results, at, ent.body)?;
+    let framed = super::read_body(results, at)?;
     // In the coordinates of the body it is read off.
     Ok(Posed {
         value: read_off_body(framed.body(), ent.key, pose, band)?,

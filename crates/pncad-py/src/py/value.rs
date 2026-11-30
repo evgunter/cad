@@ -9,7 +9,7 @@
 //! | `Body`         | full — opaque handle + `mass_properties` / `validate` doors, and `validate_geometric_measured`, the pair that pays once |
 //! | `Boolean`      | full — unwraps to a `Body`, or `None` when empty |
 //! | `Split`        | full — `above` / `below` as optional bodies |
-//! | `Instances`    | full — a list of bodies |
+//! | family of bodies | full — a list of bodies, and its members (`Value.members`) |
 //! | `Profile`      | KIND ONLY — sketch geometry does not ship to Python before the v2 switch |
 //!
 //! The kind-only row is a SCOPE decision, not a capability limit.
@@ -1164,7 +1164,7 @@ fn names(py: Python<'_>, found: Vec<pncad::prelude::StableName>) -> PyResult<Vec
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
 #[derive(Clone)]
 pub(crate) struct Value {
-    payload: d::ValuePayload<f64>,
+    held: Held,
     /// The value's contact records (ASM-R2b D-1), as its carry holds
     /// them: a boolean's surviving contacts, or what a copy carries
     /// from its source. [`Value::recorded_body`] reads them as
@@ -1179,28 +1179,79 @@ pub(crate) struct Value {
     members: Vec<(Vec<u32>, Value)>,
 }
 
+/// **What a [`Value`] holds**: one value, or a family of bodies — the
+/// bodies its read gathers through the kernel's one door
+/// (`FamilyResult::bodies`), `None` at an empty member.
+#[derive(Clone)]
+enum Held {
+    One(d::ValuePayload<f64>),
+    Family {
+        /// The family's kind word, `FamilyResult::kind_name`.
+        kind: &'static str,
+        bodies: Vec<Option<d::Framed<f64>>>,
+    },
+}
+
+impl Held {
+    /// The kind word, the kernel's own: a payload's `kind_name`, or the
+    /// family's.
+    fn kind_name(&self) -> &'static str {
+        match self {
+            Self::One(payload) => payload.kind_name(),
+            Self::Family { kind, .. } => kind,
+        }
+    }
+
+    /// One payload, where this holds one.
+    fn one(&self) -> Option<&d::ValuePayload<f64>> {
+        match self {
+            Self::One(payload) => Some(payload),
+            Self::Family { .. } => None,
+        }
+    }
+}
+
 impl Value {
-    /// `node`'s value as the evaluation holds it, its members with it.
+    /// `node`'s value as the evaluation holds it.
     pub(crate) fn of(node_value: &d::NodeValue<f64>, node: NodeId) -> Self {
         Self {
-            payload: node_value.payload.clone(),
+            held: Held::One(node_value.payload.clone()),
             contacts: Arc::clone(&node_value.carry.contacts),
             node,
-            members: node_value.members.as_ref().map_or_else(Vec::new, |family| {
-                family
-                    .members
-                    .iter()
-                    .map(|(at, member)| (at.clone(), Self::of(member, node)))
-                    .collect()
-            }),
+            members: Vec::new(),
         }
+    }
+
+    /// **`node`'s family of bodies** (D10 `[repetition]`): its members'
+    /// bodies as the one door gathers them at the node's port 0, and its
+    /// members, each as [`Self::of`] reads it. `None` for a family whose
+    /// members are not each one body — a split's, whose two halves are
+    /// two ports, or a measure's — which is no one value.
+    pub(crate) fn family(family: &d::FamilyResult<f64>, node: NodeId) -> Option<Self> {
+        if !family.of_bodies() {
+            return None;
+        }
+        let members = &family.members.members;
+        let bodies = family.bodies(0).ok()?;
+        Some(Self {
+            held: Held::Family {
+                kind: family.kind_name(),
+                bodies: bodies.places.iter().map(|place| place.body.clone()).collect(),
+            },
+            contacts: Arc::default(),
+            node,
+            members: members
+                .iter()
+                .map(|(at, member)| (at.clone(), Self::of(member, node)))
+                .collect(),
+        })
     }
 
     /// One of this value's bodies with the contact records that body
     /// carries — `sources_of`'s rule, restated at the boundary.
     ///
     /// Multi-output payloads carry no records (the `OpOut` invariant:
-    /// "output body 0" names nothing there), so `Instances` and
+    /// "output body 0" names nothing there), so a family's bodies and
     /// `Split` halves are plain — no home to read from, and none is
     /// invented.
     ///
@@ -1212,7 +1263,7 @@ impl Value {
         let body = pncad::export::body_in_space(body, Tol::witness())
             .map(Body::host)
             .map_err(|err| compose_err(py, self.node, &err))?;
-        Ok(match self.payload.one_body() {
+        Ok(match self.held.one().and_then(d::ValuePayload::one_body) {
             Some(Some(_)) => Body::recorded(body, Arc::clone(&self.contacts)),
             _ => Body::plain(body),
         })
@@ -1226,15 +1277,15 @@ impl Value {
     /// from the document layer's.
     #[getter]
     fn kind(&self) -> &'static str {
-        self.payload.kind_name()
+        self.held.kind_name()
     }
 
     /// **A family's members** (D10 `[repetition]`), in index order: each
     /// member's index values (one per index the family reaches,
     /// outermost first) and its value. Empty for a node evaluated once.
     /// A family of bodies also answers them flat (`bodies`). A family
-    /// of anything else is no one value: `Evaluation.value` raises
-    /// `node_members` for it.
+    /// of anything else (a split's, a measure's) is no one value:
+    /// `Evaluation.value` raises `node_members` for it.
     fn members(&self) -> Vec<(Vec<u32>, Value)> {
         self.members.clone()
     }
@@ -1245,7 +1296,7 @@ impl Value {
     /// among them) and a non-empty `Boolean`; raises for every other
     /// kind, and for an empty Boolean.
     fn body(&self, py: Python<'_>) -> PyResult<Body> {
-        match self.payload.one_body() {
+        match self.held.one().and_then(d::ValuePayload::one_body) {
             Some(Some(body)) => self.recorded_body(py, body),
             Some(None) => Err(eval_err(
                 py,
@@ -1255,7 +1306,7 @@ impl Value {
             )),
             None => Err(eval_err(
                 py,
-                format!("a `{}` value is not a body", self.payload.kind_name()),
+                format!("a `{}` value is not a body", self.held.kind_name()),
                 EvalReason::WrongKind,
                 self.node,
             )),
@@ -1263,7 +1314,7 @@ impl Value {
     }
 
     /// Every body this value denotes: one for `Body`/`Boolean`, each
-    /// member's for `Instances`, each side's for a `Split`. An empty
+    /// member's for a family of bodies, each side's for a `Split`. An empty
     /// boolean, an empty member and an empty side denote none.
     fn bodies(&self, py: Python<'_>) -> PyResult<Vec<Body>> {
         let wrap = |body: &d::Framed<f64>| self.recorded_body(py, body);
@@ -1271,11 +1322,14 @@ impl Value {
             d::SplitSide::Body(body) => Some(wrap(body)),
             d::SplitSide::Empty => None,
         };
-        if let Some(body) = self.payload.one_body() {
+        let payload = match &self.held {
+            Held::Family { bodies, .. } => return bodies.iter().flatten().map(wrap).collect(),
+            Held::One(payload) => payload,
+        };
+        if let Some(body) = payload.one_body() {
             return body.map(wrap).into_iter().collect();
         }
-        match &self.payload {
-            d::ValuePayload::Instances(bodies) => bodies.iter().flatten().map(wrap).collect(),
+        match payload {
             d::ValuePayload::Split { above, below } => {
                 [side(above), side(below)].into_iter().flatten().collect()
             }
@@ -1291,11 +1345,11 @@ impl Value {
                 .map_err(|err| compose_err(py, self.node, &err)),
             d::SplitSide::Empty => Ok(None),
         };
-        match &self.payload {
-            d::ValuePayload::Split { above, below } => Ok((side(above)?, side(below)?)),
-            other => Err(eval_err(
+        match self.held.one() {
+            Some(d::ValuePayload::Split { above, below }) => Ok((side(above)?, side(below)?)),
+            _ => Err(eval_err(
                 py,
-                format!("a `{}` value is not a split", other.kind_name()),
+                format!("a `{}` value is not a split", self.held.kind_name()),
                 EvalReason::WrongKind,
                 self.node,
             )),
@@ -1304,16 +1358,16 @@ impl Value {
 
     /// The quantity a `Measure` node evaluated to (E3).
     fn measure(&self, py: Python<'_>) -> PyResult<Measurement> {
-        match &self.payload {
-            d::ValuePayload::Measure { value, dim } => Ok(Measurement {
+        match self.held.one() {
+            Some(d::ValuePayload::Measure { value, dim }) => Ok(Measurement {
                 dimension: measurement_dimension_tag(*dim),
                 value: *value,
                 length: (*dim == d::Dimension::Length)
                     .then(|| Length(pncad::quantity::Length::from_meters(*value))),
             }),
-            other => Err(eval_err(
+            _ => Err(eval_err(
                 py,
-                format!("a `{}` value is not a measure", other.kind_name()),
+                format!("a `{}` value is not a measure", self.held.kind_name()),
                 EvalReason::WrongKind,
                 self.node,
             )),
@@ -1323,10 +1377,10 @@ impl Value {
     /// The verdict an `Assertion` node evaluated to (E10) — report
     /// only: reading it changes nothing about the document.
     fn assertion(&self, py: Python<'_>) -> PyResult<Verdict> {
-        let d::ValuePayload::Assertion(verdict) = &self.payload else {
+        let Some(d::ValuePayload::Assertion(verdict)) = self.held.one() else {
             return Err(eval_err(
                 py,
-                format!("a `{}` value is not an assertion", self.payload.kind_name()),
+                format!("a `{}` value is not an assertion", self.held.kind_name()),
                 EvalReason::WrongKind,
                 self.node,
             ));
@@ -1367,7 +1421,7 @@ impl Value {
     }
 
     fn __repr__(&self) -> String {
-        format!("Value({})", self.payload.kind_name())
+        format!("Value({})", self.held.kind_name())
     }
 }
 
@@ -1555,8 +1609,10 @@ impl Evaluation {
     /// A node with no ENTRY at all is two states, kept apart:
     /// `unknown_node` for an id this document does not have, and
     /// `node_not_evaluated` for a node a canceled run never reached.
-    /// A node evaluated once per member whose members are no bodies is
-    /// no one value, and raises `node_members`.
+    /// A node evaluated once per member is its family: of bodies, the
+    /// bodies its read gathers (`bodies`) and its members (`members`);
+    /// of anything else (a split's, a measure's), no one value, which
+    /// raises `node_members`.
     fn value(&self, py: Python<'_>, node: &NodeId) -> PyResult<Value> {
         let standing = match self.inner.usable(node.0) {
             Ok(node_value) => {
@@ -1564,6 +1620,14 @@ impl Evaluation {
             }
             Err(standing) => standing,
         };
+        if let Some(family) = self
+            .inner
+            .result(node.0)
+            .and_then(d::NodeResult::family)
+            .and_then(|family| Value::family(family, *node))
+        {
+            return Ok(family);
+        }
         Err(standing_raise(py, &self.doc, &self.inner, *node, standing))
     }
 

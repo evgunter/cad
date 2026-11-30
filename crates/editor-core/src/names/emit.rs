@@ -1256,36 +1256,13 @@ pub(crate) fn name_family<T: geom_core::Real>(
 ) -> Result<Arc<NameTable>, NamingError> {
     let mut t = NameTable::new();
     for (at_body, (at, member)) in members.iter().enumerate() {
-        // A member's table read WHOLE seals here, as one read an entity
-        // at a time seals in `upstream_name`.
-        member.seal_order();
-        let body = narrow(at_body, Numbered::OutputBody)?;
-        let place = |e: &EntityRef| -> EntityRef {
-            if e.body != 0 {
-                unreachable!(
-                    "family {node:?}: member {at_body} names its body {}; {OWN_BODIES}, and a \
-                     member is one body",
-                    e.body
-                )
-            }
-            ent(body, e.key)
-        };
-        for (name, entry) in member.iter_refs() {
-            let wrapped = StableName {
-                kind: name.kind,
-                node,
-                path: vec![super::role::RoleSeg::Member {
-                    at: at.clone(),
-                    of: name.clone(),
-                }],
-            };
-            match entry {
-                super::table::Entry::Unique(e) => t.insert(wrapped, place(e))?,
-                super::table::Entry::Tied(es) => {
-                    t.insert_tied(wrapped, es.iter().map(place).collect())?
-                }
-            }
-        }
+        member_rows(
+            &mut t,
+            node,
+            at,
+            member,
+            narrow(at_body, Numbered::OutputBody)?,
+        )?;
     }
     for (i, body) in bodies.iter().enumerate() {
         if let Some(body) = body {
@@ -1294,6 +1271,70 @@ pub(crate) fn name_family<T: geom_core::Real>(
         }
     }
     Ok(Arc::new(t))
+}
+
+/// **One member of a family, named alone** (D10 `[repetition]`): its
+/// rows exactly as [`name_family`] writes them, `Member { at, of }`
+/// over the member's own names, its body at output 0 — what a read of
+/// that one member holds (`xs[i]`, a selection of it), without naming
+/// every other member.
+///
+/// # Errors
+///
+/// As [`name_family`].
+pub(crate) fn name_member<T: geom_core::Real>(
+    node: RecipeNodeId,
+    at: &super::role::MemberAt,
+    own: &NameTable,
+    body: Option<&Body<T>>,
+) -> Result<Arc<NameTable>, NamingError> {
+    let mut t = NameTable::new();
+    member_rows(&mut t, node, at, own, 0)?;
+    if let Some(body) = body {
+        t = finish(t, body, 0)?;
+    }
+    Ok(Arc::new(t))
+}
+
+/// The rows of one member `at` of the family `node`: each name of its
+/// own table `member` wrapped `Member { at, of }`, its body at `body`.
+fn member_rows(
+    t: &mut NameTable,
+    node: RecipeNodeId,
+    at: &super::role::MemberAt,
+    member: &NameTable,
+    body: u32,
+) -> Result<(), NamingError> {
+    // A member's table read WHOLE seals here, as one read an entity
+    // at a time seals in `upstream_name`.
+    member.seal_order();
+    let place = |e: &EntityRef| -> EntityRef {
+        if e.body != 0 {
+            unreachable!(
+                "family {node:?}: the member at body {body} names its body {}; {OWN_BODIES}, and \
+                 a member is one body",
+                e.body
+            )
+        }
+        ent(body, e.key)
+    };
+    for (name, entry) in member.iter_refs() {
+        let wrapped = StableName {
+            kind: name.kind,
+            node,
+            path: vec![super::role::RoleSeg::Member {
+                at: at.clone(),
+                of: name.clone(),
+            }],
+        };
+        match entry {
+            super::table::Entry::Unique(e) => t.insert(wrapped, place(e))?,
+            super::table::Entry::Tied(es) => {
+                t.insert_tied(wrapped, es.iter().map(place).collect())?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// **A copy, named** (D10 `[placement.placement]`): a placement's or

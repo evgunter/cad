@@ -151,7 +151,7 @@ fn a_member_read_at_the_familys_own_index_is_stored_as_written() {
     );
     let ev = eval(&doc);
     assert!(
-        matches!(ev.value(fillet).map(|v| &v.payload), Some(ValuePayload::Instances(b)) if b.len() == 3),
+        fixture::gathered(&ev, fillet).len() == 3,
         "a fillet of every member: {:?}",
         ev.result(fillet)
     );

@@ -1199,11 +1199,7 @@ fn the_pattern_door_declares_an_index_of_its_count() {
     ));
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
-    let ValuePayload::Instances(instances) =
-        &eval.value(linear).expect("the family evaluated").payload
-    else {
-        panic!("a family evaluates to its members");
-    };
+    let instances = crate::fixture::gathered(eval, linear);
     assert_eq!(instances.len(), 3, "three members, unfused");
 
     // The circular rule's axis is one of the space's axes, or picked
@@ -1261,12 +1257,8 @@ fn end_cap(body: RecipeNodeId) -> viewer::session::FaceSelection {
 fn member_offsets(session: &mut DocSession, pattern: RecipeNodeId) -> Vec<[f64; 3]> {
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
-    let ValuePayload::Instances(instances) =
-        &eval.value(pattern).expect("the family evaluated").payload
-    else {
-        panic!("a family evaluates to its members");
-    };
-    let instances = common::every_body(instances);
+    let instances = crate::fixture::gathered(eval, pattern);
+    let instances = common::every_body(&instances);
     instances
         .iter()
         .map(|member| {
@@ -1505,12 +1497,8 @@ fn member_motions(
 ) -> Vec<pncad::geom_core::linalg::Affine3<f64>> {
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
-    let ValuePayload::Instances(instances) =
-        &eval.value(pattern).expect("the family evaluated").payload
-    else {
-        panic!("a family evaluates to its members");
-    };
-    let instances = common::every_body(instances);
+    let instances = crate::fixture::gathered(eval, pattern);
+    let instances = common::every_body(&instances);
     instances
         .iter()
         .map(|member| {
@@ -1877,11 +1865,8 @@ fn a_skewed_grid_steps_along_both_its_picked_sides() {
     let mut session = DocSession::inline(doc, Tol::witness());
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
-    let ValuePayload::Instances(members) = &eval.value(grid).expect("the grid evaluated").payload
-    else {
-        panic!("a grid evaluates to its members");
-    };
-    let members = common::every_body(members);
+    let members = crate::fixture::gathered(eval, grid);
+    let members = common::every_body(&members);
     assert_eq!(members.len(), 6, "two by three members");
     let h = core::f64::consts::FRAC_1_SQRT_2;
     for (n, member) in members.iter().enumerate() {
@@ -2372,11 +2357,11 @@ fn a_zero_count_is_a_family_of_no_member_and_a_negative_one_refuses() {
         let eval = session.evaluation().expect("the inline seam landed");
         if count == 0 {
             let members = eval
-                .value(pattern)
+                .result(pattern)
+                .and_then(pncad::document::NodeResult::members)
                 .unwrap_or_else(|| panic!("a family of count {count} evaluates"))
                 .members
-                .as_ref()
-                .map_or(0, |members| members.members.len());
+                .len();
             assert_eq!(members, 0, "a family of count {count} has no member");
         } else {
             assert!(

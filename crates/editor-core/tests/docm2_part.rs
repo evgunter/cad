@@ -123,10 +123,8 @@ fn sides(
 
 /// The members read straight off the family's value.
 fn instances(ev: &Evaluation<f64>, pattern: RecipeNodeId) -> Vec<Arc<topo::AtRestBody<f64>>> {
-    let ValuePayload::Instances(v) = &ev.value(pattern).expect("the pattern").payload else {
-        panic!("a family of bodies");
-    };
-    crate::fixture::every_body(v)
+    let v = crate::fixture::gathered(ev, pattern);
+    crate::fixture::every_body(&v)
         .into_iter()
         .map(|b| Arc::clone(b.holding().arc()))
         .collect()

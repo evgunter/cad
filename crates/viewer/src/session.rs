@@ -1479,7 +1479,6 @@ impl DocSession {
         // that body's table. The certifying run and this one are runs of
         // one document, so the key is the same face in both.
         let seat = |(node, body): (RecipeNodeId, u32), key: pncad::topo::FaceKey| {
-            let framed = eval.value(node)?.payload.output_body(body).ok()?;
             let (read, entity) = eval.entity_read(
                 node,
                 EntityRef {
@@ -1487,6 +1486,7 @@ impl DocSession {
                     key: EntityKey::Face(key),
                 },
             )?;
+            let framed = eval.read_body(read, entity.body).ok()?.ok()?;
             let name = eval.table(read)?.name_of(&entity)?.clone();
             Some((FaceSelection { name, node, body }, framed))
         };

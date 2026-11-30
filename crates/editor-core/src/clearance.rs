@@ -1841,17 +1841,9 @@ fn framed_of<'e, T: topo::AtRestPolicy + geom_core::Decide>(
     sel: &Selection,
 ) -> Result<&'e crate::eval::Framed<T>, ClearanceRefusal> {
     let refuse = ClearanceRefusal::Selection;
-    let value = ev.usable(sel.at).map_err(|standing| match standing {
-        // A family evaluated once per member built, and is no one value:
-        // it carries no body a selection's index reads.
-        NodeStanding::Members { node } => refuse(SelectionRefusal::NoBodies {
-            node,
-            payload: crate::eval::family::FAMILY,
-        }),
-        standing => refuse(SelectionRefusal::NodeDidNotBuild(standing)),
-    })?;
-    crate::names::interrogate::output_body(&value.payload, sel.body)
-        .map_err(|e| refuse(SelectionRefusal::no_body(sel, e)))
+    crate::names::interrogate::node_output_body(ev, sel.at, sel.body)
+        .map_err(|standing| refuse(SelectionRefusal::NodeDidNotBuild(standing)))?
+    .map_err(|e| refuse(SelectionRefusal::no_body(sel, e)))
 }
 
 /// The faces a selection names in `body`, the selection's body in the
@@ -2066,10 +2058,13 @@ fn verify_witness(
     // replay of the same node mints the same frame, so reading them
     // needs nothing carried across from the interval pass.
     let framed_at = |sel: &Selection| -> Result<&crate::eval::Framed<f64>, String> {
-        let value = ev.usable(sel.at).map_err(|standing| {
-            format!("the f64 rebuild has no value for a face of the violating pair: {standing}")
-        })?;
-        crate::names::interrogate::output_body(&value.payload, sel.body).map_err(|e| {
+        crate::names::interrogate::node_output_body(&ev, sel.at, sel.body)
+            .map_err(|standing| {
+                format!(
+                    "the f64 rebuild has no value for a face of the violating pair: {standing}"
+                )
+            })?
+        .map_err(|e| {
             format!(
                 "the f64 rebuild has no body for a face of the violating pair: {}",
                 SelectionRefusal::no_body(sel, e)

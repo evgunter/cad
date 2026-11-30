@@ -270,46 +270,6 @@ fn a_union_of_a_yielded_half_with_an_empty_member_refuses_naming_it() {
     }
 }
 
-/// **One node's reads of a yielded half's members gather the family of
-/// halves once**: a union of `[above[0], above[1], above[2]]` reads three
-/// members of one family of halves, which its pass gathers once, not once
-/// per read.
-///
-/// *Breaks if* the pass's gather of a family of halves is not kept across
-/// its reads (each indexed read re-gathering every member's half).
-#[cfg(debug_assertions)]
-#[test]
-fn one_nodes_reads_of_a_yielded_half_gather_it_once() {
-    let (doc, [above, _]) = split_each();
-    let (doc, union) = insert(
-        doc,
-        Node::Union {
-            members: Bodies::spelled(
-                (0..3)
-                    .map(|i| {
-                        BodyRead::indexed(Operand::Var(above), vec![editor_core::Formula::count(i)])
-                    })
-                    .collect(),
-            ),
-        },
-    );
-    let before = editor_core::halves_gathered_on_this_thread();
-    let ev = fixture::run(
-        &doc,
-        &editor_core::EvalOptions {
-            parallel: false,
-            ..Default::default()
-        },
-    );
-    let gathered = editor_core::halves_gathered_on_this_thread() - before;
-    assert!(
-        matches!(ev.result(union), Some(NodeResult::Ok(_))),
-        "the union of the three members evaluates: {:?}",
-        ev.result(union)
-    );
-    assert_eq!(gathered, 1, "one family of halves, gathered once");
-}
-
 /// **One member's half answers its own table from outside the binder**:
 /// `member_table(below, [0])`, the lower half of member 0 of a split of
 /// each member, is that half's own names, as a selection of `below[0]`

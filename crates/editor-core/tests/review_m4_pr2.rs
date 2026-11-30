@@ -450,17 +450,20 @@ fn eval_digest(ev: &Evaluation<f64>) -> String {
                             }
                         }
                     }
-                    ValuePayload::Instances(v) => {
-                        for b in v {
-                            let _ = match b {
-                                Some(b) => writeln!(s, "inst\n{}", fingerprint(b.body())),
-                                None => writeln!(s, "inst empty"),
-                            };
-                        }
-                    }
                     other => {
                         let _ = writeln!(s, "{}", other.kind_name());
                     }
+                }
+            }
+            // A family of bodies: its members' bodies as its read gathers
+            // them, as its `Instances` value was fingerprinted.
+            NodeResult::Members(f) if f.of_bodies() => {
+                let _ = write!(s, "{id:?} Ok key={:?} ", f.content_key);
+                for place in &f.bodies(0).expect("a family of bodies gathers").places {
+                    let _ = match &place.body {
+                        Some(b) => writeln!(s, "inst\n{}", fingerprint(b.body())),
+                        None => writeln!(s, "inst empty"),
+                    };
                 }
             }
             NodeResult::Members(f) => {

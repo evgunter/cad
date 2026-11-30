@@ -367,15 +367,19 @@ fn a_read_of_a_half_reads_the_two_sided_value_by_role() {
     else {
         panic!("the split's below side is a body");
     };
-    let read = match ev.value(below).map(|v| &v.payload) {
-        Some(ValuePayload::Body(body)) => body,
-        Some(ValuePayload::Instances(copies)) => {
+    let copies;
+    let read = match ev.result(below) {
+        Some(NodeResult::Members(_)) => {
+            copies = fixture::gathered(&ev, below);
             let [Some(read)] = &copies[..] else {
                 panic!("one copy of the half: {}", copies.len());
             };
             read
         }
-        _ => panic!("the present half is read: {:?}", ev.result(below).is_some()),
+        _ => match ev.value(below).map(|v| &v.payload) {
+            Some(ValuePayload::Body(body)) => body,
+            _ => panic!("the present half is read: {:?}", ev.result(below).is_some()),
+        },
     };
     assert_eq!(
         (

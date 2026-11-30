@@ -16,7 +16,7 @@ use crate::fixture::{self, insert, step};
 use editor_core::{
     Bodies, BodyRead, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeValue,
     FreeVar, MeasurePrimitive, Node, NodeResult, Operand, OwnRecord, ProfileDoc, RecipeNodeId,
-    RoleSeg, StableName, UnitSym, ValuePayload, VarDecl, VarId, VarName,
+    RoleSeg, StableName, UnitSym, VarDecl, VarId, VarName,
 };
 use geom_core::{Interval, Tol};
 
@@ -367,10 +367,7 @@ fn a_source_of_a_member_at_a_member_seat() {
 /// vertex stands on the member's top.
 fn a_top_vertex(doc: &ProfileDoc, tall: RecipeNodeId) -> StableName {
     let ev = evaluate::<f64>(doc, None);
-    let family = ev.value(tall).expect("tall evaluates");
-    let ValuePayload::Instances(bodies) = &family.payload else {
-        panic!("a family of bodies");
-    };
+    let bodies = fixture::gathered(&ev, tall);
     let body = fixture::in_space(bodies[0].as_ref().expect("member 0 is a body"));
     let table = ev
         .table(doc.output(tall, 0).expect("tall's read"))

@@ -912,7 +912,16 @@ fn probe_space_of(
     node: RecipeNodeId,
 ) -> Result<VarId, Unplaced> {
     let space = handle_space(doc, node)?;
-    if eval.is_some_and(|eval| eval.value(node).is_none()) {
+    // A family of bodies stands as its members do; any other node with
+    // no value is refused.
+    let stands = |eval: &Evaluation<f64>| {
+        eval.value(node).is_some()
+            || eval
+                .result(node)
+                .and_then(pncad::document::NodeResult::family)
+                .is_some_and(pncad::document::FamilyResult::of_bodies)
+    };
+    if eval.is_some_and(|eval| !stands(eval)) {
         return Err(Unplaced::Refused);
     }
     if space == VarId::WORLD {

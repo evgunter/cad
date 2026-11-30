@@ -77,7 +77,8 @@ pub fn len2(v: [f64; 2]) -> [Formula; 2] {
 // --- the stored form ------------------------------------------------
 
 /// **Every member's body of a family of bodies**, in member order: the
-/// `Instances` payload of a family no member of which is empty.
+/// places of a family of bodies (`FamilyResult::bodies`) no member of
+/// which is empty.
 ///
 /// # Panics
 ///
@@ -92,6 +93,30 @@ pub fn every_body<T: geom_core::Decide + topo::AtRestPolicy>(
             body.as_ref()
                 .unwrap_or_else(|| panic!("member {i} is the empty result"))
         })
+        .collect()
+}
+
+/// **The bodies `node`'s family gathers at port 0**, in member order,
+/// `None` at an empty member — through the one door
+/// ([`crate::FamilyResult::bodies`]).
+///
+/// # Panics
+///
+/// If `node` is no family, or its family holds no body at port 0.
+pub fn gathered<T: geom_core::Decide + topo::AtRestPolicy>(
+    ev: &crate::Evaluation<T>,
+    node: crate::RecipeNodeId,
+) -> Vec<Option<crate::Framed<T>>> {
+    let family = ev
+        .result(node)
+        .and_then(crate::NodeResult::family)
+        .unwrap_or_else(|| panic!("{node:?} is a family"));
+    family
+        .bodies(0)
+        .unwrap_or_else(|refusal| panic!("{node:?}'s family gathers its bodies: {refusal:?}"))
+        .places
+        .iter()
+        .map(|place| place.body.clone())
         .collect()
 }
 

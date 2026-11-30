@@ -61,7 +61,7 @@ pub use emit::{
 };
 pub(crate) use emit::{GRAFT_TOTAL, name_assemble, name_copy};
 pub(crate) use emit::{
-    binds, empty, finish, finish_shared, name_family, narrow, resolves_as, to_u32,
+    binds, empty, finish, finish_shared, name_family, name_member, narrow, resolves_as, to_u32,
 };
 pub(crate) use emit_chamfer::name_chamfer;
 pub(crate) use emit_fillet::name_fillet;

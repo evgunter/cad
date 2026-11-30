@@ -252,8 +252,14 @@ enum Reading {
 }
 
 fn reading(ev: &Evaluation<f64>, node: RecipeNodeId) -> Option<Reading> {
+    // A family of bodies: the bodies its read gathers, in member order.
+    let mut gathered: Vec<Framed<f64>> = Vec::new();
     let value = match ev.result(node)? {
-        NodeResult::Ok(value) => value,
+        NodeResult::Ok(value) => Some(value),
+        NodeResult::Members(family) if family.of_bodies() => {
+            gathered = fixture::gathered(ev, node).into_iter().flatten().collect();
+            None
+        }
         other => {
             return Some(match ev.node_error(node) {
                 Some(e) => Reading::Refused {
@@ -265,23 +271,23 @@ fn reading(ev: &Evaluation<f64>, node: RecipeNodeId) -> Option<Reading> {
             });
         }
     };
-    let bodies: Vec<&Framed<f64>> = match &value.payload {
-        ValuePayload::Body(b) | ValuePayload::Boolean(BooleanValue::Body { body: b, .. }) => {
+    let bodies: Vec<&Framed<f64>> = match value.map(|value| &value.payload) {
+        None => gathered.iter().collect(),
+        Some(ValuePayload::Body(b) | ValuePayload::Boolean(BooleanValue::Body { body: b, .. })) => {
             vec![b]
         }
-        ValuePayload::Instances(v) => v.iter().flatten().collect(),
-        ValuePayload::Split { above, below } => [above, below]
+        Some(ValuePayload::Split { above, below }) => [above, below]
             .into_iter()
             .filter_map(|s| match s {
                 SplitSide::Body(b) => Some(b),
                 SplitSide::Empty => None,
             })
             .collect(),
-        ValuePayload::Measure { value, .. } => return Some(Reading::Measure(*value)),
-        ValuePayload::Assertion(verdict) => {
+        Some(ValuePayload::Measure { value, .. }) => return Some(Reading::Measure(*value)),
+        Some(ValuePayload::Assertion(verdict)) => {
             return Some(Reading::Verdict(masked(&format!("{verdict:?}"))));
         }
-        other => return Some(Reading::Other(other.kind_name())),
+        Some(other) => return Some(Reading::Other(other.kind_name())),
     };
     let ports = u8::try_from(bodies.len()).expect("a handful of bodies");
     let read = (0..ports)

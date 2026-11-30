@@ -266,10 +266,7 @@ fn a_members_indexed_read_at_a_body_seat_is_rebuilt_when_that_member_moves() {
 /// vertex stands on the member's top.
 fn a_top_vertex(doc: &ProfileDoc, tall: RecipeNodeId) -> StableName {
     let ev = evaluate::<f64>(doc, None);
-    let family = ev.value(tall).expect("tall evaluates");
-    let ValuePayload::Instances(bodies) = &family.payload else {
-        panic!("a family of bodies");
-    };
+    let bodies = fixture::gathered(&ev, tall);
     let body = fixture::in_space(bodies[0].as_ref().expect("member 0 is a body"));
     let table = ev
         .table(doc.output(tall, 0).expect("tall's read"))
@@ -419,10 +416,8 @@ fn jagged(label: &str) -> (ProfileDoc, VarId, VarId, RecipeNodeId) {
 /// its content key.
 fn member_one(ev: &Evaluation<f64>, tall: RecipeNodeId) -> (usize, editor_core::ContentKey) {
     let family = ev
-        .value(tall)
-        .expect("tall")
-        .members
-        .as_ref()
+        .result(tall)
+        .and_then(editor_core::NodeResult::members)
         .expect("a family");
     let place = family
         .members
@@ -468,8 +463,10 @@ fn a_member_reads_key_holds_while_the_members_place_moves() {
     );
     let [one, two] = at_two_places(doc, tall);
     let key = |ev: &Evaluation<f64>| {
-        let family = ev.value(reader).expect("the reader builds");
-        let members = family.members.as_ref().expect("a family");
+        let members = ev
+            .result(reader)
+            .and_then(editor_core::NodeResult::members)
+            .expect("the reader builds a family");
         members.at(&[1, 0]).expect("member (1, 0)").content_key
     };
     assert_eq!(key(&one), key(&two), "reader[1, 0]'s key holds");
@@ -591,7 +588,7 @@ fn a_seat_re_pointed_to_a_source_of_the_same_body_is_named_through_it() {
     );
 }
 
-/// **Every read past the value that stands is one of ten, in one
+/// **Every read past the value that stands is one of eight, in one
 /// file**: `NodeValue::whole` is the one door a reader takes from the
 /// member bound in its results to the family, and `wire::seen_reads`
 /// says for each read whether its op goes through it. The two are two
@@ -600,25 +597,21 @@ fn a_seat_re_pointed_to_a_source_of_the_same_body_is_named_through_it() {
 /// is counted here until someone says which of `seen_reads`' arms sees
 /// it.
 ///
-/// The ten, in `eval/wire.rs`, each a call of `whole()` or of one of the
-/// operand door's three readers over it (`whole_as`, which refuses a
-/// family that is no one value as its caller's word; `family_members`,
-/// the members a member read takes one out of, over `whole_members()`;
-/// `split_family`, a family of splits read whole): `member_place` and
-/// `selection_table` (`family_members`); `reads_projected` twice (the
-/// family, `whole_as`, and its halves where the read is a half of a
-/// split of each member, `split_family`) and `project_selection` (a
-/// member read, seen as that member, `whole_as`); `member_reads` twice
-/// and `wire_assemble` (a yield, or a member read already projected,
-/// `whole_as`); and `Seen::of` twice (the keys' own, over
-/// `Stand::whole`). Beside them the doors' own reads: `whole_as` and
-/// `split_family` read `whole()` once each, `family_members` reads
-/// `whole_members()`, and `Stand::whole` in `eval/mod.rs` reads
-/// `whole()`.
+/// The eight, in `eval/wire.rs`, each a call of `whole()` or of one of
+/// the two readers over it (`family_of`, the family a read of a node
+/// reaches, standing or in a member's view; `family_bodies`, the family
+/// of bodies it gathers at a port, through `FamilyResult::bodies`):
+/// `member_place` and `selection_table` (`family_of`, the member a
+/// member read takes one out of); `reads_projected` and
+/// `project_selection` (a member read, seen as that member, `family_of`);
+/// `member_reads` and `wire_assemble` (a splice, or a yield,
+/// `family_bodies`); and `Seen::of` twice (the keys' own, over
+/// `Stand::whole`). Beside them the readers' own reads: `family_of`
+/// reads `whole()` once and `family_bodies` reads `family_of` once, and
+/// `Stand::whole` in `eval/mod.rs` reads `whole()`.
 ///
 /// Blind spot: a read of `NodeValue::family` by the field, which
-/// nothing outside `whole()`, `whole_members()` and the overlay makes
-/// today.
+/// nothing outside `whole()` and the overlay makes today.
 #[test]
 fn every_read_past_the_value_that_stands_is_counted() {
     let root = test_utils::source::repo_root(env!("CARGO_MANIFEST_DIR"));
@@ -629,10 +622,8 @@ fn every_read_past_the_value_that_stands_is_counted() {
         let code = test_utils::source::code_only(&text);
         let hits = [
             ".whole()",
-            ".whole_members()",
-            "whole_as(",
-            "family_members(",
-            "split_family(",
+            "family_of(",
+            "family_bodies(",
         ]
         .iter()
         .map(|door| code.matches(door).count() - code.matches(&format!("fn {door}")).count())
@@ -646,7 +637,7 @@ fn every_read_past_the_value_that_stands_is_counted() {
         found,
         [
             ("eval/mod.rs".to_owned(), 1),
-            ("eval/wire.rs".to_owned(), 13)
+            ("eval/wire.rs".to_owned(), 10)
         ],
         "a reader of a family past the member bound in its results was added or moved: say \
          which arm of `wire::seen_reads` sees its read, then count it here"
