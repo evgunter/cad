@@ -699,6 +699,15 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "RimOverlapArmUnbuilt",
+            BooleanError::RimOverlapArmUnbuilt {
+                faces: [
+                    (topo::FaceKey::default(), SurfaceKind::Cylinder),
+                    (topo::FaceKey::default(), SurfaceKind::Torus),
+                ],
+            },
+        ),
+        (
             "HeldPierceUnbuilt",
             BooleanError::HeldPierceUnbuilt {
                 operand: Operand::A,
