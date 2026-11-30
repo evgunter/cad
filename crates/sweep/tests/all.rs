@@ -910,8 +910,8 @@ mod seam_vertex_sites;
 mod shell_cavity_embedded;
 #[path = "shell_general_door.rs"]
 mod shell_general_door;
-#[path = "strut_cover_on_cylinder_pairs.rs"]
-mod strut_cover_on_cylinder_pairs;
+#[path = "tangent_cover_on_cylinder_pairs.rs"]
+mod tangent_cover_on_cylinder_pairs;
 
 #[path = "run_walls_built.rs"]
 mod run_walls_built;
