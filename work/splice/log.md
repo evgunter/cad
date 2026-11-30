@@ -1685,3 +1685,7 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 - 2026-11-30 08:36Z — **Fork "poselies" to two designers**, concurrent, one problem statement with no options (`docs/DESIGN-FORK-PROTOCOL.md`). Draws are on `analysis/design-fork/how-a-certified-lies-reaches-every-scalar`.
   - Designer A: `session_01VyvYnM9WxAFsvzcwgQYceC`. Designer B: `session_01VyvYnLEUqCaxauSH9T3fSL`.
   - The implementer lane is held, to build from the ruling on the same arm.
+- 2026-11-30 08:55Z — **Fork "poselies", round 1: the designers crossed.**
+  - B took A's mechanism, a method on the row-306 per-scalar trait. B withdrew `Real::Value: CertifiedBounds` because the bounds gate reads spellings and could not see a bracket read through an implied `T::Value` bound.
+  - A took B's three smaller points: every `Lies` from the reader; a new `PoseRefusal` arm for a kernel limit; closed forms first.
+  - Round 2 sent the consolidated statement (`splice/fork-poselies-reports` @ `c541aa06`). I posted a seam note on GERM's log: one trait, shared with U4d, and its bound must reach `splitting::reduce`.
