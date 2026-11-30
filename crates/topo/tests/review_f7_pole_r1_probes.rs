@@ -33,25 +33,10 @@
 use crate::common;
 use topo::construction::Construct;
 
-use common::{brick, finished, plant_ring_face, prism_z};
+use common::{plant_ring_face, prism_z};
 use geom_core::Tol;
 use topo::construction::{FaceSurface, MefSite, MekrSite, MevSite};
-use topo::{
-    AtRestBody, Body, BooleanError, BooleanOp, ValidationError, boolean_reduce, validate_closed,
-};
-
-/// A brick far away from every fixture, so `gate_operand_pairs`' boxes
-/// never meet and the reduction of a PASSING pair is the trivial
-/// disjoint one — the refusal (or its absence) is the gates' own
-/// signal, uncontaminated by contact machinery.
-fn distant_brick() -> AtRestBody<f64> {
-    let tol = Tol::witness();
-    finished(
-        "the distant brick",
-        brick::<f64>((50.0, 51.0), (50.0, 51.0), (50.0, 51.0), tol),
-        tol,
-    )
-}
+use topo::{Body, BooleanError, ValidationError, validate_closed};
 
 /// The edges separating two faces on one surface key — the seams a
 /// split with an inherited surface leaves — in edge-arena order.

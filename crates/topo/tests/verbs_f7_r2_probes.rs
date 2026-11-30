@@ -15,13 +15,10 @@
 use crate::common;
 use topo::construction::Construct;
 
-use common::{brick, finished, line, prism_z};
+use common::{line, prism_z};
 use geom_core::{Point3, Tol};
 use topo::construction::{FaceSurface, MefSite, MevSite};
-use topo::{
-    Body, BooleanError, BooleanOp, LoopBoundary, ValidationError, boolean_reduce, validate,
-    validate_closed,
-};
+use topo::{Body, BooleanError, LoopBoundary, ValidationError, validate, validate_closed};
 
 fn point_of(b: &Body<f64>, he: topo::HalfEdgeKey) -> Point3<f64> {
     *b.get_point(
