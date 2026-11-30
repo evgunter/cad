@@ -2,7 +2,6 @@
 //! rectangle as [`super::patch`], through the quotient statement
 //! `S = A/w`, with its `w`-uniform-in-v exact arm and its composite arm.
 
-use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, cross, dot};
 use geom_core::spline::KnotVector;
@@ -380,16 +379,7 @@ pub(super) fn rational_patch_face<T: Decide>(
 ) -> Result<LaneRun, PropsError> {
     let (u0, u1, v0, v1) = rect.corners();
     let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
-    // Exact `f64` structure (C6): the rational hull property IS the
-    // positive-weight hypothesis, so a non-positive weight is not a
-    // tolerance question but a refusal.
-    if net.with_weights(|ws| ws.iter().any(|w| w.lo() <= 0.0)) {
-        return Err(PropsError::QuadratureUnsupported {
-            what: "a rational patch with a non-positive weight: the convex-hull \
-                   property (and with it every enclosure here) needs strictly \
-                   positive weights",
-        });
-    }
+    net.weights_positive()?;
     // The homogeneous position net `A = w·P` and the weight net, each
     // refined FIRST ([`RefinedNet`]): the weight hull and the
     // position bound below are control-net facts.
@@ -397,13 +387,8 @@ pub(super) fn rational_patch_face<T: Decide>(
         what: "a rational patch whose bracketed net would not refine (malformed knot \
                structure) — its weight hull and position bound have no other lever",
     };
-    let a_net = RefinedNet::of(&net.map_points(|c, w| {
-        let rw = pt(w);
-        [rw * c[0], rw * c[1], rw * c[2]]
-    }))
-    .ok_or(refuse_refine.clone())?;
-    let w_net = RefinedNet::of(&net.map_points(|_, w| [pt(w), Interval::zero(), Interval::zero()]))
-        .ok_or(refuse_refine)?;
+    let a_net = RefinedNet::of(&net.homogeneous()).ok_or(refuse_refine.clone())?;
+    let w_net = RefinedNet::of(&net.weight_net()).ok_or(refuse_refine)?;
     let (a_ch, w_ch) = (a_net.channels(), w_net.channels());
     // The refined `v` vector, whose spans the exact-in-v arm walks.
     let r_v = w_ch.knots_v();
@@ -521,13 +506,13 @@ pub(super) fn rational_patch_face<T: Decide>(
     //
     // The hypothesis is exact `f64` structure (C6), read off the
     // caller's weight net: nothing here is a tolerance question.
-    let nv_in = kv_v.control_count();
-    let w_uniform_in_v = nv_in > 0
-        && net.with_weights(|ws| {
-            ws.chunks_exact(nv_in)
-                .all(|row| row.iter().all(|x| x.lo() == row[0].lo()))
-        });
-    let nc_v = if w_uniform_in_v {
+    //
+    // The rule has `3q` intervals where `N`'s `v`-degree `3q − 1` needs
+    // `3q − 1` (the trimmed lane's inner rule takes exactly that): a
+    // closed Newton–Cotes rule of `m` intervals is exact to degree `m`
+    // (`m + 1` for even `m`), so one more interval is exact too, at one
+    // more node per span.
+    let nc_v = if net.weights_constant_along_v() {
         newton_cotes_weights(3 * r_v.degree())
     } else {
         None
@@ -1115,13 +1100,8 @@ mod tests {
             let inner =
                 |k: &KnotVector| -> Vec<f64> { knots_inside(k.knots(), 0.0, 1.0).collect() };
             let (knots_u, knots_v) = (inner(&ku), inner(&kv));
-            let a = Ladder::build(PatchGrid::base(&net.map_points(|c, w| {
-                let rw = pt(w);
-                [rw * c[0], rw * c[1], rw * c[2]]
-            })));
-            let w = Ladder::build(PatchGrid::base(
-                &net.map_points(|_, w| [pt(w), Interval::zero(), Interval::zero()]),
-            ));
+            let a = Ladder::build(PatchGrid::base(&net.homogeneous()));
+            let w = Ladder::build(PatchGrid::base(&net.weight_net()));
             let f = |u: f64, v: f64| {
                 mid(a.integrand_at(&w, &a.column(&w, Collapse::At(u)), Collapse::At(v)))
             };

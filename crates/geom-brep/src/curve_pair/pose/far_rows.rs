@@ -31,7 +31,11 @@ fn read(rng: &mut test_utils::fuzz::Rng, far: f64, arc_held: bool) -> Read {
     let gap = rng.range(-2.0, 2.0) * band().escalate();
     let o = g.crest + n * gap + w * rng.range(-3.0, 3.0);
     let k = g.conic.conic().unwrap();
-    (g.stored, (o, n), (k.height_along(o, n), k.belly_along(o, n)))
+    (
+        g.stored,
+        (o, n),
+        (k.height_along(o, n), k.belly_along(o, n)),
+    )
 }
 
 /// `(wrong, beyond, definite)` over 2000 grazes at `far`, `decide`
@@ -67,8 +71,11 @@ fn the_parallel_screen_clears_a_far_centred_conic_only_where_it_is_clear() {
                 far,
                 sweep(far, "curve_pair::far_rows::screen", |height, belly| {
                     let ends = super::nearer_by_belly(height.extremes(), belly);
-                    matches!(super::extremes_as(super::row::PARALLEL, ends, band()), Ok(true))
-                        .then_some(false)
+                    matches!(
+                        super::extremes_as(super::row::PARALLEL, ends, band()),
+                        Ok(true)
+                    )
+                    .then_some(false)
                 }),
             )
         })

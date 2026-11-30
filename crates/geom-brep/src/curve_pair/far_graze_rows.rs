@@ -195,9 +195,16 @@ fn far_line_grazes(far: f64, arc_held: bool) -> (usize, usize, usize, usize) {
 /// `work/oneround/an-arc-held-ellipses-readers-decide-apart-from-its-derived-centre.md`).
 #[test]
 fn a_line_grazing_a_far_centred_conic_is_read_wrong_nowhere_past_the_touchs_placement() {
-    let got: Vec<_> = [(1e4, false), (1e5, false), (1e6, false), (1e4, true), (1e5, true), (1e6, true)]
-        .map(|(far, arc_held)| ((far, arc_held), far_line_grazes(far, arc_held)))
-        .to_vec();
+    let got: Vec<_> = [
+        (1e4, false),
+        (1e5, false),
+        (1e6, false),
+        (1e4, true),
+        (1e5, true),
+        (1e6, true),
+    ]
+    .map(|(far, arc_held)| ((far, arc_held), far_line_grazes(far, arc_held)))
+    .to_vec();
     println!("((far, arc-held), (wrong, beyond the escalation, definite, placed)): {got:?}");
     assert!(
         got.iter().all(|g| g.1.0 == g.1.3),
