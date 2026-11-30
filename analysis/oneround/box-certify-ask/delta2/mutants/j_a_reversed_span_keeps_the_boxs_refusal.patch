@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/certify.rs b/crates/geom-brep/src/certify.rs
+index f8c0bf791a..fcdb76a312 100644
+--- a/crates/geom-brep/src/certify.rs
++++ b/crates/geom-brep/src/certify.rs
+@@ -5355,7 +5355,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
+                     reversed @ CertifyError::IntervalNotForward {
+                         verdict: Refused::Negative { .. },
+                     },
+-                ) => reversed,
++                ) => { let _ = reversed; uncovered }
+                 Err(none @ CertifyError::IntervalNotForward { .. }) if empty => none,
+                 _ => uncovered,
+             });

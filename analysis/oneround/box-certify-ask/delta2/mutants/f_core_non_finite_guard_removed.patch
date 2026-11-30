@@ -1,0 +1,14 @@
+diff --git a/crates/geom-brep/src/session_box.rs b/crates/geom-brep/src/session_box.rs
+index 68a7939186..40280febc9 100644
+--- a/crates/geom-brep/src/session_box.rs
++++ b/crates/geom-brep/src/session_box.rs
+@@ -94,9 +94,6 @@ pub fn region_in_box<T: Decide, U>(
+         Err(what) => BoxRefusal::Uncovered(what),
+     };
+     let inside = inside();
+-    if !inside.is_bounded() {
+-        return Err(unshown);
+-    }
+     match past_the_box_as(SESSION_BOX_POINT, inside, band) {
+         Some(margin) => Err(BoxRefusal::Point { margin }),
+         None => Err(unshown),

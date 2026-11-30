@@ -1,0 +1,4 @@
+     Summary [   0.491s] 11 tests run: 10 passed, 1 failed, 1273 skipped
+error: test run failed
+topo::all mate5_cyl_eps_rung::a_far_peg_levers_its_tilt_from_its_own_origins
+peg fixture minted outside the inventory at this ε — standing down

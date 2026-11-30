@@ -1,0 +1,4 @@
+     Summary [  30.981s] 1585 tests run: 1583 passed, 2 failed, 219 skipped
+error: test run failed
+geom-brep certify::tests::a_span_the_band_reads_as_zero_leaves_the_boxs_refusal_standing
+geom-brep certify::tests::an_edge_past_the_box_is_refused_as_past_it_whatever_its_span

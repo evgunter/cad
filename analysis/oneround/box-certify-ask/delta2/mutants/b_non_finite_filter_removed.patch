@@ -1,0 +1,12 @@
+diff --git a/crates/geom-brep/src/session_box.rs b/crates/geom-brep/src/session_box.rs
+index 68a7939186..82000e34f1 100644
+--- a/crates/geom-brep/src/session_box.rs
++++ b/crates/geom-brep/src/session_box.rs
+@@ -277,7 +277,6 @@ pub fn edge_points_reach<T: Decide>(
+         crate::edge_coordinate_reach_below(carrier, span, cover.map(|c| c.box_in(&BoxAxes::World)));
+     [on_it, (a - origin).norm_inf(), (b - origin).norm_inf()]
+         .into_iter()
+-        .filter(|&x| geom_core::is_finite_length(x))
+         .fold(T::zero(), T::max)
+ }
+ 

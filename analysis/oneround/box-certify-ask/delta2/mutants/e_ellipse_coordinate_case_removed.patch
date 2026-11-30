@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/extent.rs b/crates/geom-brep/src/extent.rs
+index 7b50968321..070b76f11a 100644
+--- a/crates/geom-brep/src/extent.rs
++++ b/crates/geom-brep/src/extent.rs
+@@ -816,7 +816,7 @@ fn cover_is_exact<T: Real>(carrier: &Curve3<T>, read: CoverRead) -> bool {
+     };
+     // A conic's cover is its exact support along each direction, so its
+     // world-axis box is the arc's own range: the ellipse's case.
+-    own_region || (read == CoverRead::Coordinates && carrier.conic().is_some())
++    { let _ = read; own_region }
+ }
+ 
+ /// **An edge's largest `|coordinate|`, bounded from below**: the session

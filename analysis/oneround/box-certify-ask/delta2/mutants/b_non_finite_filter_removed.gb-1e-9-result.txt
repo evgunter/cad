@@ -1,0 +1,4 @@
+     Summary [  30.997s] 1585 tests run: 1583 passed, 2 failed, 219 skipped
+error: test run failed
+geom-brep certify::tests::an_edge_past_the_box_is_refused_as_past_it_whatever_its_span
+geom-brep session_box::tests::a_nan_end_beside_an_end_5_km_out_is_past_the_box_by_the_far_end

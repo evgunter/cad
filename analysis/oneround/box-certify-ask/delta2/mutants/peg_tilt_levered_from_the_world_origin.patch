@@ -1,0 +1,20 @@
+diff --git a/crates/topo/src/chart_region.rs b/crates/topo/src/chart_region.rs
+index 648cbba539..6e9ce54f42 100644
+--- a/crates/topo/src/chart_region.rs
++++ b/crates/topo/src/chart_region.rs
+@@ -1720,11 +1720,11 @@ fn cylinder_pair_overlap<T: Decide + Bounds>(
+             .map_err(|_| ChartRegionError::Corrupt)?;
+         Ok::<_, ChartRegionError>((up, down))
+     };
+-    let (mut above, mut below) = read((body_a, face_a, a.origin()))?;
++    let (mut above, mut below) = read((body_a, face_a, geom_core::Point3::origin()))?;
+     for pair in [
+-        (body_a, face_a, b.origin()),
+-        (body_b, face_b, a.origin()),
+-        (body_b, face_b, b.origin()),
++        (body_a, face_a, geom_core::Point3::origin()),
++        (body_b, face_b, geom_core::Point3::origin()),
++        (body_b, face_b, geom_core::Point3::origin()),
+     ] {
+         let (up, down) = read(pair)?;
+         above = above.max(up);

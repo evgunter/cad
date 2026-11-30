@@ -1,0 +1,3 @@
+     Summary [   0.337s] 11 tests run: 11 passed, 1273 skipped
+far peg fixture minted outside the inventory at this ε — standing down
+peg fixture minted outside the inventory at this ε — standing down

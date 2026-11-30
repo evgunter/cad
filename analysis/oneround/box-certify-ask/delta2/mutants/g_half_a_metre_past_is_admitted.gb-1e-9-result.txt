@@ -1,0 +1,7 @@
+     Summary [  32.057s] 1585 tests run: 1580 passed, 5 failed, 219 skipped
+error: test run failed
+geom-brep session_box::tests::a_nan_end_beside_an_end_5_km_out_is_past_the_box_by_the_far_end
+geom-brep session_box::tests::an_arcs_bulge_past_the_box_is_a_point_past_it
+geom-brep session_box::tests::an_edge_is_read_over_its_span_with_its_ends
+geom-brep session_box::tests::an_ellipses_crest_between_its_samples_is_a_point_past_the_box
+geom-brep session_box::tests::the_boxs_edge_is_read_in_the_band

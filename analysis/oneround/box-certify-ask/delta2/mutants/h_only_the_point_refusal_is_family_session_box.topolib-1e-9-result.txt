@@ -1,0 +1,3 @@
+     Summary [  41.668s] 3043 tests run: 3042 passed, 1 failed, 262 skipped
+error: test run failed
+topo finish::tests::a_boxed_edge_certification_is_the_boxs_finding

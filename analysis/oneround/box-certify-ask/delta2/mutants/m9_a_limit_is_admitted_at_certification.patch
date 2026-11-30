@@ -1,0 +1,12 @@
+diff --git a/crates/geom-brep/src/certify.rs b/crates/geom-brep/src/certify.rs
+index f8c0bf791a..2b4f2f62b6 100644
+--- a/crates/geom-brep/src/certify.rs
++++ b/crates/geom-brep/src/certify.rs
+@@ -5313,6 +5313,7 @@ fn in_the_box<T: Decide>(
+         ends,
+         band,
+     )
++    .or_else(|r| if matches!(r, BoxRefusal::Unshown { .. }) { Ok(()) } else { Err(r) })
+     .map_err(|refusal| match refusal {
+         BoxRefusal::Point { margin } => CertifyError::OutsideSessionBox { margin },
+         BoxRefusal::Unshown { margin } => CertifyError::SessionBoxUnshown { margin },

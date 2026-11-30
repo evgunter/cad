@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/session_box.rs b/crates/geom-brep/src/session_box.rs
+index 68a7939186..a1540b1ae5 100644
+--- a/crates/geom-brep/src/session_box.rs
++++ b/crates/geom-brep/src/session_box.rs
+@@ -59,7 +59,7 @@ pub enum BoxRefusal<U> {
+ /// `name`'s decision on the box's extent less `reach`. Geometry within
+ /// the band of the box's edge is in it.
+ pub fn past_the_box_as<T: Decide>(name: &'static str, reach: T, band: Band) -> Option<MarginDiag> {
+-    let margin = Margin::of(Lever::<T>::session_box().length() - reach);
++    let margin = Margin::of(Lever::<T>::session_box().length() + T::from_f64(0.5) - reach);
+     match geom_core::k_stats::decide_reported(name, margin, band) {
+         Ok(geom_core::Decided {
+             sign: Sign::Negative,

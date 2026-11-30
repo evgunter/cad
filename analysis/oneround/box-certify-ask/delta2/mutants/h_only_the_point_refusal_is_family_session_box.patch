@@ -1,0 +1,16 @@
+diff --git a/crates/topo/src/finish.rs b/crates/topo/src/finish.rs
+index e744c4850d..ef440d0f9e 100644
+--- a/crates/topo/src/finish.rs
++++ b/crates/topo/src/finish.rs
+@@ -893,10 +893,7 @@ impl ValidationError {
+             | Self::SessionBoxUnshown { .. }
+             | Self::SessionBoxUncovered { .. }
+             | Self::EdgeCertification {
+-                error:
+-                    geom_brep::CertifyError::OutsideSessionBox { .. }
+-                    | geom_brep::CertifyError::SessionBoxUnshown { .. }
+-                    | geom_brep::CertifyError::SessionBoxUncovered { .. },
++                error: geom_brep::CertifyError::OutsideSessionBox { .. },
+                 ..
+             } => F::SessionBox,
+             Self::Band { .. } => F::Tolerance,
