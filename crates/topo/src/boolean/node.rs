@@ -32,17 +32,23 @@ enum Placed {
 }
 
 /// [`Placed`] of `node`, which the sweep recorded no vertex of the
-/// operand at, in `face` of the unmutated operand `body`: the side of the
-/// face's boundary it lies on, by the containment door's interior walk
-/// ([`crate::contain::interior_placement_on_carrier`]). Whether an edge
-/// of the wall passes through the node is the sweep's reading, the
-/// separation of the edge's two bisector-plane roots, so the door's own
-/// distance from the boundary is not read again. The section puts the
-/// node on both walls of the equal pair only to within the band (each
-/// wall's outward radial there is the node's normal to within
-/// `band.escalate()`, as `geom_brep`'s bisector pose asserts), so it is
-/// held in band ([`crate::held::Held::in_band`]). A reading off a wall is
-/// a desync.
+/// operand at, in `face` of the unmutated operand `body`.
+///
+/// Its side of the face's boundary is the containment door's interior
+/// walk ([`crate::contain::interior_placement_on_carrier`]), which reads
+/// no distance from an edge: whether an edge of the wall passes through
+/// the node is the sweep's reading, the separation of the edge's two
+/// bisector-plane roots. Where the walk reads no side, the whole door
+/// ([`crate::contain::placement_on_carrier`]), its distance from the
+/// boundary included, says which refusal names the node: `OnBoundary`
+/// where it stands on an edge or a vertex, `Unplaced` otherwise. That
+/// reading chooses between two refusals and builds nothing.
+///
+/// The section puts the node on both walls of the equal pair only to
+/// within the band (each wall's outward radial there is the node's
+/// normal to within `band.escalate()`, as `geom_brep`'s bisector pose
+/// asserts), so it is held in band ([`crate::held::Held::in_band`]). A
+/// reading off a wall is a desync.
 fn placed<T: Decide>(
     (operand, body): (Operand, &Body<T>),
     face: crate::entity::FaceKey,
@@ -59,8 +65,8 @@ fn placed<T: Decide>(
             Ok(Placed::Unbuilt(super::NodeWhy::OnBoundary(operand)))
         }
         // No side read: on an edge the sweep read no crossing of at the
-        // node (one lying along a branch, or one no planar lane reads), as
-        // the door's boundary pass then says, or a trim with no verdict.
+        // node (one lying along a branch, or one no planar lane reads),
+        // which the door's boundary pass names, or a trim with no verdict.
         CurvedPlacement::Trim(None) => {
             let on_boundary = matches!(
                 crate::contain::placement_on_carrier(body, face, held, band)

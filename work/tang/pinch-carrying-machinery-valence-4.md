@@ -164,14 +164,23 @@ Branch `tang/pinch-u2b-node-split`. A seam through a node builds.
   arm unreached
   (`a-nodes-edge-along-a-branch-refusal-has-no-row-that-reaches-it`).
 - **One owner per fact.** Whether an edge passes through a node is that
-  edge's own plane-root separation, in either sweep direction: where a
-  node crossing lands on the partner's edge by the door's distance, the
-  partner edge's separation is read (`factored_crossing::node_landing`),
-  Zero landing on it, in band escalating `VertexOnVertex`, definite
-  landing by the interior walk. A seam `δ` off a node therefore builds
-  or refuses alike in both operand orders
-  (`a_seam_near_a_node_answers_alike_in_either_operand_order`, at
-  `θ = π/2`, 1, 0.2 and 0.05).
+  edge's own plane-root separation, in either sweep direction
+  (`factored_crossing::node_landing`). Where the door lands a node
+  crossing on the partner's edge, that edge's separation is read; where
+  the door escalates in band of the boundary, every edge of the face
+  is. Zero lands on the edge, in band escalates `VertexOnVertex`,
+  definite lands by the interior walk. A seam `δ` off a node therefore
+  builds in both operand orders or refuses in both, with one kind of
+  refusal (`a_seam_near_a_node_answers_alike_in_either_operand_order`,
+  at `θ = π/2`, 1, 0.2 and 0.05, ∪, ∩ and ∖). Listed apart there: at
+  `θ = 0.05` an offset up to the zero
+  (`three-crossings-in-band-along-one-seam-refuse-by-sweep-order`), and
+  the cells past the band, which end in the chord's transversality
+  fault
+  (`work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`).
+  Two seams near a node of a shallow pair, neither through it, fault
+  in one order
+  (`a-seam-pair-near-a-node-at-a-shallow-angle-faults-at-the-split-edges-end`).
 - **A rod in a bore as extruded** builds, and its union's self-touches
   at the nodes are unread at tier 3′
   (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`).

@@ -2564,8 +2564,20 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ),
     (
         "factored_crossing.rs",
-        "node_landing",
+        "on_face",
         "Coincide::VertexOnCurvedFace",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "passes",
+        "BooleanDecision::VertexOnVertex",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "node_landing",
+        "BooleanDecision::Containment",
         1,
     ),
     ("fan.rs", "face_side_code", "Coincide::Sectors", 1),

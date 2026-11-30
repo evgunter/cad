@@ -102,10 +102,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         Ok::<_, BooleanError>(((tag, other), point))
     };
     let read = |which| edge_face_read(x, x_is, edge, face, declared, which);
-    let on_face = |diag| {
-        let which = Coincide::VertexOnCurvedFace;
-        BooleanError::coincidence(which, read(which), diag)
-    };
+    let on_face = on_face(read(Coincide::VertexOnCurvedFace));
     let Some(PlaneReads {
         ends,
         roots,
@@ -252,18 +249,6 @@ struct PlaneReads<T> {
     merged: Vec<bool>,
 }
 
-impl<T> PlaneReads<T> {
-    /// Whether the edge passes through a node of the section: two of its
-    /// crossings are one, or an end stands on both planes.
-    fn through_a_node(&self) -> bool {
-        self.at_node.iter().any(|&at| at)
-            || self
-                .ends
-                .iter()
-                .any(|end| end.iter().all(|d| d.sign == Sign::Zero))
-    }
-}
-
 /// **An edge on one wall of an equal cylinder pair, read against the
 /// pair's two bisector planes** (module docs): its ends' distances from
 /// each, its crossings of each, and which crossings of the two are one.
@@ -288,14 +273,7 @@ fn plane_reads<T: Decide>(
     ),
     band: Band,
 ) -> Result<Option<PlaneReads<T>>, BooleanError> {
-    let dist = |pw: Point3<T>, (centre, normal): node::Bisector<T>| {
-        geom_core::k_stats::decide_reported(
-            FACTORED_PLANE_SIDE,
-            Margin::of((pw - centre).dot(normal)),
-            band,
-        )
-        .map_err(on_face)
-    };
+    let dist = |pw: Point3<T>, plane: node::Bisector<T>| plane_side(pw, plane, on_face, band);
     let ends = [
         [dist(pu, planes[0])?, dist(pu, planes[1])?],
         [dist(pv, planes[0])?, dist(pv, planes[1])?],
@@ -373,27 +351,126 @@ fn plane_reads<T: Decide>(
     }))
 }
 
+/// The decided distance of `p` from a bisector plane
+/// ([`FACTORED_PLANE_SIDE`]); `on_face` raises one in band.
+fn plane_side<T: Decide>(
+    p: Point3<T>,
+    (centre, normal): node::Bisector<T>,
+    on_face: &dyn Fn(geom_core::Indeterminate) -> BooleanError,
+    band: Band,
+) -> Result<geom_core::Decided, BooleanError> {
+    geom_core::k_stats::decide_reported(
+        FACTORED_PLANE_SIDE,
+        Margin::of((p - centre).dot(normal)),
+        band,
+    )
+    .map_err(on_face)
+}
+
+/// What raises a plane distance in band: the end or vertex may lie on
+/// the partner wall. `read` is what its reader reads of the declaration.
+fn on_face(
+    read: crate::boolean::DeclarationRead,
+) -> impl Fn(geom_core::Indeterminate) -> BooleanError {
+    move |diag| BooleanError::coincidence(Coincide::VertexOnCurvedFace, read, diag)
+}
+
+/// [`on_face`] for the node's landing, which reads no declaration.
+fn landing_on_face(diag: geom_core::Indeterminate) -> BooleanError {
+    on_face(crate::boolean::DeclarationRead::Moot)(diag)
+}
+
+/// How an edge of the partner wall stands to a node ([`passes`]).
+enum Pass {
+    /// It passes through the node strictly inside its span: two of its
+    /// plane crossings are one, at the node.
+    Through,
+    /// An end of it stands at the node, on both planes.
+    End,
+    /// Neither.
+    Clear,
+}
+
+/// **`edge` of the partner wall, read against the pair's planes at the
+/// node `p`** ([`Pass`]); `None` where no planar lane reads it.
+///
+/// # Errors
+///
+/// [`plane_reads`]'s, among them `VertexOnVertex` for crossings in band
+/// of each other; `VertexOnVertex` for a node crossing, or an end on
+/// both planes, in band of `p`.
+fn passes<T: Decide>(
+    y: &Body<T>,
+    edge: crate::entity::EdgeKey,
+    p: Point3<T>,
+    planes: [node::Bisector<T>; 2],
+    band: Band,
+) -> Result<Option<Pass>, BooleanError> {
+    let curve = super::certified(y.edge(edge).ok_or(BooleanError::ClassificationInvariant {
+        what: "an edge a node lands on does not resolve",
+    })?)?;
+    let ((_, pu), (_, pv)) = super::edge_ends(y, edge)?;
+    let moot = |_| crate::boolean::DeclarationRead::Moot;
+    let carrier = curve.carrier();
+    let Some(reads) = plane_reads(
+        (carrier, curve.params()),
+        [pu, pv],
+        planes,
+        (&landing_on_face, &moot),
+        band,
+    )?
+    else {
+        return Ok(None);
+    };
+    // The pair's two nodes stand a diameter apart: a point at a node is
+    // at `p` or definitely at the other.
+    let at_p =
+        |q: Point3<T>| match decide("bool_factored_crossings_apart", Margin::norm3(q - p), band) {
+            Ok(sign) => Ok(sign != Sign::Positive),
+            Err(diag) => Err(BooleanError::Escalated {
+                decision: BooleanDecision::VertexOnVertex,
+                diag,
+            }),
+        };
+    for (&t, &at) in reads.roots[0].iter().zip(&reads.at_node) {
+        if at && at_p(carrier.eval(t))? {
+            return Ok(Some(Pass::Through));
+        }
+    }
+    for (end, q) in reads.ends.iter().zip([pu, pv]) {
+        if end.iter().all(|d| d.sign == Sign::Zero) && at_p(q)? {
+            return Ok(Some(Pass::End));
+        }
+    }
+    Ok(Some(Pass::Clear))
+}
+
 /// **Where a point at a node, held on `face`'s carrier, lands in the
 /// face**, the face a wall of the pair whose planes are `planes`.
 ///
-/// The containment door places it ([`landing_held`]). Where the door
-/// reads it on an edge of the face, whether that edge passes through the
-/// node is the edge's own reading, the separation of its two plane
-/// crossings ([`plane_reads`]), and never the door's distance from it,
-/// which stands to that separation as `δ` to `2δ/sin θ`: an edge that
-/// passes lands the point on it; one whose crossings are definitely
-/// apart has the node to one side, and the point lands by the door's
-/// interior walk ([`crate::contain::interior_placement_on_carrier`]). An
-/// edge no planar lane reads keeps the door's landing. Where the door
-/// reads it on a vertex, the vertex stands at the node where it lies on
-/// both planes.
+/// Whether an edge of the face passes through the node is the edge's
+/// own reading, the separation of its two plane crossings
+/// ([`plane_reads`]), and never the containment door's distance from
+/// it, which stands to that separation as `δ` to `2δ/sin θ`. So:
+///
+/// - where the door ([`landing_held`]) reads the point on an edge, an
+///   edge that passes lands the point on it, and so does one no planar
+///   lane reads; one whose crossings are definitely apart has the node to
+///   one side, and the point lands by the door's interior walk
+///   ([`crate::contain::interior_placement_on_carrier`]);
+/// - where the door escalates, in band of the boundary, every edge of
+///   the face is read: one that passes lands the point on it, one in
+///   band escalates as its own sweep does, and with none the point lands
+///   by the interior walk;
+/// - where the door reads it on a vertex, the vertex stands at the node
+///   where it lies on both planes.
 ///
 /// # Errors
 ///
 /// [`BooleanError::Escalated`]: `VertexOnVertex` for an edge whose
 /// crossings stand in band of each other, `VertexOnCurvedFace` for a
 /// vertex the door reads at the point whose plane distance is in band;
-/// the door's refusals.
+/// the door's refusals where no edge's reading answers them.
 fn node_landing<T: Decide + crate::props::AtRestPolicy>(
     (y, y_is, face): (&Body<T>, Operand, FaceKey),
     held: crate::held::Held<T>,
@@ -401,59 +478,38 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Landing, BooleanError> {
     use crate::contain::{CurvedPlacement, FaceContainment};
-    let on_face = |diag| {
-        BooleanError::coincidence(
-            Coincide::VertexOnCurvedFace,
-            crate::boolean::DeclarationRead::Moot,
-            diag,
-        )
-    };
-    let moot = |_| crate::boolean::DeclarationRead::Moot;
     let p = held.point();
-    match landing_held(y, face, held, band)? {
-        Landing::At(FaceContainment::OnEdge(edge), on) => {
-            let curve =
-                super::certified(y.edge(edge).ok_or(BooleanError::ClassificationInvariant {
-                    what: "an edge a node lands on does not resolve",
-                })?)?;
-            let ((_, pu), (_, pv)) = super::edge_ends(y, edge)?;
-            let reads = plane_reads(
-                (curve.carrier(), curve.params()),
-                [pu, pv],
-                planes,
-                (&on_face, &moot),
-                band,
-            )?;
-            if reads.is_none_or(|reads| reads.through_a_node()) {
-                return Ok(Landing::At(FaceContainment::OnEdge(edge), on));
+    let interior = || {
+        let at = crate::contain::interior_placement_on_carrier(
+            y,
+            face,
+            crate::held::Held::in_band(p),
+            band,
+        )
+        .map_err(|e| super::esc(e, y_is, face))?;
+        Ok(match at {
+            CurvedPlacement::Trim(Some(FaceContainment::In)) => {
+                Landing::At(FaceContainment::In, None)
             }
-            let at = crate::contain::interior_placement_on_carrier(
-                y,
-                face,
-                crate::held::Held::in_band(p),
-                band,
-            )
-            .map_err(|e| super::esc(e, y_is, face))?;
-            Ok(match at {
-                CurvedPlacement::Trim(Some(FaceContainment::In)) => {
-                    Landing::At(FaceContainment::In, None)
+            CurvedPlacement::Trim(Some(FaceContainment::Out)) => Landing::Out,
+            _ => Landing::Unplaced,
+        })
+    };
+    match landing_held(y, face, held, band) {
+        Ok(Landing::At(FaceContainment::OnEdge(edge), on)) => {
+            match passes(y, edge, p, planes, band)? {
+                Some(Pass::Clear) => interior(),
+                Some(Pass::Through | Pass::End) | None => {
+                    Ok(Landing::At(FaceContainment::OnEdge(edge), on))
                 }
-                CurvedPlacement::Trim(Some(FaceContainment::Out)) => Landing::Out,
-                _ => Landing::Unplaced,
-            })
+            }
         }
-        Landing::At(FaceContainment::OnVertex(vertex), on) => {
+        Ok(Landing::At(FaceContainment::OnVertex(vertex), on)) => {
             let at = y.resolve_vertex_point(vertex, crate::live::Proven);
-            for (centre, normal) in planes {
-                let d = geom_core::k_stats::decide_reported(
-                    FACTORED_PLANE_SIDE,
-                    Margin::of((at - centre).dot(normal)),
-                    band,
-                )
-                .map_err(on_face)?;
+            for plane in planes {
                 // Within the zero band of a point on the plane, it reads
                 // on the plane or in band, never definitely off.
-                if d.sign != Sign::Zero {
+                if plane_side(at, plane, &landing_on_face, band)?.sign != Sign::Zero {
                     return Err(BooleanError::ClassificationInvariant {
                         what: "a vertex the door reads at a node lies definitely off a bisector \
                                plane",
@@ -462,6 +518,34 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
             }
             Ok(Landing::At(FaceContainment::OnVertex(vertex), on))
         }
-        other => Ok(other),
+        Err(BooleanError::Escalated {
+            decision: decision @ BooleanDecision::Containment { .. },
+            diag,
+        }) => {
+            let view = y.face(face).ok_or(BooleanError::ClassificationInvariant {
+                what: "a face a node lands in does not resolve",
+            })?;
+            let mut edges = std::collections::BTreeSet::new();
+            for he in view.cycles().flat_map(|(_, cycle)| cycle) {
+                edges.extend(y.get_half_edge(he).map(|he| he.edge));
+            }
+            let mut unread = false;
+            for edge in edges {
+                match passes(y, edge, p, planes, band)? {
+                    Some(Pass::Through) => {
+                        return Ok(Landing::At(FaceContainment::OnEdge(edge), None));
+                    }
+                    Some(Pass::Clear) => {}
+                    Some(Pass::End) | None => unread = true,
+                }
+            }
+            // An edge no planar lane reads, or one ending at the node, may
+            // be what the door stands in band of: its escalation is kept.
+            if unread {
+                return Err(BooleanError::Escalated { decision, diag });
+            }
+            interior()
+        }
+        other => other,
     }
 }

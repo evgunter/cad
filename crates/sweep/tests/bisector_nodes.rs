@@ -1970,9 +1970,12 @@ fn the_pipe_cross_builds_with_its_seams_through_the_nodes() {
 /// distance `δ` at which the other operand's crossing lands beside it,
 /// which would call a seam through the node in one order and off it in
 /// the other. So at every cell `∪` and `∩` build in both orders or
-/// refuse in both, and a body that builds stands at its closed form
-/// (the two rods share `16/(3 sin θ)`) and passes tier 3′ on its own
-/// records.
+/// refuse in both with one kind of refusal, the cells the body lists
+/// apart; a separation in the band escalates the vertex pair; and a body
+/// that builds, a difference among them, stands at its closed form (the
+/// two rods share `16/(3 sin θ)`), the commuting two passing tier 3′ on
+/// their own records. A kernel fault is no refusal: the cells that end
+/// in one are listed, with their row.
 ///
 /// The offsets span the zero band, the band and beyond it, in units of
 /// the band's zero, at `θ = π/2`, `1`, `0.2` and `0.05`, where the same
@@ -1981,8 +1984,20 @@ fn the_pipe_cross_builds_with_its_seams_through_the_nodes() {
 fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
     let tol = Tol::witness();
     let zero = geom_core::Band::linear(tol).unwrap().zero();
+    // What a refusal is, to the row: the decision an escalation names, or
+    // the arm that refused.
+    let kind = |e: &topo::BooleanError| match e {
+        topo::BooleanError::Escalated { decision, .. } => {
+            let s = format!("{decision:?}");
+            s.split(|c: char| !c.is_alphanumeric())
+                .next()
+                .unwrap()
+                .to_owned()
+        }
+        other => format!("{:?}", other.kind()),
+    };
     let mut built = 0;
-    let mut refused = 0;
+    let mut refused = std::collections::BTreeMap::<String, usize>::new();
     for theta in [PI / 2.0, 1.0, 0.2, 0.05_f64] {
         let h = 2.5 / theta.sin() + 2.0;
         let (v_rod, cap) = (2.0 * PI * h, 16.0 / (3.0 * theta.sin()));
@@ -1992,7 +2007,10 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
             (0.0, 0.5),
             (0.0, 0.8),
             (0.0, 1.0),
+            (0.0, 1.5),
             (0.0, 4.0),
+            (0.0, 7.0),
+            (0.0, 10.0),
             (0.0, 30.0),
             (0.3, -0.3),
         ] {
@@ -2003,30 +2021,99 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
                 theta,
             );
             let (a, b) = (finished("A", a, tol), finished("B", b, tol));
-            for (op, ab, ba, want) in [
+            for (op, ab, ba, want, commutes) in [
                 (
                     "∪",
                     topo::union(&a, &b, tol),
                     topo::union(&b, &a, tol),
                     2.0 * v_rod - cap,
+                    true,
                 ),
                 (
                     "∩",
                     topo::intersect(&a, &b, tol),
                     topo::intersect(&b, &a, tol),
                     cap,
+                    true,
+                ),
+                (
+                    "∖",
+                    topo::subtract(&a, &b, tol),
+                    topo::subtract(&b, &a, tol),
+                    v_rod - cap,
+                    false,
                 ),
             ] {
                 let cut = format!("θ = {theta}, A off {ka} zero, B off {kb} zero, {op}");
-                assert_eq!(
-                    ab.is_ok(),
-                    ba.is_ok(),
-                    "{cut}: one order builds and the other refuses: {ab:?} against {ba:?}"
-                );
-                for (order, r) in [("A, B", ab), ("B, A", ba)] {
-                    let Ok(r) = r else {
-                        refused += 1;
+                // B's seam past the band off the node: the chord from a
+                // pierce to the node fails its own certification, a
+                // kernel fault and no refusal (`transversality_refused`'s
+                // row). Thirty zeros off it always does; ten is the
+                // band's edge, where the landing may still escalate
+                // first. No nearer cell may end in a fault.
+                for (order, r) in [("A, B", &ab), ("B, A", &ba)] {
+                    // At the narrowest band alone, a body that builds may
+                    // fail its at-rest volume on a chart junction in band
+                    // (`work/tesslie/main-red-a-cylinder-wall-through-a-prism-corner-union-is-volume-uncomputable-at-1e-12.md`).
+                    let unmeasured = zero < 1e-11
+                        && r.as_ref().is_err_and(|e| {
+                            matches!(e, topo::BooleanError::ResultInvalid { .. })
+                                && format!("{e:?}").contains("props_chart_junction_closed")
+                        });
+                    if unmeasured {
                         continue;
+                    }
+                    let fault = r.as_ref().is_err_and(|e| e.refusal().is_err());
+                    assert!(
+                        if fault { kb >= 10.0 } else { kb != 30.0 },
+                        "{cut} ({order}): a kernel fault at the listed cells alone: {r:?}"
+                    );
+                    assert!(
+                        !fault || transversality_refused(r),
+                        "{cut} ({order}): the listed fault is the chord's transversality: {r:?}"
+                    );
+                }
+                let kinds = [&ab, &ba].map(|r| r.as_ref().err().map(kind));
+                if commutes {
+                    assert_eq!(
+                        ab.is_ok(),
+                        ba.is_ok(),
+                        "{cut}: one order builds and the other refuses: {ab:?} against {ba:?}"
+                    );
+                    // At a twentieth of a radian an offset up to the zero
+                    // lands B's two crossings on A's seam, definitely
+                    // apart and each in band of the node between them:
+                    // three vertices on one seam, refused by whichever
+                    // reading the sweep's order reaches first
+                    // (`work/tang/three-crossings-in-band-along-one-seam-refuse-by-sweep-order.md`).
+                    let by_order = theta == 0.05 && ka == 0.0 && (0.3..=1.0).contains(&kb);
+                    // Ten zeros off is the band's edge, where one order's
+                    // landing reads an ulp inside it and escalates and
+                    // the other's reads past it and goes on to the fault
+                    // above.
+                    let at_edge = kb == 10.0;
+                    assert!(
+                        by_order || at_edge || kinds[0] == kinds[1],
+                        "{cut}: the two orders refuse alike: {kinds:?}"
+                    );
+                }
+                // The separation of B's two crossings, `2δ/sin θ`, in the
+                // band: each seam's own reading refuses, in either order.
+                let apart = 2.0 * kb / theta.sin();
+                if ka == 0.0 && apart > 1.5 && apart < 9.0 {
+                    assert!(
+                        kinds.iter().all(|k| k.as_deref() == Some("VertexOnVertex")),
+                        "{cut}: crossings in band of each other escalate as one vertex pair: \
+                         {kinds:?}"
+                    );
+                }
+                for (order, r) in [("A, B", ab), ("B, A", ba)] {
+                    let r = match r {
+                        Ok(r) => r,
+                        Err(e) => {
+                            *refused.entry(kind(&e)).or_default() += 1;
+                            continue;
+                        }
                     };
                     let BooleanResult::Body(out) = r else {
                         panic!("{cut} ({order}): a body");
@@ -2044,21 +2131,29 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
                         m.enclosure.volume,
                         m.enclosure.volume_pad
                     );
-                    let three_prime = topo::validate_pseudomanifold(&out.body, &out.contacts, tol);
-                    assert!(
-                        three_prime.is_ok(),
-                        "{cut} ({order}): tier 3′ on its own records: {:?}",
-                        three_prime.err()
-                    );
+                    // A difference's census stops at the lane's frontier
+                    // (`the_pipe_cross_builds_with_its_seams_through_the_nodes`).
+                    if commutes {
+                        let three_prime =
+                            topo::validate_pseudomanifold(&out.body, &out.contacts, tol);
+                        assert!(
+                            three_prime.is_ok(),
+                            "{cut} ({order}): tier 3′ on its own records: {:?}",
+                            three_prime.err()
+                        );
+                    }
                 }
             }
         }
     }
-    // The seams through the nodes build at every angle, both orders and
-    // both operations; an offset in the band refuses.
+    // The seams through the nodes build at every angle, in both orders
+    // and every operation (forty-eight bodies, less the narrowest band's
+    // unmeasured ones). An offset whose separation is in the band
+    // escalates the vertex pair; a wider one, still in band of the
+    // partner's seam across it, escalates the landing's containment.
     assert!(
-        built >= 16 && refused >= 16,
-        "the cells span builds and refusals: {built} built, {refused} refused"
+        built >= 40 && refused["VertexOnVertex"] >= 48 && refused["Containment"] >= 48,
+        "the cells span builds and refusals: {built} built, {refused:?}"
     );
 }
 

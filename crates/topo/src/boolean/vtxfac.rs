@@ -2333,6 +2333,9 @@ fn read_fan<T: Decide + crate::props::AtRestPolicy>(
     };
     let arm = geom_brep::uniform_curvature_arm(body.proven_face(wall).expect_described());
     let [l0, l1] = node.lines;
+    // Levered here and not through `bound_side`, whose reach is a
+    // bound's against a plane it may bend off: these two reads are of
+    // one direction against the node's two branch lines.
     // `d = α·l₀ + β·l₁` in the tangent plane, `l₁` counterclockwise of
     // `l₀` about the normal: `α` has the sign of `(d × l₁)·n̂`, `β` of
     // `(l₀ × d)·n̂`.

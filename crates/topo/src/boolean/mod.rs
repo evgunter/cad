@@ -3160,8 +3160,11 @@ impl SlitFaceGap {
 /// and delete this paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeWhy {
-    /// A vertex of the operand stands at the node with more round it
-    /// than seams of its wall: a rim through the node, or a corner there.
+    /// An edge or a corner of the operand meets the node where the node
+    /// pass builds none: a vertex there with a face round it that is no
+    /// face of the wall (a rim through the node, a corner), an edge of the
+    /// wall's face the sweep recorded no vertex of at the node, or a
+    /// claimed vertex whose contacts reach past its node.
     OnBoundary(Operand),
     /// The operand's face trim gives the node no verdict.
     Unplaced(Operand),
@@ -6029,8 +6032,8 @@ impl BooleanError {
             Self::NodeUnbuilt { why, .. } => {
                 let (where_, recourse) = match why {
                     NodeWhy::OnBoundary(_) => (
-                        "where they cross on a rim or at a corner of either part",
-                        "move or turn the parts so that no rim or corner of either part \
+                        "where an edge or a corner of either part meets a point they cross at",
+                        "move or turn the parts so that no edge or corner of either part \
                          stands at a crossing point",
                     ),
                     NodeWhy::Unplaced(_) => (

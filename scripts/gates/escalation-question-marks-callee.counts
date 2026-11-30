@@ -54,8 +54,11 @@ crates/topo/src/contain.rs 1
 crates/topo/src/boolean/edge_join.rs 3
 # factored_crossing: both parameters' landings are needed, a crossing's
 # at a node or off one (2), and each end's node landing and posture (2),
-# both ends read: NOT A SEARCH.
-crates/topo/src/boolean/factored_crossing.rs 4
+# both ends read: NOT A SEARCH. node_landing's passes over a face's edges
+# (1) leaves at the first that passes through the node, but an edge in
+# band there refuses the Boolean in its own sweep whichever is read
+# first: a premise of every later reading.
+crates/topo/src/boolean/factored_crossing.rs 5
 # fate: places' corner and place's reading, the side a corner holds: WHICH.
 crates/topo/src/boolean/fate.rs 2
 # insert: walk_order's comparison (a sort): NOT A SEARCH. Not counted
