@@ -118,7 +118,7 @@ impl CarryRefusal {
 
     /// The refusal with the input cell `label` named `named`: a carry
     /// that keyed a record's cell apart by a label names it as it is.
-    pub(crate) fn relabelled(mut self, label: Cell, named: Cell) -> Self {
+    pub(in crate::boolean) fn relabelled(mut self, label: Cell, named: Cell) -> Self {
         let name = |c: &mut Cell| {
             if *c == label {
                 *c = named;

@@ -1047,6 +1047,8 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     band,
                     tol,
                 )?;
+                let event =
+                    settled_on_locus(event, (x, x_is, edge_key), (y, face), declared, band)?;
                 if !matches!(
                     event,
                     CurvedEvent::None
@@ -2083,7 +2085,7 @@ pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
             if let Some(tr) = trace.as_deref_mut() {
                 tr.examine((fragment, d.face));
             }
-            match curved_face_arm(
+            let event = curved_face_arm(
                 x,
                 y,
                 d.x_is,
@@ -2097,7 +2099,8 @@ pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 contacts,
                 band,
                 tol,
-            )? {
+            )?;
+            match settled_on_locus(event, (x, d.x_is, fragment), (y, d.face), declared, band)? {
                 CurvedEvent::None
                 | CurvedEvent::Lies {
                     recorded: false, ..
@@ -2140,6 +2143,140 @@ pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
     }
     Ok(())
+}
+
+/// **A deferral the glue's locus settles**: `event`, the arm's answer
+/// for `x`'s edge against `face`, unless it defers and the edge's touch
+/// reads off the locus its parent was glued `Tangent` along
+/// ([`touch_on_glued_locus`]).
+///
+/// # Errors
+///
+/// As [`touch_on_glued_locus`].
+fn settled_on_locus<T: Decide + crate::props::AtRestPolicy>(
+    event: CurvedEvent<T>,
+    edge: (&Body<T>, Operand, EdgeKey),
+    on: (&Body<T>, FaceKey),
+    declared: &super::GluedPairs<T>,
+    band: Band,
+) -> Result<CurvedEvent<T>, BooleanError> {
+    Ok(match event {
+        CurvedEvent::Deferred => {
+            touch_on_glued_locus(edge, on, declared, band)?.unwrap_or(CurvedEvent::Deferred)
+        }
+        event => event,
+    })
+}
+
+/// **Where a covered edge touches `face`, read off the locus the glue
+/// decided** (C7: the touch the glue already decided is not root-found
+/// again). A parent face of the edge glued `Tangent` with `face` along a
+/// locus ([`super::GluedPairs::tangent_locus`]) carries the edge on a
+/// carrier that meets `face`'s on that locus alone, so the edge meets
+/// `face`'s carrier exactly where it meets the locus. Those meetings are
+/// read as two curves' ([`geom_brep::curve_pair::meet`]), the edge's
+/// span against the locus over a window holding the edge's cover
+/// ([`locus_window`]), and each one strictly inside the edge is placed
+/// in `face`'s trim, every one before any is acted on. The first, in the
+/// reader's order, that lands in the face or on its boundary is the
+/// event: a [`CurvedEvent::Pierce`] the sweep splits the edge at and
+/// records as it records any landing, its fragments read again against
+/// `face` with the minted vertex as an end on the carrier. With every
+/// meeting placed outside the face, or none, the edge meets the face
+/// nowhere: no event.
+///
+/// `None`, keeping the caller's deferral, where no covering parent was
+/// glued along a locus, where the meeting does not read (the edge running
+/// along the locus, a meeting at an end of the edge, a refusal of the
+/// meeting reader, an edge carrier with no window), or where a landing is
+/// unplaced.
+///
+/// # Errors
+///
+/// A landing's escalation ([`landing`]).
+fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
+    (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
+    (y, face): (&Body<T>, FaceKey),
+    declared: &super::GluedPairs<T>,
+    band: Band,
+) -> Result<Option<CurvedEvent<T>>, BooleanError> {
+    use geom_brep::curve_pair::{Hit, Span, meet};
+    let view = x.proven_edge(edge_key);
+    let edge = view.record();
+    let locus = [edge.he_plus, edge.he_minus]
+        .into_iter()
+        .filter_map(|h| x.face_of_half_edge(h))
+        .filter(|&f| declared.cover(x_is, f, x_is.other(), face).is_some())
+        .find_map(|f| declared.tangent_locus(x_is, f, x_is.other(), face));
+    let Some(locus) = locus else {
+        return Ok(None);
+    };
+    let Some(window) = locus_window(&locus, x, view) else {
+        return Ok(None);
+    };
+    let curve = certified(view)?;
+    let Ok(meetings) = meet(
+        &Span::new(curve.carrier(), curve.params()),
+        &Span::new(&locus, window),
+        band,
+    ) else {
+        return Ok(None);
+    };
+    if meetings.shared.is_some() {
+        return Ok(None);
+    }
+    let mut touches = Vec::new();
+    for m in meetings.points {
+        match m.on_a {
+            Hit::On { t, .. } => touches.push((t, m.point)),
+            Hit::End(_) => return Ok(None),
+        }
+    }
+    let placed = touches
+        .into_iter()
+        .map(|(t, p)| landing(y, face, p, band).map(|at| (t, p, at)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut event = CurvedEvent::None;
+    for (t, p, at) in placed.into_iter().rev() {
+        event = match at {
+            Landing::Out => event,
+            Landing::Unplaced => return Ok(None),
+            Landing::At(at, on) => CurvedEvent::Pierce {
+                t,
+                p,
+                at,
+                on,
+                plane: None,
+                chart: None,
+                on_edge: None,
+                node: None,
+            },
+        };
+    }
+    Ok(Some(event))
+}
+
+/// **The parameter window of `locus` holding every point of `view`'s
+/// edge**: a closed carrier's whole period; on a line, the range of the
+/// edge's cover along it ([`crate::cover::edge_cover_linked`]), widened on
+/// each side by the radius of the cover's ball, so that an edge square to
+/// the line still spans a stretch of it. `None` for a locus that is neither, or
+/// an edge with no cover.
+fn locus_window<T: Decide>(
+    locus: &geom::Curve3<T>,
+    x: &Body<T>,
+    view: crate::live::EdgeView<'_, T>,
+) -> Option<(T, T)> {
+    if let Some(period) = locus.period() {
+        return Some((T::zero(), period.length()));
+    }
+    let line = locus.as_line()?;
+    let dir = line.dir.get();
+    let cover = crate::cover::edge_cover_linked(x, view).ok()?;
+    let (lo, hi) = cover.range_along(dir);
+    let (_, radius) = cover.ball();
+    let at = (line.origin - Point3::origin()).dot(dir);
+    Some((lo - at - radius, hi - at + radius))
 }
 
 /// The one-sided covers an edge's parent faces hold against `face`
@@ -2962,153 +3099,8 @@ fn past_the_window<T: geom_core::Real>(
 /// both of which live in [`sweep_direction`], so the crossing is
 /// REPORTED here and performed there rather than the body being
 /// threaded in for one branch.
-///
-/// **A covered edge the arms below would defer is read against the
-/// glue's locus first** ([`touch_on_glued_locus`]): where its covering
-/// parent was glued `Tangent` along a locus, the edge meets `face` only
-/// where it meets that locus, which the glue decided.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
-    x: &Body<T>,
-    y: &mut Body<T>,
-    x_is: Operand,
-    view: crate::live::EdgeView<'_, T>,
-    u: VertexKey,
-    v: VertexKey,
-    face: FaceKey,
-    pu: Point3<T>,
-    pv: Point3<T>,
-    declared: &super::GluedPairs<T>,
-    contacts: &mut ContactAcc,
-    band: Band,
-    tol: Tol,
-) -> Result<CurvedEvent<T>, BooleanError> {
-    let edge_key = view.key();
-    match curved_face_arms(
-        x, y, x_is, view, u, v, face, pu, pv, declared, contacts, band, tol,
-    )? {
-        CurvedEvent::Deferred => {
-            Ok(
-                touch_on_glued_locus((x, x_is, edge_key), (y, face), declared, band)?
-                    .unwrap_or(CurvedEvent::Deferred),
-            )
-        }
-        event => Ok(event),
-    }
-}
-
-/// **Where a covered edge touches `face`, read off the locus the glue
-/// decided** (C7: the touch the glue already decided is not root-found
-/// again). A parent face of the edge glued `Tangent` with `face` along a
-/// locus ([`super::GluedPairs::tangent_locus`]) carries the edge on a
-/// carrier lying in one closed side of `face`'s, meeting it on that locus
-/// alone, so the edge meets `face`'s carrier exactly where it meets the
-/// locus. Those meetings are read as two curves' ([`geom_brep::curve_pair::meet`]),
-/// the edge's span against the locus over a window holding the edge, and
-/// each one strictly inside the edge is placed in `face`'s trim: the
-/// first, in the reader's order, that lands in the face or on its boundary is the event, a
-/// [`CurvedEvent::Pierce`] the sweep splits the edge at and records as
-/// it records any landing, its fragments read again against `face` with
-/// the minted vertex as an end on the carrier. With every meeting placed
-/// outside the face, or none, the edge meets the face nowhere: no event.
-///
-/// `None`, keeping the caller's deferral, where no covering parent was
-/// glued along a locus, where the meeting does not read (the edge running
-/// along the locus, a meeting at an end of the edge, a refusal of the
-/// meeting reader), or where a landing is unplaced.
-///
-/// # Errors
-///
-/// A landing's escalation ([`landing`]).
-fn touch_on_glued_locus<T: Decide + Bounds + crate::props::AtRestPolicy>(
-    (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
-    (y, face): (&Body<T>, FaceKey),
-    declared: &super::GluedPairs<T>,
-    band: Band,
-) -> Result<Option<CurvedEvent<T>>, BooleanError> {
-    use geom_brep::curve_pair::{Hit, Span, meet};
-    let view = x.proven_edge(edge_key);
-    let edge = view.record();
-    let locus = [edge.he_plus, edge.he_minus]
-        .into_iter()
-        .filter_map(|h| x.face_of_half_edge(h))
-        .filter(|&f| declared.cover(x_is, f, x_is.other(), face).is_some())
-        .find_map(|f| declared.tangent_locus(x_is, f, x_is.other(), face));
-    let Some(locus) = locus else {
-        return Ok(None);
-    };
-    let curve = certified(view)?;
-    let window = locus_window(&locus, boxes::edge_box(x, edge_key, boxes::sweep_pad(band)));
-    let Ok(meetings) = meet(
-        &Span::new(curve.carrier(), curve.params()),
-        &Span::new(&locus, window),
-        band,
-    ) else {
-        return Ok(None);
-    };
-    if meetings.shared.is_some() {
-        return Ok(None);
-    }
-    let mut touches = Vec::new();
-    for m in meetings.points {
-        match m.on_a {
-            Hit::On { t, .. } => touches.push((t, m.point)),
-            Hit::End(_) => return Ok(None),
-        }
-    }
-    for (t, p) in touches {
-        match landing(y, face, p, band)? {
-            Landing::Out => {}
-            Landing::Unplaced => return Ok(None),
-            Landing::At(at, on) => {
-                return Ok(Some(CurvedEvent::Pierce {
-                    t,
-                    p,
-                    at,
-                    on,
-                    plane: None,
-                    chart: None,
-                    on_edge: None,
-                    node: None,
-                }));
-            }
-        }
-    }
-    Ok(Some(CurvedEvent::None))
-}
-
-/// **The parameter window of `locus` a meeting with an edge inside
-/// `bx` can lie in**: a closed carrier's whole period; a line's
-/// projection of the box, widened by the box's diagonal on each side.
-fn locus_window<T: geom_core::Real>(locus: &geom::Curve3<T>, bx: bvh::Aabb) -> (T, T) {
-    if let Some(period) = locus.period() {
-        return (T::zero(), period.length());
-    }
-    let geom::Curve3::Line(line) = locus else {
-        return (T::zero(), T::zero());
-    };
-    let (lo, hi) = (
-        [bx.min_x, bx.min_y, bx.min_z],
-        [bx.max_x, bx.max_y, bx.max_z],
-    );
-    let diagonal = T::from_f64(
-        ((hi[0] - lo[0]).powi(2) + (hi[1] - lo[1]).powi(2) + (hi[2] - lo[2]).powi(2)).sqrt(),
-    );
-    let ts: Vec<T> = (0..8)
-        .map(|i| {
-            let c = |k: usize| T::from_f64(if i >> k & 1 == 0 { lo[k] } else { hi[k] });
-            line.param(Point3::new(c(0), c(1), c(2)))
-        })
-        .collect();
-    let first = ts[0];
-    let (t0, t1) = ts
-        .into_iter()
-        .fold((first, first), |(a, b), t| (a.min(t), b.max(t)));
-    (t0 - diagonal, t1 + diagonal)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn curved_face_arms<T: Decide + Bounds + crate::props::AtRestPolicy>(
     x: &Body<T>,
     y: &mut Body<T>,
     x_is: Operand,
