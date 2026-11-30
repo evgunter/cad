@@ -168,7 +168,7 @@ pub use battery::{
     BatteryVerdict, BlendRequest, Convexity, ball_side, blend_sense, run_battery, run_battery_for,
 };
 pub use build::{Blended, Chamfered, Filleted, chamfer_edges, fillet_edges};
-pub use chain::{Chain, ChainClosure, Junction, Link};
+pub use chain::{Chain, ChainClosure, Junction, Link, Trihedron};
 pub use naming::{BlendNaming, RimSide};
 
 /// **Which band a request grafts onto its edges.** The battery, the

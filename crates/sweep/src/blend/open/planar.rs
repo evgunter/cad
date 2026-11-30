@@ -363,8 +363,10 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Real>(
     radius: T,
     kind: BlendKind,
 ) -> Result<MixedGeometry<T>, BlendError> {
-    let (odd, pair): (Vec<&Link<T>>, Vec<&Link<T>>) =
-        links.iter().copied().partition(|l| l.edge == mixed.odd);
+    let (odd, pair): (Vec<&Link<T>>, Vec<&Link<T>>) = links
+        .iter()
+        .copied()
+        .partition(|l| l.edge == mixed.pair.third);
     let ([odd], [p1, p2]) = (&odd[..], &pair[..]) else {
         return Err(disagrees(
             EntityId::Vertex(vertex),
@@ -372,7 +374,7 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Real>(
         ));
     };
     let (odd, p1, p2) = (*odd, *p1, *p2);
-    let host = mixed.host;
+    let host = mixed.pair.shared;
     let slot = |f: FaceKey| {
         faces.iter().position(|g| *g == f).ok_or_else(|| {
             disagrees(
@@ -746,7 +748,7 @@ pub(in crate::blend) fn planned_stations<T: Real>(
     for c in corners {
         let kind = |f: FaceKey| match c.mixed {
             None => StationKind::Corner,
-            Some(m) if m.host == f => StationKind::MixedHost,
+            Some(m) if m.pair.shared == f => StationKind::MixedHost,
             Some(_) => StationKind::MixedFoot,
         };
         let on = c.faces.as_slice().iter().zip(c.feet);
@@ -775,8 +777,12 @@ pub(in crate::blend) fn planned_stations<T: Real>(
         });
     }
     for t in turns {
-        let mut on = vec![(t.meet.shared, Foot::At(t.meet.crossing), StationKind::Mitre)];
-        on.extend(t.meet.others.iter().filter_map(|&f| {
+        let mut on = vec![(
+            t.meet.trihedron.shared,
+            Foot::At(t.meet.crossing),
+            StationKind::Mitre,
+        )];
+        on.extend(t.meet.trihedron.others.iter().filter_map(|&f| {
             t.foot_on(f)
                 .map(|p| (f, Foot::At(p), StationKind::TurnFoot))
         }));
@@ -1147,7 +1153,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         if let Some(o) = t.overrun() {
             feet[o.of.near()] = overrun_cut(body, t, o, foot, &mut described, rec, tol)?;
         }
-        for (f, x) in t.turn.meet.others.into_iter().zip(feet) {
+        for (f, x) in t.turn.meet.trihedron.others.into_iter().zip(feet) {
             once(
                 &mut foot_of,
                 (t.turn.vertex, f),
@@ -1308,9 +1314,9 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                     } => ContactCarrier::CornerArc { center, radius },
                     CornerArcs::Ball(..) | CornerArcs::Chords => ContactCarrier::Chord,
                 },
-                m.odd,
+                m.pair.third,
             ));
-            rec.trims.push((created.edge, m.odd, f));
+            rec.trims.push((created.edge, m.pair.third, f));
         }
         for chord in support.chords() {
             // The strip is the run from the foot at `from` through the
@@ -1620,8 +1626,8 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         let near = t.overrun().map_or(0, |o| o.of.near());
         let v = t.turn.vertex;
         let ends = [
-            foot_at(&foot_of, v, t.turn.meet.shared)?,
-            foot_at(&foot_of, v, t.turn.meet.others[near])?,
+            foot_at(&foot_of, v, t.turn.meet.trihedron.shared)?,
+            foot_at(&foot_of, v, t.turn.meet.trihedron.others[near])?,
         ];
         let cut = [b1, b2][near];
         turn_fusion(body, t, cut, strut, ends, sources, &mut described, rec, tol)?;
@@ -1772,7 +1778,7 @@ fn turn_split<T: Decide + topo::AtRestPolicy>(
         "turn foot split",
         tol,
     )?;
-    if frag.source != t.turn.edge {
+    if frag.source != t.turn.meet.trihedron.third {
         return Err(disagrees(
             EntityId::Edge(third),
             "a turn's third edge is not a fragment of the edge the verdict named",
@@ -1806,7 +1812,7 @@ fn overrun_cut<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<VertexKey, BlendError> {
     let o = planned.of;
-    let near = t.turn.meet.others[o.near()];
+    let near = t.turn.meet.trihedron.others[o.near()];
     let he = half_from(body, near, foot)?;
     let p =
         point_of(body, foot).ok_or_else(|| unresolved(EntityId::Vertex(foot), "a turn foot"))?;

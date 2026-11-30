@@ -232,7 +232,7 @@ use super::battery::{
     BatteryVerdict, Convexity, blend_sense, face_clearance_margin, same_supports,
 };
 use super::build::{Blended, face_cycle, face_cycle_edges, fan_at, outward_of};
-use super::chain::{Chain, ChainClosure, Link};
+use super::chain::{Chain, ChainClosure, Link, Trihedron};
 use super::consume::Feature;
 use super::junction::{self, RimCarrier, rim_carrier, rim_trim_circles, scaled, strut_foot};
 use super::naming::{BlendNaming, RimSide, second_support_is_host};
@@ -677,7 +677,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 "a turn the verdict admitted does not end exactly two admitted planar links",
             ));
         };
-        let at = foot_param(source, turn.edge, turn.vertex, turn.foot)?;
+        let at = foot_param(source, turn.meet.trihedron.third, turn.vertex, turn.foot)?;
         turns.push(turn_plan(source, turn, [a, b], at, kind, band)?);
     }
     turns.sort_by_key(|t| t.turn.vertex);
@@ -773,7 +773,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             .chain(
                 turns
                     .iter()
-                    .map(|t| (t.turn.edge, t.turn.vertex, t.turn.foot)),
+                    .map(|t| (t.turn.meet.trihedron.third, t.turn.vertex, t.turn.foot)),
             ),
         band,
     )?;
@@ -1741,7 +1741,7 @@ fn resolve_mixed_rim<'a, T: Decide>(
     let links: Vec<&Link<T>> = chain.links().collect();
     // Each junction read once, as the open door reads it
     // ([`junction::shape`]); every link of a closed chain meets two.
-    let mut shapes: Vec<(VertexKey, junction::Shape)> = Vec::with_capacity(links.len());
+    let mut shapes: Vec<(VertexKey, Trihedron)> = Vec::with_capacity(links.len());
     for j in &chain.junctions {
         let shape = junction::shape(
             body,
@@ -1755,8 +1755,8 @@ fn resolve_mixed_rim<'a, T: Decide>(
     // Faces, not surfaces: the carve cuts the host's one cycle, so every
     // junction must share ONE face. Links sharing only the host's surface
     // over several faces refuse here.
-    let host = shapes[0].1.host;
-    if shapes.iter().any(|(_, s)| s.host != host) {
+    let host = shapes[0].1.shared;
+    if shapes.iter().any(|(_, s)| s.shared != host) {
         return Err(unbuilt_chain(
             link0.edge,
             "a closed chain of links on different supports shares no one support face",
@@ -1824,7 +1824,7 @@ fn resolve_mixed_rim<'a, T: Decide>(
         };
         let mut pair = [mates[i], mates[next]];
         pair.sort_unstable();
-        let mut read = shape.mates;
+        let mut read = shape.others;
         read.sort_unstable();
         if read != pair {
             return Err(disagrees(
@@ -1834,7 +1834,7 @@ fn resolve_mixed_rim<'a, T: Decide>(
         }
         crossings.push(MixedCrossing {
             vertex,
-            mate_edge: shape.mate_edge,
+            mate_edge: shape.third,
         });
     }
     Ok(RimPlan {

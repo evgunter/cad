@@ -5,17 +5,20 @@
 //! vertex, grows each run both ways through the two-link vertices,
 //! records each junction with its arriving and leaving link and closes
 //! or ends the chain ([`walk_chains`]); and the split of a walked chain at the junctions
-//! predicate 4 read as turns ([`break_at_turns`]). The walk and the
-//! split are topological: they read keys and incidence and take no
-//! geometric decision. The predicates that judge a link or a chain are
+//! predicate 4 read as turns ([`break_at_turns`]); and the trihedron
+//! two links make at a trivalent vertex ([`Trihedron`]). The walk, the
+//! split and the trihedron are topological: they read keys and
+//! incidence and take no geometric decision. The predicates that judge a link or a chain are
 //! [`super::battery`]'s.
 
 use geom_brep::Convexity;
 use geom_core::{Lever, Real};
-use topo::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
+use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
-use super::ClassifiedMargin;
 use super::arms::{BlendArm, EdgeBlend};
+use super::build::fan_at;
+use super::surgery::{unresolved, unwalked};
+use super::{BlendError, ClassifiedMargin};
 
 /// One resolved link of a chain: its edge, its two supports (with
 /// their outward normals already folded through the stored sense
@@ -78,6 +81,95 @@ impl<T: Real> Link<T> {
         } else {
             self.face_a
         }
+    }
+}
+
+/// **The trihedron two links make at a trivalent vertex**: the face
+/// both bound, each one's other support, and the vertex's third edge,
+/// which lies between those two. A turn, a host junction and a mixed
+/// corner's pair each read their vertex as one (`Trihedron::read`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Trihedron {
+    /// The one face both links bound.
+    pub shared: FaceKey,
+    /// Each link's other support, in the order the links were read.
+    pub others: [FaceKey; 2],
+    /// The vertex's one edge besides the two links', between `others`.
+    pub third: EdgeKey,
+}
+
+/// Why two links at a vertex are no [`Trihedron`]; each reader refuses
+/// it in its own words.
+pub(crate) enum Misread {
+    /// The links share other than one face.
+    Shared,
+    /// The vertex carries other than one edge besides the two links'.
+    Valence,
+    /// The third edge does not bound both links' other supports.
+    Astray,
+    /// The vertex's edge orbit or the third edge's faces do not resolve.
+    Body(BlendError),
+}
+
+/// **The one face two links share**, `None` where they share none or
+/// both.
+pub(crate) fn shared_face<T: Real>(a: &Link<T>, b: &Link<T>) -> Option<FaceKey> {
+    let mut shared = [a.face_a, a.face_b]
+        .into_iter()
+        .filter(|&f| f == b.face_a || f == b.face_b);
+    match (shared.next(), shared.next()) {
+        (Some(f), None) => Some(f),
+        _ => None,
+    }
+}
+
+impl Trihedron {
+    /// **Read the trihedron `links` make at `vertex`**: their one
+    /// shared face, each one's other support, and the vertex's one
+    /// other edge, whose two faces are those two supports.
+    ///
+    /// # Errors
+    ///
+    /// The [`Misread`] that stops the reading.
+    pub(crate) fn read<T: Real>(
+        body: &Body<T>,
+        vertex: VertexKey,
+        links: [&Link<T>; 2],
+    ) -> Result<Self, Misread> {
+        let [a, b] = links;
+        let shared = shared_face(a, b).ok_or(Misread::Shared)?;
+        let others = links.map(|l| l.across(shared));
+        let incident = fan_at(body.edges_of_vertex(vertex)).ok_or_else(|| {
+            Misread::Body(unwalked(
+                EntityId::Vertex(vertex),
+                "a trivalent vertex's edge orbit",
+            ))
+        })?;
+        let rest: Vec<EdgeKey> = incident
+            .into_iter()
+            .filter(|&e| e != a.edge && e != b.edge)
+            .collect();
+        let [third] = rest[..] else {
+            return Err(Misread::Valence);
+        };
+        let sides = topo::readback::edge_sides(body, third).map_err(|_| {
+            Misread::Body(unresolved(
+                EntityId::Edge(third),
+                "a trihedron's third edge's two faces",
+            ))
+        })?;
+        let mut faces = [sides.plus.face, sides.minus.face];
+        faces.sort_unstable();
+        let mut pair = others;
+        pair.sort_unstable();
+        if faces != pair {
+            return Err(Misread::Astray);
+        }
+        Ok(Self {
+            shared,
+            others,
+            third,
+        })
     }
 }
 

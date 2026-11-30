@@ -1973,7 +1973,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
                 // The section plane's unit normal ([`BallSection`]).
                 dir: axis,
             };
-            bounds.push((Role::Side(m.host), half_space(pv, n_e, q)));
+            bounds.push((Role::Side(m.pair.shared), half_space(pv, n_e, q)));
             bounds.push((Role::Other, half_space(q, n_e, p_e)));
             for (r, inside) in [(radius, false), (major, true)] {
                 bounds.push((
@@ -2004,7 +2004,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
                 },
             ));
             ends.push(PatchEnd {
-                edge: m.odd,
+                edge: m.pair.third,
                 window: vec![p_e, q],
                 core: vec![q],
             });
@@ -2040,7 +2040,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
             // The odd strip's plane holds both crossings and their feet on
             // `E`; the patch's both crossings and the host feet.
             let across = g.wall - f.wall;
-            bounds.push((Role::Side(m.host), half_space(pv, n_e, inside)));
+            bounds.push((Role::Side(m.pair.shared), half_space(pv, n_e, inside)));
             bounds.push((
                 Role::Other,
                 half_space(f.wall, across.cross(c - f.wall), inside),
@@ -2056,7 +2056,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
                 ));
             }
             ends.push(PatchEnd {
-                edge: m.odd,
+                edge: m.pair.third,
                 window: vec![pv, f.wall, g.wall],
                 core: vec![f.wall, g.wall],
             });
@@ -2102,7 +2102,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
             hi,
             chain,
             sheet: None,
-            sides: vec![surface_key(body, m.host)?],
+            sides: vec![surface_key(body, m.pair.shared)?],
             surface,
             replaces,
             confine: None,

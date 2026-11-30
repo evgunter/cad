@@ -34,7 +34,8 @@
 //!
 //! The HOST of a junction is the one support its two links share and
 //! each link's MATE is its other support; the edge between the two
-//! mates runs off the chain at the junction vertex.
+//! mates runs off the chain at the junction vertex. The three are the
+//! [`Trihedron`] the two links make there.
 //!
 //! What it reads of [`super::surgery`] is the vocabulary every carve
 //! shares — the refusal constructors, the body lookups, the split
@@ -51,7 +52,7 @@ use super::admit::{RequestedBoundary, StationKind};
 use super::arms::{BallSection, EdgeBlend, radial_about};
 use super::battery::same_supports;
 use super::build::{fan_at, outward_of};
-use super::chain::Link;
+use super::chain::{Link, Misread, Trihedron};
 use super::naming::BlendNaming;
 use super::open::end_face::feet_in_order;
 use super::surgery::{
@@ -60,18 +61,6 @@ use super::surgery::{
     unbuilt_chain, unbuilt_end, unbuilt_geometry, unresolved, unwalked,
 };
 use super::{BlendError, UnbuiltEnd};
-
-/// **The shape of a junction between links on different supports**,
-/// read once for every admission: the face its
-/// two links share (the HOST), each link's other support (its MATE,
-/// arriving then leaving), and the one edge off the chain at the vertex,
-/// between the two mates.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Shape {
-    pub(super) host: FaceKey,
-    pub(super) mates: [FaceKey; 2],
-    pub(super) mate_edge: EdgeKey,
-}
 
 /// A junction's link is none of the bands with a section.
 pub(super) const JUNCTION_UNSECTIONED: &str =
@@ -92,7 +81,9 @@ pub(super) const JUNCTION_VALENCE: &str =
 pub(super) const JUNCTION_EDGE_ASTRAY: &str =
     "a chain's junction edge does not separate the junction's two other supports";
 
-/// **Read the junction at `vertex` between `arriving` and `leaving`**:
+/// **Read the junction at `vertex` between `arriving` and `leaving`**
+/// as the trihedron the two make there: its HOST the shared face, the
+/// MATES its others, the edge between them its third. The links are
 /// each a band with a section (a cylinder or a strip over two planes, or
 /// a torus or a frustum about its supports' axis); the two on different supports sharing exactly one face,
 /// a plane, on which the carve spins its strut; the vertex carrying one
@@ -110,7 +101,7 @@ pub(super) fn shape<T: Decide>(
     arriving: &Link<T>,
     leaving: &Link<T>,
     named: EdgeKey,
-) -> Result<Shape, BlendError> {
+) -> Result<Trihedron, BlendError> {
     let sectioned = |l: &Link<T>| l.arm.is_plane_plane() || l.arm.is_coaxial();
     if !(sectioned(arriving) && sectioned(leaving)) {
         return Err(unbuilt_chain(named, JUNCTION_UNSECTIONED));
@@ -118,41 +109,16 @@ pub(super) fn shape<T: Decide>(
     if same_supports(body, arriving, leaving)? {
         return Err(unbuilt_chain(named, JUNCTION_ON_ONE_PAIR));
     }
-    let shared: Vec<FaceKey> = [arriving.face_a, arriving.face_b]
-        .into_iter()
-        .filter(|&f| f == leaving.face_a || f == leaving.face_b)
-        .collect();
-    let [host] = shared[..] else {
-        return Err(unbuilt_chain(named, JUNCTION_NO_HOST));
-    };
-    if outward_of(body, host).is_none() {
+    let shape = Trihedron::read(body, vertex, [arriving, leaving]).map_err(|m| match m {
+        Misread::Shared => unbuilt_chain(named, JUNCTION_NO_HOST),
+        Misread::Valence => unbuilt_chain(named, JUNCTION_VALENCE),
+        Misread::Astray => unbuilt_chain(named, JUNCTION_EDGE_ASTRAY),
+        Misread::Body(e) => e,
+    })?;
+    if outward_of(body, shape.shared).is_none() {
         return Err(unbuilt_chain(named, JUNCTION_HOST_CURVED));
     }
-    let mate = |l: &Link<T>| l.across(host);
-    let mates = [mate(arriving), mate(leaving)];
-    let incident = fan_at(body.edges_of_vertex(vertex))
-        .ok_or_else(|| unwalked(EntityId::Vertex(vertex), "a junction's edge orbit"))?;
-    let others: Vec<EdgeKey> = incident
-        .into_iter()
-        .filter(|&e| e != arriving.edge && e != leaving.edge)
-        .collect();
-    let [mate_edge] = others[..] else {
-        return Err(unbuilt_chain(named, JUNCTION_VALENCE));
-    };
-    let sides = topo::readback::edge_sides(body, mate_edge)
-        .map_err(|_| unresolved(EntityId::Edge(mate_edge), "a junction edge's two faces"))?;
-    let mut faces = [sides.plus.face, sides.minus.face];
-    faces.sort_unstable();
-    let mut pair = mates;
-    pair.sort_unstable();
-    if faces != pair {
-        return Err(unbuilt_chain(named, JUNCTION_EDGE_ASTRAY));
-    }
-    Ok(Shape {
-        host,
-        mates,
-        mate_edge,
-    })
+    Ok(shape)
 }
 
 /// One support's trimline of one link beside a junction, run the way
