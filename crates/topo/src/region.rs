@@ -1369,7 +1369,7 @@ mod tests {
                 true,
                 true,
             ))
-            .expect("a cylinder's ruling"),
+            .unwrap(),
         )
     }
 
@@ -1396,7 +1396,7 @@ mod tests {
                 Point2::new(0.0, 0.0),
                 true,
             ))
-            .expect("a cylinder's parallel"),
+            .unwrap(),
         )
     }
 

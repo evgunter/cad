@@ -1151,9 +1151,7 @@ mod tests {
         let top = parallel(FRAC_PI_2, true, 1);
         let region = holding(top.clone());
         for u in [0.3, 2.0, 4.4] {
-            let leg = region
-                .meridian(foot(&region, at(u, 2.0)), true)
-                .expect("the leg builds");
+            let leg = region.meridian(foot(&region, at(u, 2.0)), true).unwrap();
             let got = region::landings(&region, &top, &leg, b).unwrap();
             assert_eq!(got.len(), 1, "u {u}: {got:?}");
             assert!(
@@ -1177,9 +1175,7 @@ mod tests {
             let edge = parallel(v, true, 1);
             let region = holding(edge.clone());
             for (u, from) in [(0.3, 2.0), (2.0, 0.4), (4.4, -2.5)] {
-                let leg = region
-                    .meridian(foot(&region, at(u, from)), true)
-                    .expect("the leg builds");
+                let leg = region.meridian(foot(&region, at(u, from)), true).unwrap();
                 let got = region::landings(&region, &edge, &leg, b);
                 let Ok(got) = got else {
                     panic!("v {v}, u {u}: the meridian reads the parallel: {got:?}")
@@ -1207,9 +1203,7 @@ mod tests {
         let side = meridian_arc(1.0, (-1.2, 1.2));
         let region = holding(side.clone());
         for v in [-0.9, 0.3, 1.0] {
-            let leg = region
-                .parallel(foot(&region, at(0.2, v)), true)
-                .expect("the leg builds");
+            let leg = region.parallel(foot(&region, at(0.2, v)), true).unwrap();
             let got = region::landings(&region, &side, &leg, b).unwrap();
             assert_eq!(got.len(), 1, "v {v}: {got:?}");
             assert!((got[0].0 - at(1.0, v)).norm() < 1e-12, "v {v}: {got:?}");
@@ -1231,9 +1225,7 @@ mod tests {
         let region = holding(side.clone());
         for d in [1e-4, 1e-5, 1e-6, 1e-7] {
             let v = core::f64::consts::FRAC_PI_2 - d;
-            let leg = region
-                .parallel(foot(&region, at(0.2, v)), true)
-                .expect("the leg builds");
+            let leg = region.parallel(foot(&region, at(0.2, v)), true).unwrap();
             let got = region::landings(&region, &side, &leg, b);
             let Ok(got) = got else {
                 panic!("d {d:e}: the parallel reads the meridian: {got:?}")
@@ -1255,9 +1247,7 @@ mod tests {
         let side = meridian_arc(1.0, (-1.2, 1.2));
         let region = holding(side.clone());
         let v = 0.3;
-        let mut leg = region
-            .parallel(foot(&region, at(0.2, v)), true)
-            .expect("the leg builds");
+        let mut leg = region.parallel(foot(&region, at(0.2, v)), true).unwrap();
         let rho = R + MINOR * f64::cos(v);
         leg.end = Some(region::End {
             place: rho * 0.8 - 5e-9,
@@ -1286,7 +1276,7 @@ mod tests {
         let region = holding(edge.clone());
         let leg = region
             .parallel(foot(&region, at(0.3, core::f64::consts::FRAC_PI_2)), true)
-            .expect("the leg builds");
+            .unwrap();
         let got = region::landings(&region, &edge, &leg, b);
         assert!(
             matches!(
@@ -1327,9 +1317,7 @@ mod tests {
         };
         let region = holding(oval.clone());
         for p in [at(0.2, 0.0), at(2.0, 0.4), at(3.5, -0.3)] {
-            let leg = region
-                .parallel(foot(&region, p), true)
-                .expect("the leg builds");
+            let leg = region.parallel(foot(&region, p), true).unwrap();
             let got = region::landings(&region, &oval, &leg, b).unwrap();
             assert_eq!(got.len(), 1, "{p:?}: {got:?}");
             assert!(
@@ -1354,15 +1342,11 @@ mod tests {
             (0.0, 1.0),
         );
         let region = holding(rim.clone());
-        let leg = region
-            .meridian(foot(&region, at(0.0, 1.4)), false)
-            .expect("the leg builds");
+        let leg = region.meridian(foot(&region, at(0.0, 1.4)), false).unwrap();
         let got = region::landings(&region, &rim, &leg, b).unwrap();
         assert_eq!(got.len(), 1, "{got:?}");
         assert!(got[0].2, "the arc's end is sideless: {got:?}");
-        let inner = region
-            .meridian(foot(&region, at(0.5, 1.4)), false)
-            .expect("the leg builds");
+        let inner = region.meridian(foot(&region, at(0.5, 1.4)), false).unwrap();
         let got = region::landings(&region, &rim, &inner, b).unwrap();
         assert!(
             got.len() == 1 && !got[0].2,
@@ -1841,7 +1825,7 @@ mod tests {
                     for forward in [true, false] {
                         let leg = region
                             .meridian(foot(&region, at(u, vp + 1.0)), forward)
-                            .expect("the leg builds");
+                            .unwrap();
                         let got = region::landings(&region, &edge, &leg, b);
                         keep(
                             format!("parallel {vp}, {d:e} from its {end}"),
@@ -1858,9 +1842,7 @@ mod tests {
         for &d in &ds {
             for (end, v) in [("start", vs.0 + d / MINOR), ("end", vs.1 - d / MINOR)] {
                 for forward in [true, false] {
-                    let leg = region
-                        .parallel(foot(&region, at(0.2, v)), forward)
-                        .expect("the leg builds");
+                    let leg = region.parallel(foot(&region, at(0.2, v)), forward).unwrap();
                     let got = region::landings(&region, &edge, &leg, b);
                     keep(format!("meridian, {d:e} from its {end}"), got, at(1.0, v));
                 }

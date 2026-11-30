@@ -2820,7 +2820,8 @@ pub(in crate::boolean) mod tests {
                 error: geom_core::UnitVec3Error::Escalated(diag),
             })
         };
-        let rows: [(&str, &str, fn(Indeterminate) -> geom::EllipseInvalid); 2] = [
+        type Carrier = fn(Indeterminate) -> geom::EllipseInvalid;
+        let rows: [(&str, &str, Carrier); 2] = [
             (
                 "ellipse_minor_positive",
                 "whether the curve's minor semi-axis is positive",
