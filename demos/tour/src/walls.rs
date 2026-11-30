@@ -145,13 +145,18 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
         rows: &["a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung"],
     },
     // At the tour's scalar the union gets past its torus × spline
-    // sections and stops at the pierce pass. The K sweep's scalar, which
-    // has no march lane, reads the section one refusal short, and that
-    // is the probe's pin, not the scene's stop.
+    // sections and the pierce pass, and stops at a leaf rim arc asked
+    // against the leaf's other spline wall at 1e-9; at 1e-6, in the join.
+    // The K sweep's scalar, which has no march lane, reads the section
+    // one refusal short, and that is the probe's pin, not the scene's
+    // stop.
     JoinStop {
         scene: "lily",
         wall: 8,
-        rows: &["lily-wall-8s-leaf-wall-lifts-no-closed-trim-at-the-pierce-pass"],
+        rows: &[
+            "an-unread-rider-related-only-by-its-own-vertices-refuses",
+            "a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero",
+        ],
     },
 ];
 

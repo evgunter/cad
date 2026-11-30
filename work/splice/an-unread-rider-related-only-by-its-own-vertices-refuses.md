@@ -215,3 +215,22 @@ neighbouring walls, and no other wall holds both of them. Its far
 census rows now `builds`). The pin
 `the_lofted_cylinders_unions_refuse_at_its_own_rims` is retired with
 them. The tilted rod's other spins were not re-measured here.
+
+## Lily wall 8 reaches it (2026-11-29, `splice/leaf-wall-closed-lift`)
+
+Once the leaf's spline walls read their trims past the pierce ring,
+lily wall 8's union (`demos/tour/src/lily.rs`, the lower stem's torus
+tube ∪ the long leaf) stops here at ε 1e-9 and at the tour's default,
+after about 30 s (`ci-tour` profile): `EdgeInFace { edge: EdgeKey(8v3),
+face: FaceKey(9v1), gap: SplineFace }`. A probe in `slit::riders` read
+the pair. The edge is a circle arc over `[0, 0.79]`, bounding a plane
+face and a NURBS face. The face asked is the leaf's other NURBS wall. Both
+the arc's ends (`VertexKey(9v3)`, `VertexKey(11v3)`) are that face's own
+vertices (`faces_of_vertex`), with no partner, no vertex-on-face record,
+no edge-on-face record and no crossing (`Names { ends: true, record:
+false }`). The edge and the face are both the leaf's (the stem has no
+spline face), so this is the same-operand case this row's exemption
+would read, the lofted cylinder's shape before LATHE cut its walls at
+the sub-arc joints. The wall's pin now names this row
+(`walls::CURVED_JOIN_STOPS`). At 1e-6 the union stops before here, in the join
+(`ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero`).

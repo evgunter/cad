@@ -2,10 +2,12 @@
 id: seed-finder-home-reads-only-the-y-station
 kind: issue
 title: the homed seed finder reads center.y, so every z-poled fixture rolls its own scan
-status: open
+status: review
 opened: 2026-09-08
 priority: P1
-cost: E
+cost: H
+pr: 7869
+branch: strut/rims-by-record
 ---
 
 
@@ -39,26 +41,14 @@ program already ruled on for the y-poled half: a caller copying any of
 them copies a number nobody chose, and the copies drift — the four
 windows here already disagree by three orders of magnitude.
 
-## Two shapes a fix could take
+## Superseded shapes
 
-Neither is decided here.
-
-1. **An axis on the home.** `arcs_at(body, r, station, axis)` reading
-   `center.dot(axis)` (or an `Axis` enum over the three coordinate
-   poles). Cheap, and it keeps ONE scan; but every existing caller grows
-   an argument that is `+y` at all but four sites, and a "station" that
-   is not a coordinate needs the axis to say what it is measured from.
-2. **A station-along-axis door.** Name the rim by its carrier circle's
-   own frame — the circle stores a `center` and an `axis` — and compare
-   the station along THAT, so the question becomes "which latitude of
-   this body's own axis of revolution", with no coordinate premise at
-   all. Closer to what the callers mean and it composes with a posed
-   body; it needs the body's axis from somewhere, which for a fixture is
-   another thing to state.
-
-The real answer may be neither: a rim with a NAME needs no station
-(`no-public-rim-arc-selector`, and the names vocabulary
-`rim-seed-finders-disagree-on-at-this-radius` points at).
+The row first offered two shapes: an axis argument on the home, or a
+station read along the carrier circle's own frame. Both kept the
+question "which circle sits at this radius and station", and the
+design below retires the question instead. A rim with a name needs no
+station, which is also what the consumer-door row this row once cited
+asked for (it was a FILLET row that never got a file).
 
 ## Fifth instance (BLEND unit 7)
 
@@ -70,3 +60,31 @@ share one radius (its doc says why that is right for those fixtures
 and not in general). It is the z-poled twin the home would absorb the
 day `arcs_at` reads a station on either axis; until then it is the
 fifth spelling.
+
+## Decided
+
+A test selects a rim by what its author wrote: the record the
+fixture's builder returns, never coordinates. A revolve's rim is
+"loop `l`, authored vertex `v`", read through the profile's
+`CanonicalStructure::canonical_vertex` (the one authored-to-canonical
+map) into `Revolved::rims`; an extrusion's is "loop `l`, top or bottom
+cap", the edges that cap shares with the loop's walls
+(`topo::query::edges_between`, the one implementation, which
+editor-core's name emitter now calls); a boolean's, split's or blend's
+is a row of that operation's own record (`BooleanNaming::seam_edges`,
+the graft rows, `SplitNaming::sections`, a fillet's surviving keys).
+The record gives one seed edge and `topo::query::rim_of` completes the
+rim. Fixtures whose rims several suites share name them as vertex
+constants (`dome_rims`, `lantern_rims`, `waisted_rims`,
+`sphere_zone_rims`), and composed fixtures (`boss_of_arcs`,
+`pocket_of_arcs`) read their rims once, inside the fixture.
+
+Coordinates appear only in assertions about where the kernel put an
+edge, each with a stated tolerance (`test_support::assert_circle`). The
+four z-poled suites were never seed finders: they count circle edges a
+boolean or split produced, and now take those edges from the
+operation's record and assert each is a circle at its analytic place,
+so a stray or misplaced seam edge fails. The coordinate selectors
+(`arcs_at`, `rim_arcs_at`, `one_edge_rim_at`, `z_rim`,
+`circle_arcs_at_z`, `circle_arcs_where`, the tour's `rim_select`) are
+deleted once their last caller has moved.
