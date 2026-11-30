@@ -2453,7 +2453,7 @@ mod tests {
         let live = |w: [BoolSector<f64>; 2]| w.map(|s| BoolSector { he, ..s });
         let a = live(wedge_about_z([-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0));
         let b = live(wedge_about_z(sliver, turned, 1.0));
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let got = resolve_edge_edge(
             &a,
             &b,
@@ -2818,7 +2818,7 @@ mod tests {
             1.0,
             tol,
         );
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         // B's convex wedge counterclockwise about +z from `b1` to `b2`
         // (degrees), each face's corner counterclockwise about its
         // outward normal, which turns away from the wedge.
@@ -3169,7 +3169,7 @@ mod tests {
         let corner = [sector(z, x), sector(x, z)];
         let mut records = vec![rec(0, 0, (On, Out), (On, Out))];
         let mut first_read = records.clone();
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let body = crate::body::Body::<f64>::new();
         let err = recl_edges(
             &mut records,
@@ -3298,7 +3298,7 @@ mod tests {
             assert_eq!(read.code, In, "{what} descends into the other's material");
         }
         // The edge-edge site: the same reading, handed to each line cone.
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let (read, [a_in, b_in]) = resolve_edge_edge(
             &sa,
             &sb,
@@ -3384,7 +3384,7 @@ mod tests {
             bend: crate::bound_side::FaceBend::Plane,
         };
         let sa = [sector(o, z, x, fa), sector(o, -y, z, fa)];
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let run = |tie: f64, d: f64| {
             let at = o + z * tie;
             let flank = Vec3::new(1.0, -d, 0.0).normalize();
@@ -3530,7 +3530,7 @@ mod tests {
             face: crate::entity::FaceKey::default(),
             partner: crate::entity::VertexKey::default(),
         };
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let body = crate::body::Body::<f64>::new();
         let run = |tie: f64, d: f64| {
             let b = dipped(tie, d);
@@ -3670,7 +3670,7 @@ mod tests {
             Vec3::new(c, s, 0.0),
             Vec3::new(-c, s, 0.0),
         );
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let body = crate::body::Body::<f64>::new();
         // A's face through the point, its outward normal `n`.
         let face = |n: Vec3<f64>| HeldFace {
@@ -3979,7 +3979,7 @@ mod tests {
             sector(hb, z, at(90.0), at(180.0), none),
             sector(hb, at(330.0), z, at(240.0), none),
         ];
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         for op in [BooleanOp::Subtract, BooleanOp::Union, BooleanOp::Intersect] {
             let mut records = vec![
                 rec(0, 0, (On, Out), (On, Out)),
