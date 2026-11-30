@@ -2173,10 +2173,11 @@ pub(crate) struct VerifiedGlue<T: Real> {
     /// The point touches the door decided ([`point_touch`]): the pairs
     /// the section certificates answer without their section. One both
     /// faces hold is a row of [`Self::touches`] too.
-    pub(crate) point_touches: Vec<(FaceKey, FaceKey)>,
+    pub(in crate::boolean) point_touches: Vec<(FaceKey, FaceKey)>,
     /// The point touches at a vertex of one face
     /// ([`point_touch::Where::AtVertex`]), by pair.
-    pub(crate) vertex_touches: std::collections::BTreeMap<(FaceKey, FaceKey), (Operand, VertexKey)>,
+    pub(in crate::boolean) vertex_touches:
+        std::collections::BTreeMap<(FaceKey, FaceKey), (Operand, VertexKey)>,
     /// The line each tangency verified along a line was decided along
     /// ([`GlueVerdict`]).
     pub(crate) lines: std::collections::BTreeMap<(FaceKey, FaceKey), geom::Line<T>>,
@@ -2489,7 +2490,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// Whether the (operand-tagged) pair, `f1` a face at `o1`'s vertex
     /// `vertex`, is a point touch the door decided at that vertex
     /// ([`point_touch::Where::AtVertex`]).
-    pub(crate) fn touches_at_vertex(
+    pub(in crate::boolean) fn touches_at_vertex(
         &self,
         (o1, vertex): (Operand, VertexKey),
         f1: FaceKey,
@@ -7098,6 +7099,48 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         Verdicts::Decided => verify_glued_contacts(a_operand, b_operand, decls, band)?,
         Verdicts::Given => given_verdicts(a_operand, b_operand, decls, band)?,
     };
+    // The point touches ([`point_touch`]): decided over the pairs whose
+    // boxes meet, or a given one placed against this step's faces. The
+    // near band's reach is sized from the smaller radius read from above,
+    // so a wider one only glues less.
+    let above = |radius: T| radius.hi();
+    match decls.verdicts {
+        Verdicts::Decided => {
+            let pairs = glue::overlapping_pairs(
+                point_touch::PAIRS,
+                a_operand,
+                b_operand,
+                point_touch::on_lane,
+                band,
+            )?;
+            for (fa, fb) in pairs {
+                if decls.pairs.iter().any(|d| d.a == fa && d.b == fb) {
+                    continue;
+                }
+                if let Some(touch) =
+                    point_touch::touch_of((a_operand, fa), (b_operand, fb), above, band)?
+                {
+                    verified.record_point_touch(touch);
+                }
+            }
+        }
+        Verdicts::Given => {
+            for pair in &decls.pairs {
+                let Some(GivenDecision::PointTouch { margin }) = pair.given() else {
+                    continue;
+                };
+                let faces = ((a_operand, pair.a), (b_operand, pair.b));
+                if let Some(at) = point_touch::given(faces.0, faces.1, above, band)? {
+                    verified.record_point_touch(point_touch::PointTouch {
+                        a: pair.a,
+                        b: pair.b,
+                        margin,
+                        at,
+                    });
+                }
+            }
+        }
+    }
     let (sections, rows) = glue::section_door(a_operand, b_operand, decls, T::ssi_lane(), band)?;
     verified.coincidences.extend(rows);
     let declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
@@ -8102,7 +8145,7 @@ fn piece_classes<T: Real>(
 ///
 /// [`BooleanError::ClassificationInvariant`] for a pair the glue door
 /// glued on no decision; the placement's own refusal.
-fn verify_glued_contacts<T: Decide + Bounds + crate::props::AtRestPolicy>(
+fn verify_glued_contacts<T: Decide>(
     a: &Body<T>,
     b: &Body<T>,
     decls: &Glue<T>,
@@ -8160,9 +8203,6 @@ fn verify_glued_contacts<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 });
             }
         }
-    }
-    for touch in point_touch::decided(a, b, decls, band)? {
-        verified.record_point_touch(touch);
     }
     Ok(verified)
 }
@@ -8242,7 +8282,7 @@ fn record_touch<T: Decide>(
 ///
 /// Where a declared face does not resolve: the operand gate
 /// (`validate_declarations`) resolved every one.
-fn given_verdicts<T: Decide + Bounds + crate::props::AtRestPolicy>(
+fn given_verdicts<T: Decide>(
     a: &Body<T>,
     b: &Body<T>,
     decls: &Glue<T>,
@@ -8285,19 +8325,9 @@ fn given_verdicts<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     },
                 );
             }
-            // The step's own faces against the carriers' nearest point,
-            // and a row only where they meet there: a piece the touch
-            // lies off is no touch.
-            GivenDecision::PointTouch { margin } => {
-                if let Some(at) = point_touch::given(a, fa, b, fb, band)? {
-                    verified.record_point_touch(point_touch::PointTouch {
-                        a: fa,
-                        b: fb,
-                        margin,
-                        at,
-                    });
-                }
-            }
+            // Placed by the declaration door against the step's own
+            // faces ([`point_touch::given`]).
+            GivenDecision::PointTouch { .. } => {}
             // A given junction records no row of its own, as a given
             // tangency off its touch records none: the decision was the
             // deciding operation's.

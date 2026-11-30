@@ -11,6 +11,9 @@
 //! record on (`census::point`): a convex sphere against a plane it
 //! stands outside of, and two convex spheres outside one another.
 //!
+//! The pairs it reads and the one bracket it needs, a radius from
+//! above, are the driver's (`boolean_reduce_declared_strategy`).
+//!
 //! **The near band is inside both faces.** A gap decided `Zero` admits
 //! every pose within the band, where the carriers stand within `m` of
 //! one another over a disc about the touch of radius at most `√(2rm)`
@@ -31,9 +34,9 @@
 //! A touch nearer a boundary any other way is left to the stage that
 //! meets it, which refuses it on its own reading.
 
-use geom_core::{Band, Bounds, Decide, Margin, MarginDiag, Point3, Sign};
+use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign};
 
-use super::{BooleanError, Glue, Operand};
+use super::{BooleanError, Operand};
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
 use crate::validate::{decide, decide_reported};
@@ -64,14 +67,14 @@ const GAP: &str = "bool_point_touch_gap";
 /// carrier's radius.
 const KAPPA: &str = "bool_point_touch_kappa";
 
-const PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+pub(super) const PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
     "bool_point_touch_pairs",
     "the sphere and plane face pairs whose boxes meet, read for a point touch",
 );
 
-/// A carrier read: the gap's point, the smaller radius, `κ_rel` and its
-/// arm.
-struct Nearest<T: geom_core::Real> {
+/// Two carriers where a touch would be: the gap there, the point, the
+/// smaller radius, `κ_rel` and its arm.
+struct Candidate<T: geom_core::Real> {
     gap: T,
     at: Point3<T>,
     radius: T,
@@ -85,7 +88,7 @@ struct Nearest<T: geom_core::Real> {
 fn sphere_plane<T: Decide>(
     (sphere, sphere_sense): (&geom::Surface<T>, bool),
     (plane, plane_sense): (&geom::Surface<T>, bool),
-) -> Option<Nearest<T>> {
+) -> Option<Candidate<T>> {
     let (&geom::Surface::Sphere { frame, radius }, &geom::Surface::Plane { frame: flat }) =
         (sphere, plane)
     else {
@@ -97,7 +100,7 @@ fn sphere_plane<T: Decide>(
     let (center, normal) = (frame.origin(), flat.axis());
     let s = geom::plane_offset(flat.origin(), normal, center);
     let height = if plane_sense { s } else { -s };
-    Some(Nearest {
+    Some(Candidate {
         gap: height - radius,
         at: center - normal * s,
         radius,
@@ -111,7 +114,7 @@ fn sphere_plane<T: Decide>(
 fn sphere_sphere<T: Decide>(
     (s1, sense1): (&geom::Surface<T>, bool),
     (s2, sense2): (&geom::Surface<T>, bool),
-) -> Option<Nearest<T>> {
+) -> Option<Candidate<T>> {
     let (
         &geom::Surface::Sphere {
             frame: f1,
@@ -130,7 +133,7 @@ fn sphere_sphere<T: Decide>(
     }
     let (c1, c2) = (f1.origin(), f2.origin());
     let (u, dist) = (c2 - c1).direction_and_length();
-    Some(Nearest {
+    Some(Candidate {
         gap: dist - (r1 + r2),
         at: c1 + u * r1,
         radius: r1.min(r2),
@@ -150,31 +153,41 @@ fn clearance(radius: f64, band: Band) -> Option<Band> {
     Band::new(reach * (band.zero() / band.escalate()), reach).ok()
 }
 
-/// The carriers' nearest point on this door's lanes, with what the
-/// touch reads there; none off them.
-fn nearest<T: Decide>(
+/// Whether a face's carrier is one this door's lanes read.
+pub(super) fn on_lane<T: geom_core::Real>(s: &geom::Surface<T>) -> bool {
+    matches!(
+        s,
+        geom::Surface::Plane { .. } | geom::Surface::Sphere { .. }
+    )
+}
+
+/// The two faces' carriers on this door's lanes, with what the touch
+/// reads there; none off them.
+fn candidate<T: Decide>(
     (sa, sense_a): (&geom::Surface<T>, bool),
     (sb, sense_b): (&geom::Surface<T>, bool),
-) -> Option<Nearest<T>> {
+) -> Option<Candidate<T>> {
     sphere_plane((sa, sense_a), (sb, sense_b))
         .or_else(|| sphere_plane((sb, sense_b), (sa, sense_a)))
         .or_else(|| sphere_sphere((sa, sense_a), (sb, sense_b)))
 }
 
 /// Where the touch `near` lies in `fa` and `fb`: held by both, at a
-/// vertex of a sphere's face inside a plane's, or neither.
+/// vertex of a sphere's face inside a plane's, or neither. `radius` is
+/// the pair's smaller radius, from above.
 ///
 /// # Errors
 ///
 /// The placement's, for a torn face.
-fn placed<T: Decide + Bounds>(
+fn placed<T: Decide>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
     (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
-    near: &Nearest<T>,
+    near: &Candidate<T>,
+    radius: f64,
     band: Band,
 ) -> Result<Option<Where>, BooleanError> {
     use crate::FaceContainment::{In, OnVertex};
-    let Some(wide) = clearance(near.radius.hi(), band) else {
+    let Some(wide) = clearance(radius, band) else {
         return Ok(None);
     };
     let sphere = |s: &geom::Surface<T>| matches!(s, geom::Surface::Sphere { .. });
@@ -199,88 +212,73 @@ fn placed<T: Decide + Bounds>(
     })
 }
 
-/// **The point touches of `a` and `b`**, held by both faces or at a
-/// vertex of one ([`Where`]), in A's face order and B's within each,
-/// among the pairs `decls` does not already glue. A gap in band, a touch
-/// placed neither way, and a pair off these lanes are none: the stage
-/// that meets the pair reads it.
-///
-/// # Errors
-///
-/// A face box's own refusal; the placement's, for a torn face.
-pub(super) fn decided<T: Decide + Bounds + crate::props::AtRestPolicy>(
-    a: &Body<T>,
-    b: &Body<T>,
-    decls: &Glue<T>,
-    band: Band,
-) -> Result<Vec<PointTouch>, BooleanError> {
-    let lane = |s: &geom::Surface<T>| {
-        matches!(
-            s,
-            geom::Surface::Plane { .. } | geom::Surface::Sphere { .. }
-        )
-    };
-    let mut out = Vec::new();
-    for (fa, fb) in super::glue::overlapping_pairs(PAIRS, a, b, lane, band)? {
-        if decls.pairs.iter().any(|d| d.a == fa && d.b == fb) {
-            continue;
-        }
-        let (sa, sense_a) = super::glued_face(a, fa, Operand::A)?;
-        let (sb, sense_b) = super::glued_face(b, fb, Operand::B)?;
-        let Some(near) = nearest((&sa, sense_a), (&sb, sense_b)) else {
-            continue;
-        };
-        // Each reading that does not decide leaves the pair to the stage
-        // that meets it, so what it asked is not the outcome's.
-        let (read, asked) = geom_core::k_stats::detached(|| {
-            let Ok(gap) = decide_reported(GAP, Margin::of(near.gap), band) else {
-                return None;
-            };
-            if gap.sign != Sign::Zero {
-                return None;
-            }
-            matches!(
-                decide(KAPPA, Margin::sagitta(near.kappa, near.arm), band),
-                Ok(Sign::Positive)
-            )
-            .then_some(gap.margin)
-        });
-        let Some(margin) = read else {
-            geom_core::k_stats::splice_superseded(asked);
-            continue;
-        };
-        geom_core::k_stats::splice(asked);
-        if let Some(at) = placed((a, fa, &sa), (b, fb, &sb), &near, band)? {
-            out.push(PointTouch {
-                a: fa,
-                b: fb,
-                margin,
-                at,
-            });
-        }
-    }
-    Ok(out)
-}
-
-/// **A given point touch against a fold step's own faces** `fa` and
-/// `fb`: where the carriers' nearest point lies in them ([`Where`]),
-/// none where the step's pieces do not meet there. The step decides
-/// nothing of the carriers: the gap was the deciding operation's.
+/// **The point touch of `fa` and `fb`**, held by both faces or at a
+/// vertex of one ([`Where`]). A gap in band, a touch placed neither way
+/// and a pair off these lanes are none: the stage that meets the pair
+/// reads it. `above` reads a radius from above, for the near band's
+/// reach.
 ///
 /// # Errors
 ///
 /// The placement's, for a torn face.
-pub(super) fn given<T: Decide + Bounds>(
-    a: &Body<T>,
-    fa: FaceKey,
-    b: &Body<T>,
-    fb: FaceKey,
+pub(super) fn touch_of<T: Decide>(
+    (a, fa): (&Body<T>, FaceKey),
+    (b, fb): (&Body<T>, FaceKey),
+    above: impl Fn(T) -> f64,
+    band: Band,
+) -> Result<Option<PointTouch>, BooleanError> {
+    let (sa, sense_a) = super::glued_face(a, fa, Operand::A)?;
+    let (sb, sense_b) = super::glued_face(b, fb, Operand::B)?;
+    let Some(near) = candidate((&sa, sense_a), (&sb, sense_b)) else {
+        return Ok(None);
+    };
+    // Each reading that does not decide leaves the pair to the stage
+    // that meets it, so what it asked is not the outcome's.
+    let (read, asked) = geom_core::k_stats::detached(|| {
+        let Ok(gap) = decide_reported(GAP, Margin::of(near.gap), band) else {
+            return None;
+        };
+        if gap.sign != Sign::Zero {
+            return None;
+        }
+        matches!(
+            decide(KAPPA, Margin::sagitta(near.kappa, near.arm), band),
+            Ok(Sign::Positive)
+        )
+        .then_some(gap.margin)
+    });
+    let Some(margin) = read else {
+        geom_core::k_stats::splice_superseded(asked);
+        return Ok(None);
+    };
+    geom_core::k_stats::splice(asked);
+    let at = placed((a, fa, &sa), (b, fb, &sb), &near, above(near.radius), band)?;
+    Ok(at.map(|at| PointTouch {
+        a: fa,
+        b: fb,
+        margin,
+        at,
+    }))
+}
+
+/// **A given point touch against a fold step's own faces** `fa` and
+/// `fb`: where the touch's point lies in them ([`Where`]), none where
+/// the step's pieces do not meet there. The step decides nothing of the
+/// carriers: the gap was the deciding operation's.
+///
+/// # Errors
+///
+/// The placement's, for a torn face.
+pub(super) fn given<T: Decide>(
+    (a, fa): (&Body<T>, FaceKey),
+    (b, fb): (&Body<T>, FaceKey),
+    above: impl Fn(T) -> f64,
     band: Band,
 ) -> Result<Option<Where>, BooleanError> {
     let (sa, sense_a) = super::glued_face(a, fa, Operand::A)?;
     let (sb, sense_b) = super::glued_face(b, fb, Operand::B)?;
-    match nearest((&sa, sense_a), (&sb, sense_b)) {
-        Some(near) => placed((a, fa, &sa), (b, fb, &sb), &near, band),
+    match candidate((&sa, sense_a), (&sb, sense_b)) {
+        Some(near) => placed((a, fa, &sa), (b, fb, &sb), &near, above(near.radius), band),
         None => Ok(None),
     }
 }
