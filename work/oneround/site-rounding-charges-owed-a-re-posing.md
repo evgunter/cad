@@ -102,10 +102,12 @@ re-posing that empties a file lowers or drops its row in the same change.
 
 ## The gate's other production rows (each a charge or a pose read at rounding)
 
-- `editor-core::resolve::pick` (`t_span`, `early_out_margin`,
+- ~~`editor-core::resolve::pick` (`t_span`, `early_out_margin`,
   `crossing`, `quotient`, `triple_bound`): a ray–triangle crossing's
   error bounds, Shewchuk-style; owed the crossing posed as an orientation
-  decided at the band.
+  decided at the band.~~ Re-posed by PR 7928 (`vgeom/pick-band`): the
+  graze decided at the band, the edges' orientations as if exact, the
+  order a margined verdict at `K·ε`; the rows are gone from the gate.
 - `editor-core::mate::value::chain_turns` (`pose`): gimbal lock read as
   `cos β > √u`; owed a decision at the band.
 - `mesh::chart_table` (`SingularPoint::passed_by`) (`pose`): a point
