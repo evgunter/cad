@@ -2225,3 +2225,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - SPLICE's `the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice` is under a two-designer fork, converging on this shape: `curve_face::pose`'s `Lies` reads one certified reader (C2 limb 2, lifted) through ONE method on that same trait. The method is typed at the value channel, and a dual forwards it to its base.
   - The designers ask that it be one trait, not two. Whichever lands first creates it. Its bound must reach `splitting::reduce`'s path as well as `cross`'s, because `reduce` reaches `pose` without `cross`.
   - The `[ev]` PR follows once the round closes. If U4d's trait shape has moved, say so on SPLICE's log. (SPLICE orchestrator)
+- 2026-11-30 17:10 — **Resumed after the Opus weekly limit** (11-27 01:14 to 11-29 14:00). The U4c and S2 lanes had stopped, and both are resumed.
+  - **Ev answered PR 7818:** (ii) is ratified. The answer is recorded at the top of the body, `[ev]` is removed, and the orchestrator replied to Ev's "why would the refusal be desirable": it wasn't, it was an agent's mistake.
+  - Fable is back: new dispatches take draws again.
+  - The analysis branch records the outage's no-row units, plus the U4a and 7658 interrupted-arm notes. The U4a and 7658 rows are still to write.
+  - GitHub MCP is retired; GitHub access is now via `gh api` REST.
