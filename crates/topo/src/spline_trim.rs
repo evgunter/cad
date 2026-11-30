@@ -2,11 +2,12 @@
 //! every loop's chain of rational Bézier pieces, each ring moved into its
 //! outer loop's cover by the ring rule, a query read against it by ray
 //! parity ([`crate::chain_parity`]), and the chart's Bézier cells that
-//! meter the reading. Two doors read it: the boolean's spline arm
-//! (`boolean::spline_region`), which places its feet and cells by
-//! [`Trim::place`] and walks the cells for the carrier, and the ring
-//! door ([`crate::Body::face_lift`]), which reads a spline face's ring
-//! decks through [`ring_decks`].
+//! meter the reading. Three doors read it: the containment door's spline
+//! arm ([`crate::spline_region`]), which places its feet and cells by
+//! [`Trim::place`] and walks the cells for the carrier; the ray test
+//! (`solid_contain`'s spline face geometry), which crosses the trim; and
+//! the ring door ([`crate::Body::face_lift`]), which reads a spline
+//! face's ring decks through [`ring_decks`].
 //!
 //! # The trim, in the chart
 //!
@@ -15,8 +16,10 @@
 //! ([`crate::pcurves::Lift::read_past_placeholders`]: mid-boolean, the
 //! sweep's null edges at the crossing vertices), each half-edge's image
 //! taken over its edge's span and in its walk's direction, and the
-//! chart-space gap at a joint closed by a segment. A ring of
-//! placeholders alone is a point and bounds nothing. A loop that winds a
+//! chart-space gap at a joint closed by a segment. A ring that lifts to
+//! no row (a lone vertex, or placeholders alone) is a point, bounds no
+//! area and is left out; an outer loop that lifts to none is not read. A
+//! loop that winds a
 //! closed channel bounds no chart polygon and is not read. Each loop's
 //! lift starts on one of its own rows, so on a closed channel a ring is
 //! first moved the one whole number of periods that places it in its
@@ -916,7 +919,10 @@ impl TrimChart {
 ///
 /// The door's lifts are [`Lift::read`]'s, the trim's own
 /// [`Lift::read_past_placeholders`]'s. At rest the two are one lift, so
-/// a ring's deck here is the one [`Trim::with_rings`] moves it by. A loop
+/// a ring with rows gets the deck here that [`Trim::with_rings`] moves it by. A ring
+/// with no row (a lone vertex) bounds no area: the trim leaves it out,
+/// and the door answers [`RingPlacementError::RingEmpty`] for it before
+/// this arm is reached, a point having no deck to be moved by. A loop
 /// through a placeholder has no `Lift::read`, so on such a face the door
 /// answers [`RingPlacementError::Gap`] before this arm is reached.
 ///
@@ -966,7 +972,7 @@ pub(crate) fn ring_decks<T: Decide>(
 
 impl Trim {
     /// The trim of `face` on `chart` (`cells` its Bézier decomposition),
-    /// a ring of placeholders alone left out; `None` where a loop's
+    /// a ring that lifts to no row left out; `None` where a loop's
     /// chain is not read past its placeholders
     /// ([`TrimChart::chain`]), the chart states no period or another one
     /// on a channel it is decided closed in, or a ring's place in the
@@ -984,7 +990,8 @@ impl Trim {
         let mut chains = Vec::new();
         for (lk, _, role) in view.loops() {
             let lift = Lift::read_past_placeholders(body, lk).ok()?;
-            // As `crate::region::boundary` leaves it out.
+            // A ring with no row is a point and bounds no area. An outer
+            // loop with none bounds nothing to read, and `chain` refuses it.
             if lift.is_empty() && !role.is_outer() {
                 continue;
             }

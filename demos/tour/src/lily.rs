@@ -2423,8 +2423,10 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //
     //    The pierce pass then asks the faces of the leaf whether they
     //    hold the point where one of its vertices pierces the tube. Each
-    //    of the leaf's NURBS walls carries the stem vertex's pierce ring,
-    //    one null edge, which bounds nothing, and its trim reads the rest.
+    //    of the leaf's two NURBS walls carries a ring of one null edge at
+    //    the point where an edge of the tube, in `y = 0`, crosses it, at
+    //    (−0.061, 0, 0.105) and (−0.060, 0, 0.058). The ring is a point and
+    //    bounds no area, so each wall's trim reads its outer loop alone.
     //
     //    The slit pass then asks one of the leaf's circle rim arcs, a
     //    planar cap's edge, whether it lies in the leaf's other NURBS
@@ -2432,8 +2434,9 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    pair; the arc's place on a spline face is not read, so the union
     //    refuses `EdgeInFace { gap: SplineFace }`
     //    (`work/splice/an-unread-rider-related-only-by-its-own-vertices-refuses.md`).
-    //    At 1e-6 it stops in the join instead, where the minted torus ×
-    //    spline section edge's tube reads a crossing-angle bound of 0
+    //    At 1e-6 it stops in the join instead. The minted torus × spline
+    //    section edge's uniqueness tube reads a graph margin whose lower
+    //    bound is exactly 0, and refuses `TubeStraddles`
     //    (`work/ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero.md`),
     //    though at 1e-6 wall 2 stops the probes before this one.
     //
@@ -2485,7 +2488,10 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
                 // At the tour's own scalar the torus × spline section
                 // marches and is accounted, the pierce pass places its
                 // points, and the slit asks a rim arc of the leaf
-                // whether it lies in the leaf's other spline wall.
+                // whether it lies in the leaf's other spline wall. The
+                // payload's keys name the join's working body, which the
+                // refusal hands back no view of, so the arc's and the
+                // wall's kinds cannot be read here, and the gap is the pin.
                 BooleanError::EdgeInFace {
                     gap: pncad::topo::EdgeInFaceGap::SplineFace,
                     ..

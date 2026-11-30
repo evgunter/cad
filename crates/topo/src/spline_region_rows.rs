@@ -1057,26 +1057,23 @@ fn a_spline_trim_reads_past_a_placeholder_and_no_other_rowless_half() {
     gaps_at(&disc, planted.r#loop, &circle, "a closed certified edge");
 }
 
-/// **A ring of placeholders alone bounds nothing**: the sheet with a
-/// ring that is one null edge at an interior point (the pierce pass's
-/// ring before its rows are minted) reads its trim, its outer loop's
-/// alone, and places every point as the bare sheet does, as the
-/// analytic region reader leaves such a ring out (`region::boundary`).
-/// Its lift past placeholders is empty; an outer loop's would still
-/// refuse.
-#[test]
-fn a_ring_of_placeholders_alone_bounds_nothing_in_a_spline_trim() {
-    let c = 0.6;
-    let chart = twisted(c);
-    let uv = rect((0.25, 0.75), (0.25, 0.75));
-    let (plain, plain_face) = sheet(&chart, &uv);
-    let (mut ringed, face) = sheet(&chart, &uv);
-    let outer = ringed.get_face(face).unwrap().outer;
-    let crate::entity::LoopBoundary::Cycle { first } = ringed.get_loop(outer).unwrap().boundary
+/// The sheet `uv` on `chart` with a ring at the chart point `at` that
+/// lifts to no row: a lone vertex, grown into one null edge where
+/// `null` (the pierce pass's ring before its rows are minted). Returns
+/// the body, the face and the ring.
+fn sheet_with_a_point_ring(
+    chart: &NurbsSurface<f64>,
+    uv: &[(f64, f64)],
+    (u, v): (f64, f64),
+    null: bool,
+) -> (Body<f64>, FaceKey, crate::LoopKey) {
+    let (mut body, face) = sheet(chart, uv);
+    let outer = body.get_face(face).unwrap().outer;
+    let crate::entity::LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary
     else {
         unreachable!("the sheet's outer loop is a cycle")
     };
-    let strut = ringed
+    let strut = body
         .mev_null(
             MevSite::Fan {
                 he1: first,
@@ -1085,46 +1082,98 @@ fn a_ring_of_placeholders_alone_bounds_nothing_in_a_spline_trim() {
             crate::construction::NewVertexSide::Above,
         )
         .unwrap();
-    let ring = ringed.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
-    let inside = ringed.add_point(chart.eval(0.4, 0.6));
-    ringed.get_vertex_mut(strut.vertex).unwrap().point = inside;
-    let null = ringed
-        .mev_null(
-            MevSite::Lone { r#loop: ring },
-            crate::construction::NewVertexSide::Above,
-        )
-        .unwrap();
-    assert!(
-        crate::null::is_placeholder(&ringed, null.edge),
-        "the ring's one edge is a placeholder"
-    );
-    assert!(
-        crate::pcurves::Lift::read_past_placeholders(&ringed, ring)
-            .unwrap()
-            .is_empty(),
-        "the ring lifts to nothing past its placeholder"
-    );
-    let b = band();
-    let cells = bezier_cells(&chart).unwrap();
-    let trim = Trim::of(&ringed, face, &chart, &cells, Caps::READ.pieces, b);
-    assert!(trim.is_some(), "the ringed sheet's trim reads");
-    for q in [
-        chart.eval(0.5, 0.5),
-        chart.eval(0.6, 0.3),
-        chart.eval(0.9, 0.4),
-        chart.eval(0.3, 0.6),
-    ] {
-        let got = place(&ringed, face, q);
+    let ring = body.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
+    let point = body.add_point(chart.eval(u, v));
+    body.get_vertex_mut(strut.vertex).unwrap().point = point;
+    if null {
+        let grown = body
+            .mev_null(
+                MevSite::Lone { r#loop: ring },
+                crate::construction::NewVertexSide::Above,
+            )
+            .unwrap();
         assert!(
-            matches!(got, CurvedPlacement::Trim(Some(_))),
-            "the ringed sheet places {q:?}: {got:?}"
-        );
-        assert_eq!(
-            got,
-            place(&plain, plain_face, q),
-            "as the bare sheet at {q:?}"
+            crate::null::is_placeholder(&body, grown.edge),
+            "the ring's one edge is a placeholder"
         );
     }
+    (body, face, ring)
+}
+
+/// **A ring that lifts to no row is left out of the trim**: a lone
+/// vertex, or one null edge, at an interior chart point. Its lift past
+/// placeholders is empty, the trim reads its outer loop's alone, and the
+/// trim places the ring's own chart point inside, as the bare sheet's
+/// does. Beside the ring, and away from it, the face places every point
+/// as the bare sheet does.
+#[test]
+fn a_ring_that_lifts_to_no_row_is_left_out_of_a_spline_trim() {
+    let chart = twisted(0.6);
+    let uv = rect((0.25, 0.75), (0.25, 0.75));
+    let at = (0.4, 0.6);
+    let (plain, plain_face) = sheet(&chart, &uv);
+    let b = band();
+    let cells = bezier_cells(&chart).unwrap();
+    for null in [false, true] {
+        let what = if null {
+            "a null-edge ring"
+        } else {
+            "a lone-vertex ring"
+        };
+        let (ringed, face, ring) = sheet_with_a_point_ring(&chart, &uv, at, null);
+        assert!(
+            crate::pcurves::Lift::read_past_placeholders(&ringed, ring)
+                .unwrap()
+                .is_empty(),
+            "{what} lifts to no row"
+        );
+        let Some(trim) = Trim::of(&ringed, face, &chart, &cells, Caps::READ.pieces, b) else {
+            panic!("the sheet with {what} reads its trim");
+        };
+        let got = trim.place(&cells, super::Rect::point(at.0, at.1), b);
+        assert!(
+            matches!(got, Side::In),
+            "the trim places {what}'s own point inside: {got:?}"
+        );
+        for q in [
+            chart.eval(at.0 + 0.02, at.1),
+            chart.eval(at.0, at.1 - 0.02),
+            chart.eval(0.5, 0.5),
+            chart.eval(0.9, 0.4),
+            chart.eval(0.3, 0.6),
+        ] {
+            let got = place(&ringed, face, q);
+            assert!(
+                matches!(got, CurvedPlacement::Trim(Some(_))),
+                "the sheet with {what} places {q:?}: {got:?}"
+            );
+            assert_eq!(
+                got,
+                place(&plain, plain_face, q),
+                "{what}: as the bare sheet at {q:?}"
+            );
+        }
+    }
+}
+
+/// **An outer loop that lifts to no row is not read**: the sheet whose
+/// one-null-edge ring is named its outer loop and its rectangle its
+/// ring reads no trim, where leaving the empty loop out would read the
+/// rectangle as the outer loop.
+#[test]
+fn an_outer_loop_that_lifts_to_no_row_is_not_read() {
+    let chart = twisted(0.6);
+    let uv = rect((0.25, 0.75), (0.25, 0.75));
+    let (mut body, face, ring) = sheet_with_a_point_ring(&chart, &uv, (0.4, 0.6), true);
+    let record = body.get_face_mut(face).unwrap();
+    let rectangle = record.outer;
+    record.outer = ring;
+    record.rings = vec![rectangle];
+    let cells = bezier_cells(&chart).unwrap();
+    assert!(
+        Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, band()).is_none(),
+        "an outer loop that lifts to no row refuses the trim"
+    );
 }
 
 /// **A placeholder at any joint of a face across a closed chart's seam,

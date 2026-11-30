@@ -61,8 +61,9 @@ join, after about 24 s (`ci-tour` profile):
 
 A probe in `edge_nurbs::residual_nurbs_limbs` read the pair. The edge is
 the minted torus × spline section, a NURBS carrier over `t ∈ [-1,
--0.668]`, from `(-0.0308, -0.0521, 0.1018)` to `(-0.0603, 0, 0.0579)`
-(the second end is the leaf vertex that pierces the tube). Its wall is
+-0.668]`, from `(-0.0308, -0.0521, 0.1018)` to `(-0.0603, 0, 0.0579)`.
+The second end is the point where an edge of the tube, in `y = 0`,
+crosses the leaf's wall: the leaf wall's pierce ring stands there. Its wall is
 one of the leaf's two NURBS walls (3 × 25 control points) and its partner
 is the stem's torus (R = 5 m, r = 0.06 m). The scene's walls cross steeply
 (a sine of 0.81 or more, sampled off the authored numbers,
