@@ -2,11 +2,12 @@
 id: dev1-cylinder-sphere-circle-locus-arm
 kind: issue
 title: A coaxial kiss along a circle refuses at every op; the locus the section reading decides is a line or a circle, and the material-sector rule reads both
-status: open
+status: parked
 opened: 2026-08-23
 refs: [971, 967]
 priority: P1
 cost: H
+blocked_on: [a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce]
 ---
 
 ## From GitHub issue 974
