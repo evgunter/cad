@@ -19,6 +19,7 @@
 use geom::{Curve3, Surface};
 use geom_brep::{ChartAxis, EdgeDescription};
 use geom_core::Tol;
+use geom_core::spline::KnotVector;
 use step_import::{ImportOptions, NormalizationKind, StepImport, import_step};
 use topo::Pcurve;
 
@@ -54,7 +55,7 @@ fn the_seam_against_its_column_is_carried_on_the_reflected_column() {
             .get_curve_geom(e.curve)
             .and_then(topo::CurveGeom::certified)?;
         match curve.carrier() {
-            Curve3::Nurbs(n) if n.knots_f64_interim().domain().0 < 0.0 => Some(curve),
+            Curve3::Nurbs(n) if n.knot_values().domain().0 < 0.0 => Some(curve),
             _ => None,
         }
     });
@@ -75,20 +76,21 @@ fn the_seam_against_its_column_is_carried_on_the_reflected_column() {
         panic!("the seam's wall is a spline chart")
     };
 
-    let kv = wall.knots_v_f64_interim();
+    let knots_v = wall.knot_values_v();
     assert_eq!(
-        kv.knots(),
+        knots_v.values(),
         &[0.0, 0.0, 0.0, 0.3, 1.0, 1.0, 1.0],
         "the wall keeps the file's knots"
     );
+    let kv = KnotVector::clamped(knots_v.values().to_vec(), knots_v.degree()).unwrap();
     assert!(
-        !kv.is_reflection_of(kv),
+        !kv.is_reflection_of(&kv),
         "which are not their own reflection about [0, 1]"
     );
     let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
     assert_eq!(
-        bits(carrier.knots_f64_interim().knots()),
-        bits(kv.negated().knots()),
+        bits(carrier.knot_values().values()),
+        bits(knots_v.negated().values()),
         "the carrier's knots are the wall's reflected through 0, bit for bit"
     );
     assert_eq!(seam.params(), (-1.0, 0.0), "over the whole column");
@@ -96,7 +98,7 @@ fn the_seam_against_its_column_is_carried_on_the_reflected_column() {
     let Pcurve::IsoLine { line, at0, rate } = &chart.pcurve else {
         panic!("a column's image is an iso line: {:?}", chart.pcurve)
     };
-    let (u0, u1) = wall.knots_u_f64_interim().domain();
+    let (u0, u1) = wall.knot_values_u().domain();
     assert!(
         line.axis == ChartAxis::U && (line.value == u0 || line.value == u1),
         "on a boundary column: {line:?}"

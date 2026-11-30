@@ -51,7 +51,7 @@ def emit_point(p):
 
 
 def blend(a, b):
-    return tuple((1.0 - KNOT) * x + KNOT * y for x, y in zip(a, b))
+    return tuple((1.0 - KNOT) * x + KNOT * y for x, y in zip(a, b, strict=True))
 
 
 def refined(ids):

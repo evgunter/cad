@@ -34,6 +34,14 @@ fn surface_on(knots_v: Vec<f64>, pv: usize) -> NurbsSurface<f64> {
     NurbsSurface::new(ku, kv, control, weights).unwrap()
 }
 
+/// Whether a surface's `knots_v` is its own reflection about its
+/// domain.
+fn v_knots_mirror(s: &NurbsSurface<f64>) -> bool {
+    let knots = s.knot_values_v();
+    let kv = KnotVector::clamped(knots.values().to_vec(), knots.degree()).unwrap();
+    kv.is_reflection_of(&kv)
+}
+
 /// The whole claim on one surface.
 ///
 /// - The structure is exact: `knots_v` is the source's negated and
@@ -48,16 +56,16 @@ fn surface_on(knots_v: Vec<f64>, pv: usize) -> NurbsSurface<f64> {
 fn reverses_exactly(s: &NurbsSurface<f64>, what: &str) {
     let r = s.reversed_v();
     let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
-    let knots = s.knots_v_f64_interim().knots();
+    let knots = s.knot_values_v().values();
     let reflected: Vec<f64> = knots.iter().rev().map(|k| 0.0 - k).collect();
     assert_eq!(
-        bits(r.knots_v_f64_interim().knots()),
+        bits(r.knot_values_v().values()),
         bits(&reflected),
         "{what}: knots_v is the source's reflected through 0, bit for bit"
     );
     assert_eq!(
-        bits(r.knots_u_f64_interim().knots()),
-        bits(s.knots_u_f64_interim().knots()),
+        bits(r.knot_values_u().values()),
+        bits(s.knot_values_u().values()),
         "{what}: knots_u is carried verbatim"
     );
     let net = |n: &NurbsSurface<f64>| -> Vec<[u64; 4]> {
@@ -82,7 +90,7 @@ fn reverses_exactly(s: &NurbsSurface<f64>, what: &str) {
     }
     let back = r.reversed_v();
     assert!(
-        bits(back.knots_v_f64_interim().knots()) == bits(knots) && net(&back) == want_net,
+        bits(back.knot_values_v().values()) == bits(knots) && net(&back) == want_net,
         "{what}: reversed twice is the source"
     );
 
@@ -94,10 +102,7 @@ fn reverses_exactly(s: &NurbsSurface<f64>, what: &str) {
         r.map_scalar(Interval::from_f64),
         s.map_scalar(Interval::from_f64),
     );
-    let ((u0, u1), (v0, v1)) = (
-        s.knots_u_f64_interim().domain(),
-        s.knots_v_f64_interim().domain(),
-    );
+    let ((u0, u1), (v0, v1)) = (s.knot_values_u().domain(), s.knot_values_v().domain());
     // The grid, and every knot: a knot is where the two charts locate
     // their spans from opposite sides.
     let mut vs: Vec<f64> = (0..=16)
@@ -150,9 +155,8 @@ fn decimal_and_asymmetric_interiors_all_reverse_exactly() {
     for (name, a, b, mirrored) in pairs {
         assert_eq!(a + b, 1.0, "{name}: the ROUNDED sum IS lo + hi");
         let s = surface_on(vec![0.0, 0.0, 0.0, a, b, 1.0, 1.0, 1.0], 2);
-        let kv = s.knots_v_f64_interim();
         assert_eq!(
-            kv.is_reflection_of(kv),
+            v_knots_mirror(&s),
             mirrored,
             "{name}: ({a:?}, {b:?}) is its own reflection about [0, 1] only where \
              the REAL sum is 1"
@@ -194,13 +198,12 @@ fn lofted_wall(k: usize) -> NurbsSurface<f64> {
 fn a_lofted_wall_reverses_exactly_at_every_section_count() {
     for k in 3..=8usize {
         let wall = lofted_wall(k);
-        let kv = wall.knots_v_f64_interim();
         if k >= 7 {
             assert!(
-                !kv.is_reflection_of(kv),
+                !v_knots_mirror(&wall),
                 "k = {k}: knots_v = {:?} is not its own reflection, so this wall is \
                  one a domain-keeping reversal has no exact answer for",
-                kv.knots()
+                wall.knot_values_v().values()
             );
         }
         reverses_exactly(&wall, &format!("k = {k}"));

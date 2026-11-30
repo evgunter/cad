@@ -2015,13 +2015,13 @@ mod reversal_tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(
-            bits(got.knots_u_f64_interim().knots()),
-            bits(want.knots_u_f64_interim().knots()),
+            bits(got.knot_values_u().values()),
+            bits(want.knot_values_u().values()),
             "{what}: knots_u, bit for bit"
         );
         assert_eq!(
-            bits(got.knots_v_f64_interim().knots()),
-            bits(want.knots_v_f64_interim().knots()),
+            bits(got.knot_values_v().values()),
+            bits(want.knot_values_v().values()),
             "{what}: knots_v, bit for bit"
         );
         assert_eq!(
@@ -2058,10 +2058,7 @@ mod reversal_tests {
     fn same_point_set(r: &NurbsSurface<f64>, s: &NurbsSurface<f64>, flip_v: bool, what: &str) {
         let tol = 8.0 * f64::EPSILON * (scale(s) + 1.0);
         let n = 128usize;
-        let ((u0, u1), (v0, v1)) = (
-            s.knots_u_f64_interim().domain(),
-            s.knots_v_f64_interim().domain(),
-        );
+        let ((u0, u1), (v0, v1)) = (s.knot_values_u().domain(), s.knot_values_v().domain());
         let mut worst = (0.0f64, 0.0f64, 0.0f64);
         for iu in 0..=n {
             let u = u0 + (u1 - u0) * (iu as f64 / n as f64);
@@ -2101,8 +2098,8 @@ mod reversal_tests {
             }
         }
         NurbsSurface::new(
-            s.knots_u_f64_interim().clone(),
-            s.knots_v_f64_interim().negated(),
+            s.knot_values_u().clone(),
+            s.knot_values_v().negated(),
             control,
             weights,
         )
@@ -2128,9 +2125,9 @@ mod reversal_tests {
                 s.control()[0].x,
                 "{name}: the fixture's net is not already v-symmetric, so the reversal moved it"
             );
-            let (lo, hi) = s.knots_v_f64_interim().domain();
+            let (lo, hi) = s.knot_values_v().domain();
             assert_eq!(
-                r.knots_v_f64_interim().domain(),
+                r.knot_values_v().domain(),
                 (-hi, -lo),
                 "{name}: the reversed chart lives on [−hi, −lo]"
             );
@@ -2155,8 +2152,8 @@ mod reversal_tests {
             }
         }
         let direct = NurbsSurface::new(
-            s.knots_u_f64_interim().negated(),
-            s.knots_v_f64_interim().clone(),
+            s.knot_values_u().negated(),
+            s.knot_values_v().clone(),
             control,
             weights,
         )
@@ -2233,7 +2230,7 @@ mod reversal_tests {
         let r = s.reversed_v();
         let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
         assert_eq!(
-            bits(r.knots_v_f64_interim().knots()),
+            bits(r.knot_values_v().values()),
             bits(&[-1.0, -1.0, -1.0, -0.5, 0.0, 0.0, 0.0]),
             "every zero of the reflected vector is +0.0"
         );
