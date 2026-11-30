@@ -18,3 +18,8 @@ The second part of the departure unit's cut (`a-sector-bound-is-a-departure-reco
 - `boolean::fate`'s bisector rays read with no reach of their own: a divider of a `BoolSector`, which carries no `CornerArm` until `BoolSector` does.
 
 **Wanted:** each reader above takes the record and the arm and decides through the door; `conic_bend_side` loses `extent` (its `BendBounds::Unbounded` arm a refusal); a tie's witness is the edge's point at an arc length no longer than the face's radii of curvature and the edge's far end, its parting levered at that point's distance from the vertex; `Departure::support`, `Bound::support`, `Divider::seam`, `Sector::seam` and the `extent` field of `Behind::Curve` are deleted.
+
+**Also left to this unit by part A:**
+
+- `BooleanError::UnderflowedSectorChord` and `SplitReduceError::UnderflowedSectorChord` have no producer once a reach is read through the chord's prescale (`geom_brep::EdgeReach::of_chord`; `SectorFault::UnderflowedChord` is gone): retire them with their editor-core and pncad-py words.
+- **The jet is not monotone in the lever.** The bound-side descent's jet (`link::metric::Departure::Jet`, rise plus parting, `s·l + b·l²/2`) has one nonzero root `−2s/b` where `s` and `b` differ in sign: a definite sign read at both bounds of a reach holds between them, but an agreed Zero does not (the reading can pass the band at `l* = −s/b` inside `[below, above]`). Reading it at both bounds owes that third reading where `l*` lies between them, with a row.
