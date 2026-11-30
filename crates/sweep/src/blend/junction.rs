@@ -51,15 +51,16 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use super::admit::{RequestedBoundary, StationKind};
 use super::arms::{BallSection, EdgeBlend, radial_about};
 use super::battery::same_supports;
-use super::build::{fan_at, outward_of};
-use super::chain::{Link, Misread, Trihedron};
+use super::build::outward_of;
+use super::chain::Link;
 use super::naming::BlendNaming;
 use super::open::end_face::feet_in_order;
 use super::surgery::{
     ContactCarrier, Described, ExpectedSource, SplitFragments, certified_curve, disagrees,
     halves_of, host_side_half, op, point_of, seam_split_param, split_fragment, stored_piece,
-    unbuilt_chain, unbuilt_end, unbuilt_geometry, unresolved, unwalked,
+    unbuilt_chain, unbuilt_end, unbuilt_geometry, unresolved,
 };
+use super::trihedron::{Misread, Trihedron, VALENCE, off_edge, shared_face};
 use super::{BlendError, UnbuiltEnd};
 
 /// A junction's link is none of the bands with a section.
@@ -109,16 +110,21 @@ pub(super) fn shape<T: Decide>(
     if same_supports(body, arriving, leaving)? {
         return Err(unbuilt_chain(named, JUNCTION_ON_ONE_PAIR));
     }
-    let shape = Trihedron::read(body, vertex, [arriving, leaving]).map_err(|m| match m {
-        Misread::Shared => unbuilt_chain(named, JUNCTION_NO_HOST),
-        Misread::Valence => unbuilt_chain(named, JUNCTION_VALENCE),
-        Misread::Astray => unbuilt_chain(named, JUNCTION_EDGE_ASTRAY),
-        Misread::Body(e) => e,
-    })?;
-    if outward_of(body, shape.shared).is_none() {
+    let host = shared_face(arriving.supports(), leaving.supports())
+        .map_err(|_| unbuilt_chain(named, JUNCTION_NO_HOST))?;
+    if outward_of(body, host).is_none() {
         return Err(unbuilt_chain(named, JUNCTION_HOST_CURVED));
     }
-    Ok(shape)
+    Trihedron::read(body, vertex, [arriving, leaving])?.map_err(|m| {
+        unbuilt_chain(
+            named,
+            match m {
+                Misread::NoShared | Misread::BothShared => JUNCTION_NO_HOST,
+                Misread::Valence => JUNCTION_VALENCE,
+                Misread::Astray => JUNCTION_EDGE_ASTRAY,
+            },
+        )
+    })
 }
 
 /// One support's trimline of one link beside a junction, run the way
@@ -380,17 +386,8 @@ pub(super) fn split_mate<T: Decide + Bounds + topo::AtRestPolicy>(
     rec: &mut BlendNaming,
     tol: Tol,
 ) -> Result<SplitFragments, BlendError> {
-    let incident = fan_at(body.edges_of_vertex(vertex))
-        .ok_or_else(|| unwalked(EntityId::Vertex(vertex), "a junction's edge orbit"))?;
-    let off: Vec<EdgeKey> = incident
-        .into_iter()
-        .filter(|e| !chain.contains(e))
-        .collect();
-    let [live] = off[..] else {
-        return Err(disagrees(
-            EntityId::Vertex(vertex),
-            "a junction carries other than one edge off its chain at the carve",
-        ));
+    let Some(live) = off_edge(body, vertex, chain)? else {
+        return Err(disagrees(EntityId::Vertex(vertex), VALENCE));
     };
     split_at(
         body,
@@ -891,6 +888,110 @@ mod tests {
                 Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { .. }))
             ),
             "a junction's foot past the cut-off's refuses, got {got:?}"
+        );
+    }
+
+    /// **A junction reads as its trihedron, and refuses in its order.**
+    /// On the L-plate's top run, the junction where the line along
+    /// `y = 0` meets the arc at `(1.7, 0)` has the top as its host, the
+    /// wall and the arc's cylinder as its mates, and the edge down
+    /// between them as its mate edge. Two links sharing no face refuse
+    /// `JUNCTION_NO_HOST`; the two arcs, which share only the cylinder,
+    /// refuse `JUNCTION_HOST_CURVED` although they leave the vertex other
+    /// than one edge, the host's shape read before the vertex's edges;
+    /// and the two top links read at another vertex refuse
+    /// `JUNCTION_VALENCE`.
+    #[test]
+    fn a_junction_reads_its_trihedron_and_refuses_in_its_order() {
+        use super::super::battery::{Resolved, resolve_link};
+        use super::super::{BlendKind, chain::Link};
+        use super::{JUNCTION_HOST_CURVED, JUNCTION_NO_HOST, JUNCTION_VALENCE, shape};
+        let tol = Tol::witness();
+        let q = (FRAC_PI_2 / 4.0).tan();
+        let body = crate::test_support::extruded(
+            SketchPlane::xy(),
+            vec![bulge_loop(vec![
+                (Point2::new(0.0, 0.0), 0.0),
+                (Point2::new(1.7, 0.0), q),
+                (Point2::new(2.0, 0.3), 0.0),
+                (Point2::new(2.0, 1.0), 0.0),
+                (Point2::new(1.0, 1.0), 0.0),
+                (Point2::new(1.0, 2.0), 0.0),
+                (Point2::new(0.0, 2.0), 0.0),
+            ])],
+            0.5,
+            tol,
+        );
+        let point = |v| {
+            let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            [p.x, p.y, p.z]
+        };
+        let edge = |a: [f64; 3], b: [f64; 3]| {
+            topo::query::all_edges(&body)
+                .into_iter()
+                .find(|e| {
+                    let (u, v) = body.edge_vertices(*e).unwrap();
+                    let ends = [point(u), point(v)];
+                    ends.contains(&a) && ends.contains(&b)
+                })
+                .expect("an L-plate edge")
+        };
+        let vertex = |q: [f64; 3]| {
+            let (u, v) = body
+                .edge_vertices(edge(q, [q[0], q[1], 0.5 - q[2]]))
+                .unwrap();
+            if point(u) == q { u } else { v }
+        };
+        let band = Band::linear(tol).unwrap();
+        let link = |e| -> Link<f64> {
+            match resolve_link(&body, e, 0.1, band, BlendKind::Fillet) {
+                Ok(Resolved::Link(l)) => l,
+                _ => panic!("an L-plate edge resolves as a link"),
+            }
+        };
+        let top_line = link(edge([0.0, 0.0, 0.5], [1.7, 0.0, 0.5]));
+        let top_arc = link(edge([1.7, 0.0, 0.5], [2.0, 0.3, 0.5]));
+        let bottom_arc = link(edge([1.7, 0.0, 0.0], [2.0, 0.3, 0.0]));
+        let bottom_side = link(edge([2.0, 0.3, 0.0], [2.0, 1.0, 0.0]));
+        let down = edge([1.7, 0.0, 0.5], [1.7, 0.0, 0.0]);
+        let at = vertex([1.7, 0.0, 0.5]);
+        let named = top_line.edge;
+
+        let t = shape(&body, at, &top_line, &top_arc, named).expect("the junction reads");
+        assert_eq!(
+            t.edges,
+            [top_line.edge, top_arc.edge],
+            "arriving then leaving"
+        );
+        assert_eq!(t.third, down, "the mate edge is the one down");
+        assert_eq!(
+            t.others,
+            [top_line.across(t.shared), top_arc.across(t.shared)],
+            "each link's mate"
+        );
+        assert!(
+            top_line.supports().contains(&t.shared) && top_arc.supports().contains(&t.shared),
+            "the host is both links'"
+        );
+
+        let refusal = |a: &Link<f64>, b: &Link<f64>, v| match shape(&body, v, a, b, named) {
+            Err(BlendError::UnsupportedChain { detail, .. }) => detail,
+            other => panic!("an unsupported chain, got {other:?}"),
+        };
+        assert_eq!(
+            refusal(&top_line, &bottom_side, at),
+            JUNCTION_NO_HOST,
+            "no shared face"
+        );
+        assert_eq!(
+            refusal(&top_arc, &bottom_arc, at),
+            JUNCTION_HOST_CURVED,
+            "a curved host refuses before the vertex's edges are read"
+        );
+        assert_eq!(
+            refusal(&top_line, &top_arc, vertex([0.0, 0.0, 0.5])),
+            JUNCTION_VALENCE,
+            "the two links read at a vertex that is not theirs"
         );
     }
 }

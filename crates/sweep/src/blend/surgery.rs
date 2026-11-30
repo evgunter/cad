@@ -232,7 +232,7 @@ use super::battery::{
     BatteryVerdict, Convexity, blend_sense, face_clearance_margin, same_supports,
 };
 use super::build::{Blended, face_cycle, face_cycle_edges, fan_at, outward_of};
-use super::chain::{Chain, ChainClosure, Link, Trihedron};
+use super::chain::{Chain, ChainClosure, Link};
 use super::consume::Feature;
 use super::junction::{self, RimCarrier, rim_carrier, rim_trim_circles, scaled, strut_foot};
 use super::naming::{BlendNaming, RimSide, second_support_is_host};
@@ -244,6 +244,7 @@ use super::open::planar::{
 };
 use super::open::ruled::{RuledPlan, ruled_phase};
 use super::reach::{RingOn, TakenRing, Unclear, sure};
+use super::trihedron::Trihedron;
 use super::{BlendDecision, BlendError, BlendKind, BlendSite, Breach, UnbuiltEnd, classify};
 use geom_core::Tol;
 

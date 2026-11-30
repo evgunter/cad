@@ -45,28 +45,24 @@ is its own.
 
 ## Closed
 
-PR 7893. `blend/chain.rs` holds the one reading, `Trihedron { shared, others,
-third }` and `Trihedron::read`: the one face both links share
-(`shared_face`), each link's other support (`Link::across`), the
-vertex's one other edge, and the check that its two faces are those two
-supports. A failed reading is a `Misread` (`Shared`, `Valence`,
-`Astray`, `Body`) that each reader refuses in its own words.
+PR 7893. `blend/trihedron.rs` holds the one reading: `Trihedron
+{ edges, shared, others, third }`, read seeded by two links
+(`Trihedron::read`) or about a third edge and its faces
+(`Trihedron::about`), over `shared_face` and the vertex's one other
+edge (`off_edge`). A failed reading is a `Misread` (`NoShared`,
+`BothShared`, `Valence`, `Astray`) that each reader words; an orbit or
+an edge that does not read is refused in the module's own words.
 
-- The turn: `TurnMeet::trihedron` replaces `shared`/`others`, and
-  `Turn::edge` is `trihedron.third`. `turn_reading` reads the third edge
-  itself, so `turn_at`, `corner_at` and `test_support::turn_readings`
-  no longer find it. A third edge that does not bound the two other
-  supports now refuses `BodyNotIntact` instead of reaching the feet.
-- The host junction: `junction::Shape` is gone; `junction::shape`
-  returns the `Trihedron` and keeps its own checks (sectioned links,
-  not one support pair, a plane host) and its `JUNCTION_*` words.
-- The mixed corner: `MixedVertex { vertex, pair }`, the pair's
-  trihedron (`battery::mixed_pair`), whose shared face is `E` and whose
-  third edge is the odd one.
-- `battery::feet_apart` takes `shared_face` and `Link::across` in place
-  of its own search.
+- Turn: `TurnMeet::trihedron` replaces `requested`, `shared` and
+  `others`, and `Turn::edge` is `trihedron.third`. An astray third edge
+  refuses `BodyNotIntact`.
+- Host junction: `junction::Shape` is gone; `HostJunction` keeps the
+  trihedron (its `links` and `mate_of` read it).
+- Mixed corner: `MixedVertex { vertex, pair }`; the plans read each pair
+  link's face of the odd edge by key (`Trihedron::other_of`).
+- `cap_incidence` is the trihedron about the crease.
+- `split_mate` and `turn_split` read the third edge through `off_edge`.
 
-Whether a pair of links is one support pair stays where it was
-(`blend-tests-same-support-pair-by-face-in-one-place-and-by-surface-in-another`);
-`Misread::Shared` on two links sharing both faces is where a face-keyed
-answer to that question would read.
+The same-support-pair test is unchanged
+(`blend-tests-same-support-pair-by-face-in-one-place-and-by-surface-in-another`).
+`Misread::BothShared` is where a face-keyed answer would be read.

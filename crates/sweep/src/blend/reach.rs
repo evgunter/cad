@@ -1686,7 +1686,10 @@ fn mixed_cuts<T: Real>(
                     )
                 })
         };
-        let pair = [link(t.meet.requested[0])?, link(t.meet.requested[1])?];
+        let pair = [
+            link(t.meet.trihedron.edges[0])?,
+            link(t.meet.trihedron.edges[1])?,
+        ];
         if pair[0].convexity == pair[1].convexity {
             continue;
         }

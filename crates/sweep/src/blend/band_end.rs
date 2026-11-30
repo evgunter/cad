@@ -11,9 +11,9 @@
 
 use geom::Curve3;
 use geom_core::{Point3, Real, Vec3};
-use topo::{EdgeKey, FaceKey, VertexKey};
+use topo::{FaceKey, VertexKey};
 
-use super::chain::Trihedron;
+use super::trihedron::Trihedron;
 
 /// **What a band's plane end face cuts from it**: a chord from a plane
 /// band, and from a cylinder band the kind [`cap_transverse`] picked —
@@ -38,7 +38,7 @@ pub enum EndSection<T: Real> {
 }
 
 /// **A turn predicate 6 admitted**: two of a trivalent vertex's three
-/// edges requested ([`TurnMeet::requested`]), the third
+/// edges requested ([`Trihedron::edges`]), the third
 /// ([`Trihedron::third`]) not, and the two bands' feet on it decided one
 /// point or definitely apart (`battery::turn_at`). The two bands meet
 /// along their intersection, from [`TurnMeet::crossing`] on the face
@@ -65,14 +65,14 @@ pub struct Turn<T: Real> {
 /// **A turn's two bands and where they meet**, read off the two links
 /// and the trihedron they make (`battery::turn_reading`), and what the
 /// plan carves the mitre between. Its pairs, the trihedron's
-/// [`Trihedron::others`] among them, are one per band, in the order of
-/// `requested`, all minted together from one pair of links; an index
-/// into one ([`Overrun::far`]) indexes them all.
+/// [`Trihedron::edges`] and [`Trihedron::others`] among them, are one
+/// per band, in the order of the trihedron's edges, all minted together
+/// from one pair of links; an index into one ([`Overrun::far`]) indexes
+/// them all.
 #[derive(Clone, Copy, Debug)]
 pub struct TurnMeet<T: Real> {
-    /// The two requested edges, in key order.
-    pub requested: [EdgeKey; 2],
-    /// The trihedron the two requested links make at the vertex.
+    /// The trihedron the two requested links make at the vertex, its
+    /// edges in key order.
     pub trihedron: Trihedron,
     /// Each requested edge's unit direction out of the turn's vertex.
     pub out: [Vec3<T>; 2],
@@ -103,7 +103,7 @@ pub enum TurnRunOut<T: Real> {
 /// chord or an arc, barely longer than the band's `escalate` width.
 #[derive(Clone, Debug)]
 pub struct Overrun<T: Real> {
-    /// The far band, as an index into [`TurnMeet::requested`].
+    /// The far band, as an index into [`Trihedron::edges`].
     pub far: usize,
     /// The mitre's end `q`, on the near band's trimline on its face of
     /// the third edge: the mitre's plane met with that trimline.
@@ -115,7 +115,7 @@ pub struct Overrun<T: Real> {
 }
 
 impl<T: Real> Overrun<T> {
-    /// The near band, as an index into [`TurnMeet::requested`]: the one the
+    /// The near band, as an index into [`Trihedron::edges`]: the one the
     /// mitre is cut across, whose face of the third edge the far band's
     /// cut-off runs on.
     pub fn near(&self) -> usize {

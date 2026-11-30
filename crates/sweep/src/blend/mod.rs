@@ -153,6 +153,7 @@ pub mod naming;
 mod open;
 pub(crate) mod reach;
 pub mod surgery;
+mod trihedron;
 
 use core::fmt;
 
@@ -168,8 +169,9 @@ pub use battery::{
     BatteryVerdict, BlendRequest, Convexity, ball_side, blend_sense, run_battery, run_battery_for,
 };
 pub use build::{Blended, Chamfered, Filleted, chamfer_edges, fillet_edges};
-pub use chain::{Chain, ChainClosure, Junction, Link, Trihedron};
+pub use chain::{Chain, ChainClosure, Junction, Link};
 pub use naming::{BlendNaming, RimSide};
+pub use trihedron::Trihedron;
 
 /// **Which band a request grafts onto its edges.** The battery, the
 /// admission doors and the composition surgery are shared by both

@@ -76,9 +76,7 @@ use super::arms::{
 };
 use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut};
 use super::build::fan_at;
-use super::chain::{
-    Chain, ChainClosure, Link, Misread, Trihedron, break_at_turns, shared_face, walk_chains,
-};
+use super::chain::{Chain, ChainClosure, Link, break_at_turns, walk_chains};
 use super::junction::JUNCTION_NO_HOST;
 use super::open::end_face::CycleReading;
 use super::surgery::{
@@ -86,6 +84,7 @@ use super::surgery::{
     strip_frame, strip_reading, strip_ring, unbuilt_chain, unbuilt_end, unbuilt_geometry,
     unresolved, unwalked,
 };
+use super::trihedron::{Misread, Trihedron, VALENCE, shared_face};
 use super::{
     BlendDecision, BlendError, BlendKind, BlendSite, ClassifiedMargin, KnifeRefusal, OddEdge,
     UnbuiltEnd, UnsettledWedge, classify, classify_positive, classify_reported,
@@ -1701,7 +1700,8 @@ fn band_g1<T: Decide>(
 /// larger of the distance between their feet on the face they share and
 /// that between their feet on their two others ([`chamfer_setback_point`]).
 fn feet_apart<T: Real>(a: &Link<T>, b: &Link<T>, p: Point3<T>) -> Result<T, BlendError> {
-    let shared = shared_face(a, b).ok_or_else(|| unbuilt_chain(a.edge, JUNCTION_NO_HOST))?;
+    let shared = shared_face(a.supports(), b.supports())
+        .map_err(|_| unbuilt_chain(a.edge, JUNCTION_NO_HOST))?;
     let foot = |l: &Link<T>, f: FaceKey| {
         l.trim_on(f)
             .and_then(|(c, _)| chamfer_setback_point(c, p))
@@ -2068,7 +2068,7 @@ fn turn_at<T: Decide + Bounds>(
         chords,
         ends,
     } = turn_reading(body, vertex, links)?;
-    let run_out = turn_verdict(vertex, meet.requested, gap, chords, band, |far| {
+    let run_out = turn_verdict(vertex, meet.trihedron.edges, gap, chords, band, |far| {
         // The far band's cut-off at the near band's face of the third edge.
         let near = meet.trihedron.others[1 - far];
         let normal = outward(body, near, point_at(body, vertex)?).map_err(|miss| {
@@ -2193,22 +2193,24 @@ pub(crate) fn turn_reading<T: Decide>(
 ) -> Result<TurnReading<T>, BlendError> {
     let [l1, l2] = links;
     let at = EntityId::Vertex(vertex);
-    let trihedron = Trihedron::read(body, vertex, links).map_err(|m| match m {
-        Misread::Shared => disagrees(at, "a turn's two requested edges share no face"),
-        Misread::Valence => invariant_broken(
+    let trihedron = Trihedron::read(body, vertex, links)?.map_err(|m| {
+        disagrees(
             at,
-            "a turn's vertex has no unrequested edge though two of three are named",
-        ),
-        Misread::Astray => disagrees(
-            at,
-            "a turn's third edge does not bound its two links' other supports",
-        ),
-        Misread::Body(e) => e,
+            match m {
+                Misread::NoShared => "a turn's two requested edges share no face",
+                Misread::BothShared => "a turn's two requested edges lie on one pair of faces",
+                Misread::Valence => VALENCE,
+                Misread::Astray => {
+                    "a turn's third edge does not bound its two requested edges' other faces"
+                }
+            },
+        )
     })?;
     let Trihedron {
         shared,
         others,
         third,
+        ..
     } = trihedron;
     let p = point_at(body, vertex)?;
     // Each edge's unit direction out of the vertex: its chord, squared.
@@ -2305,7 +2307,6 @@ pub(crate) fn turn_reading<T: Decide>(
     let ends = [end(0)?, end(1)?];
     Ok(TurnReading {
         meet: TurnMeet {
-            requested: [l1.edge, l2.edge],
             trihedron,
             out: dirs,
             crossing,
@@ -2395,7 +2396,9 @@ pub fn cap_transverse<T: Decide + Bounds>(
 /// carves by: at a trivalent vertex the two edges other than the
 /// crease each join one of the link's supports (`face_a`, `face_b`) to
 /// a third face, and that third face — one face, shared by both — is
-/// the cap. Returned as `(rim on face_a, rim on face_b, cap)`.
+/// the cap: the trihedron about the crease ([`Trihedron::about`]), its
+/// shared face the cap and its edges the rims. Returned as
+/// `(rim on face_a, rim on face_b, cap)`.
 ///
 /// `None` where the incidence does not have that shape. At a vertex
 /// of degree three the three face-corners are its three faces, so its
@@ -2417,33 +2420,11 @@ pub(super) fn cap_incidence<T: Decide>(
     face_a: FaceKey,
     face_b: FaceKey,
 ) -> Option<(EdgeKey, EdgeKey, FaceKey)> {
-    let incident = fan_at(body.edges_of_vertex(vertex))?;
-    let [_, _, _] = incident[..] else {
+    let Ok(Ok(t)) = Trihedron::about(body, vertex, (crease, [face_a, face_b])) else {
         return None;
     };
-    let mut rim_a: Option<(EdgeKey, FaceKey)> = None;
-    let mut rim_b: Option<(EdgeKey, FaceKey)> = None;
-    for e in incident.into_iter().filter(|e| *e != crease) {
-        let (f1, f2) = topo::readback::edge_sides(body, e).ok()?.faces();
-        let on = |f: FaceKey| f == face_a || f == face_b;
-        let (support, third) = match (on(f1), on(f2)) {
-            (true, false) => (f1, f2),
-            (false, true) => (f2, f1),
-            _ => return None,
-        };
-        let slot = if support == face_a {
-            &mut rim_a
-        } else {
-            &mut rim_b
-        };
-        if slot.replace((e, third)).is_some() {
-            return None;
-        }
-    }
-    let (Some((rim_a, cap)), Some((rim_b, cap_b))) = (rim_a, rim_b) else {
-        return None;
-    };
-    (cap == cap_b).then_some((rim_a, rim_b, cap))
+    let rim_on = |f: FaceKey| t.edges.into_iter().find(|e| t.other_of(*e) == Some(f));
+    Some((rim_on(face_a)?, rim_on(face_b)?, t.shared))
 }
 
 /// A chain end's vertex point, for the face normals read there.
@@ -2703,13 +2684,14 @@ fn corner_at<T: Decide + Bounds>(
                     && !mixed_end_is_built(&resolved, requested, odd.edge)) =>
         {
             let pair = mixed_pair(body, vertex, odd, &resolved)?;
-            let Some(e) = faces.iter().position(|f| *f == pair.shared) else {
-                return Err(invariant_broken(
-                    EntityId::Vertex(vertex),
-                    "a mixed corner's pair shares a face not among the corner's three",
-                ));
-            };
-            mixed_corner_square(vertex, odd, &resolved, normals[e], radius, band)?;
+            let e_normal = outward(body, pair.shared, p).map_err(|miss| {
+                super::surgery::surface_missed(
+                    pair.shared,
+                    "a mixed corner's face `E` or its stored surface, for its outward normal",
+                    miss,
+                )
+            })?;
+            mixed_corner_square(vertex, odd, &resolved, e_normal, radius, band)?;
             corner_independence(vertex, normals, radius, band)?;
             if named == 3 {
                 mixed = Some(MixedVertex { vertex, pair });
@@ -2829,8 +2811,10 @@ fn mixed_corner_square<T: Decide + Bounds>(
 ///
 /// # Errors
 ///
-/// [`BlendError::SurgeryInvariant`] where the corner's three distinct
-/// faces do not read as the pair's trihedron.
+/// [`BlendError::BodyNotIntact`] where the corner's three distinct
+/// faces do not read as the pair's trihedron;
+/// [`BlendError::SurgeryInvariant`] where `links` are not `odd`'s and
+/// two others.
 fn mixed_pair<T: Real>(
     body: &Body<T>,
     vertex: VertexKey,
@@ -2845,12 +2829,18 @@ fn mixed_pair<T: Real>(
             "a mixed corner's links are not its odd edge's and two others",
         ));
     };
-    Trihedron::read(body, vertex, [a, b]).map_err(|m| match m {
-        Misread::Body(e) => e,
-        Misread::Shared | Misread::Valence | Misread::Astray => invariant_broken(
+    Trihedron::read(body, vertex, [a, b])?.map_err(|m| {
+        disagrees(
             at,
-            "a mixed corner's three faces include none the odd edge does not lie in",
-        ),
+            match m {
+                Misread::NoShared => "a mixed corner's pair shares no face",
+                Misread::BothShared => "a mixed corner's pair lies on one pair of faces",
+                Misread::Valence => VALENCE,
+                Misread::Astray => {
+                    "a mixed corner's odd edge does not bound the faces its pair does not share"
+                }
+            },
+        )
     })
 }
 
