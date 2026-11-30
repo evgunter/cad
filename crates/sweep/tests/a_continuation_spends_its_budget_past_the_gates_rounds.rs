@@ -18,7 +18,7 @@ use sweep::test_support::{finished, lofted_cylinder};
 /// a resolution of ε, which no budget here reaches: fresh, the budget is
 /// spent on the reading and the walk stops at it; continued, it is spent
 /// past the gate's rounds, so the bracket is narrower. Both hold `2π`.
-/// Measured at ε = 1e-9: `±1.388e-3` fresh against `±7.72e-4` continued.
+/// A reviewer measured `±1.388e-3` fresh against `±7.72e-4` continued.
 #[test]
 fn one_readings_budget_refines_a_continuation_and_not_a_fresh_measurement() {
     let t = Tol::witness();
