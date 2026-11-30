@@ -16,8 +16,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::revolve_common::{
-    assert_all_tiers, assert_declared_image_in, assert_half_turn_caps, axis_y, counts, description,
-    start_cap_record, validated, validated_on,
+    assert_all_tiers, assert_half_turn_caps, axis_y, counts, description, start_cap_record,
+    validated, validated_on,
 };
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -103,8 +103,9 @@ fn assert_volume(label: &str, t: &Revolved<f64>, theta: f64, moment: f64) {
 }
 
 /// The axis edges of a partial revolve: one per on-axis run, each a
-/// single edge both caps share.
-fn axis_edges(label: &str, t: &Revolved<f64>) -> Vec<topo::EdgeKey> {
+/// single edge both caps share — `None` where a half turn's merge took it
+/// inside the one cap.
+fn axis_edges(label: &str, t: &Revolved<f64>) -> Vec<Option<topo::EdgeKey>> {
     let RevolvedKind::Partial {
         start_meridians,
         end_meridians,
@@ -127,12 +128,11 @@ fn axis_edges(label: &str, t: &Revolved<f64>) -> Vec<topo::EdgeKey> {
         .collect()
 }
 
-/// The caps' records and the axis edges' descriptions at `theta`: at a
-/// half turn, the caps on the start cap's record (the plane the same
-/// turn's sign gives the start cap at a quarter turn) with the row in
-/// the act's order, and every axis edge an image in that chart; away
-/// from π, two records, no row, and every axis edge their
-/// `Intersection`.
+/// The caps and the axis edges' descriptions at `theta`: at a half
+/// turn, one cap on the start cap's record (the plane the same turn's
+/// sign gives the start cap at a quarter turn) with the row naming it
+/// twice, and every axis edge inside it; away from π, two records, no
+/// row, and every axis edge their `Intersection`.
 fn assert_caps(
     label: &str,
     t: &Revolved<f64>,
@@ -152,13 +152,15 @@ fn assert_caps(
     let edges = axis_edges(label, t);
     if theta.abs() == PI {
         assert_half_turn_caps(t, &start_cap_record(&quarter()));
-        for &e in &edges {
-            assert_declared_image_in(&t.body, e, key(start_cap));
-        }
+        assert!(
+            edges.iter().all(Option::is_none),
+            "{label}: every axis edge is inside the one cap: {edges:?}"
+        );
     } else {
         assert_ne!(key(start_cap), key(end_cap), "{label}: two cap records");
         assert_eq!(*coplanar_caps, None, "{label}: no coincidence");
-        for &e in &edges {
+        for e in edges {
+            let e = e.unwrap_or_else(|| panic!("{label}: an axis edge stands between two caps"));
             assert!(
                 matches!(
                     description(&t.body, e),

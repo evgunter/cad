@@ -1009,18 +1009,20 @@ fn merge(
     tol: Tol,
     file: FileCoincidence,
 ) -> Result<Vec<StructureNormalization>, StepImportError> {
-    let outcome = body.merge_coplanar_faces(tol).map_err(|refusal| match refusal {
-        topo::MergeCoplanarError::Join { refusal } => StepImportError::Join {
-            solid,
-            refusal,
-            file,
-        },
-        refusal => StepImportError::Merge {
-            solid,
-            refusal: Box::new(refusal),
-            file,
-        },
-    })?;
+    let outcome = body
+        .merge_coplanar_faces(tol)
+        .map_err(|refusal| match refusal {
+            topo::MergeCoplanarError::Join { refusal } => StepImportError::Join {
+                solid,
+                refusal,
+                file,
+            },
+            refusal => StepImportError::Merge {
+                solid,
+                refusal: Box::new(refusal),
+                file,
+            },
+        })?;
     let least = |keys: &mut dyn Iterator<Item = FaceKey>| {
         keys.filter_map(|f| faces.get(&f).copied())
             .min()

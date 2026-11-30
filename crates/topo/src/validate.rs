@@ -4907,7 +4907,10 @@ impl ValidationError {
                  one face, so the operation that finished the body did not merge them. {DEFECT}"
             ),
             Self::MergeUndecidedAtRest { refusal, .. } => {
-                write!(f, "whether two flat faces either side of an edge are one face is unread: ")?;
+                write!(
+                    f,
+                    "whether two flat faces either side of an edge are one face is unread: "
+                )?;
                 refusal.write(f, at)
             }
             Self::TangentNotIntrinsic { .. } => write!(

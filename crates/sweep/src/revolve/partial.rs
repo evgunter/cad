@@ -378,11 +378,11 @@ fn one_cap<T: Decide + topo::AtRestPolicy>(
     else {
         unreachable!("the partial build reports a partial revolve, its caps not yet merged")
     };
-    let outcome = body
-        .merge_coplanar_faces(tol)
-        .map_err(|refusal| RevolveError::CapsNotMerged {
-            refusal: Box::new(refusal),
-        })?;
+    let outcome =
+        body.merge_coplanar_faces(tol)
+            .map_err(|refusal| RevolveError::CapsNotMerged {
+                refusal: Box::new(refusal),
+            })?;
     let lineage = outcome.lineage();
     let one = |cell: Cell| match lineage.images(cell)[..] {
         [image] => image,

@@ -1326,8 +1326,8 @@ fn revolved_kind_is_matchable(kind: &RevolvedKind<f64>) -> &'static str {
         } => {
             named::<FaceKey>(*start_cap);
             named::<FaceKey>(*end_cap);
-            named::<&Vec<Vec<EdgeKey>>>(start_meridians);
-            named::<&Vec<Vec<EdgeKey>>>(end_meridians);
+            named::<&Vec<Vec<Option<EdgeKey>>>>(start_meridians);
+            named::<&Vec<Vec<Option<EdgeKey>>>>(end_meridians);
             "partial"
         }
         RevolvedKind::Full { wire, meridians } => {
