@@ -128,11 +128,11 @@ fn set(doc: ProfileDoc, name: &str, value: FreeValue) -> ProfileDoc {
 
 /// `id`'s family's members' values, in index order.
 fn members<T: OwnRecord>(ev: &Evaluation<T>, id: RecipeNodeId) -> Vec<&editor_core::NodeValue<T>> {
-    ev.value(id)
-        .unwrap_or_else(|| panic!("{id:?}: {:?}", ev.result(id)))
-        .members
-        .as_ref()
-        .expect("a family")
+    // A family of bodies holds its members in its value, a family of
+    // anything else in its result alone: the result answers both.
+    ev.result(id)
+        .and_then(editor_core::NodeResult::members)
+        .unwrap_or_else(|| panic!("{id:?}: a family: {:?}", ev.result(id)))
         .members
         .iter()
         .map(|(_, member)| member)
@@ -596,18 +596,29 @@ fn a_seat_re_pointed_to_a_source_of_the_same_body_is_named_through_it() {
 /// member bound in its results to the family, and `wire::seen_reads`
 /// says for each read whether its op goes through it. The two are two
 /// walks of a node's reads that no type holds equal, so a new caller of
-/// `whole()` is a read the keys may not see: it is counted here until
-/// someone says which of `seen_reads`' arms sees it.
+/// `whole()`, or of a door over it, is a read the keys may not see: it
+/// is counted here until someone says which of `seen_reads`' arms sees
+/// it.
 ///
-/// The ten, in `eval/wire.rs`: `member_place`, `selection_table`,
-/// `reads_projected` twice (the family, and its halves where the read
-/// is a half of a split of each member) and `project_selection` (a
-/// member read, seen as that member); `wire_combine` twice and
-/// `wire_assemble` (a yield, or a member read already projected); and
-/// `Seen::of` twice (the keys' own).
+/// The ten, in `eval/wire.rs`, each a call of `whole()` or of one of the
+/// operand door's three readers over it (`whole_as`, which refuses a
+/// family that is no one value as its caller's word; `family_members`,
+/// the members a member read takes one out of, over `whole_members()`;
+/// `split_family`, a family of splits read whole): `member_place` and
+/// `selection_table` (`family_members`); `reads_projected` twice (the
+/// family, `whole_as`, and its halves where the read is a half of a
+/// split of each member, `split_family`) and `project_selection` (a
+/// member read, seen as that member, `whole_as`); `member_reads` twice
+/// and `wire_assemble` (a yield, or a member read already projected,
+/// `whole_as`); and `Seen::of` twice (the keys' own, over
+/// `Stand::whole`). Beside them the doors' own reads: `whole_as` and
+/// `split_family` read `whole()` once each, `family_members` reads
+/// `whole_members()`, and `Stand::whole` in `eval/mod.rs` reads
+/// `whole()`.
 ///
 /// Blind spot: a read of `NodeValue::family` by the field, which
-/// nothing outside `whole()` and the overlay makes today.
+/// nothing outside `whole()`, `whole_members()` and the overlay makes
+/// today.
 #[test]
 fn every_read_past_the_value_that_stands_is_counted() {
     let root = test_utils::source::repo_root(env!("CARGO_MANIFEST_DIR"));
@@ -615,9 +626,17 @@ fn every_read_past_the_value_that_stands_is_counted() {
     let mut found: Vec<(String, usize)> = Vec::new();
     for path in test_utils::source::rust_sources(&src) {
         let text = std::fs::read_to_string(&path).expect("readable source file");
-        let hits = test_utils::source::code_only(&text)
-            .matches(".whole()")
-            .count();
+        let code = test_utils::source::code_only(&text);
+        let hits = [
+            ".whole()",
+            ".whole_members()",
+            "whole_as(",
+            "family_members(",
+            "split_family(",
+        ]
+        .iter()
+        .map(|door| code.matches(door).count() - code.matches(&format!("fn {door}")).count())
+        .sum::<usize>();
         if hits > 0 {
             let rel = path.strip_prefix(&src).expect("under src");
             found.push((rel.to_string_lossy().replace('\\', "/"), hits));
@@ -625,7 +644,10 @@ fn every_read_past_the_value_that_stands_is_counted() {
     }
     assert_eq!(
         found,
-        [("eval/wire.rs".to_owned(), 10)],
+        [
+            ("eval/mod.rs".to_owned(), 1),
+            ("eval/wire.rs".to_owned(), 13)
+        ],
         "a reader of a family past the member bound in its results was added or moved: say \
          which arm of `wire::seen_reads` sees its read, then count it here"
     );
