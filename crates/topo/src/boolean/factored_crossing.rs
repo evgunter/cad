@@ -22,7 +22,9 @@
 
 use geom_core::{Band, Decide, Margin, Point3, Sign};
 
-use super::{CurvedEvent, Landing, Placement, edge_face_read, landing, vertex_on_curved_face};
+use super::{
+    CurvedEvent, Landing, Placement, edge_face_read, landing_held, vertex_on_curved_face_at,
+};
 use crate::body::Body;
 use crate::boolean::{BooleanDecision, BooleanError, Coincide, Operand, node};
 use crate::entity::{Edge, FaceKey, VertexKey};
@@ -74,15 +76,29 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
     tol: geom_core::Tol,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
     let walls = [edge.he_plus, edge.he_minus].map(|he| x.face_of_half_edge(he));
+    // The edge's faces that are walls of the pair, the first's planes
+    // read: two faces of one wall share its carrier.
     let mut found = None;
+    let mut other_wall = None;
     for wall in walls.into_iter().flatten() {
         if let Some(p) = node::bisectors(&declared.sections, (x, x_is, wall), (y, face))? {
-            found = Some((wall, p));
-            break;
+            match found {
+                None => found = Some((wall, p)),
+                Some((first, _)) if first != wall => other_wall = Some(wall),
+                Some(_) => {}
+            }
         }
     }
     let Some((wall, planes)) = found else {
         return Ok(None);
+    };
+    // The node `p` stands at, on both planes: its tag on each wall face of
+    // the edge, and the point the section value lists for it.
+    let node_at = |y: &Body<T>, p: Point3<T>| {
+        let at = |wall| node::node_at(&declared.sections, (x, x_is, wall), (y, face), p, band);
+        let (tag, point) = at(wall)?;
+        let other = other_wall.map(at).transpose()?.map(|(tag, _)| tag);
+        Ok::<_, BooleanError>(((tag, other), point))
     };
     let read = |which| edge_face_read(x, x_is, edge, face, declared, which);
     let on_face = |diag| {
@@ -146,17 +162,22 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
             PlaneCrossingLane::Unlaned => return Ok(None),
         }
     }
-    // A crossing of one plane within the band of a crossing of the
-    // other is the edge passing through a node.
-    for &t in &roots[0] {
-        for &s in &roots[1] {
+    // A crossing of one plane Zero apart from a crossing of the other is
+    // one crossing, at a node: the edge passes through it.
+    let mut at_node = vec![false; roots[0].len()];
+    let mut merged = vec![false; roots[1].len()];
+    for (i, &t) in roots[0].iter().enumerate() {
+        for (j, &s) in roots[1].iter().enumerate() {
             match decide(
                 "bool_factored_crossings_apart",
                 Margin::norm3(carrier.eval(t) - carrier.eval(s)),
                 band,
             ) {
                 Ok(Sign::Positive) => {}
-                Ok(Sign::Zero | Sign::Negative) => return Ok(None),
+                Ok(Sign::Zero | Sign::Negative) => {
+                    at_node[i] = true;
+                    merged[j] = true;
+                }
                 Err(diag) => {
                     return Err(BooleanError::Escalated {
                         decision: BooleanDecision::VertexOnVertex,
@@ -166,22 +187,43 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
             }
         }
     }
-    for (i, &t) in roots
+    let crossings = roots[0]
         .iter()
-        .enumerate()
-        .flat_map(|(i, ts)| ts.iter().map(move |t| (i, t)))
-    {
-        let p = carrier.eval(t);
-        match landing(y, face, p, band)? {
+        .zip(&at_node)
+        .map(|(&t, &node)| (t, (!node).then_some(0)))
+        .chain(
+            roots[1]
+                .iter()
+                .zip(&merged)
+                .filter(|&(_, &merged)| !merged)
+                .map(|(&t, _)| (t, Some(1))),
+        )
+        .collect::<Vec<_>>();
+    for (t, plane) in crossings {
+        // A crossing at a node lands at the point the section value lists
+        // for it, on both walls to within the band.
+        let (p, node, held) = match plane {
+            Some(_) => {
+                let p = carrier.eval(t);
+                let on = "a crossing certified on the face's carrier";
+                (p, None, crate::held::Held::constructed(p, on))
+            }
+            None => {
+                let (tags, p) = node_at(y, carrier.eval(t))?;
+                (p, Some(tags), crate::held::Held::in_band(p))
+            }
+        };
+        match landing_held(y, face, held, band)? {
             Landing::At(at, on) => {
                 return Ok(Some(CurvedEvent::Pierce {
                     t,
                     p,
                     at,
                     on,
-                    plane: Some(i),
+                    plane,
                     chart: None,
                     on_edge: None,
+                    node,
                 }));
             }
             Landing::Out => {}
@@ -193,33 +235,34 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         if k == 1 && v == u {
             break;
         }
-        if ends[k].iter().all(|d| d.sign == Sign::Zero) {
-            match landing(y, face, pw, band)? {
-                Landing::Out => {}
-                Landing::At(..) | Landing::Unplaced => {
-                    let (a_face, b_face) = match x_is {
-                        Operand::A => (wall, face),
-                        Operand::B => (face, wall),
-                    };
-                    return Err(BooleanError::NodeUnbuilt {
-                        a_face,
-                        b_face,
-                        why: crate::boolean::NodeWhy::OnBoundary(x_is),
-                    });
-                }
-            }
-        }
         let on = ends[k]
             .into_iter()
             .enumerate()
             .find(|(_, d)| d.sign == Sign::Zero);
-        if let Some((i, on)) = on {
-            placed[k] = Some(vertex_on_curved_face(
-                x_is, y, w, pw, face, on.margin, contacts, band, tol,
-            )?);
-            if ends[k][1 - i].sign != Sign::Zero {
+        let Some((i, on)) = on else {
+            continue;
+        };
+        // An end on both planes is an operand vertex at a node: the
+        // endpoint posture records it, tagged where this face holds it.
+        let at_node = ends[k][1 - i].sign == Sign::Zero;
+        let tag = if at_node
+            && matches!(
+                landing_held(y, face, crate::held::Held::decided(pw, on.margin), band)?,
+                Landing::At(..)
+            ) {
+            Some(node_at(y, pw)?.0)
+        } else {
+            None
+        };
+        let (placement, partner) =
+            vertex_on_curved_face_at(x_is, y, w, pw, face, Some(on.margin), contacts, band, tol)?;
+        placed[k] = Some(placement);
+        match tag {
+            Some(tags) => contacts.tag(x_is, w, partner, tags),
+            None if !at_node => {
                 contacts.planes.insert((x_is, w), i);
             }
+            None => {}
         }
     }
     if placed.iter().all(Option::is_none) {
