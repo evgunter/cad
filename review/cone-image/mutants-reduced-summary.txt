@@ -1,0 +1,31 @@
+== BASE:      Summary [  54.577s] 257 tests run: 257 passed, 8801 skipped
+== no_line_arm:      Summary [  10.284s] 257 tests run: 249 passed, 8 failed, 8801 skipped
+        FAIL [   0.130s] ( 11/257) topo injective::focal_rows::a_cone_rectangle_holding_its_apex_is_read_by_no_curved_reading
+        FAIL [   0.133s] ( 20/257) topo injective::focal_rows::a_section_arc_that_comes_back_to_the_rims_line_is_read_by_none
+        FAIL [   0.141s] ( 21/257) topo injective::focal_rows::a_rulings_corner_with_a_section_arc_on_a_cone_is_read_by_the_ruling
+        FAIL [   0.149s] ( 14/257) topo injective::focal_rows::a_focal_image_is_presented_as_a_curve_on_no_chart
+        FAIL [   0.154s] ( 18/257) topo injective::focal_rows::a_rims_corner_with_a_section_arc_on_a_cone_is_read_by_the_rim
+        FAIL [   0.161s] ( 13/257) topo injective::focal_rows::a_cones_line_corner_at_a_gap_is_two_points_in_a_tall_rectangle
+        FAIL [   0.579s] (  1/257) sweep::all self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim
+        FAIL [   0.582s] (  2/257) sweep::all self_intersection_proves_injectivity::a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded
+error: test run failed
+== side_flip_line:      Summary [  10.499s] 257 tests run: 250 passed, 7 failed, 8801 skipped
+        FAIL [   0.126s] ( 31/257) topo injective::focal_rows::a_section_arc_that_comes_back_to_the_rims_line_is_read_by_none
+        FAIL [   0.129s] ( 11/257) topo injective::focal_rows::a_cones_line_corner_at_a_gap_is_two_points_in_a_tall_rectangle
+        FAIL [   0.133s] (  9/257) topo injective::focal_rows::a_cone_rectangle_holding_its_apex_is_read_by_no_curved_reading
+        FAIL [   0.135s] ( 13/257) topo injective::focal_rows::a_focal_image_is_presented_as_a_curve_on_no_chart
+        FAIL [   0.142s] ( 20/257) topo injective::focal_rows::a_rulings_corner_with_a_section_arc_on_a_cone_is_read_by_the_ruling
+        FAIL [   0.155s] ( 18/257) topo injective::focal_rows::a_rims_corner_with_a_section_arc_on_a_cone_is_read_by_the_rim
+        FAIL [   4.201s] ( 19/257) sweep::all self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim
+error: test run failed
+== leaves_any:      Summary [  52.646s] 257 tests run: 256 passed, 1 failed, 8801 skipped
+        FAIL [   0.141s] ( 20/257) topo injective::focal_rows::a_section_arc_that_comes_back_to_the_rims_line_is_read_by_none
+error: test run failed
+== conic_admit_all:      Summary [  54.368s] 257 tests run: 252 passed, 5 failed, 8801 skipped
+        FAIL [   0.123s] (235/257) topo injective::presentation_rows::two_ellipses_mirrored_across_their_tangent_at_one_anchor_are_two
+        FAIL [   0.124s] (134/257) topo injective::presentation_rows::a_quarter_turned_seam_and_a_derived_centre_state_other_ellipses
+        FAIL [   0.124s] (241/257) topo injective::presentation_rows::two_stored_ellipses_are_one_only_where_stated_alike
+        FAIL [   0.150s] (189/257) topo injective::presentation_rows::an_arc_held_ellipse_is_one_with_its_exact_restatements_alone
+        FAIL [   0.193s] ( 61/257) topo injective::presentation_rows::a_centre_held_ellipse_is_one_with_its_exact_restatements_alone
+error: test run failed
+ALLDONE
