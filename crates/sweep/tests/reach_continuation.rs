@@ -960,3 +960,155 @@ fn a_sharp_plate_offset_over_a_rounded_one_unions_in_either_order() {
         }
     }
 }
+
+/// A rod coaxial with the rounded outline's south-east fillet, of
+/// radius `rho`, on `z ∈ [z0, z0 + len]`.
+fn corner_rod(rho: f64, z0: f64, len: f64) -> AtRestBody<f64> {
+    let t = tol();
+    let c = profile::circle(Point2::new(W - R, R), rho, t).expect("a positive radius");
+    finished(
+        "the rod",
+        extruded(sketch_at(z0), vec![c.into()], len, t),
+        t,
+    )
+}
+
+/// The face pairs across `b`'s edges described `TangentIntersection`,
+/// both ways round.
+fn tangent_edge_faces(b: &Body<f64>) -> Vec<(topo::FaceKey, topo::FaceKey)> {
+    b.edges()
+        .filter(|(_, e)| {
+            matches!(
+                b.get_curve_geom(e.curve)
+                    .and_then(|g| g.certified())
+                    .map(|c| c.description()),
+                Some(geom_brep::EdgeDescription::TangentIntersection { .. })
+            )
+        })
+        .flat_map(|(_, e)| {
+            let (f, g) = (
+                b.face_of_half_edge(e.he_plus).unwrap(),
+                b.face_of_half_edge(e.he_minus).unwrap(),
+            );
+            [(f, g), (g, f)]
+        })
+        .collect()
+}
+
+/// **The glue door glues every line touch a tangent edge implies.** A
+/// rod coaxial with a plate's south-east fillet, stacked on it or under
+/// it at six heights, of the fillet's radius (its wall continues the
+/// fillet's) and of 0.3 (nothing continues), against the rounded plate
+/// and the plate cut back to `x ≤ W − r`: each op in both member orders
+/// builds at its closed form, valid at tier 3 and 3′. Wherever a plate
+/// face across a tangent edge meets a fillet glued one carrier with the
+/// rod's wall, the result records the glue door's tangency of that face
+/// with a face of the rod's wall (the half the ruling lies on): the line
+/// touch the tangent edge implies, and the one-sided cover's only source
+/// there.
+#[test]
+fn a_rod_continuing_a_fillet_is_covered_by_the_glued_line_touch() {
+    use topo::Relation;
+    let t = tol();
+    let ranges = [
+        (1.0, 1.0),
+        (1.0, 0.5),
+        (1.0, 2.0),
+        (-1.0, 1.0),
+        (-0.5, 0.5),
+        (-2.0, 2.0),
+    ];
+    let plates = [
+        ("rounded", plate(rounded(R), 0.0), area(4.0)),
+        (
+            "cut back",
+            plate(rounded_west(R), 0.0),
+            (W - R) * H - 2.0 * (1.0 - core::f64::consts::FRAC_PI_4) * R * R,
+        ),
+    ];
+    let mut covered = 0;
+    for (name, p, plate_area) in &plates {
+        for rho in [R, 0.3] {
+            for (z0, len) in ranges {
+                let rod = corner_rod(rho, z0, len);
+                let (vp, vr) = (*plate_area, core::f64::consts::PI * rho * rho * len);
+                for (order, a, b, plate_is_a) in [
+                    ("plate, rod", p, &rod, true),
+                    ("rod, plate", &rod, p, false),
+                ] {
+                    let label = format!("{name}, radius {rho}, z from {z0} for {len}, {order}");
+                    let minuend = if plate_is_a { vp } else { vr };
+                    for (op, got, want) in [
+                        ("∪", topo::union(a, b, t), Some(vp + vr)),
+                        ("∖", topo::subtract(a, b, t), Some(minuend)),
+                        ("∩", topo::intersect(a, b, t), None),
+                    ] {
+                        let bb = match (got, want) {
+                            (Ok(BooleanResult::Body(bb)), Some(want)) => {
+                                let v = volume(&bb.body);
+                                assert!(
+                                    (v - want).abs() <= 1e-9 * want,
+                                    "{label}, {op}: {v} against {want}"
+                                );
+                                bb
+                            }
+                            (Ok(BooleanResult::Empty), None) => continue,
+                            (got, _) => panic!("{label}, {op}: {got:?}"),
+                        };
+                        assert_eq!(
+                            topo::validate_geometric(&bb.body, t),
+                            Ok(()),
+                            "{label}, {op}: tier 3"
+                        );
+                        assert_eq!(
+                            topo::validate_pseudomanifold(&bb.body, &bb.contacts, t),
+                            Ok(()),
+                            "{label}, {op}: tier 3′"
+                        );
+                        // Each verdict as (plate face, rod face, relation).
+                        let glued: Vec<_> = bb
+                            .verdicts
+                            .iter()
+                            .map(|v| {
+                                let (pf, rf) = if plate_is_a {
+                                    (v.a(), v.b())
+                                } else {
+                                    (v.b(), v.a())
+                                };
+                                (pf, rf, v.relation())
+                            })
+                            .collect();
+                        for (f, k) in tangent_edge_faces(p) {
+                            let walls: Vec<_> = glued
+                                .iter()
+                                .filter(|&&(pf, _, rel)| {
+                                    pf == k
+                                        && matches!(
+                                            rel,
+                                            Relation::SameOriented | Relation::SameOpposite
+                                        )
+                                })
+                                .map(|&(_, wall, _)| wall)
+                                .collect();
+                            if walls.is_empty() {
+                                continue;
+                            }
+                            assert!(
+                                walls.iter().any(|&w| glued.contains(&(
+                                    f,
+                                    w,
+                                    Relation::SurfaceTangent
+                                ))),
+                                "{label}, {op}: {f:?} across a tangent edge from {k:?}, \
+                                 which is glued one carrier with the rod's {walls:?}, \
+                                 is glued tangent to none of them: {glued:?}"
+                            );
+                            covered += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(covered > 0, "some tangent edge implies a line touch");
+}

@@ -205,7 +205,13 @@ that failed on their own assertions before reaching the probe. Two of
 those 7 are filed main reds in `work/green/`.
 
 **Retired**: `TangencySource`, the strut loop in `GluedPairs::build`
-and `tangent_struts`. The table reads one kind pair, and
+and `tangent_struts`. The pins' file is now
+`crates/sweep/tests/tangent_cover_on_cylinder_pairs.rs`, and
+`reach_continuation`'s
+`a_rod_continuing_a_fillet_is_covered_by_the_glued_line_touch` guards
+the claim the retirement rests on: wherever a face across a tangent
+edge meets a fillet glued one carrier with the other operand, the
+glue door glues its line touch. The table reads one kind pair, and
 `crates/topo/README.md`'s sources and "Which tangencies count" say so.
 
 **The point probes** (`the_covered_stack_meets_its_point_probes`) pass

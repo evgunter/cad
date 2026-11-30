@@ -16,7 +16,7 @@ it, the joint authored as the side's tangent continuation) unioned
 with a coaxial rod of its radius, whose wall continues the capsule's,
 refuses at the crossing layer whenever the rod reaches past the joint
 circle. Pinned by
-`crates/sweep/tests/strut_cover_on_cylinder_pairs.rs`
+`crates/sweep/tests/tangent_cover_on_cylinder_pairs.rs`
 `the_capsules_joint_refuses_at_the_crossing_layer`.
 
 | Rod | capsule, rod | rod, capsule |

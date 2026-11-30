@@ -185,7 +185,7 @@ fn plate(shape: Outline, z0: f64) -> AtRestBody<f64> {
 
 /// The `TangentIntersection` edges of `b`, as the kinds of the two
 /// faces each one bounds.
-fn tangent_struts(b: &Body<f64>) -> Vec<(SurfaceKind, SurfaceKind)> {
+fn tangent_edge_kinds(b: &Body<f64>) -> Vec<(SurfaceKind, SurfaceKind)> {
     let kind = |he| {
         let f = b.face_of_half_edge(he).unwrap();
         b.face_surface(f).unwrap().kind()
@@ -244,9 +244,9 @@ const STACKS: [(Outline, Outline); 3] = [
 fn stacks(lower: Outline, upper: Outline) -> Vec<(String, topo::BooleanBody<f64>)> {
     let (p, q) = (plate(lower, 0.0), plate(upper, 1.0));
     assert_eq!(
-        tangent_struts(&p),
+        tangent_edge_kinds(&p),
         [(SurfaceKind::Cylinder, SurfaceKind::Cylinder)],
-        "{lower:?}: the plate's one strut, between its two walls"
+        "{lower:?}: the plate's one tangent edge, between its two walls"
     );
     [("P ∪ Q", &p, &q), ("Q ∪ P", &q, &p)]
         .into_iter()
@@ -284,9 +284,9 @@ fn the_arc_joint_stacks_build_every_op() {
     for (lower, upper) in STACKS {
         let (p, q) = (plate(lower, 0.0), plate(upper, 1.0));
         assert_eq!(
-            tangent_struts(&p),
+            tangent_edge_kinds(&p),
             [(SurfaceKind::Cylinder, SurfaceKind::Cylinder)],
-            "{lower:?}: the plate's one strut, between its two walls"
+            "{lower:?}: the plate's one tangent edge, between its two walls"
         );
         for (order, a, b, minuend) in [("P, Q", &p, &q, lower), ("Q, P", &q, &p, upper)] {
             let label = format!("{lower:?} under {upper:?}, {order}");
@@ -327,7 +327,7 @@ fn the_arc_joint_stacks_build_every_op() {
 /// **Two cylinders tangent along a ruling cover the stack**, in every
 /// stack and both member orders: the union builds, valid at tier 3 and
 /// 3′, at the two outlines' closed-form areas summed. The lower plate
-/// carries its strut, one tangent ruling between two cylinders, and
+/// carries its tangent edge, one ruling between two cylinders, and
 /// nothing else tangent.
 #[test]
 fn two_cylinders_tangent_along_a_ruling_cover_the_stack() {
@@ -459,13 +459,13 @@ fn rod(z0: f64, len: f64) -> AtRestBody<f64> {
 #[test]
 fn the_capsules_joint_refuses_at_the_crossing_layer() {
     let cap = capsule();
-    let struts = tangent_struts(&cap);
+    let joint = tangent_edge_kinds(&cap);
     assert!(
-        struts.len() == 1
-            && struts.iter().all(|&(x, y)| {
+        joint.len() == 1
+            && joint.iter().all(|&(x, y)| {
                 [x, y].contains(&SurfaceKind::Cylinder) && [x, y].contains(&SurfaceKind::Sphere)
             }),
-        "the capsule's joint, one circle between its tube and half ball: {struts:?}"
+        "the capsule's joint, one circle between its tube and half ball: {joint:?}"
     );
     let capsule_volume = PI * R * R * H + 2.0 / 3.0 * PI * R.powi(3);
     for (pose, z0, len) in [

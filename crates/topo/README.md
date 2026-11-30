@@ -350,9 +350,10 @@ continuation, a glued `Tangent` (along a line from the witness lane, a
 global side by the lane's own contract; along a rim, as below), or a
 rim junction. An operand's own edge described `TangentIntersection` is
 no source. Where a face across one touches the other operand along a
-line, the glue door glues that touch; where it touches along a circle
-the door does not glue (a half ball against a coaxial rod's wall), the
-crossing keeps its typed door.
+line, the glue door glues that touch. The one-profile capsule's joint
+circle is the case measured without one: the door glues no tangency
+between its half ball and the wall of a coaxial rod reaching past the
+joint, so that crossing keeps its typed door.
 
 *Which tangencies count.* A `Tangent` or a junction along a rim is a
 tangency along a curve, and the condition asks for a certified side,
