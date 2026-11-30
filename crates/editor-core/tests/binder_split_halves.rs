@@ -200,7 +200,7 @@ fn the_product_of_a_yielded_half_is_that_half_of_every_member() {
 /// naming that member**, in the words the evaluator refuses a reader of
 /// it with: a row stacked along z above the plane a quarter up leaves the
 /// lower half of members 1 and 2 empty, and the read refuses at the
-/// first, `k = 1`.
+/// first, `k = 1` (`EmptyMember`, the empty-place rule a splice reads).
 ///
 /// *Breaks if* the gather skips an empty member's half (a second rule
 /// beside the evaluator's), or refuses without naming the member.
@@ -214,18 +214,8 @@ fn a_yielded_half_with_an_empty_member_refuses_the_product_naming_it() {
         panic!("the read refuses: {refused:?}");
     };
     match kind.as_ref() {
-        editor_core::NodeErrorKind::MemberRefused { at, source } => {
+        editor_core::NodeErrorKind::EmptyMember { at, .. } => {
             assert_eq!(at, &vec![(k, 1)], "the first member with no lower half");
-            assert!(
-                matches!(
-                    source.as_ref(),
-                    editor_core::NodeErrorKind::EmptyHalf {
-                        half: SplitHalf::Below,
-                        ..
-                    }
-                ),
-                "its half is empty: {source:?}"
-            );
         }
         other => panic!("the member's refusal, named: {other:?}"),
     }
@@ -239,7 +229,8 @@ fn a_yielded_half_with_an_empty_member_refuses_the_product_naming_it() {
 /// **A union of a yielded half one member of which is empty refuses,
 /// naming that member**: a row stacked along z above the plane a quarter
 /// up leaves the lower half of members 1 and 2 empty, and the union over
-/// the lower halves refuses at the first, `k = 1`, its half empty.
+/// the lower halves refuses at the first, `k = 1`, its place empty
+/// (`EmptyMember`).
 ///
 /// *Breaks if* a reader of a yielded half skips an empty member's half,
 /// or refuses without naming the member.
@@ -253,18 +244,8 @@ fn a_union_of_a_yielded_half_with_an_empty_member_refuses_naming_it() {
         other => panic!("the union refuses: {other:?}"),
     };
     match kind {
-        editor_core::NodeErrorKind::MemberRefused { at, source } => {
+        editor_core::NodeErrorKind::EmptyMember { at, .. } => {
             assert_eq!(at, &vec![(k, 1)], "the first member with no lower half");
-            assert!(
-                matches!(
-                    source.as_ref(),
-                    editor_core::NodeErrorKind::EmptyHalf {
-                        half: SplitHalf::Below,
-                        ..
-                    }
-                ),
-                "its half is empty: {source:?}"
-            );
         }
         other => panic!("the member's half, named: {other:?}"),
     }

@@ -1080,7 +1080,11 @@ fn family_holding<T: topo::AtRestPolicy + Decide>(
 
 /// **The port of `at` the read `var` reads**: a split's half by its
 /// variable, 0 for every other read.
-fn port_of(doc: &crate::doc::Doc<ProfileProgram>, var: crate::VarId, at: RecipeNodeId) -> u8 {
+fn port_of<P: crate::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    var: crate::VarId,
+    at: RecipeNodeId,
+) -> u8 {
     doc.var(var)
         .and_then(|held| held.def().output())
         .filter(|&(node, _)| node == at)
@@ -2428,6 +2432,12 @@ pub(crate) fn resolve_name<P: crate::ProfilePayload, T: Decide + topo::AtRestPol
     refuse: impl Fn(Box<crate::resolve::ResolveError>) -> NodeErrorKind,
 ) -> Result<(RecipeNodeId, names::EntityRef), NodeErrorKind> {
     let at = super::read_at(doc, slot, read)?;
+    // A family read whole names its bodies in the one table its read
+    // gathers (`FamilyResult::bodies`), member `i` at body `i`.
+    if let Some(super::NodeResult::Members(family)) = results.get(&at) {
+        let bodies = family.bodies(port_of(doc, read, at))?;
+        return Ok((at, resolve_in(name, doc, read, bodies.table(), refuse)?));
+    }
     let table = read_table(value_as(results, at, super::family::BODY)?);
     Ok((at, resolve_in(name, doc, read, &table, refuse)?))
 }
@@ -2472,12 +2482,27 @@ fn resolve_in<P: crate::ProfilePayload>(
 /// [`NodeErrorKind::MissingInput`] for `at` with no value,
 /// [`NodeErrorKind::MeasureRefUnreadable`] for a value holding no such
 /// body.
-pub(crate) fn reference_body<T: topo::AtRestPolicy + Decide>(
-    results: &Results<T>,
+pub(crate) fn reference_body<'r, P: crate::ProfilePayload, T: topo::AtRestPolicy + Decide>(
+    doc: &crate::doc::Doc<P>,
+    results: &'r Results<T>,
     slot: crate::OperandSlot,
     var: crate::VarId,
     (at, ent): (RecipeNodeId, names::EntityRef),
-) -> Result<&super::Framed<T>, NodeErrorKind> {
+) -> Result<&'r super::Framed<T>, NodeErrorKind> {
+    // A family read whole holds its member `i`'s body at body `i` of the
+    // bodies its read gathers (`FamilyResult::bodies`).
+    if let Some(super::NodeResult::Members(family)) = results.get(&at) {
+        let bodies = family.bodies(port_of(doc, var, at))?;
+        return usize::try_from(ent.body)
+            .ok()
+            .and_then(|k| bodies.places.get(k))
+            .and_then(|place| place.body.as_ref())
+            .ok_or(NodeErrorKind::MeasureRefUnreadable {
+                slot,
+                var,
+                error: crate::InterrogateError::NoSuchBody { index: ent.body },
+            });
+    }
     crate::names::interrogate::output_body(
         &value_as(results, at, super::family::BODY)?.payload,
         ent.body,
@@ -2607,7 +2632,7 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
                 },
             )
         };
-        let body = reference_body(results, slot, read, (at, ent))?;
+        let body = reference_body(doc, results, slot, read, (at, ent))?;
         cells.push((index, at, ent, kind, body));
     }
     // Its two references are in one space (D′1): it measures in the
@@ -2738,7 +2763,7 @@ where
                 },
             )
         };
-        let framed = reference_body(results, slot, var, (at, ent))?;
+        let framed = reference_body(doc, results, slot, var, (at, ent))?;
         // A member read is its body alone where it is read, and its
         // place among the family's bodies where the pair is reported and
         // the rebuild reads it.
