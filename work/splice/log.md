@@ -1710,3 +1710,9 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - GERM's U4d has not landed, so this unit creates the shared per-scalar trait. It builds on the existing sealed lane trait in `geom-brep` (`NurbsLaneOf`, `lane_seal`), and the seam note on GERM's log stands.
   - The tier stays a single FULL review.
   - Lane `session_01VyvYnLhmuKCgX3gdDE57qj`, dispatched 16:34Z.
+- 2026-11-30 16:50Z — **Ev approved `[ev]` PR 7887** ("sounds good!", on the PR, 16:43Z). Merged as `f81a64fb`: the C5 curve × face text. The row's second commit carries Ev's decision, a match with the three designers' agreed recommendation, the tokens and the label mapping.
+  - `one-end-rule-for-every-lane` is un-parked and becomes a dispatchable P0.
+  - `a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door` stays parked, now on the end rule only.
+- 2026-11-30 16:50Z — **Fixed a broken main I caused.** PR 7887's merge carried conflict markers into `docs/DESIGN-FORK-LOG.md`: merging main into the `[ev]` branch conflicted on the log rows, and my `git commit -qam` swept the conflicted file in. The same thing happened on my orchestrator branch earlier this sitting (caught before main).
+  - Fixed by PR 7908 (`f99c4112`): the three marker lines removed, rows 7883, 7887 and 7903 all kept. Main was grepped clean.
+  - **Class (logged):** a merge that stops on a conflict, followed by `commit -a`, commits the markers. The rule (`memories/agent-lane-operations.md`) is to grep the whole tree for markers after any merge. Here that grep was skipped because the merge ran in the same shell command as the commit. Merge in its own call, check its exit status and the conflicted-file list, and only then edit and commit.
