@@ -1284,6 +1284,21 @@ impl<T: Real> PairPose<T> {
 }
 
 impl<T: Decide> PairPose<T> {
+    /// **The one parallel the pose decided the two surfaces tangent
+    /// along**, where it decided them coaxial: a cylinder and a sphere of
+    /// one radius, or a sphere or a cylinder against a ring torus whose
+    /// coaxial tube or wall row reads `Zero`. The same circle
+    /// [`coaxial_tangent_circle`] builds from the surfaces, read off the
+    /// pose a held section already decided. `None` for every other pose.
+    pub fn tangent_parallel(&self) -> Option<Curve3<T>> {
+        match self {
+            Self::CylinderSphere(p) => p.tangent_circle(),
+            Self::SphereTorus(p) => p.tangent_parallel(),
+            Self::CylinderTorus(p) => p.tangent_parallel(),
+            _ => None,
+        }
+    }
+
     /// The two surfaces in the order the pose was asked of.
     pub fn operands(&self) -> (&Surface<T>, &Surface<T>) {
         match self {

@@ -7,7 +7,9 @@
 //! before the junction lane where one of those edges is concave; no glue
 //! where the walls leave on one side or meet at a cusp; no tangency at a
 //! corner. Then the unions: the closed form where one builds, sound at
-//! tier 3 and 3′, or a typed refusal, never a wrong body.
+//! tier 3 and 3′, or a typed refusal, never a wrong body. Every junction
+//! also parts under ∖ and ∩, each difference its minuend whole and each
+//! ∩ empty.
 //!
 //! The fixtures are the two reviews' probes of PR 7432 and the rod rows
 //! of `a_rod_unions_with_what_ends_on_its_rim`, rewritten as rows. A
@@ -18,7 +20,7 @@
 
 use core::f64::consts::PI;
 
-use geom::SurfaceKind::{Cone, Cylinder, Sphere};
+use geom::SurfaceKind::{Cone, Cylinder, Sphere, Torus};
 use geom_core::{Point2, Tol};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
@@ -138,6 +140,53 @@ fn quarter_ball() -> AtRestBody<f64> {
     )
 }
 
+/// A trumpet flare: a torus leaving the rim G1, curving away from the
+/// rod's axis, to radius 2 at `y = 1`.
+fn flare() -> AtRestBody<f64> {
+    body(
+        "flare",
+        vec![
+            p(0.0, 0.0, 0.0),
+            p(1.0, 0.0, -q()),
+            p(2.0, 1.0, 0.0),
+            p(0.0, 1.0, 0.0),
+        ],
+        Revolution::Full,
+    )
+}
+
+/// The flare's volume.
+fn flare_volume() -> f64 {
+    PI * (14.0 / 3.0 - PI)
+}
+
+/// The bell's tube radius.
+const BELL_RHO: f64 = 0.5;
+
+/// A trumpet bell: a torus of minor radius [`BELL_RHO`] leaving the rim
+/// G1 and flaring outward, so the rod's wall continued past the rim lies
+/// on the bell's material side of the bell's carrier while the bell has
+/// no material below the rim.
+fn bell() -> AtRestBody<f64> {
+    body(
+        "bell",
+        vec![
+            p(0.0, 0.0, 0.0),
+            p(1.0, 0.0, -q()),
+            p(1.0 + BELL_RHO, BELL_RHO, 0.0),
+            p(0.0, BELL_RHO, 0.0),
+        ],
+        Revolution::Full,
+    )
+}
+
+/// The bell's volume, `∫₀^ρ π(1 + ρ − √(ρ² − y²))² dy`, in closed form:
+/// `π(a²ρ − 2aπρ²/4 + ρ³·2/3)` with `a = 1 + ρ`.
+fn bell_volume() -> f64 {
+    let (rho, a) = (BELL_RHO, 1.0 + BELL_RHO);
+    PI * (a * a * rho - a * PI * rho * rho / 2.0 + 2.0 / 3.0 * rho.powi(3))
+}
+
 /// **The door's row**: every pair of `a`'s and `b`'s faces that share a
 /// rim and whose kinds are `walls` reads `want`, there is at least one,
 /// and every other pair reads no tangency (a corner).
@@ -180,6 +229,20 @@ fn a_quarter_turn_half_ball_glues_a_junction_on_its_quarter_of_the_rim() {
         &rod(),
         &quarter_ball(),
         (Cylinder, Sphere),
+        RimDoor::Junction,
+    );
+}
+
+/// The bowl's sphere and the bell's ring torus are coaxial and tangent
+/// along the rim, the bowl hanging below it and the bell flaring above:
+/// a sphere × ring-torus junction.
+#[test]
+fn a_bell_on_a_bowls_rim_glues_a_junction() {
+    door(
+        "bowl and bell",
+        &bowl(),
+        &bell(),
+        (Sphere, Torus),
         RimDoor::Junction,
     );
 }
@@ -336,19 +399,7 @@ fn no_body_on_the_rods_cap_unions_to_a_wrong_solid() {
         Revolution::Full,
     );
     never_wrong("ball", &rod(), &ball, unit + 2.0 / 3.0 * PI);
-    // A trumpet flare: a torus leaving the rim G1, curving away from the
-    // rod's axis.
-    let flare = body(
-        "flare",
-        vec![
-            p(0.0, 0.0, 0.0),
-            p(1.0, 0.0, -q()),
-            p(2.0, 1.0, 0.0),
-            p(0.0, 1.0, 0.0),
-        ],
-        Revolution::Full,
-    );
-    never_wrong("flare", &rod(), &flare, unit + PI * (14.0 / 3.0 - PI));
+    never_wrong("flare", &rod(), &flare(), unit + flare_volume());
     // A flange whose torus wall leaves the rim with its outward normal
     // opposed to the rod's: a cusp, the two sharing only the rim.
     let flange = body(
@@ -380,62 +431,67 @@ fn no_body_on_the_rods_cap_unions_to_a_wrong_solid() {
         &bowl(),
         PI * (1.96 - 1.0) * 2.0 + 2.0 / 3.0 * PI,
     );
-    // A trumpet bell: a torus of minor radius 0.5 leaving the rim G1 and
-    // flaring outward, so the rod's wall continued past the rim lies on
-    // the bell's material side of the bell's carrier while the bell has
-    // no material below the rim. Its volume, ∫₀^ρ π(1 + ρ − √(ρ² − y²))² dy,
-    // in closed form: π(a²ρ − 2aπρ²/4 + ρ³·2/3) with a = 1 + ρ.
-    let rho: f64 = 0.5;
-    let bell = body(
-        "bell",
-        vec![
-            p(0.0, 0.0, 0.0),
-            p(1.0, 0.0, -q()),
-            p(1.0 + rho, rho, 0.0),
-            p(0.0, rho, 0.0),
-        ],
-        Revolution::Full,
+    never_wrong("bell", &rod(), &bell(), unit + bell_volume());
+    never_wrong(
+        "bowl and bell",
+        &bowl(),
+        &bell(),
+        2.0 / 3.0 * PI + bell_volume(),
     );
-    let a = 1.0 + rho;
-    let bell_volume = PI * (a * a * rho - a * PI * rho * rho / 2.0 + 2.0 / 3.0 * rho.powi(3));
-    never_wrong("bell", &rod(), &bell, unit + bell_volume);
 }
 
-/// The half ball under ∖ and ∩: the rod ∖ the half ball is the rod, the
-/// half ball ∖ the rod is the half ball, and their ∩ is empty, or each a
-/// typed refusal.
+/// **Every junction on the rim parts under ∖ and ∩**, in both member
+/// orders: the two bodies share only the rim (and the cap's disc), so each
+/// difference is its minuend whole, at tier 3 and 3′, and each ∩ is empty.
+/// The no-crossings path answers the walls' junction by its own arm: the
+/// two carriers are coaxial and tangent along the rim alone
+/// (`topo` `section_cert::lone_tangent_parallel`).
 #[test]
-fn the_half_ball_under_subtract_and_intersect_is_never_a_wrong_solid() {
-    let (rod, half) = (rod(), half_ball());
-    for (what, r, want) in [
-        (
-            "rod ∖ half ball",
-            topo::subtract(&rod, &half, Tol::witness()),
-            Some(2.0 * PI),
-        ),
-        (
-            "half ball ∖ rod",
-            topo::subtract(&half, &rod, Tol::witness()),
-            Some(2.0 / 3.0 * PI),
-        ),
-        (
-            "rod ∩ half ball",
-            topo::intersect(&rod, &half, Tol::witness()),
-            None,
-        ),
-    ] {
-        match r {
-            Ok(BooleanResult::Body(bb)) => {
-                let at_rest = topo::test_support::finished(what, bb.body, Tol::witness());
-                let v = topo::test_support::pinned_volume(what, &at_rest, Tol::witness()).volume;
-                let want = want.unwrap_or_else(|| panic!("{what}: builds a body, volume {v}"));
-                assert!(
-                    (v - want).abs() <= 1e-9 * want,
-                    "{what}: volume {v} vs {want}"
-                );
-            }
-            Ok(_) => assert!(want.is_none(), "{what}: empty"),
-            Err(_) => {}
+fn every_junction_on_the_rim_parts_under_subtract_and_intersect() {
+    let unit = 2.0 * PI;
+    let half = 2.0 / 3.0 * PI;
+    let rows = [
+        ("half ball", rod(), unit, half_ball(), half),
+        ("quarter ball", rod(), unit, quarter_ball(), PI / 6.0),
+        ("flare", rod(), unit, flare(), flare_volume()),
+        ("bell", rod(), unit, bell(), bell_volume()),
+        ("bowl and bell", bowl(), half, bell(), bell_volume()),
+    ];
+    for (what, a, va, b, vb) in &rows {
+        for (op, r, want) in [
+            ("a ∖ b", topo::subtract(a, b, Tol::witness()), *va),
+            ("b ∖ a", topo::subtract(b, a, Tol::witness()), *vb),
+        ] {
+            let Ok(BooleanResult::Body(bb)) = r else {
+                panic!("{what}, {op}: builds: {:?}", r.map(|_| ()));
+            };
+            assert_eq!(bb.body.solids().count(), 1, "{what}, {op}: one solid");
+            assert_eq!(
+                topo::validate_geometric(&bb.body, Tol::witness()),
+                Ok(()),
+                "{what}, {op}: tier 3"
+            );
+            assert_eq!(
+                topo::validate_pseudomanifold(&bb.body, &bb.contacts, Tol::witness()),
+                Ok(()),
+                "{what}, {op}: tier 3′"
+            );
+            let at_rest = topo::test_support::finished(what, bb.body, Tol::witness());
+            let v = topo::test_support::pinned_volume(what, &at_rest, Tol::witness()).volume;
+            assert!(
+                (v - want).abs() <= 1e-9 * want,
+                "{what}, {op}: the minuend whole: {v} vs {want}"
+            );
+        }
+        for (op, r) in [
+            ("a ∩ b", topo::intersect(a, b, Tol::witness())),
+            ("b ∩ a", topo::intersect(b, a, Tol::witness())),
+        ] {
+            assert!(
+                matches!(r, Ok(BooleanResult::Empty)),
+                "{what}, {op}: empty: {:?}",
+                r.map(|_| ())
+            );
         }
     }
 }
