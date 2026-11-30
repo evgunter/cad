@@ -633,10 +633,11 @@ pub(super) fn plane_line<T: Decide>(
 
 /// **A conic against a plane**: its height above the plane,
 /// `d₀ + R cos(θ − φ)` ([`geom::Height`], read from the point the conic
-/// stores), on its rungs: the belly (the extremes one-signed: apart), the
-/// parallel gate (`R` in the zero band: the offset decides lies or
-/// apart), then the belly's two roots ([`geom::Height::roots`], posed per
-/// placement) or its graze, whose side its extremes decide and whose
+/// stores), on its rungs: the belly (`R − |d₀|`, read to its own digits
+/// by [`geom::Conic::belly_along`]: negative, apart), the parallel gate
+/// (`R` in the zero band: the extremes decide lies or apart), then the
+/// belly's two roots ([`geom::Height::roots`], posed per placement) or its
+/// graze, whose side its far extreme decides and whose
 /// curvature [`kappa`] reads.
 pub(super) fn plane_conic<T: Decide>(
     span: &Span<'_, T>,
@@ -647,13 +648,16 @@ pub(super) fn plane_conic<T: Decide>(
     let (t0, t1) = span.params();
     let near = geom::mid_param(t0, t1);
     let height = conic.height_along(origin, normal);
-    let (lo, hi) = height.extremes();
     let r = height.swing();
+    // `R − |d₀|`, the nearer extreme's reach past the plane, read to its
+    // own digits rather than as the difference of two terms of the
+    // conic's size; the far extreme is the sum, which cancels nothing.
+    let gap = conic.belly_along(origin, normal);
+    let (lo, hi) = height.extremes();
+    let (lo, hi) = crate::curve_pair::pose::nearer_by_belly((lo, hi), gap);
     // The miss first: a conic wholly on one side never meets the plane,
-    // whatever its tilt reads. `R − |d₀|` is the nearer extreme's reach
-    // past the plane, `min(hi, −lo)`, read with no cancellation.
-    let reach = hi.min(T::zero() - lo);
-    let belly = decide("curve_face_pose_belly_graze", Margin::of(reach), band);
+    // whatever its tilt reads.
+    let belly = decide("curve_face_pose_belly_graze", Margin::of(gap), band);
     if let Ok(Sign::Negative) = belly {
         return Ok(Pose::Apart);
     }
@@ -701,7 +705,7 @@ pub(super) fn plane_conic<T: Decide>(
             let at = turn.near(at, near);
             let graze = Graze {
                 at,
-                value: reach,
+                value: gap,
                 noise: T::zero(),
                 bend: r,
                 speed: conic.speed_at(at),

@@ -1668,7 +1668,7 @@ fn line_conic<T: Decide>(
             pose: "a conic the band reads as thin as the line it lies beside",
         });
     }
-    let range = Range::along(big_r, T::zero());
+    let range = Range::along(big_r, T::zero(), k.belly_along(o, m));
     // The pair's distance is `√(R² + H²)`, `R` the residual above and `H`
     // the conic's offset along `v = û × m`, the line's other normal: a
     // line the tilt read level lies over the plane by a slant, which `H`
@@ -1902,15 +1902,15 @@ struct Over<T: geom_core::Real> {
 
 impl<T: Decide> Over<T> {
     fn of(k: &dyn Conic<T>, plane: &dyn Conic<T>, o: Point3<T>) -> Self {
-        let h = k.height_along(o, plane.axis());
+        let n = plane.axis();
+        let h = k.height_along(o, n);
         let level = T::zero() - plane.height_of(o);
         let (lo, hi) = h.extremes();
-        Self {
-            h,
-            level,
-            lo: lo - level,
-            hi: hi - level,
-        }
+        // The extreme nearer the plane through its own belly
+        // ([`Conic::belly_along`]), the plane stated at `o`'s foot on it.
+        let belly = k.belly_along(o + n * level, n);
+        let (lo, hi) = nearer_by_belly((lo - level, hi - level), belly);
+        Self { h, level, lo, hi }
     }
 
     fn swing(&self) -> T {
@@ -2108,7 +2108,7 @@ fn transverse<T: Decide>(
     known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
-    let range = Range::along(h.h, h.level);
+    let range = Range::over(h);
     let window = window::Window {
         a: ka,
         span_a: a.params(),
@@ -2486,6 +2486,21 @@ pub(super) fn level_ceiling<T: Decide>(small: T) -> (T, T) {
     (four / small, small / four)
 }
 
+/// **A height's extremes `(lo, hi)` with the one nearer zero read as
+/// `belly`** ([`Conic::belly_along`]: its reach past the plane, `A − |D|`,
+/// read from the stored placement with no cancellation): `hi = belly`
+/// where the crest is the nearer (the conic below the plane), `lo =
+/// −belly` where the trough is. The farther extreme is the sum, which
+/// cancels nothing, and the selection chooses only which reading of it
+/// stands: both ends are one real whichever extreme is chosen nearer.
+pub(crate) fn nearer_by_belly<T: Decide>((lo, hi): (T, T), belly: T) -> (T, T) {
+    let crest_nearer = hi.abs() - lo.abs();
+    (
+        crest_nearer.select_le_zero(lo, T::zero() - belly),
+        crest_nearer.select_le_zero(belly, hi),
+    )
+}
+
 /// A first harmonic's range along a conic, in metres, and where its roots
 /// are read from (module docs): `lo` and `hi` are its extremes, `at_hi`
 /// the angle of `hi` (`lo` is half a turn on).
@@ -2508,14 +2523,30 @@ enum RootsFrom<T: geom_core::Real> {
 
 impl<T: Decide> Range<T> {
     /// **A conic's height, less `level`** ([`Height::extremes`]), its
-    /// crest at [`Height::crest`].
-    fn along(h: Height<T>, level: T) -> Self {
+    /// extreme nearer zero read as `belly` ([`Conic::belly_along`] across
+    /// the plane at `level`), its crest at [`Height::crest`].
+    fn along(h: Height<T>, level: T, belly: T) -> Self {
         let (lo, hi) = h.extremes();
+        let (lo, hi) = nearer_by_belly((lo - level, hi - level), belly);
         Self {
-            lo: lo - level,
-            hi: hi - level,
+            lo,
+            hi,
             at_hi: h.crest(),
             roots: RootsFrom::Along { h, level },
+        }
+    }
+
+    /// **A conic's height over the other's plane** ([`Over`]), its
+    /// extremes as `Over` read them, the nearer through its belly.
+    fn over(h: &Over<T>) -> Self {
+        Self {
+            lo: h.lo,
+            hi: h.hi,
+            at_hi: h.h.crest(),
+            roots: RootsFrom::Along {
+                h: h.h,
+                level: h.level,
+            },
         }
     }
 
@@ -2734,6 +2765,9 @@ fn harmonic_roots<T: Decide>(
     decide(row::ROOT_GAP, gap, band)?;
     Ok(Harmonic::Cross(roots.to_vec()))
 }
+
+#[cfg(test)]
+mod far_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
