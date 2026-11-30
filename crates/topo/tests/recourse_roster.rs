@@ -227,8 +227,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("arm", &UNIT_TEST),
     // `splitting::finish`'s `escalation_endings` rows.
     ("finish_straddle", &UNIT_TEST),
-    // `on_surface_as`'s unit test's `(name, side)` row.
-    ("probe_on", &UNIT_TEST),
     ("probe_oracle", &UNIT_TEST),
     // `test_support_samples`' cause named after geom-brep's arm row.
     ("dihedral_arm", &UNIT_TEST),
@@ -252,9 +250,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CLEARANCE_MARGIN"),
     NameCarrier::Const("SELF_INTERSECTION_GAP"),
     // `(name, value)` pairs, opened by the census: the pair section's
-    // sign batch and the tangent witness's `(name, side)`.
+    // sign batch.
     NameCarrier::Call("signs_as"),
-    NameCarrier::Call("on_surface_as"),
     // `bound_side::first_order_as`'s two rows, picked by a `match` on the
     // support.
     NameCarrier::Const("BOOL_CHORD_SIDE"),
@@ -514,14 +511,9 @@ const INDIRECT: &[(&str, &str)] = &[
         "boolean/contact_verify.rs: a_rim_the_pose_reads_tangent_can_still_escalate_along_the_rim: &first",
         NOT_A_NAME,
     ),
-    ("boolean/contact_verify.rs: on_surface_as: on", FORWARDS),
     (
-        "boolean/contact_verify.rs: on_surface_as: row.predicate()",
+        "boolean/contact_verify.rs: on_surface_at: row.predicate()",
         CLOSED_TYPE,
-    ),
-    (
-        "boolean/contact_verify.rs: tangent_pass: (on, side)",
-        CARRIER_CALL,
     ),
     ("contain.rs: face_placement: on_plane", FORWARDS),
     ("boolean/join.rs: line_of: name", CLOSURE_FORWARDS),

@@ -3961,7 +3961,11 @@ fn spans_of(
             .map_err(|_| refuse("the canonical composite refused the re-derived net"))
     };
     let whole = composite_of(&data)?;
-    let (whole_breaks, whole_sup) = (whole.num.breaks().to_vec(), whole.span_sup_bounds());
+    let (whole_breaks, whole_sup, whole_f) = (
+        whole.num.breaks().to_vec(),
+        whole.span_sup_bounds(),
+        whole.span_bounds(),
+    );
     let runs: Vec<f64> = knots.breakpoints().collect();
     let mut all_cuts: Vec<f64> = runs
         .windows(2)
@@ -3983,9 +3987,10 @@ fn spans_of(
         Some(composite_of(&data.clone().with_breaks(&all_cuts))?)
     };
     let composite = cut.as_ref().unwrap_or(&whole);
-    let (breaks, part_sup, values) = (
+    let (breaks, part_sup, part_f, values) = (
         composite.num.breaks().to_vec(),
         composite.span_sup_bounds(),
+        composite.span_bounds(),
         composite.break_values(),
     );
     // A bound the composite could not certify is NaN, which `f64::min`
@@ -3996,7 +4001,8 @@ fn spans_of(
         .enumerate()
         .map(|(j, part)| {
             let range = (breaks[j], breaks[j + 1]);
-            let whole = holding_span(&whole_breaks, range).map_or(f64::NAN, |i| whole_sup[i]);
+            let held = holding_span(&whole_breaks, range);
+            let whole = held.map_or(f64::NAN, |i| whole_sup[i]);
             // The breaks are a knot vector's, so a part's ends are
             // ordered numbers; a pair that is not names no part, and its
             // hull is the uncertified one.
@@ -4009,6 +4015,7 @@ fn spans_of(
                     z: (f64::NAN, f64::NAN),
                     meters: f64::NAN,
                     floors: (0.0, 0.0),
+                    signed: (f64::NAN, f64::NAN),
                 };
             };
             let controls = projected::piece_controls(twin_net, piece);
@@ -4039,6 +4046,22 @@ fn spans_of(
                 ),
                 _ => (0.0, 0.0),
             };
+            // Both enclosures hold `f` over the part, so their overlap
+            // does; divided by the signed divisor's over the part's box,
+            // it holds the part's signed distance.
+            let signed = held
+                .map(|i| (part_f[j], whole_f[i]))
+                .filter(|_| ok)
+                .and_then(|(part, whole)| {
+                    let lo = lower(part, true).max(lower(whole, true));
+                    let hi = upper(part, true).min(upper(whole, true));
+                    let f = geom_core::Interval::from_bounds(lo, hi);
+                    let rho = geom_core::Interval::from_bounds(rho_lo, rho_hi);
+                    let height = geom_core::Interval::from_bounds(z.0, z.1);
+                    let d = f / meters.signed_divisor(rho, height)?;
+                    Some((lower(d, true), upper(d, true)))
+                })
+                .unwrap_or((f64::NAN, f64::NAN));
             SpanHull {
                 range,
                 f_sup,
@@ -4047,6 +4070,7 @@ fn spans_of(
                 z,
                 meters: meters_sup,
                 floors,
+                signed,
             }
         })
         .collect();
@@ -4208,6 +4232,251 @@ pub(crate) enum Limb2Locus {
     Carrier,
 }
 
+/// **One operand's limb-2 net**: the carrier written in the frame of the
+/// operand's twin ([`limb2_twin`]) over the window's outer ends, the
+/// locus it is read against, and the breaks and parts its rounds start
+/// from ([`limb2_offset_sup`]'s docs).
+struct Limb2Net<'c, T: Real> {
+    carrier: &'c Curve3<T>,
+    twin: Surface<T>,
+    frame: crate::carrier_net::Frame,
+    locus: projected::Locus,
+    domain: (f64, f64),
+    grid: Vec<f64>,
+    per_span: Parts,
+}
+
+impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net<'c, T> {
+    /// The net of `carrier` over `window` against `surface`'s `locus`.
+    ///
+    /// # Errors
+    ///
+    /// [`PcurveCertifyError::UnsupportedChart`] off an analytic chart; a
+    /// cone's nappe reading's ([`projected::face_locus`]).
+    fn of(
+        carrier: &'c Curve3<T>,
+        window: (T, T),
+        surface: &Surface<T>,
+        locus: Limb2Locus,
+        band: Band,
+    ) -> Result<Self, PcurveCertifyError> {
+        let Some((origin, e)) = projected::chart_frame(surface) else {
+            return Err(PcurveCertifyError::UnsupportedChart {
+                chart: surface.kind(),
+            });
+        };
+        let locus = match locus {
+            Limb2Locus::Face => projected::face_locus(
+                surface,
+                || (carrier.mid_point(window.0, window.1) - origin).dot(e[2]),
+                band,
+            )?,
+            Limb2Locus::Carrier => projected::Locus::Carrier,
+        };
+        let twin = limb2_twin(surface);
+        let Some((o, te)) = projected::chart_frame(&twin) else {
+            unreachable!("an analytic chart has a frame")
+        };
+        let frame = crate::carrier_net::Frame::of(o, te);
+        let (domain, mut grid, per_span) = match carrier {
+            Curve3::Nurbs(net) => (
+                net.domain(),
+                Vec::new(),
+                Parts::Each(projected::INCIDENCE_CUTS),
+            ),
+            _ => {
+                let (lo, hi) = crate::carrier_net::outer_ends(window);
+                ((lo, hi), closed_form_grid(carrier, lo, hi), Parts::Each(1))
+            }
+        };
+        // On a sheet, an end within `10⁻⁶ r` of the axis (read in `f64`, a
+        // schedule's reading) is graded toward ([`apex_grading`]).
+        if let Surface::Spindle {
+            frame,
+            minor_radius,
+            ..
+        } = *surface
+        {
+            let (center, axis) = (frame.origin(), frame.axis());
+            let mid = |x: T| geom_core::mid_param(x.lo(), x.hi());
+            let on_axis = |t: T| {
+                let d = carrier.eval(t) - center;
+                let rho2 = mid(d.dot(d)) - mid(d.dot(axis).powi(2)) / mid(axis.dot(axis));
+                rho2 <= (1e-6 * mid(minor_radius)).powi(2)
+            };
+            grid.extend(apex_grading(
+                crate::carrier_net::outer_ends(window),
+                [on_axis(window.0), on_axis(window.1)],
+            ));
+        }
+        Ok(Self {
+            carrier,
+            twin,
+            frame,
+            locus,
+            domain,
+            grid,
+            per_span,
+        })
+    }
+
+    /// The net's parts cut at `grid` and `cuts`, each knot span in
+    /// `parts`, and the size of the net read.
+    ///
+    /// # Errors
+    ///
+    /// The carrier's enclosure's, or the composite's ([`twin_span_hulls`]).
+    fn round(
+        &self,
+        grid: &[f64],
+        cuts: &[f64],
+        parts: Parts,
+    ) -> Result<(projected::ProjectedHull, projected::NetSize), PcurveCertifyError> {
+        let mut breaks: Vec<f64> = grid.iter().chain(cuts).copied().collect();
+        breaks.sort_by(f64::total_cmp);
+        breaks.dedup();
+        let net =
+            crate::carrier_net::framed_carrier_net(self.carrier, self.domain, &breaks, &self.frame)
+                .map_err(PcurveCertifyError::CarrierEnclosure)?;
+        let curve = net.curve().ok_or(PcurveCertifyError::ImageMismatch {
+            image: PcurveKind::Projected,
+            why: "the carrier's net forms no curve",
+        })?;
+        let size = projected::NetSize {
+            width: net.width(),
+            rounding: net.rounding(),
+            extent: net.extent(),
+        };
+        let hull = projected::ProjectedHull {
+            pieces: Vec::new(),
+            spans: twin_span_hulls(&curve, &self.twin, self.locus, parts, net.cuts())?,
+        };
+        Ok((hull, size))
+    }
+}
+
+/// How many rounds the touch's reader halves its uncleared parts before
+/// it answers on the enclosure it has ([`touch_enclosure`]).
+const TOUCH_ROUNDS: u32 = 12;
+
+/// **The touch between samples: the pair's signed separation along a
+/// tangent carrier** (C7), `s = c₁·d₁ + c₂·d₂` with `dᵢ` the carrier's
+/// signed distance from operand `i` and `cᵢ = ±1` the side each is read
+/// from, enclosed over `window` on one partition the two operands share.
+/// Each operand's net is cut at the same breaks, so their parts are one
+/// list of parameter ranges; per part each `dᵢ` is the part's signed
+/// reading ([`projected::SpanHull::signed`]: the enclosure of `f` over the
+/// signed divisor's), and their sum is enclosed in certification
+/// arithmetic. A part whose `|s|` does not clear the band's zero is
+/// halved, both operands' alike, for up to [`TOUCH_ROUNDS`] rounds; the
+/// rounds stop early once a part's `|s|` lies wholly past the band's zero
+/// (a measured separation no halving clears), a round takes the bound no
+/// lower, or the net would pass limb 2's work (`SSI_HULL_WORK` parts).
+/// The reading
+/// is the hull of every overlapped part's `s`: a certified enclosure of
+/// the separation over the window, for its caller to decide at ε.
+///
+/// A closed-form carrier only: a spline's parts are its own knot spans,
+/// which the two operands' nets need not share.
+///
+/// # Errors
+///
+/// With the operand it is read against (`0` or `1`, `0` where it is the
+/// pair's): [`limb2_offset_sup`]'s setup's for either operand;
+/// [`PcurveCertifyError::ImageMismatch`] for a spline carrier, parts the
+/// two nets do not share, or a part whose signed reading does not
+/// certify (its divisor not positive, its composite refused).
+pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    window: (T, T),
+    operands: [(&Surface<T>, bool); 2],
+    band: Band,
+) -> Result<geom_core::Interval, (usize, PcurveCertifyError)> {
+    use geom_core::Interval;
+    let refuse = |at: usize, why| {
+        (
+            at,
+            PcurveCertifyError::ImageMismatch {
+                image: PcurveKind::Projected,
+                why,
+            },
+        )
+    };
+    if matches!(carrier, Curve3::Nurbs(_)) {
+        return Err(refuse(
+            0,
+            "the touch's shared partition reads a closed-form carrier",
+        ));
+    }
+    let [(s1, side1), (s2, side2)] = operands;
+    let nets = [
+        Limb2Net::of(carrier, window, s1, Limb2Locus::Face, band).map_err(|e| (0, e))?,
+        Limb2Net::of(carrier, window, s2, Limb2Locus::Face, band).map_err(|e| (1, e))?,
+    ];
+    let sign = |on: bool| {
+        if on {
+            Interval::from_f64(1.0)
+        } else {
+            Interval::from_f64(-1.0)
+        }
+    };
+    let (c1, c2) = (sign(side1), sign(side2));
+    let mut cuts: Vec<f64> = Vec::new();
+    let mut last: Option<f64> = None;
+    let mut round = 0;
+    loop {
+        let (h1, _) = nets[0]
+            .round(&nets[0].grid, &cuts, nets[0].per_span)
+            .map_err(|e| (0, e))?;
+        let (h2, _) = nets[1]
+            .round(&nets[1].grid, &cuts, nets[1].per_span)
+            .map_err(|e| (1, e))?;
+        if !projected::share_parts(&h1, &h2) {
+            return Err(refuse(0, "the two operands' nets do not share their parts"));
+        }
+        let parts = projected::window_of(&h1, window).map_err(|e| (0, e))?.parts;
+        let mut hull: Option<Interval> = None;
+        let mut sup = 0.0f64;
+        let mut halve = Vec::new();
+        // A part whose `|s|` lies wholly past the band's zero is a measured
+        // separation no halving clears.
+        let mut measured = false;
+        for k in parts {
+            let (a, b) = (h1.spans[k], h2.spans[k]);
+            let read = |s: (f64, f64)| Interval::from_bounds(s.0, s.1);
+            let (d1, d2) = (read(a.signed), read(b.signed));
+            for (at, d) in [(0, d1), (1, d2)] {
+                if !d.is_certified() {
+                    return Err(refuse(at, "a part's signed distance does not certify"));
+                }
+            }
+            let part = c1 * d1 + c2 * d2;
+            let mag = certified_upper(part.abs(), true);
+            sup = sup.max(mag);
+            if !crate::ssi::certify::clears(mag, band) {
+                halve.push(geom::bracket_mid(a.range));
+                measured |= certified_lower(part.abs(), true) > band.zero();
+            }
+            hull = Some(hull.map_or(part, |h| h.enclosure_hull(part)));
+        }
+        let Some(hull) = hull else {
+            return Err(refuse(0, "the window overlaps no part"));
+        };
+        // A round that took the bound no lower, or a net past the
+        // rounds' work, ends them.
+        let stalled = last.is_some_and(|before| sup >= before);
+        let spent = h1.spans.len() + halve.len() > crate::ssi::certify::SSI_HULL_WORK;
+        if halve.is_empty() || measured || round == TOUCH_ROUNDS || stalled || spent {
+            return Ok(hull);
+        }
+        last = Some(sup);
+        round += 1;
+        cuts.extend(halve);
+        cuts.sort_by(f64::total_cmp);
+        cuts.dedup();
+    }
+}
+
 /// **Limb 2's reader: an `Intersection` carrier's distance from an
 /// analytic surface**, for a carrier of every kind — limb 2 of C2 for an
 /// analytic operand ([`crate::analytic_edge_limbs`]). The carrier is read
@@ -4261,81 +4530,18 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     locus: Limb2Locus,
     band: Band,
 ) -> Result<projected::OffsetRead<T>, PcurveCertifyError> {
-    let Some((origin, e)) = projected::chart_frame(surface) else {
-        return Err(PcurveCertifyError::UnsupportedChart {
-            chart: surface.kind(),
-        });
-    };
-    let locus = match locus {
-        Limb2Locus::Face => projected::face_locus(
-            surface,
-            || (carrier.mid_point(window.0, window.1) - origin).dot(e[2]),
-            band,
-        )?,
-        Limb2Locus::Carrier => projected::Locus::Carrier,
-    };
-    let twin = orthonormal_chart(surface);
-    let Some((o, te)) = projected::chart_frame(&twin) else {
-        unreachable!("an analytic chart has a frame")
-    };
-    let frame = crate::carrier_net::Frame::of(o, te);
-    let (domain, mut grid, per_span) = match carrier {
-        Curve3::Nurbs(net) => (
-            net.domain(),
-            Vec::new(),
-            Parts::Each(projected::INCIDENCE_CUTS),
-        ),
-        _ => {
-            let (lo, hi) = crate::carrier_net::outer_ends(window);
-            ((lo, hi), closed_form_grid(carrier, lo, hi), Parts::Each(1))
-        }
-    };
-    // On a sheet, an end within `10⁻⁶ r` of the axis (read in `f64`, a
-    // schedule's reading) is graded toward ([`apex_grading`]).
-    if let Surface::Spindle {
-        frame,
-        minor_radius,
+    let net = Limb2Net::of(carrier, window, surface, locus, band)?;
+    let Limb2Net {
+        locus,
+        ref twin,
+        ref frame,
+        per_span,
         ..
-    } = *surface
-    {
-        let (center, axis) = (frame.origin(), frame.axis());
-        let mid = |x: T| geom_core::mid_param(x.lo(), x.hi());
-        let on_axis = |t: T| {
-            let d = carrier.eval(t) - center;
-            let rho2 = mid(d.dot(d)) - mid(d.dot(axis).powi(2)) / mid(axis.dot(axis));
-            rho2 <= (1e-6 * mid(minor_radius)).powi(2)
-        };
-        grid.extend(apex_grading(
-            crate::carrier_net::outer_ends(window),
-            [on_axis(window.0), on_axis(window.1)],
-        ));
-    }
-    let round_over =
-        |grid: &[f64],
-         cuts: &[f64],
-         parts: Parts|
-         -> Result<(projected::ProjectedHull, projected::NetSize), PcurveCertifyError> {
-            let mut breaks: Vec<f64> = grid.iter().chain(cuts).copied().collect();
-            breaks.sort_by(f64::total_cmp);
-            breaks.dedup();
-            let net = crate::carrier_net::framed_carrier_net(carrier, domain, &breaks, &frame)
-                .map_err(PcurveCertifyError::CarrierEnclosure)?;
-            let curve = net.curve().ok_or(PcurveCertifyError::ImageMismatch {
-                image: PcurveKind::Projected,
-                why: "the carrier's net forms no curve",
-            })?;
-            let size = projected::NetSize {
-                width: net.width(),
-                rounding: net.rounding(),
-                extent: net.extent(),
-            };
-            let hull = projected::ProjectedHull {
-                pieces: Vec::new(),
-                spans: twin_span_hulls(&curve, &twin, locus, parts, net.cuts())?,
-            };
-            Ok((hull, size))
-        };
-    let round_hull = |cuts: &[f64]| round_over(&grid, cuts, per_span);
+    } = net;
+    let domain = net.domain;
+    let grid = &net.grid;
+    let round_over = |grid: &[f64], cuts: &[f64], parts: Parts| net.round(grid, cuts, parts);
+    let round_hull = |cuts: &[f64]| round_over(grid, cuts, per_span);
     let key = limb2_memo::Key::of(carrier, window, surface, band).on(locus);
     let rounds_key = key.with(per_span);
     // A curved closed form is read first on its dyadic spans, each
@@ -4349,12 +4555,12 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     // (`projected::run_projected_checks`); this one's are
     // `work/pcert/limb-2s-set-aside-first-reading-leaves-its-decisions-on-the-trail.md`.
     let cleared = |(hull, size)| {
-        projected::offset_cleared(hull, size, window, locus, &twin, band)
+        projected::offset_cleared(hull, size, window, locus, twin, band)
             .ok()
             .flatten()
     };
     let quick = if limb2_quick::enabled() {
-        limb2_quick::read(carrier, domain, surface, &frame, &twin, locus, band).and_then(cleared)
+        limb2_quick::read(carrier, domain, surface, frame, twin, locus, band).and_then(cleared)
     } else {
         None
     };
@@ -4364,7 +4570,7 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     // `INCIDENCE_CUTS` parts, so every refusal is the rounds'.
     let quick = quick.or_else(|| match carrier {
         Curve3::Nurbs(_) => limb2_memo::read(&key.with(Parts::ByTurn), &[], || {
-            round_over(&grid, &[], Parts::ByTurn)
+            round_over(grid, &[], Parts::ByTurn)
         })
         .ok()
         .and_then(cleared),
@@ -4377,7 +4583,7 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
             // round is a pure function of the key's inputs, its parts and
             // its cuts.
             let hull = |cuts: &[f64]| limb2_memo::read(&rounds_key, cuts, || round_hull(cuts));
-            projected::offset_rounds(hull, window, locus, &twin, band)?
+            projected::offset_rounds(hull, window, locus, twin, band)?
         }
     };
     read.upper = read.offset.upper();
@@ -4668,6 +4874,7 @@ mod limb2_quick {
                 z: (0.0, 0.0),
                 meters: 0.0,
                 floors: (0.0, 0.0),
+                signed: (0.0, 0.0),
             },
             width: 0.0,
             rounding: 0.0,
@@ -6910,83 +7117,81 @@ fn periodic_envelope_shown<T: Decide>(
 /// [`EnvelopeStatement::MapResidualClosedForm`] assumes; a literal
 /// unit frame is its own twin, and its twin's forms reduce to its own.
 pub(crate) fn orthonormal_chart<T: Real>(surface: &Surface<T>) -> Surface<T> {
-    let Some(square) = surface.frame().map(|f| f.square()) else {
+    let Some(stated) = surface.frame() else {
         unreachable!("orthonormal_chart: a spline chart has no frame to make orthonormal")
     };
-    let (axis, u_ref) = (square.axis, square.u_ref);
+    let square = stated.square();
+    chart_in_frame(
+        surface,
+        geom::Frame::new(stated.origin(), square.axis, square.u_ref),
+    )
+}
+
+/// `surface` with its frame replaced by `frame`, its own data kept: the
+/// one rebuild [`orthonormal_chart`] and [`limb2_twin`] differ only in the
+/// frame they hand it.
+fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surface<T> {
     match *surface {
-        Surface::Cylinder {
-            frame: carrier_frame,
-            radius,
-            ..
-        } => {
-            let origin = carrier_frame.origin();
-            Surface::Cylinder {
-                frame: geom::Frame::new(origin, axis, u_ref),
-                radius,
-            }
-        }
-        Surface::Cone {
-            frame: carrier_frame,
-            half_angle,
-            ..
-        } => {
-            let apex = carrier_frame.origin();
-            Surface::Cone {
-                frame: geom::Frame::new(apex, axis, u_ref),
-                half_angle,
-            }
-        }
-        Surface::Sphere {
-            frame: carrier_frame,
-            radius,
-            ..
-        } => {
-            let center = carrier_frame.origin();
-            Surface::Sphere {
-                frame: geom::Frame::new(center, axis, u_ref),
-                radius,
-            }
-        }
+        Surface::Plane { .. } => Surface::Plane { frame },
+        Surface::Cylinder { radius, .. } => Surface::Cylinder { frame, radius },
+        Surface::Cone { half_angle, .. } => Surface::Cone { frame, half_angle },
+        Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
         Surface::Torus {
-            frame: carrier_frame,
             major_radius,
             minor_radius,
             ..
-        } => {
-            let center = carrier_frame.origin();
-            Surface::Torus {
-                frame: geom::Frame::new(center, axis, u_ref),
-                major_radius,
-                minor_radius,
-            }
-        }
+        } => Surface::Torus {
+            frame,
+            major_radius,
+            minor_radius,
+        },
         Surface::Spindle {
-            frame: carrier_frame,
             major_radius,
             minor_radius,
             ..
-        } => {
-            let center = carrier_frame.origin();
-            Surface::Spindle {
-                frame: geom::Frame::new(center, axis, u_ref),
-                major_radius,
-                minor_radius,
-            }
-        }
-        Surface::Plane {
-            frame: carrier_frame,
-            ..
-        } => {
-            let origin = carrier_frame.origin();
-            Surface::Plane {
-                frame: geom::Frame::new(origin, axis, u_ref),
-            }
-        }
+        } => Surface::Spindle {
+            frame,
+            major_radius,
+            minor_radius,
+        },
         Surface::Nurbs(_) | Surface::Approx(_) => {
-            unreachable!("orthonormal_chart: a spline chart has no frame to make orthonormal")
+            unreachable!("a spline chart has no frame to replace")
         }
     }
+}
+
+/// **Limb 2's twin**: the chart in an orthonormal frame, as
+/// [`orthonormal_chart`] makes it, with its reference direction taken
+/// from its axis alone. Limb 2 reads only the chart's
+/// canonical form, which on a plane is the height along the normal and on
+/// a surface of revolution a function of the height and the distance from
+/// the axis, so the reference direction it is framed by enters no
+/// reading but the frame's own rounding. Taken from the surface's
+/// parameterisation reference, that direction would carry the
+/// reference's construction spread at an enclosure scalar into every
+/// control of the framed net; taken from the axis, it is exact wherever
+/// the axis is. The reference is the coordinate axis least along the
+/// surface's, read on the axis's value channel (a selection of a basis,
+/// no decision), its part normal to the axis formed in the scalar.
+pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<T> {
+    let Some(stated) = surface.frame() else {
+        unreachable!("limb2_twin: a spline chart has no frame")
+    };
+    // Squared once, as `orthonormal_chart` squares the stated frame: a
+    // second squaring of its result would widen the axis again.
+    let (origin, axis) = (stated.origin(), stated.square().axis);
+    let size = |x: T| geom_core::mid_param(x.lo(), x.hi()).abs();
+    let (ax, ay, az) = (size(axis.x), size(axis.y), size(axis.z));
+    let (zero, one) = (T::zero(), T::one());
+    let basis = if ax <= ay && ax <= az {
+        Vec3::new(one, zero, zero)
+    } else if ay <= az {
+        Vec3::new(zero, one, zero)
+    } else {
+        Vec3::new(zero, zero, one)
+    };
+    let u_ref = basis - axis * axis.dot(basis);
+    chart_in_frame(surface, geom::Frame::new(origin, axis, u_ref))
 }
 
 /// `sup |S(u, v) − Ŝ(u, v)|` over an image whose `|v|` stays within
