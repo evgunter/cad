@@ -31,10 +31,12 @@ pub(crate) struct SplineWall<T: Real> {
     /// The chart with its parameters swapped, whose rows are the chart's
     /// curves of constant `v`.
     swapped: Arc<geom::NurbsSurface<T>>,
-    /// The chart's value channel, which a foot is sought on: a foot's
-    /// parameters are structure, and the distance that admits them is
-    /// read at `T` ([`Self::paths`]).
-    values: Arc<geom::NurbsSurface<f64>>,
+    /// The chart at `f64` (`SpanLocate::value_channel`), which a foot is
+    /// sought on: the search is structure found at `f64`, and the
+    /// distance that admits a foot is read on the chart without its
+    /// tangent ([`Self::paths`]). At `f64` it is a second copy of the
+    /// chart; elsewhere it is the one `f64` copy a search needs.
+    shadow: Arc<geom::NurbsSurface<f64>>,
 }
 
 /// Which of the chart's parameters a piece holds fixed.
@@ -45,22 +47,19 @@ enum Held {
 }
 
 impl<T: Decide> SplineWall<T> {
-    /// The wall of `surface`; `None` for any other kind, for a chart
-    /// with no net, and for a net whose weights are constant along
-    /// neither parameter, which the iso collapse does not cut
+    /// The wall of `surface`; `None` for any other kind, and for a net
+    /// whose weights are constant along neither parameter, which the iso
+    /// collapse does not cut
     /// ([`geom_brep::IsoRowError::WeightsNotSeparable`]): a product net
     /// `wu ⊗ wv` with both factors varying is one.
     pub(crate) fn of(surface: &geom::Surface<T>) -> Option<Self> {
         let geom::Surface::Nurbs(chart) = surface else {
             return None;
         };
-        if chart.is_placeholder() {
-            return None;
-        }
         let wall = Self {
             chart: chart.clone(),
             swapped: Arc::new(chart.transposed()),
-            values: Arc::new(chart.map_scalar(T::value_channel)),
+            shadow: Arc::new(chart.map_scalar(T::value_channel)),
         };
         let (u, v) = (
             chart.knot_values_u().domain().0,
@@ -87,7 +86,7 @@ impl<T: Decide> SplineWall<T> {
             p.y.value_channel(),
             p.z.value_channel(),
         );
-        self.values.project(p).ok().map(|foot| (foot.u, foot.v))
+        self.shadow.project(p).ok().map(|foot| (foot.u, foot.v))
     }
 
     /// The outward normal of a face of sense `sense` at the foot the
@@ -126,8 +125,9 @@ impl<T: Decide> SplineWall<T> {
         let (Some(a), Some(b)) = (self.foot(from), self.foot(to)) else {
             return Ok(Vec::new());
         };
+        let on_chart = self.chart.value_view();
         let on_wall = |p: Point3<T>, (u, v): (f64, f64)| {
-            let off = self.chart.eval(T::from_computed(u), T::from_computed(v)) - p;
+            let off = on_chart.eval_at(u, v) - p.map(Real::without_tangent);
             decide("split_ring_path_wall_foot", Margin::of(off.norm()), band)
                 .map(|sign| sign == Sign::Zero)
         };
@@ -208,9 +208,10 @@ impl<T: Decide> IsoPiece<T> {
         if self.forward { (lo, hi) } else { (hi, lo) }
     }
 
-    /// The piece's extent from below ([`geom_brep::edge_extent_inf`]),
-    /// the arm its readings are levered at (no longer than the piece),
-    /// and its direction of travel where it stops.
+    /// The piece's extent from below ([`geom_brep::edge_extent_inf`], no
+    /// longer than the piece), which the wall's arrival reads as its
+    /// length and [`Self::reach`] bounds the lean's arm by, and its
+    /// direction of travel where it stops.
     pub(super) fn travel(&self) -> (Lever<T>, Vec3<T>) {
         let carrier = self.carrier();
         let extent = geom_brep::edge_extent_inf(&carrier, self.span.0, self.span.1);

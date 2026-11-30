@@ -50,10 +50,12 @@ fn cone_rim_row() -> Body<f64> {
         seed.face,
         FaceSurface::New {
             surface: Surface::Cone {
-                apex: Point3::new(0.0, 0.0, 0.0),
-                axis: Vec3::new(0.0, 0.0, 1.0),
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
                 half_angle: core::f64::consts::FRAC_PI_4,
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
             },
             sense: true,
         },
@@ -99,7 +101,9 @@ fn the_unbounded_complement_is_caught_by_check_6() {
     let mut encoded: Vec<(FaceKey, bool, geom_brep::props::MaterialSign)> = Vec::new();
     for (k, f) in body.faces() {
         let surface = body.face_surface(k).expect("surface").clone();
-        let (outer, _hes) = topo::props::loop_edges(&body, f.outer).expect("loop edges");
+        let (outer, _hes) =
+            topo::props::loop_edges(body.cycle_loop(f.outer).expect("a cycle loop"))
+                .expect("loop edges");
         let side = geom_brep::props::boundary_material_sign(&surface, &outer, band)
             .expect("the apex cap encodes a side");
         println!("face {k:?}: sense={} side={side:?}", f.sense);

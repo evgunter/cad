@@ -42,11 +42,22 @@ pub enum GlueClass {
     Continuation,
     /// Distinct carriers tangent along a certified locus.
     Tangent,
+    /// Two faces on distinct carriers that both end on one rim, joined
+    /// there in a smooth seam whose interiors do not meet: the routing's
+    /// π wedge with the faces leaving on opposite sides, each operand's
+    /// own rim edge convex. No touch is claimed along the rim, so no
+    /// reader of a tangency reads it.
+    Junction,
 }
 
 impl GlueClass {
     /// Every class.
-    pub(crate) const ALL: &'static [GlueClass] = &[Self::Rest, Self::Continuation, Self::Tangent];
+    pub(crate) const ALL: &'static [GlueClass] = &[
+        Self::Rest,
+        Self::Continuation,
+        Self::Tangent,
+        Self::Junction,
+    ];
 
     /// The class's name, for messages.
     pub fn name(self) -> &'static str {
@@ -54,12 +65,14 @@ impl GlueClass {
             Self::Rest => "Rest",
             Self::Continuation => "Continuation",
             Self::Tangent => "Tangent",
+            Self::Junction => "Junction",
         }
     }
 
     /// Whether the class is ONE carrier (`Rest` or a continuation) —
     /// what the classification stages' same-carrier treatment and the
-    /// merge stage consume. A `Tangent` pair's carriers are distinct.
+    /// merge stage consume. A `Tangent` or `Junction` pair's carriers are
+    /// distinct.
     pub fn is_one_carrier(self) -> bool {
         matches!(self, Self::Rest | Self::Continuation)
     }
@@ -73,12 +86,13 @@ impl GlueClass {
             Self::Rest => crate::Relation::SameOpposite,
             Self::Continuation => crate::Relation::SameOriented,
             Self::Tangent => crate::Relation::SurfaceTangent,
+            Self::Junction => crate::Relation::RimJunction,
         }
     }
 
     /// The carrier relation a one-carrier class glues under: its
     /// [`Self::relation`] as the carrier ladder spells it. `None` for a
-    /// tangency, whose carriers are distinct.
+    /// tangency or a junction, whose carriers are distinct.
     pub(crate) const fn carrier_relation(self) -> Option<geom_brep::CarrierRelation> {
         match self.relation() {
             crate::Relation::SameOriented => Some(geom_brep::CarrierRelation::SameOriented),
@@ -289,9 +303,22 @@ pub enum Uncertified {
     OutsideLane,
     /// The schedule's span bounds do not exist for the configuration.
     NoSpanBounds,
-    /// The pair is in the lane and every sample decided, and a span bound
-    /// between samples stands beyond the band on the finest schedule.
+    /// The pair is in the lane and every sample decided, and the
+    /// relative curvature's drift between samples keeps the second order
+    /// from deciding, beyond the band, on the finest schedule.
     SagUnreached,
+    /// Every sample decided, and C2's limb 2 reads no bound within the
+    /// band on the witness's distance from a surface between samples, or
+    /// on the touch, the pair's signed separation: the kernel's approximation
+    /// limit, or no certified bound for the carrier.
+    WitnessUnbounded,
+    /// The scalar has no certification lane (a dual), so limb 2 is not
+    /// read between samples.
+    NoLane,
+    /// The locus is a circle off the axis of this torus or cone, where the
+    /// relative curvature's drift bound has no soundness argument
+    /// (`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`).
+    DriftUnargued(geom::SurfaceKind),
 }
 
 impl Uncertified {
@@ -307,9 +334,21 @@ impl Uncertified {
                 "the jet schedule's span bounds are unavailable for this configuration"
             }
             Self::SagUnreached => {
-                "the jet schedule's span bounds do not reach: every sample is decided, and a \
-                 bound between them (the witness's or the touch's sag, or the drift of the \
-                 relative curvature) stands beyond the band on the finest schedule"
+                "the jet schedule's drift bound does not reach: every sample is decided, and \
+                 the relative curvature's drift between them stands beyond the band on the \
+                 finest schedule"
+            }
+            Self::WitnessUnbounded => {
+                "the witness's certified bound between samples (C2's limb 2 against a surface, \
+                 or the pair's signed separation for the touch) does not reach the band"
+            }
+            Self::NoLane => {
+                "the scalar has no certification lane, so the witness between samples is not \
+                 bounded"
+            }
+            Self::DriftUnargued(_) => {
+                "the locus is a circle off the axis of a torus or cone, where the relative \
+                 curvature's drift bound has no soundness argument"
             }
         }
     }

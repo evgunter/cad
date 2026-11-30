@@ -13,10 +13,12 @@ use geom_core::{Point3, Vec3};
 
 fn zcyl(cx: f64, r: f64) -> Surface<f64> {
     Surface::Cylinder {
-        origin: Point3::new(cx, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(
+            Point3::new(cx, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
         radius: r,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
     }
 }
 
@@ -29,7 +31,10 @@ fn certify_line(
     y: f64,
 ) -> Result<EdgeCurve<f64>, CertifyError> {
     let (k1, k2, map) = arena2(s1, s2);
-    let carrier = Curve3::line(Point3::new(x, y, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    let carrier = Curve3::line(
+        Point3::new(x, y, 0.0),
+        geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+    );
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::TangentIntersection {
             pair: SurfacePair::new(k1, k2),
@@ -44,7 +49,7 @@ fn certify_line(
         spec,
         p0,
         p1,
-        |k| map.get(k).cloned(),
+        |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(1.0),
         band(),
         geom_brep::NurbsLane::certified(),
@@ -128,12 +133,17 @@ fn ruling_drift_is_exactly_zero_and_the_bound_discriminates() {
     // 0 is what lets this accept with tube = 0.05.
     let cyl = zcyl(0.0, 0.1);
     let plane = Surface::Plane {
-        origin: Point3::new(0.1, 0.0, 0.0),
-        normal: Vec3::new(1.0, 0.0, 0.0),
-        u_ref: Vec3::new(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(
+            Point3::new(0.1, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        ),
     };
     let (k1, k2, map) = arena2(cyl, plane);
-    let carrier = Curve3::line(Point3::new(0.1, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    let carrier = Curve3::line(
+        Point3::new(0.1, 0.0, 0.0),
+        geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+    );
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::TangentIntersection {
             pair: SurfacePair::new(k1, k2),
@@ -148,7 +158,7 @@ fn ruling_drift_is_exactly_zero_and_the_bound_discriminates() {
         spec,
         p0,
         p1,
-        |k| map.get(k).cloned(),
+        |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(1.0),
         band(),
         geom_brep::NurbsLane::certified(),

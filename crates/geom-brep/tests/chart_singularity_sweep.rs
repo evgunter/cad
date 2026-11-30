@@ -59,10 +59,12 @@ mod closed_form_and_walk {
 
     fn unit_sphere() -> Surface<f64> {
         Surface::Sphere {
-            center: Point3::new(0.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
             radius: 1.0,
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
         }
     }
 
@@ -322,10 +324,12 @@ mod closed_form_and_walk {
 
     fn cone() -> Surface<f64> {
         Surface::Cone {
-            apex: Point3::new(0.0, 0.0, 0.0),
-            axis: Vec3::new(0.0, 0.0, 1.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
             half_angle: FRAC_PI_4,
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
         }
     }
 
@@ -395,16 +399,22 @@ mod closed_form_and_walk {
     #[test]
     fn a_cone_patch_reads_the_apex_by_its_orientation() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let gen_ =
-            |u: f64| Curve3::line(Point3::new(0.0, 0.0, 0.0), Vec3::new(u.cos(), u.sin(), 1.0));
+        let gen_ = |u: f64| {
+            Curve3::line(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::UnitVec3::squared(Vec3::new(u.cos(), u.sin(), 1.0)),
+            )
+        };
+        // A generator's parameter is `√2` metres per unit of height.
+        let h = core::f64::consts::SQRT_2;
         let (u0, u1) = (0.2, 0.2 + core::f64::consts::FRAC_PI_2);
         // Counter-clockwise in (u, v): lower parallel east, generator u1 up,
         // upper parallel west, generator u0 down.
         let ccw = vec![
             LoopEdge::hand_built(parallel(1.0), u0, u1, true, 0, 1),
-            LoopEdge::hand_built(gen_(u1), 1.0, 2.0, true, 1, 2),
+            LoopEdge::hand_built(gen_(u1), h, 2.0 * h, true, 1, 2),
             LoopEdge::hand_built(parallel(2.0), u0, u1, false, 2, 3),
-            LoopEdge::hand_built(gen_(u0), 1.0, 2.0, false, 3, 0),
+            LoopEdge::hand_built(gen_(u0), h, 2.0 * h, false, 3, 0),
         ];
         let got = run(&cone(), core::slice::from_ref(&ccw), true, band);
         assert!(
@@ -468,10 +478,12 @@ mod sampled_and_fuzzed {
 
     fn unit_sphere() -> Surface<f64> {
         Surface::Sphere {
-            center: Point3::new(0.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
             radius: 1.0,
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
         }
     }
 
@@ -626,22 +638,13 @@ mod sampled_and_fuzzed {
                     let s = (1.0 - d * d).sqrt();
                     let ends = [n1 * d + chord * s, n1 * d - chord * s];
                     let ang = |c: &Curve3<f64>, p: Vec3<f64>| {
-                        let Curve3::Circle(geom::Circle {
-                            frame:
-                                geom::Frame {
-                                    origin: center,
-                                    axis,
-                                    u_ref,
-                                },
-                            ..
-                        }) = c
-                        else {
+                        let Curve3::Circle(circle @ geom::Circle { .. }) = c else {
                             unreachable!()
                         };
-                        let w = Point3::new(p.x, p.y, p.z) - *center;
-                        w.dot(axis.cross(*u_ref))
-                            .atan2(w.dot(*u_ref))
-                            .rem_euclid(TAU)
+                        let frame = circle.frame();
+                        let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                        let w = Point3::new(p.x, p.y, p.z) - center;
+                        w.dot(axis.cross(u_ref)).atan2(w.dot(u_ref)).rem_euclid(TAU)
                     };
                     // Edge 1: c1 from ends[0] to ends[1] the short way? Use the
                     // arcs that are close to each other: same side.
@@ -847,18 +850,11 @@ mod sampled_and_fuzzed {
         let z = 0.5_f64;
         let rim = section(Vec3::new(0.0, 0.0, 1.0), z);
         // The rim's angle-0 point, in its frame.
-        let Curve3::Circle(geom::Circle {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    axis,
-                    u_ref,
-                },
-            ..
-        }) = rim.clone()
-        else {
+        let Curve3::Circle(the_circle @ geom::Circle { .. }) = rim.clone() else {
             unreachable!()
         };
+        let frame = the_circle.frame();
+        let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
         let p0 = center + u_ref * (1.0 - z * z).sqrt();
         let az = Vec3::new(p0.x, p0.y, 0.0);
         let az = az / az.norm();
@@ -944,10 +940,8 @@ mod small_arc_fuzz {
 
     fn sphere() -> Surface<f64> {
         Surface::Sphere {
-            center: O,
+            frame: geom::Frame::new(O, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
             radius: 1.0,
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
         }
     }
 
@@ -1143,6 +1137,7 @@ mod small_arc_fuzz {
                 },
                 Err(Unread::Carrier { .. }) => t.carrier += 1,
                 Err(Unread::Loop { .. }) => t.lp += 1,
+                Err(Unread::SplineSide) => unreachable!("a sphere sweep reads no spline side"),
             }
         }
     }

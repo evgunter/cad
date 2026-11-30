@@ -101,13 +101,14 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
         for (door, d) in [("per-chart", small), ("axial", T)] {
             let want = geom_brep::offset_surface(&old, nappe.turn(-d), band()).expect("the mint");
             let Surface::Cone {
-                apex: b,
+                frame: carrier_frame,
                 half_angle: hb,
                 ..
             } = &want
             else {
                 panic!("a cone's offset is a cone");
             };
+            let b = carrier_frame.origin();
             let mut work = body.clone();
             let moves = moves_by(charts(&work), -d);
             let outcome = if door == "per-chart" {
@@ -122,13 +123,14 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
                 )
             });
             let Surface::Cone {
-                apex: a,
+                frame: carrier_frame,
                 half_angle: ha,
                 ..
             } = cone_of(&work, cone_faces(&work)[0])
             else {
                 panic!("a cone's offset is a cone");
             };
+            let a = carrier_frame.origin();
             assert_eq!(
                 (a.x.to_bits(), a.y.to_bits(), a.z.to_bits()),
                 (b.x.to_bits(), b.y.to_bits(), b.z.to_bits()),
@@ -140,7 +142,7 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
                 "{what}: {door}: half-angle carried"
             );
             assert_eq!(
-                topo::validate_geometric(&work, tol),
+                topo::test_support::validate_completed(&work, tol),
                 Ok(()),
                 "{what}: the {door} door's own output must validate"
             );
@@ -160,10 +162,11 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
             // above is a claim about the nappe and not about a
             // difference too small to see.
             let wrong = geom_brep::offset_surface(&old, nappe.turn(d), band()).expect("the mint");
-            let Surface::Cone { apex: w, .. } = wrong else {
+            let Surface::Cone { frame, .. } = wrong else {
                 panic!("a cone's offset is a cone");
             };
-            let separation = (*b - w).norm();
+            let w = frame.origin();
+            let separation = (b - w).norm();
             assert!(
                 separation > tol.eps(),
                 "{what}: the {door} door's turn must be observable here \
@@ -355,7 +358,7 @@ fn a_chart_whose_faces_disagree_refuses_at_both_doors() {
         (0.0, 3.0 * H),
     ]);
     let group = cone_faces(&body);
-    assert_eq!(group.len(), 4, "two cone charts, two bands each");
+    assert_eq!(group.len(), 2, "two cone charts, one band each");
     reanchor_cone(&mut body, &group, 1.5 * H);
     let (mut lower, mut upper) = (Vec::new(), Vec::new());
     for &f in &group {
@@ -364,7 +367,7 @@ fn a_chart_whose_faces_disagree_refuses_at_both_doors() {
             Nappe::Opening => upper.push(f),
         }
     }
-    assert_eq!((lower.len(), upper.len()), (2, 2));
+    assert_eq!((lower.len(), upper.len()), (1, 1));
 
     for (order, faces) in [
         ("mirror first", [lower.clone(), upper.clone()].concat()),
@@ -409,14 +412,12 @@ fn the_displacement_moves_the_face_along_its_own_outward_normal() {
     ] {
         let face = cone_faces(&body)[0];
         let Surface::Cone {
-            apex,
-            axis,
-            half_angle,
-            ..
+            frame, half_angle, ..
         } = cone_of(&body, face)
         else {
             panic!("a frustum's wall is a cone");
         };
+        let (apex, axis) = (frame.origin(), frame.axis());
         let nappe = topo::face_nappe(&body, face, band()).expect("nappe");
         assert_eq!(nappe, want);
         let (sin_a, cos_a) = half_angle.sin_cos();
@@ -424,7 +425,7 @@ fn the_displacement_moves_the_face_along_its_own_outward_normal() {
             let action = ConeOffset::new(
                 geom::Line {
                     origin: apex,
-                    dir: axis,
+                    dir: geom::stated_direction(axis),
                 },
                 half_angle,
                 nappe.turn(d_face),

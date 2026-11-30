@@ -36,10 +36,12 @@ const ARC_NAME: &str = "props_sphere_arc_span_winding";
 
 fn sphere() -> Surface<f64> {
     Surface::Sphere {
-        center: Point3::new(0.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
         radius: RS,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
     }
 }
 /// The meridian great circle in the xz plane:
@@ -91,21 +93,23 @@ fn mev_disp(t0: f64, t1: f64) -> Disp {
     );
     match r {
         Ok(_) => Disp::Admit,
-        Err(EulerOpError::Certification {
+        Err(EulerOpError::DescriptionUncertified {
             error:
                 CertifyError::StatedInterval {
                     refused: geom_brep::StatedSpan::Winding(reading),
                 },
+            ..
         }) => match reading {
             geom_brep::WindingReading::InBand(_) => Disp::RefuseInBand,
             geom_brep::WindingReading::Exceeded => Disp::Refuse,
         },
-        Err(EulerOpError::Certification {
+        Err(EulerOpError::DescriptionUncertified {
             error:
                 CertifyError::Escalated {
                     check: CertCheck::ParamWinding,
                     ..
                 },
+            ..
         }) => Disp::Escalate,
         Err(e) => Disp::Other(format!("{e:?}")),
     }

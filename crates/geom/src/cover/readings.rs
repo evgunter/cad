@@ -14,7 +14,7 @@ use geom_core::{Point3, Real};
 use geom_core::spline::SpanLocate;
 
 use super::{Cover, Covered, Entity, Lattice, ParamWindow, Uncovered, Unknown};
-use crate::{Curve3, Frame, Line, Surface};
+use crate::{Conic, Curve3, Line, Surface};
 
 impl<T: Real> Surface<T> {
     /// **The region the whole carrier occupies**: a sphere's, a torus's or
@@ -28,9 +28,10 @@ impl<T: Real> Surface<T> {
     /// # Errors
     ///
     /// [`Uncovered`] naming the kind: [`Unknown::Unbounded`] for a plane,
-    /// a cylinder or a cone, [`Unknown::PoisonedNet`] for a net carrying
-    /// poison anywhere (the placeholder among them), and
-    /// [`Unknown::NonFinite`] for data that is not a finite number.
+    /// a cylinder or a cone, [`Unknown::PoisonedNet`] for a net that is
+    /// not finite (NaN or `±∞` alike: a spline never reads
+    /// `NonFinite`), and [`Unknown::NonFinite`] for an analytic datum
+    /// that is not a finite number.
     pub fn cover(&self) -> Covered<T> {
         let entity = Entity::Surface(self.kind());
         let refuse = |what| Uncovered::new(entity, what);
@@ -38,40 +39,24 @@ impl<T: Real> Surface<T> {
             Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. } => {
                 Err(refuse(Unknown::Unbounded))
             }
-            Surface::Sphere {
-                center,
-                radius,
-                axis,
-                u_ref,
-            } => Cover::sphere(&Frame::new(*center, *axis, *u_ref), *radius)
-                .ok_or_else(|| refuse(Unknown::NonFinite)),
+            Surface::Sphere { frame, radius } => {
+                Cover::sphere(frame, *radius).ok_or_else(|| refuse(Unknown::NonFinite))
+            }
             Surface::Torus {
-                center,
-                axis,
+                frame,
                 major_radius,
                 minor_radius,
-                u_ref,
-            } => Cover::torus(
-                &Frame::new(*center, *axis, *u_ref),
-                *major_radius,
-                *minor_radius,
-            )
-            .ok_or_else(|| refuse(Unknown::NonFinite)),
+            } => Cover::torus(frame, *major_radius, *minor_radius)
+                .ok_or_else(|| refuse(Unknown::NonFinite)),
             // The sheet lies on its whole revolved circle, which is the
             // tube about the circle of radius `|R|`: the signed centre
             // and its mirror across the axis sweep the same set.
             Surface::Spindle {
-                center,
-                axis,
+                frame,
                 major_radius,
                 minor_radius,
-                u_ref,
-            } => Cover::torus(
-                &Frame::new(*center, *axis, *u_ref),
-                major_radius.abs(),
-                *minor_radius,
-            )
-            .ok_or_else(|| refuse(Unknown::NonFinite)),
+            } => Cover::torus(frame, major_radius.abs(), *minor_radius)
+                .ok_or_else(|| refuse(Unknown::NonFinite)),
             Surface::Nurbs(patch) => net(entity, patch.control()),
             Surface::Approx(approx) => net(entity, approx.fit().control()),
         }
@@ -99,7 +84,7 @@ impl<T: Real> Surface<T> {
     pub fn face_region(&self, boundary: Cover<T>) -> Covered<T> {
         match self {
             Surface::Plane { .. } | Surface::Cylinder { .. } => Ok(boundary.convex()),
-            Surface::Cone { apex, .. } => Cover::points(vec![*apex])
+            Surface::Cone { frame, .. } => Cover::points(vec![frame.origin()])
                 .map(|tip| boundary.hull(tip).convex())
                 .ok_or_else(|| Uncovered::new(Entity::Surface(self.kind()), Unknown::NonFinite)),
             Surface::Sphere { .. }
@@ -160,34 +145,25 @@ impl<T: SpanLocate> Curve3<T> {
         let entity = Entity::Curve(self.kind());
         let non_finite = || Uncovered::new(entity, Unknown::NonFinite);
         match self {
-            Curve3::Line(Line { origin, dir }) => {
-                Cover::segment(*origin + *dir * window.lo, *origin + *dir * window.hi)
-                    .ok_or_else(non_finite)
-            }
-            Curve3::Circle(circle) => {
-                Cover::arc(&circle.frame, (circle.radius(), circle.radius()), window)
-                    .ok_or_else(non_finite)
-            }
-            Curve3::Ellipse(ellipse) => {
-                Cover::arc(&ellipse.frame, ellipse.semi_axes(), window).ok_or_else(non_finite)
-            }
+            Curve3::Line(Line { origin, dir }) => Cover::segment(
+                *origin + dir.get() * window.lo,
+                *origin + dir.get() * window.hi,
+            )
+            .ok_or_else(non_finite),
+            Curve3::Circle(circle) => circle.cover_over(window).ok_or_else(non_finite),
+            Curve3::Ellipse(ellipse) => ellipse.cover_over(window).ok_or_else(non_finite),
             Curve3::Spiric {
-                center,
-                axis,
-                u_ref,
+                frame,
                 major_radius,
                 minor_radius,
                 offset,
             } => {
-                let tube = Cover::tube(
-                    &Frame::new(*center, *axis, *u_ref),
-                    *major_radius,
-                    *minor_radius,
-                );
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                let tube = Cover::tube(frame, *major_radius, *minor_radius);
                 let rectangle = crate::curves::spiric_rectangle(
-                    *center,
-                    *axis,
-                    *u_ref,
+                    center,
+                    axis,
+                    u_ref,
                     (*major_radius, *minor_radius),
                     *offset,
                     window,
@@ -319,9 +295,8 @@ fn piece_nets<T: SpanLocate>(
 /// window's net's standoff.
 pub const SPLINE_PIECES: u32 = 4;
 
-/// A control net's hull, where it bounds a region: no point carries
-/// poison in any channel (`net::any_poison`, the question a box asks)
-/// and every coordinate is finite.
+/// A control net's hull, where it bounds a region: every coordinate is
+/// a finite number (`net::is_finite`, the question a box asks).
 ///
 /// # Panics
 ///
@@ -333,7 +308,7 @@ fn net<T: Real>(entity: Entity, control: &[Point3<T>]) -> Covered<T> {
         !control.is_empty(),
         "a spline carrier's net has a point: its knots name p + 1 control points"
     );
-    if crate::net::any_poison(control) {
+    if !crate::net::is_finite(control) {
         return Err(Uncovered::new(entity, Unknown::PoisonedNet));
     }
     Cover::net(control.to_vec()).ok_or_else(|| Uncovered::new(entity, Unknown::NonFinite))

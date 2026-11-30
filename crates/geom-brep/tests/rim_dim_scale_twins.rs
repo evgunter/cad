@@ -58,15 +58,14 @@ fn cone_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdge<
     let half_angle = 0.5_f64.atan();
     let (sin_a, cos_a) = half_angle.sin_cos();
     let surface = Surface::Cone {
-        apex: p(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(p(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
         half_angle: Probe(half_angle),
-        u_ref: v3(1.0, 0.0, 0.0),
     };
     let (va, vb) = (scale / cos_a, 2.0 * scale / cos_a);
     let vm = va + vm_frac * (vb - va);
     let (u1, u2) = (0.6_f64, 1.2_f64);
-    let gen_dir = |u: f64| v3(u.cos() * sin_a, u.sin() * sin_a, cos_a);
+    // A generator: unit over the reals.
+    let gen_dir = |u: f64| crate::shared::point::unit3(u.cos() * sin_a, u.sin() * sin_a, cos_a);
     let rim = |v: f64, t0: f64, t1: f64, forward: bool, tags: (u32, u32)| {
         LoopEdge::hand_built(
             Curve3::circle(
@@ -112,10 +111,8 @@ fn cone_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdge<
 /// sphere.
 fn sphere_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdge<Probe>>) {
     let surface = Surface::Sphere {
-        center: p(0.0, 0.0, 0.0),
+        frame: geom::Frame::new(p(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
         radius: Probe(scale),
-        axis: v3(0.0, 0.0, 1.0),
-        u_ref: v3(1.0, 0.0, 0.0),
     };
     let (va, vb) = (0.2_f64, 0.8_f64);
     let vm = va + vm_frac * (vb - va);
@@ -375,7 +372,8 @@ fn cone_trunc_loop(scale: f64, verts: &[(f64, f64)]) -> Vec<LoopEdge<Probe>> {
             LoopEdge::hand_built(
                 Curve3::line(
                     p(0.0, 0.0, 0.0),
-                    v3(ua.cos() * sin_a, ua.sin() * sin_a, cos_a),
+                    // A generator: unit over the reals.
+                    crate::shared::point::unit3(ua.cos() * sin_a, ua.sin() * sin_a, cos_a),
                 ),
                 Probe(t0),
                 Probe(t1),
@@ -520,11 +518,9 @@ fn the_cone_flux_lane_decides_lengths_at_both_scales() {
 fn torus_axis_margins(scale: f64) -> Vec<f64> {
     let s = |v: f64| Probe(v * scale);
     let torus = Surface::Torus {
-        center: p(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(p(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
         major_radius: s(3.0),
         minor_radius: s(1.0),
-        u_ref: v3(1.0, 0.0, 0.0),
     };
     let meridian = Curve3::circle(
         p(3.0 * scale, 0.0, 0.0),

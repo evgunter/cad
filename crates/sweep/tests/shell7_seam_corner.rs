@@ -60,7 +60,7 @@ fn minor_radii(body: &Body<f64>) -> Vec<f64> {
     let mut out: Vec<f64> = body
         .faces()
         .filter_map(|(fk, _)| match body.face_surface(fk) {
-            Some(Surface::Torus { minor_radius, .. }) => Some(*minor_radius),
+            Ok(Surface::Torus { minor_radius, .. }) => Some(*minor_radius),
             _ => None,
         })
         .collect();
@@ -143,20 +143,11 @@ fn the_seam_vertex_moves_concentrically_at_its_old_azimuth() {
     let (mut meridians, mut equators) = (0, 0);
     for &(e, _) in &out.naming.inner_edges {
         let (c, (t0, t1)) = carrier(cavity, e);
-        let Curve3::Circle(
-            conic_k @ geom::Circle {
-                frame:
-                    geom::Frame {
-                        origin: center,
-                        axis,
-                        ..
-                    },
-                ..
-            },
-        ) = c
-        else {
+        let Curve3::Circle(conic_k) = c else {
             panic!("{e:?}: a torus seam is a circle, got {c:?}");
         };
+        let frame = conic_k.frame();
+        let (center, axis) = (frame.origin(), frame.axis());
         let radius = conic_k.radius();
         let (rho_c, h_c) = axial(center);
         if rho_c <= 1e-15 {
@@ -314,7 +305,11 @@ fn the_line_arm_carries_a_hand_split_drum_seam_to_its_foot_at_the_direct_door() 
             e_at = e.render(geom_brep::recourse::Reading::Build)
         )
     });
-    assert_eq!(topo::validate_geometric(&moved, tol()), Ok(()), "tier 3");
+    assert_eq!(
+        topo::test_support::validate_completed(&moved, tol()),
+        Ok(()),
+        "tier 3"
+    );
     // The door ends with the join: the image stands between the two
     // half-seams on one generator of the moved wall, so the join takes
     // it, and the seam is whole again on the moved wall.
@@ -327,7 +322,8 @@ fn the_line_arm_carries_a_hand_split_drum_seam_to_its_foot_at_the_direct_door() 
         panic!("a cylinder seam is a line, got {c:?}");
     };
     assert!(
-        (axial(origin).0 - (r - T)).abs() <= 1e-15 && dir.dot(Vec3::unit_y()).abs() >= 1.0 - 1e-15,
+        (axial(origin).0 - (r - T)).abs() <= 1e-15
+            && dir.get().dot(Vec3::unit_y()).abs() >= 1.0 - 1e-15,
         "the joined seam is a generator on the moved wall, got {c:?}"
     );
     // The azimuth is carried: the moved generator stands in the split
@@ -438,7 +434,7 @@ fn shells_with_one_surface_vertices(
 /// The surface key of `body`'s faces wearing `pred`'s surface.
 fn wall_key(body: &Body<f64>, pred: impl Fn(&Surface<f64>) -> bool) -> topo::SurfaceKey {
     body.faces()
-        .find(|(fk, _)| body.face_surface(*fk).is_some_and(&pred))
+        .find(|(fk, _)| body.face_surface(*fk).is_ok_and(&pred))
         .expect("the wall")
         .1
         .surface
@@ -488,7 +484,7 @@ fn cavity_at_closed_form(
         },
     );
     assert_eq!(
-        topo::validate_geometric(&cavity, tol()),
+        topo::test_support::validate_completed(&cavity, tol()),
         Ok(()),
         "{what}: cavity tier 3"
     );
@@ -620,11 +616,7 @@ fn a_sphere_from_an_arc_run_hollows_to_its_closed_form() {
             ]),
             Revolution::Full,
         );
-        assert_eq!(
-            body.faces().count(),
-            2,
-            "station {v}: one wall in two π-bands"
-        );
+        assert_eq!(body.faces().count(), 1, "station {v}: one wall, one face");
         let mut cavity = body.clone();
         let band = geom_core::Band::linear(tol()).expect("band");
         topo::offset_charts_together(&mut cavity, &hollow_moves(&body, t), band, tol())
@@ -635,7 +627,7 @@ fn a_sphere_from_an_arc_run_hollows_to_its_closed_form() {
                 )
             });
         assert_eq!(
-            topo::validate_geometric(&cavity, tol()),
+            topo::test_support::validate_completed(&cavity, tol()),
             Ok(()),
             "station {v}: tier 3"
         );
@@ -677,7 +669,7 @@ fn a_sphere_from_an_arc_run_hollows_to_its_closed_form() {
                     )
                 });
             assert_eq!(
-                topo::validate_geometric(&cavity, tol()),
+                topo::test_support::validate_completed(&cavity, tol()),
                 Ok(()),
                 "{label}: tier 3"
             );
@@ -709,8 +701,8 @@ fn a_sphere_from_an_arc_run_hollows_to_its_closed_form() {
 /// reverted cavity's stored pcurve rows arrive on the twins verbatim
 /// and continuous — the reversal moves each loop's anchor with its
 /// direction, so the grafted body is tier-3 valid on the carried rows
-/// (`shell9_probe`, the sphere rows) — and the verb's closing mint
-/// re-derives them all the same, the `Transfers` row's contract.
+/// (`shell9_probe`, the sphere rows) — and the finish keeps them as
+/// carried, deriving only the rows that are missing.
 #[test]
 fn a_two_arc_sphere_shells_to_its_closed_form() {
     let (r, t) = (1.0, 0.05);
@@ -802,7 +794,7 @@ fn a_line_profile_beside_one_meridian_cap_refuses_at_the_direct_door() {
 ///
 /// The old doors, verbatim: check 7's `VolumeUncomputable` at a
 /// spiric-bounded cap (`Unimplemented`); before it `Face { error: Op {
-/// edge: None, error: RechartFalsifies { edge: EdgeKey(1v1), error:
+/// edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(1v1)), error:
 /// IntervalNotForward { margin: −1.413716694115407 } } } }` — the rim
 /// window read backwards by `π·r′` on `atan2`'s branch cut; before it
 /// the seams' re-author (`offset_axial_reauthor_plane`), and before
@@ -854,6 +846,15 @@ fn a_three_quarter_turn_cone_frustum_hollows() {
         })
         .body;
     assert_eq!(topo::validate_geometric(&hollow, tol()), Ok(()), "tier 3");
+    // The cavity's caps are bounded by hyperbolic arcs, rational
+    // quadratics, and each still has a window.
+    let side = topo::clearance::Side {
+        body: &hollow,
+        faces: hollow.faces().map(|(k, _)| k).collect(),
+    };
+    if let Err(e) = side.windows(topo::clearance::Which::First) {
+        panic!("the three-quarter frustum: every face has a window, got {e:?}");
+    }
     let frustum = core::f64::consts::PI * h * (r0 * r0 + r0 * r1 + r1 * r1) / 3.0;
     assert_hollow_volume(
         "the three-quarter frustum",
@@ -913,8 +914,8 @@ fn a_partial_frustum_moving_only_its_cone_keeps_its_generators() {
                 .map(|faces| {
                     let face = body.get_face(faces[0]).expect("a live face");
                     let distance = match body.face_surface(faces[0]) {
-                        Some(Surface::Cone { .. }) if face.sense => d,
-                        Some(Surface::Cone { .. }) => -d,
+                        Ok(Surface::Cone { .. }) if face.sense => d,
+                        Ok(Surface::Cone { .. }) => -d,
                         _ => 0.0,
                     };
                     topo::ChartMove { faces, distance }
@@ -933,7 +934,7 @@ fn a_partial_frustum_moving_only_its_cone_keeps_its_generators() {
                 )
             });
             assert_eq!(
-                topo::validate_geometric(&body, tol()),
+                topo::test_support::validate_completed(&body, tol()),
                 Ok(()),
                 "{what}, d {d}: tier 3"
             );
@@ -941,7 +942,7 @@ fn a_partial_frustum_moving_only_its_cone_keeps_its_generators() {
             for (edge, data) in body.edges() {
                 let [f, g] = topo::edge_faces(&body, edge);
                 let (sf, sg) = (surface(&body, f), surface(&body, g));
-                let meridian = |s: &Surface<f64>| matches!(s, Surface::Plane { normal, .. } if normal.y.abs() <= 1e-12);
+                let meridian = |s: &Surface<f64>| matches!(s, Surface::Plane { frame, .. } if frame.axis().y.abs() <= 1e-12);
                 let cone_cap = (matches!(sf, Surface::Cone { .. }) && meridian(&sg))
                     || (matches!(sg, Surface::Cone { .. }) && meridian(&sf));
                 if cone_cap {

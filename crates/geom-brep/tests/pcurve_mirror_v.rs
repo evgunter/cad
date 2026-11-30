@@ -77,9 +77,9 @@ fn kinds() -> Vec<(&'static str, Pcurve<f64>, f64, f64)> {
         (
             "IsoLine",
             Pcurve::IsoLine {
-                p0: Point2::new(0.1, 0.2),
-                pl: Vec2::new(0.6, 0.8),
-                ends: None,
+                line: geom_brep::ChartLine::row(0.2),
+                at0: 0.1,
+                rate: 0.6,
             },
             0.0,
             1.0,
@@ -87,8 +87,9 @@ fn kinds() -> Vec<(&'static str, Pcurve<f64>, f64, f64)> {
         (
             "IsoArc",
             Pcurve::IsoArc {
-                p0: Point2::new(0.2, -0.3),
-                pd: Vec2::new(0.9, 1.7),
+                line: geom_brep::ChartLine::column(0.2),
+                g0: -0.3,
+                gd: 1.7,
                 t0: 0.25,
                 angle: 1.5,
                 breaks: kv(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1),
@@ -190,9 +191,7 @@ fn projected_on_plane() -> Pcurve<f64> {
         .unwrap(),
     ));
     let plane = Surface::Plane {
-        origin: Point3::new(0.05, 0.1, 0.0),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::new(0.05, 0.1, 0.0), Vec3::unit_z(), Vec3::unit_x()),
     };
     geom_brep::chart_pcurve(&carrier, &plane, Band::linear(Tol::witness()).unwrap()).unwrap()
 }
@@ -412,9 +411,7 @@ type PlaneCase = (&'static str, Pcurve<f64>, Curve3<f64>, f64, f64);
 
 fn plane(normal: Vec3<f64>) -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::origin(),
-        normal,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), normal, Vec3::unit_x()),
     }
 }
 
@@ -439,7 +436,7 @@ fn chart_edge(
         },
         start,
         end,
-        |_| Some(plane(n)),
+        |_| Ok(plane(n)),
         geom_core::test_support::fixture_lever(1.0),
         band,
         geom_brep::NurbsLane::certified(),
@@ -481,11 +478,14 @@ fn mirrored_chart_images_recertify_on_the_reverted_plane_with_the_same_certifica
         (
             "IsoLine",
             Pcurve::IsoLine {
-                p0: Point2::new(0.1, 0.2),
-                pl: Vec2::new(0.6, 0.8),
-                ends: None,
+                line: geom_brep::ChartLine::row(0.2),
+                at0: 0.1,
+                rate: 1.0,
             },
-            Curve3::line(Point3::new(0.1, 0.2, 0.0), Vec3::new(0.6, 0.8, 0.0)),
+            Curve3::line(
+                Point3::new(0.1, 0.2, 0.0),
+                geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+            ),
             0.0,
             1.0,
         ),
@@ -499,7 +499,10 @@ fn mirrored_chart_images_recertify_on_the_reverted_plane_with_the_same_certifica
                 )
                 .unwrap(),
             )),
-            Curve3::line(Point3::new(0.1, 0.2, 0.0), Vec3::new(0.6, 0.8, 0.0)),
+            Curve3::line(
+                Point3::new(0.1, 0.2, 0.0),
+                geom::stated_direction(Vec3::new(0.6, 0.8, 0.0)),
+            ),
             0.0,
             1.0,
         ),
@@ -512,7 +515,7 @@ fn mirrored_chart_images_recertify_on_the_reverted_plane_with_the_same_certifica
         let stale = fwd.recertify(
             start,
             end,
-            |_| Some(rev.clone()),
+            |_| Ok(rev.clone()),
             geom_core::test_support::fixture_lever(1.0),
             band,
             geom_brep::NurbsLane::certified(),
@@ -528,7 +531,7 @@ fn mirrored_chart_images_recertify_on_the_reverted_plane_with_the_same_certifica
             .recertify(
                 start,
                 end,
-                |_| Some(rev.clone()),
+                |_| Ok(rev.clone()),
                 geom_core::test_support::fixture_lever(1.0),
                 band,
                 geom_brep::NurbsLane::certified(),
@@ -562,13 +565,18 @@ fn mirrored_chart_images_recertify_on_the_reverted_plane_with_the_same_certifica
 #[test]
 fn a_description_without_a_chart_image_is_invariant_under_the_door() {
     let band = Band::linear(Tol::witness()).unwrap();
-    let carrier = Curve3::line(Point3::new(0.1, 0.2, 0.0), Vec3::new(0.6, 0.8, 0.0));
+    let carrier = Curve3::line(
+        Point3::new(0.1, 0.2, 0.0),
+        geom::stated_direction(Vec3::new(0.6, 0.8, 0.0)),
+    );
     let mut arena: SlotMap<SurfaceKey, Surface<f64>> = SlotMap::with_key();
     let a = arena.insert(plane(Vec3::unit_z()));
     let b = arena.insert(Surface::Plane {
-        origin: Point3::new(0.1, 0.2, 0.0),
-        normal: Vec3::new(0.8, -0.6, 0.0),
-        u_ref: Vec3::unit_z(),
+        frame: geom::Frame::new(
+            Point3::new(0.1, 0.2, 0.0),
+            Vec3::new(0.8, -0.6, 0.0),
+            Vec3::unit_z(),
+        ),
     });
     let (start, end) = (carrier.eval(0.0), carrier.eval(1.0));
     let edge = EdgeCurve::certify(
@@ -583,7 +591,7 @@ fn a_description_without_a_chart_image_is_invariant_under_the_door() {
         },
         start,
         end,
-        |k| arena.get(k).cloned(),
+        |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(1.0),
         band,
         geom_brep::NurbsLane::certified(),

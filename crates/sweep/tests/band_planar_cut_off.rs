@@ -95,17 +95,19 @@ pub(crate) fn arc_residual(out: &Blended<f64>) -> (usize, f64) {
             let p = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
             for s in &surfaces {
                 let d = match *s {
-                    Surface::Plane { origin, normal, .. } => (p - origin).dot(normal).abs(),
-                    Surface::Cylinder {
-                        origin,
-                        axis,
-                        radius,
-                        ..
-                    } => {
+                    Surface::Plane { frame, .. } => {
+                        let (origin, normal) = (frame.origin(), frame.axis());
+                        (p - origin).dot(normal).abs()
+                    }
+                    Surface::Cylinder { frame, radius, .. } => {
+                        let (origin, axis) = (frame.origin(), frame.axis());
                         let d = p - origin;
                         ((d - axis * d.dot(axis)).norm() - radius).abs()
                     }
-                    Surface::Sphere { center, radius, .. } => ((p - center).norm() - radius).abs(),
+                    Surface::Sphere { frame, radius, .. } => {
+                        let center = frame.origin();
+                        ((p - center).norm() - radius).abs()
+                    }
                     ref other => panic!("an end arc joins a {other:?}"),
                 };
                 worst = worst.max(d);
@@ -259,7 +261,7 @@ pub(crate) fn carve(
         .unwrap_or_else(|e| panic!("{what} ({verb:?}): tier 3, got {e:?}"));
     let c = topo::readback::euler_counts(&out.body);
     assert_eq!(
-        (c.s, c.genus()),
+        (c.s, c.h()),
         (1, Ok(0)),
         "{what} ({verb:?}): one closed genus-0 shell"
     );
@@ -683,7 +685,7 @@ fn a_closed_rim_with_one_turn_breaks_there_into_one_open_mixed_chain() {
         panic!("one chain, got {}", verdict.chains.len());
     };
     assert!(
-        matches!(chain.closure, sweep::blend::battery::ChainClosure::Open { head, tail }
+        matches!(chain.closure, sweep::blend::ChainClosure::Open { head, tail }
             if head == turn.vertex && tail == turn.vertex),
         "one open chain, both of whose ends are the turn"
     );

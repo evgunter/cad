@@ -62,7 +62,9 @@
 //! in band is a sliver and refuses ([`CarrierEqError::Undecided`]).
 
 use geom_core::ladder::{IdentityLadder, Kept};
-use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
+use geom_core::{
+    Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Sign, UnitVec3, Vec3,
+};
 
 use geom_core::k_stats::decide_reported;
 
@@ -269,7 +271,7 @@ pub enum CarrierDesc<T: geom_core::Real> {
         /// A point on the axis.
         origin: Point3<T>,
         /// The unit axis direction.
-        axis: Vec3<T>,
+        axis: UnitVec3<T>,
         /// The radius (positive).
         radius: T,
         /// Whether the face's outward normal points AWAY from the
@@ -287,7 +289,7 @@ pub enum CarrierDesc<T: geom_core::Real> {
         /// The centre.
         center: Point3<T>,
         /// The unit axis of revolution.
-        axis: Vec3<T>,
+        axis: UnitVec3<T>,
         /// The major radius: centre to tube centre (positive).
         major_radius: T,
         /// The minor radius: the tube radius (positive).
@@ -305,7 +307,7 @@ pub enum CarrierDesc<T: geom_core::Real> {
         /// The apex.
         apex: Point3<T>,
         /// The unit axis direction.
-        axis: Vec3<T>,
+        axis: UnitVec3<T>,
         /// The half-angle between the axis and the generators, radians.
         half_angle: T,
         /// Whether the face's outward normal points AWAY from the axis
@@ -503,7 +505,7 @@ fn ladder_reading<T: Decide>(
                 outward: w2,
             },
         ) => data_rungs(
-            &cylinder_data((*p1, *a1, *r1), (*p2, *a2, *r2), arm),
+            &cylinder_data((*p1, a1.get(), *r1), (*p2, a2.get(), *r2), arm),
             *w1 == *w2,
             band,
         ),
@@ -572,7 +574,7 @@ fn ladder_reading<T: Decide>(
                 outward: w2,
             },
         ) => data_rungs(
-            &cone_data((*p1, *a1, *t1), (*p2, *a2, *t2), arm),
+            &cone_data((*p1, a1.get(), *t1), (*p2, a2.get(), *t2), arm),
             *w1 == *w2,
             band,
         ),
@@ -585,7 +587,7 @@ fn ladder_reading<T: Decide>(
 
 /// [`carrier_eq_reading`] at the FACE-PAIR door: a coincidence glues
 /// the pair only where the displacement's upper bound over the pair's
-/// extent decides Zero too ([`coincident_over_extent_as`]). A torus pair's
+/// extent decides Zero too ([`coincident_over_extent`]). A torus pair's
 /// coincidence already stands on that bound
 /// ([`crate::tori_coincide`]), and a torus pair the ring reads apart
 /// comes back as such, for the door to ask the faces for a witness
@@ -602,11 +604,12 @@ pub fn pair_door_reading<T: Decide>(
 ) -> Result<PairDoorReading, CarrierEqError> {
     match ladder_reading(c1, c2, extent, band)? {
         PairDoorReading::Verdict(CarrierVerdict::One { relation, margin }) => {
-            let margin = coincident_over_extent_as(c1, c2, extent, (relation, margin), band)
-                .map_err(|diag| CarrierEqError::Undecided {
+            let margin = coincident_over_extent(c1, c2, extent, margin, band).map_err(|diag| {
+                CarrierEqError::Undecided {
                     coincidence: CoincidenceMeasure::not_zero(diag),
                     relation,
-                })?;
+                }
+            })?;
             Ok(PairDoorReading::Verdict(CarrierVerdict::One {
                 relation,
                 margin,
@@ -727,7 +730,7 @@ pub fn cylinder_data_at<T: Decide>(
                 radius: r2,
                 ..
             },
-        ) => Some(cylinder_datum((p1, a1, r1), (p2, a2, r2), arm)),
+        ) => Some(cylinder_datum((p1, a1.get(), r1), (p2, a2.get(), r2), arm)),
         _ => None,
     }
 }
@@ -752,7 +755,7 @@ fn cone_data<T: Decide>(
 
 /// A torus description's data as the pair's coincidence reads them.
 fn torus<T: geom_core::Real>(
-    (center, axis, major_radius, minor_radius): (Point3<T>, Vec3<T>, T, T),
+    (center, axis, major_radius, minor_radius): (Point3<T>, UnitVec3<T>, T, T),
 ) -> crate::TorusData<T> {
     crate::TorusData {
         center,
@@ -787,7 +790,7 @@ pub fn consumed_arm<T: geom_core::Real>(
 /// pivot ([`crate::ExtentBall`]'s module docs). Each datum is
 /// decided on its own: a definite one says the carriers differ, and the
 /// face-pair door then reads the data as one sum
-/// ([`coincident_over_extent_as`]).
+/// ([`coincident_over_extent`]).
 ///
 /// - plane — the plane ladder reads the extent itself (offsets at its
 ///   centre, the arm its radius) and the pair passes through;
@@ -797,8 +800,9 @@ pub fn consumed_arm<T: geom_core::Real>(
 ///   face's measure takes too);
 /// - torus — the pair's coincidence reads no extent
 ///   ([`crate::tori_coincide`]), and the pair passes through;
-/// - cone — the angular data are read from the first apex, widened by
-///   the apexes' separation so the arm holds from either.
+/// - cone — the angular data are levered at the extent's reach from
+///   either apex ([`crate::ExtentBall::lever_from_either`]), so the arm
+///   holds whichever cone is turned about its own.
 ///
 /// Sphere pairs and mixed kinds carry no angular datum; they pass
 /// through with the arm read from the extent's centre.
@@ -831,7 +835,7 @@ fn at_consumed_extent<T: geom_core::Real>(
             )
         }
         (CarrierDesc::Cone { apex: p1, .. }, CarrierDesc::Cone { apex: p2, .. }) => {
-            return (*c1, *c2, reach.lever_from_within(p1, (p1 - p2).norm()));
+            return (*c1, *c2, reach.lever_from_either(p1, p2));
         }
         (c1, c2) => (c1, c2, centre),
     };
@@ -855,33 +859,30 @@ fn at_consumed_extent<T: geom_core::Real>(
 /// Per kind (`c` the ball's centre, `R` its radius, `t` the tilt as
 /// [`line_tilt`]'s chord, which bounds how far a unit offset turns):
 ///
-/// - plane — the offset `n̂₁·(o₁ − c) − σ·n̂₂·(o₂ − c)` read at `c`,
-///   plus `|n̂₁ − σ·n̂₂|·R`; σ is the decided orientation;
+/// - plane — the pair's offset ([`crate::plane_eq::PairReading`]) plus
+///   `‖n̂₁ × n̂₂‖·R` ([`reading`]);
 /// - sphere — the centre separation plus the radius difference;
 /// - cylinder — the axis offset at `p` (the foot of `c` on the second
-///   axis) plus `t` times the reach from `p` (widened by that offset,
-///   so it holds from either axis), plus the radius difference;
+///   axis) plus `t` times the reach from `p` or from its foot on the
+///   first axis, whichever is farther (so it holds from either axis),
+///   plus the radius difference;
 /// - cone — the apexes' separation plus `t` and the half-angles'
-///   difference, times the reach from the first apex widened by that
-///   separation: a point at distance `s` from one apex has a partner on
+///   difference, times the reach from either apex, whichever is
+///   farther: a point at distance `s` from one apex has a partner on
 ///   the other cone at the same distance from its apex, on the nappe
 ///   `t` turns its own to, its generator turned by no more than those
 ///   two angles;
 /// - torus — the pair's coincidence already stands on its own bound
 ///   ([`crate::tori_coincide`]), and reads nothing more here.
-fn coincident_over_extent_as<T: Decide>(
+fn coincident_over_extent<T: Decide>(
     c1: &CarrierDesc<T>,
     c2: &CarrierDesc<T>,
     extent: &ConsumedExtent<T>,
-    (relation, data): (CarrierRelation, MarginDiag),
+    data: MarginDiag,
     band: Band,
 ) -> Result<MarginDiag, Indeterminate> {
-    let sigma = match relation {
-        CarrierRelation::SameOpposite => -T::one(),
-        CarrierRelation::SameOriented | CarrierRelation::Distinct => T::one(),
-    };
     // Two tori's coincidence already stands on this bound.
-    let Some(((row, straddle), upper)) = reading(c1, c2, extent.reach, sigma) else {
+    let Some(((row, straddle), upper)) = reading(c1, c2, extent.reach) else {
         return Ok(data);
     };
     match decide_reported(row, Margin::of(upper), band) {
@@ -903,13 +904,29 @@ const CONE_REACH: (&str, &str) = ("carrier_cone_reach", "carrier_cone_reach_stra
 
 /// The displacement's upper bound between a same-kind, non-torus pair
 /// over `reach`, with its predicate's name and its straddle row's
-/// ([`coincident_over_extent_as`]), the planes' orientation sign `sigma`
-/// decided; `None` for a kind mismatch or two tori.
+/// ([`coincident_over_extent`]); `None` for a kind mismatch or two
+/// tori.
+///
+/// The bound is of the distance from a point of either carrier in the
+/// ball to the other carrier, and is the same with the two exchanged.
+/// At `f64` it is that bound to rounding; at `Interval` its upper end
+/// is a certified bound for every pose the descriptions admit. At a
+/// symbolic scalar the plane arm is zero as an expression where the
+/// pair's offset and the normals' cross product are; the cylinder and
+/// cone arms read the axes' chord under the nearer sign
+/// ([`line_tilt`]), which is zero as an expression only where both axes
+/// carry one sign spelling.
+///
+/// The plane arm, in [`crate::plane_eq::PairReading`]'s terms: a point `x` of the second plane in the ball stands
+/// `|n₁·(x − p₂) + e₁₂|` off the first, and `x − p₂` lies in the second
+/// plane no longer than `R`, so that is at most `‖n₁ × n₂‖·R + |e₁₂|`;
+/// a point of the first stands off the second by at most
+/// `‖n₁ × n₂‖·R + |e₂₁|`. The offset is the larger of the two, so the
+/// one sum bounds both.
 fn reading<T: Decide>(
     c1: &CarrierDesc<T>,
     c2: &CarrierDesc<T>,
     reach: crate::ExtentBall<T>,
-    sigma: T,
 ) -> Option<((&'static str, &'static str), T)> {
     Some(match (*c1, *c2) {
         (
@@ -922,10 +939,17 @@ fn reading<T: Decide>(
                 normal: n2,
             }),
         ) => {
-            let centre = reach.center();
-            let offset = n1.dot(o1 - centre) - sigma * n2.dot(o2 - centre);
-            let swing = Margin::levered((n1 - n2 * sigma).norm(), reach.lever()).value();
-            (PLANE_REACH, offset.abs() + swing)
+            let (p1, p2) = (
+                PlaneDesc {
+                    origin: o1,
+                    normal: n1,
+                },
+                PlaneDesc {
+                    origin: o2,
+                    normal: n2,
+                },
+            );
+            (PLANE_REACH, plane_pair_bound(&p1, &p2, reach))
         }
         (
             CarrierDesc::Sphere {
@@ -959,10 +983,15 @@ fn reading<T: Decide>(
             });
             // The datum's offset and radius ([`cylinder_offset`],
             // [`cylinder_radius`]); the tilt is the chord [`line_tilt`] at
-            // the reach widened by that offset, not the datum's sine.
-            let apart = cylinder_offset(o1, a1, pivot).value();
-            let arm = reach.lever_from_within(pivot, apart);
-            let core = apart + Margin::levered(line_tilt(a1, a2), arm).value();
+            // the reach from the offset's two ends, `pivot` and its foot on
+            // the first axis, not the datum's sine.
+            let apart = cylinder_offset(o1, a1.get(), pivot).value();
+            let first = geom::Line {
+                origin: o1,
+                dir: a1,
+            };
+            let arm = reach.lever_from_either(pivot, first.foot(pivot));
+            let core = apart + Margin::levered(line_tilt(a1.get(), a2.get()), arm).value();
             (CYL_REACH, cylinder_radius(r1, r2).value().abs() + core)
         }
         (
@@ -980,12 +1009,24 @@ fn reading<T: Decide>(
             },
         ) => {
             let apart = (p1 - p2).norm();
-            let arm = reach.lever_from_within(p1, apart);
-            let core = apart + Margin::levered(line_tilt(a1, a2) + (t1 - t2).abs(), arm).value();
+            let arm = reach.lever_from_either(p1, p2);
+            let core = apart
+                + Margin::levered(line_tilt(a1.get(), a2.get()) + (t1 - t2).abs(), arm).value();
             (CONE_REACH, core)
         }
         _ => return None,
     })
+}
+
+/// [`reading`]'s plane arm: the pair's offset plus the normals' sine
+/// levered at the ball's radius.
+pub(crate) fn plane_pair_bound<T: Decide>(
+    p1: &PlaneDesc<T>,
+    p2: &PlaneDesc<T>,
+    reach: crate::ExtentBall<T>,
+) -> T {
+    let pair = crate::plane_eq::PairReading::of(p1, p2, reach);
+    pair.offset + Margin::levered(pair.cross.norm(), reach.lever()).value()
 }
 
 /// The curved arms' rungs: the kind's margin list read as an identity
@@ -1056,7 +1097,7 @@ pub mod fixtures {
     pub fn cyl(o: [f64; 3], a: [f64; 3], r: f64, outward: bool) -> CarrierDesc<f64> {
         CarrierDesc::Cylinder {
             origin: Point3::from_array(o),
-            axis: Vec3::from_array(a),
+            axis: geom_core::UnitVec3::squared(Vec3::from_array(a)),
             radius: r,
             outward,
         }
@@ -1073,7 +1114,7 @@ pub mod fixtures {
     ) -> CarrierDesc<f64> {
         CarrierDesc::Torus {
             center: Point3::from_array(c),
-            axis: Vec3::from_array(a),
+            axis: geom_core::UnitVec3::squared(Vec3::from_array(a)),
             major_radius: major,
             minor_radius: minor,
             outward,
@@ -1085,7 +1126,7 @@ pub mod fixtures {
     pub fn cone(apex: [f64; 3], a: [f64; 3], half_angle: f64, outward: bool) -> CarrierDesc<f64> {
         CarrierDesc::Cone {
             apex: Point3::from_array(apex),
-            axis: Vec3::from_array(a),
+            axis: geom_core::UnitVec3::squared(Vec3::from_array(a)),
             half_angle,
             outward,
         }
@@ -1493,6 +1534,67 @@ mod tests {
         );
     }
 
+    /// The unit ball about `center`, read off a sphere's cover.
+    fn unit_ball(center: [f64; 3]) -> crate::ExtentBall<f64> {
+        let frame = geom::Frame::new(
+            Point3::new(center[0], center[1], center[2]),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        crate::ExtentBall::of_cover(&geom::cover::Cover::sphere(&frame, 1.0).unwrap())
+    }
+
+    /// **Two cones' angular data are levered at the extent's reach from
+    /// the farther apex.** Apexes at `(3, 0, 0)` and `(0, 5, 0)` and the
+    /// unit ball about the origin: the reach is 4 from the first and 6
+    /// from the second, so the arm is 6 in either order, and the
+    /// displacement bound is the apexes' separation plus the half-angles'
+    /// difference over it. Red against the first apex's reach alone (4)
+    /// and against that reach widened by the separation (`4 + √34`).
+    #[test]
+    fn two_cones_are_levered_from_the_farther_apex() {
+        let ball = unit_ball([0.0, 0.0, 0.0]);
+        let axis = [0.0, 0.0, 1.0];
+        let (one, other) = (
+            cone([3.0, 0.0, 0.0], axis, 0.5, true),
+            cone([0.0, 5.0, 0.0], axis, 0.51, true),
+        );
+        for (a, b) in [(&one, &other), (&other, &one)] {
+            let arm = consumed_arm(a, b, ball).length();
+            assert!((arm - 6.0).abs() < 1e-9, "{arm}");
+            let (_, upper) = reading(a, b, ball).expect("two cones");
+            let want = 34.0_f64.sqrt() + 0.01 * 6.0;
+            assert!((upper - want).abs() < 1e-9, "{upper} against {want}");
+        }
+    }
+
+    /// **Two cylinders' tilt is levered at the extent's reach from the
+    /// farther end of their offset.** The second axis is `z`; the unit
+    /// ball about `(0, −2, 0)` puts the pivot at the origin, 3 from the
+    /// ball's far side. The first axis passes through `(1, 0, 0)`, the
+    /// pivot's foot on it, `√5 + 1` from the ball's far side: the arm.
+    /// Red against the pivot's reach alone (3) and against it widened by
+    /// the offset (4).
+    #[test]
+    fn two_cylinders_tilt_is_levered_from_the_offsets_farther_end() {
+        let ball = unit_ball([0.0, -2.0, 0.0]);
+        let first = cyl(
+            [1.0, 0.0, 0.0],
+            [0.0, 0.1_f64.sin(), 0.1_f64.cos()],
+            2.0,
+            true,
+        );
+        let second = cyl([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 2.0, true);
+        let (CarrierDesc::Cylinder { axis: a1, .. }, CarrierDesc::Cylinder { axis: a2, .. }) =
+            (first, second)
+        else {
+            unreachable!("two cylinders")
+        };
+        let (_, upper) = reading(&first, &second, ball).expect("two cylinders");
+        let want = 1.0 + line_tilt(a1.get(), a2.get()) * (5.0_f64.sqrt() + 1.0);
+        assert!((upper - want).abs() < 1e-9, "{upper} against {want}");
+    }
+
     /// The toroidal peg-in-bore row: one carrier, opposed material
     /// sides — the `Rest` verdict its margins decide, the torus arm's
     /// version of the sphere and cylinder rows above.
@@ -1699,6 +1801,57 @@ mod tests {
             carrier_eq(&p, &c, &ConsumedExtent::arm(1.0), band()).unwrap(),
             CarrierRelation::Distinct
         );
+    }
+
+    /// **The plane pair's bound at stated poses**: tilts from the band
+    /// to past a right angle, offsets up to most of the ball's radius,
+    /// each origin stated three radii along its plane, in both operand
+    /// orders. The bound is no less than the exact largest distance
+    /// from either plane's disc in the ball to the other plane, exceeds
+    /// it by no more than `sin·(R − ρ)`, and is one number in both
+    /// orders (the sweep `plane_eq::order_fuzz` searches the same over
+    /// random poses; these are the witnesses a mutant is named at). Red
+    /// where the smaller mirror offset is read for the larger, at the
+    /// first plane through the centre and the second half a radius off
+    /// it, a radian apart.
+    #[test]
+    fn the_plane_bound_holds_from_either_plane_and_is_no_looser() {
+        let ball = unit_ball([0.0; 3]);
+        let offsets = [0.0, 0.5, -0.7];
+        for theta in [1e-9, 1e-3, 0.3, 1.0, 2.5] {
+            let (s, c) = f64::sin_cos(theta);
+            for (d1, d2) in offsets.into_iter().flat_map(|a| offsets.map(|b| (a, b))) {
+                let flat = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0), d1);
+                let leant = (Vec3::new(s, 0.0, c), Vec3::new(c, 0.0, -s), d2);
+                let desc = |(n, u, d): (Vec3<f64>, Vec3<f64>, f64)| PlaneDesc {
+                    origin: Point3::origin() + n * d + u * 3.0,
+                    normal: n,
+                };
+                let upper = |x, y| plane_pair_bound(&desc(x), &desc(y), ball);
+                let got = upper(flat, leant);
+                assert_eq!(
+                    got.to_bits(),
+                    upper(leant, flat).to_bits(),
+                    "tilt {theta}, offsets ({d1}, {d2}): one bound in both orders"
+                );
+                let sin = flat.0.cross(leant.0).norm();
+                let exact = [(flat, leant), (leant, flat)]
+                    .map(|((n, _, d), other)| {
+                        let foot = Point3::origin() + n * d;
+                        let other = desc(other);
+                        other.normal.dot(foot - other.origin).abs() + (1.0 - d * d).sqrt() * sin
+                    })
+                    .into_iter()
+                    .fold(0.0, f64::max);
+                let least_disc = (1.0 - d1.abs().max(d2.abs()).powi(2)).sqrt();
+                let slack = sin * (1.0 - least_disc);
+                assert!(
+                    exact <= got + 1e-12 && got <= exact + slack + 1e-12,
+                    "tilt {theta}, offsets ({d1}, {d2}): the bound {got} against the exact \
+                     distance {exact} and a slack of {slack}"
+                );
+            }
+        }
     }
 
     /// The plane arm is the plane ladder's: `carrier_eq` on two plane

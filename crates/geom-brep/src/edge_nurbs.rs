@@ -252,14 +252,6 @@ pub enum PlaneNurbsRefusal {
     /// of its interval: the carrier-enclosure door's refusal, naming
     /// the carrier's kind and the span.
     CarrierEnclosure(crate::CarrierEnclosureRefusal),
-    /// The wall is the placeholder ([`geom::PLACEHOLDER_SURFACE`]): it
-    /// has no description to project onto, so the lane derives no foot
-    /// path. Told apart from [`Unsupported`](Self::Unsupported) because
-    /// describing the surface is a way through
-    /// ([`crate::pcurve_cache::PLACEHOLDER_RECOURSE`], the pcurve door's
-    /// lever for the same wall), where a shape outside the inventory
-    /// has none yet.
-    PlaceholderWall,
     /// The (carrier, operand) shape is outside the lane's certified
     /// inventory, named exactly ([`SsiError::UnsupportedCertificate`]).
     Unsupported {
@@ -657,7 +649,6 @@ impl PlaneNurbsRefusal {
             Self::FootPointInconclusive { .. } => Decision::Fitted(FittedEnding::FootUnsettled),
             Self::PcurveFit => Decision::Fitted(FittedEnding::Defect),
             Self::CarrierDomain(_) => Decision::Lever(Lever::CarrierDomain),
-            Self::PlaceholderWall => Decision::Lever(Lever::Placeholder),
             // The SSI door's refusals the lane carries, ended there.
             Self::CarrierEnclosure(r) => Decision::Ssi(SsiError::CarrierEnclosure(*r)),
             Self::Unsupported { what } => Decision::Ssi(SsiError::UnsupportedCertificate { what }),
@@ -804,11 +795,6 @@ impl core::fmt::Display for PlaneNurbsRefusal {
                 f,
                 "limb 2 could not enclose the declared carrier between samples: {r}"
             ),
-            Self::PlaceholderWall => write!(
-                f,
-                "{}, so the lane has no described wall to project the carrier onto",
-                geom::PLACEHOLDER_SURFACE
-            ),
             Self::Unsupported { what } => {
                 write!(f, "outside the spline Intersection lane: {what}")
             }
@@ -933,12 +919,15 @@ enum Partner<'a, T: Real> {
 
 impl<'a, T: Real> Partner<'a, T> {
     /// `s` as a lane's partner: a plane, or a sphere, cylinder or ring
-    /// torus, whose implicit residual the rung-3 door reads in metres.
-    /// A cone's has no metres conversion there, a spindle has no arm,
-    /// and a spline is a wall.
+    /// torus, whose implicit form the chart tube reads
+    /// (`ssi::certify::chart_partner_form`). A cone has no such form, a
+    /// spindle has no arm, and a spline is a wall.
     fn of(s: &'a Surface<T>) -> Option<Self> {
         match s {
-            Surface::Plane { normal, .. } => Some(Self::Plane(*normal)),
+            Surface::Plane { frame, .. } => {
+                let normal = frame.axis();
+                Some(Self::Plane(normal))
+            }
             Surface::Sphere { .. } | Surface::Cylinder { .. } | Surface::Torus { .. } => {
                 Some(Self::Curved(s))
             }
@@ -1026,9 +1015,9 @@ pub(crate) fn is_residual_partner<T: Real>(s: &Surface<T>) -> bool {
 /// # Errors
 ///
 /// [`PlaneNurbsRefusal`], whose vocabulary this lane shares:
-/// [`PlaneNurbsRefusal::WrongLane`] for any other partner (a cone's
-/// residual has no metres conversion at the rung-3 door, and a plane has
-/// its own lane), and otherwise as [`plane_nurbs_limbs`].
+/// [`PlaneNurbsRefusal::WrongLane`] for any other partner (a cone has no
+/// form the chart tube reads, and a plane has its own lane), and
+/// otherwise as [`plane_nurbs_limbs`].
 ///
 /// The bound is [`plane_nurbs_limbs`]'s, and a dual fails it the same
 /// way:
@@ -1089,9 +1078,8 @@ pub fn curved_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 ///
 /// # Errors
 ///
-/// [`PlaneNurbsRefusal::WrongLane`] for any other partner,
-/// [`PlaneNurbsRefusal::PlaceholderWall`] for a wall that is not
-/// described, and otherwise as its two doors.
+/// [`PlaneNurbsRefusal::WrongLane`] for any other partner, and
+/// otherwise as its two doors.
 pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -1105,7 +1093,6 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
             expected: "a plane, sphere, cylinder or torus as the analytic operand",
         });
     };
-    described(wall)?;
     // The wall the tube localizes on, with its chart speeds minted at the
     // door: a wall constant along an axis, or with no finite speed bound
     // along one, has no chart a length in metres can cross into, and the
@@ -1220,14 +1207,6 @@ fn plane_partner<T: Real>(plane: &Surface<T>) -> Result<(), PlaneNurbsRefusal> {
     }
 }
 
-/// A wall the lanes read: a described surface, never the placeholder.
-fn described<T: Real>(wall: &NurbsSurface<T>) -> Result<(), PlaneNurbsRefusal> {
-    if wall.is_placeholder() {
-        return Err(PlaneNurbsRefusal::PlaceholderWall);
-    }
-    Ok(())
-}
-
 /// What [`plane_nurbs_incidence`] certified: limbs 1 and 2 over both
 /// operands, as [`PlaneNurbsLimbs`] reports them.
 #[derive(Clone, Copy, Debug)]
@@ -1293,6 +1272,10 @@ pub fn arc_rim_candidates<T: SpanLocate>(
 /// and decides that the edge's span lies in the arc. Empty for a carrier
 /// that is not a circle.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 pub fn arc_rim_measured<T: Decide>(
     carrier: &Curve3<T>,
     chart: &NurbsSurface<T>,
@@ -1303,11 +1286,8 @@ pub fn arc_rim_measured<T: Decide>(
     let (Curve3::Circle(circle), Some(turn)) = (carrier, carrier.period()) else {
         return Vec::new();
     };
-    let geom::Frame {
-        origin: center,
-        axis,
-        u_ref,
-    } = circle.frame;
+    let frame = circle.frame();
+    let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let vref = axis.cross(u_ref);
     let spans = arc_rim_spans(chart);
     arc_rim_images(chart, |end, forward| {
@@ -1362,8 +1342,9 @@ fn arc_rim_images<T: SpanLocate>(
             let ends = row_end_weights(chart, end);
             [(true, cu0, cu1 - cu0), (false, cu1, cu0 - cu1)].map(|(forward, p0x, sign)| {
                 arc(end, forward).map(|(t0, angle)| Pcurve::IsoArc {
-                    p0: Point2::new(p0x, v),
-                    pd: geom_core::Vec2::new(sign, T::zero()),
+                    line: crate::ChartLine::row(v),
+                    g0: p0x,
+                    gd: sign,
                     t0,
                     angle,
                     breaks: breaks.clone(),
@@ -1409,6 +1390,64 @@ fn row_end_weights<T: SpanLocate>(chart: &NurbsSurface<T>, end: bool) -> Vec<T> 
 #[allow(clippy::cast_precision_loss)]
 pub fn sub_arc_joint(k: usize, m: usize) -> f64 {
     k as f64 / m as f64
+}
+
+/// **Where an arc of `m` uniform sub-arcs is at its fraction `u ∈ [0, 1]`**
+/// of the whole: `(k, s)`, the sub-arc `k` and its own fraction `s`,
+/// located on the [`Pcurve::IsoArc`] sub-arc breaks ([`uniform_breaks`])
+/// as the arc rim's map locates them. A joint [`sub_arc_joint`]`(k, m)`
+/// reads `(k, 0)` exactly, and `u = 1` reads `(m − 1, 1)`. `None` for
+/// `m = 0` or a `u` off `[0, 1]`.
+#[must_use]
+#[allow(clippy::cast_precision_loss)]
+pub fn sub_arc_at(u: f64, m: usize) -> Option<(usize, f64)> {
+    if m == 0 || !(0.0..=1.0).contains(&u) {
+        return None;
+    }
+    let breaks = uniform_breaks(m)?;
+    let k = u
+        .locate_spans(&breaks)?
+        .first
+        .index()
+        .saturating_sub(breaks.degree())
+        .min(m - 1);
+    let s = if u == sub_arc_joint(k, m) {
+        0.0
+    } else if u == 1.0 {
+        1.0
+    } else {
+        u * m as f64 - k as f64
+    };
+    Some((k, s))
+}
+
+/// `tan(Δ/4)` for a rational-quadratic sub-arc of sweep `Δ`, through
+/// the scalar's own `sin_cos` alone: the one constant of
+/// [`sub_arc_fraction_at_angle`] and [`sub_arc_angle_at_fraction`].
+#[must_use]
+pub fn sub_arc_tan_quarter<T: Real>(delta: T) -> T {
+    let (s, c) = (delta * T::from_f64(0.25)).sin_cos();
+    s / c
+}
+
+/// **The rational-quadratic sub-arc's one identity** between its own
+/// parameter `s ∈ [0, 1]` and the angle `φ` from its middle, for a
+/// sub-arc of sweep `Δ` (`tan_q = tan(Δ/4)`, [`sub_arc_tan_quarter`]):
+/// `tan(φ/2) = (2s − 1)·tan(Δ/4)`. This direction, `s` at `φ`, uses
+/// the scalar's `sin_cos` alone; [`sub_arc_angle_at_fraction`] is the
+/// other.
+#[must_use]
+pub fn sub_arc_fraction_at_angle<T: Real>(phi: T, tan_q: T) -> T {
+    let (s_h, c_h) = (phi * T::from_f64(0.5)).sin_cos();
+    T::from_f64(0.5) + (s_h / c_h) / (T::from_f64(2.0) * tan_q)
+}
+
+/// [`sub_arc_fraction_at_angle`]'s identity the other way: the angle
+/// from the sub-arc's middle at its parameter `s`,
+/// `2·atan((2s − 1)·tan(Δ/4))`.
+#[must_use]
+pub fn sub_arc_angle_at_fraction<T: Real>(s: T, tan_q: T) -> T {
+    T::from_f64(2.0) * ((T::from_f64(2.0) * s - T::one()) * tan_q).atan()
 }
 
 /// The uniform clamped degree-1 knot vector on `[0, 1]` with `spans ≥ 1`
@@ -1599,8 +1638,8 @@ pub fn first_within<C, T: Decide>(
 ///
 /// # Errors
 ///
-/// [`PlaneNurbsRefusal`]: the analytic side not a plane, a placeholder
-/// or non-spline wall, a foot that will not converge, an image that will
+/// [`PlaneNurbsRefusal`]: the analytic side not a plane, a non-spline
+/// wall, a foot that will not converge, an image that will
 /// not fit, and either limb's refusal with its measured bound;
 /// [`PlaneNurbsRefusal::ArcRim`] for a circle carrier whose exact image
 /// refused definitely and whose fitted path refused at a limb.
@@ -1619,7 +1658,6 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
         });
     };
     plane_partner(plane)?;
-    described(chart)?;
     let exact = match carrier {
         Curve3::Circle(..) => Some(exact_arc_rim(carrier, params, wall, stated, band)),
         _ => None,
@@ -1769,8 +1807,6 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     extent: geom_core::Lever<T>,
     band: Band,
 ) -> Result<PlaneNurbsLimbs<T>, PlaneNurbsRefusal> {
-    described(a)?;
-    described(b)?;
     // Each chart localized on its own cell grid, as the plane lane's wall.
     let (grid_a, grid_b) = (wall_grid(a), wall_grid(b));
     let op_a = match &grid_a {
@@ -2111,7 +2147,13 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
             &curve,
             params,
             operand,
-            crate::pcurve_cache::limb2_offset_sup(&curve, params, operand, band),
+            crate::pcurve_cache::limb2_offset_sup(
+                &curve,
+                params,
+                operand,
+                crate::pcurve_cache::Limb2Locus::Face,
+                band,
+            ),
             None,
             band,
         )?;
@@ -2191,12 +2233,84 @@ pub fn analytic_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
             carrier,
             params,
             operand,
-            crate::pcurve_cache::limb2_offset_sup(carrier, params, operand, band),
+            crate::pcurve_cache::limb2_offset_sup(
+                carrier,
+                params,
+                operand,
+                crate::pcurve_cache::Limb2Locus::Face,
+                band,
+            ),
             line_plane_ends(carrier, params, operand),
             band,
         )?;
     }
     Ok(())
+}
+
+/// **C2's limb 2 of a `TangentIntersection` carrier against one
+/// operand** (C7: the witness within ε of each surface between
+/// samples), decided as [`analytic_edge_limbs`] decides it. A line or
+/// circle, the tangent lane's carriers, is read through its enclosing net
+/// ([`crate::pcurve_cache::limb2_offset_sup`]). It answers the claim
+/// alone: where limb 2's rounds stopped is no reading of the carrier's
+/// distance (they stop at the first round that clears), so no bound is
+/// handed on.
+///
+/// # Errors
+///
+/// [`limb2`]'s, or a spline operand.
+pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    operand: &Surface<T>,
+    band: Band,
+) -> Result<(), AnalyticRung3Refusal> {
+    if !is_analytic(operand) {
+        return Err(AnalyticRung3Refusal::Unsupported {
+            what: "the tangent witness's limb 2 reads an analytic operand",
+        });
+    }
+    limb2(
+        carrier,
+        params,
+        operand,
+        crate::pcurve_cache::limb2_offset_sup(
+            carrier,
+            params,
+            operand,
+            crate::pcurve_cache::Limb2Locus::Face,
+            band,
+        ),
+        line_plane_ends(carrier, params, operand),
+        band,
+    )
+}
+
+/// **The touch of a `TangentIntersection` carrier between samples**
+/// (C7): a certified enclosure over `params` of the pair's signed
+/// separation `s = c₁·d₁ + c₂·d₂`, `dᵢ` the carrier's signed distance from
+/// operand `i` and `cᵢ` its side (`true` for `+1`), read on one partition
+/// both operands share ([`crate::pcurve_cache::touch_enclosure`]). Its
+/// caller decides it at ε.
+///
+/// # Errors
+///
+/// [`AnalyticRung3Refusal::NoOffsetBound`] (or an escalation, or the
+/// carrier's enclosure) naming the operand whose signed distance has no
+/// certified enclosure; a spline operand.
+pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    operands: [(&Surface<T>, bool); 2],
+    band: Band,
+) -> Result<geom_core::Interval, AnalyticRung3Refusal> {
+    if !operands.iter().all(|(s, _)| is_analytic(s)) {
+        return Err(AnalyticRung3Refusal::Unsupported {
+            what: "the tangent touch reads two analytic operands",
+        });
+    }
+    crate::pcurve_cache::touch_enclosure(carrier, params, operands, band)
+        .map_err(|(at, e)| AnalyticRung3Refusal::of_offset(operands[at].0.kind(), e))
 }
 
 /// Limb 2 against `operand`, decided on what the composite read of the
@@ -2250,6 +2364,7 @@ pub(crate) fn limb2<T: Decide>(
         size,
         upper,
         floor,
+        ..
     } = read.map_err(refused)?;
     let decided = match (T::WITNESS, offset) {
         (geom_core::Witness::Exact, Offset::Bound(_) | Offset::Miss { bound: Ok(_), .. }) => {
@@ -2468,9 +2583,15 @@ fn line_plane_ends<T: geom_core::CertifiedBounds>(
     let lift = geom_core::Interval::from_certified;
     let vec = |v: geom_core::Vec3<T>| geom_core::Vec3::new(lift(v.x), lift(v.y), lift(v.z));
     match (carrier, operand) {
-        (Curve3::Line(geom::Line { origin: q, dir }), Surface::Plane { origin, normal, .. }) => {
-            let (q, d) = (vec(*q - geom_core::Point3::origin()), vec(*dir));
-            let (o, n) = (vec(*origin - geom_core::Point3::origin()), vec(*normal));
+        (
+            Curve3::Line(geom::Line { origin: q, dir }),
+            Surface::Plane {
+                frame: plane_frame, ..
+            },
+        ) => {
+            let (origin, normal) = (plane_frame.origin(), plane_frame.axis());
+            let (q, d) = (vec(*q - geom_core::Point3::origin()), vec(dir.get()));
+            let (o, n) = (vec(origin - geom_core::Point3::origin()), vec(normal));
             let lever = n.norm();
             Some([params.0, params.1].map(|t| ((q + d * lift(t) - o).dot(n), lever)))
         }
@@ -2796,7 +2917,6 @@ impl AnalyticRung3Refusal {
             | crate::PcurveCertifyError::ChartWindingUnsupported
             | crate::PcurveCertifyError::ChannelKindMismatch { .. }
             | crate::PcurveCertifyError::WindingMismatch { .. }
-            | crate::PcurveCertifyError::PlaceholderChart
             | crate::PcurveCertifyError::AzimuthPeriodExceeded
             | crate::PcurveCertifyError::PlacementTurnsExceeded
             | crate::PcurveCertifyError::TubePeriodExceeded
@@ -3008,14 +3128,18 @@ impl core::fmt::Display for AnalyticRung3Refusal {
 /// holds them. A spline's domain is its own knot domain
 /// (`Schedule::new(&eval, net.domain(), net.knot_values().domain())`);
 /// a closed-form carrier's is the one its caller states.
+///
+/// Bounded `CertifiedEnclosure`: its consumers are the chart image's
+/// certification doors, and a station is a place handed to the
+/// carrier's evaluator at a scalar that carries no tangent.
 #[derive(Clone, Copy)]
-pub(crate) struct Schedule<'a, T: geom_core::Real> {
+pub(crate) struct Schedule<'a, T: geom_core::CertifiedEnclosure> {
     eval: &'a dyn Fn(T) -> geom_core::Point3<T>,
     domain: (f64, f64),
     ends: (T, T),
 }
 
-impl<'a, T: geom_core::Real> Schedule<'a, T> {
+impl<'a, T: geom_core::CertifiedEnclosure> Schedule<'a, T> {
     /// The schedule of `eval` over `domain`, held at `ends`.
     pub(crate) fn new(
         eval: &'a dyn Fn(T) -> geom_core::Point3<T>,
@@ -3031,7 +3155,13 @@ impl<'a, T: geom_core::Real> Schedule<'a, T> {
     }
 
     /// The carrier's parameter at schedule fraction `at`: its held ends
-    /// at `0` and `1`.
+    /// at `0` and `1`, and inside them the point at the `f64` station,
+    /// as [`crate::certify::held_station`]'s interior station is a point
+    /// (a read at a chosen point has no use for the station's own
+    /// width). `at` is a schedule fraction, a bisection iterate or a
+    /// midpoint of two (`general_chart_image`), so the station is a
+    /// place, its own unknown at `Sym`; `held_station`'s fractions are
+    /// the fixed schedule's alone, constants.
     fn station(&self, at: f64) -> T {
         let (t0, t1) = self.domain;
         if at <= 0.0 {
@@ -3078,8 +3208,7 @@ impl<'a, T: geom_core::Real> Schedule<'a, T> {
 /// fit when the image's knots collapse on it;
 /// [`PlaneNurbsRefusal::FootPointInconclusive`] at the first sample
 /// whose projection does not converge (never a best-effort foot);
-/// [`PlaneNurbsRefusal::PcurveFit`] when the interpolation refuses;
-/// [`PlaneNurbsRefusal::PlaceholderWall`] on the placeholder; or
+/// [`PlaneNurbsRefusal::PcurveFit`] when the interpolation refuses; or
 /// whatever `per_sample` returns.
 ///
 /// The carrier enters as its [`Schedule`]: `net_schedule` for a
@@ -3098,14 +3227,6 @@ where
         domain: (t0, t1),
         ends: (h0, h1),
     } = schedule;
-    if wall.is_placeholder() {
-        // The same refusal `plane_nurbs_limbs` states before it gets here, kept at
-        // the producer too: the placeholder has no description
-        // yet, and projecting onto it would return
-        // feet of a surface that does not exist. `plane_nurbs_limbs`
-        // still checks first, so its own refusal ORDER is unchanged.
-        return Err(PlaneNurbsRefusal::PlaceholderWall);
-    }
     let domain_refusal = |e| PlaneNurbsRefusal::CarrierDomain(CarrierDomainRefusal::of(t0, t1, &e));
     // The domain door, asked first on a vector with no interior knots
     // (so only the interval itself can refuse): a domain whose width
@@ -3168,8 +3289,7 @@ where
 /// # Errors
 ///
 /// [`PlaneNurbsRefusal::FootPointInconclusive`] when the projection
-/// will not converge (never a best-effort foot), or
-/// [`PlaneNurbsRefusal::PlaceholderWall`] on the placeholder.
+/// will not converge (never a best-effort foot).
 pub(crate) fn chart_foot<T>(
     point: Point3<T>,
     wall: &NurbsSurface<T>,
@@ -3177,9 +3297,6 @@ pub(crate) fn chart_foot<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    if wall.is_placeholder() {
-        return Err(PlaneNurbsRefusal::PlaceholderWall);
-    }
     let proj = wall
         .project(point)
         .map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
@@ -3257,8 +3374,7 @@ where
     // An image's gap at a fraction: its chart point mapped through the
     // wall, less the carrier's point there.
     let gap = |at: f64, p: Point2<f64>| {
-        let gap = wall.eval(T::from_computed(p.x), T::from_computed(p.y))
-            - (schedule.eval)(schedule.station(at));
+        let gap = wall.eval_at(p.x, p.y) - (schedule.eval)(schedule.station(at));
         Vec3::new(mid(gap.x), mid(gap.y), mid(gap.z))
     };
     // The miss midway between two nodes, net of the standoff they carry:
@@ -3747,6 +3863,44 @@ mod tests {
 
     use super::*;
 
+    /// **The sub-arc locator reads every joint exactly.** For `m` from 1
+    /// to 12 uniform sub-arcs: each joint `k/m` ([`sub_arc_joint`]) reads
+    /// `(k, 0)`, `u = 0` reads `(0, 0)` and `u = 1` reads `(m − 1, 1)`;
+    /// an interior `u` reads the sub-arc whose breaks bracket it, at
+    /// `s = u·m − k` in `[0, 1)`; and `m = 0` or a `u` off `[0, 1]` reads
+    /// nothing.
+    #[test]
+    #[allow(clippy::cast_precision_loss)]
+    fn the_sub_arc_locator_reads_every_joint_exactly() {
+        for m in 1..=12 {
+            assert_eq!(sub_arc_at(0.0, m), Some((0, 0.0)), "m = {m}: u = 0");
+            assert_eq!(sub_arc_at(1.0, m), Some((m - 1, 1.0)), "m = {m}: u = 1");
+            for k in 1..m {
+                assert_eq!(
+                    sub_arc_at(sub_arc_joint(k, m), m),
+                    Some((k, 0.0)),
+                    "m = {m}: joint {k}"
+                );
+            }
+            for i in 1..200 {
+                let u = f64::from(i) / 200.0;
+                let (k, s) = sub_arc_at(u, m).unwrap();
+                assert!(
+                    k < m && sub_arc_joint(k, m) <= u && u < sub_arc_joint(k + 1, m),
+                    "m = {m}, u = {u}: sub-arc {k}"
+                );
+                if u != sub_arc_joint(k, m) {
+                    assert_eq!(s, u * m as f64 - k as f64, "m = {m}, u = {u}");
+                }
+                assert!((0.0..1.0).contains(&s), "m = {m}, u = {u}: s = {s}");
+            }
+            assert_eq!(sub_arc_at(-1e-300, m), None, "m = {m}: below 0");
+            assert_eq!(sub_arc_at(1.0_f64.next_up(), m), None, "m = {m}: past 1");
+            assert_eq!(sub_arc_at(f64::NAN, m), None, "m = {m}: NaN");
+        }
+        assert_eq!(sub_arc_at(0.5, 0), None, "no sub-arcs");
+    }
+
     /// **A refused bound stalls limb 2.** At an enclosure scalar the
     /// reading's upper end is decided as `[floor, upper]`: a certified
     /// bound at zero passes, and the same ends under a refused
@@ -3769,6 +3923,37 @@ mod tests {
             matches!(refused, Err(AnalyticRung3Refusal::Stalled { .. })),
             "a refused zero stalls: {refused:?}"
         );
+    }
+
+    /// **A measured floor clear of zero, under an identity that
+    /// discharges, passes limb 2** at `Sym<Interval>`: the margin's
+    /// number is the bound `[floor, upper]`, not its expression's value,
+    /// so the tier's zero is returned beside an enclosure that excludes
+    /// 0 and the check on a proven zero (`sym::discharge_checked`) leaves it out
+    /// (`Decide::free_identity`). Red if that check stops reading the
+    /// margin's DAG for its free parameter (it panics here).
+    #[test]
+    fn a_floor_clear_of_zero_under_a_discharging_identity_passes_limb_two() {
+        use geom_core::{Interval, Sym, SymBudget, SymRules};
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let (out, counts) = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+            limb2_enclosure_as::<Sym<Interval>>(
+                geom::SurfaceKind::Plane,
+                1.0e-12,
+                3.0e-12,
+                band,
+                |free| {
+                    let t = free(Sym::from_f64(0.5));
+                    t - t
+                },
+            )
+        });
+        assert!(out.is_ok(), "the identity passes limb 2: {out:?}");
+        assert_eq!(counts.symbolic, 1, "the tier proved it: {counts:?}");
     }
 
     /// **A silent tube is carried whole and ends as the SSI door ends
@@ -4342,20 +4527,27 @@ mod tests {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let lift = Interval::from_f64;
         let floor = Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         }
         .map_scalar(lift);
         let wall = Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 1.0, 0.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         }
         .map_scalar(lift);
         let edge = |d: f64| {
-            let line =
-                Curve3::line(Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, d, 0.0)).map_scalar(lift);
+            let line = Curve3::line(
+                Point3::new(0.0, 0.0, 0.0),
+                geom::stated_direction(Vec3::new(1.0, d, 0.0)),
+            )
+            .map_scalar(lift);
             analytic_edge_limbs(&line, (lift(0.0), lift(1.0)), &floor, &wall, band)
         };
         assert_eq!(edge(0.0), Ok(()));
@@ -4398,15 +4590,19 @@ mod tests {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let lift = Interval::from_f64;
         let wall = Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 1.0, 0.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         }
         .map_scalar(lift);
-        // Off the wall by 1e-6 at t = 0 and by 3e-6 at t = 1.
-        let line =
-            Curve3::line(Point3::new(0.0, 1e-6, 0.0), Vec3::new(1.0, 2e-6, 0.0)).map_scalar(lift);
-        let ends = line_plane_ends(&line, (lift(0.0), lift(1.0)), &wall).unwrap();
+        // Off the wall by 1e-6 at its start and by 3e-6 at its end: the
+        // chord between them, its span in metres.
+        let (chord, len) =
+            geom::Line::chord(Point3::new(0.0, 1e-6, 0.0), Point3::new(1.0, 3e-6, 0.0));
+        let line = Curve3::Line(chord).map_scalar(lift);
+        let ends = line_plane_ends(&line, (lift(0.0), lift(len)), &wall).unwrap();
         let reach = |got: Option<Result<(), AnalyticRung3Refusal>>| match got {
             Some(Err(AnalyticRung3Refusal::Limb { margin, .. })) => margin.readable().to_string(),
             other => panic!("both ends decided off answer a miss: {other:?}"),
@@ -4451,37 +4647,44 @@ mod tests {
         use geom_core::{Point3, Vec3};
         let band = geom_core::Band::new(1e-12, 1e-11).unwrap();
         let tilted = Surface::Plane {
-            origin: Point3::new(300.25, -700.5, 0.0),
-            normal: Vec3::new(0.6, 0.8, 0.0),
-            u_ref: Vec3::new(0.0, 0.0, 1.0),
+            frame: geom::Frame::new(
+                Point3::new(300.25, -700.5, 0.0),
+                Vec3::new(0.6, 0.8, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+            ),
         };
         let floor = Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         };
+        // The segment `(−8, 6, 0)` long from the stated start: on its
+        // unit direction, `10` m.
         let line = Curve3::line(
             Point3::new(-402.5061327433079, -173.4329004425178, 0.0),
-            Vec3::new(-8.0, 6.0, 0.0),
+            geom::stated_direction(Vec3::new(-0.8, 0.6, 0.0)),
         );
         // The f64 reading the old rule took sits inside the band.
-        for t in [0.0, 1.0] {
+        for t in [0.0, 10.0] {
             let p = line.eval(t);
-            let Surface::Plane { origin, normal, .. } = tilted else {
+            let Surface::Plane { frame, .. } = tilted else {
                 unreachable!()
             };
+            let (origin, normal) = (frame.origin(), frame.axis());
             let read = (p - origin).dot(normal).abs() / normal.norm();
             assert!(
                 read <= band.zero(),
                 "the f64 reading at t = {t} is {read:e}"
             );
         }
-        let at_f64 = analytic_edge_limbs(&line, (0.0, 1.0), &tilted, &floor, band);
+        let at_f64 = analytic_edge_limbs(&line, (0.0, 10.0), &tilted, &floor, band);
         assert!(at_f64.is_err(), "f64: {at_f64:?}");
         let lift = geom_core::Interval::from_f64;
         let at_iv = analytic_edge_limbs(
             &line.map_scalar(lift),
-            (lift(0.0), lift(1.0)),
+            (lift(0.0), lift(10.0)),
             &tilted.map_scalar(lift),
             &floor.map_scalar(lift),
             band,
@@ -4510,16 +4713,23 @@ mod tests {
         let y0 = 1e-9 + 2e-16;
         assert!(y0 > band.zero());
         let wall = Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 1.0, 0.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         };
         let floor = Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         };
-        let line = Curve3::line(Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, y0, 0.0));
+        let line = Curve3::line(
+            Point3::new(0.0, 0.0, 0.0),
+            geom::stated_direction(Vec3::new(1.0, y0, 0.0)),
+        );
         let escalates = |got: &Result<(), AnalyticRung3Refusal>| {
             matches!(
                 got,
@@ -4559,20 +4769,24 @@ mod tests {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let lift = Interval::from_f64;
         let wall = Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 1.0, 0.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         }
         .map_scalar(lift);
         let floor = Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         }
         .map_scalar(lift);
         let line = Curve3::line(
             Point3::new(lift(0.0), Interval::from_bounds(-2e-9, 2e-9), lift(0.0)),
-            Vec3::new(lift(1.0), lift(0.0), lift(0.0)),
+            geom_core::UnitVec3::exact_x(),
         );
         let got = analytic_edge_limbs(&line, (lift(0.0), lift(1.0)), &wall, &floor, band);
         assert!(
@@ -4640,9 +4854,11 @@ mod tests {
     /// lies on it.
     fn wall() -> geom::Surface<SymI> {
         geom::Surface::Plane {
-            origin: point(0.0, 0.0, lit(0.0)),
-            normal: direction(0.0, 1.0, 0.0),
-            u_ref: direction(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                point(0.0, 0.0, lit(0.0)),
+                direction(0.0, 1.0, 0.0),
+                direction(1.0, 0.0, 0.0),
+            ),
         }
     }
 
@@ -4662,11 +4878,16 @@ mod tests {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let (result, limb2) = over_the_box(|a| {
             let floor = geom::Surface::Plane {
-                origin: point(0.0, 0.0, a),
-                normal: direction(0.0, 0.0, 1.0),
-                u_ref: direction(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(
+                    point(0.0, 0.0, a),
+                    direction(0.0, 0.0, 1.0),
+                    direction(1.0, 0.0, 0.0),
+                ),
             };
-            let line = geom::Curve3::line(point(0.0, 0.0, a), direction(1.0, 0.0, 0.0));
+            let line = geom::Curve3::line(
+                point(0.0, 0.0, a),
+                geom_core::UnitVec3::checked(direction(1.0, 0.0, 0.0)),
+            );
             analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &floor, &wall(), band)
         });
         assert_eq!(result, Ok(()));
@@ -4692,15 +4913,19 @@ mod tests {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let (result, limb2) = over_the_box(|a| {
             let wall = geom::Surface::Cylinder {
-                origin: point(0.0, 0.0, lit(0.0)),
-                axis: direction(0.0, 0.0, 1.0),
+                frame: geom::Frame::new(
+                    point(0.0, 0.0, lit(0.0)),
+                    direction(0.0, 0.0, 1.0),
+                    direction(1.0, 0.0, 0.0),
+                ),
                 radius: a,
-                u_ref: direction(1.0, 0.0, 0.0),
             };
             let floor = geom::Surface::Plane {
-                origin: point(0.0, 0.0, lit(0.0)),
-                normal: direction(0.0, 0.0, 1.0),
-                u_ref: direction(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(
+                    point(0.0, 0.0, lit(0.0)),
+                    direction(0.0, 0.0, 1.0),
+                    direction(1.0, 0.0, 0.0),
+                ),
             };
             let rim = geom::Curve3::circle(
                 point(0.0, 0.0, lit(0.0)),
@@ -4733,11 +4958,16 @@ mod tests {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let (result, limb2) = over_the_box(|a| {
             let floor = geom::Surface::Plane {
-                origin: point(0.0, 0.0, lit(1.0)),
-                normal: direction(0.0, 0.0, 1.0),
-                u_ref: direction(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(
+                    point(0.0, 0.0, lit(1.0)),
+                    direction(0.0, 0.0, 1.0),
+                    direction(1.0, 0.0, 0.0),
+                ),
             };
-            let line = geom::Curve3::line(point(0.0, 0.0, a), direction(1.0, 0.0, 0.0));
+            let line = geom::Curve3::line(
+                point(0.0, 0.0, a),
+                geom_core::UnitVec3::checked(direction(1.0, 0.0, 0.0)),
+            );
             analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &floor, &wall(), band)
         });
         let Err(AnalyticRung3Refusal::Stalled {
@@ -4766,9 +4996,11 @@ mod tests {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let (result, limb2) = over_the_box(|a| {
             let floor = geom::Surface::Plane {
-                origin: point(0.0, 0.0, lit(1.0)),
-                normal: direction(0.0, 0.0, 1.0),
-                u_ref: direction(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(
+                    point(0.0, 0.0, lit(1.0)),
+                    direction(0.0, 0.0, 1.0),
+                    direction(1.0, 0.0, 0.0),
+                ),
             };
             let rim = geom::Curve3::circle(
                 point(0.0, 0.0, a),

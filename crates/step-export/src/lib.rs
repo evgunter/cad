@@ -67,7 +67,6 @@
 //! | `Sphere` | `SPHERICAL_SURFACE` | yes, identity |
 //! | `Torus` | `TOROIDAL_SURFACE` | yes, identity |
 //! | `Nurbs` (described) | `B_SPLINE_SURFACE_WITH_KNOTS`, or the `RATIONAL_B_SPLINE_SURFACE` complex instance when any weight ≠ 1 | yes, structure for structure |
-//! | `Nurbs` (mvfs placeholder) | — | refuses (see below) |
 //! | `Approx` | — | refuses (see below) |
 //!
 //! | kernel `Curve3` | AP214 entity | exact? |
@@ -96,17 +95,17 @@
 //! rungs is everywhere.
 //!
 //! **What still refuses**, typed and named, never silently degraded,
-//! both through [`StepExportError::UnsupportedSurface`]: the mvfs "no
-//! description yet" NURBS placeholder — a mid-surgery fact, never
-//! exportable — and an approximating surface (`Surface::Approx`),
+//! both through [`StepExportError::UnsupportedSurface`]: a face whose
+//! surface is still pending — a mid-surgery fact, never exportable —
+//! and an approximating surface (`Surface::Approx`),
 //! which refuses rather than printing its fit as though it were the
 //! described geometry (AP214 cannot carry "this B-spline stands in
 //! for an offset, to within ε", so the certificate that makes the fit
 //! honest would be lost; `OFFSET_SURFACE` is its own conversation).
 //! A DESCRIBED NURBS surface exports natively as
 //! `B_SPLINE_SURFACE_WITH_KNOTS` since M6-3 (the loft walls; the
-//! rational complex instance for weighted nets), and a described
-//! NURBS carrier as `B_SPLINE_CURVE_WITH_KNOTS` (the loft seams).
+//! rational complex instance for weighted nets), and a NURBS carrier
+//! as `B_SPLINE_CURVE_WITH_KNOTS` (the loft seams).
 //!
 //! # Export only — reading is `step-import`'s
 //!
@@ -221,6 +220,7 @@
 //! headless FreeCAD/OCC import over the committed fixtures in
 //! `tests/fixtures/` and asserts validity, entity counts, and volume.
 
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 use std::collections::HashMap;
 
 use geom_core::Tol;
@@ -261,8 +261,8 @@ pub enum StepExportError {
     /// A face's surface has no printer. Since M5 PR 13 every
     /// ELEMENTARY_SURFACE prints (plane, cylinder, cone, sphere,
     /// torus) and since M6-3 described NURBS surfaces print as
-    /// `B_SPLINE_SURFACE_WITH_KNOTS`, so the one live case is the
-    /// mvfs "no description yet" NURBS placeholder — joined by the
+    /// `B_SPLINE_SURFACE_WITH_KNOTS`, so the live cases are a face
+    /// whose surface is still pending (`kind` "pending") and the
     /// approximating surface, which refuses rather than print its fit
     /// as though it were the described geometry (the file has no place
     /// to carry the certificate that makes the fit honest). Typed
@@ -273,11 +273,10 @@ pub enum StepExportError {
         /// The surface variant's name.
         kind: &'static str,
     },
-    /// An edge's certified carrier has no printer. Since M5 PR 13
-    /// every `Curve3` kind prints (line, circle, ellipse, NURBS), so
-    /// the one live case is the "no description yet" NURBS carrier
-    /// placeholder — the curve-side twin of the surface placeholder,
-    /// a mid-surgery fact rather than a subset boundary.
+    /// An edge's certified carrier cannot be printed: a spiric whose
+    /// export-only interpolant refuses or misses the run's tolerance
+    /// under the node cap, or a periodic cubic read whole rather than
+    /// through an edge's clamped view.
     UnsupportedCurve {
         /// The edge whose carrier is out of subset.
         edge: EdgeKey,
@@ -352,14 +351,14 @@ impl StepExportError {
                 "step export: face {face:?}'s surface ({kind}) has no printer in the \
                  analytic subset (every elementary surface prints, and a DESCRIBED \
                  NURBS surface prints as B_SPLINE_SURFACE_WITH_KNOTS; what refuses \
-                 is the no-description-yet placeholder, which is a mid-surgery fact, \
+                 is a face whose surface is still pending, a mid-surgery fact, \
                  and an approximating surface, which refuses rather than printing \
                  its fit as though it were the described geometry)"
             ),
             Self::UnsupportedCurve { edge, kind } => write!(
                 f,
-                "step export: edge {edge:?}'s carrier ({kind}) has no printer in the \
-                 analytic subset (every described carrier prints; a placeholder does not)"
+                "step export: edge {edge:?}'s carrier ({kind}) cannot be printed in the \
+                 analytic subset"
             ),
             Self::NullScaffoldEdge { edge } => write!(
                 f,
@@ -520,11 +519,14 @@ fn quoted(s: &str, context: &'static str) -> Result<String, StepExportError> {
     Ok(out)
 }
 
-/// Lookup-only id caches for entities shared across the walk (vertices
-/// and edges are referenced by every adjacent face). Hash maps are
+/// Lookup-only id caches for entities shared across the walk: vertices
+/// and edges are referenced by every adjacent face, and a surface by
+/// every face that wears it, so one surface entity is written per
+/// surface key (`[import]`, "Records follow the file"). Hash maps are
 /// never iterated — output order is the traversal's (D9).
 #[derive(Default)]
 struct SharedIds {
     vertex_points: HashMap<topo::VertexKey, u64>,
     edge_curves: HashMap<EdgeKey, u64>,
+    surfaces: HashMap<topo::SurfaceKey, u64>,
 }

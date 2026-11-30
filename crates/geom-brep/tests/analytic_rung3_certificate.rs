@@ -63,18 +63,14 @@ fn bulged(n: usize, h: f64) -> NurbsCurve3<f64> {
 
 fn plane<T: Real>() -> Surface<T> {
     Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     }
 }
 
 fn cylinder_z<T: Real>() -> Surface<T> {
     Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: Vec3::unit_z(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: T::one(),
-        u_ref: Vec3::unit_x(),
     }
 }
 
@@ -103,7 +99,7 @@ fn certify<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         spec,
         c.eval(t0),
         c.eval(t1),
-        |k| arena.get(k).cloned(),
+        |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(T::from_f64(1.0)),
         band(),
         NurbsLane::certified(),
@@ -247,7 +243,7 @@ fn a_schedule_defect_refuses_as_itself() {
             c.eval(1.0),
         ),
     ] {
-        let surfaces = |k| arena.get(k).cloned();
+        let surfaces = |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale);
         let refused = EdgeCurve::certify(
             spec,
             start,
@@ -289,7 +285,7 @@ fn rest_re_derives_an_analytic_rung3_edges_certificate() {
         param_end: 1.0,
     };
     let (start, end) = (c.eval(0.0), c.eval(1.0));
-    let surfaces = |k| arena.get(k).cloned();
+    let surfaces = |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale);
     let certified = EdgeCurve::certify(
         spec,
         start,
@@ -340,10 +336,8 @@ fn steinmetz_arc(a: f64, b: f64) -> NurbsCurve3<f64> {
 
 fn cylinder_about(axis: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
     Surface::Cylinder {
-        origin: Point3::origin(),
-        axis,
+        frame: geom::Frame::new(Point3::origin(), axis, u_ref),
         radius: 1.0,
-        u_ref,
     }
 }
 
@@ -425,7 +419,7 @@ fn certify_over(
         spec,
         c.eval(t0),
         c.eval(t1),
-        |k| arena.get(k).cloned(),
+        |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(1.0),
         band(),
         NurbsLane::certified(),
@@ -534,9 +528,7 @@ fn oscillating(a: f64) -> NurbsCurve3<f64> {
 fn limb_two_halves_the_parts_whose_bound_does_not_clear() {
     let zero = band().zero();
     let side = Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_y(),
-        u_ref: Vec3::unit_z(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_z()),
     };
     let peak = |c: &NurbsCurve3<f64>| {
         (0..=100_000)
@@ -610,9 +602,7 @@ fn waved_between_the_breaks(a: f64) -> NurbsCurve3<f64> {
 fn limb_two_halves_then_stops_on_a_breaks_miss() {
     let band = band();
     let side = Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_y(),
-        u_ref: Vec3::unit_z(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_z()),
     };
     // `∏ⱼ |1/16 − j/8|`, the product at the first halved break.
     let at_a_sixteenth = (1..=8).fold(1.0 / 16.0, |m, j| m * f64::from(2 * j - 1) / 16.0);
@@ -674,17 +664,13 @@ fn limb_two_halves_then_stops_on_a_breaks_miss() {
 fn a_cones_section_retires_the_tube_and_a_torus_operand_certifies() {
     let carrier = bulged(8, 0.0);
     let torus = Surface::Torus {
-        center: Point3::origin(),
-        axis: Vec3::unit_z(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         major_radius: 1.25,
         minor_radius: 0.25,
-        u_ref: Vec3::unit_x(),
     };
     let cone = Surface::Cone {
-        apex: Point3::new(0.0, 0.0, -1.0),
-        axis: Vec3::unit_z(),
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_z(), Vec3::unit_x()),
         half_angle: core::f64::consts::FRAC_PI_4,
-        u_ref: Vec3::unit_x(),
     };
     let got = certify(&carrier, plane(), cone).map(|_| ());
     assert_eq!(got, Ok(()), "the plane×cone section retires the tube");
@@ -705,15 +691,11 @@ fn a_dense_interpolant_of_a_section_certifies_its_tube() {
     let r = 9.0 / 128.0;
     let n = Vec3::new(0.0, 0.6, 0.8);
     let oblique = Surface::Plane {
-        origin: Point3::origin(),
-        normal: n,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), n, Vec3::unit_x()),
     };
     let wall = Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: Vec3::unit_z(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: r,
-        u_ref: Vec3::unit_x(),
     };
     let nodes = 512;
     #[allow(clippy::cast_precision_loss)]
@@ -755,7 +737,7 @@ fn certify_kept(
         spec,
         c.eval(t0),
         c.eval(t1),
-        |k| arena.get(k).cloned(),
+        |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(1.0),
         band(),
         NurbsLane::certified(),
@@ -809,7 +791,7 @@ fn rest_reads_a_locus_only_at_its_own_band_and_surfaces() {
         edge.recertify(
             c.eval(t0),
             c.eval(t1),
-            |k| arena.get(k).cloned(),
+            |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
             geom_core::test_support::fixture_lever(1.0),
             b,
             NurbsLane::certified(),
@@ -826,10 +808,8 @@ fn rest_reads_a_locus_only_at_its_own_band_and_surfaces() {
     let other = Band::new(band().zero(), 2.0 * band().escalate()).unwrap();
     assert_eq!(at(cylinder_z(), other), (0, 1), "another band derives");
     let wider = Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: Vec3::unit_z(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: f64::from_bits(1.0_f64.to_bits() + 1),
-        u_ref: Vec3::unit_x(),
     };
     assert_eq!(at(wider, band()), (0, 1), "a surface an ulp off derives");
 }

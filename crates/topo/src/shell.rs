@@ -14,7 +14,7 @@
 //! is what the construction reads: an inside-out solid (check 7,
 //! [`ValidationError::NegativeVolume`](crate::ValidationError::NegativeVolume)) or an inside-out shell (check
 //! 10) would be hollowed as its complement, and a stale or missing
-//! pcurve row would vanish under the closing mint below. Neither
+//! pcurve row would reach the finish as the verb's own. Neither
 //! reaches the verb, because neither is an [`AtRestBody`](crate::AtRestBody).
 //!
 //! The door reads no second gate: what it takes is the scalar's finished
@@ -179,30 +179,14 @@
 //! that catches a bad wall, and saying otherwise misattributes the
 //! net that is doing the work.
 //!
-//! # The closing mint
+//! # Pcurve rows
 //!
 //! The void door's posture is `Transfers`
 //! (`crate::pcurves::staleness_posture::DECLARED`, the `insert_voids`
 //! row): `Body::revert` carries the cavity's rows key for key (the
 //! plane faces' rows re-stated with their frames, the curved faces'
 //! untouched), the graft copies them verbatim onto fresh keys, and
-//! that row's contract is that the producer's final mint re-derives
-//! every row of the merged body. This verb is a
-//! producer and runs [`crate::pcurves::mint_pcurves`] once, on the
-//! assembled body, before `validate_geometric` — the verb's own
-//! whole-body pass, and it stays whole-body: it is what discharges
-//! `insert_voids`'s `Transfers` row over the WHOLE merged body, which
-//! no per-solid pass covers. One pass suffices: nothing between the
-//! door and the validate reads a stored row, the simultaneous lift
-//! doors mint the rows of their own scope (the solid they were handed)
-//! and touch no other, and every other step is `Neither` for rows.
-//! The pass CLEARS the map first, so it reads none of the operand's
-//! rows; that they were sound is the operand type's promise (above),
-//! and a stale-row operand refuses where it is gated, not here
-//! (`shell9_r2_probes`). The refusal is [`ShellError::Pcurve`], carrying
-//! the mint's refusal whole: a certification refusal ends by its own
-//! ending at the build door, a refusal of the pass itself as the
-//! kernel's.
+//! the finish completes what the void door leaves rowless.
 //!
 //! # The record
 //!
@@ -318,7 +302,9 @@
 //!   re-anchored on the ring corner that stands for its boundary end
 //!   ([`seamed_band`]), so every face and seam of the operand's chart
 //!   survives under its key and no face carries a ring. Built through a
-//!   POLE (a cap of two branches), and between two boundaries (one face
+//!   POLE: one face whose seam ends there, its wrap tip (the cap a full
+//!   revolve mints), or two branches whose seams meet there (a cap cut
+//!   along a meridian). Built between two boundaries (one face
 //!   walking one seam, the band a full revolve mints): that chart's rim
 //!   is TWO bands, one at each boundary, the second a face of its own
 //!   recorded as the rim's [`HoleRim`] row ([`band_between_boundaries`]).
@@ -331,8 +317,8 @@
 //!   [`ShellError::NotValid`] as the boolean's does, and a ringed cone
 //!   or cylinder wall — which props reads — at the mesh.
 //!
-//! Every nesting question the rim stage asks is read in the chart
-//! ([`encloses`]); check 9's contact arm reads only planes, so a curved
+//! Every concentric pair the rim stage orders is read in the chart
+//! ([`is_inner_of_concentric_pair`]); check 9's contact arm reads only planes, so a curved
 //! ring's contact with its outer loop is not decided here.
 //!
 //! # Why step 3 exists, and what the arm is expressible over
@@ -343,16 +329,21 @@
 //! A chart need not arrive that way: it may be several faces meeting
 //! along edges only they share — two half-discs meeting at an apex —
 //! or one face SLIT, its loop walking one edge both ways to join a hole
-//! to its outer cycle. A full revolve mints neither (each plane wall is
+//! to its outer cycle. A full revolve's plane walls are neither (each is
 //! one face, a disc or an annulus carrying its hole as a ring), but the
 //! glue's hypothesis does not name where the operand came from. Gluing
-//! onto either puts the counterpart's boundary ON the designated face's
-//! own — sharing the apex, running back along the slit — and the result
-//! is a body every structural tier blesses and no triangulator accepts.
+//! onto either the apex or the slit puts the counterpart's boundary ON
+//! the designated face's own — sharing the apex, running back along the
+//! slit — and the result is a body every structural tier blesses and no
+//! triangulator accepts.
 //!
 //! Both are facts about how the operand was built rather than about
 //! the region, and step 3 removes them through the Euler doors alone
-//! (`kef`, `kev`, `kemr`). What survives step 3 is genuinely about the
+//! (`kef`, `kev`, `kemr`). A full revolve's curved cap walks its seam
+//! out to the pole and back: on the side that dies in the glue that seam
+//! is a spur, which step 3 kills like the apex; on the side that
+//! survives it is the band's seam, kept, and [`seamed_band`] collapses
+//! its tip onto the ring. What survives step 3 is genuinely about the
 //! region and is refused typed
 //! ([`ShellError::OpenFaceRimNotExpressible`]): a chart whose faces are
 //! not one region, a counterpart boundary that still meets the
@@ -382,6 +373,7 @@
 //! bodies OTHER producers hand the same predicate, which is where
 //! check 9 does its work.
 
+use geom_core::UnitVec3;
 use geom_core::k_stats::{decide, gate_measured};
 use geom_core::ladder::{Answering, Climb, FreeOf, Rung, Undecided, argmin_decided, climb};
 use geom_core::{
@@ -399,8 +391,7 @@ use crate::entity::{
 };
 use crate::euler::EulerOpError;
 use crate::face_normal::plane_outward_normal;
-use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, linked, proven};
-use crate::pcurves::{PcurveMintError, mint_pcurves};
+use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, proven};
 use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 
@@ -614,8 +605,9 @@ pub enum ShellError<T: Real> {
     /// cavity counterpart's boundary meets the designated face's own
     /// boundary rather than sitting strictly inside it; the two
     /// boundaries' holes do not correspond; or a wrapping chart is not
-    /// the band its surgery cuts (not two branches meeting at one pole,
-    /// not one face walking one seam, or the counterpart's corners not
+    /// the band its surgery cuts (neither one face whose seam ends at a
+    /// pole nor two branches whose seams meet at one, not one face
+    /// walking one seam, or the counterpart's corners not
     /// projecting onto the seam strictly inside it, in order). `what`
     /// names which.
     ///
@@ -642,18 +634,6 @@ pub enum ShellError<T: Real> {
         /// The predicate-layer escalation.
         source: Indeterminate,
     },
-    /// The closing pcurve mint refused on the assembled body (module
-    /// docs, "The closing mint"). Every gate before it accepted the
-    /// body — the offsets certified, the void door grafted, the rim
-    /// surgery closed — and the mint's refusal is carried whole
-    /// rather than as the validator's report of a stale row. A
-    /// certification refusal ends by its own ending at the build door
-    /// (the pose lever where an incidence read lands in band); a refusal
-    /// of the pass itself is the kernel's.
-    Pcurve {
-        /// The mint's typed refusal, verbatim.
-        source: PcurveMintError,
-    },
     /// A wall seam the rim surgery shortens to the cavity's corner,
     /// stored as the pair its two faces under-determine, reads mixed
     /// over its kept stretch when the must-carry rule is asked again
@@ -672,7 +652,8 @@ pub enum ShellError<T: Real> {
         refusal: crate::boolean::JoinRefusal,
     },
     /// The assembled result is not a finished body
-    /// ([`crate::AtRestPolicy::finish`]), so it is discarded: every
+    /// ([`crate::AtRestPolicy::finish`]), or the moved cavity's rows do
+    /// not complete before its walls are asked, so it is discarded: every
     /// finding, each read through its family.
     NotValid {
         /// The finish's findings.
@@ -813,16 +794,6 @@ impl<T: Real> ShellError<T> {
                     source.ending(WALL_OR_GEOMETRY),
                 )
             ),
-            // The mint's certification refusal ends by its own ending at
-            // the build door (an incidence read in band is the pose
-            // lever's, not a defect); a refusal of the pass itself, on a
-            // body every gate before it accepted, is the kernel's. The
-            // payload (in `Debug`) names keys the user never saw.
-            Self::Pcurve { source } => write!(
-                f,
-                "the finished thin solid's edges could not be parametrized on its faces{}",
-                ended(at.map(|at| shell_mint_ending(source, at)))
-            ),
             Self::RimSeamMixed { stations, .. } => write!(
                 f,
                 "a wall seam the rim shortens, {stations}. Recourse: {WALL_OR_GEOMETRY}"
@@ -866,7 +837,9 @@ fn cavity_refusal_said(
     use crate::clearance::EngineRefusal as R;
     match refusal {
         R::Sliver { .. } => "a separation sits wholly inside the ambiguity band".into(),
-        R::Budget(_) => "the search spent its budget with pairs of walls still undecided".into(),
+        R::Budget { .. } => {
+            "the search spent its budget with pairs of walls still undecided".into()
+        }
         R::Unsupported { carrier, .. } => {
             format!("a wall is {carrier}, which the certificate does not read").into()
         }
@@ -904,7 +877,7 @@ fn cavity_refusal_ending(
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
-        R::Sliver { .. } | R::Budget(_) | R::WitnessUnverified { .. } => {
+        R::Sliver { .. } | R::Budget { .. } | R::WitnessUnverified { .. } => {
             format!("Recourse: {WALL_OR_GEOMETRY}").into()
         }
         // A torus off its ring convention ends in its half's lever, in band
@@ -924,18 +897,6 @@ fn cavity_refusal_ending(
             KERNEL_DEFECT_ENDING.into()
         }
     }
-}
-
-/// The ending of a pcurve mint the shell op ran: a certification
-/// refusal's own at the build door ([`PcurveMintError::ending`]), the
-/// kernel's defect for a refusal of the pass itself.
-fn shell_mint_ending(
-    source: &PcurveMintError,
-    at: geom_brep::recourse::ReadAt,
-) -> std::borrow::Cow<'static, str> {
-    source
-        .ending(at)
-        .map_or(KERNEL_DEFECT_ENDING.into(), Into::into)
 }
 
 /// `". {ending}"`, or nothing for a payload read at no door.
@@ -1063,11 +1024,6 @@ impl<T: Real> AsShelled<'_, T> {
                 "the shell op asked to fit an offset of {d} m at a tolerance of {tolerance} m, \
                  which its thickness gate and its tolerance never allow. {KERNEL_DEFECT_ENDING}"
             ),
-            R::Pcurve { source } => write!(
-                f,
-                "the offset body's edges could not be parametrized on their faces{}",
-                ended(at.map(|at| shell_mint_ending(source, at)))
-            ),
             error => write!(f, "{}", read_at(error, at)),
         }
     }
@@ -1114,12 +1070,14 @@ impl<T: crate::props::AtRestPolicy> Shelled<T> {
     /// their places. The rim surgery opens each designated chart: on the
     /// outer shell, every designated face is divided into the rim, the
     /// region at each further boundary ([`RimNaming::holes`]) and the
-    /// face itself where it is a branch of a seamed band, with the
-    /// opening removed, the rings' edges and vertices minted in it; a
-    /// divided seam ([`RimNaming::seam_pieces`]) into its pieces and the
-    /// ring corners its pieces end on, its span across the opening
-    /// removed; and an operand seam, slit or apex the chart reduction
-    /// retired ([`ShellNaming::dead`]) into the rims, the rest removed.
+    /// face itself where it is a branch of a seamed band, the rings'
+    /// edges and vertices minted in it; a divided seam
+    /// ([`RimNaming::seam_pieces`]) into its pieces and the ring corners
+    /// its pieces end on; and an operand seam, slit or apex the chart
+    /// reduction retired ([`ShellNaming::dead`]) into the outer rims,
+    /// one of which holds what is left of it. The opening is named as
+    /// no removed member: a record on a designated face or seam is read
+    /// against those cells and lands on them or refuses stale.
     /// On a void, the designated faces are removed, the rim being their
     /// cavity twin's. The cavity twins are new cells and no operand
     /// record names one, so a twin the reduction or the glue retired has
@@ -1129,7 +1087,7 @@ impl<T: crate::props::AtRestPolicy> Shelled<T> {
     #[must_use]
     pub fn lineage(&self) -> crate::Lineage {
         use crate::boolean::Cell;
-        use crate::lineage::{Descent, Division, Fate, Remainder, roots};
+        use crate::lineage::{Descent, Division, Fate, roots};
         let naming = &self.naming;
         let outer: Vec<&RimNaming> = naming
             .rims
@@ -1162,14 +1120,14 @@ impl<T: crate::props::AtRestPolicy> Shelled<T> {
             Fate::Divided(Division {
                 pieces,
                 minted,
-                remainder: Remainder::Removed,
+                removed: Vec::new(),
             })
         };
-        // Every statement is a removal, and removals of one cell merge.
+        // Every statement divides or removes, and two of one cell merge.
         let remove = |lineage: crate::Lineage, cell: Cell, fate: Fate| {
             lineage
-                .with_removal(cell, fate)
-                .unwrap_or_else(|e| unreachable!("the shell states only removals: {e:?}"))
+                .with_division(cell, fate)
+                .unwrap_or_else(|e| unreachable!("the shell keeps no cell it states: {e:?}"))
         };
         let mut lineage = crate::Lineage::new().through_joins(&naming.edge_joins);
         // `dead` is in result keys, and the reductions and the glue kill
@@ -1849,6 +1807,22 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         })?;
     }
 
+    // The questions below read the cavity's stored rows on its curved
+    // faces, which the offset doors left for the finish; they read them
+    // completed, every row the doors kept as kept. A face completion
+    // leaves short has no rows to read, and is the finish's to report:
+    // the door answers with the cavity's finish finding set, the
+    // refusals beside every other finding.
+    crate::finish::fed(
+        &mut cavity,
+        tol,
+        |_| Ok::<(), core::convert::Infallible>(()),
+    )
+    .map_err(|fed| match fed {
+        crate::finish::Fed::NotFinished(findings) => ShellError::NotValid { findings },
+        crate::finish::Fed::Read(never) => match never {},
+    })?;
+
     // ---- Decide: no two moved walls meeting at an angle cross. ----
     moved_walls_cross(&cavity, &partition, thickness, band)?;
 
@@ -2117,10 +2091,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             face: designated,
             error: Box::new(error),
         })?;
-        // The rim stage runs row-free: the closing mint clears the map
-        // and re-derives every row of the assembled body, so a row the
-        // lift wrote, or one a surgery op would mint here, is never
-        // read. Clearing it keeps every op below on its keys-only door.
+        // The rim stage runs row-free, every row dropped for the finish
+        // to derive, which keeps every op below on its keys-only door.
         out.pcurves.clear();
         out.joints.clear();
         // One face per side, loops disjoint. Both reductions retire
@@ -2412,16 +2384,6 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         });
     }
 
-    // ---- The closing mint (module docs, "The closing mint"). ----
-    //
-    // Placed where the boolean places its own, after the last write.
-    // The rim stage clears the map before each chart's surgery, so on
-    // an opened body with a curved face every such face reaches this
-    // line row-free: moved ahead of the rim stage, the pass would leave
-    // them `Unminted` at the validation below (`shell_curved_mouth`'s
-    // cap row and `verbs_shell`'s revolved cups).
-    mint_pcurves(&mut out, tol).map_err(|source| ShellError::Pcurve { source })?;
-
     // ---- One validation, after the join. ----
     out.sweep_and_close();
     // The join (`docs/DESIGN.md`, maximal edges), over every solid: each is written.
@@ -2565,7 +2527,7 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
         check(result.get_loop(l).is_none(), &l, GONE);
     }
     for &g in dead_surfaces {
-        check(result.get_surface(g).is_none(), &g, GONE);
+        check(result.surface_slot(g).is_none(), &g, GONE);
     }
     for &s in dead_shells {
         check(result.get_shell(s).is_none(), &s, GONE);
@@ -2694,9 +2656,10 @@ fn undesignated(face: FaceKey) -> ! {
 /// 1. the chart's faces merge across the edges only they share
 ///    (`kef`), leaving the merged loop walking each killed edge's
 ///    surviving partner twice;
-/// 2. a SPUR — such a duplicate whose far vertex the merge left with
-///    one edge on it, the apex of two half-discs — dies with that
-///    vertex (`kev`);
+/// 2. a SPUR — such a duplicate whose loop walks it out and straight
+///    back ([`crate::surface_boundary::tips`]): the apex of two
+///    half-discs the merge left, or a wrap edge's tip — dies with its
+///    tip (`kev`);
 /// 3. a SLIT — a duplicate still anchored at both ends, joining a hole
 ///    to the outer cycle — splits the loop in two (`kemr`), the
 ///    inner side becoming the ring it always was. On a chart that
@@ -2772,9 +2735,12 @@ fn canonicalize_chart<T: Decide>(
     // on.
     let mut band_seams: Vec<EdgeKey> = Vec::new();
     while let Some((r#loop, he1, he2)) = duplicate_in_loop(body, anchor, &band_seams) {
-        // Whether `he` ends at a valence-one tip, which `kev` kills; a
-        // far vertex whose valence cannot be read refuses.
-        let tip = |body: &Body<T>, he: HeKey| valence(body, body.proven_half_edge_end(he)) == 1;
+        // Whether `he` ends at a tip, which `kev` kills.
+        let tip = |body: &Body<T>, he: HeKey| {
+            !crate::surface_boundary::tips(body, &[he])
+                .unwrap_or_else(|| unreachable!("{he:?} was walked as a member of a live loop"))
+                .is_empty()
+        };
         if tip(body, he1) {
             let killed = body.kev(he1).map_err(|error| ShellError::Rim {
                 face: anchor,
@@ -2803,28 +2769,29 @@ fn canonicalize_chart<T: Decide>(
             half_edge_points(body, &side1),
             half_edge_points(body, &side2),
         );
-        let chart = body.proven_face(anchor).surface().clone();
+        let chart = body.proven_face(anchor).expect_described().clone();
         let escalated = |source| ShellError::Escalated { source };
-        let ring_first = if encloses(&chart, &p1, &p2, band).map_err(escalated)? {
-            true
-        } else if encloses(&chart, &p2, &p1, band).map_err(escalated)? {
-            false
-        } else if wraps && band_seam(&chart, body, [&side1, &side2], band)? {
-            // Neither side is a hole, and each winds the period once: the
-            // slit is a band's seam, joining the band's two boundaries,
-            // and the band's surgery cuts it. A wrapping chart whose sides
-            // do not both wind (a hole whose nesting misreads) is no band
-            // and refuses below as the slit it is; `Chart` reads to
-            // just short of the period, so no verb path reaches that
-            // misread today and no row pins it.
-            band_seams.push(proven(&body.half_edges, he1, EntityId::HalfEdge).edge);
-            continue;
-        } else {
-            return Err(not_expressible(
-                "the chart's slit loop splits into two sides neither of which encloses the \
+        let ring_first =
+            if is_inner_of_concentric_pair(&chart, &p1, &p2, band).map_err(escalated)? {
+                true
+            } else if is_inner_of_concentric_pair(&chart, &p2, &p1, band).map_err(escalated)? {
+                false
+            } else if wraps && band_seam(&chart, body, [&side1, &side2], band)? {
+                // Neither side is a hole, and each winds the period once: the
+                // slit is a band's seam, joining the band's two boundaries,
+                // and the band's surgery cuts it. A wrapping chart whose sides
+                // do not both wind (a hole whose nesting misreads) is no band
+                // and refuses below as the slit it is; `Chart` reads to
+                // just short of the period, so no verb path reaches that
+                // misread today and no row pins it.
+                band_seams.push(proven(&body.half_edges, he1, EntityId::HalfEdge).edge);
+                continue;
+            } else {
+                return Err(not_expressible(
+                    "the chart's slit loop splits into two sides neither of which encloses the \
                  other, so neither is the hole",
-            ));
-        };
+                ));
+            };
         let (a, b) = if ring_first { (he1, he2) } else { (he2, he1) };
         let made = body.kemr(a, b).map_err(|error| ShellError::Rim {
             face: anchor,
@@ -2837,7 +2804,7 @@ fn canonicalize_chart<T: Decide>(
             let (outer, _) = body.proven_face(anchor).outer();
             (loop_points(body, made.ring), loop_points(body, outer))
         };
-        if !encloses(&chart, &ring_pts, &outer_pts, band)
+        if !is_inner_of_concentric_pair(&chart, &ring_pts, &outer_pts, band)
             .map_err(|source| ShellError::Escalated { source })?
         {
             return Err(not_expressible(
@@ -2946,7 +2913,7 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
     faces: &[FaceKey],
     band: Band,
 ) -> Result<bool, ShellError<T>> {
-    let surface = body.proven_face(faces[0]).surface();
+    let surface = body.proven_face(faces[0]).expect_described();
     let (Some(_), Some(chart)) = (
         crate::pcurves::chart_u_period(surface, band),
         crate::chart::Chart::of(surface),
@@ -3044,17 +3011,20 @@ struct SeamedRim {
 /// its outer boundary, its seams cut short, and the dying side's
 /// boundary.
 ///
-/// `host_faces` are the surviving chart's faces, unreduced: two
-/// branches, and `seams` the two edges they meet along. Both run from
-/// the host's boundary to one POLE, a vertex nothing else reaches, and
-/// the guest — reduced to one ring-free face — lies over the pole on the
-/// same surface.
+/// `host_faces` are the surviving chart's faces, unreduced, and `seams`
+/// the edges they lie on both sides of: one face whose one seam, a wrap
+/// edge, ends at its tip, read off the face's loop walk
+/// ([`crate::surface_boundary::tips`]); or two branches meeting along
+/// two seams at a vertex nothing else reaches. Either way the seams run
+/// from the host's boundary to that POLE, and the guest — reduced to one
+/// ring-free face — lies over the pole on the same surface.
 ///
 /// The surgery keeps every surviving edge: the glue (`kfmrh`) makes the
 /// guest's boundary a ring of the first host face, and each seam's pole
 /// end is then RE-ANCHORED on the ring vertex that corresponds to its
 /// boundary end, through a strut along the seam's own carrier that
-/// `kev` collapses. Two seams cannot both be re-anchored through one
+/// `kev` collapses. One seam's tip is collapsed so directly. Two seams
+/// cannot both be re-anchored through one
 /// pole, so the second is first moved off it onto a copy of it
 /// (`mev_null`), and the strut that would reach its ring vertex
 /// splits the first face (`mef`) along the first seam; the piece that
@@ -3088,34 +3058,49 @@ fn seamed_band<T: Decide + crate::props::AtRestPolicy>(
         face: designated,
         error: error.from_driver(),
     };
-    let ends = crate::query::edge_ends::<T>;
-    // The pole: the one vertex every seam reaches and nothing else does.
-    let pole = {
-        let (a, b) = ends(body, seams[0]);
-        [a, b].into_iter().find(|&v| {
-            valence(body, v) == seams.len()
-                && seams.iter().all(|&e| {
-                    let (s, t) = ends(body, e);
-                    s == v || t == v
-                })
-        })
-    };
-    // Two seams, one per branch boundary. One seam ending at a pole
-    // would leave the pole a strut tip, which tier 2 refuses at rest,
-    // so no finished operand carries it.
-    let (Some(pole), 2) = (pole, seams.len()) else {
-        return Err(not_expressible(
-            "the designated chart wraps its period, but it is not two branches whose seams \
-             meet at one pole",
-        ));
-    };
     let host = host_faces[0];
     let host_surface = proven(&body.faces, host, EntityId::Face).surface;
-    // The host face's corner at the pole: `into` arrives along one seam,
-    // `out_of` leaves along the other (along the same seam, on a spur).
     let host_cycle = cycle_of(body, body.proven_face(host).outer().0);
     let at = |body: &Body<T>, he: HeKey| proven(&body.half_edges, he, EntityId::HalfEdge).start;
-    let Some(&out_of) = host_cycle.iter().find(|&&he| at(body, he) == pole) else {
+    // The pole. One seam is a wrap edge kept to its end: the pole is its
+    // tip, read off the face's loop walk. Two seams, one per branch,
+    // meet at a pole nothing else reaches.
+    let pole = match (host_faces, seams) {
+        (&[_], &[_]) => {
+            let tips = crate::surface_boundary::tips(body, &host_cycle).unwrap_or_else(|| {
+                unreachable!("{host:?}'s outer loop was walked live, so its tips resolve")
+            });
+            match tips[..] {
+                [tip] => Some(Pole::Tip(tip)),
+                _ => None,
+            }
+        }
+        (&[_, _], &[a, b]) => {
+            let ends = crate::query::edge_ends::<T>;
+            let (s, t) = ends(body, a);
+            [s, t]
+                .into_iter()
+                .find(|&v| {
+                    valence(body, v) == 2
+                        && [a, b].iter().all(|&e| {
+                            let (s, t) = ends(body, e);
+                            s == v || t == v
+                        })
+                })
+                .map(Pole::Branches)
+        }
+        _ => None,
+    };
+    let Some(pole) = pole else {
+        return Err(not_expressible(
+            "the designated chart wraps its period, but it is neither one face whose seam ends \
+             at a pole nor two branches whose seams meet at one",
+        ));
+    };
+    let (Pole::Tip(pole_vertex) | Pole::Branches(pole_vertex)) = pole;
+    // The host face's corner at the pole: `into` arrives along one seam,
+    // `out_of` leaves along the other (along the same seam, at a tip).
+    let Some(&out_of) = host_cycle.iter().find(|&&he| at(body, he) == pole_vertex) else {
         return Err(not_expressible(
             "the designated chart wraps its period, but its first face does not reach the pole",
         ));
@@ -3133,13 +3118,16 @@ fn seamed_band<T: Decide + crate::props::AtRestPolicy>(
         ));
     };
     let point = |body: &Body<T>, v: VertexKey| body.resolve_vertex_point(v, crate::live::Proven);
-    let (p_pole, p_ga, p_gb) = (point(body, pole), point(body, ga), point(body, gb));
+    let (p_pole, p_ga, p_gb) = (point(body, pole_vertex), point(body, ga), point(body, gb));
     // Each corner the seams will end on lies on its seam strictly
     // between the boundary and the pole: the band between the boundary
     // and the ring is then the designated face's own, and not a stretch
     // of its surface past the boundary (a junction the cavity's wall
     // meets below the designated face's own).
-    for (seam, boundary, corner) in [(ea, ba, p_ga), (eb, bb, p_gb)] {
+    for (seam, boundary, corner) in [(ea, ba, p_ga), (eb, bb, p_gb)]
+        .into_iter()
+        .take(seams.len())
+    {
         let p_boundary = point(body, boundary);
         let reach = along(
             body,
@@ -3159,91 +3147,129 @@ fn seamed_band<T: Decide + crate::props::AtRestPolicy>(
         }
     }
 
-    // The second seam leaves the pole for a copy of it (a null edge), so
-    // the pole can be collapsed onto one ring vertex and the copy onto
-    // the other.
-    let made = body
-        .mev_null(
-            crate::euler::MevSite::Fan {
-                he1: out_of,
-                he2: {
-                    let data = proven(&body.edges, ea, EntityId::Edge);
-                    if data.he_plus == into {
-                        data.he_minus
-                    } else {
-                        data.he_plus
-                    }
-                },
-            },
-            crate::null::NewVertexSide::Above,
-        )
-        .map_err(rim_error)?;
-    let (station, off_pole) = (made.vertex, made.he_plus);
-
-    // The glue: the guest's boundary becomes a ring of the host face.
-    let fused = glue_ring(body, host, guest, designated, tol, dead)?;
-    let (ring_edges, ring_vertices) = ring_rows(body, fused.ring, rows);
-    let ring_cycle = cycle_of(body, fused.ring);
-    let leaving = |v: VertexKey| {
-        ring_cycle
-            .iter()
-            .copied()
-            .find(|&he| proven(&body.half_edges, he, EntityId::HalfEdge).start == v)
+    // The shared core. The glue makes the guest's boundary a ring of the
+    // host face; a strut along a seam's carrier joins the vertex `target`
+    // leaves to the ring corner `ring` leaves; `kev` collapses the strut's
+    // half that ends at `moved`, re-anchoring `seam` on the corner.
+    let glue = |body: &mut Body<T>, dead: &mut ShellRetired| {
+        let fused = glue_ring(body, host, guest, designated, tol, dead)?;
+        let rows = ring_rows(body, fused.ring, rows);
+        Ok::<_, ShellError<T>>((fused.ring, rows))
+    };
+    let leaving = |body: &Body<T>, ring: LoopKey, v: VertexKey| {
+        cycle_of(body, ring)
+            .into_iter()
+            .find(|&he| at(body, he) == v)
             .unwrap_or_else(|| unreachable!("{v:?} is a corner of the ring it was read off"))
     };
-    let (ra, rb) = (leaving(ga), leaving(gb));
-
-    // The strut that re-anchors the first seam, and the half of it that
-    // runs from the ring vertex to the pole, which `kev` collapses.
-    let collapse = |body: &Body<T>, plus: HeKey, minus: HeKey, tip: VertexKey| {
-        if body.proven_half_edge_end(plus) == tip {
-            plus
+    let collapse = |body: &mut Body<T>,
+                    strut: (HeKey, HeKey),
+                    seam: EdgeKey,
+                    moved: VertexKey,
+                    corner: geom_core::Point3<T>| {
+        let half = if body.proven_half_edge_end(strut.0) == moved {
+            strut.0
         } else {
-            minus
+            strut.1
+        };
+        let spec = re_anchored(body, seam, moved, corner, designated, band)?;
+        body.kev_describing(half, &[(seam, spec)], tol)
+            .map(|killed| killed.killed_vertex)
+            .map_err(rim_error)
+    };
+
+    let ring = match pole {
+        // One seam: the strut runs from the tip to its ring corner and
+        // the tip is collapsed onto it.
+        Pole::Tip(tip) => {
+            let (ring, rows) = glue(body, dead)?;
+            let joined = body
+                .mekr(
+                    crate::euler_ring::MekrSite::Cycles {
+                        target: out_of,
+                        ring: leaving(body, ring, ga),
+                    },
+                    along(body, ea, p_pole, p_ga, host_surface, band, designated)?,
+                    tol,
+                )
+                .map_err(rim_error)?;
+            dead.loops.push(joined.killed_ring);
+            let killed = collapse(body, (joined.he_plus, joined.he_minus), ea, tip, p_ga)?;
+            dead.vertices.push(killed);
+            (ring, rows)
+        }
+        // Two seams cannot both be re-anchored through one pole, so the
+        // second first leaves it for a copy of it (a null edge), the
+        // `station`. Its strut joins the station to its ring corner; the
+        // first's splits the first face along the first seam, and the new
+        // face, holding the pole and the scaffold between the seams, dies
+        // into the second host face. Each strut then collapses.
+        Pole::Branches(pole) => {
+            let made = body
+                .mev_null(
+                    crate::euler::MevSite::Fan {
+                        he1: out_of,
+                        he2: {
+                            let data = proven(&body.edges, ea, EntityId::Edge);
+                            if data.he_plus == into {
+                                data.he_minus
+                            } else {
+                                data.he_plus
+                            }
+                        },
+                    },
+                    crate::null::NewVertexSide::Above,
+                )
+                .map_err(rim_error)?;
+            let (station, off_pole) = (made.vertex, made.he_plus);
+            let (ring, rows) = glue(body, dead)?;
+            let (ra, rb) = (leaving(body, ring, ga), leaving(body, ring, gb));
+            let joined = body
+                .mekr(
+                    crate::euler_ring::MekrSite::Cycles {
+                        target: out_of,
+                        ring: rb,
+                    },
+                    along(body, eb, p_pole, p_gb, host_surface, band, designated)?,
+                    tol,
+                )
+                .map_err(rim_error)?;
+            dead.loops.push(joined.killed_ring);
+            let split = body
+                .mef(
+                    crate::euler::MefSite::Chords {
+                        he1: off_pole,
+                        he2: ra,
+                    },
+                    along(body, ea, p_pole, p_ga, host_surface, band, designated)?,
+                    crate::euler::FaceSurface::Inherit,
+                    tol,
+                )
+                .map_err(rim_error)?;
+            body.kef(off_pole).map_err(rim_error)?;
+            collapse(body, (joined.he_plus, joined.he_minus), eb, station, p_gb)?;
+            let killed = collapse(body, (split.he_plus, split.he_minus), ea, pole, p_ga)?;
+            dead.vertices.push(killed);
+            (ring, rows)
         }
     };
-    let joined = body
-        .mekr(
-            crate::euler_ring::MekrSite::Cycles {
-                target: out_of,
-                ring: rb,
-            },
-            along(body, eb, p_pole, p_gb, host_surface, band, designated)?,
-            tol,
-        )
-        .map_err(rim_error)?;
-    dead.loops.push(joined.killed_ring);
-    let split = body
-        .mef(
-            crate::euler::MefSite::Chords {
-                he1: off_pole,
-                he2: ra,
-            },
-            along(body, ea, p_pole, p_ga, host_surface, band, designated)?,
-            crate::euler::FaceSurface::Inherit,
-            tol,
-        )
-        .map_err(rim_error)?;
-    // The new face holds the pole and the scaffold between the two
-    // seams; it dies into the second host face.
-    body.kef(off_pole).map_err(rim_error)?;
-    let to_station = collapse(body, joined.he_plus, joined.he_minus, station);
-    let to_pole = collapse(body, split.he_plus, split.he_minus, pole);
-    let moved = re_anchored(body, eb, station, p_gb, designated, band)?;
-    body.kev_describing(to_station, &[(eb, moved)], tol)
-        .map_err(rim_error)?;
-    let moved = re_anchored(body, ea, pole, p_ga, designated, band)?;
-    let killed = body
-        .kev_describing(to_pole, &[(ea, moved)], tol)
-        .map_err(rim_error)?;
-    dead.vertices.push(killed.killed_vertex);
+    let (ring, (ring_edges, ring_vertices)) = ring;
     Ok(SeamedRim {
         face: host,
-        ring: fused.ring,
+        ring,
         ring_edges,
         ring_vertices,
         seam_pieces: Vec::new(),
     })
+}
+
+/// The pole of a chart that wraps through one ([`seamed_band`]).
+#[derive(Clone, Copy)]
+enum Pole {
+    /// The tip of one face's one seam, a wrap edge.
+    Tip(VertexKey),
+    /// The vertex two branches' two seams meet at.
+    Branches(VertexKey),
 }
 
 /// **The rim of a chart that wraps its period between two boundaries**,
@@ -3582,8 +3608,8 @@ fn along<T: Decide>(
     band: Band,
     designated: FaceKey,
 ) -> Result<geom_brep::EdgeCurveSpec<T>, ShellError<T>> {
-    let data = proven(&body.edges, edge, EntityId::Edge);
-    let Some(curve) = body.edge_curve_linked(edge, data).certified() else {
+    let data = body.proven_edge(edge);
+    let Some(curve) = data.certified() else {
         unreachable!("{edge:?} is a seam of a finished wall, and a finished wall has no null edge")
     };
     let (t0, t1) = curve.params();
@@ -3640,12 +3666,13 @@ fn re_anchored<T: Decide>(
     designated: FaceKey,
     band: Band,
 ) -> Result<geom_brep::EdgeCurveSpec<T>, ShellError<T>> {
-    let data = proven(&body.edges, edge, EntityId::Edge);
-    let Some(curve) = body.edge_curve_linked(edge, data).certified() else {
+    let data = body.proven_edge(edge);
+    let Some(curve) = data.certified() else {
         unreachable!("{edge:?} is a seam of a finished wall, which has no null edge")
     };
     let (t0, t1) = curve.params();
-    let starts_there = proven(&body.half_edges, data.he_plus, EntityId::HalfEdge).start == moved;
+    let starts_there =
+        proven(&body.half_edges, data.record().he_plus, EntityId::HalfEdge).start == moved;
     let Some(landed) = curve
         .carrier()
         .param_near(onto, if starts_there { t0 } else { t1 })
@@ -3736,6 +3763,91 @@ mod rim_seam_rows {
     }
 }
 
+#[cfg(test)]
+mod pcurve_finding_endings {
+    #![allow(clippy::unwrap_used)]
+    use super::ShellError;
+    use crate::entity::{FaceKey, HalfEdgeKey};
+    use crate::pcurves::PcurveMintError;
+    use crate::validate::ValidationError;
+    use geom_brep::{OffMargin, PcurveCertifyError};
+    use geom_core::MarginDiag;
+
+    /// The thin solid's finding set holding `finding` alone, as the
+    /// finish or the cavity's completion reports it.
+    fn not_valid(finding: PcurveMintError) -> ShellError<f64> {
+        ShellError::NotValid {
+            findings: crate::NotFinished::new(vec![ValidationError::Pcurve { finding }]),
+        }
+    }
+
+    /// **A completion refusal at the shell door ends as the finish's
+    /// finding does, at rest** (D4 ¶1 (iv); [`crate::NotFinished`] reads
+    /// its findings at rest at every door): an incidence read in band
+    /// ends in the pose lever, never a defect, and a definite miss in the
+    /// at-rest "kernel defect or a damaged file"; an undecided reading of
+    /// the walk "not yet", a torn loop a defect. No arena key is spelled.
+    #[test]
+    fn a_completion_refusal_ends_by_its_own_ending() {
+        let incidence = |margin| PcurveMintError::Certify {
+            half_edge: HalfEdgeKey::default(),
+            error: PcurveCertifyError::Incidence(geom_brep::IncidenceRefusal::off_chart(
+                geom::SurfaceKind::Cone,
+                geom::CurveKind::Circle,
+                "WHY",
+                margin,
+            )),
+        };
+        let in_band = Some(OffMargin::InBand(MarginDiag::value(4e-9)));
+        for (margin, defect) in [(in_band, false), (None, true)] {
+            let text = not_valid(incidence(margin)).render(geom_brep::recourse::Reading::Build);
+            assert_eq!(
+                text.matches("kernel defect").count(),
+                usize::from(defect),
+                "{text}"
+            );
+            assert_eq!(
+                text.contains(geom_brep::recourse::INCIDENCE_AT_POSE.lever),
+                !defect,
+                "{text}"
+            );
+        }
+        let cause = geom_core::Indeterminate {
+            margin: MarginDiag::value(5e-9),
+            band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
+            predicate: Some("pcurve_loop_v_stretch"),
+            terminal_sliver: false,
+        };
+        for (finding, defect) in [
+            (
+                PcurveMintError::NetStretchUndecided {
+                    half_edge: HalfEdgeKey::default(),
+                    cause,
+                },
+                false,
+            ),
+            (
+                PcurveMintError::LoopNotClosed {
+                    face: FaceKey::default(),
+                },
+                true,
+            ),
+        ] {
+            let text = not_valid(finding).render(geom_brep::recourse::Reading::Build);
+            assert_eq!(
+                text.matches("kernel defect").count(),
+                usize::from(defect),
+                "{text}"
+            );
+            assert_eq!(text.contains("no way through yet"), !defect, "{text}");
+            assert!(
+                !text.contains("FaceKey") && !text.contains("HalfEdgeKey"),
+                "{text}"
+            );
+        }
+    }
+}
+
 /// **A cavity wall's torus off its ring convention ends in its half's
 /// lever**, in band or decided, as the convention ends it at every door
 /// (`geom_brep::TorusRefusal::recourse`), and is said in the half's own
@@ -3753,11 +3865,13 @@ mod cavity_torus_endings {
     fn wall(major: f64, minor: f64, band: Band) -> EngineRefusal {
         let p = |x: f64| Interval::from_bounds(x, x);
         let torus = geom::Surface::Torus {
-            center: Point3::new(p(0.0), p(0.0), p(0.0)),
-            axis: Vec3::new(p(0.0), p(0.0), p(1.0)),
+            frame: geom::Frame::new(
+                Point3::new(p(0.0), p(0.0), p(0.0)),
+                Vec3::new(p(0.0), p(0.0), p(1.0)),
+                Vec3::new(p(1.0), p(0.0), p(0.0)),
+            ),
             major_radius: p(major),
             minor_radius: p(minor),
-            u_ref: Vec3::new(p(1.0), p(0.0), p(0.0)),
         };
         match crate::injective::by_kind(crate::FaceKey::default(), &torus, band) {
             Err(refusal @ EngineRefusal::TorusNotRing { .. }) => refusal,
@@ -3813,97 +3927,6 @@ mod cavity_torus_endings {
     }
 }
 
-#[cfg(test)]
-mod mint_endings {
-    #![allow(clippy::unwrap_used)]
-    use super::ShellError;
-    use crate::entity::{FaceKey, HalfEdgeKey};
-    use crate::pcurves::PcurveMintError;
-    use crate::replace_face::ReplaceFaceError;
-    use geom_brep::{OffMargin, PcurveCertifyError};
-    use geom_core::{KERNEL_DEFECT_ENDING, MarginDiag};
-
-    /// **The closing mint's refusal ends by its own ending at the build
-    /// door** (D4 ¶1 (iv)), through both shell arms that carry it: an
-    /// incidence read in band ends in the pose lever, never a defect, and
-    /// a definite miss in the kernel's defect, once; an undecided reading
-    /// of the pass "not yet", a torn loop the defect. No arena key is
-    /// spelled.
-    #[test]
-    fn the_shell_ops_mint_refusal_ends_by_its_own_ending() {
-        let mint = |margin| PcurveMintError::Certify {
-            half_edge: HalfEdgeKey::default(),
-            error: PcurveCertifyError::Incidence(geom_brep::IncidenceRefusal::off_chart(
-                geom::SurfaceKind::Cone,
-                geom::CurveKind::Circle,
-                "WHY",
-                margin,
-            )),
-        };
-        let in_band = Some(OffMargin::InBand(MarginDiag::value(4e-9)));
-        for (margin, defect) in [(in_band, false), (None, true)] {
-            let shell: ShellError<f64> = ShellError::Pcurve {
-                source: mint(margin),
-            };
-            let face: ShellError<f64> = ShellError::Face {
-                face: FaceKey::default(),
-                error: Box::new(ReplaceFaceError::Pcurve {
-                    source: mint(margin),
-                }),
-            };
-            for refusal in [shell, face] {
-                let text = refusal.render(geom_brep::recourse::Reading::Build);
-                assert_eq!(
-                    text.matches(KERNEL_DEFECT_ENDING).count(),
-                    usize::from(defect),
-                    "{text}"
-                );
-                assert_eq!(
-                    text.contains(geom_brep::recourse::INCIDENCE_AT_POSE.lever),
-                    !defect,
-                    "{text}"
-                );
-            }
-        }
-        // A refusal of the pass itself ends by its own arm: an undecided
-        // reading "not yet", a torn loop the kernel's defect, once.
-        let cause = geom_core::Indeterminate {
-            margin: MarginDiag::value(5e-9),
-            band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("pcurve_loop_v_stretch"),
-            terminal_sliver: false,
-        };
-        for (source, defect) in [
-            (
-                PcurveMintError::NetStretchUndecided {
-                    half_edge: HalfEdgeKey::default(),
-                    cause,
-                },
-                false,
-            ),
-            (
-                PcurveMintError::LoopNotClosed {
-                    face: FaceKey::default(),
-                },
-                true,
-            ),
-        ] {
-            let text =
-                ShellError::<f64>::Pcurve { source }.render(geom_brep::recourse::Reading::Build);
-            assert_eq!(
-                text.matches(KERNEL_DEFECT_ENDING).count(),
-                usize::from(defect),
-                "{text}"
-            );
-            assert_eq!(text.contains("no way through yet"), !defect, "{text}");
-            assert!(
-                !text.contains("FaceKey") && !text.contains("HalfEdgeKey"),
-                "{text}"
-            );
-        }
-    }
-}
-
 /// The half-edges of `r#loop` in cycle order. Every loop the seamed
 /// band reads bounds a face of a finished wall or is a ring the glue
 /// just made of one, so it is a cycle.
@@ -3940,12 +3963,12 @@ fn pair_rings<T: Decide>(
     let source_rings = rings_of(source);
     let not_expressible =
         |what: &'static str| ShellError::OpenFaceRimNotExpressible { face: rim, what };
-    let chart = body.proven_face(rim).surface().clone();
+    let chart = body.proven_face(rim).expect_described().clone();
     let escalated = |source| ShellError::Escalated { source };
     match (&rim_rings[..], &source_rings[..]) {
         ([], []) => Ok(Vec::new()),
         ([rim_ring], [source_ring]) => {
-            if encloses(
+            if is_inner_of_concentric_pair(
                 &chart,
                 &loop_points(body, *source_ring),
                 &loop_points(body, *rim_ring),
@@ -3956,7 +3979,7 @@ fn pair_rings<T: Decide>(
                 Err(not_expressible(
                     "the designated face's hole does not sit inside the cavity counterpart's",
                 ))
-            } else if encloses(
+            } else if is_inner_of_concentric_pair(
                 &chart,
                 &loop_points(body, *rim_ring),
                 &loop_points(body, *source_ring),
@@ -3995,9 +4018,10 @@ fn duplicate_in_loop<T: Real>(
     for (r#loop, members, _) in view.boundary_by_loop() {
         let mut cycle = Vec::new();
         for member in members {
-            let BoundaryMember::Edge { he, ek, .. } = member else {
+            let BoundaryMember::Edge { edge, he, .. } = member else {
                 continue;
             };
+            let ek = edge.key();
             if !skip.contains(&ek) {
                 cycle.push((he, ek));
             }
@@ -4069,15 +4093,9 @@ fn half_edge_points<T: Decide>(body: &Body<T>, run: &[HeKey]) -> Vec<geom_core::
     let mut out = Vec::new();
     for &he in run {
         let key = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-        let edge = linked(
-            &body.edges,
-            key,
-            EntityId::Edge,
-            EntityId::HalfEdge(he),
-            "edge",
-        );
+        let edge = body.linked_edge(key, EntityId::HalfEdge(he), "edge");
         // A null edge has no carrier to sample, and no extent either.
-        let Some(geom) = body.edge_curve_linked(key, edge).certified() else {
+        let Some(geom) = edge.certified() else {
             continue;
         };
         for i in 0..=8 {
@@ -4098,9 +4116,12 @@ fn loop_points<T: Decide>(
     half_edge_points(body, &body.loop_walk(first).closed("loop", first))
 }
 
-/// Whether `inner` is the ENCLOSED one of two nested loops on the
+/// Whether `inner` is the inner of a CONCENTRIC pair of loops on the
 /// chart `surface`, by mean radius about the pair's common centroid,
-/// read in that chart ([`chart_read`]).
+/// read in that chart ([`chart_read`]). An ordering of two loops known
+/// nested, not a containment statement ([`crate::loop_side`]'s module
+/// docs): a ring threading one arm of a thin cross is nested in it and
+/// reads un-nested here.
 ///
 /// The comparison is a mean radius and not a containment proof, and
 /// that is exactly the claim the callers need: the loops compared here
@@ -4111,7 +4132,7 @@ fn loop_points<T: Decide>(
 /// being read off this. One margin, one decide, metered as the length
 /// it is; a read that cannot be decided escalates rather than answering
 /// "not enclosed".
-fn encloses<T: Decide>(
+fn is_inner_of_concentric_pair<T: Decide>(
     surface: &geom::Surface<T>,
     inner: &[geom_core::Point3<T>],
     outer: &[geom_core::Point3<T>],
@@ -4193,7 +4214,7 @@ fn chart_read<T: Decide>(
                 T::zero()
             }
             // A whole number of periods bringing this run's mean within
-            // half a period of the first run's. The pairs `encloses` exists
+            // half a period of the first run's. The pairs `is_inner_of_concentric_pair` exists
             // for are concentric by construction (its doc), so the inner's
             // mean lies inside the outer's span and no tie arises. It is
             // also asked of pairs not known to nest: both orders before a
@@ -4283,7 +4304,7 @@ fn offset_door<T: Decide>(
     let all_planar = body
         .face_views()
         .filter(|f| scope.holds_face(f.key()))
-        .all(|f| matches!(f.surface(), geom::Surface::Plane { .. }));
+        .all(|f| matches!(f.expect_described(), geom::Surface::Plane { .. }));
     if all_planar {
         return Ok(OffsetDoor::Planar);
     }
@@ -4340,6 +4361,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::NeighborPairUnroutable { edge, .. }
         | ReplaceFaceError::FittedBoundaryUnsupported { edge, .. }
         | ReplaceFaceError::CarrierLaneUnsupported { edge, .. }
+        | ReplaceFaceError::MovedCircleCollapses { edge, .. }
         | ReplaceFaceError::IsoRow { edge, .. }
         | ReplaceFaceError::Op {
             edge: Some(edge), ..
@@ -4348,7 +4370,6 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::EmptyGroup
         | ReplaceFaceError::Escalated { .. }
         | ReplaceFaceError::Op { edge: None, .. }
-        | ReplaceFaceError::Pcurve { .. }
         | ReplaceFaceError::Join { .. }
         | ReplaceFaceError::ResultNotClosed { .. } => None,
     }
@@ -4375,7 +4396,7 @@ fn lift_to<T: Decide>(
 ) -> Result<T, ReplaceFaceError<T>> {
     let surface = |face: FaceKey| {
         let view = body.proven_face(face);
-        view.surface()
+        view.expect_described()
     };
     let d = match geom_brep::offset_distance(surface(from[0]), surface(onto)) {
         Ok(d) => d,
@@ -4418,14 +4439,8 @@ fn loop_rekeyed<T: Decide>(
     let mut descriptions = Vec::new();
     for he in body.loop_walk(first).closed("loop", first) {
         let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-        let data = linked(
-            &body.edges,
-            edge,
-            EntityId::Edge,
-            EntityId::HalfEdge(he),
-            "edge",
-        );
-        let Some(curve) = body.edge_curve_linked(edge, data).certified() else {
+        let data = body.linked_edge(edge, EntityId::HalfEdge(he), "edge");
+        let Some(curve) = data.certified() else {
             unreachable!(
                 "{edge:?} bounds a rim face the shell op built from certified walls, and the \
                  surgery mints no null edge"
@@ -4686,18 +4701,21 @@ fn planar_faces<T: Decide>(
     for view in body.face_views() {
         let face = view.key();
         let geom::Surface::Plane {
-            origin,
-            normal,
-            u_ref,
-        } = view.surface()
+            frame: carrier_frame,
+        } = view.expect_described()
         else {
             continue;
         };
-        let normal = plane_outward_normal(view.record(), *normal).vec();
+        let (origin, normal, u_ref) = (
+            carrier_frame.origin(),
+            carrier_frame.axis(),
+            carrier_frame.u_ref(),
+        );
+        let normal = plane_outward_normal(view.record(), normal).vec();
         let frame = InPlane {
-            origin: *origin,
-            u: *u_ref,
-            v: normal.cross(*u_ref),
+            origin,
+            u: u_ref,
+            v: normal.cross(u_ref),
             n: normal,
         };
         let Some((box_u, box_v)) = footprint(body, face, &frame) else {
@@ -4712,7 +4730,7 @@ fn planar_faces<T: Decide>(
                      tier-1-valid body every face is in a shell a solid owns"
                 )
             }),
-            origin: *origin,
+            origin,
             normal,
             u_ref: frame.u,
             v_ref: frame.v,
@@ -4757,8 +4775,8 @@ fn footprint<T: Decide>(
     for member in body.proven_face(face).boundary() {
         let at = frame.point(body.member_point(&member));
         points.push((at.x, at.y));
-        if let crate::live::BoundaryMember::Edge { ek, edge, .. } = member {
-            points.extend(edge_box_in(body, ek, edge, frame));
+        if let crate::live::BoundaryMember::Edge { edge, .. } = member {
+            points.extend(edge_box_in(body, edge, frame));
         }
     }
     let poison = points
@@ -4787,12 +4805,11 @@ fn footprint<T: Decide>(
 /// the cover asserts.
 fn edge_box_in<T: Decide>(
     body: &Body<T>,
-    key: crate::entity::EdgeKey,
-    edge: &crate::entity::Edge,
+    edge: crate::live::EdgeView<'_, T>,
     frame: &InPlane<T>,
 ) -> Vec<(T, T)> {
     use crate::cover::EdgeUncovered;
-    match crate::cover::edge_cover_linked(body, key, edge) {
+    match crate::cover::edge_cover_linked(body, edge) {
         Ok(cover) => cover_box_in(&cover, frame).to_vec(),
         Err(EdgeUncovered::Scaffold) => Vec::new(),
         Err(EdgeUncovered::Carrier(_) | EdgeUncovered::Ends) => {
@@ -4980,7 +4997,7 @@ fn walls_cross<T: Decide>(
     }
     // The point of `L` nearest `a`'s box centre, so every side
     // and position below is a short difference.
-    let d = cross.normalize();
+    let d = UnitVec3::squared(cross);
     let k = a.normal.dot(b.normal);
     let q = a.lo.mid(a.hi);
     let r_a = a.normal.dot(a.origin - q);
@@ -5193,6 +5210,10 @@ impl<T: Decide> MovedWall<T> {
 
     /// [`Self::cut`] with a point on `L` (a Zero side) counted with the
     /// positive side when `zero_up`, else with the negative one.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     fn cut_counting(
         &self,
         line: geom::Line<T>,
@@ -5204,7 +5225,7 @@ impl<T: Decide> MovedWall<T> {
             Sign::Zero => zero_up,
             Sign::Negative => false,
         };
-        let m = self.normal.cross(line.dir);
+        let m = self.normal.cross(line.dir.get());
         let mut sides: Vec<(VertexKey, bool)> = Vec::new();
         // A vertex is decided once, so every edge meeting it reads the
         // same side, and an undecided vertex escalates. A point inside an
@@ -5247,7 +5268,7 @@ impl<T: Decide> MovedWall<T> {
                 // once exactly when its two ends' sides differ, at the
                 // root of its own half-turn.
                 let (a, b) = conic.along(m);
-                let sc = (conic.frame().origin - line.origin).dot(m);
+                let sc = (conic.frame().origin() - line.origin).dot(m);
                 let phi = b.atan2(a);
                 let root = (-sc / (a.powi(2) + b.powi(2)).sqrt())
                     .max(-T::one())
@@ -5389,10 +5410,11 @@ fn moved_walls<T: Decide>(
     let mut out = Vec::new();
     for view in cavity.face_views() {
         let face = view.key();
-        let geom::Surface::Plane { origin, normal, .. } = view.surface() else {
+        let geom::Surface::Plane { frame, .. } = view.expect_described() else {
             continue;
         };
-        let (origin, normal) = (*origin, *normal);
+        let (origin, normal) = (frame.origin(), frame.axis());
+        let (origin, normal) = (origin, normal);
         let mut edges = Vec::new();
         let mut vertices = Vec::new();
         let mut points = Vec::new();
@@ -5407,19 +5429,13 @@ fn moved_walls<T: Decide>(
                 .collect();
             for (i, &he) in cycle.iter().enumerate() {
                 let h = proven(&cavity.half_edges, he, EntityId::HalfEdge);
-                let edge = linked(
-                    &cavity.edges,
-                    h.edge,
-                    EntityId::Edge,
-                    EntityId::HalfEdge(he),
-                    "edge",
-                );
+                let edge = cavity.linked_edge(h.edge, EntityId::HalfEdge(he), "edge");
                 let (start, end) = (ends[i], ends[(i + 1) % ends.len()]);
-                let certified = cavity.edge_curve_linked(h.edge, edge).certified();
+                let certified = edge.certified();
                 // The edge's cover (`boolean::crate::cover::edge_cover_linked`):
                 // `None` for null scaffolding, a chord the wall's own
                 // vertices below hold.
-                let cover = match crate::cover::edge_cover_linked(cavity, h.edge, edge) {
+                let cover = match crate::cover::edge_cover_linked(cavity, edge) {
                     Err(crate::cover::EdgeUncovered::Scaffold) => None,
                     other => Some(other),
                 };
@@ -5429,7 +5445,7 @@ fn moved_walls<T: Decide>(
                         // The carrier's parameter runs with the edge's
                         // plus half.
                         let (t0, t1) = curve.params();
-                        let (v0, v1) = if edge.he_plus == he {
+                        let (v0, v1) = if edge.record().he_plus == he {
                             (start.0, end.0)
                         } else {
                             (end.0, start.0)
@@ -5451,7 +5467,7 @@ fn moved_walls<T: Decide>(
                                     .and_then(|c| c.as_ref().ok())
                                     .map(geom::cover::Cover::ball),
                                 (t0, t1),
-                                edge.he_plus == he,
+                                edge.record().he_plus == he,
                             )),
                         }
                     }
@@ -5589,6 +5605,7 @@ fn check_designation<T: Decide>(
             return Err(ShellError::OpenFaceChartPartial { face, other });
         }
     }
+    let claims = crate::glue::LoopClaims::of(body);
     for (shell, data) in body.shells() {
         let remaining: Vec<FaceKey> = data
             .faces
@@ -5599,7 +5616,7 @@ fn check_designation<T: Decide>(
         if remaining.is_empty() {
             return Err(ShellError::OpenFacesExhaustShell { shell });
         }
-        let components = count_components(body, &remaining);
+        let components = count_components(body, &claims, shell, &data.faces, &remaining);
         if components != 1 {
             return Err(ShellError::OpenFacesDisconnect { shell, components });
         }
@@ -5607,29 +5624,31 @@ fn check_designation<T: Decide>(
     Ok(())
 }
 
-/// How many edge-adjacency components `faces` falls into — the
-/// validator's own pass-11 relation, restricted to a subset.
+/// How many components `remaining`, the faces of `shell`'s list that
+/// are not open, fall into under the glue relation
+/// ([`crate::glue::face_set_glue`]). A hop into an open face is not
+/// followed; a hop out of the shell, or a torn record, panics naming it.
 #[track_caller]
-fn count_components<T: Decide>(body: &Body<T>, faces: &[FaceKey]) -> usize {
-    let mut seen: Vec<FaceKey> = Vec::new();
-    let mut components = 0usize;
-    for seed in faces {
-        if seen.contains(seed) {
-            continue;
-        }
-        components += 1;
-        let mut work = vec![*seed];
-        seen.push(*seed);
-        while let Some(face) = work.pop() {
-            for neighbour in face_neighbours(body, face) {
-                if faces.contains(&neighbour) && !seen.contains(&neighbour) {
-                    seen.push(neighbour);
-                    work.push(neighbour);
-                }
-            }
-        }
+fn count_components<T: Decide>(
+    body: &Body<T>,
+    claims: &crate::glue::LoopClaims,
+    shell: ShellKey,
+    listed: &[FaceKey],
+    remaining: &[FaceKey],
+) -> usize {
+    let glue = crate::glue::face_set_glue(body, claims, remaining, EntityId::Shell(shell));
+    for hop in &glue.leaving {
+        assert!(
+            listed.contains(&hop.to),
+            "shell {shell:?}'s face {:?} reaches {:?} across {:?}, which the shell does not \
+             list: on a tier-1-valid body an edge's two faces share a shell and a face's \
+             shell lists it",
+            hop.from,
+            hop.to,
+            hop.member
+        );
     }
-    components
+    glue.count
 }
 
 /// The faces `face` shares an edge with, for a face a shell's record
@@ -5834,7 +5853,7 @@ mod tests {
             disc.cut(
                 geom::Line {
                     origin: Point3::new(0.0, 0.6, 0.0),
-                    dir: x,
+                    dir: geom::stated_direction(x),
                 },
                 band,
             )
@@ -5846,7 +5865,7 @@ mod tests {
             disc.cut(
                 geom::Line {
                     origin: Point3::new(0.0, 1.5, 0.0),
-                    dir: x,
+                    dir: geom::stated_direction(x),
                 },
                 band,
             )
@@ -5875,7 +5894,7 @@ mod tests {
             half.cut(
                 geom::Line {
                     origin: Point3::new(0.3, 0.0, 0.0),
-                    dir: y,
+                    dir: geom::stated_direction(y),
                 },
                 band,
             )
@@ -5887,7 +5906,7 @@ mod tests {
             half.cut(
                 geom::Line {
                     origin: Point3::new(0.3, 0.0, 0.0),
-                    dir: -y,
+                    dir: geom::stated_direction(-y),
                 },
                 band,
             )
@@ -5913,7 +5932,7 @@ mod tests {
                 .cut(
                     geom::Line {
                         origin: Point3::new(1.0, 0.0, 0.0),
-                        dir: y,
+                        dir: geom::stated_direction(y),
                     },
                     band,
                 )
@@ -6428,7 +6447,7 @@ mod tests {
                     .cut(
                         geom::Line {
                             origin: Point3::new(c, 0.0, 0.0),
-                            dir: up,
+                            dir: geom::stated_direction(up),
                         },
                         band,
                     )
@@ -6444,7 +6463,7 @@ mod tests {
                 .cut(
                     geom::Line {
                         origin: Point3::new(1.5, 0.0, 0.0),
-                        dir: up,
+                        dir: geom::stated_direction(up),
                     },
                     band,
                 )
@@ -6531,9 +6550,11 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let (big, small, d) = (2.0_f64, 1.0_f64, 0.5_f64);
         let oval = geom::Curve3::Spiric {
-            center: Point3::new(0.0, 0.0, 0.0),
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
             major_radius: big,
             minor_radius: small,
             offset: d,
@@ -6558,7 +6579,7 @@ mod tests {
                     .cut(
                         geom::Line {
                             origin: Point3::new(d, c, 0.0),
-                            dir: Vec3::new(0.0, 0.0, 1.0),
+                            dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
                         },
                         band,
                     )
@@ -6588,10 +6609,12 @@ mod tests {
     fn nesting_on_a_cylinder_is_read_in_its_chart() {
         let band = Band::linear(Tol::witness()).unwrap();
         let cylinder = geom::Surface::Cylinder {
-            origin: geom_core::Point3::new(0.0, 0.0, 0.0),
-            axis: geom_core::Vec3::new(0.0, 0.0, 1.0),
+            frame: geom::Frame::new(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            ),
             radius: 1.0,
-            u_ref: geom_core::Vec3::new(1.0, 0.0, 0.0),
         };
         let window = |u0: f64, u1: f64, z0: f64, z1: f64| -> Vec<geom_core::Point3<f64>> {
             let at = |u: f64, z: f64| geom_core::Point3::new(u.cos(), u.sin(), z);
@@ -6620,12 +6643,12 @@ mod tests {
         }
         for (i, (inner, outer)) in pairs.iter().enumerate() {
             assert_eq!(
-                encloses(&cylinder, inner, outer, band),
+                is_inner_of_concentric_pair(&cylinder, inner, outer, band),
                 Ok(true),
                 "pair {i}: in"
             );
             assert_eq!(
-                encloses(&cylinder, outer, inner, band),
+                is_inner_of_concentric_pair(&cylinder, outer, inner, band),
                 Ok(false),
                 "pair {i}: out"
             );
@@ -6660,8 +6683,8 @@ mod tests {
 
     /// A vertex whose orbit does not walk has no valence to answer, so
     /// the read panics naming the walk rather than answer zero, which
-    /// the spur test reads as "not a tip" and sends to the slit's
-    /// `kemr`. A lone vertex meets no edge and answers zero.
+    /// the two-branch pole reading would take as "not the pole". A lone
+    /// vertex meets no edge and answers zero.
     #[test]
     fn valence_panics_on_a_vertex_whose_orbit_does_not_walk() {
         let (body, halves, v) = crate::fixtures::torn_cube_closing_through_another_vertex();
@@ -6692,9 +6715,11 @@ mod tests {
         );
         let face = body.faces().nth(2).unwrap().0;
         let dead = body.add_surface(geom::Surface::Plane {
-            origin: geom_core::Point3::new(0.0, 0.0, 0.0),
-            normal: geom_core::Vec3::new(0.0, 0.0, 1.0),
-            u_ref: geom_core::Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            ),
         });
         body.surfaces.remove(dead);
         body.get_face_mut(face).unwrap().surface = dead;

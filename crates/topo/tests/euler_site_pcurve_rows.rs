@@ -228,7 +228,7 @@ fn a_mekr_on_a_minted_wall_leaves_the_face_complete() {
 
 /// **The op mints nothing onto an unminted face.** A wall whose rows
 /// are detached stores none, and the op mints none onto it: an unminted
-/// face is the producer's closing mint's, and a row minted onto it would
+/// face is the finish's to complete, and a row minted onto it would
 /// half-mint it the other way.
 /// The seed face on the same cylinder keeps its rows, so the op's plan
 /// runs; it reads the face it touches, not the body, and the seed
@@ -662,7 +662,7 @@ fn a_mekr_across_the_principal_azimuth_cut_mints_the_passs_rows() {
 /// re-mints a face that stores nothing. While the strut stands, the
 /// at-rest validation names the strut by its tip; once it is gone,
 /// tier 3 names the rowless wall `Unminted`, its rows derivable. The
-/// producer's closing mint is what restores them.
+/// finish's completion is what derives them.
 #[test]
 fn a_secant_strut_then_killed_leaves_the_wall_unminted_until_the_pass() {
     for kill in ["kemr", "kev"] {
@@ -718,18 +718,11 @@ fn kef_merging_a_complete_face_into_an_unminted_one_leaves_it_half_minted() {
                 .and_then(topo::CurveGeom::certified)
                 .unwrap();
             let (t0, t1) = c.params();
-            let geom::Curve3::Circle(geom::Circle {
-                frame:
-                    geom::Frame {
-                        origin: center,
-                        axis,
-                        u_ref,
-                    },
-                ..
-            }) = *c.carrier()
-            else {
+            let geom::Curve3::Circle(the_circle @ geom::Circle { .. }) = *c.carrier() else {
                 return None;
             };
+            let frame = the_circle.frame();
+            let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             let d = want_at - center;
             let angle = d.dot(axis.cross(u_ref)).atan2(d.dot(u_ref));
             let tau = core::f64::consts::TAU;
@@ -960,11 +953,7 @@ fn a_carrier_that_keeps_its_ends_but_not_its_trace_re_mints_the_face() {
     let u_ref = (p0 - center) / radius;
     let arc = |axis: geom_core::Vec3<f64>| {
         geom::Curve3::Circle(geom::Circle::new(
-            geom::Frame {
-                origin: center,
-                axis,
-                u_ref,
-            },
+            geom::Frame::new(center, axis, u_ref),
             radius,
         ))
     };

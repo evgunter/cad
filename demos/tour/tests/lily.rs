@@ -7,11 +7,11 @@ mod review_probes {
     use pncad::authoring::p2;
     use pncad::geom_core::Tol;
     use pncad::geom_core::{Point3, Vec3};
-    use pncad::prelude::{Open, SurfaceKind};
+    use pncad::prelude::Open;
     use pncad::profile::{ArcSweep, Center};
     use pncad::sweep::WedgeFrames;
+    use pncad::topo::Body;
     use pncad::topo::Surface;
-    use pncad::topo::{AtRestBody, Body, BooleanError, Operand, PairRefusalSite};
 
     fn pieces() -> Vec<Piece<f64>> {
         plant::<f64>(Tol::witness())
@@ -40,15 +40,14 @@ mod review_probes {
     fn torus(b: &Body<f64>) -> (Point3<f64>, Vec3<f64>, f64, f64, Vec3<f64>) {
         let mut found = None;
         for (fk, _) in b.faces() {
-            if let Some(Surface::Torus {
-                center,
-                axis,
+            if let Ok(Surface::Torus {
+                frame,
                 major_radius,
                 minor_radius,
-                u_ref,
             }) = b.face_surface(fk)
             {
-                let t = (*center, *axis, *major_radius, *minor_radius, *u_ref);
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                let t = (center, axis, *major_radius, *minor_radius, u_ref);
                 if let Some(prev) = &found {
                     // Both torus half-bands must share ONE carrier, and
                     // that means EVERY component of it: a comparison
@@ -321,12 +320,8 @@ mod review_probes {
             let mut cones = 0usize;
             for (fk, _) in b.faces() {
                 match b.face_surface(fk) {
-                    Some(Surface::Sphere {
-                        center,
-                        radius,
-                        axis,
-                        ..
-                    }) => {
+                    Ok(Surface::Sphere { frame, radius, .. }) => {
+                        let (center, axis) = (frame.origin(), frame.axis());
                         saw_sphere = true;
                         assert!(
                             axis.cross(tv).norm() < 1e-14,
@@ -337,7 +332,8 @@ mod review_probes {
                         assert!((center.z - cen.1).abs() < 1e-12, "{name} center.z");
                         assert!((radius - rad).abs() < 1e-15, "{name} radius");
                     }
-                    Some(Surface::Cone { axis, .. }) => {
+                    Ok(Surface::Cone { frame, .. }) => {
+                        let axis = frame.axis();
                         cones += 1;
                         assert!(
                             axis.cross(tv).norm() < 1e-14,
@@ -348,17 +344,16 @@ mod review_probes {
                 }
             }
             assert!(
-                saw_sphere && cones == 4,
+                saw_sphere && cones == 2,
                 "{name}: sphere zone between a neck cone and a conical pucker, \
-                 both coaxial with the stem tangent and both halved at the \
-                 revolve seam — saw {cones} cone faces"
+                 both coaxial with the stem tangent, each one face — saw \
+                 {cones} cone faces"
             );
         }
     }
 
-    /// **The weld's door sequence, measured** — VERBS-LILYWELD PR-2's
-    /// opening measurement, carried past the cone's admission to the
-    /// boolean.
+    /// **The weld builds** — VERBS-LILYWELD PR-2's opening measurement,
+    /// carried through the boolean.
     ///
     /// The lantern's throat disk against the arch's end cap is an exact
     /// coincident planar Rest pair, which the union decides on its
@@ -366,13 +361,13 @@ mod review_probes {
     /// the crossing layer reads the WELD CIRCLE — the lantern's neck
     /// rim, which lies on the arch's torus wall as its terminal
     /// meridian circle — as an edge lying on that wall, the carrier
-    /// ladder having decided the neck cone distinct from the torus. The
-    /// union stops at the interior-loop guard on the neck cone against
-    /// the torus wall: a cone and a torus that are not coaxial have no
-    /// section certificate arm. This row is what shows it moving when
-    /// that pair gets one.
+    /// ladder having decided the neck cone distinct from the torus, and
+    /// the interior-loop guard reads the neck cone against the torus
+    /// wall through the section value's cone × torus pose. The union is
+    /// one shell, valid at tier 3, its volume the two parts' sum (they
+    /// meet on the disc and the circle alone).
     #[test]
-    fn the_weld_refuses_at_the_cone_torus_pair() {
+    fn the_weld_builds_through_the_cone_torus_pair() {
         let tol = Tol::witness();
         let ps = pieces();
         let (lant, arch) = (body(&ps, "lily_lantern"), body(&ps, "lily_arch"));
@@ -380,45 +375,19 @@ mod review_probes {
             &finished("lily_lantern", lant.clone(), tol),
             &finished("lily_arch", arch.clone(), tol),
         );
-        let refused = pncad::topo::union(lant, arch, tol).expect_err("the weld still refuses");
-        println!("weld: {refused:?}");
-        let BooleanError::CurvedPairUnsupported {
-            site: PairRefusalSite::InteriorLoopGuard,
-            operand: Operand::A,
-            face,
-            other_face,
-            ..
-        } = refused
-        else {
-            panic!("the weld stops at the interior-loop guard: {refused:?}");
-        };
-        let kind_of = |body: &AtRestBody<f64>, f| body.face_surface(f).map(|s| s.kind());
+        let welded = pncad::topo::union(lant, arch, tol).expect("the weld builds");
+        let welded = &welded.body().expect("a welded body").body;
+        assert_eq!(welded.shells().count(), 1, "one welded shell");
         assert_eq!(
-            (kind_of(lant, face), kind_of(arch, other_face)),
-            (Some(SurfaceKind::Cone), Some(SurfaceKind::Torus)),
-            "the refused pair is the lantern's neck cone against the arch's torus wall"
+            pncad::topo::validate_geometric(welded, tol),
+            Ok(()),
+            "the weld is valid at tier 3"
         );
-        // The neck cone is the face the weld circle bounds.
-        let bounds_the_weld = lant.get_face(face).is_some_and(|_| {
-            lant.edges().any(|(_, e)| {
-                [e.he_plus, e.he_minus]
-                    .into_iter()
-                    .any(|he| lant.face_of_half_edge(he) == Some(face))
-                    && lant
-                        .get_curve_geom(e.curve)
-                        .and_then(|g| g.certified())
-                        .is_some_and(|c| {
-                            matches!(
-                                c.carrier(),
-                                pncad::geom::Curve3::Circle(circle)
-                                    if (circle.radius() - ARCH_R).abs() < 1e-12
-                            )
-                        })
-            })
-        });
+        let (got, parts) = (volume(welded, tol), volume(lant, tol) + volume(arch, tol));
+        println!("weld: {got} vs the parts' {parts}");
         assert!(
-            bounds_the_weld,
-            "the refused cone face is bounded by the weld circle"
+            (got - parts).abs() <= 1e-9 * parts,
+            "the weld's volume is the parts' sum: {got} vs {parts}"
         );
     }
 
@@ -431,9 +400,9 @@ mod review_probes {
     /// `merge_coplanar_faces` then repaired; it now sweeps a planar
     /// wall whole (BAND, "one wall per run"), so neither cap carries a
     /// same-key adjacency. Its CURVED walls (two cones, one sphere
-    /// zone) are still cut at the seam, and the row tells the two
-    /// apart — no planar pair, six curved — so a change that stopped
-    /// doing so fails here rather than silently. The body as built is
+    /// zone) sweep in one band each too, so no curved wall carries one
+    /// either: a revolve that cut any wall again fails here. The body
+    /// as built is
     /// tier 2 and tier 3 clean (the delta review's MIN-1 asked for
     /// both real validators, not the tier 1 one).
     #[test]
@@ -451,17 +420,18 @@ mod review_probes {
                 continue;
             }
             match lant.get_surface(sides.plus.surface) {
-                Some(Surface::Plane { .. }) => planar_pairs += 1,
-                Some(_) => curved_pairs += 1,
-                None => {}
+                Ok(Surface::Plane { .. }) => planar_pairs += 1,
+                Ok(_) => curved_pairs += 1,
+                Err(_) => {}
             }
         }
         // Each pair is counted from both of its two struts.
         assert_eq!(
             (planar_pairs, curved_pairs),
-            (0, 6),
+            (0, 0),
             "two whole planar caps (the lip disk and the throat disk) and three \
-             curved walls (two cones, one sphere zone), each split at its seam"
+             whole curved walls (two cones, one sphere zone): no two faces share \
+             a carrier"
         );
         assert_eq!(
             pncad::topo::validate_closed(lant),
@@ -524,7 +494,7 @@ mod review_probes {
     /// shoulder, apex at the truncation plane's pole in the sphere.
     /// The authoring algebra will not take it: a leg whose departure
     /// is spelled in COORDINATES and lands within ε of the incoming
-    /// tangent is `PathError::JunctionTangent`, and the refusal names
+    /// tangent is `PathError::JunctionTurnWithinTolerance`, and the refusal names
     /// its one recourse — say the tangency STRUCTURALLY, with the
     /// `.tangent()` verb, which makes it exact by construction rather
     /// than by arithmetic that happens to agree.
@@ -560,11 +530,14 @@ mod review_probes {
             .expect_err("a tangent belly departure is refused");
         println!("the tangent-cone neck answers {refusal:?}");
         assert!(
-            matches!(refusal, pncad::profile::PathError::JunctionTangent { .. }),
-            "the tangent neck must refuse as JunctionTangent: {refusal:?}"
+            matches!(
+                refusal,
+                pncad::profile::PathError::JunctionTurnWithinTolerance { .. }
+            ),
+            "the tangent neck must refuse as JunctionTurnWithinTolerance: {refusal:?}"
         );
-        // A vanishing turn margin on a real lever arm, as the refusal
-        // tells them.
+        // A vanishing turn on a real lever arm, as the refusal tells
+        // them.
         let said = refusal.to_string();
         let told = |before: &str, after: &str| -> f64 {
             said.split_once(before)
@@ -572,8 +545,11 @@ mod review_probes {
                 .and_then(|(number, _)| number.parse().ok())
                 .unwrap_or_else(|| panic!("no number between {before:?} and {after:?}: {said}"))
         };
-        let (margin, arm) = (told("turn margin ", " m on a "), told(" m on a ", " m arm"));
-        assert!(margin.abs() < 1e-15 && arm > 0.1, "{said}");
+        let (sin_turn, arm) = (
+            told("sin φ = ", " (cos φ"),
+            told("over the shorter leg's arm of ", " m,"),
+        );
+        assert!(sin_turn.abs() < 1e-15 && arm > 0.1, "{said}");
     }
 
     /// The re-authored lantern's CENSUS and its exact mass, against
@@ -582,10 +558,9 @@ mod review_probes {
     /// The census is what the re-authoring changed structurally: the
     /// meridian gained one segment (the neck cone) between the throat
     /// disk and the belly, and a FULL revolve emits every CURVED wall as
-    /// two half-bands on one carrier, so the neck arrives as two faces
-    /// with the seam struts and rim vertices that go with them. Its two
-    /// planar caps it sweeps whole (BAND, one wall per run: 10 faces,
-    /// 18 edges, 10 vertices became 8, 14, 8). The
+    /// one band with one seam meridian, so the neck arrives as one face
+    /// with its seam and the rim vertex that goes with it. Its two
+    /// planar caps it sweeps whole. The
     /// exact volume is the same closed form
     /// `finding_13_tessellation_table_reproduces` measures the mesh
     /// against, taken here from the kernel's own `mass_properties`
@@ -602,11 +577,10 @@ mod review_probes {
             lant.vertices().count(),
         );
         println!("lantern census (shells, faces, edges, vertices) = {census:?}");
-        // RE-BASELINED (wall 6 retired: the mouth rolled into one
-        // torus band): (1, 8, 14, 8) -> (1, 9, 17, 10), one band face
-        // between the zone and the pucker, its two tangency circles
-        // each two half-arcs, and their seam vertices.
-        assert_eq!(census, (1, 9, 17, 10), "the re-authored lantern's census");
+        // Six faces (two discs, the neck and pucker cones, the sphere
+        // zone, the mouth's torus band), each curved one band with its
+        // one seam; every rim one closed circle on its seam vertex.
+        assert_eq!(census, (1, 6, 9, 5), "the re-authored lantern's census");
         let props = pncad::topo::mass_properties(
             &demo_tour::booleans::at_rest(lant, Tol::witness()),
             Tol::witness(),
@@ -721,8 +695,10 @@ mod review_probes {
             // RE-BASELINED (wall 6 retired): the mouth's torus band,
             // sized per curvature like any torus, adds its own cells —
             // 1_080 -> 1_220 and 2_556 -> 3_038.
-            ("lily_lantern", 5e-3, 832),
-            ("lily_lantern", 2e-3, 1_900),
+            // The lantern's curved walls are one band each, so no seam
+            // meridian parts a wall into two meshed patches.
+            ("lily_lantern", 5e-3, 826),
+            ("lily_lantern", 2e-3, 1_860),
             // RE-BASELINED: the swept leaves are fitted at the cubic
             // degree along the path (wall 15 retired) — 6_468 -> 5_576
             // and 5_992 -> 5_164. RE-BASELINED again (PR 4984, one
@@ -737,9 +713,11 @@ mod review_probes {
             // (71 snapped bands -> 0: their aspects are malign in raw
             // UV and benign over the face's metric), so each band keeps
             // its own columns and the grid drops 1_152 -> 1_081 cells —
-            // 5_374 -> 5_254. Leaf c measures unchanged.
+            // 5_374 -> 5_254. Leaf c measured unchanged then; it is now
+            // leaf b's mirror image across the stem, and meshes as leaf b
+            // does — 4_962 -> 5_254.
             ("lily_leaf_b", 2e-3, 5_254),
-            ("lily_leaf_c", 2e-3, 4_962),
+            ("lily_leaf_c", 2e-3, 5_254),
         ];
         // Measured first, compared once: a row-at-a-time assert stops
         // at the first move and hides the rest, and this table is read
@@ -826,7 +804,9 @@ mod review_probes {
         // which is exactly what a loft stops being. What pins the
         // lofted blade instead is
         // `the_lofted_blade_tapers_and_rolls_in_the_stored_geometry`.
-        for (name, leaf) in [("lily_leaf_b", LEAF_B), ("lily_leaf_c", LEAF_C)] {
+        // `lily_leaf_c` is `lily_leaf_b` mirrored across the stem, so it
+        // is held to the same section, path and Pappus volume.
+        for (name, leaf) in [("lily_leaf_b", LEAF_B), ("lily_leaf_c", LEAF_B)] {
             let pappus = lance_area(leaf.section)
                 * leaf
                     .curl
@@ -1011,10 +991,10 @@ mod review_probes {
         let lant = body(&ps, "lily_lantern");
         let mut centre = None;
         for (fk, _) in lant.faces() {
-            if let Some(pncad::geom::Surface::Sphere { center, radius, .. }) = lant.face_surface(fk)
-            {
+            if let Ok(pncad::geom::Surface::Sphere { frame, radius, .. }) = lant.face_surface(fk) {
+                let center = frame.origin();
                 assert!((radius - FLOWER_GLOBE).abs() < 1e-12);
-                centre = Some(*center);
+                centre = Some(center);
             }
         }
         let g = centre.expect("the lantern stores its globe");
@@ -1025,9 +1005,8 @@ mod review_probes {
             // keel's apex is the section's deepest point.
             let mut points: Vec<Point3<f64>> = s.vertex_points().map(|(_, p)| p).collect();
             for (fk, _) in s.faces() {
-                if let Some(&pncad::geom::Surface::Plane { origin, normal, .. }) =
-                    s.face_surface(fk)
-                {
+                if let Ok(&pncad::geom::Surface::Plane { frame, .. }) = s.face_surface(fk) {
+                    let (origin, normal) = (frame.origin(), frame.axis());
                     let margins: Vec<Point3<f64>> = s
                         .vertex_points()
                         .map(|(_, p)| p)
@@ -1175,10 +1154,14 @@ mod review_probes {
             let a = segs[i].1;
             let mut halves: Vec<Vec3<f64>> = Vec::new();
             for (fk, _) in b.faces() {
-                let Some(&pncad::geom::Surface::Plane { origin, normal, .. }) = b.face_surface(fk)
+                let Ok(&pncad::geom::Surface::Plane {
+                    frame: carrier_frame,
+                    ..
+                }) = b.face_surface(fk)
                 else {
                     continue;
                 };
+                let (origin, normal) = (carrier_frame.origin(), carrier_frame.axis());
                 if normal.dot(a).abs() > 0.5 {
                     continue;
                 }
@@ -1261,17 +1244,19 @@ mod review_probes {
     pub(super) fn pucker_cone_faces(ps: &[Piece<f64>]) -> Vec<pncad::topo::FaceKey> {
         let lant = body(ps, "lily_lantern");
         let (neck, _, _, _) = weld_circle(lant, body(ps, "lily_arch"), caps(ps, "lily_arch"));
-        let Some(&Surface::Cone {
-            apex: neck_apex, ..
+        let Ok(&Surface::Cone {
+            frame: carrier_frame,
+            ..
         }) = lant.face_surface(neck)
         else {
             panic!("the neck the weld pin names is a cone")
         };
+        let neck_apex = carrier_frame.origin();
         lant.faces()
             .filter(|(fk, _)| {
                 matches!(
                     lant.face_surface(*fk),
-                    Some(&Surface::Cone { apex, .. }) if (apex - neck_apex).norm() > 1e-9
+                    Ok(&Surface::Cone { frame, .. }) if (frame.origin() - neck_apex).norm() > 1e-9
                 )
             })
             .map(|(k, _)| k)
@@ -1295,14 +1280,9 @@ mod review_probes {
     fn sphere_of(b: &Body<f64>) -> (Point3<f64>, f64, Vec3<f64>) {
         let mut found: Option<SphereCarrier> = None;
         for (fk, _) in b.faces() {
-            if let Some(pncad::geom::Surface::Sphere {
-                center,
-                radius,
-                axis,
-                u_ref,
-            }) = b.face_surface(fk)
-            {
-                let s = (*center, *radius, *axis, *u_ref);
+            if let Ok(pncad::geom::Surface::Sphere { frame, radius }) = b.face_surface(fk) {
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                let s = (center, *radius, axis, u_ref);
                 match found {
                     Some(p) => assert!(
                         (p.0 - s.0).norm() < 1e-15
@@ -1358,15 +1338,10 @@ mod review_probes {
         b.edges()
             .filter_map(|(_, e)| {
                 let geom = b.get_curve_geom(e.curve)?.certified()?;
-                let pncad::geom::Curve3::Circle(
-                    conic_k @ pncad::geom::Circle {
-                        frame: pncad::geom::Frame { origin: center, .. },
-                        ..
-                    },
-                ) = *geom.carrier()
-                else {
+                let pncad::geom::Curve3::Circle(conic_k) = *geom.carrier() else {
                     return None;
                 };
+                let center = conic_k.frame().origin();
                 let radius = conic_k.radius();
                 ((center - origin).dot(normal).abs() < 1e-9).then(|| {
                     let out = mid - center;
@@ -1379,10 +1354,14 @@ mod review_probes {
     fn cap_frames(b: &Body<f64>) -> Vec<Cap> {
         let mut out = Vec::new();
         for (fk, _) in b.faces() {
-            let Some(&pncad::geom::Surface::Plane { origin, normal, .. }) = b.face_surface(fk)
+            let Ok(&pncad::geom::Surface::Plane {
+                frame: carrier_frame,
+                ..
+            }) = b.face_surface(fk)
             else {
                 continue;
             };
+            let (origin, normal) = (carrier_frame.origin(), carrier_frame.axis());
             let on_plane = |p: Point3<f64>| (p - origin).dot(normal).abs() < 1e-9;
             let on: Vec<Point3<f64>> = b
                 .vertex_points()
@@ -1518,9 +1497,8 @@ mod verbs_gate_r1_probes {
     use demo_tour::scalar::Scalar;
     use pncad::geom_core::Point3;
     use pncad::geom_core::Tol;
-    use pncad::prelude::SurfaceKind;
     use pncad::topo::Surface;
-    use pncad::topo::{Body, BooleanError, Operand, PairRefusalSite};
+    use pncad::topo::{Body, BooleanError};
 
     /// The wall-7 finding, re-derived with the reviewer's own
     /// arithmetic. A slab box of the pucker (max-generator radius along
@@ -1549,12 +1527,10 @@ mod verbs_gate_r1_probes {
         let mut zone = None;
         for (k, _) in lant.faces() {
             match lant.face_surface(k) {
-                Some(&Surface::Cone {
-                    apex,
-                    axis,
-                    half_angle,
-                    ..
+                Ok(&Surface::Cone {
+                    frame, half_angle, ..
                 }) if pucker.contains(&k) => {
+                    let (apex, axis) = (frame.origin(), frame.axis());
                     let mut v_lo = f64::INFINITY;
                     let mut v_hi = f64::NEG_INFINITY;
                     for (lk, _, _) in lant.face(k).expect("a live face").loops() {
@@ -1587,7 +1563,8 @@ mod verbs_gate_r1_probes {
                     let d = seg(v_lo, v_lo.abs() * ta, v_hi, v_hi.abs() * ta) - br;
                     min_frustum_gap = min_frustum_gap.min(d);
                 }
-                Some(&Surface::Sphere { center, radius, .. }) => {
+                Ok(&Surface::Sphere { frame, radius, .. }) => {
+                    let center = frame.origin();
                     let d = (center - bc).norm();
                     if d <= radius + br && d + br >= radius {
                         zone_hit = true;
@@ -1638,9 +1615,9 @@ mod verbs_gate_r1_probes {
         // {tightest} on its tightest axis, so the pair-scoped gate
         // ADMITS — and what answers is not a germ class at all but
         // the operand-shape precondition. WHICH faces, corrected at
-        // M9-5 and re-measured here: NOT the zone's two half-bands —
-        // same-key CURVED adjacency is the canonical maximal form —
-        // but the lantern's two AXIS-TOUCHING PLANAR CAPS.
+        // M9-5 and re-measured here: NOT the zone, one band — the
+        // canonical maximal form of a curved wall — but the lantern's
+        // two AXIS-TOUCHING PLANAR CAPS.
         //
         // With the caps swept whole, the crossing layer's circle × sphere
         // roots, the radical-plane join and its chords' arcs, taken from
@@ -1713,15 +1690,16 @@ mod verbs_gate_r1_probes {
         pncad::mesh::validate::check_volume(&draw, va - lens, carved_area, 2e-3)
             .unwrap_or_else(|e| panic!("the carve's mesh encloses the carve, got {e:?}"));
         // All three draw: the seam a third of a turn round lies inside
-        // one half-band of the zone, a ring of that face, which the
-        // trimmed lane meshes as the face's outer loop less the ring.
+        // the zone's one face, off its seam meridian, a ring of that
+        // face, which the trimmed lane meshes as the face's outer loop
+        // less the ring.
         let seamed = demo_tour::lily::seamed_lantern(lant.clone().into_body(), tol)
             .unwrap_or_else(|e| panic!("the three seams carve, got {e:?}"));
         assert!(
             seamed.faces().any(|(fk, face)| !face.rings.is_empty()
                 && matches!(
                     seamed.face_surface(fk),
-                    Some(pncad::topo::Surface::Sphere { .. })
+                    Ok(pncad::topo::Surface::Sphere { .. })
                 )),
             "a seam's section is a ring of a sphere face"
         );
@@ -1820,22 +1798,11 @@ mod verbs_gate_r1_probes {
             STEM_R - ARCH_R
         );
 
-        let welded = pncad::topo::union(lant, arch, tol)
-            .expect_err("the lantern still cannot be welded to the arch");
-        println!("lily wall 2: {welded:?}");
-        assert!(
-            matches!(
-                welded,
-                BooleanError::CurvedPairUnsupported {
-                    site: PairRefusalSite::InteriorLoopGuard,
-                    operand: Operand::A,
-                    kind: SurfaceKind::Cone,
-                    other_kind: SurfaceKind::Torus,
-                    ..
-                }
-            ),
-            "wall 2 must stop at the interior-loop guard on the lantern's neck cone \
-             against the arch's torus wall: {welded:?}"
+        let welded = pncad::topo::union(lant, arch, tol).expect("the lantern welds onto the arch");
+        assert_eq!(
+            welded.body().map(|b| b.body.shells().count()),
+            Some(1),
+            "wall 2 is retired: the lantern welds onto the arch in one shell"
         );
     }
 
@@ -1907,15 +1874,13 @@ mod verbs_gate_r1_probes {
             if !faces.contains(&k) {
                 continue;
             }
-            let Some(&Surface::Cone {
-                apex,
-                axis,
-                half_angle,
-                ..
+            let Ok(&Surface::Cone {
+                frame, half_angle, ..
             }) = lant.face_surface(k)
             else {
                 continue;
             };
+            let (apex, axis) = (frame.origin(), frame.axis());
             let (mut v_lo, mut v_hi) = (f64::INFINITY, f64::NEG_INFINITY);
             for (lk, _, _) in lant.face(k).expect("a live face").loops() {
                 let Some(l) = lant.get_loop(lk) else { continue };

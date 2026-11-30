@@ -123,39 +123,36 @@ pub const PCURVE_FIT_SAMPLES: u32 = 129;
 ///
 /// [`PcurveError`] — wrong kinds, a degenerate span, or (unreachable
 /// for valid spans) a structure refusal.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 pub fn ellipse_pcurve_on_plane(
     carrier: &Curve3<f64>,
     plane: &Surface<f64>,
     t0: f64,
     t1: f64,
 ) -> Result<NurbsCurve2<f64>, PcurveError> {
-    let &Curve3::Ellipse(
-        conic_k @ geom::Ellipse {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    axis,
-                    u_ref,
-                },
-            ..
-        },
-    ) = carrier
-    else {
+    let &Curve3::Ellipse(conic_k) = carrier else {
         return Err(PcurveError::WrongLane {
             expected: "an Ellipse carrier into a Plane chart",
         });
     };
+    let (center, axis, u_ref) = (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     let &Surface::Plane {
-        origin: q,
-        normal: n,
-        u_ref: pu,
+        frame: carrier_frame,
     } = plane
     else {
         return Err(PcurveError::WrongLane {
             expected: "an Ellipse carrier into a Plane chart",
         });
     };
+    let (q, n, pu) = (
+        carrier_frame.origin(),
+        carrier_frame.axis(),
+        carrier_frame.u_ref(),
+    );
     let span = t1 - t0;
     if !(span.is_finite() && span > 0.0) {
         return Err(PcurveError::DegenerateSpan);

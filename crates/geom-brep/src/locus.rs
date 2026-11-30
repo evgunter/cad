@@ -12,8 +12,8 @@ use crate::dihedral::{decide, decide_reported};
 use crate::extent::{ExtentBall, Reach};
 use crate::intersect::{
     ParallelAxes, PlaneCylinder, RuledFrame, RuledSection, cylinder_axes_parallel_reported,
-    parallel_axes_at, parallel_cylinder_gap_reported, parallel_swing, ruled_frame, ruled_gap,
-    ruled_parallel, ruled_section,
+    parallel_axes_at, parallel_cylinder_gap_reported, parallel_swing, ruled_gap, ruled_parallel,
+    ruled_section,
 };
 use geom_core::k_stats::decide_across_reported;
 
@@ -259,30 +259,26 @@ fn closed_form_locus<T: Decide>(
     match (a, b) {
         (
             &Surface::Plane {
-                origin: q,
-                normal: n,
-                ..
+                frame: plane_frame, ..
             },
             &Surface::Cylinder {
-                origin,
-                axis,
+                frame: cylinder_frame,
                 radius,
                 ..
             },
         )
         | (
             &Surface::Cylinder {
-                origin,
-                axis,
+                frame: cylinder_frame,
                 radius,
                 ..
             },
             &Surface::Plane {
-                origin: q,
-                normal: n,
-                ..
+                frame: plane_frame, ..
             },
         ) => {
+            let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis_unit());
+            let (q, n) = (plane_frame.origin(), plane_frame.axis());
             let pc = PlaneCylinder {
                 q,
                 n,
@@ -290,7 +286,7 @@ fn closed_form_locus<T: Decide>(
                 a: axis,
                 r: radius,
             };
-            let frame = ruled_frame(&pc, reach);
+            let frame = reach.ruled_pivot_lever(&pc);
             let plane_first = matches!(a, Surface::Plane { .. });
             let read = plane_cylinder_locus(&pc, &frame, band);
             let pending = Pending::PlaneCylinder {
@@ -302,25 +298,25 @@ fn closed_form_locus<T: Decide>(
         }
         (
             &Surface::Cylinder {
-                origin: o1,
-                axis: a1,
+                frame: cylinder_frame_2,
                 radius: r1,
                 ..
             },
             &Surface::Cylinder {
-                origin: o2,
-                axis: a2,
+                frame: cylinder_frame,
                 radius: r2,
                 ..
             },
         ) => {
+            let (o1, a1) = (cylinder_frame_2.origin(), cylinder_frame_2.axis());
+            let (o2, a2) = (cylinder_frame.origin(), cylinder_frame.axis());
             let line1 = geom::Line {
                 origin: o1,
-                dir: a1,
+                dir: cylinder_frame_2.axis_unit(),
             };
             let line2 = geom::Line {
                 origin: o2,
-                dir: a2,
+                dir: cylinder_frame.axis_unit(),
             };
             let axes = parallel_axes_at(reach, line1, line2);
             let swing = parallel_swing(reach, line1, line2, axes.d);
@@ -580,7 +576,7 @@ impl<T: Decide> Section<T> {
         band: Band,
     ) -> Option<Self> {
         // `r·|a × n|`: the wall's reach across the locus, a length.
-        let across = UnitVec3::new(pc.a.cross(pc.n) * pc.r, ACROSS, band).ok()?;
+        let across = UnitVec3::new(pc.a.get().cross(pc.n) * pc.r, ACROSS, band).ok()?;
         let tilt = frame.c.abs() * reach.lever_from(frame.o).length();
         Some(Self {
             at: across.get().dot(frame.o - Point3::origin()),
@@ -782,6 +778,36 @@ mod tests {
     use super::*;
     use geom_core::Tol;
 
+    /// **Two parallel cylinders' gap read across their axes' swing
+    /// offers a tolerance that decides it.** Radii `1` and `0.5`, axes
+    /// `6e-9` past touching, a swing of `2e-9`, in a band of `1e-9`:
+    /// the far row, `8e-9`, is in band. The tolerance its refusal
+    /// offers, off the floor `4e-9`, reads the pair apart; the one the
+    /// far reading alone would offer, `8e-10`, refuses again on the
+    /// floor.
+    #[test]
+    fn a_parallel_gap_across_a_swing_offers_a_tolerance_that_decides_it() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let gaps = |band: Band| parallel_cylinder_gaps((1.0, 0.5), 1.5 + 6e-9, 2e-9, band);
+        let refused = gaps(band).err().expect("the far row in band");
+        assert_eq!(refused.predicate, Some("cc_parallel_gap"));
+        let offered = refused.offered_band().expect("a floor with a size");
+        assert!(
+            matches!(
+                gaps(offered),
+                Ok(CylinderGap::NotTangent { apart: true, .. })
+            ),
+            "at the offered band: {:?}",
+            gaps(offered).err()
+        );
+        let far_offer = Band::new(8e-10, 8e-9).unwrap();
+        assert_eq!(
+            gaps(far_offer).err().and_then(|e| e.predicate),
+            Some("cc_parallel_gap_floor"),
+            "at the far reading's own offer"
+        );
+    }
+
     /// **The kinds the lane holds are the kinds its dispatch reads.** A
     /// pair outside [`tangent_locus_kinds`] is `Unsupported`, and a pair
     /// inside it is not. Red when either side moves alone.
@@ -789,27 +815,19 @@ mod tests {
     fn the_lane_kinds_are_the_dispatchs() {
         let band = Band::linear(Tol::witness()).unwrap();
         let plane = Surface::Plane {
-            origin: Point3::new(0.0, 0.0, -1.0),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_z(), Vec3::unit_x()),
         };
         let cyl = Surface::Cylinder {
-            origin: Point3::origin(),
-            axis: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_z()),
             radius: 1.0,
-            u_ref: Vec3::unit_z(),
         };
         let beside = Surface::Cylinder {
-            origin: Point3::new(0.0, 0.0, 2.0),
-            axis: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_x(), Vec3::unit_z()),
             radius: 1.0,
-            u_ref: Vec3::unit_z(),
         };
         let sphere = Surface::Sphere {
-            center: Point3::origin(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: 1.0,
-            axis: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
         };
         let metre = ExtentBall::fixture(Point3::origin(), 1.0);
         for (a, b) in [
@@ -846,15 +864,15 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let theta: f64 = 0.3 * band.zero();
         let plane = Surface::Plane {
-            origin: Point3::origin(),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
         let cyl = Surface::Cylinder {
-            origin: Point3::new(0.0, 0.0, 1.0),
-            axis: Vec3::new(theta.cos(), 0.0, theta.sin()),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 1.0),
+                Vec3::new(theta.cos(), 0.0, theta.sin()),
+                Vec3::unit_z(),
+            ),
             radius: 1.0,
-            u_ref: Vec3::unit_z(),
         };
         let metre = ExtentBall::fixture(Point3::origin(), 1.0);
         match tangent_locus(&plane, &cyl, metre, band) {
@@ -874,10 +892,8 @@ mod tests {
 
     fn x_cylinder(y: f64, z: f64, radius: f64) -> Surface<f64> {
         Surface::Cylinder {
-            origin: Point3::new(0.0, y, z),
-            axis: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::new(0.0, y, z), Vec3::unit_x(), Vec3::unit_z()),
             radius,
-            u_ref: Vec3::unit_z(),
         }
     }
 
@@ -891,9 +907,7 @@ mod tests {
     fn an_axis_in_band_of_the_plane_crosses_rather_than_escalates() {
         let band = Band::linear(Tol::witness()).unwrap();
         let plane = Surface::Plane {
-            origin: Point3::origin(),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
         let cyl = x_cylinder(0.0, (band.zero() * band.escalate()).sqrt(), 1.0);
         let metre = ExtentBall::fixture(Point3::origin(), 1.0);
@@ -947,10 +961,12 @@ mod tests {
         let theta = 0.3 * zero;
         let axis = Vec3::new(theta.cos(), 0.0, theta.sin());
         Surface::Cylinder {
-            origin: Point3::new(0.0, 0.0, 1.0) - axis * back,
-            axis,
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 1.0) - axis * back,
+                axis,
+                Vec3::unit_y(),
+            ),
             radius: 1.0,
-            u_ref: Vec3::unit_y(),
         }
     }
 
@@ -965,9 +981,7 @@ mod tests {
     fn a_far_stored_origin_does_not_move_the_gap() {
         let band = Band::linear(Tol::witness()).unwrap();
         let plane = Surface::Plane {
-            origin: Point3::origin(),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
         let cyl = tilted_resting_cylinder(1000.0, band.zero());
         let metre = ExtentBall::fixture(Point3::origin(), 1.0);
@@ -994,9 +1008,7 @@ mod tests {
     fn the_tilt_is_levered_from_the_foot_across_the_extent() {
         let band = Band::linear(Tol::witness()).unwrap();
         let plane = Surface::Plane {
-            origin: Point3::origin(),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
         let cyl = tilted_resting_cylinder(0.0, band.zero());
         let off_axis = ExtentBall::fixture(Point3::new(0.0, 5.0, 0.0), 1.0);
@@ -1021,15 +1033,15 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let theta: f64 = 0.3 * band.zero();
         let plane = Surface::Plane {
-            origin: Point3::origin(),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
         let cyl = |height: f64| Surface::Cylinder {
-            origin: Point3::new(0.0, 0.0, height),
-            axis: Vec3::new(theta.cos(), 0.0, theta.sin()),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, height),
+                Vec3::new(theta.cos(), 0.0, theta.sin()),
+                Vec3::unit_z(),
+            ),
             radius: 1.0,
-            u_ref: Vec3::unit_z(),
         };
         let ten = ExtentBall::fixture(Point3::new(5.0, 0.0, 0.0), 5.0);
         for (height, want_apart, why) in [(0.5, false, "crossing"), (1.5, true, "clear")] {
@@ -1068,10 +1080,12 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let theta: f64 = 0.3 * band.zero();
         let along = |y: f64, tilt: f64| Surface::Cylinder {
-            origin: Point3::new(0.0, y, 0.0),
-            axis: Vec3::new(tilt.cos(), 0.0, tilt.sin()),
+            frame: geom::Frame::new(
+                Point3::new(0.0, y, 0.0),
+                Vec3::new(tilt.cos(), 0.0, tilt.sin()),
+                Vec3::unit_z(),
+            ),
             radius: 1.0,
-            u_ref: Vec3::unit_z(),
         };
         let ten = ExtentBall::fixture(Point3::new(5.0, 0.0, 0.0), 5.0);
         for (y, want, why) in [
@@ -1111,15 +1125,15 @@ mod tests {
     fn a_face_clear_of_the_ruling_settles_an_in_band_gap() {
         let band = Band::linear(Tol::witness()).unwrap();
         let plane = Surface::Plane {
-            origin: Point3::origin(),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
         let cyl = Surface::Cylinder {
-            origin: Point3::new(0.0, 0.0, 1.0 + 5.5 * band.zero()),
-            axis: Vec3::unit_x(),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 1.0 + 5.5 * band.zero()),
+                Vec3::unit_x(),
+                Vec3::unit_z(),
+            ),
             radius: 1.0,
-            u_ref: Vec3::unit_z(),
         };
         let reach = ExtentBall::fixture(Point3::new(0.5, 0.0, 0.0), 1.5);
         let wall = (-1.0, 1.0);
@@ -1186,10 +1200,8 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let g = 5.5 * band.zero();
         let along = |y: f64, r: f64| Surface::Cylinder {
-            origin: Point3::new(0.0, y, 0.0),
-            axis: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::new(0.0, y, 0.0), Vec3::unit_x(), Vec3::unit_z()),
             radius: r,
-            u_ref: Vec3::unit_z(),
         };
         let reach = ExtentBall::fixture(Point3::new(0.5, 1.0, 0.0), 2.0);
         let across = |second: (f64, f64)| {
@@ -1242,15 +1254,11 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let (eps, g) = (band.zero(), 5.5 * band.zero());
         let plane = Surface::Plane {
-            origin: Point3::origin(),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
         let along = |origin: Point3<f64>, r: f64| Surface::Cylinder {
-            origin,
-            axis: Vec3::unit_x(),
+            frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_z()),
             radius: r,
-            u_ref: Vec3::unit_z(),
         };
         let reach = ExtentBall::fixture(Point3::new(0.5, 1.0, 0.0), 2.0);
         // `across` is ±ŷ for the plane pair and ±ẑ for the cylinders;
@@ -1302,10 +1310,8 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let reach = ExtentBall::fixture(Point3::new(0.5, 0.0, 0.0), 1.5);
         let along = |origin: Point3<f64>, r: f64| Surface::Cylinder {
-            origin,
-            axis: Vec3::unit_x(),
+            frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_z()),
             radius: r,
-            u_ref: Vec3::unit_z(),
         };
         let bracket = geom_core::k_stats::Bracket::open();
         let out = tangent_locus(
@@ -1322,9 +1328,7 @@ mod tests {
         assert!(log.escalations.is_empty(), "nested: {:?}", log.escalations);
 
         let plane = Surface::Plane {
-            origin: Point3::origin(),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
         let lifted = along(Point3::new(0.0, 0.0, 1.0 + 5.5 * band.zero()), 1.0);
         let flip = |dir: UnitVec3<f64>, (lo, hi): (f64, f64)| {

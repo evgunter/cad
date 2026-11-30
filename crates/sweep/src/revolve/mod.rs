@@ -7,29 +7,42 @@
 //!   `origin + dir·t`. With `d̂ = dir/|dir|` and `ê_r = (d̂.y, −d̂.x)`,
 //!   every sketch point gets a signed **radial coordinate**
 //!   `r(p) = (p − origin)·ê_r = (p − origin).perp_dot(d̂)` and an axial
-//!   coordinate `z(p) = (p − origin)·d̂`. The profile must lie in the
-//!   closed half-plane `r ≥ 0` (the half-plane check: a definite `r < 0`
-//!   anywhere is a typed error; the sliver band is a typed error too —
-//!   micro-radius revolve is a genuine sliver).
+//!   coordinate `z(p) = (p − origin)·d̂`. The profile may lie on either
+//!   side of the axis line. One wholly at `r ≤ 0` is the same turn about
+//!   the reversed axis (`−d̂`, `−θ`), where it lies at `r ≥ 0`, and the
+//!   builders read it there (`AxisFrame::reflected`); so the half-plane
+//!   check reads every profile in the closed half-plane `r ≥ 0` of the
+//!   frame it builds in (a definite `r < 0` anywhere is then a profile
+//!   across the axis, a typed error; the sliver band is a typed error
+//!   too — micro-radius revolve is a genuine sliver). What the body
+//!   hands out follows the AUTHORED axis whichever frame built it: the
+//!   wall charts' axis, the gaps' rank, the caps where the authored
+//!   turn puts them. A full revolve's wall anchors, rims and bands do
+//!   not yet: work/lathe/
+//!   `a-left-profiles-full-revolve-keeps-the-reversed-builds-anchors-and-rims.md`.
 //! - **Angle.** [`Revolution::Partial`] carries a **signed** angle θ in
 //!   radians, right-hand rule about the world axis direction
 //!   `a₃ = place·d̂`; `|θ|` must classify definitely inside `(0, 2π)`
 //!   (zero/sliver ⇒ typed error; `|θ| ≥ 2π` at tolerance ⇒ typed error —
-//!   an exactly-full revolve must say [`Revolution::Full`], which sweeps
-//!   `+2π`). Angular margins are metered in meters through the profile's
-//!   maximum radial extent (D4 ¶1 — the lever arm is named).
-//! - **Winding.** For θ > 0 the rotation carries the profile toward the
-//!   `−n` side of the sketch plane (velocity `a₃ × radial` at angle 0),
-//!   so the **start cap** (on the sketch plane) is outward-`+n` and
-//!   carries the profile's canonical winding; the sweep therefore
-//!   traverses the chains **reversed** for θ > 0, forward for θ < 0.
-//!   `θ > 0` is this verb's answer to the question extrude answers
-//!   with `w·n < 0`; both feed the one `swept::swept_segments`, which
-//!   is where the involution itself lives. [`Revolution::Full`] sweeps +2π and reverses
-//!   likewise.
+//!   an exactly-full revolve must say [`Revolution::Full`]). Angular
+//!   margins are metered in meters through the profile's maximum radial
+//!   extent (D4 ¶1 — the lever arm is named).
+//! - **Winding.** In the frame it builds in, for θ > 0 the rotation
+//!   carries the profile toward the `−n` side of the sketch plane
+//!   (velocity `a₃ × radial` at angle 0), so the **start cap** (on the
+//!   sketch plane) is outward-`+n` and carries the profile's canonical
+//!   winding; the sweep therefore traverses the chains **reversed** for
+//!   θ > 0, forward for θ < 0. A profile to the authored axis's left
+//!   turns toward `+n` for an authored θ > 0: it builds at `−θ`, so its
+//!   start cap is outward-`−n` and its chains run forward. `θ > 0` is
+//!   this verb's answer to the question extrude answers with `w·n < 0`;
+//!   both feed the one `swept::swept_segments`, which is where the
+//!   involution itself lives. [`Revolution::Full`] sweeps +2π about the
+//!   axis it builds about and reverses likewise.
 //! - **The shared azimuthal frame.** Every revolution surface minted by
-//!   one revolve call uses `axis = +a₃` and `u_ref = u₃ = place·ê_r`,
-//!   anchored on the placed axis line — so the `u = 0` iso-curve of
+//!   one revolve call uses `axis` the AUTHORED `a₃` and `u_ref = u₃`, the
+//!   placed radial towards the profile (`AxisFrame::chart`), anchored on
+//!   the placed axis line — so the `u = 0` iso-curve of
 //!   every wall is the **angle-0 meridian half-plane**, which is where
 //!   the profile sits. A full revolve's surviving meridian edges are
 //!   therefore exactly the `u = 0` iso-curves: they re-describe as
@@ -160,8 +173,9 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey, VertexKey};
 pub(super) const WALL_COSURFACE: crate::swept::CosurfaceNames = crate::rows::WALL_COSURFACE;
 
 /// The revolve axis: a line in **sketch coordinates** (module docs).
-/// The profile must lie in the closed half-plane `r ≥ 0`, where `r` is
-/// the signed radial coordinate `(p − origin).perp_dot(dir/|dir|)`.
+/// The profile lies wholly on one side of it, either side. `dir` and the
+/// sign of a partial angle together say which way it turns; a full
+/// revolve's body is the same for either `dir`.
 #[derive(Clone, Copy, Debug)]
 pub struct RevolveAxis<T: Real> {
     /// A point on the axis, sketch-plane meters.
@@ -178,7 +192,7 @@ pub enum Revolution<T: Real> {
     /// The full revolution: sweeps exactly +2π (no wedge caps). A
     /// closed off-axis profile closes its seam through same-shell
     /// `kfmrh` plus the loopglue zip; an axis-touching profile sweeps
-    /// as a two-band wire. Either way its plane walls are made whole
+    /// as a wire in the same one band. Either way its plane walls are made whole
     /// (see [`RevolvedKind::Full`]).
     Full,
     /// A partial revolution by the **signed** angle θ (radians,
@@ -203,9 +217,11 @@ pub struct Revolved<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> 
     /// The built body, the door's leaf ([`topo::AtRestPolicy::leaf`]:
     /// finished at `f64` and `Probe`, tier 2 alone at the box scalars);
     /// construction state (`Body<T>`)
-    /// inside the builders. A declared cusp joint (`.cusp()`) sweeps a
-    /// latitude rim at material wedge 0 (2π on a hole loop), which tier
-    /// 3 holds legal because its tangency is jet-determinate.
+    /// inside the builders. A cusp joint — the `.cusp()` door's, or a
+    /// raw-authored joint of the same shape — sweeps a latitude rim at
+    /// material wedge 0 (2π on a hole loop), which tier 3 holds legal
+    /// because its tangency is jet-determinate, read off the body: the
+    /// revolve reads no record of it.
     pub body: B,
     /// The solid.
     pub solid: SolidKey,
@@ -301,9 +317,10 @@ pub enum CavityOrigin {
     },
     /// The region a gap between two consecutive axis runs of the outer
     /// loop closes: gap 0 lies between the two runs lowest along the
-    /// axis direction, gap 1 above it, and so on.
+    /// authored axis direction, gap 1 above it, and so on, whichever
+    /// side of the axis the profile lies on.
     Pocket {
-        /// The gap's rank along the axis direction.
+        /// The gap's rank along the authored axis direction.
         gap: usize,
     },
 }
@@ -382,7 +399,9 @@ pub enum RevolvedKind<T: Real> {
     /// θ < 2π: wedge caps plus both meridian chains.
     Partial {
         /// The start cap — on the sketch plane; carries the profile's
-        /// canonical winding for θ > 0 (module docs).
+        /// canonical winding where the turn carries the profile toward
+        /// the plane's `−n` side: θ > 0 for a profile right of the
+        /// authored axis, θ < 0 for one to its left (module docs).
         start_cap: FaceKey,
         /// The end cap — on the sketch plane rotated by θ.
         end_cap: FaceKey,
@@ -403,41 +422,26 @@ pub enum RevolvedKind<T: Real> {
         /// [`revolved_caps`] reports as each cap's frame origin.
         joints: [Point3<T>; 2],
     },
-    /// θ = 2π: no caps. The **lamina** case (no axis contact) sweeps
-    /// one full-period band: `walls`/`rims` carry the complete
-    /// revolution patches and full-period rim self-loops, `meridians`
-    /// the single seam chain, and every `pi_*` field is `None`. The
-    /// **wire** case (on-axis runs, omitted — the OUTER loop only;
-    /// holes are strictly off-axis by validated containment) sweeps
-    /// two π-bands so poles/apexes keep valence 2 (tier 2's strut
-    /// ban): `walls`/`rims` are the angle-0…π band, the `pi_*` fields
-    /// the π…2π band, for the outer shell's stretch and every gap's
-    /// cavity stretch alike. In either case a PLANE wall is one face with no
-    /// meridian — an annulus whose inner circle is a ring, or (wire
-    /// case only) a disc whose centre is no vertex — so its `meridians`
-    /// and `pi_*` entries are `None`. Hole loops are always
-    /// lamina-shaped: their
-    /// `meridians` entries are their cavity seam chains, and the
-    /// `pi_*` fields (outer-loop shaped) never name hole entities.
+    /// θ = 2π: no caps. Every case sweeps one full-period band:
+    /// `walls`/`rims` carry the complete revolution patches and
+    /// full-period rim self-loops, `meridians` the seam chain. In the
+    /// **wire** case (on-axis runs, omitted — the OUTER loop only; holes
+    /// are strictly off-axis by validated containment) a curved wall
+    /// that reaches the axis ends its meridian there, at a pole or apex
+    /// that is the wrap edge's tip. A PLANE wall is one face with no
+    /// meridian — an annulus whose inner circle is a ring, or (wire case
+    /// only) a disc whose centre is no vertex — so its `meridians` entry
+    /// is `None`. Hole loops are always lamina-shaped: their `meridians`
+    /// entries are their cavity seam chains.
     Full {
         /// The outer loop touches the axis (in one run or more): the
         /// wire case.
         wire: bool,
-        /// Angle-0 meridian edges (the `u = 0` seam chain), per
-        /// canonical loop, per canonical segment (`None`: omitted
-        /// on-axis segment of the outer loop, or a plane wall; a run's
-        /// segments read its one meridian).
+        /// Meridian edges (the `u = 0` seam chain, each its wall's wrap
+        /// edge), per canonical loop, per canonical segment (`None`:
+        /// omitted on-axis segment of the outer loop, or a plane wall;
+        /// a run's segments read its one meridian).
         meridians: Vec<Vec<Option<EdgeKey>>>,
-        /// Wire case: the π…2π band's wall faces, per canonical
-        /// segment of the OUTER loop.
-        pi_walls: Vec<Option<FaceKey>>,
-        /// Wire case: the angle-π meridian copies — images at rest in
-        /// their wall's chart, since the π half-plane is not the seam,
-        /// per canonical segment of the OUTER loop.
-        pi_meridians: Vec<Option<EdgeKey>>,
-        /// Wire case: the π…2π latitude half-rims, per canonical
-        /// vertex of the OUTER loop.
-        pi_rims: Vec<Option<EdgeKey>>,
     },
 }
 
@@ -596,8 +600,9 @@ pub enum RevolveError {
         /// The predicate-layer escalation.
         source: Indeterminate,
     },
-    /// A profile vertex lies definitely on the negative-`r` side of the
-    /// axis (the half-plane check).
+    /// A profile vertex lies definitely on the other side of the axis
+    /// from the profile's widest reach: the profile crosses the axis
+    /// (the half-plane check).
     VertexCrossesAxis {
         /// Canonical index of the loop.
         loop_index: usize,
@@ -769,15 +774,11 @@ pub enum RevolveError {
     },
     /// An Euler operator or attachment gate refused — including every
     /// D4 ¶2 certification failure
-    /// ([`EulerOpError::Certification`]).
+    /// ([`EulerOpError::DescriptionUncertified`]).
     Op {
         /// The operator-layer failure.
         source: EulerOpError,
     },
-    /// The final whole-body pcurve mint pass refused (M6-3, walk row
-    /// 4: revolve outputs carry stored certified pcurves at rest,
-    /// exactly as boolean/split/loft outputs do).
-    Pcurve(topo::PcurveMintError),
 }
 
 /// The classifications that place a profile segment against the revolve
@@ -924,17 +925,17 @@ impl RevolveError {
                     source.lever_ending(geom_core::COINCIDENCE_RECOURSE)
                 )
             ),
-            // Definite at ANY magnitude (r = -0.5 fires this same arm),
-            // so the coincidence levers are offered conditionally — the
-            // unconditional fix is to move the profile off the negative
-            // side.
+            // Definite at ANY magnitude, so the coincidence levers are
+            // offered conditionally — the unconditional fix is to move
+            // the profile to one side.
             Self::VertexCrossesAxis {
                 loop_index,
                 vertex_index,
             } => write!(
                 f,
-                "profile loop {loop_index} vertex {vertex_index} lies definitely across the \
-                 revolve axis, and a revolve never carries material through its axis. \
+                "profile loop {loop_index} vertex {vertex_index} lies definitely on the other \
+                 side of the revolve axis from the profile's widest reach, so the profile \
+                 crosses the axis, and a revolve never carries material through its axis. \
                  Recourse: move the profile to one side of the axis; if the vertex should \
                  sit exactly on the axis, {}",
                 geom_core::COINCIDENCE_RECOURSE
@@ -1070,7 +1071,6 @@ impl RevolveError {
                     geom_brep::recourse::read_at(source, at)
                 )
             }
-            Self::Pcurve(source) => write!(f, "{}", geom_brep::recourse::read_at(source, at)),
         }
     }
 }
@@ -1165,11 +1165,23 @@ pub(crate) fn revolve_construction<T: Decide + topo::AtRestPolicy>(
     if profile.loops().is_empty() {
         return Err(RevolveError::EmptyProfile);
     }
-    let frame = axis::AxisFrame::build(*profile.plane(), &axis, band)?;
+    let authored = axis::AxisFrame::build(*profile.plane(), &axis, band)?;
+    // ---- The side (module docs: axis): a profile to the axis's left
+    // builds as the same turn about the reversed axis. ----
+    let reach = axis::RadialReach::of(profile, &authored);
+    let (frame, revolution) = if reach.lies_left(band) {
+        let revolution = match revolution {
+            Revolution::Full => Revolution::Full,
+            Revolution::Partial(t) => Revolution::Partial(T::zero() - t),
+        };
+        (authored.reflected(), revolution)
+    } else {
+        (authored, revolution)
+    };
 
     // ---- Angle classification (module docs), metered at the
     // profile's maximum radial extent (the named lever arm). ----
-    let r_max = axis::radial_extent(profile, &frame);
+    let r_max = reach.extent();
     let (theta, reverse, full) = match revolution {
         Revolution::Full => (T::tau(), true, true),
         Revolution::Partial(t) => (t, partial_angle_reverses(t, r_max, band)?, false),
@@ -1196,17 +1208,11 @@ pub(crate) fn revolve_construction<T: Decide + topo::AtRestPolicy>(
     for (li, segs) in loops.iter().enumerate() {
         classes.push(axis::classify_loop(segs, &frame, li, reverse, band)?);
     }
-    let mut out = if full {
+    if full {
         full::build_full(&frame, &loops, &classes, theta, band, tol)
     } else {
         partial::build_partial(&frame, &loops, &classes, theta, reverse, band, tol)
-    }?;
-    // Final pass (M6-3, walk row 4): every revolve face's chart now
-    // mints — cone/sphere/torus walls exactly as cylinder ones — so a
-    // revolve output carries its stored certified pcurves at rest,
-    // the same posture as boolean/split/loft outputs.
-    topo::mint_pcurves(&mut out.body, tol).map_err(RevolveError::Pcurve)?;
-    Ok(out)
+    }
 }
 
 #[cfg(test)]

@@ -18,8 +18,8 @@
 //!   stops short leaves the pole interior — the state the guard
 //!   refuses, in disguise — and is caught only by the deviation
 //!   certificate. A STEP file stating either never reaches this lane:
-//!   import makes the pole a vertex in the two-meridian pole form
-//!   (`step-import/tests/chart_singularity_vertex.rs`).
+//!   import makes the pole the tip of one wrap edge, the seamed
+//!   statement (`step-import/tests/chart_singularity_vertex.rs`).
 //!
 //! Every outcome here is read where debug assertions run, which is
 //! every profile this workspace builds; the census is a `debug_assert`,
@@ -40,10 +40,12 @@ use topo::construction::MevSite;
 
 fn unit_sphere() -> Surface<f64> {
     Surface::Sphere {
-        center: Point3::new(0.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
         radius: 1.0,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
     }
 }
 
@@ -117,15 +119,17 @@ fn cap_with_a_spur(tip: f64) -> Body<f64> {
         Vec3::new(1.0, 0.0, 0.0),
     );
     let disc = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, z),
-        normal: Vec3::new(0.0, 0.0, -1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, z),
+            Vec3::new(0.0, 0.0, -1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let mut body = one_circle_cut(&rim, unit_sphere(), Some(disc));
     let foot = rim.eval(0.0);
     let (cap, _) = body
         .faces()
-        .find(|(fk, _)| matches!(body.face_surface(*fk), Some(Surface::Sphere { .. })))
+        .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Sphere { .. })))
         .unwrap();
     let outer = body.get_face(cap).unwrap().outer;
     let topo::LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {

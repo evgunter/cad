@@ -111,10 +111,10 @@ fn edge_ends(body: &Body<f64>, e: topo::EdgeKey) -> Option<String> {
     let (v0, v1) = body.edge_vertices(e)?;
     let (k0, k1) = (body.get_vertex(v0)?.point, body.get_vertex(v1)?.point);
     let (p0, p1) = (*body.get_point(k0)?, *body.get_point(k1)?);
-    let face = |he| -> Option<topo::FaceKey> {
-        Some(body.get_loop(body.get_half_edge(he)?.parent_loop)?.face)
-    };
-    let (f0, f1) = (face(edge.he_plus)?, face(edge.he_minus)?);
+    let (f0, f1) = (
+        body.face_of_half_edge(edge.he_plus)?,
+        body.face_of_half_edge(edge.he_minus)?,
+    );
     Some(format!(
         "{{\"key\":\"{e:?}\",\"v\":[\"{v0:?}\",\"{v1:?}\"],\"pk\":[\"{k0:?}\",\"{k1:?}\"],\"faces\":[\"{f0:?}\",\"{f1:?}\"],\"p\":[{},{}]}}",
         pt(p0),
@@ -125,8 +125,11 @@ fn edge_ends(body: &Body<f64>, e: topo::EdgeKey) -> Option<String> {
 /// A planar face's plane and loops, every loop's vertex points in walk
 /// order.
 fn face_geo(body: &Body<f64>, f: topo::FaceKey) -> Option<String> {
-    let (origin, normal) = match body.face_surface(f)? {
-        geom::Surface::Plane { origin, normal, .. } => (*origin, *normal),
+    let (origin, normal) = match body.face_surface(f).ok()? {
+        geom::Surface::Plane { frame, .. } => {
+            let (origin, normal) = (frame.origin(), frame.axis());
+            (origin, normal)
+        }
         _ => return None,
     };
     let mut loops = Vec::new();

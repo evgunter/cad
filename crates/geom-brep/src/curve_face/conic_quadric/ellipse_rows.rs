@@ -20,10 +20,12 @@ fn band() -> Band {
 
 fn sphere(c: [f64; 3], r: f64) -> geom::Surface<f64> {
     geom::Surface::Sphere {
-        center: Point3::from_array(c),
+        frame: geom::Frame::new(
+            Point3::from_array(c),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
         radius: r,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
     }
 }
 
@@ -31,10 +33,12 @@ fn wall(o: [f64; 3], axis: [f64; 3], r: f64) -> geom::Surface<f64> {
     let axis = Vec3::from_array(axis).normalize();
     let x = Vec3::new(1.0, 0.0, 0.0);
     geom::Surface::Cylinder {
-        origin: Point3::from_array(o),
-        axis,
+        frame: geom::Frame::new(
+            Point3::from_array(o),
+            axis,
+            (x - axis * x.dot(axis)).normalize(),
+        ),
         radius: r,
-        u_ref: (x - axis * x.dot(axis)).normalize(),
     }
 }
 
@@ -243,19 +247,25 @@ fn a_section_whose_projection_is_a_circle_is_a_first_harmonic() {
 /// on the 50 m and 500 m walls, `Unsettled`: there the `f64`
 /// residual's rounding places the shallow roots up to 3.1e-10 and
 /// 4.5e-9 m from the true ones (the exact oracle), and the root slack,
-/// which must read inside the zero band, refuses them. The half-angle
+/// which must read inside the zero band, refuses them; on the 500 m one
+/// the half-angle ladder, its discriminant read exactly, escalates first. The half-angle
 /// ladder alone certified a `Miss` at −1e-9 m on a 5 m wall and
 /// answered `CountDisagrees` at 1e-8 m on a 50 m wall and at 2e-8 m on
 /// a 500 m one.
 #[test]
 fn a_graze_is_read_by_its_depth() {
     let band = Band::new(1e-9, 1e-8).unwrap();
-    for (r, depth, tilt, placed) in [
-        (5.0, -1e-9, 0.0_f64, false),
-        (50.0, 1e-8, 0.0, false),
-        (500.0, 2e-8, 0.0, false),
-        (50.0, 2e-8, 0.3, false),
-        (5.0, 5e-6, 0.3, true),
+    // `ladder_in_band`: the half-angle ladder's quartic reads its exact
+    // `Δ/L¹¹` (3.89e-9 on the 500 m wall) in the band's gap of its own
+    // root variable `τ`, so the door escalates before the slack refuses.
+    // HONE's `half-angle-ladder-escalates-in-its-own-metric` holds it; the
+    // field goes when that row closes.
+    for (r, depth, tilt, placed, ladder_in_band) in [
+        (5.0, -1e-9, 0.0_f64, false, false),
+        (50.0, 1e-8, 0.0, false, false),
+        (500.0, 2e-8, 0.0, false, true),
+        (50.0, 2e-8, 0.3, false, false),
+        (5.0, 5e-6, 0.3, true, false),
     ] {
         let label = format!("wall r {r}, depth {depth}, tilt {tilt}");
         let e = ellipse(
@@ -275,8 +285,14 @@ fn a_graze_is_read_by_its_depth() {
             continue;
         }
         if !placed {
+            let ladder_escalates = ladder_in_band
+                && matches!(
+                    &got,
+                    Err(ConicQuadricRefusal::Cylinder(diag))
+                        if diag.predicate == Some("conic_quadric_disc")
+                );
             assert!(
-                matches!(got, Ok(Err(_))),
+                matches!(got, Ok(Err(_))) || ladder_escalates,
                 "{label}: roots the band cannot place refuse on their slack, got {got:?}"
             );
             continue;
@@ -328,18 +344,20 @@ fn the_subdivision_reads_its_pieces_at_the_top_speed() {
     );
     let radius = 0.00021405666180469222;
     let s = geom::Surface::Sphere {
-        center,
+        frame: geom::Frame::new(
+            center,
+            Vec3::new(
+                -0.018144408265784995,
+                0.9651190040905697,
+                -0.2611820981459323,
+            ),
+            Vec3::new(
+                0.9998353766739225,
+                0.017514396513495407,
+                -0.004739774897982686,
+            ),
+        ),
         radius,
-        axis: Vec3::new(
-            -0.018144408265784995,
-            0.9651190040905697,
-            -0.2611820981459323,
-        ),
-        u_ref: Vec3::new(
-            0.9998353766739225,
-            0.017514396513495407,
-            -0.004739774897982686,
-        ),
     };
     let got = conic_quadric_roots(&e, 3.511343352233997, 7.298353179068743, &s, band);
     let Ok(Ok(CircleRoots::Certified(found))) = got else {
@@ -490,17 +508,21 @@ mod fuzz_rows {
                 let x = Vec3::new(1.0, 0.0, 0.0);
                 let s = if i % 2 == 0 {
                     geom::Surface::Cylinder {
-                        origin: through + unit(|lo, hi| rng.range(lo, hi)).cross(w).normalize() * r,
-                        axis: w,
+                        frame: geom::Frame::new(
+                            through + unit(|lo, hi| rng.range(lo, hi)).cross(w).normalize() * r,
+                            w,
+                            (x - w * x.dot(w)).normalize(),
+                        ),
                         radius: r,
-                        u_ref: (x - w * x.dot(w)).normalize(),
                     }
                 } else {
                     geom::Surface::Sphere {
-                        center: through + unit(|lo, hi| rng.range(lo, hi)) * r,
+                        frame: geom::Frame::new(
+                            through + unit(|lo, hi| rng.range(lo, hi)) * r,
+                            w,
+                            (x - w * x.dot(w)).normalize(),
+                        ),
                         radius: r,
-                        axis: w,
-                        u_ref: (x - w * x.dot(w)).normalize(),
                     }
                 };
                 let t0 = rng.range(0.0, TAU);
@@ -509,7 +531,24 @@ mod fuzz_rows {
                     escalated += 1;
                     continue;
                 };
+                // Judged on the arc alone; an arc whose end stands in band
+                // is the end's to read, and is set aside.
                 let truth = exact::truth(&e, &s);
+                let on_arc = crate::curve_face::conic_oracle::arc_truth(
+                    |t| crate::implicit_residual(&s, e.eval(t)),
+                    (t0, t1),
+                    &truth.roots,
+                    10.0 * eps,
+                );
+                if on_arc.at_an_end {
+                    continue;
+                }
+                let placed = |roots: &[f64]| {
+                    roots
+                        .iter()
+                        .filter(|&&t| crate::curve_face::conic_oracle::on_arc((t0, t1), t))
+                        .count()
+                };
                 let label = format!(
                     "ε {eps}, case {i}: {e:?} against {s:?} on [{t0}, {t1}] — {}",
                     fuzz::replay()
@@ -523,19 +562,19 @@ mod fuzz_rows {
                             assert!(off <= eps, "{label}: root {t} lies {off} off the surface");
                         }
                         assert_eq!(
-                            count,
-                            truth.roots.len(),
-                            "{label}: certified {count} of {:?}",
-                            truth.roots
+                            placed(found.roots()),
+                            on_arc.roots.len(),
+                            "{label}: certified {count}, {:?} on the arc",
+                            on_arc.roots
                         );
                     }
                     Ok(CircleRoots::Miss) => {
                         misses += 1;
                         assert!(
-                            truth.roots.is_empty() && truth.residual_depth >= 10.0 * eps,
+                            on_arc.roots.is_empty() && on_arc.least >= 10.0 * eps,
                             "{label}: a Miss {} from the surface, true crossings {:?}",
-                            truth.residual_depth,
-                            truth.roots
+                            on_arc.least,
+                            on_arc.roots
                         );
                     }
                     Err(Unsettled::AtApex) => panic!("{label}: no apex on a sphere or a wall"),
@@ -641,17 +680,13 @@ mod graze_rows {
                 let x = Vec3::new(1.0, 0.0, 0.0);
                 let s = if rng.below(2) == 0 {
                     geom::Surface::Sphere {
-                        center: hub,
+                        frame: geom::Frame::new(hub, n, (x - n * x.dot(n)).normalize()),
                         radius: r,
-                        axis: n,
-                        u_ref: (x - n * x.dot(n)).normalize(),
                     }
                 } else {
                     geom::Surface::Cylinder {
-                        origin: hub,
-                        axis: wall_axis,
+                        frame: geom::Frame::new(hub, wall_axis, outward),
                         radius: r,
-                        u_ref: outward,
                     }
                 };
                 let (t0, t1) = (vertex - 0.5, vertex + 0.5);

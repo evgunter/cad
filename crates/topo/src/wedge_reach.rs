@@ -1,8 +1,10 @@
 //! **The faces' extent an edge's wedge is levered at** — the one home
-//! of the `reach` every reader of the dihedral between an edge's two
-//! faces passes to [`geom_brep::folded_lever_arm`]: tier 3's check 4,
-//! certification of an `Intersection` or `TangentIntersection`, and the
-//! must-carry rule wherever a door decides what a join stores.
+//! of the `reach` of the dihedral between an edge's two faces. Tier 3's
+//! check 4, certification of an `Intersection` or `TangentIntersection`,
+//! and the must-carry rule wherever a door decides what a join stores
+//! pass it to [`geom_brep::folded_lever_arm`]. The embedding question
+//! (`crate::injective`'s `arm_of`) levers at it alone, with no fold
+//! (`work/embed/the-departure-is-levered-at-the-reach-alone-where-check-4-folds-the-faces-curvature-arms.md`).
 //!
 //! A dihedral is how far the two faces separate as they leave the edge,
 //! so it is levered at how far they run (D4 ¶1's face extent) and how
@@ -18,16 +20,20 @@
 //! each read from the carrier's middle, and each caller takes the bound
 //! its action needs (`crates/geom-core/README.md`, "Float rounding", the
 //! lever bullet). From below: the faces' boundary vertices and the
-//! edge's own ends, each a point of the region, so a short arc of a
-//! large circle reads the arc's ends and not the circle. From above:
-//! the faces' covers ([`crate::cover::face_cover`]), which hold what
-//! bulges past the boundary (a curved edge's bulge, a sphere's far
-//! side), and the edge's own cover over its span, for a door minting it
-//! into a face it does not bound yet; a face with no cover reads poison
-//! there, which a reading levered at it escalates. The reach is measured
-//! from the edge's middle, so a face's run ALONG the edge counts as
-//! lever, though two faces separate only with distance from the edge
+//! edge's own ends ([`reach_over`], the reach's one recipe), each a
+//! point of the region, so a short arc of a large circle reads the
+//! arc's ends and not the circle, and a lune of a large sphere its own
+//! extent, not the sphere's diameter. From above: the faces' covers
+//! ([`crate::cover::face_cover`]), which hold what bulges past the
+//! boundary (a curved edge's bulge, a sphere's far side), and the
+//! edge's own cover over its span, for a door minting it into a face it
+//! does not bound yet; a face with no cover reads poison there, which a
+//! reading levered at it escalates. The reach is measured from the
+//! edge's middle, so a face's run ALONG the edge counts as lever,
+//! though two faces separate only with distance from the edge
 //! (`work/honeone/the-wedge-reach-counts-a-faces-run-along-its-edge.md`).
+//! The embedding question levers at the bound from below alone
+//! (`crate::injective`'s `arm_of` proves a definite sign), with no fold.
 //! A face's vertices and cover do not depend on the edge being read, so
 //! [`WedgeReach`] reads them once per face and a pass over many edges
 //! (tier 3) reads each face once; the vertices are points, not the
@@ -72,6 +78,50 @@ pub fn wedge_reach<T: Decide>(
     band: Band,
 ) -> LeverBounds<T> {
     WedgeReach::new(body, band).reach(faces, carrier, interval)
+}
+
+/// **The reach's one recipe**: the farthest of `faces`, the two faces'
+/// boundary vertices (module docs), and the edge's own ends from the
+/// carrier's middle over `(t0, t1)`. The ends are read for a door
+/// minting the edge into a face it does not bound yet. Every reader of
+/// an edge's reach builds it here, at whichever scalar it holds the
+/// carrier and the points: [`WedgeReach`] off the body, the embedding
+/// question off its lifted boundaries (`crate::injective`).
+pub(crate) fn reach_over<T: geom_core::spline::SpanLocate>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    faces: impl IntoIterator<Item = Point3<T>>,
+) -> geom_core::Lever<T> {
+    reach_from_vertex(
+        carrier.mid_point(t0, t1),
+        [carrier.eval(t0), carrier.eval(t1)]
+            .into_iter()
+            .chain(faces),
+    )
+}
+
+/// **The reach of two faces from a vertex**: the farthest of `faces`,
+/// both faces' boundary vertices, from `vertex`. [`reach_over`] reads an
+/// edge's from its middle through this; two faces that share a vertex
+/// and no edge on it are read from that vertex, there being no edge
+/// whose middle to read from: each face ε off over its run from the
+/// vertex turns by ε over that run there, so how the two leave the
+/// vertex is levered at the farther face's run.
+///
+/// It reads vertices alone, so a face bounded by a closed edge on that
+/// one vertex (a disc's rim) adds nothing, and two such faces read a
+/// zero arm. A margin levered at a zero or undecided arm is not
+/// definite, so the reader refuses; no default stands in.
+///
+/// It hands its caller's points to the points' door, as
+/// [`WedgeReach::reach`] always has: the reach is not yet read off the
+/// faces' covers
+/// (`work/oneround/lever-doors-pinned-sites-await-a-geometry-read.md`).
+pub(crate) fn reach_from_vertex<T: geom_core::Real>(
+    vertex: Point3<T>,
+    faces: impl IntoIterator<Item = Point3<T>>,
+) -> geom_core::Lever<T> {
+    geom_brep::points_lever_from(vertex, faces)
 }
 
 /// [`wedge_reach`] of a live `edge`, over its two faces and its stored
@@ -147,21 +197,21 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         carrier: &Curve3<T>,
         (t0, t1): (T, T),
     ) -> LeverBounds<T> {
-        let at: Point3<T> = carrier.mid_point(t0, t1);
-        let ends = (carrier.eval(t0), carrier.eval(t1));
         let [a, b] = faces;
         let reads = [Some(self.face(a)), (b != a).then(|| self.face(b))];
         let reads = reads.iter().flatten();
-        let points = [ends.0, ends.1]
-            .into_iter()
-            .chain(reads.clone().flat_map(|f| f.points.iter().copied()))
-            .collect();
+        let below = reach_over(
+            carrier,
+            (t0, t1),
+            reads.clone().flat_map(|f| f.points.iter().copied()),
+        );
+        let at: Point3<T> = carrier.mid_point(t0, t1);
+        let ends = (carrier.eval(t0), carrier.eval(t1));
         let far = |cover: Option<&Cover<T>>| ExtentBall::of_cover_from(cover, at).lever();
         let own = crate::cover::edge_cover_over(carrier, (t0, t1), ends).ok();
         // The points bound the region from above too: mid-door a face's
         // vertex can stand off its carrier, past the cover its carrier
         // trims.
-        let below = far(Cover::points(points).as_ref());
         LeverBounds::Between {
             below,
             above: reads.fold(far(own.as_ref()).max(below), |above, f| {
@@ -177,8 +227,7 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
     /// As [`edge_wedge_reach`].
     #[must_use]
     pub fn edge(&self, edge: EdgeKey) -> Option<LeverBounds<T>> {
-        let data = &self.body.edges[edge];
-        let curve = self.body.curves.get(data.curve)?.certified()?;
+        let curve = self.body.proven_edge(edge).certified()?;
         Some(self.reach(edge_faces(self.body, edge), curve.carrier(), curve.params()))
     }
 

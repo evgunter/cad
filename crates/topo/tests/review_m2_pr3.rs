@@ -69,7 +69,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
                 place,
             },
         )),
-        carrier: Curve3::line(p0, (p1 - p0) / p0.distance(p1)),
+        carrier: Curve3::line(p0, geom_core::UnitVec3::chord(p1 - p0).0),
         param_start: T::zero(),
         param_end: p0.distance(p1),
     };
@@ -82,7 +82,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
                 vec: w,
             },
         )),
-        carrier: Curve3::line(p0, w / w.norm()),
+        carrier: Curve3::line(p0, geom_core::UnitVec3::chord(w).0),
         param_start: T::zero(),
         param_end: w.norm(),
     };
@@ -210,7 +210,7 @@ fn e2e_mini_extrude_triangle_prism_passes_tiers_and_upgrades() {
     assert_eq!(body.vertices().count(), 6);
     assert_eq!(body.edges().count(), 9);
     assert_eq!(body.faces().count(), 5);
-    assert_eq!(body.surfaces().count(), 5);
+    assert_eq!(body.surface_slots().count(), 5);
     assert_eq!(validate(&body), Ok(()));
     assert_eq!(validate_closed(&body), Ok(()));
     // At rest the un-upgraded body names all nine chords, once each by
@@ -299,7 +299,10 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
             Tol::witness(),
         )
         .unwrap_err();
-    assert!(matches!(err, EulerOpError::Certification { .. }), "{err:?}");
+    assert!(
+        matches!(err, EulerOpError::DescriptionUncertified { .. }),
+        "{err:?}"
+    );
     assert_eq!(snapshot(&body), before, "mev cert failure mutated body");
 
     // 2. mef with a stale Shared surface key (the semantic-rewrite
@@ -337,7 +340,10 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
             Tol::witness(),
         )
         .unwrap_err();
-    assert!(matches!(err, EulerOpError::Certification { .. }), "{err:?}");
+    assert!(
+        matches!(err, EulerOpError::DescriptionUncertified { .. }),
+        "{err:?}"
+    );
     assert_eq!(snapshot(&body), before, "mef cert failure mutated body");
 
     // 4. set_edge_curve: non-adjacent Intersection description.
@@ -354,7 +360,8 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
     assert!(
         matches!(
             err,
-            EulerOpError::DescriptionNotAdjacent { .. } | EulerOpError::Certification { .. }
+            EulerOpError::DescriptionNotAdjacent { .. }
+                | EulerOpError::DescriptionUncertified { .. }
         ),
         "{err:?}"
     );
@@ -364,10 +371,13 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
     let mut spec = EdgeCurveSpec::line_between(p0, p1);
     spec.carrier = Curve3::line(
         p0 + Vec3::new(0.0, 0.0, 100.0 * eps()),
-        (p1 - p0) / p0.distance(p1),
+        geom::stated_direction((p1 - p0) / p0.distance(p1)),
     );
     let err = body.set_edge_curve(ek, spec, Tol::witness()).unwrap_err();
-    assert!(matches!(err, EulerOpError::Certification { .. }), "{err:?}");
+    assert!(
+        matches!(err, EulerOpError::DescriptionUncertified { .. }),
+        "{err:?}"
+    );
     assert_eq!(snapshot(&body), before, "setter cert failure mutated body");
 
     // 6. set_face_surface: stale Shared key.
@@ -410,9 +420,11 @@ fn survives_surface_swap_behind_intersection_edges_detected_at_rest() {
     // Replace the top cap's plane with one shifted definitely off the
     // top vertices (1000·eps ≥ K·eps at every CI row).
     let shifted = Surface::Plane {
-        origin: Point3::new(0.5, 0.5, 1.0 + 1000.0 * eps()),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::new(0.5, 0.5, 1.0 + 1000.0 * eps()),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        ),
     };
     let swap = || FaceSurface::New {
         surface: shifted.clone(),
@@ -449,7 +461,7 @@ fn survives_surface_swap_behind_intersection_edges_detected_at_rest() {
     // Anchoring: the old plane is still referenced by four Intersection
     // descriptions, so it must survive the orphan sweep.
     assert!(
-        body.get_surface(old_surface).is_some(),
+        body.get_surface(old_surface).is_ok(),
         "descriptions must anchor the old surface"
     );
     // Tiers 1–2 still structurally clean; tier 3 reports the swap.
@@ -559,14 +571,14 @@ fn survives_sliver_dihedral_isolated_at_rest() {
     let theta = 3.0 * eps();
     let (mut body, seed, split) = lamina();
     let flat = Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     };
     let tilted = Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::new(0.0, theta.sin(), theta.cos()),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, theta.sin(), theta.cos()),
+            Vec3::unit_x(),
+        ),
     };
     let flat_key = body
         .set_face_surface(
@@ -636,9 +648,7 @@ fn survives_nurbs_seed_gate_and_clear() {
     // name at tier 3.
     let (mut body, seed, split) = lamina();
     let flat = Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     };
     let key = body
         .set_face_surface(
@@ -783,17 +793,18 @@ fn fixed_aliased_interval_refused_at_public_setter() {
     assert!(matches!(
         body.set_edge_curve(edge, mk(PI + TAU), Tol::witness())
             .unwrap_err(),
-        EulerOpError::Certification { .. }
+        EulerOpError::DescriptionUncertified { .. }
     ));
     // The 8-turn-wrong interval — the exact schedule alias — is now
     // refused by the same typed gate, and the body is untouched.
     assert!(matches!(
         body.set_edge_curve(edge, mk(PI + 8.0 * TAU), Tol::witness())
             .unwrap_err(),
-        EulerOpError::Certification {
+        EulerOpError::DescriptionUncertified {
             error: geom_brep::CertifyError::StatedInterval {
                 refused: geom_brep::StatedSpan::Winding(geom_brep::WindingReading::Exceeded),
-            }
+            },
+            ..
         }
     ));
     // The honest half-circle interval attaches through the gate. (Its
@@ -863,14 +874,10 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
         )
         .unwrap();
     let z0 = Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     };
     let y0 = Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_y(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
     };
     body.set_face_surface(
         seed.face,

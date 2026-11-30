@@ -26,13 +26,25 @@ fn iv(x: f64) -> Interval {
 
 fn base_plane() -> Surface<Interval> {
     Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
-        u_ref: Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
+            Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
+        ),
     }
 }
 
 /// The prism's face surface, cloned.
+/// A face's chart sampled at its midpoints, on the frame squared at
+/// `f64` from its axes' midpoints: a midpoint is no read of a frame, so
+/// the row states the frame it samples on.
+fn chart_at_mid(s: &Surface<Interval>) -> Surface<f64> {
+    let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
+    s.map_scalar_on(mid, |f| {
+        geom::Frame::new(f.origin().map(mid), f.axis().map(mid), f.u_ref().map(mid))
+    })
+}
+
 fn face_chart(body: &Body<Interval>, face: topo::FaceKey) -> Surface<Interval> {
     let key = body.get_face(face).unwrap().surface;
     body.get_surface(key).unwrap().clone()
@@ -109,10 +121,12 @@ fn swap_first_edge_for_a_chord_net(
 /// - over `[0.1, 0.9]`, `u` reads `[0.056, 4.5]` (true `0.5`) and `v`
 ///   reads `[−2, 2]` (true `[−0.4, 0.4]`).
 ///
-/// The box over the whole net is the image's exact hull. Over a strict
-/// sub-range it reads the whole pieces the sub-range meets: over
-/// `[0.1, 0.9]` it is still `v ∈ [−0.5, 0.5]`, against the true
-/// `[−0.4, 0.4]`.
+/// The box over the whole net is the image's exact hull, and over a
+/// strict sub-range it is the sub-range's own: each piece is boxed
+/// clipped to the span, so over `[0.1, 0.9]` it reads the true
+/// `v ∈ [−0.4, 0.4]`, within a rounding of it (it read the whole piece's
+/// `[−0.5, 0.5]` before the clip; the ring reader halves a span to clear
+/// a point, and needs the box to shrink with it).
 ///
 /// A red here means re-measure and decide, not retire the box: a half
 /// fix that skips the division on a polynomial net turns the whole-edge
@@ -165,17 +179,19 @@ fn a_projected_rows_eval_over_its_edge_is_entire_and_its_box_is_exact() {
         inner.y
     );
 
-    // The box over the whole net is exact, and over a strict sub-range
-    // it reads the whole piece.
-    for (t0, t1) in [(0.0, 1.0), (0.1, 0.9)] {
+    // The box is exact over the whole net and tight over a strict
+    // sub-range: it holds the true `v` range and exceeds it by no more
+    // than a rounding.
+    for (t0, t1, half) in [(0.0, 1.0, 0.5), (0.1, 0.9, 0.4)] {
         let hull = image.chart_box(iv(t0), iv(t1));
         assert!(
             hull.u_min.lo() == 0.5 && hull.u_max.hi() == 0.5,
             "the box's u over [{t0}, {t1}] is not the chord's 0.5: {hull:?}"
         );
+        let (lo, hi) = (hull.v_min.lo(), hull.v_max.hi());
         assert!(
-            hull.v_min.lo() == -0.5 && hull.v_max.hi() == 0.5,
-            "the box's v over [{t0}, {t1}] is not the net's [-0.5, 0.5]: {hull:?}"
+            lo <= -half && hi >= half && lo >= -half - 1e-12 && hi <= half + 1e-12,
+            "the box's v over [{t0}, {t1}] is not the true [-{half}, {half}]: {hull:?}"
         );
     }
 }
@@ -242,7 +258,7 @@ fn the_cell_door_reads_a_spline_edge_as_its_ball() {
     let mut body = built.body;
     let face = built.bottom_face;
     swap_first_edge_for_a_chord_net(&mut body, face, (0.0, 1.0));
-    let chart = face_chart(&body, face).map_scalar(|x| 0.5 * (x.lo() + x.hi()));
+    let chart = chart_at_mid(&face_chart(&body, face));
     let n = 24;
     // Offset from the square's edges, so cells straddle them.
     let (lo, hi) = (-0.52, 1.48);
@@ -313,7 +329,7 @@ fn a_cell_crossing_only_the_spline_edge_is_undecided() {
     let m = q0.lerp(q1, 0.5);
     let along = (q1 - q0).normalize();
     let out = (m - Point3::new(0.5, 0.5, m.z)).normalize();
-    let chart = face_chart(&body, face).map_scalar(|x| 0.5 * (x.lo() + x.hi()));
+    let chart = chart_at_mid(&face_chart(&body, face));
     let c0 = chart.eval(0.0, 0.0);
     let (eu, ev) = (chart.eval(1.0, 0.0) - c0, chart.eval(0.0, 1.0) - c0);
     let uv = |p: Point3<f64>| ((p - c0).dot(eu) / eu.dot(eu), (p - c0).dot(ev) / ev.dot(ev));

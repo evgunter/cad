@@ -16,28 +16,34 @@ fn band() -> Band {
 
 fn sphere() -> Surface<f64> {
     Surface::Sphere {
-        center: Point3::origin(),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
         radius: 1.0,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
     }
 }
 
 fn torus() -> Surface<f64> {
     Surface::Torus {
-        center: Point3::origin(),
-        axis: Vec3::new(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
         major_radius: 2.0,
         minor_radius: 0.5,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
     }
 }
 
 fn floor() -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     }
 }
 
@@ -54,7 +60,10 @@ fn a_line_enters_and_leaves_a_ball_in_the_faces_sense() {
         ray_crossings(
             &sphere(),
             sense,
-            &geom::Ray::new(Point3::new(-2.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
+            &geom::Ray::new(
+                Point3::new(-2.0, 0.0, 0.0),
+                geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+            ),
             4.0,
             band(),
         )
@@ -113,7 +122,10 @@ fn a_piece_on_or_tangent_to_a_carrier_refuses() {
     let on = ray_crossings(
         &floor(),
         true,
-        &geom::Ray::new(Point3::origin(), Vec3::new(1.0, 0.0, 0.0)),
+        &geom::Ray::new(
+            Point3::origin(),
+            geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        ),
         1.0,
         band(),
     );
@@ -121,7 +133,10 @@ fn a_piece_on_or_tangent_to_a_carrier_refuses() {
     let grazing = ray_crossings(
         &sphere(),
         true,
-        &geom::Ray::new(Point3::new(-2.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
+        &geom::Ray::new(
+            Point3::new(-2.0, 1.0, 0.0),
+            geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        ),
         4.0,
         band(),
     );
@@ -165,10 +180,12 @@ fn a_plane_misses_a_carrier_beyond_its_extent() {
     // the refusal says so, rather than calling it a carrier with no
     // closed form.
     let unbounded = Surface::Sphere {
-        center: Point3::origin(),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
         radius: f64::INFINITY,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
     };
     assert_eq!(
         plane_misses(
@@ -194,16 +211,23 @@ fn a_plane_misses_a_carrier_beyond_its_extent() {
 #[test]
 fn a_piece_through_a_cones_apex_refuses_at_the_apex() {
     let cone = Surface::Cone {
-        apex: Point3::origin(),
-        axis: Vec3::new(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
         half_angle: 0.5,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
     };
     let line = ray_crossings(
         &cone,
         true,
-        &geom::Ray::new(Point3::new(-2.0, 0.0, 0.3), Vec3::new(1.0, 0.0, -0.15)),
-        4.0,
+        // The ray from `(−2, 0, 0.3)` through the apex, its reach `4` along
+        // `(1, 0, −0.15)`, in metres on its unit direction.
+        &geom::Ray::new(
+            Point3::new(-2.0, 0.0, 0.3),
+            geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, -0.15)),
+        ),
+        4.0 * Vec3::new(1.0, 0.0, -0.15).norm(),
         band(),
     );
     assert_eq!(
@@ -256,5 +280,103 @@ fn a_circle_in_the_torus_poses_band_refuses_with_the_poses_escalation() {
             .is_some_and(|p| geom_brep::curve_face::decided_by_curve_face(p)
                 && p.starts_with("curve_face_pose_torus_")),
         "named by the pose's torus rung: {diag:?}"
+    );
+}
+
+/// **A graze past the crossing a piece takes refuses nothing** (DESIGN
+/// `[placement]`: a trace decides nothing past the crossing a piece
+/// takes). A line along `x` at `y = 1.5`, in the torus's middle plane,
+/// enters its tube at `x = −2` and runs on to touch the tube's inner
+/// equator at `x = 0`. Read whole, the line grazes the carrier and
+/// refuses. A piece that takes its first entry reads that entry: the
+/// graze stands past it, and no turn is involved.
+///
+/// *Breaks if* the step reads the run whole and refuses on the graze.
+#[test]
+fn a_graze_past_the_taken_crossing_refuses_nothing() {
+    // Pinned red: the curve × face pose classes the line's whole carrier
+    // tangent, so every prefix of the run refuses
+    // (`work/germ/the-curve-face-pose-classes-the-carrier-not-the-span-a-trace-reads.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "the graze past the taken entry",
+        &["the piece takes its first entry: Grazing"],
+        a_graze_past_the_taken_crossing_reads_the_entry,
+    );
+}
+
+/// The row [`a_graze_past_the_taken_crossing_refuses_nothing`] pins.
+fn a_graze_past_the_taken_crossing_reads_the_entry() {
+    use topo::boolean::trace::ray_crossings_to;
+    let ray = geom::Ray::new(Point3::new(-4.0, 1.5, 0.0), geom_core::UnitVec3::exact_x());
+    let whole = ray_crossings(&torus(), true, &ray, 8.0, band());
+    assert!(
+        matches!(whole, Err(TraceFault::Grazing)),
+        "read whole, the line grazes the inner equator: {whole:?}"
+    );
+    let first_entry = |crossings: &[topo::boolean::trace::Crossing<f64>]| {
+        crossings.iter().position(|c| c.passage == Passage::Enter)
+    };
+    let taken = ray_crossings_to(&torus(), true, &ray, 8.0, band(), first_entry)
+        .expect("the piece takes its first entry");
+    let entry = taken[first_entry(&taken).expect("the entry")];
+    near(
+        entry.along,
+        4.0 - (2.5f64 * 2.5 - 1.5 * 1.5).sqrt(),
+        "the entry along the line",
+    );
+    assert!(
+        taken.iter().all(|c| c.along < 4.0),
+        "nothing past the entry and its gap is read: {taken:?}"
+    );
+}
+
+/// **A circle whose stated directions name no frame refuses typed**: its
+/// seam along its axis, or an axis of no length, is a frame the trace
+/// decides it cannot mint ([`TraceFault::Frame`]), each naming the axis
+/// that has no direction, and never a crossing read on a poisoned frame.
+#[test]
+fn a_circle_naming_no_frame_refuses_typed() {
+    let circle = |axis: Vec3<f64>, seam: Vec3<f64>| {
+        circle_crossings(&floor(), true, (Point3::origin(), axis, 1.0, seam), band())
+    };
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    for (what, read, axis) in [
+        (
+            "a seam along the axis",
+            circle(x, x * 2.0),
+            geom_core::OrthoAxis::V,
+        ),
+        (
+            "an axis of no length",
+            circle(Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)),
+            geom_core::OrthoAxis::U,
+        ),
+    ] {
+        assert!(
+            matches!(
+                &read,
+                Err(TraceFault::Frame(geom_core::OrthonormalizeError { axis: a, .. })) if *a == axis
+            ),
+            "{what}: {read:?}"
+        );
+    }
+}
+
+/// **A spline carrier is refused as unsupported**, not read: C5's line
+/// arm finds a line's crossings of a chart, but a crossing's sense is
+/// read off a closed-form outward normal, which a spline has none of.
+#[test]
+fn a_ray_across_a_spline_carrier_refuses_as_unsupported() {
+    let patch = geom::test_support::unit_patch();
+    let ray = geom::Ray::new(
+        Point3::new(0.3, 0.4, -1.0),
+        geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+    );
+    let got = ray_crossings(&patch, true, &ray, 4.0, band());
+    assert!(
+        matches!(got, Err(TraceFault::Unsupported { carrier }) if carrier == patch.kind()),
+        "{got:?}"
     );
 }

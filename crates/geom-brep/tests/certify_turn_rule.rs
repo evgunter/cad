@@ -31,15 +31,19 @@ fn steep(ratio: f64) -> Steep {
     let alpha = (1.0f64 / ratio).acos();
     let mut surfaces: SlotMap<SurfaceKey, Surface<f64>> = SlotMap::with_key();
     let plane = surfaces.insert(Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     });
     let cyl = surfaces.insert(Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: Vec3::new(alpha.sin(), 0.0, alpha.cos()),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(alpha.sin(), 0.0, alpha.cos()),
+            Vec3::new(0.0, 1.0, 0.0),
+        ),
         radius: 1.0,
-        u_ref: Vec3::new(0.0, 1.0, 0.0),
     });
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(
@@ -73,7 +77,12 @@ impl Steep {
             spec,
             e.eval(t0),
             e.eval(t1),
-            |k| self.surfaces.get(k).cloned(),
+            |k| {
+                self.surfaces
+                    .get(k)
+                    .cloned()
+                    .ok_or(geom_brep::SurfaceMiss::Stale)
+            },
             geom_core::test_support::fixture_lever(1.0),
             band,
             geom_brep::NurbsLane::certified(),
@@ -208,7 +217,7 @@ fn certification_agrees_with_the_old_winding_check() {
             spec,
             start,
             end,
-            |_| None,
+            |_| Err(geom_brep::SurfaceMiss::Stale),
             geom_core::test_support::fixture_lever(1.0),
             band,
             geom_brep::NurbsLane::certified(),
@@ -303,7 +312,7 @@ fn the_stored_turn_is_the_edges_own_interval() {
             whole,
             circle.eval(0.3),
             circle.eval(0.3 + TAU),
-            |_| None,
+            |_| Err(geom_brep::SurfaceMiss::Stale),
             geom_core::test_support::fixture_lever(1.0),
             band,
             geom_brep::NurbsLane::certified(),
@@ -384,7 +393,7 @@ fn the_certified_readers_agree_with_the_reads_they_retired() {
             spec,
             start,
             end,
-            |_| None,
+            |_| Err(geom_brep::SurfaceMiss::Stale),
             geom_core::test_support::fixture_lever(1.0),
             band,
             geom_brep::NurbsLane::certified(),

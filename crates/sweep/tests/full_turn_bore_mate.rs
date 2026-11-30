@@ -273,26 +273,22 @@ fn split_collar() -> Body<f64> {
         })
         .expect("the bore's seam ruling");
     let w = c
-        .split_edge(seam, (1.5 - origin.y) / dir.y, tol)
+        .split_edge(seam, (1.5 - origin.y) / dir.get().y, tol)
         .unwrap()
         .vertex;
     // The circle: the lower rim's carrier, lifted to `y = 1.5`.
     let rim = c
         .edges()
         .find_map(|(_, e)| match carrier(&c, e) {
-            Some(geom::Curve3::Circle(
-                conic_k @ geom::Circle {
-                    frame:
-                        geom::Frame {
-                            origin: center,
-                            axis,
-                            u_ref,
-                        },
-                    ..
-                },
-            )) if (conic_k.radius() - BORE).abs() < 1e-12
-                && (center.y - COLLAR.0).abs() < 1e-12 =>
+            Some(geom::Curve3::Circle(conic_k))
+                if (conic_k.radius() - BORE).abs() < 1e-12
+                    && (conic_k.frame().origin().y - COLLAR.0).abs() < 1e-12 =>
             {
+                let (center, axis, u_ref) = (
+                    conic_k.frame().origin(),
+                    conic_k.frame().axis(),
+                    conic_k.frame().u_ref(),
+                );
                 Some(geom::Curve3::circle(
                     Point3::new(center.x, 1.5, center.z),
                     axis,
@@ -456,8 +452,7 @@ fn the_mate_classes_the_shafts_edges_at_the_rims() {
             };
             let rims: std::collections::BTreeSet<_> = naming
                 .reduction_contacts
-                .vv
-                .iter()
+                .vv()
                 .map(|c| match shaft_side {
                     topo::Operand::A => c.a,
                     topo::Operand::B => c.b,

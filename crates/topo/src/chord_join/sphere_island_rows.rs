@@ -38,10 +38,8 @@ impl Sph {
     }
     fn surface(&self) -> geom::Surface<f64> {
         geom::Surface::Sphere {
-            center: self.f.o,
+            frame: geom::Frame::new(self.f.o, self.f.z, self.f.x),
             radius: self.r,
-            axis: self.f.z,
-            u_ref: self.f.x,
         }
     }
     /// Stereographic image of `p` from the antipode of `+x`.
@@ -771,7 +769,7 @@ fn a_sphere_closed_on_a_slit_has_no_trim() {
             let trim = crate::solid_contain::sphere_chart_trim(
                 &body,
                 seed.face,
-                (&s.surface(), s.f.o, s.r, s.f.z),
+                (&s.surface(), s.f.o, s.r, geom::stated_direction(s.f.z)),
                 band(),
             )
             .unwrap()

@@ -19,10 +19,8 @@ use super::*;
 
 fn cylinder(radius: f64) -> Surface<f64> {
     Surface::Cylinder {
-        origin: Point3::new(0.25, -0.5, 1.0),
-        axis: Vec3::unit_z(),
+        frame: geom::Frame::new(Point3::new(0.25, -0.5, 1.0), Vec3::unit_z(), Vec3::unit_x()),
         radius,
-        u_ref: Vec3::unit_x(),
     }
 }
 
@@ -37,14 +35,15 @@ fn in_band() -> f64 {
 /// at unit speed. Over `t ∈ [−h, h]` it leaves the radius `R + off` by
 /// at most `tilt²·h²/(2R)`.
 fn line_at(surface: &Surface<f64>, phi: f64, off: f64, tilt: f64) -> Curve3<f64> {
-    let Surface::Cylinder { origin, radius, .. } = *surface else {
+    let Surface::Cylinder { frame, radius, .. } = *surface else {
         unreachable!("the rows' chart is a cylinder")
     };
+    let origin = frame.origin();
     let (s, c) = phi.sin_cos();
     let at = origin + Vec3::new(c, s, 0.0) * (radius + off) + Vec3::new(0.0, 0.0, 0.3);
     Curve3::line(
         at,
-        (Vec3::new(-s, c, 0.0) * tilt + Vec3::unit_z()).normalize(),
+        geom_core::UnitVec3::squared(Vec3::new(-s, c, 0.0) * tilt + Vec3::unit_z()),
     )
 }
 
@@ -266,7 +265,7 @@ fn a_line_shown_off_its_rulings_on_the_wall_takes_the_projected_lane() {
     };
     let (s, c) = 0.7_f64.sin_cos();
     let dir = Vec3::unit_z() + Vec3::new(-s, c, 0.0) * (100.0 * band().escalate());
-    let carrier = Curve3::line(at - dir * 0.5, dir);
+    let carrier = Curve3::line(at - dir * 0.5, geom_core::UnitVec3::squared(dir));
     let Curve3::Line(line) = &carrier else {
         unreachable!("a line")
     };

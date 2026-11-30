@@ -37,7 +37,7 @@ fn tube(slit: bool, tol: Tol) -> Body<f64> {
             .faces()
             .find(|(fk, f)| {
                 let s = body.face_surface(*fk).unwrap();
-                matches!(s, geom::Surface::Plane { origin, .. } if origin.y.abs() < 1e-12)
+                matches!(s, geom::Surface::Plane { frame, .. } if frame.origin().y.abs() < 1e-12)
                     && !f.rings.is_empty()
             })
             .expect("the y = 0 cap is an annulus");
@@ -140,7 +140,7 @@ fn a_turned_tube_reads_its_side_in_its_seam_plane() {
                 let counts = topo::test_support::ray_counts(
                     &body,
                     face,
-                    &geom::Ray::new(q, d),
+                    &geom::Ray::new(q, geom::stated_direction(d)),
                     band,
                     (0, false),
                 )

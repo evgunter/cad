@@ -38,7 +38,7 @@ use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{Convexity, blend_sense};
 use sweep::test_support::pappus::{pappus_volume, sector, segment, triangle};
-use sweep::test_support::{domed_cavity, rim_arcs_at, waisted};
+use sweep::test_support::{domed_cavity_rims, keyed, waisted_rims};
 use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> Tol {
@@ -48,7 +48,7 @@ fn tol() -> Tol {
 const WAIST_R: f64 = 0.05;
 
 /// The one link the battery resolves for a rim, with its arm's blend.
-fn rim_link(body: &Body<f64>, arcs: &[EdgeKey], r: f64) -> sweep::blend::battery::Link<f64> {
+fn rim_link(body: &Body<f64>, arcs: &[EdgeKey], r: f64) -> sweep::blend::Link<f64> {
     let req = BlendRequest {
         body,
         edges: arcs.to_vec(),
@@ -83,15 +83,15 @@ fn rim_link(body: &Body<f64>, arcs: &[EdgeKey], r: f64) -> sweep::blend::battery
 /// waist, the lower cone's below.
 #[test]
 fn the_waist_arm_rests_the_ball_on_the_void_side_at_the_hand_value() {
-    let body = waisted(tol());
-    let arcs = rim_arcs_at(&body, 0.5, 0.5);
-    assert_eq!(arcs.len(), 2, "the waist rim is seam-split into two arcs");
+    let body = keyed::waisted(tol());
+    let arcs = body.rim(0, waisted_rims::WAIST);
+    assert_eq!(arcs.len(), 1, "the waist rim is one closed edge");
     let link = rim_link(&body, &arcs, WAIST_R);
 
     let want_spine = 0.5 + WAIST_R * 2f64.sqrt();
     let mirror = 0.5 - WAIST_R * 2f64.sqrt();
     let Surface::Torus {
-        center,
+        frame: carrier_frame,
         major_radius,
         minor_radius,
         ..
@@ -102,6 +102,7 @@ fn the_waist_arm_rests_the_ball_on_the_void_side_at_the_hand_value() {
             link.blend.surface
         )
     };
+    let center = carrier_frame.origin();
     assert_eq!(
         major_radius, want_spine,
         "the void-side rest, bit for bit: {major_radius} vs the hand value {want_spine} \
@@ -115,12 +116,8 @@ fn the_waist_arm_rests_the_ball_on_the_void_side_at_the_hand_value() {
 
     // The feet, from the trimlines, and the FACE each one must lie in.
     let foot = |c: &Curve3<f64>| match *c {
-        Curve3::Circle(
-            circle @ geom::Circle {
-                frame: geom::Frame { origin: center, .. },
-                ..
-            },
-        ) => {
+        Curve3::Circle(circle) => {
+            let center = circle.frame().origin();
             let radius = circle.radius();
             (radius, center.y)
         }
@@ -198,13 +195,14 @@ fn the_plane_sphere_fold_is_an_xnor_in_all_four_quadrants() {
         let convex = blend_sense(convexity);
         let blend = plane_sphere_blend(origin, n, u, sphere_c, big_r, r, sphere_convex, convexity);
         let Surface::Torus {
-            center,
+            frame: carrier_frame,
             major_radius,
             ..
         } = blend.surface
         else {
             panic!("the plane–sphere arm mints a torus")
         };
+        let center = carrier_frame.origin();
         // The ball centre, anywhere on the spine: `major_radius` out
         // along `u` from the spine's centre.
         let ball = center + u * major_radius;
@@ -229,15 +227,11 @@ fn the_plane_sphere_fold_is_an_xnor_in_all_four_quadrants() {
 
         // (3) The plane's trimline is ON the plane, and the hole widens
         // exactly on the outer offset.
-        let Curve3::Circle(
-            conic_k @ geom::Circle {
-                frame: geom::Frame { origin: tc, .. },
-                ..
-            },
-        ) = blend.trim_a.0
-        else {
+        let Curve3::Circle(conic_k) = blend.trim_a.0 else {
             panic!("the plane trimline is a circle")
         };
+        let frame = conic_k.frame();
+        let tc = frame.origin();
         let radius = conic_k.radius();
         assert!(
             tc.z.abs() < 1e-15,
@@ -293,11 +287,13 @@ fn the_plane_sphere_fold_is_an_xnor_in_all_four_quadrants() {
 #[test]
 fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
     let (big_r, floor, r) = (0.5_f64, 0.3_f64, 0.05_f64);
-    let body = topo::test_support::finished("body", domed_cavity(tol()), tol());
+    let made = keyed::domed_cavity(tol());
+    let body = topo::test_support::finished("body", made.body.clone(), tol());
     validate_geometric(&body, tol()).unwrap_or_else(|e| panic!("valid at rest, got {e:?}"));
     let mut spheres = 0;
     for (fk, f) in body.faces() {
-        if let Some(Surface::Sphere { center, radius, .. }) = body.face_surface(fk) {
+        if let Ok(Surface::Sphere { frame, radius, .. }) = body.face_surface(fk) {
+            let center = frame.origin();
             spheres += 1;
             assert!(
                 center.x.abs() < 1e-12
@@ -311,18 +307,15 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
             );
         }
     }
-    assert_eq!(
-        spheres, 2,
-        "the ceiling is a seam-split sphere, two half-faces"
-    );
-    let arcs = rim_arcs_at(&body, big_r, floor);
-    assert_eq!(arcs.len(), 2, "the floor rim is seam-split into two arcs");
+    assert_eq!(spheres, 1, "the ceiling is one sphere face");
+    let arcs = made.rim_in(&body, 0, domed_cavity_rims::FLOOR);
+    assert_eq!(arcs.len(), 1, "the floor rim is one closed edge");
 
     // The arm, against the hand values.
     let link = rim_link(&body, &arcs, r);
     let s = ((big_r - r).powi(2) - r * r).sqrt();
     let Surface::Torus {
-        center,
+        frame: carrier_frame,
         major_radius,
         minor_radius,
         ..
@@ -333,6 +326,7 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
             link.blend.surface
         )
     };
+    let center = carrier_frame.origin();
     assert!(
         (center.y - (floor + r)).abs() < 1e-15 && center.x.abs() < 1e-15,
         "the ball rests r ABOVE the floor, in the void: {center:?}"
@@ -342,7 +336,7 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
         "the spine rides the INNER offset sphere, s = √((R−r)² − r²) = {s}, got {major_radius}"
     );
     let (plane_trim, sphere_trim) = {
-        let is_plane = |t: &(Curve3<f64>, f64)| matches!(t.0, Curve3::Circle(geom::Circle { frame: geom::Frame { origin: center, .. }, .. }) if (center.y - floor).abs() < 1e-15);
+        let is_plane = |t: &(Curve3<f64>, f64)| matches!(t.0, Curve3::Circle(the_circle @ geom::Circle { .. }) if (the_circle.frame().origin().y - floor).abs() < 1e-15);
         if is_plane(&link.blend.trim_a) {
             (&link.blend.trim_a, &link.blend.trim_b)
         } else {
@@ -365,15 +359,11 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
         plane_trim.1
     );
     let scale = big_r / (big_r - r);
-    let Curve3::Circle(
-        conic_k @ geom::Circle {
-            frame: geom::Frame { origin: sc, .. },
-            ..
-        },
-    ) = sphere_trim.0
-    else {
+    let Curve3::Circle(conic_k) = sphere_trim.0 else {
         panic!("the sphere trim is a circle")
     };
+    let frame = conic_k.frame();
+    let sc = frame.origin();
     let sr = conic_k.radius();
     assert!(
         (sc.y - (floor + r * scale)).abs() < 1e-15 && (sr - s * scale).abs() < 1e-15,

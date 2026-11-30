@@ -45,13 +45,13 @@ fn offset_square_prism() -> Body<f64> {
 }
 
 fn is_flat_wall(body: &Body<f64>, key: topo::SurfaceKey) -> bool {
-    matches!(body.get_surface(key), Some(Surface::Nurbs(n))
-        if !n.is_placeholder() && n.control().iter().all(|p| p.y == -1.0))
+    matches!(body.get_surface(key), Ok(Surface::Nurbs(n))
+        if n.control().iter().all(|p| p.y == -1.0))
 }
 
 fn is_bowed_wall(body: &Body<f64>, key: topo::SurfaceKey) -> bool {
-    matches!(body.get_surface(key), Some(Surface::Nurbs(n))
-        if !n.is_placeholder() && n.control().iter().any(|p| p.y != -1.0)
+    matches!(body.get_surface(key), Ok(Surface::Nurbs(n))
+        if n.control().iter().any(|p| p.y != -1.0)
             && n.control().iter().any(|p| p.x.abs() == 1.0))
 }
 
@@ -109,7 +109,7 @@ fn seam_on_chart(reverse_v: bool) -> Option<(Body<f64>, topo::HalfEdgeKey, topo:
         // refusal that would otherwise be silent lands here, payload
         // and all.
         let flipped = match body.get_surface(bowed) {
-            Some(Surface::Nurbs(n)) => Surface::Nurbs(Arc::new(
+            Ok(Surface::Nurbs(n)) => Surface::Nurbs(Arc::new(
                 n.reversed_v()
                     .expect("mirror-symmetric v knots: the reversal is the same point set"),
             )),
@@ -153,9 +153,11 @@ fn seam_on_chart(reverse_v: bool) -> Option<(Body<f64>, topo::HalfEdgeKey, topo:
             flat_face,
             FaceSurface::New {
                 surface: Surface::Plane {
-                    origin: Point3::new(0.0, -1.0, 0.0),
-                    normal: Vec3::new(0.0, -1.0, 0.0),
-                    u_ref: Vec3::new(1.0, 0.0, 0.0),
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, -1.0, 0.0),
+                        Vec3::new(0.0, -1.0, 0.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
                 },
                 sense: true,
             },
@@ -181,13 +183,14 @@ fn seam_on_chart(reverse_v: bool) -> Option<(Body<f64>, topo::HalfEdgeKey, topo:
                 "the seam's certified sup does not fit a finer ε_in"
             );
         }
-        Err(topo::EulerOpError::Certification {
+        Err(topo::EulerOpError::DescriptionUncertified {
             error:
                 geom_brep::CertifyError::Escalated {
                     check: geom_brep::CertCheck::PlaneNurbsHull,
                     cause,
                     ..
                 },
+            ..
         }) => {
             assert!(eps < 1e-13, "only the ε-fine cell refuses: {cause:?}");
             let geom_core::ErrorTextReading::Value(sup) =
@@ -225,25 +228,29 @@ fn probe_e_reversed_chart_takes_the_backward_candidate() {
         return;
     };
     let chart = match body.get_surface(bowed) {
-        Some(Surface::Nurbs(n)) => (**n).clone(),
+        Ok(Surface::Nurbs(n)) => (**n).clone(),
         other => panic!("the bowed wall is a described chart: {other:?}"),
     };
     let out = topo::pcurve_of(&body, he, band());
-    let Ok(Pcurve::IsoLine { p0, pl, .. }) = out else {
+    let Ok(image @ Pcurve::IsoLine { line, rate, .. }) = out else {
         panic!("the boundary seam on the reversed chart mints: {out:?}");
     };
-    assert_eq!(pl.x, 0.0, "u stays banded-constant: {pl:?}");
+    assert_eq!(
+        line.axis,
+        geom_brep::ChartAxis::U,
+        "u stays banded-constant: {line:?}"
+    );
     let (du0, du1) = chart.knots_u_f64_interim().domain();
     assert!(
-        p0.x == du0 || p0.x == du1,
+        line.value == du0 || line.value == du1,
         "still a boundary column: u = {} of [{du0}, {du1}]",
-        p0.x
+        line.value
     );
     let (dv0, dv1) = chart.knots_v_f64_interim().domain();
     assert!(
-        (pl.y - (dv0 - dv1)).abs() < 1e-12,
+        (rate - (dv0 - dv1)).abs() < 1e-12,
         "the BACKWARD candidate wins on the reversed chart: slope {} on [{dv0}, {dv1}]",
-        pl.y
+        rate
     );
     // Certify the backward image directly through the seam class (the
     // whole-body mint is off the table here: reversing the chart
@@ -264,7 +271,7 @@ fn probe_e_reversed_chart_takes_the_backward_candidate() {
         (c.carrier().clone(), a, b)
     };
     let verdict = geom_brep::PcurveCache::certify(
-        Pcurve::IsoLine { p0, pl, ends: None },
+        image,
         t0,
         t1,
         &carrier,
@@ -281,8 +288,8 @@ fn probe_e_reversed_chart_takes_the_backward_candidate() {
     println!(
         "P-E @ eps={:e}: u = {}, v slope {}",
         Tol::witness().get().eps,
-        p0.x,
-        pl.y
+        line.value,
+        rate
     );
 }
 
@@ -328,7 +335,7 @@ fn probe_f_uncertifiable_pair_refuses_at_attachment() {
     assert!(
         matches!(
             err,
-            topo::EulerOpError::DescriptionNotAdjacent { edge: Some(e) } if e == edge
+            topo::EulerOpError::DescriptionNotAdjacent { edge: topo::EdgeSubject::Keyed(e) } if e == edge
         ),
         "P-F: expected the adjacency refusal naming the seam, got {err:?}"
     );

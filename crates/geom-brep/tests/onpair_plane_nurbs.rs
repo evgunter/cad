@@ -34,9 +34,11 @@ use slotmap::SlotMap;
 /// `u = 0` ruling.
 fn tangent_plane() -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::new(1.0, 0.0, 0.0),
-        normal: Vec3::new(1.0, 0.0, 0.0),
-        u_ref: Vec3::new(0.0, 1.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        ),
     }
 }
 
@@ -69,7 +71,7 @@ fn on_pair(
         spec,
         ends.0,
         ends.1,
-        move |k| arena.get(k).cloned(),
+        move |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(1.0),
         band(),
         geom_brep::NurbsLane::certified(),
@@ -137,9 +139,11 @@ fn a_carrier_off_the_wall_refuses_with_the_measured_miss() {
 fn a_side_a_flat_patch_shares_with_its_plane_certifies_on_the_pair() {
     let edge = on_pair(
         Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(1.0, 0.0, 0.0),
-            u_ref: Vec3::new(0.0, 1.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+            ),
         },
         Surface::Nurbs(Arc::new(flat_patch())),
         segment(Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, 1.0)),
@@ -241,9 +245,11 @@ fn an_approx_wall_is_metered_against_its_fit() {
         })
         .fold(0.0_f64, f64::max);
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, y, 0.0),
-        normal: Vec3::new(0.0, 1.0, 0.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, y, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let got = on_pair(plane, approx, line);
     println!("the fit lies {miss:e} off the description's line");
@@ -282,9 +288,11 @@ fn rim(r: f64, angle: f64) -> (Curve3<f64>, f64) {
 /// The `z = 0` plane, the wall's bottom cap.
 fn cap() -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        normal: Vec3::new(0.0, 0.0, -1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, -1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     }
 }
 
@@ -335,7 +343,7 @@ fn arc_on_pair(
         spec,
         ends.0,
         ends.1,
-        move |k| arena.get(k).cloned(),
+        move |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(1.0),
         band(),
         geom_brep::NurbsLane::certified(),
@@ -473,16 +481,12 @@ fn assert_same_arc(got: &geom_brep::Pcurve<f64>, want: &geom_brep::Pcurve<f64>, 
 
 fn arc_row(image: &geom_brep::Pcurve<f64>) -> test_utils::arc_row::ArcRow {
     let geom_brep::Pcurve::IsoArc {
-        p0,
-        pd,
-        t0,
-        angle,
-        breaks,
-        ..
+        t0, angle, breaks, ..
     } = image
     else {
         panic!("an IsoArc image: {image:?}")
     };
+    let (p0, pd) = image.iso_arc_segment().expect("an IsoArc image");
     test_utils::arc_row::ArcRow {
         p0: [p0.x, p0.y],
         pd: [pd.x, pd.y],
@@ -609,7 +613,7 @@ fn a_split_child_recertifies_through_its_parents_stored_image() {
         surface: wall_key,
         pcurve: quarter_image(),
     };
-    let surfaces = |k| arena.get(k).cloned();
+    let surfaces = |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale);
     let lane = geom_brep::NurbsLane::<f64>::certified;
     let child = EdgeCurve::certify_stated(
         spec.clone(),

@@ -42,14 +42,14 @@ fn w3(v: Vec3<f64>) -> P3 {
 /// The oracle's cut of `cone` by `plane`, read from their stored `f64`s.
 fn cut_of(cone: &Surface<f64>, plane: &Surface<f64>) -> ConeCut {
     let Surface::Cone {
-        apex,
-        axis,
+        frame: carrier_frame,
         half_angle,
         ..
     } = *cone
     else {
         unreachable!("a cone")
     };
+    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let (origin, normal) = plane_of(plane);
     ConeCut::new(p3(apex), w3(axis), half_angle, (p3(origin), w3(normal)))
 }
@@ -60,7 +60,7 @@ fn lines(l1: &Curve3<f64>, l2: &Curve3<f64>) -> [(P3, P3); 2] {
         let Curve3::Line(geom::Line { origin, dir }) = *l else {
             panic!("a line outcome carries a line, got {l:?}");
         };
-        (p3(origin), w3(dir))
+        (p3(origin), w3(dir.get()))
     })
 }
 
@@ -86,9 +86,11 @@ fn plane_at(
         Vec3::unit_y()
     };
     Surface::Plane {
-        origin: apex - n * gap + (slide - n * slide.dot(n)),
-        normal: n,
-        u_ref: (u - n * u.dot(n)).normalize(),
+        frame: geom::Frame::new(
+            apex - n * gap + (slide - n * slide.dot(n)),
+            n,
+            (u - n * u.dot(n)).normalize(),
+        ),
     }
 }
 
@@ -98,10 +100,8 @@ fn cone(axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> Surface<f64> {
 
 fn cone_at(apex: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> Surface<f64> {
     Surface::Cone {
-        apex,
-        axis,
+        frame: geom::Frame::new(apex, axis, u_ref),
         half_angle: alpha,
-        u_ref,
     }
 }
 
@@ -125,9 +125,10 @@ fn lean_for(alpha: f64, d: f64) -> f64 {
 }
 
 fn plane_of(s: &Surface<f64>) -> (Point3<f64>, Vec3<f64>) {
-    let Surface::Plane { origin, normal, .. } = *s else {
+    let Surface::Plane { frame, .. } = *s else {
         unreachable!("a plane")
     };
+    let (origin, normal) = (frame.origin(), frame.axis());
     (origin, normal)
 }
 
@@ -628,9 +629,11 @@ fn through_the_apex_reads_its_gaps_rounding(label: &str, pose: Pose) -> Option<S
     let (axis, normal) = (v3(axis), v3(normal));
     let c = cone_at(apex, axis, v3(u_ref), alpha);
     let p = Surface::Plane {
-        origin,
-        normal,
-        u_ref: (Vec3::unit_x() - normal * normal.x).normalize(),
+        frame: geom::Frame::new(
+            origin,
+            normal,
+            (Vec3::unit_x() - normal * normal.x).normalize(),
+        ),
     };
     let cut = cut_of(&c, &p);
     let kernel = (apex - origin).dot(normal);
@@ -861,4 +864,40 @@ fn planes_through_the_apex_read_their_gaps_sign_to_its_rounding() {
         })
         .collect();
     assert!(missed.is_empty(), "{} of 12: {missed:#?}", missed.len());
+}
+
+/// **A plane through the apex whose gap is rounding alone reads its
+/// reach on that rounding.** At ε = 1e-9, a plane leaning to `D = −3·10⁻⁶`
+/// built through the apex of a tilted cone, its stored origin slid some
+/// 100 within it: its gap computes to exactly `0`, but the gap's own
+/// rounding (the stored origin's offset read along the normal) is some
+/// `10⁻¹⁴`, which over `|D|` is a reach a few zero bands long. So the
+/// section is not shown to be the apex point and the door escalates. Read
+/// on the gap's value alone, the reach is zero and the apex point is
+/// served on a gap the reading does not hold.
+#[test]
+fn a_plane_through_the_apex_reads_its_reach_on_its_gaps_rounding() {
+    let e = 1e-9;
+    let band = Band::new(e, Tol::witness().k() * e).unwrap();
+    let alpha = 0.4_f64;
+    let axis = Vec3::new(0.1, 0.2, 1.0).normalize();
+    let radial = Vec3::new(1.0, 0.0, -0.1).normalize();
+    let radial = (radial - axis * radial.dot(axis)).normalize();
+    let p = plane_at(
+        Point3::origin(),
+        (axis, radial, lean_for(alpha, -3e-6)),
+        0.0,
+        Vec3::new(0.37, -0.41, 0.29) * 102.96,
+    );
+    let (o, n) = plane_of(&p);
+    assert_eq!(
+        (Point3::origin() - o).dot(n),
+        0.0,
+        "the fixture's gap computes to zero"
+    );
+    let got = plane_cone_section(&p, &cone(axis, radial, alpha), &window(0.5, 2.0, 2.0), band);
+    assert!(
+        matches!(got, Err(SectionError::Escalated(_))),
+        "{got:?}: the apex point served on a gap that is rounding alone"
+    );
 }

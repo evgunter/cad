@@ -22,6 +22,9 @@
 //! about: [`Cover::about`], the axes, centres and cores of its pieces of
 //! revolution. A carrier's surface that lies at a level about its own
 //! site (a wall, a shell) is read there by [`Cover::range_about`].
+//! An ellipse held on its arc is covered through its own points
+//! ([`Cover::arc_of`]), so its cover stands where its stored numbers
+//! put the arc and not where a derived centre would.
 //! **The values follow `[simple.conditioned]`**: at `f64` each is the
 //! real-arithmetic bound computed as if exact, and nothing charges float
 //! rounding; at `Interval` each is an enclosure, by the scalar's own
@@ -32,10 +35,10 @@
 //! curve over a span. They are the only kind matches.
 
 use bvh::Aabb;
-use geom_core::{Bounds, Point3, Real, UnitVec3, Vec3};
+use geom_core::{Bounds, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use crate::curves::boxes::ArcWindow;
-use crate::{CurveKind, Frame, Line, SurfaceKind};
+use crate::{Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
 
 mod readings;
 pub use readings::SPLINE_PIECES;
@@ -129,6 +132,30 @@ pub enum Around<T: Real> {
     Circle(Core<T>),
 }
 
+impl<T: Real> Around<T> {
+    /// **The site read through a rigid motion**: a point, a line's
+    /// origin and a core's centre mapped, a line's and a core's axis
+    /// turned ([`RigidMotion::turn`]), a core's radius kept. A rigid
+    /// motion keeps every distance, so a region's range about the image
+    /// is its preimage's range about the site; at `Interval` the image
+    /// encloses each enclosed motion's.
+    #[must_use]
+    pub fn moved(self, motion: &RigidMotion<T>) -> Self {
+        let line = |Line { origin, dir }: Line<T>| Line {
+            origin: motion.transform_point(origin),
+            dir: motion.turn(dir),
+        };
+        match self {
+            Self::Line(l) => Self::Line(line(l)),
+            Self::Point(p) => Self::Point(motion.transform_point(p)),
+            Self::Circle(Core { axis, radius }) => Self::Circle(Core {
+                axis: line(axis),
+                radius,
+            }),
+        }
+    }
+}
+
 impl<T: Real> From<Site<T>> for Around<T> {
     fn from(site: Site<T>) -> Self {
         match site {
@@ -172,8 +199,8 @@ pub enum Unknown {
     /// The kind's locus is unbounded: a plane, a cylinder or a cone,
     /// whole.
     Unbounded,
-    /// The control net bounds no region: a point of it carries poison in
-    /// some channel.
+    /// The control net bounds no region: a point of it is not a finite
+    /// number in some channel.
     PoisonedNet,
     /// A datum of the carrier, or a window end, is not a finite number,
     /// so the region it names is not bounded.
@@ -330,6 +357,9 @@ enum Piece<T: Real> {
     /// `center + semi_u·cos t·u_ref + semi_v·sin t·v_ref`, `t` in the
     /// window.
     Arc(Arc<T>),
+    /// An ellipse's arc over the window, read through the ellipse's own
+    /// points ([`Cover::arc_of`]).
+    HeldArc(HeldArc<T>),
     /// The solid cylinder about `origin + h·axis`, `h` in the window, of
     /// radius `radius`; the axis is unit. A cylinder's wall holds no
     /// point nearer the axis than its `wall` radius.
@@ -353,6 +383,14 @@ struct Arc<T: Real> {
     frame: Frame<T>,
     semi_u: T,
     semi_v: T,
+    window: ParamWindow<T>,
+}
+
+/// An ellipse's arc over a window, stated by the ellipse and read through
+/// its readings alone: no frame, centre or size is held beside it.
+#[derive(Clone, Copy, Debug)]
+struct HeldArc<T: Real> {
+    ellipse: Ellipse<T>,
     window: ParamWindow<T>,
 }
 
@@ -471,7 +509,7 @@ fn finite_vec<T: Real>(v: Vec3<T>) -> bool {
 }
 
 fn finite_frame<T: Real>(f: &Frame<T>) -> bool {
-    finite_point(f.origin) && finite_vec(f.axis) && finite_vec(f.u_ref)
+    finite_point(f.origin()) && finite_vec(f.axis()) && finite_vec(f.u_ref())
 }
 
 /// `√λ_max` of the Gram matrix of `x` and `y`: the longest
@@ -511,7 +549,7 @@ struct OffAxis<T: Real> {
 
 impl<T: Real> OffAxis<T> {
     fn of(frame: &Frame<T>, d: Vec3<T>) -> Self {
-        let (u, v) = (frame.u_ref, frame.v_ref());
+        let (u, v) = (frame.u_ref(), frame.v_ref());
         let (p, q) = (off_line(u, d), off_line(v, d));
         let (pp, qq, pq) = (p.norm_squared(), q.norm_squared(), p.dot(q));
         Self {
@@ -621,7 +659,7 @@ impl<T: Real> Site<T> {
     fn direction(&self, v: Vec3<T>) -> Vec3<T> {
         match self {
             Site::Point(_) => v,
-            Site::Line(line) => off_line(v, line.dir),
+            Site::Line(line) => off_line(v, line.dir.get()),
         }
     }
 }
@@ -654,7 +692,8 @@ impl<T: Real> Cover<T> {
     /// (the window's ends and crests against the whole turn's), so the
     /// window's piece alone can read a far distance or a support an ulp
     /// past the whole conic's. The meet reads the lesser of each, so no
-    /// reader of an arc's cover reads past its whole conic.
+    /// reader of a cover built here reads past its whole conic. An arc
+    /// read through its points ([`Self::arc_of`]) is not met so.
     pub fn arc(frame: &Frame<T>, (semi_u, semi_v): (T, T), window: ParamWindow<T>) -> Option<Self> {
         let piece = |window| {
             Self::piece(Piece::Arc(Arc {
@@ -668,13 +707,41 @@ impl<T: Real> Cover<T> {
             .then(|| piece(window).meet(piece(ParamWindow::new(T::zero(), T::tau()))))
     }
 
+    /// **The arc of `ellipse` over `window`, read through its points**
+    /// ([`Conic::cover_over`] hands an ellipse held on its arc here). The
+    /// support is the ellipse's own extent ([`Conic::extent_along`]); the
+    /// ball and the distances are read off its points and chords
+    /// ([`HeldArc`]). So a short arc beside the anchor is covered at its
+    /// own scale however far its centre lies.
+    ///
+    /// The arc is cut into four pieces whatever its length, and each is
+    /// bounded out to its bulge, so over a long window this cover is
+    /// looser than [`Self::arc`]'s by a piece's bulge either way, and it
+    /// is not met with its whole conic's: a reader can read past the
+    /// whole conic's extreme by that much. `None` for a datum that is
+    /// not a finite number.
+    pub(crate) fn arc_of(ellipse: Ellipse<T>, window: ParamWindow<T>) -> Option<Self> {
+        let (semi_u, semi_v) = ellipse.semi_axes();
+        let stored = ellipse.point_at(window.lo) - Point3::origin();
+        (finite_vec(stored)
+            && finite_vec(ellipse.axis())
+            && finite_vec(ellipse.u_ref())
+            && finite(&[semi_u, semi_v])
+            && window.finite())
+        .then(|| Self::piece(Piece::HeldArc(HeldArc { ellipse, window })))
+    }
+
     /// **The whole circle** `core` names ([`Core`]): its turn's region,
     /// which does not depend on where its seam is. The one construction
     /// of a circle a reader holds by its centre, axis and radius; a
     /// reader holding the carrier reads `Curve3::cover`. `None` for a
     /// datum that is not a finite number.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a conic restated on a frame the caller holds, or a point read about a centre an arc-held ellipse derives: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     pub fn circle(core: Core<T>) -> Option<Self> {
-        let axis = core.axis.dir.normalize();
+        let axis = core.axis.dir.get().normalize();
         let frame = Frame::new(core.axis.origin, axis, axis.orthonormal_basis().0);
         Self::arc(
             &frame,
@@ -695,10 +762,7 @@ impl<T: Real> Cover<T> {
         (finite_point(origin) && finite_vec(axis.get()) && finite(&[radius]) && window.finite())
             .then(|| {
                 Self::piece(Piece::Slab(Slab {
-                    axis: Line {
-                        origin,
-                        dir: axis.get(),
-                    },
+                    axis: Line { origin, dir: axis },
                     radius: radius.abs(),
                     window,
                     wall: None,
@@ -717,8 +781,9 @@ impl<T: Real> Cover<T> {
     /// `within`, that is not a finite number, an axis of zero length
     /// among them.
     pub fn wall(frame: &Frame<T>, radius: T, within: &Self) -> Option<Self> {
-        let axis = frame.axis.normalize();
-        let base = vec_of(frame.origin).dot(axis);
+        let unit = UnitVec3::squared(frame.axis());
+        let axis = unit.get();
+        let base = vec_of(frame.origin()).dot(axis);
         let (lo, hi) = within.range_along(axis);
         let window = ParamWindow::new(lo - base, hi - base);
         let (low, top) = OffAxis::of(frame, axis).off;
@@ -728,8 +793,8 @@ impl<T: Real> Cover<T> {
             .then(|| {
                 Self::piece(Piece::Slab(Slab {
                     axis: Line {
-                        origin: frame.origin,
-                        dir: axis,
+                        origin: frame.origin(),
+                        dir: unit,
                     },
                     radius: outer,
                     window,
@@ -754,19 +819,20 @@ impl<T: Real> Cover<T> {
     /// generators are not decided to climb (a denominator not decided
     /// positive).
     pub fn cone(frame: &Frame<T>, half_angle: T, within: &Self) -> Option<Self> {
-        let axis = frame.axis.normalize();
-        let base = vec_of(frame.origin).dot(axis);
+        let unit = UnitVec3::squared(frame.axis());
+        let axis = unit.get();
+        let base = vec_of(frame.origin()).dot(axis);
         let (lo, hi) = within.range_along(axis);
         let window = ParamWindow::new(lo - base, hi - base);
         let radial = OffAxis::of(frame, axis);
         let (sin, cos) = half_angle.sin_cos();
-        let climb = cos * frame.axis.norm() - sin.abs() * radial.tilt;
+        let climb = cos * frame.axis().norm() - sin.abs() * radial.tilt;
         let tan = climb.select_le_zero(geom_core::poison(), sin.abs() * radial.off.1 / climb);
         (finite_frame(frame) && finite_vec(axis) && finite(&[tan]) && window.finite()).then(|| {
             Self::piece(Piece::Frustum(Frustum {
                 axis: Line {
-                    origin: frame.origin,
-                    dir: axis,
+                    origin: frame.origin(),
+                    dir: unit,
                 },
                 tan,
                 window,
@@ -791,7 +857,7 @@ impl<T: Real> Cover<T> {
             Self::piece(Piece::Frustum(Frustum {
                 axis: Line {
                     origin: apex,
-                    dir: axis.get(),
+                    dir: axis,
                 },
                 tan: tan_half_angle.abs(),
                 window,
@@ -972,12 +1038,11 @@ impl<T: Real> Cover<T> {
 }
 
 impl<T: Real> Core<T> {
-    /// The axis line.
     /// The circle's distance range over a region read through its range
     /// from the axis line (`line`) and its support (`support`).
     fn through(&self, line: impl Fn(&Site<T>) -> (T, T), support: impl Fn(Vec3<T>) -> T) -> (T, T) {
         let (near, far) = line(&Site::Line(self.axis));
-        let a = self.axis.dir.normalize();
+        let a = self.axis.dir.get().normalize();
         let base = vec_of(self.axis.origin).dot(a);
         let (below, above) = (T::zero() - support(-a) - base, support(a) - base);
         let r = self.radius.abs();
@@ -1002,7 +1067,9 @@ impl<T: Bounds> Cover<T> {
     /// [`Cover::box_in`] at [`BoxAxes::World`] taken at its bracket's outer
     /// end, then [`Aabb::padded`]. A bound that is not a number in any
     /// lane makes the whole box the poison box ([`whole_poison`]), which
-    /// overlaps everything.
+    /// overlaps everything. **At a zero pad every side is still one ulp
+    /// out** ([`Aabb::padded`] steps): a reader that needs the cover's own
+    /// bounds reads [`Cover::box_in`].
     pub fn aabb(&self, pad: f64) -> Aabb {
         let (lo, hi) = self.box_in(&BoxAxes::World);
         whole_poison(Aabb {
@@ -1192,7 +1259,7 @@ impl<T: Real> Tube<T> {
     /// its core.
     fn shell_inner(&self) -> T {
         let (r, big) = (self.minor, self.major);
-        let (unit, alpha) = self.frame.axis.direction_and_length();
+        let (unit, alpha) = self.frame.axis().direction_and_length();
         let OffAxis {
             off: (low, top),
             tilt: tau,
@@ -1208,7 +1275,7 @@ impl<T: Real> Tube<T> {
     /// The site the tube is measured about ([`Hub`]).
     fn hub(&self) -> Around<T> {
         match self.hub {
-            Hub::Centre => Around::Point(self.frame.origin),
+            Hub::Centre => Around::Point(self.frame.origin()),
             Hub::Core => Around::Circle(self.core()),
         }
     }
@@ -1224,9 +1291,9 @@ impl<T: Real> Tube<T> {
     /// `e`'s components along `u_ref`, `v_ref` and the axis.
     fn components(&self, e: Vec3<T>) -> (T, T, T) {
         (
-            self.frame.u_ref.dot(e),
+            self.frame.u_ref().dot(e),
             self.frame.v_ref().dot(e),
-            self.frame.axis.dot(e),
+            self.frame.axis().dot(e),
         )
     }
 
@@ -1240,7 +1307,7 @@ impl<T: Real> Tube<T> {
         let (p, q, a) = self.components(e);
         let m = (p.powi(2) + q.powi(2)).sqrt();
         let reach = self.major * m + self.minor * (m.powi(2) + a.powi(2)).sqrt();
-        vec_of(self.frame.origin).dot(e) + reach
+        vec_of(self.frame.origin()).dot(e) + reach
     }
 
     /// The longest radial direction `|ρ(u)|`, and the longest tube offset
@@ -1249,7 +1316,7 @@ impl<T: Real> Tube<T> {
     /// `|ρ·axis| ≤ √((u_ref·a)² + (v_ref·a)²)`, in which the Gram bound is
     /// non-decreasing.
     fn reaches(&self) -> (T, T) {
-        let a = self.frame.axis;
+        let a = self.frame.axis();
         let OffAxis { top: rho, tilt, .. } = OffAxis::of(&self.frame, a);
         (rho, gram_top(rho.powi(2), a.norm_squared(), tilt))
     }
@@ -1257,7 +1324,7 @@ impl<T: Real> Tube<T> {
     fn ball(&self) -> Ball<T> {
         let (rho, off) = self.reaches();
         let r = self.major * rho + self.minor * off;
-        (self.frame.origin, r)
+        (self.frame.origin(), r)
     }
 
     /// The spine circle's range from a circle, read through the spine
@@ -1284,8 +1351,9 @@ impl<T: Real> Tube<T> {
         let turn = own
             .axis
             .dir
+            .get()
             .normalize()
-            .cross(other.axis.dir.normalize())
+            .cross(other.axis.dir.get().normalize())
             .norm();
         (other.axis.origin - own.axis.origin).norm()
             + (other.radius.abs() - own.radius).abs()
@@ -1336,15 +1404,15 @@ impl<T: Real> Patch<T> {
         let b = ArcWindow::new(self.v.lo, self.v.hi)
             .extent(T::zero(), self.minor * m, self.minor * a)
             .1;
-        vec_of(t.frame.origin).dot(e) + self.major * m + b
+        vec_of(t.frame.origin()).dot(e) + self.major * m + b
     }
 }
 
 impl<T: Real> Slab<T> {
     fn support(&self, e: Vec3<T>) -> T {
         let (lo, hi) = self.window.ordered();
-        let ae = self.axis.dir.dot(e);
-        let room = self.axis.dir.cross(e).norm();
+        let ae = self.axis.dir.get().dot(e);
+        let room = self.axis.dir.get().cross(e).norm();
         vec_of(self.axis.origin).dot(e) + (lo * ae).max(hi * ae) + self.radius * room
     }
 
@@ -1378,9 +1446,9 @@ impl<T: Real> Slab<T> {
     /// level about its own axis.
     fn line_range(&self, line: &Line<T>) -> (T, T) {
         let (lo, hi) = self.window.ordered();
-        let end = |h: T| line.distance(self.axis.origin + self.axis.dir * h);
+        let end = |h: T| line.distance(self.axis.origin + self.axis.dir.get() * h);
         let reach = end(lo).max(end(hi));
-        let along = self.axis.dir.dot(line.dir.normalize()).abs();
+        let along = self.axis.dir.get().dot(line.dir.get().normalize()).abs();
         let (n0, f0) = ball_range(self.ball(), &Site::Line(*line));
         let near = (self.inner() * along - reach).max(T::zero());
         (n0.max(near), f0.min(self.radius + reach))
@@ -1389,7 +1457,7 @@ impl<T: Real> Slab<T> {
     fn ball(&self) -> Ball<T> {
         let (lo, hi) = self.window.ordered();
         let half = T::from_f64(0.5);
-        let c = self.axis.origin + self.axis.dir * ((lo + hi) * half);
+        let c = self.axis.origin + self.axis.dir.get() * ((lo + hi) * half);
         let r = (((hi - lo) * half).powi(2) + self.radius.powi(2)).sqrt();
         (c, r)
     }
@@ -1398,8 +1466,8 @@ impl<T: Real> Slab<T> {
 impl<T: Real> Frustum<T> {
     fn support(&self, e: Vec3<T>) -> T {
         let (lo, hi) = self.window.ordered();
-        let ae = self.axis.dir.dot(e);
-        let k = self.tan * self.axis.dir.cross(e).norm();
+        let ae = self.axis.dir.get().dot(e);
+        let k = self.tan * self.axis.dir.get().cross(e).norm();
         // Convex in `t`, so greatest at an end.
         let at = |t: T| t * ae + t.abs() * k;
         vec_of(self.axis.origin).dot(e) + at(lo).max(at(hi))
@@ -1419,8 +1487,8 @@ impl<T: Real> Frustum<T> {
 impl<T: Real> Arc<T> {
     fn support(&self, e: Vec3<T>) -> T {
         let (_, hi) = ArcWindow::new(self.window.lo, self.window.hi).extent(
-            vec_of(self.frame.origin).dot(e),
-            self.semi_u * self.frame.u_ref.dot(e),
+            vec_of(self.frame.origin()).dot(e),
+            self.semi_u * self.frame.u_ref().dot(e),
             self.semi_v * self.frame.v_ref().dot(e),
         );
         hi
@@ -1455,15 +1523,15 @@ impl<T: Real> Arc<T> {
         match site {
             Site::Point(at) => {
                 let half = T::from_f64(0.5);
-                let (u_hat, u_len) = self.frame.u_ref.direction_and_length();
+                let (u_hat, u_len) = self.frame.u_ref().direction_and_length();
                 let v_off = self.frame.v_ref() - u_hat * self.frame.v_ref().dot(u_hat);
                 let v_hat = v_off.normalize();
                 let rho =
                     (self.semi_u * u_len + self.semi_v * self.frame.v_ref().dot(v_hat)) * half;
-                let dp = self.frame.u_ref * self.semi_u - u_hat * rho;
+                let dp = self.frame.u_ref() * self.semi_u - u_hat * rho;
                 let dq = self.frame.v_ref() * self.semi_v - v_hat * rho;
                 let dev = gram_top(dp.norm_squared(), dq.norm_squared(), dp.dot(dq));
-                let w = *at - self.frame.origin;
+                let w = *at - self.frame.origin();
                 let (x, y, h) = (w.dot(u_hat), w.dot(v_hat), w.dot(u_hat.cross(v_hat)));
                 Circle {
                     b1: u_hat,
@@ -1477,8 +1545,8 @@ impl<T: Real> Arc<T> {
                 }
             }
             Site::Line(line) => {
-                let a = line.dir.normalize();
-                let p = site.direction(self.frame.u_ref * self.semi_u);
+                let a = line.dir.get().normalize();
+                let p = site.direction(self.frame.u_ref() * self.semi_u);
                 let q = site.direction(self.frame.v_ref() * self.semi_v);
                 let half = T::from_f64(0.5);
                 let with = (p - a.cross(q)) * half;
@@ -1488,7 +1556,7 @@ impl<T: Real> Arc<T> {
                 let choose_vec = |x: Vec3<T>, y: Vec3<T>| {
                     Vec3::new(choose(x.x, y.x), choose(x.y, y.y), choose(x.z, y.z))
                 };
-                let w = -site.relative(vec_of(self.frame.origin));
+                let w = -site.relative(vec_of(self.frame.origin()));
                 Circle {
                     b1: choose_vec(against, with),
                     b2: choose_vec(-a.cross(against), a.cross(with)),
@@ -1557,12 +1625,12 @@ impl<T: Real> Arc<T> {
         ) + c.dev;
         let turn = T::tau();
         let quarter = ((hi - lo).max(T::zero() - turn).min(turn)) * T::from_f64(0.25);
-        let shift = T::one() - (quarter * T::from_f64(0.5)).abs().cos();
+        let shift = bulge_factor(quarter);
         let point = |t: T| self.point(t);
         let pieces = (0..4).fold(site.distance(point(lo)), |far, k| {
             let s0 = lo + quarter * T::from_f64(f64::from(k));
             let s1 = s0 + quarter;
-            let bulge = (point(s0 + quarter * T::from_f64(0.5)) - self.frame.origin) * shift;
+            let bulge = (point(s0 + quarter * T::from_f64(0.5)) - self.frame.origin()) * shift;
             let (x0, x1) = (point(s0), point(s1));
             [x0 + bulge, x1, x1 + bulge]
                 .into_iter()
@@ -1574,8 +1642,8 @@ impl<T: Real> Arc<T> {
     /// The arc's point at `t`.
     fn point(&self, t: T) -> Point3<T> {
         let (s, c) = t.sin_cos();
-        self.frame.origin
-            + self.frame.u_ref * (self.semi_u * c)
+        self.frame.origin()
+            + self.frame.u_ref() * (self.semi_u * c)
             + self.frame.v_ref() * (self.semi_v * s)
     }
 
@@ -1583,11 +1651,84 @@ impl<T: Real> Arc<T> {
     /// frame's two semi-axis vectors.
     fn ball(&self) -> Ball<T> {
         let (p, q) = (
-            self.frame.u_ref * self.semi_u,
+            self.frame.u_ref() * self.semi_u,
             self.frame.v_ref() * self.semi_v,
         );
         let r = gram_top(p.norm_squared(), q.norm_squared(), p.dot(q));
-        (self.frame.origin, r)
+        (self.frame.origin(), r)
+    }
+}
+
+/// `1 − cos h` for a piece of signed width `quarter = 2h`, read as
+/// `2·sin²(h/2)`: the difference cancels on a short piece, and is zero
+/// below `h ≈ 1e-8`, where the square keeps every digit.
+fn bulge_factor<T: Real>(quarter: T) -> T {
+    T::from_f64(2.0) * (quarter * T::from_f64(0.25)).sin().powi(2)
+}
+
+impl<T: Real> HeldArc<T> {
+    fn support(&self, e: Vec3<T>) -> T {
+        let window = ArcWindow::new(self.window.lo, self.window.hi);
+        self.ellipse.extent_along(&window, Point3::origin(), e).1
+    }
+
+    /// The window capped at one turn either way and cut into four: a
+    /// piece's signed width, and each piece's start.
+    fn pieces(&self) -> (T, [T; 4]) {
+        let (lo, hi) = (self.window.lo, self.window.hi);
+        let turn = T::tau();
+        let quarter = ((hi - lo).max(T::zero() - turn).min(turn)) * T::from_f64(0.25);
+        let half = quarter + quarter;
+        (quarter, [lo, lo + quarter, lo + half, lo + half + quarter])
+    }
+
+    /// **The distance range from a site.** A piece about its middle `m`
+    /// of half-width `h` lies in the parallelogram on its chord shifted
+    /// by its bulge `(1 − cos h)·(x(m) − c)`, which is
+    /// `−(1 − cos h)·x″(m)` and reads no position. So every point of it
+    /// is within the bulge's length of its chord, and the site is no
+    /// nearer than the chord's nearest point less that length; a
+    /// distance from a point or a line is convex, so the farthest is at
+    /// a corner.
+    fn range(&self, site: &Site<T>) -> (T, T) {
+        let (quarter, starts) = self.pieces();
+        let shift = bulge_factor(quarter);
+        let point = |t: T| self.ellipse.point_at(t);
+        let piece = |s0: T| {
+            let s1 = s0 + quarter;
+            let bulge = -self
+                .ellipse
+                .second_derivative_at(s0 + quarter * T::from_f64(0.5))
+                * shift;
+            let (x0, x1) = (point(s0), point(s1));
+            let near = (segment_range(x0, x1, site).0 - bulge.norm()).max(T::zero());
+            let far = [x0, x0 + bulge, x1, x1 + bulge]
+                .into_iter()
+                .fold(T::zero(), |far, p| far.max(site.distance(p)));
+            (near, far)
+        };
+        starts[1..]
+            .iter()
+            .fold(piece(starts[0]), |(near, far), &s0| {
+                let (n, f) = piece(s0);
+                (near.min(n), far.max(f))
+            })
+    }
+
+    /// The arc's ball: about its middle's point, out to the farthest
+    /// the arc runs from it. A point `δ` of parameter from the middle is
+    /// a chord of the unit circle `2·sin(|δ|/2)` long, which the
+    /// ellipse's map stretches by at most its larger semi-axis; past
+    /// half a turn either way the chord is the diameter.
+    fn ball(&self) -> Ball<T> {
+        let half = T::from_f64(0.5);
+        let (lo, hi) = (self.window.lo, self.window.hi);
+        let reach = ((hi - lo) * half).abs().min(T::pi());
+        let chord = T::from_f64(2.0) * (reach * half).sin();
+        (
+            self.ellipse.point_at(crate::mid_param(lo, hi)),
+            self.ellipse.speed_hi() * chord,
+        )
     }
 }
 
@@ -1597,6 +1738,7 @@ impl<T: Real> Piece<T> {
             Piece::Points(points) | Piece::Net(points) => points_support(points, e),
             Piece::Segment(ends) => points_support(ends, e),
             Piece::Arc(arc) => arc.support(e),
+            Piece::HeldArc(arc) => arc.support(e),
             Piece::Slab(slab) => slab.support(e),
             Piece::Frustum(f) => f.support(e),
             Piece::Patch(patch) => patch.support(e),
@@ -1613,6 +1755,7 @@ impl<T: Real> Piece<T> {
             Piece::Points(points) => points_range(points, site),
             Piece::Segment([a, b]) => segment_range(*a, *b, site),
             Piece::Arc(arc) => arc.range(site),
+            Piece::HeldArc(arc) => arc.range(site),
             Piece::Slab(slab) => match site {
                 Site::Point(q) => slab.point_range(*q),
                 Site::Line(line) => slab.line_range(line),
@@ -1676,6 +1819,7 @@ impl<T: Real> Piece<T> {
             | Piece::Points(_)
             | Piece::Segment(_)
             | Piece::Arc(_)
+            | Piece::HeldArc(_)
             | Piece::Net(_) => None,
         }
     }
@@ -1691,6 +1835,7 @@ impl<T: Real> Piece<T> {
             Piece::Points(points) | Piece::Net(points) => points_ball(points),
             Piece::Segment(ends) => points_ball(ends),
             Piece::Arc(arc) => arc.ball(),
+            Piece::HeldArc(arc) => arc.ball(),
             Piece::Slab(slab) => slab.ball(),
             Piece::Frustum(f) => f.slab().ball(),
             Piece::Patch(patch) => patch.tube.ball(),

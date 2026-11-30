@@ -23,7 +23,7 @@ fn line(origin: [f64; 3], dir: [f64; 3]) -> Curve3<f64> {
     let [x, y, z] = dir;
     Curve3::line(
         Point3::new(origin[0], origin[1], origin[2]),
-        Vec3::new(x, y, z).normalize(),
+        geom_core::UnitVec3::squared(Vec3::new(x, y, z)),
     )
 }
 
@@ -68,6 +68,7 @@ fn every_kind_pair_routes_to_its_door() {
                 (_, Spindle) => (Door::Sheet, false),
                 (Spiric, SurfaceKind::Nurbs | Approx) => (Door::SplineFace, false),
                 (_, SurfaceKind::Nurbs | Approx) => (Door::SplineFace, true),
+                (Spiric, Plane) => (Door::SpiricPlane, true),
                 (Spiric, _) => (Door::Spiric, false),
                 (Nurbs, _) => (Door::SplineComposite, true),
                 (_, Plane) => (Door::PlaneCrossing, true),
@@ -279,7 +280,7 @@ fn a_vertex_in_the_band_of_a_thin_ellipse_is_on_it() {
             let vertex = p + normal * (0.5 * z);
             let leaving = Curve3::Line(geom::Line {
                 origin: vertex,
-                dir: normal,
+                dir: geom::stated_direction(normal),
             });
             let edges = [(vertex, Span::new(&leaving, (0.0, 1.0)))];
             match boundary(&swept, &edges, &[], band) {
@@ -483,12 +484,21 @@ fn every_door_name_carries_a_listed_prefix() {
         NameCarrier::Const("TORUS_ROOT_SLACK"),
         NameCarrier::Const("PAST_THE_BAND"),
         NameCarrier::Const("AT_THE_END"),
+        NameCarrier::Const("AT_CREASE"),
+        NameCarrier::Const("ROOT_ON"),
+        NameCarrier::Const("STRETCH"),
         NameCarrier::Const("PAST_THE_END"),
         NameCarrier::Const("CONE_APEX"),
         NameCarrier::Const("CONE_DEFLATED_CLEAR"),
         NameCarrier::Const("CONE_DEFLATED_DEPTH"),
         NameCarrier::Const("CONE_DEFLATED_SIDE"),
         NameCarrier::Const("CONE_ROOT_SLACK"),
+        NameCarrier::Const("END_ROOT_ORDER"),
+        NameCarrier::Const("END_ROOT_SPREAD"),
+        NameCarrier::Const("END_ROOT_WINDOW_CLEAR"),
+        NameCarrier::Const("END_ROOT_RIM_CARRIER"),
+        NameCarrier::Const("OVAL_IN_BAND"),
+        NameCarrier::Const("OVAL_SIDE"),
         NameCarrier::Call("spread_readings"),
         NameCarrier::Call("harmonic_roots_as"),
         NameCarrier::Call("constant_residual_as"),
@@ -531,8 +541,8 @@ fn every_door_name_carries_a_listed_prefix() {
         indirect,
         [
             "circle_roots.rs: harmonic_roots_as: root_slack",
-            "composite.rs: settle: row",
             "conic_quadric/in_band_sweep.rs: a_circle_of_radius_1500_reading_its_noise_in_the_gap_is_answered_truly: LADDER_ROWS.noise()",
+            "line_patch.rs: past_band: name",
             "pose.rs: constant_residual_as: name",
             "spline_face.rs: settle: row",
         ],
@@ -543,12 +553,24 @@ fn every_door_name_carries_a_listed_prefix() {
     assert_eq!(
         census.consts.iter().map(String::as_str).collect::<Vec<_>>(),
         [
-            "composite.rs: PAST_THE_BAND",
+            "composite/walk.rs: AT_CREASE",
+            "composite/walk.rs: PAST_THE_BAND",
+            "composite/walk.rs: ROOT_ON",
+            "composite/walk.rs: STRETCH",
             "conic_quadric.rs: CONE_APEX",
             "conic_quadric.rs: CONE_DEFLATED_CLEAR",
             "conic_quadric.rs: CONE_DEFLATED_DEPTH",
             "conic_quadric.rs: CONE_DEFLATED_SIDE",
             "conic_quadric.rs: CONE_ROOT_SLACK",
+            "end_root.rs: END_ROOT_ORDER",
+            "end_root.rs: END_ROOT_RIM_CARRIER",
+            "end_root.rs: END_ROOT_WINDOW_CLEAR",
+            "line_patch.rs: NARROW",
+            "line_patch.rs: PAST_THE_BAND",
+            "line_patch.rs: PAST_THE_END",
+            "line_patch.rs: WINDING",
+            "spiric_plane.rs: OVAL_IN_BAND",
+            "spiric_plane.rs: OVAL_SIDE",
             "spline_face.rs: AT_THE_END",
             "spline_face.rs: PAST_THE_BAND",
             "spline_face.rs: PAST_THE_END",

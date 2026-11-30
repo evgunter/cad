@@ -76,8 +76,9 @@ fn no_wild_face_sits_on_the_frame_seam() {
             _ => continue,
         };
         let mut c = SeamClasses::default();
-        for (_, surface) in body.surfaces() {
-            if let Surface::Plane { normal, .. } = surface {
+        for (_, surface) in body.described_surfaces() {
+            if let Surface::Plane { frame, .. } = surface {
+                let normal = frame.axis();
                 c.add((normal.x, normal.y, normal.z));
             }
         }
@@ -139,8 +140,9 @@ fn axis_tie_census_over_the_wild_corpus() {
             }
         };
         let mut c = SeamClasses::default();
-        for (_, surface) in body.surfaces() {
-            if let Surface::Plane { normal, .. } = surface {
+        for (_, surface) in body.described_surfaces() {
+            if let Surface::Plane { frame, .. } = surface {
+                let normal = frame.axis();
                 c.add((normal.x, normal.y, normal.z));
             }
         }

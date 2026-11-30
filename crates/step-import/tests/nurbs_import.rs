@@ -5,8 +5,8 @@
 //! `SOLID_FIXTURES` at this unit); this suite carries the rows that
 //! are NURBS-specific:
 //!
-//! - the **surface_sig pin** at body level (spec item 2's trap): the
-//!   four distinct walls must land on four distinct surface keys;
+//! - the **distinct-records pin** at body level: the four distinct
+//!   walls must land on four distinct surface keys;
 //! - the **rational arm** (spec item 5, Arm B): a natively built
 //!   `arc_loft` (three walls non-rational, one RATIONAL) exports and
 //!   then REFUSES at import with exactly the tier-3 verdict its native
@@ -500,15 +500,14 @@ fn arc_loft_natively_computes_its_rational_volume() {
     }
 }
 
-/// **Spec §2 row 5 — the surface_sig pin at body level.** The
-/// committed loft_prism's four walls are four DISTINCT
-/// `B_SPLINE_SURFACE_WITH_KNOTS` records; with the caps that is 6
-/// distinct surface keys. The pre-M7-3 `surface_sig` Nurbs arm
-/// (`vec![5u64]`) would have collapsed all four walls onto ONE shared
-/// key (3 keys total) — a body that assembles, but with every wall
+/// **The distinct-records pin at body level.** The committed
+/// loft_prism's four walls are four DISTINCT
+/// `B_SPLINE_SURFACE_WITH_KNOTS` entities, so four records; with the
+/// caps that is 6 distinct surface keys. A reader that keyed records on
+/// anything coarser than the entity (a kind tag) would collapse the
+/// walls onto one key — a body that assembles, but with every wall
 /// claiming the same surface: the silent-wrong-body class this pin
-/// exists to keep dead. (The unit pin on `surface_sig` itself lives
-/// in `adopt.rs`'s test module.)
+/// exists to keep dead.
 #[test]
 fn loft_prism_walls_get_distinct_surface_keys() {
     let (body, _) = import_body("loft_prism");
@@ -562,15 +561,15 @@ fn loft_prism_descriptions_land_in_the_native_classes() {
         match body.get_curve_geom(edge.curve) {
             Some(topo::CurveGeom::Certified(curve)) => match curve.description() {
                 geom_brep::EdgeDescription::Chart(chart) => match body.get_surface(chart.surface) {
-                    Some(topo::Surface::Nurbs(_)) => on_wall_chart += 1,
-                    Some(topo::Surface::Plane { .. }) => on_cap_plane += 1,
+                    Ok(topo::Surface::Nurbs(_)) => on_wall_chart += 1,
+                    Ok(topo::Surface::Plane { .. }) => on_cap_plane += 1,
                     other => panic!("a chart image on neither wall nor cap: {other:?}"),
                 },
                 geom_brep::EdgeDescription::Intersection { pair, .. } => {
                     if pair
                         .keys()
                         .iter()
-                        .any(|k| matches!(body.get_surface(*k), Some(topo::Surface::Nurbs(_))))
+                        .any(|k| matches!(body.get_surface(*k), Ok(topo::Surface::Nurbs(_))))
                     {
                         on_spline_wall += 1;
                     } else {
@@ -630,7 +629,7 @@ fn an_adopted_iso_column_is_a_knot_domain_end() {
     // The wall the reparameterization names, located by its DOMAIN so
     // the row survives arena renumbering.
     let (wall, _) = body
-        .surfaces()
+        .described_surfaces()
         .find(|(_, s)| match s {
             geom::Surface::Nurbs(n) => n.knots_u_f64_interim().domain() == (0.0, 3.0),
             _ => false,
@@ -641,7 +640,7 @@ fn an_adopted_iso_column_is_a_knot_domain_end() {
         .filter_map(|(_, geom)| match geom {
             topo::CurveGeom::Certified(c) => match c.description() {
                 geom_brep::EdgeDescription::Chart(cc) if cc.surface == wall => match cc.pcurve {
-                    geom_brep::Pcurve::IsoLine { p0, .. } => Some(p0.x),
+                    geom_brep::Pcurve::IsoLine { line, at0, .. } => Some(line.point(at0).x),
                     _ => None,
                 },
                 _ => None,

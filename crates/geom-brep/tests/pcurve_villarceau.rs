@@ -25,11 +25,13 @@ fn torus() -> Surface<f64> {
     let axis = Vec3::new(0.1, 0.2, 1.0).normalize();
     let seed = Vec3::unit_x();
     Surface::Torus {
-        center: Point3::new(0.3, -0.2, 0.5),
-        axis,
+        frame: geom::Frame::new(
+            Point3::new(0.3, -0.2, 0.5),
+            axis,
+            (seed - axis * seed.dot(axis)).normalize(),
+        ),
         major_radius: MAJOR,
         minor_radius: MINOR,
-        u_ref: (seed - axis * seed.dot(axis)).normalize(),
     }
 }
 
@@ -39,14 +41,17 @@ fn torus() -> Surface<f64> {
 /// start `psi` past the point farthest from the axis.
 fn villarceau(phi: f64, family: f64, traversal: f64, psi: f64) -> Curve3<f64> {
     let Surface::Torus {
-        center,
-        axis,
-        u_ref,
+        frame: carrier_frame,
         ..
     } = torus()
     else {
         unreachable!()
     };
+    let (center, axis, u_ref) = (
+        carrier_frame.origin(),
+        carrier_frame.axis(),
+        carrier_frame.u_ref(),
+    );
     let d = u_ref * phi.cos() + axis.cross(u_ref) * phi.sin();
     let tilt = (MINOR / MAJOR).asin();
     let lean = d.cross(axis) * tilt.cos() + axis * (family * tilt.sin());
@@ -61,8 +66,7 @@ fn villarceau(phi: f64, family: f64, traversal: f64, psi: f64) -> Curve3<f64> {
 /// The worst distance of a carrier's points from `torus()`.
 fn off_torus(carrier: &Curve3<f64>) -> f64 {
     let Surface::Torus {
-        center,
-        axis,
+        frame,
         major_radius,
         minor_radius,
         ..
@@ -70,6 +74,7 @@ fn off_torus(carrier: &Curve3<f64>) -> f64 {
     else {
         unreachable!()
     };
+    let (center, axis) = (frame.origin(), frame.axis());
     (0..256)
         .map(|i| {
             let q = carrier.eval(f64::from(i) * TAU / 256.0) - center;
@@ -300,11 +305,9 @@ fn a_wrong_number_in_the_image_refuses() {
         );
     }
     let Surface::Torus {
-        center,
-        axis,
+        frame: carrier_frame,
         major_radius,
         minor_radius,
-        u_ref,
     } = surface
     else {
         unreachable!()
@@ -314,11 +317,9 @@ fn a_wrong_number_in_the_image_refuses() {
         (major_radius, minor_radius + h),
     ] {
         let other = Surface::Torus {
-            center,
-            axis,
+            frame: carrier_frame,
             major_radius,
             minor_radius,
-            u_ref,
         };
         assert!(
             PcurveCache::certify(image.clone(), 0.3, 4.0, &carrier, &other, band()).is_err(),
@@ -416,14 +417,17 @@ fn the_envelope_covers_an_admitted_error() {
 fn a_grazing_circle_takes_the_general_lane_and_a_moved_villarceau_circle_is_off_the_chart() {
     let surface = torus();
     let Surface::Torus {
-        center,
-        axis,
-        u_ref,
+        frame: carrier_frame,
         ..
     } = surface
     else {
         unreachable!()
     };
+    let (center, axis, u_ref) = (
+        carrier_frame.origin(),
+        carrier_frame.axis(),
+        carrier_frame.u_ref(),
+    );
     let k = Tol::witness().k();
     let cv = axis.cross(u_ref);
     let delta = 2.0 * k * eps();
@@ -443,20 +447,14 @@ fn a_grazing_circle_takes_the_general_lane_and_a_moved_villarceau_circle_is_off_
         "the crest circle's envelope is inside the band"
     );
 
-    let Curve3::Circle(
-        conic_k @ geom::Circle {
-            frame:
-                geom::Frame {
-                    origin: c,
-                    axis: n,
-                    u_ref: e,
-                },
-            ..
-        },
-    ) = villarceau(0.4, 1.0, 1.0, 0.0)
-    else {
+    let Curve3::Circle(conic_k) = villarceau(0.4, 1.0, 1.0, 0.0) else {
         unreachable!()
     };
+    let (c, n, e) = (
+        conic_k.frame().origin(),
+        conic_k.frame().axis(),
+        conic_k.frame().u_ref(),
+    );
     let radius = conic_k.radius();
     let lifted = Curve3::circle(c + axis * (5.0 * k * eps()), n, radius, e);
     let rot = |v: Vec3<f64>, by: f64| {
@@ -512,11 +510,9 @@ fn an_in_band_move_is_never_read_off_the_torus() {
     for ratio in [0.1, 0.35, 0.6, 0.9] {
         let (major, minor) = (2.0, 2.0 * ratio);
         let surface = Surface::Torus {
-            center: Point3::origin(),
-            axis: Vec3::unit_z(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             major_radius: major,
             minor_radius: minor,
-            u_ref: Vec3::unit_x(),
         };
         let tilt = (minor / major).asin();
         let lean = Vec3::unit_y() * tilt.cos() + Vec3::unit_z() * tilt.sin();
@@ -581,25 +577,21 @@ fn an_in_band_move_is_never_read_off_the_torus() {
 fn each_villarceau_gate_alone_refuses_typed() {
     let surface = torus();
     let Surface::Torus {
-        center: tc, axis, ..
+        frame: carrier_frame,
+        ..
     } = surface
     else {
         unreachable!()
     };
-    let Curve3::Circle(
-        conic_k @ geom::Circle {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    axis: n,
-                    u_ref,
-                },
-            ..
-        },
-    ) = villarceau(0.4, 1.0, 1.0, 0.0)
-    else {
+    let (tc, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let Curve3::Circle(conic_k) = villarceau(0.4, 1.0, 1.0, 0.0) else {
         unreachable!()
     };
+    let (center, n, u_ref) = (
+        conic_k.frame().origin(),
+        conic_k.frame().axis(),
+        conic_k.frame().u_ref(),
+    );
     let radius = conic_k.radius();
     let delta = 3.0 * Tol::witness().k() * eps();
     let d = {
@@ -633,11 +625,7 @@ fn each_villarceau_gate_alone_refuses_typed() {
     ];
     for (gate, center, axis, radius, u_ref) in rows {
         let carrier = Curve3::Circle(geom::Circle::new(
-            geom::Frame {
-                origin: center,
-                axis,
-                u_ref,
-            },
+            geom::Frame::new(center, axis, u_ref),
             radius,
         ));
         let got = chart_pcurve(&carrier, &surface, band());
@@ -726,11 +714,9 @@ fn a_plane_gate_in_band_near_the_horn_takes_the_general_lane_never_the_focal_sec
     let big = 2.0;
     let r = big - 1e-6;
     let surface = Surface::Torus {
-        center: Point3::origin(),
-        axis: Vec3::unit_z(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         major_radius: big,
         minor_radius: r,
-        u_ref: Vec3::unit_x(),
     };
     let st = r / big;
     let n = Vec3::new(-st, 0.0, (1.0 - st * st).sqrt());
@@ -815,11 +801,9 @@ fn a_plane_gate_in_band_near_the_horn_takes_the_general_lane_never_the_focal_sec
 fn a_tube_rate_gates_rejected_zero_is_a_class_reading() {
     let band = geom_core::Band::new(1e-9, 2e-9).unwrap();
     let surface = Surface::Torus {
-        center: Point3::origin(),
-        axis: Vec3::unit_z(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         major_radius: 2.0,
         minor_radius: 1.8e-9,
-        u_ref: Vec3::unit_x(),
     };
     let axis = Vec3::new(0.0, 0.9e-9 / 2.0, 1.0).normalize();
     let seed = Vec3::unit_x();
@@ -853,5 +837,63 @@ fn a_tube_rate_gates_rejected_zero_is_a_class_reading() {
         "pcurve certification: ChartClass at sample 0 escalated: margin 9e-10 lies within \
          the zero band (±1e-9). There is no way through yet",
         "the rendered refusal"
+    );
+}
+
+/// **The tilt gate chooses the lane in the sliver the incidence test
+/// leaves.** The incidence test reads a circle's distance from the torus
+/// at its 65 samples, and the least it reads for any first-order move that
+/// puts the tilt gate at `m` is `0.9966·m` (a move found by linear
+/// programming over the circle's centre, plane and radius, written down
+/// here: the centre `0.508·m` in toward the axis, the plane turned
+/// `0.534·m` about the centre's direction, the radius `0.488·m` short).
+/// So a tilt just past the band's zero can be on the torus by its
+/// samples: at `1.0015·ε` the samples read `0.998·ε` and every other gate
+/// about `ε/2`. There the tilt reads in band and the circle takes the
+/// general lane (a projected image); just under the zero it takes the
+/// closed form. An arm shorter than the circle's own reads that tilt Zero
+/// and takes the closed form past the band.
+#[test]
+fn a_tilt_just_past_the_band_takes_the_general_lane() {
+    let surface = torus();
+    let Surface::Torus { frame, .. } = surface else {
+        unreachable!()
+    };
+    let (tc, axis) = (frame.origin(), frame.axis());
+    let Curve3::Circle(conic_k) = villarceau(0.4, 1.0, 1.0, 0.0) else {
+        unreachable!()
+    };
+    let (center, n, u_ref) = (
+        conic_k.frame().origin(),
+        conic_k.frame().axis(),
+        conic_k.frame().u_ref(),
+    );
+    let d = {
+        let w = center - tc;
+        (w - axis * w.dot(axis)).normalize()
+    };
+    let moved = |m: f64| {
+        let turn = d * (-0.533_760_513 * m);
+        let n2 = (n + turn.cross(n)).normalize();
+        let u = u_ref + turn.cross(u_ref);
+        Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                center + d * (-0.508_328_923 * m),
+                n2,
+                (u - n2 * u.dot(n2)).normalize(),
+            ),
+            conic_k.radius() - 0.488_316_311 * m,
+        ))
+    };
+    let lane = |m: f64| match chart_pcurve(&moved(m), &surface, band()) {
+        Ok(Pcurve::FocalSection(_)) => "closed form",
+        Ok(Pcurve::Projected(_)) => "general lane",
+        other => panic!("a move of {m:e} is on the torus by its samples: {other:?}"),
+    };
+    assert_eq!(lane(0.99 * eps()), "closed form", "a tilt under the zero");
+    assert_eq!(
+        lane(1.0015 * eps()),
+        "general lane",
+        "a tilt just past the zero, on the torus by its samples"
     );
 }

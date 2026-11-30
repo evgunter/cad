@@ -215,7 +215,7 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   precondition read the two walls' angle at the 1.6e-6 m edge's own
 ///   length, where they read as one ("tangent planes coincide"); at the
 ///   walls' extent they cross clearly.
-const EPS_ROWS: [(&str, f64, &str, Disposition); 36] = [
+const EPS_ROWS: [(&str, f64, &str, Disposition); 39] = [
     // -- tests/fixtures/wild/stepcode/TAIL_TURBINE.stp -----------------
     // Its cylinder × sphere section, at its own ε_in: the edge across the
     // marched loop's start at the default and fine bands, its sibling's
@@ -266,6 +266,19 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 36] = [
         Refused(NEARPOLAR_RIM_IN_BAND),
     ),
     (NEARPOLAR_NOSPLIT, 1e-12, "file", Pass(1, 1, 3, 4, 3)),
+    // -- tests/fixtures/declined/cyl_declined_loose.step --------------
+    // The declined rim nudged 8e-11 m: at the fine band the circle
+    // composite reads its stand-off about 2.7 times over and refuses
+    // in band, where three samples read it Zero
+    // (`work/exch/the-printed-on-built-certificate-reads-curved-pairs-loosely.md`).
+    (CYL_DECLINED_LOOSE, 1e-9, "file", Pass(1, 1, 3, 3, 2)),
+    (CYL_DECLINED_LOOSE, 1e-6, "file", Pass(1, 1, 3, 3, 2)),
+    (
+        CYL_DECLINED_LOOSE,
+        1e-12,
+        "file",
+        Refused(CYL_DECLINED_LOOSE_IN_BAND),
+    ),
     // -- tests/fixtures/band/ftc11_uref_off.stp -----------------------
     (FTC11, 1e-9, "file", Pass(1, 1, 6, 12, 8)),
     // Read at an ε_in of 1e-6, a rim vertex 1.6e-6 m from the seam
@@ -355,6 +368,8 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 36] = [
 ];
 
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
+const CYL_DECLINED_LOOSE: &str = "tests/fixtures/declined/cyl_declined_loose.step";
+const CYL_DECLINED_LOOSE_IN_BAND: &str = "(step_edge_on_description), in the band it is read at";
 /// FTC11's rim vertex beside the seam azimuth, read in the file's band.
 const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_band_seam_vertex) lies in the";
 pub(crate) const TAIL_TURBINE: &str = "tests/fixtures/wild/stepcode/TAIL_TURBINE.stp";
@@ -418,17 +433,13 @@ const HALFCAP_EPS7_POLE: &str = "step import: face #56: whether a sphere pole or
      vertex, onto that point or clear of it, or, if this distance is intended, tighten \
      the tolerance below 1e-10 m";
 
-/// `nist_ftc_09`'s refusal at every band. Its five fillet cylinders bite
-/// into their planes by 1.5 to 13 µm, tangent at the file's band
-/// (ε_in ≈ 34 µm) and crossing at the run's, and the snap catalogue makes
-/// each tangency exact (`snap.rs`'s
-/// `nist09s_five_cylinders_snap_and_its_printed_tangent_edges_are_read_off_them`).
-/// The writer printed each of those edges as a crossing line of the pair
-/// as it wrote it, `√(2·r·gap)` from the ruling, so the first, `#4950`,
-/// lies 180 µm off its description: in the file's band, the file's
-/// ambiguity.
-const NIST09_PRINTED_OFF_ITS_TANGENCY: &str = "entity #4950: the file's statements miss each \
-     other by 0.0001802051876711938 m (step_edge_on_description), in the band it is read at";
+/// `nist_ftc_09`'s refusal at every band. Its cylinder `#5130` bites
+/// parallel planes `#5116` and `#5144` by 56.8 µm, in the file's band
+/// (ε_in ≈ 34 µm), so whether it is tangent is the file's ambiguity, refused
+/// at the snap (`snap.rs`'s
+/// `nist09s_cylinder_5130_reads_tangent_in_the_files_band_and_refuses_at_the_snap`).
+const NIST09_TANGENCY_IN_BAND: &str = "entity #5130: the distance 5.6844521718398856e-5 m \
+     (step_snap_relation) lies in the band the file is read at";
 
 /// Every committed STEP file, with the disposition measured at M7-7.
 /// Paths are relative to this crate's manifest directory (the `../`
@@ -475,6 +486,21 @@ const CORPUS: &[(&str, Disposition)] = &[
     (
         "tests/fixtures/closed-rim/cyl_single.step",
         Pass(1, 1, 3, 3, 2),
+    ),
+    // -- tests/fixtures/declined/ -------------------------------------
+    // Edges curve recognition declines, read on their descriptions
+    // (`an_edge_is_read_on_its_description_whatever_recognition_says`).
+    (
+        "tests/fixtures/declined/cyl_declined.step",
+        Pass(1, 1, 3, 3, 2),
+    ),
+    (
+        "tests/fixtures/declined/cyl_declined_loose.step",
+        EpsSensitive,
+    ),
+    (
+        "tests/fixtures/declined/side_column_declined.step",
+        Pass(1, 1, 6, 12, 8),
     ),
     // The C⁰-knot split: each wall is two sub-patches, each ridge edge
     // two sub-arcs and each elliptic cone rim two arcs, and a knot on an
@@ -540,9 +566,9 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/freecad/compound_two.step",
-        Pass(2, 2, 8, 14, 10),
+        Pass(2, 2, 7, 13, 10),
     ),
-    ("tests/fixtures/freecad/cone_apex.step", Pass(1, 1, 3, 4, 3)),
+    ("tests/fixtures/freecad/cone_apex.step", Pass(1, 1, 2, 2, 2)),
     (
         "tests/fixtures/freecad/cone_trunc.step",
         Pass(1, 1, 3, 3, 2),
@@ -552,11 +578,11 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/freecad/fuse_boxes.step",
         Pass(1, 1, 14, 32, 20),
     ),
-    ("tests/fixtures/freecad/sphere.step", Pass(1, 1, 2, 2, 2)),
+    ("tests/fixtures/freecad/sphere.step", Pass(1, 1, 1, 1, 2)),
     ("tests/fixtures/freecad/torus.step", Pass(1, 1, 1, 2, 1)),
     (
         "tests/fixtures/freecad/twobody_importexport.step",
-        Pass(2, 2, 8, 14, 10),
+        Pass(2, 2, 7, 13, 10),
     ),
     // -- tests/fixtures/cert1-r1/ (reviewer probes, adopted) ----------
     // R1's adversarial near-polar variants of the halfcap generator:
@@ -681,12 +707,12 @@ const CORPUS: &[(&str, Disposition)] = &[
     // -- tests/fixtures/occ/ ------------------------------------------
     // Open CASCADE's own statements of a sphere face reaching a pole
     // (`gen_occ.py`): a cap and a side-cut ball, each a seam ending at a
-    // pole vertex of valence 1, which import completes into the pole
-    // form (`chart_singularity_vertex.rs`); and the side-cut ball whose
+    // pole vertex of valence 1, the wrap tip, which import adopts as
+    // stated (`chart_singularity_vertex.rs`); and the side-cut ball whose
     // cut misses OCC's seam, stated as a vertex loop beside the cut
     // circle, which no re-mint covers.
-    ("tests/fixtures/occ/cap.step", Pass(1, 1, 3, 4, 3)),
-    ("tests/fixtures/occ/side_cut.step", Pass(1, 1, 3, 5, 4)),
+    ("tests/fixtures/occ/cap.step", Pass(1, 1, 2, 2, 2)),
+    ("tests/fixtures/occ/side_cut.step", Pass(1, 1, 2, 4, 4)),
     (
         "tests/fixtures/occ/side_cut_ring.step",
         Refused("mixing a VERTEX_LOOP with other bounds"),
@@ -698,54 +724,79 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/occ_voids/cylinder_sphere_cavity.step",
-        Pass(1, 2, 5, 5, 4),
+        Pass(1, 2, 4, 4, 4),
     ),
     (
         "tests/fixtures/occ_voids/two_cavities.step",
         Pass(1, 3, 18, 36, 24),
     ),
     // -- tests/fixtures/rim-only-cap/ ---------------------------------
-    // A sphere pole or cone apex in a face's closure that the file does
-    // not state as a pole-form vertex: inside the face (one rim, a
-    // tilted rim, a cone's rim, a rim wearing a meridian spur that stops
-    // short of the pole), or at the tip of a seam that is its only edge. Import makes each a vertex with two meridians
-    // (`chart_singularity_vertex.rs`), so each ships the census of a
-    // cap cut in two along them.
+    // A sphere pole or cone apex in a face's closure: inside the face
+    // (one rim, a tilted rim, a cone's rim, a rim wearing a meridian spur
+    // that stops short of the pole), where import mints one wrap edge to
+    // it, or at the tip of a seam that is its only edge, the wrap tip as
+    // stated (`chart_singularity_vertex.rs`). Each ships a revolved cap's
+    // census: the face and its disc, the rim and the wrap edge.
     (
         "tests/fixtures/rim-only-cap/conecap.step",
-        Pass(1, 1, 3, 4, 3),
+        Pass(1, 1, 2, 2, 2),
     ),
     (
         "tests/fixtures/rim-only-cap/rimonly1.step",
-        Pass(1, 1, 3, 4, 3),
+        Pass(1, 1, 2, 2, 2),
     ),
     (
         "tests/fixtures/rim-only-cap/rimonly2.step",
-        Pass(1, 1, 3, 4, 3),
+        Pass(1, 1, 2, 2, 2),
     ),
     (
         "tests/fixtures/rim-only-cap/seamed.step",
-        Pass(1, 1, 3, 4, 3),
+        Pass(1, 1, 2, 2, 2),
     ),
-    ("tests/fixtures/rim-only-cap/spur.step", Pass(1, 1, 3, 4, 3)),
+    ("tests/fixtures/rim-only-cap/spur.step", Pass(1, 1, 2, 2, 2)),
     (
         "tests/fixtures/rim-only-cap/tilted.step",
-        Pass(1, 1, 3, 4, 3),
+        Pass(1, 1, 2, 2, 2),
     ),
     // -- tests/fixtures/seam-region/ ---------------------------------
     // A ball with the cap x > 8 cut away and its sphere split at the
     // equator into two faces of one surface, each holding a chart pole
-    // inside it, which import makes a vertex by cutting the face in two
+    // inside it, which import makes the tip of one wrap edge
     // (`poles_inside_a_seam_region.rs`). Its twin splits the lower face
     // along the meridian through the south pole, which import splits
     // there.
     (
         "tests/fixtures/seam-region/side_cut_equator_split.step",
-        Pass(1, 1, 5, 10, 7),
+        Pass(1, 1, 3, 7, 6),
     ),
     (
         "tests/fixtures/seam-region/side_cut_meridian_split.step",
-        Pass(1, 1, 5, 10, 7),
+        Pass(1, 1, 4, 9, 7),
+    ),
+    // -- tests/fixtures/wrap-tip-review/ (PR 7774's review witnesses,
+    // `wrap_tip_review_witnesses.rs`): a cap cut from a ball on a tilted
+    // chart, refused on a NaN distance
+    // (`work/importgate/a-nan-distance-reaches-a-band-read-on-a-tilted-axis-sphere.md`);
+    // a cone walking two struts to its apex, refused `internal:`
+    // (`work/importgate/a-two-strut-cone-apex-reports-an-internal-message-a-file-reaches.md`);
+    // and a hole a micrometre from a pole, each pole a wrap tip.
+    (
+        "tests/fixtures/wrap-tip-review/hole_on_a_tilted_axis_sphere.step",
+        Refused("the distance NaN m (step_built_sense)"),
+    ),
+    (
+        "tests/fixtures/wrap-tip-review/cone_with_two_struts_to_its_apex.step",
+        Refused("internal: a built vertex with no built fan anchor"),
+    ),
+    (
+        "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step",
+        Pass(1, 1, 2, 4, 4),
+    ),
+    // A ball stated as two lunes of one sphere, its poles each where
+    // the two meridians meet (`records_follow_the_file.rs`'s pinch).
+    (
+        "tests/fixtures/seam-region/two_lunes.step",
+        Pass(1, 1, 2, 2, 2),
     ),
     // #653's import route: one D-prism, stated four ways. The two
     // `split_*` files state the cylindrical face's vertical boundary as
@@ -810,7 +861,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/nist/nist_ftc_09_asme1_rd.stp",
-        Refused(NIST09_PRINTED_OFF_ITS_TANGENCY),
+        Refused(NIST09_TANGENCY_IN_BAND),
     ),
     (
         "tests/fixtures/wild/nist/nist_ftc_11_asme1_rb.stp",
@@ -870,7 +921,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "../step-export/tests/fixtures/ball.step",
-        Pass(1, 1, 2, 2, 2),
+        Pass(1, 1, 1, 1, 2),
     ),
     (
         "../step-export/tests/fixtures/boss_union.step",
@@ -878,11 +929,11 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "../step-export/tests/fixtures/composed_die.step",
-        Pass(1, 1, 89, 174, 108),
+        Pass(1, 1, 68, 132, 87),
     ),
     (
         "../step-export/tests/fixtures/cone.step",
-        Pass(1, 1, 3, 4, 3),
+        Pass(1, 1, 2, 2, 2),
     ),
     (
         "../step-export/tests/fixtures/cube.step",
@@ -898,7 +949,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "../step-export/tests/fixtures/die_pips.step",
-        Pass(1, 1, 48, 96, 71),
+        Pass(1, 1, 27, 54, 50),
     ),
     (
         "../step-export/tests/fixtures/donut.step",
@@ -918,7 +969,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "../step-export/tests/fixtures/lily_lantern.step",
-        Pass(1, 1, 6, 10, 6),
+        Pass(1, 1, 4, 5, 3),
     ),
     (
         "../step-export/tests/fixtures/loft_prism.step",
@@ -1145,10 +1196,7 @@ fn every_corpus_import_passes_the_shared_gate() {
         let text = std::fs::read_to_string(root.join(rel))
             .unwrap_or_else(|e| panic!("reading {rel}: {e}"));
         for &(eps_tag, eps_in) in eps_in_rows_for(rel) {
-            let options = ImportOptions {
-                eps_in,
-                ..ImportOptions::default()
-            };
+            let options = ImportOptions { eps_in };
             let who = format!("{rel} @ eps {eps_tag}");
             let Some(want) = expected(rel, row, eps_tag) else {
                 // Off the pinned ambient matrix. The disposition of an
@@ -1389,7 +1437,7 @@ fn the_refusal_carries_the_kernels_verdicts() {
     )
     .unwrap();
     let e = import_step(&text, &ImportOptions::default(), Tol::witness()).unwrap_err();
-    let StepImportError::TierInvalid { solid, errors } = &e else {
+    let StepImportError::TierInvalid { solid, errors, .. } = &e else {
         panic!("expected the gate's typed refusal, got: {e:?}");
     };
     assert_eq!(

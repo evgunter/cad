@@ -72,15 +72,18 @@ fn guided(refusal: &StructureRefusal) -> Option<Door> {
 }
 
 fn path<V>(result: Result<V, PathError<f64>>) -> Door {
-    match result {
-        Ok(_) => Door::Built,
-        Err(e @ PathError::Escalated { site, gate, .. }) => Door::Escalated {
-            gate,
-            site: Some(site),
+    let e = match result {
+        Ok(_) => return Door::Built,
+        Err(e) => e,
+    };
+    match e.refusal() {
+        PathError::Escalated { site, gate, .. } => Door::Escalated {
+            gate: *gate,
+            site: Some(*site),
             text: e.to_string(),
         },
-        Err(PathError::Structure(r)) => guided(&r).unwrap_or_else(|| Door::Refused(r.to_string())),
-        Err(other) => Door::Refused(format!("{other:?}")),
+        PathError::Structure(r) => guided(r).unwrap_or_else(|| Door::Refused(r.to_string())),
+        other => Door::Refused(format!("{other:?}")),
     }
 }
 
@@ -144,17 +147,18 @@ fn guided_line_circle(eps0: f64) -> Door {
     match replay_guided(&steps, &structure, tol()) {
         Ok(_) => Door::Built,
         Err(e) => match &e.kind {
-            profile::ReplayErrorKind::Path(PathError::Structure(r)) => {
-                guided(r).unwrap_or_else(|| Door::Refused(e.to_string()))
-            }
-            profile::ReplayErrorKind::Path(PathError::Escalated { gate, site, .. }) => {
-                Door::Escalated {
+            profile::ReplayErrorKind::Path(source) => match source.refusal() {
+                PathError::Structure(r) => {
+                    guided(r).unwrap_or_else(|| Door::Refused(e.to_string()))
+                }
+                PathError::Escalated { gate, site, .. } => Door::Escalated {
                     gate: *gate,
                     site: Some(*site),
                     text: e.to_string(),
-                }
-            }
-            _ => Door::Refused(e.to_string()),
+                },
+                _ => Door::Refused(e.to_string()),
+            },
+            profile::ReplayErrorKind::Transition { .. } => Door::Refused(e.to_string()),
         },
     }
 }
@@ -346,7 +350,7 @@ const DRIVEN: &[Driven] = &[
     Driven {
         id: "a junction's turn",
         gate: Gate::PathJunctionTurn,
-        lever: "for tangency onto a new carrier use .tangent()",
+        lever: "if smooth, declare it: .tangent()",
         offers: false,
         run: |e| {
             path(
@@ -429,6 +433,7 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::ArcCarrierResolution, NO_FIXTURE),
     (Gate::ArcDiameterClearance, NO_FIXTURE),
     (Gate::ArcLanding, NO_FIXTURE),
+    (Gate::ArcRadius, NO_FIXTURE),
     (Gate::ArcSpan, NO_FIXTURE),
     (Gate::ArcStartOnCarrier, NO_FIXTURE),
     (Gate::ArcSweepLength, NO_FIXTURE),
@@ -483,8 +488,9 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::SegmentDirection, NO_FIXTURE),
     (
         Gate::SegmentDirectionAxis,
-        "read outside the log at the least band, a choice between two sound spellings: \
-         it never refuses (audit row F43)",
+        "read only at a symbolic scalar, where a chord's component is proved zero as an \
+         expression: no f64 door reads it (audit row F43; its refusal is \
+         `recorded_directions`' `the_axis_is_signed_by_one_reading_and_an_undecided_sign_refuses`)",
     ),
     (
         Gate::SegmentDirectionSign,

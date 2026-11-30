@@ -206,11 +206,108 @@ const OPS: [(&str, Op); 3] = [
     ("S", topo::subtract),
 ];
 
+/// What each Boolean pose stops on at main, by ε and order: the
+/// section's coincidence read moot in band, `(ε, pose and order, margin,
+/// predicate)`, in every op.
+const MOOT_AT_THE_SECTION: [(f64, &str, &str, &str); 12] = [
+    (1e-9, "SquareBox t1e-9 ab", "1.0000000272292198e-9", GAP),
+    (1e-9, "SquareBox t1e-9 ba", "1.0000000272292198e-9", GAP),
+    (
+        1e-9,
+        "WallTilt { dd: -5e-8 } t1e-9 ab",
+        "2.0307763945219517e-9",
+        AXIS,
+    ),
+    (
+        1e-9,
+        "WallTilt { dd: -5e-8 } t1e-9 ba",
+        "2.0307763945219517e-9",
+        AXIS,
+    ),
+    (
+        1e-9,
+        "WallTilt { dd: -1e-6 } t1e-9 ab",
+        "2.030775919522071e-9",
+        AXIS,
+    ),
+    (
+        1e-9,
+        "WallTilt { dd: -1e-6 } t1e-9 ba",
+        "2.030775919522071e-9",
+        AXIS,
+    ),
+    (1e-6, "SquareBox t1e-6 ab", "1.0000000000287557e-6", GAP),
+    (1e-6, "SquareBox t1e-6 ba", "1.0000000000287557e-6", GAP),
+    (
+        1e-6,
+        "WallTilt { dd: -5e-5 } t1e-6 ab",
+        "1.0000000000287557e-6",
+        GAP,
+    ),
+    (
+        1e-6,
+        "WallTilt { dd: -5e-5 } t1e-6 ba",
+        "2.0307645242024e-6",
+        AXIS,
+    ),
+    (
+        1e-6,
+        "WallTilt { dd: -0.001 } t1e-6 ab",
+        "1.0000000000287557e-6",
+        GAP,
+    ),
+    (
+        1e-6,
+        "WallTilt { dd: -0.001 } t1e-6 ba",
+        "2.0302896443898143e-6",
+        AXIS,
+    ),
+];
+const GAP: &str = "curve_carrier_gap";
+const AXIS: &str = "pc_axis_plane_parallel";
+
 /// At each ε row, each Boolean pose refuses in every op and order as
 /// [`SectionEndReading::SquareToAxis`] with its question and lever; and
 /// the lever builds: the face square, or clearly off square.
 #[test]
 fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds() {
+    // Pinned red: every pose stops on the section's coincidence, read moot
+    // in band, before the join reads its end
+    // (`work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section`).
+    let eps = Tol::witness().eps();
+    let at = |row: f64| (eps - row).abs() <= row * 1e-6;
+    let band = if at(1e-6) {
+        "zero: 1e-6, escalate: 9.999999999999999e-6"
+    } else {
+        "zero: 1e-9, escalate: 1e-8"
+    };
+    let says: Vec<String> = MOOT_AT_THE_SECTION
+        .iter()
+        .filter(|row| at(row.0))
+        .flat_map(|&(_, tag, margin, predicate)| {
+            OPS.map(|(op, _)| {
+                format!(
+                    "{tag} {op}: got Some(Escalated {{ decision: Coincidence(Section, Moot), \
+                     diag: Indeterminate {{ margin: MarginDiag(Value({margin}, None, \
+                     ZeroWord(0))), terminal_sliver: false, band: Band {{ {band} }}, \
+                     predicate: Some(\"{predicate}\") }} }})"
+                )
+            })
+        })
+        .collect();
+    test_utils::pinned_red::row(
+        eps,
+        &[1e-9, 1e-6],
+        "the section end's Boolean poses",
+        &says.iter().map(String::as_str).collect::<Vec<_>>(),
+        a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds_row,
+    );
+}
+
+/// The row
+/// [`a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds`]
+/// runs, under its pin.
+fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds_row() {
     let tol = Tol::witness();
     let eps = tol.eps();
     if (eps - 1e-12).abs() <= 1e-15 {
@@ -334,6 +431,25 @@ const AXIAL_PAST: [(f64, u8, f64, f64); 8] = [
     (0.95, 4, 1e-6, 0.3),
 ];
 
+/// The two [`AXIAL`] poses whose ends join at ε = 1e-12, so the cut is
+/// made and its result is read instead: the result's face escalates
+/// `props_chart_junction_open` at margin exactly 0 (a junction the band
+/// can call neither closed nor open). Cause: a frame squared at `f64`
+/// from stated directions, a rigid-motion claim (fork 274): the section
+/// pieces' frames are squared at `f64`, where main stored them raw.
+/// Mutant F1F (squaring at `f64` stores the stated vectors raw) refuses
+/// them at their ends as the other [`AXIAL`] poses do, and turns this
+/// pin red; mutants A and F1X do not.
+const JUNCTION_OPEN: [(f64, u8, f64, f64); 2] = [(0.7, 3, 3e-4, 0.3), (0.95, 3, 3e-4, 0.5)];
+
+/// The [`AXIAL`] pose whose cut is made at ε = 1e-12 and whose section
+/// pcurve then escalates `pcurve_map_residual`, margin in `(3.5e-12,
+/// 3.8e-12]` (measured 3.638e-12). Cause, as [`JUNCTION_OPEN`]'s: a frame
+/// squared at `f64` from stated directions (fork 274); mutant F1F turns
+/// this pin red, and A and F1X do not. It shows with the section ellipse's
+/// quarter turn on the merge base's bits (`quarter_turned_where`).
+const MAP_RESIDUAL: [(f64, u8, f64, f64); 1] = [(0.7, 2, 3e-5, 0.3)];
+
 /// The cause an in-band end pin on an unresolved carrier states, then
 /// D4 ¶1 (i)'s last resort, and no lever.
 const UNRESOLVED: &str = "The section curve's own rounding over this edge is too coarse to read this miss as the model's.";
@@ -346,7 +462,10 @@ const WITHIN: &str = "The section curve's own rounding over this edge can accoun
 /// refuses as a reading of the input. At ε = 1e-12 each [`AXIAL`] pose
 /// refuses with an in-band end pin on a carrier that cannot resolve it,
 /// and each [`AXIAL_PAST`] pose with a definite end miss the carrier's
-/// rounding covers: each a kernel limitation, in exactly its words.
+/// rounding covers: each a kernel limitation, in exactly its words. The
+/// two [`JUNCTION_OPEN`] poses are cut there instead, and their result
+/// refuses on its junction, and the [`MAP_RESIDUAL`] pose's section
+/// pcurve escalates (the frame cost, PR 7131).
 #[test]
 fn a_section_ends_own_rounding_is_a_kernel_limitation() {
     let tol = Tol::witness();
@@ -362,6 +481,52 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
             continue;
         }
         let past = AXIAL_PAST.contains(&pose);
+        if MAP_RESIDUAL.contains(&pose) {
+            // A frame squared at f64 from stated directions (fork 274).
+            let pinned = matches!(
+                &got,
+                Err(SplitError::Finish(topo::SplitFinishError::ResultNotAtRest { findings, .. }))
+                    if findings.as_slice().iter().any(|f| matches!(
+                        f,
+                        topo::ValidationError::Pcurve {
+                            finding: topo::PcurveMintError::Certify {
+                                error: geom_brep::PcurveCertifyError::Escalated { check: geom_brep::PcurveCheck::MapResidual, cause, .. },
+                                ..
+                            },
+                        } if crate::common::frame_cost::escalated(cause, "pcurve_map_residual", (3.5e-12, 3.8e-12))
+                    ))
+            );
+            if !pinned {
+                wrong.push(format!(
+                    "{pose:?}: pinned to escalate pcurve_map_residual in (3.5e-12, 3.8e-12] where the \
+                     finish completes the rows: {:?}",
+                    got.as_ref().err()
+                ));
+            }
+            continue;
+        }
+        if JUNCTION_OPEN.contains(&pose) {
+            // A frame squared at f64 from stated directions (fork 274).
+            let pinned = matches!(
+                &got,
+                Err(SplitError::Finish(topo::splitting::SplitFinishError::ResultNotAtRest {
+                    findings,
+                    ..
+                })) if crate::common::frame_cost::volume_escalates(
+                    findings.as_slice(),
+                    "props_chart_junction_open",
+                    (-f64::MIN_POSITIVE, 0.0),
+                )
+            );
+            if !pinned {
+                wrong.push(format!(
+                    "{pose:?}: pinned to cut, then escalate props_chart_junction_open at margin 0 \
+                     in the result: {:?}",
+                    got.as_ref().err()
+                ));
+            }
+            continue;
+        }
         let want = match &got {
             Err(SplitError::Join(JoinError::SectionUnresolved {
                 miss:
@@ -546,9 +711,10 @@ const TORUS_SQUARE: [(f64, f64); 5] = [
 /// **A torus cut square to its axis is read square.** At each ε row the
 /// concentric circles the table stands in for the face refuse in every
 /// op and order as [`SectionEndReading::SquareToAxis`], with its
-/// question and lever. The face moved square builds; turned clearly off
-/// square it cuts the spiric quartic, which the kernel does not build
-/// yet (`GermSectionSpiric`).
+/// question and lever. The face moved square builds in every op and
+/// order; turned clearly off square it cuts the spiric quartic, which
+/// the section value marches, and the union and the intersection build
+/// valid bodies at their volumes.
 #[test]
 fn a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds() {
     let tol = Tol::witness();
@@ -603,18 +769,46 @@ fn a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds() {
                 }
             }
         }
-        for t in [0.0, CLEARLY_TILTED, -CLEARLY_TILTED] {
-            let other = block(h, t);
-            for (order, a, b) in [("ab", &torus, &other), ("ba", &other, &torus)] {
-                for (op, f) in OPS {
-                    match (t == 0.0, f(a, b, tol)) {
-                        (true, Ok(_)) | (false, Err(BooleanError::GermSectionSpiric { .. })) => {}
-                        (_, got) => wrong.push(format!(
-                            "h{h} moved to t{t:e} {order} {op}: {:?}",
-                            got.err()
-                        )),
-                    }
+        let square = block(h, 0.0);
+        for (order, a, b) in [("ab", &torus, &square), ("ba", &square, &torus)] {
+            for (op, f) in OPS {
+                if let Err(e) = f(a, b, tol) {
+                    wrong.push(format!("h{h} moved square {order} {op}: {e:?}"));
                 }
+            }
+        }
+        // Each op marches the tilted face's section, so ∪ and ∩ in one
+        // order and at one tilt stand for the lever
+        // (`work/orbit/the-torus-square-lever-row-reads-one-tilt-one-order.md`
+        // names what they stand for), held to the block's volume and a
+        // quadrature of the torus past its face.
+        let tilted = block(h, CLEARLY_TILTED);
+        let (st, ct) = CLEARLY_TILTED.sin_cos();
+        let past = crate::germ_plane_torus_frame::torus_past_a_plane(
+            Point3::new(0.0, h, 0.0),
+            Vec3::new(-st, ct, 0.0),
+        );
+        let (torus_v, block_v) = (core::f64::consts::PI.powi(2), 64.0 * (h + 4.0));
+        for (op, got, want) in [
+            ("∪", topo::union(&torus, &tilted, tol), block_v + past),
+            ("∩", topo::intersect(&torus, &tilted, tol), torus_v - past),
+        ] {
+            match got {
+                Ok(r) => match r.body() {
+                    Some(b) => {
+                        if let Err(e) = topo::validate_geometric(&b.body, tol) {
+                            wrong.push(format!("h{h} turned off square, {op}: invalid {e:?}"));
+                        }
+                        let v = topo::test_support::pinned_volume(op, &b.body, tol).volume;
+                        if (v - want).abs() > 1e-5 * torus_v {
+                            wrong.push(format!(
+                                "h{h} turned off square, {op}: volume {v} against {want}"
+                            ));
+                        }
+                    }
+                    None => wrong.push(format!("h{h} turned off square, {op}: empty")),
+                },
+                Err(e) => wrong.push(format!("h{h} turned off square, {op}: {e:?}")),
             }
         }
     }

@@ -2,9 +2,9 @@
 //! loft door, and the sections are apart beyond it.** A pinned corner is
 //! a profile vertex at one world point in two adjacent sections; a hinge
 //! is two adjacent ones. Pinned throughout the span its wall covers, it
-//! is a legal body the kernel does not build yet (a spline wall's
-//! collapsed boundary column), refused as unsupported and never as bad
-//! input; pinned in some slabs and moving in others under one wall, it
+//! is a legal body (`pinned_corners_build`), refused as unsupported only
+//! at a full turn's one vertex; pinned in some slabs and moving in others
+//! under one wall, it
 //! is a wall that retraces itself; in band, it escalates. Beyond the
 //! pinned corners, two sections that meet refuse naming the two
 //! segments. The coincident-section and strip-0 hinge rows are
@@ -53,88 +53,78 @@ fn lift(z: f64) -> Affine3<f64> {
     Affine3::translation(Vec3::new(0.0, 0.0, z))
 }
 
-/// Asserts `out` is the class-1 refusal naming `at` of loop 0 in slab
-/// `slab`, as a kernel limit and not an input fault.
-fn assert_unsupported(
-    what: &str,
-    out: Result<sweep::Lofted<f64>, LoftError>,
-    at: PinnedSite,
-    slab: usize,
-) {
-    match out {
-        Err(
-            e @ LoftError::PinnedCornerUnsupported {
-                loop_index: 0,
-                at: got,
-                slab: s,
-            },
-        ) => {
-            assert_eq!(
-                (got, s),
-                (at, slab),
-                "{what}: the pinned site and its slab are named"
-            );
-            let msg = e.render(geom_brep::recourse::Reading::Build);
-            assert!(
-                msg.contains(&format!(
-                    "loft sections {slab} and {} hold {at} of loop 0 at one point; that is a \
-                     legal body",
-                    slab + 1
-                )),
-                "{what}: {msg}"
-            );
-            assert!(
-                msg.contains("a kernel limit, not an input fault"),
-                "{what}: the refusal is the kernel's, not the input's: {msg}"
-            );
-        }
-        other => panic!("{what}: expected PinnedCornerUnsupported at {at}, got {other:?}"),
-    }
-}
-
-/// **Class 1: a corner pinned throughout the span its wall covers.** A
-/// two-section wedge (a square turned about its edge x = −1, segment 3)
-/// and the same hinge at v-degree 1 through three sections, where each
-/// slab's wall is its own; a single corner pinned in a wedge; and a
-/// single corner pinned through every section at v-degree 2. Each is a
-/// legal body the kernel does not build, refused as such.
+/// **A full turn's pinned vertex builds.** Two one-segment circles, one
+/// turned about the tangent at its vertex, pin that vertex. The loft cuts
+/// the full turn at its sub-arc joints into four quarter walls, so the
+/// vertex is a corner between two of them: one vertex, no strut, and the
+/// walls beside it each a collapsed side there, as every other pinned
+/// corner builds. The body is closed (tier 2), at rest (tier 3), a
+/// pseudomanifold (tier 3′), and its volume holds the ruled solid's,
+/// read off the sections alone.
 #[test]
-fn a_corner_pinned_throughout_its_walls_span_refuses_as_unsupported() {
+fn a_full_turns_pinned_vertex_builds() {
     let tol = Tol::witness();
-    let hinge = turn([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], 0.5);
-    let wedge = places(&[Affine3::identity(), hinge], tol);
-    assert_unsupported(
-        "two-section wedge",
-        loft_body::<f64>(&vec![square(); 2], &wedge, 1, tol),
-        PinnedSite::Segment(3),
-        0,
+    let circle = || {
+        vec![<ProfileLoop<f64> as RawLoop<f64>>::new([(
+            Point2::new(1.0, 0.0),
+            profile::Segment::Arc(geom_core::Arc2 {
+                centre: Point2::new(0.0, 0.0),
+                radius: 1.0,
+                sweep: core::f64::consts::TAU,
+            }),
+        )])]
+    };
+    let ms = [
+        Affine3::identity(),
+        turn([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 0.5),
+    ];
+    let ps = places(&ms, tol);
+    let lofted = loft_body::<f64>(&vec![circle(); 2], &ps, 1, tol)
+        .unwrap_or_else(|e| panic!("the full turn with a pinned vertex lofts: {e:?}"));
+    assert!(
+        lofted.side_faces[0][0]
+            .iter()
+            .all(|w| matches!(w[..], [Some(_)])),
+        "four quarter walls: {:?}",
+        lofted.side_faces
     );
-    let degree_one = places(&[Affine3::identity(), hinge, lift(3.0)], tol);
-    assert_unsupported(
-        "hinge at v-degree 1",
-        loft_body::<f64>(&vec![square(); 3], &degree_one, 1, tol),
-        PinnedSite::Segment(3),
-        0,
+    assert_eq!(lofted.side_faces[0][0].len(), 4, "four quarter walls");
+    assert_eq!(
+        lofted.seam_edges[0][0],
+        [None],
+        "no strut at the pinned vertex"
     );
-    // About the diagonal through corner 0, which no other corner is on.
-    let corner = |a: f64| turn([-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], a);
-    assert_unsupported(
-        "one corner pinned in a wedge",
-        loft_body::<f64>(
-            &vec![square(); 2],
-            &places(&[Affine3::identity(), corner(0.5)], tol),
-            1,
-            tol,
-        ),
-        PinnedSite::Corner(0),
-        0,
+    assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
+    assert_eq!(
+        topo::validate_geometric(&lofted.body, tol),
+        Ok(()),
+        "the pinned full turn is at rest"
     );
-    let every = places(&[Affine3::identity(), corner(0.3), corner(0.6)], tol);
-    assert_unsupported(
-        "one corner pinned through every section",
-        loft_body::<f64>(&vec![square(); 3], &every, 2, tol),
-        PinnedSite::Corner(0),
-        0,
+    assert_eq!(
+        topo::validate_pseudomanifold(&lofted.body, &topo::ContactRecords::default(), tol),
+        Ok(()),
+        "tier 3′"
+    );
+    let tau = core::f64::consts::TAU;
+    let want = crate::pinned_corners_build::ruled_curve_volume(
+        |u| ((tau * u).cos(), (tau * u).sin()),
+        |u| (-tau * (tau * u).sin(), tau * (tau * u).cos()),
+        core::f64::consts::PI,
+        (&ms[0], &ms[1]),
+        256,
+    );
+    let m = topo::mass_properties(
+        &lofted.body,
+        tol,
+        topo::test_support::pinned_resolution(tol),
+    )
+    .unwrap()
+    .enclosure;
+    assert!(
+        (m.volume - want).abs() <= m.volume_pad + 1e-9 * want,
+        "volume {} ± {}, ruled {want}",
+        m.volume,
+        m.volume_pad
     );
 }
 
@@ -161,6 +151,62 @@ fn a_corner_pinned_in_one_slab_only_refuses_naming_it() {
         }) => {}
         other => panic!("expected PinnedCorner naming corner 0, got {other:?}"),
     }
+}
+
+/// **Class 2 at a sub-arc joint: a joint pinned in one slab and moving
+/// in the next.** The half disc's semicircle (segment 1) is two quarter
+/// walls joined at its apex `(0, 1)`. Turned about the line through the
+/// apex along `x`, the apex is one point in the first slab; lifted
+/// after, it moves in the second. Under a v-degree-2 wall through both
+/// the door refuses naming the joint, with the pinning slab and the
+/// moving one; at v-degree 1 each slab is its own wall, and it builds.
+#[test]
+fn a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one() {
+    let tol = Tol::witness();
+    let dee = || {
+        vec![bulge_loop(vec![
+            (Point2::new(-1.0, 0.0), 0.0),
+            (Point2::new(1.0, 0.0), 1.0),
+        ])]
+    };
+    let ps = places(
+        &[
+            Affine3::identity(),
+            turn([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], -0.4),
+            lift(2.0),
+        ],
+        tol,
+    );
+    match loft_body::<f64>(&vec![dee(); 3], &ps, 2, tol) {
+        Err(LoftError::PinnedCorner {
+            loop_index: 0,
+            at:
+                PinnedSite::Joint {
+                    segment: 1,
+                    joint: 0,
+                },
+            slab: 0,
+            moving: 1,
+        }) => {}
+        other => panic!("expected PinnedCorner naming the semicircle's joint, got {other:?}"),
+    }
+    let lofted = loft_body::<f64>(&vec![dee(); 3], &ps, 1, tol)
+        .unwrap_or_else(|e| panic!("at v-degree 1 each slab is its own wall: {e:?}"));
+    assert_eq!(
+        lofted.joint_edges[0][1][0],
+        [None, lofted.joint_edges[0][1][0][1]],
+        "no strut at the joint in the pinning slab"
+    );
+    assert!(
+        lofted.joint_edges[0][1][0][1].is_some(),
+        "and a strut in the moving one"
+    );
+    assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
+    assert_eq!(
+        topo::validate_geometric(&lofted.body, tol),
+        Ok(()),
+        "tier 3"
+    );
 }
 
 /// **Class 3: a corner the band cannot call escalates, naming it.**
@@ -255,11 +301,11 @@ fn sections_that_meet_beyond_their_pinned_corners_refuse_naming_the_segments() {
 
 /// **A lens turned about its chord**: both corners pinned in every slab,
 /// the arcs apart elsewhere, the curve-pair reader finding them meet
-/// only at those corners. No corner moves, so the step decides nothing
-/// and the lens reaches the class-1 refusal naming its hinged segment —
-/// symmetric or not, and turned either way.
+/// only at those corners. No corner moves, so each arc steps on its own,
+/// and the two step to opposite sides of the lens's plane: the slab
+/// stacks against itself, symmetric or not, and turned either way.
 #[test]
-fn a_lens_turned_about_its_chord_reaches_class_1() {
+fn a_lens_turned_about_its_chord_stacks_against_itself() {
     let tol = Tol::witness();
     for sense in [1.0, -1.0] {
         let about = |a: f64| turn([0.0; 3], [-sense, 0.0, 0.0], a);
@@ -267,12 +313,13 @@ fn a_lens_turned_about_its_chord_reaches_class_1() {
         let two = places(&[Affine3::identity(), about(0.8)], tol);
         for (what, ps, v) in [("three sections", &three, 2), ("a wedge", &two, 1)] {
             for (ridge, keel) in [(0.8, 0.3), (0.5, 0.5)] {
-                assert_unsupported(
-                    &format!("lens ({ridge}, {keel}) turned {sense}, {what}"),
-                    loft_body::<f64>(&vec![lens(ridge, keel); ps.len()], ps, v, tol),
-                    PinnedSite::Segment(0),
-                    0,
-                );
+                match loft_body::<f64>(&vec![lens(ridge, keel); ps.len()], ps, v, tol) {
+                    Err(LoftError::ReversedStacking { slab: 0 }) => {}
+                    other => panic!(
+                        "lens ({ridge}, {keel}) turned {sense}, {what}: expected \
+                         ReversedStacking, got {other:?}"
+                    ),
+                }
             }
         }
     }
@@ -443,7 +490,7 @@ fn an_outer_loop_held_with_a_hole_moving_in_its_plane_has_no_step() {
 /// wedge. (Two stations that coincide are
 /// `one_door_for_coincident_sections`'s.)
 #[test]
-fn a_sweep_turning_about_a_profile_corner_refuses_as_unsupported() {
+fn a_sweep_turning_about_a_profile_edge_builds_its_wedge() {
     let tol = Tol::witness();
     let h = core::f64::consts::FRAC_1_SQRT_2;
     let path = geom::NurbsCurve3::new(
@@ -473,23 +520,16 @@ fn a_sweep_turning_about_a_profile_corner_refuses_as_unsupported() {
         at(0.5, 0.3),
         at(0.0, 0.3),
     ])];
-    match sweep_body::<f64>(&profile, place, &path, 3, 2, tol) {
-        Err(
-            e @ LoftError::PinnedCornerUnsupported {
-                loop_index: 0,
-                at: PinnedSite::Segment(_),
-                slab: 0,
-            },
-        ) => {
-            assert!(
-                e.render(geom_brep::recourse::Reading::Build)
-                    .contains("a kernel limit, not an input fault"),
-                "{e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            );
-        }
-        other => panic!("expected the class-1 refusal at the swept corner, got {other:?}"),
-    }
+    let swept = sweep_body::<f64>(&profile, place, &path, 3, 2, tol)
+        .unwrap_or_else(|e| panic!("the swept wedge builds: {e}"));
+    assert_eq!(
+        swept.side_faces[0]
+            .iter()
+            .filter(|w| w[0][0].is_none())
+            .count(),
+        1,
+        "the segment on the axis has no wall: the two caps hold it"
+    );
 }
 
 /// A D on the line x = 0 from (0, 1) to (0, −1), its semicircle through

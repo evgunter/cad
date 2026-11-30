@@ -67,7 +67,8 @@ fn cause() -> Indeterminate {
 }
 
 fn escalated(check: CertCheck) -> EulerOpError {
-    EulerOpError::Certification {
+    EulerOpError::DescriptionUncertified {
+        edge: crate::EdgeSubject::Minted,
         error: CertifyError::Escalated {
             check,
             sample: 8,
@@ -77,7 +78,8 @@ fn escalated(check: CertCheck) -> EulerOpError {
 }
 
 fn past(margin: f64) -> EulerOpError {
-    EulerOpError::Certification {
+    EulerOpError::DescriptionUncertified {
+        edge: crate::EdgeSubject::Minted,
         error: CertifyError::ResidualExceeded {
             check: CertCheck::EndpointEnd,
             sample: 8,
@@ -140,8 +142,8 @@ fn a_resolved_carriers_pin_is_the_inputs_by_provenance() {
 
 /// **The section's own rounding is never offered as the input's.** A
 /// far centre resolves its arc only to `u` times its distance, so an
-/// in-band pin is a kernel limitation exactly where that resolution, `K`
-/// times over, passes ε, whichever reading of the plane, and its words
+/// in-band pin is a kernel limitation exactly where that resolution
+/// passes `ε/K`, whichever reading of the plane, and its words
 /// name no lever and no defect. Both sides of the line are read:
 /// `x = 1e4` resolves (`ρ ≈ 7e-11`), `x = 3e4` does not (`ρ ≈ 2e-10`).
 #[test]
@@ -155,7 +157,7 @@ fn an_unresolved_carriers_pin_is_a_kernel_limitation() {
             spec.param_end,
         )
         .unwrap();
-        let unresolved = k * rho > EPS;
+        let unresolved = rho > EPS / k;
         assert_eq!(unresolved, x > 2e4, "x {x:e}: ρ {rho:e}");
         for reading in [SectionEndReading::OnPlane, SectionEndReading::SquareToAxis] {
             let got = read(
@@ -178,7 +180,7 @@ fn an_unresolved_carriers_pin_is_a_kernel_limitation() {
                     true,
                 ) => {
                     assert_eq!(*diag, cause(), "x {x:e}");
-                    assert_eq!(*resolution, MarginDiag::value(k * rho), "x {x:e}");
+                    assert_eq!(*resolution, MarginDiag::value(rho), "x {x:e}");
                     let text = got.render(geom_brep::recourse::Reading::Build);
                     assert!(
                         text.starts_with(
@@ -290,7 +292,8 @@ fn what_no_reading_explains_stays_the_gates() {
             "{check:?} on an unresolved carrier: {got:?}"
         );
     }
-    let definite_residual = EulerOpError::Certification {
+    let definite_residual = EulerOpError::DescriptionUncertified {
+        edge: crate::EdgeSubject::Minted,
         error: CertifyError::ResidualExceeded {
             check: residual(),
             sample: 8,
@@ -304,7 +307,8 @@ fn what_no_reading_explains_stays_the_gates() {
         definite_residual,
     );
     assert!(gates(&got), "a definite residual: {got:?}");
-    let unreadable = EulerOpError::Certification {
+    let unreadable = EulerOpError::DescriptionUncertified {
+        edge: crate::EdgeSubject::Minted,
         error: CertifyError::Escalated {
             check: CertCheck::EndpointEnd,
             sample: 8,
@@ -316,7 +320,8 @@ fn what_no_reading_explains_stays_the_gates() {
     };
     let got = read(SectionEndReading::OnPlane, &far, far_ends(&far), unreadable);
     assert!(gates(&got), "an unreadable margin: {got:?}");
-    let straddle = EulerOpError::Certification {
+    let straddle = EulerOpError::DescriptionUncertified {
+        edge: crate::EdgeSubject::Minted,
         error: CertifyError::Escalated {
             check: CertCheck::EndpointStart,
             sample: 0,
@@ -330,9 +335,7 @@ fn what_no_reading_explains_stays_the_gates() {
     assert!(gates(&got), "a straddling enclosure: {got:?}");
     let spiric = EdgeCurveSpec {
         carrier: geom::Curve3::Spiric {
-            center: Point3::origin(),
-            axis: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             major_radius: 2.0,
             minor_radius: 1.0,
             offset: 0.5,
@@ -355,10 +358,12 @@ fn what_no_reading_explains_stays_the_gates() {
 #[test]
 fn a_chord_carries_the_tables_reading_of_the_plane() {
     let cone = geom::Surface::Cone {
-        apex: Point3::new(0.0, 0.0, 2.0),
-        axis: Vec3::new(0.0, 0.0, -1.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 2.0),
+            Vec3::new(0.0, 0.0, -1.0),
+            Vec3::unit_x(),
+        ),
         half_angle: 0.5_f64.atan(),
-        u_ref: Vec3::unit_x(),
     };
     let reach = geom_brep::Reach::fixture(Point3::new(0.0, 0.0, 1.0), 1.0);
     for (tilt, want) in [
@@ -367,9 +372,7 @@ fn a_chord_carries_the_tables_reading_of_the_plane() {
     ] {
         let n = Vec3::new(f64::sin(tilt), 0.0, f64::cos(tilt));
         let cut = geom::Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 1.0),
-            normal: n,
-            u_ref: Vec3::unit_y(),
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), n, Vec3::unit_y()),
         };
         let got = match section_case(
             FaceKey::default(),
@@ -394,11 +397,9 @@ fn a_chord_carries_the_tables_reading_of_the_plane() {
 #[test]
 fn a_torus_square_to_its_axis_is_read_square() {
     let torus = geom::Surface::Torus {
-        center: Point3::origin(),
-        axis: Vec3::unit_y(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
         major_radius: 2.0,
         minor_radius: 0.5,
-        u_ref: Vec3::unit_x(),
     };
     for (origin, normal, u_ref, want) in [
         (
@@ -415,16 +416,14 @@ fn a_torus_square_to_its_axis_is_read_square() {
         ),
     ] {
         let cut = geom::Surface::Plane {
-            origin,
-            normal,
-            u_ref,
+            frame: geom::Frame::new(origin, normal, u_ref),
         };
         match section_case(
             FaceKey::default(),
             band(),
             &cut,
             &torus,
-            SectionReach::Torus(geom_core::test_support::fixture_lever(2.5)),
+            SectionReach::Unmeasured,
         ) {
             Ok(SectionCase::Loops { loops, .. }) => {
                 for curve in &loops {

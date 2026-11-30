@@ -4,9 +4,13 @@
 //! ball's circle, or a chamfer's generator between its two feet. It is one shape in either carve that meets it, the closed
 //! mixed rim ([`super::surgery`]'s `rim_phase_mixed`) and the open band
 //! ([`super::open::planar`]'s `blank_phase`), and this module is the one
-//! home of what it is and of its moves:
+//! home of that shape and of its moves. Where two links of a chain meet
+//! at all is the chain model's [`super::chain::Junction`]; whether an
+//! open chain's junction is a joint instead, its two links on one
+//! support pair, is [`super::battery::JointVerdict`]; the open band's
+//! admitted instance of this shape is [`super::admit::HostJunction`].
 //!
-//! - what a junction is, read once for both admissions ([`shape`]);
+//! - the shape, read once for both admissions ([`shape`]);
 //! - where its feet are, and the section between them ([`read`]);
 //! - the split of the edge between its two mates at the mate foot
 //!   ([`split_mate`], over [`split_at`]);
@@ -30,7 +34,8 @@
 //!
 //! The HOST of a junction is the one support its two links share and
 //! each link's MATE is its other support; the edge between the two
-//! mates runs off the chain at the junction vertex.
+//! mates runs off the chain at the junction vertex. The three are the
+//! [`Trihedron`] the two links make there.
 //!
 //! What it reads of [`super::surgery`] is the vocabulary every carve
 //! shares — the refusal constructors, the body lookups, the split
@@ -39,33 +44,24 @@
 
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Tol, Vec3};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Tol};
 use topo::construction::{Construct, MevSite};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
 use super::admit::{RequestedBoundary, StationKind};
 use super::arms::{BallSection, EdgeBlend, radial_about};
-use super::battery::{Link, same_supports};
-use super::build::{fan_at, outward_of};
+use super::battery::same_supports;
+use super::build::outward_of;
+use super::chain::Link;
 use super::naming::BlendNaming;
 use super::open::end_face::feet_in_order;
 use super::surgery::{
     ContactCarrier, Described, ExpectedSource, SplitFragments, certified_curve, disagrees,
     halves_of, host_side_half, op, point_of, seam_split_param, split_fragment, stored_piece,
-    unbuilt_chain, unbuilt_end, unbuilt_geometry, unresolved, unwalked,
+    unbuilt_chain, unbuilt_end, unbuilt_geometry, unresolved,
 };
+use super::trihedron::{Misread, Trihedron, VALENCE, off_edge, shared_face};
 use super::{BlendError, UnbuiltEnd};
-
-/// **What a junction is, read once for every admission**: the face its
-/// two links share (the HOST), each link's other support (its MATE,
-/// arriving then leaving), and the one edge off the chain at the vertex,
-/// between the two mates.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Shape {
-    pub(super) host: FaceKey,
-    pub(super) mates: [FaceKey; 2],
-    pub(super) mate_edge: EdgeKey,
-}
 
 /// A junction's link is none of the bands with a section.
 pub(super) const JUNCTION_UNSECTIONED: &str =
@@ -86,7 +82,9 @@ pub(super) const JUNCTION_VALENCE: &str =
 pub(super) const JUNCTION_EDGE_ASTRAY: &str =
     "a chain's junction edge does not separate the junction's two other supports";
 
-/// **Read the junction at `vertex` between `arriving` and `leaving`**:
+/// **Read the junction at `vertex` between `arriving` and `leaving`**
+/// as the trihedron the two make there: its HOST the shared face, the
+/// MATES its others, the edge between them its third. The links are
 /// each a band with a section (a cylinder or a strip over two planes, or
 /// a torus or a frustum about its supports' axis); the two on different supports sharing exactly one face,
 /// a plane, on which the carve spins its strut; the vertex carrying one
@@ -104,7 +102,7 @@ pub(super) fn shape<T: Decide>(
     arriving: &Link<T>,
     leaving: &Link<T>,
     named: EdgeKey,
-) -> Result<Shape, BlendError> {
+) -> Result<Trihedron, BlendError> {
     let sectioned = |l: &Link<T>| l.arm.is_plane_plane() || l.arm.is_coaxial();
     if !(sectioned(arriving) && sectioned(leaving)) {
         return Err(unbuilt_chain(named, JUNCTION_UNSECTIONED));
@@ -112,40 +110,15 @@ pub(super) fn shape<T: Decide>(
     if same_supports(body, arriving, leaving)? {
         return Err(unbuilt_chain(named, JUNCTION_ON_ONE_PAIR));
     }
-    let shared: Vec<FaceKey> = [arriving.face_a, arriving.face_b]
-        .into_iter()
-        .filter(|&f| f == leaving.face_a || f == leaving.face_b)
-        .collect();
-    let [host] = shared[..] else {
-        return Err(unbuilt_chain(named, JUNCTION_NO_HOST));
-    };
+    let host = shared_face(arriving.supports(), leaving.supports())
+        .map_err(|_| unbuilt_chain(named, JUNCTION_NO_HOST))?;
     if outward_of(body, host).is_none() {
         return Err(unbuilt_chain(named, JUNCTION_HOST_CURVED));
     }
-    let mate = |l: &Link<T>| l.across(host);
-    let mates = [mate(arriving), mate(leaving)];
-    let incident = fan_at(body.edges_of_vertex(vertex))
-        .ok_or_else(|| unwalked(EntityId::Vertex(vertex), "a junction's edge orbit"))?;
-    let others: Vec<EdgeKey> = incident
-        .into_iter()
-        .filter(|&e| e != arriving.edge && e != leaving.edge)
-        .collect();
-    let [mate_edge] = others[..] else {
-        return Err(unbuilt_chain(named, JUNCTION_VALENCE));
-    };
-    let sides = topo::readback::edge_sides(body, mate_edge)
-        .map_err(|_| unresolved(EntityId::Edge(mate_edge), "a junction edge's two faces"))?;
-    let mut faces = [sides.plus.face, sides.minus.face];
-    faces.sort_unstable();
-    let mut pair = mates;
-    pair.sort_unstable();
-    if faces != pair {
-        return Err(unbuilt_chain(named, JUNCTION_EDGE_ASTRAY));
-    }
-    Ok(Shape {
-        host,
-        mates,
-        mate_edge,
+    Trihedron::read(body, vertex, [arriving, leaving])?.map_err(|m| match m {
+        Misread::NoShared | Misread::BothShared => unbuilt_chain(named, JUNCTION_NO_HOST),
+        Misread::Valence => unbuilt_chain(named, JUNCTION_VALENCE),
+        Misread::Astray => unbuilt_chain(named, JUNCTION_EDGE_ASTRAY),
     })
 }
 
@@ -304,46 +277,41 @@ pub(super) fn band_chart<T: Decide>(
     Ok(match (&l.blend.surface, at) {
         (
             &Surface::Torus {
-                center,
-                axis,
+                frame: torus_frame,
                 major_radius,
                 minor_radius,
                 ..
             },
             _,
         ) => {
+            let (center, axis) = (torus_frame.origin(), torus_frame.axis());
             let (c, (t0, t1)) = stored_piece(body, l.edge)?;
             let radial = radial_about(center, axis, c.eval(geom::mid_param(t0, t1)));
             Surface::Torus {
-                center,
-                axis,
+                frame: geom::Frame::new(center, axis, -radial),
                 major_radius,
                 minor_radius,
-                u_ref: -radial,
             }
         }
         (
             &Surface::Cone {
-                apex,
-                axis,
+                frame: cone_frame,
                 half_angle,
                 ..
             },
             _,
         ) => {
+            let (apex, axis) = (cone_frame.origin(), cone_frame.axis());
             let (c, (t0, t1)) = stored_piece(body, l.edge)?;
             let radial = radial_about(apex, axis, c.eval(geom::mid_param(t0, t1)));
             Surface::Cone {
-                apex,
-                axis,
+                frame: geom::Frame::new(apex, axis, -radial),
                 half_angle,
-                u_ref: -radial,
             }
         }
         (
             &Surface::Cylinder {
-                origin,
-                axis,
+                frame: cylinder_frame,
                 radius,
                 ..
             },
@@ -353,12 +321,11 @@ pub(super) fn band_chart<T: Decide>(
                 section: Section::Circle(section),
             }),
         ) => {
+            let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis());
             let mid = (*host_foot - section.centre) + (*mate_foot - section.centre);
             Surface::Cylinder {
-                origin,
-                axis,
+                frame: geom::Frame::new(origin, axis, -(mid - axis * mid.dot(axis)).normalize()),
                 radius,
-                u_ref: -(mid - axis * mid.dot(axis)).normalize(),
             }
         }
         (s, _) => s.clone(),
@@ -414,17 +381,8 @@ pub(super) fn split_mate<T: Decide + Bounds + topo::AtRestPolicy>(
     rec: &mut BlendNaming,
     tol: Tol,
 ) -> Result<SplitFragments, BlendError> {
-    let incident = fan_at(body.edges_of_vertex(vertex))
-        .ok_or_else(|| unwalked(EntityId::Vertex(vertex), "a junction's edge orbit"))?;
-    let off: Vec<EdgeKey> = incident
-        .into_iter()
-        .filter(|e| !chain.contains(e))
-        .collect();
-    let [live] = off[..] else {
-        return Err(disagrees(
-            EntityId::Vertex(vertex),
-            "a junction carries other than one edge off its chain at the carve",
-        ));
+    let Some(live) = off_edge(body, vertex, chain)? else {
+        return Err(disagrees(EntityId::Vertex(vertex), VALENCE));
     };
     split_at(
         body,
@@ -606,45 +564,41 @@ pub(super) fn feet_clear<T: Decide + Bounds>(
 /// exactly the links where the two disagree. Pinned by
 /// `surgery::tests::trim_selection_is_by_support_kind`.
 #[allow(clippy::type_complexity)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 pub(super) fn rim_trim_circles<T: Real>(
     edge: EdgeKey,
     blend: &EdgeBlend<T>,
     first_is_a: bool,
 ) -> Result<((Point3<T>, T), (Point3<T>, T)), BlendError> {
     let ((first_trim, _), (other_trim, _)) = blend.trims(first_is_a);
-    let Curve3::Circle(
-        conic_k @ geom::Circle {
-            frame: geom::Frame { origin: pc, .. },
-            ..
-        },
-    ) = *first_trim
-    else {
+    let Curve3::Circle(conic_k) = *first_trim else {
         return Err(unbuilt_geometry(
             EntityId::Edge(edge),
             "a rim blend's trimline on one of its supports is not a circle",
         ));
     };
+    let carrier_frame = conic_k.frame();
+    let pc = carrier_frame.origin();
     let pr = conic_k.radius();
-    let Curve3::Circle(
-        conic_k @ geom::Circle {
-            frame: geom::Frame { origin: sc, .. },
-            ..
-        },
-    ) = *other_trim
-    else {
+    let Curve3::Circle(conic_k) = *other_trim else {
         return Err(unbuilt_geometry(
             EntityId::Edge(edge),
             "a rim blend's trimline on one of its supports is not a circle",
         ));
     };
+    let carrier_frame = conic_k.frame();
+    let sc = carrier_frame.origin();
     let sr = conic_k.radius();
     Ok(((pc, pr), (sc, sr)))
 }
 
 /// A rim edge's stored circle carrier, read once.
 pub(super) struct RimCarrier<T: Real> {
-    pub(super) axis: Vec3<T>,
-    pub(super) u_ref: Vec3<T>,
+    /// The stored circle's frame, which the band's arcs carry.
+    pub(super) frame: geom::Frame<T>,
     pub(super) t0: T,
     pub(super) t1: T,
     /// Whether the host-side half is the edge's `he_plus`.
@@ -655,6 +609,10 @@ pub(super) struct RimCarrier<T: Real> {
 /// lies on. The band inherits this frame rather than reconstructing it,
 /// which is what keeps every arc's seam structure and parameter window
 /// the rim's own.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 pub(super) fn rim_carrier<T: Decide>(
     body: &Body<T>,
     link: &Link<T>,
@@ -667,11 +625,7 @@ pub(super) fn rim_carrier<T: Decide>(
     let c = certified_curve(body, e)?;
     let host_half = host_side_half(body, link, host)
         .ok_or_else(|| unresolved(EntityId::Edge(e), "a rim edge's host-side half"))?;
-    let Curve3::Circle(geom::Circle {
-        frame: geom::Frame { axis, u_ref, .. },
-        ..
-    }) = *c.carrier()
-    else {
+    let Curve3::Circle(circle_3 @ geom::Circle { .. }) = *c.carrier() else {
         return Err(unbuilt_geometry(
             EntityId::Edge(e),
             "a rim edge's carrier is not a circle, the only rim carrier the band is built \
@@ -680,8 +634,7 @@ pub(super) fn rim_carrier<T: Decide>(
     };
     let (t0, t1) = c.params();
     Ok(RimCarrier {
-        axis,
-        u_ref,
+        frame: circle_3.frame(),
         t0,
         t1,
         plus_on_host: ed.he_plus == host_half,
@@ -698,7 +651,7 @@ pub(super) fn scaled<T: Real>(
     radius: T,
     forward: bool,
 ) -> (Curve3<T>, T, T) {
-    let circle = Curve3::circle(center, rc.axis, radius, rc.u_ref);
+    let circle = Curve3::Circle(geom::Circle::new(rc.frame.with_origin(center), radius));
     if forward {
         (circle, rc.t0, rc.t1)
     } else {
@@ -930,6 +883,110 @@ mod tests {
                 Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { .. }))
             ),
             "a junction's foot past the cut-off's refuses, got {got:?}"
+        );
+    }
+
+    /// **A junction reads as its trihedron, and refuses in its order.**
+    /// On the L-plate's top run, the junction where the line along
+    /// `y = 0` meets the arc at `(1.7, 0)` has the top as its host, the
+    /// wall and the arc's cylinder as its mates, and the edge down
+    /// between them as its mate edge. Two links sharing no face refuse
+    /// `JUNCTION_NO_HOST`; the two arcs, which share only the cylinder,
+    /// refuse `JUNCTION_HOST_CURVED` although they leave the vertex other
+    /// than one edge, the host's shape read before the vertex's edges;
+    /// and the two top links read at another vertex refuse
+    /// `JUNCTION_VALENCE`.
+    #[test]
+    fn a_junction_reads_its_trihedron_and_refuses_in_its_order() {
+        use super::super::battery::{Resolved, resolve_link};
+        use super::super::{BlendKind, chain::Link};
+        use super::{JUNCTION_HOST_CURVED, JUNCTION_NO_HOST, JUNCTION_VALENCE, shape};
+        let tol = Tol::witness();
+        let q = (FRAC_PI_2 / 4.0).tan();
+        let body = crate::test_support::extruded(
+            SketchPlane::xy(),
+            vec![bulge_loop(vec![
+                (Point2::new(0.0, 0.0), 0.0),
+                (Point2::new(1.7, 0.0), q),
+                (Point2::new(2.0, 0.3), 0.0),
+                (Point2::new(2.0, 1.0), 0.0),
+                (Point2::new(1.0, 1.0), 0.0),
+                (Point2::new(1.0, 2.0), 0.0),
+                (Point2::new(0.0, 2.0), 0.0),
+            ])],
+            0.5,
+            tol,
+        );
+        let point = |v| {
+            let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            [p.x, p.y, p.z]
+        };
+        let edge = |a: [f64; 3], b: [f64; 3]| {
+            topo::query::all_edges(&body)
+                .into_iter()
+                .find(|e| {
+                    let (u, v) = body.edge_vertices(*e).unwrap();
+                    let ends = [point(u), point(v)];
+                    ends.contains(&a) && ends.contains(&b)
+                })
+                .expect("an L-plate edge")
+        };
+        let vertex = |q: [f64; 3]| {
+            let (u, v) = body
+                .edge_vertices(edge(q, [q[0], q[1], 0.5 - q[2]]))
+                .unwrap();
+            if point(u) == q { u } else { v }
+        };
+        let band = Band::linear(tol).unwrap();
+        let link = |e| -> Link<f64> {
+            match resolve_link(&body, e, 0.1, band, BlendKind::Fillet) {
+                Ok(Resolved::Link(l)) => l,
+                _ => panic!("an L-plate edge resolves as a link"),
+            }
+        };
+        let top_line = link(edge([0.0, 0.0, 0.5], [1.7, 0.0, 0.5]));
+        let top_arc = link(edge([1.7, 0.0, 0.5], [2.0, 0.3, 0.5]));
+        let bottom_arc = link(edge([1.7, 0.0, 0.0], [2.0, 0.3, 0.0]));
+        let bottom_side = link(edge([2.0, 0.3, 0.0], [2.0, 1.0, 0.0]));
+        let down = edge([1.7, 0.0, 0.5], [1.7, 0.0, 0.0]);
+        let at = vertex([1.7, 0.0, 0.5]);
+        let named = top_line.edge;
+
+        let t = shape(&body, at, &top_line, &top_arc, named).expect("the junction reads");
+        assert_eq!(
+            t.edges,
+            [top_line.edge, top_arc.edge],
+            "arriving then leaving"
+        );
+        assert_eq!(t.third, down, "the mate edge is the one down");
+        assert_eq!(
+            t.others,
+            [top_line.across(t.shared), top_arc.across(t.shared)],
+            "each link's mate"
+        );
+        assert!(
+            top_line.supports().contains(&t.shared) && top_arc.supports().contains(&t.shared),
+            "the host is both links'"
+        );
+
+        let refusal = |a: &Link<f64>, b: &Link<f64>, v| match shape(&body, v, a, b, named) {
+            Err(BlendError::UnsupportedChain { detail, .. }) => detail,
+            other => panic!("an unsupported chain, got {other:?}"),
+        };
+        assert_eq!(
+            refusal(&top_line, &bottom_side, at),
+            JUNCTION_NO_HOST,
+            "no shared face"
+        );
+        assert_eq!(
+            refusal(&top_arc, &bottom_arc, at),
+            JUNCTION_HOST_CURVED,
+            "a curved host refuses before the vertex's edges are read"
+        );
+        assert_eq!(
+            refusal(&top_line, &top_arc, vertex([0.0, 0.0, 0.5])),
+            JUNCTION_VALENCE,
+            "the two links read at a vertex that is not theirs"
         );
     }
 }

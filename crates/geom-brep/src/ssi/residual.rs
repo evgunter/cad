@@ -38,7 +38,7 @@ use geom_core::spline::compose::CanonicalSurface;
 use geom_core::{Bounds, Interval, Point3, Vec3};
 
 use super::enclose::Box3;
-use crate::pcurve_cache::projected::{Meters, chart_frame};
+use crate::pcurve_cache::projected::Meters;
 
 /// **A plane, cylinder, sphere or torus as a wall's partner** (module
 /// docs).
@@ -117,6 +117,22 @@ const NOT_A_PARTNER: &str = concat!(
     " is an implicit partner here"
 );
 
+/// **A stored `f64` frame as every certified partner read takes it**: its
+/// origin, and the columns `u_ref`, `v_ref`, `axis` of the enclosure of
+/// its polar factor ([`geom::Frame::map_scalar`] to [`Interval`], decision
+/// 1 of PR 7131), the rotation the `Interval` lift reads the carrier on.
+/// Never the stored entries lifted as points and squared at the scalar,
+/// which is a second carrier a rounding of turn away, and near a graze of
+/// a far partner more than the band apart.
+pub(crate) fn certified_frame(frame: &geom::Frame<f64>) -> (Vec3<Interval>, [Vec3<Interval>; 3]) {
+    let motion = frame.map_scalar(Interval::from_certified).motion();
+    let o = motion.origin();
+    (
+        Vec3::new(o.x, o.y, o.z),
+        [motion.u().get(), motion.v().get(), motion.w().get()],
+    )
+}
+
 impl ImplicitForm {
     /// **The kind of `surface`, where an implicit form is minted from
     /// it**: the one test of the partner kinds (`implicit_partners!`
@@ -171,14 +187,10 @@ impl ImplicitForm {
             }
             _ => return Err(NOT_A_PARTNER),
         };
-        let (origin, [u_ref, _, axis]) =
-            chart_frame(surface).ok_or("only an analytic surface has a chart frame")?;
-        let vector = |v: Vec3<f64>| v.map(Interval::point);
-        let (u_ref, axis) = (vector(u_ref), vector(axis));
-        let e2 = axis.normalize();
-        let radial = u_ref - e2 * u_ref.dot(e2);
-        let e0 = radial.normalize();
-        let frame = [e0, e2.cross(e0), e2];
+        let stored = surface
+            .frame()
+            .ok_or("only an analytic surface has a chart frame")?;
+        let (origin, frame) = certified_frame(&stored);
         if !frame
             .iter()
             .all(|v| v.x.is_certified() && v.y.is_certified() && v.z.is_certified())
@@ -187,11 +199,21 @@ impl ImplicitForm {
         }
         Ok(Self {
             surface: surface.clone(),
-            origin: vector(Vec3::new(origin.x, origin.y, origin.z)),
+            origin,
             frame,
             form,
             lift: Interval::point(0.0),
         })
+    }
+
+    /// **This form read through a frame enclosure**: `frame` (`e₀`, `e₁`,
+    /// `e₂`) in place of the one squared from the stored surface's axes,
+    /// for a partner whose `f64` surface stands on its frame's midpoints
+    /// ([`crate::ssi::certify::chart_partner_form`]): an enclosure of the
+    /// partner's own rotation, so every value and gradient the form reads
+    /// encloses the partner's.
+    pub(crate) fn with_frame(self, frame: [Vec3<Interval>; 3]) -> Self {
+        Self { frame, ..self }
     }
 
     /// **The plane read at a pivot, lifted onto its stored plane**: the
@@ -258,7 +280,22 @@ impl ImplicitForm {
             Form::Sphere { radius } => radial + q.z.sqr() - radius.sqr(),
             Form::Torus { major, minor } => {
                 let shifted = radial + q.z.sqr() + major.sqr() - minor.sqr();
-                shifted.sqr() - Interval::point(4.0) * major.sqr() * radial
+                let expanded = shifted.sqr() - Interval::point(4.0) * major.sqr() * radial;
+                // The same quartic as `(D² − r²)(D′² − r²)`, `D` and `D′`
+                // the distances to the core circle's near and far points
+                // in the box's meridian plane. The expanded form cancels
+                // two terms of size `4R⁴`, so over a box of width `w` it
+                // spreads by about `16R³w` where the quartic varies by
+                // `8R²r·w`; the near factor reads its variation at the
+                // tube's own scale. Each spelling encloses the quartic, so
+                // their meet does, and the expanded one is the tighter
+                // over a box thin across the meridian. Over a box with an
+                // uncertified component the meet refuses.
+                let rho = radial.sqrt();
+                let cross = q.z.sqr() - minor.sqr();
+                let near = (rho - major).sqr() + cross;
+                let far = (rho + major).sqr() + cross;
+                expanded.meet(near * far)
             }
         }
     }
@@ -277,12 +314,10 @@ impl ImplicitForm {
             Form::Torus { major, minor } => {
                 let shifted = q.x.sqr() + q.y.sqr() + q.z.sqr() + major.sqr() - minor.sqr();
                 let four = Interval::point(4.0) * shifted;
-                let eight = Interval::point(8.0) * major.sqr();
-                Vec3::new(
-                    four * q.x - eight * q.x,
-                    four * q.y - eight * q.y,
-                    four * q.z,
-                )
+                // One factor times `x`: `4s·x − 8R²·x` read as two terms
+                // spreads three times as wide, both of size `8R³`.
+                let radial = four - Interval::point(8.0) * major.sqr();
+                Vec3::new(radial * q.x, radial * q.y, four * q.z)
             }
         }
     }
@@ -605,6 +640,122 @@ impl<'a> ImplicitWall<'a> {
     }
 }
 
+/// **The polar factor's truth, in double-double**, for the rows that pin
+/// a certified partner read to the carrier decision 1 names: a stored
+/// frame's polar factor `R = M(I − ½G + O(G²))`, `G = MᵀM − I`, its
+/// columns in double-double (the `O(G²)` term is about `u²`, far below
+/// a double-double's last place at these scales), and a point's height
+/// over that plane. Independent of the `Interval` arithmetic it judges.
+#[cfg(test)]
+pub(crate) mod polar_truth {
+    use geom_core::{Interval, Point3};
+
+    /// A double-double `hi + lo`.
+    #[derive(Clone, Copy)]
+    pub(crate) struct Dd(f64, f64);
+
+    fn two_sum(a: f64, b: f64) -> Dd {
+        let s = a + b;
+        let v = s - a;
+        Dd(s, (a - (s - v)) + (b - v))
+    }
+
+    fn add(a: Dd, b: Dd) -> Dd {
+        let Dd(s, e) = two_sum(a.0, b.0);
+        let Dd(h, l) = two_sum(s, e + a.1 + b.1);
+        Dd(h, l)
+    }
+
+    fn mul(a: Dd, b: Dd) -> Dd {
+        let p = a.0 * b.0;
+        let e = a.0.mul_add(b.0, -p) + (a.0 * b.1 + a.1 * b.0);
+        let Dd(h, l) = two_sum(p, e);
+        Dd(h, l)
+    }
+
+    fn of(x: f64) -> Dd {
+        Dd(x, 0.0)
+    }
+
+    /// The stored motion's columns `u`, `v`, `w`.
+    fn columns(frame: &geom::Frame<f64>) -> [[f64; 3]; 3] {
+        let m = frame.motion();
+        [m.u().get(), m.v().get(), m.w().get()].map(|c| [c.x, c.y, c.z])
+    }
+
+    /// The polar factor's column `j`, in double-double.
+    pub(crate) fn column(frame: &geom::Frame<f64>, j: usize) -> [Dd; 3] {
+        let c = columns(frame);
+        let dot = |a: usize, b: usize| {
+            (0..3).fold(of(0.0), |acc, k| add(acc, mul(of(c[a][k]), of(c[b][k]))))
+        };
+        let g = |a: usize, b: usize| {
+            let d = dot(a, b);
+            if a == b { add(d, of(-1.0)) } else { d }
+        };
+        let half = of(-0.5);
+        std::array::from_fn(|k| {
+            (0..3).fold(of(c[j][k]), |acc, i| {
+                add(acc, mul(half, mul(of(c[i][k]), g(i, j))))
+            })
+        })
+    }
+
+    /// `p − origin` along the polar factor's column `j`: `p`'s height
+    /// over the polar plane at `j = 2`.
+    pub(crate) fn coordinate(frame: &geom::Frame<f64>, p: Point3<f64>, j: usize) -> Dd {
+        let c = column(frame, j);
+        let o = frame.origin();
+        let d = [two_sum(p.x, -o.x), two_sum(p.y, -o.y), two_sum(p.z, -o.z)];
+        (0..3).fold(of(0.0), |acc, k| add(acc, mul(d[k], c[k])))
+    }
+
+    /// `p`'s height over the polar plane through the stored origin.
+    pub(crate) fn height(frame: &geom::Frame<f64>, p: Point3<f64>) -> Dd {
+        coordinate(frame, p, 2)
+    }
+
+    /// Whether the enclosure holds the double-double, decided exactly
+    /// on its two parts.
+    pub(crate) fn holds(i: Interval, x: Dd) -> bool {
+        use geom_core::Bounds;
+        let above = |e: f64| {
+            let Dd(s, r) = two_sum(x.0, -e);
+            s + (r + x.1) >= 0.0
+        };
+        let below = |e: f64| {
+            let Dd(s, r) = two_sum(x.0, -e);
+            s + (r + x.1) <= 0.0
+        };
+        above(i.lo()) && below(i.hi())
+    }
+
+    /// `n` tilted frames placed out to `reach` metres and a point on
+    /// each a near-graze `h` off the stored plane, `reach` out along its
+    /// seam: a seeded LCG, so a red names its draw.
+    pub(crate) fn poses(n: usize, reach: f64) -> Vec<(geom::Frame<f64>, Point3<f64>)> {
+        use geom_core::Vec3;
+        let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = move || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+        };
+        (0..n)
+            .map(|_| {
+                let axis = Vec3::new(next(), next(), next() + 2.0);
+                let seam = Vec3::new(next() + 2.0, next(), next());
+                let origin = Point3::new(next() * reach, next() * reach, next() * reach);
+                let frame = geom::Frame::new(origin, axis, seam);
+                let (a, b, h) = (reach * (1.0 + next()), reach * next(), 1e-12 * next());
+                let p = origin + frame.u_ref() * a + frame.v_ref() * b + frame.axis() * h;
+                (frame, p)
+            })
+            .collect()
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -615,9 +766,11 @@ mod tests {
 
     fn torus(major: f64, minor: f64) -> Surface<f64> {
         Surface::Torus {
-            center: Point3::new(0.0, 0.0, 0.0),
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
             major_radius: major,
             minor_radius: minor,
         }
@@ -662,5 +815,162 @@ mod tests {
             floor.hi() <= off * (1.0 + 1e-6) && floor.lo() > 0.0,
             "the floor {floor:?} against the distance {off:e}"
         );
+    }
+
+    /// **The torus's form over a box holds the quartic at the box's
+    /// points, and certifies wherever the expanded quartic alone does.**
+    /// Seeded frame boxes on four tori, from a box `1e-12` wide to one
+    /// `1e150` wide, many straddling the axis (the radial enclosure's
+    /// lower end exactly zero): each box's value meets both spellings'
+    /// own point enclosures at its 27 corner, edge and centre points, so
+    /// no slack enters. Red against either factor read without its `z²`,
+    /// and against a meet that refuses or keeps a `Trv` root at the axis.
+    #[test]
+    fn a_torus_form_over_a_box_holds_its_points_at_every_scale() {
+        use geom_core::Interval;
+        use geom_core::interval::certification::Certification;
+        let mut state: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut next = move || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+        };
+        let expanded = |major: f64, minor: f64, q: Vec3<Interval>| {
+            let (major, minor) = (Interval::point(major), Interval::point(minor));
+            let radial = q.x.sqr() + q.y.sqr();
+            let s = radial + q.z.sqr() + major.sqr() - minor.sqr();
+            s.sqr() - Interval::point(4.0) * major.sqr() * radial
+        };
+        let overlaps = |a: Interval, b: Interval| a.lo() <= b.hi() && b.lo() <= a.hi();
+        let mut axial = 0;
+        for (big, small) in [(5.0, 0.06), (1.0, 0.9), (1e-6, 1e-8), (1e3, 1.0)] {
+            let form = ImplicitForm::of(&torus(big, small)).expect("a ring torus");
+            for scale in [1e-12, 1e-3, 1.0, 1e3, 1e150] {
+                for _ in 0..100 {
+                    let side = |c: f64, w: f64| {
+                        let w = w.abs() * scale;
+                        Interval::from_bounds(c - w, c + w)
+                    };
+                    let reach = big + small;
+                    let q = Vec3::new(
+                        side(next() * reach * 1.5, next()),
+                        side(next() * reach * 1.5, next()),
+                        side(next() * small * 2.0, next()),
+                    );
+                    let f = form.value(q);
+                    let e = expanded(big, small, q);
+                    assert_eq!(f.is_certified(), e.is_certified(), "{q:?}: {f:?} vs {e:?}");
+                    if !f.is_certified() {
+                        continue;
+                    }
+                    if q.x.lo() <= 0.0 && 0.0 <= q.x.hi() && q.y.lo() <= 0.0 && 0.0 <= q.y.hi() {
+                        axial += 1;
+                    }
+                    let ends = |i: Interval| [i.lo(), i.hi(), 0.5 * i.lo() + 0.5 * i.hi()];
+                    for x in ends(q.x) {
+                        for y in ends(q.y) {
+                            for z in ends(q.z) {
+                                let p = Vec3::new(
+                                    Interval::point(x),
+                                    Interval::point(y),
+                                    Interval::point(z),
+                                );
+                                for at in [expanded(big, small, p), form.value(p)] {
+                                    assert!(
+                                        at.is_certified() && overlaps(f, at),
+                                        "({x:e}, {y:e}, {z:e}) reads {at:?} outside {f:?}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            axial > 100,
+            "only {axial} certified boxes straddle the axis"
+        );
+    }
+
+    /// **A thin torus's form clears a box at the box's own distance.**
+    /// Lily wall 8's stem, `R = 5`, `r = 0.06` (`R/r ≈ 83`): a cube of
+    /// side `w` centred `d = 1 cm` outside the tube on the outer equator
+    /// and one `d` inside it on the inner equator. Each excludes zero
+    /// once `w` is a fifth of `d`, where the expanded quartic's spread of
+    /// about `16R³w` swallows `8R²r·d` until `w ≲ d/170`. Each box's
+    /// enclosure holds the quartic at a 9³ grid of its points. Red under
+    /// the expanded quartic alone.
+    #[test]
+    fn a_thin_torus_form_clears_a_box_at_its_own_distance() {
+        let (big, small) = (5.0, 0.06);
+        let form = ImplicitForm::of(&torus(big, small)).expect("a ring torus");
+        let quartic = |p: Point3<f64>| {
+            let radial = p.x * p.x + p.y * p.y;
+            let s = radial + p.z * p.z + big * big - small * small;
+            s * s - 4.0 * big * big * radial
+        };
+        let (d, w) = (0.01, 0.01 / 5.0);
+        for (centre, sign) in [
+            (Point3::new(big + small + d, 0.0, 0.0), 1.0),
+            (Point3::new(big - small + d, 0.0, 0.0), -1.0),
+        ] {
+            let side = |c: f64| geom_core::Interval::from_bounds(c - w / 2.0, c + w / 2.0);
+            let b = super::Box3 {
+                x: side(centre.x),
+                y: side(centre.y),
+                z: side(centre.z),
+            };
+            let f = form.value(form.framed(b));
+            assert!(
+                f.is_certified() && f.lo() * sign > 0.0 && f.hi() * sign > 0.0,
+                "the box {d:e} off the tube at {centre:?} does not exclude zero: {f:?}"
+            );
+            for i in 0..9 {
+                for j in 0..9 {
+                    for k in 0..9 {
+                        let at = |c: f64, n: usize| c - w / 2.0 + w * n as f64 / 8.0;
+                        let p = Point3::new(at(centre.x, i), at(centre.y, j), at(centre.z, k));
+                        let truth = quartic(p);
+                        let slack = 1e-13 * 4.0 * big.powi(4);
+                        assert!(
+                            f.lo() - slack <= truth && truth <= f.hi() + slack,
+                            "{truth:e} at {p:?} lies outside {f:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A partner form reads a stored frame on its polar factor**
+    /// (decision 1, PR 7131): the carrier the `Interval` lift reads, so
+    /// one certification never reads two shapes of one partner. 4,096
+    /// tilted frames placed out to 10 km, each with a point a near-graze
+    /// `≤ 1e-12` off its stored plane 10 to 20 km out along the seam: each
+    /// of the point's framed coordinates holds its double-double truth
+    /// on the polar factor ([`super::polar_truth`]). Red under the stored
+    /// entries lifted as points and squared at the scalar (the old
+    /// `ImplicitForm::of`; first at draw 456), and under them read raw,
+    /// unsquared (draw 36).
+    #[test]
+    fn a_partner_form_reads_a_stored_frame_on_its_polar_factor() {
+        use super::polar_truth::{coordinate, holds, poses};
+        for (n, (frame, p)) in poses(4096, 1e4).into_iter().enumerate() {
+            for surface in [
+                Surface::Plane { frame },
+                Surface::Cylinder { frame, radius: 1e4 },
+            ] {
+                let form = ImplicitForm::of(&surface).expect("a partner");
+                let q = form.framed_point(p);
+                for (j, x) in [q.x, q.y, q.z].into_iter().enumerate() {
+                    assert!(
+                        holds(x, coordinate(&frame, p, j)),
+                        "draw {n}, column {j}: {x:?} misses the polar truth"
+                    );
+                }
+            }
+        }
     }
 }

@@ -32,16 +32,20 @@ use slotmap::SlotMap;
 /// the ball's latitude — the octant patch's trimline.
 fn corner_pair(r: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
     let sphere = Surface::Sphere {
-        center: p(r, r, r),
+        frame: geom::Frame::new(
+            p(r, r, r),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
         radius: r,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
     };
     let cylinder = Surface::Cylinder {
-        origin: p(r, r, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(
+            p(r, r, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
         radius: r,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
     };
     let circle = Curve3::circle(
         p(r, r, r),
@@ -56,16 +60,20 @@ fn corner_pair(r: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
 fn circle_carriers_are_in_the_certified_lane_on_every_revolution_kind() {
     let (sphere, cylinder, circle) = corner_pair(0.2);
     let plane = Surface::Plane {
-        origin: p(0.0, 0.0, 0.0),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            p(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let torus = Surface::Torus {
-        center: p(0.0, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(
+            p(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
         major_radius: 1.0,
         minor_radius: 0.2,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
     };
     for s2 in [&sphere, &cylinder, &plane, &torus] {
         assert!(
@@ -74,7 +82,7 @@ fn circle_carriers_are_in_the_certified_lane_on_every_revolution_kind() {
         );
     }
     // The LINE arm is unchanged: torus stays out of it.
-    let line = Curve3::line(p(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    let line = Curve3::line(p(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_z());
     assert!(!tangent_certificate_lane(&line, &torus, &plane));
     assert!(tangent_certificate_lane(&line, &cylinder, &plane));
     // A carrier kind outside both arms stays outside.
@@ -121,7 +129,12 @@ fn the_corner_ball_cylinder_circle_certifies_as_a_tangent_intersection() {
         spec,
         start,
         end,
-        |k| surfaces.get(k).cloned(),
+        |k| {
+            surfaces
+                .get(k)
+                .cloned()
+                .ok_or(geom_brep::SurfaceMiss::Stale)
+        },
         fixture_lever(1.0),
         band(),
         geom_brep::NurbsLane::certified(),
@@ -175,15 +188,19 @@ fn the_corner_trimline_jet_is_one_over_the_radius_everywhere() {
 /// against its cap.
 fn cap_crossing(r: f64, h: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
     let plane = Surface::Plane {
-        origin: p(0.0, 0.0, h),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            p(0.0, 0.0, h),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let cylinder = Surface::Cylinder {
-        origin: p(0.0, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(
+            p(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
         radius: r,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
     };
     let circle = Curve3::circle(
         p(0.0, 0.0, h),
@@ -226,7 +243,12 @@ fn certify_cap_quarter<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         spec,
         circle.eval(t0),
         circle.eval(t1),
-        |k| surfaces.get(k).cloned(),
+        |k| {
+            surfaces
+                .get(k)
+                .cloned()
+                .ok_or(geom_brep::SurfaceMiss::Stale)
+        },
         fixture_lever(geom_core::Real::from_f64(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),

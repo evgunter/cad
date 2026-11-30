@@ -88,57 +88,46 @@ impl Fnv {
             Curve3::Line(geom::Line { origin, dir }) => {
                 self.u64(40);
                 self.p3(origin);
-                self.v3(dir);
+                self.v3(&dir.get());
             }
-            Curve3::Circle(
-                circle @ geom::Circle {
-                    frame:
-                        geom::Frame {
-                            origin: center,
-                            axis,
-                            u_ref,
-                        },
-                    ..
-                },
-            ) => {
+            Curve3::Circle(circle) => {
+                let (center, axis, u_ref) = (
+                    circle.frame().origin(),
+                    circle.frame().axis(),
+                    circle.frame().u_ref(),
+                );
                 let radius = circle.radius();
                 self.u64(41);
-                self.p3(center);
-                self.v3(axis);
+                self.p3(&center);
+                self.v3(&axis);
                 self.s(radius);
-                self.v3(u_ref);
+                self.v3(&u_ref);
             }
-            Curve3::Ellipse(
-                ellipse @ geom::Ellipse {
-                    frame:
-                        geom::Frame {
-                            origin: center,
-                            axis,
-                            u_ref,
-                        },
-                    ..
-                },
-            ) => {
+            Curve3::Ellipse(ellipse) => {
+                let (center, axis, u_ref) = (
+                    ellipse.frame().origin(),
+                    ellipse.frame().axis(),
+                    ellipse.frame().u_ref(),
+                );
                 let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
                 self.u64(42);
-                self.p3(center);
-                self.v3(axis);
+                self.p3(&center);
+                self.v3(&axis);
                 self.s(semi_u);
                 self.s(semi_v);
-                self.v3(u_ref);
+                self.v3(&u_ref);
             }
             Curve3::Spiric {
-                center,
-                axis,
-                u_ref,
+                frame,
                 major_radius,
                 minor_radius,
                 offset,
             } => {
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(44);
-                self.p3(center);
-                self.v3(axis);
-                self.v3(u_ref);
+                self.p3(&center);
+                self.v3(&axis);
+                self.v3(&u_ref);
                 self.s(*major_radius);
                 self.s(*minor_radius);
                 self.s(*offset);
@@ -171,79 +160,62 @@ impl Fnv {
 
     fn surface<T: Decide + Bounds>(&mut self, s: &Surface<T>) {
         match s {
-            Surface::Plane {
-                origin,
-                normal,
-                u_ref,
-            } => {
+            Surface::Plane { frame } => {
+                let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(60);
-                self.p3(origin);
-                self.v3(normal);
-                self.v3(u_ref);
+                self.p3(&origin);
+                self.v3(&normal);
+                self.v3(&u_ref);
             }
-            Surface::Cylinder {
-                origin,
-                axis,
-                radius,
-                u_ref,
-            } => {
+            Surface::Cylinder { frame, radius } => {
+                let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(61);
-                self.p3(origin);
-                self.v3(axis);
+                self.p3(&origin);
+                self.v3(&axis);
                 self.s(*radius);
-                self.v3(u_ref);
+                self.v3(&u_ref);
             }
-            Surface::Cone {
-                apex,
-                axis,
-                half_angle,
-                u_ref,
-            } => {
+            Surface::Cone { frame, half_angle } => {
+                let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(62);
-                self.p3(apex);
-                self.v3(axis);
+                self.p3(&apex);
+                self.v3(&axis);
                 self.s(*half_angle);
-                self.v3(u_ref);
+                self.v3(&u_ref);
             }
-            Surface::Sphere {
-                center,
-                radius,
-                axis,
-                u_ref,
-            } => {
+            Surface::Sphere { frame, radius } => {
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(63);
-                self.p3(center);
+                self.p3(&center);
                 self.s(*radius);
-                self.v3(axis);
-                self.v3(u_ref);
+                self.v3(&axis);
+                self.v3(&u_ref);
             }
             Surface::Torus {
-                center,
-                axis,
+                frame,
                 major_radius,
                 minor_radius,
-                u_ref,
             } => {
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(64);
-                self.p3(center);
-                self.v3(axis);
+                self.p3(&center);
+                self.v3(&axis);
                 self.s(*major_radius);
                 self.s(*minor_radius);
-                self.v3(u_ref);
+                self.v3(&u_ref);
             }
             Surface::Spindle {
-                center,
-                axis,
+                frame,
                 major_radius,
                 minor_radius,
-                u_ref,
             } => {
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(67);
-                self.p3(center);
-                self.v3(axis);
+                self.p3(&center);
+                self.v3(&axis);
                 self.s(*major_radius);
                 self.s(*minor_radius);
-                self.v3(u_ref);
+                self.v3(&u_ref);
             }
             Surface::Nurbs(n) => {
                 self.u64(65);
@@ -289,7 +261,7 @@ impl Fnv {
                 CurveGeom::NullScaffold(_) => self.u64(51),
             }
         }
-        for (_k, s) in body.surfaces() {
+        for (_k, s) in body.described_surfaces() {
             self.surface(s);
         }
     }
@@ -346,6 +318,7 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
                         }
                     }
                     ValuePayload::Family => d.u64(19),
+                    ValuePayload::Datum(_) => d.u64(20),
                     ValuePayload::Instances(bodies) => {
                         d.u64(18);
                         d.u64(bodies.len() as u64);

@@ -19,6 +19,7 @@
 
 use core::cell::OnceCell;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
+use geom_core::UnitVec3;
 use std::collections::BTreeMap;
 
 use geom_brep::ChartedNurbs;
@@ -148,20 +149,25 @@ impl<T: Real> core::fmt::Display for CornerVerdict<T> {
     }
 }
 
-/// A spline root's answer: the parameter, or where the carrier stops
-/// short of the surface.
+/// A spline root's answer at the lane's scalar `T`: the parameter, or
+/// where the carrier stops short of the surface. The one lane is
+/// [`SectionLane::f64`], so the root a run stores is the `f64` solver's
+/// own number, admitted by no check at `T` (the corner's pairwise
+/// agreement is its check). The type does not hold this: a
+/// `SplineRoot<T>` can be built at any `T`
+/// (`work/scalar/stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door.md`).
 #[derive(Clone, Copy, Debug)]
-pub enum SplineRoot {
+pub enum SplineRoot<T> {
     /// The surface meets the carrier at this parameter.
-    At(f64),
+    At(T),
     /// No root on the carrier's domain. `near_gap` is the distance from
     /// the carrier's end nearer the seed to the surface, and `near` is
     /// whether that end is the closer of the two to it — the surface
     /// lies past the near end — or the far end is, the move having
     /// passed through the whole edge.
     Short {
-        /// The near end's parameter.
-        end: f64,
+        /// The near end's parameter: the carrier's own end knot.
+        end: T,
         /// The near end's distance to the surface, in metres.
         near_gap: f64,
         /// The near end is closer to the surface than the far end.
@@ -192,7 +198,7 @@ pub struct SectionLane<T: geom_core::Certifies> {
         T,
         geom_core::Lever<T>,
         Band,
-    ) -> Result<SplineRoot, CornerVerdict<T>>,
+    ) -> Result<SplineRoot<T>, CornerVerdict<T>>,
     pair: for<'w, 's> fn(
         Wall<'w, 's, T>,
         Wall<'w, 's, T>,
@@ -349,7 +355,7 @@ pub trait SectionLaneOf<T: Real>:
         seed: T,
         extent: geom_core::Lever<T>,
         band: Band,
-    ) -> Result<SplineRoot, CornerVerdict<T>>;
+    ) -> Result<SplineRoot<T>, CornerVerdict<T>>;
 }
 
 impl<T: geom_core::Certifies> SectionLaneOf<T> for SectionLane<T> {
@@ -386,7 +392,7 @@ impl<T: geom_core::Certifies> SectionLaneOf<T> for SectionLane<T> {
         seed: T,
         extent: geom_core::Lever<T>,
         band: Band,
-    ) -> Result<SplineRoot, CornerVerdict<T>> {
+    ) -> Result<SplineRoot<T>, CornerVerdict<T>> {
         (self.root)(plane, carrier, seed, extent, band)
     }
 }
@@ -425,7 +431,7 @@ impl<T: Real> SectionLaneOf<T> for geom_core::NoLane {
         _seed: T,
         _extent: geom_core::Lever<T>,
         _band: Band,
-    ) -> Result<SplineRoot, CornerVerdict<T>> {
+    ) -> Result<SplineRoot<T>, CornerVerdict<T>> {
         match self {}
     }
 }
@@ -474,62 +480,106 @@ pub(crate) fn holds_the_move<T: Decide>(
     let across = |a: Vec3<T>, b: Vec3<T>| a.cross(b).norm() * reach;
     let through = |q: Point3<T>, m: Vec3<T>, p: Point3<T>| (q - p).dot(m);
     match (moved, held) {
-        (Surface::Plane { normal, .. }, Surface::Plane { normal: m, .. }) => {
-            zero_as("offset_holds_plane_plane", normal.dot(*m) * reach)
-        }
-        (Surface::Plane { normal, .. }, Surface::Cylinder { axis, .. }) => {
-            zero_as("offset_holds_plane_cylinder", across(*normal, *axis))
-        }
-        (Surface::Plane { normal, .. }, Surface::Nurbs(wall)) => {
-            translates_along(wall, *normal, reach, band)
+        (
+            Surface::Plane {
+                frame: plane_frame_2,
+                ..
+            },
+            Surface::Plane {
+                frame: plane_frame, ..
+            },
+        ) => {
+            let normal = plane_frame_2.axis();
+            let m = plane_frame.axis();
+            zero_as("offset_holds_plane_plane", normal.dot(m) * reach)
         }
         (
-            Surface::Cylinder { origin, axis, .. },
             Surface::Plane {
-                origin: q,
-                normal: m,
+                frame: plane_frame, ..
+            },
+            Surface::Cylinder {
+                frame: cylinder_frame,
                 ..
             },
         ) => {
-            zero_as("offset_holds_cylinder_across", across(*m, *axis))
-                || (zero_as("offset_holds_cylinder_along", m.dot(*axis) * reach)
-                    && zero_as("offset_holds_cylinder_axis", through(*q, *m, *origin)))
+            let normal = plane_frame.axis();
+            let axis = cylinder_frame.axis();
+            zero_as("offset_holds_plane_cylinder", across(normal, axis))
         }
         (
-            Surface::Sphere { center, .. },
             Surface::Plane {
-                origin: q,
-                normal: m,
+                frame: plane_frame, ..
+            },
+            Surface::Nurbs(wall),
+        ) => {
+            let normal = plane_frame.axis();
+            translates_along(wall, normal, reach, band)
+        }
+        (
+            Surface::Cylinder {
+                frame: cylinder_frame,
                 ..
             },
-        ) => zero_as("offset_holds_sphere_centre", through(*q, *m, *center)),
-        (
-            Surface::Cone { apex, axis, .. },
             Surface::Plane {
-                origin: q,
-                normal: m,
-                ..
+                frame: plane_frame, ..
             },
         ) => {
-            zero_as("offset_holds_cone_along", m.dot(*axis) * reach)
-                && zero_as("offset_holds_cone_axis", through(*q, *m, *apex))
+            let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis());
+            let (q, m) = (plane_frame.origin(), plane_frame.axis());
+            zero_as("offset_holds_cylinder_across", across(m, axis))
+                || (zero_as("offset_holds_cylinder_along", m.dot(axis) * reach)
+                    && zero_as("offset_holds_cylinder_axis", through(q, m, origin)))
         }
         (
-            Surface::Torus { center, axis, .. },
-            Surface::Plane {
-                origin: q,
-                normal: m,
+            Surface::Sphere {
+                frame: sphere_frame,
                 ..
             },
+            Surface::Plane {
+                frame: plane_frame, ..
+            },
         ) => {
-            zero_as("offset_holds_torus_centre", through(*q, *m, *center))
-                && (zero_as("offset_holds_torus_along", m.dot(*axis) * reach)
-                    || zero_as("offset_holds_torus_across", across(*m, *axis)))
+            let center = sphere_frame.origin();
+            let (q, m) = (plane_frame.origin(), plane_frame.axis());
+            zero_as("offset_holds_sphere_centre", through(q, m, center))
         }
-        (Surface::Nurbs(_) | Surface::Approx(_), Surface::Plane { normal: m, .. }) => {
+        (
+            Surface::Cone {
+                frame: cone_frame, ..
+            },
+            Surface::Plane {
+                frame: plane_frame, ..
+            },
+        ) => {
+            let (apex, axis) = (cone_frame.origin(), cone_frame.axis());
+            let (q, m) = (plane_frame.origin(), plane_frame.axis());
+            zero_as("offset_holds_cone_along", m.dot(axis) * reach)
+                && zero_as("offset_holds_cone_axis", through(q, m, apex))
+        }
+        (
+            Surface::Torus {
+                frame: torus_frame, ..
+            },
+            Surface::Plane {
+                frame: plane_frame, ..
+            },
+        ) => {
+            let (center, axis) = (torus_frame.origin(), torus_frame.axis());
+            let (q, m) = (plane_frame.origin(), plane_frame.axis());
+            zero_as("offset_holds_torus_centre", through(q, m, center))
+                && (zero_as("offset_holds_torus_along", m.dot(axis) * reach)
+                    || zero_as("offset_holds_torus_across", across(m, axis)))
+        }
+        (
+            Surface::Nurbs(_) | Surface::Approx(_),
+            Surface::Plane {
+                frame: plane_frame, ..
+            },
+        ) => {
+            let m = plane_frame.axis();
             match (moved.spline_chart(), row) {
                 (Some(net), Some((axis, at))) => {
-                    normal_in_plane_along(net, axis, at, *m, reach, band)
+                    normal_in_plane_along(net, axis, at, m, reach, band)
                 }
                 _ => false,
             }
@@ -735,7 +785,11 @@ fn nearest<T: Decide>(
 /// their parallelism and coaxial swing act on a Zero and read the bound
 /// from above, their convention guards and station admission act on a
 /// Positive and read the bound from below
-/// ([`geom_brep::intersect::cone_cylinder_section`]).
+/// ([`geom_brep::intersect::cone_cylinder_section`]). The two bounds are
+/// of whatever each was read over: a caller whose `extent` is not the
+/// seed's own (the import's, the seed's two faces' run) can hand a
+/// `below` past this `above`, and a reading taken at both still acts
+/// only where they agree.
 pub(crate) fn section_closed<T: Decide>(
     new: &Surface<T>,
     held: &Surface<T>,
@@ -1032,20 +1086,19 @@ fn plane_plane<T: Decide>(
 ) -> Result<Result<Curve3<T>, SectionVerdict>, Indeterminate> {
     let (
         Surface::Plane {
-            origin: q1,
-            normal: n1,
+            frame: plane_frame_2,
             ..
         },
         Surface::Plane {
-            origin: q2,
-            normal: n2,
-            ..
+            frame: plane_frame, ..
         },
     ) = (a, b)
     else {
         unreachable!("plane_plane is handed two planes")
     };
-    let dir = n1.cross(*n2);
+    let (q1, n1) = (plane_frame_2.origin(), plane_frame_2.axis());
+    let (q2, n2) = (plane_frame.origin(), plane_frame.axis());
+    let dir = n1.cross(n2);
     if matches!(
         decide(
             "offset_section_planes_parallel",
@@ -1058,14 +1111,14 @@ fn plane_plane<T: Decide>(
             what: "the two planes are parallel",
         }));
     }
-    let dir = dir.normalize();
+    let dir = UnitVec3::squared(dir);
     let mid = old.mid_point(t0, t1);
     // Three planes: the two given, and the one across `dir` through the
     // old middle.
     let o = Point3::origin();
-    let (d1, d2, d3) = (n1.dot(*q1 - o), n2.dot(*q2 - o), dir.dot(mid - o));
-    let det = n1.dot(n2.cross(dir));
-    let x = (n2.cross(dir) * d1 + dir.cross(*n1) * d2 + n1.cross(*n2) * d3) / det;
+    let (d1, d2, d3) = (n1.dot(q1 - o), n2.dot(q2 - o), dir.get().dot(mid - o));
+    let det = n1.dot(n2.cross(dir.get()));
+    let x = (n2.cross(dir.get()) * d1 + dir.get().cross(n1) * d2 + n1.cross(n2) * d3) / det;
     Ok(Ok(Curve3::line(o + x, dir)))
 }
 
@@ -1089,18 +1142,17 @@ pub(crate) fn analytic_root<T: Decide>(
     };
     if let (
         Surface::Plane {
-            origin: q,
-            normal: m,
-            ..
+            frame: plane_frame, ..
         },
         Curve3::Line(geom::Line { origin, dir }),
     ) = (surface, carrier)
     {
-        let sine = dir.dot(*m);
+        let (q, m) = (plane_frame.origin(), plane_frame.axis());
+        let sine = dir.get().dot(m);
         if graze(sine.abs())? {
             return Ok(Err(CornerVerdict::Graze { sine }));
         }
-        return Ok(Ok((*q - *origin).dot(*m) / sine));
+        return Ok(Ok((q - *origin).dot(m) / sine));
     }
     if matches!(carrier, Curve3::Nurbs(_)) {
         return Ok(Err(CornerVerdict::Unsupported {
@@ -1166,12 +1218,13 @@ fn plane_wall_section<'w, 's>(
     extent: geom_core::Lever<f64>,
     band: Band,
 ) -> Result<Result<NurbsCurve3<f64>, SectionVerdict>, Indeterminate> {
-    let Surface::Plane { origin, normal, .. } = *plane else {
+    let Surface::Plane { frame, .. } = *plane else {
         unreachable!("the spline lane is handed a plane")
     };
+    let origin = frame.origin();
     let mid = old.mid_point(t0, t1);
     let tangent = old.deriv(geom::mid_param(t0, t1));
-    let carrier = match level_row(wall, origin, normal, extent, band)? {
+    let carrier = match level_row(wall, frame, extent, band)? {
         Some(Ok(row)) => row,
         Some(Err(v)) => return Ok(Err(v)),
         None => {
@@ -1331,11 +1384,11 @@ fn nearest_sample(c: &NurbsCurve3<f64>, p: Point3<f64>) -> (f64, f64) {
 /// row at the plane's one root along a column, extracted exactly.
 fn level_row(
     wall: &NurbsSurface<f64>,
-    origin: Point3<f64>,
-    normal: Vec3<f64>,
+    frame: geom::Frame<f64>,
     extent: geom_core::Lever<f64>,
     band: Band,
 ) -> Result<Option<Result<NurbsCurve3<f64>, SectionVerdict>>, Indeterminate> {
+    let (origin, normal) = (frame.origin(), frame.axis());
     // A net whose height depends on its `v` alone holds the plane along
     // a row of fixed `v`: the wall's own rows first, then its columns.
     for (net, fixed) in [
@@ -1374,8 +1427,7 @@ fn level_row(
         let speed = certified_speed(&column);
         let roots = match geom_brep::boundary_section(
             &column,
-            origin,
-            normal,
+            &frame,
             SupSpeed::new(speed),
             band.zero(),
             extent.length(),
@@ -1472,17 +1524,17 @@ fn plane_spline_root(
     seed: f64,
     extent: geom_core::Lever<f64>,
     band: Band,
-) -> Result<SplineRoot, CornerVerdict<f64>> {
-    let Surface::Plane { origin, normal, .. } = *plane else {
+) -> Result<SplineRoot<f64>, CornerVerdict<f64>> {
+    let Surface::Plane { frame, .. } = *plane else {
         return Err(CornerVerdict::Unsupported {
             what: "a moved surface's root along a spline edge is solved for a plane only",
         });
     };
+    let (origin, normal) = (frame.origin(), frame.axis());
     let speed = certified_speed(carrier);
     let section = geom_brep::boundary_section(
         carrier,
-        origin,
-        normal,
+        &frame,
         SupSpeed::new(speed),
         band.zero(),
         extent.length(),
@@ -1582,9 +1634,7 @@ mod holds {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("a clamped linear vector");
         let (o, x) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
         let plane = Surface::Plane {
-            origin: Point3::origin(),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
         let band = Band::linear(Tol::witness()).expect("the witness band");
         let answer = |axis, control| {
@@ -1660,33 +1710,23 @@ mod square {
         let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
         let o = Point3::origin();
         let plane = |origin, normal: Vec3<f64>, u_ref| Surface::Plane {
-            origin,
-            normal,
-            u_ref,
+            frame: geom::Frame::new(origin, normal, u_ref),
         };
         let line = |origin, dir| Curve3::Line(geom::Line { origin, dir });
         let circle = |center, axis, radius, u_ref| {
             Curve3::Circle(geom::Circle::new(
-                geom::Frame {
-                    origin: center,
-                    axis,
-                    u_ref,
-                },
+                geom::Frame::new(center, axis, u_ref),
                 radius,
             ))
         };
         let cylinder = Surface::Cylinder {
-            origin: o,
-            axis: z,
+            frame: geom::Frame::new(o, z, x),
             radius: 1.0,
-            u_ref: x,
         };
         let torus = Surface::Torus {
-            center: o,
-            axis: z,
+            frame: geom::Frame::new(o, z, x),
             major_radius: 3.0,
             minor_radius: 1.0,
-            u_ref: x,
         };
         let s = std::f64::consts::FRAC_1_SQRT_2;
         let poses: Vec<Pose> = vec![
@@ -1694,7 +1734,7 @@ mod square {
                 "plane beside a plane holding its normal",
                 plane(o, z, x),
                 plane(o, x, y),
-                line(o, y),
+                line(o, geom::stated_direction(y)),
                 (0.0, 1.0),
             ),
             (
@@ -1715,16 +1755,14 @@ mod square {
                 "cylinder beside a plane holding its axis",
                 cylinder.clone(),
                 plane(o, x, y),
-                line(Point3::new(0.0, 1.0, 0.0), z),
+                line(Point3::new(0.0, 1.0, 0.0), geom::stated_direction(z)),
                 (0.0, 1.0),
             ),
             (
                 "sphere beside a plane through its centre",
                 Surface::Sphere {
-                    center: o,
+                    frame: geom::Frame::new(o, z, x),
                     radius: 1.0,
-                    axis: z,
-                    u_ref: x,
                 },
                 plane(o, z, x),
                 circle(o, z, 1.0, x),
@@ -1733,13 +1771,11 @@ mod square {
             (
                 "cone beside a plane holding its axis",
                 Surface::Cone {
-                    apex: o,
-                    axis: z,
+                    frame: geom::Frame::new(o, z, x),
                     half_angle: std::f64::consts::FRAC_PI_4,
-                    u_ref: x,
                 },
                 plane(o, x, y),
-                line(o, Vec3::new(0.0, s, s)),
+                line(o, geom::stated_direction(Vec3::new(0.0, s, s))),
                 (0.5, 1.5),
             ),
             (
@@ -1810,9 +1846,7 @@ mod regions {
 
     fn ground() -> Surface<f64> {
         Surface::Plane {
-            origin: Point3::origin(),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         }
     }
 
@@ -1864,7 +1898,10 @@ mod regions {
     #[test]
     fn a_corner_region_refuses_by_the_corner() {
         let wall = net(&|i, j| 0.5 * (i + j) as f64);
-        let old = Curve3::line(Point3::origin(), Vec3::new(1.0, -1.0, 0.0) / 2.0_f64.sqrt());
+        let old = Curve3::line(
+            Point3::origin(),
+            geom_core::UnitVec3::checked(Vec3::new(1.0, -1.0, 0.0) / 2.0_f64.sqrt()),
+        );
         let got = plane_wall_section(
             &ground(),
             Wall {
@@ -1919,11 +1956,9 @@ mod rational_carriers {
         let weights = (0..9).map(|n| [1.0, 0.5, 1.0][n % 3]).collect();
         let wall = NurbsSurface::new(quad(), quad(), control, weights).expect("a rational wall");
         let plane = Surface::Plane {
-            origin: Point3::origin(),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
-        let old = Curve3::line(Point3::new(0.0, 0.05, 0.0), Vec3::unit_x());
+        let old = Curve3::line(Point3::new(0.0, 0.05, 0.0), geom_core::UnitVec3::exact_x());
         let row = match plane_wall_section(
             &plane,
             Wall {
@@ -1962,9 +1997,7 @@ mod rational_carriers {
         )
         .expect("a quarter arc");
         let plane = Surface::Plane {
-            origin: Point3::new(0.5, 0.0, 0.0),
-            normal: Vec3::unit_x(),
-            u_ref: Vec3::unit_y(),
+            frame: geom::Frame::new(Point3::new(0.5, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
         };
         match plane_spline_root(
             &plane,

@@ -39,12 +39,8 @@ fn ends_are_sections(out: &Blended<f64>, oblique: usize, what: &str) {
                 let radius = conic_k.radius();
                 assert_eq!(radius, D, "{what}: a circle end")
             }
-            Curve3::Ellipse(
-                ellipse @ geom::Ellipse {
-                    frame: geom::Frame { axis, .. },
-                    ..
-                },
-            ) => {
+            Curve3::Ellipse(ellipse) => {
+                let axis = ellipse.frame().axis();
                 let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
                 ellipses += 1;
                 assert!(
@@ -55,9 +51,12 @@ fn ends_are_sections(out: &Blended<f64>, oblique: usize, what: &str) {
                     .blend_faces
                     .iter()
                     .find_map(|f| {
-                        let s = out.body.face_surface(*f)?;
+                        let s = out.body.face_surface(*f).ok()?;
                         match *s {
-                            geom::Surface::Cylinder { axis, .. } => Some(axis),
+                            geom::Surface::Cylinder { frame, .. } => {
+                                let axis = frame.axis();
+                                Some(axis)
+                            }
                             _ => None,
                         }
                     })

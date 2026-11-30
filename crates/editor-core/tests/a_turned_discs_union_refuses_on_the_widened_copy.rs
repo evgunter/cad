@@ -16,7 +16,7 @@
 //! turned frame, and its cylinder's datum, read through the turn,
 //! refused at the member's take (`UnfinishedLeaf`). The refusal no longer
 //! names the member
-//! (`work/onehome/a-boolean-refusing-on-a-boxed-members-widened-data-does-not-name-the-member.md`).
+//! (`work/partframes/a-boolean-refusing-on-a-boxed-members-widened-data-does-not-name-the-member.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -69,7 +69,7 @@ fn turned_disc_union() -> (ProfileDoc, [RecipeNodeId; 3]) {
     );
     let clear = r.in_world_by(disc, fixture::turned_to([20.0 * radius, 0.0, 0.0], &[]));
     let union = r.insert(Node::Union {
-        members: Bodies::Spelled(vec![turned.into(), clear.into()]),
+        members: Bodies::spelled(vec![turned.into(), clear.into()]),
     });
     r.assemble_world_copies();
     (r.doc, [turned, clear, union])

@@ -331,7 +331,7 @@ import pncad
 try:
     Open.at((0 * mm, 0 * mm)).line_to((40 * mm, 0 * mm)).angle(0 * pncad.deg)
 except pncad.PathError as refused:
-    assert refused.variant == "junction_tangent"
+    assert refused.variant == "junction_turn_within_tolerance"
 else:
     raise AssertionError("an accidentally tangent corner must refuse")
 
@@ -1270,9 +1270,9 @@ The scene below is the composed die's shape in miniature: a cube
 with one spherical pip cut into its top face, then ONE fillet whose
 selection is said twice geometrically — the box edges by carrier
 kind, the pip rim by the plane/sphere pair across it. What is NOT
-selected is the point: the cavity's two meridian seams are sphere on
-BOTH sides (no dihedral wedge — a fillet would leave them as they
-are), and they match neither filter, so the exclusion falls out of
+selected is the point: the cavity's meridian seam is sphere on BOTH
+sides (no dihedral wedge — a fillet would leave it as it is), and it
+matches neither filter, so the exclusion falls out of
 the geometry.
 
 ```python
@@ -1359,13 +1359,13 @@ rims = ev.select_where(
     pipped, edges, [GeomPred.adjacent_kinds(SurfaceKind.Plane, SurfaceKind.Sphere)]
 )
 assert len(straight) == 12  # the box edges the subtraction kept
-assert len(rims) == 2       # the pip rim is two arcs, not one circle
+assert len(rims) == 1       # the pip rim is one circle
 
 # The excluded remainder, BY GEOMETRY: sphere-on-both-sides.
 meridians = ev.select_where(
     pipped, edges, [GeomPred.adjacent_kinds(SurfaceKind.Sphere, SurfaceKind.Sphere)]
 )
-assert len(meridians) == 2 and len(ev.all_edges(pipped)) == 16
+assert len(meridians) == 1 and len(ev.all_edges(pipped)) == 14
 
 # One fillet takes both selections — stored, frozen, never re-queried.
 blended = doc.insert(Node.fillet(pipped, Formula.length_in(0.05, m), straight + rims))
@@ -1609,15 +1609,11 @@ recipe there is nothing to select against, and a name you cannot name
 is a name you would have to hand-write — the serialized form, field by
 field, with no compiler and no door checking any of it.
 
-So a revolve's roles have MINTING doors, the same six `pncad::select`
+So a revolve's roles have MINTING doors, the same four `pncad::select`
 gives Rust: `band(node, piece)` is the face swept from a meridian
-piece and `band_pi(node, piece)` its `[pi, 2pi)` half where a full
-revolve splits a CURVED wall in two (a planar wall is one face, its
-`band`), `band_rim(node, piece)`
-is the latitude rim standing at the vertex the piece starts at and
-`band_rim_pi(node, piece)` its `[pi, 2pi)` half-arc where a full
-revolve of a profile touching the axis splits every rim in two (a
-blend over the whole rim names both),
+piece (on a full revolve, the whole turn's one face), `band_rim(node, piece)`
+is the latitude rim standing at the vertex the piece starts at (on a
+full revolve, the whole circle),
 `meridian_vertex(end, node, piece)` is that vertex itself, and
 `carried(node, read, inner)` is the name a survivor of `node` wears
 one op later, carried in through the read `read`. Each answers the
@@ -1929,7 +1925,7 @@ let (next, tab_on_plate) = insert(
 );
 doc = next;
 let (next, solid) = insert(&doc, Node::Union {
-    members: Bodies::Spelled(vec![plate.into(), tab_on_plate.into()]),
+    members: Bodies::spelled(vec![plate.into(), tab_on_plate.into()]),
 });
 doc = next;
 
@@ -2184,6 +2180,19 @@ What does NOT cross is the certified half — the E6 driver, the E4/E5
 stackup, the E10 reports — which answers at the certified scalar, and
 the binding evaluates at `f64`. The advisory lane is pure `f64` replay,
 so a caller with no certified scalar still gets the labeled estimate.
+
+One certified door does cross, because its answer is plain numbers:
+`RangeSearch(doc, RangeField.param(VarName("depth")))` proves over
+which interval around a field's current value the document is the same
+build, one replay per `step()`, with `answer()` readable after any of
+them; `certified_range(doc, field, max_replays=…)` runs it to a budget
+and `admit_range` says, with no geometry run, whether it can be asked.
+Each side of the answer keeps three things apart — how far the proof
+reaches (`proven_to`), how the side ends (`reached_seed_end`, or the
+point proven `different`), and ground the search did not decide
+(`not_decided`), which is not a bound. `CertifiedRange.pinned` names
+the parameters held at their nominals, the condition the answer holds
+under; a request that cannot be searched is a `RangeRefusal`.
 
 ## 4. The rest of the documentation
 

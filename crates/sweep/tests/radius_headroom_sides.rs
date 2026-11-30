@@ -33,7 +33,7 @@ fn putting_ball(sense: bool, side: SurfaceSide) -> Convexity {
 /// The faces of `body` whose surface `pick` accepts.
 fn faces_where<T: Real>(body: &Body<T>, pick: impl Fn(&Surface<T>) -> bool) -> Vec<FaceKey> {
     body.faces()
-        .filter(|(fk, _)| body.face_surface(*fk).is_some_and(&pick))
+        .filter(|(fk, _)| body.face_surface(*fk).is_ok_and(&pick))
         .map(|(k, _)| k)
         .collect()
 }
@@ -344,7 +344,7 @@ fn the_table<T: Decide + Bounds + AtRestPolicy>(band: Band) {
     let base = face_where(
         &f,
         "the frustum's base",
-        |s| matches!(s, Surface::Plane { origin, .. } if origin.y.lo().abs() < 1e-12),
+        |s| matches!(s, Surface::Plane { frame, .. } if frame.origin().y.lo().abs() < 1e-12),
     );
     judge(
         &f,

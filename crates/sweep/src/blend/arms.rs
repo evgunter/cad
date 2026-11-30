@@ -87,6 +87,7 @@
 use geom::Curve3;
 use geom::Surface;
 use geom_brep::SurfaceSide;
+use geom_core::UnitVec3;
 use geom_core::{Circles, Point3, Real, Vec3};
 
 use super::battery::{Convexity, ball_side, sided, signed};
@@ -142,34 +143,32 @@ impl<T: Real> EdgeBlend<T> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct BallSection<T: Real> {
     pub(crate) centre: Point3<T>,
-    pub(crate) normal: Vec3<T>,
+    pub(crate) normal: geom_core::UnitVec3<T>,
     pub(crate) radius: T,
 }
 
 impl<T: Real> BallSection<T> {
     pub(crate) fn of(blend: &EdgeBlend<T>, p: Point3<T>) -> Option<Self> {
         match blend.surface {
-            Surface::Cylinder {
-                origin,
-                axis,
-                radius,
-                ..
-            } => Some(Self {
-                centre: origin + axis * (p - origin).dot(axis),
-                normal: axis,
-                radius,
-            }),
+            Surface::Cylinder { frame, radius, .. } => {
+                let (origin, axis) = (frame.origin(), frame.axis());
+                Some(Self {
+                    centre: origin + axis * (p - origin).dot(axis),
+                    normal: frame.axis_unit(),
+                    radius,
+                })
+            }
             Surface::Torus {
-                center,
-                axis,
+                frame,
                 major_radius,
                 minor_radius,
                 ..
             } => {
+                let (center, axis) = (frame.origin(), frame.axis());
                 let radial = radial_about(center, axis, p);
                 Some(Self {
                     centre: center + radial * major_radius,
-                    normal: axis.cross(radial).normalize(),
+                    normal: geom_core::UnitVec3::squared(axis.cross(radial)),
                     radius: minor_radius,
                 })
             }
@@ -184,11 +183,15 @@ impl<T: Real> BallSection<T> {
 /// unit, so two links' feet on one support coincide where their bands
 /// share their section, the generator between the two feet. `None` for
 /// a trim that is neither a line nor a circle.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 pub(crate) fn chamfer_setback_point<T: Real>(trim: &Curve3<T>, p: Point3<T>) -> Option<Point3<T>> {
     match trim {
         Curve3::Line(line) => Some(line.foot(p)),
         Curve3::Circle(c) => {
-            Some(c.frame.origin + perp_unit(p - c.frame.origin, c.frame.axis) * c.radius())
+            Some(c.frame().origin() + perp_unit(p - c.frame().origin(), c.axis()) * c.radius())
         }
         _ => None,
     }
@@ -448,7 +451,7 @@ pub(in crate::blend) fn perp_unit<T: Real>(x: Vec3<T>, a: Vec3<T>) -> Vec3<T> {
 #[must_use]
 pub fn plane_plane_blend<T: Real>(
     p: Point3<T>,
-    tau: Vec3<T>,
+    tau: UnitVec3<T>,
     n_a: Vec3<T>,
     n_b: Vec3<T>,
     radius: T,
@@ -468,10 +471,8 @@ pub fn plane_plane_blend<T: Real>(
     let setback = radius * ((one - d) / (one + d)).sqrt();
     EdgeBlend {
         surface: Surface::Cylinder {
-            origin: center,
-            axis: tau,
+            frame: geom::Frame::new(center, tau.get(), a.foot(center)),
             radius,
-            u_ref: a.foot(center),
         },
         spine_curvature: T::zero(),
         trim_a: (
@@ -607,11 +608,9 @@ pub fn plane_sphere_blend<T: Real>(
     let con_pt = sphere_trim_c + u_ref * sphere_trim_r;
     EdgeBlend {
         surface: Surface::Torus {
-            center: spine_center,
-            axis: n,
+            frame: geom::Frame::new(spine_center, n, u_ref),
             major_radius: s,
             minor_radius: radius,
-            u_ref,
         },
         spine_curvature: T::one() / s,
         trim_a: (
@@ -1063,13 +1062,13 @@ impl<T: Real> Meridian<T> {
     /// where no meridian is distinguished ([`perp_unit`]).
     #[must_use]
     pub fn radial(&self) -> Vec3<T> {
-        perp_unit(self.rim - self.axis.origin, self.axis.dir)
+        perp_unit(self.rim - self.axis.origin, self.axis.dir.get())
     }
 
     /// The unit normal of the sheet (the meridian half-plane's own).
     #[must_use]
     pub fn sheet_normal(&self) -> Vec3<T> {
-        self.axis.dir.cross(self.radial())
+        self.axis.dir.get().cross(self.radial())
     }
 
     /// The rim's radius — the **named lever arm** every angular
@@ -1099,46 +1098,52 @@ impl<T: Real> Meridian<T> {
         match *s {
             // A plane ⊥ the axis: its chart normal IS the meridian
             // trace's normal, and it must be the axis itself.
-            Surface::Plane { normal, .. } => Some((
-                SupportTrace::Straight { normal, side },
-                normal.cross(self.axis.dir).norm() * lever,
-            )),
+            Surface::Plane { frame, .. } => {
+                let normal = frame.axis();
+                Some((
+                    SupportTrace::Straight { normal, side },
+                    normal.cross(self.axis.dir.get()).norm() * lever,
+                ))
+            }
             // A coaxial cylinder: the meridian trace is the line through
             // the rim with the radially outward normal. The stored
             // radius never enters — the rim's own radius IS it.
-            Surface::Cylinder { axis, .. } => Some((
-                SupportTrace::Straight {
-                    normal: radial,
-                    side,
-                },
-                axis.cross(self.axis.dir).norm() * lever,
-            )),
+            Surface::Cylinder { frame, .. } => {
+                let axis = frame.axis();
+                Some((
+                    SupportTrace::Straight {
+                        normal: radial,
+                        side,
+                    },
+                    axis.cross(self.axis.dir.get()).norm() * lever,
+                ))
+            }
             // A coaxial cone: the generator through the rim, whose chart
             // normal is `radial·cos α − k̂·(ω sin α)` for the NAPPE sign
             // ω — which nappe the rim sits on, read off the apex by sign
             // alone (a sign the apex's own placement round-off cannot
             // move).
             Surface::Cone {
-                apex,
-                axis,
-                half_angle,
-                ..
+                frame, half_angle, ..
             } => {
+                let (apex, axis) = (frame.origin(), frame.axis());
                 let (sin_a, cos_a) = half_angle.sin_cos();
-                let nappe = ((self.rim - apex).dot(axis) * axis.dot(self.axis.dir)).unit_sign();
+                let nappe =
+                    ((self.rim - apex).dot(axis) * axis.dot(self.axis.dir.get())).unit_sign();
                 Some((
                     SupportTrace::Straight {
-                        normal: radial * cos_a - self.axis.dir * (nappe * sin_a),
+                        normal: radial * cos_a - self.axis.dir.get() * (nappe * sin_a),
                         side,
                     },
-                    axis.cross(self.axis.dir).norm() * lever,
+                    axis.cross(self.axis.dir.get()).norm() * lever,
                 ))
             }
             // A sphere centred on the axis: its meridian trace is the
             // great circle of the same radius, centred at the axis point
             // level with the sphere's centre. The departure is the
             // centre's own distance off the axis.
-            Surface::Sphere { center, radius, .. } => {
+            Surface::Sphere { frame, radius, .. } => {
+                let center = frame.origin();
                 let level = self.axis.foot(center);
                 Some((
                     SupportTrace::Round {
@@ -1193,18 +1198,16 @@ impl<T: Real> Meridian<T> {
             let q = t.contact(center, radius);
             let (rho, toward) = ring_radius((q - self.axis.origin).dot(radial), radial);
             (
-                Curve3::circle(level(q), self.axis.dir, rho, toward),
+                Curve3::circle(level(q), self.axis.dir.get(), rho, toward),
                 (q - self.rim).norm(),
             )
         };
         let (spine, toward) = ring_radius(s, radial);
         EdgeBlend {
             surface: Surface::Torus {
-                center: level(center),
-                axis: self.axis.dir,
+                frame: geom::Frame::new(level(center), self.axis.dir.get(), toward),
                 major_radius: spine,
                 minor_radius: radius,
-                u_ref: toward,
             },
             spine_curvature: T::one() / spine,
             trim_a: trim(a),
@@ -1232,7 +1235,7 @@ fn ring_radius<T: Real>(x: T, radial: Vec3<T>) -> (T, Vec3<T>) {
 #[derive(Clone, Copy, Debug)]
 pub struct Ruling<T: Real> {
     /// The unit ruling direction (the rim line's own).
-    pub tau: Vec3<T>,
+    pub tau: UnitVec3<T>,
     /// The rim point the cross-section passes through.
     pub rim: Point3<T>,
     /// The link's own extent — the named lever arm the departure from
@@ -1251,13 +1254,17 @@ impl<T: Real> Ruling<T> {
         match *s {
             // A plane containing the ruling: its chart normal is already
             // ⊥ the ruling, so it is the cross-section line's normal.
-            Surface::Plane { normal, .. } => Some((
-                SupportTrace::Straight { normal, side },
-                normal.dot(self.tau).abs() * self.lever,
-            )),
+            Surface::Plane { frame, .. } => {
+                let normal = frame.axis();
+                Some((
+                    SupportTrace::Straight { normal, side },
+                    normal.dot(self.tau.get()).abs() * self.lever,
+                ))
+            }
             // A cylinder about the ruling: the cross-section circle,
             // centred where the cylinder's axis crosses this sheet.
-            Surface::Cylinder { axis, radius, .. } => {
+            Surface::Cylinder { frame, radius, .. } => {
+                let axis = frame.axis();
                 let on_axis = s.axis_line()?.foot(self.rim);
                 Some((
                     SupportTrace::Round {
@@ -1269,7 +1276,7 @@ impl<T: Real> Ruling<T> {
                         radius,
                         side,
                     },
-                    axis.cross(self.tau).norm() * self.lever,
+                    axis.cross(self.tau.get()).norm() * self.lever,
                 ))
             }
             _ => None,
@@ -1291,14 +1298,12 @@ impl<T: Real> Ruling<T> {
         radius: T,
         branch: Branch<T>,
     ) -> EdgeBlend<T> {
-        let center = sheet_center(self.rim, self.tau, a, b, radius, branch);
+        let center = sheet_center(self.rim, self.tau.get(), a, b, radius, branch);
         let (q_a, q_b) = (a.contact(center, radius), b.contact(center, radius));
         EdgeBlend {
             surface: Surface::Cylinder {
-                origin: center,
-                axis: self.tau,
+                frame: geom::Frame::new(center, self.tau.get(), a.foot(center)),
                 radius,
-                u_ref: a.foot(center),
             },
             spine_curvature: T::zero(),
             trim_a: (Curve3::line(q_a, self.tau), (q_a - self.rim).norm()),
@@ -1399,10 +1404,8 @@ pub fn corner_ball<T: Real>(
     let (u_ref, axis) = corner_chart([foot(n1), foot(n2), foot(n3)]);
     CornerBall {
         surface: Surface::Sphere {
-            center: c,
+            frame: geom::Frame::new(c, axis, u_ref),
             radius,
-            axis,
-            u_ref,
         },
         center: c,
         independence: det.abs(),
@@ -1477,17 +1480,15 @@ pub fn chamfer_feet<T: Real>(
 #[must_use]
 pub fn chamfer_strip<T: Real>(
     p: Point3<T>,
-    tau: Vec3<T>,
+    tau: UnitVec3<T>,
     n_a: Vec3<T>,
     n_b: Vec3<T>,
     distance: T,
 ) -> EdgeBlend<T> {
-    let (foot_a, foot_b) = chamfer_feet(p, tau, n_a, n_b, distance);
+    let (foot_a, foot_b) = chamfer_feet(p, tau.get(), n_a, n_b, distance);
     EdgeBlend {
         surface: Surface::Plane {
-            origin: foot_a,
-            normal: (n_a + n_b).normalize(),
-            u_ref: tau,
+            frame: geom::Frame::new(foot_a, (n_a + n_b).normalize(), tau.get()),
         },
         spine_curvature: T::zero(),
         trim_a: (
@@ -1550,7 +1551,7 @@ pub fn chamfer_frustum<T: Real>(
         (
             Curve3::circle(
                 sheet.axis.foot(q),
-                k,
+                k.get(),
                 (q - sheet.axis.origin).dot(radial),
                 radial,
             ),
@@ -1559,10 +1560,12 @@ pub fn chamfer_frustum<T: Real>(
     };
     EdgeBlend {
         surface: Surface::Cone {
-            apex,
-            axis: k * (foot_a - apex).dot(k).unit_sign(),
+            frame: geom::Frame::new(
+                apex,
+                k.get() * (foot_a - apex).dot(k.get()).unit_sign(),
+                radial,
+            ),
             half_angle: (g_r.abs() / g.norm()).asin(),
-            u_ref: radial,
         },
         spine_curvature: T::zero(),
         trim_a: trim(foot_a),
@@ -1583,17 +1586,24 @@ pub fn chamfer_frustum<T: Real>(
 /// off its generator, so the sign is definite on any exact frustum.
 /// `None` for a band that is not a cone or trims that are not circles.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 pub fn frustum_rim_side<T: Real>(blend: &EdgeBlend<T>, rim: Point3<T>) -> Option<T> {
     let Surface::Cone {
-        axis, half_angle, ..
+        frame: carrier_frame,
+        half_angle,
+        ..
     } = blend.surface
     else {
         return None;
     };
+    let axis = carrier_frame.axis();
     let (a, b) = (blend.trim_a.0.as_circle()?, blend.trim_b.0.as_circle()?);
-    let radial = perp_unit(rim - a.frame.origin, axis);
-    let fa = a.frame.origin + radial * a.radius();
-    let fb = b.frame.origin + radial * b.radius();
+    let radial = perp_unit(rim - a.frame().origin(), axis);
+    let fa = a.frame().origin() + radial * a.radius();
+    let fb = b.frame().origin() + radial * b.radius();
     let (sin_a, cos_a) = half_angle.sin_cos();
     Some((radial * cos_a - axis * sin_a).dot(rim - fa.mid(fb)))
 }
@@ -1609,8 +1619,8 @@ pub fn frustum_rim_side<T: Real>(blend: &EdgeBlend<T>, rim: Point3<T>) -> Option
 /// is the honest answer — there is no crossing there.
 #[must_use]
 pub fn line_meet<T: Real>(a: geom::Line<T>, b: geom::Line<T>, n: Vec3<T>) -> Point3<T> {
-    let s = (b.origin - a.origin).cross(b.dir).dot(n) / a.dir.cross(b.dir).dot(n);
-    a.origin + a.dir * s
+    let s = (b.origin - a.origin).cross(b.dir.get()).dot(n) / a.dir.get().cross(b.dir.get()).dot(n);
+    a.origin + a.dir.get() * s
 }
 
 /// **The chamfer's corner patch**: the plane through the three feet at
@@ -1639,8 +1649,6 @@ pub fn chamfer_corner_patch<T: Real>(feet: [Point3<T>; 3], outward: Vec3<T>) -> 
     let g = (feet[1] - feet[0]).cross(feet[2] - feet[0]);
     let normal = (g * g.dot(outward)).normalize();
     Surface::Plane {
-        origin: feet[0],
-        normal,
-        u_ref: perp_unit(feet[1] - feet[0], normal),
+        frame: geom::Frame::new(feet[0], normal, perp_unit(feet[1] - feet[0], normal)),
     }
 }

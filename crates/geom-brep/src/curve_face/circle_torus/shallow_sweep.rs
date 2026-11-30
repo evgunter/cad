@@ -56,23 +56,22 @@ fn p3<T: Real>(a: [f64; 3]) -> Point3<T> {
 }
 
 impl Pose {
+    /// The pose's frames are its stated `f64` bits (the oracle's roots
+    /// are computed off them), lifted to `T`.
     fn carrier<T: Real>(&self) -> geom::Curve3<T> {
-        geom::Curve3::circle(
-            p3(self.center),
-            v3(self.axis),
-            T::from_f64(self.radius),
-            v3(self.u_ref),
-        )
+        let frame = geom::Frame::admitted(p3(self.center), v3(self.axis), v3(self.u_ref))
+            .unwrap_or_else(|| panic!("a pose's circle frame is rigid within rounding"));
+        geom::Curve3::Circle(geom::Circle::new(frame, self.radius)).map_scalar(T::from_f64)
     }
 
     fn torus<T: Real>(&self) -> geom::Surface<T> {
         let axis = Vec3::from_array(self.t_axis);
+        let frame = geom::Frame::admitted(p3(self.t_center), axis, axis.orthonormal_basis().0)
+            .unwrap_or_else(|| panic!("a pose's torus frame is rigid within rounding"));
         geom::Surface::Torus {
-            center: p3(self.t_center),
-            axis: v3(self.t_axis),
+            frame: frame.map_scalar(T::from_f64),
             major_radius: T::from_f64(self.big),
             minor_radius: T::from_f64(self.small),
-            u_ref: v3(axis.orthonormal_basis().0.to_array()),
         }
     }
 
@@ -97,6 +96,21 @@ impl Pose {
             Ok(Ok(other)) => Err(format!("{other:?}")),
             Ok(Err(why)) => Err(format!("unsettled: {why:?}")),
             Err(e) => Err(format!("refused: {e:?}")),
+        }
+    }
+}
+
+impl Pose {
+    /// The production reading, `cross` ([`crate::curve_face::conic_oracle::cross_reading`]),
+    /// in [`Pose::door`]'s shape: its roots on the arc, a `Miss` for none, a
+    /// refusal (a window, a touch) refused.
+    fn cross_lane(&self, band: Band) -> Result<Vec<(f64, f64)>, String> {
+        use crate::curve_face::conic_oracle::{CrossReading, cross_reading};
+        match cross_reading(&self.carrier(), (self.t0, self.t1), &self.torus(), band) {
+            CrossReading::Roots(roots) if roots.is_empty() => Err("Miss".to_string()),
+            CrossReading::Roots(roots) => Ok(roots.iter().map(|&t| (t, t)).collect()),
+            CrossReading::Lies => Err("On".to_string()),
+            CrossReading::Refused => Err("refused: cross".to_string()),
         }
     }
 }
@@ -214,31 +228,38 @@ fn arc_off((lo, hi): (f64, f64), root: f64, rho: f64) -> f64 {
     (turn.min(TAU - turn) - half).max(0.0) * rho
 }
 
-/// What is wrong with `got` against `truth` at `reach` metres, if
-/// anything.
+/// What is wrong with `got` against the true roots on the arc at
+/// `reach` metres, if anything: the roots `got` places on the arc are
+/// judged, those it reads off it are not.
 fn judge(
     got: &Result<Vec<(f64, f64)>, String>,
-    truth: &exact::Truth,
+    truth: &[f64],
+    arc: (f64, f64),
     rho: f64,
     reach: f64,
 ) -> Option<String> {
+    let on_arc =
+        |&(lo, hi): &(f64, f64)| crate::curve_face::conic_oracle::on_arc(arc, (lo + hi) / 2.0);
+    let got = &got
+        .as_ref()
+        .map(|roots| roots.iter().copied().filter(on_arc).collect::<Vec<_>>())
+        .map_err(Clone::clone);
     match got {
-        Ok(roots) if roots.len() != truth.roots.len() => Some(format!(
+        Ok(roots) if roots.len() != truth.len() => Some(format!(
             "certified {} roots, the truth has {}",
             roots.len(),
-            truth.roots.len()
+            truth.len()
         )),
         Ok(roots) => {
             let worst = roots
                 .iter()
                 .map(|&r| {
                     truth
-                        .roots
                         .iter()
                         .map(|&t| arc_off(r, t, rho))
                         .fold(f64::INFINITY, f64::min)
                 })
-                .chain(truth.roots.iter().map(|&t| {
+                .chain(truth.iter().map(|&t| {
                     roots
                         .iter()
                         .map(|&r| arc_off(r, t, rho))
@@ -248,12 +269,12 @@ fn judge(
             (worst > reach).then(|| {
                 format!(
                     "a root {worst:.3e} m from the truth ({roots:?} vs {:?})",
-                    truth.roots
+                    truth
                 )
             })
         }
-        Err(what) if what.starts_with("Miss") && !truth.roots.is_empty() => {
-            Some(format!("Miss on {} true roots", truth.roots.len()))
+        Err(what) if what.starts_with("Miss") && !truth.is_empty() => {
+            Some(format!("Miss on {} true roots", truth.len()))
         }
         Err(what)
             if what.starts_with("Miss")
@@ -283,10 +304,21 @@ fn no_certified_root_of_a_shallow_crossing_is_placed_past_the_band() {
             for (lane, got) in [
                 ("f64", pose.door(band, |t: f64| (t, t))),
                 ("Interval", pose.door(band, |t: Interval| (t.lo(), t.hi()))),
+                ("cross", pose.cross_lane(band)),
             ] {
                 judged += 1;
                 refused += usize::from(matches!(&got, Err(w) if !w.starts_with("Miss")));
-                if let Some(why) = judge(&got, &truth, pose.radius, 10.0 * eps) {
+                let arc = (pose.t0, pose.t1);
+                let on_arc = crate::curve_face::conic_oracle::arc_truth(
+                    |t| crate::implicit_residual(&pose.torus(), pose.carrier().eval(t)),
+                    arc,
+                    &truth.roots,
+                    10.0 * eps,
+                );
+                if on_arc.at_an_end {
+                    continue;
+                }
+                if let Some(why) = judge(&got, &on_arc.roots, arc, pose.radius, 10.0 * eps) {
                     wrong.push(format!(
                         "{lane} at ε {eps:e}, depth {:.3e}: {why}\n  {pose:?}",
                         truth.depth

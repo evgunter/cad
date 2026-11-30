@@ -15,10 +15,7 @@ use step_import::{
 use crate::common::freecad_fixture;
 
 fn import_at(text: &str, eps_in: Option<f64>) -> Result<StepImport, StepImportError> {
-    let options = ImportOptions {
-        eps_in,
-        ..ImportOptions::default()
-    };
+    let options = ImportOptions { eps_in };
     import_step(text, &options, Tol::witness())
 }
 
@@ -53,7 +50,7 @@ fn planes(imported: &StepImport) -> usize {
     for (_, face) in body.faces() {
         if matches!(
             body.get_surface(face.surface),
-            Some(geom::Surface::Plane { .. })
+            Ok(geom::Surface::Plane { .. })
         ) {
             planes.insert(face.surface);
         }

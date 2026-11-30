@@ -62,14 +62,10 @@ use slotmap::SlotMap;
 fn axis_planes() -> (Surface<Probe>, Surface<Probe>) {
     (
         Surface::Plane {
-            origin: p(0.0, 0.0, 0.0),
-            normal: v3(1.0, 0.0, 0.0),
-            u_ref: v3(0.0, 1.0, 0.0),
+            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0)),
         },
         Surface::Plane {
-            origin: p(0.0, 0.0, 0.0),
-            normal: v3(0.0, 1.0, 0.0),
-            u_ref: v3(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(1.0, 0.0, 0.0)),
         },
     )
 }
@@ -121,7 +117,7 @@ fn span_meter_sample(
         spec,
         start,
         end,
-        |k| arena.get(k).cloned(),
+        |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_core::test_support::fixture_lever(Probe(1.0)),
         band(),
         NurbsLane::certified(),

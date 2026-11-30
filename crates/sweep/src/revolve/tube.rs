@@ -19,9 +19,8 @@
 //! centre/radius are the exact intent values) instead of a validated
 //! profile. Classification, sense derivation, seam placement, the
 //! reading of each arc against the axis (a tube whose circle reaches
-//! the axis has an arc across it, or ends one at its cusp) and the
-//! final whole-body pcurve mint are all the revolve's own code, not
-//! copies.
+//! the axis has an arc across it, or ends one at its cusp) are all the
+//! revolve's own code, not copies.
 //!
 //! **No cross-door bit-identity contract**: a tube-door body and a
 //! revolve-door body of the same torus may differ by ulps (the
@@ -61,8 +60,7 @@ use geom_core::k_stats::decide;
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::predicate::BandError;
 use geom_core::{
-    Affine3, Band, Decide, Indeterminate, InfSpeed, Margin, Mat3, Point2, Point3, Real,
-    RigidMotion, Sign, Tol, Vec2,
+    Band, Decide, Indeterminate, InfSpeed, Margin, Point2, Real, RigidMotion, Sign, Tol, Vec2,
 };
 
 use super::axis::AxisFrame;
@@ -411,7 +409,6 @@ pub fn tube_along_arc_hollow<T: Decide + topo::AtRestPolicy>(
 }
 
 /// Both doors' body (module docs). `wall` present ⇔ hollow.
-#[allow(clippy::too_many_arguments)]
 fn build<T: Decide + topo::AtRestPolicy>(
     frame: RigidMotion<T>,
     major_radius: T,
@@ -423,16 +420,11 @@ fn build<T: Decide + topo::AtRestPolicy>(
     // The frame's three axes, in this door's words: `w` is the SPINE
     // AXIS, `u` the reference radial the window's angles are measured
     // from, and `v = w × u` the radial a quarter turn on, which is
-    // what a windowed start direction rotates `u` towards. All three
-    // are read VERBATIM off the frame — the door never normalizes,
-    // because the mint already did, and it never re-crosses a leg the
-    // frame carries. The sketch placement's own third column is
-    // `x_dir × axis`, a different product with the other sign, and is
-    // formed below.
+    // what a windowed start direction rotates `u` towards. The sketch
+    // frame below is this frame turned and its axes re-chosen, so the
+    // door never normalizes and never re-crosses a leg the frame
+    // carries.
     let center = frame.origin();
-    let axis = frame.w().get();
-    let u_ref = frame.u().get();
-    let v_ref = frame.v().get();
     let band = Band::linear(tol).map_err(TubeError::Band)?;
     // The angle lever arm: the outer equator (D4 ¶1).
     let arm = major_radius + minor_radius;
@@ -516,17 +508,23 @@ fn build<T: Decide + topo::AtRestPolicy>(
     // the tube centre is the placement origin — zero arithmetic). A
     // window's start direction is the one derived quantity
     // (`u_ref` rotated by t0; exactly `u_ref` for Full and t0 = 0). ----
-    let x_dir = match window {
-        TubeWindow::Full => u_ref,
-        TubeWindow::Arc { t0, .. } => geom::radial_of_legs(u_ref, v_ref, t0),
+    //
+    // The sketch frame is the spine frame turned about its axis onto
+    // the window's start ([`RigidMotion::spun_toward`] of `(cos t0,
+    // sin t0)`; the frame itself for a full tube), its axes re-chosen
+    // among their own ([`RigidMotion::rolled`]): sketch x the start
+    // radial, sketch y the axis, and the normal `x × axis`, the turned
+    // frame's `0 − v`. Rigid by construction, so nothing is re-squared.
+    let start = match window {
+        TubeWindow::Full => frame,
+        TubeWindow::Arc { t0, .. } => {
+            let (sin, cos) = t0.sin_cos();
+            frame.spun_toward(Vec2::new(cos, sin))
+        }
     };
-    let normal = x_dir.cross(axis);
-    let place = Affine3::from_parts(
-        Mat3::from_cols(x_dir, axis, normal),
-        center - Point3::origin(),
-    );
+    let sketch = start.rolled();
     let sketch_frame = AxisFrame::build_on(
-        place,
+        sketch.with_origin(center),
         &RevolveAxis {
             origin: Point2::new(T::zero(), T::zero()),
             dir: Vec2::new(T::zero(), T::one()),
@@ -567,16 +565,12 @@ fn build<T: Decide + topo::AtRestPolicy>(
         );
     }
 
-    let mut out = if full {
+    let out = if full {
         full::build_full(&sketch_frame, &loops, &classes, theta, band, tol)
     } else {
         partial::build_partial(&sketch_frame, &loops, &classes, theta, true, band, tol)
     }
     .map_err(TubeError::Revolve)?;
-    // The same final pass as every constructor since M6-3: stored
-    // certified pcurves at rest.
-    topo::mint_pcurves(&mut out.body, tol)
-        .map_err(|e| TubeError::Revolve(RevolveError::Pcurve(e)))?;
     out.leaf(tol)
         .map_err(|findings| TubeError::Revolve(RevolveError::NotFinished { findings }))
 }
@@ -620,17 +614,22 @@ fn circle_traversal<T: Real>(
         Point2::new(centre.x - radius, T::zero()),
         Point2::new(centre.x + radius, T::zero()),
     );
-    let arc = |a, b, canonical_vertex, canonical_segment| SweptSeg {
+    // The radial at `hi` is `+x` and at `lo` `−x`: the vertices are
+    // the centre moved by the radius along the sketch `x` axis, which
+    // is the construction itself, for the positive radius a circle
+    // carrier stores.
+    let x = Vec2::new(T::one(), T::zero());
+    let arc = |a, b, radial, canonical_vertex, canonical_segment| SweptSeg {
         a,
         b,
-        kind: Traversed::half_turn(centre, radius, turn),
+        kind: Traversed::half_turn(centre, radius, turn, radial),
         canonical_vertex,
         canonical_segment,
     };
     if reversed {
-        vec![arc(hi, lo, 0, 1), arc(lo, hi, 1, 0)]
+        vec![arc(hi, lo, x, 0, 1), arc(lo, hi, -x, 1, 0)]
     } else {
-        vec![arc(hi, lo, 0, 0), arc(lo, hi, 1, 1)]
+        vec![arc(hi, lo, x, 0, 0), arc(lo, hi, -x, 1, 1)]
     }
 }
 
@@ -692,6 +691,30 @@ mod tests {
         }
     }
 
+    /// **Each half turn's carried radials point at its own ends**: the
+    /// directions from the centre to the vertices it is carried with, bit
+    /// for bit, at every turn and orientation the tube uses.
+    #[test]
+    fn a_half_turns_radials_point_at_its_own_ends() {
+        for turn in [Sign::Positive, Sign::Negative] {
+            for reversed in [false, true] {
+                let (c, r) = (Point2::new(2.0_f64, 0.0), 0.75);
+                for (k, seg) in circle_traversal(c, r, turn, reversed).iter().enumerate() {
+                    let SegmentKind::Arc {
+                        radials: [rs, re], ..
+                    } = seg.kind.get()
+                    else {
+                        panic!("a circle traversal is arcs");
+                    };
+                    let what = format!("turn {turn:?}, reversed {reversed}, half {k}");
+                    let bits = |p: Point2<f64>| (p.x.to_bits(), p.y.to_bits());
+                    assert_eq!(bits(c + rs * r), bits(seg.a), "{what}: the start radial");
+                    assert_eq!(bits(c + re * r), bits(seg.b), "{what}: the end radial");
+                }
+            }
+        }
+    }
+
     /// **The traversal's sweep agrees with the crate's reading of its
     /// turn**, at every turn `Sign` has, `Zero` included: each half-turn
     /// arc's span (its sweep signed by its turn) is `π`, bit for bit. A
@@ -701,7 +724,7 @@ mod tests {
         for turn in [Sign::Positive, Sign::Negative, Sign::Zero] {
             for reversed in [false, true] {
                 for seg in circle_traversal(Point2::new(2.0_f64, 0.0), 1.0, turn, reversed) {
-                    let SegmentKind::Arc { arc, turn: t } = seg.kind.get() else {
+                    let SegmentKind::Arc { arc, turn: t, .. } = seg.kind.get() else {
                         panic!("a circle traversal is arcs");
                     };
                     let span = arc_span(t, arc);

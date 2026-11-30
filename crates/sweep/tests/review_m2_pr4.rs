@@ -106,12 +106,13 @@ fn loop_probe_points(body: &Body<f64>, r#loop: LoopKey) -> Vec<Point3<f64>> {
 fn outward_normal(body: &Body<f64>, face: FaceKey) -> Vec3<f64> {
     let outer = body.get_face(face).unwrap().outer;
     let pts = loop_probe_points(body, outer);
-    let Surface::Plane { normal, .. } =
+    let Surface::Plane { frame, .. } =
         newell_plane(&pts, pts[1] - pts[0], Band::linear(Tol::witness()).unwrap()).unwrap()
     else {
         panic!("newell returns a plane");
     };
-    normal
+
+    frame.axis()
 }
 
 /// The edge's stored description.
@@ -213,7 +214,7 @@ fn dump(t: &Extruded<f64>) -> String {
             None => s.push_str(&format!("{k:?} {c:?}\n")),
         }
     }
-    for (k, srf) in t.body.surfaces() {
+    for (k, srf) in t.body.described_surfaces() {
         s.push_str(&format!("{k:?} {srf:?}\n"));
     }
     for (k, f) in t.body.faces() {
@@ -661,7 +662,7 @@ fn survives_collinear_lines_sweep_one_wall() {
         "collinear segments sweep one wall"
     );
     // 2 caps + 4 walls (5 segments, one run of two).
-    assert_eq!(t.body.surfaces().count(), 6);
+    assert_eq!(t.body.described_surfaces().count(), 6);
     assert_eq!(t.body.faces().count(), 6);
     let struts = t.strut_edges();
     assert_eq!(struts[0][1], None, "the collinear vertex is a station");
@@ -711,7 +712,7 @@ fn survives_notched_circle_wrap_join_builds_one_wall() {
         "one wall per run: the arc run and two lines"
     );
     // 2 caps + 1 cylinder + 2 planes, one face each.
-    assert_eq!(t.body.surfaces().count(), 5);
+    assert_eq!(t.body.described_surfaces().count(), 5);
     assert_eq!(t.body.faces().count(), 5);
     let struts = &t.strut_edges()[0];
     assert_eq!(
@@ -769,15 +770,10 @@ fn wrap_crossing_arc_run_builds_one_wall() {
         .expect("the run's wall");
     assert_eq!(run.segments, vec![2, 3, 0], "the run, in sweep order");
     let key = t.body.get_face(sides[0]).unwrap().surface;
-    let Surface::Cylinder {
-        origin,
-        radius,
-        u_ref,
-        ..
-    } = *t.body.get_surface(key).unwrap()
-    else {
+    let Surface::Cylinder { frame, radius, .. } = *t.body.get_surface(key).unwrap() else {
         panic!("arc walls are cylinders");
     };
+    let (origin, u_ref) = (frame.origin(), frame.u_ref());
     assert!(origin.x.abs() < 1e-12 && origin.y.abs() < 1e-12);
     assert!((radius - 1.0).abs() < 1e-12);
     assert!(
@@ -785,7 +781,7 @@ fn wrap_crossing_arc_run_builds_one_wall() {
         "u_ref aims at the run's leading vertex: {u_ref:?}"
     );
     // 2 caps + 1 plane + ONE cylinder, one face each.
-    assert_eq!(t.body.surfaces().count(), 4);
+    assert_eq!(t.body.described_surfaces().count(), 4);
     assert_eq!(t.body.faces().count(), 4);
     let struts = &t.strut_edges()[0];
     assert_eq!(struts[0], None, "vertex 0 is a station");
@@ -900,9 +896,14 @@ fn survives_cosurface_bitwise_center_agreement() {
     assert_all_tiers(&t.body);
     let k = t.body.get_face(t.side_faces()[0][0]).unwrap().surface;
     assert_eq!(k, t.body.get_face(t.side_faces()[0][1]).unwrap().surface);
-    let Surface::Cylinder { origin, .. } = *t.body.get_surface(k).unwrap() else {
+    let Surface::Cylinder {
+        frame: carrier_frame,
+        ..
+    } = *t.body.get_surface(k).unwrap()
+    else {
         panic!("cylinder");
     };
+    let origin = carrier_frame.origin();
     // Every circle rim carrier's center is either bitwise the cylinder
     // origin (bottom rims — the identical expression) or bitwise
     // origin + w (top rims — translated placement; if this ever drifts
@@ -911,11 +912,11 @@ fn survives_cosurface_bitwise_center_agreement() {
     let mut bottom_rims = 0;
     let mut top_rims = 0;
     for (_, c) in t.body.curves() {
-        if let Some(geom::Curve3::Circle(geom::Circle {
-            frame: geom::Frame { origin: center, .. },
-            ..
-        })) = c.certified().map(|c| c.carrier().clone())
+        if let Some(geom::Curve3::Circle(the_circle @ geom::Circle { .. })) =
+            c.certified().map(|c| c.carrier().clone())
         {
+            let frame = the_circle.frame();
+            let center = frame.origin();
             if center.z.to_bits() == origin.z.to_bits() {
                 assert_eq!(center.x.to_bits(), origin.x.to_bits());
                 assert_eq!(center.y.to_bits(), origin.y.to_bits());
@@ -968,7 +969,8 @@ fn survives_mixed_turn_arcs_cap_certifies() {
     let mut axes = Vec::new();
     for (j, &fk) in t.side_faces()[0].iter().enumerate() {
         let sk = t.body.get_face(fk).unwrap().surface;
-        if let Surface::Cylinder { axis, .. } = *t.body.get_surface(sk).unwrap() {
+        if let Surface::Cylinder { frame, .. } = *t.body.get_surface(sk).unwrap() {
+            let axis = frame.axis();
             let profile::SegmentKind::Arc { turn, .. } = vp.loops()[0].segments()[j].kind else {
                 panic!("wall {j} is a cylinder but segment {j} is a line");
             };
@@ -1004,9 +1006,10 @@ fn survives_digon_caps_apex_determined() {
     .unwrap();
     let cap_plane = |face| {
         let sk = t.body.get_face(face).unwrap().surface;
-        let Surface::Plane { origin, normal, .. } = *t.body.get_surface(sk).unwrap() else {
+        let Surface::Plane { frame, .. } = *t.body.get_surface(sk).unwrap() else {
             panic!("cap is a plane");
         };
+        let (origin, normal) = (frame.origin(), frame.axis());
         (origin, normal)
     };
     let (bo, bn) = cap_plane(t.bottom);

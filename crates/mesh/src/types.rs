@@ -105,10 +105,9 @@ pub enum TessellateError {
         /// The offending value.
         value: f64,
     },
-    /// A face's surface is the [`geom::Surface::Nurbs`]
-    /// **placeholder** (`NurbsSurface::is_placeholder`) — the mvfs "no
-    /// description yet" state has no evaluable description to
-    /// tessellate against.
+    /// A face's surface is still **pending**
+    /// ([`topo::SurfaceMiss::Pending`]) — a face mid-construction has
+    /// no description to tessellate against.
     ///
     /// A DESCRIBED `Nurbs` face never lands here: it routes through
     /// `trimmed` with the control-net Hessian certificate, and one
@@ -166,6 +165,12 @@ pub enum TessellateError {
     /// stores no lift, or a ringed spline face's trim is not read in its
     /// chart. This is the lane's one refusal of a loop that does not
     /// close: the door's cause, carried whole.
+    ///
+    /// The curved lane reads the same door for a rimless loop, a wrap
+    /// strip or a pole-to-pole band, whose columns are its lift's
+    /// (`walk::wrap_strip`, `walk::band_columns`): such a face on a body
+    /// whose rows were never completed (built through the Euler doors and
+    /// never finished, `topo::finish`) refuses here too.
     DomainUnread {
         /// The offending face.
         face: FaceKey,
@@ -413,12 +418,10 @@ pub enum TessellateError {
     /// in every profile.
     ///
     /// **Decided on the traversal kinds.** No coordinate, area, triangle
-    /// count or ε is read. The kinds themselves are
-    /// `topo::chart_iso::classify_kind`'s, which splits circle carriers
-    /// on `|axis · chart.axis| > 0.5`; that split is structural only
-    /// because the shape door (`curved::iso_rectangle_shape`) has
-    /// certified every carrier as a rim or a meridian carrier before the
-    /// route hands the face to the walk.
+    /// count or ε is read. The kinds themselves are the shape door's
+    /// (`curved::iso_rectangle_shape`): it certifies each carrier a rim
+    /// or a meridian, at the band, before the route hands the face to
+    /// the walk, and the walk reads that answer.
     ///
     /// **Reachable by input, and invalid (D2 addendum row 1).** A chart
     /// singularity inside a face is a vertex of it: a loop of rims only
@@ -524,7 +527,7 @@ pub enum TessellateError {
     /// restates as a band bounded by two meridians on DIFFERENT columns
     /// meeting at the pole or apex — the form this lane meshes, which
     /// `mesh/tests/loops_with_no_rim.rs` pins on the rimless lune and
-    /// the ball's two bands. A cylinder or torus chart has no
+    /// a ball's two lunes. A cylinder or torus chart has no
     /// singularity for a meridian to end on, so no meridian pair bounds
     /// anything there and the face needs a RIM.
     ///
@@ -686,6 +689,18 @@ pub enum TessellateError {
         /// where the face's lift holds no row for one of the two.
         turn: Option<topo::Deck>,
     },
+    /// A meridian of a pole-to-pole band whose own azimuth stands more than
+    /// a quarter turn from the column its lifted image is at
+    /// (`walk::band_columns`). The image and the azimuth read one meridian
+    /// down two float paths, so they differ by rounding and whole turns
+    /// alone; a gross residual is the body's chart rows contradicting the
+    /// edge (a wrong twin flag, an image of another edge). No door mints one.
+    LiftedColumnOff {
+        /// The refused face.
+        face: FaceKey,
+        /// The meridian edge whose image stands off it.
+        edge: EdgeKey,
+    },
 }
 
 /// Why the trimmed lane refuses a face's shape about a singular row of
@@ -711,9 +726,6 @@ pub enum SphereTrimCause {
     /// domain (a sphere's `|v| > π/2`) mid-edge: the lane meets a row's
     /// point only at a loop vertex.
     PastPole,
-    /// The loop visits one mesh vertex at two chart locations off a
-    /// singular row (a seam traversed twice).
-    SeamTwice,
     /// A projected image comes so near a singular row that its
     /// closed-form azimuth speed bound `|p′|/ρ` is unbounded on it: no
     /// chord schedule is sized, because none is bounded.
@@ -748,7 +760,6 @@ impl SphereTrimCause {
     pub const fn name(self) -> &'static str {
         match self {
             Self::PastPole => "past_pole",
-            Self::SeamTwice => "seam_twice",
             Self::ThroughPole => "through_pole",
             Self::ChordBudget => "chord_budget",
             Self::BothNappes => "both_nappes",
@@ -781,9 +792,9 @@ impl TessellateError {
                  ask for a real sag budget",
             ),
             Self::UnsupportedSurface { .. } => f.write_str(
-                "tessellate: a face's NURBS surface is still the mvfs \
-                 placeholder — there is no description to tessellate against; \
-                 give the face its surface before meshing the body",
+                "tessellate: a face's surface is still pending — there is no \
+                 description to tessellate against; give the face its surface \
+                 before meshing the body",
             ),
             Self::UnsupportedNurbsFace { note, .. } => write!(
                 f,
@@ -806,9 +817,8 @@ impl TessellateError {
                     R::Gap(_) => {
                         "a loop of it has no lift in the face's chart: an edge of it \
                          stores no chart image, or no element on the joint into it, or \
-                         an image its lift does not apply to — the boolean, split and \
-                         sweep doors mint them, and `topo::mint_pcurves` mints them on \
-                         a body built through the Euler doors"
+                         an image its lift does not apply to — the finish completes \
+                         them, so a finished body (`topo::finish`) stores every one"
                     }
                     R::OuterOpen { .. } => {
                         "its outer loop does not close in the face's chart: it winds the \
@@ -822,8 +832,8 @@ impl TessellateError {
                          chart's period"
                     }
                     R::OuterEmpty => {
-                        "its outer loop is one vertex with no edge while the face holds \
-                         rings, so there is no region to place them in"
+                        "its outer loop is one vertex with no edge, so the face has no \
+                         outline and bounds no region to mesh"
                     }
                     R::RingEmpty { .. } => {
                         "a ring of it is one vertex with no edge, which bounds no region \
@@ -1071,10 +1081,6 @@ impl TessellateError {
                         "an edge's image runs past a chart pole or apex mid-edge, and \
                          the trimmed lane meets one only at a loop vertex"
                     }
-                    SphereTrimCause::SeamTwice => {
-                        "its loop visits one vertex at two chart locations off a pole or \
-                         apex (a seam traversed twice)"
-                    }
                     SphereTrimCause::ThroughPole => {
                         "an edge of its boundary passes so near a chart pole or apex that \
                          its image's azimuth speed has no bound to size chords by"
@@ -1132,10 +1138,17 @@ impl TessellateError {
                 }
                 write!(
                     f,
-                    ". The body's chart rows contradict its loop; re-mint them \
-                     (`topo::mint_pcurves`)"
+                    ". The body's chart rows contradict its loop, which a finished \
+                     body's never do: finish it (`topo::finish`), which refuses a stale row"
                 )
             }
+            Self::LiftedColumnOff { .. } => write!(
+                f,
+                "tessellate: a meridian of a face's pole-to-pole band stands more than a \
+                 quarter turn from where the face's stored chart image of it lies, so the \
+                 body's chart rows contradict the edge, which a finished body's never do: \
+                 finish it (`topo::finish`), which refuses a stale row"
+            ),
         }
     }
 }

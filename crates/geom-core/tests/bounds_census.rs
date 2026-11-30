@@ -178,21 +178,6 @@ const ROSTER: &[Site] = &[
         ),
     },
     Site {
-        path: "crates/geom-brep/src/ssi/certify.rs",
-        subject: "composite_form",
-        why: HandedOff("Track Q's; a private helper S88's census names"),
-    },
-    Site {
-        path: "crates/geom-brep/src/ssi/certify.rs",
-        subject: "exact",
-        why: HandedOff("Track Q's; a private helper S88's census names"),
-    },
-    Site {
-        path: "crates/geom-brep/src/ssi/certify.rs",
-        subject: "exact3",
-        why: HandedOff("Track Q's; a private helper S88's census names"),
-    },
-    Site {
         path: "crates/geom-core/src/dual.rs",
         subject: "impl<T> Bounds for Dual<T>",
         why: Impl(
@@ -378,6 +363,18 @@ const ROSTER: &[Site] = &[
              request and one that falls back to a bound. A point it does not certify \
              leaves the request refused as a bound, never built and never read inside, \
              and the margins it does report are classified at the funnel",
+        ),
+    },
+    Site {
+        path: "crates/sweep/src/blend/reach.rs",
+        subject: "sure_below",
+        why: Selection(
+            "`sure`'s other side, whether a depth is certainly below `-escalate`. Its one \
+             reader, `screened`, takes it to choose which support vertices' depths it hands \
+             to `face_clearance_margin`, and that door, not this read, decides whether the \
+             request refuses, classifying the margin at the funnel. A vertex it does not \
+             certify is not read as a feature, the branch the f64 lane takes at the same \
+             value channel",
         ),
     },
     Site {
@@ -583,28 +580,6 @@ const ROSTER: &[Site] = &[
              selects the refusal and never crosses into a certificate; the argument is \
              the `bounds_allowlist` 2026-09-02 certified at-rest entry in `real.rs`, which \
              discloses this as the file's one bracket read",
-        ),
-    },
-    Site {
-        path: "crates/sweep/src/test_support.rs",
-        subject: "arcs_at",
-        why: Selection(
-            "the raw radius-and-station scan `rim_arcs_at` seeds from, and the fixture \
-             selector for the one row whose subject is a set of arcs that is NOT a rim; \
-             same reads and same disposition as `rim_arcs_at` below",
-        ),
-    },
-    Site {
-        path: "crates/sweep/src/test_support.rs",
-        subject: "rim_arcs_at",
-        why: Selection(
-            "a test-side fixture SELECTOR, generic so the interval lane picks its rims \
-             through the same door as f64: which stored circle edge sits at a named \
-             radius and station, both enclosure ends compared against a fixed 1e-9 — a \
-             fixture-selection tolerance, not a kernel predicate. It chooses ONE seed \
-             edge for a request and decides nothing about it (`topo::query::rim_of` \
-             hands back the rim that seed belongs to); at a dual it reads the value \
-             channel's bracket and selects the edge the f64 lane selects",
         ),
     },
 ];

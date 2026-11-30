@@ -25,6 +25,12 @@ fn v<T: Real>(x: f64, y: f64, z: f64) -> Vec3<T> {
     Vec3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z))
 }
 
+/// A unit direction `(x, y, z)`, checked at `f64` and lifted into `T` as
+/// a direction ([`geom_core::UnitVec3::map_scalar`]).
+fn unit<T: Real>(x: f64, y: f64, z: f64) -> geom_core::UnitVec3<T> {
+    geom_core::UnitVec3::checked(Vec3::new(x, y, z)).map_scalar(T::from_f64)
+}
+
 /// `(x, y, z)` turned a third of a turn about `(1, 1, 1)` to `(z, x, y)`,
 /// as `lens_rows::v` turns its own: the boss's floor and the plate's top,
 /// square to `z` here, then span the apex's `y` and `z`.
@@ -62,13 +68,13 @@ const ALPHA: f64 = core::f64::consts::FRAC_PI_6;
 /// The cone of half-angle [`ALPHA`] at `p`, its nappe along `−y`, of
 /// `Face::sense` `sense` (its material inside where set).
 fn cone<T: Real>(p: Point3<T>, sense: bool) -> crate::sector_face::ConeApex<T> {
-    crate::sector_face::ConeApex {
-        apex: p,
-        axis: v(0.0, 1.0, 0.0),
-        half_angle: T::from_f64(ALPHA),
-        u_ref: v(1.0, 0.0, 0.0),
+    crate::sector_face::ConeApex::stated(
+        p,
+        geom_core::UnitVec3::exact_y(),
+        T::from_f64(ALPHA),
+        v(1.0, 0.0, 0.0),
         sense,
-    }
+    )
 }
 
 /// The nappe's unit ruling at azimuth `phi` about `−y`, from `+x`.
@@ -122,9 +128,7 @@ fn halves<T: Real>(
 /// A whole plane through `p` of outward unit `m`, its material behind it.
 fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T> {
     let surface = geom::Surface::Plane {
-        origin: p,
-        normal: m,
-        u_ref: m.cross(v::<T>(1.0, 0.3, 0.7)).normalize(),
+        frame: geom::Frame::new(p, m, m.cross(v::<T>(1.0, 0.3, 0.7)).normalize()),
     };
     let fan = TangentFan::Inside {
         reach: T::from_f64(2.0),
@@ -137,13 +141,13 @@ fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T> {
 /// toward `+x`, its apex `off` from `p`: under the plane `y = 0` its
 /// nearest ruling stands `cos(α + γ)` below a unit out.
 fn tipped_cone<T: Real>(p: Point3<T>, gamma: f64, off: Vec3<T>) -> crate::sector_face::ConeApex<T> {
-    crate::sector_face::ConeApex {
-        apex: p + off,
-        axis: v(gamma.sin(), -gamma.cos(), 0.0),
-        half_angle: T::from_f64(ALPHA),
-        u_ref: v(0.0, 0.0, 1.0),
-        sense: false,
-    }
+    crate::sector_face::ConeApex::stated(
+        p + off,
+        unit(gamma.sin(), -gamma.cos(), 0.0),
+        T::from_f64(ALPHA),
+        v(0.0, 0.0, 1.0),
+        false,
+    )
 }
 
 /// The tipped cone's unit ruling square to its tip toward `±z` (`side`).
@@ -337,9 +341,7 @@ fn a_plane_the_nappe_does_not_keep_off_crosses_it_or_refuses<T: Decide>() {
         let k = edges(1)[0];
         let half = |m: Vec3<T>, along: Vec3<T>| {
             let surface = geom::Surface::Plane {
-                origin: p,
-                normal: m,
-                u_ref: along,
+                frame: geom::Frame::new(p, m, along),
             };
             let fan = TangentFan::Edge {
                 along,
@@ -377,16 +379,12 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
     let (seam, rim_out, rim_in, rim) = (k[0], k[1], k[2], k[3]);
     let r = 0.3;
     let wall = geom::Surface::Cylinder {
-        origin: p - w::<T>(r, 0.0, 0.0),
-        axis: w(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(p - w::<T>(r, 0.0, 0.0), w(0.0, 0.0, 1.0), w(1.0, 0.0, 0.0)),
         radius: T::from_f64(r),
-        u_ref: w(1.0, 0.0, 0.0),
     };
     let bore = geom::Surface::Cylinder {
-        origin: p - w::<T>(r, 0.0, 0.5),
-        axis: w(0.0, 0.0, -1.0),
+        frame: geom::Frame::new(p - w::<T>(r, 0.0, 0.5), w(0.0, 0.0, -1.0), w(1.0, 0.0, 0.0)),
         radius: T::from_f64(r),
-        u_ref: w(1.0, 0.0, 0.0),
     };
     let arc = |edge, bend: f64, circle| Bound {
         edge,
@@ -422,9 +420,7 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
         FaceSector::tangent(surface, sense, m, p, fan, band()).expect("a half-plane")
     };
     let plane = |m: Vec3<T>| geom::Surface::Plane {
-        origin: p,
-        normal: m,
-        u_ref: w(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p, m, w(1.0, 0.0, 0.0)),
     };
     let x = w::<T>(1.0, 0.0, 0.0);
     let (y, z) = (w::<T>(0.0, 1.0, 0.0), w::<T>(0.0, 0.0, 1.0));
@@ -481,9 +477,7 @@ fn two_arcs_of_one_circle_are_kept_as_one<T: Decide>() {
 /// bend apart.
 fn horn<T: Decide>(p: Point3<T>, m: Vec3<T>, d: Vec3<T>, ends: [Bound<T>; 2]) -> TangentPiece<T> {
     let surface = geom::Surface::Plane {
-        origin: p,
-        normal: m,
-        u_ref: m.cross(v::<T>(1.0, 0.3, 0.7)).normalize(),
+        frame: geom::Frame::new(p, m, m.cross(v::<T>(1.0, 0.3, 0.7)).normalize()),
     };
     let fan = TangentFan::Corner {
         d0: d,
@@ -546,10 +540,12 @@ fn a_nappe_is_read_only_beside_a_rest_and_no_horn<T: Decide>() {
         // refuses (two whole tangent planes on one plane), and so does
         // the link.
         let ball = geom::Surface::Sphere {
-            center: p - v::<T>(0.0, 2.0, 0.0),
+            frame: geom::Frame::new(
+                p - v::<T>(0.0, 2.0, 0.0),
+                v(0.0, 1.0, 0.0),
+                v(1.0, 0.0, 0.0),
+            ),
             radius: T::from_f64(2.0),
-            axis: v(0.0, 1.0, 0.0),
-            u_ref: v(1.0, 0.0, 0.0),
         };
         let fan = TangentFan::Inside {
             reach: T::from_f64(2.0),
@@ -577,13 +573,13 @@ fn a_nappe_is_read_only_beside_a_rest_and_no_horn<T: Decide>() {
         );
         // The nappe about `(cos α, −sin α, 0)`, its ruling along `+x`.
         let lobe = TangentPiece::Apex(ApexLobe {
-            cone: crate::sector_face::ConeApex {
-                apex: p,
-                axis: v(c, -s, 0.0),
-                half_angle: T::from_f64(ALPHA),
-                u_ref: v(0.0, 0.0, 1.0),
-                sense: false,
-            },
+            cone: crate::sector_face::ConeApex::stated(
+                p,
+                unit(c, -s, 0.0),
+                T::from_f64(ALPHA),
+                v(0.0, 0.0, 1.0),
+                false,
+            ),
             carrier: carriers(1)[0],
             vertex: p,
             ends: [(v(1.0, 0.0, 0.0), e[3]), (v(1.0, 0.0, 0.0), e[3])],
@@ -846,14 +842,14 @@ fn nappe_by<T: Real>(
     let (s, c) = alpha.sin_cos();
     let along = v::<T>(c * gamma.sin(), -c * gamma.cos(), s) * T::from_f64(reach);
     TangentPiece::Apex(ApexLobe {
-        cone: crate::sector_face::ConeApex {
-            apex: p + off,
-            // The carrier's axis points off the nappe, as a tipped cone's does.
-            axis: v(-gamma.sin(), gamma.cos(), 0.0),
-            half_angle: T::from_f64(alpha),
-            u_ref: v(0.0, 0.0, 1.0),
+        // The carrier's axis points off the nappe, as a tipped cone's does.
+        cone: crate::sector_face::ConeApex::stated(
+            p + off,
+            unit(-gamma.sin(), gamma.cos(), 0.0),
+            T::from_f64(alpha),
+            v(0.0, 0.0, 1.0),
             sense,
-        },
+        ),
         carrier: k,
         vertex: p,
         ends: [(along, e), (along, e)],

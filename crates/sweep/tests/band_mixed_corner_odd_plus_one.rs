@@ -59,8 +59,9 @@ fn chamfer<T: Scalar>(body: &Body<T>, edges: &[EdgeKey], s: f64) -> Result<Blend
 /// bounds allow.
 fn off<T: Scalar>(s: &Surface<T>, p: geom_core::Point3<T>) -> f64 {
     match s {
-        Surface::Plane { origin, normal, .. } => {
-            let d = (p - *origin).dot(*normal);
+        Surface::Plane { frame, .. } => {
+            let (origin, normal) = (frame.origin(), frame.axis());
+            let d = (p - origin).dot(normal);
             d.lo().abs().max(d.hi().abs())
         }
         other => panic!("a chamfer's corner edge joins a {other:?}"),
@@ -83,11 +84,7 @@ fn builds<T: Scalar + topo::CertifiedPolicy>(
     let out = chamfer(body, edges, s).unwrap_or_else(|e| panic!("{what}: builds, got {e:?}"));
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     let c = topo::readback::euler_counts(&out.body);
-    assert_eq!(
-        (c.s, c.genus()),
-        (1, Ok(0)),
-        "{what}: one closed genus-0 shell"
-    );
+    assert_eq!((c.s, c.h()), (1, Ok(0)), "{what}: one closed genus-0 shell");
     assert_naming_totality(body, &out, edges, what);
     let ((v0, pad0), (v1, pad1)) = (volume(body), volume(&out.body));
     let (dv, pad) = (v1 - v0, pad0 + pad1);

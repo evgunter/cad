@@ -35,8 +35,8 @@ use sweep::test_support::{brick, finished, prism};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::boolean::voids::{VoidContainment, VoidEvidence, insert_void};
 use topo::clearance::{
-    BoundVerdict, Budgets, CLEARANCE_MARGIN, CLEARANCE_SUPPORT_GAP, ClearanceBound,
-    DEFAULT_MAX_CELL_DEPTH, SELF_INTERSECTION_GAP, Side, Sweep, Which,
+    BoundVerdict, Budgets, CLEARANCE_DEPTH_GAP, CLEARANCE_MARGIN, CLEARANCE_SUPPORT_GAP,
+    ClearanceBound, DEFAULT_MAX_CELL_DEPTH, SELF_INTERSECTION_GAP, Side, Sweep, Which,
 };
 use topo::{Body, FaceKey, ShellError, Shelled};
 
@@ -255,13 +255,11 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
 /// **The box with a cylindrical void refuses at both scalars before
 /// the cavity gate**: its dilated void crosses the cavity's planar
 /// `x = 3.9` wall at an angle the planar `moved_walls_cross` reads, so
-/// `f64` refuses `OffsetsCross`. At `Interval` the walls' crossings along
-/// the cut line are ordered first (`shell_moved_wall_order`), and two of
-/// them read as an enclosure 1.5 m wide straddling the band's edge: the
-/// order escalates there, one read before the overlap
-/// (`shell_moved_walls_overlap`) would. The fold that ordered them kept
-/// its walk order over that straddle, a silent guess; the decided argmin
-/// refuses it (`work/onecopy/an-argmin-by-decided-comparison-is-spelled-three-ways.md`).
+/// both scalars refuse `OffsetsCross`. At `Interval` the walls'
+/// crossings along the cut line are ordered first
+/// (`shell_moved_wall_order`). The void's wall is one face, so no
+/// crossing straddles a band's edge: the order decides, and the overlap
+/// refuses as at `f64`.
 #[test]
 fn the_box_with_a_cylindrical_void_refuses_at_the_moved_walls_read() {
     let at_f64 = shell(box_with_void::<f64>(), 0.1);
@@ -270,11 +268,12 @@ fn the_box_with_a_cylindrical_void_refuses_at_the_moved_walls_read() {
         "at f64: {:?}",
         at_f64.err()
     );
-    match shell(box_with_void::<Interval>(), 0.1) {
-        Err(ShellError::Escalated { source })
-            if source.predicate == Some("shell_moved_wall_order") => {}
-        other => panic!("at Interval: {:?}", other.map(|_| ())),
-    }
+    let at_interval = shell(box_with_void::<Interval>(), 0.1);
+    assert!(
+        matches!(at_interval, Err(ShellError::OffsetsCross { .. })),
+        "at Interval: {:?}",
+        at_interval.map(|_| ())
+    );
 }
 
 /// **The planar dumbbell still refuses at the planar gate**, which
@@ -297,13 +296,14 @@ fn the_planar_dumbbell_refuses_at_the_planar_gate() {
 }
 
 /// How many of `recorded`'s verdicts and escalations are the clearance
-/// engine's cell readings: its three distance compares and its cells'
+/// engine's cell readings: its four distance compares and its cells'
 /// region readings.
 fn cell_readings(recorded: &geom_core::k_stats::Recorded) -> usize {
     let engine = |p: &str| {
         [
             SELF_INTERSECTION_GAP,
             CLEARANCE_SUPPORT_GAP,
+            CLEARANCE_DEPTH_GAP,
             CLEARANCE_MARGIN,
         ]
         .contains(&p)

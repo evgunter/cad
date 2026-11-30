@@ -21,7 +21,7 @@
 //!
 //! **The one rule** ([`tighten`]): a face whose lattice the rule reads
 //! ([`FaceLattice::of`]: the curved lane's and every trimmed arm's but the
-//! cylinder's) certifies triangles about that lattice's cells, so a
+//! cylinder's, which lays none) certifies triangles about that lattice's cells, so a
 //! boundary chord beside it spans at most one lattice step on each chart
 //! axis: `n ≥ ⌈s_u·Δt/h_u⌉` and `⌈s_v·Δt/h_v⌉`, with `(h_u, h_v)` the
 //! face's lattice steps (its chart row's at its target, the spline arm's
@@ -61,15 +61,15 @@ use geom_brep::{NoSpeedBound, Pcurve};
 use geom_core::Bounds;
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
-use topo::{Body, EdgeKey};
+use topo::{Body, EdgeKey, FaceKey};
 
 use crate::chart_table::{AnalyticRow, ChartRow};
 use crate::nurbs_cert::{FaceBounds, face_bound};
 use crate::sizing::{ceil_count, curvature_step, ellipse_step, sagitta_step, spiric_step};
 use crate::types::TessellateError;
 
-/// The chord pass's output: every edge's chord-point ids and the
-/// parameter schedule they were sampled at.
+/// The chord pass's output: every edge's chord-point ids, the
+/// parameter schedule they were sampled at, and the faces holding them.
 ///
 /// One value rather than two, because they are ONE derivation and
 /// every consumer that reads the ids at a parameter reads both — the
@@ -81,6 +81,38 @@ pub(crate) struct ChordPass {
     pub ids: HashMap<EdgeKey, Vec<u32>>,
     /// The matching per-edge chord parameters (endpoints included).
     pub params: HashMap<EdgeKey, Vec<f64>>,
+    /// **The faces holding each edge's chord points**: the face its
+    /// `he_plus` bounds, then the face its `he_minus` bounds (one face
+    /// twice on an edge one face's loops use twice, a seam). Read once
+    /// per body, here, and through [`ChordPass::across`] only: the
+    /// trimmed lane's shared-side rule reads it
+    /// (`trimmed::faces_across`), and so the memo key folds it
+    /// (`memo::EdgeInputs::across`), off this one copy.
+    holders: HashMap<EdgeKey, [FaceKey; 2]>,
+}
+
+impl ChordPass {
+    /// **The face across edge `ek` from face `fk`**, off
+    /// [`ChordPass::holders`]: the holder that is not `fk`, or `None`
+    /// where `fk` holds both halves (a seam, whose sides between its
+    /// points are `fk`'s own).
+    ///
+    /// # Errors
+    ///
+    /// `MissingEntity` where the pass holds no such edge.
+    pub(crate) fn across(
+        &self,
+        ek: EdgeKey,
+        fk: FaceKey,
+    ) -> Result<Option<FaceKey>, TessellateError> {
+        let holders = self
+            .holders
+            .get(&ek)
+            .ok_or(TessellateError::MissingEntity {
+                what: "the faces holding an edge",
+            })?;
+        Ok(holders.iter().copied().find(|&f| f != fk))
+    }
 }
 
 /// Computes every edge's chord-point ids (minting interior points into
@@ -102,8 +134,9 @@ pub(crate) fn compute_chords(
     // Each face's lattice, read once for the whole pass.
     let mut lattices = HashMap::new();
     let mut counts: HashMap<EdgeKey, usize> = HashMap::new();
+    let mut holders = HashMap::new();
     for (ek, _) in body.edges() {
-        let curve = certified(body, ek)?;
+        let curve = crate::walk::edge_curve(body, ek)?;
         let (t0, t1) = curve.params();
         let span = t1 - t0;
         let target = edge_target(body, routes, ek, delta)?;
@@ -159,12 +192,12 @@ pub(crate) fn compute_chords(
     // The short-loop floor (module docs): raised through `tighten`, so a
     // raised count still lands on every crease joint.
     for (ek, floor) in short_loop_floors(body, &counts) {
-        let curve = certified(body, ek)?;
+        let curve = crate::walk::edge_curve(body, ek)?;
         let n = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, floor)?;
         counts.insert(ek, n);
     }
     for (ek, _) in body.edges() {
-        let curve = certified(body, ek)?;
+        let curve = crate::walk::edge_curve(body, ek)?;
         let (t0, t1) = curve.params();
         let span = t1 - t0;
         let n = counts[&ek];
@@ -191,11 +224,28 @@ pub(crate) fn compute_chords(
         ts.push(t1);
         chords.insert(ek, ids);
         params.insert(ek, ts);
+        holders.insert(ek, edge_holders(body, ek)?);
     }
     Ok(ChordPass {
         ids: chords,
         params,
+        holders,
     })
+}
+
+/// The faces edge `ek`'s two halves bound, `he_plus`'s first
+/// ([`ChordPass::holders`]).
+fn edge_holders(body: &Body<f64>, ek: EdgeKey) -> Result<[FaceKey; 2], TessellateError> {
+    let edge = body
+        .get_edge(ek)
+        .ok_or(TessellateError::MissingEntity { what: "edge" })?;
+    let face = |he| {
+        body.face_of_half_edge(he)
+            .ok_or(TessellateError::MissingEntity {
+                what: "the faces holding an edge",
+            })
+    };
+    Ok([face(edge.he_plus)?, face(edge.he_minus)?])
 }
 
 /// Chord count for a B-spline carrier from the hull-bounded sagitta
@@ -366,7 +416,9 @@ fn tighten(
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
             std::collections::hash_map::Entry::Vacant(e) => {
                 let surface = crate::tessellate::face_surface(body, s.face)?;
-                e.insert(FaceLattice::of(body, s.face, surface, lane, delta, bounds)?)
+                e.insert(FaceLattice::of(
+                    body, routes, s.face, surface, lane, delta, bounds,
+                )?)
             }
         };
         let Some(lattice) = lattice.as_ref() else {
@@ -438,12 +490,12 @@ struct FaceLattice {
 
 /// Which image of a half-edge a face's lane reads.
 enum Reads {
-    /// The curved lane walks its boundary by the iso classification
-    /// (`topo::chart_iso::classify_kind`) on the face's chart and reads no
-    /// stored row, so the rule reads the classifier's image too
+    /// The curved lane walks its boundary at the iso family the shape
+    /// door certified for each half-edge (`crate::curved::Rectangle`) and
+    /// reads no stored row, so the rule reads that image too
     /// (`work/tesslane/rectangle-faces-move-to-the-chart-lane.md` retires
     /// this reader).
-    Iso(topo::chart::Chart<f64>),
+    Iso(crate::curved::Rectangle),
     /// The trimmed lane's analytic arms read the stored row: a rim's, a
     /// meridian's or a ruling's harmonic image, a tilted circle's projected
     /// one, a section conic's focal-section one, a spiric's. On a chart
@@ -483,6 +535,7 @@ impl FaceLattice {
     ///   run.
     fn of(
         body: &Body<f64>,
+        routes: &crate::tessellate::Routes,
         fk: topo::FaceKey,
         surface: &geom::Surface<f64>,
         lane: crate::tessellate::Lane,
@@ -494,21 +547,18 @@ impl FaceLattice {
         Ok(match lane {
             Lane::Planar => None,
             Lane::Curved => {
-                let Some(chart) = topo::chart::Chart::of(surface) else {
-                    unreachable!("Chart::of answers every curved-lane surface: {surface:?}")
-                };
+                let rectangle = routes.rectangle(fk).ok_or(TessellateError::MissingEntity {
+                    what: "a curved-lane face the doors gave no rectangle (router defect)",
+                })?;
                 Some(Self {
                     steps: AnalyticRow::of(body, fk, surface)?.steps(target),
-                    reads: Reads::Iso(chart),
+                    reads: Reads::Iso(rectangle.clone()),
                 })
             }
-            Lane::Trimmed => {
+            Lane::Trimmed | Lane::Walked => {
                 // The spline row borrows the face's cell table, which this
                 // pass is the one to assemble (`face_bound`).
                 if let Some(payload) = surface.spline_chart() {
-                    if payload.is_placeholder() {
-                        return Err(TessellateError::UnsupportedSurface { face: fk });
-                    }
                     face_bound(bounds, payload, fk)?;
                 }
                 match ChartRow::of(body, fk, surface, bounds)? {
@@ -545,19 +595,19 @@ impl FaceLattice {
         let (cache, joints) = match self.reads {
             // The iso image of a circle, exactly: a rim's carrier
             // parameter is its azimuth, a meridian's its minor angle or
-            // latitude. The classifier is total on circles; its `None`
-            // is for conic and spline carriers, surfaced typed rather than
-            // defaulted so a widened classifier cannot pick a direction.
-            Reads::Iso(ref chart) => {
-                let speeds = match topo::chart_iso::classify_kind(chart, curve) {
-                    Some(topo::chart_iso::TravKind::Rim { .. }) => (1.0, 0.0),
-                    Some(topo::chart_iso::TravKind::Meridian { .. }) => (0.0, 1.0),
+            // latitude. The family is the one the shape door certified
+            // for this half-edge; a half-edge it was not asked about is
+            // surfaced typed rather than defaulted, so no direction is
+            // picked for it.
+            Reads::Iso(ref rectangle) => {
+                let speeds = match rectangle.side(hek) {
+                    Some(geom_brep::IsoFamily::V) => (1.0, 0.0),
+                    Some(geom_brep::IsoFamily::U) => (0.0, 1.0),
                     None => {
-                        return Err(refuse(
-                            "an edge a curved-lane face's lattice reads that the iso-curve \
-                             classifier left unclassified — neither rim nor meridian, so no \
-                             grid direction sizes its chords",
-                        ));
+                        return Err(TessellateError::MissingEntity {
+                            what: "a half-edge the shape door did not certify reached a \
+                                   curved-lane face's lattice (router defect)",
+                        });
                     }
                 };
                 return Ok(Ask { speeds, joints: 1 });
@@ -773,17 +823,6 @@ fn circle_radius(carrier: &Curve3<f64>) -> f64 {
     }
 }
 
-/// An edge's certified curve.
-fn certified(body: &Body<f64>, ek: EdgeKey) -> Result<&geom_brep::EdgeCurve<f64>, TessellateError> {
-    let edge = body
-        .get_edge(ek)
-        .ok_or(TessellateError::MissingEntity { what: "edge" })?;
-    body.get_curve_geom(edge.curve)
-        .ok_or(TessellateError::MissingEntity { what: "edge curve" })?
-        .certified()
-        .ok_or(TessellateError::NullScaffoldEdge { edge: ek })
-}
-
 /// **The short-loop floor**: the counts a loop's edges are raised to
 /// where its traversals' chords sum to fewer than three, `⌈3/k⌉` for a
 /// loop of `k` traversals, so every loop draws a polygon of at least
@@ -846,7 +885,7 @@ fn adjacent_faces(body: &Body<f64>, ek: EdgeKey) -> Result<Vec<topo::FaceKey>, T
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::nurbs_cert::tests::Domination;
     use crate::sizing::{
@@ -906,10 +945,12 @@ mod tests {
     #[test]
     fn a_sphere_arm_row_of_a_spline_carrier_refuses() {
         let sphere = geom::Surface::Sphere {
-            center: Point3::new(0.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            ),
             radius: 1.0,
-            axis: geom_core::Vec3::new(0.0, 0.0, 1.0),
-            u_ref: geom_core::Vec3::new(1.0, 0.0, 0.0),
         };
         let quarter = NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
@@ -933,9 +974,9 @@ mod tests {
             other => panic!("a spline carrier's projected row was admitted: {other:?}"),
         }
         let line = Pcurve::IsoLine {
-            p0: geom_core::Point2::new(0.0, 0.0),
-            pl: geom_core::Vec2::new(1.0, 0.0),
-            ends: None,
+            line: geom_brep::ChartLine::row(0.0),
+            at0: 0.0,
+            rate: 1.0,
         };
         assert!(
             matches!(chart_image(&line, EdgeKey::default()),
@@ -947,6 +988,18 @@ mod tests {
 
     /// The chord pass over `body`, its vertex ids minted first.
     fn chords_of(body: &Body<f64>, delta: f64) -> ChordPass {
+        witness_pass(body, delta).0
+    }
+
+    /// **The chord pass a witness run makes over `body` at `delta`**: the
+    /// pass, the shared positions (the vertices' points in arena order,
+    /// then the chord points it mints) and the face bounds it assembled,
+    /// on the witness route table. The setup a unit row of one face's
+    /// polygon reads.
+    pub(crate) fn witness_pass(
+        body: &Body<f64>,
+        delta: f64,
+    ) -> (ChordPass, Vec<geom_core::Point3<f64>>, FaceBounds) {
         let mut positions = Vec::new();
         let mut vids = HashMap::new();
         for (vk, p) in body.vertex_points() {
@@ -956,7 +1009,9 @@ mod tests {
         }
         let mut bounds = FaceBounds::new();
         let routes = crate::tessellate::Routes::witness(body);
-        compute_chords(body, delta, &routes, &vids, &mut positions, &mut bounds).unwrap()
+        let pass =
+            compute_chords(body, delta, &routes, &vids, &mut positions, &mut bounds).unwrap();
+        (pass, positions, bounds)
     }
 
     /// For every side of every edge of `body` whose lattice the rule reads:
@@ -991,7 +1046,8 @@ mod tests {
                     panic!("a refused face")
                 };
                 let Some(lattice) =
-                    FaceLattice::of(body, s.face, surface, lane, delta, &mut bounds).unwrap()
+                    FaceLattice::of(body, &routes, s.face, surface, lane, delta, &mut bounds)
+                        .unwrap()
                 else {
                     continue;
                 };

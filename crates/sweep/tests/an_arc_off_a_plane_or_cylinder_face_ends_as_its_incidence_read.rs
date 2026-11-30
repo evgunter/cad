@@ -89,7 +89,7 @@ fn edge_at<T: Decide + Bounds>(
     let surface = body
         .faces()
         .map(|(_, f)| f.surface)
-        .find(|&k| body.get_surface(k).is_some_and(&chart))
+        .find(|&k| body.get_surface(k).is_ok_and(&chart))
         .expect("the row's chart");
     (edge, start, end, surface)
 }
@@ -143,7 +143,10 @@ fn rows<T: Decide + AtRestPolicy + Bounds>() -> Vec<Row<T>> {
 
     let body = cube::<T>();
     let side = |s: &Surface<T>| match s {
-        Surface::Plane { normal, .. } => normal.x.hi().abs() > 0.5,
+        Surface::Plane { frame, .. } => {
+            let normal = frame.axis();
+            normal.x.hi().abs() > 0.5
+        }
         _ => false,
     };
     let (edge, start, end, chart) = edge_at(&body, [1.0, 1.0, 0.0], [1.0, 1.0, H], side);
@@ -168,7 +171,7 @@ fn check<T: Decide + AtRestPolicy + Bounds>() {
             param_end: T::from_f64(core::f64::consts::PI),
         };
         let refusal = match body.set_edge_curve(edge, spec, Tol::witness()) {
-            Err(EulerOpError::Certification { error }) => error,
+            Err(EulerOpError::DescriptionUncertified { error, .. }) => error,
             other => panic!("{lane}, {what}: the mint reads the arc off its face: {other:?}"),
         };
         assert!(
