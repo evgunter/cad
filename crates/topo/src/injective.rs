@@ -25206,7 +25206,8 @@ mod focal_rows {
         let (ta, tb) = (anomaly_of(&image, -1.2), anomaly_of(&image, 1.0));
         let (far, corner) = (stored(&image, ta), stored(&image, tb));
         assert!(far.1 > corner.1, "the arc's far end is past the rim's line");
-        let end = (0.3, corner.1);
+        // The rim's far end and the arc's lie past the wide cell.
+        let end = (-1.3, corner.1);
         let b = Boundary {
             sense: true,
             edges: vec![
@@ -25218,7 +25219,7 @@ mod focal_rows {
                 (vertex(2), on_cone(end.0, end.1)),
                 (vertex(3), on_cone(far.0, far.1)),
             ]),
-            extent: Some([(-1.2, corner.0), (image.v0 + image.va, far.1)]),
+            extent: Some([(-1.3, corner.0), (image.v0 + image.va, far.1)]),
             outer: None,
         };
         let v = (corner.1 - 0.01, corner.1 + 0.005);
