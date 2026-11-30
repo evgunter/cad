@@ -985,15 +985,19 @@ impl SpanRead<'_> {
     }
 }
 
-/// An `Over` range cut at the interior breakpoints of `breaks` into one
-/// read per span it meets (a point range on a breakpoint reads both
+/// An `Over` range, clamped to the domain, cut at the interior
+/// breakpoints of `breaks` into one read per span it meets (a point range on a breakpoint reads both
 /// spans beside it); any other collapse as given.
 fn span_reads<'a>(breaks: &[f64], c: Collapse<'a>) -> Vec<SpanRead<'a>> {
     let Collapse::Over(range) = c else {
         return vec![SpanRead::Given(c)];
     };
-    let (lo, hi) = (range.start(), range.end());
     let n = breaks.len();
+    // The range on the domain: the chart is the span polynomials there
+    // and nothing past it, as a range hull reads it (a band an ulp past
+    // the domain's end is the rounding of a chord's own reading).
+    let hi = range.end().clamp(breaks[0], breaks[n - 1]);
+    let lo = range.start().clamp(breaks[0], hi);
     let mut cuts = vec![lo];
     cuts.extend(
         breaks[1..n - 1]
@@ -1005,8 +1009,13 @@ fn span_reads<'a>(breaks: &[f64], c: Collapse<'a>) -> Vec<SpanRead<'a>> {
     let mut out = Vec::new();
     for w in cuts.windows(2) {
         if w[0] < w[1] {
+            // The locator in `[a, b)`, which names the span: on a range
+            // an ulp wide the midpoint rounds up to `b`, which at the
+            // domain's end names no span
+            // ([`cell_midpoint`](super::cells::cell_midpoint)'s rule).
+            let m = geom::mid_param(w[0], w[1]);
             out.push(SpanRead::Span {
-                mid: geom::mid_param(w[0], w[1]),
+                mid: if m < w[1] { m } else { w[0] },
                 t: Interval::from_bounds(w[0], w[1]),
             });
         }
@@ -4380,5 +4389,39 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// **A hairline range at the domain's end reads its span.** The
+    /// teapot's spout union held a chord `0.9999999999999996 → 1` on a
+    /// rational wall; its column bound read `[1 − ulp, 1]`, whose rounded
+    /// midpoint is `1`, which names no span, and a band an ulp past the
+    /// chart's `v = 1`; either alone refused the face's flux.
+    #[test]
+    fn a_hairline_range_at_the_domains_end_reads_its_span() {
+        let lo = 1.0f64.next_down();
+        let range = ParamRange::new(lo, 1.0).unwrap();
+        let reads = span_reads(&[0.0, 0.5, 1.0], Collapse::Over(range));
+        let [SpanRead::Span { mid, t }] = reads.as_slice() else {
+            panic!("one span read")
+        };
+        assert!(
+            *mid >= lo && *mid < 1.0,
+            "the locator {mid} names the last span"
+        );
+        assert!(
+            t.lo() == lo && t.hi() == 1.0,
+            "the read is the whole range: {t:?}"
+        );
+        // The same chord's column, read an ulp past the domain's end,
+        // read `[−∞, ∞]` at the span before the range was clamped.
+        let past = ParamRange::new(0.75, 1.0f64.next_up()).unwrap();
+        let reads = span_reads(&[0.0, 0.5, 1.0], Collapse::Over(past));
+        let [SpanRead::Span { t, .. }] = reads.as_slice() else {
+            panic!("one span read")
+        };
+        assert!(
+            t.lo() == 0.75 && t.hi() == 1.0,
+            "the read stops at the domain: {t:?}"
+        );
     }
 }

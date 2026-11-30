@@ -1869,6 +1869,31 @@ pub fn wall3_pinned(e: &BooleanError, tol: Tol) -> bool {
         )
 }
 
+/// **The spout's union, measured** at the printed resolution beside its
+/// two operands: `(union, cup, spout)` volumes, or `None` where the union
+/// refuses (ε = 1e-12, [`wall3_probe`]).
+///
+/// # Panics
+///
+/// Where a body that built does not measure at the printed resolution.
+pub fn spout_union_volumes(tol: Tol) -> Option<[f64; 3]> {
+    let (r, ev) = evaluated(tol);
+    join_outcome(&ev, r.spout_union).ok()?;
+    let volume = |id: RecipeNodeId, what: &str| {
+        let body = body_at(&ev, id, tol);
+        pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, crate::printed())
+            .unwrap_or_else(|e| panic!("{what} measures: {e}"))
+            .met()
+            .unwrap_or_else(|e| panic!("{what} meets the printed resolution: {e}"))
+            .volume
+    };
+    Some([
+        volume(r.spout_union, "the spout's union"),
+        volume(r.cup, "the cup"),
+        volume(r.spout, "the spout"),
+    ])
+}
+
 /// The scene's recipe, built and evaluated. Both the render walk and
 /// the wall-probe test (`tests/teapot.rs`) go through here, so the probes are pinned
 /// against the evaluation the scene actually draws from rather than a
