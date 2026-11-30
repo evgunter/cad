@@ -39,8 +39,8 @@ use geom::SurfaceKind;
 use geom_core::{Tol, Vec3};
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{
-    assert_naming_totality, ball_poled_z, boss, cube, plane_sphere_external_cut, realized,
-    rim_arcs_at,
+    RevolvedBody, assert_naming_totality, ball_poled_z, boss_rims, cube, keyed,
+    plane_sphere_external_cut, realized,
 };
 use topo::boolean::BooleanOp;
 use topo::query::{self, SurfaceKindSet};
@@ -53,8 +53,8 @@ fn tol() -> Tol {
 /// The boss after the repair every boolean consumer runs: its flat top
 /// is one plane annulus and the dome rim is that annulus's ring, which
 /// is what routes the rim to the LADDER door.
-fn repaired_boss(up: bool) -> Body<f64> {
-    let mut b = boss(up, tol());
+fn repaired_boss(up: bool) -> RevolvedBody<f64> {
+    let mut b = keyed::boss(up, tol());
     b.merge_coplanar_faces(tol())
         .expect("the pole-split caps repair");
     b
@@ -132,9 +132,10 @@ fn the_boss_dome_rims_meridians_run_pole_to_rim_and_the_carve_is_naming_total() 
         } else {
             "the dimple rim"
         };
-        let source = topo::test_support::finished("source", repaired_boss(up), tol());
-        let arcs = rim_arcs_at(&source, 0.5, 1.0);
-        assert_eq!(arcs.len(), 2, "{name}: the rim is two arcs across the seam");
+        let made = repaired_boss(up);
+        let source = topo::test_support::finished("source", made.body.clone(), tol());
+        let arcs = made.rim_in(&source, 0, boss_rims::DOME);
+        assert_eq!(arcs.len(), 1, "{name}: the rim is one closed edge");
         let keeps = rim_side_keeps_the_source_key(&source, &arcs);
         assert_eq!(
             keeps,
@@ -212,11 +213,7 @@ fn pipped_die() -> (Body<f64>, Vec<EdgeKey>) {
 #[test]
 fn the_pip_rims_meridians_run_rim_to_pole_and_the_carve_is_naming_total() {
     let (source, rim) = pipped_die();
-    assert_eq!(
-        rim.len(),
-        2,
-        "the pip rim is two arcs across the ball's seam"
-    );
+    assert_eq!(rim.len(), 1, "the pip rim is one closed edge");
     let keeps = rim_side_keeps_the_source_key(&source, &rim);
     assert_eq!(
         keeps,
