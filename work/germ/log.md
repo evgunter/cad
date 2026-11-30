@@ -2233,3 +2233,4 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
 - 2026-11-30 23:05 — **U4c: `short_arcs_at_a_crescents_tip` lost its build.** An `Unsettled(Tangency)` plane window reaches a Zero end.
   - **Ruling:** the window goes to the end's vertex only if its in-span stretch is decided within ζ of the plane, by its own predicate in metres; otherwise it stays at the frontier. It needs rows and a mutant, and is a deviation.
   - The slow set runs without the 15 heavy rows (left to the nightly).
+- 2026-11-30 23:40 — **U4c crescent arm refined.** The bound is one-sided: `min(above, below)` is decided within ζ, so the stretch never passes more than ζ to the far side. The orchestrator's two-sided wording could never hold for a `cross` window. It is accepted, rowed with mutants, and `short_arcs_at_a_crescents_tip` builds again.
