@@ -109,13 +109,32 @@ fn a_wiggle_vanishing_at_the_whole_schedule_must_refuse() {
         ),
         Err(e) => {
             println!("R1 wiggle a={a:e}: true sup {truth:e} -> refused: {e:?}");
-            if let PlaneNurbsRefusal::Limb { margin, .. } = e {
-                let value = upper(margin);
-                assert!(
-                    value >= truth * 0.5,
-                    "the certified bound must dominate the true displacement: \
-                     {value:e} < {truth:e}"
-                );
+            // The wall's image follows the carrier's own foot path, which
+            // leaves the band between two samples: the refusal is limb
+            // 1's reading of the first foot past the band, a sample's
+            // distance and no bound on the displacement. A limb 2
+            // refusal's margin is a bound, and must dominate it.
+            match e {
+                PlaneNurbsRefusal::Limb {
+                    limb: geom_brep::SsiLimb::OnLocus,
+                    margin,
+                } => {
+                    let value = upper(margin);
+                    assert!(
+                        value > band().zero() && value <= truth * 1.01,
+                        "the foot past the band is off the wall by no more than the \
+                         displacement: {value:e} against {truth:e}"
+                    );
+                }
+                PlaneNurbsRefusal::Limb { margin, .. } => {
+                    let value = upper(margin);
+                    assert!(
+                        value >= truth * 0.5,
+                        "the certified bound must dominate the true displacement: \
+                         {value:e} < {truth:e}"
+                    );
+                }
+                other => panic!("the wiggle refuses at a limb: {other:?}"),
             }
         }
     }

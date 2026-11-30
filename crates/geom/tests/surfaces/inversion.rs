@@ -162,9 +162,7 @@ fn a_seam_point_is_answered_at_both_chart_points() {
 #[test]
 fn a_point_off_the_wall_has_no_foot_within_the_radius() {
     let wall = closed_wall();
-    let off = wall
-        .invert_within(Point3::new(0.0, 0.0, 0.5), 0.5)
-        .unwrap();
+    let off = wall.invert_within(Point3::new(0.0, 0.0, 0.5), 0.5).unwrap();
     assert!(
         off.feet.is_empty() && off.unsettled.is_empty(),
         "nothing of the wall is within half a metre of its axis: {off:?}"

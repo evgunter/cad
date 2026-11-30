@@ -188,8 +188,8 @@ fn the_chart_with_no_exact_image_reads_its_fitted_one() {
 /// pushed `1e-3` off the axis: the probe's three points (the ends and a
 /// quarter in, in the first sub-arc) lie on the row, but the row is no
 /// circle over its second sub-arc, which the certificate reads. The
-/// carrier is off the wall there, so the fitted path refuses on the
-/// cylinder.
+/// carrier is off the wall there past the band, so the wall has no image
+/// of it and the lane refuses at limb 1's reading of the foot.
 #[test]
 fn an_image_its_certificate_refuses_is_not_read() {
     let (carrier, params) = (rim(1.0), (0.0, TURN));
@@ -216,10 +216,19 @@ fn an_image_its_certificate_refuses_is_not_read() {
         .is_err(),
         "the certificate refuses the bent row"
     );
+    // The carrier stands off the bent wall past the band, so the wall
+    // has no image of it: limb 1's reading of the first foot past the
+    // band, before any exact image is read.
     let got = limbs(&carrier, params, &bent, &annulus(2, TURN));
     assert!(
-        matches!(fell_back(&got), Some((Some(_), _))),
-        "the bent cylinder's fitted image refuses, past its image's refusal: {got:?}"
+        matches!(
+            got,
+            Err(PlaneNurbsRefusal::Limb {
+                limb: SsiLimb::OnLocus,
+                ..
+            })
+        ),
+        "the bent cylinder holds no image of the rim, which stands off it: {got:?}"
     );
 }
 

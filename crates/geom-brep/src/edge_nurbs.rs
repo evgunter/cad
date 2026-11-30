@@ -3101,19 +3101,21 @@ where
     use crate::carrier_image::ImageRefusal;
     let image = crate::carrier_image::carrier_image(carrier, params, wall, band).map_err(|e| {
         match (e, partner) {
-            // Beside an analytic partner, a miss past the cap stands
-            // behind what the partner's limbs refuse of the carrier
-            // alone, by the one rule.
-            (ImageRefusal::Miss(missed), Some(partner)) => {
-                refusal(crate::ssi::certify::partner_before_image_miss(
-                    missed,
-                    carrier,
-                    params,
-                    partner,
-                    band,
-                    &mut crate::ssi::certify::Refused::default(),
-                ))
-            }
+            // Beside an analytic partner, the image's own reading (a miss
+            // past the cap, a foot off the wall) stands behind what the
+            // partner's limbs refuse of the carrier alone, by the one
+            // rule.
+            (
+                ImageRefusal::Miss(missed) | ImageRefusal::OffWall { read: missed, .. },
+                Some(partner),
+            ) => refusal(crate::ssi::certify::partner_before_image_miss(
+                missed,
+                carrier,
+                params,
+                partner,
+                band,
+                &mut crate::ssi::certify::Refused::default(),
+            )),
             (e, _) => e.into_lane(),
         }
     })?;
@@ -3157,6 +3159,21 @@ impl crate::carrier_image::ImageLane for PlaneNurbsRefusal {
         Self::FootPointInconclusive {
             sample: node,
             last_distance,
+        }
+    }
+    // Limb 1's reading of the foot there, as the lane's own limb 1
+    // refuses a carrier off its wall.
+    fn off_wall(_t: f64, read: SsiError) -> Self {
+        refusal(read)
+    }
+    fn ambiguous_branch(_t: f64, _apart: f64) -> Self {
+        Self::Unsupported {
+            what: crate::carrier_image::AMBIGUOUS_BRANCH,
+        }
+    }
+    fn closed_side(_t: f64) -> Self {
+        Self::Unsupported {
+            what: crate::carrier_image::CLOSED_SIDE,
         }
     }
     fn fit() -> Self {

@@ -3568,6 +3568,27 @@ impl crate::carrier_image::ImageLane for PcurveCertifyError {
             ending: FittedEnding::FootUnsettled,
         }
     }
+    // Limb 1's reading of the foot there, as the fitted door refuses a
+    // carrier off its chart.
+    fn off_wall(_t: f64, read: crate::ssi::SsiError) -> Self {
+        ssi_refusal(read)
+    }
+    fn ambiguous_branch(_t: f64, _apart: f64) -> Self {
+        Self::FittedCertificate {
+            limb: None,
+            what: crate::carrier_image::AMBIGUOUS_BRANCH,
+            magnitude: None,
+            ending: FittedEnding::NotYet,
+        }
+    }
+    fn closed_side(_t: f64) -> Self {
+        Self::FittedCertificate {
+            limb: None,
+            what: crate::carrier_image::CLOSED_SIDE,
+            magnitude: None,
+            ending: FittedEnding::NotYet,
+        }
+    }
     fn fit() -> Self {
         Self::FittedCertificate {
             limb: None,

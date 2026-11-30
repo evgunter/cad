@@ -1179,6 +1179,30 @@ pub(crate) fn image_miss<T: Decide>(miss: f64, band: Band) -> SsiError {
     }
 }
 
+/// **Whether a carrier's point stands off a wall past the band**, as
+/// limb 1 reads a foot ([`SsiLimb::OnLocus`], the predicate limb 1's own
+/// re-projection decides at): `distance` is the carrier's distance from
+/// its foot on the wall. `None` where the band holds it, decided zero or
+/// read in the band, which limb 1 then says of the image; the refusal
+/// where it is decided past the band, or is no number.
+pub(crate) fn off_wall<T: Decide>(distance: f64, band: Band) -> Option<SsiError> {
+    let limb = SsiLimb::OnLocus;
+    match decide_reported(
+        "ssi_on_locus_foot",
+        Margin::of(T::from_computed(distance)),
+        band,
+    ) {
+        Ok(Decided {
+            sign: Sign::Zero, ..
+        }) => None,
+        Ok(Decided { margin, .. }) => Some(SsiError::CertificateLimb { limb, margin }),
+        Err(cause) if cause.margin.is_invalid() => {
+            Some(SsiError::CertificateEscalated { limb, cause })
+        }
+        Err(_) => None,
+    }
+}
+
 /// Limb 2's verdict on where [`subdivide`] stopped, and its bound: the
 /// bound or the break's value, each decided at `arm`'s predicate.
 /// Interval arithmetic answers with `f64` bounds, lifted here so the
@@ -2626,14 +2650,17 @@ impl Located {
     }
 }
 
-/// **The one refusal order of an image that missed past its cap**
-/// ([`SsiLimb::ImageMiss`], decided or escalated), wherever a carrier is
-/// read against an analytic partner and a spline wall: the trace, the
-/// residual lane and the incidence lane. The miss may be the carrier's
-/// own fault (one no net encloses, one off the partner), so what the
-/// partner's limbs 1 and 2 refuse of the carrier alone stands first, and
-/// the miss stands where they hold. Any other refusal stands as itself.
-/// A spline pair has no analytic partner, and its image's miss stands.
+/// **The one refusal order of an image's own reading**, wherever a
+/// carrier is read against an analytic partner and a spline wall (the
+/// trace, the residual lane and the incidence lane): its miss past its
+/// cap ([`SsiLimb::ImageMiss`], decided or escalated), or limb 1's
+/// reading of a foot the carrier stands off past the band
+/// ([`SsiLimb::OnLocus`], `carrier_image`'s `OffWall`). Either may be
+/// the carrier's own fault (one no net encloses, one off the partner),
+/// so what the partner's limbs 1 and 2 refuse of the carrier alone
+/// stands first, and the image's reading stands where they hold. Any
+/// other refusal stands as itself. A spline pair has no analytic
+/// partner, and its image's reading stands.
 pub(crate) fn partner_before_image_miss<T: Decide + Bounds + CertifiedEnclosure>(
     missed: SsiError,
     carrier: &Curve3<T>,
@@ -2645,10 +2672,10 @@ pub(crate) fn partner_before_image_miss<T: Decide + Bounds + CertifiedEnclosure>
     if !matches!(
         missed,
         SsiError::CertificateLimb {
-            limb: SsiLimb::ImageMiss,
+            limb: SsiLimb::ImageMiss | SsiLimb::OnLocus,
             ..
         } | SsiError::CertificateEscalated {
-            limb: SsiLimb::ImageMiss,
+            limb: SsiLimb::ImageMiss | SsiLimb::OnLocus,
             ..
         }
     ) {

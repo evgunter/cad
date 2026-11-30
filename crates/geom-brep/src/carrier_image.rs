@@ -76,11 +76,6 @@ pub(crate) const CLOSED_FORM_SPANS: usize = 8;
 /// reads the miss between those midpoints too, and over-reads it.
 pub(crate) const IMAGE_MISS: f64 = 1.0 / 16.0;
 
-/// The share of the carrier's own standoff from the wall, at a reading,
-/// that the image's miss there may be where that is the larger allowance
-/// (D9).
-pub(crate) const IMAGE_STANDOFF_SHARE: f64 = 0.25;
-
 /// The most rounds of knot insertion (D9). Each halves the spans that
 /// miss, so the last round's are `2⁻²⁴` of the chain's.
 pub(crate) const IMAGE_ROUNDS: usize = 24;
@@ -88,9 +83,10 @@ pub(crate) const IMAGE_ROUNDS: usize = 24;
 /// The most knots an image holds past its chain's (D9).
 pub(crate) const IMAGE_KNOTS: usize = 4096;
 
-/// How many of the seed grid's nearest points [`nearest`] settles a foot
-/// from (D9).
-const START_SEEDS: usize = 8;
+/// The unit fraction of the carrier's span the foot path is entered at
+/// (D9): its middle, a function of the span alone, never of an edge's
+/// interval within a longer carrier.
+const ENTRY: f64 = 0.5;
 
 /// How deep a step of the foot path is halved where the projection does
 /// not settle from the last foot ([`follow`], D9).
@@ -103,6 +99,14 @@ const CROSSING_HALVINGS: u32 = 60;
 /// How near a chain's knot, on the unit interval, a break of the path
 /// is that knot's ([`crossing`]).
 const CREASE_SNAP: f64 = 1e-13;
+
+/// What a lane says of a carrier with no one path on the wall
+/// ([`ImageRefusal::AmbiguousBranch`]).
+pub(crate) const AMBIGUOUS_BRANCH: &str = "the wall has several points within the tolerance of the carrier, farther apart than the tolerance (sheets of the wall too close to tell apart), so the carrier has no one image on it";
+
+/// What a lane says of a carrier that crosses a closed side
+/// ([`ImageRefusal::ClosedSide`]).
+pub(crate) const CLOSED_SIDE: &str = "the carrier crosses a side of the wall's chart that the wall closes across (a seam), and an image across a seam is not built yet";
 
 /// Why a carrier has no image on a wall.
 #[derive(Debug)]
@@ -121,6 +125,36 @@ pub(crate) enum ImageRefusal {
         /// read).
         last_distance: f64,
     },
+    /// The carrier stands off the wall past the band at the parameter
+    /// `t`: no point of the wall is within the band of it there, or the
+    /// path's own foot there is farther than the band. The reading is
+    /// limb 1's of that foot ([`crate::ssi::certify::off_wall`]), the
+    /// distance its margin.
+    OffWall {
+        /// The parameter.
+        t: f64,
+        /// The distance, as limb 1 decides it.
+        read: crate::ssi::SsiError,
+    },
+    /// Several points of the wall lie within the band of the carrier at
+    /// the parameter `t`, farther apart than the band: sheets of the
+    /// wall the band does not tell apart, and no one path.
+    AmbiguousBranch {
+        /// The parameter.
+        t: f64,
+        /// The largest distance between two of them, in metres.
+        apart: f64,
+    },
+    /// The carrier crosses a side of the wall's chart that the wall
+    /// closes across (a seam) at the parameter `t`: its path continues
+    /// in the chart's cover, which the image does not yet follow
+    /// (`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`).
+    /// A carrier that leaves the wall across an open side is
+    /// [`Self::OffWall`].
+    ClosedSide {
+        /// The parameter.
+        t: f64,
+    },
     /// The interpolation through the feet refused.
     Fit,
     /// The image still missed the carrier's foot path at the cap. The
@@ -132,7 +166,7 @@ pub(crate) enum ImageRefusal {
     Miss(crate::ssi::SsiError),
 }
 
-/// **A lane's vocabulary for an image's refusal**: the four words every
+/// **A lane's vocabulary for an image's refusal**: the seven words every
 /// reader of the image states, each handed all the refusal carries.
 /// [`ImageRefusal::into_lane`] is the one conversion; a lane that drops
 /// a datum does so here, where its word is written.
@@ -142,6 +176,14 @@ pub(crate) trait ImageLane: Sized {
     /// The foot path stopped short of the carrier's parameter `t`, at
     /// the chain's foot `node`.
     fn foot(t: f64, node: u32, last_distance: f64) -> Self;
+    /// The carrier stands off the wall past the band at `t`: limb 1's
+    /// reading of the foot there.
+    fn off_wall(t: f64, read: crate::ssi::SsiError) -> Self;
+    /// Several points of the wall within the band of the carrier at `t`,
+    /// `apart` metres from one another.
+    fn ambiguous_branch(t: f64, apart: f64) -> Self;
+    /// The carrier crosses a closed side of the wall's chart at `t`.
+    fn closed_side(t: f64) -> Self;
     /// The interpolation through the feet refused.
     fn fit() -> Self;
     /// The image missed past the cap: the sampled reading, in limb 2's
@@ -160,6 +202,9 @@ impl ImageRefusal {
                 node,
                 last_distance,
             } => E::foot(t, node, last_distance),
+            Self::OffWall { t, read } => E::off_wall(t, read),
+            Self::AmbiguousBranch { t, apart } => E::ambiguous_branch(t, apart),
+            Self::ClosedSide { t } => E::closed_side(t),
             Self::Fit => E::fit(),
             Self::Miss(read) => E::miss(read),
         }
@@ -335,14 +380,11 @@ where
     let mut chain = chain(carrier, params, domain).ok_or(ImageRefusal::Fit)?;
     let chain_knots = chain.len();
     let tol = IMAGE_MISS * band.zero();
-    // The first foot, from the chain's own first step.
     let lines = knot_lines(wall, degree);
-    let first = start(
-        &read,
-        wall,
-        (0.0, greville(&chain, degree).get(1).copied()),
-        band,
-    )?;
+    // The path's entry: the wall's one point within the band of the
+    // carrier at the middle of its span, read once the span has passed
+    // the domain door below.
+    let mut first: Option<Foot> = None;
     // The crossings of the wall's knot lines the chain holds a knot at:
     // the unit fraction, the line's axis and its value.
     let mut on_line: Vec<(f64, usize, f64)> = Vec::new();
@@ -356,7 +398,11 @@ where
             .and_then(|flat| flat.on_domain(t0, t1))
             .map_err(|e| domain_refusal(t0, t1, &e))?;
         let nodes = greville(&chain, degree);
-        let mut feet = path(&read, wall, &nodes, first)?;
+        let first = match first {
+            Some(first) => first,
+            None => *first.insert(entry(&read, wall, band)?),
+        };
+        let mut feet = path(&read, wall, &nodes, first, band)?;
         // A foot at a crossing of a wall's knot line lies on the line:
         // the spans either side of it each end in their own cell.
         for foot in &mut feet {
@@ -385,18 +431,18 @@ where
         for (i, pair) in feet.windows(2).enumerate() {
             let at = 0.5 * (pair[0].at + pair[1].at);
             #[allow(clippy::cast_possible_truncation)]
-            let (miss, standoff) = miss(&read, wall, (at, i as u32 + 1), image.eval(at))?;
-            // Where the carrier itself stands off the wall, the image is
-            // held to a share of that standoff: a finer image changes
-            // nothing a certificate reads of such a carrier, and the
-            // path of one that ends on a side of the rectangle bends
-            // there by a share of it.
-            let tol = tol.max(IMAGE_STANDOFF_SHARE * standoff);
+            let miss = miss(
+                &read,
+                wall,
+                band,
+                (pair[0], at, i as u32 + 1),
+                image.eval(at),
+            )?;
             if miss <= tol {
                 continue;
             }
             worst = worst.max(miss);
-            match crossing(&read, wall, &lines, (pair[0], pair[1])) {
+            match crossing(&read, wall, &lines, (pair[0], pair[1]), band) {
                 Some(crease) => creases.push(crease),
                 None => add.extend(span_middle(&chain, at)),
             }
@@ -491,21 +537,31 @@ fn rectangle<T: Decide + Bounds>(wall: &NurbsSurface<T>) -> [(f64, f64); 2] {
 /// unit fraction of the crossing, found by halving the way between the
 /// feet [`CROSSING_HALVINGS`] times with the path followed to each
 /// middle, with the line's multiplicity, axis and value. `None` where the feet lie on
-/// one side of every line, or a middle's foot is not reached. Of two
-/// lines crossed, the first listed.
+/// one side of every line, or a middle's foot is not reached. A foot on
+/// a line, its neighbour off it, is the crossing itself. Of two lines
+/// crossed, the first listed.
 fn crossing<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
     lines: &[KnotLine],
     (a, b): (Foot, Foot),
+    band: Band,
 ) -> Option<(f64, usize, usize, f64)>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
     let along = |f: &Foot, axis: usize| if axis == 0 { f.uv.x } else { f.uv.y };
-    let &(axis, k, multiplicity) = lines
-        .iter()
-        .find(|(axis, k, _)| (along(&a, *axis) - k) * (along(&b, *axis) - k) < 0.0)?;
+    // A line the two feet lie on either side of, or one of them lies on
+    // and the other does not: the path's kink is then at that foot.
+    let &(axis, k, multiplicity) = lines.iter().find(|(axis, k, _)| {
+        let (da, db) = (along(&a, *axis) - k, along(&b, *axis) - k);
+        da * db < 0.0 || ((da == 0.0) != (db == 0.0))
+    })?;
+    for foot in [&a, &b] {
+        if along(foot, axis) == k {
+            return Some((foot.at, multiplicity, axis, k));
+        }
+    }
     let start = along(&a, axis) > k;
     let (mut near, mut far) = (a, b);
     for _ in 0..CROSSING_HALVINGS {
@@ -513,7 +569,7 @@ where
         if !(near.at < at && at < far.at) {
             break;
         }
-        let foot = follow(read, wall, near, at, FOLLOW_HALVINGS).ok()?;
+        let foot = follow(read, wall, near, at, band, FOLLOW_HALVINGS).ok()?;
         if (along(&foot, axis) > k) == start {
             near = foot;
         } else {
@@ -606,69 +662,131 @@ fn span_middle(knots: &[f64], at: f64) -> Option<f64> {
 
 /// **The image's miss of the foot path** at the unit fraction `at`,
 /// short of the chain's foot `node`, where the image reads the chart
-/// point `p`: the distance between the
-/// wall's point at `p` and its point at the carrier's foot there, which
-/// Newton reaches from `p`; zero where that is under [`resolution`].
-/// Poison reads `+∞`. Beside it, the carrier's distance from that foot.
+/// point `p`: the distance on the wall between the wall's point at `p`
+/// and the path's own foot there, continued from the path's foot `near`
+/// ([`follow`]), never a foot searched for from the image's point. Zero
+/// where that is under [`resolution`]. Poison reads `+∞`.
 ///
 /// # Errors
 ///
-/// [`ImageRefusal::Foot`] where that foot does not converge.
+/// The path's refusal where it is not followed to `at` ([`stopped`]).
 fn miss<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
-    (at, node): (f64, u32),
+    band: Band,
+    (near, at, node): (Foot, f64, u32),
     p: Point2<f64>,
-) -> Result<(f64, f64), ImageRefusal>
+) -> Result<f64, ImageRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let (_, foot, standoff) =
-        settle(wall, read.point(at), (p.x, p.y)).map_err(|last_distance| {
-            let (t0, t1) = read.domain;
-            ImageRefusal::Foot {
-                t: t0 + (t1 - t0) * at,
-                node,
-                last_distance,
-            }
-        })?;
-    let here = wall.eval(T::from_computed(p.x), T::from_computed(p.y));
-    let d = mid((here - foot).norm());
+    let foot = follow(read, wall, near, at, band, FOLLOW_HALVINGS)
+        .map_err(|stop| stopped(read, wall, band, &stop, node))?;
+    let on = |q: Point2<f64>| wall.eval(T::from_computed(q.x), T::from_computed(q.y));
+    let here = on(p);
+    let d = mid((here - on(foot.uv)).norm());
     if d.is_nan() {
-        return Ok((f64::INFINITY, standoff));
+        return Ok(f64::INFINITY);
     }
     // A miss the wall's own evaluation does not resolve is none.
-    Ok((if d <= resolution(here) { 0.0 } else { d }, standoff))
+    Ok(if d <= resolution(here) { 0.0 } else { d })
 }
 
-/// The foot path at `nodes`, by continuation from its first foot.
+/// **The path's entry**: the wall's one point within the band of the
+/// carrier at [`ENTRY`], by the all-answers inversion
+/// (`NurbsSurface::invert_within`, within the band's far edge), so the
+/// sheet is the carrier's own whatever the wall's other sheets and
+/// however its chart is cut.
+///
+/// # Errors
+///
+/// [`ImageRefusal::OffWall`] where no point of the wall is that near;
+/// [`ImageRefusal::AmbiguousBranch`] where several are, farther apart
+/// than the band; [`ImageRefusal::ClosedSide`] where several are one
+/// point of the wall (the entry is on a seam, which the path would
+/// cross); [`ImageRefusal::Foot`] where the inversion leaves a cell
+/// unsettled.
+fn entry<T>(read: &Read<'_, T>, wall: &NurbsSurface<T>, band: Band) -> Result<Foot, ImageRefusal>
+where
+    T: Decide + Bounds + geom_core::CertifiedEnclosure,
+{
+    let p = read.point(ENTRY);
+    let (t0, t1) = read.domain;
+    let t = t0 + (t1 - t0) * ENTRY;
+    let unsettled = |last_distance| ImageRefusal::Foot {
+        t,
+        node: 0,
+        last_distance,
+    };
+    let found = wall
+        .invert_within(p, band.escalate())
+        .map_err(|_| unsettled(f64::NAN))?;
+    if !found.unsettled.is_empty() {
+        return Err(unsettled(f64::NAN));
+    }
+    match found.feet.as_slice() {
+        [] => {
+            // Nothing of the wall is within the band: the distance the
+            // refusal carries is the projection's own.
+            let d = wall
+                .project(p)
+                .map(|foot| mid(foot.distance))
+                .map_err(|e| unsettled(e.last_distance))?;
+            match crate::ssi::certify::off_wall::<T>(d, band) {
+                Some(read) => Err(ImageRefusal::OffWall { t, read }),
+                None => Err(unsettled(d)),
+            }
+        }
+        [one] => Ok(Foot {
+            at: ENTRY,
+            uv: Point2::new(one.u, one.v),
+            standoff: mid(one.distance),
+        }),
+        many => {
+            let apart = many
+                .iter()
+                .flat_map(|a| many.iter().map(move |b| mid((a.foot - b.foot).norm())))
+                .fold(0.0, f64::max);
+            if apart <= band.zero() {
+                Err(ImageRefusal::ClosedSide { t })
+            } else {
+                Err(ImageRefusal::AmbiguousBranch { t, apart })
+            }
+        }
+    }
+}
+
+/// The foot path at `nodes`, by continuation from its entry, forward to
+/// the nodes past it and backward to those before.
 fn path<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
     nodes: &[f64],
-    first: Foot,
+    entry: Foot,
+    band: Band,
 ) -> Result<Vec<Foot>, ImageRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let mut feet = Vec::with_capacity(nodes.len());
-    let Some((&at0, rest)) = nodes.split_first() else {
+    if nodes.is_empty() {
         return Err(ImageRefusal::Fit);
-    };
-    let mut last = Foot { at: at0, ..first };
-    feet.push(last);
-    for (i, &at) in rest.iter().enumerate() {
-        #[allow(clippy::cast_possible_truncation)]
-        let node = i as u32 + 1;
-        last = follow(read, wall, last, at, FOLLOW_HALVINGS).map_err(|last_distance| {
-            let (t0, t1) = read.domain;
-            ImageRefusal::Foot {
-                t: t0 + (t1 - t0) * at,
-                node,
-                last_distance,
-            }
-        })?;
-        feet.push(last);
+    }
+    let split = nodes.partition_point(|at| *at < entry.at);
+    let mut feet = vec![entry; nodes.len()];
+    let forward = split..nodes.len();
+    let backward = (0..split).rev();
+    for order in [
+        Box::new(forward) as Box<dyn Iterator<Item = usize>>,
+        Box::new(backward),
+    ] {
+        let mut last = entry;
+        for i in order {
+            #[allow(clippy::cast_possible_truncation)]
+            let node = i as u32;
+            last = follow(read, wall, last, nodes[i], band, FOLLOW_HALVINGS)
+                .map_err(|stop| stopped(read, wall, band, &stop, node))?;
+            feet[i] = last;
+        }
     }
     Ok(feet)
 }
@@ -676,55 +794,6 @@ where
 /// A settled foot ([`settle`]) as a foot of the path.
 fn settled<T: geom_core::Real>(at: f64, (uv, _, standoff): Settled<T>) -> Foot {
     Foot { at, uv, standoff }
-}
-
-/// **The wall's nearest point to `p`**, over the whole wall: Newton's
-/// foot from each of the [`START_SEEDS`] nearest points of the
-/// projection's own seed grid (`geom::PROJECT_SEEDS_PER_SPAN` a side of
-/// every span cell, scanned in ascending order), the nearest of them
-/// kept and the first of equals. One seed's foot can be a far sheet's
-/// where a wall folds back within a grid step of itself; the carrier's
-/// start lies on the wall, so its own sheet's foot is the nearer.
-///
-/// # Errors
-///
-/// The last distance read, where no seed settles.
-fn nearest<T>(wall: &NurbsSurface<T>, p: Point3<T>) -> Result<Settled<T>, f64>
-where
-    T: Decide + Bounds + geom_core::CertifiedEnclosure,
-{
-    let breaks = [wall.knot_values_u(), wall.knot_values_v()]
-        .map(|knots| knots.breakpoints().map(mid).collect::<Vec<f64>>());
-    let n = geom::PROJECT_SEEDS_PER_SPAN;
-    #[allow(clippy::cast_precision_loss)]
-    let at = |a: f64, b: f64, i: usize| a + (b - a) * (i as f64 / (n - 1) as f64);
-    let mut seeds: Vec<(f64, f64, f64)> = Vec::new();
-    for su in breaks[0].windows(2) {
-        for sv in breaks[1].windows(2) {
-            for i in 0..n {
-                for j in 0..n {
-                    let (u, v) = (at(su[0], su[1], i), at(sv[0], sv[1], j));
-                    let d = wall.eval(T::from_computed(u), T::from_computed(v)) - p;
-                    let d2 = mid(d.dot(d));
-                    if !d2.is_nan() {
-                        seeds.push((d2, u, v));
-                    }
-                }
-            }
-        }
-    }
-    // A stable sort: equal distances keep the scan's order.
-    seeds.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut best: Result<Settled<T>, f64> = Err(f64::NAN);
-    for &(_, u, v) in seeds.iter().take(START_SEEDS) {
-        match (settle(wall, p, (u, v)), &best) {
-            (Ok(foot), Ok(held)) if foot.2 < held.2 => best = Ok(foot),
-            (Ok(foot), Err(_)) => best = Ok(foot),
-            (Err(d), Err(_)) => best = Err(d),
-            _ => {}
-        }
-    }
-    best
 }
 
 /// Whether the wall's points at two chart points are one, within the
@@ -737,122 +806,119 @@ where
     mid((at(a) - at(b)).norm()) <= band.zero()
 }
 
-/// **The path's first foot**: the wall's nearest point to the carrier's
-/// start ([`nearest`]). Where that lies on a side of the rectangle the wall closes
-/// across, the same point of the wall is on the far side too: the nearer
-/// of the two is taken, and of two as near as the band tells apart, the
-/// one the path's first step leaves into the rectangle from.
-fn start<T>(
-    read: &Read<'_, T>,
-    wall: &NurbsSurface<T>,
-    (at, next): (f64, Option<f64>),
-    band: Band,
-) -> Result<Foot, ImageRefusal>
+/// Whether the chart point `uv` lies on a side of the wall's rectangle
+/// that the wall closes across ([`closes`]).
+fn on_closed_side<T>(wall: &NurbsSurface<T>, uv: Point2<f64>, band: Band) -> bool
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let p = read.point(at);
-    let refused = |last_distance| {
-        let (t0, t1) = read.domain;
-        ImageRefusal::Foot {
-            t: t0 + (t1 - t0) * at,
-            node: 0,
-            last_distance,
-        }
-    };
-    let mut best = nearest(wall, p)
-        .map(|foot| settled(at, foot))
-        .map_err(refused)?;
-    for (axis, (lo, hi)) in rectangle(wall).into_iter().enumerate() {
-        let here = if axis == 0 { best.uv.x } else { best.uv.y };
-        let far = if here == lo {
-            hi
-        } else if here == hi {
-            lo
-        } else {
-            continue;
-        };
-        let across = if axis == 0 {
-            Point2::new(far, best.uv.y)
-        } else {
-            Point2::new(best.uv.x, far)
-        };
-        if !closes(wall, best.uv, across, band) {
-            continue;
-        }
-        let Ok(other) = settle(wall, p, (across.x, across.y)) else {
-            continue;
-        };
-        let other = settled(at, other);
-        let tied = (other.standoff - best.standoff).abs() <= band.zero();
-        let leaves = |f: &Foot| {
-            // Whether the path's first step, as the wall's tangents at
-            // `f` predict it, leaves the rectangle across this side.
-            let Some(next) = next else { return false };
-            let Some(step) = predicted(wall, f.uv, mid3(read.point(next) - p)) else {
+    rectangle(wall)
+        .into_iter()
+        .enumerate()
+        .any(|(axis, (lo, hi))| {
+            let here = if axis == 0 { uv.x } else { uv.y };
+            let far = if here == lo {
+                hi
+            } else if here == hi {
+                lo
+            } else {
                 return false;
             };
-            let (x, d) = if axis == 0 {
-                (f.uv.x, step.0)
+            let across = if axis == 0 {
+                Point2::new(far, uv.y)
             } else {
-                (f.uv.y, step.1)
+                Point2::new(uv.x, far)
             };
-            (x == lo && d < 0.0) || (x == hi && d > 0.0)
-        };
-        if (tied && leaves(&best) && !leaves(&other)) || (!tied && other.standoff < best.standoff) {
-            best = other;
-        }
-    }
-    Ok(best)
+            closes(wall, uv, across, band)
+        })
 }
 
-/// The chart step the wall's tangents at `uv` predict for the carrier's
-/// step `dc`: its least-squares pull-back. `None` where the tangents do
-/// not span a plane there (a collapsed row, a pole).
-fn predicted<T>(wall: &NurbsSurface<T>, uv: Point2<f64>, dc: Vec3<f64>) -> Option<(f64, f64)>
+/// Why a step of the path reached no foot ([`follow`]).
+enum Stop {
+    /// The projection did not settle: the last distance it read.
+    Unsettled(f64),
+    /// The foot it settled at stands off the carrier past the band:
+    /// limb 1's reading of it, and its chart point.
+    Off(crate::ssi::SsiError, Point2<f64>),
+}
+
+/// Where the path stopped: the unit fraction it did not reach, and why.
+struct Stopped {
+    at: f64,
+    why: Stop,
+}
+
+/// A stopped path's refusal. A foot off the carrier past the band, on a
+/// side the wall closes across, is the carrier crossing that side
+/// ([`ImageRefusal::ClosedSide`]); anywhere else it is the carrier
+/// leaving the wall ([`ImageRefusal::OffWall`]).
+fn stopped<T>(
+    read: &Read<'_, T>,
+    wall: &NurbsSurface<T>,
+    band: Band,
+    stop: &Stopped,
+    node: u32,
+) -> ImageRefusal
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let jet = wall.ders(T::from_computed(uv.x), T::from_computed(uv.y));
-    let (su, sv) = (mid3(jet.du), mid3(jet.dv));
-    let (a, b, d) = (su.dot(su), su.dot(sv), sv.dot(sv));
-    let det = a * d - b.powi(2);
-    if det.is_nan() || det <= 1e-12 * a * d {
-        return None;
+    let (t0, t1) = read.domain;
+    let t = t0 + (t1 - t0) * stop.at;
+    match &stop.why {
+        Stop::Unsettled(last_distance) => ImageRefusal::Foot {
+            t,
+            node,
+            last_distance: *last_distance,
+        },
+        Stop::Off(_, uv) if on_closed_side(wall, *uv, band) => ImageRefusal::ClosedSide { t },
+        Stop::Off(read, _) => ImageRefusal::OffWall {
+            t,
+            read: read.clone(),
+        },
     }
-    let (fu, fv) = (su.dot(dc), sv.dot(dc));
-    Some(((d * fu - b * fv) / det, (a * fv - b * fu) / det))
 }
 
-/// **The next foot of the path**, at the unit fraction `at`: the
-/// projection's from the last foot's chart point, so it is the last
-/// one's own sheet's and side's, not the wall's nearest point found
-/// afresh. Where that does not settle (a carrier point near a focal
-/// line of the wall, where the projection's step has no size), the path
-/// is followed through the halfway parameter instead, `halvings` deep.
+/// **The next foot of the path**, at the unit fraction `at` on either
+/// side of the last: the projection's from the last foot's chart point,
+/// so it is the last one's own sheet's and side's, not the wall's
+/// nearest point found afresh, and it is a foot only where the carrier
+/// stands within the band of it, decided as limb 1 decides a foot
+/// ([`crate::ssi::certify::off_wall`]). Where the projection does not
+/// settle (a carrier point near a focal line of the wall) or the foot is
+/// off the carrier past the band (a step long enough to land on another
+/// sheet), the path is followed through the halfway parameter instead,
+/// `halvings` deep.
 ///
 /// # Errors
 ///
-/// The last distance the projection read, where no halving reaches a
-/// foot.
+/// Where no halving reaches a foot within the band: the fraction
+/// nearest the last foot it stopped short of, and why.
 fn follow<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
     last: Foot,
     at: f64,
+    band: Band,
     halvings: u32,
-) -> Result<Foot, f64>
+) -> Result<Foot, Stopped>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let last_distance = match settle(wall, read.point(at), (last.uv.x, last.uv.y)) {
-        Ok(foot) => return Ok(settled(at, foot)),
-        Err(last_distance) => last_distance,
+    let why = match settle(wall, read.point(at), (last.uv.x, last.uv.y)) {
+        Ok(foot) => {
+            let foot = settled(at, foot);
+            match crate::ssi::certify::off_wall::<T>(foot.standoff, band) {
+                None => return Ok(foot),
+                Some(read) => Stop::Off(read, foot.uv),
+            }
+        }
+        Err(last_distance) => Stop::Unsettled(last_distance),
     };
     let half = 0.5 * (last.at + at);
-    if halvings == 0 || !(last.at < half && half < at) {
-        return Err(last_distance);
+    let between = (last.at < half && half < at) || (at < half && half < last.at);
+    if halvings == 0 || !between {
+        return Err(Stopped { at, why });
     }
-    let through = follow(read, wall, last, half, halvings - 1)?;
-    follow(read, wall, through, at, halvings - 1)
+    let through = follow(read, wall, last, half, band, halvings - 1)?;
+    follow(read, wall, through, at, band, halvings - 1)
 }

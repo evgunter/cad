@@ -2492,6 +2492,21 @@ impl crate::carrier_image::ImageLane for SsiError {
     fn foot(t: f64, _node: u32, last_distance: f64) -> Self {
         Self::FootPointInconclusive { t, last_distance }
     }
+    // Limb 1's reading of the foot there: the trace's limb refusal
+    // carries no parameter of its own.
+    fn off_wall(_t: f64, read: Self) -> Self {
+        read
+    }
+    fn ambiguous_branch(_t: f64, _apart: f64) -> Self {
+        Self::UnsupportedCertificate {
+            what: crate::carrier_image::AMBIGUOUS_BRANCH,
+        }
+    }
+    fn closed_side(_t: f64) -> Self {
+        Self::UnsupportedCertificate {
+            what: crate::carrier_image::CLOSED_SIDE,
+        }
+    }
     fn fit() -> Self {
         Self::UnsupportedCertificate {
             what: crate::edge_nurbs::PCURVE_FIT_REFUSAL,

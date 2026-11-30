@@ -208,10 +208,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             (Some(first), Some(last)) => last.b - first.a,
             _ => 0.0,
         };
-        let same = (
-            INVERT_SAME_FOOT * width(&su),
-            INVERT_SAME_FOOT * width(&sv),
-        );
+        let same = (INVERT_SAME_FOOT * width(&su), INVERT_SAME_FOOT * width(&sv));
         let mut stack: Vec<(Cut, Cut, u32)> = Vec::new();
         for cu in su.iter().rev() {
             for cv in sv.iter().rev() {

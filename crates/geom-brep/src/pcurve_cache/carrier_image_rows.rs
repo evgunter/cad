@@ -511,14 +511,19 @@ fn image_gap(
 ///   the wall on the far side of its rectangle;
 /// - an arc from azimuth −1 to the seam ends at `u = 1`.
 ///
-/// Each image holds its carrier to the image's share of the band. A
-/// path across the seam leaves the rectangle and is refused on its
-/// miss.
+/// Each image holds its carrier to the image's share of the band: the
+/// path is entered at the middle of the arc, where the wall has one
+/// chart point, and reaches the seam from inside. An arc across the seam
+/// crosses a side the wall closes across, mid-span, and is refused as
+/// that: its path continues in the chart's cover, which the image does
+/// not follow yet
+/// (`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`).
 ///
-/// Red against: the first foot taken as the nearest point alone (the
-/// second arc starts at `u = 0`, stalls against the rectangle's side and
-/// is refused), and each foot taken as the wall's nearest point with no
-/// continuation (the third arc's last foot reads `u = 0`).
+/// Red against: the first foot taken as the wall's nearest point to the
+/// arc's start (the second arc starts at `u = 0`, stalls against the
+/// rectangle's side and is refused), and each foot taken as the wall's
+/// nearest point with no continuation (the third arc's last foot reads
+/// `u = 0`).
 #[test]
 fn the_foot_path_reads_a_closed_walls_seam_from_the_side_it_runs_on() {
     let wall = closed_wall();
@@ -562,17 +567,22 @@ fn the_foot_path_reads_a_closed_walls_seam_from_the_side_it_runs_on() {
             );
         }
     }
-    let across = lane.general_image(&circle(1.0), (-0.5, 0.5), &wall, band());
-    assert!(
-        matches!(
-            across,
-            Err(PcurveCertifyError::FittedCertificate {
-                limb: Some(crate::ssi::SsiLimb::ImageMiss),
-                ..
-            })
-        ),
-        "an arc across the seam is refused on its image's miss: {across:?}"
-    );
+    // Across the seam at the arc's middle, where the entry has two chart
+    // points, and off its middle, where the path meets the side.
+    for span in [(-0.5, 0.5), (-0.2, 0.4), (-0.4, 0.2)] {
+        let across = lane.general_image(&circle(1.0), span, &wall, band());
+        assert!(
+            matches!(
+                across,
+                Err(PcurveCertifyError::FittedCertificate {
+                    limb: None,
+                    what: crate::carrier_image::CLOSED_SIDE,
+                    ..
+                })
+            ),
+            "an arc over {span:?} crosses the seam and is refused as that: {across:?}"
+        );
+    }
 }
 
 /// A hairpin: the cubic profile from `(0, 0)` out along `x` and back to
@@ -604,15 +614,16 @@ fn folded_wall(gap: f64) -> NurbsSurface<f64> {
 /// others of its points (the row's own check), and the image follows the
 /// upper one, holding the carrier to the band.
 ///
-/// Red against: the first foot taken from the nearest seed alone, and
-/// each foot taken as the projection's with no continuation (either
-/// reads a foot `gap` below the carrier and the image misses it).
+/// Red against: the path entered at the foot the seed grid's nearest
+/// point reaches (a foot `gap` below the carrier: the carrier reads off
+/// the wall there), and each foot taken as the projection's with no
+/// continuation.
 #[test]
 fn the_foot_path_stays_on_the_sheet_its_carrier_lies_on() {
     let gap = 0.02;
     let wall = folded_wall(gap);
     let at = |t: f64| wall.eval(0.8 - 0.25 * t, 0.3 + 0.5 * t);
-    let points: Vec<Point3<f64>> = (0..=16).map(|i| at(f64::from(i) / 16.0)).collect();
+    let points: Vec<Point3<f64>> = (0..=128).map(|i| at(f64::from(i) / 128.0)).collect();
     let carrier = Curve3::Nurbs(Arc::new(NurbsCurve3::interpolate(&points, 3).unwrap()));
     let jumps = (0..=64)
         .filter(|i| {
@@ -635,7 +646,7 @@ fn the_foot_path_stays_on_the_sheet_its_carrier_lies_on() {
     let lowest = (0..=64)
         .map(|i| image.eval(f64::from(i) / 64.0).x)
         .fold(f64::INFINITY, f64::min);
-    // The carrier is a cubic through 17 points of the upper sheet, so it
+    // The carrier is a cubic through 129 points of the upper sheet, so it
     // stands off that sheet between them: its distance from the sheet,
     // each foot followed from the chart point the carrier was drawn
     // through. The image holds it to that standoff and the band: its
@@ -1059,6 +1070,85 @@ fn the_image_at_each_scalar_is_one_curve_to_the_band() {
         assert!(
             apart <= band().zero(),
             "{what}: the two scalars' images are {apart:e} m apart on the wall"
+        );
+    }
+}
+
+/// **An arc starting within the band short of a seam is imaged.** The
+/// circle of [`closed_wall`] from an azimuth `1e-15` to `1e-10` rad
+/// short of the seam, through it and on to 1 rad: the carrier's first
+/// point is on the far side of the seam by less than the band, where the
+/// wall's nearest point by any seed is at `u = 1`. The path is entered
+/// at the arc's middle and followed back to its start, whose foot is the
+/// seam's own at `u = 0`, within the band of the carrier, so the image
+/// holds the whole arc to the band.
+///
+/// Red against: the path started at the wall's nearest point to the
+/// carrier's start (`u = 1`: the path stalls against that side, and with
+/// a share of the carrier's standoff allowed the image, 0.96 m off the
+/// arc, came back `Ok`).
+#[test]
+fn an_arc_starting_within_the_band_short_of_a_seam_is_imaged() {
+    let wall = closed_wall();
+    let circle = Curve3::circle(
+        Point3::new(0.0, 0.0, 0.5),
+        Vec3::new(0.0, 0.0, 1.0),
+        1.0,
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let lane = FittedLane::<f64>::certified();
+    let within = 0.1 * band().zero();
+    for short in [1e-15, 1e-14, 1e-13, 1e-12, 1e-11, 1e-10] {
+        if short > within {
+            continue;
+        }
+        let span = (-short, 1.0);
+        let image = lane
+            .general_image(&circle, span, &wall, band())
+            .unwrap_or_else(|e| panic!("an arc starting {short:e} rad short of the seam: {e:?}"));
+        let gap = image_gap(&circle, span, &wall, &image);
+        let start = image.eval(span.0).x;
+        assert!(
+            gap <= band().zero() && start <= 1e-9,
+            "an arc starting {short:e} rad short of the seam is held to the band from \
+             u = 0: {gap:e} m off, starting at u = {start}"
+        );
+    }
+}
+
+/// **The path's entry is the carrier's own sheet however the far sheet's
+/// chart is cut.** [`the_foot_path_stays_on_the_sheet_its_carrier_lies_on`]'s
+/// carrier, on [`folded_wall`] with 50 to 400 knots inserted into the
+/// lower sheet's stretch of `u` (the same surface): the seed grid is
+/// then dense on the lower sheet and sparse on the upper, and every one
+/// of its nearest points is the lower sheet's. The image is the upper
+/// sheet's at every cut.
+///
+/// Red against: the entry taken from the seed grid's nearest points
+/// (the image lies wholly on the lower sheet, 1.7e-2 m off the carrier,
+/// and with a share of that standoff allowed it came back `Ok`).
+#[test]
+fn the_entry_is_the_carriers_sheet_however_the_far_sheet_is_cut() {
+    let gap = 0.02;
+    for dense in [50_u32, 100, 200, 400] {
+        let add: Vec<f64> = (1..dense)
+            .map(|i| 0.45 * f64::from(i) / f64::from(dense))
+            .collect();
+        let wall = folded_wall(gap).refine_knots_u(&add).unwrap();
+        let at = |t: f64| wall.eval(0.8 - 0.25 * t, 0.3 + 0.5 * t);
+        let points: Vec<Point3<f64>> = (0..=128).map(|i| at(f64::from(i) / 128.0)).collect();
+        let carrier = Curve3::Nurbs(Arc::new(NurbsCurve3::interpolate(&points, 3).unwrap()));
+        let image = FittedLane::<f64>::certified()
+            .general_image(&carrier, (0.0, 1.0), &wall, band())
+            .unwrap_or_else(|e| panic!("{dense} cuts: the carrier is imaged: {e:?}"));
+        let miss = image_gap(&carrier, (0.0, 1.0), &wall, &image);
+        let lowest = (0..=64)
+            .map(|i| image.eval(f64::from(i) / 64.0).x)
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            miss <= 1e-3 * gap && lowest > 0.5,
+            "{dense} cuts: the image is the upper sheet's: {miss:e} m off the carrier, u down \
+             to {lowest}"
         );
     }
 }
