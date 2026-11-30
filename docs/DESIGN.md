@@ -325,7 +325,7 @@ of them is a defect.
 | Topology construction | the Euler operators | [topology.operators] |
 | A vertex's neighbourhood cut by a surface: its sector walk, the cuts and their germs, the germs' order, the null-edge plan and the mint at a vertex | `topo::star`; a verb supplies its sides and which circle carries its chords | [one-way] |
 | A cavity's birth | `topo::insert_void` | [topology.conventions] |
-| A body's at-rest validity | one gate, for native and imported bodies alike: the scalar's `finish`, the one place a body's verdict is derived; a certificate is a fact about its support and is read wherever that support is bit-identical and derived wherever it is not, so a finish carries the embedding fact of each face pair it finds unchanged in a finished operand, and asks the rest, and an edge's or pcurve row's certificate is carried by every door that keeps its support; a finished body moved by an isometry stays finished and asks only the session box again; the finish also completes a body's pcurve rows before its verdict, the one place they become complete: it drops rows on dead half-edges, keeps every stored row and derives each missing one, so no producer mints to close and a stale row is refused rather than replaced; in construction state a door keeps a stored row current or drops it; a move carries the rows under a motion and re-derives them under a reflection;  doors take and return finished bodies, and none re-gates. One exception, Ev on PR 6371: at the box scalars (`Interval`, `Sym`) the doors that end in the scalar's leaf (`AtRestPolicy::leaf`) return tier 2 alone, and the consumer that takes a finished body finishes it (`topo::take`), until `work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`. Those doors are the sweep doors (extrude, revolve, loft, sweep, the tube) and the `⊔` graft | [topology.tiers], [import] |
+| A body's at-rest validity | one gate, for native and imported bodies alike: the scalar's `finish`, the one place a body's verdict is derived; a certificate is a fact about its support and is read wherever that support is bit-identical and derived wherever it is not, so a finish carries the embedding fact of each face pair it finds unchanged in a finished operand, and asks the rest, and an edge's or pcurve row's certificate is carried by every door that keeps its support; a finished body moved by an isometry stays finished and asks only the session box again; the finish also completes a body's pcurve rows before its verdict, and the same completion runs early where a reader inside the pipeline needs the rows: it drops rows on dead half-edges, keeps every stored row and derives each missing one, so no producer mints to close and a stale row is refused rather than replaced; in construction state a door keeps a stored row current or drops it; a move carries the rows under a motion and re-derives them under a reflection;  doors take and return finished bodies, and none re-gates. One exception, Ev on PR 6371: at the box scalars (`Interval`, `Sym`) the doors that end in the scalar's leaf (`AtRestPolicy::leaf`) return tier 2 alone, and the consumer that takes a finished body finishes it (`topo::take`), until `work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`. Those doors are the sweep doors (extrude, revolve, loft, sweep, the tube) and the `⊔` graft | [topology.tiers], [import] |
 | Contact records across an op | one lineage, one carry | [topology.records] |
 | Which description a glued pair keeps | decided once, at the glue | [coincidence.booleans] |
 | An edge's geometry | one intensional description; every representation a certified cache | [edges] |
@@ -480,10 +480,11 @@ curve pairs.
   scalar, no longer carry it. A continuous
   value that varies over the box is no choice: chosen at the nominal
   values, it is wrong everywhere else, so the lane builds it. The one
-  such value a lane takes from `f64` is a solved parameter with no
-  closed form, admitted by a check at the lane scalar that leaves
-  every member of the box within the band, and refused where no one
-  number does (`crates/geom-core/README.md`, DL5.2).
+  such value a lane takes from `f64` is a proposal: a solved parameter
+  with no closed form, or a fitted image, admitted by a check at the
+  lane scalar that leaves every member of the box within the band, and
+  refused where no one value does (`crates/geom-core/README.md`,
+  DL5.2).
 - **The editor-core evaluation service is generic over `Real`.** M10's
   error-propagation UI rides the same memoization / cancelation /
   per-node-result machinery as f64 rebuilds; no parallel path.
@@ -951,11 +952,27 @@ tiers".
   more than K·ε apart. Where faces do meet, or a face is read against
   itself, the question reads from the verdict what tier 3 decided
   there (an edge's class and turn, an end, a pole or apex vertex) and
-  decides none of it. Over each cell it reads the rate at which the
-  two faces part, the faces' rates summed, levered at how far the
-  narrower of them runs from what they share, measured across it
-  ([tolerance.epsilon]), never at a cell of the question's own
-  subdivision, and that passes by more than the band. Where tier 3
+  decides none of it. Beside what two faces share they are within the
+  band of each other whatever their angle ([topology.census]), and so
+  are the edges that meet there, so there the question cannot ask for
+  distance between what meets. It asks what it asks of pieces that do
+  not meet: each part of either face's boundary that does not meet
+  what they share (an edge with no vertex on it, a vertex off it) is
+  more than the band from the other face, and neither face lies
+  wholly within the band of the other. It reads both through the
+  angle between the two faces (across an edge, the wedge or what is
+  left of the turn, whichever is less; that it is an angle at all is
+  the edge's class, tier 3's), levered as every angle is at the reach
+  of the geometry it governs ([tolerance.epsilon]): how far the
+  narrower face runs out from what they share to where it first ends,
+  at the nearest such part or at its own far side, whichever is
+  nearer. That run times the angle's sine, taken as one from a right
+  angle on (no point of a face is farther from the other face than
+  from what they share), passes by more than the band. The run is a
+  fact of the face that tier 3 keeps, never a cell of the question's
+  own subdivision, which shrinks as the walk cuts; and a certified
+  cell is discharged whole, so the pair that holds it answers for
+  every such part in it. Where tier 3
   holds no fact, that reading is the only one. A cell holds none of a
   face only where it lies off the face. A
   reading inside the band refuses as ambiguous, never as Holds or

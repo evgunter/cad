@@ -38,13 +38,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::approx::band;
-use geom::{Curve3, Surface};
-use geom_core::{Point2, Tol, Vec3};
+use geom::Surface;
+use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::blend::BlendError;
 use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{arcs_at, one_edge_rim_at, revolved_about_y};
+use sweep::test_support::{
+    CircleAt, RevolvedBody, Within, assert_circle_census, keyed, rim_trim_on,
+};
 use topo::construction::Construct;
 use topo::construction::FaceSurface;
 use topo::{Body, EdgeKey, validate_geometric};
@@ -76,8 +78,22 @@ fn bud_profile() -> Vec<(Point2<f64>, f64)> {
     ]
 }
 
-fn bud() -> Body<f64> {
-    revolved_about_y(bud_profile(), Revolution::Full, tol())
+/// [`bud_profile`]'s vertices by the rim each revolves to.
+mod bud_rims {
+    /// `(0.2, 0)`: the bore meets the base.
+    pub(super) const BORE_BASE: usize = 0;
+    /// `(0.8, 0.6)`: the mouth, where the sphere meets the cone.
+    pub(super) const MOUTH: usize = 2;
+    /// `(0.35, 0.75)`: the lip, where the cone meets the top.
+    pub(super) const LIP: usize = 3;
+}
+
+fn bud() -> RevolvedBody<f64> {
+    bud_at(Revolution::Full)
+}
+
+fn bud_at(rev: Revolution<f64>) -> RevolvedBody<f64> {
+    keyed::revolved_about_y(bud_profile(), rev, tol())
 }
 
 fn census(body: &Body<f64>) -> (usize, usize, usize) {
@@ -143,9 +159,9 @@ fn the_bud_mouth_rim_fillets_to_a_tier_3_valid_solid_with_a_pinned_census() {
         (5, 8, 5),
         "the bud is five walls, five latitude rims and its three curved walls' seams"
     );
-    let mouth = one_edge_rim_at(&source, 0.8, 0.6);
+    let mouth = source.one_edge_rim(0, bud_rims::MOUTH);
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(&source.body, tol()),
         &[mouth],
         R,
         tol(),
@@ -192,9 +208,9 @@ fn the_bud_mouth_rim_fillets_to_a_tier_3_valid_solid_with_a_pinned_census() {
 #[test]
 fn the_bud_band_meets_its_two_supports_on_the_closed_form_circles() {
     let source = bud();
-    let mouth = one_edge_rim_at(&source, 0.8, 0.6);
+    let mouth = source.one_edge_rim(0, bud_rims::MOUTH);
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(&source.body, tol()),
         &[mouth],
         R,
         tol(),
@@ -206,31 +222,26 @@ fn the_bud_band_meets_its_two_supports_on_the_closed_form_circles() {
     let sphere_trim = (cx / (1.0 - R), cy / (1.0 - R));
     // On the cone: `c + n̂·r`.
     let cone_trim = (cx + R / s10, cy + 3.0 * R / s10);
-    // The two new closed circles on the filleted body are exactly these.
+    // The two new closed circles on the filleted body are exactly
+    // these: one of the record's rim trims on each, and no other edge
+    // on either. The closed forms re-derive the kernel's arithmetic, so
+    // the trims land within rounding of them.
     for (want_r, want_y, which) in [
         (sphere_trim.0, sphere_trim.1, "sphere"),
         (cone_trim.0, cone_trim.1, "cone"),
     ] {
-        let e = one_edge_rim_at(&out.body, want_r, want_y);
-        let c = out
-            .body
-            .get_curve_geom(out.body.get_edge(e).unwrap().curve)
-            .unwrap()
-            .certified()
-            .unwrap();
-        let Curve3::Circle(conic_k) = *c.carrier() else {
-            panic!("a trim circle")
-        };
-        let frame = conic_k.frame();
-        let center = frame.origin();
-        let radius = conic_k.radius();
-        assert!(
-            (radius - want_r).abs() < 1e-12,
-            "the {which} trim circle's radius is {want_r}, got {radius}"
-        );
-        assert!(
-            (center.y - want_y).abs() < 1e-12 && center.x.abs() < 1e-12,
-            "the {which} trim circle sits at y = {want_y}, got {center:?}"
+        rim_trim_on(
+            &out,
+            CircleAt {
+                centre: Point3::new(0.0, want_y, 0.0),
+                axis: Vec3::new(0.0, 1.0, 0.0),
+                radius: want_r,
+            },
+            Within {
+                length: 1e-12,
+                angle: 1e-12,
+            },
+            &format!("the {which} trim circle"),
         );
     }
 }
@@ -242,9 +253,9 @@ fn the_bud_band_meets_its_two_supports_on_the_closed_form_circles() {
 #[test]
 fn the_bud_band_is_a_ring_free_wall_with_two_closed_circles_and_a_slit() {
     let source = bud();
-    let mouth = one_edge_rim_at(&source, 0.8, 0.6);
+    let mouth = source.one_edge_rim(0, bud_rims::MOUTH);
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(&source.body, tol()),
         &[mouth],
         R,
         tol(),
@@ -279,14 +290,18 @@ fn the_bud_band_is_a_ring_free_wall_with_two_closed_circles_and_a_slit() {
 /// the bore's base (cylinder×plane).
 #[test]
 fn the_bud_lip_and_bore_rims_fillet_through_their_own_arms() {
-    for (rim_r, rim_y, radius, which) in [
-        (0.35, 0.75, 0.03, "the lip (cone-plane)"),
-        (0.2, 0.0, 0.03, "the bore's base (cylinder-plane)"),
+    for (rim_v, radius, which) in [
+        (bud_rims::LIP, 0.03, "the lip (cone-plane)"),
+        (
+            bud_rims::BORE_BASE,
+            0.03,
+            "the bore's base (cylinder-plane)",
+        ),
     ] {
         let source = bud();
-        let rim = one_edge_rim_at(&source, rim_r, rim_y);
+        let rim = source.one_edge_rim(0, rim_v);
         let out = fillet_edges(
-            &sweep::test_support::at_rest(&source, tol()),
+            &sweep::test_support::at_rest(&source.body, tol()),
             &[rim],
             radius,
             tol(),
@@ -308,8 +323,9 @@ fn the_bud_lip_and_bore_rims_fillet_through_their_own_arms() {
 /// whose faces are all closed-form.
 #[test]
 fn the_filleted_bud_removes_material_and_stays_closed_form() {
-    let source = topo::test_support::finished("source", bud(), tol());
-    let mouth = one_edge_rim_at(&source, 0.8, 0.6);
+    let bud = bud();
+    let source = topo::test_support::finished("source", bud.body.clone(), tol());
+    let mouth = bud.one_edge_rim_in(&source, 0, bud_rims::MOUTH);
     let out = fillet_edges(
         &sweep::test_support::at_rest(&source, tol()),
         &[mouth],
@@ -363,7 +379,7 @@ fn the_filleted_bud_removes_material_and_stays_closed_form() {
 #[test]
 fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
     let mut source = bud();
-    let mouth = one_edge_rim_at(&source, 0.8, 0.6);
+    let mouth = source.one_edge_rim(0, bud_rims::MOUTH);
     // Baseline: coaxial, and the battery passes.
     let req = BlendRequest {
         body: &source,
@@ -375,7 +391,7 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
     // Plant the tilt on the cone wall, apex and half-angle verbatim.
     let (cone_face, apex, half_angle) = source
         .faces()
-        .find_map(|(k, _)| match *source.face_surface(k)? {
+        .find_map(|(k, _)| match *source.face_surface(k).ok()? {
             Surface::Cone {
                 frame, half_angle, ..
             } => {
@@ -426,19 +442,26 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
 /// supports, which no chain door in this module admits.
 #[test]
 fn the_partial_revolve_of_the_bud_still_refuses() {
-    let source = revolved_about_y(
-        bud_profile(),
-        Revolution::Partial(core::f64::consts::PI),
-        tol(),
+    let source = bud_at(Revolution::Partial(core::f64::consts::PI));
+    // The open mouth arc: the record's wedge arc at the mouth, and the
+    // one edge on the mouth's circle (the profile states it exactly).
+    let arc = source.rim_seed(0, bud_rims::MOUTH);
+    assert_circle_census(
+        &source,
+        &[arc],
+        CircleAt {
+            centre: Point3::new(0.0, 0.6, 0.0),
+            axis: Vec3::new(0.0, 1.0, 0.0),
+            radius: 0.8,
+        },
+        Within {
+            length: 1e-9,
+            angle: 1e-9,
+        },
+        "half a revolve leaves one mouth arc",
     );
-    // The open mouth arc. Half a revolve leaves the mouth ONE arc, and
-    // the raw scan is what selects an arc that is deliberately not a
-    // rim.
-    let arcs = arcs_at(&source, 0.8, 0.6);
-    assert_eq!(arcs.len(), 1, "half a revolve leaves one mouth arc");
-    let arc = arcs[0];
     match fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(&source.body, tol()),
         &[arc],
         R,
         tol(),

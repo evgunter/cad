@@ -276,12 +276,16 @@ fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
         assert!(
             matches!(
                 &direct,
-                Err(BooleanError::Pcurves { source })
-                    if crate::common::frame_cost::pcurve_escalates(
-                        source,
-                        "pcurve_envelope",
-                        MEETING_AXES_FRAME_COST,
-                    )
+                Err(BooleanError::ResultInvalid { findings })
+                    if findings.as_slice().iter().any(|f| matches!(
+                        f,
+                        topo::ValidationError::Pcurve { finding }
+                            if crate::common::frame_cost::pcurve_escalates(
+                                finding,
+                                "pcurve_envelope",
+                                MEETING_AXES_FRAME_COST,
+                            )
+                    ))
             ),
             "the meeting-axes pose: pinned to escalate pcurve_envelope in \
              {MEETING_AXES_FRAME_COST:?} at the result's pcurve pass, at ε 1e-12: {direct:?}"
@@ -361,21 +365,82 @@ fn a_skew_pair_stays_off_the_nodes_at_the_certified_scalar() {
     );
 }
 
-/// The Steinmetz pose itself keeps the crossing layer's tangency door
-/// at the certified scalar: its seams are ON the pinch points, and a
-/// tangency is not a crossing at any order this lane reads.
+/// The Steinmetz pose builds at the certified scalar as it does at
+/// `f64`: its seams pass through the nodes, each split there once, and
+/// the union comes out at the two rods less the bicylinder, `8π − 16/3`.
+/// The direct pose builds at every ε row. Its re-posed twin builds at ε
+/// 1e-9 and 1e-6; at ε 1e-12 its enclosures are wider than the band and
+/// a minted edge's certification escalates at the join, measured:
+///
+/// ```text
+/// Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, error: Escalated {
+///   check: SurfaceResidual { .. }, sample: 0, cause: Indeterminate {
+///     margin: Enclosure { lo: -1.5115e-12, hi: 1.5110e-12 },
+///     band: Band { zero: 1e-12, escalate: 1e-11 },
+///     predicate: Some("carrier_on_surface_1") } } })))
+/// ```
+///
+/// That cell is pinned: at the narrowest band the twin takes exactly
+/// that escape, and at the two wider ones it builds.
 #[test]
-fn the_steinmetz_pose_keeps_the_tangency_door_at_the_certified_scalar() {
-    let a = cyl(1.0, 2.0);
-    let b = spin(&cyl(1.0, 2.0), x_axis(), PI / 2.0);
-    let err = union_err(&a, &b);
-    assert!(
-        matches!(err, BooleanError::CurvedPierceUnsupported { .. }),
-        "{err:?}"
-    );
-    same_door_or_escalated(
-        &err,
-        &union_err(&repose(&a), &repose(&b)),
-        "the Steinmetz pose",
-    );
+fn the_steinmetz_pose_builds_at_the_certified_scalar() {
+    let (a, b) = (cyl(1.0, 2.0), spin(&cyl(1.0, 2.0), x_axis(), PI / 2.0));
+    let tol = Tol::witness();
+    let union = |a: &Body<Interval>, b: &Body<Interval>| {
+        topo::union(
+            &finished("operand A", a.clone(), tol),
+            &finished("operand B", b.clone(), tol),
+            tol,
+        )
+    };
+    let want = 8.0 * PI - 16.0 / 3.0;
+    let assert_union = |out: &topo::BooleanBody<Interval>, what: &str| {
+        let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
+            .expect("interval props");
+        let (lo, hi) = (
+            m.enclosure.volume.lo() - m.enclosure.volume_pad,
+            m.enclosure.volume.hi() + m.enclosure.volume_pad,
+        );
+        assert!(
+            lo <= want && want <= hi,
+            "{what}: volume {:?} ± {} brackets {want}",
+            m.enclosure.volume,
+            m.enclosure.volume_pad
+        );
+    };
+    match union(&a, &b) {
+        Ok(topo::BooleanResult::Body(out)) => assert_union(&out, "the Steinmetz pose"),
+        other => panic!("the Steinmetz pose builds, got {other:?}"),
+    }
+    let narrowest = geom_core::Band::linear(tol).expect("a linear band").zero() <= 1e-12;
+    match union(&repose(&a), &repose(&b)) {
+        Ok(topo::BooleanResult::Body(out)) => {
+            assert!(
+                !narrowest,
+                "at the narrowest band the re-posed twin escalates its fixture, and it built"
+            );
+            assert_union(&out, "the re-posed Steinmetz pose");
+        }
+        Err(BooleanError::Join(j)) => {
+            assert!(
+                narrowest,
+                "wider than the narrowest band the re-posed Steinmetz pose builds, got {j:?}"
+            );
+            let topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
+                error: geom_brep::CertifyError::Escalated { cause, .. },
+                ..
+            }) = j.error()
+            else {
+                panic!("the only admitted escape is a certification escalation; got {j:?}");
+            };
+            assert_eq!(
+                cause.predicate,
+                Some("carrier_on_surface_1"),
+                "the escape admits its site's measured predicate alone; got {j:?}"
+            );
+        }
+        other => {
+            panic!("the re-posed Steinmetz pose builds or escalates its fixture, got {other:?}")
+        }
+    }
 }
