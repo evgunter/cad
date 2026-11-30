@@ -850,7 +850,7 @@ impl PolyChart {
 }
 
 /// **A rational chart as the rational patch lane states it**
-/// ([`rational_patch_face`](super::rational::rational_patch_face)):
+/// ([`rational_patch`](super::rational::rational_patch)):
 /// `S = A/w` over the homogeneous net `A = w·P` and the weight net `w`,
 /// both polynomial, with `w` constant along `v` — the hypothesis that
 /// makes `f = N/w(u)³`, `N = ⟨A, A_u×A_v⟩`, a polynomial in `v` over a

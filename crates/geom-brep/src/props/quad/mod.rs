@@ -22,7 +22,7 @@
 //! - [`patch`]: [`nurbs_patch_face_rounds`], the polynomial patch over a
 //!   whole UV rectangle — [`patch_flux_exact`](patch::patch_flux_exact)'s
 //!   per-span Newton–Cotes, with composite rounds behind it;
-//! - [`rational`]: `rational_patch_face`, the same rectangle through the
+//! - [`rational`]: `rational_patch`, the same rectangle through the
 //!   quotient statement;
 //! - [`trimmed`]: [`trimmed_patch_face_rounds`], whose region is what a
 //!   face's chart IMAGE bounds rather than a rectangle of its chart: a
