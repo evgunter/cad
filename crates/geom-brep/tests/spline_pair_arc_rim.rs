@@ -27,7 +27,7 @@ use geom::{Curve3, NurbsSurface};
 use geom_brep::Pcurve;
 use geom_brep::edge_nurbs::sub_arc_joint;
 use geom_brep::ssi::OneArcRefusal;
-use geom_brep::{ArcRimRefusal, PlaneNurbsLimbs, PlaneNurbsRefusal, SsiLimb, nurbs_pair_limbs};
+use geom_brep::{PlaneNurbsLimbs, PlaneNurbsRefusal, SsiLimb, nurbs_pair_limbs};
 use geom_core::spline::KnotVector;
 use geom_core::test_support::fixture_lever;
 use geom_core::{Bounds, Decide, Point3, Vec3};
