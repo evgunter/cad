@@ -2732,7 +2732,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         .filter(|&(fa, fb)| {
             sections
                 .held((a, fa), (b, fb))
-                .is_some_and(|read| super::section_cert::lone_tangent_parallel(read, band))
+                .is_some_and(super::section_cert::lone_tangent_parallel)
         })
         .collect();
     section_pairs(

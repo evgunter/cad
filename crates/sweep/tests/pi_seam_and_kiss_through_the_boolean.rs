@@ -425,9 +425,10 @@ fn the_sphere_capped_tube_builds_with_its_hemisphere_turned() {
 /// by how far its rim vertices sit apart. Inside the zero band it is the
 /// aligned body. Where the rim vertices sit in the sliver band apart,
 /// the glue door reads the shared rim and escalates the seam cover's
-/// order there, in both operand orders. Further apart it builds: the
-/// hemisphere is one sphere face, so the tube's seam ruling ends on that
-/// face's own rim rather than just outside a half-face beside it.
+/// order there, under every op and in both operand orders. Further apart it builds: the hemisphere is one sphere
+/// face, so the tube's seam ruling ends on that face's own rim rather
+/// than just outside a half-face beside it. Wherever ∪ builds, ∖ and ∩
+/// part the two at the rim ([`tube_and_cap_part`]).
 #[test]
 fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
     enum Expect {
@@ -474,6 +475,27 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                         diag.predicate,
                         Some("seam_cover_order"),
                         "{label}: the seam cover's order: {r:?}"
+                    );
+                }
+            }
+        }
+        let label = format!("turned {deg}°");
+        match expect {
+            Expect::Builds(_) => tube_and_cap_part(&label, &tube, &hemi),
+            Expect::RimDoor => {
+                for (op, r) in [
+                    ("tube ∖ cap", topo::subtract(&tube, &hemi, tol)),
+                    ("cap ∖ tube", topo::subtract(&hemi, &tube, tol)),
+                    ("tube ∩ cap", topo::intersect(&tube, &hemi, tol)),
+                    ("cap ∩ tube", topo::intersect(&hemi, &tube, tol)),
+                ] {
+                    let Err(BooleanError::Escalated { diag, .. }) = &r else {
+                        panic!("{label}, {op}: the rim routing escalates: {r:?}");
+                    };
+                    assert_eq!(
+                        diag.predicate,
+                        Some("seam_cover_order"),
+                        "{label}, {op}: the seam cover's order: {r:?}"
                     );
                 }
             }

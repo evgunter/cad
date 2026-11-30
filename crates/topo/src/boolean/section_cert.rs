@@ -1704,29 +1704,33 @@ pub(super) fn of_pair_section<T: Decide>(
 }
 
 /// **Whether the value reads the pair's carriers tangent along one
-/// parallel and meeting nowhere else**: the pair's own pose reading
-/// decides the two carriers coaxial and tangent along one parallel
-/// ([`geom_brep::coaxial_tangent_circle`]), and the held section has that
-/// tangency decided `Zero` (a margin in band is no reading of it), no
-/// node, and one loop. The count alone is no claim: a tangent pose lists
-/// its tangency as one stand-in component whatever the rest of the
-/// section is (two tori whose rings touch off a common axis also cross
-/// along two curves through the shared meridian's poles).
+/// parallel and meeting nowhere else**: the held section's own pose
+/// decided the two carriers coaxial and tangent along one parallel
+/// ([`geom_brep::PairPose::tangent_parallel`]). The section's count is
+/// no claim on its own: a tangent pose lists its tangency as one stand-in
+/// component whatever the rest of the section is (two tori whose rings
+/// touch off a common axis also cross along two curves through the shared
+/// meridian's poles).
 ///
 /// Coaxial surfaces of revolution meet in parallels, one for each point
 /// where their meridians meet in a half-plane bounded by the axis. On
-/// the poses the claim reads, each meridian there is a circle or a line:
+/// the poses the claim reads, each meridian there is a line or a circle:
 /// the cylinder's wall line, the sphere's circle about a point of the
-/// axis, the plane's line normal to the axis, and a ring torus's tube
-/// circle, which lies wholly in the half-plane. Two of them meet in at
-/// most two points counted with multiplicity, and a tangency counts two,
-/// so the tangent parallel is the whole section.
+/// axis, and a ring torus's tube circle, which lies wholly in the
+/// half-plane. Two of them meet in at most two points counted with
+/// multiplicity, and a tangency counts two, so the tangent parallel is
+/// the whole section.
 ///
-/// It covers a sphere or a cylinder coaxial with a ring torus and
-/// tangent to its tube, and a plane normal to the axis on the tube's top
-/// or bottom. It does not cover two tori (coaxial or not), a cone and a
-/// torus, a spindle torus (whose tube crosses the axis), or a touch at a
-/// point; each of these reads no claim here and stays R-tan.
+/// It covers a cylinder and a sphere of one radius, and a sphere or a
+/// cylinder coaxial with a ring torus and tangent to its tube. It does
+/// not cover two tori (coaxial or not), a cone and a torus, a plane and a
+/// torus (the section table holds no axis-normal plane × torus pose), a
+/// spindle torus (whose tube crosses the axis), or a touch at a point;
+/// each of these reads no claim here and stays R-tan.
+///
+/// On each arm that answers, the section lists exactly that parallel:
+/// the tangency decided `Zero`, no node, one loop. That is asserted in
+/// debug builds, not read.
 ///
 /// [`of_pair_section`] refuses such a section R-tan, since its count is
 /// not certified across the poses the margin admits. A rim junction
@@ -1734,23 +1738,23 @@ pub(super) fn of_pair_section<T: Decide>(
 /// (`ops::Exempt::NoCrossings`).
 pub(in crate::boolean) fn lone_tangent_parallel<T: Decide>(
     read: &Result<geom_brep::PairSection<T>, geom_brep::SectionError>,
-    band: Band,
 ) -> bool {
-    use geom_brep::{ComponentShape, Components};
     let Ok(section) = read else {
         return false;
     };
-    let Components::Counted(components) = section.components() else {
-        return false;
-    };
-    let (f, g) = section.pose().operands();
-    section.tangency().is_some()
-        && section.nodes().is_empty()
-        && matches!(components.as_slice(), [c] if c.shape == ComponentShape::Loop)
-        && matches!(
-            geom_brep::coaxial_tangent_circle(f, g, section.lever(), band),
-            Ok(Some(_))
-        )
+    let tangent = section.pose().tangent_parallel().is_some();
+    debug_assert!(
+        !tangent
+            || (section.tangency().is_some()
+                && section.nodes().is_empty()
+                && matches!(
+                    section.components(),
+                    geom_brep::Components::Counted(c)
+                        if matches!(c.as_slice(), [one] if one.shape == geom_brep::ComponentShape::Loop)
+                )),
+        "a pose tangent along one parallel lists that parallel alone"
+    );
+    tangent
 }
 
 /// **Whether each side of `surface`'s chart `reach` names bounds a face

@@ -22,10 +22,10 @@ branch, so the change is on main.
 The body is right. The cylinder has radius 2 on `z ∈ [−2, 2]`; the ball
 has radius 0.5 at `(0, 1.8, 0)`, poled along z, the "direct" pose. The
 union measures `50.38795913549166` (`pinned_volume`), against the closed
-form `16π + 0.1224766781709 = 50.38795913560762`, where the second term
-is the ball's part outside the wall from a 4000-slice quadrature of the
-disc-outside-circle area. That is a relative gap of 2e-12. The body is
-tier 3 valid, one shell.
+form `16π + 0.12247667805496 = 50.387959135491656`, where the second
+term is the ball's part outside the wall: the disc-outside-circle area
+integrated over the ball's height, `z = 0.5·sin t`, at 2·10⁵ slices.
+They agree to about 1e-16. The body is tier 3 valid, one shell.
 
 Measured in that order only: `ball ∪ cylinder` and the re-posed twin
 did not finish inside a 3000 s run.
