@@ -2398,10 +2398,12 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     }
 
     /// **The locus the (operand-tagged) pair was glued `Tangent` along**,
-    /// as a carrier: the curve along which the two faces' carriers touch
-    /// and nowhere else near it, each carrier in one closed side of the
-    /// other ([`Self::cover`]). `None` where the pair was not glued
-    /// tangent along a curve the glue certified.
+    /// as a carrier: every point where the two faces' carriers meet, each
+    /// carrier in one closed side of the other ([`Self::cover`]), so an
+    /// edge on one meets the other exactly where it meets this curve. A
+    /// line today (a plane and a cylinder, or two parallel cylinders,
+    /// meet along their tangent ruling alone). `None` where the pair was
+    /// not glued tangent along a curve the glue certified.
     pub(in crate::boolean) fn tangent_locus(
         &self,
         o1: Operand,

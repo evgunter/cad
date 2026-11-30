@@ -442,3 +442,111 @@ fn a_hair_off_the_kiss_answers_one_kind_in_both_orders() {
         }
     }
 }
+
+/// **A round boss whose flat cap is tangent to a disc's wall touches at
+/// every op**, the plane-and-cylinder line: the boss `r = 0.3` along `x`
+/// over `[1, 2]`, its cap the plane `x = 1` about `(1, 0, 0.5)`, against
+/// the unit disc about the `z` axis over `[0, 1]`, tangent along the
+/// ruling through `(1, 0)` from `z = 0.2` to `0.8`. The cap's rim crosses
+/// the ruling at both ends of the touch: once on each of two arcs whose
+/// vertices are off it, or twice on one closed arc. The union is the two
+/// solids carrying the face–face record of the cap and the wall, the
+/// touch running through both interiors, bounded by the edge–face
+/// records of the rim against the wall (one for the closed arc, which
+/// holds both ends); no vertex is left on the ruling.
+#[test]
+fn a_flat_cap_tangent_to_a_wall_touches_at_every_op() {
+    let place = Affine3::translation(Vec3::new(1.0, 0.0, 0.5))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), PI / 2.0);
+    for (name, rim, records) in [
+        ("two arcs", two_arcs(0.0, 0.0, 0.3, PI / 2.0), 2),
+        ("one closed arc", one_arc(0.0, 0.0, 0.3, PI / 2.0), 1),
+    ] {
+        let disc = solid(
+            "the disc",
+            vec![two_arcs(0.0, 0.0, 1.0, PI / 2.0)],
+            0.0,
+            1.0,
+            false,
+        );
+        let boss = solid("the boss", vec![rim], 0.0, 1.0, false).into_body();
+        let boss = finished(
+            "the boss",
+            topo::transform_rigid(&boss, &geom_core::test_support::rigid(&place, tol()))
+                .expect("the placing is rigid"),
+            tol(),
+        );
+        let ruling = [Point3::new(1.0, 0.0, 0.2), Point3::new(1.0, 0.0, 0.8)];
+        for (op, got, want) in every_op_both_orders(&disc, &boss, (PI, 0.09 * PI, 0.0), tol()) {
+            let label = format!("{name}, {op}");
+            if op.contains('∩') {
+                assert!(
+                    matches!(got, Ok(BooleanResult::Empty)),
+                    "{label}: empty, got {got:?}"
+                );
+                continue;
+            }
+            let r = match got {
+                Ok(BooleanResult::Body(r)) => r,
+                other => panic!("{label}: a body, got {other:?}"),
+            };
+            let v = topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
+            assert!(
+                (v - want).abs() < 1e-9 * want,
+                "{label}: volume {v}, want {want}"
+            );
+            assert_eq!(
+                topo::validate_geometric(&r.body, tol()),
+                Ok(()),
+                "{label}: tier 3"
+            );
+            let on = vertices_on(&r.body, ruling);
+            assert!(
+                on.is_empty(),
+                "{label}: no vertex on the ruling, got {on:?}"
+            );
+            if op.contains('∖') {
+                assert_eq!(r.kind, BooleanResultKind::OperandA, "{label}");
+                assert!(
+                    r.contacts.is_empty(),
+                    "{label}: no record, got {:?}",
+                    r.contacts
+                );
+                continue;
+            }
+            assert_eq!(r.kind, BooleanResultKind::Assembly, "{label}");
+            // The census confirms each edge–face record by root-finding the
+            // rim's double root on the wall, which escalates
+            // (`work/censusread/an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root.md`).
+            let confirm_graze = |e: &ValidationError| {
+                matches!(
+                    e,
+                    ValidationError::CensusEscalated { cause }
+                        if cause.predicate == Some("conic_quadric_sub_side")
+                )
+            };
+            let verdict = topo::validate_pseudomanifold(&r.body, &r.contacts, tol());
+            assert!(
+                verdict.as_ref().err().is_none_or(|errs| {
+                    let (grazes, rest): (Vec<_>, Vec<_>) =
+                        errs.iter().cloned().partition(confirm_graze);
+                    grazes.len() <= records && only_the_census_frontier(&r.body, &rest)
+                }),
+                "{label}: 3′ on its records: {verdict:?}"
+            );
+            let (mut ff, mut ef) = (0, 0);
+            for kind in r.contacts.kinds() {
+                match kind {
+                    ContactKind::FaceFace(..) => ff += 1,
+                    ContactKind::EdgeFace(..) => ef += 1,
+                    other => panic!("{label}: an unexpected record {other:?}"),
+                }
+            }
+            assert_eq!(
+                ff, 1,
+                "{label}: one face–face record, of the cap and the wall"
+            );
+            assert_eq!(ef, records, "{label}: the rim's edge–face records");
+        }
+    }
+}

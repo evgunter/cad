@@ -67,3 +67,7 @@ and 1e-12). The builder owes that reading in `ee_overlap_sides`, or a
 second-order arm in `line_wedges`.
 
 Moved from `work/contacthold/` to `work/tang/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## 2026-11-30 — the vertex-free kiss reaches this form (tang/glued-locus-touch)
+
+With the crossing layer reading a touch on a glued line (`reduce.rs` `touch_on_glued_locus`), the vertex-free cylinder through a holed plate builds every op but this row's: the plate less the cylinder (the hole outside the wall) and the common part (the hole inside), in both orders, at rest and turned, at three ε. Each refuses `CarryRefused { row: Found, refusal: Unread }` on the two walls' face–face record, where the same pose with one rim's vertex on the ruling refuses `EdgeInFace { gap: Tangent }` and with both walls' struts on the ruling builds (the coincident edges are the operands' own). A plate against a brick tangent to its hole's wall, the hole's vertices off the ruling, refuses the same way at `plate ∖ brick` (measured, not pinned). The cylinder poses are pinned as refusing in `sweep/tests/a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs`; that pin turns when this row builds.

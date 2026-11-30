@@ -2,12 +2,11 @@
 id: dev1-cylinder-sphere-circle-locus-arm
 kind: issue
 title: A coaxial kiss along a circle refuses at every op; the locus the section reading decides is a line or a circle, and the material-sector rule reads both
-status: parked
+status: open
 opened: 2026-08-23
 refs: [971, 967]
 priority: P1
 cost: H
-blocked_on: [a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce]
 ---
 
 ## From GitHub issue 974
@@ -101,3 +100,7 @@ Ev approved the generalized text: C7 and tier 3 state the material-sector rule f
 2. the section's tangent component carrying its curve;
 3. the glue door gluing every such component;
 4. one sector reading per piece.
+
+## 2026-11-30 — step 1 landed on its branch; unparked
+
+`tang/glued-locus-touch` closes `a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce`: the crossing layer reads a covered edge's touch off the glue's locus, a `Curve3` (`GluedPairs::tangent_locus`, `reduce.rs` `touch_on_glued_locus`), with a closed carrier's whole period as its window. Step 2's circle reaches it by having the glue answer `tangent_locus` with the circle. The reading needs the locus to be every point where the two carriers meet (the cover's one-sided certificate alone allows other touch curves), which a coaxial pair whose profiles touch once holds.

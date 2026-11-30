@@ -435,7 +435,12 @@ bend's carrier again, off its face. A carrier or a surface the door has
 no lane for refuses `JunctionEndUnread` with `NoLane`, and a closed edge
 with `Closed`.
 
-*Touches inside the edge.* A covered LINE touching a cylinder or a
+*Touches inside the edge.* A covered edge whose parent was glued
+`Tangent` along a locus meets the partner's carrier only where it meets
+that locus, so a touch inside it is read there, as two curves' meeting
+(`touch_on_glued_locus`), and split and recorded as a vertex on the
+locus is; the edge join takes the split back where nothing makes it a
+corner. Otherwise a covered LINE touching a cylinder or a
 sphere inside the edge is read again on the edge's fragments once both
 sweep directions have run: where the other operand has a vertex at the
 touch, whether it builds does not depend on which operand is A, and with
