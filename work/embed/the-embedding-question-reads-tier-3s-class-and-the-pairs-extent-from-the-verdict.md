@@ -63,8 +63,11 @@ margin at the faces' reach, recomputed per cell pair.
    `check-4-levers-a-wedge-at-the-farther-faces-run-…`,
    `check-4s-fold-reads-a-crease-where-a-face-curves-back-…`). Until
    check 4 moves, the question can refuse a body check 4 passed (the
-   flat strip): the right verdict at the wrong door, to be said in the
-   PR. The run is measured across the edge, which HONEONE's
+   flat strip). That was called the right verdict at the wrong door
+   here; under `[topology.tiers]` as restated by PR 7673 it is the
+   right door (the question asks whether the strip's first end is clear
+   of the other face, a different fact from the edge's class), built by
+   `the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`. The run is measured across the edge, which HONEONE's
    `the-wedge-reach-counts-a-faces-run-along-its-edge` proposes; if
    that lands otherwise this unit says so on that row.
 

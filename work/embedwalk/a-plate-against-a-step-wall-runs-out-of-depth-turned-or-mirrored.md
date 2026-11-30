@@ -28,6 +28,12 @@ does not finish reading it once the body is off the axes. The taper's
 `T` and `P` share one vertex. Each is a valid body refused; the pose
 dependence says the reading is the walk's and not the shape's.
 
+The taper's row is the first bullet of
+`work/embed/a-pair-past-the-band-beside-a-shallow-wedge-refuses-on-its-budget.md`
+(on EMBED's tracker branch, 2026-11-24), re-measured here after the
+lever changed: it still runs out of depth, in every pose, so that
+refusal is not the lever's.
+
 Not traced further: which cell the walk keeps cutting, and whether the
 plane arm's presentation of a cell that holds a hanging vertex is what
 never decides. `near_run_bodies::the_controls_are_embedded_whole` pins
