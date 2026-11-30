@@ -8,9 +8,8 @@
 //! interval verbatim (`topo::Body::restate_stored_edge`, or
 //! `describe_at_rest`).
 
-use geom_brep::{MustCarryDescription, WedgeRefusal};
+use geom_brep::WedgeRefusal;
 use geom_core::Decide;
-use topo::construction::Construct;
 use topo::{Body, EdgeKey, SurfaceKey};
 
 use super::RevolveError;
@@ -50,12 +49,7 @@ pub(super) fn upgrade_intersection<T: Decide + topo::AtRestPolicy>(
             return Err(RevolveError::SmoothJoinRefuted { edge, mixed });
         }
     };
-    match across.description {
-        MustCarryDescription::Intrinsic(description) => {
-            body.restate_stored_edge(edge, description, tol)?;
-        }
-        MustCarryDescription::Conventional => body.describe_at_rest(edge, tol)?,
-    }
+    crate::swept::store_demanded(body, edge, across.description, tol)?;
     Ok(across.one_carrier)
 }
 
