@@ -42,6 +42,18 @@ station (and usually its radius) rather than by a record:
 - `crates/mesh/tests/common/mod.rs` — near `:590` (`center.z == 0.0`).
 - `crates/step-import/tests/lamina_annulus_round_trip.rs` — near `:50`.
 - `crates/topo/tests/sphere_twin_rows_interval.rs` — near `:234`.
+- `crates/sweep/tests/blend_band_reach_rows.rs` —
+  `an_open_arc_link_s_reach_is_its_whole_turn`'s `arc_of`: the boss's
+  open arcs by `edges_with_corners` at `z = 2`, `ρ = 1` and a `Circle`
+  carrier filter. A vertex-point scan, so the frame pattern above
+  misses it; found by the blend-suite lane's second pass over
+  `edges_with_corners` calls whose result is filtered to circles.
+
+The tipped-shaft scan in `band_annulus_host_boundary.rs`
+(`a_tilted_cut_clear_of_a_tipped_cylinder_hosts_trim_carves`, a
+`circle.frame().origin()` guard) moved onto the shaft's revolve record
+with the blend-suite migration, its placement kept as an
+`assert_circle`.
 
 Not this shape (assertions about where an operation put its output,
 which the decision keeps): `crates/geom-brep/tests/intersect_table.rs`

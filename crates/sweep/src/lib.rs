@@ -148,7 +148,7 @@ pub mod test_support;
 /// What every sweep refuses a profile with no loops in: the empty
 /// region is a profile's document state, and sweeps nothing.
 pub(crate) const EMPTY_PROFILE: &str =
-    "profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
+    "the profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
 
 pub use extrude::{ExtrudeError, ExtrudeSide, Extruded, Extrusion, SideWall, extrude};
 pub use loft::{LoftError, Lofted, LoopSegment, PinnedSite, loft_body, loft_profiles, sweep_body};
@@ -170,9 +170,9 @@ pub use revolve::{
 pub use geom_brep::SketchSegment;
 pub use profile::{ConstructedLoop, ProfileLoop};
 pub use skin::{
-    ArcSweepDecision, LoftGeometry, PathDecision, Section, SectionLoop, SkinError, loft_geometry,
-    loft_parameters, make_compatible, segment_curve, skin, skin_on, skin_parameters,
-    sweep_geometry, sweep_places,
+    ArcSweepDecision, LoftGeometry, PathDecision, ProfileRefusal, Section, SectionLoop,
+    SegmentError, SkinError, loft_geometry, loft_parameters, make_compatible, segment_curve, skin,
+    skin_on, skin_parameters, sweep_geometry, sweep_places,
 };
 
 pub mod blend;
