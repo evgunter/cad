@@ -10,7 +10,7 @@ cost: M
 
 ## Finding (the class sweep of `self-closed-link-sharing-its-vertex-records-two-junctions`, and its review)
 
-`walk_chains` (`crates/sweep/src/blend/battery.rs`) counts a
+`walk_chains` (`crates/sweep/src/blend/chain.rs`) counts a
 self-closed link at its one vertex twice, because the link arrives
 there and leaves. So a self-closed requested link `s` beside another
 requested link `o` at its vertex `v` is a corner. `o`'s chain is OPEN
@@ -64,3 +64,13 @@ of the five is a half-fix, so all five belong to this row. The
 alternative is to refuse an open chain end at a vertex whose fan holds
 a self-closed edge as a corner configuration with a tag of its own.
 Add a test on a body once a door builds the shape.
+
+Re-read 2026-11-30 (STRUT PR 7893): `battery::cap_incidence` now reads
+`trihedron::Trihedron::about`, whose arity is `trihedron::off_edge` and
+`about`'s own orbit count. Both count the distinct edges
+`Body::edges_of_vertex` lists, as `Trihedron::read` does for a turn, a
+host junction and a mixed corner's pair. Every two-link reading at a
+vertex goes through that one module, so a degree reading belongs
+there. The turn's astray arm sits behind `corner_at`'s three-faces
+gate and inherits this row's reach: no door builds the degree-4 fan.
+

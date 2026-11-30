@@ -12,10 +12,10 @@
 //! circle in a horizontal plane), so no edge of either operand crosses
 //! the other — the S12 finding's poking-but-not-crossing shape. Every
 //! row here therefore exercises §1's re-cut end to end: the extent scan
-//! certifies the escape, the group is rigidly re-charted about the
-//! escape normal (a rotation about the sphere's own center — the same
-//! point set), and the re-entered pipeline finds the section circles
-//! with the ordinary crossing layer and joins them through §2's arm.
+//! certifies the escape, the face holding each section circle is cut
+//! along its chart's meridian through the circle, and the re-entered
+//! pipeline finds the section circles with the ordinary crossing layer
+//! and joins them through §2's arm.
 //!
 //! **Tolerance shape.** Volume slack derives from the resolved band;
 //! the in-band escalation row PLACES its fixture from the resolved
@@ -28,12 +28,14 @@ use crate::common::oracles::{ball_lens, ball_volume};
 use core::f64::consts::PI;
 use sweep::ExtrudeSide;
 
-use geom::Curve3;
 use geom::Surface;
 use geom_core::Tol;
 use geom_core::{Band, Point2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use sweep::test_support::{ball_poled_y, finished};
+use sweep::test_support::{
+    CircleAt, RealizedBody, Within, assert_circle, assert_circle_census, assert_closed_circle,
+    ball_poled_y, finished,
+};
 use sweep::{Extrusion, extrude};
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::test_support::GraftBridge;
@@ -64,6 +66,11 @@ fn cap(r: f64, h: f64) -> f64 {
 /// Both sweep strategies, bit-identical, tier-3 valid (the S12 door),
 /// on `a` and `b` each finished once as an operand.
 fn both_lanes(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
+    both_lanes_named(op, a, b).into_body()
+}
+
+/// [`both_lanes`] with the realized lane's naming record kept.
+fn both_lanes_named(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> RealizedBody {
     let a = &finished("operand A", a.clone(), Tol::witness());
     let b = &finished("operand B", b.clone(), Tol::witness());
     let realized = boolean_op_with(
@@ -94,17 +101,18 @@ fn both_lanes(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
             e_at = e.render(geom_brep::recourse::Reading::Build)
         )
     });
-    let rb = realized.body().expect("a body").body.clone().into_body();
+    let made = RealizedBody::of(realized).unwrap_or_else(|| panic!("{op:?} (realized): a body"));
+    let rb = &made.body;
     let ib = idealized.body().expect("a body").body.clone().into_body();
     assert_eq!(
         format!("{rb:?}"),
         format!("{ib:?}"),
         "{op:?}: the two sweep strategies must produce bit-identical results"
     );
-    if let Err(errs) = topo::validate_geometric(&rb, Tol::witness()) {
+    if let Err(errs) = topo::validate_geometric(rb, Tol::witness()) {
         panic!("{op:?} result is not tier-3 valid: {errs:?}");
     }
-    rb
+    made
 }
 
 /// The pip: radius 0.5, center 0.2 above the top face — the cavity is
@@ -112,8 +120,8 @@ fn both_lanes(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
 const PIP_R: f64 = 0.5;
 const PIP_H: f64 = 0.3;
 
-/// The pip's ball, y-poled: its poles lie on a horizontal axis, which
-/// is the chart the §1 re-cut must re-align.
+/// The pip's ball, y-poled: its poles lie on a horizontal axis, so its
+/// seam stays clear of the slab and only the §1 re-cut meets the circle.
 fn pip_ball(x: f64, y: f64) -> AtRestBody<f64> {
     let ball = ball_poled_y(PIP_R, Vec3::new(x, y, 1.0 + PIP_R - PIP_H), Tol::witness());
     finished("the pip ball", ball, Tol::witness())
@@ -133,12 +141,13 @@ fn pip_ball(x: f64, y: f64) -> AtRestBody<f64> {
 fn die_pip_subtract_is_green() {
     let a = slab();
     let b = pip_ball(2.0, 2.0);
-    let cut = both_lanes(BooleanOp::Subtract, &a, &b);
+    let made = both_lanes_named(BooleanOp::Subtract, &a, &b);
+    let cut = &made.body;
 
     assert!(
-        (vol(&cut) - (16.0 - cap(PIP_R, PIP_H))).abs() < slack(),
+        (vol(cut) - (16.0 - cap(PIP_R, PIP_H))).abs() < slack(),
         "pip volume: got {}, want {}",
-        vol(&cut),
+        vol(cut),
         16.0 - cap(PIP_R, PIP_H)
     );
     assert_eq!(cut.shells().count(), 1, "a pip is a dent, not a void");
@@ -146,7 +155,7 @@ fn die_pip_subtract_is_green() {
     // The cavity wall keeps the reverted bit (mef inheritance, S12).
     let reversed = cut
         .faces()
-        .filter(|(fk, f)| matches!(cut.face_surface(*fk), Some(Surface::Sphere { .. })) && !f.sense)
+        .filter(|(fk, f)| matches!(cut.face_surface(*fk), Ok(Surface::Sphere { .. })) && !f.sense)
         .count();
     assert!(reversed > 0, "the pip wall must be sense: false");
 
@@ -154,39 +163,45 @@ fn die_pip_subtract_is_green() {
     // (never a fitted chord), described as a surface intersection.
     let rho = (PIP_R * PIP_R - (PIP_R - PIP_H) * (PIP_R - PIP_H)).sqrt();
     let band = Band::linear(Tol::witness()).unwrap();
-    let mut seam_arcs = 0;
-    for (ek, e) in cut.edges() {
-        let Some(curve) = cut.get_curve_geom(e.curve).and_then(|g| g.certified()) else {
-            continue;
-        };
-        let &Curve3::Circle(conic_k) = curve.carrier() else {
-            continue;
-        };
-        let center = conic_k.frame().origin();
-        let radius = conic_k.radius();
-        if (radius - rho).abs() < slack() && (center.z - 1.0).abs() < slack() {
-            seam_arcs += 1;
-            // Certified pcurve on the seam circle: the plane-side
-            // chart image certifies through the ordinary PR 6 gate.
-            let (t0, t1) = curve.params();
-            let plane = Surface::Plane {
-                frame: geom::Frame::new(
-                    geom_core::Point3::new(0.0, 0.0, 1.0),
-                    Vec3::new(0.0, 0.0, 1.0),
-                    Vec3::new(1.0, 0.0, 0.0),
-                ),
-            };
-            let p = geom_brep::chart_pcurve(curve.carrier(), &plane, band)
-                .unwrap_or_else(|e| panic!("seam pcurve on the plane chart: {e:?}"));
-            let cache = geom_brep::PcurveCache::certify(p, t0, t1, curve.carrier(), &plane, band)
-                .unwrap_or_else(|e| panic!("seam pcurve certification: {e:?} (edge {ek:?})"));
-            assert!(cache.certificate().max_residual < 1e-9);
-        }
-    }
-    assert!(
-        seam_arcs >= 2,
-        "the seam circle survives as exact circle arcs, got {seam_arcs}"
-    );
+    // The seam the subtract recorded: ONE edge, the circle of radius
+    // ρ about (2, 2, 1) in the top face — the meridian the ball was cut
+    // along to meet it is a cut of the chart, not an edge. Within
+    // `slack()`: the ball's centre and radius reach the circle through
+    // the plane–sphere rung's square root, which this suite reads
+    // eps-scaled on purpose.
+    // One closed edge covering the circle once, and no other edge of
+    // the body on it; the turn summed within the same slack.
+    let live = made.seam_edges();
+    let [ek] = live[..] else {
+        panic!("the seam circle survives as one exact closed circle edge, got {live:?}")
+    };
+    let rim = CircleAt {
+        centre: geom_core::Point3::new(2.0, 2.0, 1.0),
+        axis: Vec3::unit_z(),
+        radius: rho,
+    };
+    let within = Within {
+        length: slack(),
+        angle: slack(),
+    };
+    assert_closed_circle(cut, &live, rim, within, "the pip's seam");
+    assert_circle_census(cut, &live, rim, within, "the pip's seam");
+    let curve = assert_circle(cut, ek, rim, within, "the pip's seam");
+    // Certified pcurve on the seam circle: the plane-side chart image
+    // certifies through the ordinary PR 6 gate.
+    let (t0, t1) = curve.params();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            geom_core::Point3::new(0.0, 0.0, 1.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+    };
+    let p = geom_brep::chart_pcurve(curve.carrier(), &plane, band)
+        .unwrap_or_else(|e| panic!("seam pcurve on the plane chart: {e:?}"));
+    let cache = geom_brep::PcurveCache::certify(p, t0, t1, curve.carrier(), &plane, band)
+        .unwrap_or_else(|e| panic!("seam pcurve certification: {e:?} (edge {ek:?})"));
+    assert!(cache.certificate().max_residual < 1e-9);
 }
 
 /// `slab ∩ ball` is the cap itself (closed form), and ∖/∩ are additive
@@ -214,17 +229,16 @@ fn die_pip_intersect_is_the_cap_and_additive() {
 /// closed-sphere GROUP arm under multiple sphere surfaces. The two-ball
 /// operand is itself §1 output (a no-crossing ∪ whose extent scan
 /// certifies the balls disjoint and assembles two shells), and the
-/// subtract re-cuts EACH group about its own escape normal. The
-/// assembly and the re-cut graft carry certificates and the seam zip
-/// re-certifies, each graft's bridge read off its record.
+/// subtract cuts EACH ball in along its own meridian through its circle,
+/// in place: no graft. The assembly carries certificates and the seam
+/// zip re-certifies, each graft's bridge read off its record.
 #[test]
 fn two_pips_cut_under_the_group_arm() {
     // Placements: disjoint balls, both far enough from every slab
-    // CORNER that the idealized lane's conservative line-vs-sphere
-    // clearance bound (endpoint residual minus the span-length dip,
-    // `bool_line_cylinder_clearance`) stays definite on the 4-long
-    // edges -- the pre-existing PR 9 frontier's honest envelope, not
-    // this unit's.
+    // CORNER that the idealized lane's line-vs-sphere reading (the
+    // crossing reading's discriminant on the 4-long edges) is definite
+    // -- the pre-existing PR 9 frontier's honest envelope, not this
+    // unit's.
     let b1 = pip_ball(2.0, 1.2);
     let b2 = pip_ball(2.0, 2.8);
     // The two-ball operand assembles in the REALIZED lane (the
@@ -247,17 +261,11 @@ fn two_pips_cut_under_the_group_arm() {
         "the disjoint union's assembly graft"
     );
     let cut = both_lanes(BooleanOp::Subtract, &slab(), &pair);
-    // Per lane: the re-cut grafts the second turned ball back onto the
-    // first, carrying, and the seam zip then re-certifies.
+    // Per lane: the cut-ins graft nothing, and the seam zip re-certifies.
     assert_eq!(
         topo::test_support::take_graft_bridges(),
-        [
-            GraftBridge::RemapKeys,
-            GraftBridge::Recertify,
-            GraftBridge::RemapKeys,
-            GraftBridge::Recertify,
-        ],
-        "the re-cut graft, then the seam zip's, in each lane"
+        [GraftBridge::Recertify, GraftBridge::Recertify],
+        "the seam zip's graft alone, in each lane"
     );
     assert!(
         (vol(&cut) - (16.0 - 2.0 * cap(PIP_R, PIP_H))).abs() < slack(),
@@ -268,7 +276,7 @@ fn two_pips_cut_under_the_group_arm() {
     let sphere_surfaces: std::collections::BTreeSet<String> = cut
         .faces()
         .filter_map(|(fk, _)| match cut.face_surface(fk) {
-            Some(s @ Surface::Sphere { .. }) => Some(format!("{s:?}")),
+            Ok(s @ Surface::Sphere { .. }) => Some(format!("{s:?}")),
             _ => None,
         })
         .collect();
@@ -279,16 +287,14 @@ fn two_pips_cut_under_the_group_arm() {
     );
 }
 
-/// **A re-charted ball's rows name its input shell, not the cells the
-/// turn moved.** `slab ∖ (two balls)` re-charts both balls and keeps no
-/// shell, so the first turned ball becomes the re-cut operand with its
-/// input keys at turned places, and the second is grafted under new
-/// keys. Every row naming a cell of the pair names every face of one of
-/// its input shells, both shells reached: the sphere each turned cell
-/// lies on. An input edge or vertex of the first ball, held under its
-/// own key but standing where the turn put it, names no row.
+/// **A cut-in ball's rows name the input face the cut divided, not the
+/// piece the cut minted.** `slab ∖ (two balls)` cuts each ball's face in
+/// along a meridian through its circle before the op re-enters, so the
+/// circle's crossings land on a piece under a key the cut minted. Every
+/// row naming a cell of the pair names one face of the pair (the face
+/// that piece reads back to), both balls reached.
 #[test]
-fn a_re_charted_balls_rows_name_its_input_shells_faces() {
+fn a_cut_in_balls_rows_name_the_input_face_each_cut_divides() {
     let pair = topo::union(&pip_ball(2.0, 1.2), &pip_ball(2.0, 2.8), Tol::witness())
         .expect("disjoint balls assemble")
         .body()
@@ -326,10 +332,12 @@ fn a_re_charted_balls_rows_name_its_input_shells_faces() {
         if named.is_empty() {
             continue;
         }
-        let shell = shells.iter().position(|faces| *faces == named);
+        let shell = shells
+            .iter()
+            .position(|faces| named.len() == 1 && named.is_subset(faces));
         assert!(
             shell.is_some(),
-            "row {row:?} names the pair's {named:?}, not every face of one of its shells \
+            "row {row:?} names the pair's {named:?}, not one face of one of its shells \
              {shells:?}"
         );
         if let Some(at) = shell {
@@ -405,8 +413,8 @@ fn certified_disjoint_and_contained_shells_keep_their_answers() {
 /// direction is not a depth choice: a seam great circle lies in the
 /// plane `z = c_z` with the ball's own radius, so a Z-offset seam is
 /// equidistant from the other centre all the way round and never
-/// crosses it. The scan re-charts each ball with its pole on the centre
-/// line, and the re-entered pipeline joins the circle their seams now
+/// crosses it. The scan cuts each ball's face along a meridian through
+/// the circle, and the re-entered pipeline joins the circle those cuts
 /// cross: the union is two balls less their lens, and it meshes.
 #[test]
 fn overlapping_sphere_pair_builds_through_the_scan() {
@@ -434,14 +442,11 @@ fn overlapping_sphere_pair_builds_through_the_scan() {
 /// the scan: the extent certificate `center ± r` is the whole group's,
 /// so it was only spent for a CLOSED group.
 ///
-/// That certificate is asked WHERE IT IS USED now, not on arrival, and
-/// the trimmed group is served for everything it does not need: a box
-/// that proves the whole sphere clear proves the trimmed subset clear,
-/// because the face is a subset of the sphere and over-claiming is the
-/// sound direction for a SEPARATION test. What still needs closedness
-/// is the plane arm's ESCAPE conclusion — whole-circle membership is
-/// the carrier's, and the re-chart it feeds rotates a closed group
-/// about its centre — and that arm keeps the refusal.
+/// A box that proves the whole sphere clear proves the trimmed subset
+/// clear, because the face is a subset of the sphere and over-claiming
+/// is the sound direction for a SEPARATION test; an ESCAPE is read off
+/// the group's faces by the section certificate, closed or trimmed
+/// alike, and cut in where it places the circle inside one.
 ///
 /// So this pair assembles: two shells, volumes add, and sequential pip
 /// authoring has its live route.

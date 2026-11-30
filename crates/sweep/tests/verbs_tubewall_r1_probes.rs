@@ -101,7 +101,7 @@ fn rel_close(got: f64, want: f64, rel: f64, what: &str) {
 fn tori(body: &Body<f64>) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
     for (fk, _) in body.faces() {
-        if let Some(Surface::Torus {
+        if let Ok(Surface::Torus {
             major_radius,
             minor_radius,
             ..
@@ -229,7 +229,7 @@ fn u_ref_caveat_is_honest_in_both_directions() {
         .expect("builds");
         let mut out = Vec::new();
         for (fk, _) in t.body.faces() {
-            if let Some(Surface::Torus { frame, .. }) = t.body.face_surface(fk) {
+            if let Ok(Surface::Torus { frame, .. }) = t.body.face_surface(fk) {
                 let u_ref = frame.u_ref();
                 out.push(u_ref);
             }
@@ -324,7 +324,7 @@ fn the_cavity_is_a_two_wall_torus_at_the_inner_bits() {
         let inner = outer - wall;
         for f in &cavity.faces {
             match t.body.face_surface(*f) {
-                Some(Surface::Torus { minor_radius, .. }) => {
+                Ok(Surface::Torus { minor_radius, .. }) => {
                     assert_eq!(
                         minor_radius.to_bits(),
                         inner.to_bits(),
@@ -349,15 +349,10 @@ mod certified {
 
     use crate::common::interval::{iv, p3, v3};
 
-    /// At ε 1e-12 the windowed tube at major 3.7 does not build: its
-    /// rim's rung-3 certificate stalls against the torus,
-    /// `ssi_hull_sup` in `(1.15e-12, 1.3e-12]` (measured 1.210e-12).
-    /// Cause: a frame built at Interval from bracket inputs, a
-    /// rigid-motion claim (fork 274): the window's turned frames are
-    /// squared over their brackets where main stored them raw. Mutant
-    /// F1X (that squaring stores the stated vectors raw) builds it and
-    /// turns this pin red; mutant A does not. Every case builds at
-    /// ε 1e-9 and 1e-6.
+    /// Every case builds at every ε, the windowed tube at major 3.7
+    /// included at ε 1e-12: limb 2 frames the rim's torus by its origin
+    /// and axis, so the window's turned frames, squared over their
+    /// brackets (fork 274), no longer enter its reading.
     #[test]
     fn enclosures_contain_and_stay_tight() {
         for (major, outer, wall, window) in CASES {
@@ -381,34 +376,6 @@ mod certified {
                 iv(wall),
                 Tol::witness(),
             );
-            if major > 1.0 && window.is_some() && crate::common::frame_cost::at_the_least_band() {
-                // Frames built at Interval from bracket inputs (fork 274).
-                let pinned = matches!(
-                    &built,
-                    Err(sweep::TubeError::Revolve(sweep::RevolveError::Op {
-                        source: topo::EulerOpError::DescriptionUncertified {
-                            error: geom_brep::certify::CertifyError::AnalyticRung3(
-                                geom_brep::edge_nurbs::AnalyticRung3Refusal::Stalled {
-                                    operand: geom::SurfaceKind::Torus,
-                                    cause,
-                                },
-                            ),
-                            ..
-                        },
-                    })) if crate::common::frame_cost::escalated(
-                        cause,
-                        "ssi_hull_sup",
-                        (1.15e-12, 1.3e-12),
-                    )
-                );
-                assert!(
-                    pinned,
-                    "R={major} win={window:?}: pinned to stall on the torus, ssi_hull_sup in \
-                     (1.15e-12, 1.3e-12], at ε 1e-12: {:?}",
-                    built.as_ref().map(|_| ())
-                );
-                continue;
-            }
             let t = built.unwrap_or_else(|e| panic!("refusal at Interval for R={major}: {e}"));
             // The revolve's leaf at Interval is tier 2 alone
             // (`topo::AtRestPolicy::leaf`); the measurement finishes it.
