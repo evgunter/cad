@@ -1,0 +1,10 @@
+BASE [('default', [], 'Summary [  20.557s] 28 tests run: 28 passed, 4776 skipped'), ('1e-6', [], 'Summary [  20.595s] 28 tests run: 28 passed, 4776 skipped'), ('1e-12', [], 'Summary [  20.571s] 28 tests run: 28 passed, 4776 skipped')]
+A_no_inwalk_ball [('default', ['a_long_stretch_in_band_beside_the_face_is_read_by_its_balls'], ''), ('1e-6', [], ''), ('1e-12', ['a_long_stretch_in_band_beside_the_face_is_read_by_its_balls'], '')]
+B_no_end_band [('default', ['a_span_within_the_band_of_its_ends_is_their_meeting'], ''), ('1e-6', ['a_span_within_the_band_of_its_ends_is_their_meeting'], ''), ('1e-12', ['a_span_within_the_band_of_its_ends_is_their_meeting'], '')]
+C_end_band_gap [('default', [], ''), ('1e-6', [], ''), ('1e-12', [], '')]
+D_refusal_is_off [('default', [], ''), ('1e-6', [], ''), ('1e-12', [], '')]
+E_start_end_only [('default', [], ''), ('1e-6', [], ''), ('1e-12', [], '')]
+F_end_chord_no_ell [('default', [], ''), ('1e-6', [], ''), ('1e-12', [], '')]
+G_ball_no_escalate [('default', [], ''), ('1e-6', [], ''), ('1e-12', [], '')]
+H_ball_no_dist [('default', [], ''), ('1e-6', [], ''), ('1e-12', [], '')]
+DONE
