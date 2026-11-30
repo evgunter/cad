@@ -924,6 +924,27 @@ mod tests {
         (body, vertex, orbit)
     }
 
+    /// The corner at the origin of the brick `[0, 1] × [0, 2] × [0, 3]`,
+    /// whose faces reach different distances from it, and its orbit.
+    fn brick_corner() -> (Body<f64>, VertexKey, Vec<HalfEdgeKey>) {
+        let body = crate::test_support_fixtures::brick::<f64>(
+            (0.0, 1.0),
+            (0.0, 2.0),
+            (0.0, 3.0),
+            Tol::witness(),
+        );
+        let vertex = body
+            .vertices()
+            .map(|(k, _)| k)
+            .find(|&v| {
+                body.resolve_vertex_point(v, Proven)
+                    .equals_exactly(Point3::origin())
+            })
+            .expect("the brick has a corner at the origin");
+        let orbit = body.vertex_orbit_linked(vertex);
+        (body, vertex, orbit)
+    }
+
     fn corner_plane(n: (f64, f64, f64)) -> SplitPlane<f64> {
         let l = (n.0 * n.0 + n.1 * n.1 + n.2 * n.2).sqrt();
         crate::test_support_fixtures::split_plane(
@@ -1111,7 +1132,8 @@ mod tests {
     ///   `±√2`, under either normal;
     /// - two faces of which only one is grazed refuse as
     ///   [`SectorReading::SmoothEdgeDisagrees`] with both sine margins, in
-    ///   either order; two grazed faces and two clear ones answer.
+    ///   either order; two grazed faces, each read over its own reach,
+    ///   and two clear ones answer.
     #[test]
     fn a_grazed_walls_reading_refuses_by_how_it_stands() {
         use geom_core::Vec3;
@@ -1194,10 +1216,30 @@ mod tests {
                         other => panic!("{label}: one face grazed: {other:?}"),
                     }
                 }
+                // Two walls of a 1 × 2 × 3 brick at its corner, each grazed
+                // by its own plane and read over its own reach (√13 and
+                // √10).
+                let (brick, corner, around) = brick_corner();
+                let (bx, mx) = face_he(&brick, corner, &around, Vec3::new(-1.0, 0.0, 0.0));
+                let (by, my) = face_he(&brick, corner, &around, Vec3::new(0.0, -1.0, 0.0));
+                let [wx, wy] = [bx, by].map(|he| crate::sector_face::face_of(&brick, corner, he));
+                let grazed = [
+                    (bx, reading((&brick, corner, wx), &plane, mx, band)),
+                    (
+                        by,
+                        reading((&brick, corner, wy), &corner_plane((0.0, s, 0.0)), my, band),
+                    ),
+                ];
+                assert!(
+                    grazed
+                        .iter()
+                        .all(|(_, g)| matches!(g, WallReading::Grazed(_))),
+                    "{label}: each wall grazed by its plane"
+                );
                 assert_eq!(
-                    wall_graze(&body, vertex, &[(hx, gx), (hy, gx)], material).ok(),
+                    wall_graze(&brick, corner, &grazed, material).ok(),
                     Some(material),
-                    "{label}: both grazed"
+                    "{label}: both grazed, over two reaches"
                 );
                 let cx = reading((&body, vertex, fx), &corner_plane((0.0, s, 0.0)), nx, band);
                 assert_eq!(

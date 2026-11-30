@@ -42,8 +42,8 @@ pub(super) const COPLANAR_STRADDLE: &str = "split_sector_coplanar_straddle";
 /// **How far a face reaches from one of its vertices, from both sides**:
 /// from above, its cover's far distance ([`face_extent`]); from below,
 /// its boundary's reach
-/// ([`boundary_reach_below`](crate::cover::boundary_reach_below)). Built
-/// only from the face.
+/// ([`boundary_reach_below_past_scaffolding`](crate::cover::boundary_reach_below_past_scaffolding)).
+/// Built only from the face.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct FaceReach<T: Real> {
     below: Lever<T>,
@@ -57,7 +57,9 @@ impl<T: Decide> FaceReach<T> {
     ///
     /// [`FaceUnreached::Uncovered`], as [`face_extent`];
     /// [`FaceUnreached::Boundary`], as
-    /// [`boundary_reach_below`](crate::cover::boundary_reach_below).
+    /// [`boundary_reach_below_past_scaffolding`](crate::cover::boundary_reach_below_past_scaffolding):
+    /// the split reads a face whose boundary holds the null edges it
+    /// minted at earlier vertices.
     pub(super) fn from_vertex(
         body: &Body<T>,
         vertex: VertexKey,
@@ -66,7 +68,7 @@ impl<T: Decide> FaceReach<T> {
     ) -> Result<Self, FaceUnreached> {
         let above = face_extent(body, vertex, face, band).map_err(FaceUnreached::Uncovered)?;
         let pivot = body.resolve_vertex_point(vertex, Proven);
-        let below = crate::cover::boundary_reach_below(body, face, pivot)
+        let below = crate::cover::boundary_reach_below_past_scaffolding(body, face, pivot)
             .map_err(|why| FaceUnreached::Boundary { face, why })?;
         Ok(Self { below, above })
     }

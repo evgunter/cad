@@ -654,9 +654,9 @@ pub enum SplitReduceError {
         vertex: VertexKey,
     },
     /// A face whose boundary gives no reach from below
-    /// (`cover::boundary_reach_below`), so nothing levers a definite tilt
-    /// of the split plane against it: a loop of it is a lone vertex, or a
-    /// boundary edge is null scaffolding.
+    /// (`cover::boundary_reach_below_past_scaffolding`), so nothing levers
+    /// a definite tilt of the split plane against it: a loop of it is a
+    /// lone vertex, or no edge of it holds a curve.
     FaceReachUnread {
         /// The face.
         face: FaceKey,
