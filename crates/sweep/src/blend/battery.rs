@@ -322,7 +322,7 @@ impl<T: Real> Link<T, ArmRecord<T>> {
 /// an invariant.
 pub(crate) fn link_spine<T: Real>(
     link: &Link<T, ArmRecord<T>>,
-    decide: impl FnOnce(Spine<T>, Size<T>) -> Result<Option<geom::SpineRegular<T>>, BlendError>,
+    p3: impl FnOnce(Spine<T>, Size<T>) -> Result<Option<geom::SpineRegular<T>>, BlendError>,
 ) -> Result<Option<(EdgeKey, geom::SpineRegular<T>)>, BlendError> {
     let tube = link.band().ball().ok_or_else(|| {
         invariant_broken(
@@ -330,7 +330,7 @@ pub(crate) fn link_spine<T: Real>(
             "a fillet link's band is not a rolling ball's",
         )
     })?;
-    Ok(decide(link.band().spine(), tube)?.map(|token| (link.edge, token)))
+    Ok(p3(link.band().spine(), tube)?.map(|token| (link.edge, token)))
 }
 
 /// **The one post-battery mint, over every chain** ([`Chain::minted`]).
