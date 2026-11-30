@@ -32,3 +32,12 @@ is the same question for a single point, and waits on the same answer
 A rim arm's end is placed from the chart point the body stores for it,
 or by whatever rule the image's start is given, and a row on a folded
 wall and one at a seam pin it.
+
+## Built (2026-11-30, PR 7537, after PR 7758's decision)
+
+`chart_foot` reads `geom::NurbsSurface::invert_within` within the band
+and returns every chart point it answers; `topo::pcurves::mint`'s rim
+arms offer each to the iso certification (each pair of end feet, for a
+measured row). The rows this item asks for, an end on a folded wall and
+one at a seam read through the mint, are not written: the door's own
+rows are geom's `surfaces_inversion`. Open until they are.

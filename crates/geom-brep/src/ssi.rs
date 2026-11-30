@@ -4337,7 +4337,7 @@ fn trace_plane_nurbs_within(
             wall,
             band,
         )
-        .map_err(|e| certify::located_before_image_miss(e.into_lane(), &carrier, plane, band))?;
+        .map_err(|e| certify::located_image_refusal(e, &carrier, Some(plane), band))?;
         let fitted = (carrier, image);
         if limbs == certify::Limbs::Tube {
             return Ok(fitted);

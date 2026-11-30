@@ -32,9 +32,11 @@ use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Real};
 
 use crate::surfaces::{NurbsSurface, SurfaceProjection};
 
-/// The most halvings of a knot-span cell, both directions together (D9):
-/// a leaf is at least `2⁻²⁰` of its span along each.
-pub const INVERT_DEPTH: u32 = 40;
+/// The most halvings of a knot-span cell, both directions together
+/// (D9). Each cut goes across the direction the cell runs farther
+/// along, so a leaf is the cell's longer run halved this many times at
+/// the least.
+pub const INVERT_DEPTH: u32 = 64;
 
 /// The most cells one inversion reads (D9). A radius wide enough to hold
 /// more of the surface than this many cells resolve is refused
@@ -228,6 +230,9 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             // The cell's control box: its sub-net by blossoming, `u` on
             // each active column and then `v`.
             let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+            // Three corners of the sub-net, at their middles: how far
+            // the cell runs along each chart direction.
+            let mut corners = [[0.0_f64; 3]; 3];
             for k in 0..=p_u {
                 let column: Vec<Hom> = (0..=p_v)
                     .map(|j| {
@@ -247,6 +252,15 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                         }
                         lo[c] = lo[c].min(a);
                         hi[c] = hi[c].max(b);
+                        let corner = match (k, l) {
+                            (0, 0) => Some(0),
+                            (k, 0) if k == p_u => Some(1),
+                            (0, l) if l == p_v => Some(2),
+                            _ => None,
+                        };
+                        if let Some(corner) = corner {
+                            corners[corner][c] = 0.5 * (a + b);
+                        }
                     }
                 }
             }
@@ -257,8 +271,15 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             let (mu, mv) = (0.5 * (cu.a + cu.b), 0.5 * (cv.a + cv.b));
             let cuts_u = cu.a < mu && mu < cu.b;
             let cuts_v = cv.a < mv && mv < cv.b;
+            // The cut goes across the direction the cell runs farther
+            // along, so a long thin cell is not cut along its length.
+            let run = |to: usize| {
+                (0..3)
+                    .map(|c| (corners[to][c] - corners[0][c]).abs())
+                    .fold(0.0, f64::max)
+            };
             let along_u = if cuts_u && cuts_v {
-                depth % 2 == 0
+                run(1) >= run(2)
             } else {
                 cuts_u
             };

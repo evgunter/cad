@@ -2693,25 +2693,60 @@ pub(crate) fn partner_before_image_miss<T: Decide + Bounds + CertifiedEnclosure>
     }
 }
 
-/// [`partner_before_image_miss`] for a traced carrier, the partner's
-/// refusal located on it as [`certify_located`] locates one, so
-/// refinement reads it as it reads a certificate's.
-pub(crate) fn located_before_image_miss(
-    missed: SsiError,
+/// **A wall image's refusal for a traced carrier**, located on it where
+/// refinement can answer it, as [`certify_located`] locates a
+/// certificate's:
+///
+/// - the image's own readings beside an analytic `partner` stand behind
+///   the partner's limbs ([`partner_before_image_miss`]), located as
+///   those limbs locate them;
+/// - a carrier off the wall past the band
+///   (`carrier_image`'s `OffWall`) is limb 1's refusal at every
+///   parameter the foot path stood past the band at, each a point span;
+/// - any other refusal is not located: no density of samples answers a
+///   foot that does not settle, an ambiguous branch or a closed side.
+pub(crate) fn located_image_refusal(
+    refusal: crate::carrier_image::ImageRefusal,
     carrier: &NurbsCurve3<f64>,
-    partner: &Surface<f64>,
+    partner: Option<&Surface<f64>>,
     band: Band,
 ) -> Located {
-    let mut refused = Refused::default();
-    let error = partner_before_image_miss(
-        missed,
-        &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
-        carrier.domain(),
-        partner,
-        band,
-        &mut refused,
-    );
-    Located::of(error, refused)
+    use crate::carrier_image::ImageRefusal as I;
+    let reading = matches!(refusal, I::Miss(_) | I::OffWall { .. });
+    if let (true, Some(partner)) = (reading, partner) {
+        let mut refused = Refused::default();
+        if let Err(partner) = incidence_limbs(
+            &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
+            carrier.domain(),
+            &[IncidenceOperand::Analytic(partner)],
+            band,
+            &mut refused,
+        ) {
+            return Located::of(partner, refused);
+        }
+    }
+    match refusal {
+        I::OffWall {
+            read: SsiError::CertificateLimb { limb, margin },
+            distance,
+            all,
+            ..
+        } => Located {
+            error: SsiError::CertificateLimb { limb, margin },
+            at: Some(Box::new(Spans {
+                refusal: LimbRefusal {
+                    limb,
+                    margin,
+                    residual: RefusedResidual::Over(distance),
+                },
+                spans: all
+                    .into_iter()
+                    .map(|t| RefusedSpan { lo: t, hi: t })
+                    .collect(),
+            })),
+        },
+        other => Located::from(other.into_lane::<SsiError>()),
+    }
 }
 
 /// Certify a fitted rung-3 carrier on its [`Lane`] — all three limbs, in

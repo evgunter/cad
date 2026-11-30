@@ -162,7 +162,7 @@ impl<'a> Operands<'a> {
                 let image =
                     crate::carrier_image::carrier_image(&carrier, params, wall.surface(), band)
                         .map_err(|e| {
-                            certify::located_before_image_miss(e.into_lane(), fitted, partner, band)
+                            certify::located_image_refusal(e, fitted, Some(partner), band)
                         })?;
                 Ok((None, Some(image)))
             }
@@ -173,7 +173,7 @@ impl<'a> Operands<'a> {
                     (a.surface(), b.surface()),
                     band,
                 )
-                .map_err(crate::carrier_image::ImageRefusal::into_lane::<SsiError>)?;
+                .map_err(|e| certify::located_image_refusal(e, fitted, None, band))?;
                 Ok((Some(pa), Some(pb)))
             }
         }

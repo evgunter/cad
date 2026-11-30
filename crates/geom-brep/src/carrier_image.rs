@@ -129,9 +129,12 @@ pub(crate) const CLOSED_SIDE: &str = "the carrier crosses a side of the wall's c
 pub(crate) enum ImageRefusal {
     /// The carrier's interval is not one the knot door accepts.
     CarrierDomain(CarrierDomainRefusal),
-    /// The foot path could not be followed to the carrier's parameter
-    /// `t`: the projection would not converge there, or left the sheet
-    /// it was on at every halving.
+    /// The foot path could not be read at the carrier's parameter `t`:
+    /// the projection did not settle there at any halving of the step,
+    /// or, at the entry, the inversion left a cell of the wall
+    /// unsettled. A foot that settles off the carrier past the band is
+    /// not this: it is [`Self::OffWall`], or [`Self::ClosedSide`] on a
+    /// side the wall closes across.
     Foot {
         /// The parameter the path stopped short of.
         t: f64,
@@ -147,10 +150,18 @@ pub(crate) enum ImageRefusal {
     /// limb 1's of that foot ([`crate::ssi::certify::off_wall`]), the
     /// distance its margin.
     OffWall {
-        /// The parameter.
+        /// The parameter nearest the entry where the path left the band.
         t: f64,
-        /// The distance, as limb 1 decides it.
+        /// The distance there, as limb 1 decides it.
         read: crate::ssi::SsiError,
+        /// The largest distance the path read between the carrier and a
+        /// foot past the band, in metres: at `t`, where the path stops
+        /// as soon as it is past the band, or at a later node of `all`.
+        distance: f64,
+        /// Every parameter the path was read at whose foot stood off
+        /// the carrier past the band, `t` among them: where a caller
+        /// that can refine the carrier refines it.
+        all: Vec<f64>,
     },
     /// Several points of the wall lie within the band of the carrier at
     /// the parameter `t`, farther apart than the band: sheets of the
@@ -195,6 +206,9 @@ pub(crate) trait ImageLane: Sized {
     /// The carrier stands off the wall past the band at `t`: limb 1's
     /// reading of the foot there.
     fn off_wall(t: f64, read: crate::ssi::SsiError) -> Self;
+    // (The distance in metres and the other parameters off the wall are
+    // the trace's, which reads the refusal itself:
+    // `ssi::certify::located_image_refusal`.)
     /// Several points of the wall within the band of the carrier at `t`,
     /// `apart` metres from one another.
     fn ambiguous_branch(t: f64, apart: f64) -> Self;
@@ -218,7 +232,7 @@ impl ImageRefusal {
                 node,
                 last_distance,
             } => E::foot(t, node, last_distance),
-            Self::OffWall { t, read } => E::off_wall(t, read),
+            Self::OffWall { t, read, .. } => E::off_wall(t, read),
             Self::AmbiguousBranch { t, apart } => E::ambiguous_branch(t, apart),
             Self::ClosedSide { t } => E::closed_side(t),
             Self::Fit => E::fit(),
@@ -720,8 +734,8 @@ where
 /// [`ImageRefusal::AmbiguousBranch`] where several are, farther apart
 /// than the band; [`ImageRefusal::ClosedSide`] where several are one
 /// point of the wall (the entry is on a seam, which the path would
-/// cross); [`ImageRefusal::Foot`] where the inversion leaves a cell
-/// unsettled.
+/// cross); [`ImageRefusal::Foot`] where the inversion settles no foot
+/// and leaves a cell unsettled.
 fn entry<T>(read: &Read<'_, T>, wall: &NurbsSurface<T>, band: Band) -> Result<Foot, ImageRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
@@ -737,7 +751,11 @@ where
     let found = wall
         .invert_within(p, band.escalate())
         .map_err(|_| unsettled(f64::NAN))?;
-    if !found.unsettled.is_empty() {
+    // A leaf Newton did not settle from, with no foot found: nothing is
+    // known. Beside a foot that was found it is read as that foot's
+    // neighbourhood (a carrier point near a focal line of a tightly
+    // curved wall leaves such leaves all round its foot).
+    if !found.unsettled.is_empty() && found.feet.is_empty() {
         return Err(unsettled(f64::NAN));
     }
     match found.feet.as_slice() {
@@ -749,7 +767,12 @@ where
                 .map(|foot| mid(foot.distance))
                 .map_err(|e| unsettled(e.last_distance))?;
             match crate::ssi::certify::off_wall::<T>(d, band) {
-                Some(read) => Err(ImageRefusal::OffWall { t, read }),
+                Some(read) => Err(ImageRefusal::OffWall {
+                    t,
+                    read,
+                    distance: d,
+                    all: vec![t],
+                }),
                 None => Err(unsettled(d)),
             }
         }
@@ -791,6 +814,10 @@ where
     let mut feet = vec![entry; nodes.len()];
     let forward = split..nodes.len();
     let backward = (0..split).rev();
+    // Where the path leaves the band it is refused, and is still read to
+    // its ends from the feet past the band, so the refusal names every
+    // node the carrier stands off the wall at.
+    let mut off: Option<ImageRefusal> = None;
     for order in [
         Box::new(forward) as Box<dyn Iterator<Item = usize>>,
         Box::new(backward),
@@ -799,12 +826,53 @@ where
         for i in order {
             #[allow(clippy::cast_possible_truncation)]
             let node = i as u32;
-            last = follow(read, wall, last, nodes[i], band, FOLLOW_HALVINGS)
-                .map_err(|stop| stopped(read, wall, band, &stop, node))?;
+            let halvings = if off.is_some() { 0 } else { FOLLOW_HALVINGS };
+            match follow(read, wall, last, nodes[i], band, halvings) {
+                Ok(foot) => last = foot,
+                Err(stop) => {
+                    let Stop::Off(_, uv, standoff) = stop.why else {
+                        return Err(stopped(read, wall, band, &stop, node));
+                    };
+                    let (t0, t1) = read.domain;
+                    let here = t0 + (t1 - t0) * nodes[i];
+                    match (&mut off, stopped(read, wall, band, &stop, node)) {
+                        (Some(ImageRefusal::OffWall { all, distance, .. }), _) => {
+                            all.push(here);
+                            *distance = distance.max(standoff);
+                        }
+                        (
+                            None,
+                            ImageRefusal::OffWall {
+                                t,
+                                read,
+                                distance,
+                                mut all,
+                            },
+                        ) => {
+                            all.push(here);
+                            off = Some(ImageRefusal::OffWall {
+                                t,
+                                read,
+                                distance,
+                                all,
+                            });
+                        }
+                        (_, other) => return Err(other),
+                    }
+                    last = Foot {
+                        at: nodes[i],
+                        uv,
+                        standoff,
+                    };
+                }
+            }
             feet[i] = last;
         }
     }
-    Ok(feet)
+    match off {
+        Some(refusal) => Err(refusal),
+        None => Ok(feet),
+    }
 }
 
 /// A settled foot ([`settle`]) as a foot of the path.
@@ -854,8 +922,8 @@ enum Stop {
     /// The projection did not settle: the last distance it read.
     Unsettled(f64),
     /// The foot it settled at stands off the carrier past the band:
-    /// limb 1's reading of it, and its chart point.
-    Off(crate::ssi::SsiError, Point2<f64>),
+    /// limb 1's reading of it, its chart point and its distance.
+    Off(crate::ssi::SsiError, Point2<f64>, f64),
 }
 
 /// Where the path stopped: the unit fraction it did not reach, and why.
@@ -886,10 +954,12 @@ where
             node,
             last_distance: *last_distance,
         },
-        Stop::Off(_, uv) if on_closed_side(wall, *uv, band) => ImageRefusal::ClosedSide { t },
-        Stop::Off(read, _) => ImageRefusal::OffWall {
+        Stop::Off(_, uv, _) if on_closed_side(wall, *uv, band) => ImageRefusal::ClosedSide { t },
+        Stop::Off(read, _, distance) => ImageRefusal::OffWall {
             t,
             read: read.clone(),
+            distance: *distance,
+            all: vec![t],
         },
     }
 }
@@ -925,7 +995,7 @@ where
             let foot = settled(at, foot);
             match crate::ssi::certify::off_wall::<T>(foot.standoff, band) {
                 None => return Ok(foot),
-                Some(read) => Stop::Off(read, foot.uv),
+                Some(read) => Stop::Off(read, foot.uv, foot.standoff),
             }
         }
         Err(last_distance) => Stop::Unsettled(last_distance),

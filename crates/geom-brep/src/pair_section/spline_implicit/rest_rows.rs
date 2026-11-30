@@ -509,12 +509,9 @@ fn the_stand_off_is_decided_on_the_runs_band() {
 ///
 /// - a dip in the band (3 ε) escalates at limb 2's value on the chart,
 ///   its margin the dip to within 20 %;
-/// - a dip past the band refuses at a limb with its bound. The foot
-///   path of an arc that leaves the wall has a corner where it meets the
-///   rim, so which limb reads it first moves with ε and the dip: limb 2's
-///   value on the chart, limb 1 where a sample lands in the dip, or the
-///   image's own miss at its cap, where the corner is not resolved.
-///   Each case is pinned at the three ε the suite runs.
+/// - a dip past the band refuses as the carrier off the wall: the foot
+///   path leaves the band where the arc leaves the rim, and the refusal
+///   is limb 1's reading of the first foot past the band, at every ε.
 ///
 /// An arc a micrometre inside the rim certifies. Limb 2's own hold of an
 /// image to the rectangle (`chart_domain_limb`) is the row below's, for
@@ -569,32 +566,27 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
             "an arc dipping 3 ε past the rim escalates at limb 2's value on the chart: {other:?}"
         ),
     }
-    // Past the band: the limb that reads the dip first, measured at each
-    // ε the suite runs; at any other, one of the three.
-    use SsiLimb::{HullValueChart as Value, ImageMiss as Miss, OnLocus as Sample};
-    let pinned: Option<[SsiLimb; 3]> = if eps == 1e-6 {
-        Some([Value, Sample, Sample])
-    } else if eps == 1e-9 {
-        Some([Value, Miss, Miss])
-    } else if eps == 1e-12 {
-        Some([Miss, Value, Miss])
-    } else {
-        None
-    };
-    for (i, k) in [30.0, 100.0, 400.0].into_iter().enumerate() {
+    // Past the band: the wall has no image of the arc. Its path leaves
+    // the band where the arc leaves the wall, and the refusal is limb
+    // 1's reading of the first foot past the band, at every ε.
+    for k in [30.0, 100.0, 400.0] {
         let d = k * eps;
         let read = dipping(d);
-        let Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb { limb, .. })) = &read else {
-            panic!("an arc dipping {k} ε = {d:e} m past the rim refuses at a limb: {read:?}");
+        let Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb {
+            limb: SsiLimb::OnLocus,
+            margin,
+        })) = &read
+        else {
+            panic!("an arc dipping {k} ε = {d:e} m past the rim refuses at limb 1: {read:?}");
         };
-        let expected = match pinned {
-            Some(limbs) => *limb == limbs[i],
-            None => matches!(limb, Value | Miss | Sample),
-        };
+        let off = margin
+            .diagnostic_f64_for_error_text()
+            .value()
+            .expect("an f64 read is a point margin");
         assert!(
-            expected,
-            "an arc dipping {k} ε = {d:e} m past the rim refuses at {:?}: {read:?}",
-            pinned.map(|limbs| limbs[i])
+            off >= band().escalate() && off <= d,
+            "an arc dipping {k} ε = {d:e} m: the foot past the band stands {off:e} m off the \
+             arc, past the band and no farther than the dip"
         );
     }
 }
