@@ -800,16 +800,14 @@ mod tests {
     #[test]
     fn a_corners_arm_is_the_lesser_of_its_reaches() {
         let t = 5e-9_f64;
-        let shape = shape(
-            Vec3::new(
-                10.0 * (core::f64::consts::PI - t).cos(),
-                10.0 * (core::f64::consts::PI - t).sin(),
-                0.0,
-            ),
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let turned = core::f64::consts::PI - t;
+        let (dirs, arm) = corner(
+            Vec3::new(10.0 * turned.cos(), 10.0 * turned.sin(), 0.0),
             Vec3::new(0.1, 0.0, 0.0),
-            false,
-        )
-        .unwrap();
+        );
+        let shape = sector_shape(dirs, arm, n, false, band).unwrap();
         assert!(
             shape.bisector.is_some(),
             "straight at the shorter reach, so subdivided: {shape:?}"
