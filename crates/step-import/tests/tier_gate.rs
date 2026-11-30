@@ -676,6 +676,14 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/retimed-seam/seam_spline.step",
         Pass(1, 1, 6, 12, 8),
     ),
+    // -- tests/fixtures/reversed-column/ -----------------------------
+    // `seam_spline` on walls with the knot `v = 0.3`, its seam printed
+    // against its column
+    // (`an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back`).
+    (
+        "tests/fixtures/reversed-column/against_column.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
     // -- tests/fixtures/m7-8-cube/ -----------------------------------
     // The unit cube with one bowed NURBS wall whose rims are M7-8
     // intersections, the input of `placed_m7_8_instance.rs`. Its source

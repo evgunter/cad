@@ -49,6 +49,16 @@ fn the_seam_against_its_column_is_carried_on_the_reflected_column() {
         "the seam's built carrier is not the printed one, and is reported: {normalizations:?}"
     );
 
+    assert_eq!(
+        (
+            body.faces().count(),
+            body.edges().count(),
+            body.vertices().count()
+        ),
+        (6, 12, 8),
+        "the file's own census (faces, edges, vertices)"
+    );
+
     // The one edge whose carrier lives on a negative domain.
     let mut seams = body.edges().filter_map(|(_, e)| {
         let curve = body
