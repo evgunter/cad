@@ -283,8 +283,8 @@
 //! measurement, and on a body with a refusing face it can pay MORE:
 //! the measurement stops at the first refusing face, and the check
 //! reads every face until its sign settles. The honest bound is the
-//! lanes' own: at worst every face's rounds to its floor or its work
-//! wall.
+//! lanes' own: at worst every face's rounds to its floor or its
+//! question's budget.
 //!
 //! **Gating and then measuring costs more than measuring**, and that
 //! is worth knowing before a caller reaches for the continuation as a

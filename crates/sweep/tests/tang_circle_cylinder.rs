@@ -35,15 +35,16 @@ use topo::{Body, BooleanError, BooleanOp, SweepStrategy};
 
 /// **A regression guard, not a soundness claim**: four times the widest
 /// volume half-width the tilted rod's ∖, ∩ and ∪ measured at ε `1e-9`
-/// (`1.89e-7`, PR 6478), which the resolution's sound ceiling
+/// (∖ `1.49e-6`; ∪ and ∩ `1.9e-7`), the pinned resolution read over the
+/// measured surface as a whole, which the resolution's sound ceiling
 /// ([`judged_at_resolution`], `1.28e-5` there) would let loosen
-/// fifty-fold unseen. Read at that ε only.
-const TILTED_ROD_PAD_GUARD: f64 = 7.6e-7;
+/// eightfold unseen. Read at that ε only.
+const TILTED_ROD_PAD_GUARD: f64 = 6.0e-6;
 
 /// **The tilted rod's stopped-short ceiling, a regression guard**: four
 /// times the widest volume half-width its ∖, ∩ and ∪ measured at ε
-/// `1e-12` (`1.49e-6`, ∖ and ∩; ∪ `1.26e-7`). Every op stops at the work
-/// wall there, short of the pinned resolution
+/// `1e-12` (`1.49e-6`, ∖ and ∩; ∪ `1.26e-7`). Every op stops at its
+/// budget there, short of the pinned resolution
 /// (`work/quad/chorded-walls-reach-the-work-wall-short-of-the-pinned-resolution-at-1e-12.md`).
 /// The resolution's ceiling (`1.28e-8` at 1e-12) does not bound a
 /// measurement that stopped short; this does ([`judged_at_resolution`]).

@@ -31,8 +31,8 @@
 //! one ε honestly may not at a tighter one. The row below therefore pins
 //! both honest outcomes and never widens a target: `Certified` (the
 //! enclosure must CONTAIN the oracle and respect its pad ceiling) and
-//! `Budget` (a bracket short of the resolution, at the floor or the work
-//! wall). The resolution is compared, not decided, so no predicate can
+//! `Budget` (a bracket short of the resolution, at the floor or the
+//! budget). The resolution is compared, not decided, so no predicate can
 //! escalate. Anything else panics.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -52,8 +52,8 @@ const QUAD_TARGET_LEN_FACTOR: f64 = 1024.0;
 enum EpsPosture {
     /// The resolution met; the caller pins accuracy and the pad ceiling.
     Certified,
-    /// The faces stopped short of `1024·ε`, at the floor or the work
-    /// wall, with the bracket they reached.
+    /// The faces stopped short of `1024·ε`, at the floor or the
+    /// budget, with the bracket they reached.
     Budget,
 }
 

@@ -634,8 +634,8 @@ fn a_multi_solid_certificate_split_across_rounds_continues_to_the_measurement() 
                 let bracket = continued.enclosure.enclosure();
                 // In either order the continuation resumes: the gate
                 // stops each face where the sign settles, so the
-                // continuation runs the exhausting wall on to its work
-                // wall.
+                // continuation runs the exhausting wall on to its
+                // budget.
                 {
                     let (before, after) = (
                         gated_bracket.volume_hi - gated_bracket.volume_lo,

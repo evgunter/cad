@@ -132,8 +132,8 @@ fn reverse_data_section(text: &str) -> String {
 enum Posture {
     /// The resolution met.
     Certified(topo::MassProperties<f64>, Vec<topo::test_support::FaceTerm>),
-    /// The faces stopped short of `1024·ε`, at the floor or the work
-    /// wall, with the bracket they reached.
+    /// The faces stopped short of `1024·ε`, at the floor or the
+    /// budget, with the bracket they reached.
     Short,
 }
 
