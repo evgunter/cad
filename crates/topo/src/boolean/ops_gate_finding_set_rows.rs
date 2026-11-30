@@ -93,8 +93,16 @@ fn r2_gate_answers_the_finish_set_where_completion_refuses() {
 /// the row above, the gate holding a record with no touch behind it
 /// (the drum's two caps, a height apart): where completion refuses, the
 /// gate answers the finish's set of the body WITH that record, the one
-/// set at every door. Red where the refused set is read with no record:
-/// the gate's list is the finish's less the record's finding.
+/// set at every door.
+///
+/// **It shows equality only.** On each of the three planted bodies
+/// tier 3's own findings stop the gate before it reads a record, so
+/// the set with the record held is the set without it (the count is
+/// printed: 0 of 3 differ) and no record's finding is in either. The
+/// row holds the two doors to one set; it would go red, where the
+/// refused set is read with no record, only on a body whose completion
+/// refuses and whose gate still reads its records, and no fixture here
+/// is one.
 #[test]
 fn the_gates_refused_set_is_the_finishs_with_the_records_it_holds() {
     let tol = Tol::witness();
