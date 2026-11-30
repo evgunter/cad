@@ -4,7 +4,7 @@ kind: issue
 title: limb 3 reads a graph margin whose enclosure holds zero (a lower bound of 0, not proved) as a decided Zero verdict, so an unproved tube refuses TubeStraddles definitely instead of escalating
 status: open
 opened: 2026-10-28
-priority: P1
+priority: P0
 cost: M
 refs: [ssi-limb-three-takes-the-widest-one-arc-rungs-band-verdict, a-two-chart-tube-cannot-prove-one-arc-along-a-chart-boundary]
 ---
@@ -48,3 +48,31 @@ the enclosure) rather than refuse, and which consumers read
 `AnalyticRung3Refusal::TubeStraddles` shares `tube_transversality`, so
 the same reading reaches it.
 
+
+## Lily wall 8 reaches it again at ε 1e-6 (2026-11-29, SPLICE `splice/leaf-wall-closed-lift`)
+
+Once the leaf's spline walls read their trims past the pierce ring
+(`work/splice/lily-wall-8s-leaf-wall-lifts-no-closed-trim-at-the-pierce-pass.md`),
+lily wall 8's union (`demos/tour/src/lily.rs`, the lower stem's torus
+tube ∪ the long leaf) gets past the pierce pass at 1e-6 and stops in the
+join, after about 24 s (`ci-tour` profile):
+
+> `Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, error: PlaneNurbs(TubeStraddles { verdict: Zero(Classified { margin: MarginDiag(Value(0.0, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 1e-5 } }), boxes: 28 }) })))`
+
+A probe in `edge_nurbs::residual_nurbs_limbs` read the pair. The edge is
+the minted torus × spline section, a NURBS carrier over `t ∈ [-1,
+-0.668]`, from `(-0.0308, -0.0521, 0.1018)` to `(-0.0603, 0, 0.0579)`.
+The second end is the point where an edge of the tube, in `y = 0`,
+crosses the leaf's wall: the leaf wall's pierce ring stands there. Its wall is
+one of the leaf's two NURBS walls (3 × 25 control points) and its partner
+is the stem's torus (R = 5 m, r = 0.06 m). The scene's walls cross steeply
+(a sine of 0.81 or more, sampled off the authored numbers,
+`lily.rs`'s wall 8 comment), so a decided sliver is unlikely. Which of the
+tube's readings holds zero was not traced. At 1e-9 the same union gets
+past this edge and stops at the slit
+(`splice/an-unread-rider-related-only-by-its-own-vertices-refuses`).
+
+Re-banded P0 from P1. Lily wall 8 waits on this row at 1e-6, and the
+curved joins' umbrella (`work/splice/curved-demo-joins-build.md`, P0)
+waits on lily wall 8 (`work/README.md`, Priority: a blocker inherits the
+band of what waits on it). — (SPLICE `splice/leaf-wall-closed-lift`)
