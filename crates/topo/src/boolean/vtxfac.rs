@@ -126,20 +126,20 @@ use geom_core::Tol;
 /// vertex-vertex passes read every pair before the first writes.
 pub(super) fn pierced_and_paired<T: Decide>(
     contacts: &ReductionContacts,
+    claims: &super::node::Claims,
     records: [&super::OperandRecords; 2],
     bodies: [&Body<T>; 2],
 ) -> Result<(Rereads, Walls), BooleanError> {
     let mut rereads = BTreeMap::new();
     let mut walls = Walls::new();
-    for (operand, pierced) in [
-        (Operand::A, &contacts.a_on_b),
-        (Operand::B, &contacts.b_on_a),
-    ] {
+    for operand in Operand::BOTH {
+        let pierced = contacts
+            .on(operand)
+            .filter(|c| !claims.holds(operand, c.vertex));
         let theirs = operand.other().index();
         let declared = |x: FaceKey, y: FaceKey| {
-            records[theirs].ff.iter().any(|r| {
-                ([r.contact.a, r.contact.b] == [x, y] || [r.contact.a, r.contact.b] == [y, x])
-                    && crate::contact::area_record(bodies[theirs], x, y)
+            records[theirs].face_face().any(|(_, a, b)| {
+                (a, b) == (x.min(y), x.max(y)) && crate::contact::area_record(bodies[theirs], x, y)
             })
         };
         let mut pierces = BTreeMap::new();
@@ -159,7 +159,7 @@ pub(super) fn pierced_and_paired<T: Decide>(
                 return Err(twice);
             }
         }
-        for c in &contacts.vv {
+        for c in contacts.vv() {
             let (own, other) = match operand {
                 Operand::A => (c.a, c.b),
                 Operand::B => (c.b, c.a),
@@ -778,7 +778,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             .ok_or(BooleanError::ClassificationInvariant {
                 what: "a vertex-on-face contact's face no longer resolves",
             })?;
-    let pierced_surface = pierced_face.surface();
+    let pierced_surface = pierced_face.expect_described();
     // The kind every refusal below cites, read before any write.
     let pierced_kind = pierced_surface.kind();
     // The pierced face's oriented datum at `p`, from the one door.
@@ -798,9 +798,10 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             Ok(Some(n)) => n,
             // A spline face, read at the chart point the sweep placed the
             // pierce at (`chart`); one it placed at none refuses C5's
-            // typed refusal, naming the kind. That `p` has no second foot
-            // on another in-trim sheet within the band is the placement's
-            // claim (`work/splice/the-spline-placement-read-certifies-no-second-in-trim-foot`).
+            // typed refusal, naming the kind. The placement certifies no
+            // second in-trim sheet within the band of `p`, so this reads
+            // one sheet's normal as the face's
+            // (`work/splice/the-spline-placement-read-certifies-no-second-in-trim-foot`).
             Ok(None) => {
                 use crate::face_normal::SplineNormalError;
                 let uv = chart.ok_or_else(unbuilt)?;
@@ -813,7 +814,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 )
                 .map_err(|e| match e {
                     SplineNormalError::At(refusal) => refused(refusal),
-                    // A placeholder chart has no locus: the kind has no arm.
+                    // A pending face has no surface: the kind has no arm.
                     SplineNormalError::PlaceholderChart => unbuilt(),
                     SplineNormalError::StaleFace | SplineNormalError::NotSpline => {
                         BooleanError::ClassificationInvariant {
@@ -1029,6 +1030,16 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // A glued pair is read through its record: a tangency lumps by
         // its curving, a one-carrier pair by the relation the glue door
         // recorded, and neither reads the sector's tilt again.
+        // A point touch decided at this vertex: the sector's face meets
+        // the pierced face's carrier at the vertex alone and stands
+        // outside its solid everywhere else.
+        if declared.touches_at_vertex((piercing, vertex), s.face, pierced_op, contact.face) {
+            for e in [k, (k + 1) % n] {
+                entries[e].class = SideCode::Out;
+                entries[e].lumped = true;
+            }
+            continue;
+        }
         let class = declared.class_of(piercing, s.face, pierced_op, contact.face);
         // A junction touches the face only at the rim, as a tangency
         // touches it only along its locus: it takes the tangent sector's
@@ -1046,7 +1057,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 (pierced_body, contact.face),
                 piercing,
                 s.face,
-                orbit_body.proven_face(s.face).surface().kind(),
+                orbit_body.proven_face(s.face).expect_described().kind(),
                 read,
                 band,
             )?;
@@ -1055,8 +1066,11 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             continue;
         }
         if class == Some(crate::contact::GlueClass::Tangent) {
-            let s_sector = orbit_body.proven_face(s.face).surface().clone();
-            let s_pierced = pierced_body.proven_face(contact.face).surface().clone();
+            let s_sector = orbit_body.proven_face(s.face).expect_described().clone();
+            let s_pierced = pierced_body
+                .proven_face(contact.face)
+                .expect_described()
+                .clone();
             let read = declared.read(
                 &[(piercing, s.face, pierced_op, contact.face)],
                 Coincide::TangentSide,
@@ -1376,7 +1390,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     // (`on_wall`) has no bend in the face.
     let bend_of = |t: usize, d: Vec3<T>| {
         let face = sectors[t].face;
-        let surface = orbit_body.proven_face(face).surface();
+        let surface = orbit_body.proven_face(face).expect_described();
         // At a cone's apex the germ is a ruling, which the pierced plane
         // holds: the section runs straight along it.
         let bend = match sectors[t].apex() {
@@ -1902,114 +1916,122 @@ fn ring_struts<T: Decide>(
 
 /// **A node of a pair's section, built** (the sibling of the pierce
 /// ring, [`mint_ring`]): the node the section value lists (`node`, C5),
-/// inside A's face `faces.0` and B's face `faces.1`, which the walls are
-/// tangent at. Neither operand has a vertex there, so each wall takes a
-/// ring vertex at the node ([`ring_vertex_in`]) and the section's four
-/// arcs leave it.
+/// which the walls are tangent at, with a site in each operand
+/// ([`NodeSide`]). An operand with no vertex there takes a ring vertex in
+/// its face ([`ring_vertex_in`]); an operand's own vertex there (a seam
+/// through the node) is its site, and the null edges land in its fan
+/// ([`read_fan`], [`crate::star::arc_site`]). The section's four arcs
+/// leave the node.
 ///
-/// **One germ per arc end.** `arcs` names the component whose end leaves
-/// the node along each ray, in the rays' turn about the node's normal
-/// `n̂` ([`geom_brep::SectionNode::ray_index`]); each germ runs along its
-/// ray and rides that component, both as the value lists them, so
-/// nothing about a germ is decided here.
+/// **One germ per arc end.** Each germ runs along its ray, in the rays'
+/// turn about the node's normal `n̂` ([`geom_brep::SectionNode::ray_index`]),
+/// between the face of each operand that holds the ray at its site, and
+/// rides the component whose end leaves the node along it (`arc`), as
+/// the value lists them, so nothing about a germ is decided here.
 ///
 /// **The runs.** Round the node the surfaces' sides alternate sector by
 /// sector, as the value lists them. Which side of a wall is its solid's
 /// material is the face's sense: its outward normal against `n̂`, read
-/// once per face ([`super::node::wall_sense`]). The runs are the two
+/// once per wall ([`super::node::wall_sense`]). The runs are the two
 /// opposite sectors of B's wall inside A's material: those where B lies
 /// on the side of A its material is, below A along `n̂` where A's
-/// outward normal is `n̂`. The node is a pierce of B's face by A's ring
-/// vertex with those runs: B's ring, minted as the pierce's ring
-/// ([`mint_ring`]), spans them In, and A's struts span the same sectors
-/// on A's wall. A run starts at its sector's bound counterclockwise of
-/// the other about B's outward normal ([`node_runs`]): in the listed
-/// turn where that normal is `n̂`, the turn reversed where it is `−n̂`. Both
-/// rings hang their struts by one tree ([`ring_struts`]), ordered about
-/// B's normal, A's facing each germ with the other half of its strut
-/// from B's, as a held pierce's strut does ([`faces_holding_pierce`]);
-/// where the walls' senses differ A's normal at the node is B's
-/// reversed, so A's struts read each run in A's own turn: from B's end
-/// germ, In. `arm` meters the germs' order.
+/// outward normal is `n̂`. The node is a pierce of B's wall by A's vertex
+/// with those runs: B's null edges span them In, and A's span the same
+/// sectors on A's wall. A run starts at its sector's bound
+/// counterclockwise of the other about B's outward normal
+/// ([`node_runs`]): in the listed turn where that normal is `n̂`, the turn
+/// reversed where it is `−n̂`. Two rings hang their struts by one tree
+/// ([`ring_struts`]), ordered about B's normal, A's facing each germ with
+/// the other half of its strut from B's, as a held pierce's strut does
+/// ([`faces_holding_pierce`]); where the walls' senses differ A's normal
+/// at the node is B's reversed, so A's null edges read each run in A's
+/// own turn: from B's end germ, In. `arm` meters the germs' order.
+///
+/// **An operand's edges through the node** each take the side of the
+/// sector they leave into: out of the other's material in a run's sector
+/// where the normals agree, in it otherwise, and B's in A's material in a
+/// run's sector.
 ///
 /// # Errors
 ///
 /// Either face's normal refusing at the node, or its sense
-/// ([`super::node::wall_sense`]); [`germ_order`]'s and [`mint_ring`]'s
-/// refusals; the Euler operators'.
-#[allow(clippy::too_many_arguments)]
+/// ([`super::node::wall_sense`]); [`read_fan`]'s, [`germ_order`]'s and
+/// [`mint_ring`]'s refusals; `arc`'s; the Euler operators'.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     (a, b): (&mut Body<T>, &mut Body<T>),
-    faces: (crate::entity::FaceKey, crate::entity::FaceKey),
+    sides: (NodeSide, NodeSide),
+    tips: &[crate::sector_shape::SlitTips; 2],
     node: &geom_brep::SectionNode<T>,
-    arcs: [usize; 4],
+    arc: &dyn Fn(
+        usize,
+        (crate::entity::FaceKey, crate::entity::FaceKey),
+    ) -> Result<SectionPick, BooleanError>,
     arm: geom_core::Lever<T>,
     band: Band,
     tol: Tol,
-) -> Result<RingOut<T>, BooleanError> {
+) -> Result<NodeOut<T>, BooleanError> {
     let point = node.point;
-    // Each face's outward normal at the node, which it lies on.
+    let lead = (sides.0.lead()?, sides.1.lead()?);
+    // Each wall's outward normal at the node, which it lies on.
     let outward = |operand, body: &Body<T>, face| -> Result<Vec3<T>, BooleanError> {
-        match crate::face_normal::face_outward_normal_at(body, face, point, band) {
-            Ok(Some(n)) => Ok(n.vec()),
-            Ok(None) => Err(BooleanError::ClassificationInvariant {
+        match crate::face_normal::face_outward_normal_or_why(body, face, point, band) {
+            Ok(Ok(n)) => Ok(n.vec()),
+            // A node's faces are cylinder walls (`node::is_wall`), which
+            // have an arm at every point off the axis, so a declined normal
+            // here is a torn record whatever the reason.
+            Ok(Err(_)) => Err(BooleanError::ClassificationInvariant {
                 what: "a node's face has no outward normal",
             }),
             Err(refusal) => Err(BooleanError::of_pierced_normal(refusal, operand, face)),
         }
     };
-    let normal = outward(Operand::B, b, faces.1)?;
-    let cells = (
-        faces,
-        (super::Locus::InFace(faces.0), super::Locus::InFace(faces.1)),
-    );
-    // Each face's sense: its outward normal along the node's normal or
+    let normal = outward(Operand::B, b, lead.1)?;
+    // Each wall's sense: its outward normal along the node's normal or
     // against it, the walls being tangent there.
     let along = |operand, body: &Body<T>, face| -> Result<bool, BooleanError> {
         super::node::wall_sense(outward(operand, body, face)?, node.normal, arm, band)
     };
-    let (a_along, b_along) = (
-        along(Operand::A, a, faces.0)?,
-        along(Operand::B, b, faces.1)?,
-    );
+    let (a_along, b_along) = (along(Operand::A, a, lead.0)?, along(Operand::B, b, lead.1)?);
     let normals_agree = a_along == b_along;
-    let rays = node.rays();
-    let germ = |i: usize| -> Germ<T> {
-        (
-            cells,
-            Leaned::upright(rays[i]),
-            SectionPick::Component(arcs[i]),
+    let sectors = node_run_sectors(node, a_along);
+    // Each operand's vertex there, read before either wall is written.
+    let fan = |operand: Operand, body: &Body<T>, side: &NodeSide, along: bool| match side {
+        NodeSide::Lone(_) => Ok(None),
+        NodeSide::Site(v, walls) => read_fan(
+            (operand, body, *v),
+            &tips[operand.index()],
+            (walls, lead),
+            node,
+            (along, sectors),
+            band,
         )
+        .map(Some),
     };
-    let run_germs = node_runs(node, a_along, b_along).map(|(s, e)| (germ(s), germ(e)));
-    // A's struts, one per run, hung by the ring's tree.
-    let (wa, loop_a) = ring_vertex_in(a, faces.0, point, tol)?;
-    let provisional: Vec<PlannedRun<T>> = run_germs
-        .iter()
-        .map(|&(s, e)| PlannedRun {
-            edge: crate::entity::EdgeKey::default(),
-            germs: (s, e),
-            order: [(s.1, arm), (e.1, arm)],
-            bends: [None, None],
-        })
-        .collect();
-    let contact = VfContact {
-        vertex: wa,
-        face: faces.1,
+    let fans = (
+        fan(Operand::A, a, &sides.0, a_along)?,
+        fan(Operand::B, b, &sides.1, b_along)?,
+    );
+    let rays = node.rays();
+    let face_at =
+        |fan: &Option<Fan>, lead, ray: usize| fan.as_ref().map_or(lead, |f| f.ray_face[ray]);
+    let mut germs = Vec::with_capacity(4);
+    for (i, &ray) in rays.iter().enumerate() {
+        let faces = (face_at(&fans.0, lead.0, i), face_at(&fans.1, lead.1, i));
+        let cells = (
+            faces,
+            (super::Locus::InFace(faces.0), super::Locus::InFace(faces.1)),
+        );
+        let germ: Germ<T> = (cells, Leaned::upright(ray), arc(i, faces)?);
+        germs.push(germ);
+    }
+    let run_germs = node_runs(node, a_along, b_along).map(|(s, e)| (germs[s], germs[e]));
+    let planned = |edge: crate::entity::EdgeKey, (s, e): (Germ<T>, Germ<T>)| PlannedRun {
+        edge,
+        germs: (s, e),
+        order: [(s.1, arm), (e.1, arm)],
+        bends: [None, None],
     };
-    let plan = RingPlan {
-        contact,
-        piercing: Operand::A,
-        point,
-        normal,
-        strut_side: NewVertexSide::Below,
-        runs: provisional,
-    };
-    let runs: Vec<(usize, &RingPlan<T>, &PlannedRun<T>)> =
-        plan.runs.iter().map(|run| (0, &plan, run)).collect();
-    let (tree, _) = ring_struts(&runs, normal, (Operand::A, faces.1), band)?;
-    let mut edges = Vec::new();
-    let mut strut_edge = BTreeMap::new();
     // The runs' starts and the tree's facing turn about B's normal, and
     // `mev_null_run` reads a run in A's own turn (the sense theorem's
     // forward wedge, `join`'s module docs). Where the normals agree that
@@ -2022,49 +2044,414 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     } else {
         NewVertexSide::Below
     };
-    crate::star::hang_ring(a, (wa, loop_a), &tree, run_side, |strut, mint| {
-        let (start_germ, end_germ) = run_germs[strut.run];
-        // The halves face A's start and end; the record keeps B's slot
-        // order, slot k one germ in both (the null-edge pair's contract).
-        let [a_start, a_end] = mint.halves;
-        let (start_he, end_he) = if normals_agree {
-            (a_start, a_end)
+    let mut out = NodeOut {
+        edges: Vec::new(),
+        pairs: Vec::new(),
+        ring: None,
+        classes: Vec::new(),
+    };
+    let mut strut_edge = BTreeMap::new();
+    // Run `run`'s null edge in `operand`'s wall, as its record: the
+    // halves face the minting wall's own start and end, and the record
+    // keeps B's slot order, slot k one germ in both (the null-edge pair's
+    // contract), so A's are swapped where the normals are opposed.
+    let record = |operand: Operand, run: usize, mint: crate::star::NullRunMint, dangling| {
+        let (start_germ, end_germ) = run_germs[run];
+        let [start, end] = mint.halves;
+        let (start_he, end_he) = if operand == Operand::B || normals_agree {
+            (start, end)
         } else {
-            (a_end, a_start)
+            (end, start)
         };
-        strut_edge.insert(strut.run, mint.created.edge);
-        edges.push(BoolNullEdgeRecord {
-            operand: Operand::A,
+        BoolNullEdgeRecord {
+            operand,
             at_vertex: mint.at,
             edge: mint.created.edge,
             attr: mint.attr,
-            dangling: true,
+            dangling,
             germs: [half_germ(start_he, start_germ), half_germ(end_he, end_germ)],
-        });
-        Ok::<_, BooleanError>(())
-    })?;
-    let plan = RingPlan {
-        runs: plan
-            .runs
-            .into_iter()
-            .enumerate()
-            .map(|(i, run)| {
-                Ok(PlannedRun {
-                    edge: *strut_edge
-                        .get(&i)
-                        .ok_or(BooleanError::ClassificationInvariant {
-                            what: "a node's run has no strut on A's side",
-                        })?,
-                    ..run
-                })
-            })
-            .collect::<Result<_, BooleanError>>()?,
-        ..plan
+        }
     };
-    let mut out = mint_ring(b, &[&plan], band, tol)?;
-    edges.append(&mut out.edges);
-    out.edges = edges;
+    let mut a_minted = |run: usize, mint: crate::star::NullRunMint, dangling: bool| {
+        strut_edge.insert(run, mint.created.edge);
+        out.edges.push(record(Operand::A, run, mint, dangling));
+    };
+    let a_vertex = match (&sides.0, &fans.0) {
+        (&NodeSide::Site(v, _), Some(fan)) => {
+            for (run, arc) in fan.mint_order() {
+                let site =
+                    crate::star::arc_site(&*a, v, &fan.entries, arc, || format!("node run {run}"));
+                let mint = a.mev_null_run(site, run_side)?;
+                a_minted(run, mint, site.dangling());
+            }
+            v
+        }
+        // No vertex of A's there: a ring vertex, its struts hung by the
+        // ring's tree.
+        _ => {
+            let (wa, loop_a) = ring_vertex_in(a, lead.0, point, tol)?;
+            let plan = RingPlan {
+                contact: VfContact {
+                    vertex: wa,
+                    face: lead.1,
+                },
+                piercing: Operand::A,
+                point,
+                normal,
+                strut_side: NewVertexSide::Below,
+                runs: run_germs
+                    .iter()
+                    .map(|&germs| planned(crate::entity::EdgeKey::default(), germs))
+                    .collect(),
+            };
+            let runs: Vec<(usize, &RingPlan<T>, &PlannedRun<T>)> =
+                plan.runs.iter().map(|run| (0, &plan, run)).collect();
+            let (tree, _) = ring_struts(&runs, normal, (Operand::A, lead.1), band)?;
+            crate::star::hang_ring(a, (wa, loop_a), &tree, run_side, |strut, mint| {
+                a_minted(strut.run, mint, true);
+                Ok::<_, BooleanError>(())
+            })?;
+            wa
+        }
+    };
+    if let (&NodeSide::Site(v, _), Some(fan)) = (&sides.0, &fans.0) {
+        // An edge of A's in a run's sector lies where the run does.
+        let classes = fan
+            .entries
+            .iter()
+            .filter(|e| e.real)
+            .map(|e| {
+                let out = e.moved == normals_agree;
+                (e.he, if out { SideCode::Out } else { SideCode::In })
+            })
+            .collect();
+        out.classes.push((Operand::A, v, classes));
+    }
+    let a_edge = |run: usize| {
+        strut_edge
+            .get(&run)
+            .copied()
+            .ok_or(BooleanError::ClassificationInvariant {
+                what: "a node's run has no null edge on A's side",
+            })
+    };
+    match (&sides.1, &fans.1) {
+        // B's vertex there: its runs, B's sectors inside A's material, land
+        // in its fan on the In side.
+        (&NodeSide::Site(v, _), Some(fan)) => {
+            let site_of_pair = match sides.0 {
+                NodeSide::Site(va, _) => PairSite::VertexVertex(super::VvContact { a: va, b: v }),
+                NodeSide::Lone(face) => PairSite::VertexBOnFaceA(VfContact { vertex: v, face }),
+            };
+            for (run, arc) in fan.mint_order() {
+                let site =
+                    crate::star::arc_site(&*b, v, &fan.entries, arc, || format!("node run {run}"));
+                let mint = b.mev_null_run(site, NewVertexSide::Below)?;
+                out.edges
+                    .push(record(Operand::B, run, mint, site.dangling()));
+                out.pairs.push(NullEdgePairRecord {
+                    a_edge: a_edge(run)?,
+                    b_edge: mint.created.edge,
+                    site: site_of_pair,
+                });
+            }
+            let classes = fan
+                .entries
+                .iter()
+                .filter(|e| e.real)
+                .map(|e| (e.he, if e.moved { SideCode::In } else { SideCode::Out }))
+                .collect();
+            out.classes.push((Operand::B, v, classes));
+            if let NodeSide::Lone(face) = sides.0 {
+                out.ring = Some(PierceRingRecord {
+                    operand: Operand::A,
+                    face,
+                    ring_vertex: a_vertex,
+                    pierces: vec![v],
+                    ties: Vec::new(),
+                });
+            }
+        }
+        // No vertex of B's there: the node is a pierce of B's face by A's
+        // vertex, and B's ring is the pierce's.
+        _ => {
+            let plan = RingPlan {
+                contact: VfContact {
+                    vertex: a_vertex,
+                    face: lead.1,
+                },
+                piercing: Operand::A,
+                point,
+                normal,
+                strut_side: NewVertexSide::Below,
+                runs: run_germs
+                    .iter()
+                    .enumerate()
+                    .map(|(run, &germs)| Ok(planned(a_edge(run)?, germs)))
+                    .collect::<Result<_, BooleanError>>()?,
+            };
+            let mut ring = mint_ring(b, &[&plan], band, tol)?;
+            out.edges.append(&mut ring.edges);
+            out.pairs = ring.pairs;
+            out.ring = Some(ring.ring);
+        }
+    }
     Ok(out)
+}
+
+/// **An operand's site of a node** ([`mint_node`]).
+pub(super) enum NodeSide {
+    /// No vertex of the operand stands at the node, which lies inside
+    /// this face of its wall.
+    Lone(crate::entity::FaceKey),
+    /// This vertex of the operand stands at the node, with these faces
+    /// of its wall round it.
+    Site(VertexKey, BTreeSet<crate::entity::FaceKey>),
+}
+
+impl NodeSide {
+    /// A face of the wall at the node: the one whose normal and sense
+    /// stand for the wall's there.
+    fn lead(&self) -> Result<crate::entity::FaceKey, BooleanError> {
+        match self {
+            Self::Lone(face) => Ok(*face),
+            Self::Site(_, walls) => {
+                walls
+                    .first()
+                    .copied()
+                    .ok_or(BooleanError::ClassificationInvariant {
+                        what: "a node's vertex stands on no face of its wall",
+                    })
+            }
+        }
+    }
+}
+
+/// What [`mint_node`] minted: both walls' null edges, A's then B's, each
+/// run's pair, the ring a wall with no vertex at the node took where the
+/// other's vertex pierces it (B's, where neither has one), and the class
+/// of every edge of an operand's vertex there, by the half-edge leaving
+/// it.
+pub(super) struct NodeOut<T: geom_core::Real> {
+    pub edges: Vec<BoolNullEdgeRecord<T>>,
+    pub pairs: Vec<NullEdgePairRecord>,
+    pub ring: Option<PierceRingRecord>,
+    #[allow(clippy::type_complexity)]
+    pub classes: Vec<(Operand, VertexKey, Vec<(HalfEdgeKey, SideCode)>)>,
+}
+
+/// One bound of a node site's fan as its runs read it: an edge of the
+/// vertex's orbit, or a stand-in for a sector of the node no edge leaves
+/// into, in the corner after `he`.
+#[derive(Clone, Copy, Debug)]
+struct FanEntry {
+    he: HalfEdgeKey,
+    real: bool,
+    /// Whether it lies in a run's sector.
+    moved: bool,
+}
+
+impl crate::star::Member for FanEntry {
+    fn he(&self) -> HalfEdgeKey {
+        self.he
+    }
+    fn real(&self) -> bool {
+        self.real
+    }
+    fn moved(&self) -> bool {
+        self.moved
+    }
+}
+
+/// An operand's vertex at a node, read for the node's runs
+/// ([`read_fan`]).
+struct Fan {
+    /// The orbit's edges in orbit order, with a stand-in for each sector
+    /// of the node between two of them.
+    entries: Vec<FanEntry>,
+    /// Each run's arc of `entries`, in the runs' order.
+    runs: [crate::star::Run; 2],
+    /// The face of the corner each of the node's rays leaves into.
+    ray_face: [crate::entity::FaceKey; 4],
+}
+
+impl Fan {
+    /// The runs in the order their null edges are minted, each with its
+    /// index: a run holding no edge first. Its strut hangs in the corner
+    /// after an edge ([`crate::star::arc_site`]), which may be an edge the
+    /// other run moves to its copy, so it is hung while that edge still
+    /// leaves the vertex; a run that moves edges reads its fan in the body
+    /// as it then stands.
+    fn mint_order(&self) -> [(usize, crate::star::Run); 2] {
+        let n = self.entries.len();
+        let holds_an_edge =
+            |run: crate::star::Run| (0..run.len).any(|j| self.entries[(run.start + j) % n].real);
+        let [r0, r1] = self.runs;
+        if holds_an_edge(r0) && !holds_an_edge(r1) {
+            [(1, r1), (0, r0)]
+        } else {
+            [(0, r0), (1, r1)]
+        }
+    }
+}
+
+/// **An operand's vertex at a node, as the node's runs read it**: the
+/// node's four rays cut the tangent plane into four sectors, and each
+/// edge leaving the vertex lies in the one its direction `d` does, read
+/// off the two rays' lines (`d`'s side of each, two plane-side reads
+/// levered at the wall's radius). The orbit turns clockwise about the
+/// wall's outward normal and the sectors counterclockwise about the
+/// node's, so between two edges in different sectors the sectors and
+/// rays their corner spans are known: each such sector takes a stand-in
+/// entry, and each ray the corner's face. `runs` are the arcs lying in
+/// `sectors`, the runs' own.
+///
+/// # Errors
+///
+/// - [`BooleanError::NodeUnbuilt`]: `EdgeAlongBranch` for an edge whose
+///   direction lies on a ray's line, along a branch of the section;
+///   `OnBoundary` for a vertex with a face round it that is no face of
+///   its wall the sweep read at the node (`walls`), or with other than
+///   one edge between two sectors, whose order no read here gives;
+/// - a direction's side in band escalates [`Coincide::Sectors`];
+/// - the star walk's faults.
+fn read_fan<T: Decide + crate::props::AtRestPolicy>(
+    (operand, body, vertex): (Operand, &Body<T>, VertexKey),
+    tips: &crate::sector_shape::SlitTips,
+    (walls, lead): (
+        &BTreeSet<crate::entity::FaceKey>,
+        (crate::entity::FaceKey, crate::entity::FaceKey),
+    ),
+    node: &geom_brep::SectionNode<T>,
+    (along, sectors): (bool, [usize; 2]),
+    band: Band,
+) -> Result<Fan, BooleanError> {
+    let unbuilt = |why| BooleanError::NodeUnbuilt {
+        a_face: lead.0,
+        b_face: lead.1,
+        why,
+    };
+    let on_boundary = || unbuilt(super::NodeWhy::OnBoundary(operand));
+    let star = crate::star::Star::walk(body, vertex, tips, band)
+        .map_err(|fault| super::sectors::star_fault(fault, operand, vertex, band))?;
+    if star.sectors.iter().any(|s| !walls.contains(&s.face)) {
+        return Err(on_boundary());
+    }
+    let wall = match operand {
+        Operand::A => lead.0,
+        Operand::B => lead.1,
+    };
+    let arm = geom_brep::uniform_curvature_arm(body.proven_face(wall).expect_described());
+    let [l0, l1] = node.lines;
+    // Levered here and not through `bound_side`, whose reach is a
+    // bound's against a plane it may bend off: these two reads are of
+    // one direction against the node's two branch lines.
+    // `d = α·l₀ + β·l₁` in the tangent plane, `l₁` counterclockwise of
+    // `l₀` about the normal: `α` has the sign of `(d × l₁)·n̂`, `β` of
+    // `(l₀ × d)·n̂`.
+    let side = |x: T| -> Result<bool, BooleanError> {
+        match decide("bool_node_edge_sector", Margin::levered(x, arm), band) {
+            Ok(Sign::Positive) => Ok(true),
+            Ok(Sign::Negative) => Ok(false),
+            Ok(Sign::Zero) => Err(unbuilt(super::NodeWhy::EdgeAlongBranch(operand))),
+            Err(diag) => Err(BooleanError::coincidence(
+                Coincide::Sectors,
+                DeclarationRead::Moot,
+                diag,
+            )),
+        }
+    };
+    // Each edge with its sector and the face of the corner after it.
+    let mut reals = Vec::new();
+    for (bound, sector) in star.bounds.iter().zip(&star.sectors) {
+        if !bound.real {
+            continue;
+        }
+        let alpha = side(bound.dir.cross(l1).dot(node.normal))?;
+        let beta = side(l0.cross(bound.dir).dot(node.normal))?;
+        let q = match (alpha, beta) {
+            (true, true) => 0,
+            (false, true) => 1,
+            (false, false) => 2,
+            (true, false) => 3,
+        };
+        reals.push((bound.he, q, sector.face));
+    }
+    // The sector after `q` in orbit order.
+    let step = |q: usize| if along { (q + 3) % 4 } else { (q + 1) % 4 };
+    let in_run = |q: usize| sectors.contains(&q);
+    let (mut entries, mut at) = (Vec::new(), Vec::new());
+    let mut ray_face = [None; 4];
+    for (k, &(he, q, face)) in reals.iter().enumerate() {
+        let (_, next, _) = reals[(k + 1) % reals.len()];
+        if next == q {
+            return Err(on_boundary());
+        }
+        entries.push(FanEntry {
+            he,
+            real: true,
+            moved: in_run(q),
+        });
+        at.push(q);
+        // Sector `i` runs from ray `i` to ray `i + 1`: the corner leaves
+        // sector `from` across its first ray turning clockwise about the
+        // node's normal, across its last turning counterclockwise.
+        let mut from = q;
+        loop {
+            let to = step(from);
+            let ray = if along { from } else { to };
+            if ray_face[ray].replace(face).is_some() {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "a node site's orbit turns more than once through the node's sectors",
+                });
+            }
+            if to == next {
+                break;
+            }
+            entries.push(FanEntry {
+                he,
+                real: false,
+                moved: in_run(to),
+            });
+            at.push(to);
+            from = to;
+        }
+    }
+    let [Some(r0), Some(r1), Some(r2), Some(r3)] = ray_face else {
+        return Err(on_boundary());
+    };
+    let n = entries.len();
+    let arc = |q: usize| {
+        let starts: Vec<usize> = (0..n)
+            .filter(|&i| at[i] == q && at[(i + n - 1) % n] != q)
+            .collect();
+        match starts[..] {
+            [start] => Ok(crate::star::Run {
+                start,
+                len: at.iter().filter(|&&s| s == q).count(),
+            }),
+            _ => Err(BooleanError::ClassificationInvariant {
+                what: "a node site's orbit does not turn once through the node's sectors",
+            }),
+        }
+    };
+    Ok(Fan {
+        runs: [arc(sectors[0])?, arc(sectors[1])?],
+        entries,
+        ray_face: [r0, r1, r2, r3],
+    })
+}
+
+/// **The sectors a node's two runs lie in** ([`node_runs`]): the two
+/// opposite sectors of B's wall inside A's material, by index in the
+/// rays' turn about the node's normal.
+fn node_run_sectors<T: geom_core::Real>(
+    node: &geom_brep::SectionNode<T>,
+    a_along: bool,
+) -> [usize; 2] {
+    let inside = |i: usize| (node.above_in(i) == geom_brep::PairSide::First) == a_along;
+    let first = if inside(0) { 0 } else { 1 };
+    [first, first + 2]
 }
 
 /// **A node's two runs**, each its start and end ray by index in the
@@ -2079,15 +2466,13 @@ pub(super) fn node_runs<T: geom_core::Real>(
     a_along: bool,
     b_along: bool,
 ) -> [(usize, usize); 2] {
-    let inside = |i: usize| (node.above_in(i) == geom_brep::PairSide::First) == a_along;
-    let first = if inside(0) { 0 } else { 1 };
     // Sector `i` runs counterclockwise about the node's normal from ray
     // `i` to ray `i + 1`.
     let run = |i: usize| {
         let (x, y) = (i, (i + 1) % 4);
         if b_along { (y, x) } else { (x, y) }
     };
-    [run(first), run(first + 2)]
+    node_run_sectors(node, a_along).map(run)
 }
 
 /// A pierce [`faces_holding_pierce`] adds: its strut, its half of the
@@ -2200,7 +2585,8 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
                     },
                 ) {
                     Ok(_) => {
-                        let kind = |body: &Body<T>, face| body.proven_face(face).surface().kind();
+                        let kind =
+                            |body: &Body<T>, face| body.proven_face(face).expect_described().kind();
                         let unbuilt = BooleanError::HeldPierceUnbuilt {
                             operand: read.piercing,
                             face: read.face,
@@ -2280,7 +2666,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
             what: "a pierce ring's pierce has no run",
         })?;
     let faces: Vec<_> = piercing_body.faces().map(|(k, _)| k).collect();
-    let kind_of = |body: &Body<T>, face| body.proven_face(face).surface().kind();
+    let kind_of = |body: &Body<T>, face| body.proven_face(face).expect_described().kind();
     let unbuilt = |face, kind, placed| BooleanError::HeldPierceUnbuilt {
         operand: piercing,
         face,
@@ -2313,7 +2699,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 // Off the carrier, the face holds nothing: decided first,
                 // as the plane arm decides its plane first. A spline face
                 // has no residual, and its trim is asked.
-                let surface = piercing_body.proven_face(face).surface();
+                let surface = piercing_body.proven_face(face).expect_described();
                 let side = (!matches!(
                     surface.kind(),
                     geom::SurfaceKind::Nurbs | geom::SurfaceKind::Approx
@@ -2437,7 +2823,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 return Err(unbuilt(face, geom::SurfaceKind::Plane, true));
             }
             (None, _) => Some(
-                PierceLever::of(pierced_body.proven_face(pierced).surface(), p)
+                PierceLever::of(pierced_body.proven_face(pierced).expect_described(), p)
                     .within(arm.length()),
             ),
             (Some(_), _) => return Err(unbuilt(face, kind_of(piercing_body, face), true)),
@@ -2627,7 +3013,7 @@ fn one_carrier<T: Decide>(
             Ok(CarrierRelation::SameOriented | CarrierRelation::SameOpposite)
         );
     }
-    let surface = |f| body.proven_face(f).surface();
+    let surface = |f| body.proven_face(f).expect_described();
     match surface(a).paired_with(surface(b)) {
         geom::SurfacePairing::Analytic(data) => data.pairs().all(|(_, x, y)| {
             x.scalars().zip(y.scalars()).all(|(p, q)| {
@@ -2785,7 +3171,7 @@ fn unglued_flat_sector<T: Decide>(
         return BooleanError::CurvedBooleanUnsupported {
             operand: piercing,
             face: s.face,
-            kind: piercing_body.proven_face(s.face).surface().kind(),
+            kind: piercing_body.proven_face(s.face).expect_described().kind(),
         };
     }
     if FaceShape::of_kind(pierced_kind) != FaceShape::Plane {
@@ -2829,7 +3215,7 @@ const fn bend_refusal(diag: geom_core::Indeterminate) -> BooleanError {
 /// `crate::bound_side::Tie::descend`); a tie whose bend reads no side is lumped or
 /// refuses before this runs. Against a curved face it is a first-order
 /// tie
-/// (`work/contacthold/conic-ties-outside-the-vertex-on-face-pass-still-read-first-order.md`).
+/// (`work/tang/conic-ties-outside-the-vertex-on-face-pass-still-read-first-order.md`).
 ///
 /// A bisector entry's On is a direction's, levered at its sector's arm,
 /// and it is resolved only where its code changes no topology. Its two
@@ -3183,6 +3569,7 @@ mod tests {
         let vv = |a, b| VvContact { a, b };
         let read = |c: &ReductionContacts| match pierced_and_paired(
             c,
+            &Default::default(),
             [&Default::default(), &Default::default()],
             [&Body::<f64>::new(), &Body::<f64>::new()],
         )
@@ -3200,14 +3587,20 @@ mod tests {
         let rows = [
             (
                 "pierced twice by A",
-                ReductionContacts {
-                    a_on_b: vec![
-                        crate::Cited::new(vf(v, f), crate::Cites::decided(0)),
-                        crate::Cited::new(vf(w, f), crate::Cites::decided(0)),
-                        crate::Cited::new(vf(v, g), crate::Cites::decided(0)),
-                    ],
-                    ..Default::default()
-                },
+                ReductionContacts::of_rows([
+                    crate::Cited::new(
+                        vf(v, f).cells(crate::boolean::Operand::A),
+                        crate::Cites::decided(0),
+                    ),
+                    crate::Cited::new(
+                        vf(w, f).cells(crate::boolean::Operand::A),
+                        crate::Cites::decided(0),
+                    ),
+                    crate::Cited::new(
+                        vf(v, g).cells(crate::boolean::Operand::A),
+                        crate::Cites::decided(0),
+                    ),
+                ]),
                 Err((
                     Operand::A,
                     v,
@@ -3216,36 +3609,35 @@ mod tests {
             ),
             (
                 "pierced and paired, B",
-                ReductionContacts {
-                    b_on_a: vec![crate::Cited::new(vf(w, f), crate::Cites::decided(0))],
-                    vv: vec![
-                        crate::Cited::new(vv(x, v), crate::Cites::decided(0)),
-                        crate::Cited::new(vv(v, w), crate::Cites::decided(0)),
-                        crate::Cited::new(vv(x, w), crate::Cites::decided(0)),
-                    ],
-                    ..Default::default()
-                },
+                ReductionContacts::of_rows([
+                    crate::Cited::new(
+                        vf(w, f).cells(crate::boolean::Operand::B),
+                        crate::Cites::decided(0),
+                    ),
+                    crate::Cited::new(vv(x, v).cells(), crate::Cites::decided(0)),
+                    crate::Cited::new(vv(v, w).cells(), crate::Cites::decided(0)),
+                    crate::Cited::new(vv(x, w).cells(), crate::Cites::decided(0)),
+                ]),
                 Ok(vec![((Operand::B, w), SectorRead::Pair(v))]),
             ),
             (
                 "paired twice",
-                ReductionContacts {
-                    vv: vec![
-                        crate::Cited::new(vv(v, w), crate::Cites::decided(0)),
-                        crate::Cited::new(vv(v, x), crate::Cites::decided(0)),
-                        crate::Cited::new(vv(x, w), crate::Cites::decided(0)),
-                    ],
-                    ..Default::default()
-                },
+                ReductionContacts::of_rows([
+                    crate::Cited::new(vv(v, w).cells(), crate::Cites::decided(0)),
+                    crate::Cited::new(vv(v, x).cells(), crate::Cites::decided(0)),
+                    crate::Cited::new(vv(x, w).cells(), crate::Cites::decided(0)),
+                ]),
                 Ok(vec![]),
             ),
             (
                 "one key on each operand, pierced by A's and paired by B's",
-                ReductionContacts {
-                    a_on_b: vec![crate::Cited::new(vf(v, f), crate::Cites::decided(0))],
-                    vv: vec![crate::Cited::new(vv(w, v), crate::Cites::decided(0))],
-                    ..Default::default()
-                },
+                ReductionContacts::of_rows([
+                    crate::Cited::new(
+                        vf(v, f).cells(crate::boolean::Operand::A),
+                        crate::Cites::decided(0),
+                    ),
+                    crate::Cited::new(vv(w, v).cells(), crate::Cites::decided(0)),
+                ]),
                 Ok(vec![]),
             ),
         ];

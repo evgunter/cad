@@ -162,3 +162,63 @@ proptest! {
         }
     }
 }
+
+/// **`CanonicalStructure::canonical_vertex` names the author's own
+/// vertex**: for every fixture, with every loop authored either way
+/// round and the loop list authored both forward and backward (so a
+/// hole is authored before the outer loop), each authored vertex maps
+/// to a canonical vertex at the same point, bit for bit. A map that
+/// forgot the reversal, or read the canonical loop order as the
+/// authored one, lands on another vertex of the fixture.
+#[test]
+fn canonical_vertex_lands_on_the_authored_vertex() {
+    let bits = |p: geom_core::Point2<f64>| (p.x.to_bits(), p.y.to_bits());
+    for (name, base) in fixtures() {
+        let n = base.loops.len();
+        for pattern in 0..(1usize << n) {
+            for backward in [false, true] {
+                let mut authored: Vec<ProfileLoop<f64>> = base
+                    .loops
+                    .iter()
+                    .enumerate()
+                    .map(|(i, lp)| {
+                        if pattern >> i & 1 == 1 {
+                            lp.reversed()
+                        } else {
+                            lp.clone()
+                        }
+                    })
+                    .collect();
+                if backward {
+                    authored.reverse();
+                }
+                let (canon, structure) = Profile::new(base.plane, authored.clone())
+                    .validate_recording(tol())
+                    .expect(name);
+                for (l, lp) in authored.iter().enumerate() {
+                    for (v, &p) in lp.vertices().iter().enumerate() {
+                        let (cl, cv) = structure
+                            .canonical_vertex(l, v)
+                            .unwrap_or_else(|| panic!("{name}: loop {l} vertex {v} maps"));
+                        assert_eq!(
+                            bits(canon.loops()[cl].vertices()[cv]),
+                            bits(p),
+                            "{name} (reversals {pattern:b}, backward {backward}): authored \
+                             loop {l} vertex {v} maps to canonical ({cl}, {cv})"
+                        );
+                    }
+                    assert_eq!(
+                        structure.canonical_vertex(l, lp.vertices().len()),
+                        None,
+                        "{name}: a vertex past the loop maps nowhere"
+                    );
+                }
+                assert_eq!(
+                    structure.canonical_vertex(n, 0),
+                    None,
+                    "{name}: no loop {n}"
+                );
+            }
+        }
+    }
+}
