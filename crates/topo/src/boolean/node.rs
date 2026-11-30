@@ -26,7 +26,8 @@ enum Placed {
     Out,
     /// Inside it.
     In,
-    /// Where its trim gives no verdict.
+    /// On an edge of the face the sweep recorded no vertex at, or where
+    /// its trim gives no verdict.
     Unbuilt(super::NodeWhy),
 }
 
@@ -54,9 +55,29 @@ fn placed<T: Decide>(
     {
         CurvedPlacement::Trim(Some(FaceContainment::Out)) => Ok(Placed::Out),
         CurvedPlacement::Trim(Some(FaceContainment::In)) => Ok(Placed::In),
-        CurvedPlacement::Trim(
-            None | Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)),
-        ) => Ok(Placed::Unbuilt(super::NodeWhy::Unplaced(operand))),
+        CurvedPlacement::Trim(Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_))) => {
+            Ok(Placed::Unbuilt(super::NodeWhy::OnBoundary(operand)))
+        }
+        // No side read: on an edge the sweep read no crossing of at the
+        // node (one lying along a branch, or one no planar lane reads), as
+        // the door's boundary pass then says, or a trim with no verdict.
+        CurvedPlacement::Trim(None) => {
+            let on_boundary = matches!(
+                crate::contain::placement_on_carrier(body, face, held, band)
+                    .map_err(|e| super::reduce::esc(e, operand, face))?,
+                (
+                    CurvedPlacement::Trim(Some(
+                        FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)
+                    )),
+                    ..
+                )
+            );
+            Ok(Placed::Unbuilt(if on_boundary {
+                super::NodeWhy::OnBoundary(operand)
+            } else {
+                super::NodeWhy::Unplaced(operand)
+            }))
+        }
         CurvedPlacement::OffCarrier => Err(BooleanError::JoinDesync {
             what: "a node of an equal cylinder pair reads off a wall it lies on",
         }),

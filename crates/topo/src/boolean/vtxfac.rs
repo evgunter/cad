@@ -2064,7 +2064,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     };
     let a_vertex = match (&sides.0, &fans.0) {
         (&NodeSide::Site(v, _), Some(fan)) => {
-            for (run, &arc) in fan.runs.iter().enumerate() {
+            for (run, arc) in fan.mint_order() {
                 let site =
                     crate::star::arc_site(&*a, v, &fan.entries, arc, || format!("node run {run}"));
                 let mint = a.mev_null_run(site, run_side)?;
@@ -2129,7 +2129,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 NodeSide::Site(va, _) => PairSite::VertexVertex(super::VvContact { a: va, b: v }),
                 NodeSide::Lone(face) => PairSite::VertexBOnFaceA(VfContact { vertex: v, face }),
             };
-            for (run, &arc) in fan.runs.iter().enumerate() {
+            for (run, arc) in fan.mint_order() {
                 let site =
                     crate::star::arc_site(&*b, v, &fan.entries, arc, || format!("node run {run}"));
                 let mint = b.mev_null_run(site, NewVertexSide::Below)?;
@@ -2267,6 +2267,27 @@ struct Fan {
     runs: [crate::star::Run; 2],
     /// The face of the corner each of the node's rays leaves into.
     ray_face: [crate::entity::FaceKey; 4],
+}
+
+impl Fan {
+    /// The runs in the order their null edges are minted, each with its
+    /// index: a run holding no edge first. Its strut hangs in the corner
+    /// after an edge ([`crate::star::arc_site`]), which may be an edge the
+    /// other run moves to its copy, so it is hung while that edge still
+    /// leaves the vertex; a run that moves edges reads its fan in the body
+    /// as it then stands.
+    fn mint_order(&self) -> [(usize, crate::star::Run); 2] {
+        let n = self.entries.len();
+        let holds_an_edge = |run: crate::star::Run| {
+            (0..run.len).any(|j| self.entries[(run.start + j) % n].real)
+        };
+        let [r0, r1] = self.runs;
+        if holds_an_edge(r0) && !holds_an_edge(r1) {
+            [(1, r1), (0, r0)]
+        } else {
+            [(0, r0), (1, r1)]
+        }
+    }
 }
 
 /// **An operand's vertex at a node, as the node's runs read it**: the
