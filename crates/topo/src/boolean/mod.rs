@@ -2397,6 +2397,23 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
             .copied()
     }
 
+    /// **The locus the (operand-tagged) pair was glued `Tangent` along**,
+    /// as a carrier: the curve along which the two faces' carriers touch
+    /// and nowhere else near it, each carrier in one closed side of the
+    /// other ([`Self::cover`]). `None` where the pair was not glued
+    /// tangent along a curve the glue certified.
+    pub(in crate::boolean) fn tangent_locus(
+        &self,
+        o1: Operand,
+        f1: FaceKey,
+        o2: Operand,
+        f2: FaceKey,
+    ) -> Option<geom::Curve3<T>> {
+        Self::key(o1, f1, o2, f2)
+            .and_then(|k| self.verified.lines.get(&k))
+            .map(|&line| geom::Curve3::Line(line))
+    }
+
     /// The rim the (operand-tagged) pair was glued on as a junction, if
     /// it was.
     pub(in crate::boolean) fn junction_rim(
