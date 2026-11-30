@@ -93,3 +93,8 @@ both scalars where they do.
 so exit 1 is no longer an `Interval` difference. Exit 2 is: the halves
 alone hold at `f64` in every placement and at `Interval` only where the
 row pins them.
+
+**2026-11-30:** a full revolve's cone wall is one band now, so the two
+halves this row measured, and the suite row that pinned them, no longer
+exist. Whether exit 2 (a cone cell a rounding past a ruling) survives
+at the band's wrap edge was not measured.

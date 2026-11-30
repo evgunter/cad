@@ -1,0 +1,51 @@
+---
+id: a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure
+kind: issue
+title: A cone cut whose rim vertex lies beside the wall's wrap edge refuses departure
+status: open
+opened: 2026-11-30
+priority: P1
+cost: M
+---
+
+
+
+## Finding
+
+From `embed/cone-image` (2026-11-30), on the landing branch at
+`711248214a` with that unit merged; the refused pair read off the body,
+the cause not traced.
+
+**The body.** The frustum `(0,0) (1.9,0) (0.47,0.11) (0,0.11)` revolved
+a full turn about `y`, split by the plane through `(0, 0.052, 0)` whose
+normal is `y` tilted 0.031 toward the horizontal direction at azimuth
+`psi`, the side above kept (`BASE_CUT_BESIDE_THE_WRAP` in
+`crates/sweep/tests/self_intersection_proves_injectivity.rs`). The
+plane leaves through the base, so the kept side is the wall, the top
+cap, the cut cap and a piece of the base, and the section is one arc
+that ends on the base rim at azimuths `psi ± 0.489`. The wall is one
+band, and its wrap edge ends on the kept rim between them.
+
+**What it reads.** With `psi` at -0.3, 0, 0.1, 0.2 and 0.3 the body is
+`Embedded` at `f64`. At 0.4 and 0.45, where one of the section's rim
+vertices is 0.089 and 0.039 of a radian from the wrap edge's, it
+refuses `Uncertified { Departure }` on the wall against the base piece,
+across the rim arc that runs from that section vertex to the wrap
+edge's vertex; at 0.4 the same in every pose (as built, turned, a
+hundred units out, mirrored) and at `Interval`. The dyadic twin
+`(2.0, 0.5, 0.1)` cut at `(0.05, 0.03, psi)`, its rim vertices at
+`psi ± 0.586`, is `Embedded` through 0.45 (0.136 of a radian off).
+
+Past the rim vertex (`psi` 0.6, 1.0, 2.0, 3.0 on either shape) the wrap
+edge crosses the section instead, which is then two arcs, and the
+refusal is the other row's
+(`a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading`).
+
+The body is valid; nothing wrong is answered. Without the cone's line
+corner every one of these refuses, so nothing held that now refuses.
+
+## Pin
+
+`self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim`
+pins the cut at 0.4 refusing in every pose at both scalars, one section
+arc asserted; the leg moves when this is read.

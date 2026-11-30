@@ -7542,7 +7542,8 @@ fn two_thin_slabs_through_each_other_cross() {
 /// A frustum's base radius, top radius and height, and a cut plane
 /// through `(0, q, 0)` whose normal is `y` tilted by `phi` toward the
 /// horizontal direction at azimuth `psi`, as `(q, phi, psi)`; the side
-/// the normal points to where the flag is set.
+/// the normal points to where the flag is set. A top radius of zero is
+/// a whole cone, its apex up.
 type SplitCone = ((f64, f64, f64), (f64, f64, f64), bool);
 
 /// Cut through the wall alone, on dyadic sizes: the section's two arcs
@@ -7610,7 +7611,11 @@ fn try_split_cone<T: Scalar>(
     let frustum = finished(
         "the frustum",
         revolved_about_y_at::<T>(
-            vec![p(0.0, 0.0), p(r0, 0.0), p(r1, h), p(0.0, h)],
+            if r1 == 0.0 {
+                vec![p(0.0, 0.0), p(r0, 0.0), p(0.0, h)]
+            } else {
+                vec![p(0.0, 0.0), p(r0, 0.0), p(r1, h), p(0.0, h)]
+            },
             Revolution::Full,
             tol(),
         ),
@@ -7733,7 +7738,8 @@ fn a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quar
 /// (`a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quarter_apart_through_its_cap`),
 /// and the verdict door refuses `Departure` on the wall against the cut
 /// cap across one of them, at both scalars. The row that reads that
-/// corner re-pins the cap cut.
+/// corner re-pins the cap cut
+/// (`work/embed/a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading.md`).
 #[test]
 fn a_split_cone_refuses_on_a_pair_holding_its_wall() {
     use topo::clearance::Embedding;
@@ -7962,4 +7968,312 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
         "one ellipse [through the wall alone, through a cap]; two arcs through the wall alone \
          [half, other]; two arcs through a cap [half, quarter, other]; the rest"
     );
+}
+
+// --------------------- a cone's line corner: its section arc at a rim
+
+/// A near-flat frustum cut out through its base, on dyadic sizes, the
+/// tilt toward `+x`: the side above is the wall, the top cap, the cut
+/// cap and a piece of the base, and the section's arc ends on the base
+/// rim at two vertices.
+const BASE_CUT_NEAR_FLAT: SplitCone = ((2.0, 0.5, 0.1), (0.05, 0.03, 0.0), true);
+/// The same on sizes that are no dyadic numbers.
+const BASE_CUT_NEAR_FLAT_OFF_GRID: SplitCone = ((1.9, 0.47, 0.11), (0.052, 0.031, 0.0), true);
+/// The upright cone of
+/// `reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces`
+/// under that row's cut through `y = 0.15` at tilt 0.5, azimuth 0: the
+/// side above holds the apex and is the wall, the cut cap and a piece of
+/// the base.
+const BASE_CUT_UPRIGHT: SplitCone = ((1.0, 0.0, 1.0), (0.15, 0.5, 0.0), true);
+/// An upright cone on sizes that are no dyadic numbers, the tilt at a
+/// generic azimuth.
+const BASE_CUT_UPRIGHT_OFF_GRID: SplitCone = ((0.93, 0.0, 1.07), (0.17, 0.47, 0.53), true);
+
+/// The off-grid near-flat cut tilted toward azimuth 1.0, where the
+/// wall's wrap edge crosses the section and not the kept rim.
+const BASE_CUT_WRAPPED: SplitCone = ((1.9, 0.47, 0.11), (0.052, 0.031, 1.0), true);
+/// The same tilted toward azimuth 0.4, where the wrap edge ends on the
+/// kept rim 0.09 of a radian from one of the section's rim vertices.
+const BASE_CUT_BESIDE_THE_WRAP: SplitCone = ((1.9, 0.47, 0.11), (0.052, 0.031, 0.4), true);
+
+/// The two points where a cut out through the base meets the base rim,
+/// in the frame the cone is built in.
+fn rim_corners(((r0, _, _), (q, phi, psi), _): SplitCone) -> [geom_core::Vec3<f64>; 2] {
+    // The plane meets `y = 0` in a line at `d` from the axis.
+    let d = q / phi.tan();
+    let w = (r0 * r0 - d * d).sqrt();
+    let (c, s) = (psi.cos(), psi.sin());
+    [
+        geom_core::Vec3::new(d * c - w * s, 0.0, d * s + w * c),
+        geom_core::Vec3::new(d * c + w * s, 0.0, d * s - w * c),
+    ]
+}
+
+/// **A cone cut out through its base is embedded, by the line corner
+/// where its section arc ends on the rim.** Four cuts
+/// ([`BASE_CUT_NEAR_FLAT`], [`BASE_CUT_UPRIGHT`] and each on sizes off
+/// the dyadic grid), each as built, turned, a hundred units out and
+/// mirrored, at `f64` and at `Interval`: thirty-two bodies, every one
+/// `Embedded`. At each rim vertex the wall is beside the base across the
+/// rim and beside the cut cap across the section arc, and a wall cell at
+/// that corner is presented by the rim's line in the chart with the
+/// arc's focal image leaving it; without that reading every one of the
+/// thirty-two refuses `Departure` on the wall against a plane.
+///
+/// **The reading does not reach a cut the wall's wrap edge comes
+/// near.** Tilted toward azimuth 1.0 ([`BASE_CUT_WRAPPED`]) the wrap
+/// edge crosses the section, which is stated as two arcs, the wall and
+/// the cut cap sharing both and the vertex between them, a corner no
+/// reading presents
+/// (`work/embed/a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading.md`).
+/// Tilted toward 0.4 ([`BASE_CUT_BESIDE_THE_WRAP`]) the section is one
+/// arc and the wrap edge ends on the kept rim beside one of its rim
+/// vertices
+/// (`work/embed/a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure.md`).
+/// Each, in every pose and at both scalars, refuses `Departure` on a
+/// pair that holds the wall.
+#[test]
+fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
+    for (cut, faces) in [
+        (BASE_CUT_NEAR_FLAT, 4),
+        (BASE_CUT_NEAR_FLAT_OFF_GRID, 4),
+        (BASE_CUT_UPRIGHT, 3),
+        (BASE_CUT_UPRIGHT_OFF_GRID, 3),
+    ] {
+        for pose in SPLIT_POSES {
+            let what = format!("{cut:?}, {pose:?}");
+            let body = split_cone::<f64>(cut, pose);
+            assert_eq!(body.faces().count(), faces, "{what}");
+            assert_eq!(door_class(&body), "Embedded", "{what} at f64");
+            let twin = split_cone::<Interval>(cut, pose);
+            assert_eq!(door_class(&twin), "Embedded", "{what} at Interval");
+            assert_eq!(section_arcs(&body).len(), 1, "{what}: one section arc");
+        }
+    }
+    fn refuses<T: Scalar + geom_core::Certifies>(what: &str, body: &Body<T>) {
+        use topo::clearance::Embedding;
+        let verdict = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
+        let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
+            panic!("{what}: refuses uncertified: {verdict:?}")
+        };
+        assert_eq!(arm, CertificateArm::Departure, "{what}");
+        assert!(
+            [a, b]
+                .iter()
+                .any(|&f| matches!(surface(body, f), Surface::Cone { .. })),
+            "{what}: the refused pair holds the wall: {a:?} {b:?}"
+        );
+    }
+    for (cut, arcs) in [(BASE_CUT_WRAPPED, 2), (BASE_CUT_BESIDE_THE_WRAP, 1)] {
+        for pose in SPLIT_POSES {
+            let what = format!("{cut:?}, {pose:?}");
+            let body = split_cone::<f64>(cut, pose);
+            assert_eq!(section_arcs(&body).len(), arcs, "{what}: its section arcs");
+            refuses(&what, &body);
+            refuses(&what, &split_cone::<Interval>(cut, pose));
+        }
+    }
+}
+
+/// `body` with a ball of radius `rho` about `at` grafted in as a second
+/// solid.
+fn with_ball_at<T: Scalar>(mut body: Body<T>, at: geom_core::Vec3<f64>, rho: f64) -> Body<T> {
+    let p = |y: f64, bulge: f64| (Point2::new(T::zero(), T::from_f64(y)), T::from_f64(bulge));
+    let ball = topo::transform_rigid(
+        &revolved_about_y_at::<T>(vec![p(-rho, 1.0), p(rho, 0.0)], Revolution::Full, tol()),
+        &geom_core::RigidMotion::translation(at.map(T::from_f64)).expect("a translation"),
+    )
+    .expect("the ball moves");
+    topo::graft_disjoint_all_keyed(&mut body, &ball).expect("the ball grafts");
+    body
+}
+
+/// **A ball through a cut cone's wall at the rim vertex its line corner
+/// reads is never embedded.** The ball is centred on the vertex where
+/// the section arc ends on the base rim, so it passes through the wall,
+/// the base and the cut cap inside the cells that corner's reading
+/// presents. Three placements reach the crossing and read `Crosses` at
+/// both scalars: the near-flat cone's first rim vertex under a ball of
+/// radius 0.005, and the off-grid upright cone's first under 0.02 and
+/// second under 0.005. On the dyadic upright cone the door runs out of
+/// depth on a pair of the ball's before the crossing is reached, at both
+/// scalars; that leg pins the refusal, which is not the crossing found.
+/// Away from the default `ε` each leg is held to the two together: a
+/// crossing or a budget refusal, never `Embedded`.
+#[test]
+fn a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded() {
+    use topo::clearance::{CellBudget, Embedding};
+    for (cut, corner, rho, reached) in [
+        (BASE_CUT_NEAR_FLAT, 0, 0.005, true),
+        (BASE_CUT_UPRIGHT_OFF_GRID, 0, 0.02, true),
+        (BASE_CUT_UPRIGHT_OFF_GRID, 1, 0.005, true),
+        (BASE_CUT_UPRIGHT, 0, 0.02, false),
+    ] {
+        let at = rim_corners(cut)[corner];
+        for (scalar, verdict) in [
+            (
+                "f64",
+                door(
+                    &with_ball_at(split_cone::<f64>(cut, SplitPose::AsBuilt), at, rho),
+                    DEFAULT_MAX_CELL_DEPTH,
+                    BUDGET,
+                )
+                .verdict,
+            ),
+            (
+                "Interval",
+                door(
+                    &with_ball_at(split_cone::<Interval>(cut, SplitPose::AsBuilt), at, rho),
+                    DEFAULT_MAX_CELL_DEPTH,
+                    BUDGET,
+                )
+                .verdict,
+            ),
+        ] {
+            let what = format!("{cut:?}, a ball of {rho} at rim vertex {corner}, at {scalar}");
+            let depth = matches!(
+                verdict,
+                Embedding::Refused(EngineRefusal::Budget {
+                    stop: CellBudget::Depth { .. },
+                    ..
+                })
+            );
+            assert!(
+                matches!(verdict, Embedding::Crosses(_)) || depth,
+                "{what}: {verdict:?}"
+            );
+            if tol().eps() == geom_core::tolerance::DEFAULT_EPS {
+                assert_eq!(
+                    matches!(verdict, Embedding::Crosses(_)),
+                    reached,
+                    "{what}: {verdict:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A pencil, cut**: a cylinder of radius 0.5 and height 1 with a
+/// coaxial frustum to radius 0.2 over 0.6 on its top, one revolved
+/// profile, split by the plane through `(0, q, 0)` tilted as a
+/// [`SplitCone`]'s, one side of it. A plane that crosses the seam circle
+/// between the two walls cuts the cylinder in an arc of one ellipse and
+/// the cone in an arc of another, and its cap is bounded by both,
+/// meeting at two vertices on the seam circle.
+fn pencil_cut<T: Scalar>(
+    (q, phi, psi): (f64, f64, f64),
+    above: bool,
+) -> Result<Body<T>, topo::splitting::SplitError> {
+    use sweep::test_support::finished;
+    use topo::splitting::{SplitPart, SplitPlane, split};
+    let p = |x: f64, y: f64| (Point2::new(T::from_f64(x), T::from_f64(y)), T::zero());
+    let pencil = finished(
+        "the pencil",
+        revolved_about_y_at::<T>(
+            vec![
+                p(0.0, 0.0),
+                p(0.5, 0.0),
+                p(0.5, 1.0),
+                p(0.2, 1.6),
+                p(0.0, 1.6),
+            ],
+            Revolution::Full,
+            tol(),
+        ),
+        tol(),
+    );
+    let normal = geom_core::Vec3::new(phi.sin() * psi.cos(), phi.cos(), phi.sin() * psi.sin());
+    let plane = SplitPlane {
+        origin: Point3::new(0.0, q, 0.0).map(T::from_f64),
+        normal: geom_core::UnitVec3::new(normal.map(T::from_f64), topo::POSE_UNIT_NORM, band())
+            .expect("a cut normal has a length"),
+    };
+    let result = split(&pencil, &plane, tol())?;
+    match if above { result.above } else { result.below } {
+        SplitPart::Body(b) => Ok(b.into_body()),
+        SplitPart::Empty => panic!("the side carries material"),
+    }
+}
+
+/// **A cap whose corner joins arcs of two different ellipses is never
+/// read as one conic.** The pencil cut across its seam circle, under
+/// four tilts, both sides: the cut cap's boundary runs from the
+/// cylinder's section ellipse onto the cone's at a vertex on the seam
+/// circle. The two are stated as two ellipses of different semi-axes
+/// (asserted), so `one_stated_conic` reads two and the corner has no
+/// reading: every one refuses `Departure` on a pair that holds a plane,
+/// at `f64` and at `Interval`. The bodies are honest; the refusal is the
+/// missing reading of a corner of two curves
+/// (`work/embed/departure-reads-no-curved-corner-off-its-shared-edge.md`),
+/// and when that corner is read these bodies are embedded and the pin
+/// moves. The cut tilted toward `+x` does not split at `Interval`, a
+/// build limit matched by its variant
+/// (`work/select/an-interval-pencil-cut-toward-a-ruling-escalates-a-minted-edges-parameter-span.md`),
+/// so the day it builds this row is red and takes its leg.
+///
+/// This is the admission's negative on two curves: red, `Embedded`, if
+/// the ellipse arm of `one_stated_conic` admits a pair of ellipses that
+/// are not one restated, since the corner is then read as one conic run
+/// through the vertex.
+#[test]
+fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
+    use geom_brep::certify::{CertCheck, CertifyError};
+    use topo::clearance::Embedding;
+    use topo::splitting::SplitError;
+    use topo::{EulerOpError, JoinError};
+    fn refuses<T: Scalar + geom_core::Certifies>(what: &str, body: &Body<T>) {
+        let verdict = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
+        let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
+            panic!("{what}: refuses uncertified: {verdict:?}")
+        };
+        assert_eq!(arm, CertificateArm::Departure, "{what}");
+        assert!(
+            [a, b]
+                .iter()
+                .any(|&f| matches!(surface(body, f), Surface::Plane { .. })),
+            "{what}: the refused pair holds a plane: {a:?} {b:?}"
+        );
+    }
+    for (cut, splits_at_interval) in [
+        ((1.0, 0.4, 0.0), false),
+        ((1.0, 0.4, 0.7), true),
+        ((1.02, 0.5, 0.7), true),
+        ((0.97, 0.3, 1.3), true),
+    ] {
+        for above in [true, false] {
+            let what = format!("the pencil cut {cut:?}, above {above}");
+            let body = pencil_cut::<f64>(cut, above).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            let semis: BTreeSet<(u64, u64)> = section_arcs(&body)
+                .iter()
+                .map(|e| {
+                    let (a, b) = (e.semi_u(), e.semi_v());
+                    (a.max(b).to_bits(), a.min(b).to_bits())
+                })
+                .collect();
+            assert!(
+                semis.len() >= 2,
+                "{what}: its section arcs are of two ellipses: {semis:?}"
+            );
+            refuses(&what, &body);
+            let what = format!("{what} at Interval");
+            match (splits_at_interval, pencil_cut::<Interval>(cut, above)) {
+                (true, Ok(twin)) => refuses(&what, &twin),
+                (
+                    false,
+                    Err(SplitError::Join(JoinError::Euler(EulerOpError::DescriptionUncertified {
+                        error:
+                            CertifyError::Escalated {
+                                check: CertCheck::ParamSpan,
+                                ..
+                            },
+                        ..
+                    }))),
+                ) => {}
+                (_, twin) => panic!(
+                    "{what}: split {:?}",
+                    twin.map(|_| ()).map_err(|e| format!("{e:?}"))
+                ),
+            }
+        }
+    }
 }
