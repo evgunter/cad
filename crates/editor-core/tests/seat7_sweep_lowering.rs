@@ -757,12 +757,11 @@ fn decides_equal_radii<'c>(
 /// circles, one boolean — and the germ decides the radii equal, as it
 /// does for the kernel-built twin at bit-identical radii.
 ///
-/// The pose is the germ fixture's own (`sweep`'s `verbs_germarms2`):
-/// the classic Steinmetz pair never reaches the join at all, because
-/// both operands' seams sit ON the section's nodes and die a layer
-/// earlier at the tangency door, so each operand is spun about its OWN
-/// axis — a motion a cylinder of revolution is invariant under, which
-/// moves the charts and not the surfaces.
+/// The pose is the germ fixture's seams-off one (`sweep`'s
+/// `verbs_germarms2`): each operand is spun about its OWN axis — a
+/// motion a cylinder of revolution is invariant under, which moves the
+/// charts and not the surfaces — so each of the section's nodes lies
+/// inside a face of both walls.
 ///
 /// The union BUILDS: the equal-radius intersecting-axes locus is two
 /// ellipses crossing at two nodes, each minted as a ring in both walls.

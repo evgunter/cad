@@ -50,7 +50,10 @@
 
 pub(crate) use crate::rows::CosurfaceNames;
 use geom::{Curve3, Surface};
-use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource, SketchSegment};
+use geom_brep::{
+    EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource, MustCarryDescription,
+    SketchSegment, WedgeRefusal,
+};
 use geom_core::{
     Affine3, Arc2, Band, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion,
     RigidMotionError, Sign, Tol, UnitVec3, Vec2, Vec3,
@@ -1185,6 +1188,59 @@ where
     Ok((turn, swept))
 }
 
+/// **An edge re-described where its whole wedge says it rests**: the
+/// one spelling of the rule the sweep verbs store a join, rim or hinge
+/// by once both its faces exist (`extrude`'s module docs, step 4).
+/// [`topo::edge_wedge_description`] reads the wedge; a refusal leaves
+/// as the caller's typed error through `refuse`; what it demands is
+/// stored by [`store_demanded`].
+///
+/// Interim under DESIGN `[edges]` (D2): a construction never classifies
+/// its own joins by measurement, and SELECT's unit 2 replaces this with
+/// structural selectors (`work/select/onpair-has-no-incidence-lane-on-a-spline-adjacent-pair.md`).
+/// New code does not copy it.
+///
+/// # Panics
+///
+/// On a kernel bug: an edge this sweep minted with a certified carrier
+/// whose wedge cannot be read, or as [`store_demanded`].
+pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
+    body: &mut Body<T>,
+    edge: EdgeKey,
+    band: Band,
+    tol: Tol,
+    refuse: impl FnOnce(WedgeRefusal) -> E,
+) -> Result<(), E> {
+    let demanded = topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
+        unreachable!("{edge:?} was minted by this sweep with a certified carrier between two walls")
+    });
+    store_demanded(body, edge, demanded.map_err(refuse)?, tol)?;
+    Ok(())
+}
+
+/// Stores what an edge's wedge demands: an intrinsic description
+/// restated over the stored carrier ([`Body::restate_stored_edge`]), a
+/// conventional one at rest ([`Body::describe_at_rest`], which can
+/// still refuse as `RestJoinUndecided` or `RestJoinMixed`).
+///
+/// # Panics
+///
+/// As [`Body::restate_stored_edge`], on a kernel bug.
+pub(crate) fn store_demanded<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    edge: EdgeKey,
+    demanded: MustCarryDescription<T>,
+    tol: Tol,
+) -> Result<(), EulerOpError> {
+    match demanded {
+        MustCarryDescription::Intrinsic(description) => {
+            body.restate_stored_edge(edge, description, tol)?;
+        }
+        MustCarryDescription::Conventional => body.describe_at_rest(edge, tol)?,
+    }
+    Ok(())
+}
+
 /// Re-describes `edge`, both of whose halves bound one face on `wall`,
 /// as that face's wrap edge (D1, `EdgeDescriptionSpec::wrap`): the
 /// stored carrier and interval restated ([`Body::restate_stored_edge`]).
@@ -1419,28 +1475,21 @@ pub(crate) struct Collapsed<S> {
     /// Per collapsed segment, the swept positions its run holds, in
     /// swept order.
     pub(crate) members: Vec<Vec<usize>>,
-}
-
-impl<S> Collapsed<S> {
-    /// [`Collapsed::members`] with each swept position read through
-    /// `canonical` (a swept position's canonical segment): per
-    /// collapsed segment, the canonical segments its run holds.
-    pub(crate) fn canonical_members(&self, canonical: impl Fn(usize) -> usize) -> Vec<Vec<usize>> {
-        self.members
-            .iter()
-            .map(|run| run.iter().map(|&s| canonical(s)).collect())
-            .collect()
-    }
+    /// [`Collapsed::members`], each swept position read as its
+    /// canonical segment.
+    pub(crate) canonical: Vec<Vec<usize>>,
 }
 
 /// Collapses a swept loop's wall runs ([`Collapsed`]), from its
 /// [`Join`]s. `continued(seg, next)` is `seg` continued into `next` on
 /// one carrier ([`SweptSeg::continued`]); the cosurface verdict made
-/// the run one carrier, so nothing is re-decided.
+/// the run one carrier, so nothing is re-decided. `canonical(seg)` is a
+/// segment's canonical index.
 pub(crate) fn collapse_runs<S: Copy>(
     segs: &[S],
     joins: &[Join],
     continued: impl Fn(S, &S) -> S,
+    canonical: impl Fn(&S) -> usize,
 ) -> Collapsed<S> {
     let n = segs.len();
     let runs = wall_runs(joins);
@@ -1455,6 +1504,10 @@ pub(crate) fn collapse_runs<S: Copy>(
             .collect(),
         joins: runs.iter().map(|run| joins[run.first]).collect(),
         members: runs.iter().map(|run| run.segments(n).collect()).collect(),
+        canonical: runs
+            .iter()
+            .map(|run| run.segments(n).map(|s| canonical(&segs[s])).collect())
+            .collect(),
     }
 }
 
@@ -2487,7 +2540,12 @@ mod carried_directions {
                     )
                 })
                 .collect();
-            let collapsed = collapse_runs(&segs, &joins(&segs, &pair), |s, next| s.continued(next));
+            let collapsed = collapse_runs(
+                &segs,
+                &joins(&segs, &pair),
+                |s, next| s.continued(next),
+                |s| s.canonical_segment,
+            );
             assert_eq!(collapsed.segs.len(), 2, "reverse {reverse}: two runs");
             for (j, s) in collapsed.segs.iter().enumerate() {
                 agree(&format!("reverse {reverse}, run {j}"), s);
@@ -2531,7 +2589,12 @@ mod carried_directions {
         // Join exactly the bent bottom edge, as a cosurface verdict
         // within the band would.
         let pair: Vec<bool> = (0..segs.len()).map(|j| j == second).collect();
-        let collapsed = collapse_runs(&segs, &joins(&segs, &pair), |s, next| s.continued(next));
+        let collapsed = collapse_runs(
+            &segs,
+            &joins(&segs, &pair),
+            |s, next| s.continued(next),
+            |s| s.canonical_segment,
+        );
         let run = collapsed
             .segs
             .iter()

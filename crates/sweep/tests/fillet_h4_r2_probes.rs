@@ -30,8 +30,8 @@ use geom::Surface;
 use geom_core::{Tol, Vec3};
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{
-    assert_naming_totality, ball_poled_z, cube, faces_around, lantern, realized, rim_arcs_at,
-    waisted,
+    assert_naming_totality, ball_poled_z, cube, faces_around, keyed, lantern_rims, realized,
+    waisted_rims,
 };
 use topo::boolean::BooleanOp;
 use topo::{EdgeKey, validate_geometric};
@@ -54,12 +54,13 @@ const R: f64 = 0.05;
 /// does not see that on every fixture, so it is pinned here directly.
 #[test]
 fn the_band_faces_sense_bit_folds_the_stored_verdict_on_both_sides() {
-    let body = sweep::test_support::finished("body", waisted(tol()), tol());
-    for (name, rim_r, rim_y, want) in [
-        ("the concave waist", 0.5, 0.5, false),
-        ("the convex base", 1.0, 0.0, true),
+    let made = keyed::waisted(tol());
+    let body = sweep::test_support::finished("body", made.body.clone(), tol());
+    for (name, vertex, want) in [
+        ("the concave waist", waisted_rims::WAIST, false),
+        ("the convex base", waisted_rims::BASE, true),
     ] {
-        let arcs = rim_arcs_at(&body, rim_r, rim_y);
+        let arcs = made.rim_in(&body, 0, vertex);
         let out = fillet_edges(&body, &arcs, R, tol())
             .unwrap_or_else(|e| panic!("{name} carves, got {e:?}"));
         let [band] = out.band_faces[..] else {
@@ -172,8 +173,8 @@ fn the_boss_union_is_valid_at_rest_and_its_band_is_the_ladder() {
 /// the one shared walk.
 #[test]
 fn a_vanished_source_entity_is_a_recorded_retirement_on_both_sides() {
-    let waist = waisted(tol());
-    let arcs = rim_arcs_at(&waist, 0.5, 0.5);
+    let waist = keyed::waisted(tol());
+    let arcs = waist.rim(0, waisted_rims::WAIST);
     let out = fillet_edges(
         &sweep::test_support::at_rest(&waist, tol()),
         &arcs,
@@ -183,8 +184,8 @@ fn a_vanished_source_entity_is_a_recorded_retirement_on_both_sides() {
     .unwrap_or_else(|e| panic!("the concave waist carves, got {e:?}"));
     assert_naming_totality(&waist, &out, &arcs, "the concave waist");
 
-    let lant = lantern(tol());
-    let arcs = rim_arcs_at(&lant, 0.8, 0.6);
+    let lant = keyed::lantern(tol());
+    let arcs = lant.rim(0, lantern_rims::SHOULDER);
     let out = fillet_edges(&sweep::test_support::at_rest(&lant, tol()), &arcs, R, tol())
         .unwrap_or_else(|e| panic!("the convex shoulder carves, got {e:?}"));
     assert_naming_totality(&lant, &out, &arcs, "the convex shoulder");

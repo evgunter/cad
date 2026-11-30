@@ -961,6 +961,28 @@ pub(crate) fn placement_on_carrier<T: Decide>(
     placement_unheld(body, face, held.point(), band)
 }
 
+/// **Where a point the caller holds on a curved `face`'s carrier lies in
+/// the face's region, the boundary pre-pass passed over**: the caller has
+/// decided that no edge or vertex of the face stands at the point, by a
+/// reading of its own, and asks only which side of the boundary it is
+/// on. A plane answers `Trim(None)`.
+///
+/// # Errors
+///
+/// The containment door's own refusal.
+#[track_caller]
+pub(crate) fn interior_placement_on_carrier<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    held: crate::held::Held<T>,
+    band: Band,
+) -> Result<CurvedPlacement, ContainError> {
+    if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
+        held.check(surface, band);
+    }
+    curved_interior_placement(body, face, held.point(), band, None).map(|(at, _)| at)
+}
+
 /// **Where a point lies against `face`, with nothing said of its
 /// carrier**: the dispatch of every placement, the plane's
 /// [`contfp_decided`] (with the face's stored normal, which it reads

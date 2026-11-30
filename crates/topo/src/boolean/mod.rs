@@ -155,6 +155,7 @@ mod nary;
 mod node;
 mod ops;
 mod overlap;
+mod point_touch;
 pub(crate) mod section_cert;
 mod section_table;
 #[cfg(test)]
@@ -1360,6 +1361,8 @@ pub struct GlueVerdict<T: Real = f64> {
     class: GlueClass,
     margin: MarginDiag,
     line: Option<geom::Line<T>>,
+    /// A tangency at one point ([`point_touch`]), with no locus.
+    point: bool,
 }
 
 impl<T: Real> GlueVerdict<T> {
@@ -1387,6 +1390,9 @@ impl<T: Real> GlueVerdict<T> {
         match self.class {
             GlueClass::Rest => GivenDecision::Rest,
             GlueClass::Continuation => GivenDecision::Continuation,
+            GlueClass::Tangent if self.point => GivenDecision::PointTouch {
+                margin: self.margin,
+            },
             GlueClass::Tangent => GivenDecision::Tangent {
                 margin: self.margin,
                 line: self.line,
@@ -1397,10 +1403,12 @@ impl<T: Real> GlueVerdict<T> {
 
     /// The verdicts `rows` record: each row relating an A-operand face
     /// and a B-operand face under a relation that glues, in row order,
-    /// a tangency with the line `lines` holds for its pair.
+    /// a tangency with the line `lines` holds for its pair, or at one
+    /// point where `points` holds the pair.
     pub(crate) fn of_rows(
         rows: &[crate::Coincidence],
         lines: &std::collections::BTreeMap<(FaceKey, FaceKey), geom::Line<T>>,
+        points: &[(FaceKey, FaceKey)],
     ) -> Vec<Self> {
         rows.iter()
             .filter_map(|row| {
@@ -1415,6 +1423,7 @@ impl<T: Real> GlueVerdict<T> {
                         GlueClass::Tangent => lines.get(&(a, b)).copied(),
                         GlueClass::Rest | GlueClass::Continuation | GlueClass::Junction => None,
                     },
+                    point: class == GlueClass::Tangent && points.contains(&(a, b)),
                 })
             })
             .collect()
@@ -1440,6 +1449,13 @@ pub(crate) enum GivenDecision<T: Real> {
         /// The locus as it derived and placed it, or none for a rim.
         line: Option<geom::Line<T>>,
     },
+    /// Distinct carriers tangent at one point ([`point_touch`]): the
+    /// margin the deciding operation read. A fold step places the
+    /// carriers' nearest point against its own faces.
+    PointTouch {
+        /// The margin the deciding operation read.
+        margin: MarginDiag,
+    },
     /// Two faces joined on a rim both end on ([`GluedJunction`]).
     /// Its margin is not handed on: a given junction records no row
     /// ([`given_verdicts`]).
@@ -1460,7 +1476,8 @@ impl<T: Real> GivenDecision<T> {
             Self::Rest => Some(Self::Continuation),
             Self::Continuation => Some(Self::Rest),
             tangent @ Self::Tangent { .. } => Some(tangent),
-            Self::Junction { .. } => None,
+            // A point touch is two opposed faces; one turned is not one.
+            Self::PointTouch { .. } | Self::Junction { .. } => None,
         }
     }
 
@@ -1469,7 +1486,7 @@ impl<T: Real> GivenDecision<T> {
         match self {
             Self::Rest => GlueClass::Rest,
             Self::Continuation => GlueClass::Continuation,
-            Self::Tangent { .. } => GlueClass::Tangent,
+            Self::Tangent { .. } | Self::PointTouch { .. } => GlueClass::Tangent,
             Self::Junction { .. } => GlueClass::Junction,
         }
     }
@@ -1714,7 +1731,7 @@ impl<T: Real> GluedPair<T> {
         band: Band,
     ) -> Self
     where
-        T: Decide,
+        T: Decide + crate::props::AtRestPolicy,
     {
         if !class.is_one_carrier() {
             let glue = verify_distinct(a, fa, b, fb, DeclarationRead::Moot, band);
@@ -1782,10 +1799,13 @@ impl<T: Real> GluedPair<T> {
     /// records it for a face–face record to cite: its two faces, its
     /// class's relation, its margin.
     pub(crate) fn restated_by(&self, row: &crate::Coincidence) -> bool {
-        matches!(self.given(), Some(GivenDecision::Tangent { margin, .. })
+        matches!(
+            self.given(),
+            Some(GivenDecision::Tangent { margin, .. } | GivenDecision::PointTouch { margin })
             if row.face_pair() == Some((self.a, self.b))
                 && row.relation.glued_class() == Some(GlueClass::Tangent)
-                && row.margin == margin)
+                && row.margin == margin
+        )
     }
 }
 
@@ -1958,13 +1978,11 @@ fn tagged(o: Operand, f: FaceKey) -> OperandFace {
     (o == Operand::A, f)
 }
 
-/// **Which tangencies along a curve certify a GLOBAL side** — the one
-/// table C4's strut and rim sources share. C4's cover records an
-/// edge's endpoints "only when the edge's parent carrier is certified to
-/// lie in one closed side of that carrier". A structural tangency (an
-/// edge described `TangentIntersection`) and a glued tangency along a
-/// rim each certify that two carriers are tangent along a CURVE — a
-/// local fact.
+/// **Which tangencies along a rim certify a GLOBAL side.** C4's cover
+/// records an edge's endpoints "only when the edge's parent carrier is
+/// certified to lie in one closed side of that carrier". A glued
+/// tangency along a rim, or a rim junction, certifies that two carriers
+/// are tangent along a CURVE — a local fact.
 /// The cover needs the global one: `parent`'s carrier in one closed side
 /// of `partner`'s everywhere. Tangency along a curve fixes the geometry
 /// enough that local implies global exactly for these pairs, both ways
@@ -2013,45 +2031,17 @@ fn tagged(o: Operand, f: FaceKey) -> OperandFace {
 /// convexity. Two planes, two spheres or a plane and a sphere are never
 /// tangent along a curve on distinct carriers.
 ///
-/// **The source column.** A glued tangency along a rim certifies every
-/// row above (a line from the witness lane is a global side by the
-/// lane's own contract, both ways, and needs no row). A structural
-/// tangency (the strut source) certifies only plane and cylinder, both
-/// ways: that is what a fixture exercises. The other rows are as true
-/// for a strut as for a rim, but nothing yet reaches them through one,
-/// so they wait for a witness (filed: `the-strut-cover-on-cylinder-pairs`).
-/// The old strut row for plane and sphere is not restored: those are
-/// never tangent along a curve on distinct carriers.
-fn tangency_certifies_side(
-    source: TangencySource,
-    parent: geom::SurfaceKind,
-    partner: geom::SurfaceKind,
-) -> bool {
+/// A tangency along a line from the witness lane is a global side by
+/// the lane's own contract, both ways, and needs no row.
+fn tangency_certifies_side(parent: geom::SurfaceKind, partner: geom::SurfaceKind) -> bool {
     use geom::SurfaceKind::{Cylinder, Plane, Sphere, Torus};
-    let global = matches!(
+    matches!(
         (parent, partner),
         (Plane, Cylinder | Torus)
             | (Cylinder, Plane | Cylinder | Sphere)
             | (Sphere, Cylinder | Torus)
             | (Torus, Plane | Sphere)
-    );
-    global
-        && match source {
-            TangencySource::Rim => true,
-            TangencySource::Strut => {
-                matches!((parent, partner), (Plane, Cylinder) | (Cylinder, Plane))
-            }
-        }
-}
-
-/// Which certificate a tangency along a curve comes from
-/// ([`tangency_certifies_side`]'s source column).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum TangencySource {
-    /// An operand edge described `TangentIntersection`.
-    Strut,
-    /// A glued tangency along a rim circle.
-    Rim,
+    )
 }
 
 /// **What the one-sided cover certifies** about a parent face's carrier
@@ -2150,6 +2140,12 @@ pub(crate) struct VerifiedGlue<T: Real> {
     /// interiors: the reduction's face–face rows
     /// ([`OperandRecords::face_face`]).
     pub(crate) touches: Vec<GluedTouch>,
+    /// The point touches the door decided ([`point_touch`]), each with
+    /// where its point lies: the pairs the section certificates answer
+    /// without their section. One both faces hold is a row of
+    /// [`Self::touches`] too.
+    pub(in crate::boolean) point_touches:
+        std::collections::BTreeMap<(FaceKey, FaceKey), point_touch::Where>,
     /// The line each tangency verified along a line was decided along
     /// ([`GlueVerdict`]).
     pub(crate) lines: std::collections::BTreeMap<(FaceKey, FaceKey), geom::Line<T>>,
@@ -2167,6 +2163,7 @@ impl<T: Real> Default for VerifiedGlue<T> {
             tangent: std::collections::BTreeMap::new(),
             junction: std::collections::BTreeMap::new(),
             touches: Vec::new(),
+            point_touches: std::collections::BTreeMap::new(),
             lines: std::collections::BTreeMap::new(),
             coincidences: Vec::new(),
         }
@@ -2187,8 +2184,7 @@ pub(crate) struct GluedTouch {
 
 impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// The index over `decls`, with the door's certificates, the
-    /// one-sided cover they and the operands' structural tangencies
-    /// derive ([`Self::one_sided`]), and each declared pair's consumed
+    /// one-sided cover they derive ([`Self::one_sided`]), and each declared pair's consumed
     /// extent measured on the operands `a` and `b` at rest. Mid-operation
     /// a face is a piece of its rest self, so that extent still encloses
     /// it, while its own box may no longer read (null scaffolding on its
@@ -2217,44 +2213,6 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
                     .map_err(unreadable_extent)
             })
             .collect::<Result<_, _>>()?;
-        // A structural tangency on either operand, between a strut face
-        // and a partner the door verified one carrier with a face of
-        // the other operand. Each direction is its own certificate,
-        // admitted only for the kinds where a tangency along a curve is
-        // a global side ([`tangency_certifies_side`]): strut face →
-        // other face when the strut face lies on one side of the
-        // partner, other face → strut face when the partner lies on
-        // one side of the strut face.
-        let (struts_a, struts_b) = (tangent_struts(a), tangent_struts(b));
-        for &(fa, fb) in &pairs.verified.one_carrier {
-            for (o, struts, k, target) in [
-                (Operand::A, &struts_a, fa, (Operand::B, fb)),
-                (Operand::B, &struts_b, fb, (Operand::A, fa)),
-            ] {
-                for &(f, f_kind, partner, partner_kind) in struts {
-                    if partner != k {
-                        continue;
-                    }
-                    let (strut_face, other_face) = (tagged(o, f), tagged(target.0, target.1));
-                    // The strut face's carrier on one side of the
-                    // partner's, which IS the other face's carrier.
-                    if tangency_certifies_side(TangencySource::Strut, f_kind, partner_kind) {
-                        pairs
-                            .one_sided
-                            .entry((strut_face, other_face))
-                            .or_insert(CoverSide::Unread);
-                    }
-                    // The partner's carrier (the other face's) on one
-                    // side of the strut face's.
-                    if tangency_certifies_side(TangencySource::Strut, partner_kind, f_kind) {
-                        pairs
-                            .one_sided
-                            .entry((other_face, strut_face))
-                            .or_insert(CoverSide::Unread);
-                    }
-                }
-            }
-        }
         // Which side each one-sided certificate holds its parent on.
         let body = |(is_a, _): OperandFace| if is_a { a } else { b };
         for (&(parent, target), side) in &mut pairs.one_sided {
@@ -2271,9 +2229,9 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
 
 impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// [`Self::build`] over a one-carrier certificate set alone: no
-    /// verified `Tangent` and no operand struts.
+    /// verified `Tangent`, no junction and no extents.
     #[cfg(test)]
-    pub(crate) fn without_struts(
+    pub(crate) fn of_one_carrier(
         decls: &Glue<T>,
         one_carrier: std::collections::BTreeSet<(FaceKey, FaceKey)>,
     ) -> Self {
@@ -2287,8 +2245,8 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     }
 
     /// The index over `decls` with the door's certificates and the
-    /// cover they alone derive: [`Self::build`] without the operands'
-    /// structural tangencies and without the extents.
+    /// cover they derive: [`Self::build`] without the extents and
+    /// without reading which side an off-carrier certificate holds.
     fn index(decls: &Glue<T>, verified: VerifiedGlue<T>) -> Self {
         // Both directions for a verified one-carrier pair (one carrier:
         // each lies ON the other) and for a tangency along a line (the
@@ -2311,9 +2269,9 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
                 let (x, y) = (tagged(Operand::A, fa), tagged(Operand::B, fb));
                 let (ka, kb) = cert.kinds;
                 [
-                    (cert.line || tangency_certifies_side(TangencySource::Rim, ka, kb))
+                    (cert.line || tangency_certifies_side(ka, kb))
                         .then_some(((x, y), CoverSide::Unread)),
-                    (cert.line || tangency_certifies_side(TangencySource::Rim, kb, ka))
+                    (cert.line || tangency_certifies_side(kb, ka))
                         .then_some(((y, x), CoverSide::Unread)),
                 ]
                 .into_iter()
@@ -2329,10 +2287,8 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
                 let (x, y) = (tagged(Operand::A, fa), tagged(Operand::B, fb));
                 let (ka, kb) = cert.kinds;
                 [
-                    tangency_certifies_side(TangencySource::Rim, ka, kb)
-                        .then_some(((x, y), CoverSide::Unread)),
-                    tangency_certifies_side(TangencySource::Rim, kb, ka)
-                        .then_some(((y, x), CoverSide::Unread)),
+                    tangency_certifies_side(ka, kb).then_some(((x, y), CoverSide::Unread)),
+                    tangency_certifies_side(kb, ka).then_some(((y, x), CoverSide::Unread)),
                 ]
                 .into_iter()
                 .flatten()
@@ -2420,11 +2376,9 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     ///
     /// The certificate has exactly these sources, and no value reading:
     /// a verified `Rest` or continuation (residual ≡ 0), a tangency
-    /// along a line (the witness lane's separation invariant), a
-    /// tangency along a rim, or a structural tangency — an edge described
-    /// `TangentIntersection` — on EITHER operand, from the parent to a
-    /// face the door verified one carrier with the target; the last two
-    /// only on kinds where a tangency along a curve is a global side
+    /// along a line (the witness lane's separation invariant), or a
+    /// tangency or junction along a rim, the last only on kinds where a
+    /// tangency along a curve is a global side
     /// ([`tangency_certifies_side`]). WHICH side is read off the
     /// parent's boundary once the certificate says one side holds it
     /// ([`CoverSide`]).
@@ -2455,6 +2409,21 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
         Self::key(o1, f1, o2, f2)
             .and_then(|k| self.verified.junction.get(&k))
             .and_then(|cert| Some((cert.rim?, &cert.touch)))
+    }
+
+    /// Whether the (operand-tagged) pair, `f1` a face at `o1`'s vertex
+    /// `vertex`, is a point touch the door decided at that vertex
+    /// ([`point_touch::Where::AtVertex`]).
+    pub(in crate::boolean) fn touches_at_vertex(
+        &self,
+        (o1, vertex): (Operand, VertexKey),
+        f1: FaceKey,
+        o2: Operand,
+        f2: FaceKey,
+    ) -> bool {
+        Self::key(o1, f1, o2, f2)
+            .and_then(|k| self.verified.point_touches.get(&k))
+            .is_some_and(|&at| at == point_touch::Where::AtVertex(o1, vertex))
     }
 
     /// The coincidence the (operand-tagged) face pair is declared under,
@@ -2510,34 +2479,6 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
         let key = Self::key(o1, f1, o2, f2)?;
         self.verified.junction.get(&key).and_then(|cert| cert.rim)
     }
-}
-
-/// Every structural tangency of `body`, as `(face, its kind, other
-/// face, its kind)` both ways: the two faces across an edge described
-/// `TangentIntersection` that the at-rest adjacency reading accepts.
-fn tangent_struts<T: Real>(
-    body: &Body<T>,
-) -> Vec<(FaceKey, geom::SurfaceKind, FaceKey, geom::SurfaceKind)> {
-    let mut out = Vec::new();
-    for view in body.edge_views() {
-        let (ek, edge) = (view.key(), view.record());
-        let sides = crate::readback::edge_sides_of(body, ek, edge);
-        let (f1, f2) = sides.faces();
-        let Some(curve) = view.certified() else {
-            continue;
-        };
-        if matches!(
-            curve.description(),
-            geom_brep::EdgeDescription::TangentIntersection { .. }
-        ) && crate::attach::Named::of_description(curve.description()).adjacent_at_rest(sides)
-        {
-            let kind = |f| body.proven_face(f).expect_described().kind();
-            let (k1, k2) = (kind(f1), kind(f2));
-            out.push((f1, k1, f2, k2));
-            out.push((f2, k2, f1, k1));
-        }
-    }
-    out
 }
 
 /// The cell of one operand a section germ lies in. A germ ray running
@@ -2789,6 +2730,16 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// the containment fallback's extent scans exempt, read rather than
     /// re-verified.
     pub(crate) rest_contacts: Vec<(FaceKey, FaceKey)>,
+    /// The rim junctions the glue door glued, `(A face, B face)`
+    /// (C4's `Junction`): the pairs the no-crossings section pass
+    /// answers by the junction's arm where the section is one tangent
+    /// loop ([`ops::Exempt::NoCrossings`]).
+    pub(in crate::boolean) junction_contacts: Vec<(FaceKey, FaceKey)>,
+    /// The point touches the declaration door decided, `(A face, B
+    /// face)` ([`point_touch`]), held by both faces or at a vertex of
+    /// one: the pairs the section certificates answer without their
+    /// section, the touch being all of where they meet.
+    pub(in crate::boolean) point_touches: Vec<(FaceKey, FaceKey)>,
     /// Every cross-operand face pair the declaration door verified ONE
     /// carrier on the operands at rest (rung 2), sorted and
     /// deduplicated. The whole-shell `On` verdict reads these
@@ -3151,18 +3102,24 @@ impl SlitFaceGap {
 ///
 /// **The falsifier is a caller that acts on the case by itself**: a
 /// placement driver that slides a part along its axis when it reads
-/// `OnBoundary`, which moves the seam or rim off the node. Then carry it
+/// `OnBoundary`, which moves the rim off the node. Then carry it
 /// and delete this paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeWhy {
-    /// The node lies on an edge or a vertex of the operand's face: a
-    /// seam or rim through it.
+    /// An edge or a corner of the operand meets the node where the node
+    /// pass builds none: a vertex there with a face round it that is no
+    /// face of the wall (a rim through the node, a corner), an edge of the
+    /// wall's face the sweep recorded no vertex of at the node, or a
+    /// claimed vertex whose contacts reach past its node.
     OnBoundary(Operand),
     /// The operand's face trim gives the node no verdict.
     Unplaced(Operand),
     /// A crossing of an edge of one operand with the other's wall lies
     /// at the node: its germ reads neither ellipse.
     GermOnNode,
+    /// An edge of the operand leaves the node along one of the section's
+    /// two ellipses.
+    EdgeAlongBranch(Operand),
 }
 
 thread_local! {
@@ -5403,7 +5360,9 @@ impl BooleanError {
                 | edge_join::JoinReading::Crease(diag)
                 | edge_join::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(
                     diag,
-                )) => Ok(Refusal::Margin(*diag)),
+                ))
+                | edge_join::JoinReading::Carrier(diag) => Ok(Refusal::Margin(*diag)),
+                edge_join::JoinReading::CarrierUnwalked(why) => Ok(why.refusal()),
                 edge_join::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(_)) => {
                     Err(Aborts)
                 }
@@ -6019,9 +5978,9 @@ impl BooleanError {
             Self::NodeUnbuilt { why, .. } => {
                 let (where_, recourse) = match why {
                     NodeWhy::OnBoundary(_) => (
-                        "where they cross on an edge of either part",
-                        "move or turn the parts so that each crossing point lies inside a \
-                         face of both walls or outside one of them",
+                        "where an edge or a corner of either part meets a point they cross at",
+                        "move or turn the parts so that no edge or corner of either part \
+                         stands at a crossing point",
                     ),
                     NodeWhy::Unplaced(_) => (
                         "where they cross, which it cannot place inside or outside a face of \
@@ -6033,6 +5992,12 @@ impl BooleanError {
                         "where they cross, which an edge of the other part meets",
                         "move or turn the parts so that no edge of either part meets a wall \
                          at a crossing point",
+                    ),
+                    NodeWhy::EdgeAlongBranch(_) => (
+                        "where they cross, which an edge of either part leaves along one of \
+                         the ellipses",
+                        "move or turn the parts so that no edge of either part runs along \
+                         the other's wall from a crossing point",
                     ),
                 };
                 write!(
@@ -7031,6 +6996,51 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         Verdicts::Decided => verify_glued_contacts(a_operand, b_operand, decls, band)?,
         Verdicts::Given => given_verdicts(a_operand, b_operand, decls, band)?,
     };
+    // The point touches ([`point_touch`]): decided over the pairs whose
+    // boxes meet, or a given one placed against this step's faces. The
+    // near band's reach is sized from the sphere's radius as its box
+    // bounds it, so a looser box only glues less.
+    let above = |center: Point3<T>, radius: T| {
+        let ball = crate::boxes::centred_box(center, radius, 0.0);
+        0.5 * (ball.max_x - ball.min_x)
+    };
+    match decls.verdicts {
+        Verdicts::Decided => {
+            let pairs = glue::overlapping_pairs(
+                point_touch::PAIRS,
+                a_operand,
+                b_operand,
+                point_touch::on_lane,
+                band,
+            )?;
+            for (fa, fb) in pairs {
+                if decls.pairs.iter().any(|d| d.a == fa && d.b == fb) {
+                    continue;
+                }
+                if let Some(touch) =
+                    point_touch::touch_of((a_operand, fa), (b_operand, fb), above, band)?
+                {
+                    verified.record_point_touch(touch);
+                }
+            }
+        }
+        Verdicts::Given => {
+            for pair in &decls.pairs {
+                let Some(GivenDecision::PointTouch { margin }) = pair.given() else {
+                    continue;
+                };
+                let faces = ((a_operand, pair.a), (b_operand, pair.b));
+                if let Some(at) = point_touch::given(faces.0, faces.1, above, band)? {
+                    verified.record_point_touch(point_touch::PointTouch {
+                        a: pair.a,
+                        b: pair.b,
+                        margin,
+                        at,
+                    });
+                }
+            }
+        }
+    }
     let (sections, rows) = glue::section_door(a_operand, b_operand, decls, T::ssi_lane(), band)?;
     verified.coincidences.extend(rows);
     let declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
@@ -7077,6 +7087,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         tol,
     )?;
     let mut mints = core::mem::take(&mut acc.splits);
+    let node_tags = acc.take_nodes();
     let mut planes = acc.take_planes();
     if FORGET_BRANCHES.with(core::cell::Cell::get) {
         planes.clear();
@@ -7109,8 +7120,15 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     let mut edge_classes = Vec::new();
     let mut unread_partners = Vec::new();
 
-    let (rereads, walls) =
-        vtxfac::pierced_and_paired(&contacts, [&decls.records_a, &decls.records_b], [&a, &b])?;
+    // The vertices the sweep recorded at a node are the node pass's
+    // (`node::mint_nodes`): the two vertex passes below skip them.
+    let claims = node::claims(&node_tags, &contacts)?;
+    let (rereads, walls) = vtxfac::pierced_and_paired(
+        &contacts,
+        &claims,
+        [&decls.records_a, &decls.records_b],
+        [&a, &b],
+    )?;
     // Each vertex that touches a face and pairs, its rows combined once
     // every pair is read, and each vertex in pairs alone, likewise
     // (`vtxfac::cone_classes`).
@@ -7137,7 +7155,10 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
                 Operand::A => (a, b),
                 Operand::B => (b, a),
             };
-            let pierced: Vec<_> = contacts.on(operand).collect();
+            let pierced: Vec<_> = contacts
+                .on(operand)
+                .filter(|c| !claims.holds(operand, c.vertex))
+                .collect();
             let mut reads = Vec::with_capacity(pierced.len());
             // Each wall's first face's read, which its second face reads
             // against (`vtxfac::WallRead`).
@@ -7195,12 +7216,12 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
                 Err(kept) => Ok((reads, kept)),
             }
         };
-    for (operand, pierced) in Operand::BOTH.map(|o| (o, contacts.on(o).collect::<Vec<_>>())) {
+    for operand in Operand::BOTH {
         let (reads, kept) = read_pierces(operand, &a, &b)?;
         pierces_refused_after(operand, kept, |later| {
             read_pierces(later, &a, &b).map(|(_, kept)| kept)
         })?;
-        let mut minted = Vec::with_capacity(pierced.len());
+        let mut minted = Vec::with_capacity(reads.len());
         // Each wall's first face's moved halves and edge classes, which
         // its second face's classes gather.
         let mut first_faces: std::collections::BTreeMap<VertexKey, vtxfac::FirstFace> =
@@ -7356,20 +7377,30 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         }
     }
 
-    // The nodes of the equal cylinder pairs' sections, each a ring in
-    // both walls (`node::mint_nodes`).
+    // The nodes of the equal cylinder pairs' sections, each minted in
+    // both walls (`node::mint_nodes`), with the class of every edge of a
+    // claimed vertex.
     let walls = glue::overlapping_pairs(WALL_PAIRS, a_operand, b_operand, node::is_wall, band)?;
-    for ring in node::mint_nodes(
+    for minted in node::mint_nodes(
         &declared.sections,
         (&mut a, &mut b),
         (a_operand, b_operand),
         &walls,
+        &claims,
+        &tips,
         band,
         tol,
     )? {
-        null_edges.extend(ring.edges)?;
-        null_pairs.extend(ring.pairs);
-        pierce_rings.push(ring.ring);
+        null_edges.extend(minted.edges)?;
+        null_pairs.extend(minted.pairs);
+        pierce_rings.extend(minted.ring);
+        for (operand, vertex, classes) in minted.classes {
+            let body = match operand {
+                Operand::A => &a,
+                Operand::B => &b,
+            };
+            edge_classes.extend(piece_classes(body, operand, vertex, &classes, &mints)?);
+        }
     }
 
     // Vertex-vertex classification, every pair read before the first
@@ -7380,9 +7411,15 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     // pairs that cross at one vertex are planned together
     // (`insert::reconcile_shared`), so no mint moves a half-edge another
     // pair's plan read.
-    let mut classified = Vec::with_capacity(contacts.vv().count());
+    // A record of a claimed vertex is the node pass's; it holds A's
+    // claimed vertex wherever it holds B's (`node::claims`).
+    let vv: Vec<KindRow<'_, VvContact>> = contacts
+        .vv()
+        .filter(|c| !claims.holds(Operand::A, c.a))
+        .collect();
+    let mut classified = Vec::with_capacity(vv.len());
     let mut line_touches = Vec::new();
-    for (i, c) in contacts.vv().map(|c| c.record).enumerate() {
+    for (i, c) in vv.iter().map(|c| c.record).enumerate() {
         // Each vertex's sectors, cut where the other's faces turn their
         // side along them ([`sectors::pair_sectors`]).
         let [a_sectors, b_sectors] =
@@ -7563,7 +7600,6 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     // An edge of a shared vertex that two crossing pairs' edge-edge
     // germs run along folds Out in each of them (`recl::Reversed`).
     // Read before the insertion moves any edge's end onto a copy.
-    let vv: Vec<KindRow<'_, VvContact>> = contacts.vv().collect();
     let ee = touch_rows(&a, &b, &vv, &line_touches)?;
     let edge_germs: Vec<[Vec<HalfEdgeKey>; 2]> = classified
         .iter()
@@ -7667,6 +7703,8 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         .map(|d| (d.a, d.b))
         .filter(|pair| declared.verified.one_carrier.contains(pair))
         .collect();
+    let junction_contacts = declared.verified.junction.keys().copied().collect();
+    let point_touches = declared.verified.point_touches.keys().copied().collect();
 
     a.sweep_and_close();
     b.sweep_and_close();
@@ -7731,6 +7769,8 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             .collect(),
         fates,
         rest_contacts,
+        junction_contacts,
+        point_touches,
         coincident,
         mints,
         edge_classes,
@@ -8067,6 +8107,26 @@ fn verify_glued_contacts<T: Decide>(
     Ok(verified)
 }
 
+impl<T: Real> VerifiedGlue<T> {
+    /// A point touch as the declaration door records it: its row, on
+    /// the margin that decided it, the pair the certificates answer
+    /// without its section, and the face–face touch that cites the row
+    /// or the vertex the vertex pass reads it at.
+    fn record_point_touch(&mut self, touch: point_touch::PointTouch) {
+        if touch.at == point_touch::Where::Held {
+            self.touches.push(GluedTouch {
+                a: touch.a,
+                b: touch.b,
+                margin: touch.margin,
+                row: self.coincidences.len(),
+            });
+        }
+        self.coincidences
+            .push(tangent_row(touch.a, touch.b, touch.margin));
+        self.point_touches.insert((touch.a, touch.b), touch.at);
+    }
+}
+
 /// **A glued tangency's touch**, where its line runs through both faces'
 /// interiors ([`locus_through_both_faces`], over where the faces' extents
 /// along it meet): a face–face row ([`VerifiedGlue::touches`]) citing the
@@ -8161,6 +8221,9 @@ fn given_verdicts<T: Decide>(
                     },
                 );
             }
+            // Placed by the declaration door against the step's own
+            // faces ([`point_touch::given`]).
+            GivenDecision::PointTouch { .. } => {}
             // A given junction records no row of its own, as a given
             // tangency off its touch records none: the decision was the
             // deciding operation's.
@@ -8183,7 +8246,8 @@ fn given_verdicts<T: Decide>(
 }
 
 /// The row a glued tangency records: the tangency the witness lane
-/// decided along its locus, on the margin that decided it.
+/// decided along its locus, or the point-touch door at its point
+/// ([`point_touch`]), on the margin that decided it.
 fn tangent_row(fa: FaceKey, fb: FaceKey, margin: MarginDiag) -> crate::Coincidence {
     crate::Coincidence {
         cells: [
@@ -8562,7 +8626,7 @@ pub(crate) fn rest_line_in_both_faces<'b, T: Decide, E>(
 /// ([`RestLineInBothFaces`]) ([`contact_verify::tangent_locus_relation`]):
 /// the touch and the material sides, read as the glue door reads a
 /// tangency, whether a record cites the pair or the census discovers it.
-pub(crate) fn tangent_table_at_rest<T: Decide>(
+pub(crate) fn tangent_table_at_rest<T: Decide + crate::props::AtRestPolicy>(
     line: &RestLineInBothFaces<'_, T>,
     band: Band,
 ) -> crate::contact::TangentVerdict {
@@ -8656,7 +8720,7 @@ pub(in crate::boolean) struct GluedJunction<T: Real> {
 ///    [`BooleanError::RimOverlapArmUnbuilt`]: the faces cross beside it.
 ///
 /// Escalations carry `read`, what the caller holds of the pair.
-pub(in crate::boolean) fn verify_distinct<T: Decide>(
+pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -8789,10 +8853,18 @@ pub(in crate::boolean) fn verify_distinct<T: Decide>(
                 diag,
             )));
         }
-        // A pair in the lane whose span bound alone the finest schedule
-        // leaves past the band is the lane's to refuse, typed, rather
-        // than no tangency: it never meets a later stage unglued (C8).
-        TangentVerdict::NotCertifiable(Uncertified::SagUnreached) => {
+        // A pair in the lane whose bound between samples does not reach
+        // the band (the witness's limb 2, the touch, the drift on the
+        // finest schedule), whose drift has no argument, or whose scalar
+        // has no lane to read the witness through, is the lane's to
+        // refuse, typed, rather than no tangency: it never meets a later
+        // stage unglued (C8).
+        TangentVerdict::NotCertifiable(
+            Uncertified::SagUnreached
+            | Uncertified::WitnessUnbounded
+            | Uncertified::DriftUnargued(_)
+            | Uncertified::NoLane,
+        ) => {
             return Err(Refused(BooleanError::TangencyUnsupported));
         }
         TangentVerdict::NotCertifiable(Uncertified::OutsideLane | Uncertified::NoSpanBounds) => {
@@ -9805,9 +9877,8 @@ mod tests {
         );
     }
 
-    /// **A tangency along a curve gives cover only where it is a global
-    /// side** ([`tangency_certifies_side`], shared by the strut and
-    /// seam sources). The table is exhaustive over both kinds, so a kind
+    /// **A tangency along a rim gives cover only where it is a global
+    /// side** ([`tangency_certifies_side`]). The table is exhaustive over both kinds, so a kind
     /// added to `SurfaceKind` fails here until someone decides its arm.
     #[test]
     fn only_tangencies_that_are_a_global_side_certify_one() {
@@ -9821,7 +9892,7 @@ mod tests {
         let admitted: Vec<(SurfaceKind, SurfaceKind)> = all
             .iter()
             .flat_map(|&p| all.iter().map(move |&q| (visit(p), q)))
-            .filter(|&(p, q)| tangency_certifies_side(TangencySource::Rim, p, q))
+            .filter(|&(p, q)| tangency_certifies_side(p, q))
             .collect();
         assert_eq!(
             admitted,
@@ -9837,27 +9908,6 @@ mod tests {
                 (Torus, Sphere),
             ]
         );
-        // The strut source's column: plane and cylinder only.
-        let struts: Vec<(SurfaceKind, SurfaceKind)> = all
-            .iter()
-            .flat_map(|&p| all.iter().map(move |&q| (p, q)))
-            .filter(|&(p, q)| tangency_certifies_side(TangencySource::Strut, p, q))
-            .collect();
-        assert_eq!(struts, [(Plane, Cylinder), (Cylinder, Plane)]);
-        for k in [Nurbs, Approx, Cone] {
-            for o in all {
-                for source in [TangencySource::Strut, TangencySource::Rim] {
-                    assert!(
-                        !tangency_certifies_side(source, k, o),
-                        "{k:?} against {o:?}"
-                    );
-                    assert!(
-                        !tangency_certifies_side(source, o, k),
-                        "{o:?} against {k:?}"
-                    );
-                }
-            }
-        }
     }
 
     /// **Every row of the table, measured rather than argued**: for each
@@ -9997,7 +10047,7 @@ mod tests {
             for (parent, partner) in [(s1, s2), (s2, s1)] {
                 let kinds = (parent.kind(), partner.kind());
                 let held = one_side(parent, partner);
-                if tangency_certifies_side(TangencySource::Rim, kinds.0, kinds.1) {
+                if tangency_certifies_side(kinds.0, kinds.1) {
                     assert!(
                         held,
                         "{label}: {kinds:?} is admitted, yet both sides are reached"
@@ -10012,7 +10062,7 @@ mod tests {
         let rows: std::collections::BTreeSet<(SurfaceKind, SurfaceKind)> = all
             .iter()
             .flat_map(|&a| all.iter().map(move |&b| (a, b)))
-            .filter(|&(a, b)| tangency_certifies_side(TangencySource::Rim, a, b))
+            .filter(|&(a, b)| tangency_certifies_side(a, b))
             .chain([(Torus, Cylinder), (Cylinder, Torus), (Torus, Torus)])
             .collect();
         assert_eq!(seen, rows, "a fixture for every row and torus exclusion");

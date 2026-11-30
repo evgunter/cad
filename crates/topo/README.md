@@ -342,23 +342,28 @@ profile is the structural form of the same fact.
 **The crossing layer's one-sided cover.** An edge touching the other
 operand's carrier — a root at an end, its interior uncertified — is
 recorded at its endpoints only when the edge's parent carrier is
-certified to lie in one closed side of that carrier.
+certified to lie in one closed side of that carrier. The crossing
+layer decides no tangency itself: the cover's sources are the glue
+door's records, and an operand's own tangent edges certify nothing
+across operands.
 
-*Sources.* That certificate comes from exactly these, on either operand,
-to a face verified as one carrier with the target: a verified `Rest`
-(residual ≡ 0), a verified continuation, a glued `Tangent` (along a line
-from the witness lane, a global side by the lane's own contract; along a
-rim, as below), or a structural tangency (an edge described
-`TangentIntersection`).
+*Sources.* That certificate comes from exactly these glues of the
+parent with the target: a verified `Rest` (residual ≡ 0), a verified
+continuation, a glued `Tangent` (along a line from the witness lane, a
+global side by the lane's own contract; along a rim, as below), or a
+rim junction. Where a face across an operand's own edge described
+`TangentIntersection` touches the other operand along a line, the glue
+door glues that touch. The one-profile capsule's joint
+circle is the case measured without one: the door glues no tangency
+between its half ball and the wall of a coaxial rod reaching past the
+joint, so that crossing keeps its typed door.
 
-*Which tangencies count.* A `Tangent` along a rim and a structural
-tangency are tangencies along a curve, and the condition asks for a
-certified side, not a local touch, so they count only where such a
-tangency is a global side for the two carriers' kinds
-(`boolean::tangency_certifies_side`). A rim tangency counts for
-plane–cylinder, cylinder–cylinder, cylinder–sphere,
-plane–torus and sphere–torus; a structural tangency only for
-plane–cylinder. A torus with a cylinder or with a torus does not count.
+*Which tangencies count.* A `Tangent` or a junction along a rim is a
+tangency along a curve, and the condition asks for a certified side,
+not a local touch, so it counts only where such a tangency is a global
+side for the two carriers' kinds (`boolean::tangency_certifies_side`):
+plane–cylinder, cylinder–cylinder, cylinder–sphere, plane–torus and
+sphere–torus. A torus with a cylinder or with a torus does not count.
 The exclusion is conservative because the condition is read per pair of
 KINDS: a cylinder coaxial with a torus (radius `R ± r`, tangent along an
 equator) does lie on one side of it, but a straight tube leaving a
@@ -369,7 +374,7 @@ tell the two apart.
 parent face, and an endpoint off the carrier is eventless only on that
 side. It is never read from values: a root verdict of "tangent" is a
 band decision, so a graze within the band refuses, and an exact tangency
-is reached only through structure or a glue.
+is reached only through a glue.
 
 *An end on a junction's rim.* Where an edge's parent face and the
 target face were glued a junction on a rim (C4's `Junction` row: both
@@ -1111,16 +1116,26 @@ reparents only within one shell (`EulerOpError::CrossShell`).
   pair, or on one iso family of one surface's chart, and that locus is
   one regular curve at their shared vertex: the surfaces are transverse
   there (tangent arms one order up), or the chart is regular there.
-  Distinct components of one locus never share a point, so the vertex
-  decides the branch, and nothing is compared between the two edges.
-  The iso-family arm is a class reading of each carrier, so a boolean
-  whose join makes two of its input edges one on it records that
-  reading's Zero, the most either carrier misses its family by, as one
-  coincidence row naming the two (`DecisionSite::IsoJoin`, one carrier
+  Distinct components of one locus never share a point, so on these
+  arms the vertex decides the branch, and nothing is compared between
+  the two edges. Where the pair under-determines the locus (an
+  `OnPair` edge, beside another or beside a tangency piece of the same
+  seam), the locus is the edge's carrier, and the two edges are
+  compared: they are one where each lies on the other's carrier run on
+  through the vertex, by structure where they are pieces of one stated
+  carrier, else read at each one's stations, so the answer does not
+  hang on which edge the join keeps. The joined edge of a smooth pair
+  stores what the must-carry rule reads over its span. The iso-family
+  arm and the carrier reading each read a carrier, so a boolean whose
+  join makes two of its input edges one on either records that
+  reading's Zero, the most a carrier misses its family or the other
+  carrier by, as one coincidence row naming the two
+  (`DecisionSite::CarrierJoin`, one carrier
   continuing) for the `unproven-coincidence` lint ([coincidence]); a
   join of two pieces of one input edge is that edge read twice, and a
-  join of two edges whose descriptions name one surface pair is that
-  pair's locus read twice, so neither records anything. A pole, a
+  join of two edges whose descriptions name one surface pair that
+  determines their locus is that pair's locus read twice, so neither
+  records anything. A pole, a
   cone's apex or any point where the locus is not one curve is never
   joinable; a reading of the vertex in the margin band refuses
   typed. A closed edge the join makes keeps one *conventional vertex*:

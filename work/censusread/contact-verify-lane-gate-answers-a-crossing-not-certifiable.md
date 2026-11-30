@@ -70,3 +70,7 @@ Same verifier as the row above. (CONTACT close-out triage; CONTACT's log (`docs/
 The glue door asks `tangent_locus_relation` about undeclared pairs too, and reads any refusal as "not tangent". So on the undeclared path this row's two answers both leave the pair unglued. The asymmetry stands on the declared path.
 
 Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## 2026-11-30 — the "Not a reorder" premise, re-read (TANG, PR 7880)
+
+Half of the premise is stale. `contact_verify`'s per-sample on-surface reading no longer pads by a span bound: `residual_sag` is gone, a sample is decided on its residual alone (`on_surface_at`), and the witness between samples is C2's limb 2, which reads no `tangent_span_bounds`. The other half stands. The pass still reads `tangent_span_bounds` for the relative curvature's drift (`kappa_drift`, through `TangentSpanBounds::argued_drift`), which the second-order margin subtracts and which `contact_tangent_parallel`'s lever is chosen by. That call still returns `None` out of lane, so moving the lane gate down still leaves the pass with no drift to read. The row's conclusion holds through the drift alone.

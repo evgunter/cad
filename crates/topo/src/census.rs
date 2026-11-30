@@ -7316,7 +7316,7 @@ fn sweep_conformal_patches<T: crate::props::AtRestPolicy>(
 /// records name is the confirm pass's. A touch at an isolated point,
 /// where a crescent one solid shares with itself is legal, is not this
 /// arm's.
-fn sweep_same_solid_tangent_lines<T: Decide>(
+fn sweep_same_solid_tangent_lines<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     declared: &Declared,
     band: Band,
@@ -7477,7 +7477,7 @@ fn line_unread(
 /// and outward normals that agree, or that agree at one tangent sample
 /// and oppose at another, put the solid's material on both sides of a
 /// face ([`ValidationError::MaterialOnBothSides`]).
-fn same_solid_tangent_pair<T: Decide>(
+fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     a: FaceKey,
     b: FaceKey,
@@ -8087,7 +8087,7 @@ fn escalated(errors: &[ValidationError]) -> Vec<&'static str> {
         })
         .collect()
 }
-mod point;
+pub(crate) mod point;
 #[cfg(test)]
 mod segment_fuzz;
 #[cfg(test)]

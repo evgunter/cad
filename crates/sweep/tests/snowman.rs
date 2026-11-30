@@ -811,10 +811,30 @@ fn a_bar_through_a_ball_builds_under_every_boolean() {
 #[test]
 fn the_snowman_waist_fillets() {
     let r = 0.1;
-    let body = run(BooleanOp::Union, &ball(R1, 0.0), &ball(R2, D));
+    let body = sweep::test_support::RealizedBody::of(
+        topo::boolean::union(&ball(R1, 0.0), &ball(R2, D), Tol::witness())
+            .unwrap_or_else(|e| panic!("the union builds: {e:?}")),
+    )
+    .expect("the union is a body");
+    // The waist is the union's seam; where the kernel put it is the
+    // two spheres' circle, stated here exactly, to the boolean's
+    // section rounding.
+    let waist = body.seam_rim();
     let x = (D.powi(2) + R1.powi(2) - R2.powi(2)) / (2.0 * D);
-    let waist = sweep::test_support::rim_arcs_at(&body, (R1.powi(2) - x.powi(2)).sqrt(), x);
-    assert!(!waist.is_empty(), "the union has a waist rim");
+    sweep::test_support::assert_closed_circle(
+        &body,
+        &waist,
+        sweep::test_support::CircleAt {
+            centre: geom_core::Point3::new(0.0, x, 0.0),
+            axis: geom_core::Vec3::new(0.0, 1.0, 0.0),
+            radius: (R1.powi(2) - x.powi(2)).sqrt(),
+        },
+        sweep::test_support::Within {
+            length: 1e-9,
+            angle: 1e-9,
+        },
+        "the union's waist",
+    );
     let req = sweep::blend::battery::BlendRequest {
         body: &body,
         edges: waist.clone(),
