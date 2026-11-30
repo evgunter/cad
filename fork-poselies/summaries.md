@@ -1,0 +1,11 @@
+# Fork poselies — first reports (labels only)
+
+## A (08:41Z)
+- Answer: one reader (C2 limb 2's, moved out of pcurve_cache, named), with readings in order samples (can only answer off) → closed-form distance bounds per kind pair → composite. pose asks it where no 3-way rung fits; not_lies goes (its samples are the reader's first reading). Every scalar reaches it via the sealed per-scalar trait of fork row 306 (U4d, not yet landed — sequence with GERM): one method typed at the value channel; at Dual it forwards to T's method on value views. Dual's answer == base's by construction.
+- Argument: Lies is a selection (DL5.3 bullet 2 admits a dual to a selection via value view), not a certificate; the 77-file ripple came from the wrong bound. Better-conditioned rungs belong inside the reader (else the pose and the edge certificate disagree); SHELL's conditioning row is their retirement gate. not_lies is a proof of off, not uncertified.
+- Confidence: likely. Framing rejected: yes (three corrections). Ratified text: no decision changes; proposes a clarifying sentence in DL5.3's second bullet (selection may be decided by an enclosure reader on the value view); the [ev] question is the DL5.3 reading (A vs B = refuse at dual).
+
+## B (08:44Z)
+- Answer: one reader within_band(carrier, span, surface, locus, band), staged (a) closed forms as lane choices (Zero takes the closed form; in band/definite goes on), (b) measured miss at fixed points, (c) the enclosure; pose's Lies-deciding rungs and not_lies leave pose.rs; kernel limit → new PoseRefusal arm. Dual reaches it by `Real::Value: ... + CertifiedBounds` in geom-core (implied at every T: Real; no signature changes; checked in a standalone probe). Rejects the per-scalar lane trait (a bound that excludes no scalar; would refuse at dual where it answers today).
+- Argument: not_lies is the reader's sound first stage; the 500× is the probe calling stage (c) first. Rungs are lane choices inside the one reading so C2 reads them too. DL5.3 already admits a selection via value view (PR 7719).
+- Confidence: likely. Framing rejected: yes (three premise corrections). Ratified text: DL5.3 one sentence; a Bounds ledger entry in real.rs; geom-brep README C5/C2 rewordings.
