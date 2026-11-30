@@ -1663,3 +1663,7 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Style:** two filings overstate the fix; the module doc's limit cites nothing.
   - **NOTE:** the demos job was skipped on this head.
   - **All taken.** A small fix pass is sent, and it gets the orchestrator's read.
+- 2026-11-30 07:15Z — **Filed the fork's two follow-up units, both P0 and parked on `[ev]` PR 7887:**
+  - `one-end-rule-for-every-lane` (M), which lands first;
+  - `a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door` (H), which also waits on the end rule.
+- 2026-11-30 07:15Z — **The seam row is re-parked** on the stretch unit: `a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band` is closed by that unit, not by PR 7876's interim.
