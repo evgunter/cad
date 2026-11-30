@@ -724,3 +724,4 @@ body has the reasons):
   - GERM's span-local pose and the 7411 revalue red;
   - the E12 "and for nothing else" wording, for when `aligned` asks
     BOXFINISH's EX1 question.
+- 2026-11-30 — (VGEOM orchestrator) Crossing announced: `vgeom/pick-band` changes `editor_core::resolve::pick` (`pick_face` takes each target with its drawn map; `TSpan` widths and the certificate helpers go; `PickHit`'s span fields likely go), per `[ev]` PR 7793. Coupled with anything on `resolve/pick.rs` or `PickHit` consumers; `pick-a-corner-graze-verdict-depends-on-the-corner-labelling` may close with it.
