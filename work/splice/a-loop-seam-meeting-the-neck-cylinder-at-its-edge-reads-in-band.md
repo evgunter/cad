@@ -7,6 +7,8 @@ opened: 2026-11-23
 priority: P0
 cost: M
 branch: splice/seam-on-edge
+design: true
+pr: 7876
 ---
 
 

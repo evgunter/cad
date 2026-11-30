@@ -1610,3 +1610,10 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - name the constants, read `holds` once, give the quarter sheet one builder, correct the corner filing.
   - **The same reviewer confirms the delta.**
   - **Class (logged):** a certificate that reads a band-sized geometric gap with a band-free `prove` clears inside the band, where every placement door reads on-edge. "Decided in ℝ" is not "decided past the band". A certified reading beside a placement door must clear by the same band, or the two answer differently about one point.
+- 2026-11-30 04:36Z — **PR 7876: the lane stopped at a design fork** rather than pick one: what a span end owns in the band's gap.
+  - Deciding the exit's side by the band, as ruled at 04:30Z, turns every leaving row red. Points at chord s ∈ (ε, escalate) from an end on the edge are in the gap of the end and in the gap of the edge at once, and no reading clears them.
+  - The tree reads that gap two ways today. `place_param` refuses a chord in it. The held-end reader in the same file (`curve_pair/span.rs`) holds an undecided order at the end, and `wall_crossing`'s doc says "a root the band cannot separate from an endpoint is that endpoint's own incidence".
+  - That is a band doctrine with several viable answers, so I treat it as a fork: designers first, then an `[ev]` PR if the answer is Ev's to give. The row is set `design: true`.
+- 2026-11-30 04:36Z — **Fork dispatched to three designers**, concurrent, one problem statement with no candidate solutions (`docs/DESIGN-FORK-PROTOCOL.md`). Draws are on `analysis/design-fork/what-a-span-end-owns-in-the-bands-gap`.
+  - Designers by label: A `session_01VyvYnLXWFwTfGUtRyVaPzZ`, B `session_01VyvYnJrwG3o3Lky6DNT4s3`, C `session_01VyvYnMDGgCsheUxqTbZHQy`.
+  - The lane does the fork-independent half of fix pass 2 meanwhile. The side decision stays as on `5f73d605`, and the reviewer's band probe lands `#[ignore]`d until the ruling.
