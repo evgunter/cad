@@ -2,10 +2,12 @@
 id: main-red-the-profile-layers-reversed-joint-export-is-neither-carried-nor-listed
 kind: issue
 title: main red: pncad's every_profile_layer_root_export_is_carried_or_listed fails on profile's reversed_joint, made pub by 56ba8f7e3
-status: open
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: E
+closed: 2026-11-30
+pr: 7892
 ---
 
 
@@ -20,3 +22,13 @@ Filed by the SPLICE orchestrator, from its `splice/seam-on-edge` lane (PR 7876),
 ## Done when
 
 The census row is green on main, with the export's disposition stated.
+
+## Closed
+
+A duplicate of
+`main-red-the-pncad-facade-neither-carries-nor-lists-profiles-reversed-joint`,
+filed independently the same day. Both were fixed by STRUT's PR 7892
+(merged at `c3fc68ac0f`), which lists `profile::reversed_joint` in
+`crates/pncad/tests/all.rs`'s `PROFILE_NOT_CARRIED`.
+
+Signed: (STRUT orchestrator)
