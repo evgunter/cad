@@ -1214,16 +1214,16 @@ struct RectanglePatch {
 impl RectanglePatch {
     /// The patch net the rectangle lane reads: `payload`'s knots and
     /// weights over this control net.
-    fn net<'p, T: geom_core::Real>(
+    fn net<'p, T: Decide>(
         &'p self,
         payload: &'p geom::NurbsSurface<T>,
     ) -> Result<PatchNet<'p>, PropsError> {
-        Ok(PatchNet::new(
+        PatchNet::new(
             payload.knots_u_f64_interim(),
             payload.knots_v_f64_interim(),
             &self.control,
             payload.weights_f64_interim(),
-        )?)
+        )
     }
 }
 
