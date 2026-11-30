@@ -1085,14 +1085,14 @@ pub(crate) fn site_rows<T: Decide>(
         // neighbour, or a loop that does not close: the face is cleared.
         // Each half's reach is read over the face the door mints, as the
         // door leaves it and alone ([`edge_reach`]).
-        let boundary: Vec<_> = every_half()
-            .into_iter()
-            .map(|at| {
-                let (carrier, t0, t1, ..) = traversal(at);
-                (carrier, t0, t1)
-            })
-            .collect();
         let reach = |i: usize| {
+            let boundary: Vec<_> = every_half()
+                .into_iter()
+                .map(|at| {
+                    let (carrier, t0, t1, ..) = traversal(at);
+                    (carrier, t0, t1)
+                })
+                .collect();
             let (carrier, t0, t1, ..) = traversal(halves[i]);
             Some(edge_reach(
                 &carrier,
