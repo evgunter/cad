@@ -115,15 +115,10 @@ pub(super) fn shape<T: Decide>(
     if outward_of(body, host).is_none() {
         return Err(unbuilt_chain(named, JUNCTION_HOST_CURVED));
     }
-    Trihedron::read(body, vertex, [arriving, leaving])?.map_err(|m| {
-        unbuilt_chain(
-            named,
-            match m {
-                Misread::NoShared | Misread::BothShared => JUNCTION_NO_HOST,
-                Misread::Valence => JUNCTION_VALENCE,
-                Misread::Astray => JUNCTION_EDGE_ASTRAY,
-            },
-        )
+    Trihedron::read(body, vertex, [arriving, leaving])?.map_err(|m| match m {
+        Misread::NoShared | Misread::BothShared => unbuilt_chain(named, JUNCTION_NO_HOST),
+        Misread::Valence => unbuilt_chain(named, JUNCTION_VALENCE),
+        Misread::Astray => unbuilt_chain(named, JUNCTION_EDGE_ASTRAY),
     })
 }
 

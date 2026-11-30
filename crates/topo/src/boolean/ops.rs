@@ -1267,6 +1267,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let ledger = ledger(&red, decls, ([&scaffold[0], &scaffold[1]], [a, b]))?;
     let substituted = connected.fates.substituted.clone();
     let tangent_lines = red.tangent_lines.clone();
+    let point_touches = red.point_touches.clone();
     let fin = setopfinish(op, red, &connected, a, b, band, tol)?;
     let cut_roots = match &pass {
         Pass::First => super::slit::CutRoots::default(),
@@ -1416,7 +1417,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         kind: BooleanResultKind::Seamed,
         contacts,
         naming,
-        verdicts: GlueVerdict::of_rows(&coincidences, &tangent_lines),
+        verdicts: GlueVerdict::of_rows(&coincidences, &tangent_lines, &point_touches),
         coincidences,
     }))
 }
@@ -1815,7 +1816,12 @@ fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
     let events = event_pairs(red);
-    let glued: Vec<(FaceKey, FaceKey)> = decls.pairs.iter().map(|d| (d.a, d.b)).collect();
+    let glued: Vec<(FaceKey, FaceKey)> = decls
+        .pairs
+        .iter()
+        .map(|d| (d.a, d.b))
+        .chain(red.point_touches.iter().copied())
+        .collect();
     section_pairs(
         a,
         b,
@@ -2555,6 +2561,11 @@ pub(crate) enum Exempt<'r> {
         rest: &'r [(FaceKey, FaceKey)],
         /// The junctions on a lone tangent parallel.
         junctions: &'r [(FaceKey, FaceKey)],
+        /// The point touches the declaration door decided
+        /// (`point_touch`), held by both faces or at a vertex of one:
+        /// the touch is all of where the pair meets, glued on its
+        /// decision.
+        touches: &'r [(FaceKey, FaceKey)],
     },
 }
 
@@ -2566,8 +2577,14 @@ impl Exempt<'_> {
             Self::Nothing => false,
             Self::Glued(pairs) => pairs.contains(&(fa, fb)),
             Self::Rest(pairs) => pairs.contains(&(fa, fb)),
-            Self::NoCrossings { rest, junctions } => {
-                rest.contains(&(fa, fb)) || junctions.contains(&(fa, fb))
+            Self::NoCrossings {
+                rest,
+                junctions,
+                touches,
+            } => {
+                rest.contains(&(fa, fb))
+                    || junctions.contains(&(fa, fb))
+                    || touches.contains(&(fa, fb))
             }
         }
     }
@@ -2583,6 +2600,10 @@ struct Evidence<'r> {
     /// answers where the section is their lone tangent parallel
     /// ([`Exempt::NoCrossings`]).
     junctions: &'r [(FaceKey, FaceKey)],
+    /// The point touches the declaration door decided (`point_touch`),
+    /// held by both faces or at a vertex of one, answered without their
+    /// section.
+    touches: &'r [(FaceKey, FaceKey)],
     /// The pairs the reduction settled one carrier, whose refusals are
     /// held for the fallback's shell verdicts ([`OnDeferred`]).
     settled: &'r [super::SettledPair],
@@ -2601,6 +2622,7 @@ impl<'r> Evidence<'r> {
         Self {
             rest: &red.rest_contacts,
             junctions: &red.junction_contacts,
+            touches: &red.point_touches,
             settled: &red.coincident,
             events,
         }
@@ -2676,6 +2698,7 @@ impl Evidence<'static> {
     const NONE: Self = Self {
         rest: &[],
         junctions: &[],
+        touches: &[],
         settled: &[],
         events: &BTreeSet::new(),
     };
@@ -2744,6 +2767,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         Exempt::NoCrossings {
             rest: evidence.rest,
             junctions: &junctions,
+            touches: evidence.touches,
         },
         |fa, fb| evidence.events.contains(&(fa, fb)),
         false,
@@ -6947,7 +6971,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         (x_is, x, x_rows),
                         view.record().surface,
                         (y, y_row),
-                        evidence.events,
+                        evidence,
                         band,
                         &mut section_charts,
                         &axes,
@@ -7372,7 +7396,8 @@ fn ball_may_reach<T: Decide>(
 /// **Whether every face on `x`'s sphere `surface` is certified apart
 /// from `y`'s face `y_row`**, whose carrier the sphere crosses or
 /// touches: the section certificate's walk ([`walk_pairs`]) over those
-/// pairs, with the sweep's touches as its events. Each refusing pair's
+/// pairs but `evidence`'s decided point touches (`point_touch`), with
+/// the sweep's touches as its events. Each refusing pair's
 /// face of `x` and its refusal, in arena order: empty when every pair
 /// clears, and the first is the cause.
 ///
@@ -7383,12 +7408,14 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (x_is, x, x_rows): (Operand, &Body<T>, &[FaceRow<T>]),
     surface: SurfaceKey,
     (y, y_row): (&Body<T>, &FaceRow<T>),
-    events: &BTreeSet<(FaceKey, FaceKey)>,
+    evidence: &Evidence<'_>,
     band: Band,
     charts: &mut ChartCache,
     axes: &crate::separating::OperandAxes<T>,
 ) -> Result<Vec<(FaceKey, SectionRefusal)>, BooleanError> {
     let on_sphere = x_rows.iter().filter(|r| r.key == surface);
+    let (events, touches) = (evidence.events, evidence.touches);
+    let admit = |fa: &FaceRow<T>, fb: &FaceRow<T>| !touches.contains(&(fa.face, fb.face));
     let pairs = match x_is {
         Operand::A => walk_pairs(
             (x, on_sphere),
@@ -7396,7 +7423,7 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
             &super::section_table::SectionTable::default(),
             band,
             charts,
-            |_, _| true,
+            admit,
             |fa, fb| events.contains(&(fa, fb)),
             |_| true,
             false,
@@ -7408,7 +7435,7 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
             &super::section_table::SectionTable::default(),
             band,
             charts,
-            |_, _| true,
+            admit,
             |fa, fb| events.contains(&(fa, fb)),
             |_| true,
             false,
@@ -8495,7 +8522,11 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 kind,
                 contacts,
                 naming,
-                verdicts: GlueVerdict::of_rows(&coincidences, &red.tangent_lines),
+                verdicts: GlueVerdict::of_rows(
+                    &coincidences,
+                    &red.tangent_lines,
+                    &red.point_touches,
+                ),
                 coincidences,
             }))
         }
@@ -8845,7 +8876,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         kind,
         contacts,
         naming,
-        verdicts: GlueVerdict::of_rows(&coincidences, &red.tangent_lines),
+        verdicts: GlueVerdict::of_rows(&coincidences, &red.tangent_lines, &red.point_touches),
         coincidences,
     }))
 }
