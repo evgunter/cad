@@ -1617,3 +1617,17 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 - 2026-11-30 04:36Z — **Fork dispatched to three designers**, concurrent, one problem statement with no candidate solutions (`docs/DESIGN-FORK-PROTOCOL.md`). Draws are on `analysis/design-fork/what-a-span-end-owns-in-the-bands-gap`.
   - Designers by label: A `session_01VyvYnLXWFwTfGUtRyVaPzZ`, B `session_01VyvYnJrwG3o3Lky6DNT4s3`, C `session_01VyvYnMDGgCsheUxqTbZHQy`.
   - The lane does the fork-independent half of fix pass 2 meanwhile. The side decision stays as on `5f73d605`, and the reviewer's band probe lands `#[ignore]`d until the ruling.
+- 2026-11-30 04:55Z — **Fork "endgap": all three first reports in** (labels only; texts on `splice/fork-endgap-reports` @ `1e3a7946`).
+  - **Common ground:** all three reject the `prove`-decided exit, and agree the end owns the stretch the band cannot separate from it.
+  - **Split 1, the mechanism:**
+    - A: a topo "hold", made of a chord cell plus a proved monotone exit run.
+    - B and C: delete the exit and read the end's meeting through the boundary pass (`curve_face::boundary`, `curve_pair::meet`).
+  - **Split 2, the chord gap:**
+    - A: owned only where the end is decided Zero.
+    - C: owned wherever no boundary meeting is in play.
+    - B: refuses, as `place_param` does.
+  - **Split 3, the ratified text:**
+    - A: DESIGN `[verdicts]`.
+    - B and C: the geom-brep README curve × face clause.
+  - **All three changed the framing:** the band should not be asked to place those points. **All three propose ratified text**, so this goes to Ev as an `[ev]` PR.
+  - **Round 1 sent** to all three, each shown the other two reports, with the three splits named.
