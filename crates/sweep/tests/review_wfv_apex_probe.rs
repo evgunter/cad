@@ -15,11 +15,7 @@ use topo::splitting::{SplitPart, split};
 const R2: f64 = std::f64::consts::SQRT_2;
 
 fn revolved(pts: &[(f64, f64)]) -> topo::AtRestBody<f64> {
-    let lp = bulge_loop(
-        pts.iter()
-            .map(|&(x, y)| (Point2::new(x, y), 0.0))
-            .collect(),
-    );
+    let lp = bulge_loop(pts.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect());
     let vp = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(Tol::witness())
         .unwrap();
@@ -118,7 +114,10 @@ fn probe_apex_unequal_rulings() {
         let body = match body {
             Ok(b) => b,
             Err(e) => {
-                println!("PROBE apex {name} eps={eps:e} FIXTURE {}", &e[..e.len().min(300)]);
+                println!(
+                    "PROBE apex {name} eps={eps:e} FIXTURE {}",
+                    &e[..e.len().min(300)]
+                );
                 continue;
             }
         };

@@ -149,8 +149,6 @@ mod a_plane_holding_a_conic_tangent_at_a_vertex;
 mod a_plane_moved_to_a_cone_apex;
 #[path = "a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size.rs"]
 mod a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size;
-#[path = "review_wfv_apex_probe.rs"]
-mod review_wfv_apex_probe;
 #[path = "a_plane_through_a_cones_apex.rs"]
 mod a_plane_through_a_cones_apex;
 #[path = "a_plane_through_a_pole_cuts_a_cap.rs"]
@@ -435,6 +433,8 @@ mod review_arm_vs_reach_probes;
 mod review_r2_vv_probes;
 #[path = "review_sixx_r2_probes.rs"]
 mod review_sixx_r2_probes;
+#[path = "review_wfv_apex_probe.rs"]
+mod review_wfv_apex_probe;
 #[path = "saddle_wall_offset_fit.rs"]
 mod saddle_wall_offset_fit;
 #[path = "scaffolding_on_a_blend_support_face_does_not_finish.rs"]

@@ -122,7 +122,10 @@ fn probe_strip_and_tool() {
         for (op, out) in [
             ("strip ∪ tool", topo::union(&slab, &tool, tol).map(|_| ())),
             ("tool ∪ strip", topo::union(&tool, &slab, tol).map(|_| ())),
-            ("strip ∖ tool", topo::subtract(&slab, &tool, tol).map(|_| ())),
+            (
+                "strip ∖ tool",
+                topo::subtract(&slab, &tool, tol).map(|_| ()),
+            ),
         ] {
             let s = format!("{out:?}");
             println!(
