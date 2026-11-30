@@ -3825,7 +3825,7 @@ mod tests {
             crate::star::Star::walk(&body, vertex, &crate::sector_shape::SlitTips::default(), b)
                 .unwrap();
         let k = (0..star.bounds.len())
-            .find(|&k| !star.bounds[k].real && star.sectors[k].face == wall)
+            .find(|&k| !star.bounds[k].real() && star.sectors[k].face == wall)
             .expect("the wall's straight corner holds a divider");
         let StarFace::Tangent(normal) = star.sectors[k].at else {
             panic!("the wall has a tangent plane at the rim")
@@ -3833,8 +3833,8 @@ mod tests {
         let divider = &star.bounds[k];
         for (n, want) in [(normal.vec(), SideCode::In), (-normal.vec(), SideCode::Out)] {
             let (code, tie) = pierce_side(
-                divider.dir,
-                divider.reach,
+                divider.dir.get(),
+                divider.support(),
                 OutwardNormal::from_chart(n, true),
                 FaceBend::Plane,
                 NO_CURVATURE(),
@@ -3865,7 +3865,7 @@ mod tests {
         for a in (0..12).map(|k| f64::from(k) * core::f64::consts::TAU / 12.0 + 0.05) {
             for lift in [0.0, 0.3, -0.3] {
                 let n = Vec3::new(a.cos(), lift, a.sin()).normalize();
-                for edge in star.bounds.iter().filter(|e| e.real) {
+                for edge in star.bounds.iter().filter(|e| e.real()) {
                     let split = crate::splitting::bound_side(
                         &body,
                         edge,
@@ -3874,10 +3874,10 @@ mod tests {
                         b,
                     )
                     .unwrap();
-                    let dir = edge.dir;
+                    let dir = edge.dir.get();
                     let boolean = pierce_side(
-                        edge.dir,
-                        edge.reach,
+                        dir,
+                        edge.support(),
                         OutwardNormal::from_chart(n, true),
                         FaceBend::Plane,
                         NO_CURVATURE(),
@@ -5351,10 +5351,11 @@ mod spline_departure_rows {
         let (body, edge) = bezier_arc_sheet(1.0, 1.0, geom_core::Tol::witness());
         let he = body.get_edge(edge).unwrap().he_plus;
         let vertex = body.get_half_edge(he).unwrap().start;
-        let (dir, reach) = crate::star::departure(&body, vertex, he).unwrap();
+        let departure = crate::star::Departure::of(&body, vertex, he).unwrap();
+        let (dir, reach) = (departure.dir().get(), departure.support());
         let tangent = Vec3::new(1.0, 2.0, 0.0).normalize();
         assert!(
-            (dir.normalize() - tangent).norm() < 1e-12,
+            (dir - tangent).norm() < 1e-12,
             "the arc leaves along its tangent (1, 2, 0)/√5, got {dir:?}"
         );
         assert!(

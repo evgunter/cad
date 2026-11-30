@@ -420,13 +420,25 @@ mod tests {
         Band::linear(Tol::witness()).unwrap()
     }
 
+    /// The corner between two line bounds from the origin along the
+    /// chords `own` and `next`: their unit directions and its arm.
+    fn corner(own: Vec3<f64>, next: Vec3<f64>) -> ((UnitVec3<f64>, UnitVec3<f64>), CornerArm<f64>) {
+        let o = Point3::origin();
+        let reach = |v| geom_brep::EdgeReach::of_chord(o, o + v);
+        (
+            (UnitVec3::chord(own).0, UnitVec3::chord(next).0),
+            CornerArm::of(reach(own), reach(next)),
+        )
+    }
+
     fn shape(
         own: Vec3<f64>,
         next: Vec3<f64>,
         full_circle: bool,
     ) -> Result<SectorShape<f64>, SectorFault> {
         let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
-        sector_shape(own, next, n, full_circle, band())
+        let (dirs, arm) = corner(own, next);
+        sector_shape(dirs, arm, n, full_circle, band())
     }
 
     /// At a cone's apex the window between a slit's two coincident
@@ -445,13 +457,16 @@ mod tests {
             true,
         );
         let across = Vec3::new(0.3, 1.0, -0.2);
-        let read = |own, next, bounds| apex_corner_shape((own, next), &apex, bounds, band());
-        let inside = |next: Vec3<f64>, shape: ApexShape<f64>| {
+        let read = |own, next, bounds| {
+            let (dirs, arm) = corner(own, next);
+            apex_corner_shape(dirs, arm, &apex, bounds, band())
+        };
+        let inside = |own: Vec3<f64>, next: Vec3<f64>, shape: ApexShape<f64>| {
             apex_extrema_inside(
                 &apex,
                 (next.normalize(), shape.window),
                 across,
-                shape.arm,
+                corner(own, next).1,
                 band(),
             )
             .unwrap()
@@ -472,7 +487,7 @@ mod tests {
         let turn = read(ruling, ruling, CornerBounds::SlitTip).expect("the slit tip's whole turn");
         assert!(turn.whole_turn, "the tip reads its whole turn: {turn:?}");
         assert_eq!(
-            inside(ruling, turn).len(),
+            inside(ruling, ruling, turn).len(),
             2,
             "both extremal rulings lie inside the turn: {turn:?}"
         );
@@ -483,12 +498,12 @@ mod tests {
                 read(own, next, CornerBounds::SlitTip).unwrap(),
             );
             assert!(
-                distinct.arm == tip.arm && distinct.window == tip.window,
+                distinct.window == tip.window,
                 "a corner between rulings apart reads alike under either bounds: {distinct:?} \
                  against {tip:?}"
             );
             assert_eq!(
-                inside(next, distinct).len(),
+                inside(own, next, distinct).len(),
                 1,
                 "one extremal ruling lies inside it"
             );

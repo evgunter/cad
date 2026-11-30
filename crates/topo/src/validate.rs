@@ -14802,6 +14802,15 @@ mod tests {
         geom_core::Vec3::new(t.cos(), t.sin(), 0.0)
     }
 
+    /// A straight side along `v`, reaching `|v|`.
+    fn lv(v: geom_core::Vec3<f64>) -> Leaving<f64> {
+        Leaving::fixture(
+            v,
+            geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(v.norm())),
+            None,
+        )
+    }
+
     /// `wedge_holds` over convex, reflex, straight and cusp wedges,
     /// at bounds and off them, and mirrored through `-n`.
     #[test]
@@ -14823,9 +14832,11 @@ mod tests {
             (0., 0., 90., false), (0., 0., 270., false),
         ];
         for (a, b, d, want) in rows {
-            let got = wedge_holds(n, dir(a) * 2.0, dir(b) * 3.0, dir(d) * 0.5, band).unwrap();
+            let got = wedge_holds(n, lv(dir(a) * 2.0), lv(dir(b) * 3.0), lv(dir(d) * 0.5), band)
+                .unwrap();
             assert_eq!(got, want, "a={a} b={b} d={d}");
-            let got = wedge_holds(-n, dir(b) * 2.0, dir(a) * 3.0, dir(d) * 0.5, band).unwrap();
+            let got = wedge_holds(-n, lv(dir(b) * 2.0), lv(dir(a) * 3.0), lv(dir(d) * 0.5), band)
+                .unwrap();
             assert_eq!(got, want, "mirrored a={a} b={b} d={d}");
         }
     }
@@ -14838,21 +14849,21 @@ mod tests {
     fn wedge_holds_escalates_in_band_only() {
         let band = Band::new(1e-6, 1e-3).unwrap();
         let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
-        let at = |lever: f64| geom_core::Vec3::new((1.0 - lever * lever).sqrt(), lever, 0.0);
-        let (a, b) = (dir(0.0), dir(90.0));
+        let at = |lever: f64| lv(geom_core::Vec3::new((1.0 - lever * lever).sqrt(), lever, 0.0));
+        let (a, b) = (lv(dir(0.0)), lv(dir(90.0)));
         // after_a in band, before_b positive: undecidable.
         assert!(wedge_holds(n, a, b, at(1e-4), band).is_err());
         // decided inside / on the bound.
         assert_eq!(wedge_holds(n, a, b, at(1e-2), band), Ok(true));
         assert_eq!(wedge_holds(n, a, b, at(1e-8), band), Ok(false));
         // after_a in band but before_b certifies outside: decided.
-        let back = geom_core::Vec3::new(-1.0, 1e-4, 0.0);
+        let back = lv(geom_core::Vec3::new(-1.0, 1e-4, 0.0));
         assert_eq!(wedge_holds(n, a, b, back, band), Ok(false));
         // the turn itself in band: escalates even for a side at 270.
-        assert!(wedge_holds(n, a, at(1e-4), dir(270.0), band).is_err());
+        assert!(wedge_holds(n, a, at(1e-4), lv(dir(270.0)), band).is_err());
         // a certified straight wedge reads the leaving bound alone.
-        assert_eq!(wedge_holds(n, a, dir(180.0), dir(90.0), band), Ok(true));
-        assert_eq!(wedge_holds(n, a, dir(180.0), dir(270.0), band), Ok(false));
+        assert_eq!(wedge_holds(n, a, lv(dir(180.0)), lv(dir(90.0)), band), Ok(true));
+        assert_eq!(wedge_holds(n, a, lv(dir(180.0)), lv(dir(270.0)), band), Ok(false));
     }
 
     /// **A departure whose lever is known only from both sides refuses
@@ -14919,11 +14930,25 @@ mod tests {
         );
         let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
         let theta = 1e-6_f64;
-        let d = Departure::along(geom_core::Vec3::new(theta.cos(), theta.sin(), 0.0), lever);
-        let (a, b) = (dir(0.0), dir(90.0));
+        let side = geom_core::Vec3::new(theta.cos(), theta.sin(), 0.0);
+        let d = Leaving::fixture(side, lever, None);
+        // The corner's own sides reach past the departure's bound from
+        // above, so each sign is levered at the departure's reach.
+        let far = || geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1e6));
+        let (a, b) = (
+            Leaving::fixture(dir(0.0), far(), None),
+            Leaving::fixture(dir(90.0), far(), None),
+        );
         // Each bound alone reads a definite verdict, and they differ.
-        assert_eq!(wedge_holds(n, a, b, d.above(), band), Ok(true));
-        assert_eq!(wedge_holds(n, a, b, d.below(), band), Ok(false));
+        let at = |l| Leaving::fixture(side, geom_brep::LeverBounds::Exact(l), None);
+        assert_eq!(
+            wedge_holds(n, a, b, at(geom_brep::LeverBounds::above(lever)), band),
+            Ok(true)
+        );
+        assert_eq!(
+            wedge_holds(n, a, b, at(geom_brep::LeverBounds::below(lever)), band),
+            Ok(false)
+        );
         // Read at both, the wedge refuses with the straddle.
         let refused = wedge_holds(n, a, b, d, band).expect_err("the readings disagree");
         assert_eq!(refused.predicate, Some("pinch_corner_straddle"));
@@ -15062,7 +15087,7 @@ mod tests {
         recarry_full_circle(&mut body, arc_edge, Point3::new(0.0, 0.2, 0.0), axis, tol);
         // The oracle: every side of every corner at P, edges ignored.
         let len = cycle.len();
-        let corners: Vec<[Departure<f64>; 2]> = (0..len)
+        let corners: Vec<[Leaving<f64>; 2]> = (0..len)
             .filter(|&i| {
                 let v = body.get_half_edge(cycle[i]).unwrap().start;
                 vertex_point(&body, v).unwrap().distance(p) < 1e-12

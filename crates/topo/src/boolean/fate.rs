@@ -2092,11 +2092,7 @@ mod tests {
         use geom_brep::LeverBounds;
         let band = Band::linear(Tol::witness()).unwrap();
         let (up, y) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0));
-        let edge = |dir, k: f64| Leaving {
-            dir,
-            reach: LeverBounds::Exact(geom_core::test_support::fixture_lever(0.6)),
-            bend: Some(Vec3::new(-k, 0.0, 0.0)),
-        };
+        let edge = |dir, k: f64| Leaving::fixture(dir, LeverBounds::Exact(geom_core::test_support::fixture_lever(0.6)), Some(Vec3::new(-k, 0.0, 0.0)));
         let at = |k: f64, ((out, back), (ko, kb)): ((Vec3<f64>, Vec3<f64>), (f64, f64))| {
             corner_holds(
                 edge(y, k).ray(),
@@ -2161,11 +2157,7 @@ mod corner_bounds_rows {
 
     /// A straight bound leaving along `dir`, reaching `reach`.
     fn bound(dir: Vec3<f64>, reach: LeverBounds<f64>) -> Leaving<f64> {
-        Leaving {
-            dir,
-            reach,
-            bend: Some(Vec3::new(0.0, 0.0, 0.0)),
-        }
+        Leaving::fixture(dir, reach, Some(Vec3::new(0.0, 0.0, 0.0)))
     }
 
     /// The straddle a corner refuses with, under `name`.
@@ -2263,11 +2255,7 @@ mod corner_bounds_rows {
             Vec3::new(0.0, 0.0, 1.0),
         );
         let at = |reach| {
-            let edge = Leaving {
-                dir: x,
-                reach,
-                bend: Some(Vec3::new(0.0, 1.2e-9, 0.0)),
-            };
+            let edge = Leaving::fixture(x, reach, Some(Vec3::new(0.0, 1.2e-9, 0.0)));
             let bounds = (
                 bound(x, reach),
                 bound(y, LeverBounds::Exact(fixture_lever(1.0))),
@@ -2308,10 +2296,10 @@ mod corner_bounds_rows {
         let d = Vec3::new(theta.cos(), theta.sin(), 0.0);
         let bounds = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let n = Vec3::new(0.0, 0.0, 1.0);
-        let at = |reach, (out, back)| {
+        let at = |reach: Option<LeverBounds<f64>>, (out, back)| {
             let d = Ray {
-                dir: d,
-                reach,
+                dir: geom_core::UnitVec3::squared(d),
+                reach: reach.map(geom_brep::EdgeReach::fixture),
                 bend: None,
             };
             let bounds = (bound(bounds.0, out), bound(bounds.1, back));
@@ -2380,14 +2368,16 @@ mod tie_rows {
         let divisions = FaceDivisions::new(LineageRows::FaceDivisions);
         let diagonal = Vec3::new(1.0, 1.0, 0.0).normalize();
         let at = |dir: Vec3<f64>, bend: Vec3<f64>| {
-            let reach = Some(LeverBounds::Exact(fixture_lever(0.5)));
+            let reach = Some(geom_brep::EdgeReach::fixture(LeverBounds::Exact(
+                fixture_lever(0.5),
+            )));
             let tangent = Ray {
-                dir,
+                dir: geom_core::UnitVec3::squared(dir),
                 reach,
                 bend: Some(bend),
             };
             let secant = Ray {
-                dir: diagonal,
+                dir: geom_core::UnitVec3::squared(diagonal),
                 reach,
                 bend: None,
             };
@@ -2436,6 +2426,7 @@ mod spline_departure_rows {
         let super::Leaving {
             dir, reach: len, ..
         } = super::departure(&body, he).unwrap();
+        let (dir, len) = (dir.get(), len.bounds());
         let tangent = Vec3::new(1.0, 2.0, 0.0).normalize();
         assert!(
             (dir - tangent).norm() < 1e-12,
@@ -2476,19 +2467,19 @@ mod straight_corner_rows {
         for (forward, (start, end), (ahead, behind)) in
             [(true, (a, b), (0.9, 0.1)), (false, (b, a), (0.1, 0.9))]
         {
-            let run = Leaving {
-                dir: if forward {
+            let run = Leaving::fixture(
+                if forward {
                     Vec3::unit_x()
                 } else {
                     -Vec3::unit_x()
                 },
-                reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0)),
-                bend: None,
-            };
+                geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0)),
+                None,
+            );
             let (there, back) =
                 straight_corner(&line, (0.1, (0.0, 1.0)), forward, p, (start, end), run);
             for (what, bound, want) in [("ahead", there, ahead), ("behind", back, behind)] {
-                let got = bound.reach.above().length();
+                let got = bound.reach.bounds().above().length();
                 assert!(
                     (got - want).abs() < 1e-12,
                     "forward {forward}, the bound {what} reaches {want}, got {got}"

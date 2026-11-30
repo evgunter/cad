@@ -304,7 +304,7 @@ mod tests {
             crate::test_support_fixtures::oblique_rim_wall_from::<f64>(0.3, 1.0);
         let star = Star::walk(&body, vertex, &SlitTips::default(), band).unwrap();
         let k = (0..star.bounds.len())
-            .find(|&k| !star.bounds[k].real && star.sectors[k].face == wall)
+            .find(|&k| !star.bounds[k].real() && star.sectors[k].face == wall)
             .expect("the wall's straight corner holds a divider");
         let crate::star::StarFace::Tangent(normal) = star.sectors[k].at else {
             panic!("the wall has a tangent plane at the rim")
@@ -431,19 +431,23 @@ mod spline_departure_rows {
         let (body, edge) = bezier_arc_sheet(1.0, 1.0, geom_core::Tol::witness());
         let he = body.get_edge(edge).unwrap().he_plus;
         let vertex = body.get_half_edge(he).unwrap().start;
-        let (dir, reach) = crate::star::departure(&body, vertex, he).unwrap();
+        let departure = crate::star::Departure::of(&body, vertex, he).unwrap();
+        let dir = departure.dir().get();
         let tangent = Vec3::new(1.0, 2.0, 0.0).normalize();
         assert!(
-            (dir.normalize() - tangent).norm() < 1e-12,
+            (dir - tangent).norm() < 1e-12,
             "the arc leaves along its tangent (1, 2, 0)/√5, got {dir:?}"
         );
+        // Its farthest point from the vertex is its end, 2 off: the
+        // samples read that from below, its cover from above.
+        let reach = departure.reach().bounds();
         assert!(
-            (dir.norm() - 2.0).abs() < 1e-12,
-            "levered at its extent, the chord's length 2: {dir:?}"
+            (reach.below().length() - 2.0).abs() < 1e-12 && reach.above().length() >= 2.0,
+            "its reach from the vertex is 2: {reach:?}"
         );
         assert!(
-            matches!(reach, crate::bound_side::BoundSupport::Conic { .. }),
-            "a curved edge carries its bend: {reach:?}"
+            matches!(departure.behind(), crate::star::Behind::Curve { .. }),
+            "a curved edge carries its bend"
         );
     }
 }

@@ -55,6 +55,23 @@ impl<T: Real> Leaving<T> {
     }
 }
 
+#[cfg(test)]
+impl<T: Real> Leaving<T> {
+    /// A row's direction `dir`, squared to unit, reaching `reach`, with
+    /// curvature vector `bend`.
+    pub(crate) fn fixture(
+        dir: Vec3<T>,
+        reach: geom_brep::LeverBounds<T>,
+        bend: Option<Vec3<T>>,
+    ) -> Self {
+        Self {
+            dir: UnitVec3::squared(dir),
+            reach: EdgeReach::fixture(reach),
+            bend,
+        }
+    }
+}
+
 impl<T: Real, R> Leaving<T, R> {
     /// The same edge's direction the other way along it, from a point
     /// inside it: its reach and its curvature vector are the edge's.

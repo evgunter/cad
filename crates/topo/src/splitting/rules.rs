@@ -742,7 +742,7 @@ mod tests {
             .star
             .bounds
             .iter()
-            .position(|b| b.real && fx.body.half_edge_end(b.he) == Some(far))
+            .position(|b| b.real() && fx.body.half_edge_end(b.he) == Some(far))
             .expect("the in-plane edge is in the orbit");
         let convex = edge_wedge(&fx.body, &hood.star, k, band).unwrap();
         let classes = &hood.classes;
@@ -846,7 +846,7 @@ mod tests {
         )
         .unwrap();
         let k = (0..star.bounds.len())
-            .find(|&k| !star.bounds[k].real && star.sectors[k].face == wall)
+            .find(|&k| !star.bounds[k].real() && star.sectors[k].face == wall)
             .expect("the wall's straight corner holds a divider");
         let StarFace::Tangent(n_wall) = star.sectors[k].at else {
             panic!("the wall has a tangent plane at the rim")

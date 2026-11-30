@@ -535,7 +535,7 @@ mod tests {
         let StarFace::Apex(apex) = star.sectors[k].at else {
             panic!("sector {k} is not at an apex")
         };
-        apex.azimuth_from(star.start(k).dir, star.bounds[k].dir)
+        apex.azimuth_from(star.start(k).dir.get(), star.bounds[k].dir.get())
     }
 
     /// **A whole-turn corner at a cone's apex reads four pieces**: a
@@ -548,7 +548,7 @@ mod tests {
         let star = Star::walk(&body, apex, &SlitTips::of(&body), band()).unwrap();
         assert_eq!(star.bounds.len(), 4, "four pieces: {star:?}");
         assert_eq!(
-            star.bounds.iter().filter(|b| b.real).count(),
+            star.bounds.iter().filter(|b| b.real()).count(),
             1,
             "one real bound, the ruling, and three dividers"
         );
@@ -633,7 +633,7 @@ mod tests {
             star.refine(datums, band()).unwrap();
             cuts += star.bounds.len() - walked;
             for k in 0..star.sectors.len() {
-                let (end, start) = (star.bounds[k].dir, star.start(k).dir);
+                let (end, start) = (star.bounds[k].dir.get(), star.start(k).dir.get());
                 // The sector's directions from its start to its end.
                 let along: Vec<Vec3<f64>> = match star.sectors[k].at {
                     StarFace::Apex(apex) => {
