@@ -1803,7 +1803,7 @@ pub(crate) fn selection_reach<T: SolveScalar>(
     let foot = super::solve::pose_origin(to) - Point3::origin();
     let origin = slides
         .into_iter()
-        .fold(foot.norm_squared(), |sum, s| sum + s * s)
+        .fold(foot.norm_squared(), |sum, s| sum + s.powi(2))
         .sqrt()
         .upper();
     3f64.sqrt() * geom_core::Lever::<f64>::session_box().length() + origin
