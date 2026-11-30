@@ -103,14 +103,7 @@
 //!   edge's periodic chart curve is read through its vertex by its
 //!   closed form, past a span
 //!   that stops short of the period, in the curve's parameter, by the
-//!   rounding of `τ`. Its readers are a harmonic row, a spiric's wall
-//!   image, and a section ellipse's focal image on a cone, continued a
-//!   turn of azimuth on by its sense ([`ChartCurve::wind`]). The gap is
-//!   ulps of `τ` in the parameter, so in metres it is that times the
-//!   curve's speed: for a focal image no more than
-//!   `|v|·sin α·(1 + |β|)/(1 − |β|) + |(va, vb)|` per unit of
-//!   parameter, the azimuth's greatest rate at the slant's greatest
-//!   lever plus the slant's own;
+//!   rounding of `τ`;
 //! - **the vertex** ([`on_vertex`]): at a corner the two edges' points at
 //!   the vertex, decided within the band of each other, are read as one,
 //!   so a face point between the two edges within the band of the corner's
@@ -205,6 +198,17 @@ pub(crate) enum Axis {
     U,
     /// The second.
     V,
+}
+
+/// The chart's own axis ([`geom_brep::ChartAxis`]) as this module's: the
+/// one place the two spellings of "u or v" are mapped.
+impl From<geom_brep::ChartAxis> for Axis {
+    fn from(axis: geom_brep::ChartAxis) -> Self {
+        match axis {
+            geom_brep::ChartAxis::U => Self::U,
+            geom_brep::ChartAxis::V => Self::V,
+        }
+    }
 }
 
 impl Axis {
@@ -304,16 +308,6 @@ pub(crate) enum Sense {
     With,
     /// Against it.
     Against,
-}
-
-impl Sense {
-    /// `+1` with the frame, `−1` against it.
-    fn sign(self) -> i64 {
-        match self {
-            Self::With => 1,
-            Self::Against => -1,
-        }
-    }
 }
 
 /// **A focal-section chart image** (`geom_brep::Pcurve::FocalSection`:
@@ -650,13 +644,28 @@ pub(crate) enum Outcome {
 /// parameter domain covers its carrier at most once, which the face's
 /// validation owns. A torus is, where `R > r`.
 ///
+/// **A spindle sheet is, where its datums are a sheet's**
+/// ([`geom::spindle_sheet`]: `−r < R ≤ r`, `R ≠ 0`, so `r > 0`). Off its
+/// apexes `ρ = R + r·cos v > 0`, so a point's azimuth is its `u`; in the
+/// meridian half-plane `v ↦ (R + r·cos v, r·sin v)` runs a circle of
+/// radius `r` over `[−v*, v*]`, at most one turn, one-to-one but at the
+/// ends of a whole turn, the horn's one cusp, where `u` collapses too.
+/// Two further premises, neither read here:
+/// - `spindle_sheet`'s horn end accepts `R − r` in the band of zero, so
+///   `R` a hair over `r` is discharged as a sheet; the surface it stands
+///   for is then a ring torus, injective as well.
+/// - The horn's self-pair is discharged without reading its cusp, which
+///   two points of the face meet at only where the face reaches the cusp
+///   from both sides; the revolve refuses that face (it pinches).
+///
 /// # Errors
 ///
 /// The torus that is not decided a ring, carrying the convention's
 /// refusal ([`geom_brep::TorusRefusal`]): a half decided outside it, or
 /// a half the band cannot decide, which escalates as its own margin and
-/// is never read as the definite miss. A free-form carrier, which no
-/// kind makes injective: its own pairs go to the monotone arm.
+/// is never read as the definite miss. A spindle sheet whose datums the
+/// band does not decide a sheet's. A free-form carrier, which no kind
+/// makes injective: its own pairs go to the monotone arm.
 pub(crate) fn by_kind(
     face: FaceKey,
     surface: &Surface<Interval>,
@@ -683,10 +692,16 @@ pub(crate) fn by_kind(
             face,
             side: Which::First,
         }),
-        Surface::Spindle { .. } => Err(EngineRefusal::Unsupported {
-            carrier: "a spindle sheet's face, which has no injectivity lane yet",
-            face,
-            side: Which::First,
+        Surface::Spindle {
+            major_radius,
+            minor_radius,
+            ..
+        } => geom::spindle_sheet(*major_radius, *minor_radius, band).map_err(|_| {
+            EngineRefusal::Unsupported {
+                carrier: "a spindle sheet's face whose datums are not decided a sheet's",
+                face,
+                side: Which::First,
+            }
         }),
     }
 }
@@ -1165,6 +1180,7 @@ impl Along {
                 | Surface::Cone { .. }
                 | Surface::Sphere { .. }
                 | Surface::Torus { .. }
+                | Surface::Spindle { .. }
         );
         let rims: Vec<&Rim> = edges.iter().filter_map(|&i| b.edges.get(i)).collect();
         let own = |r: &&Rim| matches!(r.arc, Some((Curve3::Line(_) | Curve3::Circle(_), _)));
@@ -1633,7 +1649,8 @@ fn present<'a: 'h, 'h>(
         // ([`poses_of`] finds none on any other kind, and
         // [`present_posed`] answers `None`): the stored chart's reading
         // stands for every other kind.
-        | Surface::Torus { .. } => match present_chart(piece, near_edges, near_vertices, band) {
+        | Surface::Torus { .. }
+        | Surface::Spindle { .. } => match present_chart(piece, near_edges, near_vertices, band) {
             Err(stored @ (Unpresented::Structural | Unpresented::Local))
                 if unplaced_line(piece, band) =>
             {
@@ -1648,7 +1665,7 @@ fn present<'a: 'h, 'h>(
             }
             read => read,
         },
-        Surface::Spindle { .. } | Surface::Approx(_) => Err(Unpresented::Structural),
+        Surface::Approx(_) => Err(Unpresented::Structural),
     }
 }
 
@@ -1872,7 +1889,10 @@ type SingularEnds = [Option<(Interval, Point3<Interval>)>; 2];
 /// at** ([`SingularEnds`]): a sphere's `π/2` at its north pole, the high
 /// end, and `-π/2` at its south, the low; a cone's `0` at its apex, the
 /// low end of a face on the positive nappe and the high end of one on
-/// the negative ([`nappe`]). None on any other surface.
+/// the negative ([`nappe`]); a spindle sheet's `v*` at the apex along
+/// its axis, the high end, and `−v*` at the other, the low
+/// ([`geom_brep::chart_singularity::sheet_apexes`]). None on any other
+/// surface.
 ///
 /// `p` is at a singular point by the one reading of that incidence
 /// (`vertex_at_singular_point`): its distance from the point decided
@@ -1880,14 +1900,20 @@ type SingularEnds = [Option<(Interval, Point3<Interval>)>; 2];
 /// is. An incidence the band does not decide reads as off the point.
 ///
 /// `None` where `p` is at a cone's apex and the face has no one nappe:
-/// the apex is then no one end of its `v`.
+/// the apex is then no one end of its `v`. Likewise where `p` is at
+/// both of a sheet's apexes, a horn's one cusp or two apexes within the
+/// band of each other: the sheet's half-angle there is zero, or within
+/// the band of it, so its faces meet at the point tangent to the axis,
+/// which no first-order certificate parts at any depth.
 fn singular_ends(
     surface: &Surface<Interval>,
     b: &Boundary,
     p: Point3<Interval>,
     band: Band,
 ) -> Option<SingularEnds> {
-    use geom_brep::chart_singularity::{Singularity, sphere_poles, vertex_at_singular_point};
+    use geom_brep::chart_singularity::{
+        Singularity, sheet_apexes, sphere_poles, vertex_at_singular_point,
+    };
     let held = |point| matches!(vertex_at_singular_point(p, point, band), Ok(true));
     match *surface {
         Surface::Sphere { frame, radius, .. } => {
@@ -1910,6 +1936,27 @@ fn singular_ends(
             let mut ends = [None; 2];
             ends[usize::from(low)] = Some((at(0.0), apex));
             Some(ends)
+        }
+        Surface::Spindle {
+            frame,
+            major_radius,
+            minor_radius,
+        } => {
+            let line = geom::Line {
+                origin: frame.origin(),
+                dir: frame.axis_unit(),
+            };
+            let v = geom::sheet_apex(major_radius, minor_radius).v;
+            let [(_, up), (_, down)] = sheet_apexes(line, major_radius, minor_radius);
+            let (high, low) = (held(up), held(down));
+            // No built body asks a cell holding such a vertex: the revolve
+            // refuses a face reaching the cusp from both sides, and a
+            // needle's one band reaches it from one side, its self-pair
+            // discharged by kind.
+            if high && low {
+                return None;
+            }
+            Some([high.then_some((v, up)), low.then_some((-v, down))])
         }
         _ => Some([None; 2]),
     }
@@ -4426,25 +4473,22 @@ enum Form {
     Harmonic { chart: Harmonic, image: Trig },
     /// A spiric's wall image on a torus, and its image on the face.
     Wall(WallImage),
-    /// A section ellipse's focal image on a cone. Its image on the face
-    /// is read by no value: a separator is zero along it by membership
-    /// alone ([`sign_on`], "Where `ψ` is zero").
-    Focal(Focal),
 }
 
 impl Form {
     /// **The form [`present_curved`] reads a chart curve in on
     /// `surface`**: a harmonic row whose image is a [`Trig`]
-    /// ([`Trig::of`]: on a plane or a cylinder), or a focal image on a
-    /// cone. `None` for every other curve and chart: a wall image is
-    /// [`present_wall`]'s, and a focal image on a torus (a Villarceau
-    /// circle) is read by nothing.
+    /// ([`Trig::of`]: on a plane or a cylinder). `None` for every other
+    /// curve and chart: a wall image is [`present_wall`]'s, and a focal
+    /// image is read as a curve by nothing: on a cone it is what a line's
+    /// corner reads leaving the line ([`reading`]'s line arm), and no
+    /// more
+    /// (`work/embed/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`).
     fn of(surface: &Surface<Interval>, chart: ChartCurve) -> Option<Self> {
         match (chart, surface) {
             (ChartCurve::Harmonic(chart), _) => {
                 Trig::of(surface, &chart).map(|image| Self::Harmonic { chart, image })
             }
-            (ChartCurve::Focal(f), Surface::Cone { .. }) => Some(Self::Focal(f)),
             (ChartCurve::Focal(_) | ChartCurve::Wall(_), _) => None,
         }
     }
@@ -4454,7 +4498,6 @@ impl Form {
         match *self {
             Self::Harmonic { chart, .. } => ChartCurve::Harmonic(chart),
             Self::Wall(w) => ChartCurve::Wall(w.wall),
-            Self::Focal(f) => ChartCurve::Focal(f),
         }
     }
 }
@@ -4466,7 +4509,6 @@ impl Curved {
         match self.form {
             Form::Harmonic { image, .. } => image.psi(psi, t),
             Form::Wall(w) => w.psi(psi, t),
-            Form::Focal(_) => None,
         }
     }
 
@@ -4716,9 +4758,8 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// one point, so the chart is no longer one-to-one and a chart length
 /// along `u` is no length at all) and under a turn wide in `u`. There
 /// the chart is one-to-one and orthogonal, `|S_v| = 1` and
-/// `|S_u| = |v|·sin α`, as [`present_curved`]'s and
-/// [`present_line_corner`]'s region arguments and [`on_vertex`]'s metre
-/// bound take it to be. Every other chart is such a rectangle wherever
+/// `|S_u| = |v|·sin α`, as [`present_line_corner`]'s region argument and
+/// [`on_vertex`]'s metre bound take it to be. Every other chart is such a rectangle wherever
 /// those readings read it: a cylinder's and a ring torus's never
 /// collapse, and each reading refuses a rectangle a turn wide on its own
 /// terms.
@@ -4726,11 +4767,8 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// **Defence for the readings; not load-bearing on any body built.** A
 /// face whose closure holds the apex has it as a vertex, and a rectangle
 /// holding a vertex that is not the corner's is refused first
-/// ([`only`], [`alone`]). A face off the apex has no cell through
-/// `v = 0`, and a rectangle widened to an arc's reach does not get
-/// there either: a focal image's slant enclosure is clamped at the
-/// slant's own least value (`geom_brep::Pcurve::closed_form_span_box`),
-/// which is off the apex. Its one row is a unit fixture with no apex
+/// ([`only`]). A face off the apex has no cell through `v = 0`. Its
+/// one row is a unit fixture with no apex
 /// vertex (`focal_rows`'
 /// `a_cone_rectangle_holding_its_apex_is_read_by_no_curved_reading`).
 fn cone_regular(surface: &Surface<Interval>, x: (f64, f64), y: (f64, f64)) -> bool {
@@ -4981,9 +5019,10 @@ impl ChartCurve {
 
     /// **How many whole turns one period of the parameter moves the image
     /// on `axis`**: a harmonic channel's linear coefficient where it is
-    /// exactly `0` or `±1`, a focal image's sense on its azimuth. `None`
-    /// where the period moves it by no whole number of turns, and for a
-    /// wall image, which [`present_wall`] continues itself.
+    /// exactly `0` or `±1`. `None` where the period moves it by no whole
+    /// number of turns; for a wall image, which [`present_wall`]
+    /// continues itself; and for a focal image, which no reading
+    /// continues through a join.
     fn wind(&self, axis: Axis) -> Option<i64> {
         let whole = |l: Interval| {
             [(0.0, 0_i64), (1.0, 1), (-1.0, -1)]
@@ -4992,11 +5031,7 @@ impl ChartCurve {
         };
         match self {
             Self::Harmonic(h) => whole(h.pl[axis.index()]),
-            Self::Focal(f) => match axis {
-                Axis::U => Some(f.sense.sign()),
-                Axis::V => whole(f.image.vl).filter(|&k| k == 0),
-            },
-            Self::Wall(_) => None,
+            Self::Wall(_) | Self::Focal(_) => None,
         }
     }
 }
@@ -5630,17 +5665,7 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
     let (s, curved) = (piece.surface, |r: &Rim| is_curved(piece.surface, r));
     // A curve no presentation reads is read by no corner: `Structural`,
     // as [`present_curved`] types it unread on the shared cell.
-    //
-    // Not on a cone: two arcs of one section meeting inside one cone face
-    // need a third edge ending on the section there, and no body has one
-    // (`work/embed/a-cone-faces-corner-of-two-arcs-of-one-section-is-read-by-none.md`).
-    // A reading no body reaches is argued by no row, so the corner falls
-    // to the arms below, which read none.
-    if curved(e)
-        && reads_curve(s, e)
-        && !matches!(s, Surface::Cone { .. })
-        && continues(e, o, c.vertex)
-    {
+    if curved(e) && reads_curve(s, e) && continues(e, o, c.vertex) {
         return Some(Reading::Conic);
     }
     if c.alone {
@@ -6958,9 +6983,6 @@ fn graph_read(
             Axis::U => ((a0, a1), rb),
             Axis::V => (rb, (a0, a1)),
         };
-        if !cone_regular(surface, x, y) {
-            return None;
-        }
         let local = if rb == (b0, b1) && cell == own {
             piece.local.clone()
         } else {
@@ -7577,21 +7599,28 @@ fn on_side(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
     }
 }
 
-/// **Whether an analytic chart's coordinate lines `held = const` are
-/// circles** ([`iso_circle`]): by the surface's kind and the axis alone,
-/// whatever the constant. A torus's and a sphere's both families, a
-/// cylinder's and a cone's parallels.
+/// **Whether a chart's coordinate lines `held = const` are circles**:
+/// by the surface's kind and the axis alone, whatever the constant. A
+/// torus's, a spindle sheet's and a sphere's both families, a cylinder's
+/// and a cone's parallels. A plane's, a spline's and a fitted surface's
+/// are not.
+///
+/// **The one list of these kinds.** [`iso_circle`] asks this before it
+/// builds a circle, so a kind is a circle there only where it is one
+/// here; every kind of surface is named with no catch-all, so a kind
+/// added to [`Surface`] is decided here before the crate builds.
 fn iso_is_circle(surface: &Surface<Interval>, held: Axis) -> bool {
-    matches!(
-        (surface, held),
-        (Surface::Torus { .. } | Surface::Sphere { .. }, _)
-            | (Surface::Cylinder { .. } | Surface::Cone { .. }, Axis::V)
-    )
+    match surface {
+        Surface::Torus { .. } | Surface::Spindle { .. } | Surface::Sphere { .. } => true,
+        Surface::Cylinder { .. } | Surface::Cone { .. } => held == Axis::V,
+        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => false,
+    }
 }
 
 /// **The image of an analytic chart's coordinate line `held = b`, where
 /// it is a circle**, in the moving coordinate: a torus's meridians and
-/// parallels, a sphere's, and a cylinder's or a cone's parallels. `None`
+/// parallels, a spindle sheet's and a sphere's, and a cylinder's or a
+/// cone's parallels. `None`
 /// for a ruling, which is a line, and for every other carrier.
 fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
     if !iso_is_circle(surface, held) {
@@ -7605,11 +7634,16 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
     };
     match (surface, held) {
         (
-            &Surface::Torus {
+            &(Surface::Torus {
                 frame: torus_frame,
                 major_radius,
                 minor_radius,
-            },
+            }
+            | Surface::Spindle {
+                frame: torus_frame,
+                major_radius,
+                minor_radius,
+            }),
             Axis::U,
         ) => {
             let (center, axis) = (torus_frame.origin(), torus_frame.axis());
@@ -7621,11 +7655,16 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
             })
         }
         (
-            &Surface::Torus {
+            &(Surface::Torus {
                 frame: torus_frame,
                 major_radius,
                 minor_radius,
-            },
+            }
+            | Surface::Spindle {
+                frame: torus_frame,
+                major_radius,
+                minor_radius,
+            }),
             Axis::V,
         ) => {
             let (center, axis) = (torus_frame.origin(), torus_frame.axis());
@@ -7683,6 +7722,9 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
             let (s, c) = half_angle.sin_cos();
             Some(ring(cone_frame, apex + axis * (b * c), b * s))
         }
+        // A kind and axis [`iso_is_circle`] answers for and no arm
+        // above builds: none, pinned by
+        // `a_coordinate_line_is_a_circle_where_its_kind_says_so`.
         _ => None,
     }
 }
@@ -9072,6 +9114,91 @@ mod by_kind_rows {
             "a ring is injective"
         );
     }
+
+    /// **A spindle sheet is injective where its datums are a sheet's**:
+    /// the lemon, the apple and the horn hold, and the datums past each
+    /// end of `−r < R ≤ r`, `R ≠ 0` refuse. Red if the sheet's arm reads
+    /// injective without asking its range, or refuses a sheet.
+    #[test]
+    fn a_spindle_sheet_is_injective_on_its_range_alone() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let face = crate::FaceKey::default();
+        let sheet = |major: f64| {
+            let Surface::Torus {
+                frame,
+                minor_radius,
+                ..
+            } = torus(major)
+            else {
+                unreachable!("the row's torus")
+            };
+            Surface::Spindle {
+                frame,
+                major_radius: Interval::from_bounds(major, major),
+                minor_radius,
+            }
+        };
+        for major in [-0.5, 0.4, 1.0] {
+            assert_eq!(by_kind(face, &sheet(major), band), Ok(()), "R = {major}");
+        }
+        for major in [-1.0, 0.0, 1.5] {
+            assert!(
+                matches!(
+                    by_kind(face, &sheet(major), band),
+                    Err(EngineRefusal::Unsupported { .. })
+                ),
+                "R = {major} is no sheet of r = 1"
+            );
+        }
+    }
+}
+
+/// **A spindle sheet's coordinate circles are its chart's own**: on the
+/// lemon (`R < 0`, its meridian circle's centre across the axis) and the
+/// apple, [`iso_circle`]'s trace at `t` holds the chart's point, along a
+/// meridian (`u` held) and along a parallel (`v` held). Red if the
+/// meridian's centre is read on the wrong side of the axis, or the
+/// parallel's radius unsigned.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod iso_circle_rows {
+    use super::{Axis, at, iso_circle};
+    use geom::Surface;
+    use geom_core::interval::Interval;
+    use geom_core::{Bounds as _, Point3, Real as _, Vec3};
+
+    #[test]
+    fn a_sheets_meridians_and_parallels_trace_its_chart() {
+        let p = |x: f64| Interval::from_bounds(x, x);
+        for major in [-0.5, 0.4] {
+            let sheet = Surface::Spindle {
+                frame: geom::Frame::new(
+                    Point3::new(p(0.3), p(-0.2), p(0.1)),
+                    Vec3::new(p(0.0), p(0.0), p(1.0)),
+                    Vec3::new(p(1.0), p(0.0), p(0.0)),
+                ),
+                major_radius: p(major),
+                minor_radius: p(1.0),
+            };
+            let v_star = (-major).acos();
+            for (u, v) in [(0.7, 0.9 * v_star), (2.5, -0.4 * v_star), (4.0, 0.1)] {
+                for (held, b, t) in [(Axis::U, u, v), (Axis::V, v, u)] {
+                    let c = iso_circle(&sheet, held, b).expect("a sheet's line is a circle");
+                    let (sin, cos) = at(t).sin_cos();
+                    let traced = c.c + c.a * cos + c.b * sin;
+                    let chart = sheet.eval(at(u), at(v));
+                    let meets = |x: Interval, y: Interval| x.lo() <= y.hi() && y.lo() <= x.hi();
+                    assert!(
+                        meets(traced.x, chart.x)
+                            && meets(traced.y, chart.y)
+                            && meets(traced.z, chart.z),
+                        "R = {major}, {held:?} held at {b}, t = {t}: the circle's {traced:?} \
+                         is not the chart's {chart:?}"
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// **Presentations, read directly**: a face built by hand, its local
@@ -9507,14 +9634,14 @@ mod presentation_rows {
         }
     }
 
-    /// **A half-band stored as a revolved ball's half-band is**: a
+    /// **A half-band stored as a lune of a revolved ball is**: a
     /// cylinder face over `u ∈ [π, 2π]`, `v ∈ [0, 1]`, its loop
     /// counter-clockwise about the outward normal, its high meridian's
     /// image stored at `u = 0`, the seam's stored value. `extent` is its
     /// face's own (`[π, 2π]`) or the complement's (`[0, π]`), an extent
     /// off the face's sheet. What ties it to what the revolve door stores
-    /// is `a_revolved_ball_holds_only_after_it_splits`, on the ball
-    /// itself.
+    /// is `a_revolved_ball_holds_only_after_it_splits`, on the ball cut
+    /// into its two lunes.
     /// `edges[2]` is the `u = π` meridian.
     fn half_band(extent: (f64, f64)) -> Boundary {
         let half = core::f64::consts::PI;
@@ -10990,6 +11117,101 @@ mod presentation_rows {
             none(&[clip_of(Side::YLo, &[5])], &[]),
             "a line carried on a circle's line: the side's chart line is a circle"
         );
+        // On a spindle sheet the meridians are circles too: a line edge
+        // carried on one names no side through the vertex.
+        let sheet = Surface::Spindle {
+            frame: geom::Frame::new(origin(), ez(), ex()),
+            major_radius: iv0(-0.5),
+            minor_radius: iv0(1.0),
+        };
+        for (what, clips) in [
+            ("a meridian", clip_of(Side::XLo, &[0, 1])),
+            ("a parallel", clip_of(Side::YLo, &[5])),
+        ] {
+            let got = zero_of(&sheet, &b, &[clips], &[], &[v]);
+            assert!(
+                matches!(got, Ok(Zero::None)),
+                "a line edge carried on a spindle sheet's {what}: {}",
+                match &got {
+                    Ok(Zero::Through(..)) => "a side through the vertex",
+                    Ok(_) => "another zero",
+                    Err(_) => "unpresented",
+                }
+            );
+        }
+    }
+
+    /// **A coordinate line is a circle exactly where its surface's kind
+    /// says so**: [`iso_circle`] builds one for each kind and axis
+    /// [`iso_is_circle`] answers for, and for no other. Red if a kind is
+    /// named in one and not the other (a spindle sheet read as having
+    /// no circles, so its sides pass for lines).
+    ///
+    /// What it cannot see: a spline and a fitted surface, which have no
+    /// cheap fixture here; both are named in [`iso_is_circle`]'s match,
+    /// which has no catch-all.
+    #[test]
+    fn a_coordinate_line_is_a_circle_where_its_kind_says_so() {
+        let frame = || geom::Frame::new(origin(), ez(), ex());
+        let kinds = [
+            ("plane", Surface::Plane { frame: frame() }, [false, false]),
+            (
+                "cylinder",
+                Surface::Cylinder {
+                    frame: frame(),
+                    radius: iv0(1.0),
+                },
+                [false, true],
+            ),
+            (
+                "cone",
+                Surface::Cone {
+                    frame: frame(),
+                    half_angle: iv0(0.5),
+                },
+                [false, true],
+            ),
+            (
+                "sphere",
+                Surface::Sphere {
+                    frame: frame(),
+                    radius: iv0(1.0),
+                },
+                [true, true],
+            ),
+            (
+                "torus",
+                Surface::Torus {
+                    frame: frame(),
+                    major_radius: iv0(2.0),
+                    minor_radius: iv0(0.5),
+                },
+                [true, true],
+            ),
+            (
+                "spindle",
+                Surface::Spindle {
+                    frame: frame(),
+                    major_radius: iv0(-0.5),
+                    minor_radius: iv0(1.0),
+                },
+                [true, true],
+            ),
+        ];
+        for (what, surface, circles) in kinds {
+            for (held, circle) in [Axis::U, Axis::V].into_iter().zip(circles) {
+                assert_eq!(
+                    iso_is_circle(&surface, held),
+                    circle,
+                    "{what}, {held:?} held"
+                );
+                assert_eq!(
+                    iso_circle(&surface, held, 0.3).is_some(),
+                    circle,
+                    "{what}, {held:?} held: the circle built"
+                );
+            }
+        }
     }
 
     /// **A loose vertex adds a zero and never forbids one**: a shared
@@ -23589,36 +23811,6 @@ mod focal_rows {
         }
     }
 
-    /// **One period of the parameter winds the azimuth one turn, by the
-    /// image's sense, and returns the slant**: [`ChartCurve::wind`]
-    /// against the stored row's own advance over a period. Red if the
-    /// turn count a closed section is continued by is not the row's.
-    #[test]
-    fn a_closed_sections_period_winds_its_azimuth_once_by_its_sense() {
-        for with in [true, false] {
-            let image = section(1.3, with);
-            let c = ChartCurve::Focal(focal(&image));
-            let (a, b) = (stored(&image, -1.0), stored(&image, -1.0 + TURN));
-            let turns = ((b.0 - a.0) / TURN).round();
-            assert!((b.0 - a.0 - turns * TURN).abs() < 1e-12 && (b.1 - a.1).abs() < 1e-12);
-            #[allow(clippy::cast_possible_truncation)]
-            let turns = turns as i64;
-            assert_eq!(turns, if with { 1 } else { -1 });
-            assert_eq!(c.wind(Axis::U), Some(turns), "the azimuth's turns");
-            assert_eq!(c.wind(Axis::V), Some(0), "the slant returns");
-        }
-        let drifting = Focal::of(&FocalImage {
-            vl: iv0(1.0),
-            ..lifted(&section(1.3, true), 0.0)
-        })
-        .unwrap();
-        assert_eq!(
-            ChartCurve::Focal(drifting).wind(Axis::V),
-            None,
-            "a slant that does not return is not continued"
-        );
-    }
-
     /// A cone face's edge of one use whose chart image is `image` over
     /// `t`, from vertex `ends[0]` to `ends[1]`; its carrier a stand-in
     /// out of every cell's reach, as the cylinder rows' is.
@@ -23846,152 +24038,6 @@ mod focal_rows {
         }
     }
 
-    /// **The same corner with the section arc shared is read by the arc,
-    /// through the vertex** ([`Reading::Curve`], [`present_curved`]), and
-    /// a cell beside the arc alone by the arc's graph. The face is beyond
-    /// the arc from the apex, so the zero is the curve with the face above
-    /// it in `v` (`YLo`), and the rectangle is the cell widened to hold
-    /// the arc over its columns. The rim's corner, its arc
-    /// shared and run the other way along the loop, has the face above
-    /// its arc too. Red where a focal image is no curve
-    /// [`present_curved`] reads on a cone, or if the face is presented on
-    /// the arc's other side.
-    #[test]
-    fn a_cone_cell_beside_a_section_arc_is_presented_by_the_arcs_graph() {
-        let (b, (cu, cv)) = ruling_corner(0.0, 2.0);
-        let cell = ((cu - 0.01, cu + 0.03), (cv - 0.02, cv + 0.03));
-        assert_eq!(
-            on_wall(&b, &[1], true, cell.0, cell.1),
-            Read::Of(Zeroed::Curve(Side::YLo), true),
-            "the corner, the arc shared"
-        );
-        let image = section(0.0, true);
-        let (mu, mv) = stored(&image, anomaly_of(&image, 1.5));
-        let mut alone = b.clone();
-        alone.vertices.remove(&vertex(1));
-        let got = {
-            let s = cone();
-            let local = Local {
-                edges: vec![1],
-                vertices: Vec::new(),
-            };
-            let piece = Piece {
-                face: FaceKey::default(),
-                surface: &s,
-                whole: false,
-                boundary: &b,
-                u: (mu - 0.02, mu + 0.02),
-                v: (mv - 0.02, mv + 0.02),
-                local: &local,
-                ball: Ball::holding(origin(), origin()),
-            };
-            let Ok(Presentation::Of(q)) = present_chart(&piece, &[1], &[], band()) else {
-                panic!("a cell beside the arc alone is presented")
-            };
-            (Zeroed::of(&q.zero), q.corner, q.x, q.y)
-        };
-        assert_eq!(
-            (&got.0, got.1),
-            (&Zeroed::Curve(Side::YLo), false),
-            "a cell beside the arc alone is presented by its graph, the face above it"
-        );
-        let (x, y) = (got.2, got.3);
-        let arc = [x.0, x.1].map(|u| stored(&image, anomaly_of(&image, u)).1);
-        assert!(
-            x.0 <= mu - 0.02 && mu + 0.02 <= x.1 && x.1 - x.0 < 0.1,
-            "the rectangle's columns are the cell's: {x:?}"
-        );
-        assert!(
-            y.0 <= (mv - 0.02).min(arc[0]) && y.1 >= (mv + 0.02).max(arc[1]) && y.1 - y.0 < 0.1,
-            "the rectangle holds the cell and the arc over its columns ({arc:?}): {y:?}"
-        );
-        let (rim, corner) = rim_corner();
-        assert_eq!(
-            on_wall(
-                &rim,
-                &[1],
-                true,
-                (corner.0 - 0.03, corner.0 + 0.01),
-                (corner.1 - 0.01, corner.1 + 0.005)
-            ),
-            Read::Of(Zeroed::Curve(Side::YLo), true),
-            "the rim's corner, the arc shared"
-        );
-    }
-
-    /// **A closed section is read through its join, a turn on from its
-    /// start**: the whole ellipse as one edge over `E ∈ [−π, π]`, its
-    /// vertex at the section's far point, in a cell about that point on
-    /// the sheet the span's end lands on and on the one a turn back. The
-    /// curve continues past its span by its closed form, its azimuth a
-    /// turn on by its sense ([`ChartCurve::wind`]). Red if the join is
-    /// continued by any other turn count: the run stops at the vertex,
-    /// inside the columns.
-    ///
-    /// The join is an ε concession (the module docs' list): the span's
-    /// end, the rounded period, may stop an ulp of `τ` short of the
-    /// vertex in the parameter. Here that is under `1e-15` m: the curve's
-    /// speed is no more than `|v|·sin α·(1 + |β|)/(1 − |β|)` along the
-    /// azimuth plus `|va|` along the slant, about `1.03` m per unit of
-    /// parameter. That bound is the chart's speed levered by the
-    /// azimuth's greatest rate, and it is loose as `β → 1`: it takes the
-    /// greatest rate, which is at the near vertex, with the greatest
-    /// slant, which is at the far one, so a near-parabolic section's join
-    /// is quoted far wider than it is. Stated, not asserted: no code
-    /// computes it.
-    #[test]
-    fn a_closed_section_is_read_through_its_join() {
-        use core::f64::consts::PI;
-        for with in [true, false] {
-            let image = section(0.4, with);
-            let (ju, jv) = stored(&image, PI);
-            let mut rim = section_rim(11, [1, 1], &image, (-PI, PI));
-            rim.uses[0].plus = with;
-            let b = Boundary {
-                sense: true,
-                edges: vec![rim],
-                vertices: BTreeMap::from([(vertex(1), on_cone(ju, jv))]),
-                extent: None,
-                outer: None,
-            };
-            let s = cone();
-            let local = Local {
-                edges: vec![0],
-                vertices: vec![vertex(1)],
-            };
-            for turn in [0.0, if with { -TURN } else { TURN }] {
-                let piece = Piece {
-                    face: FaceKey::default(),
-                    surface: &s,
-                    whole: true,
-                    boundary: &b,
-                    u: (ju + turn - 0.05, ju + turn + 0.05),
-                    v: (jv - 0.05, jv + 0.05),
-                    local: &local,
-                    ball: Ball::holding(origin(), origin()),
-                };
-                let got = present_curved(&piece, 0, None, &[0], &[vertex(1)], band());
-                // The loop runs the section toward the greater azimuths
-                // either way (`plus` follows the sense), its face on its
-                // left: beyond the arc from the apex.
-                assert!(
-                    matches!(
-                        &got,
-                        Ok(Presentation::Of(q))
-                            if Zeroed::of(&q.zero) == Zeroed::Curve(Side::YLo)
-                    ),
-                    "the join, sense with = {with}, {turn} on: {:?}",
-                    got.as_ref()
-                        .map(|p| match p {
-                            Presentation::Of(q) => format!("{:?}", Zeroed::of(&q.zero)),
-                            Presentation::Vacuous => "vacuous".into(),
-                        })
-                        .map_err(|e| format!("{e:?}"))
-                );
-            }
-        }
-    }
-
     /// **A rim's corner with a section arc is read by the rim**: the rim
     /// `v = c` through the section's point of azimuth `1` runs from the
     /// vertex toward the section's near vertex, the face between it and
@@ -24039,8 +24085,8 @@ mod focal_rows {
         (b, corner)
     }
 
-    /// **No reading reads a rectangle of a cone's chart that holds the
-    /// apex or is a turn wide** ([`cone_regular`]): the ruling's corner in
+    /// **The line's corner reads no rectangle of a cone's chart that holds
+    /// the apex or is a turn wide** ([`cone_regular`]): the ruling's corner in
     /// a cell that runs down through `v = 0`, where every azimuth is one
     /// point and the cell's far side of the ruling is no other place, is
     /// left to a smaller cell; the same cell clear of the apex is
@@ -24060,11 +24106,6 @@ mod focal_rows {
             ("down to the apex", (0.0, cv + 0.03)),
         ] {
             assert_eq!(on_wall(&b, &[0], true, u, v), Read::Local, "{what}");
-            assert_eq!(
-                on_wall(&b, &[1], true, u, v),
-                Read::Local,
-                "{what}, the arc shared"
-            );
         }
         let s = cone();
         assert!(cone_regular(&s, (0.0, 6.0), (0.5, 1.0)));
@@ -24089,7 +24130,7 @@ mod focal_rows {
     /// the near end, where the vertex concession would read them as one.
     /// This is the helper's row; that each corner reading hands the
     /// rectangle's own bound to the concession is
-    /// `a_cones_corner_at_a_gap_is_two_points_at_each_reading_of_a_tall_rectangle`.
+    /// `a_cones_line_corner_at_a_gap_is_two_points_in_a_tall_rectangle`.
     #[test]
     fn a_cones_corner_gap_is_metred_at_the_rectangles_far_slant() {
         let s = cone();
@@ -24110,21 +24151,19 @@ mod focal_rows {
         );
     }
 
-    /// **Each corner reading on a cone metres its vertex at the far slant
+    /// **The line's corner on a cone metres its vertex at the far slant
     /// of the rectangle it reads.** The ruling's corner with the arc's
     /// image a hundred ε of azimuth off the ruling at the vertex, in a
     /// cell whose slant runs from a thousandth of the corner's up past
     /// it: the gap is 55 ε of length at the rectangle's far slant, two
     /// points, and a twentieth of ε at its near one, where [`on_vertex`]
     /// would grant them as one (both asserted, the premise; at the
-    /// default ε, `1e-7` rad, `5e-8` m and `5e-11` m). Neither reading presents the cell:
-    /// the ruling's ([`present_line_corner`]) and, the arc shared, the
-    /// arc's through the vertex ([`present_curved`], [`leaving`]); with no
-    /// gap both do, in the same cell. Red, at the reading it is taken in,
-    /// if either hands the concession the chart's speed at the
-    /// rectangle's near slant.
+    /// default ε, `1e-7` rad, `5e-8` m and `5e-11` m). The ruling's
+    /// reading ([`present_line_corner`]) does not present the cell; with
+    /// no gap it does, in the same cell. Red if it hands the concession
+    /// the chart's speed at the rectangle's near slant.
     #[test]
-    fn a_cones_corner_at_a_gap_is_two_points_at_each_reading_of_a_tall_rectangle() {
+    fn a_cones_line_corner_at_a_gap_is_two_points_in_a_tall_rectangle() {
         let s = cone();
         let gap = 100.0 * geom_core::Tol::witness().eps();
         let (closed, (cu, cv)) = gapped_corner(0.0, 2.0, 0.0);
@@ -24140,103 +24179,29 @@ mod focal_rows {
                 && on_vertex(at(cu), at(cu + gap), near, band()),
             "the gap is two points at the far slant and one at the near: {far:?} {near:?}"
         );
-        for (what, shared, read) in [
-            ("the ruling's reading", [0], Zeroed::Line(Side::XLo)),
-            ("the arc's reading", [1], Zeroed::Curve(Side::YLo)),
-        ] {
-            assert_eq!(
-                on_wall(&closed, &shared, true, u, tall),
-                Read::Of(read, true),
-                "{what}: the corner with no gap is presented in the tall cell"
-            );
-            let got = on_wall(&open, &shared, true, u, tall);
-            assert!(
-                !matches!(got, Read::Of(..)),
-                "{what}: the gapped corner is not one point: {got:?}"
-            );
-        }
-    }
-
-    /// **A cone face's corner of two arcs of one section is read by
-    /// none.** Two edges on one ellipse carrier, each a focal image on the
-    /// cone, the one continuing the other through their vertex: the
-    /// premise holds ([`continues`], and each is a curve
-    /// [`present_curved`] reads), which on a plane is [`Reading::Conic`].
-    /// On a cone no body has such a corner, so no row argues the reading
-    /// there and it is shut
-    /// (`work/embed/a-cone-faces-corner-of-two-arcs-of-one-section-is-read-by-none.md`).
-    /// Red if the arm opens on a cone.
-    #[test]
-    fn a_cone_faces_corner_of_two_arcs_of_one_section_is_read_by_none() {
-        let image = section(0.0, true);
-        let carrier = Curve3::ellipse(
-            Point3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-            iv0(1.0),
-            iv0(0.5),
-            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-            band(),
-        )
-        .expect("an ellipse");
-        let arc = |n: u64, ends: [u64; 2], t: (f64, f64)| Rim {
-            arc: Some((carrier.clone(), (iv0(t.0), iv0(t.1)))),
-            ..section_rim(n, ends, &image, t)
-        };
-        let (ta, tm, tb) = (0.4, 1.0, 1.7);
-        let (pa, pm, pb) = (stored(&image, ta), stored(&image, tm), stored(&image, tb));
-        let b = Boundary {
-            sense: true,
-            edges: vec![arc(10, [2, 1], (ta, tm)), arc(11, [1, 3], (tm, tb))],
-            vertices: BTreeMap::from([
-                (vertex(1), on_cone(pm.0, pm.1)),
-                (vertex(2), on_cone(pa.0, pa.1)),
-                (vertex(3), on_cone(pb.0, pb.1)),
-            ]),
-            extent: None,
-            outer: None,
-        };
-        let s = cone();
-        assert!(
-            continues(&b.edges[0], &b.edges[1], vertex(1))
-                && reads_curve(&s, &b.edges[0])
-                && reads_curve(&s, &b.edges[1]),
-            "the premise: one conic continued through the vertex, each arc a curve read"
+        assert_eq!(
+            on_wall(&closed, &[0], true, u, tall),
+            Read::Of(Zeroed::Line(Side::XLo), true),
+            "the corner with no gap is presented in the tall cell"
         );
-        let local = Local {
-            edges: vec![0, 1],
-            vertices: vec![vertex(1)],
-        };
-        let piece = Piece {
-            face: FaceKey::default(),
-            surface: &s,
-            whole: false,
-            boundary: &b,
-            u: (pm.0 - 0.02, pm.0 + 0.02),
-            v: (pm.1 - 0.02, pm.1 + 0.02),
-            local: &local,
-            ball: Ball::holding(origin(), origin()),
-        };
-        for (read, other) in [(0, 1), (1, 0)] {
-            let corner = Corner {
-                vertex: vertex(1),
-                read,
-                other,
-                alone: false,
-                run: false,
-            };
-            assert!(
-                reading(&piece, corner).is_none(),
-                "the corner read through edge {read} has no reading"
-            );
-        }
+        let got = on_wall(&open, &[0], true, u, tall);
+        assert!(
+            !matches!(got, Read::Of(..)),
+            "the gapped corner is not one point: {got:?}"
+        );
     }
 
-    /// **A focal image on a torus (a Villarceau circle) is read by no
-    /// curve reading**: it has no form [`present_curved`] reads, and its
-    /// edge is no curve a corner is read by. Admitting it is a decision
-    /// (`work/embed/curved-presentation-reads-plane-and-cylinder-images-only.md`).
+    /// **A focal image is presented as a curve on no chart.** It has no
+    /// form [`present_curved`] reads, on a torus (a Villarceau circle) or
+    /// on a cone, and its edge is no curve a corner is read by: at the
+    /// ruling's corner with the ARC shared the cell is `Structural`, a
+    /// refusal, where with the ruling shared it is presented by the line.
+    /// A reading of the arc as a curve certifies, so it lands only with a
+    /// body whose verdict rests on it and one it must not certify
+    /// (`work/embed/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`).
+    /// Red if a focal form opens on either chart.
     #[test]
-    fn a_villarceau_row_on_a_torus_is_still_unread() {
+    fn a_focal_image_is_presented_as_a_curve_on_no_chart() {
         let torus = Surface::Torus {
             frame: geom::Frame::new(
                 origin(),
@@ -24253,12 +24218,21 @@ mod focal_rows {
         };
         let curve = ChartCurve::Focal(focal(&image));
         assert!(Form::of(&torus, curve).is_none(), "no form on a torus");
-        assert!(
-            Form::of(&cone(), curve).is_some(),
-            "the same image on a cone"
-        );
+        assert!(Form::of(&cone(), curve).is_none(), "no form on a cone");
         let rim = section_rim(11, [1, 3], &image, (0.0, 1.0));
         assert!(is_curved(&torus, &rim) && !reads_curve(&torus, &rim));
-        assert!(reads_curve(&cone(), &rim));
+        assert!(is_curved(&cone(), &rim) && !reads_curve(&cone(), &rim));
+        let (b, (cu, cv)) = ruling_corner(0.0, 2.0);
+        let cell = ((cu - 0.01, cu + 0.03), (cv - 0.02, cv + 0.03));
+        assert_eq!(
+            on_wall(&b, &[1], true, cell.0, cell.1),
+            Read::Structural,
+            "the corner, the arc shared, is read by none"
+        );
+        assert_eq!(
+            on_wall(&b, &[0], true, cell.0, cell.1),
+            Read::Of(Zeroed::Line(Side::XLo), true),
+            "the corner, the ruling shared, is read by the line"
+        );
     }
 }
