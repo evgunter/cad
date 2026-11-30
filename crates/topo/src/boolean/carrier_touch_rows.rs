@@ -1276,3 +1276,125 @@ fn a_spline_leaving_the_face_across_its_rim_is_off_it_at_interval() {
         );
     }
 }
+
+// ---- review 7876c probes (evidence only) ----
+fn quarter() -> (Body<f64>, crate::entity::FaceKey, Surface<f64>, CylFrame) {
+    let tol = Tol::witness();
+    let mut body = Body::<f64>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
+    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    (body, face, frame.surface::<f64>(), frame)
+}
+
+/// A: a transversal crossing of the wall beside the exit, `delta` above
+/// the rim (off the face in R, but possibly within the band of the rim).
+#[test]
+fn probe_a_crossing_within_the_band_of_the_rim_beside_an_exit() {
+    let (body, face, surface, frame) = quarter();
+    let r = unit_reach(band());
+    let eps = Tol::witness().eps();
+    let p = frame.at::<f64>(0.7, 1.0);
+    for lateral in [0.1, 0.5] {
+        for delta in [-0.5 * eps, 1e-3 * eps, 0.5 * eps, 5.0 * eps, 20.0 * eps] {
+            let z = frame.at::<f64>(0.7 + lateral * r, 1.0 + delta);
+            let (up_z, lift) = (Vec3::unit_z(), 0.3 * r);
+            let (from, to) = (p + (radial(p) + up_z) * lift, z + radial(z) * lift);
+            let mut points = vec![p];
+            points.extend((0..=3).map(|k| from + (to - from) * (f64::from(k) / 3.0)));
+            points.extend([z, z - radial(z) * lift]);
+            let last = (points.len() - 1) as f64;
+            let c = polyline(points);
+            let got = off_face(&body, face, &surface, &c, (0.0, last), band());
+            println!(
+                "PROBE-A lateral {lateral}R delta {:+.3}eps: placed(z)={} off_face={got:?}",
+                delta / eps,
+                placed(&body, face, z)
+            );
+        }
+    }
+}
+
+/// E/F: ends beside a corner, and at band distance from the rim.
+#[test]
+fn probe_ef_exit_premise_variants() {
+    let r = unit_reach(band());
+    let eps = Tol::witness().eps();
+    let frame = CylFrame::canonical(1.0);
+    let surface = frame.surface::<f64>();
+    for (gap, h) in [(0.5, 0.5), (0.95, 0.07), (1.05, 0.07), (0.5, 0.0), (1e-3, 0.5), (2.0 * eps / r, 0.5)] {
+        let (body, face) = stepped_sheet(0.7 + gap * r, h * r);
+        let p = frame.at::<f64>(0.7, 1.0);
+        let e = exit_at(&body, face, &surface, p, r);
+        println!(
+            "PROBE-E riser {gap}R past p, step {h}R: exit {} slack {:?}",
+            e.is_some(),
+            e.map(|e| (e.slack, e.curl, (e.at - e.base).norm()))
+        );
+    }
+    let (body, face, surface, frame) = quarter();
+    for off in [-20.0, -5.0, -0.9, 0.0, 0.9, 5.0, 20.0] {
+        let p = frame.at::<f64>(0.7, 1.0 + off * eps);
+        let e = exit_at(&body, face, &surface, p, r);
+        println!("PROBE-F p {off} eps above rim: exit {}", e.is_some());
+    }
+    // near a corner of the quarter sheet (rim meets seam line at azimuth 0)
+    for (du, dv) in [(0.0, 0.0), (0.5, 0.0), (0.0, 0.5), (1.5, 0.0), (0.0, 1.5)] {
+        let p = frame.at::<f64>(du * r, 1.0 - dv * r);
+        let e = exit_at(&body, face, &surface, p, r);
+        println!("PROBE-F corner du {du}R dv {dv}R: exit {}", e.is_some());
+    }
+}
+
+/// G: a span in the lamina's plane leaving its straight top edge at a
+/// grazing angle `alpha`, within the band of that edge over eps/alpha.
+#[test]
+fn probe_g_grazing_exit_in_the_plane() {
+    use geom::NurbsCurve3;
+    use geom_core::spline::{KnotVector, Knots};
+    let theta = 0.5_f64;
+    let corners = [
+        Point3::new(1.0, -1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::origin(),
+        Point3::new(-1.0, theta.tan(), 0.0),
+        Point3::new(-1.0, -1.0, 0.0),
+    ];
+    let (body, face) = lamina(&corners);
+    let surface = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let eps = Tol::witness().eps();
+    let p = Point3::new(0.5, 0.0, 0.0);
+    for alpha in [1e-2, 1e-4, 1e-6, 0.0, -1e-4] {
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        // y = alpha x + 0.5 x^2 (x = 0.4 t), in the plane.
+        let c = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(
+                Knots::from(knots),
+                vec![
+                    p,
+                    p + Vec3::new(0.2, 0.2 * alpha, 0.0),
+                    p + Vec3::new(0.4, 0.4 * alpha + 0.08, 0.0),
+                ],
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        ));
+        let r = (parting(MedialDistance::Unbounded, geom::carrier_speed::curvature_hi(&c))
+            * band().escalate())
+        .sqrt();
+        let e = exit_at(&body, face, &surface, p, r);
+        let got = off_face(&body, face, &surface, &c, (0.0, 1.0), band());
+        // how far along the curve stays within eps of the edge's line y = 0
+        let mut s_in = 0.0;
+        for k in 1..200000 {
+            let t = f64::from(k) * 1e-8;
+            if c.eval(t).y.abs() > eps { s_in = (c.eval(t) - p).norm(); break; }
+        }
+        println!(
+            "PROBE-G alpha {alpha:e}: R {r:e} exit {} off_face {got:?}; curve within eps of the edge until {s_in:e} m ({:.0} eps)",
+            e.is_some(), s_in / eps
+        );
+    }
+}
