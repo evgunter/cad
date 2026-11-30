@@ -227,7 +227,7 @@ pub enum DecisionSite {
     /// margin is the most either carrier misses that family by (the
     /// largest of the two edges' class gates and incidence readings), or
     /// the most the one edge misses the other's carrier by.
-    IsoJoin,
+    CarrierJoin,
     /// The at-rest census: two cells of different groups of a body at
     /// rest (two copies, two imported instances) decided one, or two
     /// placed faces decided one carrier, opposed.

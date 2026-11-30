@@ -1102,19 +1102,21 @@ reparents only within one shell (`EulerOpError::CrossShell`).
   pair, or on one iso family of one surface's chart, and that locus is
   one regular curve at their shared vertex: the surfaces are transverse
   there (tangent arms one order up), or the chart is regular there.
-  Distinct components of one locus never share a point, so the vertex
-  decides the branch, and nothing is compared between the two edges.
-  Where the pair under-determines the locus (an `OnPair` edge, beside
-  another or beside a tangency piece of the same seam), the locus is
-  the edge's carrier, so the two are one where one lies on the other's
-  carrier run on through the vertex: by structure where they are
-  pieces of one stated carrier, else read at its stations. The joined
-  edge of a smooth pair stores what the must-carry rule reads over its
-  span. The iso-family arm and the carrier reading each read a
-  carrier, so a boolean whose join makes two of its input edges one on
-  either records that reading's Zero, the most a carrier misses its
-  family or the other carrier by, as one coincidence row naming the
-  two (`DecisionSite::IsoJoin`, one carrier
+  Distinct components of one locus never share a point, so on these
+  arms the vertex decides the branch, and nothing is compared between
+  the two edges. Where the pair under-determines the locus (an
+  `OnPair` edge, beside another or beside a tangency piece of the same
+  seam), the locus is the edge's carrier, and the two edges are
+  compared: they are one where each lies on the other's carrier run on
+  through the vertex, by structure where they are pieces of one stated
+  carrier, else read at each one's stations, so the answer does not
+  hang on which edge the join keeps. The joined edge of a smooth pair
+  stores what the must-carry rule reads over its span. The iso-family
+  arm and the carrier reading each read a carrier, so a boolean whose
+  join makes two of its input edges one on either records that
+  reading's Zero, the most a carrier misses its family or the other
+  carrier by, as one coincidence row naming the two
+  (`DecisionSite::CarrierJoin`, one carrier
   continuing) for the `unproven-coincidence` lint ([coincidence]); a
   join of two pieces of one input edge is that edge read twice, and a
   join of two edges whose descriptions name one surface pair that
