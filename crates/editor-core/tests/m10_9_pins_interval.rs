@@ -72,6 +72,11 @@ pub(crate) enum Door {
     Idle,
     /// Shut, the replay refuses at this predicate: the document
     /// certifies only through the door.
+    #[expect(
+        dead_code,
+        reason = "none of the measured documents has a load-bearing door since the link's \
+                  arcs depart along a minted axis; the row still reads one"
+    )]
     LoadBearing(&'static str),
     /// Shut, the replay still certifies and decides the same decisions,
     /// and this many of them move from `symbolic` to `numeric`: what the
@@ -123,12 +128,15 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             // zero and X reads `2w / |2w|`, a sign the tier does not
             // hold. The rim identity the arc registers sits inside a
             // frozen compound, the mapped-source residual is read
-            // numerically, and it leaves the band first at 3.030e2·ε.
+            // numerically (`carrier_matches_mapped_source`), and it leaves
+            // the band first at 4.395e2·ε, door open or shut; the bracket's
+            // certifying end measures 4.393e2.
             certifies_at: 3.029e2,
-            refuses_at: Some(3.030e2),
+            refuses_at: Some(4.395e2),
             refused_by: None,
-            // Door shut, limb 2 stalls against the cylinder rim.
-            door: Door::LoadBearing("Stalled { operand: Cylinder"),
+            // Door shut the link certifies whole: the four decisions the
+            // registry discharges are numeric, inside the band.
+            door: Door::Buys(4),
             at: Box::new(move |s: f64| crate::m10_9_r2_probes_interval::link(s, tol).0),
         },
         Study {
@@ -141,8 +149,10 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             // `centre ≡ t1 + σ·r·n̂₁`, not an identity of the offset
             // centre's algebra, so its `dihedral_wedge` decisions, and the
             // tangent certificate's gap rows on the fillet's contact
-            // edges, are registered rather than proved.
-            door: Door::Buys(71),
+            // edges, are registered rather than proved. Fifty on this
+            // tree: fewer of the bracket's decisions reach the door at
+            // all (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
+            door: Door::Buys(50),
             at: Box::new(move |s: f64| crate::m10_7_r2_probes_interval::bracket(s, tol).0),
         },
         Study {
@@ -280,22 +290,20 @@ fn m10_9_the_door_is_inert_on_straight_geometry() {
     );
 }
 
-/// **THE MECHANISM, in the receipt.** A replay of the plate past its
-/// ceiling with the door SHUT registers nothing; the same replay with
-/// the door OPEN discharges through the registry — BOTH endpoint
-/// pinnings (the rim identity `‖q − c‖ = r` and the span identity
-/// `carrier.eval(param_end) = q_to`, the arc carrier's two same-object
-/// identities).
+/// **THE MECHANISM, in the receipt.** A replay of the plate at
+/// `1.6e3 · ε` with the door SHUT registers nothing; the same replay
+/// with the door OPEN discharges through the registry: the arc
+/// carrier's endpoint pinnings (`carrier.eval(0) = q_from`,
+/// `carrier.eval(param_end) = q_to`) and its radial facts. The rim
+/// identity `‖q − c‖ = r` is not among them: nothing registers it, and
+/// a vertex's gap from its rim is a theorem with the door shut.
 ///
-/// The name the drive stops on is deliberately NOT read: past the
-/// ceiling several predicates are over the band at once and the name
-/// is evaluation order.
+/// Both replays certify whole, so both decide the same population and
+/// the door's whole effect is decisions moved out of `numeric`.
 #[test]
-fn m10_9_the_rim_registrant_discharges_the_plates_endpoint_identity() {
+fn m10_9_the_plates_registrants_discharge_through_the_door() {
     let tol = Tol::witness();
     let eps = tol.eps();
-    // Past the measured ceiling (`[7.811e2, 7.814e2] · ε`,
-    // `measured_studies`).
     let doc = crate::m10_7_plate::plate(5.0e-5 * 1.6e3 * eps, 1.0e-5 * 1.6e3 * eps, tol).0;
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let box_ = ParamBox::of(&analyzed);
@@ -305,23 +313,20 @@ fn m10_9_the_rim_registrant_discharges_the_plates_endpoint_identity() {
         "   door shut {shut:?} -> {shut_refusal:?}\n   door open {open:?} -> {open_refusal:?}"
     );
     assert!(
-        open.symbolic > shut.symbolic,
-        "the rim registrant discharges on the plate: {open:?} vs {shut:?}"
+        shut_refusal.is_none() && open_refusal.is_none(),
+        "the plate certifies whole at 1.6e3·ε with the door shut and open alike: \
+         {shut_refusal:?}, {open_refusal:?}"
     );
-    // NOT "and `numeric` shrank": a REFUSING replay stops at its first
-    // refusal, so the two runs do not decide the same population — the
-    // door lets this one get further, and the decisions past the old
-    // refusal are decisions the shut run never reached. The
-    // out-of-`numeric`-and-nothing-else claim is pinned where every
-    // site decides: at the scalar
-    // (`geom_core::sym`'s `a_registered_identity_decides_zero`).
-    assert!(
-        open.decisions() >= shut.decisions(),
-        "the door can only carry a replay further, never less far: {open:?} vs {shut:?}"
+    assert_eq!(
+        open.symbolic - shut.symbolic,
+        32,
+        "the registrants discharge thirty-two decisions on the plate: {open:?} vs {shut:?}"
     );
-    assert!(
-        shut_refusal.is_some() && open_refusal.is_some(),
-        "past its ceiling the plate refuses with the door shut and open alike"
+    assert_eq!(
+        (open.decisions(), open.symbolic - shut.symbolic),
+        (shut.decisions(), shut.numeric - open.numeric),
+        "neither replay refuses, so both decide the same sites and each decision the door \
+         discharges leaves `numeric`: {open:?} vs {shut:?}"
     );
 }
 
@@ -399,14 +404,6 @@ fn m10_9_the_value_channel_is_untouched_on_a_certifying_box() {
 ///   had their turn: `Cyclic`, and any FUTURE registrant that binds the
 ///   refusal without asserting. It is the backstop, not the loud
 ///   channel.
-/// - **`theorems_disputed == 0`**, the `Interval` twin of SYM-11's
-///   dispute count. At an EXACT witness a definite non-zero sign is a
-///   certified bracket that excludes zero, so no form over the
-///   parameters can be the zero polynomial under it; the
-///   contradiction is asserted at this scalar rather than counted, and
-///   a count here says the const on `Interval` moved. The same claim
-///   past each document's ceiling — where the residuals are the widest
-///   the corpus produces — is `sym11_exact_channel_rows`.
 ///
 /// The ε rows are the suite's: one process per ε, so this row runs at
 /// `1e-6`, `1e-9` and `1e-12` and the claim is all three.
@@ -441,15 +438,6 @@ fn m10_9_no_registrant_lies_on_any_measured_document() {
              this lane that is `Cyclic`, or an exact-witness refusal from a registrant \
              that binds it instead of asserting: {counts:?}"
         );
-        assert_eq!(
-            counts.theorems_disputed, 0,
-            "{name} at eps={eps:e}: what this pins is the CHARGE'S ARM at this lane. \
-             `Interval::WITNESS` is `Exact`, which routes a theorem-vs-numeric \
-             contradiction to the `debug_assert!` and never to this column, and that \
-             assertion is live in every profile this workspace builds — so a count here \
-             is the const having moved, and the soundness question it would otherwise \
-             raise has already been answered by the panic that did not happen: {counts:?}"
-        );
     }
 }
 
@@ -459,8 +447,8 @@ fn m10_9_no_registrant_lies_on_any_measured_document() {
 /// every other dial as shipped) beside the shipped replay, read against
 /// its [`Door`]. Where the door-shut replay certifies it decides what
 /// the shipped one does, and the door's decisions move from `symbolic`
-/// to `numeric`; on the link the door is load-bearing, and shut it
-/// refuses. A registrant that started stating something slightly false
+/// to `numeric`; a load-bearing door's document refuses shut (none of
+/// the five is one since the link's arcs depart along a minted axis). A registrant that started stating something slightly false
 /// stops discharging without ever being refused, and this is where that
 /// shows: what the door buys falls, and a load-bearing door's document
 /// refuses.
