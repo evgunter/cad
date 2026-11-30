@@ -39,7 +39,7 @@
 use crate::common::oracles::sigma;
 use geom::{Curve3, Surface};
 use geom_brep::SurfaceSide::{self, Inner, Outer};
-use geom_core::{Point3, Vec3};
+use geom_core::{Point3, UnitVec3, Vec3};
 use sweep::blend::arms::{BlendArm, Branch, EdgeBlend, Meridian, Ruling, plane_sphere_blend};
 use sweep::blend::{Convexity, FILLET3_SPINE_KIND_RECOURSE, ball_side};
 
@@ -494,7 +494,7 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
     for sphere_sense in [true, false] {
         let old = plane_sphere_blend(
             Point3::new(0.0, 0.0, 0.0),
-            n,
+            -UnitVec3::exact_y(),
             Vec3::new(1.0, 0.0, 0.0),
             sphere_c,
             1.0,

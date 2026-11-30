@@ -81,7 +81,7 @@ fn a_plane_sphere_torus_refuses_a_seam_along_its_axis() {
     let mint = |u_ref| {
         plane_sphere_blend(
             o(),
-            n,
+            UnitVec3::exact_z(),
             u_ref,
             sphere_c,
             1.0,
@@ -127,18 +127,18 @@ fn a_chamfer_corner_patch_refuses_collinear_feet() {
             Point3::new(0.05, 0.05, z),
         ]
     };
-    // The normal's fold is `ĝ·(ĝ·outward)`, `g` over its own square: at
-    // collinear feet that is `0/0`, so the axis has no finite length.
-    let e = chamfer_corner_patch(feet(0.0), outward, band()).expect_err("collinear feet");
-    assert_eq!(
-        e.axis,
+    // The third foot's height off the line through the first two is a
+    // definite zero: no plane is spanned.
+    degenerate(
+        chamfer_corner_patch(feet(0.0), outward, band()).err(),
         OrthoAxis::U,
-        "collinear feet: the axis that degenerated"
+        "collinear feet",
     );
-    assert!(
-        matches!(e.error, UnitVec3Error::NonFiniteLength),
-        "collinear feet: no finite length, got {:?}",
-        e.error
+    let coincident = [Point3::new(0.1, 0.0, 0.0); 3];
+    degenerate(
+        chamfer_corner_patch(coincident, outward, band()).err(),
+        OrthoAxis::U,
+        "coincident feet",
     );
     let clear = chamfer_corner_patch(
         [
@@ -179,11 +179,12 @@ fn a_meridian_refuses_a_rim_on_its_axis() {
     );
 }
 
-/// **A corner patch's normal is decided as a cosine, whatever the
+/// **A corner patch's normal is decided on lengths, whatever the
 /// setback**: a cube chamfered at a thousandth of its edge builds every
-/// corner patch. The fold `g·(g·outward)` before it is normalized has a
+/// corner patch. The fold `g·(g·outward)` of the feet's cross `g` has a
 /// length of about five times the setback's fourth power, `5e-12` here,
-/// which the band reads as no direction at all.
+/// which the band reads as no direction at all; the feet's distances
+/// and heights, `~1e-3`, it reads as lengths.
 #[test]
 fn a_small_setback_chamfer_mints_its_corner_patches() {
     let tol = Tol::witness();

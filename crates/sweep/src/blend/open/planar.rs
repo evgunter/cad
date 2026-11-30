@@ -61,7 +61,7 @@ use crate::blend::admit::{
     RequestedBoundary, StationKind,
 };
 use crate::blend::arms::{
-    BallSection, chamfer_corner_patch, corner_ball, frame_about, frame_along, line_meet,
+    BallSection, chamfer_corner_patch, corner_ball, frame_about, frame_along, line_meet, perp_unit,
 };
 use crate::blend::battery::{Convexity, EndSection, Link, MixedVertex, Overrun, Turn, signed};
 use crate::blend::build::{corner_frame_refused, fan_at, octant_chart, outward_of};
@@ -473,8 +473,7 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
             };
             let (g1, g2) = (pierce(other(p1))?, pierce(other(p2))?);
             let d = UnitVec3::squared(g2 - g1);
-            let w = p - g1;
-            let w = (w - d.get() * w.dot(d.get())).normalize();
+            let w = perp_unit(p - g1, d);
             let chord_trim = geom::Line {
                 origin: g1 + w * radius,
                 dir: d,

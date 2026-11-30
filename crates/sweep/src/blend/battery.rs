@@ -912,7 +912,7 @@ impl BallRoom {
     fn plane_sphere<T: Decide>(
         self,
         origin: Point3<T>,
-        n: Vec3<T>,
+        n: UnitVec3<T>,
         plane_u_ref: Vec3<T>,
         sphere_c: Point3<T>,
         sphere_r: T,
@@ -1046,7 +1046,7 @@ pub fn corner_independence<T: Decide>(
     band: Band,
 ) -> Result<(), BlendError> {
     let det = normals[0].dot(normals[1].cross(normals[2]));
-    let margin = Margin::levered(det.abs(), Lever::curvature_radius(radius));
+    let margin = Margin::levered(det.abs(), corner_arm(radius));
     match classify(
         BlendSite::Joint { vertex },
         BlendDecision::CornerIndependence,
@@ -1056,6 +1056,14 @@ pub fn corner_independence<T: Decide>(
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::DependentNormals { vertex })),
     }
+}
+
+/// **A corner's lever arm**: the ball's radius, which
+/// [`corner_independence`] levers the normals' determinant by and the
+/// corner chart levers its pole and seam by
+/// ([`super::arms::corner_chart`]), so the two decide one margin.
+pub(crate) fn corner_arm<T: Real>(radius: T) -> Lever<T> {
+    Lever::curvature_radius(radius)
 }
 
 /// The fold's decided sign as a link's [`ClassifiedMargin`]: the
@@ -1451,7 +1459,7 @@ fn classify_arm<T: Decide + Bounds>(
                 BlendArm::PlaneSphereTorus,
                 room.plane_sphere(
                     origin,
-                    n_a,
+                    plane_normal(plane_frame, senses.0),
                     plane_u(sa),
                     center,
                     *r,
@@ -1479,7 +1487,7 @@ fn classify_arm<T: Decide + Bounds>(
             let mut b = room
                 .plane_sphere(
                     origin,
-                    n_b,
+                    plane_normal(plane_frame, senses.1),
                     plane_u(sb),
                     center,
                     *r,
@@ -1496,6 +1504,15 @@ fn classify_arm<T: Decide + Bounds>(
         )
         .map(|(arm, blend, axis)| (arm, blend, Some(axis))),
     }
+}
+
+/// **A plane support's outward unit normal**: its frame's minted axis,
+/// flipped where the face is reversed, the direction
+/// [`geom_brep::implicit_outward_normal`] reads off the plane's
+/// gradient, here kept as the unit it already is.
+fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: bool) -> UnitVec3<T> {
+    let axis = frame.axis_unit();
+    if sense { axis } else { -axis }
 }
 
 /// **The chamfer's frustum row**: a circle where a cylinder meets a

@@ -231,6 +231,15 @@ fn ball<T: geom_core::Decide>(verts: [[f64; 3]; 3], n: [[f64; 3]; 3], r: f64) ->
     }
 }
 
+/// **How many of [`corners`]' ten rows each pin runs, at least**: a
+/// corner the band does not decide independent is skipped, so a change
+/// that refused more of them would otherwise pass by measuring fewer.
+/// The six at `s ≥ 1e-4` build at every ε the suite runs at; at ε
+/// `1e-6` the four nearer-dependent ones refuse, and at the default
+/// they build too.
+const F64_ROWS_RUN: usize = 6;
+const INTERVAL_ROWS_RUN: usize = 6;
+
 /// `(s, distinct, the three plane points, the three normals)`.
 type Corner = (f64, bool, [[f64; 3]; 3], [[f64; 3]; 3]);
 
@@ -252,11 +261,13 @@ fn corners() -> Vec<Corner> {
 fn corner_ball_far_from_the_origin_sits_on_its_planes() {
     let r = 0.25;
     let mut worst = 0.0_f64;
+    let mut ran = 0;
     for (s, distinct, verts, n) in corners() {
         let Some(c) = ball::<f64>(verts, n, r) else {
             eprintln!("s {s:e}: the corner is not independent at this band");
             continue;
         };
+        ran += 1;
         let det = Vec3::new(n[0][0], n[0][1], n[0][2])
             .dot(Vec3::new(n[1][0], n[1][1], n[1][2]).cross(Vec3::new(n[2][0], n[2][1], n[2][2])));
         let scale = 613.7_f64.hypot(580.3).hypot(541.9) + r / det.abs();
@@ -272,6 +283,10 @@ fn corner_ball_far_from_the_origin_sits_on_its_planes() {
         }
     }
     eprintln!("corner_ball far from the origin, worst off-plane: {worst:.2} ulps of |p| + r/det");
+    assert!(
+        ran >= F64_ROWS_RUN,
+        "{ran} of the corners built at f64, short of the {F64_ROWS_RUN} this pin measures"
+    );
 }
 
 /// At `Interval` the enclosure of the centre holds the `f64` centre and
@@ -282,12 +297,14 @@ fn corner_ball_far_from_the_origin_sits_on_its_planes() {
 fn corner_ball_far_from_the_origin_enclosure_is_narrow() {
     let r = 0.25;
     let mut worst = 0.0_f64;
+    let mut ran = 0;
     for (s, distinct, verts, n) in corners() {
         let (Some(c), Some(point)) = (ball::<Interval>(verts, n, r), ball::<f64>(verts, n, r))
         else {
             eprintln!("s {s:e}: the corner is not independent at this band");
             continue;
         };
+        ran += 1;
         let det = Vec3::new(n[0][0], n[0][1], n[0][2])
             .dot(Vec3::new(n[1][0], n[1][1], n[1][2]).cross(Vec3::new(n[2][0], n[2][1], n[2][2])));
         let scale = 613.7_f64.hypot(580.3).hypot(541.9) + r / det.powi(2);
@@ -310,5 +327,9 @@ fn corner_ball_far_from_the_origin_enclosure_is_narrow() {
     }
     eprintln!(
         "corner_ball far from the origin at Interval, widest: {worst:.2} ulps of |p| + r/det²"
+    );
+    assert!(
+        ran >= INTERVAL_ROWS_RUN,
+        "{ran} of the corners built at Interval, short of the {INTERVAL_ROWS_RUN} this pin measures"
     );
 }

@@ -18,7 +18,7 @@ use core::f64::consts::PI;
 use geom::Curve3;
 use geom::Surface;
 use geom_brep::{implicit_residual, tangent_jet};
-use geom_core::{Point3, Vec3};
+use geom_core::{Point3, UnitVec3, Vec3};
 use sweep::blend::arms::{corner_ball, plane_plane_blend, plane_sphere_blend};
 use sweep::blend::{Convexity, blend_sense};
 
@@ -236,7 +236,7 @@ fn plane_sphere_blend_is_the_rim_torus_and_it_widens_the_flat_face() {
     let (big_r, c, r) = (0.5, 0.2, 0.06);
     let b = plane_sphere_blend(
         Point3::new(0.0, 0.0, 0.0),
-        Vec3::new(0.0, 0.0, 1.0),
+        UnitVec3::exact_z(),
         Vec3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 0.0, c),
         big_r,
@@ -306,7 +306,7 @@ fn plane_sphere_blend_takes_the_inner_offset_against_a_convex_sphere() {
     let (big_r, r) = (1.0, 0.05);
     let b = plane_sphere_blend(
         Point3::new(0.0, 0.0, 0.0),
-        Vec3::new(0.0, 0.0, -1.0),
+        -UnitVec3::exact_z(),
         Vec3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 0.0, 0.0),
         big_r,
@@ -379,7 +379,7 @@ fn plane_sphere_blend_radii_hold_near_the_pole() {
     let c = big_r - gap;
     let b = plane_sphere_blend(
         Point3::new(0.0, 0.0, 0.0),
-        Vec3::new(0.0, 0.0, 1.0),
+        UnitVec3::exact_z(),
         Vec3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 0.0, c),
         big_r,
@@ -433,7 +433,7 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
     };
     let b = plane_sphere_blend(
         Point3::new(0.0, 0.0, 0.0),
-        Vec3::new(0.0, 0.0, 1.0),
+        UnitVec3::exact_z(),
         Vec3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 0.0, c),
         big_r,

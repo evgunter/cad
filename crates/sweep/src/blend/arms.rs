@@ -165,7 +165,7 @@ impl<T: Real> BallSection<T> {
                 ..
             } => {
                 let (center, axis) = (frame.origin(), frame.axis());
-                let radial = radial_about(center, axis, p);
+                let radial = perp_unit(p - center, frame.axis_unit());
                 Some(Self {
                     centre: center + radial * major_radius,
                     normal: geom_core::UnitVec3::squared(axis.cross(radial)),
@@ -195,13 +195,6 @@ pub(crate) fn chamfer_setback_point<T: Real>(trim: &Curve3<T>, p: Point3<T>) -> 
         }
         _ => None,
     }
-}
-
-/// The unit radial about the axis through `center` along `axis` at `p`'s
-/// azimuth: a torus's or a cone's.
-pub(crate) fn radial_about<T: Real>(center: Point3<T>, axis: Vec3<T>, p: Point3<T>) -> Vec3<T> {
-    let q = p - center;
-    (q - axis * q.dot(axis)).normalize()
 }
 
 /// The corner ball of a uniform trihedral vertex: a sphere patch (the
@@ -603,17 +596,18 @@ pub fn plane_plane_blend<T: Decide>(
 ///   `SpineIrregular` on the FINITE curvature.
 ///
 /// Total arithmetic in, classification at the caller: the crate's
-/// standing posture. The torus's frame alone is decided here: its seam
-/// is the plane's own `u_ref` laid square to `n`.
+/// standing posture. The torus's frame alone is decided here: its axis
+/// is the plane's own unit normal `n`, a direction already minted (a
+/// plane's gradient is its frame's axis), so only its seam is decided,
+/// the plane's own `u_ref` laid square to `n`.
 ///
 /// # Errors
 ///
-/// [`frame_along`]'s, for the torus's frame: `n` with no direction, or
-/// `plane_u_ref` along it.
+/// [`frame_about`]'s, for the torus's frame: `plane_u_ref` along `n`.
 #[allow(clippy::too_many_arguments)]
 pub fn plane_sphere_blend<T: Decide>(
     origin: Point3<T>,
-    n: Vec3<T>,
+    normal: UnitVec3<T>,
     plane_u_ref: Vec3<T>,
     sphere_c: Point3<T>,
     sphere_r: T,
@@ -622,6 +616,7 @@ pub fn plane_sphere_blend<T: Decide>(
     convexity: Convexity,
     band: Band,
 ) -> Result<EdgeBlend<T>, OrthonormalizeError> {
+    let n = normal.get();
     let PlaneSphereFold {
         signed,
         depth,
@@ -640,7 +635,7 @@ pub fn plane_sphere_blend<T: Decide>(
     let s2 = (offset - h) * (offset + h);
     let s = s2.sqrt();
     let spine_center = sphere_c - n * h;
-    let frame = frame_along(spine_center, n, plane_u_ref, band)?;
+    let frame = frame_about(spine_center, normal, plane_u_ref, band)?;
     let u_ref = frame.u_ref();
     // The rim circle the blend replaces: the sphere ∩ plane locus.
     let rim2 = (sphere_r - depth) * (sphere_r + depth);
@@ -1438,10 +1433,13 @@ impl<T: Real> Ruling<T> {
 /// patch is large enough to hold an antipodal pair and none is refused.
 ///
 /// **The sign is folded, not branched**: `axis = f_c·sign(f_c·(f_x × f_y))`,
-/// spelled as a positive multiple of `f_c` whose length is the turn
-/// levered at the ball's `radius`, `|det|·r`, the margin
-/// `fillet3_corner_independence` decides; so the frame mint decides it
-/// where that predicate does, and dependent feet refuse there. It makes `(axis × u_ref)·f_y > 0`, so
+/// spelled as the positive multiple `f_c·turn` of `f_c`, its length the
+/// turn. That length and the seam's (`f_x` off the pole) are each
+/// decided levered at the corner's `arm`
+/// ([`super::battery::corner_arm`], the ball's radius), so the pole's
+/// margin is `|det|·r`, the one `fillet3_corner_independence` decides,
+/// and the arm stays out of the directions minted
+/// ([`UnitVec3::levered`]). It makes `(axis × u_ref)·f_y > 0`, so
 /// the patch spans `u ∈ [0, θ]` with `θ < π`, bounded by the meridians
 /// through `f_x` and `f_y` and the arc `f_x f_y`, which is the equator
 /// exactly when `f_x, f_y ⊥ f_c` (the iso-rectangle `build`'s octant
@@ -1449,18 +1447,37 @@ impl<T: Real> Ruling<T> {
 ///
 /// # Errors
 ///
-/// [`frame_along`]'s: under [`geom_core::OrthoAxis::U`] where the feet
-/// are dependent, under [`geom_core::OrthoAxis::V`] where `f_x` lies
-/// along the pole.
+/// [`OrthonormalizeError`] under [`geom_core::OrthoAxis::U`] where the
+/// feet are dependent, under [`geom_core::OrthoAxis::V`] where `f_x`
+/// lies along the pole, each levered at `arm`; an arm the band does not
+/// decide positive refuses under `U`.
 pub fn corner_chart<T: Decide>(
     center: Point3<T>,
     feet: [Vec3<T>; 3],
-    radius: T,
+    arm: geom_core::Lever<T>,
     band: Band,
 ) -> Result<geom::Frame<T>, OrthonormalizeError> {
+    let decided = |v: Vec3<T>, axis: geom_core::OrthoAxis| {
+        UnitVec3::levered(v, carrier_frame(), band, arm).map_err(|e| OrthonormalizeError {
+            axis,
+            error: match e {
+                geom_core::LeveredUnitError::Direction(error) => error,
+                geom_core::LeveredUnitError::Arm(Some(source)) => {
+                    geom_core::UnitVec3Error::Escalated(source)
+                }
+                geom_core::LeveredUnitError::Arm(None) => geom_core::UnitVec3Error::Degenerate,
+            },
+        })
+    };
     let [f_x, f_y, f_c] = feet;
-    let turn = f_c.dot(f_x.cross(f_y));
-    frame_along(center, f_c * (turn * radius.abs()), f_x, band)
+    let pole = decided(f_c * f_c.dot(f_x.cross(f_y)), geom_core::OrthoAxis::U)?;
+    let k = pole.get();
+    decided(f_x - k * f_x.dot(k), geom_core::OrthoAxis::V)?;
+    // Both lengths are decided; the frame is the pole kept and the seam
+    // squared to it, the same arithmetic the decided door mints by.
+    Ok(geom::Frame::of_motion(&RigidMotion::squared_about(
+        center, pole, f_x,
+    )))
 }
 
 /// **The corner ball** of a uniform trihedral vertex: the sphere of
@@ -1525,7 +1542,12 @@ pub fn corner_ball<T: Decide>(
     let foot = |n: Vec3<T>| sided(ball_side(convexity, true), n);
     Ok(CornerBall {
         surface: Surface::Sphere {
-            frame: corner_chart(c, [foot(n1), foot(n2), foot(n3)], radius, band)?,
+            frame: corner_chart(
+                c,
+                [foot(n1), foot(n2), foot(n3)],
+                super::battery::corner_arm(radius),
+                band,
+            )?,
             radius,
         },
         center: c,
@@ -1762,26 +1784,42 @@ pub fn line_meet<T: Real>(a: geom::Line<T>, b: geom::Line<T>, n: Vec3<T>) -> Poi
 /// or fills (concave) the corner and in both cases its outward normal
 /// lies on that sum's positive side; at a mixed corner the sum of the
 /// shared face's normal and the odd strip's. Folding it in as a
-/// positive multiple, `ĝ·(ĝ·outward)`, keeps the derivation
-/// branch-free, and its length is a cosine the frame mint decides, so
-/// collinear feet or a patch plane orthogonal to `outward` refuse
-/// rather than picking a side. The face therefore
-/// mints with sense `true`, like the strips,
+/// positive multiple, `n̂·(n̂·outward)`, keeps the derivation
+/// branch-free, and its length is a cosine the frame mint decides, so a
+/// patch plane orthogonal to `outward` refuses rather than picking a
+/// side. The face therefore mints with sense `true`, like the strips,
 /// and this module has no convexity parameter to leave half-derived.
+///
+/// **`n̂` is decided on lengths, whatever the setback**: the first two
+/// feet's distance, then the third foot's height off the line through
+/// them, each a length the band reads as such; `n̂` is the cross of
+/// their two units. The patch's normal never passes through `g`, an
+/// area, which a small setback would shrink below the band as a
+/// length, nor through `g/(g·g)`, which coincident or collinear feet
+/// would leave without a finite value.
 ///
 /// # Errors
 ///
-/// [`frame_along`]'s, for the patch's frame.
+/// [`OrthonormalizeError`] under [`geom_core::OrthoAxis::U`] where two
+/// feet coincide, the three lie on one line, or the patch plane is
+/// square to `outward`; [`frame_along`]'s under
+/// [`geom_core::OrthoAxis::V`] otherwise.
 pub fn chamfer_corner_patch<T: Decide>(
     feet: [Point3<T>; 3],
     outward: Vec3<T>,
     band: Band,
 ) -> Result<Surface<T>, OrthonormalizeError> {
-    // `ĝ·(ĝ·outward)`: a pure number's direction, so its length is the
-    // cosine between the patch's normal and `outward`, whatever the
-    // setback's size.
-    let g = (feet[1] - feet[0]).cross(feet[2] - feet[0]);
-    let fold = g * (g.dot(outward) / g.dot(g));
+    let length = |v: Vec3<T>| {
+        UnitVec3::new(v, carrier_frame(), band).map_err(|error| OrthonormalizeError {
+            axis: geom_core::OrthoAxis::U,
+            error,
+        })
+    };
+    let (e1, e2) = (feet[1] - feet[0], feet[2] - feet[0]);
+    let u = length(e1)?.get();
+    let v = length(e2 - u * u.dot(e2))?.get();
+    let n = u.cross(v);
+    let fold = n * n.dot(outward);
     Ok(Surface::Plane {
         frame: frame_along(feet[0], fold, feet[1] - feet[0], band)?,
     })

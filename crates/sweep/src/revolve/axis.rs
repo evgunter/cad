@@ -125,16 +125,15 @@ impl<T: Decide> AxisFrame<T> {
     ) -> Result<Self, RevolveError> {
         let dir = Self::sketch_direction(axis, band)?;
         let motion = plane.frame();
-        Ok(Self::placed(motion, axis, dir, motion.turn(dir)))
+        Ok(Self::placed(motion, axis, dir, Some(motion.turn(dir))))
     }
 
-    /// [`Self::build`] over a placement the caller assembled, with the
-    /// placed axis witness the caller already holds: `turn_axis` must
-    /// be the placement's linear part applied to the sketch axis's
-    /// decided direction. The tube door's sketch frame has its axis
-    /// along sketch `ŷ`, so that image is its placement's second
-    /// column, which is the spine-axis witness it built the placement
-    /// from.
+    /// [`Self::build`] over a placement the caller assembled. The
+    /// placed axis is the azimuthal frame's own `w`, the placement's
+    /// column the sketch axis's radial turns it onto, so no caller
+    /// states it: the tube door's sketch frame has its axis along
+    /// sketch `ŷ`, and that `w` is its placement's second column, the
+    /// spine axis it built the placement from.
     ///
     /// # Errors
     ///
@@ -142,11 +141,10 @@ impl<T: Decide> AxisFrame<T> {
     pub(super) fn build_on(
         motion: RigidMotion<T>,
         axis: &RevolveAxis<T>,
-        turn_axis: UnitVec3<T>,
         band: Band,
     ) -> Result<Self, RevolveError> {
         let dir = Self::sketch_direction(axis, band)?;
-        Ok(Self::placed(motion, axis, dir, turn_axis))
+        Ok(Self::placed(motion, axis, dir, None))
     }
 
     /// The sketch axis's direction, decided (the questions are
@@ -163,12 +161,14 @@ impl<T: Decide> AxisFrame<T> {
 
     /// The frame from its decided parts, its shared azimuthal frame the
     /// placement turned onto the sketch radial, so both doors place it
-    /// one way.
+    /// one way. The placed axis is `turn_axis` where the caller turned
+    /// the decided direction itself ([`Self::build`]), else the
+    /// azimuthal frame's `w`.
     fn placed(
         motion: RigidMotion<T>,
         axis: &RevolveAxis<T>,
         dir: UnitVec3<T>,
-        turn_axis: UnitVec3<T>,
+        turn_axis: Option<UnitVec3<T>>,
     ) -> Self {
         let place = motion.to_affine();
         let dir_sk = Vec2::new(dir.get().x, dir.get().y);
@@ -191,7 +191,7 @@ impl<T: Decide> AxisFrame<T> {
             motion,
             azimuth: geom::Frame::of_motion(&azimuth.with_origin(origin3)),
             origin3,
-            axis: turn_axis,
+            axis: turn_axis.unwrap_or_else(|| azimuth.w()),
             reflected: false,
         }
     }

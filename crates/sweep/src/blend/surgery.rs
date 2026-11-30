@@ -6777,7 +6777,7 @@ mod tests {
         // 0.05 below it, R = 0.09, blend r = 0.02.
         let blend = plane_sphere_blend(
             Point3::new(0.0_f64, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::UnitVec3::exact_z(),
             Vec3::new(1.0, 0.0, 0.0),
             Point3::new(0.3, -0.2, -0.05),
             0.09,

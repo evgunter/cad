@@ -390,8 +390,13 @@ pub(super) fn octant_chart<T: Decide + Bounds>(
         // also swaps the first two to keep its handedness.
         let foot = |n: Vec3<T>| sided(ball_side(convexity, true), n);
         let (first, second) = if convex { (n_a, n_b) } else { (n_b, n_a) };
-        let frame = corner_chart(center, [foot(first), foot(second), foot(n_c)], radius, band)
-            .map_err(corner_frame_refused(links.vertex()))?;
+        let frame = corner_chart(
+            center,
+            [foot(first), foot(second), foot(n_c)],
+            super::battery::corner_arm(radius),
+            band,
+        )
+        .map_err(corner_frame_refused(links.vertex()))?;
         Ok((score, frame))
     };
     let mut best = candidate(links.first().link())?;
