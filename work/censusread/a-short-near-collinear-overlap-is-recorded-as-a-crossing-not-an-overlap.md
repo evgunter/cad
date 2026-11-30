@@ -35,3 +35,10 @@ Over the overlap the two stand within `10⁻⁹` of each other.
 That choice binds the census's classes, so it is a design item.
 
 **Band and price:** P3, since no wrong verdict is known and the pose is a sliver. M: a second screen and its rows, and a read of each consumer of `Meeting::Cross` against `Meeting::Overlap`.
+
+## The delta review's reading (PR 7661, 2026-11-30)
+
+PR 7661's delta review (`analysis/oneround/reach-from-the-read-point/delta-report.md`, G5, on branch `oneround/reach-from-the-read-point-review`) reads this case as a defect of class, owed a row-level decision, not a matter of taste.
+- The 0.05 tail overlap within the band becomes an `EdgeEdgeCross` finding, not an `EdgeEdgeOverlap`.
+- Both are unrecorded contacts, and each is backed only by a declared pair, through different rungs.
+- So it is a census record naming the wrong kind of finding, **not a silent admission**.

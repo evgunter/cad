@@ -111,3 +111,10 @@ The differential needs re-taking per caller, as PR 7294 did for the router.
   - `pair_section/gap.rs` `Sweep.core_lever`: the whole core circle's radius, for a sine read at a sample of it. Sound from below (a whole circle reaches `2R` from each of its points), loose by up to 2.
   - Not settled: `chord_join.rs` `SectionCurve::lever` (the whole conic's ball radius, for the departure cosine at `p1`). It is sound if the claim is over the whole conic and not if it is over the chord's arc. Also `spline_implicit/sweep.rs`'s regular-cell slope: read over a cell, not at a point, but at a bound from above.
 - `Reach::lever_from(pivot)` reads no pivot for a `Reach::Measured` or a `Reach::Face`: filed as `work/oneround/reach-lever-from-reads-no-pivot-for-a-measured-or-face-reach.md`.
+- Brought by main after this unit's base, found by value by its delta review. Neither is converted here:
+  - `boolean/zip.rs` (about line 1158, main's `1ae0c82ff8`) is the one-vertex seam's sense: the cosine of the two leaving tangents at the vertex, levered at the ball radius of the outer curve's cover over its span. That lever is pivot-free. A Negative is acted on, so the lever is owed from below at the vertex. The site's own comment argues the direction for a whole period only, and says no row reaches a partial span.
+  - `boolean/node.rs` (about lines 320, 339 and 404) is a second reader of the stored `PairSection.lever`, at a node:
+    - `bool_node_ray`, whose Positive picks the ray;
+    - `vtxfac::mint_node`, which is handed `held.lever()`.
+
+    It is the same record as `join.rs`'s `bool_join_foot_heading` above.

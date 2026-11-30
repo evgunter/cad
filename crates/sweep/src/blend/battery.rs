@@ -3643,15 +3643,6 @@ mod junction_arm_rows {
 
     /// **A junction's G1 is levered at the nearer link's reach from the
     /// junction, from above.** One link is the quadratic spline whose
-    /// net is `(0, 0)`, `(1, 2)`, `(2, 0)`: it runs between its ends 2
-    /// apart and bulges to `y = 1`, so every pair of its samples stands
-    /// at most 2 apart, while its region (its net's hull) reaches `√5`
-    /// from the junction at `(0, 0)`. The other link is a line 10 long.
-    /// The arm is the spline's far distance from the junction: never
-    /// short of `√5`, where the sampled diameter, the bound from below
-    /// a Zero must not be read at, is 2; and not the line's 10.
-    /// **A junction's G1 is levered at the nearer link's reach from the
-    /// junction, from above.** One link is the quadratic spline whose
     /// net is `(0, 0)`, `(4, 4)`, `(0.3, 1)`: it runs out from the
     /// junction at `(0, 0)` and back, its farthest point from it about
     /// `3.0821` away at `t ≈ 0.545`, between the battery's samples and
