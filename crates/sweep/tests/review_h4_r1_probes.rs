@@ -38,7 +38,7 @@ use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{Convexity, blend_sense};
 use sweep::test_support::pappus::{pappus_volume, sector, segment, triangle};
-use sweep::test_support::{domed_cavity, rim_arcs_at, waisted};
+use sweep::test_support::{domed_cavity_rims, keyed, waisted_rims};
 use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> Tol {
@@ -83,8 +83,8 @@ fn rim_link(body: &Body<f64>, arcs: &[EdgeKey], r: f64) -> sweep::blend::Link<f6
 /// waist, the lower cone's below.
 #[test]
 fn the_waist_arm_rests_the_ball_on_the_void_side_at_the_hand_value() {
-    let body = waisted(tol());
-    let arcs = rim_arcs_at(&body, 0.5, 0.5);
+    let body = keyed::waisted(tol());
+    let arcs = body.rim(0, waisted_rims::WAIST);
     assert_eq!(arcs.len(), 1, "the waist rim is one closed edge");
     let link = rim_link(&body, &arcs, WAIST_R);
 
@@ -287,7 +287,8 @@ fn the_plane_sphere_fold_is_an_xnor_in_all_four_quadrants() {
 #[test]
 fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
     let (big_r, floor, r) = (0.5_f64, 0.3_f64, 0.05_f64);
-    let body = topo::test_support::finished("body", domed_cavity(tol()), tol());
+    let made = keyed::domed_cavity(tol());
+    let body = topo::test_support::finished("body", made.body.clone(), tol());
     validate_geometric(&body, tol()).unwrap_or_else(|e| panic!("valid at rest, got {e:?}"));
     let mut spheres = 0;
     for (fk, f) in body.faces() {
@@ -307,7 +308,7 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
         }
     }
     assert_eq!(spheres, 1, "the ceiling is one sphere face");
-    let arcs = rim_arcs_at(&body, big_r, floor);
+    let arcs = made.rim_in(&body, 0, domed_cavity_rims::FLOOR);
     assert_eq!(arcs.len(), 1, "the floor rim is one closed edge");
 
     // The arm, against the hand values.

@@ -3574,6 +3574,10 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
         CertifyError::NotTransverse { .. } | CertifyError::PlaneNurbs(P::NotTransverse { .. }) => {
             "its faces are tangent where its description says they cross"
         }
+        CertifyError::TangentOrientationFlips { .. } => {
+            "its surfaces' normals change from agreeing to opposing along it, where its \
+             description says they are tangent all along it"
+        }
         CertifyError::ArmCollapsed { .. } => {
             concat!("it is not ", geom_brep::dihedral_arm_clause!())
         }
@@ -3604,6 +3608,7 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
             ..
         }
         | CertifyError::TangentCertificateUnsupported
+        | CertifyError::TangentDriftUnargued { .. }
         | CertifyError::PlaneNurbs(P::Unsupported { .. })
         | CertifyError::AnalyticRung3(A::Unsupported { .. }) => KIND,
         // A stored edge reaches no lane by a caller's dispatch, so a
@@ -3659,7 +3664,8 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
                 refusal: geom_brep::RowRefusal::OffSide | geom_brep::RowRefusal::Singular,
                 ..
             }
-            | CertifyError::TangentCertificateUnsupported => NOT_YET_ENDING,
+            | CertifyError::TangentCertificateUnsupported
+            | CertifyError::TangentDriftUnargued { .. } => NOT_YET_ENDING,
             CertifyError::Band(_) => TOLERANCE,
             CertifyError::ChartImageUnavailable { .. }
             | CertifyError::StatedImageMissed { .. }
@@ -3687,7 +3693,8 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
             // no decision owns; a lane refusal's ending is total
             // (`PlaneNurbsRefusal::ending`, `AnalyticRung3Refusal::ending`).
             | CertifyError::PlaneNurbs(_)
-            | CertifyError::AnalyticRung3(_) => {
+            | CertifyError::AnalyticRung3(_)
+            | CertifyError::TangentOrientationFlips { .. } => {
                 unreachable!("a refusal whose ending its own type gives always has one")
             }
         }),

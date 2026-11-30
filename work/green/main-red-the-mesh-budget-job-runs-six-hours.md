@@ -32,3 +32,20 @@ PR CI slower than its alarm is P0 (`work/README.md`, Priority). Any PR that sele
 ## What is owed
 
 Find what made these tests (or the `budget` feature's instrumentation in them) about 150× slower since 11-21: bisect on main, or time the named tests at opt-level 1 with and without `--features budget`. Fix the cause, and decide whether this job should run the slow set at all (the `test` job runs it under nextest's filter). Not measured: whether the same tests are slow under the `test` job's nextest run.
+
+## Evidence from PR 7872 (SPLICE `splice/leaf-wall-closed-lift`, 2026-11-30)
+
+- Run 46291786858 (head `7850b53e7`): the job was **cancelled at the 6 h
+  hosted-runner limit** (18:19 → 00:19 UTC), so `gate ok` failed with every
+  other job green.
+- Locally, one box, `cargo nextest run -p mesh --features budget` at
+  opt-level 1 (the job's test profile):
+  - `lift_probes::the_spline_section_bodies_read_lifts_that_close`: 437 s;
+  - three `quadric_pair_sections` ball rows still running past 1020 s;
+  - `two_rods_crossing_build_and_mesh` and
+    `a_loops_edges_read_simple_knots_at_every_scale`: over 240 s each with
+    that PR's only `src` change (`topo::spline_trim`) reverted to
+    `origin/main`'s.
+
+  So the cost is main's, and nextest's process-per-test spelling is slow
+  as well, not only `cargo test`'s.
