@@ -39,17 +39,22 @@
 //!    neither wall exists yet (mint-time `Intersection` is impossible);
 //!    once both do it is re-described where it rests, its certified
 //!    carrier and interval kept. Walls on one surface key (a circle's
-//!    canonical cut, or where a closed wall's chart wraps)
-//!    under-determine it, and it rests as an image in that one chart
+//!    canonical cut, `swept::Join::Cut`) under-determine it, and it
+//!    rests as an image in that one chart
 //!    ([`topo::Body::describe_at_rest`]). Across two surfaces the strut's
 //!    whole wedge decides ([`topo::edge_wedge_description`], the fold
-//!    tier 3 reads at every station, levered at the walls' extent): a
-//!    crease is the pair's `Intersection`, restated through
-//!    [`topo::Body::restate_stored_edge`]; a smooth join stores what the
-//!    must-carry rule demands (jet-determinate ⇒ `TangentIntersection`,
-//!    under-determined ⇒ the pair's conventional description at rest);
-//!    in band ⇒ the typed [`ExtrudeError::SliverJoin`]; stations that
-//!    disagree ⇒ the typed [`ExtrudeError::SmoothJoinRefuted`].
+//!    tier 3 reads at every station, levered at the walls' extent; the
+//!    code is `swept::rest_by_wedge`, which the cap rims and the loft's
+//!    hinges share): a crease is the pair's `Intersection`, restated
+//!    through [`topo::Body::restate_stored_edge`]; a smooth join stores
+//!    what the must-carry rule demands (jet-determinate ⇒
+//!    `TangentIntersection`, under-determined ⇒ the pair's conventional
+//!    description at rest); in band ⇒ the typed
+//!    [`ExtrudeError::SliverJoin`]; stations that disagree ⇒ the typed
+//!    [`ExtrudeError::SmoothJoinRefuted`]. Resting an under-determined
+//!    join re-asks the rule over the pair (`describe_at_rest`), which
+//!    can still refuse as [`ExtrudeError::Op`] carrying
+//!    `RestJoinUndecided` or `RestJoinMixed`.
 //! 5. **Top cap.** The seed face's surface (pending since
 //!    `mvfs`) is replaced by the translated loop's
 //!    cap plane.
@@ -99,13 +104,10 @@ use topo::construction::Construct;
 
 use geom::Curve3;
 use geom::Surface;
-use geom_brep::{
-    EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource, MustCarryDescription,
-    WedgeRefusal,
-};
+use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource, WedgeRefusal};
 use geom_core::{
-    Affine3, Band, BandError, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion,
-    Sign, Tol, Vec3,
+    Band, BandError, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Tol,
+    Vec3,
 };
 use profile::{SegmentKind, ValidatedLoop, ValidatedProfile};
 use topo::construction::{FaceSurface, MefSite, MevCreated, MevSite};
@@ -113,8 +115,8 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::swept;
 use crate::swept::{
-    CapEnd, CosurfaceNames, Placing, SweptChord, Unit2, Unit3, cap_plane, decide, face_surface_key,
-    placed_segment_spec, sketch_chord, sketch_direction,
+    CapEnd, Collapsed, CosurfaceNames, Placing, SweptChord, Unit2, Unit3, cap_plane, decide,
+    face_surface_key, placed_segment_spec, sketch_chord, sketch_direction,
 };
 
 /// The predicate names this verb's cosurface decision reports under
@@ -191,12 +193,7 @@ pub struct Extruded<T: topo::AtRestPolicy> {
     /// The built body, the door's leaf ([`topo::AtRestPolicy::leaf`]):
     /// finished at `f64` and `Probe`, tier 2 alone at the box scalars,
     /// where the consumer that takes a finished body finishes it. A body
-    /// the leaf refuses refuses the door ([`ExtrudeError::NotFinished`]): among them a
-    /// cap rim the dihedral lever reads definitely SMOOTH, which keeps
-    /// the conventional description (module docs, step 6) and is
-    /// refused as `topo::ValidationError::SliverDihedral` under
-    /// `material_wedge_side`, since a smooth cap–wall pair has no
-    /// material side.
+    /// the leaf refuses refuses the door ([`ExtrudeError::NotFinished`]).
     pub body: T::Leaf,
     /// The solid.
     pub solid: SolidKey,
@@ -237,12 +234,9 @@ pub struct SideWall {
     pub face: FaceKey,
     /// The strut (join) edge at the run's leading vertex — the start
     /// vertex of `segments[0]` — joining this wall to the previous
-    /// run's. After the upgrade pass a corner join carries
-    /// `Intersection`; a smooth join carries `TangentIntersection`
-    /// where the two walls' jet determines the locus and an image at
-    /// rest in the previous wall's chart where it does not. A station
-    /// inside the run (every later segment's start vertex) has no
-    /// entity.
+    /// run's, described as the [module docs](mod@crate::extrude)' step 4 says. A
+    /// station inside the run (every later segment's start vertex) has
+    /// no entity.
     pub strut: EdgeKey,
     /// The CANONICAL segments the wall sweeps (the vocabulary
     /// [`crate::BandWall::segments`] uses), listed in the order the
@@ -709,15 +703,6 @@ struct Sweep<T: Real> {
     w: Vec3<T>,
     length: T,
     course: Course<T>,
-    /// The sketch plane's normal, the frame's decided axis.
-    normal: Unit3<T>,
-}
-
-impl<T: Real> Sweep<T> {
-    /// The sweep's unit direction ([`Course::dir`] off the sketch normal).
-    fn dir(self) -> Unit3<T> {
-        self.course.dir(self.normal)
-    }
 }
 
 /// What every loop's sweep reads and none changes: the extrusion, the
@@ -744,6 +729,16 @@ impl<T: Real> SweepContext<T> {
             tol,
         }
     }
+
+    /// The sketch plane's normal, the frame's third axis.
+    fn normal(self) -> Unit3<T> {
+        Unit3::from_frame(self.place.w())
+    }
+
+    /// The sweep's unit direction ([`Course::dir`] off the sketch normal).
+    fn dir(self) -> Unit3<T> {
+        self.sweep.course.dir(self.normal())
+    }
 }
 
 /// A strut-edge spec: `ExtrudedPoint` description, straight-line
@@ -756,22 +751,21 @@ impl<T: Real> SweepContext<T> {
 /// The two share the role and nothing else, which is why they do not
 /// share a name.
 fn extruded_strut_spec<T: Real>(
+    ctx: SweepContext<T>,
     point: Point2<T>,
-    place: Affine3<T>,
     q_bottom: Point3<T>,
-    sweep: Sweep<T>,
 ) -> EdgeCurveSpec<T> {
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::Scaffold(MappedCurve::whole(
             MappedSource::ExtrudedPoint {
                 point,
-                place,
-                vec: sweep.w,
+                place: ctx.place.to_affine(),
+                vec: ctx.sweep.w,
             },
         )),
-        carrier: Curve3::line(q_bottom, sweep.dir().unit()),
+        carrier: Curve3::line(q_bottom, ctx.dir().unit()),
         param_start: T::zero(),
-        param_end: sweep.length,
+        param_end: ctx.sweep.length,
     }
 }
 
@@ -780,16 +774,6 @@ fn extruded_strut_spec<T: Real>(
 /// carrying segment `j`).
 struct LoopBase {
     hes: Vec<topo::HalfEdgeKey>,
-}
-
-/// One loop's swept traversal, each wall run collapsed to one segment.
-struct Collapsed<T: Real> {
-    /// The collapsed segments, in swept order.
-    segs: Vec<WallSeg<T>>,
-    /// How each collapsed segment's wall meets its predecessor's.
-    joins: Vec<swept::Join>,
-    /// Each collapsed segment's canonical member segments.
-    members: Vec<Vec<usize>>,
 }
 
 /// Extrudes a validated profile into a closed solid.
@@ -885,25 +869,21 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         }
     };
     let reverse = course.reversed();
-    let sweep = Sweep {
-        w,
-        length,
-        course,
-        normal: Unit3::from_frame(profile.plane().normal()),
-    };
+    let sweep = Sweep { w, length, course };
     let ctx = SweepContext::new(place, sweep, band, tol);
 
     // ---- Swept traversals, each wall run collapsed to one segment
     // (`swept::collapse_runs`: a station inside a run has no entity),
     // and world points, per loop. The runs are decided up front from
     // the segments alone, before anything is minted. ----
-    let mut runs: Vec<Collapsed<T>> = Vec::with_capacity(profile.loops().len());
+    let mut runs: Vec<Collapsed<WallSeg<T>>> = Vec::with_capacity(profile.loops().len());
     for (li, lp) in profile.loops().iter().enumerate() {
         let segs = wall_segments(lp, reverse);
         if profile::is_full_turn(&segs) {
             // One segment, so no run to collapse.
             runs.push(Collapsed {
-                members: vec![vec![segs[0].chord.canonical_segment]],
+                members: vec![vec![0]],
+                canonical: vec![vec![segs[0].chord.canonical_segment]],
                 joins: vec![swept::Join::Corner],
                 segs,
             });
@@ -913,24 +893,24 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
             &segs,
             |_| true,
             SIDE_COSURFACE,
-            band,
+            ctx.band,
             |j, source| ExtrudeError::CosurfaceEscalated {
                 loop_index: li,
                 vertex_index: segs[j].chord.canonical_vertex,
                 source,
             },
         )?;
-        let col = swept::collapse_runs(&segs, &swept::joins(&segs, &pair), |seg, next| WallSeg {
-            chord: seg.chord.continued(&next.chord),
-            ..seg
-        });
-        runs.push(Collapsed {
-            members: col.canonical_members(|s| segs[s].chord.canonical_segment),
-            segs: col.segs,
-            joins: col.joins,
-        });
+        runs.push(swept::collapse_runs(
+            &segs,
+            &swept::joins(&segs, &pair),
+            |seg, next| WallSeg {
+                chord: seg.chord.continued(&next.chord),
+                ..seg
+            },
+            |seg| seg.chord.canonical_segment,
+        ));
     }
-    let world = |p: Point2<T>| place.transform_point(Point3::new(p.x, p.y, T::zero()));
+    let world = |p: Point2<T>| ctx.place.transform_point(Point3::new(p.x, p.y, T::zero()));
     let points: Vec<Vec<Point3<T>>> = runs
         .iter()
         .map(|lp| lp.segs.iter().map(|s| world(s.chord.a)).collect())
@@ -947,7 +927,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     let mut built = Body::<T>::new();
     let mut body = built.begin_surgery();
     let bottom_cap = FaceSurface::New {
-        surface: cap_plane(place, reverse, CapEnd::Start),
+        surface: cap_plane(ctx.place, reverse, CapEnd::Start),
         sense: true,
     };
     // A loop swept whole in phases 1–2 (a one-segment loop, which is
@@ -955,7 +935,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     let mut swept_early: Vec<Option<LoopSwept>> = (0..runs.len()).map(|_| None).collect();
     let mut bases = Vec::with_capacity(runs.len());
     let (seed, bottom_face, anchor) = if profile::is_full_turn(outer) {
-        let seed = body.mvfs(qs[0] + w, true)?;
+        let seed = body.mvfs(qs[0] + ctx.sweep.w, true)?;
         let turn = sweep_full_turn(&mut body, ctx, &outer[0], seed.r#loop, qs[0], bottom_cap)?;
         bases.push(LoopBase {
             hes: vec![turn.near_in_wall],
@@ -971,8 +951,8 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                 r#loop: seed.r#loop,
             },
             qs[1],
-            placed_segment_spec(&outer[0], place, qs[0], tol),
-            tol,
+            placed_segment_spec(&outer[0], ctx.place, qs[0], ctx.tol),
+            ctx.tol,
         )?;
         hes.push(first.he_plus);
         let mut prev = first;
@@ -983,8 +963,8 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                     he2: prev.he_minus,
                 },
                 qs[j],
-                placed_segment_spec(&outer[j - 1], place, qs[j - 1], tol),
-                tol,
+                placed_segment_spec(&outer[j - 1], ctx.place, qs[j - 1], ctx.tol),
+                ctx.tol,
             )?;
             hes.push(m.he_plus);
             prev = m;
@@ -994,9 +974,9 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                 he1: prev.he_minus,
                 he2: first.he_plus,
             },
-            placed_segment_spec(&outer[n - 1], place, qs[n - 1], tol),
+            placed_segment_spec(&outer[n - 1], ctx.place, qs[n - 1], ctx.tol),
             bottom_cap,
-            tol,
+            ctx.tol,
         )?;
         hes.push(close.he_plus);
         let anchor = hes[0];
@@ -1015,9 +995,9 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
             let (turn, ()) = swept::full_turn_hole(
                 &mut body,
                 anchor,
-                hq[0] + w,
+                hq[0] + ctx.sweep.w,
                 bottom_face,
-                tol,
+                ctx.tol,
                 |b, ring, disc| {
                     let turn = sweep_full_turn(b, ctx, &segs[0], ring, hq[0], disc)?;
                     Ok::<_, ExtrudeError>((turn, ()))
@@ -1032,13 +1012,13 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         // Grow the hole chain inside a ring planted at its first
         // vertex; the ring keeps the forward chain, and the face the
         // chain closes is the transient disc.
-        let (ring, _) = swept::plant_hole_ring(&mut body, anchor, hq[0], tol)?;
+        let (ring, _) = swept::plant_hole_ring(&mut body, anchor, hq[0], ctx.tol)?;
         let mut hole_hes = Vec::with_capacity(m);
         let first = body.mev(
             MevSite::Lone { r#loop: ring },
             hq[1],
-            placed_segment_spec(&segs[0], place, hq[0], tol),
-            tol,
+            placed_segment_spec(&segs[0], ctx.place, hq[0], ctx.tol),
+            ctx.tol,
         )?;
         hole_hes.push(first.he_plus);
         let mut prev = first;
@@ -1049,8 +1029,8 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                     he2: prev.he_minus,
                 },
                 hq[j],
-                placed_segment_spec(&segs[j - 1], place, hq[j - 1], tol),
-                tol,
+                placed_segment_spec(&segs[j - 1], ctx.place, hq[j - 1], ctx.tol),
+                ctx.tol,
             )?;
             hole_hes.push(mv.he_plus);
             prev = mv;
@@ -1060,9 +1040,9 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                 he1: prev.he_minus,
                 he2: first.he_plus,
             },
-            placed_segment_spec(&segs[m - 1], place, hq[m - 1], tol),
+            placed_segment_spec(&segs[m - 1], ctx.place, hq[m - 1], ctx.tol),
             swept::transient_disc(bottom_surface),
-            tol,
+            ctx.tol,
         )?;
         hole_hes.push(close.he_plus);
         // Consume the disc: its loop becomes the bottom cap's ring —
@@ -1113,19 +1093,17 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                 .edge;
             upgrade_rim(
                 &mut body,
+                ctx,
                 bottom_rim,
                 li,
                 segs[j].chord.canonical_segment,
-                band,
-                tol,
             )?;
             upgrade_rim(
                 &mut body,
+                ctx,
                 top_rims[li][j],
                 li,
                 segs[j].chord.canonical_segment,
-                band,
-                tol,
             )?;
         }
     }
@@ -1133,7 +1111,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     body.close_already_checked();
 
     Ok(Extruded {
-        body: T::leaf(built, tol).map_err(|findings| ExtrudeError::NotFinished { findings })?,
+        body: T::leaf(built, ctx.tol).map_err(|findings| ExtrudeError::NotFinished { findings })?,
         solid: seed.solid,
         shell: seed.shell,
         top: top_face,
@@ -1144,30 +1122,19 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
 }
 
 /// Sweeps one loop of the seed face: struts, one wall per run, join
-/// classification (module docs, steps 3–4). Returns the per-segment
-/// faces and top rims in swept order, and the walls.
+/// classification (module docs, steps 3–4). Returns the walls and their
+/// top rims, in swept order.
 fn sweep_loop<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     ctx: SweepContext<T>,
     loop_index: usize,
-    lp: &Collapsed<T>,
+    lp: &Collapsed<WallSeg<T>>,
     hes: &[topo::HalfEdgeKey],
     qs: &[Point3<T>],
 ) -> Result<LoopSwept, ExtrudeError> {
-    let Collapsed {
-        segs,
-        joins,
-        members,
-    } = lp;
-    let SweepContext {
-        sweep,
-        place,
-        top_place,
-        band,
-        tol,
-    } = ctx;
+    let (segs, joins) = (&lp.segs, &lp.joins);
     let n = segs.len();
-    let w = sweep.w;
+    let w = ctx.sweep.w;
 
     // Struts: one swept vertex per (collapsed) segment's start.
     let mut struts: Vec<MevCreated> = Vec::with_capacity(n);
@@ -1178,8 +1145,8 @@ fn sweep_loop<T: Decide + topo::AtRestPolicy>(
                 he2: hes[j],
             },
             qs[j] + w,
-            extruded_strut_spec(segs[j].chord.a, place.to_affine(), qs[j], sweep),
-            tol,
+            extruded_strut_spec(ctx, segs[j].chord.a, qs[j]),
+            ctx.tol,
         )?);
     }
 
@@ -1191,10 +1158,10 @@ fn sweep_loop<T: Decide + topo::AtRestPolicy>(
         |j| struts[j].he_minus,
         |body, j, faces| {
             let surface = side_surface(body, ctx, segs, joins, faces, j, qs);
-            let top = placed_segment_spec(&segs[j], top_place, qs[j] + w, tol);
+            let top = placed_segment_spec(&segs[j], ctx.top_place, qs[j] + w, ctx.tol);
             Ok::<_, ExtrudeError>(Some((top, surface)))
         },
-        tol,
+        ctx.tol,
     )?;
     // Every segment sweeps a wall, so every one has its face and top rim.
     let Some(faces) = walls.faces.into_iter().collect::<Option<Vec<FaceKey>>>() else {
@@ -1210,47 +1177,28 @@ fn sweep_loop<T: Decide + topo::AtRestPolicy>(
         let k_prev = face_surface_key(body, faces[(j + n - 1) % n]);
         let k_next = face_surface_key(body, faces[j]);
         if k_prev == k_next {
-            // One surface on both sides: an image in that chart, not
-            // its SEAM even on a periodic wall — the seam is the
-            // `u_ref` meridian, and an extruded wall's chart is not
-            // aimed at its own wrap edge.
-            body.describe_at_rest(strut.edge, tol)?;
+            // One surface on both sides (a circle's canonical cut): an
+            // image in that chart, not its wrap edge, which bounds one
+            // face where this strut bounds two.
+            body.describe_at_rest(strut.edge, ctx.tol)?;
             continue;
         }
-        // Two surfaces: the strut's whole wedge decides.
-        let vertex_index = segs[j].chord.canonical_vertex;
-        let demanded = topo::edge_wedge_description(body, strut.edge, band).unwrap_or_else(|| {
-            unreachable!(
-                "strut {:?} was minted with a certified line between two live walls",
-                strut.edge
-            )
-        });
-        match demanded {
-            Ok(MustCarryDescription::Intrinsic(description)) => {
-                body.restate_stored_edge(strut.edge, description, tol)?;
-            }
-            Ok(MustCarryDescription::Conventional) => body.describe_at_rest(strut.edge, tol)?,
-            Err(WedgeRefusal::InBand(escalation)) => {
-                return Err(ExtrudeError::SliverJoin {
-                    loop_index,
-                    vertex_index,
-                    escalation,
-                });
-            }
-            Err(WedgeRefusal::Mixed(mixed)) => {
-                return Err(ExtrudeError::SmoothJoinRefuted {
-                    edge: strut.edge,
-                    mixed,
-                });
-            }
-        }
+        let edge = strut.edge;
+        swept::rest_by_wedge(body, edge, ctx.band, ctx.tol, |refusal| match refusal {
+            WedgeRefusal::InBand(escalation) => ExtrudeError::SliverJoin {
+                loop_index,
+                vertex_index: segs[j].chord.canonical_vertex,
+                escalation,
+            },
+            WedgeRefusal::Mixed(mixed) => ExtrudeError::SmoothJoinRefuted { edge, mixed },
+        })?;
     }
 
     let walls = (0..n)
         .map(|j| SideWall {
             face: faces[j],
             strut: struts[j].edge,
-            segments: members[j].clone(),
+            segments: lp.canonical[j].clone(),
             bottom_rim: body
                 .get_half_edge(hes[j])
                 .unwrap_or_else(|| {
@@ -1284,13 +1232,6 @@ fn sweep_full_turn<T: Decide + topo::AtRestPolicy>(
     q: Point3<T>,
     near_cap: FaceSurface<T>,
 ) -> Result<swept::FullTurn, ExtrudeError> {
-    let SweepContext {
-        sweep,
-        place,
-        top_place,
-        tol,
-        ..
-    } = ctx;
     let wall = side_surface(
         body,
         ctx,
@@ -1300,33 +1241,32 @@ fn sweep_full_turn<T: Decide + topo::AtRestPolicy>(
         0,
         &[q],
     );
-    let far = q + sweep.w;
-    let back = Vec3::zero() - sweep.w;
+    let far = q + ctx.sweep.w;
     let strut = EdgeCurveSpec {
         description: EdgeDescriptionSpec::Scaffold(MappedCurve::whole(
             MappedSource::ExtrudedPoint {
                 point: seg.chord.a,
-                place: top_place.to_affine(),
-                vec: back,
+                place: ctx.top_place.to_affine(),
+                vec: Vec3::zero() - ctx.sweep.w,
             },
         )),
-        carrier: Curve3::line(far, sweep.dir().reversed().unit()),
+        carrier: Curve3::line(far, ctx.dir().reversed().unit()),
         param_start: T::zero(),
-        param_end: sweep.length,
+        param_end: ctx.sweep.length,
     };
     let turn = swept::build_full_turn(
         body,
         r#loop,
         q,
-        placed_segment_spec(seg, top_place, far, tol),
+        placed_segment_spec(seg, ctx.top_place, far, ctx.tol),
         wall,
         strut,
-        placed_segment_spec(seg, place, q, tol),
+        placed_segment_spec(seg, ctx.place, q, ctx.tol),
         near_cap,
-        tol,
+        ctx.tol,
     )?;
     let wall_key = face_surface_key(body, turn.wall);
-    swept::describe_wrap_edge(body, turn.strut, wall_key, tol)?;
+    swept::describe_wrap_edge(body, turn.strut, wall_key, ctx.tol)?;
     Ok(turn)
 }
 
@@ -1439,8 +1379,9 @@ fn side_surface<T: Real>(
             // `place · (centre, 0)` — the same computation the rim
             // carrier makes, so cylinder and BOTTOM rim circle agree
             // bit-identically. TOP rim centers are computed through
-            // `top_place = translation(w) ∘ place`, which associates
-            // differently than `c_world + w` — the agreement there is
+            // `top_place`, the frame with its origin moved by `w`, which
+            // places a centre as `R·c + (o + w)` rather than
+            // `c_world + w = (R·c + o) + w` — the agreement there is
             // ulp-level, not bitwise (M2 PR 4 review, A7). Certified
             // and deterministic either way: the residual gates bound
             // the drift and identical inputs replay identical bits.
@@ -1463,17 +1404,9 @@ fn side_surface<T: Real>(
     FaceSurface::New { surface, sense }
 }
 
-/// Upgrades one cap–wall rim edge to `Intersection { cap, wall,
-/// witness }` (module docs, step 6 — the ratified rim decision). The
-/// witness is the **carrier's mid-parameter point** — the S2 witness
-/// contract (`WitnessMidpoint`): for arc rims the chord midpoint lies
-/// off the carrier by the sagitta, so `carrier(mid)` is the only honest
-/// mint. The certified carrier and parameter interval are kept verbatim:
-/// the stored edge is re-described ([`Body::restate_stored_edge`]). The
-/// rim's whole wedge decides, levered at the cap's and wall's extent
-/// ([`topo::edge_wedge_description`]): a crease upgrades; a smooth join
-/// stores what the must-carry rule demands (the arm below); in band is
-/// the typed [`ExtrudeError::SliverRim`].
+/// Re-describes one cap–wall rim by its whole wedge
+/// ([`swept::rest_by_wedge`]; module docs, step 6, the ratified rim
+/// decision): in band is the typed [`ExtrudeError::SliverRim`].
 //
 // The must-carry arm: no admitted input is known to reach a smooth rim
 // (kept or retired by
@@ -1493,32 +1426,19 @@ fn side_surface<T: Real>(
 // conventional locus.
 fn upgrade_rim<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
+    ctx: SweepContext<T>,
     edge: EdgeKey,
     loop_index: usize,
     segment_index: usize,
-    band: Band,
-    tol: Tol,
 ) -> Result<(), ExtrudeError> {
-    let demanded = topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
-        unreachable!("rim {edge:?} was minted by this extrude with a certified carrier")
-    });
-    match demanded {
-        Ok(MustCarryDescription::Intrinsic(description)) => {
-            body.restate_stored_edge(edge, description, tol)?;
-        }
-        Ok(MustCarryDescription::Conventional) => body.describe_at_rest(edge, tol)?,
-        Err(WedgeRefusal::InBand(escalation)) => {
-            return Err(ExtrudeError::SliverRim {
-                loop_index,
-                segment_index,
-                escalation,
-            });
-        }
-        Err(WedgeRefusal::Mixed(mixed)) => {
-            return Err(ExtrudeError::SmoothJoinRefuted { edge, mixed });
-        }
-    }
-    Ok(())
+    swept::rest_by_wedge(body, edge, ctx.band, ctx.tol, |refusal| match refusal {
+        WedgeRefusal::InBand(escalation) => ExtrudeError::SliverRim {
+            loop_index,
+            segment_index,
+            escalation,
+        },
+        WedgeRefusal::Mixed(mixed) => ExtrudeError::SmoothJoinRefuted { edge, mixed },
+    })
 }
 
 #[cfg(test)]

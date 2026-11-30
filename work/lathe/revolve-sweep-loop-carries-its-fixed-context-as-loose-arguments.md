@@ -17,14 +17,15 @@ dropped its three `too_many_arguments` allows).
 
 The revolve carries the same shape:
 
-- `crates/sweep/src/revolve/partial.rs`, `sweep_loop` (~:486): 11
-  arguments under `#[allow(clippy::too_many_arguments)]`, noted "the
-  arguments are the sweep's fixed context" — `frame`, `theta`,
-  `axis_c`, `far`, `band`, `tol` travel loose beside the per-loop
-  inputs.
-- `crates/sweep/src/revolve/turn.rs`, `sweep_turn` (~:38): 10
-  arguments, noted "the sweep's fixed context, as `sweep_loop`'s" —
-  `frame`, `theta`, `axis_c`, `tol` again.
+- `sweep_loop` (`crates/sweep/src/revolve/partial.rs`): 11 arguments
+  under `#[allow(clippy::too_many_arguments)]`, noted "the arguments
+  are the sweep's fixed context". `frame`, `theta`, `axis_c`, `far`,
+  `band` and `tol` travel loose beside the per-loop inputs.
+- `sweep_turn` (`crates/sweep/src/revolve/turn.rs`): 10 arguments,
+  noted "the sweep's fixed context, as `sweep_loop`'s". `frame`,
+  `theta`, `axis_c` and `tol` again.
+- `finish_partial` (`crates/sweep/src/revolve/partial.rs`): 9
+  arguments under the same allow, noted "one internal call site".
 
 The note is the observation that these are one value built once at the
 door. Not fixed by STRUT: the revolve is LATHE's ground, and a context
