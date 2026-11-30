@@ -54,16 +54,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::approx::band;
-use geom_core::{Point3, Tol};
+use geom_core::Tol;
 use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{Chain, ChainClosure};
-use sweep::test_support::keyed::{
-    bored_block_of_arcs, boss_of_arcs, disc_of_arcs, dome, pocket_of_arcs,
-};
+use sweep::test_support::keyed::dome;
 use sweep::test_support::{
-    Cap, assert_z_rim_census, cube, dome_rims, resolved_links, walked_chains, walked_links,
-    wedge_fill,
+    cube, dome_rims, n_arc_rims, resolved_links, walked_chains, walked_links, wedge_fill,
 };
 use topo::{Body, EdgeKey, VertexKey, validate_geometric};
 
@@ -197,41 +194,27 @@ fn carve_and_check(body: &Body<f64>, arcs: &[EdgeKey], signed: f64, what: &str) 
 /// the check reads it.
 #[test]
 fn every_junction_of_every_walked_chain_touches_both_its_links() {
-    // (name, body, its rim of arcs), each rim counted against its
-    // circle as it is read.
-    let mut closed: Vec<(String, Body<f64>, Vec<EdgeKey>)> = Vec::new();
-    let mid = |z: f64| Point3::new(L / 2.0, L / 2.0, z);
+    // (name, (body, its rim of arcs, counted against its circle))
+    let mut closed: Vec<(String, (Body<f64>, Vec<EdgeKey>))> = Vec::new();
     for n in 2..=5 {
-        let (name, disc) = (format!("{n}-arc disc"), disc_of_arcs(n, R, 1.0, tol()));
-        let rim = disc.cap_rim(0, Cap::Top);
-        assert_z_rim_census(&disc, &rim, Point3::new(0.0, 0.0, 1.0), R, n, &name);
-        closed.push((name, disc.into_body(), rim));
+        closed.push((format!("{n}-arc disc"), n_arc_rims::disc_top(n, R, 1.0, tol())));
     }
     for n in 2..=4 {
-        let (name, bore) = (
+        closed.push((
             format!("{n}-arc bore"),
-            bored_block_of_arcs(n, L, 1.0, R, tol()),
-        );
-        let rim = bore.cap_rim(1, Cap::Top);
-        assert_z_rim_census(&bore, &rim, mid(1.0), R, n, &name);
-        closed.push((name, bore.into_body(), rim));
-        let (name, boss) = (
+            n_arc_rims::bore_top(n, L, 1.0, R, tol()),
+        ));
+        closed.push((
             format!("{n}-arc boss"),
-            boss_of_arcs(n, L, R, 1.0, 2.0, tol()),
-        );
-        let rim = boss.foot();
-        assert_z_rim_census(&boss, &rim, mid(L), R, n, &name);
-        closed.push((name, boss.into_body(), rim));
-        let (name, pocket) = (
+            n_arc_rims::boss_foot(n, L, R, 1.0, 2.0, tol()),
+        ));
+        closed.push((
             format!("{n}-arc pocket"),
-            pocket_of_arcs(n, L, R, 1.5, tol()),
-        );
-        let rim = pocket.floor();
-        assert_z_rim_census(&pocket, &rim, mid(1.5), R, n, &name);
-        closed.push((name, pocket.into_body(), rim));
+            n_arc_rims::pocket_floor(n, L, R, 1.5, tol()),
+        ));
     }
     let mut walks = 0;
-    for (name, body, arcs) in &closed {
+    for (name, (body, arcs)) in &closed {
         let n = arcs.len();
         let mut orders: Vec<Vec<EdgeKey>> = (0..n)
             .map(|k| {
@@ -296,11 +279,8 @@ fn assert_incident(chain: &Chain<f64>, name: &str) {
 #[test]
 fn n_arc_discs_carve_the_annulus_at_the_convex_closed_form() {
     for n in 2..=5 {
-        let body = disc_of_arcs(n, R, 1.0, tol());
-        let arcs = body.cap_rim(0, Cap::Top);
-        let what = format!("{n}-arc disc");
-        assert_z_rim_census(&body, &arcs, Point3::new(0.0, 0.0, 1.0), R, n, &what);
-        carve_and_check(&body, &arcs, -corner_fill(true), &what);
+        let (body, arcs) = n_arc_rims::disc_top(n, R, 1.0, tol());
+        carve_and_check(&body, &arcs, -corner_fill(true), &format!("{n}-arc disc"));
     }
 }
 
@@ -310,11 +290,8 @@ fn n_arc_discs_carve_the_annulus_at_the_convex_closed_form() {
 #[test]
 fn n_arc_pocket_floors_carve_the_annulus_at_the_concave_closed_form() {
     for n in 2..=4 {
-        let body = pocket_of_arcs(n, L, R, 1.5, tol());
-        let arcs = body.floor();
-        let what = format!("{n}-arc pocket");
-        assert_z_rim_census(&body, &arcs, Point3::new(L / 2.0, L / 2.0, 1.5), R, n, &what);
-        carve_and_check(&body, &arcs, corner_fill(true), &what);
+        let (body, arcs) = n_arc_rims::pocket_floor(n, L, R, 1.5, tol());
+        carve_and_check(&body, &arcs, corner_fill(true), &format!("{n}-arc pocket"));
     }
 }
 
@@ -326,16 +303,10 @@ fn n_arc_pocket_floors_carve_the_annulus_at_the_concave_closed_form() {
 #[test]
 fn n_arc_bores_and_boss_feet_carve_the_ladder_at_their_closed_forms() {
     for n in 2..=4 {
-        let bore = bored_block_of_arcs(n, L, 1.0, R, tol());
-        let arcs = bore.cap_rim(1, Cap::Top);
-        let what = format!("{n}-arc bore");
-        assert_z_rim_census(&bore, &arcs, Point3::new(L / 2.0, L / 2.0, 1.0), R, n, &what);
-        carve_and_check(&bore, &arcs, -corner_fill(false), &what);
+        let (bore, arcs) = n_arc_rims::bore_top(n, L, 1.0, R, tol());
+        carve_and_check(&bore, &arcs, -corner_fill(false), &format!("{n}-arc bore"));
 
-        let boss = boss_of_arcs(n, L, R, 1.0, 2.0, tol());
-        let arcs = boss.foot();
-        let what = format!("{n}-arc boss: the foot rim is the N arcs the top cuts");
-        assert_z_rim_census(&boss, &arcs, Point3::new(L / 2.0, L / 2.0, L), R, n, &what);
+        let (boss, arcs) = n_arc_rims::boss_foot(n, L, R, 1.0, 2.0, tol());
         carve_and_check(&boss, &arcs, corner_fill(false), &format!("{n}-arc boss"));
     }
 }

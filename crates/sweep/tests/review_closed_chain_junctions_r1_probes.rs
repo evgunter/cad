@@ -24,8 +24,8 @@ use sweep::blend::battery::Convexity;
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{BlendError, BlendRefusal};
 use sweep::blend::{Chain, ChainClosure};
-use sweep::test_support::keyed::{bored_block_of_arcs, boss_of_arcs, disc_of_arcs, pocket_of_arcs};
-use sweep::test_support::{Cap, assert_z_rim_census, walked_chains, wedge_fill};
+use sweep::test_support::keyed::disc_of_arcs;
+use sweep::test_support::{Cap, assert_z_rim_census, n_arc_rims, walked_chains, wedge_fill};
 use sweep::{Extrusion, extrude};
 use topo::{Body, EdgeKey, VertexKey, validate_geometric};
 
@@ -119,35 +119,20 @@ fn assert_pairing_is_the_bodys(
     );
 }
 
-/// The rims of the unit's closed fixtures, each read off its record:
-/// the disc's top cap rim, the bore's top cap rim, the boss's foot and
-/// the pocket's floor, of `n` arcs each.
 fn disc_rim(n: usize) -> (Body<f64>, Vec<EdgeKey>) {
-    let disc = disc_of_arcs(n, R, 1.0, tol());
-    let rim = disc.cap_rim(0, Cap::Top);
-    assert_z_rim_census(&disc, &rim, Point3::new(0.0, 0.0, 1.0), R, n, "disc");
-    (disc.into_body(), rim)
+    n_arc_rims::disc_top(n, R, 1.0, tol())
 }
 
 fn bore_rim(n: usize) -> (Body<f64>, Vec<EdgeKey>) {
-    let bore = bored_block_of_arcs(n, L, 1.0, R, tol());
-    let rim = bore.cap_rim(1, Cap::Top);
-    assert_z_rim_census(&bore, &rim, Point3::new(L / 2.0, L / 2.0, 1.0), R, n, "bore");
-    (bore.into_body(), rim)
+    n_arc_rims::bore_top(n, L, 1.0, R, tol())
 }
 
 fn boss_rim(n: usize) -> (Body<f64>, Vec<EdgeKey>) {
-    let boss = boss_of_arcs(n, L, R, 1.0, 2.0, tol());
-    let rim = boss.foot();
-    assert_z_rim_census(&boss, &rim, Point3::new(L / 2.0, L / 2.0, L), R, n, "boss");
-    (boss.into_body(), rim)
+    n_arc_rims::boss_foot(n, L, R, 1.0, 2.0, tol())
 }
 
 fn pocket_rim(n: usize) -> (Body<f64>, Vec<EdgeKey>) {
-    let pocket = pocket_of_arcs(n, L, R, 1.5, tol());
-    let rim = pocket.floor();
-    assert_z_rim_census(&pocket, &rim, Point3::new(L / 2.0, L / 2.0, 1.5), R, n, "pocket");
-    (pocket.into_body(), rim)
+    n_arc_rims::pocket_floor(n, L, R, 1.5, tol())
 }
 
 /// The unit's closed fixtures, N = 2…6 on the disc and 2…5 elsewhere,
