@@ -1592,3 +1592,8 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - The merged head adds only merges of main and tracker edits to the green head `9e0e0a06`. The one job not green is the inherited mesh-budget job.
   - The lane's state-sync commit (folding its duplicate mesh-budget row) arrived alongside mine. I kept its version.
   - Lane `session_01VyvYnLJbshaEc4H9aza7SV` is archived.
+- 2026-11-30 04:00Z — **PR 7876 fix pass reported**, head `5f73d605`. CI run 46347757664 is green except the inherited mesh-budget job. Dropping the nextest cost comment took the PR off tier `all`, and with it the three inherited reds.
+  - **The MAJOR:** an exit is now read only for an end decided on its edges, and `holds` keeps the side bound inside the ball `near` certified. Both probes are now rows.
+  - **The mutants:** the union of both reviewers' mutants is killed by named rows, except three that are argued by magnitude.
+  - **The rest:** the pin is structural; the rows are filed or updated; klein walls 3/4 are unchanged; `off_face` costs 0.19 s across klein's test.
+- 2026-11-30 04:01Z — **PR 7876 confirming review dispatched**, on the fix head, reviewing the whole unit. Reviewer is Fable 5.2. No draw is taken and no row is recorded (rule 12). The tier reason is a soundness MAJOR fixed in certified logic.
