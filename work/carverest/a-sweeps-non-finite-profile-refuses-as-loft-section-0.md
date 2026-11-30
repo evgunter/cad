@@ -1,7 +1,7 @@
 ---
 id: a-sweeps-non-finite-profile-refuses-as-loft-section-0
 kind: issue
-title: sweep_body refuses a profile holding a non-finite value as LoftError::SectionNotFinite { section: 0 }, naming a loft section a sweep does not have
+title: a path sweep refuses in a loft's words one layer up (LoftError, and two flat SkinError arms), naming sections, slabs and section indices a sweep does not have
 status: open
 opened: 2026-11-29
 priority: P3
@@ -33,3 +33,46 @@ and the loft's keeps its index.
 
 **Confidence**: sure (read from the code; no test pins the sweep's
 text).
+
+## The whole class (widened 2026-11-30, PR 7871's review)
+
+The non-finite profile is one site of a class: every `LoftError` the
+shared engine produces for a sweep speaks of loft sections, and its
+recourse tells the author to move a section they never wrote. A path
+sweep's sections are its stations, which the path's carry places, so
+the author's levers are the path, the station count and the profile.
+Sites, in `crates/sweep/src/loft.rs` (`impl LoftError { fn write }`)
+unless named:
+
+- `LoftError::SectionNotFinite { section: 0 }` (`fn build`, :834;
+  text :596): the case above.
+- `LoftError::PlacementNotFinite { section }` (`fn build`, :831; text
+  :601): "section {i}'s placement is not finite … give the placement
+  finite values". The carry refuses a non-finite station first
+  (`SkinError::StationNotFinite`, `PathCarry::place`), so this is
+  reached only by a station that passes `SketchPlane::from_frame` and
+  fails `build`'s `is_bounded` test; not verified either way.
+- The stacking door's texts (:606–:749): `ReversedStacking`,
+  `DegenerateStacking`, `PinnedCorner`, `CornerEscalated`,
+  `JointEscalated`, `SectionsTouch`, `ClearanceUndecided`,
+  `ClearanceFault`, `FarSectionNotForward`, `FarStackingEscalated`,
+  `StackingEscalated`, all naming "loft sections {k} and {k+1}" and,
+  where they have one, a recourse that moves or reorders sections.
+  `DegenerateStacking` is reached in practice: 480 of the review's
+  path-sweep differential cases render "loft sections 0 and 1 do not
+  step along section 0's normal … move section 1 along section 0's
+  normal".
+- `LoftError::SectionRim` (:574, :583): "loft section {i}'s arc rim …
+  loft at v-degree 2 or more", reachable from a degree-1 sweep.
+- Two flat `SkinError` arms (`crates/sweep/src/skin.rs`):
+  `TooFewSections` (:530, from `PathCarry::of` at `stations < 2`)
+  renders "{have} sections were given … supply more sections", and
+  `BadDegree` (:564, from `check_degree`) "for {k} sections", where the
+  sweep's count is its stations.
+
+Why not in PR 7871: the `SkinError` repair wraps a refusal of the
+profile's own data, which needs only a locus. These sites are
+refusals about the stack, and a sweep's version needs its own recourse
+(add stations, smooth the path) as well as its own noun, so the fix is
+a sweep wrapper or a `stations`-aware rendering of `LoftError` and its
+Python tags, a design question of its own.
