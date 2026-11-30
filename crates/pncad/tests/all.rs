@@ -5770,18 +5770,25 @@ fn the_root_readers_read_statements_not_lines() {
 ///   the document layer's trace resolution
 ///   (`editor_core::trace`) runs a traced step from it. A modeller
 ///   writes the traced step, and the document resolves it.
+/// - `reversed_joint`, where joint `j` of a chain lands when the chain
+///   is reversed: the document layer's loop anchor
+///   (`editor_core::eval::anchor`) maps a canonical vertex back to the
+///   program's with it, and `CanonicalStructure::canonical_vertex`
+///   reads it too. A modeller names vertices as authored, and the
+///   document maps them.
 ///
 /// The list is checked in both directions — a future interior root
 /// export is a finding, and a stale entry fails. It once held
 /// `RawLoop`, the minting tier, which left the shipped root surface
 /// behind that crate's `test-support` feature instead
 /// ([`code_without_cfg_gated`] is what makes the scan agree).
-const PROFILE_NOT_CARRIED: [&str; 5] = [
+const PROFILE_NOT_CARRIED: [&str; 6] = [
     "PINNED_UNDER_GUIDANCE",
     "Pen",
     "decision_subject",
     "is_full_turn",
     "pen",
+    "reversed_joint",
 ];
 
 /// **The document layer's guard, for the other layer curated the same

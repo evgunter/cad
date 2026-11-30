@@ -444,9 +444,8 @@ impl<T: Real> RealizedBody<T> {
         self.body.get_face(k).is_some().then_some(k)
     }
 
-    /// Operand A's edge `edge` as the result names it: itself where the
-    /// result is A's arena. `None` where A's material is absent or the
-    /// edge did not survive.
+    /// Operand A's edge `edge` as the result names it, as
+    /// [`Self::a_face`] reads A's faces.
     #[must_use]
     pub fn a_edge(&self, edge: EdgeKey) -> Option<EdgeKey> {
         let k = match self.naming.a_keys {
@@ -457,7 +456,7 @@ impl<T: Real> RealizedBody<T> {
     }
 
     /// **Operand A's rim through `edges`, as the result holds it,
-    /// whole**, as [`Self::b_rim`] reads B's.
+    /// whole**: [`Self::b_rim`] for operand A, through [`Self::a_edge`].
     ///
     /// # Panics
     ///
