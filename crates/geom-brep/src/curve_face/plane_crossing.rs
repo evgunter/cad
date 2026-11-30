@@ -139,7 +139,10 @@ pub fn plane_crossing_lane<T: crate::ScalarLanes>(
         (Some(conic), _) => PlaneCrossingLane::Conic(conic_plane_meet(
             &conic,
             &Span::new(carrier, (t0, t1)),
-            &plane(plane_origin, plane_normal),
+            (
+                &plane(plane_origin, plane_normal),
+                (plane_origin, plane_normal),
+            ),
             band,
         )),
         (None, geom::Curve3::Line(_)) => PlaneCrossingLane::Line,
@@ -161,7 +164,10 @@ fn plane<T: Decide>(origin: geom_core::Point3<T>, normal: geom_core::Vec3<T>) ->
 fn conic_plane_meet<T: crate::ScalarLanes>(
     conic: &dyn geom::Conic<T>,
     span: &Span<'_, T>,
-    plane: &geom::Surface<T>,
+    plane: (
+        &geom::Surface<T>,
+        (geom_core::Point3<T>, geom_core::Vec3<T>),
+    ),
     band: Band,
 ) -> ConicPlaneMeet<T> {
     use super::pose::{Formed, Pose, PoseRefusal, PoseRung};

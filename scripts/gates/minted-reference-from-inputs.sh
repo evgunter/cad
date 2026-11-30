@@ -33,6 +33,12 @@
 #                                 read only through the norm of a
 #                                 direction's components in it;
 #   topo/src/side_reader.rs       a ray's aim, which no output keeps;
+#   geom-brep/src/curve_face/{line_quadric,plane_crossing}.rs  a cone or
+#                                 a plane handed to the within-band
+#                                 reader, which reads it by its apex or
+#                                 origin and its axis alone (limb 2's twin
+#                                 re-derives the reference): no output
+#                                 keeps it, and no verdict reads it;
 #   topo/src/boolean/section_cert.rs  a ruling chart and the section
 #                                 witnesses: no output keeps them, but a
 #                                 verdict may read them, which is filed
@@ -61,6 +67,8 @@ BASIS_HOMES=(
   crates/topo/src/boxes.rs
   crates/topo/src/cover.rs
   crates/topo/src/side_reader.rs
+  crates/geom-brep/src/curve_face/line_quadric.rs
+  crates/geom-brep/src/curve_face/plane_crossing.rs
   crates/topo/src/boolean/section_cert.rs
 )
 

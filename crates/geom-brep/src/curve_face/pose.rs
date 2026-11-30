@@ -859,15 +859,16 @@ fn plane<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    let geom::Surface::Plane { .. } = *surface else {
+    let geom::Surface::Plane { frame, .. } = *surface else {
         return Err(
             PoseRefusal::Fault("the plane arm was handed a surface that is not a plane").into(),
         );
     };
+    let (origin, normal) = (frame.origin(), frame.axis());
     let carrier = span.carrier();
     let (t0, t1) = span.params();
     match (carrier.conic(), carrier) {
-        (Some(conic), _) => plane_conic(span, &conic, surface, band),
+        (Some(conic), _) => plane_conic(span, &conic, (surface, (origin, normal)), band),
         (None, &geom::Curve3::Line(line)) => Ok(plane_line(span, line, (t0, t1), surface, band)?),
         (None, _) => Err(PoseRefusal::Fault(
             "the plane arm was handed a carrier that is not a line or a conic",
@@ -940,15 +941,9 @@ fn plane_line<T: ScalarLanes>(
 pub(super) fn plane_conic<T: ScalarLanes>(
     span: &Span<'_, T>,
     conic: &dyn geom::Conic<T>,
-    surface: &geom::Surface<T>,
+    (surface, (origin, normal)): (&geom::Surface<T>, (Point3<T>, geom_core::Vec3<T>)),
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    let geom::Surface::Plane { frame, .. } = *surface else {
-        return Err(
-            PoseRefusal::Fault("the plane arm was handed a surface that is not a plane").into(),
-        );
-    };
-    let (origin, normal) = (frame.origin(), frame.axis());
     let (t0, t1) = span.params();
     let near = geom::mid_param(t0, t1);
     let (d0, a, b) = crate::curve_pair::pose::height(conic, origin, normal);

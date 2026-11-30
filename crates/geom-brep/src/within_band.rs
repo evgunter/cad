@@ -28,7 +28,7 @@
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{
-    Band, Bounds, CertifiedEnclosure, Decide, Indeterminate, Margin, MarginDiag, Real,
+    Band, Bounds, CertifiedEnclosure, Decide, Indeterminate, Interval, Margin, MarginDiag, Real,
 };
 
 use crate::AnalyticRung3Refusal;
@@ -137,15 +137,14 @@ pub(crate) fn as_limb(
     }
 }
 
-/// The parameters stage 2 reads, as fractions of the span, the middle
-/// first.
-const MISS_POINTS: [f64; 5] = [0.5, 0.0, 1.0, 0.25, 0.75];
-
-/// **Stage 2: a measured miss** — the first of [`MISS_POINTS`] whose
-/// point's distance from `surface` is decided past the band, with the
-/// classifier's margin, or `None`. Each point's distance is read from
-/// below ([`distance_floor`]) in the scalar's arithmetic, so a decided
-/// miss is a miss of the carrier, whatever the scalar rounds.
+/// **Stage 2: a measured miss** — the first of the span's middle, ends
+/// and quarters whose point's distance from `surface` is decided past the band, with the
+/// classifier's margin, or `None`. The distance is the enclosure's own
+/// metred quantity read at the point: the surface's canonical form in
+/// its chart frame, in certification arithmetic, over its metres
+/// conversion there ([`crate::pcurve_cache::projected::distance_floor`],
+/// a certified lower bound), so a decided miss is a miss of the carrier
+/// whatever the scalar rounds.
 fn measured_miss<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
@@ -153,59 +152,45 @@ fn measured_miss<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
 ) -> Option<MarginDiag> {
     let twin = crate::pcurve_cache::limb2_twin(surface);
-    MISS_POINTS.into_iter().find_map(|k| {
-        let t = t0 + (t1 - t0) * T::from_f64(k);
-        let floor = distance_floor(&twin, carrier.eval(t))?;
-        match decide_reported("within_band_miss", Margin::of(floor), band) {
+    let chart =
+        crate::curve_face::composite::chart(&twin, Interval::from_certified, |x| x.is_certified())
+            .ok()?;
+    let lift = |p: geom_core::Point3<T>| {
+        let at = geom_core::Point3::new(
+            Interval::from_certified(p.x),
+            Interval::from_certified(p.y),
+            Interval::from_certified(p.z),
+        ) - chart.origin;
+        geom_core::Vec3::new(
+            at.dot(chart.axes[0]),
+            at.dot(chart.axes[1]),
+            at.dot(chart.axes[2]),
+        )
+    };
+    let shares = [
+        T::from_f64(0.5),
+        T::from_f64(0.0),
+        T::from_f64(1.0),
+        T::from_f64(0.25),
+        T::from_f64(0.75),
+    ];
+    shares.into_iter().find_map(|k| {
+        let t = t0 + (t1 - t0) * k;
+        let q = lift(carrier.eval(t));
+        let (num, den) = chart
+            .form
+            .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()])?;
+        let value = *num.first()? / *den.first()?;
+        let floor = crate::pcurve_cache::projected::distance_floor(chart.meters, value, q);
+        match decide_reported(
+            "within_band_miss",
+            Margin::of(Interval::from_bounds(floor, floor)),
+            band,
+        ) {
             Ok(decided) if decided.sign != geom_core::Sign::Zero => Some(decided.margin),
             Ok(_) | Err(_) => None,
         }
     })
-}
-
-/// **A point's distance from an analytic surface, from below**, in
-/// metres: `|g(p)|` for a signed `g` that is zero on the surface and
-/// 1-Lipschitz in space, over its Lipschitz constant — a plane's offset,
-/// a sphere's `|p − c| − R`, a wall's `ρ − R`, the double cone's
-/// elevation ([`crate::cone_elevation`]) over `√(sin²α + cos²α)`, a
-/// torus's `√((ρ − R)² + h²) − r` — read in the surface's orthonormal
-/// twin ([`crate::pcurve_cache::limb2_twin`]). `None` for a surface with
-/// no such form.
-fn distance_floor<T: Decide>(twin: &Surface<T>, p: geom_core::Point3<T>) -> Option<T> {
-    let radial = |frame: geom::Frame<T>| {
-        let (h, w) = crate::implicit::axial_radial(p, frame.origin(), frame.axis());
-        (h, w.norm())
-    };
-    let g = match *twin {
-        Surface::Plane { frame, .. } => (p - frame.origin()).dot(frame.axis()),
-        Surface::Sphere { frame, radius, .. } => (p - frame.origin()).norm() - radius,
-        Surface::Cylinder { frame, radius, .. } => radial(frame).1 - radius,
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let (sin, cos) = half_angle.sin_cos();
-            let (h, rho) = radial(frame);
-            crate::implicit::cone_offset(rho, h.abs(), sin, cos)
-                / (sin.powi(2) + cos.powi(2)).sqrt()
-        }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        }
-        | Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            let (h, rho) = radial(frame);
-            ((rho - major_radius).powi(2) + h.powi(2)).sqrt() - minor_radius
-        }
-        Surface::Nurbs(_) | Surface::Approx(_) => return None,
-    };
-    Some(g.abs())
 }
 
 /// **What a scalar reads through the certified lanes**: the sealed
