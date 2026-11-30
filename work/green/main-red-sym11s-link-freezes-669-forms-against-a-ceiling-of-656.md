@@ -5,7 +5,7 @@ title: main red: editor-core sym11_the_exact_channel_never_contradicts_past_the_
 status: open
 opened: 2026-11-30
 priority: P1
-cost: S
+cost: E
 ---
 
 
