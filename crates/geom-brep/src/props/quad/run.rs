@@ -432,7 +432,7 @@ impl<'c> Run<'c> {
 /// value, so none decides it; a point or poisoned margin is no
 /// enclosure to narrow. Read off the escalation itself, so a predicate
 /// reaching here that is not enclosure-shaped refines nothing.
-fn refinable(cause: &geom_core::Indeterminate) -> bool {
+pub(super) fn refinable(cause: &geom_core::Indeterminate) -> bool {
     cause.margin.kind() == geom_core::MarginKind::Enclosure && !cause.terminal_sliver
 }
 
@@ -526,7 +526,8 @@ mod tests {
     use geom_core::Bounds;
 
     use super::super::net::PatchRect;
-    use super::super::trimmed::{Curvature, OuterRule};
+    use super::super::test_target;
+    use super::super::trimmed::{OuterRule, PolyChart, Quotient};
     use super::super::{patch, rational, rotational};
     use crate::props::bracket::pt;
     use crate::props::spiric;
@@ -555,11 +556,23 @@ mod tests {
     #[test]
     fn the_work_wall_buys_each_lane_its_measured_rounds() {
         type Cost<'a> = &'a dyn Fn(usize) -> usize;
-        let unit = PatchRect::new((0.0, 1.0, 0.0, 1.0)).unwrap();
         let bare: (&[f64], &[f64]) = (&[], &[]);
-        let exact = OuterRule::Exact(Vec::new());
-        let composite = OuterRule::Composite(Box::new(Curvature::of(None, None, None)));
-        let rows: [(&str, Cost<'_>, usize); 12] = [
+        // A rule's cost reads its kind and the bidegree it is handed, not
+        // its chart: any net mints one of each.
+        let kv = geom_core::spline::KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+        let corners: Vec<_> = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
+            .map(|(x, y)| [pt(x), pt(y), pt(1.0)])
+            .to_vec();
+        let flat = test_target::patch(&kv, &kv, &corners, &[1.0; 4]);
+        let tilted = test_target::patch(&kv, &kv, &corners, &[1.0, 1.0, 2.0, 2.0]);
+        let poly = PolyChart::of(&flat);
+        let unit = Interval::from_bounds(0.0, 1.0);
+        let quotient = Quotient::of(&tilted, unit, unit).unwrap();
+        let exact = OuterRule::Exact(Vec::new(), &poly);
+        let composite = OuterRule::Composite(Box::new(poly.integrand()));
+        let rational = OuterRule::Rational(Box::new(quotient.integrand()));
+        let unit = PatchRect::new((0.0, 1.0, 0.0, 1.0)).unwrap();
+        let rows: [(&str, Cost<'_>, usize); 14] = [
             (
                 "rational composite",
                 &|r| rational::round_cost(unit, bare, false, r),
@@ -611,6 +624,16 @@ mod tests {
                 "trimmed (5, 2) composite at the fallback's floor, 3 iso chords",
                 &|r| composite.round_cost((5, 2), 0, 3, r),
                 5,
+            ),
+            (
+                "trimmed rational (2, 3) chart, 1 image and 3 iso chords (the teapot's spout walls)",
+                &|r| rational.round_cost((2, 3), 1, 3, r),
+                5,
+            ),
+            (
+                "trimmed rational bilinear chart, 1 image and 2 iso chords",
+                &|r| rational.round_cost((1, 1), 1, 2, r),
+                9,
             ),
         ];
         for (lane, cost, want) in rows {

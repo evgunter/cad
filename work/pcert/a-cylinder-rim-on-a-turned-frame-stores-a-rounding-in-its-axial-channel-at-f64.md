@@ -2,7 +2,9 @@
 id: a-cylinder-rim-on-a-turned-frame-stores-a-rounding-in-its-axial-channel-at-f64
 kind: issue
 title: A circle square to a cylinder's axis is stored with a rounding residue in its axial channel where the outline is built off the axes, at f64, so the injectivity check reads a fillet strip's end arc as a curve and its corner by the ruling run on past the vertex (traced on one test)
-status: open
+status: closed
+closed: 2026-11-25
+pr: 7738
 opened: 2026-11-22
 priority: P0
 cost: E
@@ -169,7 +171,41 @@ another pair (`Uncertified { 3v1, 4v1, Edge(6v1), Departure }`) and at
 `work/embed/a-generic-mirror-refuses-at-interval-a-body-that-holds-at-f64.md`.
 
 Pinned as it reads, its `f64` half:
-`self_intersection_proves_injectivity::the_ring_and_the_interval_block_refuse_mirrored_across_a_generic_plane`
+`self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane`
 (the ring's `f64` refusal).
+
+**On main `17e78d9c90` (2026-11-24, `embed/wave3-land-next`)** the
+sighting stands: the mirrored ring's rim rows still store the rounding
+(`a: 2.8e-17` and `5.6e-17`, `b: 1.4e-17` and `2.8e-17`) and the ring
+still refuses at `f64` (`Uncertified { 3v1, 4v1, Edge(6v1), Departure }`).
+
+## Closed (PCERT, 2026-11-25)
+
+`cylinder_rim_axial` decides the axial amplitude at
+`pcurve_cylinder_chart_axial` at every scalar, as the cone arm decides
+`pcurve_cone_chart_axial`: a sup decided `Zero` writes both terms zero,
+a point rounding off zero at `f64` included. Only two exact zeros skip
+the decision. What a dropped pair held is now charged to check 4's
+`Drift` term (`Derivation::CylinderMoving`'s `rim`): the re-derivation
+drops the same terms, so no fidelity term saw it, and
+`envelope_lemma_fuzz`'s pinned sweep found the envelope under the
+sampled sup on an in-band tilted rim (1.24e-10 against 3.64e-10) until
+it was charged. The traced plate drawn turned 30° and the uneven plate
+mirrored across a generic plane (the second sighting) both read
+`Embedded` now; their pins in `self_intersection_proves_injectivity`
+are flipped to it, and the unit row
+(`cylinder_rim_rows`) holds the `f64` rounding `−6.9e−18` zeroed.
+The 11 candidate tests on EMBED's gate branch were not run here.
+
+**On main `2f92f7ad7b` (2026-11-30, `embed/clip-vertex`)** the third
+sighting no longer reads: the mirrored ring's four rim rows store an
+exact zero axial channel (`Free { c, a: 0.0, b: 0.0, l: 0.0 }`), the
+mirrored ring holds at `f64` (21 candidate pairs, 135 cells, 44
+certified, none refused), and the row that pinned the refusal now
+asserts the hold
+(`self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane`).
+The image's rows are derived at completion (`topo::mirror_body` carries
+none).
+
 
 - 2026-11-24 — **From EMBED (lane `embed/verdict-read`, PR 7666): a sighting, the uneven plate's mirror image.** The rounded plate of `one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror` (`crates/sweep/tests/self_intersection_proves_injectivity.rs`), mirrored by `topo::mirror_body` across `x = 0` and across the plane through `(0.2, −0.1, 0.3)` with normal `(0.3, −0.5, 0.81)`, is refused by tier 3's local battery (`topo::geometric`): 16 findings on the `x = 0` image, the first `EdgeCertification { … Row { … refusal: Image(Some(EnvelopeTerm(FidelityU))) } }`. Until PR 7666 the row asked the embedding question of that body bare and pinned `Embedded` across `x = 0`; the question now reads tier 3's verdict, so the row pins tier 3's refusal. Whether this is this row's cause or a second one is not traced.
