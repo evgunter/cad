@@ -11,33 +11,26 @@
 //! not cited. A point rides beside a key only where the entity alone
 //! does not say where; no refusal carries one today, so each answers
 //! `None`.
+//!
+//! **One exception: a subtract whose tool's solids rest on each other.**
+//! The cut runs against the tool's fused material
+//! (`nary::cut_by_material`), and a refusal it raises keeps the
+//! material's keys on its `B` side, which are not the tool's: `Through`
+//! reads them back on the built path only.
 
-use super::SharedStarts;
 use super::{BooleanError, CarryRefusal, Cell, NaryRefusal, Operand, RefusedRow, SectorRead};
-use crate::entity::{EdgeKey, FaceKey, ShellKey, VertexKey};
+use super::{CarveStep, SharedStarts};
+use crate::carve::CarveError;
+use crate::entity::EntityId;
+use crate::lineage::LineageRows;
 use crate::validate::ValidationError;
 use geom_core::Point3;
 
-/// One entity a refusal cites.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SiteKey {
-    /// A face.
-    Face(FaceKey),
-    /// An edge.
-    Edge(EdgeKey),
-    /// A vertex.
-    Vertex(VertexKey),
-    /// A shell, where the refusal is about a shell as a whole.
-    Shell(ShellKey),
-}
-
-impl From<Cell> for SiteKey {
-    fn from(cell: Cell) -> Self {
-        match cell {
-            Cell::Vertex(v) => Self::Vertex(v),
-            Cell::Edge(e) => Self::Edge(e),
-            Cell::Face(f) => Self::Face(f),
-        }
+fn of_cell(cell: Cell) -> EntityId {
+    match cell {
+        Cell::Vertex(v) => EntityId::Vertex(v),
+        Cell::Edge(e) => EntityId::Edge(e),
+        Cell::Face(f) => EntityId::Face(f),
     }
 }
 
@@ -49,7 +42,7 @@ pub struct SiteEntry<S> {
     /// Whose body the key indexes.
     pub side: S,
     /// The entity.
-    pub key: SiteKey,
+    pub key: EntityId,
     /// A point on the entity.
     pub point: Option<Point3<f64>>,
 }
@@ -73,13 +66,24 @@ pub enum NarySide {
 struct Site<S>(Vec<SiteEntry<S>>);
 
 impl<S: PartialEq> Site<S> {
-    fn cite(mut self, side: S, key: SiteKey) -> Self {
-        if !self.0.iter().any(|e| e.side == side && e.key == key) {
-            self.0.push(SiteEntry {
-                side,
-                key,
-                point: None,
-            });
+    fn cite(self, side: S, key: EntityId) -> Self {
+        self.push(SiteEntry {
+            side,
+            key,
+            point: None,
+        })
+    }
+
+    /// `entry`, unless an entry with no point already cites its entity
+    /// and it carries none either.
+    fn push(mut self, entry: SiteEntry<S>) -> Self {
+        let held = entry.point.is_none()
+            && self
+                .0
+                .iter()
+                .any(|e| e.point.is_none() && e.side == entry.side && e.key == entry.key);
+        if !held {
+            self.0.push(entry);
         }
         self
     }
@@ -95,7 +99,7 @@ impl BooleanError {
     /// an arm added to the error says what it cites before it compiles.
     #[must_use]
     pub fn site(&self) -> Vec<SiteEntry<Operand>> {
-        use SiteKey::{Edge, Face, Shell, Vertex};
+        use EntityId::{Edge, Face, HalfEdge, Shell, Solid, Vertex};
         let s = Site(Vec::new());
         match self {
             Self::CurvedBooleanUnsupported { operand, face, .. }
@@ -159,10 +163,10 @@ impl BooleanError {
                 s.cite(*operand, Edge(cause.edge))
             }
             Self::InsideOutOperand { operand, errors } => {
-                // A solid-wide finding has no entity smaller than the
-                // operand; a shell's winding names its shell.
                 errors.iter().fold(s, |s, e| match e {
                     ValidationError::ShellWinding { shell, .. } => s.cite(*operand, Shell(*shell)),
+                    ValidationError::NegativeVolume { solid }
+                    | ValidationError::SliverInsideOut { solid } => s.cite(*operand, Solid(*solid)),
                     _ => s,
                 })
             }
@@ -249,10 +253,14 @@ impl BooleanError {
                     SectorRead::Pierce(f) => s.cite(other, Face(*f)),
                     SectorRead::Pair(v) => s.cite(other, Vertex(*v)),
                 });
-                // The in-band edge leaves the cited vertex, which says
-                // where it is; its key is a half-edge, no site key.
-                match in_band.and_then(|b| b.face) {
-                    Some(f) => s.cite(other, Face(f)),
+                match in_band {
+                    Some(b) => {
+                        let s = s.cite(*operand, HalfEdge(b.edge));
+                        match b.face {
+                            Some(f) => s.cite(other, Face(f)),
+                            None => s,
+                        }
+                    }
                     None => s,
                 }
             }
@@ -269,12 +277,12 @@ impl BooleanError {
             Self::ToolSeatUnread {
                 cells: [c, d],
                 ..
-            } => s.cite(Operand::B, (*c).into()).cite(Operand::B, (*d).into()),
+            } => s.cite(Operand::B, of_cell(*c)).cite(Operand::B, of_cell(*d)),
             Self::CarryRefused { row, refusal } => match (row, refusal) {
                 (
                     RefusedRow::Carried(operand) | RefusedRow::RingTie(operand),
                     CarryRefusal::Unmapped { cell, .. },
-                ) => s.cite(*operand, (*cell).into()),
+                ) => s.cite(*operand, of_cell(*cell)),
                 // A found row indexes the run's working set, and the other
                 // refusals' cells are images in the result or cells the op
                 // minted.
@@ -294,6 +302,39 @@ impl BooleanError {
                 face,
                 ..
             } => s.cite(*operand, Vertex(*vertex)).cite(*operand, Face(*face)),
+            Self::LineageRow { rows, key, .. } => match rows {
+                LineageRows::EdgeDivisions(Some(operand)) | LineageRows::NullEdgeCopies(operand) => {
+                    s.cite(*operand, of_cell(*key))
+                }
+                // A split's list, or a list over the combined body or the
+                // result, whose keys are no operand's.
+                LineageRows::EdgeDivisions(None)
+                | LineageRows::Fusions
+                | LineageRows::Substitutions
+                | LineageRows::FaceDivisions
+                | LineageRows::ConeCopies => s,
+            },
+            Self::Carve { step, error } => match (step, error) {
+                (
+                    CarveStep::Kept(operand),
+                    CarveError::KeptStartsAtDropped { half_edge, vertex },
+                ) => s
+                    .cite(*operand, HalfEdge(*half_edge))
+                    .cite(*operand, Vertex(*vertex)),
+                (CarveStep::Kept(operand), CarveError::KeptSharesEdge { half_edge, edge }) => s
+                    .cite(*operand, HalfEdge(*half_edge))
+                    .cite(*operand, Edge(*edge)),
+                (CarveStep::Kept(operand), CarveError::KeptLoopHoldsDropped { lone, vertex }) => s
+                    .cite(*operand, EntityId::Loop(*lone))
+                    .cite(*operand, Vertex(*vertex)),
+                // A count or an unresolved key, or a carve of the combined
+                // body.
+                (
+                    CarveStep::Kept(_),
+                    CarveError::NotOneSolid(_) | CarveError::Unresolved(_),
+                )
+                | (CarveStep::Combine | CarveStep::Fallback, _) => s,
+            },
             // The payload names a question, a tolerance or an operand
             // whole, and no entity.
             Self::Band(_)
@@ -311,16 +352,15 @@ impl BooleanError {
             | Self::NonFiniteSectorChord { .. }
             | Self::UnderflowedSectorChord { .. }
             | Self::Euler(_)
+            | Self::Join(_)
             | Self::OneRecordUncertified { .. }
             | Self::SplitLineage(_)
-            | Self::LineageRow { .. }
             | Self::Containment(_)
-            | Self::Carve { .. }
             // Keys of the fuse's own operands: the fold's accumulation
             // and a solid carved out of B, or a face of their union.
             | Self::ToolFuseRefused { .. }
-            // Keys of the combined or result body.
-            | Self::Join(_)
+            // Keys of the combined or result body, or section faces the
+            // run minted.
             | Self::JoinUndecided(_)
             | Self::JoinCarrierUnsupported { .. }
             | Self::EdgeUndescribed { .. }
@@ -345,9 +385,10 @@ impl NaryRefusal {
     /// accumulation whose body its key indexes: a judgement's operands
     /// are its two members; a step's are the fold's body before it
     /// ([`NarySide::Accumulated`], or member 0 at the first step) and the
-    /// member it joins; a member's box read is that member's alone, both
-    /// operand tags of its refusal indexing it. Empty for an arity
-    /// refusal, which cites no member's entity.
+    /// member it joins. A member's box read is that member's alone: its
+    /// refusal is a `ClassificationInvariant` today, which cites nothing,
+    /// and an operand tag one cited would index that member. Empty for an
+    /// arity refusal, which cites no member's entity.
     #[must_use]
     pub fn site(&self) -> Vec<SiteEntry<NarySide>> {
         let before = |member: usize| match member {
@@ -359,11 +400,14 @@ impl NaryRefusal {
                 .site()
                 .into_iter()
                 .fold(Site(Vec::new()), |s, e| {
-                    let side = match e.side {
-                        Operand::A => a,
-                        Operand::B => b,
-                    };
-                    s.cite(side, e.key)
+                    s.push(SiteEntry {
+                        side: match e.side {
+                            Operand::A => a,
+                            Operand::B => b,
+                        },
+                        key: e.key,
+                        point: e.point,
+                    })
                 })
                 .0
         };
@@ -384,10 +428,111 @@ impl NaryRefusal {
                 joining,
             } => {
                 Site(Vec::new())
-                    .cite(before(*member), SiteKey::Face(*face))
-                    .cite(NarySide::Member(*member), SiteKey::Face(*joining))
+                    .cite(before(*member), EntityId::Face(*face))
+                    .cite(NarySide::Member(*member), EntityId::Face(*joining))
                     .0
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::{NarySide, Operand};
+    use crate::boolean::{BooleanError, NaryRefusal};
+    use crate::entity::{EntityId, FaceKey};
+    use slotmap::KeyData;
+
+    fn face(n: u64) -> FaceKey {
+        FaceKey::from(KeyData::from_ffi(n | (1 << 32)))
+    }
+
+    /// A refusal citing one face of each operand.
+    fn pair() -> Box<BooleanError> {
+        Box::new(BooleanError::GermFrameUnsupported {
+            a_face: face(1),
+            a_kind: geom::SurfaceKind::Cone,
+            b_face: face(2),
+            b_kind: geom::SurfaceKind::Torus,
+        })
+    }
+
+    fn cited(refusal: &NaryRefusal) -> Vec<(NarySide, EntityId)> {
+        refusal.site().iter().map(|e| (e.side, e.key)).collect()
+    }
+
+    /// **A step's operand A is the fold's body before it**: member 0 at
+    /// the step joining member 1, the accumulation from the step joining
+    /// member 2 on; a judgement's are its two members, a box read's its
+    /// one member, and disagreeing verdicts cite the accumulation's face
+    /// and the joining member's.
+    #[test]
+    fn each_side_of_an_nary_refusal_is_tagged_by_whose_body_it_indexes() {
+        use NarySide::{Accumulated, Member};
+        let (a, b) = (EntityId::Face(face(1)), EntityId::Face(face(2)));
+        for (refusal, want) in [
+            (
+                NaryRefusal::Step {
+                    member: 1,
+                    error: pair(),
+                },
+                vec![(Member(0), a), (Member(1), b)],
+            ),
+            (
+                NaryRefusal::Step {
+                    member: 2,
+                    error: pair(),
+                },
+                vec![(Accumulated { before: 2 }, a), (Member(2), b)],
+            ),
+            (
+                NaryRefusal::Step {
+                    member: 4,
+                    error: pair(),
+                },
+                vec![(Accumulated { before: 4 }, a), (Member(4), b)],
+            ),
+            (
+                NaryRefusal::Judgement {
+                    a: 3,
+                    b: 1,
+                    error: pair(),
+                },
+                vec![(Member(3), a), (Member(1), b)],
+            ),
+            (
+                NaryRefusal::Hull {
+                    member: 2,
+                    error: pair(),
+                },
+                vec![(Member(2), a), (Member(2), b)],
+            ),
+            (
+                NaryRefusal::VerdictsDisagree {
+                    member: 3,
+                    face: face(1),
+                    joining: face(2),
+                },
+                vec![(Accumulated { before: 3 }, a), (Member(3), b)],
+            ),
+            (
+                NaryRefusal::VerdictsDisagree {
+                    member: 1,
+                    face: face(1),
+                    joining: face(2),
+                },
+                vec![(Member(0), a), (Member(1), b)],
+            ),
+            (NaryRefusal::Arity { members: 1 }, vec![]),
+        ] {
+            assert_eq!(cited(&refusal), want, "{refusal:?}");
+        }
+        assert_eq!(
+            pair().site().iter().map(|e| e.side).collect::<Vec<_>>(),
+            [Operand::A, Operand::B],
+            "the pair refusal cites A's face, then B's"
+        );
     }
 }

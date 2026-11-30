@@ -22,7 +22,7 @@ use topo::construction::Construct;
 use geom_brep::PlaneRung;
 use geom_core::{Point3, Tol};
 use topo::{
-    Body, BooleanDecision, BooleanError, LoopBoundary, MergeCoplanarError, Operand, SiteKey,
+    Body, BooleanDecision, BooleanError, EntityId, LoopBoundary, MergeCoplanarError, Operand,
 };
 
 /// The brick `[0, 4s]² × [0, s]`, its top face and the first half-edge
@@ -191,7 +191,7 @@ fn a_disc_on_its_hosts_plane_refuses_as_not_maximal() {
 
 /// The site's entries as `(side, key)`, its points checked absent: no
 /// refusal here knows a point the circle does not already say.
-fn cited<S: Copy>(site: &[topo::SiteEntry<S>]) -> Vec<(S, SiteKey)> {
+fn cited<S: Copy>(site: &[topo::SiteEntry<S>]) -> Vec<(S, EntityId)> {
     assert!(
         site.iter().all(|e| e.point.is_none()),
         "no point rides beside the circle"
@@ -220,7 +220,7 @@ fn the_not_maximal_refusal_cites_the_circle_on_its_operand() {
         let err = r.expect_err("the gate refuses the disc's operand");
         assert_eq!(
             cited(&err.site()),
-            [(side, SiteKey::Edge(circle))],
+            [(side, EntityId::Edge(circle))],
             "{what}: {err:?}"
         );
     }
@@ -271,7 +271,7 @@ fn an_nary_refusal_cites_the_circle_on_the_discs_member() {
         );
         assert_eq!(
             cited(&refusal.site()),
-            [(NarySide::Member(member), SiteKey::Edge(circle))],
+            [(NarySide::Member(member), EntityId::Edge(circle))],
             "{what}: {refusal:?}"
         );
     }

@@ -1572,7 +1572,7 @@ pub use boolean::{
     OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
     PierceRingRecord, Placed, PlacedBooleanError, ReductionContacts, RefusedRow, SectionUnbuilt,
     SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedStarts,
-    ShellOrientation, SideCode, SiteEntry, SiteKey, SlitFaceGap, SlitLineGap, SphereQuestion,
+    ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
     SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TorusConvention, UncutFace,
     UnreadPartner, VfContact, VoidContainment, VoidEvidence, VoidInsertError, VoidInserted,
     VvContact, WallRung, boolean_op_with, boolean_placed, boolean_reduce, decision_words,

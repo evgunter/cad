@@ -33,10 +33,11 @@ Announce on the owners' logs before landing.
 `NaryRefusal::site()` (`crates/topo/src/boolean/site.rs`): each cited
 entity as `SiteEntry { side, key, point }`, the side an `Operand` or a
 `NarySide` (`Member(i)`, or `Accumulated { before }`, the fold's body
-before the step joining `before`), the key a face, edge, vertex or
-shell. The per-variant table is the PR's body. What the payloads do
+before the step joining `before`), the key an `EntityId`. The per-variant table is the PR's body. What the payloads do
 not hold is filed on CLEAVETAIL:
 `cleavetail/a-boolean-refusal-whose-payload-holds-no-site`
 (`Escalated` and others answer empty) and
 `cleavetail/a-refusal-citing-a-minted-vertex-names-nothing-its-input-holds`
-(no refusal carries a point yet).
+(no refusal carries a point yet). A subtract by a resting tool's
+material cites the material's keys on `B`:
+`vgeom/a-cut-by-a-resting-tools-material-cites-the-materials-keys` (P1).

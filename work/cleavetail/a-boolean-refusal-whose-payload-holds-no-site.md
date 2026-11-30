@@ -1,7 +1,7 @@
 ---
 id: a-boolean-refusal-whose-payload-holds-no-site
 kind: issue
-title: Escalated, ToolFuseRefused and four refusals with untagged keys cite no site: BooleanError::site() answers empty for them
+title: Escalated, ToolFuseRefused and the refusals whose keys carry no operand cite no site: BooleanError::site() answers empty for them
 status: open
 opened: 2026-11-30
 priority: P2
@@ -30,10 +30,16 @@ answers empty for them and the picture can light nothing:
   — no operand tag, and no production site raises either on
   `BooleanError` (only `standing_rows.rs` builds one; the live raise is
   `SplitReduceError`'s). Either give them an operand or delete them.
-- **`Euler`, `Containment`, `SplitLineage`, `LineageRow`, `Carve`,
+- **`Euler`, `Join`, `Containment`, `SplitLineage`,
   `OneRecordUncertified`** — nested refusals whose keys carry no
-  operand. Most are kernel faults (row 4), where a site helps a bug
-  report more than a person; `Containment` is not.
+  operand. `Join` is raised on an operand's clone before the combine
+  (`join::germ_branch`), so its keys are an operand's, but not which
+  one. Most are kernel faults (row 4), where a site helps a bug report
+  more than a person; `Containment` is not. (`LineageRow` and `Carve`
+  are tagged where their payload names the operand:
+  `LineageRows::EdgeDivisions(Some(op))` / `NullEdgeCopies(op)`, and
+  `CarveStep::Kept(op)` with a kept/dropped cell. The rest of their arms
+  hold a split's, the combined body's or no key.)
 
 The repair, per variant: carry the cited keys with their operand (or
 side) in the payload, then give `site()` the arm. `site()` is

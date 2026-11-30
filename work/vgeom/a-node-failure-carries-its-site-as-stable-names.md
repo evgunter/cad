@@ -34,5 +34,8 @@ The kernel accessor landed with `vgeom/boolean-site`:
 `topo::BooleanError::site()` and `topo::NaryRefusal::site()`, entries
 `topo::SiteEntry { side, key, point }`. A key may be one the run
 minted (see `cleavetail/a-refusal-citing-a-minted-vertex-names-nothing-its-input-holds`),
-and a `SiteKey::Shell` stands for a whole shell; both need a
-translation, or a said "not named".
+and a key may be any `EntityId` (a shell, solid, loop or half-edge
+as well as a face, edge or vertex); each needs a translation, or a
+said "not named". A subtract by a resting tool's material cites the
+material's keys on `B` until
+`a-cut-by-a-resting-tools-material-cites-the-materials-keys` lands.

@@ -71,7 +71,7 @@ use geom_core::{Band, Point3, Tol, Vec3};
 use topo::test_support::VolumeOracle;
 use topo::{
     AlongFace, AtRestBody, BooleanError, BooleanErrorKind, BooleanOp, BooleanResult, CensusContact,
-    EntityId, Operand, SectorRead, SideCode, SiteKey, SolidContainment, ValidationError, intersect,
+    EntityId, Operand, SectorRead, SideCode, SolidContainment, ValidationError, intersect,
     mass_properties, point_in_solid, point_in_solid_of, readback, subtract, union,
     validate_geometric, validate_pseudomanifold,
 };
@@ -570,7 +570,36 @@ fn builds_where(
 }
 
 /// A refusal's site as `(operand, key)`, its points checked absent.
-fn site_of(err: &BooleanError) -> Vec<(Operand, SiteKey)> {
+/// The site `VertexReadTwice` owes: the vertex, its two reads on the
+/// other solid, then the in-band edge on its own and the face that
+/// refused it on the other, each entity once.
+fn read_twice_site(
+    x_is: Operand,
+    vertex: topo::VertexKey,
+    reads: [SectorRead; 2],
+    in_band: Option<topo::EdgeInBand>,
+) -> Vec<(Operand, EntityId)> {
+    let other = x_is.other();
+    let read = |r| match r {
+        SectorRead::Pierce(f) => (other, EntityId::Face(f)),
+        SectorRead::Pair(v) => (other, EntityId::Vertex(v)),
+    };
+    let mut want = vec![(x_is, EntityId::Vertex(vertex))];
+    want.extend(reads.map(read));
+    if let Some(b) = in_band {
+        want.push((x_is, EntityId::HalfEdge(b.edge)));
+        want.extend(b.face.map(|f| (other, EntityId::Face(f))));
+    }
+    let mut once = Vec::new();
+    for e in want {
+        if !once.contains(&e) {
+            once.push(e);
+        }
+    }
+    once
+}
+
+fn site_of(err: &BooleanError) -> Vec<(Operand, EntityId)> {
     let site = err.site();
     assert!(
         site.iter().all(|e| e.point.is_none()),
@@ -619,9 +648,9 @@ fn refuses_beside_the_ray(
                 assert_eq!(
                     site,
                     [
-                        (x_is, SiteKey::Vertex(vertex)),
-                        (x_is.other(), SiteKey::Face(face)),
-                        (x_is.other(), SiteKey::Vertex(partner)),
+                        (x_is, EntityId::Vertex(vertex)),
+                        (x_is.other(), EntityId::Face(face)),
+                        (x_is.other(), EntityId::Vertex(partner)),
                     ],
                     "{what}: the site is the vertex, the face it touches and its partner"
                 );
@@ -639,19 +668,14 @@ fn refuses_beside_the_ray(
             Err(BooleanError::VertexReadTwice {
                 operand,
                 vertex,
-                reads: [SectorRead::Pierce(pierced), SectorRead::Pair(partner)],
-                ..
+                reads: reads @ [SectorRead::Pierce(_), SectorRead::Pair(partner)],
+                in_band,
             }) => {
                 assert_eq!(
-                    site.get(..3),
-                    Some(
-                        &[
-                            (x_is, SiteKey::Vertex(vertex)),
-                            (x_is.other(), SiteKey::Face(pierced)),
-                            (x_is.other(), SiteKey::Vertex(partner)),
-                        ][..]
-                    ),
-                    "{what}: the site opens on the vertex, the face it pierces and its partner"
+                    site,
+                    read_twice_site(x_is, vertex, reads, in_band),
+                    "{what}: the site is the vertex, the face it pierces, its partner and any \
+                     edge read in band"
                 );
                 assert!(crosses, "{what}: refuses {how:?}, got the crossing pierce");
                 assert_eq!(operand, x_is, "{what}: the touching operand");
@@ -696,23 +720,13 @@ fn refuses(
             Err(BooleanError::VertexReadTwice {
                 operand,
                 vertex,
-                reads: [SectorRead::Pierce(first), next],
-                ..
+                reads: reads @ [SectorRead::Pierce(first), next],
+                in_band,
             }) => {
-                let cited_next = match next {
-                    SectorRead::Pierce(f) => SiteKey::Face(f),
-                    SectorRead::Pair(v) => SiteKey::Vertex(v),
-                };
                 assert_eq!(
-                    site.get(..3),
-                    Some(
-                        &[
-                            (x_is, SiteKey::Vertex(vertex)),
-                            (x_is.other(), SiteKey::Face(first)),
-                            (x_is.other(), cited_next),
-                        ][..]
-                    ),
-                    "{what}: the site opens on the vertex and its two reads"
+                    site,
+                    read_twice_site(x_is, vertex, reads, in_band),
+                    "{what}: the site is the vertex, its two reads and any edge read in band"
                 );
                 assert_eq!(operand, x_is, "{what}: the operand read twice");
                 if minted {
