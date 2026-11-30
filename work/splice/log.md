@@ -1676,3 +1676,12 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Letter M; tier single FULL review.** The reason: it changes when `pose` certifies `Lies`, which every curve × surface consumer reads.
   - Branch `splice/pose-lies-reads-limb2`.
   - Lane `session_01VyvYnHjqatnPGUmVQ2qTdd`, dispatched 08:02Z.
+- 2026-11-30 08:36Z — **The pose/limb-2 lane stopped at a contract fork** (branch head `12142791b`; its measurement is in the row on that branch). It changed no production code.
+  - **What limb 2 does:** it certifies the Villarceau circle and the designers' probes.
+  - **Rungs that keep their place:** four closed-form rungs answer at 1e-12 where limb 2 refuses (torus coaxial, meridian, first-harmonic coaxial, plane × conic offset). Three rungs have no such row.
+  - **Cost:** limb 2's miss costs about 500× today's sampled ruling-out.
+  - **The blocker:** `pose` is instantiated at the dual (via `topo::split` on a `Replay<Dual64>`), while limb 2 needs a certifying scalar. Tightening the bound rippled through at least 77 files and broke the dual replay.
+  - **The open question:** how a certified `Lies` reaches every scalar, a dual agreeing with its base, and whether a cheap uncertified screen may stand in front. It touches DL1 and the scalar contract, so it is treated as a fork. The row is set `design: true`.
+- 2026-11-30 08:36Z — **Fork "poselies" to two designers**, concurrent, one problem statement with no options (`docs/DESIGN-FORK-PROTOCOL.md`). Draws are on `analysis/design-fork/how-a-certified-lies-reaches-every-scalar`.
+  - Designer A: `session_01VyvYnM9WxAFsvzcwgQYceC`. Designer B: `session_01VyvYnLEUqCaxauSH9T3fSL`.
+  - The implementer lane is held, to build from the ruling on the same arm.

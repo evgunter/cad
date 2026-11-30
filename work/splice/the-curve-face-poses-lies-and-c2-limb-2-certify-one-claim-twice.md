@@ -8,6 +8,7 @@ priority: P1
 cost: M
 refs: [a-torus-meridian-rims-span-bound-is-wider-than-the-band, a-villarceau-circle-lying-on-a-torus-is-unsettled]
 branch: splice/pose-lies-reads-limb2
+design: true
 ---
 
 
