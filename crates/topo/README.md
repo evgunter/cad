@@ -342,23 +342,28 @@ profile is the structural form of the same fact.
 **The crossing layer's one-sided cover.** An edge touching the other
 operand's carrier — a root at an end, its interior uncertified — is
 recorded at its endpoints only when the edge's parent carrier is
-certified to lie in one closed side of that carrier.
+certified to lie in one closed side of that carrier. The crossing
+layer decides no tangency itself: the cover's sources are the glue
+door's records, and an operand's own tangent edges certify nothing
+across operands.
 
-*Sources.* That certificate comes from exactly these, on either operand,
-to a face verified as one carrier with the target: a verified `Rest`
-(residual ≡ 0), a verified continuation, a glued `Tangent` (along a line
-from the witness lane, a global side by the lane's own contract; along a
-rim, as below), or a structural tangency (an edge described
-`TangentIntersection`).
+*Sources.* That certificate comes from exactly these glues of the
+parent with the target: a verified `Rest` (residual ≡ 0), a verified
+continuation, a glued `Tangent` (along a line from the witness lane, a
+global side by the lane's own contract; along a rim, as below), or a
+rim junction. Where a face across an operand's own edge described
+`TangentIntersection` touches the other operand along a line, the glue
+door glues that touch. The one-profile capsule's joint
+circle is the case measured without one: the door glues no tangency
+between its half ball and the wall of a coaxial rod reaching past the
+joint, so that crossing keeps its typed door.
 
-*Which tangencies count.* A `Tangent` along a rim and a structural
-tangency are tangencies along a curve, and the condition asks for a
-certified side, not a local touch, so they count only where such a
-tangency is a global side for the two carriers' kinds
-(`boolean::tangency_certifies_side`). A rim tangency counts for
-plane–cylinder, cylinder–cylinder, cylinder–sphere,
-plane–torus and sphere–torus; a structural tangency only for
-plane–cylinder. A torus with a cylinder or with a torus does not count.
+*Which tangencies count.* A `Tangent` or a junction along a rim is a
+tangency along a curve, and the condition asks for a certified side,
+not a local touch, so it counts only where such a tangency is a global
+side for the two carriers' kinds (`boolean::tangency_certifies_side`):
+plane–cylinder, cylinder–cylinder, cylinder–sphere, plane–torus and
+sphere–torus. A torus with a cylinder or with a torus does not count.
 The exclusion is conservative because the condition is read per pair of
 KINDS: a cylinder coaxial with a torus (radius `R ± r`, tangent along an
 equator) does lie on one side of it, but a straight tube leaving a
@@ -369,7 +374,7 @@ tell the two apart.
 parent face, and an endpoint off the carrier is eventless only on that
 side. It is never read from values: a root verdict of "tangent" is a
 band decision, so a graze within the band refuses, and an exact tangency
-is reached only through structure or a glue.
+is reached only through a glue.
 
 *An end on a junction's rim.* Where an edge's parent face and the
 target face were glued a junction on a rim (C4's `Junction` row: both
