@@ -4249,6 +4249,15 @@ mod tests {
                         half.raw.width() < parent.raw.width(),
                         "depth {depth}: a half is narrower"
                     );
+                    let own = curve
+                        .deriv(geom::mid_param(half.span.0, half.span.1))
+                        .normalize();
+                    assert!(
+                        (half.e - own).norm() == 0.0 && (half.e - parent.e).norm() > 1e-6,
+                        "depth {depth}, span {:?}: a half's axis is the carrier's tangent at \
+                         its own middle, not its parent's",
+                        half.span
+                    );
                     for k in 0..=16 {
                         let t = half.span.0 + (half.span.1 - half.span.0) * f64::from(k) / 16.0;
                         let p = curve.eval(t);
@@ -4892,7 +4901,9 @@ mod tests {
     #[test]
     #[allow(clippy::unwrap_used)]
     fn a_pair_that_never_becomes_a_graph_refuses_naming_the_covers_stop() {
-        use super::{CoverStop, Lane, Limbs, Refused, certify_branch, tube_chain, tube_ladder};
+        use super::{
+            CoverStop, Lane, Limbs, Refused, certify_branch, counted_chain, tube_chain, tube_ladder,
+        };
         use crate::ssi::{SsiError, SsiOperand};
         use geom::{NurbsCurve3, Surface};
         use geom_core::spline::KnotVector;
@@ -4995,6 +5006,180 @@ mod tests {
             tube_chain(&outer, (&donut, &under_the_crest), narrowest).len(),
             2048,
             "a reader's chain is the cover the rung stopped on"
+        );
+        let counted = |boxes| counted_chain(&outer, (&donut, &under_the_crest), (narrowest, boxes));
+        assert!(
+            counted(2048).is_some_and(|chain| chain.len() == 2048) && counted(2047).is_none(),
+            "a reader takes a recorded rung's chain at its recorded count, or no chain"
+        );
+        // The bound is by the first cover, past its floor: 256 first
+        // boxes are halved sixteen times each, to 4096, not to the
+        // floor's 2048.
+        let long = 8 * first;
+        let polygon: Vec<Point3<f64>> = (0..=long)
+            .map(|k| {
+                let u = quarter + 0.4 * (k as f64 / long as f64 - 0.5);
+                Point3::new(rho * u.cos(), rho * u.sin(), height)
+            })
+            .collect();
+        let knots: Vec<f64> = core::iter::once(0.0)
+            .chain((0..=long).map(|k| k as f64 / long as f64))
+            .chain(core::iter::once(1.0))
+            .collect();
+        let longer = NurbsCurve3::new(
+            KnotVector::clamped(knots, 1).unwrap(),
+            polygon,
+            vec![1.0; long + 1],
+        )
+        .unwrap();
+        assert_eq!(
+            tube_chain(&longer, (&donut, &under_the_crest), narrowest).len(),
+            16 * long,
+            "sixteen halvings a first box"
+        );
+    }
+
+    /// **A link is halved only where it is wider than the rung** (C2).
+    /// A polygon along a torus's outer circle under a plane that crosses
+    /// it at 0.2 rad, and one of its links, 18.7 mm wide. At a rung of
+    /// 19.6 mm and at one of 18.5 mm the link is no graph padded by the
+    /// rung, and the rung's box about the carrier's point at its middle
+    /// is one. At the first it is not to be halved, being no wider than
+    /// the rung; at the second it is.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_link_no_wider_than_its_rung_is_not_halved() {
+        use super::{Box3, CoverBase, box_graph_margin};
+        use geom::{NurbsCurve3, Surface};
+        use geom_core::spline::KnotVector;
+        use geom_core::{Point3, Vec3};
+        let upright = |at: Point3<f64>| geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x());
+        let (big, small, slope) = (2.0, 0.5, 0.2_f64);
+        let donut = Surface::Torus {
+            frame: upright(Point3::origin()),
+            major_radius: big,
+            minor_radius: small,
+        };
+        let height = small * slope.cos();
+        let plane = Surface::Plane {
+            frame: upright(Point3::new(0.0, 0.0, height)),
+        };
+        let rho = big + small * slope.sin();
+        let first = super::SSI_CERT_SPANS;
+        let polygon: Vec<Point3<f64>> = (0..=first)
+            .map(|k| {
+                let u = core::f64::consts::FRAC_PI_4 + 0.4 * (k as f64 / first as f64 - 0.5);
+                Point3::new(rho * u.cos(), rho * u.sin(), height)
+            })
+            .collect();
+        let knots: Vec<f64> = core::iter::once(0.0)
+            .chain((0..=first).map(|k| k as f64 / first as f64))
+            .chain(core::iter::once(1.0))
+            .collect();
+        let outer = NurbsCurve3::new(
+            KnotVector::clamped(knots, 1).unwrap(),
+            polygon,
+            vec![1.0; first + 1],
+        )
+        .unwrap();
+        let base = CoverBase::of(&outer);
+        let link = base.links[first / 2];
+        let middle = outer.eval(geom::mid_param(link.span.0, link.span.1));
+        for (rung, wider) in [(0.0196, false), (0.0185, true)] {
+            let padded = box_graph_margin(&donut, &plane, link.raw.pad(rung), link.e);
+            let about = box_graph_margin(
+                &donut,
+                &plane,
+                Box3::between(middle, middle).pad(rung),
+                link.e,
+            );
+            assert!(
+                padded == Some(0.0)
+                    && about.is_some_and(|m| m > 0.0)
+                    && (link.raw.width() > rung) == wider,
+                "rung {rung}: the link, {:e} wide, is no graph ({padded:?}) and the rung's box \
+                 about its middle is one ({about:?})",
+                link.raw.width()
+            );
+            assert_eq!(
+                base.open(&link, padded, (&donut, &plane), rung),
+                wider,
+                "rung {rung}: halved exactly where it is wider than the rung"
+            );
+        }
+    }
+
+    /// **The narrow rung is the narrowest whose chain is proved one
+    /// arc** (C2), on a probe that answers by rung. The ladder is read
+    /// from its floor up and only below the tube's rung; a rung that is
+    /// a graph but not one arc is passed over, as is one with no chain;
+    /// the first that is a graph and one arc is taken with its own box
+    /// count, and no wider rung is asked. Where none below the tube
+    /// proves, the answer is the tube's rung and count.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn the_narrow_rung_is_the_narrowest_whose_chain_is_proved_one_arc() {
+        use super::{NarrowRung, Rung, Shortfall, SsiTube, narrowest_proving, tube_ladder};
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let ladder: Vec<f64> = tube_ladder(1.0, band).collect();
+        let n = ladder.len();
+        assert!(n >= 8, "a ladder of {n} rungs");
+        let (tube, floor, second, third) = (ladder[2], ladder[n - 1], ladder[n - 2], ladder[n - 3]);
+        let read = |radius, margin, one_arc, boxes| {
+            Some(Rung {
+                tube: SsiTube::Spatial {
+                    radius,
+                    narrow: None,
+                },
+                margin,
+                boxes,
+                one_arc,
+                stop: None,
+            })
+        };
+        let asked = core::cell::RefCell::new(Vec::new());
+        let probe = |radius: f64| {
+            asked.borrow_mut().push(radius);
+            if radius == floor {
+                read(radius, 0.3, Some(Err(Shortfall::Unlinked)), 7)
+            } else if radius == second {
+                None
+            } else if radius == third {
+                read(radius, 0.2, Some(Ok(())), 11)
+            } else {
+                read(radius, 0.5, Some(Ok(())), 13)
+            }
+        };
+        assert_eq!(
+            narrowest_proving((1.0, band), (tube, 5), probe),
+            NarrowRung {
+                rung: third,
+                boxes: 11
+            },
+            "the narrowest rung that is a graph and one arc"
+        );
+        assert_eq!(
+            *asked.borrow(),
+            [floor, second, third],
+            "read from the floor up, and no further"
+        );
+        let below = core::cell::RefCell::new(Vec::new());
+        let never = |radius: f64| {
+            below.borrow_mut().push(radius);
+            read(radius, 0.0, None, 9)
+        };
+        assert_eq!(
+            narrowest_proving((1.0, band), (tube, 5), never),
+            NarrowRung {
+                rung: tube,
+                boxes: 5
+            },
+            "no narrower rung proves: the tube's own rung and count"
+        );
+        assert!(
+            below.borrow().len() == n - 3 && below.borrow().iter().all(|r| *r < tube),
+            "only the rungs below the tube's are asked: {:?}",
+            below.borrow()
         );
     }
 

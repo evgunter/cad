@@ -3567,6 +3567,163 @@ pub(super) mod tests {
         );
     }
 
+    /// A plane, a sphere or a cylinder drawn from `rng` about `far`, its
+    /// axis within `1e-6` of `near` where one is given.
+    fn drawn_quadric(
+        rng: &mut test_utils::fuzz::Rng,
+        far: Point3<f64>,
+        near: Option<Vec3<f64>>,
+    ) -> Surface<f64> {
+        let mut jitter = |scale: f64| {
+            Vec3::new(
+                rng.range(-scale, scale),
+                rng.range(-scale, scale),
+                rng.range(-scale, scale),
+            )
+        };
+        let origin = far + jitter(1.0);
+        let axis = match near {
+            Some(axis) => (axis + jitter(1e-6)).normalize(),
+            None => (jitter(1.0) + Vec3::new(0.0, 0.0, 1e-3)).normalize(),
+        };
+        let frame = geom::Frame::new(origin, axis, axis.orthonormal_basis().0);
+        let radius = rng.log_uniform(0.05, 2.0);
+        match rng.below(3) {
+            0 => Surface::Plane { frame },
+            1 => Surface::Sphere { frame, radius },
+            _ => Surface::Cylinder { frame, radius },
+        }
+    }
+
+    /// **The one-point reading holds the quantity at every point**,
+    /// counterexample search: plane, sphere and cylinder pairs about
+    /// origins from zero to tens of kilometres out, a third of them with
+    /// near-parallel axes and a seventh sharing a frame (coaxial,
+    /// concentric, a plane through a centre), over boxes from a micron
+    /// to ten metres. At each of 27 points of a box, corners among them,
+    /// the quantity is enclosed rigorously by the two-point reading over
+    /// the point's own box, and limb 3's reading over the whole box must
+    /// meet it.
+    #[test]
+    fn the_one_point_reading_meets_the_quantity_at_every_point_of_random_quadric_boxes() {
+        let mut rng = test_utils::fuzz::start("one-point graph quantity");
+        let replay = test_utils::fuzz::replay();
+        for case in 0..test_utils::fuzz::scaled(700) {
+            let far = match case % 4 {
+                0 => Point3::origin(),
+                1 => Point3::new(1e3, -7e2, 3e2),
+                2 => Point3::new(4.9e4, 1.0, -3e4),
+                _ => Point3::new(0.3, 0.2, 0.1),
+            };
+            let s1 = drawn_quadric(&mut rng, far, None);
+            let (Surface::Plane { frame }
+            | Surface::Sphere { frame, .. }
+            | Surface::Cylinder { frame, .. }) = s1
+            else {
+                unreachable!("a drawn quadric")
+            };
+            let mut s2 = drawn_quadric(&mut rng, far, (case % 3 == 0).then_some(frame.axis()));
+            if case % 7 == 0 {
+                s2 = match s2 {
+                    Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
+                    Surface::Cylinder { radius, .. } => Surface::Cylinder { frame, radius },
+                    _ => Surface::Plane { frame },
+                };
+            }
+            let size = [1e-6, 1e-3, 0.1, 1.0, 10.0][case % 5];
+            let corner = far + Vec3::new(rng.unit(), rng.unit(), rng.unit()) * 1.5;
+            let b = Box3::between(
+                corner,
+                corner + Vec3::new(rng.unit(), rng.unit(), rng.unit()) * size,
+            );
+            let e = Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(0.1, 1.0),
+            )
+            .normalize();
+            let read = graph_quantity(&s1, &s2, b, e);
+            assert!(
+                read.is_certified(),
+                "case {case}: {:?} × {:?} refused ({replay})",
+                s1.kind(),
+                s2.kind()
+            );
+            for n in 0..27 {
+                let at = |s: Interval, k: i32| match k {
+                    0 => s.lo(),
+                    1 => 0.5 * (s.lo() + s.hi()),
+                    _ => s.hi(),
+                };
+                let x = Point3::new(at(b.x, n % 3), at(b.y, n / 3 % 3), at(b.z, n / 9));
+                let exact = graph_margin(&s1, &s2, Box3::between(x, x), e);
+                assert!(
+                    exact.is_certified() && exact.lo() <= read.hi() && read.lo() <= exact.hi(),
+                    "case {case}: {:?} × {:?}, size {size}: the quantity {exact:?} at {x:?} \
+                     misses {read:?} ({replay})",
+                    s1.kind(),
+                    s2.kind()
+                );
+            }
+        }
+    }
+
+    /// **No box holding two solutions on one slice reads as a graph**,
+    /// counterexample search on the theorem itself: a wall of radius
+    /// `1/2` against balls of drawn centre and radius, two points of
+    /// their section drawn at random, `e` drawn square to their chord,
+    /// and the box that hulls them, padded by up to a centimetre. Both
+    /// points lie on one slice of it, so limb 3's reading must not be
+    /// zero-free.
+    #[test]
+    fn no_box_holding_two_solutions_on_a_slice_reads_as_a_graph() {
+        let mut rng = test_utils::fuzz::start("two solutions on a slice");
+        let replay = test_utils::fuzz::replay();
+        let upright = |at: Point3<f64>| geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x());
+        let wall = Surface::Cylinder {
+            frame: upright(Point3::origin()),
+            radius: 0.5,
+        };
+        for _ in 0..test_utils::fuzz::scaled(300) {
+            let (d, big) = (rng.range(0.05, 0.45), rng.range(0.3, 0.8));
+            let ball = Surface::Sphere {
+                frame: upright(Point3::new(d, 0.0, 0.0)),
+                radius: big,
+            };
+            let on_section = |rng: &mut test_utils::fuzz::Rng| {
+                let t = rng.range(0.0, core::f64::consts::TAU);
+                let z2 = big * big - 0.25 - d * d + d * t.cos();
+                let side = if rng.below(2) == 0 { 1.0 } else { -1.0 };
+                (z2 >= 0.0).then(|| Point3::new(0.5 * t.cos(), 0.5 * t.sin(), side * z2.sqrt()))
+            };
+            for _ in 0..20 {
+                let (Some(x), Some(y)) = (on_section(&mut rng), on_section(&mut rng)) else {
+                    continue;
+                };
+                if (x - y).norm() < 1e-6 {
+                    continue;
+                }
+                let chord = (x - y).normalize();
+                let across = Vec3::new(
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                );
+                let e = across - chord * across.dot(chord);
+                if e.norm() < 0.1 {
+                    continue;
+                }
+                let b = Box3::between(x, y).pad(1e-9 + rng.range(0.0, 0.01));
+                let read = graph_quantity(&wall, &ball, b, e.normalize());
+                assert!(
+                    !tube_margin(read).is_some_and(|m| m > 0.0),
+                    "d {d}, R {big}: {x:?} and {y:?} on one slice of a box read a graph, \
+                     {read:?} ({replay})"
+                );
+            }
+        }
+    }
+
     /// A spindle sheet has no arm: off the roster, every box refuses,
     /// even one clear of its tips.
     #[test]

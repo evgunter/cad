@@ -2551,7 +2551,7 @@ impl FittedR3 {
 /// The ℝ³ box chain of a certified branch — the tubes the accounting
 /// pass consumes. A branch with no spatial tube banks nothing, which
 /// only makes the accounting harder.
-fn branch_tubes(branch: &SsiBranch, pair: (&Surface<f64>, &Surface<f64>)) -> Vec<Box3> {
+pub(crate) fn branch_tubes(branch: &SsiBranch, pair: (&Surface<f64>, &Surface<f64>)) -> Vec<Box3> {
     let (Some(Ok(c)), SsiTube::Spatial { radius, .. }) = (
         branch.carrier.clamped_net(branch.params),
         branch.certificate.tube,

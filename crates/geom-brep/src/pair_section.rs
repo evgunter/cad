@@ -5888,6 +5888,55 @@ mod wiring {
         }
     }
 
+    /// **The accounting banks only the chain a certificate counted, and
+    /// a search asks no narrow rung.** A wall against a ball, marched as
+    /// its door marches it: each branch's certificate records its tube
+    /// and no narrow rung; the accounting banks that tube's boxes at the
+    /// count recorded, and none where the count is off.
+    #[test]
+    fn the_accounting_banks_only_the_chain_its_certificate_counted() {
+        use crate::ssi::SsiTube;
+        let coarse = geom_core::Band::new(1e-6, 1e-5).expect("a band");
+        let (a, b) = wall_and_ball((0.1, 0.0, 0.2), 0.7);
+        let section = match super::pair_section(&a, &b, None, None::<geom_core::NoLane>, coarse) {
+            Ok(super::SectionRead::Built(s)) => s,
+            other => panic!("the pair's section: {other:?}"),
+        };
+        let super::PairPose::CylinderSphere(pose) = section.pose() else {
+            panic!("a cylinder × sphere pose");
+        };
+        let pair = pose.operands();
+        let branches = crate::ssi::march_cylinder_sphere(
+            pose,
+            &section.seeds(),
+            section.pose().domain(),
+            coarse,
+        )
+        .expect("the march");
+        assert_eq!(branches.len(), 2, "two rings");
+        for branch in branches {
+            assert!(
+                matches!(
+                    branch.certificate.tube,
+                    SsiTube::Spatial { narrow: None, .. }
+                ),
+                "a search's certificate asks no narrow rung: {:?}",
+                branch.certificate.tube
+            );
+            let banked = crate::ssi::branch_tubes(&branch, pair);
+            assert!(
+                !banked.is_empty() && banked.len() == branch.certificate.tube_boxes as usize,
+                "the tube's boxes, at the count recorded"
+            );
+            let mut miscounted = branch;
+            miscounted.certificate.tube_boxes += 1;
+            assert!(
+                crate::ssi::branch_tubes(&miscounted, pair).is_empty(),
+                "a chain that is not the one counted banks nothing"
+            );
+        }
+    }
+
     /// **Close loops carry**: the wall of radius `1/2` against a sphere at
     /// `(0.1, 0, 0.2)` of radius `0.6 + δ`, its two rings `δ` from
     /// meeting at the far ruling, carry as counted, two loops, from
