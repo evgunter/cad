@@ -2422,13 +2422,23 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    expanded and its factored forms.
     //
     //    The pierce pass then asks the faces of the leaf whether they
-    //    hold the point where one of its vertices pierces the tube, and
-    //    the leaf's other NURBS wall cannot say: its trim reads no closed
-    //    lift of its loop in its chart, so the union refuses
-    //    `HeldPierceUnbuilt` with `placed: false`
-    //    (`work/splice/lily-wall-8s-leaf-wall-lifts-no-closed-trim-at-the-pierce-pass.md`).
-    //    It stops there at 1e-9 and at 1e-6, though at 1e-6 wall 2 stops
-    //    the probes before this one.
+    //    hold the point where one of its vertices pierces the tube. Each
+    //    of the leaf's two NURBS walls carries a ring of one null edge at
+    //    the point where an edge of the tube, in `y = 0`, crosses it, at
+    //    (−0.061, 0, 0.105) and (−0.060, 0, 0.058). The ring is a point and
+    //    bounds no area, so each wall's trim reads its outer loop alone.
+    //
+    //    The slit pass then asks one of the leaf's circle rim arcs, a
+    //    planar cap's edge, whether it lies in the leaf's other NURBS
+    //    wall, which holds both the arc's vertices. Nothing records the
+    //    pair; the arc's place on a spline face is not read, so the union
+    //    refuses `EdgeInFace { gap: SplineFace }`
+    //    (`work/splice/an-unread-rider-related-only-by-its-own-vertices-refuses.md`).
+    //    At 1e-6 it stops in the join instead. The minted torus × spline
+    //    section edge's uniqueness tube reads a graph margin whose lower
+    //    bound is exactly 0, and refuses `TubeStraddles`
+    //    (`work/ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero.md`),
+    //    though at 1e-6 wall 2 stops the probes before this one.
     //
     //    At 1e-12 the lower stem's declared frontier stands the lily
     //    walls down before this one.
@@ -2476,16 +2486,16 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
             };
             match e {
                 // At the tour's own scalar the torus × spline section
-                // marches and is accounted, and the pierce pass asks the
-                // leaf's other wall whether it holds the point.
-                BooleanError::HeldPierceUnbuilt {
-                    operand: pncad::topo::Operand::B,
-                    face,
-                    pierced,
-                    kind: SurfaceKind::Nurbs,
-                    pierced_kind: SurfaceKind::Torus,
-                    placed: false,
-                } => marches && lower_tube(*pierced) && ridge_side(*face) == Some(false),
+                // marches and is accounted, the pierce pass places its
+                // points, and the slit asks a rim arc of the leaf
+                // whether it lies in the leaf's other spline wall. The
+                // payload's keys name the join's working body, which the
+                // refusal hands back no view of, so the arc's and the
+                // wall's kinds cannot be read here, and the gap is the pin.
+                BooleanError::EdgeInFace {
+                    gap: pncad::topo::EdgeInFaceGap::SplineFace,
+                    ..
+                } => marches,
                 // PINNED, not wanted: a scalar handed no march lane (the
                 // K sweep's) reads the ridge wall's section one refusal
                 // short of the tour, and the refusal names that scalar.
