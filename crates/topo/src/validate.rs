@@ -10942,24 +10942,32 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         &self.records
     }
 
-    /// **The bar its gate paid on its records** ([`Bar`]). A move keeps
-    /// it: an isometry changes no reading.
+    /// **The bar its gate paid on its records** ([`Bar`]). A move's
+    /// image is named no higher than its source
+    /// (`Self::at_the_bar_of`).
     #[must_use]
     pub const fn bar(&self) -> Bar {
         self.bar
     }
 
     /// This body, the image of `source` under an isometry and finished
-    /// again where it stands, at the bar `source`'s gate paid: an
-    /// isometry changes no reading, and the image's gate, which reads
-    /// the records again, does not see what a `⊔`'s census decided
-    /// between the source's arrivals. It takes the source, not a bar,
-    /// so no caller names a bar no gate computed.
+    /// again where it stands, at the LOWER of the bar its own gate paid
+    /// and the bar `source`'s gate paid. The source's bounds it from
+    /// above: the image's gate reads the records again but does not see
+    /// what a `⊔`'s census decided between the source's arrivals, so it
+    /// can name tier 3′ where the source names tier 3. Its own bounds
+    /// it too: nothing shows that a record the source's gate confirmed
+    /// cannot read as no lane's where the image stands (a lane is
+    /// chosen on relations decided in a band, and the image's
+    /// coordinates are the source's moved in floating point), and a
+    /// body is never named above what its own gate read. It takes the
+    /// source, not a bar, so no caller names a bar no gate computed.
     pub(crate) fn at_the_bar_of(self, source: &Self) -> Self {
-        Self {
-            bar: source.bar,
-            ..self
-        }
+        let bar = match (self.bar, source.bar) {
+            (Bar::Tier3Prime, Bar::Tier3Prime) => Bar::Tier3Prime,
+            (Bar::Tier3, _) | (_, Bar::Tier3) => Bar::Tier3,
+        };
+        Self { bar, ..self }
     }
 
     /// **Maps its records' citations**
@@ -19735,5 +19743,59 @@ mod lone_vertex_ring_ladder {
                 assert_eq!(words(&body, tol), want, "{name} at d = {d:e}");
             }
         }
+    }
+}
+
+/// **A moved body's bar is the lower of its own gate's and its
+/// source's.**
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod a_moves_bar_rows {
+    use super::Bar;
+    use crate::boolean::{BooleanResult, union};
+    use crate::test_support_fixtures::brick;
+    use geom_core::Tol;
+
+    /// A kiss of two cubes names tier 3′ and a lone cube tier 3. Each
+    /// stands in for an image whose own gate read one bar beside a
+    /// source that read the other: `at_the_bar_of` reads only the two
+    /// bars. Red where the image takes its source's bar whatever its
+    /// own gate read: the first reads tier 3′.
+    #[test]
+    fn an_image_is_named_at_the_lower_of_its_own_bar_and_its_sources() {
+        let tol = Tol::witness();
+        let cube = |lo: f64| {
+            crate::finish(
+                crate::Built::of(brick::<f64>(
+                    (lo, lo + 1.0),
+                    (lo, lo + 1.0),
+                    (lo, lo + 1.0),
+                    tol,
+                )),
+                tol,
+            )
+            .unwrap()
+        };
+        let (a, b) = (cube(0.0), cube(1.0));
+        let BooleanResult::Body(kiss) = union(&a, &b, tol).unwrap() else {
+            panic!("the kiss is empty");
+        };
+        let (prime, plain) = (super::AtRestBody::clone(&kiss.body), a.clone());
+        assert_eq!((prime.bar(), plain.bar()), (Bar::Tier3Prime, Bar::Tier3));
+        assert_eq!(
+            plain.clone().at_the_bar_of(&prime).bar(),
+            Bar::Tier3,
+            "an image whose own gate read tier 3 is not raised by its source"
+        );
+        assert_eq!(
+            prime.clone().at_the_bar_of(&plain).bar(),
+            Bar::Tier3,
+            "an image is not named above its source"
+        );
+        assert_eq!(
+            prime.clone().at_the_bar_of(&prime).bar(),
+            Bar::Tier3Prime,
+            "both read tier 3′"
+        );
     }
 }
