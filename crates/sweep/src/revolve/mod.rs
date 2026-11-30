@@ -786,7 +786,8 @@ pub enum RevolveError {
     },
     /// The merge a half turn ends with refused
     /// ([`topo::Body::merge_coplanar_planes`]): its two caps, one plane
-    /// facing one way, are not one face.
+    /// facing one way on one record, are not one face: a kernel defect,
+    /// since a planar run is in the merge's inventory.
     CapsNotMerged {
         /// The merge's refusal.
         refusal: Box<topo::MergeCoplanarError>,
@@ -1083,10 +1084,11 @@ impl RevolveError {
                 "loop {loop_index} vertex {vertex_index} joins two walls of one run but lies \
                  on the axis, so the run's wall has no strut there"
             ),
-            Self::CapsNotMerged { refusal } => write!(
+            Self::CapsNotMerged { .. } => write!(
                 f,
-                "the half turn's two caps lie on one plane and could not be merged: {}",
-                geom_brep::recourse::read_at(&**refusal, at)
+                "the half turn's two caps lie on one plane facing one way, and the merge that \
+                 makes them one cap refused. {}",
+                geom_core::KERNEL_DEFECT_ENDING
             ),
             Self::Op { source } => {
                 write!(

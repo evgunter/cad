@@ -32,7 +32,7 @@ The same keying meets a revolve's caps. A half-turn revolve now leaves
 its two coplanar caps on one record (`sweep::revolve`,
 `RevolvedKind::Partial::coplanar_caps`), split by the axis edge. The
 witness is `crates/sweep/tests/torax_axial.rs`
-`torax_the_half_turn_lune_refuses_at_its_axis_edge`.
+`torax_the_half_turn_lune_refuses_at_an_edge_of_its_one_cap`.
 
 2026-11-04: `lune(0.3, π)` is three faces: the sphere wall on its own
 record, and the two caps on one plane record, both at sense `true`, so

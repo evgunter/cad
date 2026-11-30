@@ -1564,7 +1564,7 @@ pub enum ValidationError {
         /// The edge the pair meets at.
         edge: EdgeKey,
         /// The merge's refusal of the pair.
-        refusal: crate::merge_faces::MergeCoplanarError,
+        refusal: Box<crate::merge_faces::MergeCoplanarError>,
     },
     /// Tier 3, the symmetric must-carry (OQ7's two-level shape, level
     /// (ii); M5 PR 9): a **jet-determinate tangency** — every interior
@@ -4906,13 +4906,22 @@ impl ValidationError {
                 "two flat faces either side of an edge lie on one plane facing one way and are \
                  one face, so the operation that finished the body did not merge them. {DEFECT}"
             ),
-            Self::MergeUndecidedAtRest { refusal, .. } => {
-                write!(
+            Self::MergeUndecidedAtRest { refusal, .. } => match &**refusal {
+                crate::merge_faces::MergeCoplanarError::Escalated { diag, .. } => write!(
                     f,
-                    "whether two flat faces either side of an edge are one face is unread: "
-                )?;
-                refusal.write(f, at)
-            }
+                    "{MERGE_SUBJECT} is undecided ({}){}",
+                    diag.payload(),
+                    ended(at.map(|at| diag.ending_noted(
+                        MERGE_LEVER,
+                        geom_brep::recourse::unreadable_margin_note(at)
+                    )))
+                ),
+                crate::merge_faces::MergeCoplanarError::PairExtentUnread { .. } => write!(
+                    f,
+                    "a flat face's extent cannot be read, so {MERGE_SUBJECT} is unread. {DEFECT}"
+                ),
+                refusal => refusal.write(f, at),
+            },
             Self::TangentNotIntrinsic { .. } => write!(
                 f,
                 "an edge where two faces meet tangentially is stored as a conventional \
@@ -9006,6 +9015,12 @@ pub(crate) fn tier3_local_checks_marked<
     (errors, certificate)
 }
 
+/// Check 12's undecided subject.
+const MERGE_SUBJECT: &str = "whether two flat faces either side of an edge are one face";
+
+/// Check 12's geometry lever.
+const MERGE_LEVER: &str = "move one face onto its neighbour's plane or clearly off it";
+
 /// Tier 3's check 12 on its own: a [`ValidationError::MergeableFacesAtRest`]
 /// for every planar pair the merge's test glues, and a
 /// [`ValidationError::MergeUndecidedAtRest`] for every one it does not
@@ -9022,7 +9037,7 @@ pub(crate) fn mergeable_at_rest_errors<T: geom_core::Decide>(
             },
             Err(unread) => ValidationError::MergeUndecidedAtRest {
                 edge: pair.edge,
-                refusal: unread.merge_refusal(pair.faces),
+                refusal: Box::new(unread.merge_refusal(pair.faces)),
             },
         })
         .collect()

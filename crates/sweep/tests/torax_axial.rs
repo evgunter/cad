@@ -1002,20 +1002,20 @@ fn assert_hollow_lune(label: &str, body: &Body<f64>, r: f64, t: f64) {
     );
 }
 
-/// **The half-turn lune's shell refuses at its axis edge**: its two
-/// caps are two half-planes of one plane, which the revolve leaves on
-/// one record, split by the axis edge, both facing the same way. The
-/// offset door moves that record by `t` and refuses the axis edge,
-/// whose minted curve stands exactly `t` off a moved surface it
-/// separates. It refuses that edge rather than returning a body that
-/// leaves it behind. A hollow half ball is buildable, so the refusal is
-/// the door's defect, and this row is its witness
+/// **The half-turn lune's shell refuses at an edge of its one cap**: its
+/// two caps are one plane facing one way across the axis, which the
+/// revolve merges into one cap. The offset door moves that cap's plane
+/// by `t` and refuses an edge it bounds, whose minted curve stands off a
+/// moved surface it separates. It refuses that edge rather than
+/// returning a body that leaves it behind. A hollow half ball is
+/// buildable, so the refusal is the door's defect, and this row is its
+/// witness
 /// (`work/shell/the-general-offset-door-moves-a-record-two-solids-share-as-one.md`).
 #[test]
-fn torax_the_half_turn_lune_refuses_at_its_axis_edge() {
+fn torax_the_half_turn_lune_refuses_at_an_edge_of_its_one_cap() {
     let t = 0.05;
     let body = finished("the operand", lune(0.3, core::f64::consts::PI), tol());
-    let e = topo::shell(&body, t, tol()).expect_err("the door refuses the axis edge");
+    let e = topo::shell(&body, t, tol()).expect_err("the door refuses an edge of the cap");
     println!(
         "[torax] the half-turn lune: {e_at}",
         e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -1027,21 +1027,20 @@ fn torax_the_half_turn_lune_refuses_at_its_axis_edge() {
         );
     };
     let topo::ReplaceFaceError::TogetherEdgeDisagreement { edge, gap } = *error else {
-        panic!("the door refuses the axis edge's curve: {error:?}");
+        panic!("the door refuses an edge's curve: {error:?}");
     };
     let sides = topo::readback::edge_sides(&body, edge).expect("the refused edge is the operand's");
     let (a, b) = sides.surfaces();
-    assert_eq!(
-        a, b,
-        "the refused edge lies between two faces of one record"
-    );
     assert!(
-        matches!(body.get_surface(a), Ok(Surface::Plane { .. })),
-        "the refused edge lies between the two caps"
+        [a, b]
+            .iter()
+            .any(|&s| matches!(body.get_surface(s), Ok(Surface::Plane { .. }))),
+        "the refused edge bounds the one cap"
     );
+    println!("[torax] the refused edge's gap: {gap}");
     assert!(
-        (gap - t).abs() < 1e-12,
-        "the axis edge's curve stands the offset off a moved surface, got {gap}"
+        gap > 0.0 && gap <= t + 1e-12,
+        "the edge's curve stands off a moved surface, got {gap}"
     );
 }
 
