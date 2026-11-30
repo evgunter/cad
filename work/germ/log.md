@@ -2230,3 +2230,6 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Fable is back: new dispatches take draws again.
   - The analysis branch records the outage's no-row units, plus the U4a and 7658 interrupted-arm notes. The U4a and 7658 rows are still to write.
   - GitHub MCP is retired; GitHub access is now via `gh api` REST.
+- 2026-11-30 23:05 — **U4c: `short_arcs_at_a_crescents_tip` lost its build.** An `Unsettled(Tangency)` plane window reaches a Zero end.
+  - **Ruling:** the window goes to the end's vertex only if its in-span stretch is decided within ζ of the plane, by its own predicate in metres; otherwise it stays at the frontier. It needs rows and a mutant, and is a deviation.
+  - The slow set runs without the 15 heavy rows (left to the nightly).
