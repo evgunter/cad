@@ -155,6 +155,7 @@ mod nary;
 mod node;
 mod ops;
 mod overlap;
+mod point_touch;
 pub(crate) mod section_cert;
 mod section_table;
 #[cfg(test)]
@@ -2150,6 +2151,10 @@ pub(crate) struct VerifiedGlue<T: Real> {
     /// interiors: the reduction's face–face rows
     /// ([`OperandRecords::face_face`]).
     pub(crate) touches: Vec<GluedTouch>,
+    /// The point touches both faces hold ([`point_touch`]), each a row
+    /// of [`Self::touches`] too: the pairs the section certificates
+    /// answer without their section.
+    pub(crate) point_touches: Vec<(FaceKey, FaceKey)>,
     /// The line each tangency verified along a line was decided along
     /// ([`GlueVerdict`]).
     pub(crate) lines: std::collections::BTreeMap<(FaceKey, FaceKey), geom::Line<T>>,
@@ -2167,6 +2172,7 @@ impl<T: Real> Default for VerifiedGlue<T> {
             tangent: std::collections::BTreeMap::new(),
             junction: std::collections::BTreeMap::new(),
             touches: Vec::new(),
+            point_touches: Vec::new(),
             lines: std::collections::BTreeMap::new(),
             coincidences: Vec::new(),
         }
@@ -2794,6 +2800,10 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// answers by the junction's arm where the section is one tangent
     /// loop ([`ops::Exempt::NoCrossings`]).
     pub(in crate::boolean) junction_contacts: Vec<(FaceKey, FaceKey)>,
+    /// The point touches both faces hold, `(A face, B face)`
+    /// ([`point_touch`]): the pairs the section certificates answer
+    /// without their section, the touch being all of where they meet.
+    pub(in crate::boolean) point_touches: Vec<(FaceKey, FaceKey)>,
     /// Every cross-operand face pair the declaration door verified ONE
     /// carrier on the operands at rest (rung 2), sorted and
     /// deduplicated. The whole-shell `On` verdict reads these
@@ -7713,6 +7723,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         .filter(|pair| declared.verified.one_carrier.contains(pair))
         .collect();
     let junction_contacts = declared.verified.junction.keys().copied().collect();
+    let point_touches = declared.verified.point_touches.clone();
 
     a.sweep_and_close();
     b.sweep_and_close();
@@ -7778,6 +7789,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         fates,
         rest_contacts,
         junction_contacts,
+        point_touches,
         coincident,
         mints,
         edge_classes,
@@ -8052,7 +8064,7 @@ fn piece_classes<T: Real>(
 ///
 /// [`BooleanError::ClassificationInvariant`] for a pair the glue door
 /// glued on no decision; the placement's own refusal.
-fn verify_glued_contacts<T: Decide>(
+fn verify_glued_contacts<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
     decls: &Glue<T>,
@@ -8110,6 +8122,18 @@ fn verify_glued_contacts<T: Decide>(
                 });
             }
         }
+    }
+    for touch in point_touch::decided(a, b, decls, band)? {
+        verified.touches.push(GluedTouch {
+            a: touch.a,
+            b: touch.b,
+            margin: touch.margin,
+            row: verified.coincidences.len(),
+        });
+        verified
+            .coincidences
+            .push(tangent_row(touch.a, touch.b, touch.margin));
+        verified.point_touches.push((touch.a, touch.b));
     }
     Ok(verified)
 }

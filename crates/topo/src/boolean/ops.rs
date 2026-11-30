@@ -1815,7 +1815,12 @@ fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
     let events = event_pairs(red);
-    let glued: Vec<(FaceKey, FaceKey)> = decls.pairs.iter().map(|d| (d.a, d.b)).collect();
+    let glued: Vec<(FaceKey, FaceKey)> = decls
+        .pairs
+        .iter()
+        .map(|d| (d.a, d.b))
+        .chain(red.point_touches.iter().copied())
+        .collect();
     section_pairs(
         a,
         b,
@@ -2555,6 +2560,9 @@ pub(crate) enum Exempt<'r> {
         rest: &'r [(FaceKey, FaceKey)],
         /// The junctions on a lone tangent parallel.
         junctions: &'r [(FaceKey, FaceKey)],
+        /// The point touches both faces hold (`point_touch`): the
+        /// touch is all of where the pair meets, glued on its decision.
+        touches: &'r [(FaceKey, FaceKey)],
     },
 }
 
@@ -2566,8 +2574,14 @@ impl Exempt<'_> {
             Self::Nothing => false,
             Self::Glued(pairs) => pairs.contains(&(fa, fb)),
             Self::Rest(pairs) => pairs.contains(&(fa, fb)),
-            Self::NoCrossings { rest, junctions } => {
-                rest.contains(&(fa, fb)) || junctions.contains(&(fa, fb))
+            Self::NoCrossings {
+                rest,
+                junctions,
+                touches,
+            } => {
+                rest.contains(&(fa, fb))
+                    || junctions.contains(&(fa, fb))
+                    || touches.contains(&(fa, fb))
             }
         }
     }
@@ -2583,6 +2597,9 @@ struct Evidence<'r> {
     /// answers where the section is their lone tangent parallel
     /// ([`Exempt::NoCrossings`]).
     junctions: &'r [(FaceKey, FaceKey)],
+    /// The point touches both faces hold (`point_touch`), answered
+    /// without their section.
+    touches: &'r [(FaceKey, FaceKey)],
     /// The pairs the reduction settled one carrier, whose refusals are
     /// held for the fallback's shell verdicts ([`OnDeferred`]).
     settled: &'r [super::SettledPair],
@@ -2601,6 +2618,7 @@ impl<'r> Evidence<'r> {
         Self {
             rest: &red.rest_contacts,
             junctions: &red.junction_contacts,
+            touches: &red.point_touches,
             settled: &red.coincident,
             events,
         }
@@ -2676,6 +2694,7 @@ impl Evidence<'static> {
     const NONE: Self = Self {
         rest: &[],
         junctions: &[],
+        touches: &[],
         settled: &[],
         events: &BTreeSet::new(),
     };
@@ -2744,6 +2763,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         Exempt::NoCrossings {
             rest: evidence.rest,
             junctions: &junctions,
+            touches: evidence.touches,
         },
         |fa, fb| evidence.events.contains(&(fa, fb)),
         false,
@@ -6948,6 +6968,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         view.record().surface,
                         (y, y_row),
                         evidence.events,
+                        evidence.touches,
                         band,
                         &mut section_charts,
                         &axes,
@@ -7372,7 +7393,8 @@ fn ball_may_reach<T: Decide>(
 /// **Whether every face on `x`'s sphere `surface` is certified apart
 /// from `y`'s face `y_row`**, whose carrier the sphere crosses or
 /// touches: the section certificate's walk ([`walk_pairs`]) over those
-/// pairs, with the sweep's touches as its events. Each refusing pair's
+/// pairs but the decided point touches `touches` (`point_touch`), with
+/// the sweep's touches as its events. Each refusing pair's
 /// face of `x` and its refusal, in arena order: empty when every pair
 /// clears, and the first is the cause.
 ///
@@ -7384,11 +7406,13 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
     surface: SurfaceKey,
     (y, y_row): (&Body<T>, &FaceRow<T>),
     events: &BTreeSet<(FaceKey, FaceKey)>,
+    touches: &[(FaceKey, FaceKey)],
     band: Band,
     charts: &mut ChartCache,
     axes: &crate::separating::OperandAxes<T>,
 ) -> Result<Vec<(FaceKey, SectionRefusal)>, BooleanError> {
     let on_sphere = x_rows.iter().filter(|r| r.key == surface);
+    let admit = |fa: &FaceRow<T>, fb: &FaceRow<T>| !touches.contains(&(fa.face, fb.face));
     let pairs = match x_is {
         Operand::A => walk_pairs(
             (x, on_sphere),
@@ -7396,7 +7420,7 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
             &super::section_table::SectionTable::default(),
             band,
             charts,
-            |_, _| true,
+            admit,
             |fa, fb| events.contains(&(fa, fb)),
             |_| true,
             false,
@@ -7408,7 +7432,7 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
             &super::section_table::SectionTable::default(),
             band,
             charts,
-            |_, _| true,
+            admit,
             |fa, fb| events.contains(&(fa, fb)),
             |_| true,
             false,
