@@ -627,11 +627,12 @@ fn a_revolved_cone_holds() {
             .into_body()
     }
     let [float, interval] = holds_at_both("the cone", cone::<f64>(), cone::<Interval>());
-    // The receipts, pinned: no body row's VERDICT moves when a pair's
-    // two sines are not summed (the carrier arm reads a crease's one
-    // sine whole, and a seam's faces are tangent), and these counts do:
-    // read at one sine where two are owed, each scalar discharges more
-    // cells (152 and 160) and certifies a different count (52 and 56).
+    // The receipts are here for one defect: a pair's two sines not
+    // summed (one sine read where two are owed), which moves no body
+    // row's VERDICT (the carrier arm reads a crease's one sine whole,
+    // and a seam's faces are tangent) and moves these counts, to 152/52
+    // and 160/56. They are cell counts: any change to the walk moves
+    // them too, and is then re-pinned, not repaired.
     assert_eq!(
         (
             (float.receipt.discharged, float.receipt.certified),
@@ -1316,16 +1317,19 @@ fn bevelled_plate<T: Scalar>(width: f64, phi: f64) -> Result<Body<T>, String> {
 /// width, and one past it holds.** The plate's bevel, `1e-4` wide,
 /// falling from the top at an angle whose sine times that width is:
 /// - half the band: the profile door refuses the junction between the
-///   top and the bevel (`PathJunctionTurn`, its turn in band), so the
-///   embedding question is never asked of a finished body whose
-///   narrower face is inside the band at its far side. That is why no
-///   body row's VERDICT moves when the lever is the farther face's run:
-///   the door before the question refuses the bodies that would feel
-///   it;
-/// - three times the band: built, and embedded, its receipt pinned.
+///   top and the bevel (`PathJunctionTurn`, its turn in band);
+/// - three times the band: built, and embedded.
 ///
-/// Red if such a bevel builds (the first half then pins what the
-/// question reads of it), or if the built one's receipt moves.
+/// This is not the body that would feel which face's run the lever is
+/// read at. A bevel meets the top at a wedge near `π`, which the plane
+/// through their edge certifies by the two faces' sines summed, at
+/// about twice the bevel's width whatever the lever (the unit row
+/// `a_wide_wedge_reads_its_chord_under_the_plane_arm`). The body that
+/// would feel it is a knife edge, two faces closing at a small angle
+/// with the closing face in band at its far side; this row builds none.
+///
+/// Red if a bevel inside the band builds, or if the built one is not
+/// embedded.
 #[test]
 fn a_bevel_inside_the_band_is_not_built_and_one_past_it_holds() {
     let k = band().escalate();
@@ -1343,24 +1347,6 @@ fn a_bevel_inside_the_band_is_not_built_and_one_past_it_holds() {
     assert!(
         matches!(report.verdict, topo::clearance::Embedding::Embedded),
         "{report:?}"
-    );
-    let r = report.receipt;
-    // One more cell is split at the tightest ε, where the bevel's drop
-    // is narrower against the band's floor.
-    let cells = if tol().eps() < 1e-10 {
-        (47, 25)
-    } else {
-        (45, 23)
-    };
-    assert_eq!(
-        (
-            r.candidates,
-            (r.discharged, r.splits),
-            r.certified,
-            r.by_kind
-        ),
-        (22, cells, 23, 7),
-        "the bevelled plate's receipt: {report:?}"
     );
 }
 

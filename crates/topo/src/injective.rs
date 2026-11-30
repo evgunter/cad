@@ -389,11 +389,10 @@ impl Facts {
     /// **A face that spans the curve one of its edges lies on** (a disc
     /// on its rim, a cap, a tilted cut) has its stations on that curve,
     /// so tier 3's run from them is a rounding; its run is then at least
-    /// the curve's distance from its own centre line
-    /// ([`crate::wedge_reach::spanned`]), and the greater of the two
-    /// lower bounds is kept. This is the one place that raise is made:
-    /// in tier 3 it would be decided at the body's scalar, where a
-    /// symbolic scalar's checks freeze
+    /// the curve's distance from its own centre line, and the greater of
+    /// the two lower bounds is kept ([`Self::raised`], the one place that
+    /// raise is made): in tier 3 it would be decided at the body's
+    /// scalar, where a symbolic scalar's checks freeze
     /// (`work/embed/a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3.md`).
     pub(crate) fn of<T: geom_core::CertifiedBounds>(
         kept: &crate::Tier3Facts<T>,
@@ -416,10 +415,7 @@ impl Facts {
                 .filter_map(|e| {
                     let run = lever(kept.edge_run(face, e.key)?)?;
                     let (carrier, _) = e.arc.as_ref()?;
-                    let spans = rim
-                        .as_deref()
-                        .and_then(|rim| crate::wedge_reach::spanned(rim, carrier));
-                    Some((e.key, spans.map_or(run, |least| run.max(least))))
+                    Some((e.key, Self::raised(run, rim.as_deref(), carrier)))
                 })
                 .collect(),
             vertex_runs: vertices
@@ -428,6 +424,18 @@ impl Facts {
                 .collect(),
             singular: kept.singular(face).iter().copied().collect(),
         }
+    }
+
+    /// The stations' `run` from the edge on `carrier`, or the spanned
+    /// bound where the face whose whole boundary is `rim` spans that
+    /// curve ([`crate::wedge_reach::spanned`]) and it is the greater.
+    fn raised(
+        run: Lever<Interval>,
+        rim: Option<&[crate::wedge_reach::Used<Interval>]>,
+        carrier: &Curve3<Interval>,
+    ) -> Lever<Interval> {
+        rim.and_then(|rim| crate::wedge_reach::spanned(rim, carrier))
+            .map_or(run, |least| run.max(least))
     }
 }
 
@@ -450,9 +458,9 @@ impl Boundary {
 impl Boundary {
     /// **A fixture's boundary with the runs tier 3 keeps on every
     /// face**: the face's run from each of its edges, through the doors
-    /// tier 3 reads them by ([`geom_brep::BoundaryStations`], and
-    /// [`crate::wedge_reach::spanned`] for a face that spans a rim) over
-    /// the fixture's own lifted edges. Nothing else: no class, no vertex
+    /// tier 3 reads them by ([`geom_brep::BoundaryStations`]), raised as
+    /// the question raises them ([`Facts::raised`]), over the fixture's
+    /// own lifted edges. Nothing else: no class, no vertex
     /// run and no pole or apex, which tier 3 keeps only where it decided
     /// them, so a fixture that reads one states it
     /// ([`Self::with_class`], [`Self::with_vertex_runs`],
@@ -474,10 +482,7 @@ impl Boundary {
                 .filter_map(|e| {
                     let (carrier, span) = e.arc.as_ref()?;
                     let run = stations.run_from_edge(carrier, *span);
-                    let spans = rim
-                        .as_deref()
-                        .and_then(|rim| crate::wedge_reach::spanned(rim, carrier));
-                    Some((e.key, spans.map_or(run, |least| run.max(least))))
+                    Some((e.key, Facts::raised(run, rim.as_deref(), carrier)))
                 })
                 .collect(),
             vertex_runs: BTreeMap::new(),
@@ -1291,14 +1296,23 @@ enum Zero {
 }
 
 impl Zero {
-    /// Whether this zero set lies along `edge`: a side, a corner's side
-    /// or a curve on it (read on past the shared cell or not), and not
-    /// one that meets it at a vertex alone.
+    /// Whether this zero set, signed by the carrier arm, lies along
+    /// `edge`: a side, a corner's side or a curve on it, and not one that
+    /// meets it at a vertex alone.
+    ///
+    /// Asked only of a presentation the carrier arm has signed
+    /// ([`departure`]), which is [`sign_on`] with no partner. That reads
+    /// no side or curve run on past the shared cell and no side through a
+    /// vertex ([`past_read`], [`through_read`]), so a `Past`, a `Through`
+    /// and a past [`Curved`] never arrive here and no turn is checked on
+    /// one: the first two answer `false` with the zeros that lie along
+    /// nothing, and a curve answers by its edges whether it is read past
+    /// them or not.
     fn along(&self, edge: EdgeKey) -> bool {
         let on = |a: &Along| a.vertex.is_none() && a.edges.contains(&edge);
         match self {
-            Self::None | Self::Point(..) | Self::Past(..) => false,
-            Self::Side(_, a) | Self::Through(_, a, _) => on(a),
+            Self::None | Self::Point(..) | Self::Past(..) | Self::Through(..) => false,
+            Self::Side(_, a) => on(a),
             Self::Corner((_, a), (_, b)) => on(a) || on(b),
             Self::Curve(_, c) => on(&c.along),
         }
@@ -2046,7 +2060,11 @@ fn face_extent(
 }
 
 /// **A cone face's nappe** ([`nappe`]) **and its cone's apex**; `None`
-/// on any other surface, or where the nappe is not decided.
+/// on any other surface, or where the nappe is not decided. The nappe is
+/// the question's own reading of the face's vertices at its `band`
+/// (`SELF_INTERSECTION_NAPPE`), and the apex is the cone's own point:
+/// neither is read from the verdict, which keeps an apex only as the
+/// key of a vertex check 6 placed on it.
 fn face_nappe(
     surface: &Surface<Interval>,
     b: &Boundary,
@@ -2105,10 +2123,19 @@ type SingularEnds = [Option<(Interval, Point3<Interval>)>; 2];
 /// `None` where `p` is at a cone's apex and the face has no one nappe:
 /// the apex is then no one end of its `v`.
 ///
-/// Which vertex is singular is not decided here: the caller that
-/// presents a collapse holds the verdict's key for `p`'s vertex first
-/// ([`present_chart_in`]), and asks this only which of the chart's two
-/// ends that vertex is at.
+/// **This is the question's own incidence, at the question's `band`**,
+/// where check 6 placed a pole or an apex at the verdict's tolerance;
+/// nothing here reads the verdict's key. Its two callers:
+/// - [`present_chart_in`] holds the verdict's key for `p`'s vertex
+///   first, and takes the chart's end from here. Where this incidence
+///   does not hold a point the verdict placed (a band tighter than the
+///   verdict's tolerance, the vertex off the point by more), no end is
+///   returned and no collapsed side is presented at that vertex;
+/// - [`reaching_its_singular_points`] asks it of every vertex, with no
+///   key held.
+///
+/// No fixture builds a disagreement between the two bands, so what a
+/// cell then reads is pinned by no row.
 fn singular_ends(
     surface: &Surface<Interval>,
     b: &Boundary,
@@ -2169,13 +2196,18 @@ fn singular_ends(
 /// A cone face with no one nappe is left as stored: the apex is no one
 /// end of it.
 ///
-/// **This is the one place the question still reads, itself, which
-/// vertex is at a pole or an apex**, by the incidence check 6 reads it
-/// with: a face's chart extent is derived when the face is lifted,
-/// before tier 3's facts are read onto it, and is only widened here, to
-/// hold a singular point its data stopped a rounding short of. No pole
-/// is presented from it: a cell is read at a collapsed side only at a
-/// vertex the verdict placed there ([`present_chart_in`]).
+/// **Here the question reads, itself, which vertex is at a pole or an
+/// apex**, by the incidence check 6 reads it with but at the question's
+/// `band`, not the verdict's tolerance ([`singular_ends`]): a face's
+/// chart extent is derived when the face is lifted, before tier 3's
+/// facts are read onto it, and is only widened here, to hold a singular
+/// point its data stopped a rounding short of. Asked at a band coarser
+/// than the verdict's tolerance it can read singular a vertex the
+/// verdict did not place: the extent is then widened to that latitude,
+/// a superset still, or the face is left with no extent (`None`) where
+/// its stored end is not at the point. No pole is presented from it: a
+/// cell is read at a collapsed side only at a vertex the verdict placed
+/// there ([`present_chart_in`]).
 fn reaching_its_singular_points(
     surface: &Surface<Interval>,
     b: &Boundary,
@@ -23394,27 +23426,46 @@ mod margin_reach_rows {
         assert!(!certified(0.7), "inside the band at the narrower run");
     }
 
-    /// The floor's square beside its edge on the `x` axis against a face
-    /// folded up about that axis by `phi`, the one shared edge classed
-    /// `class` on both faces, near it alone: the pair's outcome. Both
-    /// faces run at least 1 from the edge, so the extent is 1.
-    fn fold_classed(phi: f64, class: Option<crate::EdgeClass>) -> Outcome {
-        fold_read(phi, class, true, false)
+    /// A second crease in the pair's reach, for [`fold_read`].
+    #[derive(Clone, Copy, PartialEq)]
+    enum Second {
+        No,
+        /// After the fold's edge in the order the pair's reach lists them.
+        After,
+        /// Before it.
+        Before,
     }
 
-    /// [`fold_classed`], the folded face's cell holding the shared edge
-    /// in its reach (`folded_near`) or not: with no edge in its reach it
-    /// is presented with no zero side, so no plane through the edge
-    /// signs it, and only the floor's part, read against the folded
-    /// face's carrier, can.
+    /// The fold, both faces' cells holding the shared edge in reach and
+    /// no second crease: the pair's outcome with the floor first, and
+    /// with the folded face first.
+    fn fold_classed(phi: f64, class: Option<crate::EdgeClass>) -> [Outcome; 2] {
+        [false, true].map(|swap| fold_read(phi, class, true, Second::No, swap))
+    }
+
+    /// **One body's fold**: the floor's square beside its edge on the
+    /// `x` axis, outward `+z`, against a face folded up about that axis
+    /// by `phi` whose outward normal is `(0, sin φ, −cos φ)` and which
+    /// uses the edge backward. Both faces leave the edge to `+y` and the
+    /// wedge between them is outside both, so the edge is a reflex
+    /// body's: concave, read from either face's carrier. The one shared
+    /// edge is classed `class` on both faces; both run at least 1 from
+    /// it, so the extent is 1. `swap` hands the pair folded face first.
+    ///
+    /// With the folded face's cell not holding the edge in its reach
+    /// (`folded_near` false) it is presented with no zero side, so no
+    /// plane through the edge signs it, and only the floor's part, read
+    /// against the folded face's carrier, can.
     ///
     /// With `second`, each face has a second edge the pair is near, from
-    /// the first's end: a convex crease the cells do not lie along.
+    /// the first's end: a convex crease the cells do not lie along,
+    /// listed after the fold's edge or before it.
     fn fold_read(
         phi: f64,
         class: Option<crate::EdgeClass>,
         folded_near: bool,
-        second: bool,
+        second: Second,
+        swap: bool,
     ) -> Outcome {
         let o = [0.0; 3];
         let classed = |b: Boundary| {
@@ -23422,24 +23473,27 @@ mod margin_reach_rows {
                 Some(class) => b.with_class(key(1), class),
                 None => b,
             };
-            if second {
+            if second == Second::No {
+                b
+            } else {
                 b.with_class(
                     key(2),
                     crate::EdgeClass::Crease(geom_brep::Convexity::Convex),
                 )
-            } else {
-                b
             }
         };
-        let rims = |to: [f64; 3]| {
-            let mut rims = vec![line(1, [1, 2], o, [1.0, 0.0, 0.0])];
-            if second {
-                rims.push(line(2, [2, 9], [1.0, 0.0, 0.0], to));
+        let rims = |to: [f64; 3], backward: bool| {
+            let mut fold = line(1, [1, 2], o, [1.0, 0.0, 0.0]);
+            fold.uses[0].plus = !backward;
+            let other = line(2, [2, 9], [1.0, 0.0, 0.0], to);
+            match second {
+                Second::No => vec![fold],
+                Second::After => vec![fold, other],
+                Second::Before => vec![other, fold],
             }
-            rims
         };
         let x = classed(boundary(
-            rims([1.0, 1.0, 0.0]),
+            rims([1.0, 1.0, 0.0], false),
             &[
                 (1, o),
                 (2, [1.0, 0.0, 0.0]),
@@ -23447,35 +23501,41 @@ mod margin_reach_rows {
                 (4, [0.0, 1.0, 0.0]),
             ],
         ));
-        let y = classed(boundary(
-            rims([0.5, phi.cos(), phi.sin()]),
+        let mut y = classed(boundary(
+            rims([0.5, phi.cos(), phi.sin()], true),
             &[
                 (1, o),
                 (2, [1.0, 0.0, 0.0]),
                 (5, [0.5, phi.cos(), phi.sin()]),
             ],
         ));
+        y.sense = false;
         let (sx, sy) = (floor(), folded(phi));
+        // The fold's edge, by its place in each boundary's list.
+        let fold = usize::from(second == Second::Before);
         let here = Local {
-            edges: vec![0],
+            edges: vec![fold],
             vertices: Vec::new(),
         };
         let near = Near {
-            edges: if second {
-                vec![(0, 0), (1, 1)]
-            } else {
+            edges: if second == Second::No {
                 vec![(0, 0)]
+            } else {
+                vec![(0, 0), (1, 1)]
             },
             vertices: Vec::new(),
         };
         let cell = ((0.4, 0.6), (0.0, 0.1));
         let away = Local::default();
-        certify_pair(
-            &piece(1, &sx, &x, &here, cell),
-            &piece(2, &sy, &y, if folded_near { &here } else { &away }, cell),
-            &near,
-            band(),
-        )
+        let (a, b) = (
+            piece(1, &sx, &x, &here, cell),
+            piece(2, &sy, &y, if folded_near { &here } else { &away }, cell),
+        );
+        if swap {
+            certify_pair(&b, &a, &near, band())
+        } else {
+            certify_pair(&a, &b, &near, band())
+        }
     }
 
     /// **A strip in band with an ear a metre off its edge's line reads
@@ -23630,30 +23690,118 @@ mod margin_reach_rows {
     /// **Across a seam the other face's carrier is no separator.** The
     /// fold at half a radian with the folded face's cell presented with
     /// no zero side, so that only the carrier arm can sign the pair:
-    /// under a crease, or no class, it certifies; under a seam class the
-    /// arm is barred and the pair splits. Red if the carrier arm runs
-    /// whatever the class.
+    /// under the fold's own crease (concave), or no class, it certifies;
+    /// under a seam class the arm is barred and the pair splits. Each in
+    /// both pair orders. Red if the carrier arm runs whatever the class.
     #[test]
     fn the_carrier_arm_is_barred_across_a_seam() {
         use crate::EdgeClass as C;
-        for class in [None, Some(C::Crease(geom_brep::Convexity::Convex))] {
+        for swap in [false, true] {
+            for class in [None, Some(C::Crease(geom_brep::Convexity::Concave))] {
+                let got = fold_read(0.5, class, false, Second::No, swap);
+                assert!(
+                    matches!(got, Outcome::Certified { .. }),
+                    "{class:?}, folded face first {swap}: {got:?}"
+                );
+            }
+            let got = fold_read(0.5, Some(C::Seam), false, Second::No, swap);
             assert!(
-                matches!(
-                    fold_read(0.5, class, false, false),
-                    Outcome::Certified { .. }
-                ),
-                "{class:?}: {:?}",
-                fold_read(0.5, class, false, false)
+                matches!(got, Outcome::Split { .. }),
+                "a seam, folded face first {swap}: {got:?}"
             );
         }
-        assert!(
-            matches!(
-                fold_read(0.5, Some(C::Seam), false, false),
-                Outcome::Split { .. }
+    }
+
+    /// **A turn that does not read certifies nothing.** The floor's cell
+    /// beside its edge on the `x` axis, against a cone whose apex is the
+    /// edge's start and which holds the edge as a ruling, the cone's
+    /// cell holding no edge in its reach, so that only the cone's
+    /// carrier can sign the pair. The floor's cell lies inside the cone,
+    /// behind its face, and is short along the edge: the cone's carrier
+    /// reads zero over the edge only on a short cell.
+    /// - the cone's cell off its apex: the turn reads at its middle,
+    ///   convex, and the pair is certified under that turn and
+    ///   contradicted under the other;
+    /// - the cone's cell centred on its apex: the chart's normal
+    ///   vanishes at its middle, the carrier's gradient against it holds
+    ///   zero, and no turn is read. The pair is refused, under either
+    ///   class.
+    ///
+    /// Each in both pair orders. Red if an unread turn is taken for the
+    /// verdict's.
+    #[test]
+    fn a_turn_read_at_a_cones_apex_is_no_turn() {
+        use crate::EdgeClass as C;
+        use geom_brep::Convexity;
+        let alpha = 0.4_f64;
+        let (o, e1) = ([0.0; 3], [1.0, 0.0, 0.0]);
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(
+                pa(o),
+                va([alpha.cos(), alpha.sin(), 0.0]),
+                va([alpha.sin(), -alpha.cos(), 0.0]),
             ),
-            "a seam: {:?}",
-            fold_read(0.5, Some(C::Seam), false, false)
-        );
+            half_angle: iv0(alpha),
+        };
+        // A third vertex of the cone's face, off the floor, a unit along
+        // its ruling at a quarter turn.
+        let third = [alpha.cos().powi(2), alpha.cos() * alpha.sin(), alpha.sin()];
+        let read = |class, v: (f64, f64), swap: bool| {
+            let x = boundary(
+                vec![line(1, [1, 2], o, e1)],
+                &[(1, o), (2, e1), (3, [1.0, 1.0, 0.0]), (4, [0.0, 1.0, 0.0])],
+            )
+            .with_class(key(1), class);
+            let y = boundary(vec![line(1, [1, 2], o, e1)], &[(1, o), (2, e1), (5, third)])
+                .with_class(key(1), class);
+            let floor = floor();
+            let here = Local {
+                edges: vec![0],
+                vertices: Vec::new(),
+            };
+            let away = Local::default();
+            let near = Near {
+                edges: vec![(0, 0)],
+                vertices: Vec::new(),
+            };
+            let (a, b) = (
+                piece(1, &floor, &x, &here, ((0.5, 0.5 + 1e-6), (0.0, 1e-3))),
+                piece(2, &cone, &y, &away, ((-0.1, 0.1), v)),
+            );
+            if swap {
+                certify_pair(&b, &a, &near, band())
+            } else {
+                certify_pair(&a, &b, &near, band())
+            }
+        };
+        let turns = [Convexity::Convex, Convexity::Concave].map(C::Crease);
+        for swap in [false, true] {
+            let off = turns.map(|class| read(class, (0.4, 0.6), swap));
+            assert!(
+                matches!(
+                    &off,
+                    [
+                        Outcome::Certified { .. },
+                        Outcome::Refuse(EngineRefusal::TurnContradicted { .. })
+                    ]
+                ),
+                "off the apex the turn reads convex, cone first {swap}: {off:?}"
+            );
+            for class in turns {
+                let got = read(class, (-0.5, 0.5), swap);
+                assert!(
+                    matches!(
+                        got,
+                        Outcome::Refuse(EngineRefusal::Uncertified {
+                            shared: SharedCell::Edge(e),
+                            arm: CertificateArm::Departure,
+                            ..
+                        }) if e == key(1)
+                    ),
+                    "centred on the apex, {class:?}, cone first {swap}: {got:?}"
+                );
+            }
+        }
     }
 
     /// **A graph separator's `ψ` is worth its least gradient over its
@@ -23689,68 +23837,85 @@ mod margin_reach_rows {
     }
 
     /// **The class tier 3 kept decides which arguments run.** One fold,
-    /// half a radian, far past the band, under each class:
-    /// - no class, and a crease of the turn the carrier arm reads
-    ///   (the folded face stands on the floor's outward side: concave):
+    /// half a radian, far past the band, under each class, each in both
+    /// pair orders:
+    /// - no class, and a crease of the turn the carrier arm reads from
+    ///   either face (each stands on the other's outward side: concave):
     ///   certified;
     /// - a crease of the other turn: the sign proved contradicts the
     ///   verdict, refused naming the edge, alone or with a second crease
-    ///   in the pair's reach;
+    ///   in the pair's reach, whichever of the two the reach lists first;
     /// - an end: no first-order separator runs, refused naming the
     ///   second-order arm, at once;
     /// - a seam: the other face's carrier is barred, and the plane
     ///   through the edge certifies with no turn read.
     ///
     /// Red if an end is split or certified, if a contradicted turn
-    /// certifies, or if a class is ignored.
+    /// certifies, if only the first crease in reach is held to its turn,
+    /// or if a class is ignored.
     #[test]
     fn the_class_decides_which_separators_run() {
         use crate::EdgeClass as C;
         use geom_brep::{Convexity, WedgeEnd};
-        let certified = |class| matches!(fold_classed(0.5, class), Outcome::Certified { .. });
-        assert!(certified(None), "no class");
-        assert!(
-            certified(Some(C::Crease(Convexity::Concave))),
-            "the turn read"
+        let (held, other) = (
+            Some(C::Crease(Convexity::Concave)),
+            Some(C::Crease(Convexity::Convex)),
         );
-        assert!(
-            matches!(
-                fold_classed(0.5, Some(C::Crease(Convexity::Convex))),
-                Outcome::Refuse(EngineRefusal::TurnContradicted { edge, .. }) if edge == key(1)
-            ),
-            "the other turn: {:?}",
-            fold_classed(0.5, Some(C::Crease(Convexity::Convex)))
-        );
-        assert!(
-            matches!(
-                fold_read(0.5, Some(C::Crease(Convexity::Convex)), true, true),
-                Outcome::Refuse(EngineRefusal::TurnContradicted { edge, .. }) if edge == key(1)
-            ),
-            "the other turn, near a second crease too: {:?}",
-            fold_read(0.5, Some(C::Crease(Convexity::Convex)), true, true)
-        );
-        assert!(
-            matches!(
-                fold_read(0.5, Some(C::Crease(Convexity::Concave)), true, true),
-                Outcome::Certified { .. }
-            ),
-            "the turn read, near a second crease the cells do not lie along"
-        );
-        for end in [WedgeEnd::Cusp, WedgeEnd::Slit] {
+        for (class, what) in [
+            (None, "no class"),
+            (held, "the turn read"),
+            (Some(C::Seam), "a seam, through the plane"),
+        ] {
+            for got in fold_classed(0.5, class) {
+                assert!(matches!(got, Outcome::Certified { .. }), "{what}: {got:?}");
+            }
+        }
+        for got in fold_classed(0.5, other) {
             assert!(
                 matches!(
-                    fold_classed(0.5, Some(C::End(end))),
-                    Outcome::Refuse(EngineRefusal::Uncertified {
-                        shared: SharedCell::Edge(e),
-                        arm: CertificateArm::SecondOrder,
-                        ..
-                    }) if e == key(1)
+                    got,
+                    Outcome::Refuse(EngineRefusal::TurnContradicted { edge, .. }) if edge == key(1)
                 ),
-                "an end: {:?}",
-                fold_classed(0.5, Some(C::End(end)))
+                "the other turn: {got:?}"
             );
         }
-        assert!(certified(Some(C::Seam)), "a seam, through the plane");
+        for second in [Second::After, Second::Before] {
+            for swap in [false, true] {
+                let got = fold_read(0.5, other, true, second, swap);
+                assert!(
+                    matches!(
+                        got,
+                        Outcome::Refuse(EngineRefusal::TurnContradicted { edge, .. })
+                            if edge == key(1)
+                    ),
+                    "the other turn, a second crease listed before it {}, folded face first \
+                     {swap}: {got:?}",
+                    second == Second::Before
+                );
+                let got = fold_read(0.5, held, true, second, swap);
+                assert!(
+                    matches!(got, Outcome::Certified { .. }),
+                    "the turn read, near a second crease the cells do not lie along (before \
+                     it {}, folded face first {swap}): {got:?}",
+                    second == Second::Before
+                );
+            }
+        }
+        for end in [WedgeEnd::Cusp, WedgeEnd::Slit] {
+            for got in fold_classed(0.5, Some(C::End(end))) {
+                assert!(
+                    matches!(
+                        got,
+                        Outcome::Refuse(EngineRefusal::Uncertified {
+                            shared: SharedCell::Edge(e),
+                            arm: CertificateArm::SecondOrder,
+                            ..
+                        }) if e == key(1)
+                    ),
+                    "an end: {got:?}"
+                );
+            }
+        }
     }
 
     /// **A crease read under the carrier arm and under the bisecting
@@ -23758,7 +23923,8 @@ mod margin_reach_rows {
     /// band over the extent 1: under a crease the other face's carrier
     /// reads the wedge's sine; under a seam class that arm is barred and
     /// the plane bisecting the faces reads each at half the wedge, the
-    /// two summed. Both certify the first and neither the second.
+    /// two summed. Both certify the first and neither the second, in
+    /// both pair orders.
     ///
     /// Red if the plane's two sines are each banded alone (1.2 then
     /// reads 0.6 twice and fails), or if the carrier arm runs under a
@@ -23771,16 +23937,18 @@ mod margin_reach_rows {
             Some(C::Crease(geom_brep::Convexity::Concave)),
             Some(C::Seam),
         ] {
-            assert!(
-                matches!(fold_classed(phi(1.2), class), Outcome::Certified { .. }),
-                "{class:?} above the band: {:?}",
-                fold_classed(phi(1.2), class)
-            );
-            assert!(
-                matches!(fold_classed(phi(0.7), class), Outcome::Split { .. }),
-                "{class:?} inside the band: {:?}",
-                fold_classed(phi(0.7), class)
-            );
+            for got in fold_classed(phi(1.2), class) {
+                assert!(
+                    matches!(got, Outcome::Certified { .. }),
+                    "{class:?} above the band: {got:?}"
+                );
+            }
+            for got in fold_classed(phi(0.7), class) {
+                assert!(
+                    matches!(got, Outcome::Split { .. }),
+                    "{class:?} inside the band: {got:?}"
+                );
+            }
         }
     }
 

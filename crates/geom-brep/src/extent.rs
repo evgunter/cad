@@ -2425,13 +2425,19 @@ mod tests {
         );
     }
 
-    /// **A station held as a box is read as an enclosure that holds its
-    /// near side.** A lone station a metre off the `x` axis, held `0.2`
+    /// **A station held as a box runs its whole enclosure, near side
+    /// included.** A lone station a metre off the `x` axis, held `0.2`
     /// wide across it: the run from an edge on the axis is the enclosure
-    /// `[0.9, 1.1]`, whose low end a decision levered at it is held
-    /// against, so the run is argued from below. A one-point cover's
-    /// range about the line has that one enclosure at both its ends.
-    /// Red if the run's low end is past the box's near side.
+    /// `[0.9, 1.1]`, not its middle, and a decision levered at it is held
+    /// against the low end. Red if the run is read at the box's middle
+    /// or its far side.
+    ///
+    /// The second assertion states why this row cannot tell the range's
+    /// near bound from its far one: a station is a one-point cover, and
+    /// a one-point cover's range about the line is one enclosure at both
+    /// ends. That the run reads the near bound (`range_about(..).0`) is
+    /// held by argument at `Locus::distance_below`, its one caller
+    /// building one-point covers only, and by no row.
     #[test]
     fn a_wide_stations_run_holds_its_near_side() {
         use geom_core::{Bounds, Interval};

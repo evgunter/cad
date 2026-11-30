@@ -193,10 +193,16 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
     /// edge of its boundary and from each vertex more than three edges
     /// meet at, through the doors tier 3 keeps them by
     /// ([`crate::WedgeReach`], [`Tier3Facts::keep_fan_runs`]); no class
-    /// and no singular vertex. It states nothing a verdict could not. For a row that asks the question of construction state
-    /// tier 3 refuses (two open sheets, a lamina) to exercise a reading
-    /// on it: every separator then runs, as on an edge tier 3 read no
-    /// class for.
+    /// and no singular vertex. For a row that asks the question of
+    /// construction state tier 3 refuses (two open sheets, a lamina) to
+    /// exercise a reading on it.
+    ///
+    /// **"No class" is a state no verdict holds on an edge between two
+    /// analytic faces**: tier 3 classes every such edge or refuses the
+    /// body. On a fixture every separator therefore runs across such an
+    /// edge, the other face's carrier and the engine's own `cusp` reading
+    /// among them, where a verdict would have barred some by the edge's
+    /// class: a mitre's edge tier 3 refuses `MixedDihedral` is read so.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn fixture(body: &'b Body<T>) -> Self
