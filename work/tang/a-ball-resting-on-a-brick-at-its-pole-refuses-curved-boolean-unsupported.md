@@ -8,6 +8,7 @@ priority: P1
 cost: M
 closed: 2026-11-30
 branch: tang/ball-on-brick-pole
+pr: 7905
 ---
 
 
