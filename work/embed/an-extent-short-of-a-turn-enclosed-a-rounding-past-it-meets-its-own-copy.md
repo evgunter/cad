@@ -84,9 +84,14 @@ Valid: the mirror image of a ring that holds unmirrored.
 
 ## Evidence
 
-- `self_intersection_proves_injectivity::a_generic_mirror_refuses_the_ring_at_f64_and_the_block_at_interval`
+- `self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane`
   asserts the ring holds at `Interval`; it goes red if the margin is
   lost.
 - `self_intersection_proves_injectivity::a_flap_through_the_mirrored_rings_wall_never_holds`:
   the negative beside it (`Violated` through each wall, both scalars).
+
+**2026-11-30, main `2f92f7ad7b`**: unchanged. The mirrored ring's wall
+reads the same extent to the bit
+(`(0.0009999999999919904, 6.283185307179596)`), the same `1.4e-15`
+margin.
 
