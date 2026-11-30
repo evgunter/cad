@@ -1033,6 +1033,16 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // A glued pair is read through its record: a tangency lumps by
         // its curving, a one-carrier pair by the relation the glue door
         // recorded, and neither reads the sector's tilt again.
+        // A point touch decided at this vertex: the sector's face meets
+        // the pierced face's carrier at the vertex alone and stands
+        // outside its solid everywhere else.
+        if declared.touches_at_vertex((piercing, vertex), s.face, pierced_op, contact.face) {
+            for e in [k, (k + 1) % n] {
+                entries[e].class = SideCode::Out;
+                entries[e].lumped = true;
+            }
+            continue;
+        }
         let class = declared.class_of(piercing, s.face, pierced_op, contact.face);
         // A junction touches the face only at the rim, as a tangency
         // touches it only along its locus: it takes the tangent sector's
