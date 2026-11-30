@@ -3366,13 +3366,10 @@ impl UncoveredCause {
     ) -> Self {
         use crate::cover::BoundaryUnknown;
         use geom::cover::Unknown;
-        let Some(carrier) = why.carrier() else {
+        // A face with no carrier reading is one whose slot is pending.
+        let (Some(carrier), Ok(surface)) = (why.carrier(), body.proven_face(face).surface()) else {
             return Self::NotDescribed;
         };
-        let surface = body
-            .proven_face(face)
-            .surface()
-            .expect("a face whose carrier refused has a surface");
         let kind = surface.kind();
         let carrier = carrier.unknowns();
         if carrier.iter().any(|(_, u)| *u == Unknown::PoisonedNet) {
