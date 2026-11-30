@@ -89,7 +89,7 @@ fn probe_a_pipped_cube_all_edges() {
                 v.chains.len(),
                 v.chains
                     .iter()
-                    .filter(|ch| matches!(ch.closure, sweep::blend::battery::ChainClosure::Closed))
+                    .filter(|ch| matches!(ch.closure, sweep::blend::ChainClosure::Closed))
                     .count()
             );
         }

@@ -245,11 +245,11 @@ pub enum CertCheck {
     /// (D4 ¶1), which must be definitely positive (the jet system's
     /// IFT denominator).
     TangentSecondOrder,
-    /// TangentIntersection: the C2.2 between-samples statements — the
-    /// worst sampled residual plus the certified quadratic sag bound
-    /// (`tangent_hull_sup`), and the worst sampled separation plus the
-    /// sum of both surfaces' sags (`tangent_gap_hull_sup`), each within
-    /// ε (a sup bound, never a sampled max pretending to be one).
+    /// TangentIntersection: the touch between samples — a certified
+    /// enclosure of the pair's signed separation `r₁ − σ·r₂` over the
+    /// edge, each `rᵢ` the carrier's signed distance from its surface read
+    /// on one partition both share (`tangent_gap_hull_sup`), within ε:
+    /// never a sampled max pretending to be a sup.
     TangentHull,
     /// TangentIntersection: the C2.3-style tube statement on the JET
     /// system — the sampled `|κ_rel|` minus its certified
@@ -409,7 +409,7 @@ impl core::fmt::Display for CertCheck {
             Self::TangentParallel => "the normal-parallelism defect",
             Self::TangentGap => "the surfaces' separation along their shared normal",
             Self::TangentSecondOrder => CURVATURE_DIFFERENCE,
-            Self::TangentHull => "the between-samples sag bound",
+            Self::TangentHull => "the touch's between-samples bound",
             Self::TangentTube => TUBE_CURVATURE_BOUND,
             Self::MappedSource => "the mapped-source residual",
             Self::ChartImage => "the chart-image mint",
@@ -708,6 +708,29 @@ pub enum CertifyError {
     /// (C12.1: per-class retirement with its proof), never a runtime
     /// fallback.
     TangentCertificateUnsupported,
+    /// `TangentIntersection` only: the carrier is a circle off the axis
+    /// of a torus or cone operand, where the tube's curvature-drift bound
+    /// has no soundness argument
+    /// (`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`;
+    /// [`crate::TangentSpanBounds::argued_drift`]). A boundary of what the
+    /// certificate reaches, never a reading of the input.
+    TangentDriftUnargued {
+        /// The operand the carrier is off the axis of.
+        surface: geom::SurfaceKind,
+    },
+    /// `TangentIntersection` only: the two surfaces' implicit gradients
+    /// agree at one sample and oppose at a later one, each decided, so
+    /// their normals change from agreeing to opposing along the edge
+    /// (through perpendicular, or at a cone's apex plane) and the pair is
+    /// not tangent along the whole edge. A finding about the
+    /// description, not about the tolerance.
+    TangentOrientationFlips {
+        /// The later sample, the first whose orientation differs from
+        /// the edge's first.
+        sample: u32,
+        /// The orientation reading there, as the classifier saw it.
+        margin: MarginDiag,
+    },
     /// A classification escalated: the margin landed in the sliver band
     /// or was poisoned (D4 ¶3's escalate-never-guess).
     ///
@@ -1128,6 +1151,19 @@ impl core::fmt::Display for CertifyError {
                  carriers on Plane/Cylinder/Sphere pairs (classes retire one at a time, \
                  each with its proof; no runtime fallback)"
             ),
+            Self::TangentOrientationFlips { sample, margin } => write!(
+                f,
+                "at sample {sample} the tangent edge's surfaces' normals point the other way \
+                 round from its first sample's (orientation margin {}): they change from \
+                 agreeing to opposing along it, so the surfaces are not tangent along the \
+                 whole edge",
+                margin.readable()
+            ),
+            Self::TangentDriftUnargued { surface } => write!(
+                f,
+                "the tangent edge's circle is off the axis of its {surface:?} operand, where the \
+                 jet certificate's curvature-drift bound has no soundness argument"
+            ),
             Self::Escalated {
                 check: CertCheck::TangentPlanes,
                 sample,
@@ -1210,6 +1246,8 @@ impl CertifyError {
             | Self::IntersectionSameSurface { .. }
             | Self::WrapOnNonPeriodic
             | Self::TangentCertificateUnsupported
+            | Self::TangentDriftUnargued { .. }
+            | Self::TangentOrientationFlips { .. }
             | Self::StatedInterval { .. }
             | Self::PeriodicView(_)
             | Self::Band(_) => return None,
@@ -1241,6 +1279,7 @@ impl CertifyError {
     pub(crate) fn own_ending(&self, at: ReadAt) -> Option<String> {
         match self {
             Self::StatedInterval { refused } => Some(refused.ending(at)),
+            Self::TangentOrientationFlips { .. } => Some(TANGENT_ORIENTATION_FLIPS.to_owned()),
             _ => self.incidence_read().map(|read| read.ending(at)),
         }
     }
@@ -1453,6 +1492,12 @@ impl StatedSpan {
         self.check().span_ending().recourse(self.arm(), at)
     }
 }
+
+/// [`CertifyError::TangentOrientationFlips`]'s ending, at every reading:
+/// the tolerance is not what refused, the description is.
+const TANGENT_ORIENTATION_FLIPS: &str = "Recourse: the edge is not one tangency along its whole \
+     span; split it where the surfaces' normals turn, or describe it by how the surfaces meet \
+     there";
 
 /// The subject a refusal of the edge's own stored interval tells its span
 /// decision of ([`CertifyError::IntervalNotForward`],
@@ -2212,11 +2257,12 @@ pub struct Certificate<T: Real> {
     /// The maximum magnitude over every value the schedule decides as
     /// coincident with zero — the endpoint, surface, mapped-source,
     /// chart and witness residuals, and the tangent lane's parallelism
-    /// defect and sag bound — together with the plane × NURBS lane's
+    /// defect — together with the plane × NURBS lane's
     /// limb-1 on-locus maximum and limb-2 sup bound, and a stated chart
     /// image's pcurve certificate's residual and envelope. Transversality
     /// margins (clearance margins, not residuals) and the analytic
-    /// rung-3 limbs are not folded. Certified ≤ ε by construction.
+    /// limbs (an `Intersection`'s, and a tangent witness's with the touch
+    /// they bound) are not folded. Certified ≤ ε by construction.
     ///
     /// **This number may MOVE at the conventional arms across the U2
     /// collapse** (D2): the three pre-collapse forms did not measure
@@ -2824,6 +2870,20 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         &Surface<T>,
         Band,
     ) -> Result<(), crate::edge_nurbs::AnalyticRung3Refusal>,
+    /// [`NurbsLane::tangent_witness`] at `T`.
+    tangent_witness: fn(
+        &Curve3<T>,
+        (T, T),
+        &Surface<T>,
+        Band,
+    ) -> Result<(), crate::edge_nurbs::AnalyticRung3Refusal>,
+    /// [`NurbsLane::tangent_touch`] at `T`.
+    tangent_touch: fn(
+        &Curve3<T>,
+        (T, T),
+        [(&Surface<T>, bool); 2],
+        Band,
+    ) -> Result<geom_core::Interval, crate::edge_nurbs::AnalyticRung3Refusal>,
     /// [`crate::plane_nurbs_incidence`] at `T`.
     incidence: fn(
         &Curve3<T>,
@@ -2867,6 +2927,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             limbs: crate::edge_nurbs::residual_nurbs_limbs::<T>,
             pair_limbs: crate::edge_nurbs::nurbs_pair_limbs::<T>,
             analytic_limbs: crate::edge_nurbs::analytic_edge_limbs::<T>,
+            tangent_witness: crate::edge_nurbs::tangent_witness_limb::<T>,
+            tangent_touch: crate::edge_nurbs::tangent_touch_limb::<T>,
             incidence: crate::edge_nurbs::plane_nurbs_incidence::<T>,
             crossing: Self::admitted_crossing,
             spline_face: Self::spline_face_meetings,
@@ -3094,6 +3156,43 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
         (self.crossing)(carrier, t, surface, band)
     }
 
+    /// **A tangent witness's limb 2 against one operand** (C7, C2): the
+    /// carrier within ε of `operand` over `params`, decided.
+    ///
+    /// # Errors
+    ///
+    /// The limb's own [`crate::AnalyticRung3Refusal`].
+    pub fn tangent_witness(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        operand: &Surface<T>,
+        band: Band,
+    ) -> Result<(), crate::AnalyticRung3Refusal> {
+        (self.tangent_witness)(carrier, params, operand, band)
+    }
+
+    /// **A tangent carrier's touch between samples** (C7): a certified
+    /// enclosure over `params` of the pair's signed separation
+    /// `s = c₁·d₁ + c₂·d₂`, each `dᵢ` the carrier's signed distance from
+    /// its operand and `cᵢ` the side it is read from (`true` for `+1`),
+    /// read on one partition the two operands share. The caller decides
+    /// it at ε.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::AnalyticRung3Refusal`] naming the operand whose signed
+    /// distance has no certified enclosure.
+    pub fn tangent_touch(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        operands: [(&Surface<T>, bool); 2],
+        band: Band,
+    ) -> Result<geom_core::Interval, crate::AnalyticRung3Refusal> {
+        (self.tangent_touch)(carrier, params, operands, band)
+    }
+
     /// **A span against a spline chart**: the meetings strictly
     /// inside `params`, ascending, each with its chart point, by the
     /// curve × face table's spline-face arm
@@ -3166,6 +3265,33 @@ impl<T: geom_core::Certifies> SplineFoot<T> {
 ///     ) -> Result<f64, geom_brep::ChartArmRefusal> {
 ///         unimplemented!()
 ///     }
+///     fn admit_crossing(
+///         self,
+///         _c: &geom::Curve3<Dual64>,
+///         _t: Dual64,
+///         _s: &geom::Surface<Dual64>,
+///         _b: geom_core::Band,
+///     ) -> Result<Dual64, geom_core::solved::Unadmitted> {
+///         unimplemented!()
+///     }
+///     fn tangent_witness(
+///         self,
+///         _c: &geom::Curve3<Dual64>,
+///         _t: (Dual64, Dual64),
+///         _s: &geom::Surface<Dual64>,
+///         _b: geom_core::Band,
+///     ) -> Result<(), geom_brep::AnalyticRung3Refusal> {
+///         unimplemented!()
+///     }
+///     fn tangent_touch(
+///         self,
+///         _c: &geom::Curve3<Dual64>,
+///         _t: (Dual64, Dual64),
+///         _s: [(&geom::Surface<Dual64>, bool); 2],
+///         _b: geom_core::Band,
+///     ) -> Result<geom_core::Interval, geom_brep::AnalyticRung3Refusal> {
+///         unimplemented!()
+///     }
 /// }
 /// ```
 pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
@@ -3201,6 +3327,30 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         surface: &Surface<T>,
         band: Band,
     ) -> Result<T, geom_core::solved::Unadmitted>;
+
+    /// [`NurbsLane::tangent_witness`].
+    ///
+    /// # Errors
+    /// The limb's own.
+    fn tangent_witness(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        operand: &Surface<T>,
+        band: Band,
+    ) -> Result<(), crate::AnalyticRung3Refusal>;
+
+    /// [`NurbsLane::tangent_touch`].
+    ///
+    /// # Errors
+    /// The reading's own.
+    fn tangent_touch(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        operands: [(&Surface<T>, bool); 2],
+        band: Band,
+    ) -> Result<geom_core::Interval, crate::AnalyticRung3Refusal>;
 }
 
 impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
@@ -3230,6 +3380,26 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
     ) -> Result<T, geom_core::solved::Unadmitted> {
         Self::admit_crossing(self, carrier, t, surface, band)
     }
+
+    fn tangent_witness(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        operand: &Surface<T>,
+        band: Band,
+    ) -> Result<(), crate::AnalyticRung3Refusal> {
+        Self::tangent_witness(self, carrier, params, operand, band)
+    }
+
+    fn tangent_touch(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        operands: [(&Surface<T>, bool); 2],
+        band: Band,
+    ) -> Result<geom_core::Interval, crate::AnalyticRung3Refusal> {
+        Self::tangent_touch(self, carrier, params, operands, band)
+    }
 }
 
 impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
@@ -3257,6 +3427,26 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
         _surface: &Surface<T>,
         _band: Band,
     ) -> Result<T, geom_core::solved::Unadmitted> {
+        match self {}
+    }
+
+    fn tangent_witness(
+        self,
+        _carrier: &Curve3<T>,
+        _params: (T, T),
+        _operand: &Surface<T>,
+        _band: Band,
+    ) -> Result<(), crate::AnalyticRung3Refusal> {
+        match self {}
+    }
+
+    fn tangent_touch(
+        self,
+        _carrier: &Curve3<T>,
+        _params: (T, T),
+        _operands: [(&Surface<T>, bool); 2],
+        _band: Band,
+    ) -> Result<geom_core::Interval, crate::AnalyticRung3Refusal> {
         match self {}
     }
 }
@@ -4157,6 +4347,19 @@ fn check_residual<T: Decide>(
     max_residual: &mut T,
 ) -> Result<(), CertifyError> {
     *max_residual = max_residual.max(residual.value().abs());
+    decide_residual(name, check, sample, residual, band)
+}
+
+/// [`check_residual`]'s decision, the value folded into no record: the
+/// touch's enclosure between samples, an analytic limb's reading, which
+/// [`Certificate::max_residual`] does not hold.
+fn decide_residual<T: Decide>(
+    name: &'static str,
+    check: CertCheck,
+    sample: u32,
+    residual: Margin<T>,
+    band: Band,
+) -> Result<(), CertifyError> {
     match decide_reported(name, residual, band) {
         Ok(Decided {
             sign: Sign::Zero, ..
@@ -4197,12 +4400,12 @@ fn gap_orientation<T: Decide>(
     extent: geom_core::Lever<T>,
     sample: u32,
     band: Band,
-) -> Result<T, CertifyError> {
+) -> Result<(geom_core::NonzeroSign, Decided), CertifyError> {
     const TANGENT_GAP_ORIENTATION: &str = "tangent_gap_orientation";
     // The carriers' own gradients, so the pairing's two sides are σ's:
     // one way `+1`, opposite ways `−1`, and no side refused.
     let (oriented, orientation) = geom_core::k_stats::detached(|| {
-        crate::dihedral::gradient_alignment(
+        let reading = crate::dihedral::gradient_alignment(
             TANGENT_GAP_ORIENTATION,
             surf1,
             surf2,
@@ -4210,17 +4413,19 @@ fn gap_orientation<T: Decide>(
             [true, true],
             extent,
             band,
-        )?
-        .pairing()
-        .map(|pairing| match pairing {
-            crate::MaterialPairing::Aligned => geom_core::NonzeroSign::Positive,
-            crate::MaterialPairing::Opposed => geom_core::NonzeroSign::Negative,
+        )?;
+        reading.pairing().map(|pairing| {
+            let sign = match pairing {
+                crate::MaterialPairing::Aligned => geom_core::NonzeroSign::Positive,
+                crate::MaterialPairing::Opposed => geom_core::NonzeroSign::Negative,
+            };
+            (sign, reading.decided())
         })
     });
     let cause = match oriented {
-        Ok(sign) => {
+        Ok(read) => {
             geom_core::k_stats::splice(orientation);
-            return Ok(sign.unit());
+            return Ok(read);
         }
         Err(cause) => cause,
     };
@@ -5309,12 +5514,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let canonical = canonical_of(spec, resolved, band)?;
 
     // ---- Check 4: per-sample description residuals. ----
-    // Jet-schedule accumulators (TangentIntersection only): the worst
-    // sampled residual for the C2.2 hull statement, and the weakest
+    // Jet-schedule accumulators (TangentIntersection only): the weakest
     // sampled second-order data for the tube statement.
-    let mut tangent_resid_max = T::zero();
-    let mut tangent_gap_max = T::zero();
-    let mut tangent_prev: Option<(T, T, T)> = None;
+    let mut tangent_sigma: Option<geom_core::NonzeroSign> = None;
     let mut tangent_kappa_min = T::from_f64(f64::MAX);
     let mut tangent_arm_min: Option<geom_core::Lever<T>> = None;
     for i in 0..CERT_SAMPLES {
@@ -5404,19 +5606,20 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 };
                 let r1 = implicit_residual(surf1, p);
                 let r2 = implicit_residual(surf2, p);
-                let sigma = gap_orientation(surf1, surf2, p, reach, i, band)?;
-                // The span line reads `s` under one σ per span: each end
-                // under its own σ and under the other end's, so the bound
-                // holds over the span whichever orientation the shared
-                // normal has there.
-                tangent_gap_max = tangent_gap_max.max((r1 - sigma * r2).abs());
-                if let Some((p1, p2, prev_sigma)) = tangent_prev {
-                    tangent_gap_max = tangent_gap_max
-                        .max((p1 - sigma * p2).abs())
-                        .max((r1 - prev_sigma * r2).abs());
+                // One σ along the edge: the shared normal's orientation is
+                // the pair's, and the span's touch reads it once.
+                let (sign, oriented) = gap_orientation(surf1, surf2, p, reach, i, band)?;
+                match tangent_sigma {
+                    None => tangent_sigma = Some(sign),
+                    Some(first) if first != sign => {
+                        return Err(CertifyError::TangentOrientationFlips {
+                            sample: i,
+                            margin: oriented.margin,
+                        });
+                    }
+                    Some(_) => {}
                 }
-                tangent_prev = Some((r1, r2, sigma));
-                tangent_resid_max = tangent_resid_max.max(r1.abs()).max(r2.abs());
+                let sigma: T = sign.unit();
                 check_residual(
                     "tangent_gap",
                     CertCheck::TangentGap,
@@ -5646,15 +5849,17 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         }
     }
 
-    // ---- TangentIntersection only: the span-wide jet statements
-    // (M5 PR 9). C2.2: the worst sampled residual plus the certified
-    // quadratic sag stays within ε — a SUP bound, not a sampled max.
-    // C2.3-style tube on the jet system: the sampled |κ_rel| minus
-    // its certified drift stays definitely positive over every span,
-    // so second-order separation (local uniqueness of the tangency
-    // locus — the jet system's IFT margin) holds along the whole
-    // edge. Outside the certified span-bound lane: typed refusal,
-    // never a fallback. ----
+    // ---- TangentIntersection only: the span-wide jet statements.
+    // Between samples the witness stands within ε of each surface by C2's
+    // limb 2 against it, and the touch by one signed reading of the
+    // pair's separation `r₁ − σ·r₂` on a partition both operands share,
+    // σ the edge's one orientation. The tube on the jet system: the sampled |κ_rel| less its certified
+    // drift stays definitely positive over every span, so second-order
+    // separation (local uniqueness of the tangency locus, the jet
+    // system's IFT margin) holds along the whole edge. Outside the
+    // certified span-bound lane, or off the axis of a torus or cone
+    // where the drift has no argument: typed refusal, never a
+    // fallback. ----
     if let Resolved::Tangent {
         surfs: [(_, surf1), (_, surf2)],
         ..
@@ -5664,21 +5869,32 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         else {
             return Err(CertifyError::TangentCertificateUnsupported);
         };
-        check_residual(
-            "tangent_hull_sup",
-            CertCheck::TangentHull,
-            NOT_A_SAMPLE,
-            Margin::of(tangent_resid_max + bounds.residual_sag),
+        for surf in [surf1, surf2] {
+            crate::edge_nurbs::tangent_witness_limb(&spec.carrier, (t0, t1), surf, band)
+                .map_err(CertifyError::AnalyticRung3)?;
+        }
+        // Every sample read σ or returned its refusal, and there is one.
+        let Some(sigma) = tangent_sigma else {
+            unreachable!("a tangent edge read no orientation over its {CERT_SAMPLES} samples")
+        };
+        // `s = r₁ − σ·r₂`: the second operand read from the side σ puts
+        // it on.
+        let touch = crate::edge_nurbs::tangent_touch_limb(
+            &spec.carrier,
+            (t0, t1),
+            [
+                (surf1, true),
+                (surf2, sigma == geom_core::NonzeroSign::Negative),
+            ],
             band,
-            &mut max_residual,
-        )?;
-        check_residual(
+        )
+        .map_err(CertifyError::AnalyticRung3)?;
+        decide_residual(
             "tangent_gap_hull_sup",
             CertCheck::TangentHull,
             NOT_A_SAMPLE,
-            Margin::of(tangent_gap_max + bounds.gap_sag),
+            Margin::of(touch),
             band,
-            &mut max_residual,
         )?;
         // Every interior sample of a tangent edge folded its arm in the
         // loop above or returned its refusal, and there is one. Each
@@ -5692,7 +5908,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 CERT_SAMPLES - 2
             );
         };
-        tube_separated(tangent_kappa_min, bounds.kappa_drift, arm, band)?;
+        let drift = bounds
+            .argued_drift(band)
+            .map_err(|surface| CertifyError::TangentDriftUnargued { surface })?;
+        tube_separated(tangent_kappa_min, drift, arm, band)?;
     }
 
     // The spline lanes lever their transversality and size their
@@ -6241,6 +6460,18 @@ mod wiring_rows {
             return Err("analytic_limbs is not `edge_nurbs::analytic_edge_limbs`");
         }
         if !std::ptr::fn_addr_eq(
+            lane.tangent_witness,
+            crate::edge_nurbs::tangent_witness_limb::<T> as fn(_, _, _, _) -> _,
+        ) {
+            return Err("tangent_witness is not `edge_nurbs::tangent_witness_limb`");
+        }
+        if !std::ptr::fn_addr_eq(
+            lane.tangent_touch,
+            crate::edge_nurbs::tangent_touch_limb::<T> as fn(_, _, _, _) -> _,
+        ) {
+            return Err("tangent_touch is not `edge_nurbs::tangent_touch_limb`");
+        }
+        if !std::ptr::fn_addr_eq(
             lane.pair_limbs,
             crate::edge_nurbs::nurbs_pair_limbs::<T> as fn(_, _, _, _, _, _) -> _,
         ) {
@@ -6278,7 +6509,7 @@ mod wiring_rows {
         assert_eq!(
             holds_the_certified_nurbs_lane::<f64>(),
             Ok(()),
-            "`NurbsLane::<f64>::certified()` holds something other than `residual_nurbs_limbs`, `nurbs_pair_limbs`, `plane_nurbs_incidence`, `analytic_edge_limbs`, `project`, `certified_chart_arm` and `admitted_crossing`"
+            "`NurbsLane::<f64>::certified()` holds something other than `residual_nurbs_limbs`, `nurbs_pair_limbs`, `plane_nurbs_incidence`, `analytic_edge_limbs`, `tangent_witness_limb`, `tangent_touch_limb`, `project`, `certified_chart_arm` and `admitted_crossing`"
         );
     }
 
@@ -6591,7 +6822,7 @@ mod tests {
                 margin: MarginDiag::value(3e-8),
             }
             .render(Reading::Build),
-            "the between-samples sag bound at sample 4 definitely exceeds the tolerance \
+            "the touch's between-samples bound at sample 4 definitely exceeds the tolerance \
              band (the certificate cannot show the cache represents the description, D4 ¶2). \
              Recourse: loosen the tolerance, as a last resort; this refusal may indicate a \
              kernel bug worth reporting"
