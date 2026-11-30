@@ -27,7 +27,7 @@ higher order, they stay within `escalate` over a stretch far longer
 than `√(2ρ·escalate)`, and that stretch is cut into stretch/floor pieces.
 
 The same shape in `topo`'s off-face reading (`boolean::carrier_touch`,
-`crates/topo/src/boolean/carrier_touch.rs:111`)
+`crates/topo/src/boolean/carrier_touch.rs:97`)
 ran its `PIECE_BUDGET` out on two witnesses: a tube seam meeting a
 cylinder to fourth order (`f = 2.25·t⁴`) and klein's loop seam, whose
 contact with the bulb's neck has a parting radius about a hundred times

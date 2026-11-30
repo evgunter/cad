@@ -49,16 +49,6 @@ the enclosure) rather than refuse, and which consumers read
 the same reading reaches it.
 
 
-## Second witness (2026-11-29, `splice/seam-on-edge`)
-
-`sweep`'s `a_rim_arc_on_a_cylinder_beside_a_spline_wall::a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder`
-now stops here at ε 1e-9: a cylinder united with a tube of its section
-swept from its top, the description of a minted edge of a plane face and
-the tube's spline wall refusing `PlaneNurbs(TubeStraddles { verdict:
-Zero(Classified { margin: Value(0.0) }), boxes: 60 })`, 11v3 as read and
-9v3 with the vertex pairs reversed. It is slow too:
-`a-plane-nurbs-description-that-refuses-tube-straddles-spends-ten-minutes`.
-
 ## Lily wall 8 reaches it again at ε 1e-6 (2026-11-29, SPLICE `splice/leaf-wall-closed-lift`)
 
 Once the leaf's spline walls read their trims past the pierce ring

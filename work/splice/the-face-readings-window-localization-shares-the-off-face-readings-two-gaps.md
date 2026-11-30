@@ -18,8 +18,9 @@ Found by `splice/seam-on-edge`'s sweep (PR 7876), while closing
 `topo::boolean::face_reading::window_off_face` (`face_reading.rs:280`)
 localizes a window with its own `localize` (`face_reading.rs:353`), a
 near copy of the off-face reading's walk (`carrier_touch::off_face`,
-`carrier_touch.rs:111`, and `Walk::clusters`, `carrier_touch.rs:466`) as
-it stood before that PR. It keeps both of the gaps the PR closed there:
+`carrier_touch.rs:97`, and `Walk::clusters`, `carrier_touch.rs:212`) as
+it stood before that PR. It shares both of these gaps; the PR closed the
+first there:
 
 - **The floor's budget.** A piece neither distance bound clears is cut
   to `tangency_floor` of the carrier's reach (`face_reading.rs:367`),
@@ -30,27 +31,27 @@ it stood before that PR. It keeps both of the gaps the PR closed there:
   the face as it walks.
 - **An end on the face's edge.** A window is a span's (`Walked::whole`
   for a refused span), so it may hold a span end lying on the face's
-  boundary, and no ball about that end is off the face. The off-face
-  reading now reads an end decided on the boundary as an exit
-  (`carrier_touch::exit`, `carrier_touch.rs:311`): the boundary's side,
-  proved for the pieces beside the end, and a piece within the band of
-  the end that end's meeting.
+  boundary, and no ball about that end is off the face. This gap is open
+  in both readers: PR 7876 dropped its exit certificate for it, and the
+  end's meeting is to be read through the boundary pass
+  (`curve_face::read`/`located`), pending a ratified change to
+  `crates/geom-brep/README.md`'s C5 clause.
 
 ## The twins
 
 Verbatim or near-verbatim between the two files:
 
-- `CLUSTER_BUDGET = 8` (`face_reading.rs:261`, `carrier_touch.rs:100`);
-- the `Unlocalized` stop (`face_reading.rs:321`; `carrier_touch.rs:418`,
+- `CLUSTER_BUDGET = 8` (`face_reading.rs:261`, `carrier_touch.rs:86`);
+- the `Unlocalized` stop (`face_reading.rs:321`; `carrier_touch.rs:182`,
   now a variant of `Stopped`);
 - the `parting` match over `MedialDistance` (`face_reading.rs:364`,
-  inline; `carrier_touch.rs:218`, `parting`);
+  inline; `carrier_touch.rs:173`, `parting`);
 - the per-piece Lipschitz, curl and second-order bound block
-  (`face_reading.rs:382` on, `carrier_touch.rs:485` on). They differ in
+  (`face_reading.rs:382` on, `carrier_touch.rs:231` on). They differ in
   the clear test: `Margin::of(bound - escalate)` under
   `curve_face_window_piece_clear` (`face_reading.rs:407`) against
   `Margin::of(bound)` under `bool_touch_piece_clear`
-  (`carrier_touch.rs:507`).
+  (`carrier_touch.rs:253`).
 
 ## Owed
 

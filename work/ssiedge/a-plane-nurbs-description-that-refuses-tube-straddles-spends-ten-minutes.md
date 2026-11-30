@@ -9,8 +9,11 @@ cost: M
 ---
 
 
-Found by `splice/seam-on-edge`, which moved the witness below past its
-classification.
+Found by `splice/seam-on-edge` (PR 7876), measured on its head 5f73d605,
+whose exit certificate took the witness below past its classification.
+That certificate was dropped from the PR pending the ruling on how a
+span's end meeting on a face's boundary is read; main's row stops before
+this description, at the seam on the rim. Reproduce on that head.
 
 ## Witness
 
@@ -36,8 +39,8 @@ the wall's Bézier spans at `Interval`
 (`geom_core::spline::compose::to_bezier_spans_extra`,
 `crates/geom-core/src/spline/compose.rs:358`, and
 `blossom::span_restrict`, `crates/geom-core/src/spline/blossom.rs:509`).
-The test, already in the slow set, costs about 1550 s for its two unions
-in a local debug build and 455 s on the hosted gate (run 46300487751).
+The test, already in the slow set, cost about 1550 s for its two unions
+there in a local debug build and 302–455 s on the hosted gate.
 
 ## Owed
 
