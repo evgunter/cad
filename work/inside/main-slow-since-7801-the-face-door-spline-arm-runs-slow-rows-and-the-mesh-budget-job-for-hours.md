@@ -91,3 +91,14 @@ reads this op twice as slow as a fresh non-incremental one. Two
 incremental binaries that differed only in code the side reader never
 runs read its stage 5 s apart.
 
+
+## The mesh budget job, on a branch base (2026-11-30, `splice/seam-on-edge`)
+
+PR 7876's run 46300487751 held `mesh budget meter` (`cargo test -p mesh
+--features budget`) for more than five hours. Locally, a debug build
+(`cargo nextest run -p mesh --features budget`) of that PR's base
+`071f6ccd6` (main, 2026-11-29) runs
+`mesh::all lift_probes::the_spline_section_bodies_read_lifts_that_close`
+past 600 s without finishing, and the PR's head past 1200 s; the slow
+set's note beside that test (`.config/nextest.toml`) puts it at 15.62 s
+on a 4-vCPU local run. Not bisected, and not timed to completion.

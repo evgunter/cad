@@ -444,6 +444,36 @@ impl<T: Real> RealizedBody<T> {
         self.body.get_face(k).is_some().then_some(k)
     }
 
+    /// Operand A's edge `edge` as the result names it, as
+    /// [`Self::a_face`] reads A's faces.
+    #[must_use]
+    pub fn a_edge(&self, edge: EdgeKey) -> Option<EdgeKey> {
+        let k = match self.naming.a_keys {
+            OperandKeys::Direct => Some(edge),
+            OperandKeys::Grafted | OperandKeys::Absent => None,
+        }?;
+        self.body.get_edge(k).is_some().then_some(k)
+    }
+
+    /// **Operand A's rim through `edges`, as the result holds it,
+    /// whole**: [`Self::b_rim`] for operand A, through [`Self::a_edge`].
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::b_rim`].
+    #[must_use]
+    pub fn a_rim(&self, edges: &[EdgeKey]) -> Vec<EdgeKey> {
+        let kept: Vec<EdgeKey> = edges.iter().filter_map(|&e| self.a_edge(e)).collect();
+        let seed = *kept.first().expect("operand A's rim survives the boolean");
+        let rim = rim_whole(&self.body, seed, || "operand A's rim".to_owned());
+        assert_eq!(
+            sorted(&rim),
+            sorted(&kept),
+            "operand A's rim is the edges it kept"
+        );
+        rim
+    }
+
     /// Operand B's edge `edge` as the result names it: itself where the
     /// result is B's arena, its graft row where B was grafted. `None`
     /// where B's material is absent or the edge did not survive.

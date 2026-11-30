@@ -1230,20 +1230,18 @@ pub fn bulge_arc(a: Point2<f64>, b: Point2<f64>, bulge: f64) -> SketchSegment<f6
 /// about the world y-axis, sending sketch `(x, y)` to world
 /// `(0, y, x)`.
 pub fn elbow_path() -> NurbsCurve3<f64> {
-    segment_curve(
-        0,
-        bulge_arc(
-            Point2::new(0.0, 0.0),
-            Point2::new(ELBOW_R, ELBOW_R),
-            (core::f64::consts::PI / 8.0).tan(),
-        ),
-        Affine3::rotation_about_axis(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 1.0, 0.0),
-            -core::f64::consts::FRAC_PI_2,
-        ),
-    )
+    let place = Affine3::rotation_about_axis(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        -core::f64::consts::FRAC_PI_2,
+    );
+    segment_curve(bulge_arc(
+        Point2::new(0.0, 0.0),
+        Point2::new(ELBOW_R, ELBOW_R),
+        (core::f64::consts::PI / 8.0).tan(),
+    ))
     .expect("the elbow path is a well-formed quarter arc")
+    .map_points(|p| place.transform_point(p))
 }
 
 /// The elbow's section: a `2·`[`ELBOW_H`]-sided square centred on the
@@ -2829,22 +2827,12 @@ fn turn_readings_of<T: Decide>(
         .into_iter()
         .find(|v| ends(edges[1]).contains(v))
         .expect("the two edges share a vertex");
-    let thirds: Vec<EdgeKey> = topo::query::all_edges(body)
-        .into_iter()
-        .filter(|e| !edges.contains(e) && ends(*e).contains(&vertex))
-        .collect();
-    let [third] = thirds[..] else {
-        panic!(
-            "a turn is a trivalent vertex: {} edges besides the two requested",
-            thirds.len()
-        )
-    };
     let links = links.map(|l| match l {
         Ok(Resolved::Link(link)) => link,
         Ok(Resolved::Smooth(e, _)) => panic!("a turning edge resolves, {e:?} is smooth"),
         Err(err) => panic!("a turning edge resolves, got {err}"),
     });
-    let reading = crate::blend::battery::turn_reading(body, vertex, [&links[0], &links[1]], third)
+    let reading = crate::blend::battery::turn_reading(body, vertex, [&links[0], &links[1]])
         .unwrap_or_else(|err| panic!("the turn reads, got {err}"));
     (reading.gap, reading.chords)
 }
