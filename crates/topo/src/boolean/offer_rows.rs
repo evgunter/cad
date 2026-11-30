@@ -3134,7 +3134,8 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::VertexOnVertex",
         1,
     ),
-    ("vtxfac.rs", "read_fan", "Coincide::Sectors", 1),
+    ("vtxfac.rs", "read_site", "Coincide::Sectors", 1),
+    ("vtxfac.rs", "mint_node", "Coincide::Sectors", 1),
     ("vtxfac.rs", "ring_struts", "Coincide::Sectors", 1),
     (
         "zip.rs",

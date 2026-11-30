@@ -185,7 +185,63 @@ Branch `tang/pinch-u2b-node-split`. A seam through a node builds.
   at the nodes are unread at tier 3′
   (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`).
 
-U2c below remains.
+## Built: U2c (2026-11-30)
+
+Branch `tang/pinch-u2c-rims`. A rim through a node builds.
+
+- **The one-sided fan** (`boolean/vtxfac.rs`, `read_site`, `site_fan`,
+  `mint_node`). The sweep already splits a rim at a node and tags the
+  vertex (U2b). The node pass now reads that vertex's star in two
+  steps. Each operand's star is read on its own: every edge's sector,
+  and what follows it round the orbit, a face of the wall or, once, the
+  plane cap across a convex rim (`bool_node_rim_wedge`). The rim's
+  halves leave into opposite sectors, the wall reaches the sector
+  between them on its side, and the sector beyond is the rim's gap.
+  Then each star is classed against the partner's material, which ends
+  at the partner's rim. A ray in a gap gets no germ and no strut.
+- **One run is left.** With every ray live the runs are the node's two.
+  A rim leaves two germs and one run between them, the same run on both
+  walls: each ray keeps the end of its run it is, the start or the end,
+  and the other end goes to the other run's ray, or to the caps' line.
+- **Two caps cross in a line** from node to node, minted as the run's
+  other germ on the caps' face pair, its direction the planes' line
+  signed into both caps (`bool_node_cap_line`).
+- **The cap stands where the rim's halves do.** Along its rim a rod's
+  wall lies inside the partner's wall, so the cap meets that wall at the
+  node alone and takes the rim's side of it (`rim_clear`). No read is
+  made of it: it is the node's own sector sides, as the value lists
+  them.
+- **What builds** (`sweep/tests/bisector_nodes.rs`,
+  `the_tee_and_the_capped_cross_build_with_a_rim_through_the_nodes`,
+  `a_rim_through_the_nodes_builds_at_an_oblique_angle`): the tee and two
+  rods both capped at the meeting point, seams off the nodes and at
+  them, ∪, ∩ and ∖, both operand orders, re-posed, at the closed forms
+  with tiers 3 and 3′, at ε 1e-9, 1e-6 and 1e-12. The tee: ∪ valence 2,
+  ∩ V2 E4 F4 valence 4, main ∖ branch valence 4, branch ∖ main valence
+  2. Both capped: ∩ V2 E4 F4 valence 4 with the caps' line, at
+  `4(1 + cos θ)/(3 sin θ)`. Also at 60° and 120°.
+- **Near a node** (`a_rim_near_a_node_answers_alike_in_either_operand_order`):
+  a cap or a rim's vertex `k` zeros off a node builds in every order or
+  refuses in every order with one kind of refusal, and none faults.
+  Listed apart there: a partner's seam in band of a node that a rim
+  passes through, which is also in band of the cap's plane
+  (`a-seam-near-a-node-on-a-rim-refuses-by-sweep-order`).
+- **What still refuses, and the two reasons that do not retire.**
+  - `NodeWhy::OnBoundary` stands. A bore's mouth through a node refuses
+    it, naming the bore in either order
+    (`a_bores_mouth_through_the_nodes_refuses_typed`): along the mouth
+    the rod's wall lies inside the bore's material side, so it cuts the
+    brick's face in a curve tangent to the mouth at the node, two more
+    germs tied with the rim's, which this design does not build. So do
+    a reflex or curved neighbour of the wall at the node, and the
+    untagged node on an edge along a branch
+    (`an_edge_along_a_branch_through_a_node_refuses_typed`).
+  - `NodeWhy::GermOnNode` stands, and no row reaches it, as before U2c
+    (`work/sectarms/two-node-reading-arms-no-row-reaches.md`). Every
+    vertex on a wall's boundary at a node is now claimed, so what could
+    still reach it is a pierce that reads a third equal wall's node, or
+    a germ of a ring in the piercing body's own face there. Neither is
+    shown unreachable, so the refusal is kept.
 
 ## Remaining
 

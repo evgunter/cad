@@ -294,7 +294,12 @@ fn assert_capped(
                 u_census,
             ),
             ("∩", topo::intersect(x, y, tol), shared, i_census),
-            ("∖", topo::subtract(x, y, tol), volume(cx) - shared, d_census),
+            (
+                "∖",
+                topo::subtract(x, y, tol),
+                volume(cx) - shared,
+                d_census,
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -500,7 +505,10 @@ fn a_bores_mouth_through_the_nodes_refuses_typed() {
             ("direct", bore.clone(), rod.clone()),
             ("re-posed", repose(&bore), repose(&rod)),
         ] {
-            let (bore, rod) = (finished("the bore", bore, tol), finished("the rod", rod, tol));
+            let (bore, rod) = (
+                finished("the bore", bore, tol),
+                finished("the rod", rod, tol),
+            );
             for (op, r, named) in [
                 ("bore ∪ rod", topo::union(&bore, &rod, tol), A),
                 ("rod ∪ bore", topo::union(&rod, &bore, tol), B),

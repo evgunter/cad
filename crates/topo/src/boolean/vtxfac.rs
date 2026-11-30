@@ -2062,10 +2062,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
             continue;
         };
         let faces = (fa, fb);
-        let cells = (
-            faces,
-            (super::Locus::InFace(fa), super::Locus::InFace(fb)),
-        );
+        let cells = (faces, (super::Locus::InFace(fa), super::Locus::InFace(fb)));
         let germ: Germ<T> = (cells, Leaned::upright(ray), arc(i, faces)?);
         ray_germs[i] = Some(germ);
     }
@@ -2117,7 +2114,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         }
     };
     let germ_of = |g: NodeGerm| match g {
-        NodeGerm::Ray(i) => ray_germs[i],
+        NodeGerm::OnRay(i) => ray_germs[i],
         NodeGerm::CapLine => line_germ,
     };
     let live = |g: NodeGerm| germ_of(g).is_some();
@@ -2129,15 +2126,23 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     let base = node_runs(node, a_along, b_along);
     let runs: Vec<(NodeGerm, NodeGerm)> = if (0..4).all(|i| ray_germs[i].is_some()) {
         base.iter()
-            .map(|&(s, e)| (NodeGerm::Ray(s), NodeGerm::Ray(e)))
+            .map(|&(s, e)| (NodeGerm::OnRay(s), NodeGerm::OnRay(e)))
             .collect()
     } else {
-        let starts: Vec<usize> = base.iter().map(|r| r.0).filter(|&i| live(NodeGerm::Ray(i))).collect();
-        let ends: Vec<usize> = base.iter().map(|r| r.1).filter(|&i| live(NodeGerm::Ray(i))).collect();
+        let starts: Vec<usize> = base
+            .iter()
+            .map(|r| r.0)
+            .filter(|&i| live(NodeGerm::OnRay(i)))
+            .collect();
+        let ends: Vec<usize> = base
+            .iter()
+            .map(|r| r.1)
+            .filter(|&i| live(NodeGerm::OnRay(i)))
+            .collect();
         match (&starts[..], &ends[..], line_germ.is_some()) {
-            (&[s], &[e], false) => vec![(NodeGerm::Ray(s), NodeGerm::Ray(e))],
-            (&[s], &[], true) => vec![(NodeGerm::Ray(s), NodeGerm::CapLine)],
-            (&[], &[e], true) => vec![(NodeGerm::CapLine, NodeGerm::Ray(e))],
+            (&[s], &[e], false) => vec![(NodeGerm::OnRay(s), NodeGerm::OnRay(e))],
+            (&[s], &[], true) => vec![(NodeGerm::OnRay(s), NodeGerm::CapLine)],
+            (&[], &[e], true) => vec![(NodeGerm::CapLine, NodeGerm::OnRay(e))],
             _ => return Err(unbuilt(Operand::A)),
         }
     };
@@ -2393,7 +2398,7 @@ impl crate::star::Member for FanEntry {
 /// line two caps standing at it cross in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum NodeGerm {
-    Ray(usize),
+    OnRay(usize),
     CapLine,
 }
 
@@ -2463,12 +2468,12 @@ impl Fan {
         let n = self.entries.len();
         let germ_at = |k: usize| {
             (0..4)
-                .map(NodeGerm::Ray)
+                .map(NodeGerm::OnRay)
                 .chain([NodeGerm::CapLine])
                 .find(|&g| {
                     live(g)
                         && match g {
-                            NodeGerm::Ray(i) => self.ray_at[i] == Some(k),
+                            NodeGerm::OnRay(i) => self.ray_at[i] == Some(k),
                             NodeGerm::CapLine => self.cap_line.is_some_and(|(at, _)| at == k),
                         }
                 })
@@ -2489,9 +2494,8 @@ impl Fan {
                 .ok_or_else(torn)?;
             out.push((run, arc));
         }
-        let holds_an_edge = |arc: &crate::star::Run| {
-            (0..arc.len).any(|j| self.entries[(arc.start + j) % n].real)
-        };
+        let holds_an_edge =
+            |arc: &crate::star::Run| (0..arc.len).any(|j| self.entries[(arc.start + j) % n].real);
         out.sort_by_key(|(_, arc)| holds_an_edge(arc));
         Ok(out)
     }
@@ -2543,7 +2547,8 @@ fn read_site<T: Decide + crate::props::AtRestPolicy>(
     };
     let arm = geom_brep::uniform_curvature_arm(body.proven_face(wall).expect_described());
     let [l0, l1] = node.lines;
-    let escalated = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
+    let escalated =
+        |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     // Levered here and not through `bound_side`, whose reach is a
     // bound's against a plane it may bend off: these two reads are of
     // one direction against the node's two branch lines.
@@ -2597,7 +2602,11 @@ fn read_site<T: Decide + crate::props::AtRestPolicy>(
         // The wall reaches the sector opposite the gap, whose rays are
         // the gap's reversed: a convex rim has it on the cap's inner side.
         let inward = -(rays[gap] + rays[(gap + 1) % 4]).normalize();
-        match decide("bool_node_rim_wedge", Margin::levered(normal.dot(inward), arm), band) {
+        match decide(
+            "bool_node_rim_wedge",
+            Margin::levered(normal.dot(inward), arm),
+            band,
+        ) {
             Ok(Sign::Negative) => {}
             Ok(Sign::Positive | Sign::Zero) => return Err(on_boundary()),
             Err(diag) => return Err(escalated(diag)),
