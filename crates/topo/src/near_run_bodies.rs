@@ -7,7 +7,7 @@
 //! edge, so `S`'s boundary first ends `a` from the edge while its far
 //! side stands a metre off. At `a = 1e-7` that first end is `5e-12`
 //! above `P`, inside the band; at `a = 1e-3` it is `5e-8` above, five
-//! bands. The pair `S`, `P` holds the shared edge and has to answer for
+//! bands (sizes at `ε = 1e-9`, [`scale`]). The pair `S`, `P` holds the shared edge and has to answer for
 //! that end (`docs/DESIGN.md` `[topology.tiers]`): it is never
 //! `Embedded` on the first and is `Embedded` on the second.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -269,13 +269,34 @@ fn polyhedron<T: Lane>(corners: &[(&'static str, P)], faces: &Faces, pose: Pose)
     built
 }
 
-const SINE: f64 = 5e-5;
+/// The bodies' sizes are stated at `ε = 1e-9` and scaled to the run's
+/// ε: the sine and the narrow width each by the root of the ratio, so
+/// the first end's height over the plate keeps its count of bands.
+fn scale() -> f64 {
+    (tol().eps() / 1e-9).sqrt()
+}
+
+/// The sine at which `S` leaves `P`: `5e-5` at `ε = 1e-9`.
+fn sine() -> f64 {
+    5e-5 * scale()
+}
+
+/// The narrow arm's width in band: its end `5e-4` of the band over `P`.
+fn in_band() -> f64 {
+    1e-7 * scale()
+}
+
+/// The control's: its end five bands over `P`.
+fn clear() -> f64 {
+    1e-3 * scale()
+}
 
 /// `S`'s slope, its width `a` laid flat, and the height of the wall
 /// that closes the body above the narrow arm.
 fn slope(a_width: f64) -> (f64, f64, f64) {
-    let t = SINE / (1.0 - SINE * SINE).sqrt();
-    let a = a_width * (1.0 - SINE * SINE).sqrt();
+    let sine = sine();
+    let t = sine / (1.0 - sine * sine).sqrt();
+    let a = a_width * (1.0 - sine * sine).sqrt();
     (t, a, a * t + (1.0 - a))
 }
 
@@ -517,6 +538,39 @@ fn the_revolved_notch<T: Lane>(a_width: f64, shift: P) -> Built<T> {
     built
 }
 
+/// **The low step**: a block whose top steps up by `rise` at `x = 1`.
+/// The riser is a wall `rise` tall, square to the two treads it joins.
+fn the_step<T: Lane>(rise: f64, pose: Pose) -> Built<T> {
+    let top = 1.0 + rise;
+    polyhedron(
+        &[
+            ("A0", [0.0, 0.0, 0.0]),
+            ("A1", [2.0, 0.0, 0.0]),
+            ("A2", [2.0, 1.0, 0.0]),
+            ("A3", [0.0, 1.0, 0.0]),
+            ("L0", [0.0, 0.0, 1.0]),
+            ("L1", [1.0, 0.0, 1.0]),
+            ("L2", [1.0, 1.0, 1.0]),
+            ("L3", [0.0, 1.0, 1.0]),
+            ("H1", [1.0, 0.0, top]),
+            ("H2", [1.0, 1.0, top]),
+            ("H0", [2.0, 0.0, top]),
+            ("H3", [2.0, 1.0, top]),
+        ],
+        &[
+            ("S", &["L1", "H1", "H2", "L2"]),
+            ("P", &["L0", "L1", "L2", "L3"]),
+            ("high", &["H1", "H0", "H3", "H2"]),
+            ("floor", &["A0", "A3", "A2", "A1"]),
+            ("front", &["A0", "A1", "H0", "H1", "L1", "L0"]),
+            ("back", &["A3", "L3", "L2", "H2", "H3", "A2"]),
+            ("left", &["A0", "L0", "L3", "A3"]),
+            ("right", &["A1", "A2", "H3", "H0"]),
+        ],
+        pose,
+    )
+}
+
 fn budgets() -> Budgets {
     Budgets {
         max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH,
@@ -549,13 +603,13 @@ fn refuses_at_the_edge(verdict: &Embedding) -> bool {
     )
 }
 
-/// `S` against `P` over one body, in band (`a = 1e-7`) and its control
-/// (`a = 1e-3`): the first never `Embedded`, by the pair's own refusal
+/// `S` against `P` over one body, in band ([`in_band`]) and its control
+/// ([`clear`]): the first never `Embedded`, by the pair's own refusal
 /// across the shared edge, and the whole body never `Embedded`; the
 /// second `Embedded`.
 fn the_pair_answers<T: Lane>(what: &str, build: &dyn Fn(f64) -> Built<T>) {
     let scalar = core::any::type_name::<T>();
-    let (pair, body) = read(what, &build(1e-7));
+    let (pair, body) = read(what, &build(in_band()));
     assert!(
         refuses_at_the_edge(&pair),
         "{what} at {scalar}, in band: S against P refuses across their edge: {pair:?}"
@@ -564,7 +618,7 @@ fn the_pair_answers<T: Lane>(what: &str, build: &dyn Fn(f64) -> Built<T>) {
         !matches!(body, Embedding::Embedded),
         "{what} at {scalar}, in band: the body is never embedded: {body:?}"
     );
-    let (pair, _) = read(what, &build(1e-3));
+    let (pair, _) = read(what, &build(clear()));
     assert!(
         matches!(pair, Embedding::Embedded),
         "{what} at {scalar}, the control: S against P holds: {pair:?}"
@@ -612,6 +666,39 @@ fn a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair()
     }
 }
 
+/// **A riser under a band tall is never certified against its tread,
+/// at a right angle**: the low step with a rise of `0.8·K·ε`, in every
+/// pose of [`POSES`] at both scalars. No point of the riser is more than
+/// its height from the tread's plane, and the angle between them reads
+/// one, not more. The same step `1.5·K·ε` tall holds. Red where the
+/// two faces' sines are summed (a plane between the faces then reads
+/// `√2` and the low riser certifies at 1.13 bands).
+#[test]
+fn a_riser_under_a_band_tall_is_never_certified_against_its_tread() {
+    fn one<T: Lane>(pose: Pose) {
+        let band = Band::linear(tol()).unwrap().escalate();
+        let what = format!(
+            "the step, {}, at {}",
+            pose.name,
+            core::any::type_name::<T>()
+        );
+        let (low, _) = read(&what, &the_step::<T>(0.8 * band, pose));
+        assert!(
+            !matches!(low, Embedding::Embedded),
+            "{what}: 0.8 of the band tall: {low:?}"
+        );
+        let (clear, _) = read(&what, &the_step::<T>(1.5 * band, pose));
+        assert!(
+            matches!(clear, Embedding::Embedded),
+            "{what}: 1.5 bands tall: {clear:?}"
+        );
+    }
+    for pose in POSES {
+        one::<f64>(pose);
+        one::<geom_core::Interval>(pose);
+    }
+}
+
 /// **A control holds whole**: the L, the notch and the revolved notch
 /// with the narrow end five bands clear are `Embedded` over every pair,
 /// at `f64`, as built, a hundred units out and at non-dyadic
@@ -638,12 +725,15 @@ fn the_controls_are_embedded_whole() {
         assert!(matches!(body, Embedding::Embedded), "{what}: {body:?}");
     };
     for pose in [POSES[0], POSES[2], POSES[4]] {
-        holds(&format!("the L, {}", pose.name), &the_l(1e-3, pose));
-        holds(&format!("the notch, {}", pose.name), &the_notch(1e-3, pose));
+        holds(&format!("the L, {}", pose.name), &the_l(clear(), pose));
+        holds(
+            &format!("the notch, {}", pose.name),
+            &the_notch(clear(), pose),
+        );
     }
-    holds("the revolved notch", &the_revolved_notch(1e-3, [0.0; 3]));
+    holds("the revolved notch", &the_revolved_notch(clear(), [0.0; 3]));
     holds(
         "the revolved notch, a hundred units out",
-        &the_revolved_notch(1e-3, [100.0, -100.0, 100.0]),
+        &the_revolved_notch(clear(), [100.0, -100.0, 100.0]),
     );
 }

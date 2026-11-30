@@ -50,6 +50,54 @@ mod tests {
         assert_eq!(above.body.solids().count(), 3, "one solid per piece");
     }
 
+    /// **The spring is embedded, and its strips between two spline
+    /// edges have no near run.** Each of the coil's faces is a strip
+    /// about 0.035 wide between two spline edges. The near run reads a
+    /// spline piece through its control net's bulge, which is wider than
+    /// the strip, so each strip's run out from one edge to the other
+    /// reads zero, and a pair levered at it could not be certified. The
+    /// body holds all the same: its pairs across those edges are
+    /// discharged without that lever. Pinned as it reads
+    /// (`work/embed/a-curved-edge-that-is-no-circle-is-read-through-its-pieces-bulge-so-a-strip-narrower-than-it-has-no-near-run.md`):
+    /// red the day such a pair is read at its run and refuses, and red
+    /// in its first half the day the spline piece is read tighter.
+    #[test]
+    fn the_spring_is_embedded_where_its_spline_strips_read_no_near_run() {
+        use pncad::geom_core::Band;
+        use pncad::topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+        let tol = Tol::witness();
+        let stop = stop(tol);
+        let spring = &stop.bodies[1];
+        let geometric = pncad::topo::geometric(&spring.body, tol)
+            .unwrap_or_else(|findings| panic!("{}: {findings:?}", spring.name));
+        let mut runs = Vec::new();
+        for (edge, _) in spring.body.edges() {
+            for face in pncad::topo::edge_faces(&spring.body, edge) {
+                if let Some(run) = geometric.facts().edge_run(face, edge) {
+                    runs.push((run.near().map(|near| near.length()), run.far().length()));
+                }
+            }
+        }
+        let unread = runs.iter().filter(|(near, _)| *near == Some(0.0)).count();
+        assert_eq!(unread, 8, "{}: strips with no near run: {runs:?}", spring.name);
+        let report = embedded(
+            &geometric,
+            spring.body.faces().map(|(k, _)| k).collect(),
+            Band::linear(tol).expect("the witness band"),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        assert!(
+            matches!(report.verdict, Embedding::Embedded),
+            "{}: {:?} {:?}",
+            spring.name,
+            report.verdict,
+            report.receipt
+        );
+    }
+
     /// The round-wire coil BODY's own volume and area, from an
     /// independent quadrature of its patches
     /// ([`demo_tour::patch_quadrature`]), against the [`ROUND_COIL_V`] and

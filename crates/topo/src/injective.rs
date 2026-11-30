@@ -23186,13 +23186,15 @@ mod margin_rows {
     /// - near the origin alone: the first face's nearest vertex off it,
     ///   one metre along edge `1` (its farthest station stands ten);
     /// - one face against itself: its own run;
-    /// - near a null edge: none.
+    /// - near a null edge: none;
+    /// - a face whose one vertex off the edge stands past the edge's end:
+    ///   its far side, 1, and not the vertex's `√5` from the edge's span.
     ///
     /// Red if the extent is the farther face's, the first edge's or the
     /// greater, if it is measured from the edge's middle (edge `1` then
     /// reads `√100.25`), if a vertex pair is levered at an edge or at
-    /// the face's far side from the vertex (ten), or if a null edge
-    /// lends one.
+    /// the face's far side from the vertex (ten), if a null edge lends
+    /// one, or if the near run is not capped by the far one.
     #[test]
     fn the_extent_is_the_narrower_faces_run_the_least_over_what_the_pair_is_near() {
         let o = [0.0; 3];
@@ -23265,6 +23267,25 @@ mod margin_rows {
             "the narrower face is the first",
         );
         assert_eq!(read((2, &y), &[0, 2], &[]), None, "a null edge");
+        // A vertex past the edge's end stands farther from the edge's
+        // span than the face does from the edge's line: the far side
+        // caps the run. Edge `1` again, the face's one other vertex at
+        // `(3, 1, 0)`: `√5` from the span, 1 from the line.
+        let past = boundary(
+            &edges[..1],
+            &[(1, o), (2, [1.0, 0.0, 0.0]), (3, [3.0, 1.0, 0.0])],
+        );
+        let capped = Near {
+            edges: vec![(0, 0)],
+            vertices: Vec::new(),
+        };
+        let run = extent_of(
+            &piece(3, &s, &past, &local),
+            &piece(3, &s, &past, &local),
+            &capped,
+        )
+        .map(|arm| arm.length().hi());
+        close(run, 1.0, "a vertex past the edge's end");
     }
 }
 
