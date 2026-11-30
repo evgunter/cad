@@ -2751,7 +2751,7 @@ pub(crate) fn vertex_at<T: Decide>(
 
 /// A node a rim passes through: its faces, A's and B's, and the first
 /// operand with a rim there.
-pub(crate) type RimNode = ((FaceKey, FaceKey), Operand);
+type RimNode = ((FaceKey, FaceKey), Operand);
 
 /// **The refusal of a section arc the walls do not certify, where a rim
 /// passes through a node** (`rim`, the operation's first such node). The
@@ -2763,7 +2763,7 @@ pub(crate) type RimNode = ((FaceKey, FaceKey), Operand);
 /// and not the kernel's fault: an edge or a corner stands too near the
 /// node, and the refusal names the node and the part with the rim
 /// ([`NodeWhy::OnBoundary`]). Any other refusal stands as it is.
-pub(crate) fn rim_arc_refusal(rim: Option<RimNode>, refusal: BooleanError) -> BooleanError {
+fn rim_arc_refusal(rim: Option<RimNode>, refusal: BooleanError) -> BooleanError {
     use crate::euler::EulerOpError;
     use geom_brep::{CertCheck, CertifyError};
     let Some(((a_face, b_face), operand)) = rim else {
@@ -2878,7 +2878,7 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// ([`RingTie`]).
     pub(crate) ring_ties: Vec<RingTie>,
     /// Each node a rim passes through ([`rim_arc_refusal`]).
-    pub(crate) rim_nodes: Vec<RimNode>,
+    rim_nodes: Vec<RimNode>,
     /// The operation's section table, built at the glue door
     /// ([`section_table`]).
     pub(crate) sections: section_table::SectionTable<T>,

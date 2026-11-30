@@ -1022,7 +1022,9 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
     let (a, b) = (one_solid(a)?, one_solid(b)?);
-    boolean_pipeline(op, &a, &b, decls, strategy, Pass::First, tol)
+    let mut rim = None;
+    boolean_pipeline(op, &a, &b, decls, strategy, Pass::First, &mut rim, tol)
+        .map_err(|refusal| super::rim_arc_refusal(rim, refusal))
 }
 
 /// **∖'s check on an operand part it reverts and nothing joins
@@ -1233,26 +1235,12 @@ fn cuts_in_result<T: crate::props::AtRestPolicy>(
 
 /// The pipeline behind the front door, on the caller's operands or on
 /// the ones the no-crossings sphere cut-in (M5 S13) made ([`Pass`]).
-pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
-    op: BooleanOp,
-    a: &Body<T>,
-    b: &Body<T>,
-    decls: &Glue<T>,
-    strategy: SweepStrategy,
-    pass: Pass<'_>,
-    tol: Tol,
-) -> Result<BooleanResult<T>, BooleanError> {
-    // A section arc from a rim's node that the finish cannot certify is
-    // the pose's limit, as it is at the join ([`super::rim_arc_refusal`]).
-    let mut rim = None;
-    finish_the_join(op, a, b, decls, strategy, pass, &mut rim, tol)
-        .map_err(|refusal| super::rim_arc_refusal(rim, refusal))
-}
-
-/// [`boolean_pipeline`], `rim` set to the operation's first node a rim
-/// passes through once the join has connected.
+/// `rim` is set to the operation's first node a rim passes through once
+/// the join has connected: a section arc from it that the finish cannot
+/// certify is the pose's limit, as it is at the join, and the caller
+/// reads the refusal through it ([`super::rim_arc_refusal`]).
 #[allow(clippy::too_many_arguments)]
-fn finish_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
+pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a: &Body<T>,
     b: &Body<T>,
@@ -1775,7 +1763,18 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     #[cfg(any(test, feature = "test-support"))]
     crate::note_cut_ins(cuts.each_ref().map(|m| m.edges.len()));
-    let mut result = boolean_pipeline(op, a2, b2, decls, strategy, Pass::CutIn(cuts), tol)?;
+    let mut rim = None;
+    let mut result = boolean_pipeline(
+        op,
+        a2,
+        b2,
+        decls,
+        strategy,
+        Pass::CutIn(cuts),
+        &mut rim,
+        tol,
+    )
+    .map_err(|refusal| super::rim_arc_refusal(rim, refusal))?;
     if let BooleanResult::Body(out) = &mut result {
         // A row names the cells of the op's inputs, not of the
         // cut operands ([`crate::coincidence`]), through the one
