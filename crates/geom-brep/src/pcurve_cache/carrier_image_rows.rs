@@ -623,7 +623,7 @@ fn the_foot_path_stays_on_the_sheet_its_carrier_lies_on() {
     let gap = 0.02;
     let wall = folded_wall(gap);
     let at = |t: f64| wall.eval(0.8 - 0.25 * t, 0.3 + 0.5 * t);
-    let points: Vec<Point3<f64>> = (0..=128).map(|i| at(f64::from(i) / 128.0)).collect();
+    let points: Vec<Point3<f64>> = (0..=1024).map(|i| at(f64::from(i) / 1024.0)).collect();
     let carrier = Curve3::Nurbs(Arc::new(NurbsCurve3::interpolate(&points, 3).unwrap()));
     let jumps = (0..=64)
         .filter(|i| {
@@ -646,7 +646,7 @@ fn the_foot_path_stays_on_the_sheet_its_carrier_lies_on() {
     let lowest = (0..=64)
         .map(|i| image.eval(f64::from(i) / 64.0).x)
         .fold(f64::INFINITY, f64::min);
-    // The carrier is a cubic through 129 points of the upper sheet, so it
+    // The carrier is a cubic through 1025 points of the upper sheet, so it
     // stands off that sheet between them: its distance from the sheet,
     // each foot followed from the chart point the carrier was drawn
     // through. The image holds it to that standoff and the band: its
@@ -1136,7 +1136,7 @@ fn the_entry_is_the_carriers_sheet_however_the_far_sheet_is_cut() {
             .collect();
         let wall = folded_wall(gap).refine_knots_u(&add).unwrap();
         let at = |t: f64| wall.eval(0.8 - 0.25 * t, 0.3 + 0.5 * t);
-        let points: Vec<Point3<f64>> = (0..=128).map(|i| at(f64::from(i) / 128.0)).collect();
+        let points: Vec<Point3<f64>> = (0..=1024).map(|i| at(f64::from(i) / 1024.0)).collect();
         let carrier = Curve3::Nurbs(Arc::new(NurbsCurve3::interpolate(&points, 3).unwrap()));
         let image = FittedLane::<f64>::certified()
             .general_image(&carrier, (0.0, 1.0), &wall, band())
