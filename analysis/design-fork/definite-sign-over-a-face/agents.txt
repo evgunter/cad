@@ -1,0 +1,7 @@
+dispatched 2026-11-30T23:12Z as background subagents of the orchestrator's session, identical prompts but for paths
+A: model override "fable" (exact version to be read from the agent's result)
+B: model override "opus"
+C: model override "opus"
+rounds 2, 3, 4 and the final statements: the same three agents, continued (SendMessage), 2026-11-30 23:25Z to 23:38Z
+[ev] PR 7948 opened 23:38Z; row 7948 (recommendation half) on oneround/ev-definite-sign 0dc2f440ca
+mapping for the second commit, after Ev decides: A = the "fable" override; B, C = the "opus" override; exact versions as the harness reports them for each agent are owed there

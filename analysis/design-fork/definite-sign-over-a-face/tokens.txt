@@ -1,0 +1,20 @@
+first reports (harness usage at the completion notification)
+C: 124,207 subagent tokens, 28 tool uses, 248.7 s
+B: 122,703 subagent tokens, 23 tool uses, 375.3 s
+A: 216,604 subagent tokens, 46 tool uses, 690.8 s
+round 2 (the usage figure at each completion is the agent's running total)
+C: 148,910 total after round 2, 5 tool uses, 108.8 s
+B: 149,954 total after round 2, 5 tool uses, 136.3 s
+A: 260,686 total after round 2, 9 tool uses, 298.7 s
+round 3
+B: 164,844 total after round 3, 4 tool uses, 39.0 s
+C: 163,327 total after round 3, 4 tool uses, 51.8 s
+A: 286,424 total after round 3, 8 tool uses, 127.7 s
+round 4
+C: 174,442 total after round 4, 4 tool uses, 32.0 s
+B: 175,987 total after round 4, 5 tool uses, 34.1 s
+A: 303,082 total after round 4, 7 tool uses, 88.0 s
+final
+B: 180,381 total, 2 tool uses, 21.7 s
+C: 179,101 total, 2 tool uses, 23.7 s
+A: 310,512 total, 10 tool uses, 159.7 s
