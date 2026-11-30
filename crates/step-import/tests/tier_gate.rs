@@ -576,7 +576,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ("tests/fixtures/freecad/cylinder.step", Pass(1, 1, 3, 3, 2)),
     (
         "tests/fixtures/freecad/fuse_boxes.step",
-        Pass(1, 1, 14, 32, 20),
+        Pass(1, 1, 10, 24, 16),
     ),
     ("tests/fixtures/freecad/sphere.step", Pass(1, 1, 1, 1, 2)),
     ("tests/fixtures/freecad/torus.step", Pass(1, 1, 1, 2, 1)),

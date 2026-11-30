@@ -8755,10 +8755,9 @@ mod lying_on_rows {
 #[allow(clippy::expect_used, clippy::panic)]
 mod neighbour_extent_rows {
     use super::gate_maximal_faces;
-    use crate::boolean::{BooleanDecision, BooleanError, Operand};
+    use crate::boolean::{BooleanError, Operand};
     use crate::entity::{EntityId, GeomRef};
     use crate::test_support_fixtures::{plant_disc_face, plant_ring_face, prism_z};
-    use geom_brep::PlaneRung;
     use geom_core::{Band, Point3, Tol};
 
     fn band() -> Band {
@@ -8779,18 +8778,17 @@ mod neighbour_extent_rows {
         (p.body, p.top_face, first)
     }
 
-    /// **The gate levers an edge at its carrier's span, not at its
-    /// vertices' chord**: a unit triangle planted in the top on a key of
-    /// its own holding the top's plane, its corners then drawn in to
-    /// sides in the middle of the run's ambiguity band while its sides'
-    /// carriers keep their unit spans. No public door builds it, since
-    /// an edge that short does not certify. Each edge's cover (its
-    /// carrier's segment hulled with its ends) reaches about 1 m from its
-    /// start, so the one plane the two faces share is decided there, and
-    /// the triangle is a non-maximal face. Levered at the vertices' chord
-    /// (`s`, inside the band) the orientation stayed undecided.
+    /// **The gate levers a pair over both its faces, not over the edge
+    /// they share**: a unit triangle planted in the top on a key of its
+    /// own holding the top's plane, its corners then drawn in to sides in
+    /// the middle of the run's ambiguity band. No public door builds it,
+    /// since an edge that short does not certify. The pair is read over
+    /// the ball enclosing the triangle and the top, as the merge reads it,
+    /// so the one plane the two faces share is decided there, and the
+    /// triangle is a non-maximal face. Levered at the shared edge's chord
+    /// (`s`, inside the band) the orientation would stay undecided.
     #[test]
-    fn a_shrunk_edge_is_levered_at_its_carriers_span() {
+    fn a_shrunk_face_is_levered_at_its_pairs_reach() {
         let tol = Tol::witness();
         let (mut body, top, at) = top();
         let unit = [
@@ -8834,85 +8832,8 @@ mod neighbour_extent_rows {
                     ..
                 }
             ),
-            "the one plane is decided at the carriers' reach: {err:?}"
+            "the one plane is decided at the pair's reach: {err:?}"
         );
-    }
-
-    /// **A short open edge whose carrier is as short leaves the
-    /// orientation undecided** (no over-acceptance): the shrunk triangle
-    /// of [`a_shrunk_edge_is_levered_at_its_carriers_span`], each side
-    /// then certified anew on the segment between its drawn-in corners,
-    /// under a band fine at the side's own length, and planted. Every
-    /// edge's cover now reaches only its chord `s`, inside the run's
-    /// ambiguity band, so the orientation rung cannot read the one plane
-    /// the faces share, and the gate escalates rather than grant.
-    #[test]
-    fn a_short_open_edge_on_a_short_carrier_leaves_the_orientation_undecided() {
-        let tol = Tol::witness();
-        let (mut body, top, at) = top();
-        let unit = [
-            Point3::new(1.0, 1.0, 1.0),
-            Point3::new(2.0, 1.0, 1.0),
-            Point3::new(1.5, 2.0, 1.0),
-        ];
-        let ring = plant_ring_face(&mut body, at, &unit, tol);
-        let host = body.get_face(top).expect("the top").clone();
-        let plane = body.get_surface(host.surface).expect("its plane").clone();
-        body.set_face_surface_unvouched_for_tests(
-            ring.membrane.face,
-            crate::euler::FaceSurface::New {
-                surface: plane,
-                sense: host.sense,
-            },
-        )
-        .expect("the triangle takes a key of its own");
-        let s = (band().zero() + band().escalate()) / 2.0;
-        let outer = body.faces[ring.membrane.face].outer;
-        let crate::LoopBoundary::Cycle { first } = body.loops[outer].boundary else {
-            panic!("the triangle's loop is a cycle");
-        };
-        let small = [(0.0, 0.0), (s, 0.0), (s / 2.0, s)];
-        let cycle = body.loop_cycle(first).expect("the triangle's loop walks");
-        for &he in &cycle {
-            let key = body.vertices[body.half_edges[he].start].point;
-            let i = unit
-                .iter()
-                .position(|&c| c.equals_exactly(body.points[key]))
-                .expect("a corner of the unit triangle");
-            body.points[key] = Point3::new(1.0 + small[i].0, 1.0 + small[i].1, 1.0);
-        }
-        let fine = Band::new(1e-6 * s, 1e-5 * s).expect("a band fine at the side's length");
-        for &he in &cycle {
-            let edge = body.half_edges[he].edge;
-            let e = body.edges[edge].clone();
-            let point = |h| body.points[body.vertices[body.half_edges[h].start].point];
-            let (p0, p1) = (point(e.he_plus), point(e.he_minus));
-            let side = geom_brep::EdgeCurve::certify(
-                geom_brep::EdgeCurveSpec::line_between(p0, p1),
-                p0,
-                p1,
-                |_| Err(crate::SurfaceMiss::Stale),
-                geom_brep::ExtentBall::point(p0).lever_from(p1),
-                fine,
-                geom_brep::NurbsLane::certified(),
-            )
-            .expect("the drawn-in side certifies at its own length");
-            assert!(
-                (side.params().1 - side.params().0 - p0.distance(p1)).abs() <= 1e-12 * s,
-                "the side's carrier spans its chord"
-            );
-            *body.curves.get_mut(e.curve).expect("the side's curve") =
-                crate::null::CurveGeom::Certified(side);
-        }
-        let err = gate_maximal_faces(&body, Operand::A, band())
-            .expect_err("a short edge decides nothing");
-        let BooleanError::Escalated {
-            decision: BooleanDecision::Neighbours(PlaneRung::Orientation),
-            ..
-        } = err
-        else {
-            panic!("the orientation rung is undecided: {err:?}");
-        };
     }
 
     /// **A curve lookup that fails is a kernel bug, never read as a

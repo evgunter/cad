@@ -987,10 +987,12 @@ fn build_one_shell(
 /// faces on one plane ends with (`docs/DESIGN.md`, maximal faces; Ev's
 /// PR 7891 ruling), and the merge ends with the join every finisher ends
 /// with (maximal edges; Ev's PR 4251 ruling). A file can state one
-/// face as several on one surface record — `crate::one_record` leaves
-/// faces the file states on one plane on one record — and the kernel
-/// merges them; where the file stops an edge at a vertex the next edge
-/// runs on through along the same carrier, the kernel joins the two.
+/// face as several on one plane — `crate::one_record` leaves faces the
+/// file states on one plane on one record — and the kernel merges them
+/// ([`topo::Body::merge_coplanar_planes`]: planar pairs alone, so a
+/// curved face stays as the file states it); where the file stops an
+/// edge at a vertex the next edge runs on through along the same
+/// carrier, the kernel joins the two.
 /// Each act is reported, never silent: one
 /// [`NormalizationKind::MergedFaces`] record per merged run, keyed by
 /// the least `ADVANCED_FACE` in it, then one
@@ -1010,7 +1012,7 @@ fn merge(
     file: FileCoincidence,
 ) -> Result<Vec<StructureNormalization>, StepImportError> {
     let outcome = body
-        .merge_coplanar_faces(tol)
+        .merge_coplanar_planes(tol)
         .map_err(|refusal| match refusal {
             topo::MergeCoplanarError::Join { refusal } => StepImportError::Join {
                 solid,

@@ -338,7 +338,7 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
 /// **A half turn emits one cap** (`docs/DESIGN.md`, maximal faces; Ev's
 /// PR 7891 ruling): where an axis edge joins the caps smoothly, they are
 /// one plane facing one way on one record, so the build ends with the
-/// merge ([`topo::Body::merge_coplanar_faces`]), reported as
+/// merge ([`topo::Body::merge_coplanar_planes`]), reported as
 /// [`RevolvedKind::Partial`]'s `caps_merge`. Every key the revolve names
 /// is read through the merge's lineage onto the cell that holds it now:
 /// both caps name the one cap, an axis edge the merge killed is no
@@ -379,7 +379,7 @@ fn one_cap<T: Decide + topo::AtRestPolicy>(
         unreachable!("the partial build reports a partial revolve, its caps not yet merged")
     };
     let outcome =
-        body.merge_coplanar_faces(tol)
+        body.merge_coplanar_planes(tol)
             .map_err(|refusal| RevolveError::CapsNotMerged {
                 refusal: Box::new(refusal),
             })?;
@@ -457,7 +457,7 @@ fn one_cap<T: Decide + topo::AtRestPolicy>(
             start_meridians: meridians(start_meridians),
             end_meridians: meridians(end_meridians),
             coplanar_caps,
-            caps_merge: Some(outcome),
+            caps_merge: Some(Box::new(outcome)),
             joints,
         },
         scalar,

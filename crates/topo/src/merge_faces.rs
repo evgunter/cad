@@ -1774,6 +1774,14 @@ impl MergeCoplanarError {
     }
 }
 
+/// Which pairs the adjacency scan reads: every pair, or planar pairs
+/// alone ([`Body::merge_coplanar_planes`]).
+#[derive(Clone, Copy)]
+enum Scope {
+    Every,
+    Planes,
+}
+
 /// The scan's context: the band its decisions run in.
 struct MergeCtx {
     band: Band,
@@ -1956,7 +1964,33 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.merge_coplanar_faces_staged(tol, true)
+        self.merge_coplanar_faces_staged(tol, true, Scope::Every)
+    }
+
+    /// [`Body::merge_coplanar_faces`] over planar pairs alone: every run
+    /// of faces either side of an edge that [`planes_continue`] reads one
+    /// plane facing one way is merged, then the body is joined, and
+    /// every curved pair is left as it stands. The merge a door ends
+    /// with where what it can leave unmerged is a planar pair, which is
+    /// what tier 3's check 12 refuses at rest (`docs/DESIGN.md`, maximal
+    /// faces).
+    ///
+    /// # Panics
+    ///
+    /// As [`Body::merge_coplanar_faces`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Body::merge_coplanar_faces`], the body untouched in every
+    /// case.
+    pub fn merge_coplanar_planes(
+        &mut self,
+        tol: Tol,
+    ) -> Result<MergeCoplanarOutcome, MergeCoplanarError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        self.merge_coplanar_faces_staged(tol, true, Scope::Planes)
     }
 
     /// [`Body::merge_coplanar_faces`] over a Boolean's result, without
@@ -1972,7 +2006,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.merge_coplanar_faces_staged(tol, false)
+        self.merge_coplanar_faces_staged(tol, false, Scope::Every)
     }
 
     /// [`Body::merge_coplanar_faces`] after each pair of `glued`, two
@@ -2018,6 +2052,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         &mut self,
         tol: Tol,
         join: bool,
+        scope: Scope,
     ) -> Result<MergeCoplanarOutcome, MergeCoplanarError>
     where
         T: crate::props::AtRestPolicy,
@@ -2062,7 +2097,15 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         for (edge_key, edge) in self.edges() {
             let (hp, hm) = self.edge_halves(edge_key, edge);
             let (fp, fm) = (hp.face, hm.face);
-            if fp != fm && self.faces_continue(hp, hm, &records, &ctx)? {
+            let continues = fp != fm
+                && match scope {
+                    Scope::Every => self.faces_continue(hp, hm, &records, &ctx)?,
+                    Scope::Planes => planes_continue(self, fp, fm, ctx.band)
+                        .transpose()
+                        .map_err(|unread| unread.merge_refusal([fp, fm]))?
+                        .unwrap_or(false),
+                };
+            if continues {
                 neighbors.entry(fp).or_default().push(fm);
                 neighbors.entry(fm).or_default().push(fp);
                 any = true;

@@ -428,7 +428,7 @@ pub enum RevolvedKind<T: Real> {
         /// The merge a half turn ends with (`docs/DESIGN.md`, maximal
         /// faces): `Some` exactly where `coplanar_caps` is, every key
         /// of this bundle read through it.
-        caps_merge: Option<topo::MergeCoplanarOutcome>,
+        caps_merge: Option<Box<topo::MergeCoplanarOutcome>>,
         /// The joint centres, start then end: the outer section's centre
         /// ([`partial::section_centre`]) carried to each station, which
         /// [`revolved_caps`] reports as each cap's frame origin.
@@ -785,7 +785,7 @@ pub enum RevolveError {
         vertex_index: usize,
     },
     /// The merge a half turn ends with refused
-    /// ([`topo::Body::merge_coplanar_faces`]): its two caps, one plane
+    /// ([`topo::Body::merge_coplanar_planes`]): its two caps, one plane
     /// facing one way, are not one face.
     CapsNotMerged {
         /// The merge's refusal.

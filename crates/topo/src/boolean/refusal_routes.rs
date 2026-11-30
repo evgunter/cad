@@ -3102,12 +3102,12 @@ pub(in crate::boolean) mod tests {
         );
     }
 
-    /// **The maximal-faces gate reads a pair at the edge they share,
+    /// **The maximal-faces gate reads a pair over its own faces,
     /// wherever the operand stands** (F7): the split top's half tilted
-    /// about the diagonal by an angle whose sweep over the edge's extent
-    /// reads zero is one plane with its neighbour, on the unit prism and
-    /// on the prism moved hundreds of metres across the diagonal, where
-    /// the planes part by many bands at the world origin.
+    /// about the diagonal by an angle whose sweep over the ball enclosing
+    /// both halves reads zero is one plane with its neighbour, on the unit
+    /// prism and on the prism moved hundreds of metres across the
+    /// diagonal, where the planes part by many bands at the world origin.
     #[test]
     fn the_maximal_faces_gate_reads_a_tilted_neighbour_alike_wherever_it_stands() {
         let b = band();
@@ -3142,14 +3142,15 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// **The maximal-faces gate levers a bend at a ball holding the
-    /// shared edge** (F7): a disc on a block's top, its circle split
-    /// into arcs of 270° and 90°, the disc bent about its diameter
-    /// along `x` by an angle whose sweep reads just past the zero band
-    /// over the circle's diameter. The 270° arc reaches the diameter from
-    /// its start, so the gate reads the bend in band and refuses it as
-    /// its own escalation, where the arc's chord or sagitta (1.71 r)
-    /// would read it zero and call the two faces one plane.
+    /// **The maximal-faces gate levers a bend at a ball holding both
+    /// faces** (F7): a disc on a block's top, its circle split into arcs
+    /// of 270° and 90°, the disc bent about its diameter along `x` by an
+    /// angle whose sweep reads just past the zero band over the circle's
+    /// diameter. The pair is read over the ball enclosing the disc and
+    /// the top, wider still, so the gate reads the bend in band and
+    /// refuses it as its own escalation, where the arc's chord or
+    /// sagitta (1.71 r) would read it zero and call the two faces one
+    /// plane.
     #[test]
     fn the_maximal_faces_gate_reads_an_arc_past_a_half_turn_at_its_diameter() {
         let (b, tol) = (band(), Tol::witness());
