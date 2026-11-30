@@ -796,6 +796,54 @@ mod tests {
         assert!(shape(Vec3::new(0.0, 3.0, 0.0), Vec3::new(2.0, 0.0, 0.0), false).is_ok());
     }
 
+    /// **A corner's arm is the lesser of its two bounds' reaches**, at
+    /// each bound: a corner turning `π − t` between a bound reaching 10
+    /// and one reaching 0.1, `t·10` past the band and `t·0.1` inside its
+    /// zero, is straight over the part where both run, so it is
+    /// subdivided; at the greater reach it would read convex.
+    #[test]
+    fn a_corners_arm_is_the_lesser_of_its_reaches() {
+        let t = 5e-9_f64;
+        let shape = shape(
+            Vec3::new(10.0 * (core::f64::consts::PI - t).cos(), 10.0 * (core::f64::consts::PI - t).sin(), 0.0),
+            Vec3::new(0.1, 0.0, 0.0),
+            false,
+        )
+        .unwrap();
+        assert!(
+            shape.bisector.is_some(),
+            "straight at the shorter reach, so subdivided: {shape:?}"
+        );
+    }
+
+    /// **An arm known from both sides decides only where both agree.** A
+    /// corner whose arm lies between 1 and 10 reads `sin θ = 5e-10` within
+    /// the band at 1 and past it at 10: neither is the verdict, and the
+    /// straight rung, which `cos θ ≈ −1` decides at both, subdivides. Its
+    /// arm reading the bound from above alone would call it convex.
+    #[test]
+    fn an_arm_known_from_both_sides_decides_where_both_agree() {
+        let band = Band::new(1e-9, 2e-9).unwrap();
+        let t = 5e-10_f64;
+        let arm = CornerArm::fixture(LeverBounds::Between {
+            below: geom_core::test_support::fixture_lever(1.0),
+            above: geom_core::test_support::fixture_lever(10.0),
+        });
+        let dirs = (
+            UnitVec3::squared(Vec3::new((core::f64::consts::PI - t).cos(), (core::f64::consts::PI - t).sin(), 0.0)),
+            UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
+        );
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let shape = sector_shape(dirs, arm, n, false, band).unwrap();
+        assert!(shape.bisector.is_some(), "a straddle is no convex verdict: {shape:?}");
+        assert_eq!(
+            arm.decide_levered((SECTOR_REFLEX, SECTOR_REFLEX_STRADDLE), t, band)
+                .expect_err("Zero at 1, Positive at 10")
+                .predicate,
+            Some(SECTOR_REFLEX_STRADDLE)
+        );
+    }
+
     /// The SAME reading on a one-edge orbit is the legitimate strut
     /// full-circle sector and subdivides instead of refusing — the row
     /// that separates the two, so the spike row above cannot be passing

@@ -1,0 +1,20 @@
+---
+id: the-bound-side-reading-takes-the-departure-record
+kind: unit
+title: The bound-side reading and the boolean's sector passes take the departure record and the corner's arm; the seams the departure unit left close
+status: open
+opened: 2026-11-30
+priority: P1
+cost: H
+parent: a-sector-bound-is-a-departure-record-not-a-scaled-vector
+---
+
+
+The second part of the departure unit's cut (`a-sector-bound-is-a-departure-record-not-a-scaled-vector`, branch `oneround/sector-departure`). That unit made the record (`topo::star::Departure`, one door `Departure::of`), the corner's arm (`geom_brep::sector_shape::CornerArm`), the both-bounds door (`geom_brep::decide_at_lever`) and one corner predicate (`topo::star::corner::corner_holds`), and converted every corner predicate. It left these readers on seams that hand them the old lever, named temporary at each site:
+
+- `topo::star::Bound::support` and `Departure::support`: the bound as a `BoundSupport` (a curved edge's `extent`, `edge_extent_inf`, a bound from below on the diameter). Read by `bound_side::read` / `read_plane_side` / `first_order_as` (a curved bound or a divider at one lever, `ReadFault::Departure`'s arm), `Tie::witnessed` (the witness at `arm.length()`), `geom_brep::conic_bend_side(self.dir, extent.length(), …)`, `splitting::neighborhood::bound_side`, and `boolean::sectors::BoolSector::of_star` (`start_reach` / `end_reach`).
+- `Sector::seam` (`topo::star::walk`): the corner's lever as the shorter of the two edges' old levers. Read by `BoolSector::arm` and through it the boolean's sector passes (`sectors.rs`, `recl.rs`, `vtxfac.rs`, `fan.rs`, `insert.rs`), by the split's germ order (`splitting::insert::section_chords`, `star::germ_order`, `geom_brep::tied_germ_turn`) and by the apex germ (`chord_join::apex_section_ruling`, `germ_apex`).
+- `Star::span` (`star::cut`): the farther of a sector's two bounds' old levers, `germ_line`'s.
+- `boolean::fate`'s bisector rays read with no reach of their own: a divider of a `BoolSector`, which carries no `CornerArm` until `BoolSector` does.
+
+**Wanted:** each reader above takes the record and the arm and decides through the door; `conic_bend_side` loses `extent` (its `BendBounds::Unbounded` arm a refusal); a tie's witness is the edge's point at an arc length no longer than the face's radii of curvature and the edge's far end, its parting levered at that point's distance from the vertex; `Departure::support`, `Bound::support`, `Divider::seam`, `Sector::seam` and the `extent` field of `Behind::Curve` are deleted.

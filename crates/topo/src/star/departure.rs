@@ -150,3 +150,76 @@ impl<T: Real> Departure<T> {
         }
     }
 }
+
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use geom_brep::sector_shape::CornerArm;
+    use geom_core::{Band, Margin, Sign};
+
+    /// **A curved edge's reach is its far distance from the vertex, not its
+    /// diameter.** The rim of [`crate::test_support_fixtures::oblique_rim_wall_from`]
+    /// at `cos φ = 0.1` is an ellipse of semi-axes 10 and 1; from the end of
+    /// its minor axis it runs the whole way round. Its diameter is 20 (the
+    /// lever the corner read before the record, `edge_extent_inf`), its far
+    /// distance from the vertex `√101 ≈ 10.05`, which the samples read from
+    /// below and its cover from above (11). A tilt `t` between the band's
+    /// escalation over 20 and its zero over 11 is definite at the diameter
+    /// and within the band at the reach: the corner between the rim's two
+    /// departures reads it Zero, agreed at both bounds. A tilt whose
+    /// reading at the reach's bound from below lies within the band and at
+    /// its bound from above past the escalation is no verdict: the
+    /// straddle.
+    #[test]
+    fn a_curved_bound_is_levered_at_its_reach_from_the_vertex() {
+        let phi = 0.1_f64.acos();
+        let (body, _, vertex) = crate::test_support_fixtures::oblique_rim_wall_from::<f64>(
+            phi,
+            core::f64::consts::FRAC_PI_2,
+        );
+        let reaches: Vec<_> = body
+            .vertex_orbit_linked(vertex)
+            .into_iter()
+            .map(|he| Departure::of(&body, vertex, he).unwrap())
+            .collect();
+        let [own, next] = reaches[..] else {
+            panic!("the closed rim leaves its vertex both ways: {reaches:?}")
+        };
+        for d in [own, next] {
+            let b = d.reach().bounds();
+            let far = 101_f64.sqrt();
+            assert!(
+                (b.below().length() - far).abs() < 1e-9 && (far..11.5).contains(&b.above().length()),
+                "the reach from the minor axis's end is √101: {b:?}"
+            );
+            assert!(
+                (d.support().lever().length() - 20.0).abs() < 1e-9,
+                "the seam still reads the diameter, 20"
+            );
+        }
+        let arm = CornerArm::of(own.reach(), next.reach());
+        let names = ("bool_sector_within", "bool_sector_within_straddle");
+        let band = Band::new(1e-9, 1.5e-9).unwrap();
+        let t = 7.6e-11;
+        let at = |l: f64| {
+            geom_core::k_stats::decide(
+                names.0,
+                Margin::levered(t, geom_core::test_support::fixture_lever(l)),
+                band,
+            )
+        };
+        assert_eq!(at(20.0), Ok(Sign::Positive), "definite at the diameter");
+        assert_eq!(
+            arm.decide_levered(names, t, band),
+            Ok(Sign::Zero),
+            "within the band over the part the rim runs"
+        );
+        let tight = Band::new(1e-9, 1.02e-9).unwrap();
+        let straddle = arm
+            .decide_levered(names, 9.5e-11, tight)
+            .expect_err("Zero at √101, Positive at 11");
+        assert_eq!(straddle.predicate, Some(names.1), "{straddle:?}");
+    }
+}

@@ -14890,6 +14890,21 @@ mod tests {
         );
     }
 
+    /// **A side is levered at the corner it makes with the bound, the
+    /// lesser of the two reaches.** A direction leaving `t = 5e-9` off a
+    /// bound that reaches 0.1 stands `5e-10` off it where both run, within
+    /// the band: along the bound, not inside the corner, though at its own
+    /// reach, 10, it would stand `5e-8` off.
+    #[test]
+    fn a_side_is_levered_at_the_lesser_reach() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let t = 5e-9_f64;
+        let (a, b) = (lv(dir(0.0) * 0.1), lv(dir(90.0)));
+        let d = lv(geom_core::Vec3::new(t.cos(), t.sin(), 0.0) * 10.0);
+        assert_eq!(wedge_holds(n, a, b, d, band), Ok(false));
+    }
+
     /// **A departure whose lever is known only from both sides refuses
     /// where its two readings disagree.** A spline with clustered knots
     /// and weights 1e±3, on a window where its parameter crawls: its

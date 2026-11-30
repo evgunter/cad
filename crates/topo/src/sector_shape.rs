@@ -510,6 +510,52 @@ mod tests {
         }
     }
 
+    /// **At a slit's tip only an agreed Zero is the whole turn.** Two
+    /// rulings of a cone's apex `w` apart, `w` small, at an arm known only
+    /// between 1 and 10: their window's chord reads within the band at 1
+    /// and past it at 10, a straddle, which refuses at a slit's tip as
+    /// between distinct edges; the same rulings coincident read Zero at
+    /// both bounds, the tip's whole turn. A plane whose tilt round the
+    /// apex straddles likewise reads no extremum, refused, where the
+    /// bound from below alone would read none inside.
+    #[test]
+    fn at_a_slit_tip_a_straddle_is_no_whole_turn() {
+        let band = Band::new(1e-9, 2e-9).unwrap();
+        let apex = crate::sector_face::ConeApex::stated(
+            Point3::new(0.0, 0.0, 0.0),
+            geom_core::UnitVec3::exact_z(),
+            core::f64::consts::FRAC_PI_4,
+            Vec3::new(1.0, 0.0, 0.0),
+            true,
+        );
+        let arm = CornerArm::fixture(geom_brep::LeverBounds::Between {
+            below: geom_core::test_support::fixture_lever(1.0),
+            above: geom_core::test_support::fixture_lever(10.0),
+        });
+        let ruling = |u: f64| UnitVec3::squared(Vec3::new(u.cos(), u.sin(), 1.0));
+        // The chord `2·sin(w/2)·sin α ≈ w/√2`: 7e-10 at 1, 7e-9 at 10.
+        let w = 1e-9;
+        let straddle = apex_corner_shape((ruling(w), ruling(0.0)), arm, &apex, CornerBounds::SlitTip, band)
+            .expect_err("a straddle is no whole turn");
+        assert!(
+            matches!(straddle, SectorFault::Rung { rung: SectorRung::Straight { .. }, diag } if diag.predicate == Some(SECTOR_APEX_WINDOW_STRADDLE)),
+            "refused as the window's straddle: {straddle:?}"
+        );
+        let turn = apex_corner_shape((ruling(0.0), ruling(0.0)), arm, &apex, CornerBounds::SlitTip, band)
+            .expect("an agreed Zero is the tip's whole turn");
+        assert!(turn.whole_turn);
+        // A plane tilted `s` off square to the axis: `s·sin α` within the
+        // band at 1 and past it at 10.
+        let s = 1e-9;
+        let across = Vec3::new(s, 0.0, 1.0);
+        let refused = apex_extrema_inside(&apex, (ruling(0.0).get(), core::f64::consts::PI), across, arm, band)
+            .expect_err("the tilt straddles");
+        assert!(
+            matches!(refused, SectorFault::Rung { diag, .. } if diag.predicate == Some(SECTOR_APEX_TILT_STRADDLE)),
+            "{refused:?}"
+        );
+    }
+
     /// **A rung's refusal of a definite verdict is on the frame's
     /// escalation log**, beside that verdict: the funnel mints it, so a
     /// bracket around the call holds exactly the escalation the caller
