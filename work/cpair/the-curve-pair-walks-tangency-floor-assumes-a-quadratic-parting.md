@@ -14,8 +14,10 @@ floor class). Unmeasured here: no witness reaches it yet.
 
 ## What
 
-`geom_brep::curve_pair::walk`'s `floor` cuts pieces near a tangency down
-to `geom_core::bisect::tangency_floor(1/(κa + κb), escalate)`, an eighth
+`geom_brep::curve_pair::walk`'s `floor` (`crates/geom-brep/src/curve_pair/walk.rs:623`)
+cuts pieces near a tangency down
+to `geom_core::bisect::tangency_floor(1/(κa + κb), escalate)`
+(`crates/geom-core/src/bisect.rs:163`), an eighth
 of `√(ρ·escalate)`. The doc of `tangency_floor` sizes that from two
 curves that part quadratically over the radius `ρ`: within `escalate`
 over a half-length of about `√(2ρ·escalate)`. `1/(κa + κb)` is a lower
@@ -24,7 +26,8 @@ curves osculate (their curvatures agree at the touch), or meet to a
 higher order, they stay within `escalate` over a stretch far longer
 than `√(2ρ·escalate)`, and that stretch is cut into stretch/floor pieces.
 
-The same shape in `topo`'s off-face reading (`boolean::carrier_touch`)
+The same shape in `topo`'s off-face reading (`boolean::carrier_touch`,
+`crates/topo/src/boolean/carrier_touch.rs:111`)
 ran its `PIECE_BUDGET` out on two witnesses: a tube seam meeting a
 cylinder to fourth order (`f = 2.25·t⁴`) and klein's loop seam, whose
 contact with the bulb's neck has a parting radius about a hundred times

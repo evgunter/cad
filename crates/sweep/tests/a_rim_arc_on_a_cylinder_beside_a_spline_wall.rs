@@ -101,22 +101,30 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
     let union = || topo::union(&cylinder(), &tube(Point3::new(1.5, 0.0, 3.0)), tol());
     let (reversed, _) = topo::test_support::with_vertex_pairs_reversed(union);
     for (order, got) in [("as read", union()), ("reversed", reversed)] {
-        assert!(
-            !matches!(
-                got,
-                Err(BooleanError::CurvedPierceUnsupported { .. }
-                    | BooleanError::CurvedPierceEscalated { .. })
-            ),
-            "{order}: the cap's rim arc lies on the cylinder, and the tube's seams leave the \
-             cylinder's wall across its rim: {got:?}"
-        );
-        let Err(BooleanError::EdgeUndescribed { cause, .. }) = &got else {
-            panic!("{order}: the union stops at a minted edge's description: {got:?}")
+        let Err(BooleanError::EdgeUndescribed {
+            edge,
+            failure: topo::EdgeDescribeFailure::Intersection,
+            cause: Some(cause),
+            fitted: false,
+        }) = &got
+        else {
+            panic!(
+                "{order}: past the rim arc and the seams, the union stops at a minted \
+                 intersection edge's description: {got:?}"
+            )
         };
-        assert!(
-            format!("{cause:?}").contains("PlaneNurbs(TubeStraddles"),
-            "{order}: a minted edge of a spline wall and a plane straddles no tube: {got:?}"
-        );
+        let topo::EulerOpError::DescriptionUncertified {
+            edge: topo::EdgeSubject::Keyed(described),
+            error:
+                geom_brep::CertifyError::PlaneNurbs(geom_brep::PlaneNurbsRefusal::TubeStraddles {
+                    verdict: geom_brep::recourse::Refused::Zero(_),
+                    ..
+                }),
+        } = cause.as_ref()
+        else {
+            panic!("{order}: a plane and a spline wall's edge straddles no tube: {got:?}")
+        };
+        assert_eq!(described, edge, "{order}: the refusal names its own edge");
     }
 }
 

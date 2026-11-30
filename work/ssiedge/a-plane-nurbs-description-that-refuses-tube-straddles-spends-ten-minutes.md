@@ -27,12 +27,17 @@ top. The union stops at the result's description,
 `a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero`
 names. That one description, of a plane face and the tube's spline wall,
 took 636 s (554 s in the other order) in a local debug run, timed around
-`topo::boolean::ops::describe_edges`' loop body. A stack sample sat in
-`geom_brep::ssi::certify::chart_domain_limb` → `nurbs_limbs` →
-`incidence_limbs` → `certify_branch`, re-expanding the wall's Bézier spans
-at `Interval` (`geom_core::spline::compose::to_bezier_spans_extra`,
-`blossom::span_restrict`). The test went to the slow set at about
-1550 s for its two unions.
+`topo::boolean::ops::describe_edges`' loop body
+(`crates/topo/src/boolean/ops.rs:3535`). A stack sample sat in
+`geom_brep::ssi::certify::chart_domain_limb`
+(`crates/geom-brep/src/ssi/certify.rs:1222`) → `nurbs_limbs` →
+`incidence_limbs` → `certify_branch` (`ssi/certify.rs:2636`), re-expanding
+the wall's Bézier spans at `Interval`
+(`geom_core::spline::compose::to_bezier_spans_extra`,
+`crates/geom-core/src/spline/compose.rs:358`, and
+`blossom::span_restrict`, `crates/geom-core/src/spline/blossom.rs:509`).
+The test, already in the slow set, costs about 1550 s for its two unions
+in a local debug build and 455 s on the hosted gate (run 46300487751).
 
 ## Owed
 

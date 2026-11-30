@@ -72,7 +72,13 @@ spine leaving along `+z`. At ε 1e-9 and 1e-12 the union stops at
   skin now cuts each sub-arc joint into an edge, so the tube is four
   quarter walls with no interior `u` knot; that test is now
   `the_tube_walls_sub_arc_joints_are_smooth_edges`, pinning the edge's
-  wedge at 180°, and the union stops elsewhere, at the seam on the
-  cylinder's rim, `work/splice/a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band.md`.)
+  wedge at 180°, and the union stopped elsewhere, at the seam on the
+  cylinder's rim, `work/splice/a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band.md`.
+  2026-11-30, `splice/seam-on-edge`: that stop was not an enclosure ε wide
+  but the off-face reading, which could not clear a seam leaving the
+  cylinder across its rim; it now reads the seam's end there as an exit,
+  and the union stops at a minted plane × spline-wall edge's
+  description, `TubeStraddles`,
+  `work/ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero.md`.)
 - So the stop is the describer reading the joint's multiplicity alone
   (`crease_runs`). It is not a cell the kernel built without C¹.
