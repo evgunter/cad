@@ -105,3 +105,58 @@ fn a_witness_displaced_along_the_normal_reads_the_separation_not_the_sum() {
         "the separation is zero: {got:?}"
     );
 }
+
+/// **A separation past ε only between samples is the touch's to refuse.**
+/// A ball of radius `0.8` in the hole of the torus `R = 1`, `r = 0.2`,
+/// its centre `1.02ε` off the axis, read along the circle halfway between
+/// them over a window whose samples stand `0.22` rad either side of the
+/// separation's peak: every sample reads within ε, each surface's distance
+/// is about half the separation, and the separation `≈ 1.02ε·cos t` passes
+/// ε only between samples. The table's touch, the signed reading between
+/// samples, escalates on it, ahead of the drift (the circle is off the
+/// torus's axis).
+#[test]
+fn a_separation_past_eps_between_samples_escalates_at_the_touch() {
+    let eps = band().zero();
+    let delta = 1.02 * eps;
+    let ball = Surface::Sphere {
+        frame: geom::Frame::new(
+            Point3::new(delta, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: 0.8,
+    };
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        major_radius: 1.0,
+        minor_radius: 0.2,
+    };
+    let halfway = Curve3::circle(
+        Point3::new(0.5 * delta, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        0.8,
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let h = 0.44;
+    let got = tangent_locus_relation(
+        &ball,
+        true,
+        &torus,
+        true,
+        &halfway,
+        -4.5 * h,
+        3.5 * h,
+        band(),
+    );
+    match got {
+        TangentVerdict::InBand(diag) => {
+            assert_eq!(diag.predicate, Some("contact_tangent_touch"), "{diag:?}");
+        }
+        other => panic!("the touch between samples escalates: {other:?}"),
+    }
+}

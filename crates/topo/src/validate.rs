@@ -3575,8 +3575,8 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
             "its faces are tangent where its description says they cross"
         }
         CertifyError::TangentOrientationFlips { .. } => {
-            "its surfaces' normals turn through perpendicular along it, where its description says \
-             they are tangent all along it"
+            "its surfaces' normals change from agreeing to opposing along it, where its \
+             description says they are tangent all along it"
         }
         CertifyError::ArmCollapsed { .. } => {
             concat!("it is not ", geom_brep::dihedral_arm_clause!())

@@ -720,8 +720,9 @@ pub enum CertifyError {
     },
     /// `TangentIntersection` only: the two surfaces' implicit gradients
     /// agree at one sample and oppose at a later one, each decided, so
-    /// their normals pass through perpendicular between the two and the
-    /// pair is not tangent along the whole edge. A finding about the
+    /// their normals change from agreeing to opposing along the edge
+    /// (through perpendicular, or at a cone's apex plane) and the pair is
+    /// not tangent along the whole edge. A finding about the
     /// description, not about the tolerance.
     TangentOrientationFlips {
         /// The later sample, the first whose orientation differs from
@@ -1153,8 +1154,8 @@ impl core::fmt::Display for CertifyError {
             Self::TangentOrientationFlips { sample, margin } => write!(
                 f,
                 "at sample {sample} the tangent edge's surfaces' normals point the other way \
-                 round from its first sample's (orientation margin {}), so they turn through \
-                 perpendicular between the two and the surfaces are not tangent along the \
+                 round from its first sample's (orientation margin {}): they change from \
+                 agreeing to opposing along it, so the surfaces are not tangent along the \
                  whole edge",
                 margin.readable()
             ),
