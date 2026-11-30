@@ -18,7 +18,7 @@ here about `1`), and the evaluation fails with
 `NodeErrorKind::Motion(NonFinite(Translation))`: the settle's solve over two
 directions `1e-8` apart overflows where it should either land or refuse
 typed. The same arm and verdicts run on main (the datum's settle arm is
-unchanged by 7922), so this is likely a settle defect, not the datum's (not run on main).
+unchanged by 7922), so this is a settle defect, not the datum's. Run on origin/main `ace1ffb9fc` by the 7922 delta reviewer: 1e-6 and 1e-7 ok, 1e-8 `Motion(NonFinite(Translation))`, 1e-9 to 1e-12 `NoChart`, the same as on the branch.
 
 Driven by a probe in `crates/editor-core/tests/datum_carriage.rs`. The row
 committed there pins only `1e-6` and `1e-12`.

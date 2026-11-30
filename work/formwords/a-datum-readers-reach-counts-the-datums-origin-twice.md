@@ -4,7 +4,7 @@ kind: issue
 title: A placement, mirror, split or measure reading a datum levers its turn over the reader's reach about the space origin plus the datum's origin, then arm_of adds the datum's own pose distances again
 status: open
 opened: 2026-11-30
-priority: P3
+priority: P2
 cost: E
 ---
 
@@ -22,3 +22,13 @@ origin instead, and agrees with the same profile on the face's chart
 The fix is to hand each reader's reach measured about the datum's origin, as
 the profile's is. It is conservative as it stands: no wrong answer, a
 refusal band up to about twice as wide as it should be.
+
+**Correction (7922 delta review).** "Conservative, no wrong answer" is false
+as stated. Over-stating the arm is conservative only on the conditioning side
+of the band (2·arm/R). On the pole side (Kε/arm), a larger arm *narrows* the
+refusal band, and at witness tolerance that side dominates for arms under
+about 0.16 m. A small copy, mirror, split or measure near the space's origin,
+reading a datum whose origin is far, can therefore land where the same reader
+placed directly would refuse. Profiles are not affected (their reach is
+measured about the frame's origin). Raised to P2. The fix is to measure
+`about` from the datum's origin for every reader, as profiles do.
