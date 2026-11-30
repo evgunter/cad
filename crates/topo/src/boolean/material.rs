@@ -72,6 +72,41 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
     Ok((body, records, through))
 }
 
+/// A key of the material read back to the tool's, as a refusal of the
+/// cut cites it: the tool's cell where the material's is one cell of the
+/// tool, a piece the union minted read as the tool's face it lies in, an
+/// edge it split as the edge it was split from. A seam the union fused
+/// between two of the tool's faces, and a vertex it minted where two of
+/// the tool's edges cross, stand for no one cell of the tool: their key
+/// stays the material's, fresh in an arena carved from the tool's, so no
+/// key of the tool equals it.
+impl super::site::ReadBack for Through {
+    fn back_face(&self, f: FaceKey) -> FaceKey {
+        self.pieces.get(&f).copied().unwrap_or_else(|| self.face(f))
+    }
+
+    fn back_edge(&self, e: EdgeKey) -> EdgeKey {
+        let mut at = e;
+        while let Some(&up) = self.hops.get(&at) {
+            at = up;
+        }
+        if self.seam_faces.contains_key(&at) {
+            return e;
+        }
+        match self.seam_edges.get(&at) {
+            Some(&t) => t,
+            None => self.edge(at),
+        }
+    }
+
+    fn back_vertex(&self, v: VertexKey) -> VertexKey {
+        if self.crossings.contains_key(&v) {
+            return v;
+        }
+        self.vertex(v)
+    }
+}
+
 /// What a fold refused to read back, for [`BooleanError::JoinDesync`].
 const UNREAD: &str = "a cell or record of a cut's material reads back to no cell or record of its \
                       tool";

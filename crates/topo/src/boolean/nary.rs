@@ -1538,7 +1538,11 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
         (None, None),
         sweep,
         tol,
-    )?;
+    )
+    .map_err(|mut refused| {
+        refused.read_back_b(&through);
+        refused
+    })?;
     let BooleanResult::Body(mut out) = cut else {
         return Ok(Some(cut));
     };
