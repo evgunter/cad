@@ -1454,6 +1454,10 @@ BOUND_AS = {
     # `MassMeasurement::met`'s refusal: Python raises `ValidationError`
     # with `measure_refusal == "unmet"` and the `stop`.
     "Unmet": "MassMeasurement.met",
+    # What a measurement may spend crosses as `Settle.within`'s float, a
+    # multiple of the surface's reading: `Budget::readings` is the one
+    # public form, so Python spells the multiple and not the type.
+    "Budget": "Settle.within",
     # The façade's lattice-backed loop door and the document layer's
     # node constructor answer the same question — a closed outline from
     # a coordinate table — one rung apart, which is the mapping rule's

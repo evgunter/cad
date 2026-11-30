@@ -653,7 +653,7 @@ body = stacked_loft(
     64.0,
     lambda t: circle_split((0.0 * m, 0.0 * m), (r0 * (1 - t) + r1 * t) * m, 2, 0.0 * rad),
 )
-meas = body.mass_properties(Settle.resolution(1.28e-10 * m).within(65536.0))
+meas = body.mass_properties(Settle.resolution(1.28e-10 * m).within(64.0))
 e = meas.enclosure
 said = {
     "frustum": math.pi * 64.0 * (r0 ** 2 + r0 * r1 + r1 ** 2) / 3.0,
@@ -662,7 +662,7 @@ said = {
     "bracket": [e.volume - e.volume_pad, e.volume + e.volume_pad],
 }
 try:
-    body.mass_properties(Settle.at_most(e.volume).within(65536.0))
+    body.mass_properties(Settle.at_most(e.volume).within(64.0))
 except ValidationError as r:
     said["refusal"] = r.measure_refusal
     said["refusal_stop"] = r.stop
