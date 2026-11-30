@@ -1475,14 +1475,39 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         }
                         continue;
                     }
-                    answer if touch_at_end.is_none() => Some(span_verdict(
-                        (y, x_is.other(), face),
-                        &surface,
-                        &span,
-                        answer,
-                        band,
-                        (&door_escalates, &refused),
-                    )?),
+                    answer if touch_at_end.is_none() => {
+                        // A tangency window beside an end the face holds
+                        // is that end's ([`end_owned_tangencies`]).
+                        let end_on_face = |end| {
+                            let (w, p) = match end {
+                                geom_brep::curve_pair::SpanEnd::Start => (u, pu),
+                                geom_brep::curve_pair::SpanEnd::Stop => (v, pv),
+                            };
+                            vertex_face_side(
+                                (x, tips),
+                                (w, p),
+                                (y, face, &plane),
+                                (plane.origin, plane.normal),
+                                band,
+                            )
+                            .is_ok_and(|d| d.sign == Sign::Zero)
+                        };
+                        let answer = end_owned_tangencies(
+                            &span,
+                            (plane.origin, plane.normal),
+                            answer,
+                            end_on_face,
+                            band,
+                        );
+                        Some(span_verdict(
+                            (y, x_is.other(), face),
+                            &surface,
+                            &span,
+                            answer,
+                            band,
+                            (&door_escalates, &refused),
+                        )?)
+                    }
                     _ => None,
                 }
             } else {
@@ -5972,6 +5997,94 @@ fn crossing_refused<T: Decide>(
             Ok(SpanVerdict::Unsettled)
         }
     }
+}
+
+/// The predicate a tangency window's stretch beside an end of the span
+/// is decided on a plane by ([`end_owned_tangencies`]): how far the
+/// stretch stands past the plane, the smaller of its two sides'
+/// excursions, in metres.
+pub(super) const PLANE_END_TANGENCY: &str = "bool_plane_end_tangency";
+
+/// **A tangency window beside an end, on a plane, is that end's**: the
+/// planar lane's reading of a window `cross` refuses as
+/// `Unsettled(Tangency)` (the method could not tell a touch from a double
+/// crossing within the band) where the window reaches an end of the span
+/// whose vertex reads on the face (`end_on_face`: the record-aware
+/// [`vertex_face_side`] decided `Zero`), and the span's stretch inside the
+/// window is decided to stand on one side of the plane, past it on the
+/// other by no more than the zero band ([`PLANE_END_TANGENCY`]). The
+/// window reaches out to where the reading is definite again, so the
+/// stretch stands clear of the plane on one side by more than the band;
+/// what the bound holds is its excursion to the other side. Any crossing
+/// there is then a dip within the band beside the end, no piercing, which
+/// the vertex rows own as they own a touch at an end (U4 §2.3): the window
+/// is set aside, and the rest of the answer is read as it stands. Each
+/// side's excursion is the largest of the stretch's two ends' offsets
+/// ([`geom::plane_offset`] at the carrier's points) and the depth of the
+/// conic's belly across the plane ([`geom::Conic::belly_along`], posed from
+/// its own digits), the belly taken to both sides: it bounds the one
+/// extreme the conic's height has on the plane's side of its centre,
+/// wherever it lies, so the bound holds whether or not the stretch holds
+/// that extreme, and no side of the centre is decided. Any other window, a
+/// window wholly inside the span, one reaching an end read off the face or
+/// placed in the gap, and a stretch past or undecided against the band
+/// keep the window, and the lane's frontier ([`plane_refused`]). The
+/// curved lane takes no such reading.
+fn end_owned_tangencies<T: Decide>(
+    span: &geom_brep::curve_pair::Span<'_, T>,
+    (origin, normal): (Point3<T>, Vec3<T>),
+    answer: Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>>,
+    end_on_face: impl Fn(geom_brep::curve_pair::SpanEnd) -> bool,
+    band: Band,
+) -> Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>> {
+    use geom_brep::curve_face::CrossWhy;
+    use geom_brep::curve_pair::{MeetFault, Place};
+    use geom_brep::roots::Unsettled;
+    let Err(mut refusal) = answer else {
+        return answer;
+    };
+    let carrier = span.carrier();
+    let owned = |w: &geom_brep::curve_face::Undecided<T, CrossWhy>| {
+        if !matches!(
+            w.why,
+            CrossWhy::Method {
+                fault: MeetFault::Unsettled(Unsettled::Tangency),
+                ..
+            }
+        ) {
+            return false;
+        }
+        let (lo, hi) = w.window;
+        let mut reached = false;
+        for t in [lo, hi] {
+            match span.place_param(t, band) {
+                Ok(Place::End(end)) if end_on_face(end) => reached = true,
+                Ok(Place::Inside | Place::Past) => {}
+                Ok(Place::End(_)) | Err(_) => return false,
+            }
+        }
+        let Some(conic) = carrier.conic() else {
+            return false;
+        };
+        // The stretch's farthest excursion to each side of the plane: its
+        // ends' offsets and the belly's depth, taken to both sides; the
+        // smaller is how far it stands past the plane, if it crosses.
+        let (a, b) = (
+            geom::plane_offset(origin, normal, carrier.eval(lo)),
+            geom::plane_offset(origin, normal, carrier.eval(hi)),
+        );
+        let belly = conic.belly_along(origin, normal).abs();
+        let above = a.max(b).max(belly);
+        let below = (-a).max(-b).max(belly);
+        let far = above.min(below);
+        reached
+            && matches!(
+                geom_core::k_stats::decide_reported(PLANE_END_TANGENCY, Margin::of(far), band),
+                Ok(d) if d.sign == Sign::Zero
+            )
+    };
+    refusal.windows.retain(|w| !owned(w));
+    Err(refusal)
 }
 
 /// **A window of `cross`'s answer that a plane face may hold, as the

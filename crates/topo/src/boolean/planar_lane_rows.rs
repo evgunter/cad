@@ -380,3 +380,156 @@ fn a_circle_in_a_bisector_plane_does_not_lie_on_the_partner_wall() {
         "the circle does not lie on the partner wall: {read:?}"
     );
 }
+
+/// The crescent's tip on a plane (`end_owned_tangencies`' rows): a circle of
+/// radius `0.3` about the origin in `z = 0`, against the plane square to
+/// `x` that it dips `0.03ζ` past at azimuth `0`, and the long arc from `s`
+/// round to `−s`, `s` half the azimuth the circle crosses the plane at,
+/// so both ends read within the band of the plane, beside a crest the arc
+/// does not hold. The plane is stated at a point with the given `offset`
+/// past the crest's depth, so a row can push the arc further past it.
+fn crescent(offset: f64) -> (geom::Curve3<f64>, (f64, f64), Point3<f64>, Vec3<f64>) {
+    let zero = band().zero();
+    let depth = 0.03 * zero;
+    let s = 0.5 * (depth / 0.15).sqrt();
+    let circle = geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 0.3, Vec3::unit_x());
+    let origin = Point3::new(0.3 - depth - offset, 0.0, 0.0);
+    (
+        circle,
+        (s, core::f64::consts::TAU - s),
+        origin,
+        -Vec3::unit_x(),
+    )
+}
+
+/// A tangency window of the plane's method over `window`.
+fn tangency(
+    window: (f64, f64),
+) -> geom_brep::curve_face::Undecided<f64, geom_brep::curve_face::CrossWhy> {
+    geom_brep::curve_face::Undecided {
+        window,
+        why: geom_brep::curve_face::CrossWhy::Method {
+            door: geom_brep::curve_face::Door::PlaneCrossing,
+            fault: geom_brep::curve_pair::MeetFault::Unsettled(
+                geom_brep::roots::Unsettled::Tangency,
+            ),
+        },
+    }
+}
+
+/// Whether `w` is a tangency window of the plane's method.
+fn is_tangency(w: &geom_brep::curve_face::Undecided<f64, geom_brep::curve_face::CrossWhy>) -> bool {
+    matches!(
+        w.why,
+        geom_brep::curve_face::CrossWhy::Method {
+            fault: geom_brep::curve_pair::MeetFault::Unsettled(
+                geom_brep::roots::Unsettled::Tangency
+            ),
+            ..
+        }
+    )
+}
+
+/// The windows `end_owned_tangencies` leaves of `answer` on the plane
+/// through `origin` square to `normal`, each end read on the face where
+/// `on_face`.
+fn left(
+    span: &geom_brep::curve_pair::Span<'_, f64>,
+    (origin, normal): (Point3<f64>, Vec3<f64>),
+    answer: Result<geom_brep::curve_face::Crossings<f64>, geom_brep::curve_face::CrossRefusal<f64>>,
+    on_face: bool,
+) -> Vec<geom_brep::curve_face::Undecided<f64, geom_brep::curve_face::CrossWhy>> {
+    match super::end_owned_tangencies(span, (origin, normal), answer, |_| on_face, band()) {
+        Ok(_) => Vec::new(),
+        Err(refusal) => refusal.windows,
+    }
+}
+
+/// **A tangency window beside an end on the face, its stretch within the
+/// band of the plane, is that end's** (`short_arcs_at_a_crescents_tip`'s
+/// tip, read here on `cross`'s own answer): the long arc of [`crescent`]
+/// dips `0.03ζ` past the plane between azimuths `±2s`, so `cross` cannot
+/// tell its two roots from a touch and refuses the window, which reaches
+/// from each end of the arc out to where it stands clear of the plane.
+/// Read beside ends on the face, the window is set aside: the vertex rows
+/// own a dip within the band beside an end.
+/// Read beside ends off the face, it stands.
+///
+/// Red where the window is kept beside an end on the face (the planar
+/// lane's frontier, where main built), or set aside beside ends off it.
+#[test]
+fn a_tangency_window_beside_an_end_on_the_face_within_the_band_is_the_ends() {
+    let (circle, params, origin, normal) = crescent(0.0);
+    let span = geom_brep::curve_pair::Span::new(&circle, params);
+    let surface = geom::Surface::Plane {
+        frame: geom::Frame::new(origin, normal, Vec3::unit_y()),
+    };
+    let answer = geom_brep::curve_face::cross(&span, &surface, band());
+    let held = answer
+        .as_ref()
+        .err()
+        .map(|r| r.windows.iter().filter(|w| is_tangency(w)).count());
+    assert!(
+        held.is_some_and(|n| n > 0),
+        "cross refuses the crescent's tip as a tangency window: {answer:?}"
+    );
+    let off = left(&span, (origin, normal), answer.clone(), false);
+    assert!(
+        off.iter().any(is_tangency),
+        "beside ends off the face the window stands: {off:?}"
+    );
+    let on = left(&span, (origin, normal), answer, true);
+    assert!(
+        !on.iter().any(is_tangency),
+        "beside ends on the face the window is the ends': {on:?}"
+    );
+}
+
+/// **A tangency window whose stretch stands past the band of the plane
+/// to both sides keeps the frontier, beside an end on the face**: the
+/// window of [`crescent`]'s arc from its start end to azimuth `80s`,
+/// against the plane moved `10ζ` toward the circle's centre, so the
+/// stretch stands `10ζ` past the plane at its start and some `38ζ` the
+/// other side of it at `80s`, while its start end is read on the face. The
+/// window stands: the arc pierces the plane there, which is no dip within
+/// the band beside the end.
+///
+/// Red where the stretch's bound is dropped (the window set aside on its
+/// end alone).
+#[test]
+fn a_tangency_window_whose_stretch_stands_past_the_band_keeps_the_frontier() {
+    let zero = band().zero();
+    let (circle, (s, t1), origin, normal) = crescent(10.0 * zero);
+    let span = geom_brep::curve_pair::Span::new(&circle, (s, t1));
+    let answer = Err(geom_brep::curve_face::CrossRefusal {
+        found: Vec::new(),
+        windows: vec![tangency((s, 80.0 * s))],
+    });
+    let got = left(&span, (origin, normal), answer, true);
+    assert!(
+        got.iter().any(is_tangency),
+        "a stretch past the band keeps its window: {got:?}"
+    );
+}
+
+/// **A tangency window wholly inside the span keeps the frontier**: the
+/// arc of [`crescent`]'s circle from `−0.1` to `0.1` holds the crest, and
+/// the window over the crest, within the band of the plane throughout,
+/// reaches neither end. The planar lane's frontier stands, as for any
+/// window inside the span that the face may hold.
+///
+/// Red where a window is set aside without reaching an end.
+#[test]
+fn a_tangency_window_wholly_inside_the_span_keeps_the_frontier() {
+    let (circle, (s, _), origin, normal) = crescent(0.0);
+    let span = geom_brep::curve_pair::Span::new(&circle, (-0.1, 0.1));
+    let answer = Err(geom_brep::curve_face::CrossRefusal {
+        found: Vec::new(),
+        windows: vec![tangency((-s, s))],
+    });
+    let got = left(&span, (origin, normal), answer, true);
+    assert!(
+        got.iter().any(is_tangency),
+        "a window inside the span keeps its frontier: {got:?}"
+    );
+}

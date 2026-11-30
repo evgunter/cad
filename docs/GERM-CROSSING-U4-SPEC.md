@@ -352,7 +352,10 @@ whose rescues must each be shown kept. Dual: the face reading is the rule every 
   formula (`reduce.rs:1452`) goes. With both lanes reading one answer, the `face_plane` gate
   (`reduce.rs:992`) stops choosing a method: one edge × face event function matches on the answer.
   Only the vertex rows (the plane's vertex-section rule, the curved face's `vertex_on_curved_face`) and
-  the touch treatment (§2.3) differ by face kind.
+  the touch treatment (§2.3) differ by face kind. On a plane, a window the method refuses as
+  `Unsettled(Tangency)` that reaches an end whose vertex reads on the face is that end's, as a touch
+  at an end is, where the span's stretch inside it is decided within the zero band of the plane
+  (`bool_plane_end_tangency`, its farthest offset in metres); otherwise it keeps the frontier.
 - `slit::conic_or_line_on` reads `pose` for every built analytic pair (`Lies` is on; `Apart`,
   `Tangent`, `Through` and `Isolated` are off; in band escalates). `line_on_quadric_carrier` and the
   sampled `Variety` arms go from `slit`. A spline or spiric against a curved face keeps
@@ -390,6 +393,7 @@ the parent row's "dispatch is an Option gate, not a match".
 | a line 1e6 m from the origin crossing a plane at 1e-6 rad, split on the plane within the zero band and along the line within the crossing's conditioning of the double-double crossing, its end vertex points half a band off the carrier | the interpolation restored |
 | two conic roots within the band of each other in the face's trim refuse (C5's window), where the planar lane used to insert one | `Together` inserted once |
 | a planar graze in the trim is split at the touch point, as before | the planar touch treated as the curved frontier |
+| a tangency window beside an end on the face, its stretch within the band of the plane, is the end's (the crescent's tip builds); one whose stretch stands past the band, or wholly inside the span, keeps the frontier | the stretch's bound dropped; the end's reach dropped |
 | a conic in a bisector plane builds through its `Lies`, read by the decisions the op took, and one in the band's gap off the plane, or off the partner past its band by the lever, escalates | the decline returns `Ok(None)`; the plane's pose read unlevered |
 | `slit` reads a circle on a sphere, a ruling on a wall and a generator on a cone as on, and a circle near (in band of) a torus escalates | `slit` reads its own samples |
 | a spiric pose refusal other than in band is a typed refusal in `slit` | the `unreachable!` restored |
