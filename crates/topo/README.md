@@ -537,7 +537,10 @@ operands' rim edges convex ⇒ a `Junction`, whatever its bend; anything
 else ⇒ the rim is read as before, by the tangency table along its turn
 and, after a touch, the routing: π ⇒ smooth seam; 0/2π ⇒ the cusp
 family; stations that disagree, or a spline face, refuse
-(`TangencyUnsupported`). A wedge-0 junction along a line
+(`TangencyUnsupported`). A rim the table reads in band on its second-order
+row, where the routing reads the seam with both faces leaving on one side
+and κ_rel decides both signs round the rim, is an overlap beside the rim,
+not a contact, and refuses `RimOverlapArmUnbuilt`. A wedge-0 junction along a line
 locus builds through the ON-edge lane and passes tier 3 on its jet
 (κ_rel determinate); `BooleanError::RimCuspArmUnbuilt` remains where no
 locus arm exists. Two operands whose materials overlap beside a tangent
@@ -2046,7 +2049,9 @@ already and reads no extent.
 
 - Inside one body the `EdgeFacePierce` arm (issue 973) refuses typed;
   nothing admits it (C6).
-- The glued-cusp wedge-0/2π arm is defined, unbuilt (941).
+- A tangent line whose crescents are material, inside one result, owes
+  two coincident cusp edges, which no op builds yet
+  (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 - Sphere, cone and torus cross-description recorded pairs refuse
   `ChartDivergence`; the C9 exclusion ring for same-solid distinct-key
   curved pairs is built for the closed-form tangent line only (C2).
