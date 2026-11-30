@@ -1675,3 +1675,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 - 2026-11-30 08:06Z — **A new P1 arrived from main:** `the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice` (filed by TANG on SPLICE's `curve_face` ground). It is two instruments for one claim. TANG's two designers agree on the final state: `pose`'s general `Lies` reads C2 limb 2, and the closed-form rungs are kept only as fast paths where better conditioned. So it is an elaboration of an agreed design, not a fork, and it is dispatched.
   - **Letter M; tier single FULL review.** The reason: it changes when `pose` certifies `Lies`, which every curve × surface consumer reads.
   - Branch `splice/pose-lies-reads-limb2`.
+  - Lane `session_01VyvYnHjqatnPGUmVQ2qTdd`, dispatched 08:02Z.
