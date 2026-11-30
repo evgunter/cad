@@ -2451,7 +2451,11 @@ impl DocSession {
                 }
             }
             SessionOp::CommitFreeMove { node } => {
-                match self.display.commit_free_move(self.history.doc(), node) {
+                let eval = space_evaluation(&self.derived, &self.history);
+                match self
+                    .display
+                    .commit_free_move(self.history.doc(), eval, node, self.tol)
+                {
                     Ok(()) => OpOutcome::default(),
                     Err(fault) => OpOutcome::refused(Refusal::Display(fault)),
                 }

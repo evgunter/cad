@@ -2411,12 +2411,13 @@ the edit leaves it where it was drawn. A space's frame is dropped when
 the space is no longer shown or is gone; a free profile's when the node
 is deleted or undone past, or when it is drawn on a frame in a space,
 after which it moves with that space (`display::frame_check`). Nothing
-is free-moved outside the session box (Ev, PR 7793): a preview that
-would carry a picture past it is refused
-(`DisplayFault::PastSessionBox`), each body drawn in the picture asked
-by the door a move of a body asks (`topo::session_box_at`) and each
-outline by the box's decision over its points
-(`topo::points_in_session_box`).
+is free-moved outside the session box (Ev, PR 7793): a preview, or a
+commit over a document an edit changed since, that would carry a
+picture past it is refused (`DisplayFault::PastSessionBox`), each body
+drawn in the picture asked by the door a move of a body asks
+(`topo::session_box_at`) and each outline by the box's decision over
+points bounding its reach from above, an arc by the cube about its
+centre (`topo::points_in_session_box`).
 The frame the "Add part…" gesture writes belongs to that gesture's
 history step: it is measured once the evaluation answering the insert
 lands (`pickindex::clear_of_drawn`), taken back by the step's undo and

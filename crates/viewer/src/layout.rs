@@ -275,8 +275,10 @@ impl Layout {
             .frames
             .iter()
             .map(|saved| {
+                // In the order a space's frame has always been written:
+                // its key, the frame, then how the key was said.
                 let mut entry = toml::Table::new();
-                match &saved.key {
+                let said = match &saved.key {
                     SavedKey::Space {
                         space,
                         witness,
@@ -284,19 +286,24 @@ impl Layout {
                     } => {
                         entry.insert("space".into(), text(space.0.to_string()));
                         entry.insert("witness".into(), text(witness.0.to_string()));
-                        entry.insert("space_said".into(), text(saved.said.clone()));
-                        entry.insert("witness_said".into(), text(witness_said.clone()));
+                        vec![
+                            ("space_said", saved.said.clone()),
+                            ("witness_said", witness_said.clone()),
+                        ]
                     }
                     SavedKey::Profile(node) => {
                         entry.insert("profile".into(), text(node.0.to_string()));
-                        entry.insert("profile_said".into(), text(saved.said.clone()));
+                        vec![("profile_said", saved.said.clone())]
                     }
-                }
+                };
                 entry.insert(
                     "columns".into(),
                     toml::Value::Array(saved.frame.columns.iter().map(|c| floats(c)).collect()),
                 );
                 entry.insert("translation".into(), floats(&saved.frame.translation));
+                for (key, value) in said {
+                    entry.insert(key.into(), text(value));
+                }
                 toml::Value::Table(entry)
             })
             .collect();
@@ -369,18 +376,15 @@ impl Layout {
     }
 }
 
-/// The keys a saved frame is written with: a space's, or a free
-/// profile's, and the frame's.
-const FRAME_KEYS: [&str; 8] = [
-    "space",
-    "witness",
-    "space_said",
-    "witness_said",
-    "profile",
-    "profile_said",
-    "columns",
-    "translation",
-];
+/// The keys a space's saved frame is written with, besides the frame's.
+const SPACE_KEYS: [&str; 4] = ["space", "witness", "space_said", "witness_said"];
+
+/// The keys a free profile's saved frame is written with, besides the
+/// frame's.
+const PROFILE_KEYS: [&str; 2] = ["profile", "profile_said"];
+
+/// The keys every saved frame is written with.
+const FRAME_KEYS: [&str; 2] = ["columns", "translation"];
 
 /// One entry of a layout's `frame` array, or why it is not read; a key
 /// it does not know goes on `skipped` and the entry still reads.
@@ -395,7 +399,11 @@ fn saved_frame(
     skipped.extend(
         entry
             .keys()
-            .filter(|key| !FRAME_KEYS.contains(&key.as_str()))
+            .filter(|key| {
+                ![&FRAME_KEYS[..], &SPACE_KEYS[..], &PROFILE_KEYS[..]]
+                    .iter()
+                    .any(|keys| keys.contains(&key.as_str()))
+            })
             .map(|key| Skipped::UnknownKey(format!("frame.{index}.{key}"))),
     );
     let columns = match entry.get("columns") {
@@ -414,6 +422,12 @@ fn saved_frame(
         columns,
         translation,
     };
+    // One frame is one picture's: a key of the other arm's is a frame
+    // that names two.
+    let holds = |keys: &[&'static str]| keys.iter().find(|key| entry.contains_key(**key)).copied();
+    if let (Some(space), Some(profile)) = (holds(&SPACE_KEYS), holds(&PROFILE_KEYS)) {
+        return Err(format!("it carries both `{space}` and `{profile}`"));
+    }
     let (key, said) = match (entry.contains_key("space"), entry.contains_key("profile")) {
         (true, false) => {
             let space = VarId(id(entry, "space")?);

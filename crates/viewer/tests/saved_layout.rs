@@ -559,3 +559,47 @@ fn a_free_profiles_frame_reopens_where_it_was_moved() {
         said(&opened)
     );
 }
+
+/// **A space's saved frame reads and writes as it always has**: the text
+/// a layout held before frames could be keyed by a profile parses to a
+/// space-keyed frame and is written back byte for byte; a space's frame
+/// that also carries a profile's key is not read.
+#[test]
+fn a_space_frames_text_is_the_one_it_always_was() {
+    let text = PINNED_LAYOUT;
+    let (layout, skipped) = Layout::parse(text).expect("parses");
+    assert!(skipped.is_empty(), "{skipped:?}");
+    let [saved] = layout.frames.as_slice() else {
+        panic!("one frame: {layout:?}");
+    };
+    assert!(
+        matches!(&saved.key, SavedKey::Space { witness_said, .. } if witness_said == "box (N2)"),
+        "{saved:?}"
+    );
+    assert_eq!(saved.said, "the space of box (N2)");
+    assert_eq!(layout.to_text(), text, "written back as it was read");
+
+    let stray = text.replace(
+        "witness_said = ",
+        "profile_said = \"a profile\"\nwitness_said = ",
+    );
+    let (layout, skipped) = Layout::parse(&stray).expect("parses");
+    assert!(layout.frames.is_empty(), "{layout:?}");
+    assert!(
+        matches!(&skipped[..], [Skipped::Frame { index: 0, why }] if why.contains("profile_said")),
+        "{skipped:?}"
+    );
+}
+
+/// The text one space's frame was saved as before a frame could be keyed
+/// by a profile.
+const PINNED_LAYOUT: &str = r#"document = "5d50d07843f04b8e9be749c23e800c89"
+
+[[frame]]
+columns = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+space = "1:3fa9c1d2a0b1c3d4"
+space_said = "the space of box (N2)"
+translation = [0.0, 0.0, 0.05]
+witness = "2:1b2c3d4e5f607182"
+witness_said = "box (N2)"
+"#;

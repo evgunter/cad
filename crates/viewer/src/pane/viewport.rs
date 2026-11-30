@@ -4783,7 +4783,8 @@ mod tests {
                 matches!(
                     crate::display::frame_check(doc, FrameKey::Profile(bench.drawn), bench.drawn),
                     Err(AdmissionFault::DrawnOnAFrame { node, into })
-                        if node.id() == bench.drawn && into.id() == cube_space
+                        if node.id() == bench.drawn
+                            && into.as_ref().map(|into| into.id()) == Some(cube_space)
                 ),
                 "a profile drawn on the box's cap is the box's space's"
             );
@@ -4857,6 +4858,54 @@ mod tests {
                 let cancelled = bench.session.perform(SessionOp::CancelFreeMove);
                 assert!(cancelled.refusal.is_none(), "{:?}", cancelled.refusal);
             }
+        }
+
+        /// **A commit asks the session box again** of the document it
+        /// lands over: the box's space is previewed to just under the
+        /// box, an edit mid-gesture grows the box past it, and the
+        /// commit refuses rather than land the stale preview.
+        #[test]
+        fn a_commit_after_an_edit_grows_the_picture_past_the_box_is_refused() {
+            let mut bench = bench();
+            let node = bench.cube;
+            let space = bench
+                .session
+                .committed_doc()
+                .node_space(node)
+                .expect("a space");
+            let near = Frame::translation([0.0, 0.0, pncad::tolerance::SESSION_BOX_EXTENT - 0.015]);
+            for op in [
+                SessionOp::BeginFreeMove { node },
+                SessionOp::PreviewFreeMove { node, frame: near },
+            ] {
+                let outcome = bench.session.perform(op);
+                assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+            }
+            let grown = bench.session.perform(SessionOp::SetSlot {
+                node,
+                slot: pncad::document::SlotId::Distance,
+                value: crate::props::SlotValue::Continuous(0.05),
+            });
+            assert!(grown.refusal.is_none(), "{:?}", grown.refusal);
+            bench.session.pump();
+            let refused = bench.session.perform(SessionOp::CommitFreeMove { node });
+            assert!(
+                matches!(
+                    &refused.refusal,
+                    Some(Refusal::Display(DisplayFault::PastSessionBox { .. }))
+                ),
+                "the grown box stands 35 mm past the box: {:?}",
+                refused.refusal
+            );
+            assert!(
+                bench.session.display().free_move_of(space).is_none(),
+                "no frame is held past the box"
+            );
+            assert_eq!(
+                bench.session.display().probing(),
+                Some(node),
+                "the gesture is still in flight, to be previewed again or cancelled"
+            );
         }
 
         /// **An outline shown through a copy rides the placement

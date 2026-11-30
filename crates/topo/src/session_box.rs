@@ -211,6 +211,29 @@ fn box_decided<T: Decide>(reach: T, band: Band) -> Result<(), ValidationError> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    /// **`points_in_session_box` reads its slack outward and a NaN as
+    /// past**: points half a slack short of the box's edge refuse,
+    /// points well inside admit, and a NaN coordinate refuses.
+    #[test]
+    fn points_read_with_their_slack_outward_and_a_nan_as_past() {
+        use geom_core::tolerance::SESSION_BOX_EXTENT;
+        let tol = geom_core::Tol::witness();
+        let slack = 1.0e-2;
+        let at = |x: f64| [Point3::new(x, 0.0, 0.0)];
+        assert!(
+            crate::points_in_session_box(at(SESSION_BOX_EXTENT - slack / 2.0), slack, tol).is_err(),
+            "half a slack short of the edge reaches past it"
+        );
+        assert!(
+            crate::points_in_session_box(at(SESSION_BOX_EXTENT / 2.0), slack, tol).is_ok(),
+            "well inside"
+        );
+        assert!(
+            crate::points_in_session_box([Point3::new(0.0, f64::NAN, 0.0)], 0.0, tol).is_err(),
+            "a NaN coordinate is past the box"
+        );
+    }
+
     use super::*;
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;

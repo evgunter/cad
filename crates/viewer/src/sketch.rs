@@ -1976,9 +1976,10 @@ pub struct CommittedProfile {
     /// what its display frame and a space's hide are read off
     /// ([`crate::display::DisplayView::outline`]).
     pub frame: crate::display::FrameKey,
-    /// The copy whose motion carries this drawing into `space` — the
-    /// outermost of the copies showing it ([`crate::world::Showing`]) —
-    /// `None` where its space is drawn itself: what the placement
+    /// The copy whose motion carries this drawing into the space of
+    /// `frame` — the outermost of the copies showing it
+    /// ([`crate::world::Showing`]) — `None` where its space is drawn
+    /// itself: what the placement
     /// editor's carry of that copy is read off, as for the copy's body
     /// ([`crate::display::DisplayView::outline`]).
     pub copy: Option<RecipeNodeId>,
@@ -2092,12 +2093,7 @@ pub fn carried_plane(
     let Some(map) = map else {
         return plane;
     };
-    let frame = plane.frame();
-    SketchPlane::from_frame(pncad::geom_core::RigidMotion::squared(
-        map.transform_point(frame.origin()),
-        map.transform_vec(frame.w().get()),
-        map.transform_vec(frame.u().get()),
-    ))
+    SketchPlane::from_frame(crate::display::rigid_of(&(map * plane.frame().to_affine())))
 }
 
 /// **Where the picture shows the space `space`**
