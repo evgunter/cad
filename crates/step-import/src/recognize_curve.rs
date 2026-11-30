@@ -642,9 +642,11 @@ pub(crate) fn try_circle(
     if file.read(STEP_RECOGNIZED_RESIDUAL, residual) != Read::Zero {
         return Ok(None);
     }
-    // `axis` and `u_ref` are each decided above (`checked_direction`,
-    // backing off where either has none), so the frame is the one the
-    // pair states.
+    // The pair is decided above at the file's band: the sagitta read
+    // apart from zero (`STEP_RECOGNIZED_CONDITIONING`) is what makes the
+    // samples' plane, and so `axis`, a direction, and the radius read
+    // apart from zero is what makes `u_ref` one. So the frame is the one
+    // the pair states, squared and not decided again.
     let circle = Curve3::Circle(geom::Circle::new(
         geom::Frame::of_motion(&geom_core::RigidMotion::squared(
             plus_zero_point(center),
