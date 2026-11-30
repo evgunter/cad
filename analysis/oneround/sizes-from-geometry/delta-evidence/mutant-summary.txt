@@ -15,5 +15,7 @@ S2      Summary [ 131.893s] 7938 tests run: 7938 passed, 966 skipped
 S3      Summary [ 133.149s] 7938 tests run: 7938 passed, 966 skipped
 MATE_DOOR      Summary [ 159.047s] 4404 tests run: 4403 passed, 1 failed, 684 skipped
 MATE_CALL      Summary [ 158.225s] 4404 tests run: 4404 passed, 684 skipped
-SWEEP_NONE 
-APEX 
+PANIC_CONE      Summary [ 557.984s] 14141 tests run: 14138 passed, 3 failed, 2604 skipped
+PANIC_WALL      Summary [ 568.470s] 14141 tests run: 14139 passed, 2 failed, 2604 skipped
+APEX      Summary [ 577.072s] 14141 tests run: 14141 passed, 2604 skipped
+DONE

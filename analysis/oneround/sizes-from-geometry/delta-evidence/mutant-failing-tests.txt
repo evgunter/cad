@@ -25,3 +25,11 @@ topo census::lone_vertex_rows::an_edge_fan_reaches_the_faces_far_side
 topo census::lone_vertex_rows::an_edge_fan_reaches_the_faces_far_side
 == MATE_DOOR
 geom-core tolerance::tests::the_session_boxs_reach_from_a_point_holds_the_far_corner
+== PANIC_CONE
+sweep::all sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges
+sweep::all shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows
+topo solid_contain::partial_rows::a_partial_cone_refuses_only_inside_its_ball
+== PANIC_WALL
+topo solid_contain::partial_rows::a_partial_wall_refuses_only_inside_its_ball
+topo solid_contain::partial_rows::a_ray_past_a_partial_walls_ball_crosses_it
+== APEX
