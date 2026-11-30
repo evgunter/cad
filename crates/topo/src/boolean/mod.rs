@@ -3156,18 +3156,24 @@ impl SlitFaceGap {
 ///
 /// **The falsifier is a caller that acts on the case by itself**: a
 /// placement driver that slides a part along its axis when it reads
-/// `OnBoundary`, which moves the seam or rim off the node. Then carry it
+/// `OnBoundary`, which moves the rim off the node. Then carry it
 /// and delete this paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeWhy {
-    /// The node lies on an edge or a vertex of the operand's face: a
-    /// seam or rim through it.
+    /// An edge or a corner of the operand meets the node where the node
+    /// pass builds none: a vertex there with a face round it that is no
+    /// face of the wall (a rim through the node, a corner), an edge of the
+    /// wall's face the sweep recorded no vertex of at the node, or a
+    /// claimed vertex whose contacts reach past its node.
     OnBoundary(Operand),
     /// The operand's face trim gives the node no verdict.
     Unplaced(Operand),
     /// A crossing of an edge of one operand with the other's wall lies
     /// at the node: its germ reads neither ellipse.
     GermOnNode,
+    /// An edge of the operand leaves the node along one of the section's
+    /// two ellipses.
+    EdgeAlongBranch(Operand),
 }
 
 thread_local! {
@@ -6026,9 +6032,9 @@ impl BooleanError {
             Self::NodeUnbuilt { why, .. } => {
                 let (where_, recourse) = match why {
                     NodeWhy::OnBoundary(_) => (
-                        "where they cross on an edge of either part",
-                        "move or turn the parts so that each crossing point lies inside a \
-                         face of both walls or outside one of them",
+                        "where an edge or a corner of either part meets a point they cross at",
+                        "move or turn the parts so that no edge or corner of either part \
+                         stands at a crossing point",
                     ),
                     NodeWhy::Unplaced(_) => (
                         "where they cross, which it cannot place inside or outside a face of \
@@ -6040,6 +6046,12 @@ impl BooleanError {
                         "where they cross, which an edge of the other part meets",
                         "move or turn the parts so that no edge of either part meets a wall \
                          at a crossing point",
+                    ),
+                    NodeWhy::EdgeAlongBranch(_) => (
+                        "where they cross, which an edge of either part leaves along one of \
+                         the ellipses",
+                        "move or turn the parts so that no edge of either part runs along \
+                         the other's wall from a crossing point",
                     ),
                 };
                 write!(
@@ -7084,6 +7096,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         tol,
     )?;
     let mut mints = core::mem::take(&mut acc.splits);
+    let node_tags = acc.take_nodes();
     let mut planes = acc.take_planes();
     if FORGET_BRANCHES.with(core::cell::Cell::get) {
         planes.clear();
@@ -7116,8 +7129,15 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     let mut edge_classes = Vec::new();
     let mut unread_partners = Vec::new();
 
-    let (rereads, walls) =
-        vtxfac::pierced_and_paired(&contacts, [&decls.records_a, &decls.records_b], [&a, &b])?;
+    // The vertices the sweep recorded at a node are the node pass's
+    // (`node::mint_nodes`): the two vertex passes below skip them.
+    let claims = node::claims(&node_tags, &contacts)?;
+    let (rereads, walls) = vtxfac::pierced_and_paired(
+        &contacts,
+        &claims,
+        [&decls.records_a, &decls.records_b],
+        [&a, &b],
+    )?;
     // Each vertex that touches a face and pairs, its rows combined once
     // every pair is read, and each vertex in pairs alone, likewise
     // (`vtxfac::cone_classes`).
@@ -7144,7 +7164,10 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
                 Operand::A => (a, b),
                 Operand::B => (b, a),
             };
-            let pierced: Vec<_> = contacts.on(operand).collect();
+            let pierced: Vec<_> = contacts
+                .on(operand)
+                .filter(|c| !claims.holds(operand, c.vertex))
+                .collect();
             let mut reads = Vec::with_capacity(pierced.len());
             // Each wall's first face's read, which its second face reads
             // against (`vtxfac::WallRead`).
@@ -7202,12 +7225,12 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
                 Err(kept) => Ok((reads, kept)),
             }
         };
-    for (operand, pierced) in Operand::BOTH.map(|o| (o, contacts.on(o).collect::<Vec<_>>())) {
+    for operand in Operand::BOTH {
         let (reads, kept) = read_pierces(operand, &a, &b)?;
         pierces_refused_after(operand, kept, |later| {
             read_pierces(later, &a, &b).map(|(_, kept)| kept)
         })?;
-        let mut minted = Vec::with_capacity(pierced.len());
+        let mut minted = Vec::with_capacity(reads.len());
         // Each wall's first face's moved halves and edge classes, which
         // its second face's classes gather.
         let mut first_faces: std::collections::BTreeMap<VertexKey, vtxfac::FirstFace> =
@@ -7363,20 +7386,30 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         }
     }
 
-    // The nodes of the equal cylinder pairs' sections, each a ring in
-    // both walls (`node::mint_nodes`).
+    // The nodes of the equal cylinder pairs' sections, each minted in
+    // both walls (`node::mint_nodes`), with the class of every edge of a
+    // claimed vertex.
     let walls = glue::overlapping_pairs(WALL_PAIRS, a_operand, b_operand, node::is_wall, band)?;
-    for ring in node::mint_nodes(
+    for minted in node::mint_nodes(
         &declared.sections,
         (&mut a, &mut b),
         (a_operand, b_operand),
         &walls,
+        &claims,
+        &tips,
         band,
         tol,
     )? {
-        null_edges.extend(ring.edges)?;
-        null_pairs.extend(ring.pairs);
-        pierce_rings.push(ring.ring);
+        null_edges.extend(minted.edges)?;
+        null_pairs.extend(minted.pairs);
+        pierce_rings.extend(minted.ring);
+        for (operand, vertex, classes) in minted.classes {
+            let body = match operand {
+                Operand::A => &a,
+                Operand::B => &b,
+            };
+            edge_classes.extend(piece_classes(body, operand, vertex, &classes, &mints)?);
+        }
     }
 
     // Vertex-vertex classification, every pair read before the first
@@ -7387,9 +7420,15 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     // pairs that cross at one vertex are planned together
     // (`insert::reconcile_shared`), so no mint moves a half-edge another
     // pair's plan read.
-    let mut classified = Vec::with_capacity(contacts.vv().count());
+    // A record of a claimed vertex is the node pass's; it holds A's
+    // claimed vertex wherever it holds B's (`node::claims`).
+    let vv: Vec<KindRow<'_, VvContact>> = contacts
+        .vv()
+        .filter(|c| !claims.holds(Operand::A, c.a))
+        .collect();
+    let mut classified = Vec::with_capacity(vv.len());
     let mut line_touches = Vec::new();
-    for (i, c) in contacts.vv().map(|c| c.record).enumerate() {
+    for (i, c) in vv.iter().map(|c| c.record).enumerate() {
         // Each vertex's sectors, cut where the other's faces turn their
         // side along them ([`sectors::pair_sectors`]).
         let [a_sectors, b_sectors] =
@@ -7570,7 +7609,6 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     // An edge of a shared vertex that two crossing pairs' edge-edge
     // germs run along folds Out in each of them (`recl::Reversed`).
     // Read before the insertion moves any edge's end onto a copy.
-    let vv: Vec<KindRow<'_, VvContact>> = contacts.vv().collect();
     let ee = touch_rows(&a, &b, &vv, &line_touches)?;
     let edge_germs: Vec<[Vec<HalfEdgeKey>; 2]> = classified
         .iter()

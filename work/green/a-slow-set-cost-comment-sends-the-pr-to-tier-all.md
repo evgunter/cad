@@ -43,3 +43,9 @@ is the cause.
 ignore comment-only changes outside the filter span, or move the cost
 comments inside the filter string if nextest's filter grammar accepts
 comments. The first is local to `ci-filter.py` and its selftest.
+
+**Again, PR 7886 (TANG U2b, 2026-11-30).** Head `6151c8e` added one
+slow-set entry of eight tests with its cost comment and ran `TIER=all`:
+the `tools` job red on the tess-lint baseline census and the python
+suite red on `Evaluation::parts_sym`, neither in its diff. The comment
+was dropped at `ee693f5` and the costs moved to the PR body.
