@@ -2803,19 +2803,19 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ),
     (
         "reduce.rs",
-        "curved_face_arm",
+        "curved_face_arms",
         "Coincide::ArcOnCoveredFace",
         1,
     ),
     (
         "reduce.rs",
-        "curved_face_arm",
+        "curved_face_arms",
         "Coincide::VertexOnCoveredFace",
         3,
     ),
     (
         "reduce.rs",
-        "curved_face_arm",
+        "curved_face_arms",
         "Coincide::VertexOnCurvedFace",
         3,
     ),

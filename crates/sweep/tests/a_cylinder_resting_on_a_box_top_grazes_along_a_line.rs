@@ -13,9 +13,9 @@
 //!   them `CensusUndecidable { MayOverlap }`: it cannot yet tell
 //!   whether a curved face of one touches the other.
 //! - Where the box's face ends inside the wall, the touch line ends on
-//!   the wall at the box's edges, and each op refuses
-//!   `CurvedPierceUnsupported` by name: the box's edge pierces the wall
-//!   tangentially.
+//!   the wall at the box's edges, which cross it with no vertex there:
+//!   the crossing layer reads each where it meets the line the glue
+//!   decided, and each op builds at its closed form as above.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::membership::{self, Region, cuboid};
@@ -66,12 +66,29 @@ fn a_box(y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
 /// **Past both rims, every op builds at its closed form.**
 #[test]
 fn a_box_past_both_rims_builds_every_op_at_its_closed_form() {
-    let (y, z) = ((-0.5, 1.5), (-1.5, -0.5));
+    every_op_at_its_closed_form((-0.5, 1.5), (-1.5, -0.5));
+}
+
+/// **A box face ending inside the wall builds every op at its closed
+/// form**, on the box's top below the wall and its bottom above it: the
+/// box's edges cross the touch line on the wall with no vertex there,
+/// and the crossing layer reads them where they meet the line the glue
+/// decided.
+#[test]
+fn a_box_face_ending_inside_the_wall_builds_every_op_at_its_closed_form() {
+    for z in [(-1.5, -0.5), (0.5, 1.5)] {
+        every_op_at_its_closed_form((0.25, 0.75), z);
+    }
+}
+
+/// Every op of the cylinder and the box over `y`, `z` in both orders, at
+/// its closed form: the touch a line of no volume.
+fn every_op_at_its_closed_form(y: (f64, f64), z: (f64, f64)) {
     let (cyl, tool) = (cylinder(), a_box(y, z));
-    let size = 2.0 * 2.0 * 1.0;
+    let size = 2.0 * (y.1 - y.0) * (z.1 - z.0);
     let lattice = (
-        Point3::new(-1.05, -0.55, -1.55),
-        Point3::new(1.05, 1.55, 0.55),
+        Point3::new(-1.05, y.0.min(0.0) - 0.05, z.0.min(-0.5) - 0.05),
+        Point3::new(1.05, y.1.max(1.0) + 0.05, z.1.max(0.5) + 0.05),
     );
     let b = move || cuboid((-1.0, 1.0), y, z);
     let body = |r: Result<BooleanResult<f64>, BooleanError>, what: &str| match r {
@@ -116,28 +133,5 @@ fn a_box_past_both_rims_builds_every_op_at_its_closed_form() {
         ("box ∩ cylinder", intersect(&tool, &cyl, tol())),
     ] {
         assert!(matches!(r, Ok(BooleanResult::Empty)), "{op}: {r:?}");
-    }
-}
-
-/// **A box face ending inside the wall refuses every op by name**, on
-/// the box's top below the wall and its bottom above it.
-#[test]
-fn a_box_face_ending_inside_the_wall_refuses_every_op_by_name() {
-    let cyl = cylinder();
-    for (what, z) in [("below", (-1.5, -0.5)), ("above", (0.5, 1.5))] {
-        let tool = a_box((0.25, 0.75), z);
-        for (op, r) in [
-            ("cylinder ∪ box", union(&cyl, &tool, tol())),
-            ("box ∪ cylinder", union(&tool, &cyl, tol())),
-            ("cylinder ∩ box", intersect(&cyl, &tool, tol())),
-            ("box ∩ cylinder", intersect(&tool, &cyl, tol())),
-            ("cylinder ∖ box", subtract(&cyl, &tool, tol())),
-            ("box ∖ cylinder", subtract(&tool, &cyl, tol())),
-        ] {
-            assert!(
-                matches!(r, Err(BooleanError::CurvedPierceUnsupported { .. })),
-                "the box {what}, {op}: {r:?}"
-            );
-        }
     }
 }

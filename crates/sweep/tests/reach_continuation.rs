@@ -488,10 +488,10 @@ fn comb() -> AtRestBody<f64> {
     plate(outline, 0.0)
 }
 
-/// **A covered touch no vertex splits refuses, typed, in both operand
-/// orders and every op.** The deferral widens only what the other
-/// operand's vertex puts under a touch; where nothing does, the
-/// settled pair answers the frontier it was deferred with.
+/// **A covered touch no vertex splits answers in both operand orders
+/// and every op.** Each touch lies on the line along which the glue
+/// decided the wall tangent to the fillet, so the crossing layer reads
+/// it where the edge meets that line, as a vertex there would put it.
 ///
 /// - The short box beside the fillet (z 0.25 to 0.75, and 0.25 to 1):
 ///   its wall edges graze the fillet mid-ruling, where the plate has
@@ -501,10 +501,13 @@ fn comb() -> AtRestBody<f64> {
 ///   to the tooth's fillet. The box's lower wall
 ///   edge is split where it crosses the blocks' corner edges, at
 ///   x = 0, 2, 8 and 10, and the touch at x = 5 is left in the middle
-///   fragment, whichever way the edge runs: settling reads every
-///   fragment, not the leading one.
+///   fragment, whichever way the edge runs.
+///
+/// The operands touch without overlapping, so each union holds both
+/// volumes, each difference its first operand's, each common part none,
+/// in both orders, tier 3 valid.
 #[test]
-fn a_covered_touch_no_vertex_splits_refuses_in_both_orders() {
+fn a_covered_touch_no_vertex_splits_answers_in_both_orders() {
     let p = plate(rounded(R), 0.0);
     let mut poses = Vec::new();
     for (z0, z1) in [(0.25, 0.75), (0.25, 1.0)] {
@@ -525,18 +528,28 @@ fn a_covered_touch_no_vertex_splits_refuses_in_both_orders() {
     );
     let long = finished("the long box", long, tol());
     poses.push(("comb".to_string(), long, teeth));
+    let volume =
+        |b: &AtRestBody<f64>| topo::test_support::pinned_volume("the body", b, tol()).volume;
     for (pose, a0, b0) in &poses {
-        for (order, a, b) in [("first is A", a0, b0), ("second is A", b0, a0)] {
-            for (op, out) in [
-                ("A ∪ B", topo::union(a, b, tol())),
-                ("A ∖ B", topo::subtract(a, b, tol())),
-                ("A ∩ B", topo::intersect(a, b, tol())),
-            ] {
-                assert!(
-                    matches!(out, Err(BooleanError::CurvedPierceUnsupported { .. })),
-                    "{pose}, {order}, {op}: {:?}",
-                    out.map(|_| ())
-                );
+        let (va, vb) = (volume(a0), volume(b0));
+        let got = crate::common::differential::every_op_both_orders(a0, b0, (va, vb, 0.0), tol());
+        for (op, out, want) in got {
+            let label = format!("{pose}, {op}");
+            match out {
+                Ok(BooleanResult::Empty) if op.contains('∩') => {}
+                Ok(BooleanResult::Body(r)) if !op.contains('∩') => {
+                    assert_eq!(
+                        topo::validate_geometric(&r.body, tol()),
+                        Ok(()),
+                        "{label}: tier 3"
+                    );
+                    let v = volume(&r.body);
+                    assert!(
+                        (v - want).abs() < 1e-9 * want,
+                        "{label}: volume {v}, want {want}"
+                    );
+                }
+                other => panic!("{label}: {:?}", other.map(|_| ())),
             }
         }
     }

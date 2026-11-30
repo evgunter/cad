@@ -550,3 +550,65 @@ fn a_flat_cap_tangent_to_a_wall_touches_at_every_op() {
         }
     }
 }
+
+/// **A disc kissing a rod from outside it, internally tangent, answers
+/// every op but its crescent's.** The disc `r = 2` about `(0, 2)`,
+/// `z ∈ [0, 1]`, holds the rod `r = 1` about `(0, 1)`, `z ∈ [−1, 4]`,
+/// tangent inside its wall along the ruling through the origin, with no
+/// vertex of either there. The rod runs through both caps, so the join
+/// divides its wall where the walls' face–face record names it: that
+/// record's two faces are the operands' own, keyed apart however their
+/// keys compare. The union, the common part and the rod less the disc
+/// build at their closed forms, tier 3 and 3′ valid with no record; the
+/// disc less the rod leaves the crescents material and refuses at the
+/// carry.
+#[test]
+fn a_disc_round_a_rod_tangent_inside_answers_every_op_but_its_crescent() {
+    let disc = solid(
+        "the disc",
+        vec![two_arcs(0.0, 2.0, 2.0, 0.0)],
+        0.0,
+        1.0,
+        false,
+    );
+    let rod = solid(
+        "the rod",
+        vec![two_arcs(0.0, 1.0, 1.0, 0.0)],
+        -1.0,
+        5.0,
+        false,
+    );
+    for (op, got, want) in every_op_both_orders(&disc, &rod, (4.0 * PI, 5.0 * PI, PI), tol()) {
+        if op == "A ∖ B" {
+            assert!(
+                matches!(got, Err(ref e) if e.kind() == BooleanErrorKind::CarryRefused),
+                "{op}: the material crescent's refusal, got {got:?}"
+            );
+            continue;
+        }
+        let r = match got {
+            Ok(BooleanResult::Body(r)) => r,
+            other => panic!("{op}: a body, got {other:?}"),
+        };
+        let v = topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
+        assert!(
+            (v - want).abs() < 1e-9 * want,
+            "{op}: volume {v}, want {want}"
+        );
+        assert_eq!(
+            topo::validate_geometric(&r.body, tol()),
+            Ok(()),
+            "{op}: tier 3"
+        );
+        assert_eq!(
+            topo::validate_pseudomanifold(&r.body, &r.contacts, tol()),
+            Ok(()),
+            "{op}: tier 3′"
+        );
+        assert!(
+            r.contacts.is_empty(),
+            "{op}: no record, got {:?}",
+            r.contacts
+        );
+    }
+}
