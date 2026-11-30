@@ -1227,9 +1227,12 @@ pub(super) struct PairRecord {
 }
 
 impl PairRecord {
-    /// The record of a coplanar pair that overlaps: every code `On`,
-    /// which sends it to the coincidence lump (`recl`), with why it is
-    /// one coincidence.
+    /// The record of a pair the meeting read one coincidence
+    /// ([`super::fan::Meeting::Coincident`]) whose sectors overlap: every
+    /// code `On`, which sends it to the coincidence lump (`recl`), with
+    /// why it is one coincidence. The codes say only that each sector's
+    /// bounds lie on the other's face near the vertex; that the two faces
+    /// are one carrier is `by`'s to say.
     pub(super) const fn coincident(a: usize, b: usize, by: super::fan::Coincident) -> Self {
         let on = (SideCode::On, SideCode::On);
         Self {
@@ -1240,11 +1243,6 @@ impl PairRecord {
             intersect: true,
             coincident: Some(by),
         }
-    }
-
-    /// Whether every code reads on: the pair lies in one plane.
-    pub(super) fn coplanar(&self) -> bool {
-        self.sa == (SideCode::On, SideCode::On) && self.sb == (SideCode::On, SideCode::On)
     }
 
     /// Whether this record reaches null-edge insertion: the one test
