@@ -20,8 +20,9 @@
 //! the pair carries no event and nothing of either boundary is near
 //! the touch.
 //!
-//! **A touch at a vertex of a sphere's face** ([`Where::AtVertex`]) is decided
-//! the same way, the other face holding the disc: the sweep records the
+//! **A touch at a vertex of a sphere's face on a plane's**
+//! ([`Where::AtVertex`]) is decided the same way, the plane's face
+//! holding the disc: the sweep records the
 //! vertex on that face, the vertex's record is the touch's, and the
 //! vertex pass reads the sector of the touching face outside the other
 //! solid on this decision (`vtxfac::read_vertex_on_face`), the sphere
@@ -53,7 +54,7 @@ pub(super) enum Where {
     /// Inside both: a face–face record.
     Held,
     /// At this vertex of the named operand's face, a sphere's, inside
-    /// the other face: the vertex's own record.
+    /// the other face, a plane's: the vertex's own record.
     AtVertex(Operand, VertexKey),
 }
 
@@ -149,6 +150,55 @@ fn clearance(radius: f64, band: Band) -> Option<Band> {
     Band::new(reach * (band.zero() / band.escalate()), reach).ok()
 }
 
+/// The carriers' nearest point on this door's lanes, with what the
+/// touch reads there; none off them.
+fn nearest<T: Decide>(
+    (sa, sense_a): (&geom::Surface<T>, bool),
+    (sb, sense_b): (&geom::Surface<T>, bool),
+) -> Option<Nearest<T>> {
+    sphere_plane((sa, sense_a), (sb, sense_b))
+        .or_else(|| sphere_plane((sb, sense_b), (sa, sense_a)))
+        .or_else(|| sphere_sphere((sa, sense_a), (sb, sense_b)))
+}
+
+/// Where the touch `near` lies in `fa` and `fb`: held by both, at a
+/// vertex of a sphere's face inside a plane's, or neither.
+///
+/// # Errors
+///
+/// The placement's, for a torn face.
+fn placed<T: Decide + Bounds>(
+    (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
+    (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
+    near: &Nearest<T>,
+    band: Band,
+) -> Result<Option<Where>, BooleanError> {
+    use crate::FaceContainment::{In, OnVertex};
+    let Some(wide) = clearance(near.radius.hi(), band) else {
+        return Ok(None);
+    };
+    let sphere = |s: &geom::Surface<T>| matches!(s, geom::Surface::Sphere { .. });
+    let holds = |body: &Body<T>, f| {
+        super::ops::place_witness(body, f, near.at, wide).map(|at| at == Some(In))
+    };
+    let vertex = |body: &Body<T>, f| {
+        super::ops::place_witness(body, f, near.at, band).map(|at| match at {
+            Some(OnVertex(v)) => Some(v),
+            _ => None,
+        })
+    };
+    Ok(match (holds(a, fa)?, holds(b, fb)?) {
+        (true, true) => Some(Where::Held),
+        (false, true) if sphere(sa) && !sphere(sb) => {
+            vertex(a, fa)?.map(|v| Where::AtVertex(Operand::A, v))
+        }
+        (true, false) if sphere(sb) && !sphere(sa) => {
+            vertex(b, fb)?.map(|v| Where::AtVertex(Operand::B, v))
+        }
+        _ => None,
+    })
+}
+
 /// **The point touches of `a` and `b`**, held by both faces or at a
 /// vertex of one ([`Where`]), in A's face order and B's within each,
 /// among the pairs `decls` does not already glue. A gap in band, a touch
@@ -177,10 +227,7 @@ pub(super) fn decided<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
         let (sa, sense_a) = super::glued_face(a, fa, Operand::A)?;
         let (sb, sense_b) = super::glued_face(b, fb, Operand::B)?;
-        let Some(near) = sphere_plane((&sa, sense_a), (&sb, sense_b))
-            .or_else(|| sphere_plane((&sb, sense_b), (&sa, sense_a)))
-            .or_else(|| sphere_sphere((&sa, sense_a), (&sb, sense_b)))
-        else {
+        let Some(near) = nearest((&sa, sense_a), (&sb, sense_b)) else {
             continue;
         };
         // Each reading that does not decide leaves the pair to the stage
@@ -203,28 +250,7 @@ pub(super) fn decided<T: Decide + Bounds + crate::props::AtRestPolicy>(
             continue;
         };
         geom_core::k_stats::splice(asked);
-        let Some(wide) = clearance(near.radius.hi(), band) else {
-            continue;
-        };
-        use crate::FaceContainment::{In, OnVertex};
-        let sphere = |s: &geom::Surface<T>| matches!(s, geom::Surface::Sphere { .. });
-        let holds = |body: &Body<T>, f| {
-            super::ops::place_witness(body, f, near.at, wide).map(|at| at == Some(In))
-        };
-        let vertex = |body: &Body<T>, f| {
-            super::ops::place_witness(body, f, near.at, band).map(|at| match at {
-                Some(OnVertex(v)) => Some(v),
-                _ => None,
-            })
-        };
-        let at = match (holds(a, fa)?, holds(b, fb)?) {
-            (true, true) => Some(Where::Held),
-            (false, true) if sphere(&sa) => vertex(a, fa)?.map(|v| Where::AtVertex(Operand::A, v)),
-            (true, false) if sphere(&sb) => vertex(b, fb)?.map(|v| Where::AtVertex(Operand::B, v)),
-            (false, true) | (true, false) => None,
-            (false, false) => None,
-        };
-        if let Some(at) = at {
+        if let Some(at) = placed((a, fa, &sa), (b, fb, &sb), &near, band)? {
             out.push(PointTouch {
                 a: fa,
                 b: fb,
@@ -234,4 +260,27 @@ pub(super) fn decided<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
     }
     Ok(out)
+}
+
+/// **A given point touch against a fold step's own faces** `fa` and
+/// `fb`: where the carriers' nearest point lies in them ([`Where`]),
+/// none where the step's pieces do not meet there. The step decides
+/// nothing of the carriers: the gap was the deciding operation's.
+///
+/// # Errors
+///
+/// The placement's, for a torn face.
+pub(super) fn given<T: Decide + Bounds>(
+    a: &Body<T>,
+    fa: FaceKey,
+    b: &Body<T>,
+    fb: FaceKey,
+    band: Band,
+) -> Result<Option<Where>, BooleanError> {
+    let (sa, sense_a) = super::glued_face(a, fa, Operand::A)?;
+    let (sb, sense_b) = super::glued_face(b, fb, Operand::B)?;
+    match nearest((&sa, sense_a), (&sb, sense_b)) {
+        Some(near) => placed((a, fa, &sa), (b, fb, &sb), &near, band),
+        None => Ok(None),
+    }
 }

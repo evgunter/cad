@@ -1361,6 +1361,8 @@ pub struct GlueVerdict<T: Real = f64> {
     class: GlueClass,
     margin: MarginDiag,
     line: Option<geom::Line<T>>,
+    /// A tangency at one point ([`point_touch`]), with no locus.
+    point: bool,
 }
 
 impl<T: Real> GlueVerdict<T> {
@@ -1388,6 +1390,9 @@ impl<T: Real> GlueVerdict<T> {
         match self.class {
             GlueClass::Rest => GivenDecision::Rest,
             GlueClass::Continuation => GivenDecision::Continuation,
+            GlueClass::Tangent if self.point => GivenDecision::PointTouch {
+                margin: self.margin,
+            },
             GlueClass::Tangent => GivenDecision::Tangent {
                 margin: self.margin,
                 line: self.line,
@@ -1398,10 +1403,12 @@ impl<T: Real> GlueVerdict<T> {
 
     /// The verdicts `rows` record: each row relating an A-operand face
     /// and a B-operand face under a relation that glues, in row order,
-    /// a tangency with the line `lines` holds for its pair.
+    /// a tangency with the line `lines` holds for its pair, or at one
+    /// point where `points` holds the pair.
     pub(crate) fn of_rows(
         rows: &[crate::Coincidence],
         lines: &std::collections::BTreeMap<(FaceKey, FaceKey), geom::Line<T>>,
+        points: &[(FaceKey, FaceKey)],
     ) -> Vec<Self> {
         rows.iter()
             .filter_map(|row| {
@@ -1416,6 +1423,7 @@ impl<T: Real> GlueVerdict<T> {
                         GlueClass::Tangent => lines.get(&(a, b)).copied(),
                         GlueClass::Rest | GlueClass::Continuation | GlueClass::Junction => None,
                     },
+                    point: class == GlueClass::Tangent && points.contains(&(a, b)),
                 })
             })
             .collect()
@@ -1441,6 +1449,13 @@ pub(crate) enum GivenDecision<T: Real> {
         /// The locus as it derived and placed it, or none for a rim.
         line: Option<geom::Line<T>>,
     },
+    /// Distinct carriers tangent at one point ([`point_touch`]): the
+    /// margin the deciding operation read. A fold step places the
+    /// carriers' nearest point against its own faces.
+    PointTouch {
+        /// The margin the deciding operation read.
+        margin: MarginDiag,
+    },
     /// Two faces joined on a rim both end on ([`GluedJunction`]).
     /// Its margin is not handed on: a given junction records no row
     /// ([`given_verdicts`]).
@@ -1461,7 +1476,8 @@ impl<T: Real> GivenDecision<T> {
             Self::Rest => Some(Self::Continuation),
             Self::Continuation => Some(Self::Rest),
             tangent @ Self::Tangent { .. } => Some(tangent),
-            Self::Junction { .. } => None,
+            // A point touch is two opposed faces; one turned is not one.
+            Self::PointTouch { .. } | Self::Junction { .. } => None,
         }
     }
 
@@ -1470,7 +1486,7 @@ impl<T: Real> GivenDecision<T> {
         match self {
             Self::Rest => GlueClass::Rest,
             Self::Continuation => GlueClass::Continuation,
-            Self::Tangent { .. } => GlueClass::Tangent,
+            Self::Tangent { .. } | Self::PointTouch { .. } => GlueClass::Tangent,
             Self::Junction { .. } => GlueClass::Junction,
         }
     }
@@ -1783,10 +1799,13 @@ impl<T: Real> GluedPair<T> {
     /// records it for a face–face record to cite: its two faces, its
     /// class's relation, its margin.
     pub(crate) fn restated_by(&self, row: &crate::Coincidence) -> bool {
-        matches!(self.given(), Some(GivenDecision::Tangent { margin, .. })
+        matches!(
+            self.given(),
+            Some(GivenDecision::Tangent { margin, .. } | GivenDecision::PointTouch { margin })
             if row.face_pair() == Some((self.a, self.b))
                 && row.relation.glued_class() == Some(GlueClass::Tangent)
-                && row.margin == margin)
+                && row.margin == margin
+        )
     }
 }
 
@@ -8143,25 +8162,33 @@ fn verify_glued_contacts<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
     }
     for touch in point_touch::decided(a, b, decls, band)? {
+        verified.record_point_touch(touch);
+    }
+    Ok(verified)
+}
+
+impl<T: Real> VerifiedGlue<T> {
+    /// A point touch as the declaration door records it: its row, on
+    /// the margin that decided it, the pair the certificates answer
+    /// without its section, and the face–face touch that cites the row
+    /// or the vertex the vertex pass reads it at.
+    fn record_point_touch(&mut self, touch: point_touch::PointTouch) {
         match touch.at {
-            point_touch::Where::Held => verified.touches.push(GluedTouch {
+            point_touch::Where::Held => self.touches.push(GluedTouch {
                 a: touch.a,
                 b: touch.b,
                 margin: touch.margin,
-                row: verified.coincidences.len(),
+                row: self.coincidences.len(),
             }),
             point_touch::Where::AtVertex(operand, vertex) => {
-                verified
-                    .vertex_touches
+                self.vertex_touches
                     .insert((touch.a, touch.b), (operand, vertex));
             }
         }
-        verified
-            .coincidences
+        self.coincidences
             .push(tangent_row(touch.a, touch.b, touch.margin));
-        verified.point_touches.push((touch.a, touch.b));
+        self.point_touches.push((touch.a, touch.b));
     }
-    Ok(verified)
 }
 
 /// **A glued tangency's touch**, where its line runs through both faces'
@@ -8215,7 +8242,7 @@ fn record_touch<T: Decide>(
 ///
 /// Where a declared face does not resolve: the operand gate
 /// (`validate_declarations`) resolved every one.
-fn given_verdicts<T: Decide>(
+fn given_verdicts<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
     decls: &Glue<T>,
@@ -8257,6 +8284,19 @@ fn given_verdicts<T: Decide>(
                         line: line.is_some(),
                     },
                 );
+            }
+            // The step's own faces against the carriers' nearest point,
+            // and a row only where they meet there: a piece the touch
+            // lies off is no touch.
+            GivenDecision::PointTouch { margin } => {
+                if let Some(at) = point_touch::given(a, fa, b, fb, band)? {
+                    verified.record_point_touch(point_touch::PointTouch {
+                        a: fa,
+                        b: fb,
+                        margin,
+                        at,
+                    });
+                }
             }
             // A given junction records no row of its own, as a given
             // tangency off its touch records none: the decision was the
