@@ -44,7 +44,8 @@ use sweep::Revolution;
 use sweep::blend::BlendError;
 use sweep::blend::battery::chain_g1;
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{assert_naming_totality, revolved_about_y};
+use sweep::test_support::dome_rims::EQUATOR;
+use sweep::test_support::{RevolvedBody, assert_naming_totality, keyed, revolved_about_y};
 use topo::construction::FaceSurface;
 use topo::{Body, EdgeKey, ValidationError, validate_geometric};
 
@@ -64,8 +65,8 @@ fn revolved(verts: Vec<(Point2<f64>, f64)>, rev: Revolution<f64>) -> Body<f64> {
     revolved_about_y(verts, rev, tol())
 }
 
-fn dome(r: f64) -> Body<f64> {
-    revolved(dome_profile(r), Revolution::Full)
+fn dome(r: f64) -> RevolvedBody<f64> {
+    keyed::dome(r, tol())
 }
 
 fn census(body: &Body<f64>) -> (usize, usize, usize) {
@@ -87,9 +88,9 @@ fn the_dome_equator_fillets_to_a_tier_3_valid_solid_with_a_pinned_census() {
         (4, 6, 4),
         "the dome is four walls, four latitude rims and its two curved walls' seams"
     );
-    let rim = sweep::test_support::one_edge_rim_at(&source, 1.0, 0.0);
+    let rim = source.one_edge_rim(0, EQUATOR);
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(&source.body, tol()),
         &[rim],
         0.05,
         tol(),
@@ -142,9 +143,9 @@ fn the_dome_equator_fillets_to_a_tier_3_valid_solid_with_a_pinned_census() {
 #[test]
 fn every_annulus_output_entity_is_a_recorded_mint_or_a_survivor() {
     let source = dome(1.0);
-    let rim = sweep::test_support::one_edge_rim_at(&source, 1.0, 0.0);
+    let rim = source.one_edge_rim(0, EQUATOR);
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(&source.body, tol()),
         &[rim],
         0.05,
         tol(),
@@ -180,7 +181,7 @@ fn every_annulus_output_entity_is_a_recorded_mint_or_a_survivor() {
         "a lone closed rim fills no open-chain record"
     );
 
-    assert_naming_totality(&source, &out, &[rim], "the dome's annulus");
+    assert_naming_totality(&source.body, &out, &[rim], "the dome's annulus");
 }
 
 /// **The wrap-around G1 site.** A self-closed link registers no
@@ -198,7 +199,7 @@ fn every_annulus_output_entity_is_a_recorded_mint_or_a_survivor() {
 #[test]
 fn the_wrap_around_g1_is_vacuous_on_a_circle_and_live_on_a_kink() {
     let body = dome(1.0);
-    let rim = sweep::test_support::one_edge_rim_at(&body, 1.0, 0.0);
+    let rim = body.one_edge_rim(0, EQUATOR);
     let e = body.get_edge(rim).unwrap();
     let c = body.get_curve_geom(e.curve).unwrap().certified().unwrap();
     let (t0, t1) = c.params();
@@ -231,9 +232,9 @@ fn the_wrap_around_g1_is_vacuous_on_a_circle_and_live_on_a_kink() {
 #[test]
 fn the_annulus_band_carries_two_closed_circles_and_a_doubly_traversed_slit() {
     let source = dome(1.0);
-    let rim = sweep::test_support::one_edge_rim_at(&source, 1.0, 0.0);
+    let rim = source.one_edge_rim(0, EQUATOR);
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(&source.body, tol()),
         &[rim],
         0.05,
         tol(),
@@ -275,9 +276,9 @@ fn the_annulus_band_carries_two_closed_circles_and_a_doubly_traversed_slit() {
 fn the_filleted_dome_matches_its_closed_form_volume_with_no_quadrature_pad() {
     let r = 0.05f64;
     let source = dome(1.0);
-    let rim = sweep::test_support::one_edge_rim_at(&source, 1.0, 0.0);
+    let rim = source.one_edge_rim(0, EQUATOR);
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(&source.body, tol()),
         &[rim],
         r,
         tol(),
@@ -373,9 +374,9 @@ fn the_partial_revolve_of_the_same_profile_still_refuses() {
 #[test]
 fn a_planted_horn_torus_is_reported_by_tier_3() {
     let source = dome(1.0);
-    let rim = sweep::test_support::one_edge_rim_at(&source, 1.0, 0.0);
+    let rim = source.one_edge_rim(0, EQUATOR);
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&source, tol()),
+        &sweep::test_support::at_rest(&source.body, tol()),
         &[rim],
         0.05,
         tol(),
