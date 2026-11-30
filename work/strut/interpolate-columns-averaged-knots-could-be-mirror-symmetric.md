@@ -6,7 +6,7 @@ status: open
 opened: 2026-09-15
 priority: P1
 cost: H
-design: true
+pr: 7902
 ---
 
 
@@ -103,3 +103,21 @@ Should `NurbsSurface::reversed_u` / `reversed_v` reflect through 0
 
 The sub-choice: once step-import no longer calls the surface doors,
 keep them (only tests call them) or delete them.
+
+## Decided (Ev, PR 7902, 2026-11-30)
+
+The surface doors `NurbsSurface::reversed_u` / `reversed_v` reflect
+through 0 (`t ↦ −t`, `KnotVector::negated`). They are total and exact
+at every scalar, on a chart over `[−hi, −lo]`, the policy
+`geom_brep::reversed_column` already follows. This retires:
+- `KnotVector::mirror_symmetric` and `KnotMirrorError`;
+- the loft acceptance-set rows that pinned the k ≤ 6 cut;
+- the `reversed_v` doc paragraphs about that cut and the rejected
+  reflecting door.
+
+The loft's knot construction is unchanged. step-import's
+`column_carrier` reads `reversed_column` with an exact negated running
+coordinate (`Running::Mirror` and its `held` clamp go). The surface
+doors are kept, because they are a total map with no refusal to
+maintain. This row and `work/nurbs/two-reversal-policies-for-a-spline-net.md`
+close together.
