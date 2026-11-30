@@ -80,9 +80,13 @@ use pncad::document::{
 use pncad::geom_core::{Affine3, Point3, Tol};
 use pncad::prelude::StableName;
 use pncad::select::{
-    HitTestError, Mark, NameLookupError, NodePick, NodePickError, PickHit, PickMemo, PickTarget,
-    Ray, UnnamedEntity, mark_in_front, pick_face, pick_front,
+    HitTestError, NameLookupError, NodePick, NodePickError, PickHit, PickMemo, PickTarget, Ray,
+    UnnamedEntity, pick_face,
 };
+// The kernel's band order over the front and a mark beside it: a
+// DIRECT edge rather than a re-export on the façade's root, the ruling
+// `pncad`'s own crate docs state for a door the façade does not carry.
+use editor_core::resolve::{Mark, mark_in_front, pick_front};
 
 use crate::camera::{Camera, CameraError};
 use crate::display::DisplayView;
