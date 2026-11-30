@@ -17,8 +17,8 @@
 //! the n-ary door, whose step is given the touch.
 //!
 //! The point touches the door does not decide refuse typed, each pinned
-//! by kind: a ball on a cylinder's wall and on a torus, two balls pole
-//! to pole, a ball in a spherical bowl.
+//! by kind: a ball on a cylinder's wall and on a torus, and two balls
+//! pole to pole.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
