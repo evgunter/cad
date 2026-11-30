@@ -103,6 +103,16 @@ use geom_core::{Circles, Point3, Real, Size, SizeRefusal, Vec3};
 use super::battery::{Convexity, ball_side, sided, signed};
 
 /// **Which size an arm minted**, named in its refusal.
+///
+/// **Not carried to the façade's curated list, by decision**
+/// (`scripts/payload-rung-sweep.py` names this rung, and its disposition
+/// table cites this paragraph). A Rust caller names and matches it
+/// through `pncad::sweep`; what the prelude would add is the CUR3
+/// matchability row over a new payload and a Python word for which size
+/// refused, both the façade crate's to write. The falsifier is a Python
+/// caller that must branch on a spine against a trim rather than read it
+/// off the sentence; when the façade carries it, delete this paragraph
+/// and the disposition row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArmSize {
     /// The rolling ball's radius, or the chamfer's setback: the
