@@ -2169,9 +2169,14 @@ mod anchor_rows {
             .fold(0.0, f64::max)
     }
 
-    /// A vector's components as their stored bits.
-    fn bits(v: Vec3<Interval>) -> [(u64, u64, u8); 3] {
-        [v.x.repr_bits(), v.y.repr_bits(), v.z.repr_bits()]
+    /// A scalar's two ends as their bits.
+    fn ends(x: Interval) -> (u64, u64) {
+        (x.lo().to_bits(), x.hi().to_bits())
+    }
+
+    /// A vector's components' ends as their bits.
+    fn bits(v: Vec3<Interval>) -> [(u64, u64); 3] {
+        [v.x, v.y, v.z].map(ends)
     }
 
     /// An anchor 1e-9 wide about `(x, y, z)`: the width a face's mean
@@ -2222,7 +2227,7 @@ mod anchor_rows {
         else {
             panic!("a cylinder stays a cylinder");
         };
-        assert_eq!(r.repr_bits(), radius.repr_bits());
+        assert_eq!(ends(r), ends(radius));
         assert_eq!(bits(after.axis()), bits(before.axis()));
         assert!(
             width(after.origin()) < 1e-11,

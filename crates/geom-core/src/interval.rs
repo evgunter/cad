@@ -796,7 +796,7 @@ impl Real for Interval {
         {
             return self;
         }
-        let m = (0.5 * lo + 0.5 * hi).clamp(lo, hi);
+        let m = crate::mid_param(lo, hi).clamp(lo, hi);
         Self::from_bounds(m, m)
     }
 
