@@ -163,7 +163,7 @@ use geom_core::{Band, BandError, Decide, Indeterminate, Margin, MarginDiag, Marg
 use topo::{EdgeKey, EntityId, FaceKey, VertexKey};
 
 pub use arms::{BlendArm, CornerBall, EdgeBlend, RimBlend};
-pub use band_end::{EndSection, Overrun, Turn, TurnRunOut};
+pub use band_end::{EndSection, Overrun, Turn, TurnMeet, TurnRunOut};
 pub use battery::{
     BatteryVerdict, BlendRequest, Convexity, ball_side, blend_sense, run_battery, run_battery_for,
 };
