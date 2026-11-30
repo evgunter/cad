@@ -92,7 +92,7 @@ an axis plane, at both scalars.
 ## Evidence
 
 Pinned as it reads:
-`self_intersection_proves_injectivity::a_generic_mirror_refuses_the_ring_at_f64_and_the_block_at_interval`
+`self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane`
 (the block's `Interval` refusal by class; the ring's by class at both
 scalars).
 
@@ -140,4 +140,37 @@ On `embed/wave3-land-next` (the landing branch with main `17e78d9c90`),
   mirrored pose: `Violated`, pair and whole body, both scalars).
 - **The block at `Interval` stands**: `Budget { Depth 40, 3v3, 4v1 }`,
   on the grid and off it. The title's ring half no longer holds.
+
+## 2026-11-30: the block's half is closed by main too
+
+On `embed/clip-vertex` with main `2f92f7ad7b` (the mirror image's rows
+completed as the finish completes them), `Interval`:
+
+- **The mirrored block holds**, on the grid (35 candidate pairs, 183
+  cells, 60 certified, none refused) and off it (35, 224, 48), and its
+  wall holds against each face at the vertex in 9 and 8 cells.
+- **By which reading**, traced on the wall `4v1` against `3v3` at
+  `12v1`: the wall presents its side through the vertex
+  (`Zero::Through`), the face its corner point (`Zero::Point`), and the
+  plane through the ruling (`planes_through`, holding the whole line)
+  signs the wall `Positive` and the face `Negative`. That is the
+  reading `f64` always certified by; at `Interval` it is now reached at
+  the first cell that presents both.
+- **What refused before** (`885a067536`, same prints): 67 cells
+  presented the same two zeros; in 66 of them the plane signed the wall
+  and gave NO sign for the face's corner, in one it signed both. The
+  plane's normal there was near `(0.90, −0.43, −0.05)`; where it
+  certifies it is near `(−0.02, 0.33, −0.94)` on that tree and
+  `(−0.17, 0.39, −0.91)` on this one. The normal is the bisector of the
+  two faces' headings projected off the ruling, so the heading read off
+  the cell was what differed.
+- **Which of main's changes**: not isolated. Between the two trees the
+  rim rows became exact at both scalars (the PCERT row above) and the
+  mirror stopped re-minting rows itself (they are derived at
+  completion); either changes the wall's rows the heading is read
+  through.
+
+Both halves of the title are closed. Pinned:
+`self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane`,
+with `a_flap_through_the_mirrored_rings_wall_never_holds` beside it.
 

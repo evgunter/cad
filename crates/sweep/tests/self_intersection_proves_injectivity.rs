@@ -3155,16 +3155,32 @@ fn half_rod_on_a_block<T: Scalar>() -> topo::AtRestBody<T> {
     half_rod_on_a_block_at(1.0, 0.0, 1.0, (0.5, 1.5))
 }
 
-/// `b` mirrored across the plane through `(0.1, -0.2, 0.4)` with normal
-/// `(1, 2, 3)`: a mirror across no axis plane.
-fn mirrored_generically<T: Scalar>(b: &Body<T>) -> Body<T> {
+/// `b` mirrored across the plane through `point` with normal `normal`,
+/// its rows completed. `topo::mirror_body` carries no pcurve row, so the
+/// image's rows are completed as the finish completes them
+/// (`topo::test_support::completed`), which is how every row of this
+/// file holds a mirrored body: without them no chart face is read and
+/// every pair refuses.
+fn mirrored_across<T: Scalar>(b: &Body<T>, point: [f64; 3], normal: [f64; 3]) -> Body<T> {
     let across = topo::Reflection::across(
-        Point3::new(0.1, -0.2, 0.4).map(T::from_f64),
-        geom_core::Vec3::new(1.0, 2.0, 3.0).map(T::from_f64),
+        Point3::new(point[0], point[1], point[2]).map(T::from_f64),
+        geom_core::Vec3::new(normal[0], normal[1], normal[2]).map(T::from_f64),
         tol(),
     )
     .unwrap();
-    topo::mirror_body(b, &across).unwrap()
+    let mirrored = topo::test_support::completed(topo::mirror_body(b, &across).unwrap(), tol())
+        .expect("the mirror image's rows complete");
+    assert!(
+        mirrored.pcurves().next().is_some(),
+        "the mirror image holds its rows"
+    );
+    mirrored
+}
+
+/// `b` mirrored across the plane through `(0.1, -0.2, 0.4)` with normal
+/// `(1, 2, 3)`: a mirror across no axis plane.
+fn mirrored_generically<T: Scalar>(b: &Body<T>) -> Body<T> {
+    mirrored_across(b, [0.1, -0.2, 0.4], [1.0, 2.0, 3.0])
 }
 
 /// The cylinder wall of `body`, and the faces that share a vertex with
@@ -3326,40 +3342,40 @@ fn a_wall_holds_against_a_face_at_a_vertex_mid_ruling() {
     }
 }
 
-/// **Mirrored across a plane that is no axis plane, the ring refuses at
-/// `f64` and holds at `Interval`, and the block holds at `f64` and
-/// refuses at `Interval`.** Each scalar's refusal has its own cause.
+/// **The ring and the block hold mirrored across a plane that is no
+/// axis plane**, at both scalars and at the verdict door: the ring a
+/// milliradian short of a turn, and the half rod on its block on the
+/// dyadic grid and off it, the block's wall against each face it meets
+/// at one vertex in the middle of its ruling too. Mirrored across an axis
+/// plane they hold as well. With
+/// [`a_wall_holds_against_a_face_at_a_vertex_mid_ruling`] and
+/// [`a_ring_a_milliradian_short_of_a_full_turn_holds_across_its_gap`]
+/// (as built, turned, a hundred units off) this is the fourth pose.
 ///
-/// - **The ring at `f64`**: the mirror re-mints each rim circle's chart
-///   row with a rounding in its axial channel, so it reads as a harmonic
-///   image and not as a coordinate line
-///   (`work/pcert/a-cylinder-rim-on-a-turned-frame-stores-a-rounding-in-its-axial-channel-at-f64.md`,
-///   its third sighting). `Uncertified { Departure }` across an edge of
-///   a plane face and a cylinder wall. This half goes red the day that
-///   row is fixed.
-/// - **The ring at `Interval`** holds. Its wall's extent in the angle,
-///   read off the stored lift, ends a rounding past a whole turn, and
-///   the copy a turn back reaches into the root cell by that rounding:
-///   `9.8e-15`, inside the slack `sheets` reads an extent with
-///   (`1.1e-14`), so the cell meets one copy and the wall is presented.
-///   Before main's unit directions the enclosure ended `1.8e-14` past,
-///   outside the slack: two copies, and no presentation at any depth.
-///   The face has no points in that overlap (its extent is short of a
-///   turn), so the copy is rightly missed.
-///   [`a_flap_through_the_mirrored_rings_wall_never_holds`] is the
-///   negative beside it.
-/// - **The block at `Interval`** refuses whole (it is embedded at `f64`,
-///   on the grid and off it, its wall holding against both faces at the
-///   vertex); cause not isolated
+/// What each leg rests on, each of which refused once:
+///
+/// - **The rim rows are coordinate lines.** The mirror's image derives
+///   its rows again, and a rim circle's row once kept a rounding in its
+///   axial channel at `f64` and read as no coordinate line
+///   (`work/pcert/a-cylinder-rim-on-a-turned-frame-stores-a-rounding-in-its-axial-channel-at-f64.md`).
+/// - **The ring's wall meets one copy of its extent.** Its extent in the
+///   angle ends a rounding past a whole turn, `9.8e-15`, inside the slack
+///   `sheets` reads an extent with (`1.1e-14`)
+///   (`work/embed/an-extent-short-of-a-turn-enclosed-a-rounding-past-it-meets-its-own-copy.md`).
+/// - **The block's wall is signed apart from the face at the vertex** by
+///   the plane through its ruling, the wall's side through the vertex
+///   against the face's corner point, at `Interval` as at `f64`
 ///   (`work/embed/a-generic-mirror-refuses-at-interval-a-body-that-holds-at-f64.md`).
 ///
-/// Mirrored across an axis plane both hold.
+/// [`a_flap_through_the_mirrored_rings_wall_never_holds`] is the negative
+/// beside it. Red if a mirrored body is asked with no rows: every chart
+/// face is then unread and every pair refuses.
 #[test]
-fn a_generic_mirror_refuses_the_ring_at_f64_and_the_block_at_interval() {
+fn the_ring_and_the_block_hold_mirrored_across_a_generic_plane() {
     use topo::clearance::Embedding;
 
     type Build<T> = fn() -> topo::AtRestBody<T>;
-    let builds: [(&str, Build<f64>, Build<Interval>); 2] = [
+    let blocks: [(&str, Build<f64>, Build<Interval>); 2] = [
         ("on the grid", half_rod_on_a_block, half_rod_on_a_block),
         (
             "off the grid",
@@ -3367,64 +3383,53 @@ fn a_generic_mirror_refuses_the_ring_at_f64_and_the_block_at_interval() {
             || half_rod_on_a_block_at(0.7, 0.13, 0.61, (0.3, 1.7)),
         ),
     ];
-    for (grid, float, twin) in builds {
+    for (grid, float, twin) in blocks {
         let block = mirrored_generically(&float().into_body());
+        let block_twin = mirrored_generically(&twin().into_body());
         let (wall, alone) = wall_and_the_faces_at_a_vertex_alone(&block);
-        for f in alone {
-            let report = injective(&block, Some(vec![wall, f]), BUDGET);
-            assert!(
-                matches!(report.verdict, BoundVerdict::Holds),
-                "{grid}: the mirrored wall against a face at the vertex, f64: {:?}",
-                report.verdict
-            );
+        let (twin_wall, twin_alone) = wall_and_the_faces_at_a_vertex_alone(&block_twin);
+        assert_eq!(alone.len(), 2, "{grid}: two faces at a vertex alone");
+        for (f, g) in alone.into_iter().zip(twin_alone) {
+            for (scalar, verdict) in [
+                (
+                    "f64",
+                    class(&injective(&block, Some(vec![wall, f]), BUDGET).verdict),
+                ),
+                (
+                    "Interval",
+                    class(&injective(&block_twin, Some(vec![twin_wall, g]), BUDGET).verdict),
+                ),
+            ] {
+                assert_eq!(
+                    verdict, "Holds",
+                    "{grid}, {scalar}: the mirrored wall against a face at the vertex"
+                );
+            }
         }
         assert_eq!(
             embedding_of(&block),
             Embedding::Embedded,
-            "{grid}: the mirrored block at the verdict door, f64"
+            "{grid}: the mirrored block at the verdict door"
         );
-        let at_interval = injective(&mirrored_generically(&twin().into_body()), None, BUDGET);
-        assert!(
-            matches!(at_interval.verdict, BoundVerdict::Refused(_)),
-            "{grid}: the mirrored block at Interval: {:?}",
-            at_interval.verdict
-        );
+        holds_at_both(&format!("the mirrored block, {grid}"), block, block_twin);
     }
     let ring = mirrored_generically(&near_full_ring::<f64>().into_body());
-    let twin = mirrored_generically(&near_full_ring::<Interval>().into_body());
-    let report = injective(&ring, None, BUDGET);
-    let at_interval = injective(&twin, None, BUDGET);
-    println!(
-        "[clip-vertex] the mirrored ring at Interval: {:?} {:?}",
-        at_interval.verdict, at_interval.receipt
+    assert_eq!(
+        embedding_of(&ring),
+        Embedding::Embedded,
+        "the mirrored ring at the verdict door"
     );
-    assert_holds("the mirrored ring at Interval", &at_interval, &twin);
-    let BoundVerdict::Refused(EngineRefusal::Uncertified {
-        a,
-        b,
-        shared: SharedCell::Edge(_),
-        arm: CertificateArm::Departure,
-    }) = report.verdict
-    else {
-        panic!("the mirrored ring: {:?}", report.verdict);
-    };
-    let kinds = [a, b].map(|f| matches!(surface(&ring, f), Surface::Plane { .. }));
-    assert!(
-        kinds.contains(&true) && kinds.contains(&false),
-        "a plane face against a curved wall"
+    holds_at_both(
+        "the mirrored ring",
+        ring,
+        mirrored_generically(&near_full_ring::<Interval>().into_body()),
     );
-    let axis = topo::Reflection::across(
-        Point3::new(0.1, -0.2, 0.4),
-        geom_core::Vec3::new(1.0, 0.0, 0.0),
-        tol(),
-    )
-    .unwrap();
     for (what, body) in [
         ("the block", half_rod_on_a_block::<f64>().into_body()),
         ("the ring", near_full_ring::<f64>().into_body()),
     ] {
         assert_eq!(
-            embedding_of(&topo::mirror_body(&body, &axis).unwrap()),
+            embedding_of(&mirrored_across(&body, [0.1, -0.2, 0.4], [1.0, 0.0, 0.0])),
             Embedding::Embedded,
             "{what}, mirrored across an axis plane"
         );
@@ -3440,7 +3445,7 @@ fn a_generic_mirror_refuses_the_ring_at_f64_and_the_block_at_interval() {
 /// `(1.3, 0.5, 0.4)` and `(0.7, 0.5, 0.4)`, through the outer wall at
 /// `(0.917, 0.5, 0.4)`. The body is then mirrored across the generic
 /// plane. The negative beside the mirrored ring's hold at `Interval`
-/// ([`a_generic_mirror_refuses_the_ring_at_f64_and_the_block_at_interval`]),
+/// ([`the_ring_and_the_block_hold_mirrored_across_a_generic_plane`]),
 /// whose inner wall against its upper cap is the pair that was not
 /// presented before: red if a wall, presented where its extent's copy a
 /// turn back is missed, is certified against a face that passes through
@@ -3507,7 +3512,6 @@ fn a_flap_through_the_mirrored_rings_wall_never_holds() {
             )
             .unwrap()
             .face;
-        topo::mint_pcurves(&mut body, tol()).unwrap();
         (mirrored_generically(&body), wall, flap)
     }
     let grafts: [(&str, f64, P, [P; 2]); 2] = [

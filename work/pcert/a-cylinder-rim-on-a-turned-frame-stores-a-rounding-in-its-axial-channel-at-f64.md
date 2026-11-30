@@ -171,7 +171,7 @@ another pair (`Uncertified { 3v1, 4v1, Edge(6v1), Departure }`) and at
 `work/embed/a-generic-mirror-refuses-at-interval-a-body-that-holds-at-f64.md`.
 
 Pinned as it reads, its `f64` half:
-`self_intersection_proves_injectivity::a_generic_mirror_refuses_the_ring_at_f64_and_the_block_at_interval`
+`self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane`
 (the ring's `f64` refusal).
 
 **On main `17e78d9c90` (2026-11-24, `embed/wave3-land-next`)** the
@@ -196,3 +196,14 @@ mirrored across a generic plane (the second sighting) both read
 are flipped to it, and the unit row
 (`cylinder_rim_rows`) holds the `f64` rounding `−6.9e−18` zeroed.
 The 11 candidate tests on EMBED's gate branch were not run here.
+
+**On main `2f92f7ad7b` (2026-11-30, `embed/clip-vertex`)** the third
+sighting no longer reads: the mirrored ring's four rim rows store an
+exact zero axial channel (`Free { c, a: 0.0, b: 0.0, l: 0.0 }`), the
+mirrored ring holds at `f64` (21 candidate pairs, 135 cells, 44
+certified, none refused), and the row that pinned the refusal now
+asserts the hold
+(`self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane`).
+The image's rows are derived at completion (`topo::mirror_body` carries
+none).
+

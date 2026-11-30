@@ -7565,16 +7565,22 @@ fn on_side(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
     }
 }
 
-/// **Whether an analytic chart's coordinate lines `held = const` are
-/// circles** ([`iso_circle`]): by the surface's kind and the axis alone,
-/// whatever the constant. A torus's and a sphere's both families, a
-/// cylinder's and a cone's parallels.
+/// **Whether a chart's coordinate lines `held = const` are circles**:
+/// by the surface's kind and the axis alone, whatever the constant. A
+/// torus's, a spindle sheet's and a sphere's both families, a cylinder's
+/// and a cone's parallels. A plane's, a spline's and a fitted surface's
+/// are not.
+///
+/// **The one list of these kinds.** [`iso_circle`] asks this before it
+/// builds a circle, so a kind is a circle there only where it is one
+/// here; every kind of surface is named with no catch-all, so a kind
+/// added to [`Surface`] is decided here before the crate builds.
 fn iso_is_circle(surface: &Surface<Interval>, held: Axis) -> bool {
-    matches!(
-        (surface, held),
-        (Surface::Torus { .. } | Surface::Sphere { .. }, _)
-            | (Surface::Cylinder { .. } | Surface::Cone { .. }, Axis::V)
-    )
+    match surface {
+        Surface::Torus { .. } | Surface::Spindle { .. } | Surface::Sphere { .. } => true,
+        Surface::Cylinder { .. } | Surface::Cone { .. } => held == Axis::V,
+        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => false,
+    }
 }
 
 /// **The image of an analytic chart's coordinate line `held = b`, where
@@ -7682,6 +7688,9 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
             let (s, c) = half_angle.sin_cos();
             Some(ring(cone_frame, apex + axis * (b * c), b * s))
         }
+        // A kind and axis [`iso_is_circle`] answers for and no arm
+        // above builds: none, pinned by
+        // `a_coordinate_line_is_a_circle_where_its_kind_says_so`.
         _ => None,
     }
 }
@@ -11138,6 +11147,101 @@ mod presentation_rows {
             none(&[clip_of(Side::YLo, &[5])], &[]),
             "a line carried on a circle's line: the side's chart line is a circle"
         );
+        // On a spindle sheet the meridians are circles too: a line edge
+        // carried on one names no side through the vertex.
+        let sheet = Surface::Spindle {
+            frame: geom::Frame::new(origin(), ez(), ex()),
+            major_radius: iv0(-0.5),
+            minor_radius: iv0(1.0),
+        };
+        for (what, clips) in [
+            ("a meridian", clip_of(Side::XLo, &[0, 1])),
+            ("a parallel", clip_of(Side::YLo, &[5])),
+        ] {
+            let got = zero_of(&sheet, &b, &[clips], &[], &[v]);
+            assert!(
+                matches!(got, Ok(Zero::None)),
+                "a line edge carried on a spindle sheet's {what}: {}",
+                match &got {
+                    Ok(Zero::Through(..)) => "a side through the vertex",
+                    Ok(_) => "another zero",
+                    Err(_) => "unpresented",
+                }
+            );
+        }
+    }
+
+    /// **A coordinate line is a circle exactly where its surface's kind
+    /// says so**: [`iso_circle`] builds one for each kind and axis
+    /// [`iso_is_circle`] answers for, and for no other. Red if a kind is
+    /// named in one and not the other (a spindle sheet read as having
+    /// no circles, so its sides pass for lines).
+    ///
+    /// What it cannot see: a spline and a fitted surface, which have no
+    /// cheap fixture here; both are named in [`iso_is_circle`]'s match,
+    /// which has no catch-all.
+    #[test]
+    fn a_coordinate_line_is_a_circle_where_its_kind_says_so() {
+        let frame = || geom::Frame::new(origin(), ez(), ex());
+        let kinds = [
+            ("plane", Surface::Plane { frame: frame() }, [false, false]),
+            (
+                "cylinder",
+                Surface::Cylinder {
+                    frame: frame(),
+                    radius: iv0(1.0),
+                },
+                [false, true],
+            ),
+            (
+                "cone",
+                Surface::Cone {
+                    frame: frame(),
+                    half_angle: iv0(0.5),
+                },
+                [false, true],
+            ),
+            (
+                "sphere",
+                Surface::Sphere {
+                    frame: frame(),
+                    radius: iv0(1.0),
+                },
+                [true, true],
+            ),
+            (
+                "torus",
+                Surface::Torus {
+                    frame: frame(),
+                    major_radius: iv0(2.0),
+                    minor_radius: iv0(0.5),
+                },
+                [true, true],
+            ),
+            (
+                "spindle",
+                Surface::Spindle {
+                    frame: frame(),
+                    major_radius: iv0(-0.5),
+                    minor_radius: iv0(1.0),
+                },
+                [true, true],
+            ),
+        ];
+        for (what, surface, circles) in kinds {
+            for (held, circle) in [Axis::U, Axis::V].into_iter().zip(circles) {
+                assert_eq!(
+                    iso_is_circle(&surface, held),
+                    circle,
+                    "{what}, {held:?} held"
+                );
+                assert_eq!(
+                    iso_circle(&surface, held, 0.3).is_some(),
+                    circle,
+                    "{what}, {held:?} held: the circle built"
+                );
+            }
+        }
     }
 
     /// **A loose vertex adds a zero and never forbids one**: a shared
