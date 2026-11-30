@@ -23,11 +23,6 @@ crates/editor-core/src/trace.rs 4
 # (sphere_region_material_sign and pole_side climb their arcs; pose's
 # one_line reads one identity.)
 crates/geom-brep/src/props/curved.rs 1
-# boolean carrier_touch exit's read of the face's boundary (1): every
-# member is read, an edge near the end kept, and the `?` on
-# `edge_clear_of_ball` returns only a fault (an edge with no certified
-# carrier), no band reading: NOT A SEARCH.
-crates/topo/src/boolean/carrier_touch.rs 1
 # pair_section CarriedSection::site's scan for a node box holding the
 # site (1): `PadBox::holds` widens each box by the band's escalation and
 # refuses only a site whose coordinate the scalar holds as no point, a

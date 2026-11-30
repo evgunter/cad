@@ -1,7 +1,7 @@
 ---
 id: an-end-on-an-ellipse-or-spline-rim-or-at-a-face-corner-reads-no-exit
 kind: issue
-title: The off-face reading's exit is read only at an end on line or circle edges with the face on one side: an ellipse or spline rim, or an end at a face corner, keeps today's refusal
+title: "The off-face reading's exit is read only at an end on line or circle edges with the face on one side: an ellipse or spline rim, a corner whose sides do not place In and Out, or an edge with the face on both sides, keeps today's refusal"
 status: open
 opened: 2026-11-30
 priority: P3
@@ -25,11 +25,13 @@ that PR (a cluster beside the end, `off_face` false, the caller's door):
 - **an ellipse or a spline rim** at the end (`tangent_line` answers only
   `Line` and `Circle`): a cylinder cut obliquely, or a spline face's
   boundary;
-- **an end at a corner of the face**, where two edges meet at an angle:
-  the carrier `R/2` across either edge from the corner lands on the other
-  edge, so the sides do not place `In`/`Out` (the row
-  `an_end_at_a_reflex_kink_charges_the_slack_between_its_edges` reads a
-  kink of `1/2` rad on a plane, where they do);
+- **an end at a corner whose sides do not place `In` and `Out`**: where
+  the carrier `R/2` across the base edge from the corner lands on the
+  other edge or in band of it, as at a square corner of a cylinder sheet
+  (its rim and its seam line), the sides read no verdict and the exit is
+  refused. A corner whose sides do place, as the `1/2` rad kink of
+  `an_end_at_a_reflex_kink_charges_the_slack_between_its_edges`, reads an
+  exit and charges the angle between the edges' lines over the reach;
 - **an edge the face lies on both sides of** (a full-turn sheet's seam,
   `a_full_turn_seam_with_the_face_on_both_sides_reads_no_exit`).
 

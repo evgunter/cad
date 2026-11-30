@@ -124,34 +124,9 @@ pub(super) fn off_face<T: Decide + Bounds>(
     let parting = parting(rho, bend);
     let half = T::from_f64(0.5);
     let escalate = T::from_f64(band.escalate());
-    // The exit's reach about an end (module docs), and the face's edges
-    // within it of `p`: `None` where an isolated vertex is.
     let exit_reach = (parting * escalate).sqrt();
-    let near = |p: Point3<T>| -> Result<Option<Vec<EdgeKey>>, BooleanError> {
-        let mut near = Vec::new();
-        for member in y.proven_face(face).boundary() {
-            match member {
-                BoundaryMember::Isolated { point, .. } => {
-                    if !gap_clears((point - p).norm(), exit_reach, band) {
-                        return Ok(None);
-                    }
-                }
-                BoundaryMember::Edge { edge, .. } => {
-                    if !edge_clear_of_ball(y, edge.key(), p, exit_reach, band)? {
-                        near.push(edge.key());
-                    }
-                }
-            }
-        }
-        Ok(Some(near))
-    };
-    let [start, stop] = [t0, t1].map(|t| {
-        let p = carrier.eval(t);
-        match near(p)? {
-            Some(edges) => exit(y, face, surface, (p, &edges), (rho, exit_reach), band),
-            None => Ok(None),
-        }
-    });
+    let [start, stop] =
+        [t0, t1].map(|t| exit_at(y, face, surface, carrier.eval(t), (rho, exit_reach), band));
     let exits = [start?, stop?];
     // A piece's ball: about its middle's foot on the carrier, holding
     // every meeting of the piece within the band (module docs).
@@ -249,7 +224,10 @@ impl<T: Decide> Exit<T> {
 
     /// Whether the piece about `m` lies, with every foot an `escalate` off
     /// it, in the ball about the end where the near edges alone bound the
-    /// face (`bool_touch_exit_within`).
+    /// face (`bool_touch_exit_within`). The `escalate` and the end's offset
+    /// `|p − b|` (decided within the band) keep the containment exact; the
+    /// near edges' clearance is itself decided past the band, so neither
+    /// moves a verdict a row can read.
     fn holds(&self, m: Point3<T>, ell: T, escalate: T) -> bool {
         let r = self.span_of(m, ell) + escalate + (self.at - self.base).norm();
         matches!(
@@ -269,31 +247,89 @@ impl<T: Decide> Exit<T> {
             + self.curl * ((r + escalate).powi(2) + escalate * r)
     }
 
-    /// Whether the piece about `m` is proved off the face by its side
-    /// (`bool_touch_exit_side`).
-    fn clears(&self, m: Point3<T>, ell: T, escalate: T) -> bool {
-        self.holds(m, ell, escalate)
-            && matches!(
-                prove(
-                    "bool_touch_exit_side",
-                    Margin::sign_of(self.side(m, ell, escalate))
+    /// The exit's reading of the piece about `m` reaching `ell`: whether
+    /// its side is proved off the face (`bool_touch_exit_side`), and, where
+    /// not, whether a piece about `m` short enough would be, its middle's
+    /// own side proved negative (`bool_touch_exit_would_clear`). A piece
+    /// the exit does not hold reads neither: the bound says nothing of it,
+    /// and cutting it finer would only spend pieces.
+    fn read(&self, m: Point3<T>, ell: T, escalate: T) -> ExitReading {
+        if !self.holds(m, ell, escalate) {
+            return ExitReading::default();
+        }
+        let negative =
+            |name, side: T| matches!(prove(name, Margin::sign_of(side)), Ok(Sign::Negative));
+        let clears = negative("bool_touch_exit_side", self.side(m, ell, escalate));
+        ExitReading {
+            clears,
+            finer: !clears
+                && negative(
+                    "bool_touch_exit_would_clear",
+                    self.side(m, T::zero(), escalate),
                 ),
-                Ok(Sign::Negative)
-            )
+        }
     }
+}
 
-    /// Whether a piece about `m` short enough would be proved off the face
-    /// by its side: its middle's own side, with no reach, proved negative
-    /// (`bool_touch_exit_would_clear`).
-    fn would_clear(&self, m: Point3<T>, escalate: T) -> bool {
-        matches!(
-            prove(
-                "bool_touch_exit_would_clear",
-                Margin::sign_of(self.side(m, T::zero(), escalate))
-            ),
-            Ok(Sign::Negative)
-        )
+/// What an exit reads of a piece ([`Exit::read`]).
+#[derive(Clone, Copy, Default)]
+struct ExitReading {
+    /// The piece is proved off the face.
+    clears: bool,
+    /// A finer cut of it would be.
+    finer: bool,
+}
+
+/// The share of the reach the face's sides are placed at across the
+/// boundary, to sign the exit: any distance past the band and inside the
+/// reach places alike, the near edges being the face's only boundary in
+/// the ball; half the reach is the middle of that range.
+const SIDE_PROBE_SHARE: f64 = 0.5;
+
+/// The most the reach may be of the radius the edges and the carrier turn
+/// over, `R·κ ≤ ¼`: the premise under which the carrier is a graph over
+/// its tangent plane within the reach and the edges' turn from their
+/// tangent lines is second order. A line or a circle edge on these
+/// carriers never reaches it: `R·κ_S ≤ √(escalate/ρ)` on every carrier,
+/// and a circle's points lie within `D²/(2a)` of its tangent line at any
+/// distance `D` (its chord identity), so it binds only an edge of radius
+/// below `4·R` and then decides no verdict the bound would not.
+const TURN_SHARE: f64 = 0.25;
+
+/// **The exit at the span's end `p`, if it is one**: the face's edges
+/// not clear of the `reach` about `p`, read by [`exit`]. A lone vertex
+/// of the face's boundary is no boundary the face lies on one side of: the
+/// face holds every point about it but itself, so it bounds no side and is
+/// not read. A reach not proved positive reads no exit: on a plane, a span
+/// whose curvature has no finite bound (a crease, a polyline) has no
+/// parting radius to size one by.
+///
+/// # Errors
+///
+/// An edge of the face with no certified carrier.
+fn exit_at<T: Decide + Bounds>(
+    y: &Body<T>,
+    face: FaceKey,
+    surface: &geom::Surface<T>,
+    p: Point3<T>,
+    (rho, reach): (MedialDistance<T>, T),
+    band: Band,
+) -> Result<Option<Exit<T>>, BooleanError> {
+    if !matches!(
+        prove("bool_touch_exit_reach", Margin::sign_of(reach)),
+        Ok(Sign::Positive)
+    ) {
+        return Ok(None);
     }
+    let mut near = Vec::new();
+    for member in y.proven_face(face).boundary() {
+        if let BoundaryMember::Edge { edge, .. } = member
+            && !edge_clear_of_ball(y, edge.key(), p, reach, band)?
+        {
+            near.push(edge.key());
+        }
+    }
+    exit(y, face, surface, (p, &near), (rho, reach), band)
 }
 
 /// **The exit at the span's end `p`** (module docs, "An end on the face's
@@ -339,12 +375,27 @@ fn exit<T: Decide>(
     let Some(&(base, along, mut bent)) = lines.first() else {
         return Ok(None);
     };
+    // The boundary's curvature is the largest near edge's: where a line
+    // meets a circle tangent at the end, the face reaches past the line's
+    // tangent line by the circle's turn. A plane row cannot pin the
+    // circle's share: the reach there is sized by the span's own bend, so
+    // the face's reach past the line within it is at most `escalate/2`,
+    // finer than the walk resolves within its budget; a curved carrier
+    // with two circle edges of different radii tangent at an end would.
+    // The slack's feet term is at most twice the band's zero (each foot
+    // decided within it of `p`): it keeps the bound exact, below what a
+    // row resolves; the lines' angle over the reach is what a kink costs.
     let mut slack = T::zero();
     for &(b, d, k) in &lines[1..] {
         slack = slack.max((b - base).norm() + d.cross(along).norm() * reach);
         bent = bent.max(k);
     }
     let across = normal.cross(along).normalize();
+    // The carrier's own curvature turns its normal between the foot and a
+    // face point, which reaches the side only through the feet of points
+    // in band (`κ·escalate·r`, about 1e-12 m at ε 1e-9) and the reach's
+    // turn premise; the face's points themselves sit past the tangent
+    // line by the edges' turn alone.
     let curl = bent
         + match rho {
             MedialDistance::Bounded(rho) => T::one() / rho,
@@ -353,7 +404,7 @@ fn exit<T: Decide>(
     if !matches!(
         prove(
             "bool_touch_exit_turn",
-            Margin::sign_of(T::from_f64(0.25) - reach * curl)
+            Margin::sign_of(T::from_f64(TURN_SHARE) - reach * curl)
         ),
         Ok(Sign::Positive)
     ) {
@@ -362,7 +413,10 @@ fn exit<T: Decide>(
     // The face's side of the edge, placed half the reach across it on
     // either side, where the edge is the only boundary near.
     let side = |dir: Vec3<T>| {
-        let (_, q, _) = distance(surface, base + dir * (reach * T::from_f64(0.5)))?;
+        let (_, q, _) = distance(
+            surface,
+            base + dir * (reach * T::from_f64(SIDE_PROBE_SHARE)),
+        )?;
         let q = crate::held::Held::constructed(q, "a point of the face's carrier beside an exit");
         match crate::contain::placement_on_carrier(y, face, q, band) {
             Ok((CurvedPlacement::Trim(Some(at)), _, _)) => Some(at),
@@ -437,23 +491,19 @@ struct Walk<'a, T: geom_core::Real> {
 }
 
 impl<T: Decide + Bounds> Walk<'_, T> {
-    /// Whether an exit's side clears the piece about `m`. Either end's
-    /// exit may: its bound is about the face beside that exit's foot,
-    /// whichever end of the span the piece lies beside.
-    fn exit_clears(&self, m: Point3<T>, ell: T) -> bool {
+    /// The exits' reading of the piece about `m`: cleared where either
+    /// exit's side clears it, and cut finer where either would. Either
+    /// end's exit may: its bound is about the face beside that exit's
+    /// foot, whichever end of the span the piece lies beside.
+    fn exit_reading(&self, m: Point3<T>, ell: T) -> ExitReading {
         self.exits
             .iter()
             .flatten()
-            .any(|e| e.clears(m, ell, self.escalate))
-    }
-
-    /// Whether the piece about `m` lies within an exit's reach where a
-    /// finer cut would prove its side.
-    fn by_exit(&self, m: Point3<T>, ell: T) -> bool {
-        self.exits
-            .iter()
-            .flatten()
-            .any(|e| e.holds(m, ell, self.escalate) && e.would_clear(m, self.escalate))
+            .map(|e| e.read(m, ell, self.escalate))
+            .fold(ExitReading::default(), |a, b| ExitReading {
+                clears: a.clears || b.clears,
+                finer: a.finer || b.finer,
+            })
     }
 
     /// The parameter runs of `(t0, t1)` that may meet the carrier on the
@@ -525,7 +575,8 @@ impl<T: Decide + Bounds> Walk<'_, T> {
                 broken = true;
                 return Step::Settled;
             }
-            if self.exit_clears(m, ell) {
+            let by_exit = self.exit_reading(m, ell);
+            if by_exit.clears {
                 broken = true;
                 return Step::Settled;
             }
@@ -540,7 +591,7 @@ impl<T: Decide + Bounds> Walk<'_, T> {
             // A piece within an exit's reach that a finer cut would clear is
             // read past the floor until its side is proved: its side tends
             // to its middle's, which is proved negative.
-            if ell.hi() > self.floor || self.by_exit(m, ell) {
+            if ell.hi() > self.floor || by_exit.finer {
                 return Step::Halve([(a, mid), (mid, b)]);
             }
             match out.last_mut() {

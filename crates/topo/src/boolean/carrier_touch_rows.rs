@@ -378,12 +378,7 @@ fn spline_touching(u: f64) -> Curve3<f64> {
 /// off the face.
 #[test]
 fn a_spiric_or_spline_touch_past_the_face_is_off_it() {
-    let tol = Tol::witness();
-    let mut body = Body::<f64>::new();
-    let frame = CylFrame::canonical(1.0);
-    let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
-    let surface = frame.surface::<f64>();
+    let (body, face, surface) = quarter_sheet();
     for (u, off) in [(-0.5, true), (0.7, false)] {
         for (what, curve, span) in [
             ("spiric", spiric_touching(u), (-0.4, 0.4)),
@@ -529,12 +524,7 @@ fn a_ball_beside_a_spline_or_spiric_edge_is_cleared_of_it() {
 fn a_spline_with_a_corner_crossing_the_face_is_not_off_it() {
     use geom::NurbsCurve3;
     use geom_core::spline::{KnotVector, Knots};
-    let tol = Tol::witness();
-    let mut body = Body::<f64>::new();
-    let frame = CylFrame::canonical(1.0);
-    let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
-    let surface = frame.surface::<f64>();
+    let (body, face, surface) = quarter_sheet();
     let (p, n, t) = on_unit_cylinder(0.7);
     let m = p + n * 0.28;
     let (a, k) = (m - t * 0.3, m + t * 0.012);
@@ -641,12 +631,7 @@ fn spline_from_the_rim(u: f64, up: bool) -> Curve3<f64> {
 /// and a cluster stays.
 #[test]
 fn a_spline_leaving_the_face_across_its_rim_is_off_it_and_one_entering_is_not() {
-    let tol = Tol::witness();
-    let mut body = Body::<f64>::new();
-    let frame = CylFrame::canonical(1.0);
-    let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
-    let surface = frame.surface::<f64>();
+    let (body, face, surface) = quarter_sheet();
     let p = CylFrame::canonical(1.0).at::<f64>(0.7, 1.0);
     assert!(
         exit_at(&body, face, &surface, p, unit_reach(band())).is_some(),
@@ -670,8 +655,8 @@ fn unit_reach(band: Band) -> f64 {
     (parting(MedialDistance::Bounded(1.0), 0.0) * band.escalate()).sqrt()
 }
 
-/// [`super::exit`] at `p` as [`off_face`] reads it: the face's edges not
-/// clear of the reach `r` about `p`, `None` where an isolated vertex is.
+/// [`super::exit_at`] at `p` with the reach `r`, on the carrier's own
+/// reach.
 fn exit_at(
     body: &Body<f64>,
     face: crate::entity::FaceKey,
@@ -679,23 +664,18 @@ fn exit_at(
     p: Point3<f64>,
     r: f64,
 ) -> Option<super::Exit<f64>> {
-    let members: Vec<_> = body.proven_face(face).boundary().collect();
-    if members
-        .iter()
-        .any(|m| matches!(m, crate::live::BoundaryMember::Isolated { .. }))
-    {
-        return None;
-    }
-    let near: Vec<_> = members
-        .iter()
-        .filter_map(|m| match m {
-            crate::live::BoundaryMember::Edge { edge, .. } => Some(edge.key()),
-            crate::live::BoundaryMember::Isolated { .. } => None,
-        })
-        .filter(|&e| !edge_clear_of_ball(body, e, p, r, band()).unwrap())
-        .collect();
-    let rho = reach(surface).unwrap();
-    super::exit(body, face, surface, (p, &near), (rho, r), band()).unwrap()
+    super::exit_at(body, face, surface, p, (reach(surface).unwrap(), r), band()).unwrap()
+}
+
+/// The quarter sheet of the canonical unit cylinder, azimuths `[0, π/2]`
+/// and heights `[0, 1]`, holding its sense-true side, and its carrier.
+fn quarter_sheet() -> (Body<f64>, crate::entity::FaceKey, Surface<f64>) {
+    let tol = Tol::witness();
+    let mut body = Body::<f64>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
+    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    (body, face, frame.surface::<f64>())
 }
 
 /// A degree-1 spline through `points`, parameter `0..n−1`.
@@ -859,12 +839,8 @@ fn an_end_off_the_edge_reads_no_exit_and_a_crossing_past_the_step_is_kept() {
 /// rim within the reach, reads none.
 #[test]
 fn an_exit_is_read_only_at_an_end_on_the_edge() {
-    let tol = Tol::witness();
-    let mut body = Body::<f64>::new();
+    let (body, face, surface) = quarter_sheet();
     let frame = CylFrame::canonical(1.0);
-    let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
-    let surface = frame.surface::<f64>();
     let r = unit_reach(band());
     for depth in [0.0, 0.5, 0.8, 0.95] {
         let p = frame.at::<f64>(0.7, 1.0 - depth * r);
@@ -885,16 +861,16 @@ fn radial(q: Point3<f64>) -> Vec3<f64> {
 
 /// **A crossing beside a sphere cap's rim, past the rim's tangent line,
 /// is kept.** The cap of the unit sphere below its circle at height
-/// `0.9`; the span starts on the rim and leaves the sphere along its
+/// `0.99`; the span starts on the rim and leaves the sphere along its
 /// normal, then crosses it at the rim's point `0.9·R` along, moved into
-/// the cap by `0.3` of the depth the rim falls from its tangent line
+/// the cap by `0.05` of the depth the rim falls from its tangent line
 /// there. That crossing is on the face and past the tangent line, so only
 /// the curvature allowance keeps the exit's side from clearing it. The
 /// span leaves the rim past its tangent line and stays `0.3·R` off the
 /// sphere until it drops through the crossing.
 #[test]
 fn a_crossing_beside_a_sphere_caps_rim_past_its_tangent_line_is_kept() {
-    let (z, tol) = (0.9, Tol::witness());
+    let (z, tol) = (0.99, Tol::witness());
     let (body, face) = crate::test_support_fixtures::sphere_cap(z, tol);
     let surface = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -912,7 +888,7 @@ fn a_crossing_beside_a_sphere_caps_rim_past_its_tangent_line_is_kept() {
     };
     let depth = z * s * s / (2.0 * rim);
     let crossing =
-        Point3::origin() + ((q + south(q) * (0.3 * depth)) - Point3::origin()).normalize();
+        Point3::origin() + ((q + south(q) * (0.05 * depth)) - Point3::origin()).normalize();
     let exit = exit_at(&body, face, &surface, p, r).expect("the start is on the rim");
     assert!(
         (crossing - exit.base).dot(exit.inward) < -0.5 * depth,
@@ -983,12 +959,8 @@ fn a_span_returning_to_the_face_past_the_exits_reach_is_kept() {
 /// that reach.
 #[test]
 fn a_piece_straddling_the_rim_is_read_over_its_reach() {
-    let tol = Tol::witness();
-    let mut body = Body::<f64>::new();
+    let (body, face, surface) = quarter_sheet();
     let frame = CylFrame::canonical(1.0);
-    let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
-    let surface = frame.surface::<f64>();
     let r = unit_reach(band());
     let d = 0.1 * r;
     let p = frame.at::<f64>(0.7, 1.0);
@@ -1072,12 +1044,7 @@ fn spline_from_the_line(out: bool) -> Curve3<f64> {
 /// exit read in both.
 #[test]
 fn an_end_on_a_line_edge_reads_an_exit() {
-    let tol = Tol::witness();
-    let mut body = Body::<f64>::new();
-    let frame = CylFrame::canonical(1.0);
-    let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
-    let surface = frame.surface::<f64>();
+    let (body, face, surface) = quarter_sheet();
     let r = unit_reach(band());
     let (p, _, _) = on_unit_cylinder(0.0);
     assert!(
@@ -1275,4 +1242,290 @@ fn a_spline_leaving_the_face_across_its_rim_is_off_it_at_interval() {
             if up { "leaving" } else { "entering" }
         );
     }
+}
+
+/// A polyline from `p` up off the canonical unit cylinder past the rim,
+/// across to above `z` and down through it, its legs of about `leg` each
+/// so the reach a piece is metered at is each leg's own.
+fn over_and_down(p: Point3<f64>, z: Point3<f64>, lift: f64, leg: f64) -> (Curve3<f64>, f64) {
+    let (from, to) = (
+        p + (radial(p) + Vec3::unit_z()) * lift,
+        z + radial(z) * lift,
+    );
+    let legs = ((to - from).norm() / leg).ceil().max(1.0);
+    let mut points = vec![p];
+    points.extend((0..=legs as usize).map(|k| from + (to - from) * (k as f64 / legs)));
+    points.extend([z, z - radial(z) * lift]);
+    let last = (points.len() - 1) as f64;
+    (polyline(points), last)
+}
+
+/// **A riser within the reach, past half of it, reads no exit.** The
+/// stepped sheet's riser stands `0.75·R` past the start on the low rim
+/// and the high section reaches `R/2` higher. The span crosses the high
+/// section `0.85·R` along, `R/4` above the low rim, within the reach: an
+/// edge the reach holds does not pass the end, so no exit, and the
+/// crossing keeps its cluster.
+#[test]
+fn a_riser_within_the_reach_reads_no_exit_and_its_crossing_is_kept() {
+    let r = unit_reach(band());
+    let up = 0.7;
+    let (body, face) = stepped_sheet(up + 0.75 * r, 0.5 * r);
+    let frame = CylFrame::canonical(1.0);
+    let surface = frame.surface::<f64>();
+    let p = frame.at::<f64>(up, 1.0);
+    let z = frame.at::<f64>(up + 0.85 * r, 1.0 + 0.25 * r);
+    assert!(
+        placed(&body, face, z).contains("In"),
+        "the crossing is on the face"
+    );
+    assert!(
+        exit_at(&body, face, &surface, p, r).is_none(),
+        "the riser is near and off the end"
+    );
+    let (c, last) = over_and_down(p, z, 0.3 * r, 0.3 * r);
+    let got = off_face(&body, face, &surface, &c, (0.0, last), band());
+    assert!(
+        matches!(got, Ok(false)),
+        "the span crosses the high section: {got:?}"
+    );
+}
+
+/// **An exit at the span's stop clears as one at its start.** The
+/// leaving span of the quarter sheet's rim row, its parameter reversed so
+/// it ends on the rim.
+#[test]
+fn an_exit_at_the_spans_stop_clears_as_at_its_start() {
+    use geom::NurbsCurve3;
+    use geom_core::spline::{KnotVector, Knots};
+    let (body, face, surface) = quarter_sheet();
+    let (p, _, t) = on_unit_cylinder(0.7);
+    let (p, z) = (p + Vec3::new(0.0, 0.0, 0.5), Vec3::unit_z());
+    let control = vec![p + z + t * 0.5, p + z * 0.5, p];
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let c = Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(Knots::from(knots), control, vec![1.0; 3]).unwrap(),
+    ));
+    let got = off_face(&body, face, &surface, &c, (0.0, 1.0), band());
+    assert!(
+        matches!(got, Ok(true)),
+        "the span ends leaving the face across its rim: {got:?}"
+    );
+}
+
+/// **A span within the band of its ends is their meeting.** A segment
+/// tangent to the quarter sheet's wall in its interior, `ε/4` long: every
+/// point lies within the band of an end, so nothing of it is the face's,
+/// whatever its ends read.
+#[test]
+fn a_span_within_the_band_of_its_ends_is_their_meeting() {
+    let (body, face, surface) = quarter_sheet();
+    let (p, _, t) = on_unit_cylinder(0.7);
+    let c = Curve3::line(p, geom::stated_direction(t));
+    let got = off_face(
+        &body,
+        face,
+        &surface,
+        &c,
+        (0.0, 0.25 * band().zero()),
+        band(),
+    );
+    assert!(
+        matches!(got, Ok(true)),
+        "a span inside the band of its ends: {got:?}"
+    );
+}
+
+/// The lamina of the plane `z = 0` whose top runs along `+x` into the
+/// origin and on along the circle of radius `rho` centred at `(0, rho)`,
+/// tangent there, turning up; built from the line (`line_first`) or from
+/// the arc, so the face's boundary lists either first.
+fn lamina_line_and_arc(rho: f64, line_first: bool) -> (Body<f64>, crate::entity::FaceKey) {
+    use crate::euler::{FaceSurface, MefSite};
+    let tol = Tol::witness();
+    let phi = 1.0_f64;
+    let (centre, o) = (Point3::new(0.0, rho, 0.0), Point3::origin());
+    let q = Point3::new(-rho * phi.sin(), rho - rho * phi.cos(), 0.0);
+    let (a, b, d) = (
+        Point3::new(1.0, -1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(q.x, -1.0, 0.0),
+    );
+    let mut body = Body::<f64>::new();
+    let start = if line_first { a } else { o };
+    let seed = body.mvfs(start, true).unwrap();
+    let plane = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: Surface::Plane {
+                    frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+                },
+                sense: true,
+            },
+        )
+        .unwrap();
+    // The arc's description is the plane against the circle's upright
+    // cylinder, added as the arc is minted so no surface stands unused.
+    let arc = |body: &mut Body<f64>| {
+        let cyl = body.add_surface(Surface::Cylinder {
+            frame: geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_x()),
+            radius: rho,
+        });
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(plane, cyl),
+                selector: geom_brep::CurveSelector::Witness(Point3::new(
+                    -rho * (0.5 * phi).sin(),
+                    rho - rho * (0.5 * phi).cos(),
+                    0.0,
+                )),
+            },
+            carrier: Curve3::circle(
+                centre,
+                Vec3::unit_z() * -1.0,
+                rho,
+                Vec3::new(0.0, -1.0, 0.0),
+            ),
+            param_start: 0.0,
+            param_end: phi,
+        }
+    };
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    // Each leg's end, and whether it is the arc; the last closes by `mef`.
+    let legs: Vec<(Point3<f64>, bool)> = if line_first {
+        vec![(b, false), (o, false), (q, true), (d, false)]
+    } else {
+        vec![(q, true), (d, false), (a, false), (b, false)]
+    };
+    let mut iter = legs.into_iter();
+    let step = |body: &mut Body<f64>, site, (to, is_arc): (Point3<f64>, bool)| {
+        if is_arc {
+            let spec = arc(body);
+            body.mev(site, to, spec, tol).unwrap()
+        } else {
+            body.mev_line(site, to, tol).unwrap()
+        }
+    };
+    let first = step(
+        &mut body,
+        MevSite::Lone {
+            r#loop: seed.r#loop,
+        },
+        iter.next().unwrap(),
+    );
+    let (mut last, mut prev) = (first, first.vertex);
+    for leg in iter {
+        prev = last.vertex;
+        last = step(&mut body, fan(last.he_minus), leg);
+    }
+    let he = body.find_half_edge(seed.face, last.vertex, prev).unwrap();
+    let end = if line_first { d } else { b };
+    let face = body
+        .mef(
+            MefSite::Chords {
+                he1: he,
+                he2: first.he_plus,
+            },
+            EdgeCurveSpec::line_between(end, start),
+            FaceSurface::Shared {
+                key: plane,
+                sense: true,
+            },
+            tol,
+        )
+        .unwrap()
+        .face;
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    (body, face)
+}
+
+/// **An end where a line meets a circle tangent reads an exit and keeps
+/// the stretch it runs along the face.** The lamina's top runs along `+x` into the origin and on along
+/// a circle of radius `1/100` turning up, so the face reaches past the
+/// line's extension under the arc. A span leaves the origin along the
+/// face under the arc (`y = 10·x²`, inside the circle's `50·x²`), rising
+/// off the plane so it leaves the band within the reach: on the face, past
+/// the line's tangent line by less than the circle's turn, whichever edge
+/// the exit is based on.
+#[test]
+fn an_end_where_a_line_meets_a_circle_tangent_keeps_its_stretch_on_the_face() {
+    use geom::NurbsCurve3;
+    use geom_core::spline::{KnotVector, Knots};
+    let surface = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let len = 1e-3;
+    let rise = 4.0 * band().escalate() / (band().escalate() / 20.0).sqrt();
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let c = Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(
+            Knots::from(knots),
+            vec![
+                Point3::origin(),
+                Point3::new(-0.5 * len, 0.0, 0.5 * rise * len),
+                Point3::new(-len, 10.0 * len * len, rise * len),
+            ],
+            vec![1.0; 3],
+        )
+        .unwrap(),
+    ));
+    let r = (parting(
+        MedialDistance::Unbounded,
+        geom::carrier_speed::curvature_hi(&c),
+    ) * band().escalate())
+    .sqrt();
+    for line_first in [true, false] {
+        let (body, face) = lamina_line_and_arc(0.01, line_first);
+        assert!(
+            exit_at(&body, face, &surface, Point3::origin(), r).is_some(),
+            "the tangent join reads an exit"
+        );
+        let got = off_face(&body, face, &surface, &c, (0.0, 1.0), band());
+        assert!(
+            matches!(got, Ok(false)),
+            "built {}: the span runs on the face under the arc: {got:?}",
+            if line_first {
+                "from the line"
+            } else {
+                "from the arc"
+            }
+        );
+    }
+}
+
+/// **A crossing within the band of the rim beside an exit is the
+/// face's** (the 7876 review's probe, `splice/review-7876c-19cb`). On the
+/// quarter sheet, with the exit at the top rim's azimuth `0.7`, a span
+/// crossing the wall `0.1·R` along the rim and `δ` above it: within the
+/// band of the rim the face's placement reads the point on its edge or in
+/// band, and the exit's side must not clear it.
+#[test]
+#[ignore = "awaits the ruling on what an exit end owns in the band's gap (PR 7876's second review); \
+            red today: run with `cargo nextest run -p topo --lib --run-ignored only \
+            -E 'test(a_crossing_within_the_band_of_the_rim_beside_an_exit_is_the_faces)'`"]
+fn a_crossing_within_the_band_of_the_rim_beside_an_exit_is_the_faces() {
+    let (body, face, surface) = quarter_sheet();
+    let frame = CylFrame::canonical(1.0);
+    let r = unit_reach(band());
+    let zero = band().zero();
+    let p = frame.at::<f64>(0.7, 1.0);
+    let read: Vec<_> = [-0.5 * zero, 0.5 * zero, 5.0 * zero]
+        .into_iter()
+        .map(|delta| {
+            let z = frame.at::<f64>(0.7 + 0.1 * r, 1.0 + delta);
+            let (c, last) = over_and_down(p, z, 0.3 * r, 0.3 * r);
+            let got = off_face(&body, face, &surface, &c, (0.0, last), band());
+            println!(
+                "δ = {:+}·ε: placed {}, off_face {got:?}",
+                delta / zero,
+                placed(&body, face, z)
+            );
+            (delta, got)
+        })
+        .collect();
+    assert!(
+        read.iter().all(|(_, got)| matches!(got, Ok(false))),
+        "a crossing within the band of the rim is the face's: {read:?}"
+    );
 }

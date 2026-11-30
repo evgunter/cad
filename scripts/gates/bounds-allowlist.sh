@@ -485,7 +485,7 @@ BOUNDS_ALLOWLIST=(
   # boxes.rs's two are the box builders (`face_box`, `edge_box`), each
   # its cover's bracketed box; its point read needs no `Bounds`.
   'crates/topo/src/boxes.rs 2 2026-07-29 (M5 PR 8), the driver amendment'
-  # carrier_touch.rs's three and face_reading.rs's four are the crossing
+  # carrier_touch.rs's four and face_reading.rs's four are the crossing
   # layer's touch reading (GERM U4b moved the ball rule into the face
   # reading, and its window reading localizes as the cluster reading
   # does; carrier_touch's clusters stay for the spline composite alone,
@@ -497,7 +497,9 @@ BOUNDS_ALLOWLIST=(
   # and `ball_off_face`; `edge_clear_of_ball`, which prunes a boundary
   # edge by its certified box against the touch's ball before deciding a
   # distance bound (a box miss is a terminal clear, the disjointness
-  # direction #571 allows); and `ball_off_face`, `window_off_face` and
+  # direction #571 allows); `exit_at`, which carries the bound only to
+  # call `edge_clear_of_ball` over the face's boundary within an exit's
+  # reach; and `ball_off_face`, `window_off_face` and
   # `face_crossings`, which carry the bound to call it and order a
   # `Through` apex among the found meetings by their parameters'
   # brackets' upper ends (an order of points `cross` already placed
@@ -505,7 +507,7 @@ BOUNDS_ALLOWLIST=(
   # boolean builds at a dual (`crates/topo/tests/inside_out_operand.rs`),
   # where these reads prune and stop a bisection on the base scalar's
   # brackets (`real.rs`'s entry).
-  'crates/topo/src/boolean/carrier_touch.rs 3 2026-07-29 (M5 PR 8), the driver amendment'
+  'crates/topo/src/boolean/carrier_touch.rs 4 2026-07-29 (M5 PR 8), the driver amendment'
   'crates/topo/src/boolean/face_reading.rs 4 2026-07-29 (M5 PR 8), the driver amendment'
   # mod.rs's four are the reduction's doors: `boolean_reduce`, the
   # strategy driver it and the ops call (`boolean_reduce_declared_strategy`),
