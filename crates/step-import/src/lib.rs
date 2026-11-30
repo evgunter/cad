@@ -176,8 +176,8 @@
 //! profiles (non-rational, full tier 3). Arc-bearing profiles export
 //! and read, and their rational walls now have a volume quadrature
 //! that converges through interior knots — but it is a composite under
-//! a per-face work wall, so a large or strongly curved rational wall can
-//! still stop short of a fine resolution. The at-rest gate below
+//! a budget its caller states, so a large or strongly curved rational
+//! wall can still stop short of a fine resolution. The at-rest gate below
 //! decides each solid's volume SIGN and admits such a body, and the
 //! import hands back the certificate the gate decided on: a caller
 //! measures through it under its own predicate, and an unmet resolution

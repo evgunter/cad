@@ -812,9 +812,9 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
 }
 
 /// [`SignCertificate::settle_on`]'s walk for a predicate read off the
-/// volume enclosure ([`Settle::AtMost`], [`Settle::AtLeast`], [`Settle::Contains`]): every
-/// refinable face a round further at a time, until `step` settles or
-/// stops in the band, or no face can refine.
+/// volume enclosure ([`Settle::AtMost`], [`Settle::AtLeast`], [`Settle::Contains`]): the
+/// question's faces refined widest first ([`walk_set`]), until `step`
+/// settles or stops in the band, or the question can refine no further.
 ///
 /// **A settlement is confirmed on the round re-derived in interval
 /// arithmetic** ([`Round::interval_volume`]) wherever the walk holds a
@@ -1141,13 +1141,11 @@ pub(crate) enum FaceWalk {
 /// run.
 ///
 /// **Its faces stand where the deciding walk left them, which is not
-/// where the number would.** The walk takes every face its lane can
-/// refine a round further while the decision is open ([`walk_set`]), a
-/// face that has already met the number's resolution included, so a face
-/// can stand past the round [`crate::mass_properties`] stops it at. Its
-/// continuation keeps that narrower enclosure: the number it reaches is
-/// never wider than the reporting door's, face by face, and is that
-/// door's in its bits only where no face stood past the resolution.
+/// where the number would.** The walk refines widest first while the
+/// decision is open ([`walk_set`]), so a face or cell can stand past
+/// where [`crate::mass_properties`] would have stopped it. Its
+/// continuation keeps those narrower enclosures and refines on from
+/// them.
 ///
 /// # The refusal rule, stated once
 ///
@@ -1295,11 +1293,12 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     }
 
     /// **A deciding predicate over this certificate's faces**, walked on
-    /// from where they stand: every face its lane can refine a round
-    /// further at a time ([`walk_set`]), until the predicate settles
+    /// from where they stand: refined widest first within the question's
+    /// budget ([`walk_set`]), until the predicate settles
     /// ([`Stop::Settled`]) or the enclosure lies wholly in its band
-    /// ([`Stop::Band`]), or no face can refine ([`Stop::Wall`] or
-    /// [`Stop::Floor`], by the stops the faces reached). [`Settle::Sign`]
+    /// ([`Stop::Band`]), or the question can refine no further
+    /// ([`Stop::Wall`] where its budget ran out, [`Stop::Floor`] where no
+    /// face or cell could refine). [`Settle::Sign`]
     /// is [`role_walk_set`]'s, certified through `certify`.
     ///
     /// # Errors
@@ -4443,8 +4442,10 @@ struct FaceCells {
     cells: Vec<Option<CellState>>,
     /// The flux the face adds once.
     rest: Interval,
-    /// The face's area enclosure.
-    area: Interval,
+    /// The face's area enclosure, read with its first reading; `None` in
+    /// a partial read, which [`FaceRun::advance`] merges into a face that
+    /// holds it.
+    area: Option<Interval>,
     /// The work of every cell's round 0: the face's share of the reading.
     reading: usize,
     /// A later read that refused outright: the face stands at the cells
@@ -4479,22 +4480,21 @@ impl FaceCells {
                 })
                 .collect(),
             rest: run.rest,
-            area: run
-                .area
-                .unwrap_or_else(|| unreachable!("a face's first reading reads every cell")),
+            area: run.area,
             reading,
             refused: None,
         }
     }
 
-    /// The face's flux and area enclosures as its cells stand.
+    /// The face's flux and area enclosures as its cells stand: a partial
+    /// read's area is no area, until it is merged.
     fn enclosure(&self) -> (Interval, Interval) {
         let flux = self
             .cells
             .iter()
             .flatten()
             .fold(self.rest, |flux, cell| flux + cell.kept.flux);
-        (flux, self.area)
+        (flux, self.area.unwrap_or_else(Interval::zero))
     }
 
     /// `read`'s cells merged in: each cell read takes its last read, and

@@ -738,11 +738,7 @@ mod tests {
         }
     }
 
-    /// The cumulative work of the costliest face in the measured corpus
-    /// that converged under the per-lane round caps the work bound
-    /// replaced: `demos/tour`'s `lily_leaf_a`, whose knot-cut composite
-    /// wall certifies at round 7 at ε = 1e-9 after 14,243,680.
-    const CALIBRATING_FACE_WORK: usize = 14_250_000;
+    use super::super::test_target::CALIBRATING_FACE_WORK;
 
     /// The last round [`Run`] admits under `cost` within
     /// [`CALIBRATING_FACE_WORK`], run from round 0 with a width no round's

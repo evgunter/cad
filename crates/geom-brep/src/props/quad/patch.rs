@@ -565,7 +565,7 @@ fn nurbs_patch<T: Decide, R>(
 mod tests {
     use super::super::net::RVec3;
     use super::*;
-    use crate::props::quad::test_target::{met, patch, to_target};
+    use crate::props::quad::test_target::{CALIBRATING_FACE_WORK, met, patch, to_target};
     use geom_core::Bounds;
     use geom_core::Tol;
 
@@ -678,11 +678,12 @@ mod tests {
         (kv_u, kv_v, net, weights)
     }
 
-    /// **The wall is cumulative, at the lane.** Never accepted, the
-    /// one-span quarter cylinder's exact-v arm runs to its wall: rounds
-    /// 0 to 11 spend 7.6e6 of the 1.425e7, and round 12 alone (7.6e6)
-    /// would take it past, so it stops after 12 rounds. A wall read
-    /// per round would admit round 12 and stop after 13.
+    /// **The budget is cumulative, at the lane.** Never accepted, the
+    /// one-span quarter cylinder's exact-v arm runs to its budget, the
+    /// calibrating face's work ([`CALIBRATING_FACE_WORK`]): rounds 0 to 11
+    /// spend 7.6e6 of the 1.425e7, and round 12 alone (7.6e6) would take
+    /// it past, so it stops after 12 rounds. A budget read per round would
+    /// admit round 12 and stop after 13.
     #[test]
     fn a_never_accepted_face_stops_at_its_cumulative_wall() {
         let (ku, kv, net, w) = one_span_quarter_cylinder();
@@ -692,7 +693,7 @@ mod tests {
             2.0f64.mul_add(2.0, core::f64::consts::PI),
             0.0,
             Band::linear(Tol::witness()).unwrap(),
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(CALIBRATING_FACE_WORK),
             &mut |_, _| Ok(false),
         )
         .expect("the quarter cylinder has an enclosure");

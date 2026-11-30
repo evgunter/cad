@@ -242,7 +242,7 @@ use crate::props::taylor::{
 };
 use crate::props::trig::{limit, rotate, spread_cos, spread_sin, trig_at, trig_over};
 
-/// Weight of one harmonic piece of a cylinder edge, in [`FACE_WORK_WALL`](super::run::FACE_WORK_WALL)'s unit.
+/// Weight of one harmonic piece of a cylinder edge, in [`KERNEL_QUESTION_WORK`]'s unit.
 const W_CYLINDER: usize = 3;
 
 /// The pieces a harmonic edge reads at `round`: [`EDGE_INIT_PIECES`],

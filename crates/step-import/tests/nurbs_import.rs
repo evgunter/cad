@@ -257,14 +257,15 @@ fn arc_loft_natively_computes_its_rational_volume() {
             want.volume,
         );
         // The pad ceiling, pinned separately (the SKINFIT two-assertion
-        // shape) so a loosening enclosure cannot absorb the band above.
-        // Keyed to ε, never widened: the schedule is fixed, so the pad
-        // is what that schedule achieves against the run's own target.
-        let ceiling = 2.0 * 1024.0 * eps;
+        // shape) so a loosening enclosure cannot absorb the band above:
+        // what the met resolution promises over the measured surface, a
+        // half-width of `512·ε` per unit of area (`[tolerance.measure]`).
+        let ceiling = 512.0 * eps * want.surface_area;
         assert!(
-            want.volume_pad < ceiling,
-            "native volume pad ceiling: {} vs {ceiling} (measured 1.4503e-6 at ε=1e-9)",
+            want.volume_pad <= ceiling,
+            "native volume pad ceiling: {} vs {ceiling} over the area {}",
             want.volume_pad,
+            want.surface_area,
         );
         println!(
             "M8-3 arc loft @ eps={eps:e}: Certified, {} ± {}",

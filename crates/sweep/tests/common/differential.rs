@@ -366,6 +366,29 @@ pub fn resolution_pad(tol: Tol, area: f64) -> f64 {
     topo::test_support::pinned_len(tol) * area / 2.0
 }
 
+/// **`body` measured at the resolution `budget`'s claim needs**: the
+/// pinned resolution, and where a fixed ceiling is narrower than what it
+/// met (a resolution is read over the whole surface, so its half-width is
+/// at most `len·A/2`, [`resolution_pad`]), again at the length that holds
+/// the half-width to that ceiling over the body's area, never finer than
+/// ε. A row's claim is the question its measurement asks.
+fn claimed(
+    body: &topo::AtRestBody<f64>,
+    tol: Tol,
+    budget: Budget,
+) -> Result<topo::MassMeasurement<f64>, topo::MassPropsError> {
+    let pinned = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))?;
+    match budget {
+        Budget::Fixed(ceiling)
+            if pinned.stop == topo::Stop::Met && pinned.enclosure.volume_pad > ceiling =>
+        {
+            let len = (2.0 * ceiling / pinned.enclosure.surface_area).max(tol.eps());
+            topo::mass_properties(body, tol, topo::test_support::resolution(len))
+        }
+        _ => Ok(pinned),
+    }
+}
+
 /// [`judged`], with `extra` one more condition a `SOUND` line needs and
 /// `budget` the enclosure it accepts ([`Budget::verdict`]).
 fn judge(
@@ -415,12 +438,8 @@ fn judge(
                     tol,
                 );
                 let operand = topo::union(&bb.body, &far, tol).is_ok();
-                match topo::mass_properties(
-                    &bb.body,
-                    tol,
-                    topo::test_support::pinned_resolution(tol),
-                )
-                .map(|m| (m.enclosure.volume, m.enclosure.volume_pad, m.stop))
+                match claimed(&bb.body, tol, budget)
+                    .map(|m| (m.enclosure.volume, m.enclosure.volume_pad, m.stop))
                 {
                     Ok((v, pad, stop)) => {
                         let checks = t2 && t3 && cert && operand && extra;

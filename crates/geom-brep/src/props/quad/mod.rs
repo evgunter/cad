@@ -103,6 +103,15 @@ pub(super) mod test_target {
     use geom_core::interval::Interval;
     use geom_core::spline::KnotVector;
 
+    /// **A budget the lane rows read the shape of a budget at**: the
+    /// cumulative work of the costliest face that converged under the
+    /// per-lane round caps a work bound first replaced, `demos/tour`'s
+    /// `lily_leaf_a`, whose knot-cut composite wall certifies at round 7 at
+    /// ε = 1e-9 after 14,243,680. A row whose subject is how a budget
+    /// stops a lane states this one, so its pins do not move with the
+    /// kernel's own constant.
+    pub(in crate::props) const CALIBRATING_FACE_WORK: usize = 14_250_000;
+
     /// The test-only reporting resolution, as a multiple of ε: 1024·ε,
     /// the resolution `topo`'s suites pin their numbers at. No lane
     /// reads it; the rows here stand their targets at it.

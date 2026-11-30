@@ -953,7 +953,7 @@ pub(super) enum OuterRule<'g> {
 }
 
 impl OuterRule<'_> {
-    /// Weight of one cell of this rule, in [`FACE_WORK_WALL`](super::run::FACE_WORK_WALL)'s unit.
+    /// Weight of one cell of this rule, in [`KERNEL_QUESTION_WORK`](super::run::KERNEL_QUESTION_WORK)'s unit.
     fn weight(&self, p_u: usize, p_v: usize) -> usize {
         match self {
             Self::Exact(_) => w_trimmed(p_u, p_v),
@@ -1776,7 +1776,9 @@ mod tests {
     use super::super::patch::nurbs_patch_face_rounds;
     use super::super::run::LaneEnd;
     use super::*;
-    use crate::props::quad::test_target::{self, bounds_of, encloses, met, patch, to_target};
+    use crate::props::quad::test_target::{
+        self, CALIBRATING_FACE_WORK, bounds_of, encloses, met, patch, to_target,
+    };
     use geom_core::Bounds;
     use geom_core::Tol;
 
@@ -1996,7 +1998,7 @@ mod tests {
             &patch(&ku, &kvv, &control, &w),
             chords,
             Band::linear(Tol::witness()).unwrap(),
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            RoundWindow::schedule(CALIBRATING_FACE_WORK),
             &mut to_target(1e-9),
         )
         .expect("the n-gon of arcs has an enclosure")
@@ -2022,11 +2024,11 @@ mod tests {
         }
     }
 
-    /// **The wall bounds work, not rounds** (`FACE_WORK_WALL`'s doc): a
-    /// face costlier per round than the calibrating one gets fewer
-    /// rounds, and stops at the wall with a sound bracket. Thirty-two
-    /// curved arcs at `b = 0.03` spend round 6's work by round 5, and
-    /// the bracket round 5 hands back holds the closed form.
+    /// **A budget bounds work, not rounds**: a face costlier per round gets
+    /// fewer rounds for the same budget (here [`CALIBRATING_FACE_WORK`]),
+    /// and stops at the wall with a sound bracket. Thirty-two curved arcs
+    /// at `b = 0.03` spend round 6's work by round 5, and the bracket
+    /// round 5 hands back holds the closed form.
     #[test]
     fn a_32_gon_of_arcs_stops_at_the_wall_holding_its_closed_form() {
         let (chords, truth) = n_gon_of_arcs(32, 0.03);

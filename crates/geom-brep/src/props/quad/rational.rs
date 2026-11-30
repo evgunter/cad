@@ -296,8 +296,9 @@ pub(super) fn round_cost(
 /// not: the frontier is a part-SIZE frontier. The lane's stops do not
 /// move with ε, so each carrier stops at the same displacement on every
 /// ε row and only the `1024·ε` target moves. The width here is the one
-/// the work wall stops the lane at ([`FACE_WORK_WALL`](super::run::FACE_WORK_WALL)): on a one-span
-/// face, the composite arm's round 7 and the exact-v arm's round 11. It is the Taylor
+/// a budget of the calibrating face's work stops the lane at (14.25e6,
+/// a quarter of [`KERNEL_QUESTION_WORK`](super::run::KERNEL_QUESTION_WORK)): on a one-span face, the
+/// composite arm's round 7 and the exact-v arm's round 11. It is the Taylor
 /// remainder's, which quarters per round (exactly where every cell
 /// splits evenly; more slowly where a cell abuts an off-grid knot); the
 /// midpoint sum's own width is a small fraction of it on these carriers,
