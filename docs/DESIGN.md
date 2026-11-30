@@ -1837,17 +1837,10 @@ values. A datum is a recipe object the author places, like a body:
 its output is shared unnamed, and a face read in place needs none.
 A datum decides nothing alone, as a face's frame does not
 ([placement]): it mints its turn, deciding only the pole over the
-session box, and each use of that turn is decided by its reader's
-fold, over the points the turn is used at. Near the pole the turn
-lands the datum's z on the mated direction to within rounding; what
-it leaves loose is its roll, where its x and y point. So a reader of
-its x or y axis, of a coordinate plane through either, of its whole
-frame, or of a profile drawn on it uses the turn at the reader's own
-points, and decides it there; a reader of its z axis, its xy plane or
-its origin uses the turn only at the datum's origin, and decides it
-there. A reader that carries nothing, such as another datum, decides
-nothing and passes the decision on to the first reader that carries
-geometry.
+session box, and each reader decides the turn where it uses it, a
+read through the datum's roll (its x or y axis, its whole frame) at
+the reader's own points, a read of its z axis or xy plane at the
+datum's origin. A reader that carries nothing passes the decision on.
 
 **The world** `[placement.world]` is a space like any other, the one
 every document holds and cannot delete: it sets the coordinates. Its
