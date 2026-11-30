@@ -1148,8 +1148,14 @@ fn plane_plane<T: Decide>(
 /// below ([`crate::cover::piece_reach_bounds`]). Along the Newton every other
 /// reading, Zero or in band, is served as a graze, at every iterate and
 /// at the root alike; the line × plane closed form serves only a Zero as
-/// one and escalates in band. An edge whose reach cannot be read (no
-/// cover over its span) is no reading: it escalates, never a graze.
+/// one and escalates in band. "Every other reading" is a Zero or an
+/// in-band reading of a sine and a reach that are both numbers; neither
+/// poison is served as a graze. A reach that cannot be read (no cover
+/// over its span) escalates. A sine that is no number says the surface
+/// has no normal at the Newton's point (its implicit gradient is poison:
+/// a cone's apex or axis, a torus's axis, a spline's, which has no
+/// implicit form): the root is [`CornerVerdict::Unsupported`] there, which
+/// the corner refuses on and the import reads as no answer.
 pub(crate) fn analytic_root<T: Decide>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
@@ -1166,7 +1172,8 @@ pub(crate) fn analytic_root<T: Decide>(
         )
     };
     // Whether the Newton's point reads transversal; a reading short of
-    // Positive is a graze, unless the reach itself was no number.
+    // Positive is a graze, unless the reach was no number: poison is
+    // never served as a decision.
     let transversal = |sine: T, at: Point3<T>| -> Result<bool, Indeterminate> {
         match read(sine, at) {
             (Ok(sign), _) => Ok(sign == Sign::Positive),
@@ -1216,6 +1223,12 @@ pub(crate) fn analytic_root<T: Decide>(
     for step in 0..=NEWTON_STEPS {
         let (p, d) = carrier.ders1(t);
         let sine = sine_at(p, d);
+        if !geom_core::is_finite_length(sine) {
+            return Ok(Err(CornerVerdict::Unsupported {
+                what: "the surface has no normal where its root is sought: the sine there is \
+                       no number",
+            }));
+        }
         if !transversal(sine.abs(), p)? {
             return Ok(Err(CornerVerdict::Graze { sine }));
         }
@@ -2215,6 +2228,51 @@ mod graze_reach {
             matches!(got, Ok(Err(CornerVerdict::Graze { .. }))),
             "the iterate beside the top reads a graze from itself: {got:?}"
         );
+    }
+
+    /// **A sine that is no number is no graze.** A line through a cone's
+    /// apex, seeded there: the cone's gradient vanishes at its apex, so the
+    /// Newton's first sine is `0/0`, while the edge's reach from the apex
+    /// is a number (1). A graze would stand the corner on its other
+    /// candidates, a decision read from poison; the root is unsupported.
+    #[test]
+    fn a_sine_read_at_a_cones_apex_is_unsupported() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: 0.5,
+        };
+        let carrier = Curve3::Line(geom::Line {
+            origin: Point3::origin(),
+            dir: UnitVec3::squared(Vec3::new(0.3, 0.2, 1.0)),
+        });
+        let got = crate::root_along(&cone, &carrier, 0.0, (&carrier, (-1.0, 1.0)), band);
+        assert!(
+            matches!(got, Ok(Err(CornerVerdict::Unsupported { .. }))),
+            "a sine that is no number is unsupported: {got:?}"
+        );
+    }
+
+    /// **A reach that is no number escalates; it is no graze.** A circle
+    /// whose edge is handed in over an unbounded span has no cover, so its
+    /// reach from any iterate is no number; the sine at the seed, about
+    /// `0.6`, is one. Served as a graze, the corner would stand on a
+    /// reading of nothing.
+    #[test]
+    fn a_reach_that_is_no_number_escalates() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let carrier = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(Point3::origin(), Vec3::new(0.0, -0.6, 0.8), Vec3::unit_x()),
+            1.0,
+        ));
+        let got = crate::root_along(
+            &plane(),
+            &carrier,
+            0.1,
+            (&carrier, (0.0, f64::INFINITY)),
+            band,
+        );
+        assert!(got.is_err(), "a reach that is no number escalates: {got:?}");
     }
 
     /// **A line's graze is read at its root, not at the seed's point.** The

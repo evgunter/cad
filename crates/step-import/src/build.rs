@@ -2393,8 +2393,8 @@ enum Rooted {
     /// a definite no-root or a decided graze. The vertex is free.
     Unfixed,
     /// Every construction asked answered that it does not solve this
-    /// root, or read a sine that is no number: the vertex is fixed by a
-    /// construction the kernel does not have.
+    /// root (a surface with no normal where it is sought among them): the
+    /// vertex is fixed by a construction the kernel does not have.
     Unsupported(String),
 }
 
@@ -2408,8 +2408,9 @@ enum Rooted {
 ///
 /// **Every verdict ends.** A definite no-root and a decided graze say the
 /// surface does not fix the vertex along that carrier. An unsupported
-/// root, and a graze whose sine is no number (a spline surface has no
-/// implicit form to read one from), say nothing: where every construction
+/// root (among them a surface with no normal where the root is sought: a
+/// spline surface has no implicit form to read one from) says nothing:
+/// where every construction
 /// asked answers so, the vertex is [`Rooted::Unsupported`], never footed.
 fn rooted(
     solid: &SolidSpec,
@@ -2454,15 +2455,6 @@ fn rooted(
                     unsupported.get_or_insert_with(|| {
                         format!(
                             "face #{}'s surface along edge #{e}: {what}",
-                            solid.faces[f].id
-                        )
-                    });
-                }
-                Ok(Err(topo::CornerVerdict::Graze { sine })) if !sine.is_finite() => {
-                    unsupported.get_or_insert_with(|| {
-                        format!(
-                            "face #{}'s surface along edge #{e}: its root reads a sine that is \
-                             no number",
                             solid.faces[f].id
                         )
                     });
