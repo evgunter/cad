@@ -7,7 +7,6 @@ opened: 2026-08-23
 refs: [971, 967]
 priority: P1
 cost: H
-design: true
 ---
 
 ## From GitHub issue 974
@@ -93,3 +92,11 @@ Three designers weighed the row; their reports are in the `[ev]` PR (`tang/ev-ci
 - **Out of scope.** A ball on a torus's spine (touching along a meridian) is not coaxial. It is the pipe-joint family and stays deferred.
 
 `design: true` stays until Ev answers.
+
+## Decided by Ev (PR 7882, 2026-11-30)
+
+Ev approved the generalized text: C7 and tier 3 state the material-sector rule for any tangent locus, read per piece (a stretch where κ_rel keeps one definite sign). A neutral point is a node of the section and a vertex of the result. Every curve the section reading does not certify refuses typed where it is met. Ev's ruling: "in the text, no need to build anything but the circle now". This row builds the coaxial circle, in this order:
+1. the crossing layer's reading of an edge touching on a glued locus (`a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce`, widened to any locus);
+2. the section's tangent component carrying its curve;
+3. the glue door gluing every such component;
+4. one sector reading per piece.
