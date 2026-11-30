@@ -28,3 +28,16 @@ Fable usage was exhausted from 2026-11-20 until 2026-11-22 00:40 UTC (the user, 
 ## Fable outage (rule 12), from 2026-11-24 about 00:20 UTC
 
 The reviewer of PR 7658 (`conic-constructions-from-computed-sizes-unaudited`, drawn Fable, byte 185) was stopped mid-review by the Fable usage limit. The limit resets 2026-11-29 14:00 UTC. The orchestrator has asked whether to proceed on Opus or pause. Until the user answers, nothing is dispatched in a Fable agent's place.
+
+The user answered on 2026-11-25: carry on with Opus only, and hold any unusually tricky design work until the reset. Dual reviewers and designers may both be Opus. From then until the Fable reset (2026-11-29 14:00 UTC; the orchestrator resumed 2026-11-30 17:00 UTC), every GERM unit ran on Opus with no draws, and per the precedent above records NO row:
+- U4b (PR 7809);
+- U4c (PR 7818, in flight);
+- the PR 7658 fix pass and its re-review;
+- the `[sizes]` spec (PR 7819), S1 (PR 7822) and S2 (in flight);
+- the bisector design fork (two Opus designers).
+
+Units drawn before the outage that it interrupted:
+- **U4a (PR 7577).** The implementer was Opus (byte 12), with slot order Fable=R1, Opus=R2 (byte 41). Both first-round reviews ran before the outage. R1's confirmation of the fix pass was an Opus stand-in. The row records the first-round pair as drawn and notes the stand-in.
+- **conic-constructions (PR 7658).** The implementer was Fable (byte 227). The drawn Fable reviewer (byte 185) was cut off before reporting, and the review was redone on Opus. The fix pass was by an Opus lane. The row records the implementer arm, and the reviewer arm is excluded (substituted).
+
+Opus also hit its weekly limit from 2026-11-27 01:14 to 2026-11-29 14:00 UTC; in-flight lanes stopped and resumed 2026-11-30.
