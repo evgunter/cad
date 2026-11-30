@@ -1933,7 +1933,7 @@ impl<T: SolveScalar> DatumFrame<T> {
     /// reach about the chart's own datum.
     pub(crate) fn read(&self, at_origin: bool) -> Vec<Pending<T>> {
         let o = self.frame.origin() - Point3::origin();
-        let origin = (o.x * o.x + o.y * o.y + o.z * o.z).sqrt().upper();
+        let origin = o.norm().upper();
         let own = self.own.iter().map(|chart| Pending {
             chart: std::sync::Arc::clone(chart),
             at: at_origin.then_some(0.0),
