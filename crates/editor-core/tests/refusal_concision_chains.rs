@@ -2743,12 +2743,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             (
                 "SectionArcTangent",
                 J::SectionArcTangent {
-                    arc: topo::TangentArc::Edge(topo::EdgeKey::default()),
-                    error: geom_brep::CertifyError::Escalated {
-                        check: geom_brep::CertCheck::Transversality,
-                        sample: 1,
-                        cause: diag(),
-                    },
+                    arc: topo::TangentArc::Moved(topo::EdgeKey::default()),
                 },
             ),
             (

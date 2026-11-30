@@ -851,7 +851,7 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
 /// about `z` at `y = 5`, through, its seam turned `√escalate` off the
 /// node it makes with `B` there. `B` is a unit rod about `y` through
 /// both. The far rod's seam crosses `B`'s wall beside its own node, and
-/// the join refuses that arc, naming a chord (`TangentArc::Chord`), in
+/// the join refuses that arc, naming a chord (`TangentArc::Minted`), in
 /// every operation and order: nothing of it is the rim's, five units
 /// away, which builds. With the far seam `2·√escalate` off, every cell
 /// builds.
@@ -898,7 +898,7 @@ fn an_arc_beside_a_far_node_refuses_as_itself() {
                 matches!(
                     join.error(),
                     topo::JoinError::SectionArcTangent {
-                        arc: topo::TangentArc::Chord { .. },
+                        arc: topo::TangentArc::Minted { .. },
                         ..
                     }
                 ),

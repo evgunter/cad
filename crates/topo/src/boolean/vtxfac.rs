@@ -2609,7 +2609,7 @@ fn read_site<T: Decide + crate::props::AtRestPolicy>(
     }
     let rays = node.rays();
     let mut rim = None;
-    for (k, &(_, q, corner)) in reals.iter().enumerate() {
+    for &(_, q, corner) in &reals {
         let NodeCorner::Cap(_, normal) = corner else {
             continue;
         };

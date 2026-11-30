@@ -419,8 +419,6 @@ pub enum JoinError {
     SectionArcTangent {
         /// The piece.
         arc: TangentArc,
-        /// The certification's refusal of it.
-        error: geom_brep::CertifyError,
     },
     /// A section chord's attachment pin misses where its carrier's own
     /// resolution over the edge
@@ -725,14 +723,14 @@ impl From<EulerOpError> for JoinError {
 pub enum TangentArc {
     /// A chord the join would mint, dividing this face between these two
     /// vertices of the operand it is cutting.
-    Chord {
+    Minted {
         /// The face the chord divides.
         face: FaceKey,
         /// The chord's two ends.
         ends: (VertexKey, VertexKey),
     },
     /// An edge an operator would move an end of.
-    Edge(EdgeKey),
+    Moved(EdgeKey),
 }
 
 /// Whether a certification's refusal is of its edge's two faces crossing
@@ -757,8 +755,7 @@ pub(crate) fn rebased_arc_tangent(refusal: &EulerOpError) -> Option<JoinError> {
     match refusal {
         EulerOpError::RebasedCarrier { edge, error } if reads_tangent(error) => {
             Some(JoinError::SectionArcTangent {
-                arc: TangentArc::Edge(*edge),
-                error: *error,
+                arc: TangentArc::Moved(*edge),
             })
         }
         _ => None,
@@ -3471,8 +3468,7 @@ impl<T: Decide> SegmentCurve<T> {
                 if carried && reads_tangent(error) =>
             {
                 JoinError::SectionArcTangent {
-                    arc: TangentArc::Chord { face, ends },
-                    error: *error,
+                    arc: TangentArc::Minted { face, ends },
                 }
             }
             (_, Some((reading, spec))) => {
