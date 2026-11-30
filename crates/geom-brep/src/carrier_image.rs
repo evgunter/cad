@@ -477,13 +477,6 @@ where
                 None => add.extend(span_middle(&chain, at)),
             }
         }
-            eprintln!(
-                "ROUND {round} knots={} worst={worst:e} tol={tol:e} add={} creases={}",
-                chain.len(),
-                add.len(),
-                creases.len()
-            );
-        }
         if worst == 0.0 {
             return Ok((image, domain));
         }
