@@ -1,0 +1,11 @@
+[package]
+name = "gvprobe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+topo = { path = "/root/.local/share/cad-work/designer-gv-b/crates/topo", features = ["test-support"] }
+geom-core = { path = "/root/.local/share/cad-work/designer-gv-b/crates/geom-core" }
+
+[workspace]

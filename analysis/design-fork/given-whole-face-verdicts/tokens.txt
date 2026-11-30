@@ -1,0 +1,32 @@
+C first report: subagent_tokens 152347, 37 tool uses, 380220 ms; gv-C.md; noted at 17:27Z on 2026-11-30 by the clock
+A first report: subagent_tokens 161740, 49 tool uses, 388996 ms; gv-A.md; noted at 17:27Z on 2026-11-30 by the clock
+B first report: subagent_tokens 266205, 57 tool uses, 1051314 ms; gv-B.md; noted at 17:38Z on 2026-11-30 by the clock
+A round2: subagent_tokens 190980 (cumulative as reported), 10 tool uses, 147370 ms; noted at 17:44Z
+C round2: subagent_tokens 179206 (cumulative as reported), 11 tool uses, 327319 ms; noted at 17:44Z
+B round2: subagent_tokens 323355 (cumulative as reported), 16 tool uses, 374113 ms; noted at 17:45Z
+A final (round 3): subagent_tokens 208601 (cumulative, the total), 5 tool uses, 77927 ms; noted at 17:47Z
+C final (round 3): subagent_tokens 197847 (cumulative, the total), 3 tool uses, 88798 ms; noted at 17:47Z
+B final (round 3): subagent_tokens 368589 (cumulative), 7 tool uses, 360032 ms; noted at 17:52Z
+A round4: subagent_tokens 234573 (cumulative), 11 tool uses, 117502 ms; noted at 17:55Z
+C round4: subagent_tokens 226197 (cumulative), 10 tool uses, 148915 ms; noted at 17:55Z
+B round4: noted at 17:57Z; tokens when its task notification arrives
+B round4: subagent_tokens 412786 (cumulative), 17 tool uses, 276993 ms; noted at 17:58Z
+A round5: subagent_tokens 251265 (cumulative), 7 tool uses, 52354 ms; noted at 17:59Z
+C round5: subagent_tokens 242817 (cumulative), 6 tool uses, 61989 ms; noted at 17:59Z
+B round5: noted at 18:01Z; tokens with its task notification
+B round5: subagent_tokens 435730 (cumulative), 22 tool uses, 473945 ms; noted at 18:01Z
+A round6 (final): subagent_tokens 261756 (cumulative, the total), 3 tool uses, 37185 ms; noted at 18:02Z
+C round6 (final): subagent_tokens 253071 (cumulative, the total), 3 tool uses, 42277 ms; noted at 18:02Z
+B round6: noted at 18:04Z; tokens with its task notification
+B round6: subagent_tokens 455751 (cumulative), 27 tool uses, 652696 ms; noted at 18:04Z
+C round7 (final): subagent_tokens 262476 (cumulative, the total), 4 tool uses, 55274 ms; noted at 18:07Z
+A round7 (final): subagent_tokens 274375 (cumulative, the total), 7 tool uses, 179376 ms; noted at 18:07Z
+B round7: noted at 18:08Z; tokens with its task notification
+B round7: subagent_tokens 490643 (cumulative), 16 tool uses, 202230 ms; noted at 18:08Z
+A round8 (final): subagent_tokens 288714 (cumulative, the total), 6 tool uses, 47671 ms; noted at 18:09Z
+C round8 (final): subagent_tokens 275221 (cumulative, the total), 5 tool uses, 53456 ms; noted at 18:09Z
+B round8: noted at 18:15Z; tokens with its task notification
+B round8: subagent_tokens 543798 (cumulative), 37 tool uses, 638815 ms; noted at 18:15Z
+C round9 (FINAL): subagent_tokens 282854 (the total), 2 tool uses, 29706 ms; A round9 (FINAL): subagent_tokens 296631 (the total), 2 tool uses, 33366 ms; noted at 18:16Z
+B round9: noted at 18:18Z; tokens with its task notification
+B round9 (FINAL): subagent_tokens 563690 (the total), 45 tool uses, 813043 ms; noted at 18:18Z

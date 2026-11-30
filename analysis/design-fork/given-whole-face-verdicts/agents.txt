@@ -1,0 +1,9 @@
+A: agent a97a99b099fa4ed85 (dispatched with model override opus), worktree designer-gv-a
+B: agent ac5376f5160ee4c64 (dispatched with model override fable), worktree designer-gv-b
+C: agent a584991b574d02649 (dispatched with model override opus), worktree designer-gv-c
+Dispatched together at 17:22Z on 2026-11-30 by the clock below; models as the harness reports them are added when each returns.
+17:20Z
+Models as the harness reports them (the "model" field of every assistant message in each designer's transcript, counted 2026-11-30 after round 9):
+A:     162 "model":"claude-opus-5-5" 
+B:     256 "model":"claude-fable-5-2" 
+C:     129 "model":"claude-opus-5-5" 
