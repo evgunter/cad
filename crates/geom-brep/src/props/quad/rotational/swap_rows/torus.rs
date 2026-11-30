@@ -1149,7 +1149,7 @@ fn the_spiric_arms_residual_pad_pays_the_area_the_envelope_moves() {
             )]],
         );
         let chart = face.chart;
-        let entry = edge_entry(&face.loops[0][0], chart).unwrap();
+        let entry = edge_entry(&face.loops[0][0], chart, None).unwrap();
         let (t, _) = torus_edge_terms(&face.loops[0][0], &entry, face.chart, 2);
         (t[0].width(), t[1].width())
     };

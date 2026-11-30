@@ -810,8 +810,9 @@ pub(super) fn cone_coefficient_excess(
 /// and 600 draws of its coefficient search on PR 6485 (needle, wide and
 /// middling cones, the apex at the origin or up to `1e5` off it,
 /// sections at heights `1e-4` to `1e3` of either nappe, level or tilted
-/// up to `1e-2`; a draw tilted past a wide cone's opening is skipped). topo's `reduce::conic_clearance` and `curve_face::conic_quadric`
-/// read these harmonics and charge, so the row is theirs too. Red under
+/// up to `1e-2`; a draw tilted past a wide cone's opening is skipped).
+/// `curve_face::conic_quadric` reads these harmonics and charges, so the
+/// row is its too. Red under
 /// `cone-terms-unprojected`.
 #[test]
 fn a_cone_sections_coefficients_stay_within_their_charge() {
@@ -1096,6 +1097,13 @@ fn a_circles_projected_envelope_covers_its_residual() {
                 } else {
                     s.range(b.zero(), b.escalate()) / (h.abs() * alpha.tan())
                 };
+                // The section circle is read off the plane's cut of one
+                // nappe, an ellipse only while the plane's tilt stays
+                // under the generators' `π/2 − α` from it; at a half-angle
+                // near `π/2` the scaled tilt can pass that and cut a
+                // hyperbola, which has no mean semi-axis. Capped at nine
+                // tenths of it, so the cut is always an ellipse.
+                let tau = tau.min(0.9 * (core::f64::consts::FRAC_PI_2 - alpha));
                 (
                     surface.clone(),
                     cone_section_circle(&surface, alpha, h, tau),

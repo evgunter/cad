@@ -144,15 +144,17 @@ pub struct NamedCoincidence {
 pub enum RowOrigin {
     /// The node's own operation decided it.
     Node,
-    /// A union's or an intersect's judgement of the members at these
-    /// places in its list, the lesser first: one of the node's rows
+    /// A union's, an intersect's or a subtract's judgement of the
+    /// members at these places in its list (a subtract's kept body
+    /// first, then its tools), the lesser first: one of the node's rows
     /// that are order-free modulo the members' places.
     Judged {
         /// The two members' places.
         pair: [u32; 2],
     },
-    /// The fold step of a union or an intersect of three members or
-    /// more that folds in the member at this place in its list.
+    /// The fold step of a union, an intersect or a subtract of three
+    /// members or more that folds in the member at this place in its
+    /// list. These rows follow the member order (DM4).
     Fold {
         /// The member's place.
         step: u32,
@@ -690,7 +692,7 @@ pub(crate) const fn relation_words(relation: topo::Relation) -> &'static str {
         topo::Relation::CommonFoot => "ends on its turn's third edge at one point with",
         topo::Relation::Tangent { aligned: true } => "continues tangent into",
         topo::Relation::Tangent { aligned: false } => "turns back tangent into",
-        topo::Relation::SurfaceTangent => "is tangent along a locus to",
+        topo::Relation::SurfaceTangent => "is tangent along a locus or at a point to",
         topo::Relation::RimJunction => "joins smoothly on a rim both end on with",
         topo::Relation::Coaxial => "shares an axis with",
         topo::Relation::SameRadius => "shares a radius with",
@@ -751,7 +753,7 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
             "a blend's two supports read as sharing the axis its band is minted on"
         }
         topo::DecisionSite::VertexFusion => "a vertex its margin read on another operand's cell",
-        topo::DecisionSite::IsoJoin => "two edges read on one iso family of one chart and joined",
+        topo::DecisionSite::CarrierJoin => "two edges read on one carrier and joined",
         topo::DecisionSite::CensusAtRest => "two cells at rest the census read as one",
         topo::DecisionSite::ProfileJunction => "a profile junction no constructor made",
         topo::DecisionSite::SmoothJoin => "two faces a sweep read joined smoothly, one carrier",

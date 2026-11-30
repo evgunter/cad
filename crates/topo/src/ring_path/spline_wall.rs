@@ -47,18 +47,15 @@ enum Held {
 }
 
 impl<T: Decide> SplineWall<T> {
-    /// The wall of `surface`; `None` for any other kind, for a chart
-    /// with no net, and for a net whose weights are constant along
-    /// neither parameter, which the iso collapse does not cut
+    /// The wall of `surface`; `None` for any other kind, and for a net
+    /// whose weights are constant along neither parameter, which the iso
+    /// collapse does not cut
     /// ([`geom_brep::IsoRowError::WeightsNotSeparable`]): a product net
     /// `wu ⊗ wv` with both factors varying is one.
     pub(crate) fn of(surface: &geom::Surface<T>) -> Option<Self> {
         let geom::Surface::Nurbs(chart) = surface else {
             return None;
         };
-        if chart.is_placeholder() {
-            return None;
-        }
         let wall = Self {
             chart: chart.clone(),
             swapped: Arc::new(chart.transposed()),
@@ -211,9 +208,10 @@ impl<T: Decide> IsoPiece<T> {
         if self.forward { (lo, hi) } else { (hi, lo) }
     }
 
-    /// The piece's extent from below ([`geom_brep::edge_extent_inf`]),
-    /// the arm its readings are levered at (no longer than the piece),
-    /// and its direction of travel where it stops.
+    /// The piece's extent from below ([`geom_brep::edge_extent_inf`], no
+    /// longer than the piece), which the wall's arrival reads as its
+    /// length and [`Self::reach`] bounds the lean's arm by, and its
+    /// direction of travel where it stops.
     pub(super) fn travel(&self) -> (Lever<T>, Vec3<T>) {
         let carrier = self.carrier();
         let extent = geom_brep::edge_extent_inf(&carrier, self.span.0, self.span.1);

@@ -101,7 +101,7 @@ fn rel_close(got: f64, want: f64, rel: f64, what: &str) {
 fn tori(body: &Body<f64>) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
     for (fk, _) in body.faces() {
-        if let Some(Surface::Torus {
+        if let Ok(Surface::Torus {
             major_radius,
             minor_radius,
             ..
@@ -229,7 +229,7 @@ fn u_ref_caveat_is_honest_in_both_directions() {
         .expect("builds");
         let mut out = Vec::new();
         for (fk, _) in t.body.faces() {
-            if let Some(Surface::Torus { frame, .. }) = t.body.face_surface(fk) {
+            if let Ok(Surface::Torus { frame, .. }) = t.body.face_surface(fk) {
                 let u_ref = frame.u_ref();
                 out.push(u_ref);
             }
@@ -324,7 +324,7 @@ fn the_cavity_is_a_two_wall_torus_at_the_inner_bits() {
         let inner = outer - wall;
         for f in &cavity.faces {
             match t.body.face_surface(*f) {
-                Some(Surface::Torus { minor_radius, .. }) => {
+                Ok(Surface::Torus { minor_radius, .. }) => {
                     assert_eq!(
                         minor_radius.to_bits(),
                         inner.to_bits(),
@@ -349,12 +349,10 @@ mod certified {
 
     use crate::common::interval::{iv, p3, v3};
 
-    /// Every case builds at every ε. At ε 1e-12 the windowed tube at
-    /// major 3.7 stalled its rim's rung-3 certificate against the torus
-    /// (`ssi_hull_sup`, 1.210e-12) while the window's turned frames,
-    /// squared over their brackets, carried the plain squaring's
-    /// dependency width; it builds since that squaring takes its
-    /// centered form ([`geom_core::RigidMotion::squared`]).
+    /// Every case builds at every ε, the windowed tube at major 3.7
+    /// included at ε 1e-12: limb 2 frames the rim's torus by its origin
+    /// and axis, so the window's turned frames, squared over their
+    /// brackets (fork 274), no longer enter its reading.
     #[test]
     fn enclosures_contain_and_stay_tight() {
         for (major, outer, wall, window) in CASES {

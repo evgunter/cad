@@ -171,8 +171,7 @@ fn a_mate_on_a_full_turn_bore_names() {
                 };
                 let rims: std::collections::BTreeSet<_> = naming
                     .reduction_contacts
-                    .vv
-                    .iter()
+                    .vv()
                     .map(|c| match shaft_side {
                         topo::Operand::A => c.a,
                         topo::Operand::B => c.b,
@@ -217,7 +216,7 @@ fn a_mate_on_a_full_turn_bore_names() {
                 let (doc, union) = insert(
                     doc.clone(),
                     Node::Union {
-                        members: editor_core::Bodies::Spelled(reads.to_vec()),
+                        members: editor_core::Bodies::spelled(reads.to_vec()),
                     },
                 );
                 assert!(

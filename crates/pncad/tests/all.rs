@@ -1272,7 +1272,7 @@ fn the_authoring_ladder_runs_on_one_dependency() {
 /// `kind` is the ratified case split. The two arms are two disjoint
 /// sets of handles rather than one shape with a label: a partial
 /// revolution has wedge CAPS and both meridian chains, a full one has
-/// no caps, one seam chain, and the wire case's second π-band. So
+/// no caps, one seam chain of wrap edges, and the wire flag. So
 /// "which faces did my revolve make" is answered by this branch and
 /// by no other, and every key type the arms carry is on the same
 /// list.
@@ -1330,18 +1330,9 @@ fn revolved_kind_is_matchable(kind: &RevolvedKind<f64>) -> &'static str {
             named::<&Vec<Vec<EdgeKey>>>(end_meridians);
             "partial"
         }
-        RevolvedKind::Full {
-            wire,
-            meridians,
-            pi_walls,
-            pi_meridians,
-            pi_rims,
-        } => {
+        RevolvedKind::Full { wire, meridians } => {
             named::<bool>(*wire);
             named::<&Vec<Vec<Option<EdgeKey>>>>(meridians);
-            named::<&Vec<Option<FaceKey>>>(pi_walls);
-            named::<&Vec<Option<EdgeKey>>>(pi_meridians);
-            named::<&Vec<Option<EdgeKey>>>(pi_rims);
             "full"
         }
     }
@@ -1529,7 +1520,6 @@ fn normalization_kind_is_readable(kind: &NormalizationKind) -> &'static str {
         NormalizationKind::ChartSingularityVertex { found } => match found {
             SingularityFound::Interior => "chart_singularity_vertex_interior",
             SingularityFound::InsideEdge => "chart_singularity_vertex_inside_edge",
-            SingularityFound::ValenceOneVertex => "chart_singularity_vertex_valence_one",
         },
         NormalizationKind::SeamlessPeriodicBand => "seamless_periodic_band",
         NormalizationKind::CollapsedSideMadeOne { moved_by } => {
@@ -2320,7 +2310,7 @@ fn product_is(
             let (next, at) = insert(
                 doc,
                 Node::Assemble {
-                    members: Bodies::Spelled(
+                    members: Bodies::spelled(
                         several
                             .iter()
                             .map(|&copy| BodyRead::plain(Operand::Node(copy)))
@@ -2774,7 +2764,7 @@ fn the_export_door_refuses_typed_not_vaguely() {
     let (doc, downstream) = insert(
         doc,
         Node::Union {
-            members: pncad::document::Bodies::Spelled(vec![cut.into(), first_box.into()]),
+            members: pncad::document::Bodies::spelled(vec![cut.into(), first_box.into()]),
         },
     );
     let ev = doors_evaluate(&doc);
@@ -2905,7 +2895,7 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
     let (doc, solid) = insert(
         doc,
         Node::Union {
-            members: pncad::document::Bodies::Spelled(vec![plate.into(), tab.into()]),
+            members: pncad::document::Bodies::spelled(vec![plate.into(), tab.into()]),
         },
     );
     let (doc, copy) = place(doc, solid);
@@ -3371,7 +3361,7 @@ fn workspace_resolve_door_refusals_meet_the_standard_and_their_recourses_get_thr
             message: "the canonical form would not serialize".to_owned(),
         }),
     }
-    .resolve_failure(Scan::AtOpen);
+    .resolve_failure(Scan::AtOpen, doc_ref.id);
     rows.push((
         "Resolve/Pin",
         PartFault::Unresolved {
@@ -3965,6 +3955,102 @@ fn asm2a_row5b_stale_pin_refuses_through_the_real_store() {
         },
         other => panic!("a stale pin must refuse at evaluation, got {other:?}"),
     }
+}
+
+/// **A part whose file refuses to load names the part's nodes in the
+/// part's document**: the store's refusal is a sentence, and the
+/// extrude it names is a mention stamped with the part's id, both in the
+/// seam's refusal and in the instance's failure that carries it, never
+/// with the assembly's.
+#[test]
+fn a_parts_load_refusal_mentions_the_parts_nodes_in_the_parts_document() {
+    use pncad::document::{Node, NodeErrorKind, NodeResult, PartFault, PartResolver};
+    let dir = WsDir::new("load-refusal-mentions");
+    let part = pncad::document::ProfileDoc::empty(
+        pncad::document::DocumentId::derive("load-refusal-part"),
+        Tol::witness(),
+    );
+    let (part, profile) = insert(part, square(2.0));
+    let extrude = |profile: pncad::document::RecipeNodeId| Node::Extrude {
+        profile: profile.into(),
+        distance: len(1.5),
+    };
+    let (part, body) = insert(part, extrude(profile));
+    let (part, other) = insert(part, extrude(profile));
+    let (part, copy) = place(part, body);
+    let part = product_is(part, &[copy]);
+    let text = pncad::document::save(&part, Tol::witness()).expect("the part saves");
+    // The body's extrude reads the other extrude's body as its profile.
+    let read = |var: pncad::document::VarId| format!("\"profile\": \"{}\"", var.0);
+    let at = text
+        .find(&format!("\"{}\": {{", body.0))
+        .expect("the file holds the body's node");
+    let from = read(part.output(profile, 0).expect("the profile's output"));
+    let slot = at
+        + text[at..]
+            .find(&from)
+            .expect("the extrude reads its profile");
+    let broken = format!(
+        "{}{}{}",
+        &text[..slot],
+        read(part.output(other, 0).expect("the other extrude's body")),
+        &text[slot + from.len()..]
+    );
+    dir.write("part.pncad", &broken);
+    let doc_ref = pncad::document::DocRef {
+        id: part.id(),
+        pin: pncad::document::content_pin(&part, Tol::witness()).expect("the pin computes"),
+    };
+    let ws = pncad::workspace::Workspace::open(&dir.0).expect("the scan reads the header");
+    let mentions_the_body = |said: &pncad::document::Sentence| {
+        said.mentions()
+            .any(|m| m.node().map(|n| n.id()) == Some(body) && m.document() == Some(part.id()))
+    };
+
+    let failure = PartResolver::resolve(&ws, &doc_ref, Tol::witness())
+        .expect_err("the part's file does not load");
+    assert!(
+        mentions_the_body(&failure.message),
+        "the store names the extrude in the part: {:?}",
+        failure.message
+    );
+
+    let (asm, instance) = insert(
+        pncad::document::ProfileDoc::empty(
+            pncad::document::DocumentId::derive("load-refusal-asm"),
+            Tol::witness(),
+        ),
+        asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
+    );
+    let ev = asm2a_eval(&asm, &ws);
+    let Some(NodeResult::Failed(e)) = ev.result(instance) else {
+        panic!("the instance refuses: {:?}", ev.result(instance));
+    };
+    let NodeErrorKind::Part {
+        fault: fault @ PartFault::Unresolved { message, .. },
+        ..
+    } = &e.kind
+    else {
+        panic!("the part did not resolve: {:?}", e.kind);
+    };
+    assert_eq!(
+        *message, failure.message,
+        "the fault carries the store's sentence"
+    );
+    let said = e.kind_spoken(&asm);
+    assert!(
+        mentions_the_body(&said),
+        "the instance's failure keeps the part's extrude as a mention: {said:?}"
+    );
+    assert!(
+        said.mentions()
+            .all(|m| m.document() != Some(asm.id()) || m.node().map(|n| n.id()) == Some(instance)),
+        "no node of the part is stamped with the assembly's id: {said:?}"
+    );
+    assert!(
+        said.to_string().contains(&failure.message.to_string()),
+        "and reads as the store's words: {fault}"
+    );
 }
 
 /// Row 1 (D9 across two fresh processes) — the assembly's product
@@ -5684,18 +5770,25 @@ fn the_root_readers_read_statements_not_lines() {
 ///   the document layer's trace resolution
 ///   (`editor_core::trace`) runs a traced step from it. A modeller
 ///   writes the traced step, and the document resolves it.
+/// - `reversed_joint`, where joint `j` of a chain lands when the chain
+///   is reversed: the document layer's loop anchor
+///   (`editor_core::eval::anchor`) maps a canonical vertex back to the
+///   program's with it, and `CanonicalStructure::canonical_vertex`
+///   reads it too. A modeller names vertices as authored, and the
+///   document maps them.
 ///
 /// The list is checked in both directions — a future interior root
 /// export is a finding, and a stale entry fails. It once held
 /// `RawLoop`, the minting tier, which left the shipped root surface
 /// behind that crate's `test-support` feature instead
 /// ([`code_without_cfg_gated`] is what makes the scan agree).
-const PROFILE_NOT_CARRIED: [&str; 5] = [
+const PROFILE_NOT_CARRIED: [&str; 6] = [
     "PINNED_UNDER_GUIDANCE",
     "Pen",
     "decision_subject",
     "is_full_turn",
     "pen",
+    "reversed_joint",
 ];
 
 /// **The document layer's guard, for the other layer curated the same
@@ -7072,7 +7165,12 @@ mod the_hollowed_box_through_the_facade {
 }
 
 /// The three consistency checks D1 puts on a stored arc.
-const CONSISTENCY: [&str; 3] = ["arc_start_on_carrier", "arc_landing", "arc_sweep_range"];
+const CONSISTENCY: [&str; 4] = [
+    "arc_radius",
+    "arc_start_on_carrier",
+    "arc_landing",
+    "arc_sweep_range",
+];
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
 fn consistency_asked(run: impl FnOnce()) -> Vec<&'static str> {
@@ -7748,6 +7846,14 @@ fn a_clearance_refusal_names_each_side_as_the_document_says_it() {
         panic!("a refused verdict reads as refused");
     };
     assert!(
+        sentence
+            .mentions()
+            .any(|mention| mention.node().map(|n| n.id()) == Some(solid)
+                && mention.document() == Some(doc.id())),
+        "the side is a mention in the document: {sentence:?}"
+    );
+    let sentence = sentence.to_string();
+    assert!(
         sentence.contains("\"plate\""),
         "the side is said by its label: {sentence}"
     );
@@ -7833,7 +7939,9 @@ fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
         None,
     )
     .expect("a length pitch");
-    let (doc, _row) = insert(doc, row);
+    let (doc, row) = insert(doc, row);
+    let binder = doc.var_named("k").expect("the row's index");
+    let doc = applied(&doc, pncad::pattern::yields_edit(binder, &doc.outputs(row))).doc;
     let lowered = Stop {
         member_budget: 2,
         ..Stop::default()
