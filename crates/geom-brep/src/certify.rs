@@ -486,13 +486,13 @@ pub enum CertifyError {
     /// **The edge has no cover**, so the session box cannot bound its
     /// region, and no finite point of it is past the box: refused at
     /// check 0, before any check decides anything on it. Its standing is
-    /// its cause's ([`crate::session_box::UncoveredCause::refusal`]): a
+    /// its cause's ([`crate::session_box::EdgeUncoveredCause::refusal`]): a
     /// carrier whose locus is unbounded is a limit, a control net that
     /// bounds no region, a datum that is not finite or an end that is
     /// not a finite point a defect.
     SessionBoxUncovered {
         /// Why the edge has no cover.
-        why: crate::session_box::UncoveredCause,
+        why: crate::session_box::EdgeUncoveredCause,
     },
     /// The collapsed conventional description's **chart image could
     /// not be derived** for this (chart, carrier) pair (D4's mint
@@ -7013,7 +7013,7 @@ mod tests {
             matches!(
                 forward,
                 CertifyError::SessionBoxUncovered {
-                    why: crate::session_box::UncoveredCause::Carrier {
+                    why: crate::session_box::EdgeUncoveredCause::Carrier {
                         kind: "line",
                         what: geom::cover::Unknown::NonFinite,
                         ..
@@ -7144,7 +7144,7 @@ mod tests {
         assert_eq!(
             got,
             CertifyError::SessionBoxUncovered {
-                why: crate::session_box::UncoveredCause::Ends
+                why: crate::session_box::EdgeUncoveredCause::Ends
             }
         );
         for at in [Reading::Build, Reading::AtRest] {
@@ -8478,7 +8478,7 @@ mod tests {
             matches!(
                 err,
                 CertifyError::SessionBoxUncovered {
-                    why: crate::session_box::UncoveredCause::Carrier {
+                    why: crate::session_box::EdgeUncoveredCause::Carrier {
                         what: geom::cover::Unknown::PoisonedNet,
                         ..
                     }
@@ -8496,7 +8496,7 @@ mod tests {
         assert_eq!(
             certify(line_spec(p0, p1), nan, p1),
             CertifyError::SessionBoxUncovered {
-                why: crate::session_box::UncoveredCause::Ends
+                why: crate::session_box::EdgeUncoveredCause::Ends
             }
         );
     }

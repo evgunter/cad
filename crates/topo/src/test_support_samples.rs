@@ -641,21 +641,21 @@ fn certify_errors() -> Vec<CertifyError> {
         // unbounded locus), a stored-data fault, and an end that is not
         // a finite point.
         CertifyError::SessionBoxUncovered {
-            why: geom_brep::session_box::UncoveredCause::Carrier {
+            why: geom_brep::session_box::EdgeUncoveredCause::Carrier {
                 kind: "line",
                 what: geom::cover::Unknown::Unbounded,
                 unbounded_only: true,
             },
         },
         CertifyError::SessionBoxUncovered {
-            why: geom_brep::session_box::UncoveredCause::Carrier {
+            why: geom_brep::session_box::EdgeUncoveredCause::Carrier {
                 kind: "nurbs",
                 what: geom::cover::Unknown::PoisonedNet,
                 unbounded_only: false,
             },
         },
         CertifyError::SessionBoxUncovered {
-            why: geom_brep::session_box::UncoveredCause::Ends,
+            why: geom_brep::session_box::EdgeUncoveredCause::Ends,
         },
         // Both zero-span stories: a length a smaller tolerance decides,
         // and a span of no length, which none does.

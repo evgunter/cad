@@ -76,7 +76,12 @@ pub fn past_the_box_as<T: Decide>(name: &'static str, reach: T, band: Band) -> O
 /// refusal it is. `inside` is read only where the cover does not decide.
 /// An `inside` that is no finite number is no point past the box: moving
 /// the geometry is no way through it, so the cover's refusal stands (the
-/// limit, or what has no cover and why).
+/// limit, or what has no cover and why). This is the one rule; it is
+/// applied twice because `T::max` poisons on NaN: [`edge_points_reach`]
+/// drops each non-finite point before its fold, so one such point never
+/// hides a finite one past the box, and this guard catches an `inside`
+/// that is still not finite (a caller's own fold, such as topo's over a
+/// body, which can reach `+∞`).
 ///
 /// # Errors
 ///
@@ -123,7 +128,7 @@ impl EdgeUncovered {
     /// The refusal's cause, as a value: what certification's refusal
     /// carries ([`crate::CertifyError::SessionBoxUncovered`]).
     #[must_use]
-    pub fn cause(&self) -> UncoveredCause {
+    pub fn cause(&self) -> EdgeUncoveredCause {
         use geom::cover::{Entity, Unknown};
         match self {
             Self::Carrier(why) => {
@@ -137,7 +142,7 @@ impl EdgeUncovered {
                 let what = unknowns
                     .first()
                     .map_or(Unknown::NonFinite, |&(_, what)| what);
-                UncoveredCause::Carrier {
+                EdgeUncoveredCause::Carrier {
                     kind,
                     what,
                     unbounded_only: unknowns
@@ -145,11 +150,11 @@ impl EdgeUncovered {
                         .all(|(_, what)| matches!(what, Unknown::Unbounded)),
                 }
             }
-            Self::Ends => UncoveredCause::Ends,
+            Self::Ends => EdgeUncoveredCause::Ends,
         }
     }
 
-    /// **This refusal's standing, by its cause** ([`UncoveredCause::refusal`]).
+    /// **This refusal's standing, by its cause** ([`EdgeUncoveredCause::refusal`]).
     ///
     /// # Errors
     ///
@@ -174,10 +179,12 @@ impl core::fmt::Display for EdgeUncovered {
 /// that is not a finite point. A carrier refusal can name several
 /// unknowns; the value shows the first (its `kind` and `what`, which is
 /// all the message names) and stands for all of them (`unbounded_only`
-/// is read over every one, and decides [`UncoveredCause::refusal`]), so
-/// a mixed refusal shows one cause and aborts as the mix it is.
+/// is read over every one, and decides [`EdgeUncoveredCause::refusal`]), so
+/// a mixed refusal shows one cause and aborts as the mix it is. An
+/// edge's cause; a face's is topo's `UncoveredCause`, which names what
+/// of a face's surface, boundary or description has no cover.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UncoveredCause {
+pub enum EdgeUncoveredCause {
     /// The carrier's reading over the span refused.
     Carrier {
         /// The kind of the first entity not known, by name.
@@ -192,7 +199,7 @@ pub enum UncoveredCause {
     Ends,
 }
 
-impl UncoveredCause {
+impl EdgeUncoveredCause {
     /// **The standing of an edge with no cover, by its cause**
     /// ([`geom_core::ladder::Refusal`]): a carrier whose every unknown is
     /// an unbounded locus is a reading not built (row 2), a limit; a
@@ -216,7 +223,7 @@ impl UncoveredCause {
     }
 }
 
-impl core::fmt::Display for UncoveredCause {
+impl core::fmt::Display for EdgeUncoveredCause {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         use geom::cover::Unknown;
         match self {
@@ -262,9 +269,11 @@ pub fn edge_cover<T: geom_core::spline::SpanLocate>(
 /// points over `span` ([`crate::edge_coordinate_reach_below`], which
 /// reads `cover`'s box where it is the edge's own). A point that is not
 /// finite reads nothing, so it never hides another point past the box;
-/// with none finite the reach is zero, past nothing. The one inside read
-/// of an edge: certification's ask and the finished-body fold
-/// (`topo::session_box`) read it here.
+/// with none finite the reach is zero, past nothing. That is
+/// [`region_in_box`]'s rule (no non-finite read is a point past the box)
+/// applied point by point, which the core cannot do on the folded value.
+/// The one inside read of an edge: certification's ask and the
+/// finished-body fold (`topo::session_box`) read it here.
 #[must_use]
 pub fn edge_points_reach<T: Decide>(
     carrier: &Curve3<T>,

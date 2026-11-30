@@ -603,8 +603,11 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// every ε row; the checks paired do not move.
 /// Each edge's certification then asks the session box of the edge
 /// first: 51 more decisions in step and 42 more checks before the
-/// parting (`2372 → 2423`, `3856 → 3898`), measured as `plate_param`'s
-/// is above and unread green for the same reason.
+/// parting, measured as `plate_param`'s is above (`2384 → 2435`
+/// compared, `3826 → 3868` checks, the ask off and on in one binary),
+/// and unread green for the same reason. The pin is main's (`2372`,
+/// `3856`) plus that move until the merge of main takes the measured
+/// reading.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     holds_until_parting(
