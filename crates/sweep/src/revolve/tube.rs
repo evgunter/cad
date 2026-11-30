@@ -409,7 +409,6 @@ pub fn tube_along_arc_hollow<T: Decide + topo::AtRestPolicy>(
 }
 
 /// Both doors' body (module docs). `wall` present ⇔ hollow.
-#[allow(clippy::too_many_arguments)]
 fn build<T: Decide + topo::AtRestPolicy>(
     frame: RigidMotion<T>,
     major_radius: T,

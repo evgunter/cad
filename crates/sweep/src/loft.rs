@@ -1259,8 +1259,8 @@ fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
 }
 
 /// **A hinge's edge at rest**, between the two caps that hold it: the
-/// description its wedge demands ([`topo::edge_wedge_description`]), as
-/// extrude's cap rims rest. The wedge is the caps' dihedral about the
+/// description its wedge demands, as extrude's cap rims rest
+/// (`swept::rest_by_wedge`). The wedge is the caps' dihedral about the
 /// hinge, the angle the stack turns about it, so one in band is the
 /// stack's step escalating ([`LoftError::StackingEscalated`]); the door
 /// has read that step for every slab already, so no hinge built at rest
@@ -1271,25 +1271,15 @@ fn hinge_at_rest<T: Decide + topo::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<(), LoftError> {
-    let demanded = topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
-        unreachable!("hinge {edge:?} was minted by this loft with a certified carrier")
-    });
-    match demanded {
-        Ok(geom_brep::MustCarryDescription::Intrinsic(description)) => {
-            body.restate_stored_edge(edge, description, tol)?;
-        }
-        Ok(geom_brep::MustCarryDescription::Conventional) => body.describe_at_rest(edge, tol)?,
-        Err(geom_brep::WedgeRefusal::InBand(escalation)) => {
-            return Err(LoftError::StackingEscalated {
-                slab: 0,
-                source: escalation.diag(),
-            });
-        }
-        Err(geom_brep::WedgeRefusal::Mixed(mixed)) => unreachable!(
+    crate::swept::rest_by_wedge(body, edge, band, tol, |refusal| match refusal {
+        geom_brep::WedgeRefusal::InBand(escalation) => LoftError::StackingEscalated {
+            slab: 0,
+            source: escalation.diag(),
+        },
+        geom_brep::WedgeRefusal::Mixed(mixed) => unreachable!(
             "a hinge is a line between two planes, whose dihedral is one at every station: {mixed}"
         ),
-    }
-    Ok(())
+    })
 }
 
 /// Assembles the loft BODY from its skinned geometry (module docs),

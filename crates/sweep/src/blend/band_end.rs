@@ -1,7 +1,8 @@
 //! **The band-end model**: what predicate 6 decided at an open chain's
 //! end, as the plans read it — the section a plane end face cuts from a
-//! band ([`EndSection`]), and a turn ([`Turn`]) with how its mitre meets
-//! the third edge ([`TurnRunOut`], [`Overrun`]), with the accessors the
+//! band ([`EndSection`]), and a turn ([`Turn`]): where its two bands
+//! meet ([`TurnMeet`]) and how its mitre meets the third edge
+//! ([`TurnRunOut`], [`Overrun`]), with the accessors the
 //! plans read a turn through (which foot a band ends at on each face,
 //! [`Turn::foot_on`]); the per-end verdict itself ([`BandEnd`]); and
 //! the mixed corner predicate 6 admitted ([`MixedVertex`]). The
@@ -35,37 +36,48 @@ pub enum EndSection<T: Real> {
 }
 
 /// **A turn predicate 6 admitted**: two of a trivalent vertex's three
-/// edges requested, the third, `edge`, not, and the two bands' feet on
-/// it decided one point or definitely apart (`battery::turn_at`). The two
-/// bands meet along their intersection, from `crossing` on the face
-/// they share down to `edge`'s face that the nearer foot lies on; where
-/// the feet stand apart, the band reaching further is cut off past the
-/// mitre by that face ([`Overrun`]). `edge` ends at `foot`. The
-/// battery's reading of the turn is the only one: the planar band's
-/// plan carves from these fields.
+/// edges requested ([`TurnMeet::requested`]), the third, `edge`, not,
+/// and the two bands' feet on it decided one point or definitely apart
+/// (`battery::turn_at`). The two bands meet along their intersection,
+/// from [`TurnMeet::crossing`] on the face they share down to `edge`'s
+/// face that the nearer foot lies on; where the feet stand apart, the
+/// band reaching further is cut off past the mitre by that face
+/// ([`Overrun`]). `edge` ends at `foot`. The battery's reading of the
+/// turn is the only one: the planar band's plan carves from these
+/// fields.
 #[derive(Clone, Debug)]
 pub struct Turn<T: Real> {
     /// The vertex the two bands end at.
     pub vertex: VertexKey,
-    /// The two requested edges, in key order; `others` and `out` are
-    /// in the same order.
-    pub requested: [EdgeKey; 2],
     /// The unrequested edge.
     pub edge: EdgeKey,
-    /// The face both requested edges bound.
-    pub shared: FaceKey,
-    /// Each requested edge's other support: a face of `edge`.
-    pub others: [FaceKey; 2],
-    /// Each requested edge's unit direction out of `vertex`.
-    pub out: [Vec3<T>; 2],
-    /// Where the two bands' trimlines on `shared` cross.
-    pub crossing: Point3<T>,
+    /// The two bands and where they meet, read before the verdict.
+    pub meet: TurnMeet<T>,
     /// Where `edge` ends: at a mitre the midpoint of the two bands'
     /// feet on it, which the verdict put within its zero band of each
     /// other; at an overrun the far band's foot.
     pub foot: Point3<T>,
     /// What the verdict decided of the feet.
     pub run_out: TurnRunOut<T>,
+}
+
+/// **A turn's two bands and where they meet**, read off the two links
+/// alone (`battery::turn_reading`), and what the plan carves the mitre
+/// between. Its three pairs are one per band, in the order of
+/// `requested`, all minted together from one pair of links; an index
+/// into one ([`Overrun::far`]) indexes them all.
+#[derive(Clone, Copy, Debug)]
+pub struct TurnMeet<T: Real> {
+    /// The two requested edges, in key order.
+    pub requested: [EdgeKey; 2],
+    /// The face both requested edges bound.
+    pub shared: FaceKey,
+    /// Each requested edge's other support: a face of the third edge.
+    pub others: [FaceKey; 2],
+    /// Each requested edge's unit direction out of the turn's vertex.
+    pub out: [Vec3<T>; 2],
+    /// Where the two bands' trimlines on `shared` cross.
+    pub crossing: Point3<T>,
 }
 
 /// **How a turn's mitre meets its third edge** ([`Turn::run_out`]).
@@ -91,7 +103,7 @@ pub enum TurnRunOut<T: Real> {
 /// chord or an arc, barely longer than the band's `escalate` width.
 #[derive(Clone, Debug)]
 pub struct Overrun<T: Real> {
-    /// The far band, as an index into [`Turn::requested`].
+    /// The far band, as an index into [`TurnMeet::requested`].
     pub far: usize,
     /// The mitre's end `q`, on the near band's trimline on its face of
     /// the third edge: the mitre's plane met with that trimline.
@@ -103,7 +115,7 @@ pub struct Overrun<T: Real> {
 }
 
 impl<T: Real> Overrun<T> {
-    /// The near band, as an index into [`Turn::requested`]: the one the
+    /// The near band, as an index into [`TurnMeet::requested`]: the one the
     /// mitre is cut across, whose face of the third edge the far band's
     /// cut-off runs on.
     pub fn near(&self) -> usize {
@@ -130,9 +142,9 @@ impl<T: Real> Turn<T> {
 
     /// The band's foot on `face`, where its trimline there starts: the
     /// turn foot, but on the near band's face at an overrun, the mitre's
-    /// end. `None` for a face not in [`Turn::others`].
+    /// end. `None` for a face not in [`TurnMeet::others`].
     pub fn foot_on(&self, face: FaceKey) -> Option<Point3<T>> {
-        let i = self.others.iter().position(|f| *f == face)?;
+        let i = self.meet.others.iter().position(|f| *f == face)?;
         Some(match self.overrun() {
             Some(o) if o.near() == i => o.end,
             _ => self.foot,
@@ -152,10 +164,9 @@ pub(super) enum BandEnd<T: Real> {
     Patch(Option<MixedVertex>),
     /// One edge requested: cut off in the section its end face cuts.
     CutOff(EndSection<T>),
-    /// Two edges requested, their bands' feet on the third one point.
-    Mitre(Box<Turn<T>>),
-    /// Two edges requested, their bands' feet on the third apart.
-    Overrun(Box<Turn<T>>),
+    /// Two edges requested: the turn, mitred or overrun as its
+    /// [`Turn::run_out`] says.
+    Turn(Box<Turn<T>>),
 }
 
 /// **A mixed corner predicate 6 admitted with all three edges
