@@ -9775,11 +9775,18 @@ mod join_lift {
     /// Nested whole ([`BooleanError::Join`]), except a lineage row the
     /// join's division list refused, which is the Boolean's own
     /// [`BooleanError::LineageRow`], so one lineage refusal reaches a
-    /// caller one way.
+    /// caller one way, and an operator's refusal to move an end of an
+    /// edge its faces read tangent along, which is the join's
+    /// [`JoinError::SectionArcTangent`] as it is from the finish.
     impl From<JoinError> for BooleanError {
         fn from(error: JoinError) -> Self {
             match error {
                 JoinError::LineageRow(refusal) => refusal.into(),
+                JoinError::Euler(refusal) => crate::chord_join::rebased_arc_tangent(&refusal)
+                    .map_or_else(
+                        || Self::Join(BooleanJoin(JoinError::Euler(refusal))),
+                        |tangent| Self::Join(BooleanJoin(tangent)),
+                    ),
                 other => Self::Join(BooleanJoin(other)),
             }
         }
