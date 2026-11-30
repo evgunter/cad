@@ -1236,7 +1236,11 @@ impl Value {
         Some(Self {
             held: Held::Family {
                 kind: family.kind_name(),
-                bodies: bodies.places.iter().map(|place| place.body.clone()).collect(),
+                bodies: bodies
+                    .places
+                    .iter()
+                    .map(|place| place.body.clone())
+                    .collect(),
             },
             contacts: Arc::default(),
             node,

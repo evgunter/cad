@@ -375,7 +375,10 @@ fn a_corner_frame_over_a_family_reads_its_first_body_member() {
 /// refusal, with the placement and the row's index.
 fn product_with_an_empty_member(
     empty: usize,
-) -> Result<(usize, usize, Vec<topo::ValidationError>), (editor_core::ProductError, RecipeNodeId, editor_core::VarId)> {
+) -> Result<
+    (usize, usize, Vec<topo::ValidationError>),
+    (editor_core::ProductError, RecipeNodeId, editor_core::VarId),
+> {
     let doc = ProfileDoc::empty_derived("g-family-product-carries", Tol::witness());
     let (doc, p) = block(doc, (0.0, 0.25), (0.0, 1.0), 1.0);
     let (doc, q) = block_on(doc, p, (0.25, 0.5), (0.0, 1.0), 0.0, 1.0);

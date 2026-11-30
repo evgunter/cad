@@ -1897,8 +1897,7 @@ fn connectedness<P: crate::ProfilePayload, T: Decide + CertifiedBounds + topo::C
     // the walk is stale (an expectation with no subject).
     let mut unconsumed = cfg.expected_components.clone();
     for placement in doc.copies() {
-        let Some(sources) =
-            product::node_sources(ev, placement).map_err(ChecksError::Placement)?
+        let Some(sources) = product::node_sources(ev, placement).map_err(ChecksError::Placement)?
         else {
             continue;
         };

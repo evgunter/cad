@@ -59,7 +59,7 @@ fn out_at_b(ev: &Evaluation<f64>, a: RecipeNodeId, b: RecipeNodeId, what: &str) 
         "{what}: the run runs out at the second family, the first's 3 steps held"
     );
     assert!(
-        ev.value(a).is_some(),
+        ev.built(a).is_ok(),
         "{what}: the first family is in the prefix"
     );
     assert!(

@@ -247,7 +247,7 @@ fn finish(doc: ProfileDoc, product: Operand, cut: RecipeNodeId) -> usize {
     )
     .0;
     let ev = run(&doc);
-    assert!(ev.value(cut).is_some(), "{:?}", ev.result(cut));
+    assert!(ev.built(cut).is_ok(), "{:?}", ev.result(cut));
     let findings = fixture::at_rest(&doc, &ev).unwrap_or_else(|e| panic!("{e}"));
     fixture::interference(&findings).len()
 }

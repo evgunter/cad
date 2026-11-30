@@ -967,8 +967,11 @@ pub fn assemble_gathers<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 ) -> Vec<AssembleGather<T>> {
     doc.ids()
         .into_iter()
-        .filter_map(|id| Some((id, doc.output(id, 0)?, evaluation.value(id)?)))
-        .flat_map(|(id, var, value)| {
+        .filter_map(|id| {
+            let carry = evaluation.result(id)?.carry()?;
+            Some((id, doc.output(id, 0)?, carry))
+        })
+        .flat_map(|(id, var, carry)| {
             // A door's own census, not one a copy carries from its
             // source's. A family of doors is a door per member, each
             // censused at its own; the product's gather reads each
@@ -980,9 +983,9 @@ pub fn assemble_gathers<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                     .filter(|census| census.node == id)
                     .cloned()
             };
-            let censuses: Vec<Arc<Census<T>>> = match &value.carry.members {
+            let censuses: Vec<Arc<Census<T>>> = match &carry.members {
                 Some(members) => members.iter().filter_map(own).collect(),
-                None => own(&value.carry)
+                None => own(carry)
                     .filter(|_| Some(var) != product)
                     .into_iter()
                     .collect(),
@@ -1205,7 +1208,10 @@ fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     }
     // A family evaluated once per member is read as the family of bodies
     // its port yields, through the one door (D10 `[repetition]`).
-    if let Some(family) = evaluation.result(node).and_then(crate::eval::NodeResult::family) {
+    if let Some(family) = evaluation
+        .result(node)
+        .and_then(crate::eval::NodeResult::family)
+    {
         let mut product = gather_family(doc, tol, (node, var, port), family)?;
         product.document = doc.id();
         product.gap_assertions = crate::checks::at_rest::gap_assertions(
@@ -1436,12 +1442,12 @@ fn picked<'e, P, T: Decide + AtRestPolicy>(
         .map(|(node, _)| node)
         .filter(|&node| doc.node(node).is_some())
         .ok_or_else(stranded)?;
+    // A value's pieces, or a family's (its members' together).
+    evaluation.built(node).map_err(ProductError::Read)?;
     let mut pieces = evaluation
-        .usable(node)
-        .map_err(ProductError::Read)?
-        .carry
-        .pieces
-        .as_deref();
+        .result(node)
+        .and_then(crate::eval::NodeResult::carry)
+        .and_then(|carry| carry.pieces.as_deref());
     let mut reached = None;
     for &step in &path {
         let piece = pieces

@@ -138,7 +138,9 @@ pub(crate) fn instances_of<T: geom_core::Decide + topo::AtRestPolicy>(
     id: RecipeNodeId,
 ) -> Vec<Arc<Body<T>>> {
     assert!(
-        ev.result(id).and_then(editor_core::NodeResult::family).is_some(),
+        ev.result(id)
+            .and_then(editor_core::NodeResult::family)
+            .is_some(),
         "{id:?} is a family: {:?}",
         ev.node_error(id)
     );

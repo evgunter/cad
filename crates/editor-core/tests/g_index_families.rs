@@ -523,7 +523,12 @@ fn a_member_is_reused_by_its_key() {
     let again = fixture::run_with_prior(&doc, &first);
     assert!(
         again.reused >= 1
-            && again.value(ring).unwrap().content_key == first.value(ring).unwrap().content_key,
+            && again
+                .result(ring)
+                .and_then(editor_core::NodeResult::content_key)
+                == first
+                    .result(ring)
+                    .and_then(editor_core::NodeResult::content_key),
         "the family is served again"
     );
     let k = doc.var_named("k").unwrap();

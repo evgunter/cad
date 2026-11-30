@@ -1300,7 +1300,12 @@ impl NodePick {
         // evaluated.
         let value = eval
             .result(node)
-            .and_then(|result| Some(Keys { content_key: result.content_key()?, naming_key: result.naming_key()? }))
+            .and_then(|result| {
+                Some(Keys {
+                    content_key: result.content_key()?,
+                    naming_key: result.naming_key()?,
+                })
+            })
             .unwrap_or_else(|| unreachable!("{node:?} has sources, so it evaluated"));
         memo.open();
         let tolerances = tolerance_bits(delta, tol);
@@ -1625,8 +1630,8 @@ impl NodePick {
         // The body this part was drawn from, read the way
         // [`NodePick::build`] reads it, so the two cannot disagree
         // about which body index means which body.
-        let drawn = sources
-            .and_then(|sources| sources.into_iter().find(|(ix, _, _, _)| *ix == self.body));
+        let drawn =
+            sources.and_then(|sources| sources.into_iter().find(|(ix, _, _, _)| *ix == self.body));
         let Some((_, body, _, _)) = drawn else {
             let fault = RimNameFault::NoBody {
                 node: self.node,
@@ -1920,7 +1925,7 @@ pub fn pick_face<T: topo::AtRestPolicy + Decide>(
 
     // Target standing, up front (docs: an error, never a silent miss).
     for target in targets {
-        eval.usable(target.node)?;
+        eval.built(target.node)?;
     }
     // One space: a ray is in one set of coordinates (A9, A11 (2)).
     if let Some(first) = targets.first() {

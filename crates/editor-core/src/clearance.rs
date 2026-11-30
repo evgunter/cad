@@ -1843,7 +1843,7 @@ fn framed_of<'e, T: topo::AtRestPolicy + geom_core::Decide>(
     let refuse = ClearanceRefusal::Selection;
     crate::names::interrogate::node_output_body(ev, sel.at, sel.body)
         .map_err(|standing| refuse(SelectionRefusal::NodeDidNotBuild(standing)))?
-    .map_err(|e| refuse(SelectionRefusal::no_body(sel, e)))
+        .map_err(|e| refuse(SelectionRefusal::no_body(sel, e)))
 }
 
 /// The faces a selection names in `body`, the selection's body in the
@@ -1936,10 +1936,11 @@ fn recorded_contact<T: topo::AtRestPolicy + geom_core::Decide>(
     fa: &[FaceKey],
     fb: &[FaceKey],
 ) -> Option<(topo::Cell, topo::Cell)> {
-    let value = ev.value(sel.at)?;
-    let carry = match &value.carry.members {
-        Some(_) => value.carry.member(usize::try_from(sel.body).ok()?),
-        None if sel.body == 0 => &value.carry,
+    // A value's carry, or a family's: its members' each at its place.
+    let held = ev.result(sel.at)?.carry()?;
+    let carry = match &held.members {
+        Some(_) => held.member(usize::try_from(sel.body).ok()?),
+        None if sel.body == 0 => held,
         None => return None,
     };
     let records = Arc::clone(&carry.contacts);
@@ -2060,16 +2061,14 @@ fn verify_witness(
     let framed_at = |sel: &Selection| -> Result<&crate::eval::Framed<f64>, String> {
         crate::names::interrogate::node_output_body(&ev, sel.at, sel.body)
             .map_err(|standing| {
-                format!(
-                    "the f64 rebuild has no value for a face of the violating pair: {standing}"
-                )
+                format!("the f64 rebuild has no value for a face of the violating pair: {standing}")
             })?
-        .map_err(|e| {
-            format!(
-                "the f64 rebuild has no body for a face of the violating pair: {}",
-                SelectionRefusal::no_body(sel, e)
-            )
-        })
+            .map_err(|e| {
+                format!(
+                    "the f64 rebuild has no body for a face of the violating pair: {}",
+                    SelectionRefusal::no_body(sel, e)
+                )
+            })
     };
     let (fx, fy) = (framed_at(sel_a)?, framed_at(sel_b)?);
     // In the frame the interval pass asked it in: the same structural

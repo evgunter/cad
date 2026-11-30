@@ -608,11 +608,15 @@ where
                 .zip(&each)
                 .map(|(&(seat, read), projected)| {
                     let of = at(seat, read)?;
+                    // A yield read whole is its family; one projected to a
+                    // member (`xs[i]`) is that member's one body.
                     Ok((
                         of,
                         read,
                         projected.as_ref().unwrap_or(unprojected),
-                        doc.yielding(read).map(|_| port_of(doc, read, of)),
+                        doc.yielding(read)
+                            .filter(|_| projected.is_none())
+                            .map(|_| port_of(doc, read, of)),
                     ))
                 })
                 .collect::<Result<Vec<_>, NodeErrorKind>>()?;
@@ -1046,7 +1050,8 @@ fn place<T: topo::AtRestPolicy + Decide>(
 /// **The family a read of `at` reaches whole** (D10 `[repetition]`):
 /// the family that stands at `at` outside its binder, or, in a member's
 /// view, the family the member stands for ([`super::NodeValue::whole`]);
-/// `None` where `at` is one value.
+/// `None` where `at` is one value — a projected member (`xs[i]`)
+/// among them, which is that member and never the family read whole.
 fn family_of<T: topo::AtRestPolicy + Decide>(
     results: &Results<T>,
     at: RecipeNodeId,
@@ -1056,6 +1061,21 @@ fn family_of<T: topo::AtRestPolicy + Decide>(
         super::NodeResult::Ok(value) => value.whole().map(Arc::as_ref),
         super::NodeResult::Failed(_) | super::NodeResult::Poisoned { .. } => None,
     }
+}
+
+/// **The family a member read of `at` takes its member out of**:
+/// [`family_of`], or, where a read of the same results already
+/// projected a member of it (`xs[i]`), the family that member was read
+/// out of ([`super::NodeValue::projected_from`]) — so a selection read
+/// again in projected results finds its member there.
+fn family_holding<T: topo::AtRestPolicy + Decide>(
+    results: &Results<T>,
+    at: RecipeNodeId,
+) -> Option<&super::FamilyResult<T>> {
+    family_of(results, at).or_else(|| match results.get(&at)? {
+        super::NodeResult::Ok(value) => value.projected_from.as_deref(),
+        _ => None,
+    })
 }
 
 /// **The port of `at` the read `var` reads**: a split's half by its
@@ -3218,7 +3238,7 @@ fn member_place<T: topo::AtRestPolicy + Decide>(
     let Some((family, at)) = selection_member(doc, slot, select, params)? else {
         return Ok(None);
     };
-    let members = match family_of(results, family) {
+    let members = match family_holding(results, family) {
         Some(of) => &of.members,
         None => {
             let value = value_as(results, family, super::family::FAMILY)?;
@@ -3240,7 +3260,7 @@ fn selection_table<T: topo::AtRestPolicy + Decide>(
     let Some((family, at)) = member else {
         return Ok(read_table(value_as(results, at, super::family::BODY)?));
     };
-    let Some(of) = family_of(results, *family) else {
+    let Some(of) = family_holding(results, *family) else {
         let value = value_as(results, *family, super::family::FAMILY)?;
         return Err(wrong_operand(value, *family, super::family::FAMILY));
     };
@@ -3585,7 +3605,7 @@ fn reads_projected<T: topo::AtRestPolicy + Decide>(
             // `[repetition]`); a read of one value takes no member.
             let port = port_of(doc, var, family);
             let held = results.get(&family).and_then(super::NodeResult::value);
-            let Some(of) = family_of(results, family) else {
+            let Some(of) = family_holding(results, family) else {
                 let value = value_as(results, family, super::family::FAMILY)?;
                 return Err(wrong_operand(value, family, super::family::FAMILY));
             };
@@ -3629,9 +3649,7 @@ fn reads_projected<T: topo::AtRestPolicy + Decide>(
 /// body at that port, alone at output 0, named as the family names it at
 /// its place ([`names::name_member`]), with the member's own carry; the
 /// empty value at a place that holds no body. The member alone is read:
-/// no other member's body is gathered. It keeps its family
-/// ([`super::NodeValue::whole`]), as an overlaid member does, so a
-/// selection read again in the projected results finds its member there.
+/// no other member's body is gathered.
 ///
 /// # Errors
 ///
@@ -3657,7 +3675,8 @@ fn member_projected<T: topo::AtRestPolicy + Decide>(
                 payload: empty.payload,
                 outputs: empty.outputs.into(),
                 carry: place.carry,
-                family: Some(Arc::new(family.clone())),
+                family: None,
+                projected_from: Some(Arc::new(family.clone())),
                 ..member.clone()
             },
         ));
@@ -3677,7 +3696,8 @@ fn member_projected<T: topo::AtRestPolicy + Decide>(
             payload: ValuePayload::Body(body),
             outputs: Arc::new([names]),
             carry: place.carry,
-            family: Some(Arc::new(family.clone())),
+            family: None,
+            projected_from: Some(Arc::new(family.clone())),
             ..member.clone()
         },
     ))
@@ -3764,13 +3784,18 @@ pub(super) fn project_selection<T: topo::AtRestPolicy + Decide>(
         Some((family, at)) => Ok(with_replaced(
             results,
             vec![member_projected(
-                family_of(results, family).ok_or_else(|| {
+                family_holding(results, family).ok_or_else(|| {
                     match value_as(results, family, super::family::FAMILY) {
                         Ok(value) => wrong_operand(value, family, super::family::FAMILY),
                         Err(refusal) => refusal,
                     }
                 })?,
-                port_of(doc, doc.selection(var).map_or(var, |s| doc.selected_body(s).read), family),
+                port_of(
+                    doc,
+                    doc.selection(var)
+                        .map_or(var, |s| doc.selected_body(s).read),
+                    family,
+                ),
                 &at,
             )?],
         )),
@@ -5315,15 +5340,24 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
                 Some(None) => return Err(NodeErrorKind::EmptyOperand { input: of }),
                 None => return Err(wrong_operand(value, of, super::family::BODY)),
             };
-            Ok((read, read_table(value), value.carry.clone(), vec![body], false))
+            Ok((
+                read,
+                read_table(value),
+                value.carry.clone(),
+                vec![body],
+                false,
+            ))
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     // The frame it computes in, its first operand's
     // ([`super::Framed::computing_among`]); every body is grafted into it
     // through its own placement ([`super::Framed::graft_into`]).
-    let frame =
-        super::Framed::computing_among(operands.iter().flat_map(|(_, _, _, bodies, _)| bodies.iter()))
-            .map_or(super::Frame::Own, |first| first.frame().clone());
+    let frame = super::Framed::computing_among(
+        operands
+            .iter()
+            .flat_map(|(_, _, _, bodies, _)| bodies.iter()),
+    )
+    .map_or(super::Frame::Own, |first| first.frame().clone());
     let mut named: Vec<(crate::VarId, Arc<NameTable>, Vec<topo::GraftKeys>)> =
         Vec::with_capacity(members.len());
     let mut pieces: Vec<super::Piece<T>> = Vec::with_capacity(members.len());

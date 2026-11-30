@@ -598,20 +598,22 @@ fn a_seat_re_pointed_to_a_source_of_the_same_body_is_named_through_it() {
 /// it.
 ///
 /// The eight, in `eval/wire.rs`, each a call of `whole()` or of one of
-/// the two readers over it (`family_of`, the family a read of a node
-/// reaches, standing or in a member's view; `family_bodies`, the family
-/// of bodies it gathers at a port, through `FamilyResult::bodies`):
-/// `member_place` and `selection_table` (`family_of`, the member a
-/// member read takes one out of); `reads_projected` and
-/// `project_selection` (a member read, seen as that member, `family_of`);
-/// `member_reads` and `wire_assemble` (a splice, or a yield,
-/// `family_bodies`); and `Seen::of` twice (the keys' own, over
-/// `Stand::whole`). Beside them the readers' own reads: `family_of`
-/// reads `whole()` once and `family_bodies` reads `family_of` once, and
-/// `Stand::whole` in `eval/mod.rs` reads `whole()`.
+/// the three readers over it (`family_of`, the family a read of a node
+/// reaches whole, standing or in a member's view; `family_holding`, the
+/// family a member read takes its member out of, a projected member's
+/// among them; `family_bodies`, the family of bodies a whole read
+/// gathers at a port, through `FamilyResult::bodies`): `member_place`,
+/// `selection_table`, `reads_projected` and `project_selection` (a
+/// member read, `family_holding`); `member_reads` and `wire_assemble` (a
+/// splice, or a yield, `family_bodies`); and `Seen::of` twice (the keys'
+/// own, over `Stand::whole`). Beside them the readers' own reads:
+/// `family_of` reads `whole()` once, `family_holding` and
+/// `family_bodies` read `family_of` once each, and `Stand::whole` in
+/// `eval/mod.rs` reads `whole()`.
 ///
-/// Blind spot: a read of `NodeValue::family` by the field, which
-/// nothing outside `whole()` and the overlay makes today.
+/// Blind spot: a read of `NodeValue::family` or
+/// `NodeValue::projected_from` by the field, which nothing outside
+/// `whole()`, `family_holding` and the overlay makes today.
 #[test]
 fn every_read_past_the_value_that_stands_is_counted() {
     let root = test_utils::source::repo_root(env!("CARGO_MANIFEST_DIR"));
@@ -623,6 +625,7 @@ fn every_read_past_the_value_that_stands_is_counted() {
         let hits = [
             ".whole()",
             "family_of(",
+            "family_holding(",
             "family_bodies(",
         ]
         .iter()
@@ -637,7 +640,7 @@ fn every_read_past_the_value_that_stands_is_counted() {
         found,
         [
             ("eval/mod.rs".to_owned(), 1),
-            ("eval/wire.rs".to_owned(), 10)
+            ("eval/wire.rs".to_owned(), 11)
         ],
         "a reader of a family past the member bound in its results was added or moved: say \
          which arm of `wire::seen_reads` sees its read, then count it here"

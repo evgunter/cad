@@ -492,7 +492,7 @@ fn four_way_schedule_memo_identity_on_rich_doc() {
     // revolve all Ok; exactly the bad extrude Failed and its subtract
     // Poisoned.
     assert!(seq.value(_ids[4]).is_some(), "union must succeed");
-    assert!(seq.value(_ids[5]).is_some(), "the ring must succeed");
+    assert!(seq.built(_ids[5]).is_ok(), "the ring must succeed");
     assert!(seq.value(_ids[7]).is_some(), "revolve must succeed");
     assert!(
         seq.value(_ids[8]).is_some(),

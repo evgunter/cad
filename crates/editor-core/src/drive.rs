@@ -1306,7 +1306,7 @@ pub(crate) fn first_unusable(
     doc: &Doc<ProfileProgram>,
     built: &Evaluation<f64>,
 ) -> Option<(SpokenNode, crate::Sentence)> {
-    let standing = built.order.iter().find_map(|&id| built.usable(id).err())?;
+    let standing = built.order.iter().find_map(|&id| built.built(id).err())?;
     let node = standing.node();
     let cause = built
         .node_error(node)

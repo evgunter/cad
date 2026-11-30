@@ -31,8 +31,7 @@ use geom_core::Decide;
 
 use super::memo::KeyHasher;
 use super::{
-    ContentKey, NamingKey, NodeError, NodeErrorKind, NodeResult, NodeStep, NodeValue,
-    tag,
+    ContentKey, NamingKey, NodeError, NodeErrorKind, NodeResult, NodeStep, NodeValue, tag,
 };
 use crate::doc::Doc;
 use crate::node::RecipeNodeId;
@@ -492,7 +491,7 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
         content_key: content.finish(),
         naming_key: NamingKey(naming.finish().0),
         sym: Arc::default(),
-        gathered: Arc::default(),
+        gathered: super::Gathered::default(),
     })
 }
 

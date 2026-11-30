@@ -526,7 +526,7 @@ fn a_member_reads_index_that_does_not_evaluate_is_refused_at_the_read() {
         ev.result(part)
     );
     assert!(
-        matches!(ev.result(s.pattern), Some(NodeResult::Ok(_))),
+        matches!(ev.result(s.pattern), Some(NodeResult::Members(_))),
         "the family below it is healthy: {:?}",
         ev.result(s.pattern)
     );

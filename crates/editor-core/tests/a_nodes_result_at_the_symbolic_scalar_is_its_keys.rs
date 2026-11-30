@@ -800,7 +800,9 @@ fn a_family_with_a_member_taken_from_an_earlier_leaf_carries_that_members_record
         "some members are taken and some rebuilt: {taken:?}"
     );
     let record = |ev: &Evaluation<Sym<Interval>>| {
-        let v = ev.value(row).expect("the row built");
+        let Some(NodeResult::Members(v)) = ev.result(row) else {
+            panic!("the row built: {:?}", ev.result(row).map(|_| ()))
+        };
         (v.sym.counts(), v.sym.registrations(), v.sym.read())
     };
     assert!(record(&fresh).0.decisions() > 0, "the family decided");

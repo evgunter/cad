@@ -521,7 +521,7 @@ fn ring_about_a_meet(a_origin: [f64; 3], a_tilt: f64) -> String {
     }));
     let (doc, _, ring) = fixture::circular(doc, block, meet, std::f64::consts::FRAC_PI_2, 3);
     let ev = eval(&doc);
-    format!("{:?}", ev.value(ring).expect("the ring builds").payload)
+    format!("{:?}", fixture::gathered(&ev, ring))
 }
 
 /// The spin that turns the world's x to `(0.6, 0, 0.8)` about its y:

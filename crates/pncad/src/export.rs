@@ -190,7 +190,10 @@ pub fn step_for_node(
 ) -> Result<String, ExportError> {
     // A family is several bodies, as a split is: refused naming its kind.
     let value = evaluation.usable(node).map_err(|standing| {
-        match (standing, evaluation.result(node).and_then(NodeResult::family)) {
+        match (
+            standing,
+            evaluation.result(node).and_then(NodeResult::family),
+        ) {
             (NodeStanding::Members { .. }, Some(family)) => ExportError::NotABody {
                 node,
                 kind: family.kind_name(),

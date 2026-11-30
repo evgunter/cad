@@ -583,7 +583,7 @@ fn a4_every_refusal_is_typed() {
     .expect("an index's count edit")
     .doc;
     let ev = eval_after(&lowered, Some(&ev));
-    assert!(ev.value(pat).is_some(), "the family is Ok at two");
+    assert!(ev.built(pat).is_ok(), "the family is Ok at two");
     assert!(
         matches!(
             error_of(&ev, live),

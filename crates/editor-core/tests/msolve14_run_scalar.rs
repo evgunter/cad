@@ -1305,7 +1305,7 @@ fn a2_over_a_wide_box_the_bolt_builds_its_copy_unbuilt() {
         ev.node_error(b.bolt)
     );
     assert!(
-        matches!(ev.result(b.pattern), Some(NodeResult::Ok(_))),
+        matches!(ev.result(b.pattern), Some(NodeResult::Members(_))),
         "the family builds over the box: {:?}",
         ev.node_error(b.pattern)
     );
@@ -1874,6 +1874,9 @@ fn structure<T: editor_core::EvalScalar>(
             let said = match ev.result(id) {
                 Some(NodeResult::Ok(v)) => {
                     format!("{} in {:?}", v.payload.kind_name(), doc.node_space(id))
+                }
+                Some(NodeResult::Members(family)) => {
+                    format!("{} in {:?}", family.kind_name(), doc.node_space(id))
                 }
                 Some(other) => format!("failed: {}", fault_class(other)),
                 None => "absent".to_string(),

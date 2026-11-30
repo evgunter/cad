@@ -218,7 +218,7 @@ fn inversion_is_total_on_boolean_split_revolve_and_pattern() {
     let ev = run(&doc);
     for &id in &ev.order {
         assert!(
-            ev.value(id).is_some(),
+            ev.built(id).is_ok(),
             "corpus node {id:?} failed: {:?}",
             ev.nodes.get(&id)
         );

@@ -428,6 +428,23 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         Some(self.result(node)?.family()?.bodies(port))
     }
 
+    /// **Whether the node built, or its standing**: a value, or a family
+    /// evaluated once per member ([`NodeResult::Members`]), which builds
+    /// as its members do and whose reads answer through the one door
+    /// ([`FamilyResult::bodies`]). The read a door makes that asks only
+    /// whether a node stands — its names, its pick, a resolution — rather
+    /// than for its one value ([`Self::usable`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::usable`], but never [`NodeStanding::Members`].
+    pub fn built(&self, id: RecipeNodeId) -> Result<(), NodeStanding> {
+        match self.usable(id) {
+            Ok(_) | Err(NodeStanding::Members { .. }) => Ok(()),
+            Err(standing) => Err(standing),
+        }
+    }
+
     /// **The node's value, or its standing** — the one read every door
     /// that needs a node's value makes, so the three ways to have none
     /// are spelled once, here, and a door's refusal carries the
@@ -1049,7 +1066,34 @@ pub struct FamilyResult<T: topo::AtRestPolicy + Decide> {
     pub sym: Arc<geom_core::sym::NodeRecord>,
     /// The family of bodies each port gathers, once ([`Self::bodies`]):
     /// shared by every clone, so every reader of one run gathers it once.
-    pub(crate) gathered: Arc<[std::sync::OnceLock<FamilyBodies<T>>; 2]>,
+    pub(crate) gathered: Gathered<T>,
+}
+
+/// **A family's gather memo** ([`FamilyResult::bodies`]): each port's
+/// family of bodies, gathered at most once and shared by every clone.
+/// A cache, not a part of the result: its `Debug` says nothing of what
+/// it holds, so a result reads the same whether or not a reader has
+/// gathered it yet.
+pub(crate) struct Gathered<T: topo::AtRestPolicy + Decide>(
+    Arc<[std::sync::OnceLock<FamilyBodies<T>>; 2]>,
+);
+
+impl<T: topo::AtRestPolicy + Decide> Default for Gathered<T> {
+    fn default() -> Self {
+        Self(Arc::default())
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> Clone for Gathered<T> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for Gathered<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Gathered")
+    }
 }
 
 impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
@@ -1083,7 +1127,7 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
     /// profile, a datum) refuses as the operand it is not, in its own
     /// word; a family whose names do not gather refuses as naming does.
     pub fn bodies(&self, port: u8) -> Result<&FamilyBodies<T>, NodeErrorKind> {
-        let slot = self.gathered.get(usize::from(port)).unwrap_or_else(|| {
+        let slot = self.gathered.0.get(usize::from(port)).unwrap_or_else(|| {
             unreachable!(
                 "node {:?}: a family's port {port} past a split's two",
                 self.node
@@ -1266,6 +1310,14 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// reads ([`Self::whole`]). `None` on every value an evaluation
     /// keeps.
     pub family: Option<Arc<FamilyResult<T>>>,
+    /// **The family a projected member was read out of**
+    /// (`wire::member_projected`, `xs[i]`): what a later read of the
+    /// same results finds the family by — a selection's own names among
+    /// them — where the projected value stands in for the family. Unlike
+    /// [`Self::family`] it is no view of the family: a key over the
+    /// value sees the member alone. `None` on every value an evaluation
+    /// keeps.
+    pub projected_from: Option<Arc<FamilyResult<T>>>,
     /// The node's verdict log (M4 PR 4, N5): every definite predicate
     /// decision made evaluating the node — those made before its
     /// content key (a profile's f64 precompute: the plane read, the
@@ -1352,6 +1404,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             carry: out.carry,
             coincidences: out.coincidences,
             family: None,
+            projected_from: None,
             verdicts: Arc::new(Vec::new()),
             escalations: Arc::new(Vec::new()),
             marks: Arc::default(),
@@ -1387,6 +1440,7 @@ impl NodeValue<f64> {
             marks: Arc::default(),
             motion: None,
             family: None,
+            projected_from: None,
             witness: WitnessSlot::default(),
             content_key: ContentKey(0),
             naming_key: NamingKey(0),
@@ -3627,7 +3681,7 @@ pub(crate) mod leaf {
             out.keys = ev
                 .order
                 .iter()
-                .filter_map(|&id| ev.value(id).map(|v| (id, v.content_key)))
+                .filter_map(|&id| ev.result(id)?.content_key().map(|key| (id, key)))
                 .collect();
         }
         if let Some(var) = want.measure {
@@ -4415,6 +4469,15 @@ impl<T: crate::mate::SolveScalar + EvalScalar> crate::mate::SolvedPoses<T> {
                         unreachable!("a placement is in its target")
                     };
                     placed.insert(id, Ok((space, value.motion.map(|m| m.to_affine()))));
+                }
+                // A family of placements placed its members, each by its
+                // own motion: the family is one placement in its target,
+                // carrying no one motion of its own, as its value did.
+                Some(NodeResult::Members(_)) => {
+                    let Some(space) = doc.node_space(id) else {
+                        unreachable!("a placement is in its target")
+                    };
+                    placed.insert(id, Ok((space, None)));
                 }
                 Some(NodeResult::Failed(error)) => {
                     if let NodeErrorKind::Mate(fault) = &error.kind {
@@ -5706,6 +5769,17 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
     let states: BTreeMap<RecipeNodeId, appearance::NodeState<'_>> = order
         .iter()
         .map(|&id| {
+            // A family's tables are the families of bodies its ports
+            // gather, through the one door, as a value's are its outputs'.
+            if let Some(NodeResult::Members(family)) = nodes.get(&id) {
+                let tables = (0u8..2)
+                    .map_while(|port| {
+                        let bodies = family.bodies(port).ok()?;
+                        Some((u32::from(port), bodies.table()))
+                    })
+                    .collect();
+                return (id, Ok(tables));
+            }
             let state = usable_in(nodes, id, || NodeStanding::NotEvaluated { node: id });
             (
                 id,
@@ -6379,6 +6453,7 @@ where
                 coincidences: out.coincidences,
                 motion: out.motion,
                 family: None,
+                projected_from: None,
                 verdicts: Arc::new(recorded.verdicts),
                 escalations,
                 marks: Arc::new(recorded.marks),

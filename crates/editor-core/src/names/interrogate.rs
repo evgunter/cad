@@ -474,9 +474,7 @@ pub(crate) fn table_at<T: topo::AtRestPolicy + Decide>(
     };
     // A family evaluated once per member answers through its variable:
     // the family of bodies its port yields.
-    if ev.result(node).and_then(crate::eval::NodeResult::family).is_none() {
-        ev.usable(node)?;
-    }
+    ev.built(node)?;
     let var = ev
         .at_var(at)
         .ok_or(InterrogateError::SeveralOutputs { node })?;
@@ -538,10 +536,13 @@ pub fn member_entity<T: topo::AtRestPolicy + Decide>(
         .members
         .members
         .get(ent.body as usize)?;
-    let own = own.output(port)?.table().name_of(&crate::names::EntityRef {
-        body: 0,
-        key: ent.key,
-    })?;
+    let own = own
+        .output(port)?
+        .table()
+        .name_of(&crate::names::EntityRef {
+            body: 0,
+            key: ent.key,
+        })?;
     Some((values.clone(), own.clone()))
 }
 
@@ -738,9 +739,7 @@ pub(crate) fn node_output_body<T: topo::AtRestPolicy + Decide>(
     match ev.usable(at) {
         Ok(value) => Ok(output_body(&value.payload, index)),
         Err(NodeStanding::Members { node }) => match ev.result(node) {
-            Some(crate::eval::NodeResult::Members(family)) => {
-                Ok(family_output_body(family, index))
-            }
+            Some(crate::eval::NodeResult::Members(family)) => Ok(family_output_body(family, index)),
             _ => unreachable!("a `Members` standing is a `Members` result"),
         },
         Err(standing) => Err(standing),

@@ -57,6 +57,31 @@ fn the_f64_lane_is_the_second_pass_bit_for_bit() {
         let ran = editor_core::eval::evaluate_running_pass_two::<f64>(&doc.doc, &opts, tol);
         for (&id, result) in &skipped.nodes {
             let second = ran.nodes.get(&id);
+            // A family: its logs, and each member's served profile form,
+            // as one value's.
+            if let (NodeResult::Members(f), Some(NodeResult::Members(g))) = (result, second) {
+                assert_eq!(
+                    (&f.verdicts, &f.escalations),
+                    (&g.verdicts, &g.escalations),
+                    "{}: family {id:?}: the log differs with the second pass run",
+                    doc.name
+                );
+                for ((at, v), (_, w)) in f.members.members.iter().zip(&g.members.members) {
+                    if let (ValuePayload::Profile(served), ValuePayload::Profile(run)) =
+                        (&v.payload, &w.payload)
+                    {
+                        assert_eq!(
+                            form(&served.validated),
+                            form(&run.validated),
+                            "{}: profile {id:?} member {at:?}: the served form is not the \
+                             second pass's",
+                            doc.name
+                        );
+                        profiles += 1;
+                    }
+                }
+                continue;
+            }
             let (NodeResult::Ok(v), Some(NodeResult::Ok(w))) = (result, second) else {
                 assert_eq!(
                     format!("{result:?}"),
