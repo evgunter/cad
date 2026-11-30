@@ -5682,12 +5682,18 @@ pub(super) fn place_crossing<T: Decide>(
 /// the face's trim.
 ///
 /// **Roots at the span's ends are deliberately NOT interior.** A root
-/// the band cannot separate from an endpoint is that endpoint's own
-/// incidence, and the endpoint rows own those (they mint a v-f or v-v
-/// record rather than a split, which is what a split at `t₀` could not
-/// do anyway — `split_edge`'s interiority trilean refuses it). Folding
-/// the two together here would have made an endpoint touch look like a
-/// crossing to every caller.
+/// the span's end rule gives an endpoint
+/// ([`geom_brep::curve_pair::Span::place_root`], as `cross` places every
+/// root: its chord to the end decided zero, or a run of the carrier
+/// everywhere decided on the surface joining it to the end, whatever its
+/// chord) is that endpoint's own incidence, and the endpoint rows own
+/// those (they mint a v-f or v-v record rather than a split, which is
+/// what a split at `t₀` could not do anyway — `split_edge`'s interiority
+/// trilean refuses it). Folding the two together here would have made an
+/// endpoint touch look like a crossing to every caller. A root near an
+/// end the rule does not give it, its chord in the band's gap, is no
+/// endpoint's: it is a window of `cross`'s refusal, read off the face or
+/// escalated ([`crossing_refused`]).
 ///
 /// **Every root is examined, and the FIRST interior one wins.** A
 /// segment through a wall meets it twice (a torus up to four times);

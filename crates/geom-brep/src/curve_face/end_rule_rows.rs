@@ -67,7 +67,7 @@ fn probe() {
         geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
     );
     let span = Span::new(&c, (0.0, 1.0));
-    let placed = super::cross::place(&span, &[9.5 * ZERO], band());
+    let placed = super::cross::place(&span, &[9.5 * ZERO], &|_| false, band());
     eprintln!(
         "J stated root 9.5 along: meetings={:?} refused={:?}",
         placed.meetings, placed.refused

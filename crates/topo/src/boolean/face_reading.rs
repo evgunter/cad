@@ -5,8 +5,14 @@
 //!
 //! - **A found meeting** strictly inside the span is placed in the trim
 //!   (`reduce::place_crossing`: a cone's far nappe told off first, then
-//!   `contain::placement_on_carrier`). One at an end of the span is that
-//!   end's: the vertex rows own it.
+//!   `contain::placement_on_carrier`). One at an end of the span, by the
+//!   span's end rule (`geom_brep::curve_pair::Span::place_root`), is that
+//!   end's: the vertex rows own it. One the rule gives its end by a run
+//!   (`Meeting::joined`) is read on the carrier alone, so it is the end
+//!   vertex's here only where no boundary member of the face reaches the
+//!   run ([`run_clear_of_boundary`]): the face then holds the end and the
+//!   root alike, or neither. Where the boundary may reach it, the reading
+//!   refuses the run as a limit.
 //! - **A window** holds no point of the face when none of its meetings
 //!   with the carrier can be: they are localized into clusters by
 //!   bisection (`localize`, a first- and a second-order bound on the
@@ -48,7 +54,9 @@ use geom_brep::curve_face::{
 };
 use geom_brep::curve_pair::Span;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign};
+
+pub(super) use geom_brep::curve_face::carrier_distance::{MedialDistance, distance, reach};
 
 use super::BooleanDecision;
 use super::BooleanError;
@@ -143,7 +151,12 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
     // The pose's singular point: `cross` answers the meetings other than the
     // apex, which the span crosses too where it holds it.
     if let Some(Pose::Through(apex)) = pose {
-        let on_span = match span.place_param(apex.at, band) {
+        // A root of the carrier on this surface, placed as `cross` places
+        // every root: by the span's end rule, its run read on the surface.
+        let on = |_, run| {
+            geom_brep::curve_face::carrier_distance::run_on(surface, carrier, run, band)
+        };
+        let on_span = match span.place_root(apex.at, on, band).map(|(place, _)| place) {
             Ok(geom_brep::curve_pair::Place::Inside) => Some(OnSpan::Inside { t: apex.at }),
             Ok(geom_brep::curve_pair::Place::End(end)) => Some(OnSpan::End(end)),
             Ok(geom_brep::curve_pair::Place::Past) => None,
@@ -163,6 +176,7 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
                 on_span,
                 kind: MeetingKind::Cross,
                 chart: None,
+                joined: None,
             };
             // Whether the meeting at `b` comes after the one at `a` along
             // the span from its start: an end before or after every inside
@@ -193,6 +207,21 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
     let nappe = super::reduce::cone_nappe(y, face, surface, band)?;
     let mut out = Vec::with_capacity(meetings.len());
     for m in meetings {
+        // An end's meeting by its run is the end vertex's only where the
+        // trim reads one side over the whole run.
+        if let Some(run) = m.joined
+            && !run_clear_of_boundary(y, face, surface, carrier, run, band)?
+        {
+            return Ok(FaceCrossings::Refused(Undecided {
+                window: run,
+                why: CrossWhy::Method {
+                    door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
+                    fault: geom_brep::curve_pair::MeetFault::Unsupported {
+                        pose: RUN_ACROSS_THE_TRIM,
+                    },
+                },
+            }));
+        }
         match (m.on_span, m.kind) {
             (OnSpan::End(_), MeetingKind::Cross) => out.push(FaceMeeting::End),
             // The arc's stretch inside the span is the span's: the end's
@@ -431,92 +460,6 @@ fn localize<T: Decide + Bounds>(
     }
 }
 
-/// A carrier's reach, ρ in the module docs.
-#[derive(Clone, Copy, Debug)]
-pub(super) enum MedialDistance<T> {
-    /// The distance to the medial axis.
-    Bounded(T),
-    /// A plane's: it has no medial axis, and its level sets do not bend.
-    Unbounded,
-}
-
-/// The carrier's reach; `None` for a kind with no distance here.
-pub(super) fn reach<T: Real>(surface: &geom::Surface<T>) -> Option<MedialDistance<T>> {
-    match *surface {
-        geom::Surface::Sphere { radius, .. } | geom::Surface::Cylinder { radius, .. } => {
-            Some(MedialDistance::Bounded(radius))
-        }
-        geom::Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => Some(MedialDistance::Bounded(
-            minor_radius.min(major_radius - minor_radius),
-        )),
-        geom::Surface::Plane { .. } => Some(MedialDistance::Unbounded),
-        // A sheet's medial axis reaches its apexes, and no distance to
-        // it is written yet.
-        geom::Surface::Cone { .. }
-        | geom::Surface::Spindle { .. }
-        | geom::Surface::Nurbs(_)
-        | geom::Surface::Approx(_) => None,
-    }
-}
-
-/// **A point's signed distance from the carrier, its foot on it, and the
-/// unit normal there** (the distance's gradient),
-/// posed well-conditioned (standing claim 1, `[simple.conditioned]`) and
-/// then read as exact: every quantity from `q − origin`, the surface's
-/// stored origin; an axis's offset as `|e × n|` and its direction as
-/// `n × (e × n)`, never `e − (e·n)n`, which cancels far along it; and the
-/// foot from `q` itself, `q − n̂·dist`, never `centre + w·(R/|w|)`, which
-/// rounds at the centre's scale however near `q` lies.
-pub(super) fn distance<T: Real>(
-    surface: &geom::Surface<T>,
-    q: Point3<T>,
-) -> Option<(T, Point3<T>, Vec3<T>)> {
-    // The foot along the unit normal through `q`, from a vector along it.
-    let read = |along: Vec3<T>, dist: T| {
-        let n = along.normalize();
-        Some((dist, q - n * dist, n))
-    };
-    match *surface {
-        geom::Surface::Sphere { frame, radius, .. } => {
-            let w = q - frame.origin();
-            read(w, w.norm() - radius)
-        }
-        geom::Surface::Cylinder { frame, radius, .. } => {
-            let (e, n) = (q - frame.origin(), frame.axis_unit().get());
-            let across = e.cross(n);
-            read(n.cross(across), across.norm() - radius)
-        }
-        geom::Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
-            let (e, n) = (q - frame.origin(), frame.axis_unit().get());
-            let (h, across) = (e.dot(n), e.cross(n));
-            let rho = across.norm();
-            let dist = ((rho - major_radius).powi(2) + h.powi(2)).sqrt() - minor_radius;
-            // Along `(ρ − R)·ô + h·n`, `ô` the axis offset's direction.
-            read(
-                n.cross(across).normalize() * (rho - major_radius) + n * h,
-                dist,
-            )
-        }
-        geom::Surface::Plane { frame, .. } => {
-            let n = frame.axis_unit().get();
-            read(n, (q - frame.origin()).dot(n))
-        }
-        geom::Surface::Cone { .. }
-        | geom::Surface::Spindle { .. }
-        | geom::Surface::Nurbs(_)
-        | geom::Surface::Approx(_) => None,
-    }
-}
-
 /// Whether the ball of `radius` about `foot`, on the carrier, holds no
 /// point of `face` (module docs).
 ///
@@ -533,33 +476,8 @@ pub(super) fn ball_off_face<T: Decide + Bounds>(
     rho: MedialDistance<T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    if let MedialDistance::Bounded(rho) = rho
-        && !matches!(
-            decide("bool_touch_ball_in_reach", Margin::of(rho - radius), band),
-            Ok(Sign::Positive)
-        )
-    {
+    if !ball_clear_of_boundary(y, face, foot, radius, rho, band)? {
         return Ok(false);
-    }
-    let f = y.proven_face(face);
-    // Every boundary member clear of the ball, an identity: any member not
-    // clear answers `false`, whatever an earlier member read ([`climb`],
-    // [`Answering::Any`]); a member in band is kept by its standing.
-    let not_clear = climb(Answering::Any, f.boundary(), |member| {
-        let clear_of_ball = match member {
-            BoundaryMember::Isolated { point, .. } => {
-                Ok(gap_clears((point - foot).norm(), radius, band))
-            }
-            BoundaryMember::Edge { edge, .. } => {
-                edge_clear_of_ball(y, edge.key(), foot, radius, band)
-            }
-        };
-        Rung::holds(clear_of_ball.map(|c| !c), (), BooleanError::refusal)
-    });
-    match not_clear {
-        Climb::Answered { answer, .. } => return answer.map(|()| false),
-        Climb::Undecided(e) => return Err(e),
-        Climb::Passed => {}
     }
     // OffCarrier → not clear (the foot is on the carrier by construction).
     let foot = crate::held::Held::constructed(foot, "the foot of the ball on the face's carrier");
@@ -596,6 +514,94 @@ pub(super) fn ball_off_face<T: Decide + Bounds>(
         Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
     }
 }
+
+/// **Whether the ball of `radius` about `foot`, on the carrier, meets
+/// the carrier in one disc that no boundary member of `face` reaches**
+/// (module docs): the radius decided below the carrier's reach
+/// (`bool_touch_ball_in_reach`), and every boundary vertex and edge
+/// decided clear of the ball. The face then holds all of that disc or
+/// none of it.
+///
+/// # Errors
+///
+/// A member's clearance in the band's gap, where no member is decided
+/// inside the ball.
+fn ball_clear_of_boundary<T: Decide + Bounds>(
+    y: &Body<T>,
+    face: FaceKey,
+    foot: Point3<T>,
+    radius: T,
+    rho: MedialDistance<T>,
+    band: Band,
+) -> Result<bool, BooleanError> {
+    if let MedialDistance::Bounded(rho) = rho
+        && !matches!(
+            decide("bool_touch_ball_in_reach", Margin::of(rho - radius), band),
+            Ok(Sign::Positive)
+        )
+    {
+        return Ok(false);
+    }
+    let f = y.proven_face(face);
+    // Every boundary member clear of the ball, an identity: any member not
+    // clear answers `false`, whatever an earlier member read ([`climb`],
+    // [`Answering::Any`]); a member in band is kept by its standing.
+    let not_clear = climb(Answering::Any, f.boundary(), |member| {
+        let clear_of_ball = match member {
+            BoundaryMember::Isolated { point, .. } => {
+                Ok(gap_clears((point - foot).norm(), radius, band))
+            }
+            BoundaryMember::Edge { edge, .. } => {
+                edge_clear_of_ball(y, edge.key(), foot, radius, band)
+            }
+        };
+        Rung::holds(clear_of_ball.map(|c| !c), (), BooleanError::refusal)
+    });
+    match not_clear {
+        Climb::Answered { answer, .. } => answer.map(|()| false),
+        Climb::Undecided(e) => Err(e),
+        Climb::Passed => Ok(true),
+    }
+}
+
+/// **Whether the run `(lo, hi)` of `carrier`, everywhere within the band
+/// of the face's carrier ([`geom_brep::curve_face::Meeting::joined`]),
+/// lies in a disc of that carrier no boundary member of `face` reaches**
+/// ([`ball_clear_of_boundary`]): the ball about the foot of the run's
+/// middle that holds the whole run, widened by `escalate`. The face then
+/// holds every point of the run or none, so the span's end and the root
+/// the run joins to it stand on one side of the trim, and the end
+/// vertex's own placement reads both. `false` on a carrier with no
+/// distance and foot here.
+///
+/// # Errors
+///
+/// [`ball_clear_of_boundary`]'s.
+fn run_clear_of_boundary<T: Decide + Bounds>(
+    y: &Body<T>,
+    face: FaceKey,
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    (lo, hi): (T, T),
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let Some(rho) = reach(surface) else {
+        return Ok(false);
+    };
+    let Some((dist, foot, _)) = distance(surface, carrier.eval(geom::mid_param(lo, hi))) else {
+        return Ok(false);
+    };
+    let speed = geom::carrier_speed::speed_range(carrier).1;
+    let radius =
+        geom_core::bisect::reach(speed, (lo, hi)) + dist.abs() + T::from_f64(band.escalate());
+    ball_clear_of_boundary(y, face, foot, radius, rho, band)
+}
+
+/// What the face reading refuses a joined end's meeting as, where the
+/// face's boundary may reach its run ([`run_clear_of_boundary`]): the
+/// trim is not read along a stretch here.
+const RUN_ACROSS_THE_TRIM: &str =
+    "a root joined to the span's end by a run the face's boundary may reach";
 
 #[cfg(test)]
 #[path = "face_reading_rows.rs"]

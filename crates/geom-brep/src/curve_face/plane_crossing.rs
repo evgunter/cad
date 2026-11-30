@@ -172,7 +172,8 @@ fn conic_plane_meet<T: Decide>(
         }
         Err(other) => unreachable!("the plane arm refuses in band only: {other:?}"),
     };
-    let placed = super::cross::place(span, &roots, band);
+    let on = |run| super::carrier_distance::run_on_plane(plane, span.carrier(), run, band);
+    let placed = super::cross::place(span, &roots, &on, band);
     if let Some(&(_, why)) = placed.refused.first() {
         return ConicPlaneMeet::Roots(match why {
             super::cross::PlaceWhy::End(diag) => Err(ConicRootFault::CrossingInterior(diag)),

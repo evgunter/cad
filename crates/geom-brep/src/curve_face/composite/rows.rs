@@ -565,7 +565,7 @@ fn admissible_candidates_of_one_shallow_crossing_place_three_ways() {
     let span = Span::new(&carrier, (0.0, 1.0));
     let at = |candidate: f64| {
         assert!(z(candidate).abs() <= ZERO, "{candidate} reads on the plane");
-        let placed = crate::curve_face::cross::place(&span, &[candidate], band());
+        let placed = crate::curve_face::cross::place(&span, &[candidate], &|_| false, band());
         (placed.meetings, placed.refused.len())
     };
     let (inside, refused) = at(root);

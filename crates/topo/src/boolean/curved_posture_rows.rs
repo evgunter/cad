@@ -377,6 +377,7 @@ fn a_refusal_is_read_by_every_window_and_its_found_crossing() {
         on_span: OnSpan::Inside { t: 0.5 },
         kind: MeetingKind::Cross,
         chart: None,
+        joined: None,
     };
     let got = read(&[graze, graze], vec![crossing]);
     assert!(
