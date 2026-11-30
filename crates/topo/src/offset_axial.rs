@@ -2216,9 +2216,7 @@ fn mint_carrier<T: Decide>(
         if let Curve3::Circle(seam) = old
             && latitude_posture(frame, seam.frame().axis_line(), band)?.is_none()
         {
-            let seam_frame = seam.frame();
-            let (axis, u_ref) = (seam_frame.axis(), seam_frame.u_ref());
-            return Ok(latitude_circle(frame, p_start, axis, u_ref));
+            return Ok(latitude_circle(frame, p_start, seam.frame()));
         }
         return match (&ca.old, old) {
             // A plane's and a cone's offsets are rigid translations, so
@@ -2598,14 +2596,12 @@ fn mint_carrier<T: Decide>(
         }
         Curve3::Circle(circle_5) => {
             let circle = circle_5.frame();
-            let carrier_frame = circle;
-            let (axis, u_ref) = (carrier_frame.axis(), carrier_frame.u_ref());
             // A LATITUDE circle: coaxial with the body, so its centre
             // stays on the axis and its radius is the corner's own.
             if let Some(what) = latitude_posture(frame, circle.axis_line(), band)? {
                 return Err(refuse(what));
             }
-            Ok(latitude_circle(frame, p_start, axis, u_ref))
+            Ok(latitude_circle(frame, p_start, circle))
         }
         _ => Err(refuse(
             "an edge between two different surfaces whose curve is neither a line nor a circle",
@@ -2847,15 +2843,12 @@ fn latitude_posture<T: Decide>(
 fn latitude_circle<T: Real>(
     frame: &Frame<T>,
     p_start: Point3<T>,
-    axis: Vec3<T>,
-    u_ref: Vec3<T>,
+    seam: geom::Frame<T>,
 ) -> Curve3<T> {
-    Curve3::circle(
-        frame.axis.foot(p_start),
-        axis,
+    Curve3::Circle(geom::Circle::new(
+        seam.with_origin(frame.axis.foot(p_start)),
         frame.radial(p_start).norm(),
-        u_ref,
-    )
+    ))
 }
 
 /// The parameter `t` of an end of `carrier`, metered against the

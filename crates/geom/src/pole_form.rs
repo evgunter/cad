@@ -18,7 +18,7 @@
 //! carriers ([`sphere_meridian`], [`cone_generator`]). It says what the
 //! cut is, not where a door makes it.
 
-use geom_core::{Point3, Real, RigidMotion, Vec3};
+use geom_core::{Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use crate::Curve3;
 
@@ -28,7 +28,7 @@ use crate::Curve3;
 /// nothing to round: `half_turn`'s `2(d·â)â − d` reads the rounding of
 /// `d·â` into the result. One operation, two spellings, because the
 /// meridian carriers take an azimuth and must state it bit for bit.
-pub fn azimuths<T: Real>(d: Vec3<T>) -> [Vec3<T>; 2] {
+pub fn azimuths<V: Copy + core::ops::Neg<Output = V>>(d: V) -> [V; 2] {
     [d, -d]
 }
 
@@ -67,28 +67,39 @@ pub fn half_turn_curve<T: Real>(
             place(o),
             dir.half_turned(axis).map_scalar(&entry),
         )),
-        Curve3::Circle(c) => Some(Curve3::circle(
-            place(c.frame().origin()),
-            turn(c.axis()),
+        // The circle's own frame turned: a rigid image of held axes, so
+        // nothing degenerates and the turned pair is restated square.
+        Curve3::Circle(c) => Some(Curve3::Circle(crate::Circle::new(
+            crate::Frame::of_motion(&RigidMotion::squared(
+                place(c.frame().origin()),
+                turn(c.axis()),
+                turn(c.u_ref()),
+            )),
             c.radius(),
-            turn(c.u_ref()),
-        )),
+        ))),
         _ => None,
     }
 }
 
-/// The sphere's meridian at azimuth `d` (a unit direction perpendicular
-/// to `axis`): the circle through both poles with normal `axis × d` and
-/// reference direction `axis`, so `θ = 0` is the pole `center +
-/// axis·radius`, `θ = π/2` the equator point `center + d·radius`, and
-/// `θ = π` the other pole.
+/// The sphere's meridian at azimuth `d`: the circle through both poles
+/// with normal `axis × d` and reference direction `axis`, so `θ = 0` is
+/// the pole `center + axis·radius`, `θ = π/2` the equator point
+/// `center + d·radius`, and `θ = π` the other pole. `axis` and `d` are
+/// directions the caller holds, `d` square to `axis` (the sphere frame's
+/// seam either way round, or a radial the caller decided off the axis),
+/// so nothing is decided here: the frame is the one they state
+/// ([`RigidMotion::squared`]), its stated-point read kept.
 pub fn sphere_meridian<T: Real>(
     center: Point3<T>,
     radius: T,
-    axis: Vec3<T>,
-    d: Vec3<T>,
+    axis: UnitVec3<T>,
+    d: UnitVec3<T>,
 ) -> Curve3<T> {
-    Curve3::circle(center, axis.cross(d), radius, axis)
+    let (axis, d) = (axis.get(), d.get());
+    Curve3::Circle(crate::Circle::new(
+        crate::Frame::of_motion(&RigidMotion::squared(center, axis.cross(d), axis)),
+        radius,
+    ))
 }
 
 /// The cone's generator in `frame`'s `w`–`u` plane: the line through the
@@ -122,8 +133,13 @@ mod tests {
             frame: crate::Frame::new(center, axis, u_ref),
             radius,
         };
-        for (k, d) in azimuths(u_ref).into_iter().enumerate() {
-            let m = sphere_meridian(center, radius, axis, d);
+        let (held_axis, held_u) = (
+            crate::stated_direction(axis),
+            crate::stated_direction(u_ref),
+        );
+        for (k, d) in azimuths(held_u).into_iter().enumerate() {
+            let m = sphere_meridian(center, radius, held_axis, d);
+            let d = d.get();
             assert!(
                 (m.eval(0.0) - (center + axis * radius)).norm() < 1e-15,
                 "{k}: θ = 0"
@@ -138,7 +154,7 @@ mod tests {
             assert!((sphere.eval(u, 0.0) - at).norm() < 1e-14, "{k}: azimuth");
         }
         let twin = half_turn_curve(
-            &sphere_meridian(center, radius, axis, u_ref),
+            &sphere_meridian(center, radius, held_axis, held_u),
             crate::Line {
                 origin: center,
                 dir: crate::stated_direction(axis),
@@ -146,7 +162,7 @@ mod tests {
             |x| x,
         )
         .unwrap();
-        let other = sphere_meridian(center, radius, axis, -u_ref);
+        let other = sphere_meridian(center, radius, held_axis, -held_u);
         for t in [0.3, 1.1, 2.9] {
             assert!(
                 (twin.eval(t) - other.eval(t)).norm() < 1e-14,

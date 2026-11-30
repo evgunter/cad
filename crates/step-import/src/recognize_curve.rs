@@ -642,12 +642,17 @@ pub(crate) fn try_circle(
     if file.read(STEP_RECOGNIZED_RESIDUAL, residual) != Read::Zero {
         return Ok(None);
     }
-    let circle = Curve3::circle(
-        plus_zero_point(center),
-        plus_zero(axis),
+    // `axis` and `u_ref` are each decided above (`checked_direction`,
+    // backing off where either has none), so the frame is the one the
+    // pair states.
+    let circle = Curve3::Circle(geom::Circle::new(
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared(
+            plus_zero_point(center),
+            plus_zero(axis),
+            plus_zero(u_ref),
+        )),
         radius,
-        plus_zero(u_ref),
-    );
+    ));
     Ok(Some((circle, residual, (!closed).then_some(total))))
 }
 

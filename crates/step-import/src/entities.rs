@@ -1793,7 +1793,7 @@ impl<'a> Resolver<'a> {
                        refuses rather than guessing a splitting",
             });
         };
-        let (center, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
+        let (center, axis) = (frame.origin(), frame.axis_unit());
         // The file's one statement about this closed face's boundary
         // must lie on its surface, read at the file's band.
         let p = self.vertex(id, vertex_id)?;
@@ -1822,13 +1822,10 @@ impl<'a> Resolver<'a> {
         let (nv, sv) = (self.mint_id(), self.mint_id());
         vertices.insert(nv, north);
         vertices.insert(sv, south);
-        let mut meridian = |d: Vec3<f64>| -> Result<u64, StepImportError> {
+        let mut meridian = |d: geom_core::UnitVec3<f64>| -> Result<u64, StepImportError> {
             let eid = self.mint_id();
             let carrier = signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
-                center,
-                radius,
-                axis.get(),
-                d,
+                center, radius, axis, d,
             ));
             let (t0, t1) = geometry::endpoint_params(eid, &carrier, north, south, false)?;
             edges.insert(
@@ -1847,7 +1844,7 @@ impl<'a> Resolver<'a> {
             );
             Ok(eid)
         };
-        let [seam_azimuth, pi_azimuth] = geom::pole_form::azimuths(u_ref);
+        let [seam_azimuth, pi_azimuth] = geom::pole_form::azimuths(frame.u_ref_unit());
         let through_pi = meridian(pi_azimuth)?;
         let through_seam = meridian(seam_azimuth)?;
 

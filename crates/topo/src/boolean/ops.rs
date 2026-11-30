@@ -7289,6 +7289,31 @@ impl Recharts {
     }
 }
 
+/// **The cut's meridian arc's frame**: about `w`, the meridian plane's
+/// decided normal reversed, its seam the low end's offset `from` the
+/// centre over the radius `r`. The raw offset's part square to `w` is
+/// decided a direction (`bool_sphere_cut_arc_seam`), and the frame is
+/// then the one `w` and the seam state ([`geom_core::RigidMotion::squared`]),
+/// its stated-point read at an enclosure scalar kept.
+///
+/// # Errors
+///
+/// The seam's refusal: the low end on the meridian's axis, or an offset
+/// not a finite direction, or in the band.
+fn meridian_arc<T: Decide>(
+    center: Point3<T>,
+    w: Vec3<T>,
+    (from, r): (Vec3<T>, T),
+    band: Band,
+) -> Result<geom::Frame<T>, geom_core::UnitVec3Error> {
+    geom_core::UnitVec3::new(from - w * w.dot(from), "bool_sphere_cut_arc_seam", band)?;
+    Ok(geom::Frame::of_motion(&geom_core::RigidMotion::squared(
+        center,
+        w,
+        from / r,
+    )))
+}
+
 /// **The sphere cut's meridian plane** on its normal `k`, which the
 /// cut decided a direction (`bool_sphere_cut_meridian`), and `h` square
 /// to it: the frame they state ([`geom_core::RigidMotion::squared`]),
@@ -7773,7 +7798,17 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         // `(0, π]`: the cross term's sign is known, and where both ends
         // are poles it is a rounded zero of either sign.
         let span = w.dot(u_arc.cross(to_hi)).abs().atan2(u_arc.dot(to_hi));
-        let carrier = geom::Curve3::circle(cut.center, w, r, u_arc);
+        let carrier = geom::Curve3::Circle(geom::Circle::new(
+            meridian_arc(cut.center, w, (p_lo - cut.center, r), band).map_err(|refusal| {
+                match refusal {
+                    geom_core::UnitVec3Error::Escalated(diag) => esc(diag),
+                    _ => refuse(
+                        "the cut's low end stands on its meridian's axis: its arc has no seam",
+                    ),
+                }
+            })?,
+            r,
+        ));
         let plane = body.add_surface(geom::Surface::Plane {
             frame: meridian_plane(cut.center, k, h),
         });
