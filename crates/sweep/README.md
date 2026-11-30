@@ -1073,12 +1073,14 @@ CONCAVE ruled band — the material-adding side, the fill covering the region
 under the arc — is pinned through the extrude door too: a rod's section
 standing on a block's top edge (the sunk rod,
 `crates/sweep/tests/review_fillet_h7_r1_probes.rs`, `ΔV = +2·A·L`). The
-`CylinderCylinderCylinder` consumer — two parallel rods fused along a
-common ruling — comes through either door: the extrude of the two
-circles' major arcs, and the union of two extruded rods, which builds
-the same body. Both of its creases are concave, and the bands add the
-region under the waist between the two rods' arcs and the ball, at
-`ΔV = +2·A·L` (`crates/sweep/tests/a_fused_rod_pair_fillets_its_concave_creases.rs`).
+`CylinderCylinderCylinder` consumer is a pair of parallel rods meeting
+along a common ruling, on either side, each through either door. The
+waist (the extrude of the two circles' major arcs, or `rod ∪ rod`) has
+concave creases, and its bands add the region under the waist between
+the two rods' arcs and the ball, at `ΔV = +2·A·L`. The lens (the
+extrude of the two minor arcs, or `rod ∩ rod`) has convex creases, and
+its bands remove the lens's tips, at `ΔV = −2·A·L`
+(`crates/sweep/tests/a_rod_pair_fillets_its_cylinder_cylinder_creases.rs`).
 
 ## Conventions every sweep keeps
 

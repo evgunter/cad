@@ -311,6 +311,7 @@ pub use ssi::{
 #[doc(hidden)]
 pub use ssi::{charted_nurbs_mints, implicit_pair_marches};
 pub use tangent::{
-    TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet, tangent_span_bounds,
+    TANGENT_DRIFT_COAXIAL, TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
+    tangent_span_bounds,
 };
 pub use torus_convention::{TorusConvention, TorusRefusal, TorusStanding};

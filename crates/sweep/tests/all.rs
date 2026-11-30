@@ -1254,8 +1254,8 @@ mod review_fillet_h6_r2_probes;
 #[path = "review_blend_k_rk_probes.rs"]
 mod review_blend_k_rk_probes;
 
-#[path = "a_fused_rod_pair_fillets_its_concave_creases.rs"]
-mod a_fused_rod_pair_fillets_its_concave_creases;
+#[path = "a_rod_pair_fillets_its_cylinder_cylinder_creases.rs"]
+mod a_rod_pair_fillets_its_cylinder_cylinder_creases;
 
 #[path = "fillet_h7_transverse_cap.rs"]
 mod fillet_h7_transverse_cap;
@@ -1383,6 +1383,9 @@ mod wire_loft_end_profile_lift;
 
 #[path = "wedge_end_doors.rs"]
 mod wedge_end_doors;
+
+#[path = "edge_join_pair_loci.rs"]
+mod edge_join_pair_loci;
 
 #[path = "a_knife_edge_fillet_builds_where_its_ball_is_defined.rs"]
 mod a_knife_edge_fillet_builds_where_its_ball_is_defined;

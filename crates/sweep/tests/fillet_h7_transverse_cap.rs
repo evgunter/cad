@@ -667,7 +667,7 @@ fn a_cut_off_arc_at_the_wrong_radius_or_centre_is_refused_at_the_attachment_gate
 /// its end faces by the plane–plane band's own cut-off. The
 /// parallel-cylinder union (the `CylinderCylinderCylinder` consumer)
 /// builds and carves in
-/// `a_fused_rod_pair_fillets_its_concave_creases.rs`.
+/// `a_rod_pair_fillets_its_cylinder_cylinder_creases.rs`.
 #[test]
 fn a_box_edge_is_cut_off_at_its_end_faces() {
     let body = cube::<f64>(1.0, tol());
