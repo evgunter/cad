@@ -184,14 +184,6 @@ impl<T: Real> CornerArm<T> {
         Self(own.bounds().min(next.bounds()))
     }
 
-    /// The arm of the turn between a bound with reach `edge` and a
-    /// divider of a corner whose arm is `divider`: the lesser at each
-    /// bound, the divider standing for no more than its corner's part.
-    #[must_use]
-    pub fn beside_divider(edge: EdgeReach<T>, divider: Self) -> Self {
-        Self(edge.bounds().min(divider.0))
-    }
-
     /// The arm stated outright, for a row with no corner to read.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
