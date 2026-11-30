@@ -520,7 +520,13 @@ where
         Node::Split { target, tool } => {
             let of = at(O::Target, target.read)?;
             let posed = pose::eval_posed(doc, unprojected, O::Tool, *tool, env.lane.params, tol)?;
-            carries_datums(doc, unprojected, *tool, copy_reach(results, of, band(tol)?), tol)?;
+            carries_datums(
+                doc,
+                unprojected,
+                *tool,
+                copy_reach(results, of, band(tol)?),
+                tol,
+            )?;
             wire_split(
                 &crate::verbs::split::split(),
                 id,
@@ -533,7 +539,13 @@ where
         Node::Mirror { body, plane } => {
             let of = at(O::Body, body.read)?;
             let posed = pose::eval_posed(doc, unprojected, O::Plane, *plane, env.lane.params, tol)?;
-            carries_datums(doc, unprojected, *plane, copy_reach(results, of, band(tol)?), tol)?;
+            carries_datums(
+                doc,
+                unprojected,
+                *plane,
+                copy_reach(results, of, band(tol)?),
+                tol,
+            )?;
             wire_mirror(body.read, of, posed, results, tol)
         }
         Node::Subtract { from, tool } => {
@@ -650,8 +662,16 @@ where
                     names::empty(),
                 ))),
             )]);
-            let folded =
-                fold_with(doc, &own, unprojected, id, constraints, FoldAs::Datum, env, tol)?;
+            let folded = fold_with(
+                doc,
+                &own,
+                unprojected,
+                id,
+                constraints,
+                FoldAs::Datum,
+                env,
+                tol,
+            )?;
             let placed = folded.motion;
             let frame = placed.unwrap_or_else(RigidMotion::identity);
             let datum = crate::mate::DatumFrame::new(frame, folded.own, folded.passed);
@@ -946,16 +966,9 @@ where
         let arm = crate::mate::solve::bundle_arm(reach, &mates, &values).map_err(|f| fault(*f))?;
         for (mate, on, to, to_flipped, orient) in charted.iter().filter(|_| !values.is_empty()) {
             let found = match fold {
-                FoldAs::Carries(_) => crate::mate::value::Chart::of(
-                    *mate,
-                    on,
-                    to,
-                    *to_flipped,
-                    *orient,
-                    arm,
-                    b,
-                    tol,
-                )?,
+                FoldAs::Carries(_) => {
+                    crate::mate::value::Chart::of(*mate, on, to, *to_flipped, *orient, arm, b, tol)?
+                }
                 FoldAs::Datum => crate::mate::value::Chart::selected_of(
                     *mate,
                     on,
@@ -1014,7 +1027,10 @@ where
     // A copy carries what its reads of datums use their turns at: its
     // own points, about its target space's origin.
     if matches!(fold, FoldAs::Carries(_)) && !passed.is_empty() {
-        let first = mates.first().map(|m| m.mate).or(values.first().map(|v| v.value));
+        let first = mates
+            .first()
+            .map(|m| m.mate)
+            .or(values.first().map(|v| v.value));
         let unleverable = |refusal| {
             fault(MateFault::Unleverable {
                 mate: first.unwrap_or_else(|| unreachable!("a datum is read by a mate or a value")),
@@ -2692,7 +2708,12 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
             Ok(crate::mate::SolveScalar::upper(o.norm()))
         });
         cells
-            .chain(poses.collect::<Result<Vec<_>, NodeErrorKind>>()?.into_iter().map(Ok))
+            .chain(
+                poses
+                    .collect::<Result<Vec<_>, NodeErrorKind>>()?
+                    .into_iter()
+                    .map(Ok),
+            )
             .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r)))
     };
     for (index, var, _) in &poses {

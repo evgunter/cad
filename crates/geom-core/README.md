@@ -537,7 +537,7 @@ This section is where that rule's parts live.
   where `R` is at least the box). `R` is read through one `Tolerance`
   door, never a site's own constant. A read made before the extent it is
 consumed over exists (a trace read through a face chart's turn before
-the profile's loops resolve) is a selection: its pose is decided over the
+the profile's loops resolve, a datum's turn before its readers) is a selection: its pose is decided over the
 session box, and its conditioning by the carriage that consumes it. A formula that loses digits where its
   result is decided (a squared residual over a small `2r`) is re-posed
   (as a distance). A stored form that loses digits is re-minted in a

@@ -95,7 +95,11 @@ fn backwards() -> Orientation {
 
 /// A square of side `side` drawn on `datum`'s frame and extruded `side`:
 /// the document, the profile and the boss.
-fn boss_on(doc: ProfileDoc, datum: RecipeNodeId, side: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+fn boss_on(
+    doc: ProfileDoc,
+    datum: RecipeNodeId,
+    side: f64,
+) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let own = doc.output(datum, 0).expect("a datum defines its frame");
     let (doc, profile) = fixture::insert(
         doc,
@@ -196,7 +200,10 @@ fn band(arm: f64) -> f64 {
 #[test]
 fn a_boss_on_a_near_pole_datum_is_decided_over_its_own_points() {
     let height = 10.0;
-    let (small, cube) = (2.0 * (2f64.sqrt() + 3.0 * height), 500.0 * 3f64.sqrt() + height);
+    let (small, cube) = (
+        2.0 * (2f64.sqrt() + 3.0 * height),
+        500.0 * 3f64.sqrt() + height,
+    );
     assert!(
         1.5 * band(small) < band(cube),
         "FIXTURE: the unit boss's band {} sits inside the cube's {}",
@@ -211,7 +218,10 @@ fn a_boss_on_a_near_pole_datum_is_decided_over_its_own_points() {
     let ev = eval(&doc);
     let (got, small) = (outcome(&ev, datum), outcome(&ev, unit));
     assert!(got.is_ok(), "the datum lands at tilt {tilt}: {got:?}");
-    assert!(small.is_ok(), "the unit boss builds at tilt {tilt}: {small:?}");
+    assert!(
+        small.is_ok(),
+        "the unit boss builds at tilt {tilt}: {small:?}"
+    );
     let refused = match outcome(&ev, wide) {
         Err(Some(refused)) => refused,
         // The profile refused first, its loops already past the band.
@@ -321,7 +331,10 @@ fn a_read_of_a_datums_xy_plane_is_decided_at_its_origin() {
         let got = outcome(&ev, datum);
         assert!(got.is_ok(), "the datum lands at tilt {tilt}: {got:?}");
         match outcome(&ev, cube) {
-            Ok(()) => assert!(lands, "the cube builds inside the datum's band, tilt {tilt}"),
+            Ok(()) => assert!(
+                lands,
+                "the cube builds inside the datum's band, tilt {tilt}"
+            ),
             Err(Some(refused)) => assert!(
                 !lands && datum_backwards(refused, datum),
                 "the cube refuses the datum backwards inside its band alone, tilt {tilt}: \
@@ -347,14 +360,15 @@ fn a_datum_flush_on_a_cap_at_the_origin_carries_its_readers() {
     let (doc, body, copy) = tilted_block(0.0, 1.0);
     let (doc, datum) = datum_on(doc, (body, copy), CapEnd::Start, backwards());
     let own = doc.output(datum, 0).expect("a datum defines its frame");
-    let (doc, cube) = cube_on(
-        doc,
-        RoleRead::through(Operand::Var(own), PoseRole::Xy),
-        1.0,
-    );
+    let (doc, cube) = cube_on(doc, RoleRead::through(Operand::Var(own), PoseRole::Xy), 1.0);
     let (doc, profile, boss) = boss_on(doc, datum, 0.5);
     let ev = eval(&doc);
-    for (what, node) in [("datum", datum), ("cube", cube), ("profile", profile), ("boss", boss)] {
+    for (what, node) in [
+        ("datum", datum),
+        ("cube", cube),
+        ("profile", profile),
+        ("boss", boss),
+    ] {
         let got = outcome(&ev, node);
         assert!(got.is_ok(), "the {what} builds: {got:?}");
     }

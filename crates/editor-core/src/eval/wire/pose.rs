@@ -250,7 +250,9 @@ pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         Some(VarDef::Pose(def)) => def
             .reads()
             .into_iter()
-            .flat_map(|(_, &inner, role, _)| datum_charts(doc, results, RoleRead { read: inner, role }))
+            .flat_map(|(_, &inner, role, _)| {
+                datum_charts(doc, results, RoleRead { read: inner, role })
+            })
             .collect(),
         _ => Vec::new(),
     }

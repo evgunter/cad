@@ -1835,8 +1835,12 @@ impl<T: SolveScalar> DatumChart<T> {
                 refusal: Box::new(refusal),
             }))
         };
-        let arm = super::solve::arm_of(reach.map_err(unleverable)?, [(&self.on, &self.to)], &self.values)
-            .map_err(unleverable)?;
+        let arm = super::solve::arm_of(
+            reach.map_err(unleverable)?,
+            [(&self.on, &self.to)],
+            &self.values,
+        )
+        .map_err(unleverable)?;
         if arm.decides_over(band).is_err() {
             return Ok(());
         }

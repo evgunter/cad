@@ -12,7 +12,9 @@
 # sweep's station step, which selects each station's roll as a reference
 # vector, while each lane mints the station's frame from the tangent read
 # there; and a face's chart a trace reads before the profile's loops
-# resolve, whose conditioning each carriage that consumes it decides. A turn a claim consumes owes the conditioning, and
+# resolve, or a datum's turn minted before its readers, whose
+# conditioning each carriage that consumes it decides. A turn a claim
+# consumes owes the conditioning, and
 # nothing in the type tells the two apart, so the callers are pinned here.
 #
 # THE SCAN: every Rust file under crates/, demos/ and benches/ (src,
@@ -33,8 +35,9 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 HOME_FILE=crates/geom-core/src/linalg/rigid_motion.rs
-# file count: the definition, the sweep's station step, and a face's
-# chart selected before what it carries exists (DESIGN `[placement]`).
+# file count: the definition, the sweep's station step, and the chart
+# a face's frame or a datum selects before what it carries exists
+# (DESIGN `[placement]`, `[placement.datums]`).
 CALLERS=(
   "$HOME_FILE 1"
   'crates/sweep/src/skin.rs 1'

@@ -466,7 +466,11 @@ fn a_datum_flush_on_a_cap_through_its_spaces_origin_lands_at_each_sense() {
             continue;
         };
         let outcome = session.perform(op);
-        assert!(outcome.refusal.is_none(), "flip {flip}: {:?}", outcome.refusal);
+        assert!(
+            outcome.refusal.is_none(),
+            "flip {flip}: {:?}",
+            outcome.refusal
+        );
         session.pump();
         let (o, z) = datum_frame(&session, datum);
         assert!(
