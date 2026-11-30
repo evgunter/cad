@@ -2,7 +2,7 @@
 id: a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth
 kind: issue
 title: A cell whose side lies a rounding off a curved edge it does not hold is read by no presentation at any depth, so the collinear-cap drum's own body runs out of depth at f64
-status: dispatched
+status: open
 opened: 2026-11-17
 priority: P0
 cost: M
@@ -170,3 +170,11 @@ alone, and this row's cell is reached by every drum of the family now.
   pins `Holds` (its name kept, as the slow set lists it). The radius-0.7
   drum, whose half-circles are drawn by hand, is still this row's
   witness.
+- 2026-11-30 (EMBED orchestrator): the lune unit (PR 7113) landed with
+  EMBED's second landing (PR 7679, main `1c22480bae`, 24 Nov). It read
+  the posed instance above (the lune's hollow, by the posed extent),
+  not this row's drum. The collinear-cap drum holds since LATHE's PR
+  7414 (note of 25 Nov). What is left is the radius-0.7 drum, whose
+  half-circles are drawn by hand
+  (`a_drum_of_radius_0_7_runs_out_of_depth_off_its_half_circle`). The
+  row is open again and moved to EMBEDCORNER, `beside_curve`'s ground.
