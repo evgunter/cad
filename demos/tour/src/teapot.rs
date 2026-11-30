@@ -1869,22 +1869,27 @@ pub fn wall3_pinned(e: &BooleanError, tol: Tol) -> bool {
         )
 }
 
-/// **The spout's union, measured** at the printed resolution beside its
-/// two operands: `(union, cup, spout)` volumes, or `None` where the union
+/// **The spout's union, measured** at `1024·ε` beside its two operands: `(union, cup, spout)` volumes, or `None` where the union
 /// refuses (ε = 1e-12, [`wall3_probe`]).
 ///
 /// # Panics
 ///
-/// Where a body that built does not measure at the printed resolution.
+/// Where a body that built does not measure at `1024·ε`. At ε = 1e-6
+/// the printed 1.024e-6 m is three orders finer than the run's ε, and
+/// the union's trimmed faces escalate there (a piece's monotone margin,
+/// which shrinks with the round, enters the ambiguity band).
 pub fn spout_union_volumes(tol: Tol) -> Option<[f64; 3]> {
     let (r, ev) = evaluated(tol);
     join_outcome(&ev, r.spout_union).ok()?;
     let volume = |id: RecipeNodeId, what: &str| {
         let body = body_at(&ev, id, tol);
-        pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, crate::printed())
+        let resolution = pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(
+            1024.0 * tol.eps(),
+        ));
+        pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, resolution)
             .unwrap_or_else(|e| panic!("{what} measures: {e}"))
             .met()
-            .unwrap_or_else(|e| panic!("{what} meets the printed resolution: {e}"))
+            .unwrap_or_else(|e| panic!("{what} meets 1024·ε: {e}"))
             .volume
     };
     Some([
