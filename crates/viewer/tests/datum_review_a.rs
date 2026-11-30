@@ -71,9 +71,10 @@ fn datum_frame(session: &DocSession, datum: RecipeNodeId) -> ([f64; 3], [f64; 3]
     let Some(pncad::document::NodeResult::Ok(value)) = ev.nodes.get(&datum) else {
         panic!("the datum evaluates: {:?}", ev.nodes.get(&datum))
     };
-    let pncad::document::ValuePayload::Datum(frame) = &value.payload else {
+    let pncad::document::ValuePayload::Datum(held) = &value.payload else {
         panic!("a frame")
     };
+    let frame = held.frame();
     let o = frame.origin();
     let z = frame.w().get();
     ([o.x, o.y, o.z], [z.x, z.y, z.z])

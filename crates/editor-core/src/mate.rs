@@ -55,7 +55,7 @@ pub use solve::{
 pub use turn::{SNAP_TURN, slides_across, slides_left_along, turn_onto};
 pub use unobservable::{Unobservable, unobservable};
 pub use value::{
-    ChainTurn, Charted, MatedDirection, MatedHold, chain_turns, face_chart_slides, flipped,
+    ChainTurn, Charted, DatumFrame, MatedDirection, MatedHold, chain_turns, face_chart_slides, flipped,
     mated_direction, read_back, side_flipped, spin_as_chain_turn,
 };
 
@@ -1187,6 +1187,10 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
     (
         value::FACE_CHART_SELECTION_POLE,
         "whether a face's chart's least turn has an answer over the session box, before what it carries is read",
+    ),
+    (
+        value::DATUM_SELECTION_POLE,
+        "whether a datum's least turn has an answer over the session box, before its readers decide it",
     ),
     (
         "mate_chart_slides_span",

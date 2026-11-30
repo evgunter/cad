@@ -83,6 +83,7 @@ fn carried<T: Decide>(
 /// one read off a body is in that body's, and a definition computes in
 /// its first read's frame, reading every other through `relative`, as
 /// an operation reads its operands.
+#[derive(Clone)]
 pub(crate) struct Posed<T: Decide> {
     value: PoseValue<T>,
     frame: Frame<T>,
@@ -192,14 +193,14 @@ pub(crate) fn on_frame<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         slides: [a, c],
     })) = doc.var(read).map(crate::Var::def)
     else {
-        let PoseValue::Frame(frame) =
-            eval_pose(doc, results, slot, RoleRead { read, role: None }, env, tol)?
-        else {
+        let whole = RoleRead { read, role: None };
+        let PoseValue::Frame(frame) = eval_pose(doc, results, slot, whole, env, tol)? else {
             unreachable!("the frame seat admits a frame alone")
         };
-        return Ok(OnFrame::Drawn(DrawnFrame::Posed(std::sync::Arc::new(
-            frame,
-        ))));
+        return Ok(OnFrame::Drawn(DrawnFrame::Posed(
+            std::sync::Arc::new(frame),
+            datum_charts(doc, results, whole).into(),
+        )));
     };
     let scalar = |var: VarId, dim| {
         eval_var(var, dim, env).map_err(|source| NodeErrorKind::PoseScalar { var, source })
@@ -217,6 +218,42 @@ pub(crate) fn on_frame<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     Ok(OnFrame::Chart(crate::mate::value::FaceChart::new(
         to, *orient, spin, slides,
     )))
+}
+
+/// **The datums' charts `read` holds** (D10 `[placement.datums]`), for
+/// the reader that carries it to decide: those of each datum it reads,
+/// plainly, through a role or inside a definition. A read of a datum's
+/// `z` axis, `xy` plane or origin uses its turn at the datum's origin;
+/// every other read of it, through its roll, at the reader's own points
+/// ([`crate::mate::DatumFrame::read`]). A read that evaluated has its
+/// datum's value in `results`.
+pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    results: &Results<T>,
+    read: RoleRead<VarId>,
+) -> Vec<crate::mate::value::Pending<T>> {
+    use crate::pose::PoseRole;
+    match doc.var(read.read).map(crate::Var::def) {
+        Some(VarDef::Output { node, port: 0 })
+            if matches!(doc.node(*node), Some(Node::Datum { .. })) =>
+        {
+            let Ok(ValuePayload::Datum(datum)) = value_of(results, *node).map(|v| &v.payload)
+            else {
+                unreachable!("a read that evaluated reads its datum's frame")
+            };
+            let at_origin = matches!(
+                read.role,
+                Some(PoseRole::Z | PoseRole::Xy | PoseRole::Origin)
+            );
+            datum.read(at_origin)
+        }
+        Some(VarDef::Pose(def)) => def
+            .reads()
+            .into_iter()
+            .flat_map(|(_, &inner, role, _)| datum_charts(doc, results, RoleRead { read: inner, role }))
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// **A pose read bound against an evaluation's results**, with no
@@ -344,8 +381,8 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             })
         }
         // A datum's frame: its target's axes where its bundle placed them.
-        (ValuePayload::Datum(frame), Some(Node::Datum { .. })) if port == 0 => Ok(Posed {
-            value: PoseValue::Frame(*frame),
+        (ValuePayload::Datum(datum), Some(Node::Datum { .. })) if port == 0 => Ok(Posed {
+            value: PoseValue::Frame(*datum.frame()),
             frame: Frame::Own,
         }),
         // A read the door would have refused, in a document built past
