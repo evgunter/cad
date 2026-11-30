@@ -9,6 +9,7 @@ parent: the-measurement-door-refines-until-a-predicate-resolves
 refs: [5589]
 opened: 2026-10-23
 closed: 2026-11-29
+pr: 7884
 ---
 
 Raised by both DUAL reviewers on PR 5589. The fault is old in kind.
