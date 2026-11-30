@@ -354,7 +354,9 @@ fn plane_sphere_blend_radii_hold_near_the_pole() {
     let (big_r, r) = (1.0_f64, 2.0_f64.powi(-10));
     let gap = 2.0_f64.powi(-30);
     let c = big_r - gap;
-    let b = minted_arm(plane_sphere_blend(
+    // The spine the tube swallows: the record's numbers, read before
+    // predicate 3 refuses it.
+    let b = plane_sphere_blend(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
         Vec3::new(1.0, 0.0, 0.0),
@@ -363,21 +365,23 @@ fn plane_sphere_blend_radii_hold_near_the_pole() {
         r,
         false,
         Convexity::Convex,
-    ));
+    )
+    .expect("the arm's sizes are sizes");
     let s = (gap * (2.0 * big_r + 2.0 * r - gap)).sqrt();
     let a = (gap * (2.0 * big_r - gap)).sqrt();
-    let Surface::Torus { major_radius, .. } = b.surface else {
+    let sweep::blend::arms::BandRecord::Torus { spine, .. } = b.band else {
         panic!("a plane–sphere blend is a torus");
     };
+    let major_radius = spine.get();
     let ulp = f64::EPSILON * s;
     assert!(
         (major_radius - s).abs() <= 4.0 * ulp,
         "spine radius {major_radius:.17e} against {s:.17e}"
     );
     assert!(
-        (b.trim_a.1 - (s - a)).abs() <= 4.0 * ulp,
+        (b.trim_a.setback - (s - a)).abs() <= 4.0 * ulp,
         "plane setback {:.17e} against s − a = {:.17e}",
-        b.trim_a.1,
+        b.trim_a.setback,
         s - a
     );
 }

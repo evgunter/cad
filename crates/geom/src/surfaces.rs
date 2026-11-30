@@ -787,7 +787,7 @@ impl<T: Real> RingTorus<T> {
 /// **A circular spine decided regular for its tube**: the blend's
 /// spine-regularity margin `r − r²·(1/s)`, for a spine circle of radius
 /// `s` swept by a tube of radius `r`, decided `Positive` by
-/// [`SpineRegular::decide`], its one mint. A positive margin with
+/// [`SpineRegular::regular_as`], its one mint. A positive margin with
 /// `0 < r` puts `s > r` on the band, so both halves of the ring
 /// convention hold and [`RingTorus::of_regular_spine`] takes the token
 /// as its ring without a second decision. It carries the radii it was
@@ -841,10 +841,10 @@ impl<T: geom_core::Decide> SpineRegular<T> {
     ///
     /// [`SpineFolds`] with the margin and its verdict on any other sign,
     /// or where it is undecided.
-    pub fn decide(
+    pub fn regular_as(
+        site: &'static str,
         spine: geom_core::Size<T>,
         tube: geom_core::Size<T>,
-        site: &'static str,
         band: Band,
     ) -> Result<Self, SpineFolds<T>> {
         let margin = Self::margin(spine, tube);
@@ -1745,14 +1745,17 @@ mod tests {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let size = |x: f64| geom_core::Size::new(x).unwrap();
         let ring = RingTorus::of_regular_spine(
-            SpineRegular::decide(size(2.0), size(0.5), "row", band).expect("s > r mints"),
+            SpineRegular::regular_as("fillet3_spine_regularity", size(2.0), size(0.5), band)
+                .expect("s > r mints"),
         );
         assert_eq!((ring.major_radius(), ring.minor_radius()), (2.0, 0.5));
         for (s, want) in [
             (0.5, geom_core::Sign::Zero),
             (0.25, geom_core::Sign::Negative),
         ] {
-            let folds = SpineRegular::decide(size(s), size(0.5), "row", band).unwrap_err();
+            let folds =
+                SpineRegular::regular_as("fillet3_spine_regularity", size(s), size(0.5), band)
+                    .unwrap_err();
             assert_eq!(folds.verdict, Ok(want), "s = {s}");
             assert_eq!(
                 folds.margin,

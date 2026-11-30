@@ -191,7 +191,7 @@ numbers". It is moved to GERM, or closed by this PR with a note.
 - **The blend torus is minted through P3's token in this stage.**
   - The token is `geom::SpineRegular`, beside `RingTorus`: a sweep type
     cannot reach `RingTorus`'s private fields, and geom cannot name a
-    type only sweep constructs. Its one mint, `SpineRegular::decide`,
+    type only sweep constructs. Its one mint, `SpineRegular::regular_as`,
     decides P3's margin `r − r²·(1/s)` (the spelling P3 recorded before,
     bit for bit) under the caller's row name, as `RingTorus::of_at`'s
     `RingSites` already lets a reader name its rows.

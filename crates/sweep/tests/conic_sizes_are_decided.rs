@@ -119,7 +119,7 @@ fn a_spine_on_the_axis_is_no_size() {
     };
     let trace = |n: Vec3<f64>| SupportTrace::Straight {
         normal: n,
-        side: SurfaceSide::Outer,
+        side: SurfaceSide::Inner,
     };
     let centre = sweep::blend::arms::sheet_center(
         sheet.rim,

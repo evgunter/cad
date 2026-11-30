@@ -945,38 +945,40 @@ pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
 ///
 /// Returns, on a circular spine decided `Positive`, the token its torus's
 /// ring is minted from ([`geom::RingTorus::of_regular_spine`]): the
-/// decision is [`geom::SpineRegular::decide`] under this predicate's
+/// decision is [`geom::SpineRegular::regular_as`] under this predicate's
 /// name, so the token's only mint is this predicate's `Positive`.
 pub fn spine_regularity<T: Decide + Bounds>(
     spine: Spine<T>,
     radius: Size<T>,
     band: Band,
 ) -> Result<Option<geom::SpineRegular<T>>, BlendError> {
-    let name = BlendDecision::SpineRegularity.predicate();
+    let decision = BlendDecision::SpineRegularity;
     let r = radius.get();
-    let (margin, verdict) = match spine {
+    let (margin, sign) = match spine {
         Spine::Straight => {
             let margin = r - r.powi(2) * spine.curvature();
-            (
-                margin,
-                geom_core::k_stats::decide(name, Margin::of(margin), band),
-            )
+            let sign = classify(BlendSite::Chain, decision, Margin::of(margin), band)?;
+            (margin, sign)
         }
-        Spine::Circle(s) => match geom::SpineRegular::decide(s, radius, name, band) {
-            Ok(regular) => return Ok(Some(regular)),
-            Err(geom::SpineFolds { margin, verdict }) => (margin, verdict),
-        },
+        Spine::Circle(s) => {
+            match geom::SpineRegular::regular_as(decision.predicate(), s, radius, band) {
+                Ok(regular) => return Ok(Some(regular)),
+                Err(geom::SpineFolds { margin, verdict }) => {
+                    let sign = verdict.map_err(|source| BlendError::Escalated {
+                        site: BlendSite::Chain,
+                        decision,
+                        source,
+                    })?;
+                    (margin, sign)
+                }
+            }
+        }
     };
-    match verdict {
-        Ok(Sign::Positive) => Ok(None),
-        Ok(sign) => Err(BlendError::SpineIrregular {
-            margin: classified(BlendDecision::SpineRegularity, margin, band, sign),
+    match sign {
+        Sign::Positive => Ok(None),
+        sign => Err(BlendError::SpineIrregular {
+            margin: classified(decision, margin, band, sign),
             radius: r.lo(),
-        }),
-        Err(source) => Err(BlendError::Escalated {
-            site: BlendSite::Chain,
-            decision: BlendDecision::SpineRegularity,
-            source,
         }),
     }
 }

@@ -243,7 +243,10 @@ impl Row {
         &self,
         radius: f64,
         senses: (SurfaceSide, SurfaceSide),
-    ) -> (EdgeBlend<f64>, Point3<f64>) {
+    ) -> (
+        Result<sweep::blend::arms::ArmRecord<f64>, sweep::blend::arms::ArmRefusal>,
+        Point3<f64>,
+    ) {
         if let Some((origin, axis)) = self.axis {
             let sheet = Meridian {
                 axis: geom::Line {
@@ -259,7 +262,7 @@ impl Row {
                 "{}: the fixture is coaxial, departures {da}/{db}",
                 self.arm.name()
             );
-            let b = minted_arm(sheet.blend(ta, tb, radius, Branch::Rim));
+            let b = sheet.blend(ta, tb, radius, Branch::Rim);
             let center = sweep::blend::arms::sheet_center(
                 self.rim,
                 sheet.sheet_normal(),
@@ -284,7 +287,7 @@ impl Row {
                 "{}: the fixture shares its ruling, departures {da}/{db}",
                 self.arm.name()
             );
-            let b = minted_arm(sheet.blend(ta, tb, radius, Branch::Rim));
+            let b = sheet.blend(ta, tb, radius, Branch::Rim);
             let center = sweep::blend::arms::sheet_center(
                 self.rim,
                 sheet.tau.get(),
@@ -313,6 +316,7 @@ fn every_curved_arm_solves_the_rolling_ball_equations_in_both_configurations() {
             (Outer, Inner),
         ] {
             let (blend, center) = row.blend(radius, senses);
+            let blend = minted_arm(blend);
             for (s, sense, which) in [(&row.a, senses.0, "first"), (&row.b, senses.1, "second")] {
                 let d = signed_dist(s, center);
                 assert!(
@@ -392,6 +396,7 @@ fn every_curved_arm_mints_its_spine_from_the_ball_centre() {
     let radius = 0.05;
     for row in rows() {
         let (blend, center) = row.blend(radius, (Inner, Inner));
+        let blend = minted_arm(blend);
         match (row.axis, blend.surface.clone()) {
             (
                 Some((o, k)),
