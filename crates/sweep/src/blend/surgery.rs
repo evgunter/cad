@@ -1723,8 +1723,8 @@ const MIXED_RIM_NO_HOST: &str =
 /// carve splits at every junction ([`MixedRim`]). Every gate reads the
 /// source body, before any mutation:
 ///
-/// - every junction read as the open door reads one ([`junction::shape`]):
-///   its links bands with a section on different supports,
+/// - every junction read as the open door reads one ([`junction::admit`]):
+///   its links bands with a section on two support pairs,
 ///   sharing one plane, the vertex carrying one other edge between the
 ///   two mates;
 /// - ONE host for every junction, whose rim cycle (its outer cycle or a
