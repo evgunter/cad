@@ -81,6 +81,8 @@ mod a_crossings_containment_turns_on_its_admitted_parameter;
 mod a_decided_overlap_decides_its_pair;
 #[path = "a_doubled_line_does_not_revert.rs"]
 mod a_doubled_line_does_not_revert;
+#[path = "review_wfv_probes.rs"]
+mod review_wfv_probes;
 #[path = "a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs"]
 mod a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat;
 #[path = "a_face_inside_an_edges_wedge_refuses_at_tier_3_prime.rs"]
