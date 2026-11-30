@@ -1704,3 +1704,8 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - ONECOPY: `a-placeholder-bounds-nothing-is-spelled-in-five-region-readers` (P1).
     - STRUT: `main-red-the-profile-layers-reversed-joint-export-is-neither-carried-nor-listed` (P1).
   - **For a successor:** when Ev answers 7887 or 7898, record the decision (the fork-log row's second commit, with the label→model mapping from `analysis/design-fork/what-a-span-end-owns-in-the-bands-gap` or `analysis/design-fork/how-a-certified-lies-reaches-every-scalar`), amend the text, merge, then un-park the units. The pose/limb-2 build re-dispatches on the same implementer arm (`analysis/model-compare/splice-2026-11-30`).
+- 2026-11-30 16:40Z — **Ev approved `[ev]` PR 7898** ("sounds good!", on the PR, 16:32Z). The PR is merged (`77e488db`): the DL5.3 sentence and the C5/C2 within-band reader text. The row's second commit carries Ev's decision, a match with the designers' agreed recommendation, and the label mapping.
+- 2026-11-30 16:40Z — **SPLICE picked back up (`active`).** `the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice` is un-parked and its design flag cleared, so it is a dispatchable P1.
+  - The build is re-dispatched to the same implementer arm, starting from its measurement branch.
+  - GERM's U4d has not landed, so this unit creates the shared per-scalar trait. It builds on the existing sealed lane trait in `geom-brep` (`NurbsLaneOf`, `lane_seal`), and the seam note on GERM's log stands.
+  - The tier stays a single FULL review.
