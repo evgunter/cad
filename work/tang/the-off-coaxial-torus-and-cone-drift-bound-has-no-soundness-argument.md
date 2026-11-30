@@ -44,3 +44,5 @@ edge whose certificate then refuses at the gate: a demanded-but-not-
 certifiable pair, as the meridian class was before the residual sag
 retired. This derivation closes both; until then the walk's demand
 rests on the same unargued bound.
+
+`argued_drift` accepts a `dev` decided Zero at the band, so a carrier off the axis by `0 < dev ≤ ε` rides the uncharged `∇³F` term by fiat until this derivation covers it (TANG, PR 7880, 2026-11-30).

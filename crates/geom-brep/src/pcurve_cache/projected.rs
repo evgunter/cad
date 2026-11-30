@@ -1970,6 +1970,17 @@ pub(crate) struct PieceHull {
     pub(crate) tube_lo: f64,
 }
 
+/// Whether two hulls read one partition: the same parts, part for part
+/// over the same parameter ranges, the touch's premise for pairing two
+/// operands' parts ([`super::touch_enclosure`]).
+pub(crate) fn share_parts(a: &ProjectedHull, b: &ProjectedHull) -> bool {
+    a.spans.len() == b.spans.len()
+        && a.spans
+            .iter()
+            .zip(&b.spans)
+            .all(|(x, y)| x.range == y.range)
+}
+
 /// One part of a [`ProjectedHull`]'s twin net.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SpanHull {

@@ -287,3 +287,60 @@ fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
         );
     }
 }
+
+/// A ball of radius `0.8` centred at `ball` in the hole of the torus
+/// `R = 1`, `r = 0.2` about the z axis: tangent along the torus's inner
+/// equator, their outward normals OPPOSED there (σ = −1), so the
+/// separation is `r₁ + r₂`.
+fn ball_in_the_hole(
+    ball: Point3<f64>,
+    carrier: Curve3<f64>,
+    window: (f64, f64),
+) -> Result<EdgeCurve<f64>, CertifyError> {
+    let sphere = Surface::Sphere {
+        frame: frame(ball),
+        radius: 0.8,
+    };
+    let torus = Surface::Torus {
+        frame: frame(Point3::origin()),
+        major_radius: 1.0,
+        minor_radius: 0.2,
+    };
+    certify_pair(sphere, torus, carrier, window)
+}
+
+/// **The opposed pair reads the separation too, both ways.** The witness
+/// circle displaced `0.8ε` outward stands `+0.8ε` off the ball and `−0.8ε`
+/// off the torus (inside its tube): the separation `r₁ + r₂` is zero and
+/// the edge certifies, where a σ read the wrong way would read `1.6ε`.
+/// The ball centred `1.02ε` off the axis, read along the circle halfway:
+/// each surface's distance is about half of `1.02ε·cos t`, every sample
+/// within ε, and the separation past ε only between samples, so the touch
+/// refuses.
+#[test]
+fn an_opposed_pair_reads_its_separation_both_ways() {
+    let eps = band().zero();
+    let pi = core::f64::consts::PI;
+    let lifted = circle(Point3::origin(), 0.8 + 0.8 * eps);
+    let got = ball_in_the_hole(Point3::origin(), lifted, (0.0, pi));
+    assert!(
+        got.is_ok(),
+        "the displaced witness's separation is zero: {got:?}"
+    );
+    let delta = 1.02 * eps;
+    let got = ball_in_the_hole(
+        Point3::new(delta, 0.0, 0.0),
+        circle(Point3::new(0.5 * delta, 0.0, 0.0), 0.8),
+        BETWEEN,
+    );
+    assert!(
+        matches!(
+            got,
+            Err(CertifyError::Escalated {
+                check: geom_brep::CertCheck::TangentHull,
+                ..
+            })
+        ),
+        "the opposed pair's touch between samples: {got:?}"
+    );
+}

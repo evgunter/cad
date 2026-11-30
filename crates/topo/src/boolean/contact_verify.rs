@@ -505,6 +505,9 @@ fn span_witness<T: Decide + crate::props::AtRestPolicy>(
     for ((s, _), side) in sides.into_iter().zip([PairSide::First, PairSide::Second]) {
         lane.tangent_witness(carrier, params, s, band)
             .map_err(|refusal| match refusal {
+                // Limb 2 measures a distance, not a side: its miss is the
+                // floor of `|d|`, reported positive. No reader takes a side
+                // off an `Off` ruling (`TangentRuling::fact` reads its row).
                 Refusal::Limb { margin, .. } => TangentVerdict::Ruled(TangentRuling::Row {
                     row: TangentRow::Off(side),
                     by: Decided {

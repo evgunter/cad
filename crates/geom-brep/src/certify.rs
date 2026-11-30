@@ -718,6 +718,18 @@ pub enum CertifyError {
         /// The operand the carrier is off the axis of.
         surface: geom::SurfaceKind,
     },
+    /// `TangentIntersection` only: the two surfaces' implicit gradients
+    /// agree at one sample and oppose at a later one, each decided, so
+    /// their normals pass through perpendicular between the two and the
+    /// pair is not tangent along the whole edge. A finding about the
+    /// description, not about the tolerance.
+    TangentOrientationFlips {
+        /// The later sample, the first whose orientation differs from
+        /// the edge's first.
+        sample: u32,
+        /// The orientation reading there, as the classifier saw it.
+        margin: MarginDiag,
+    },
     /// A classification escalated: the margin landed in the sliver band
     /// or was poisoned (D4 ¶3's escalate-never-guess).
     ///
@@ -1138,6 +1150,14 @@ impl core::fmt::Display for CertifyError {
                  carriers on Plane/Cylinder/Sphere pairs (classes retire one at a time, \
                  each with its proof; no runtime fallback)"
             ),
+            Self::TangentOrientationFlips { sample, margin } => write!(
+                f,
+                "at sample {sample} the tangent edge's surfaces' normals point the other way \
+                 round from its first sample's (orientation margin {}), so they turn through \
+                 perpendicular between the two and the surfaces are not tangent along the \
+                 whole edge",
+                margin.readable()
+            ),
             Self::TangentDriftUnargued { surface } => write!(
                 f,
                 "the tangent edge's circle is off the axis of its {surface:?} operand, where the \
@@ -1226,6 +1246,7 @@ impl CertifyError {
             | Self::WrapOnNonPeriodic
             | Self::TangentCertificateUnsupported
             | Self::TangentDriftUnargued { .. }
+            | Self::TangentOrientationFlips { .. }
             | Self::StatedInterval { .. }
             | Self::PeriodicView(_)
             | Self::Band(_) => return None,
@@ -1257,6 +1278,7 @@ impl CertifyError {
     pub(crate) fn own_ending(&self, at: ReadAt) -> Option<String> {
         match self {
             Self::StatedInterval { refused } => Some(refused.ending(at)),
+            Self::TangentOrientationFlips { .. } => Some(TANGENT_ORIENTATION_FLIPS.to_owned()),
             _ => self.incidence_read().map(|read| read.ending(at)),
         }
     }
@@ -1469,6 +1491,12 @@ impl StatedSpan {
         self.check().span_ending().recourse(self.arm(), at)
     }
 }
+
+/// [`CertifyError::TangentOrientationFlips`]'s ending, at every reading:
+/// the tolerance is not what refused, the description is.
+const TANGENT_ORIENTATION_FLIPS: &str = "Recourse: the edge is not one tangency along its whole \
+     span; split it where the surfaces' normals turn, or describe it by how the surfaces meet \
+     there";
 
 /// The subject a refusal of the edge's own stored interval tells its span
 /// decision of ([`CertifyError::IntervalNotForward`],
@@ -5583,8 +5611,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 match tangent_sigma {
                     None => tangent_sigma = Some(sign),
                     Some(first) if first != sign => {
-                        return Err(CertifyError::ResidualExceeded {
-                            check: crate::pcurve_cache::general(CertCheck::TangentParallel),
+                        return Err(CertifyError::TangentOrientationFlips {
                             sample: i,
                             margin: oriented.margin,
                         });

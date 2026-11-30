@@ -706,6 +706,10 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::TangentDriftUnargued {
             surface: geom::SurfaceKind::Torus,
         },
+        CertifyError::TangentOrientationFlips {
+            sample: 3,
+            margin: MarginDiag::value(-0.5),
+        },
         CertifyError::Escalated {
             check: CertCheck::Transversality,
             sample: 4,

@@ -4431,13 +4431,7 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
         let (h2, _) = nets[1]
             .round(&nets[1].grid, &cuts, nets[1].per_span)
             .map_err(|e| (1, e))?;
-        if h1.spans.len() != h2.spans.len()
-            || h1
-                .spans
-                .iter()
-                .zip(&h2.spans)
-                .any(|(a, b)| a.range != b.range)
-        {
+        if !projected::share_parts(&h1, &h2) {
             return Err(refuse(0, "the two operands' nets do not share their parts"));
         }
         let parts = projected::window_of(&h1, window).map_err(|e| (0, e))?.parts;
@@ -7123,81 +7117,45 @@ fn periodic_envelope_shown<T: Decide>(
 /// [`EnvelopeStatement::MapResidualClosedForm`] assumes; a literal
 /// unit frame is its own twin, and its twin's forms reduce to its own.
 pub(crate) fn orthonormal_chart<T: Real>(surface: &Surface<T>) -> Surface<T> {
-    let Some(square) = surface.frame().map(|f| f.square()) else {
+    let Some(stated) = surface.frame() else {
         unreachable!("orthonormal_chart: a spline chart has no frame to make orthonormal")
     };
-    let (axis, u_ref) = (square.axis, square.u_ref);
+    let square = stated.square();
+    chart_in_frame(
+        surface,
+        geom::Frame::new(stated.origin(), square.axis, square.u_ref),
+    )
+}
+
+/// `surface` with its frame replaced by `frame`, its own data kept: the
+/// one rebuild [`orthonormal_chart`] and [`limb2_twin`] differ only in the
+/// frame they hand it.
+fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surface<T> {
     match *surface {
-        Surface::Cylinder {
-            frame: carrier_frame,
-            radius,
-            ..
-        } => {
-            let origin = carrier_frame.origin();
-            Surface::Cylinder {
-                frame: geom::Frame::new(origin, axis, u_ref),
-                radius,
-            }
-        }
-        Surface::Cone {
-            frame: carrier_frame,
-            half_angle,
-            ..
-        } => {
-            let apex = carrier_frame.origin();
-            Surface::Cone {
-                frame: geom::Frame::new(apex, axis, u_ref),
-                half_angle,
-            }
-        }
-        Surface::Sphere {
-            frame: carrier_frame,
-            radius,
-            ..
-        } => {
-            let center = carrier_frame.origin();
-            Surface::Sphere {
-                frame: geom::Frame::new(center, axis, u_ref),
-                radius,
-            }
-        }
+        Surface::Plane { .. } => Surface::Plane { frame },
+        Surface::Cylinder { radius, .. } => Surface::Cylinder { frame, radius },
+        Surface::Cone { half_angle, .. } => Surface::Cone { frame, half_angle },
+        Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
         Surface::Torus {
-            frame: carrier_frame,
             major_radius,
             minor_radius,
             ..
-        } => {
-            let center = carrier_frame.origin();
-            Surface::Torus {
-                frame: geom::Frame::new(center, axis, u_ref),
-                major_radius,
-                minor_radius,
-            }
-        }
+        } => Surface::Torus {
+            frame,
+            major_radius,
+            minor_radius,
+        },
         Surface::Spindle {
-            frame: carrier_frame,
             major_radius,
             minor_radius,
             ..
-        } => {
-            let center = carrier_frame.origin();
-            Surface::Spindle {
-                frame: geom::Frame::new(center, axis, u_ref),
-                major_radius,
-                minor_radius,
-            }
-        }
-        Surface::Plane {
-            frame: carrier_frame,
-            ..
-        } => {
-            let origin = carrier_frame.origin();
-            Surface::Plane {
-                frame: geom::Frame::new(origin, axis, u_ref),
-            }
-        }
+        } => Surface::Spindle {
+            frame,
+            major_radius,
+            minor_radius,
+        },
         Surface::Nurbs(_) | Surface::Approx(_) => {
-            unreachable!("orthonormal_chart: a spline chart has no frame to make orthonormal")
+            unreachable!("a spline chart has no frame to replace")
         }
     }
 }
@@ -7233,34 +7191,7 @@ pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<
         Vec3::new(zero, zero, one)
     };
     let u_ref = basis - axis * axis.dot(basis);
-    let frame = geom::Frame::new(origin, axis, u_ref);
-    match *surface {
-        Surface::Plane { .. } => Surface::Plane { frame },
-        Surface::Cylinder { radius, .. } => Surface::Cylinder { frame, radius },
-        Surface::Cone { half_angle, .. } => Surface::Cone { frame, half_angle },
-        Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        },
-        Surface::Spindle {
-            major_radius,
-            minor_radius,
-            ..
-        } => Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-        },
-        Surface::Nurbs(_) | Surface::Approx(_) => {
-            unreachable!("limb2_twin: a spline chart has no frame")
-        }
-    }
+    chart_in_frame(surface, geom::Frame::new(origin, axis, u_ref))
 }
 
 /// `sup |S(u, v) − Ŝ(u, v)|` over an image whose `|v|` stays within

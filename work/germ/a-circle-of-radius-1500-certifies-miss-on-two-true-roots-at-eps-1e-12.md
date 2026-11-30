@@ -46,3 +46,5 @@ fix.
 1.5682690432295958: Miss on 2 true roots`. Replayed red on `origin/main`
 (`a597476cc7`'s base) and on the lane's branch alike, so the lane's limb-2
 changes do not reach it.
+
+Another seed red on clean `origin/main` (2026-11-30, TANG PR 7880's CI): `CAD_FUZZ_SEED=0x6038ba4ccdc8fbcd`, depth 9.226e-3, g 1.0055, b 1.5693, Miss on 2 true roots.
