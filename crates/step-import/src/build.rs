@@ -3666,7 +3666,7 @@ mod tests {
     /// bulges `1.5` off it. The edge read on the line is `[−1, 1]`
     /// ([`span_on`]), whose reach from the root is 1: the graze reads Zero
     /// under `(10⁻⁹, 10⁻⁸)` and is served. The printed spline reaches
-    /// about `1.8` from the root, where the same sine reads in band.
+    /// `1.5` from the root (its middle), where the same sine reads in band.
     #[test]
     fn a_vertex_root_is_levered_on_the_carrier_its_sine_is_read_on() {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
