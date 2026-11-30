@@ -43,15 +43,21 @@ EXECUTED:
   - topo's `recourse_roster` and test-utils' `predicate_name_coverage`;
   - sweep's prism-corner row at 1e-12;
   - mesh's `a_loops_edges_read_simple_knots_at_every_scale` (release,
-    `budget`): MESH_RESULT.
+    `budget`): still running at 900 s, when I stopped it.
 
 NOT EXECUTED:
-- the lint block (fmt, clippy with the census, the gates, ruff,
-  `work.py lint`, the doc gate);
+- clippy with the census, ruff and the doc gate;
 - the 1e-6 and 1e-12 workspace runs;
 - the slow sets;
 - the python suite;
-- the crates the change filter adds beyond the lane's five. EXTRA_RESULT
+- k-lint, which the change filter also selects.
+
+Also EXECUTED on the head:
+- the cheap lint steps: `cargo fmt --all --check` clean; `work.py lint` ok;
+  `GATE_BASE=812374b83a scripts/run-gates.sh` with 70 gates OK, matching the
+  lane;
+- the `ci` profile of mesh, pncad, step-export, stl and verbs, the crates the
+  change filter adds beyond the lane's five: 670 tests, all pass.
 
 READ ONLY: G5, G6's merge resolutions, G8's docs and rows, and the
 value-sweep of main's merged-in commits.
@@ -266,12 +272,15 @@ I did not re-take 1e-12 or the slow set.
   the base, so main's.
 - **sweep `a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta`**
   at `CAD_TOLERANCE_EPS=1e-12`: red on the base, so main's.
-- **mesh's stopped row:** MESH_RESULT
+- **mesh's stopped row:** on the base, in release with `budget`, the row was
+  still running at 900 s and I stopped it there. It is main's slow row, not
+  the unit's. Whether it passes is unknown on both trees.
 - **What the change filter selects for this diff:** `TIER=closure`,
   `PKGS=editor-core, geom-brep, mesh, pncad, pncad-py, step-export,
   step-import, stl, sweep, topo, verbs, viewer`, with `RUN_PNCAD_PY`,
-  `RUN_K_LINT` and `RUN_TOPO_RELEASE` true. The lane ran five of those crates.
-  EXTRA_RESULT
+  `RUN_K_LINT` and `RUN_TOPO_RELEASE` true. The lane ran five of those crates. I ran mesh, pncad, step-export, stl and
+  verbs (`ci` profile, 670 tests, all pass). Not run by the lane or by me:
+  pncad-py with the python suite, viewer, k-lint, and topo in release.
 
 ## Style
 
