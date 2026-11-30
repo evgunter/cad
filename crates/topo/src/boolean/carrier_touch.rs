@@ -37,26 +37,15 @@
 //! carrier, if at all, within `ℓ + |dist(m)|` of `m`'s foot on the
 //! carrier, and that radius, widened by `escalate`, is its ball's.
 //!
-//! # An end on the face's boundary
+//! # A span's ends
 //!
-//! No ball about a piece holding an end that lies on the face's boundary
-//! is off the face. Such an end `p` is an **exit** where, within the
-//! reach `R = √(parting·escalate)` about it, the face's only boundary is
-//! lines or circles each passing within the band of `p`. Their foot `b`
-//! of `p` and the unit `w` across them into the face (signed by placing
-//! the carrier `R/2` across on either side, `In` one way and `Out` the
-//! other) bound every face point `z` within `R` of `p`:
-//! `(z − b)·w ≥ −σ − κ·|z − b|²`, for `κ` the edges' and the carrier's
-//! curvature, `R·κ ≤ ¼`, and `σ` the slack between the edges' tangent
-//! lines. A piece about `m` reaching `ℓ` inside that ball is off the face
-//! where `(m − b)·w + ℓ + σ + κ·((r + e)² + e·r)` is proved negative
-//! (`bool_touch_exit_side`; `r = |m − b| + ℓ`, `e = escalate` for the
-//! feet of points in band), a reading no band governs. A piece within the
-//! reach whose middle's own side proves negative is cut past the floor
-//! until its side is proved. A piece every point of which lies within
-//! the band of an end of the span is that end's meeting, which the caller
-//! reads by its vertex ([`geom_brep::curve_pair::Span::place_param`]'s
-//! rule).
+//! A piece every point of which lies within the band of an end of the
+//! span is that end's meeting (`bool_touch_end_chord`), which the caller
+//! reads by its vertex, as the span's own placement reads a meeting at an
+//! end ([`geom_brep::curve_pair::Span::place_param`]: the chord decided
+//! zero). A span ending on the face's boundary keeps a cluster beside
+//! that end wherever it runs within the band of the carrier there, since
+//! no ball about a piece holding a point of the boundary is off the face.
 //!
 //! # Reading a ball against the face
 //!
@@ -77,16 +66,13 @@
 //! A carrier with no closed-form distance and foot (a cone, a spline)
 //! localizes nothing, and the door stays.
 
-use geom_core::k_stats::prove;
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Sign, SupSpeed, Vec3};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Sign, SupSpeed};
 
 use super::BooleanError;
 use super::face_reading::{MedialDistance, ball_off_face, distance, reach};
 use crate::body::Body;
 use crate::boxes;
-use crate::contain::{CurvedPlacement, FaceContainment};
 use crate::entity::{EdgeKey, FaceKey};
-use crate::live::BoundaryMember;
 use crate::validate::decide;
 use geom_core::bisect::Step;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
@@ -124,10 +110,6 @@ pub(super) fn off_face<T: Decide + Bounds>(
     let parting = parting(rho, bend);
     let half = T::from_f64(0.5);
     let escalate = T::from_f64(band.escalate());
-    let exit_reach = (parting * escalate).sqrt();
-    let [start, stop] =
-        [t0, t1].map(|t| exit_at(y, face, surface, carrier.eval(t), (rho, exit_reach), band));
-    let exits = [start?, stop?];
     // A piece's ball: about its middle's foot on the carrier, holding
     // every meeting of the piece within the band (module docs).
     let ball = |(a, b): (T, T)| {
@@ -158,8 +140,6 @@ pub(super) fn off_face<T: Decide + Bounds>(
         rho,
         floor: geom_core::bisect::tangency_floor(parting, band.escalate()).hi(),
         ends: [carrier.eval(t0), carrier.eval(t1)],
-        exits: &exits,
-        escalate,
         band,
     };
     let Some(clusters) = walk.clusters((t0, t1), off)? else {
@@ -198,273 +178,6 @@ fn parting<T: Decide>(rho: MedialDistance<T>, bend: T) -> T {
     }
 }
 
-/// **An end of the span decided on the face's boundary, and the face's
-/// side of it there** (module docs, "An end on the face's boundary"):
-/// the end, its foot on the boundary curve, the unit direction across it
-/// into the face in the carrier's tangent plane, the bound `κ` on the
-/// curve's and the carrier's curvature, the slack between the near edges'
-/// tangent lines, and the reach `R` about the end within which those
-/// edges are the face's only boundary.
-#[derive(Clone, Copy)]
-struct Exit<T: geom_core::Real> {
-    at: Point3<T>,
-    base: Point3<T>,
-    inward: Vec3<T>,
-    curl: T,
-    slack: T,
-    reach: T,
-}
-
-impl<T: Decide> Exit<T> {
-    /// The farthest a point of the piece about `m`, reaching `ell` along
-    /// the curve from it, lies from the exit's foot.
-    fn span_of(&self, m: Point3<T>, ell: T) -> T {
-        (m - self.base).norm() + ell
-    }
-
-    /// Whether the piece about `m` lies, with every foot an `escalate` off
-    /// it, in the ball about the end where the near edges alone bound the
-    /// face (`bool_touch_exit_within`). The `escalate` and the end's offset
-    /// `|p − b|` (decided within the band) keep the containment exact; the
-    /// near edges' clearance is itself decided past the band, so neither
-    /// moves a verdict a row can read.
-    fn holds(&self, m: Point3<T>, ell: T, escalate: T) -> bool {
-        let r = self.span_of(m, ell) + escalate + (self.at - self.base).norm();
-        matches!(
-            prove("bool_touch_exit_within", Margin::sign_of(self.reach - r)),
-            Ok(Sign::Positive)
-        )
-    }
-
-    /// The side of the piece about `m` reaching `ell`: an upper bound on
-    /// how far into the face any of its points, or any foot an `escalate`
-    /// off one, lies past the face's turn from the tangent line.
-    fn side(&self, m: Point3<T>, ell: T, escalate: T) -> T {
-        let r = self.span_of(m, ell);
-        (m - self.base).dot(self.inward)
-            + ell
-            + self.slack
-            + self.curl * ((r + escalate).powi(2) + escalate * r)
-    }
-
-    /// The exit's reading of the piece about `m` reaching `ell`: whether
-    /// its side is proved off the face (`bool_touch_exit_side`), and, where
-    /// not, whether a piece about `m` short enough would be, its middle's
-    /// own side proved negative (`bool_touch_exit_would_clear`). A piece
-    /// the exit does not hold reads neither: the bound says nothing of it,
-    /// and cutting it finer would only spend pieces.
-    fn read(&self, m: Point3<T>, ell: T, escalate: T) -> ExitReading {
-        if !self.holds(m, ell, escalate) {
-            return ExitReading::default();
-        }
-        let negative =
-            |name, side: T| matches!(prove(name, Margin::sign_of(side)), Ok(Sign::Negative));
-        let clears = negative("bool_touch_exit_side", self.side(m, ell, escalate));
-        ExitReading {
-            clears,
-            finer: !clears
-                && negative(
-                    "bool_touch_exit_would_clear",
-                    self.side(m, T::zero(), escalate),
-                ),
-        }
-    }
-}
-
-/// What an exit reads of a piece ([`Exit::read`]).
-#[derive(Clone, Copy, Default)]
-struct ExitReading {
-    /// The piece is proved off the face.
-    clears: bool,
-    /// A finer cut of it would be.
-    finer: bool,
-}
-
-/// The share of the reach the face's sides are placed at across the
-/// boundary, to sign the exit: any distance past the band and inside the
-/// reach places alike, the near edges being the face's only boundary in
-/// the ball; half the reach is the middle of that range.
-const SIDE_PROBE_SHARE: f64 = 0.5;
-
-/// The most the reach may be of the radius the edges and the carrier turn
-/// over, `R·κ ≤ ¼`: the premise under which the carrier is a graph over
-/// its tangent plane within the reach and the edges' turn from their
-/// tangent lines is second order. A line or a circle edge on these
-/// carriers never reaches it: `R·κ_S ≤ √(escalate/ρ)` on every carrier,
-/// and a circle's points lie within `D²/(2a)` of its tangent line at any
-/// distance `D` (its chord identity), so it binds only an edge of radius
-/// below `4·R` and then decides no verdict the bound would not.
-const TURN_SHARE: f64 = 0.25;
-
-/// **The exit at the span's end `p`, if it is one**: the face's edges
-/// not clear of the `reach` about `p`, read by [`exit`]. A lone vertex
-/// of the face's boundary is no boundary the face lies on one side of: the
-/// face holds every point about it but itself, so it bounds no side and is
-/// not read. A reach not proved positive reads no exit: on a plane, a span
-/// whose curvature has no finite bound (a crease, a polyline) has no
-/// parting radius to size one by.
-///
-/// # Errors
-///
-/// An edge of the face with no certified carrier.
-fn exit_at<T: Decide + Bounds>(
-    y: &Body<T>,
-    face: FaceKey,
-    surface: &geom::Surface<T>,
-    p: Point3<T>,
-    (rho, reach): (MedialDistance<T>, T),
-    band: Band,
-) -> Result<Option<Exit<T>>, BooleanError> {
-    if !matches!(
-        prove("bool_touch_exit_reach", Margin::sign_of(reach)),
-        Ok(Sign::Positive)
-    ) {
-        return Ok(None);
-    }
-    let mut near = Vec::new();
-    for member in y.proven_face(face).boundary() {
-        if let BoundaryMember::Edge { edge, .. } = member
-            && !edge_clear_of_ball(y, edge.key(), p, reach, band)?
-        {
-            near.push(edge.key());
-        }
-    }
-    exit(y, face, surface, (p, &near), (rho, reach), band)
-}
-
-/// **The exit at the span's end `p`** (module docs, "An end on the face's
-/// boundary"), given the face's edges `near` within the `reach` about
-/// it: `None` unless some edge is near, every near edge is a line or a
-/// circle whose foot of `p` is decided within the band of it
-/// (`bool_touch_exit_on_edge`), the reach is within a quarter of the
-/// radius the edges and the carrier turn over, and the carrier half the
-/// reach across the boundary places `In` on one side and `Out` on the
-/// other.
-///
-/// # Errors
-///
-/// An edge of the face with no certified carrier.
-fn exit<T: Decide>(
-    y: &Body<T>,
-    face: FaceKey,
-    surface: &geom::Surface<T>,
-    (p, near): (Point3<T>, &[EdgeKey]),
-    (rho, reach): (MedialDistance<T>, T),
-    band: Band,
-) -> Result<Option<Exit<T>>, BooleanError> {
-    let Some((_, _, normal)) = distance(surface, p) else {
-        return Ok(None);
-    };
-    // Every near edge's tangent line at its foot of the end: the end lies
-    // on each, the boundary's curvature is their largest, and the slack
-    // between their lines over the reach is charged to the side.
-    let mut lines = Vec::with_capacity(near.len());
-    for &edge in near {
-        let curve = super::reduce::certified(y.proven_edge(edge))?;
-        let Some(line @ (foot, _, _)) = tangent_line(curve.carrier(), p, band) else {
-            return Ok(None);
-        };
-        if !matches!(
-            decide("bool_touch_exit_on_edge", Margin::norm3(p - foot), band),
-            Ok(Sign::Zero)
-        ) {
-            return Ok(None);
-        }
-        lines.push(line);
-    }
-    let Some(&(base, along, mut bent)) = lines.first() else {
-        return Ok(None);
-    };
-    // The boundary's curvature is the largest near edge's: where a line
-    // meets a circle tangent at the end, the face reaches past the line's
-    // tangent line by the circle's turn. A plane row cannot pin the
-    // circle's share: the reach there is sized by the span's own bend, so
-    // the face's reach past the line within it is at most `escalate/2`,
-    // finer than the walk resolves within its budget; a curved carrier
-    // with two circle edges of different radii tangent at an end would.
-    // The slack's feet term is at most twice the band's zero (each foot
-    // decided within it of `p`): it keeps the bound exact, below what a
-    // row resolves; the lines' angle over the reach is what a kink costs.
-    let mut slack = T::zero();
-    for &(b, d, k) in &lines[1..] {
-        slack = slack.max((b - base).norm() + d.cross(along).norm() * reach);
-        bent = bent.max(k);
-    }
-    let across = normal.cross(along).normalize();
-    // The carrier's own curvature turns its normal between the foot and a
-    // face point, which reaches the side only through the feet of points
-    // in band (`κ·escalate·r`, about 1e-12 m at ε 1e-9) and the reach's
-    // turn premise; the face's points themselves sit past the tangent
-    // line by the edges' turn alone.
-    let curl = bent
-        + match rho {
-            MedialDistance::Bounded(rho) => T::one() / rho,
-            MedialDistance::Unbounded => T::zero(),
-        };
-    if !matches!(
-        prove(
-            "bool_touch_exit_turn",
-            Margin::sign_of(T::from_f64(TURN_SHARE) - reach * curl)
-        ),
-        Ok(Sign::Positive)
-    ) {
-        return Ok(None);
-    }
-    // The face's side of the edge, placed half the reach across it on
-    // either side, where the edge is the only boundary near.
-    let side = |dir: Vec3<T>| {
-        let (_, q, _) = distance(
-            surface,
-            base + dir * (reach * T::from_f64(SIDE_PROBE_SHARE)),
-        )?;
-        let q = crate::held::Held::constructed(q, "a point of the face's carrier beside an exit");
-        match crate::contain::placement_on_carrier(y, face, q, band) {
-            Ok((CurvedPlacement::Trim(Some(at)), _, _)) => Some(at),
-            _ => None,
-        }
-    };
-    let inward = match (side(across), side(across * -T::one())) {
-        (Some(FaceContainment::In), Some(FaceContainment::Out)) => across,
-        (Some(FaceContainment::Out), Some(FaceContainment::In)) => across * -T::one(),
-        _ => return Ok(None),
-    };
-    Ok(Some(Exit {
-        at: p,
-        base,
-        inward,
-        curl,
-        slack,
-        reach,
-    }))
-}
-
-/// **An edge carrier's tangent line at the foot of `p`**: the foot, the
-/// unit tangent there and the carrier's curvature, on a line or a circle;
-/// `None` on any other kind.
-fn tangent_line<T: Decide>(
-    carrier: &geom::Curve3<T>,
-    p: Point3<T>,
-    band: Band,
-) -> Option<(Point3<T>, Vec3<T>, T)> {
-    match carrier {
-        geom::Curve3::Line(line) => {
-            let d = line.dir.get();
-            Some((line.origin + d * (p - line.origin).dot(d), d, T::zero()))
-        }
-        geom::Curve3::Circle(circle) => {
-            use geom::Conic;
-            let at = circle.azimuth(p).principal_as("bool_touch_exit_foot", band);
-            let d = circle.derivative_at(at);
-            Some((
-                circle.point_at(at),
-                d.normalize(),
-                T::one() / circle.radius(),
-            ))
-        }
-        _ => None,
-    }
-}
-
 /// Why the localization walk stopped before every piece settled.
 enum Stopped {
     /// No clusters to answer: a piece with no distance, or more clusters
@@ -476,7 +189,7 @@ enum Stopped {
 
 /// The localization's fixed reading (module docs): the span's carrier,
 /// the face's, the curve's speed and curvature bounds, the carrier's
-/// reach, the piece floor, and the exits at the span's start and stop.
+/// reach, the piece floor, and the span's two end points.
 struct Walk<'a, T: geom_core::Real> {
     carrier: &'a geom::Curve3<T>,
     surface: &'a geom::Surface<T>,
@@ -485,27 +198,10 @@ struct Walk<'a, T: geom_core::Real> {
     rho: MedialDistance<T>,
     floor: f64,
     ends: [Point3<T>; 2],
-    exits: &'a [Option<Exit<T>>; 2],
-    escalate: T,
     band: Band,
 }
 
 impl<T: Decide + Bounds> Walk<'_, T> {
-    /// The exits' reading of the piece about `m`: cleared where either
-    /// exit's side clears it, and cut finer where either would. Either
-    /// end's exit may: its bound is about the face beside that exit's
-    /// foot, whichever end of the span the piece lies beside.
-    fn exit_reading(&self, m: Point3<T>, ell: T) -> ExitReading {
-        self.exits
-            .iter()
-            .flatten()
-            .map(|e| e.read(m, ell, self.escalate))
-            .fold(ExitReading::default(), |a, b| ExitReading {
-                clears: a.clears || b.clears,
-                finer: a.finer || b.finer,
-            })
-    }
-
     /// The parameter runs of `(t0, t1)` that may meet the carrier on the
     /// face, in order (module docs), each piece also settled where `off`
     /// certifies it off the face; `None` past the budgets.
@@ -575,11 +271,6 @@ impl<T: Decide + Bounds> Walk<'_, T> {
                 broken = true;
                 return Step::Settled;
             }
-            let by_exit = self.exit_reading(m, ell);
-            if by_exit.clears {
-                broken = true;
-                return Step::Settled;
-            }
             match off((a, b)) {
                 Ok(true) => {
                     broken = true;
@@ -588,10 +279,7 @@ impl<T: Decide + Bounds> Walk<'_, T> {
                 Ok(false) => {}
                 Err(e) => return Step::Stop(Stopped::Fault(e)),
             }
-            // A piece within an exit's reach that a finer cut would clear is
-            // read past the floor until its side is proved: its side tends
-            // to its middle's, which is proved negative.
-            if ell.hi() > self.floor || by_exit.finer {
+            if ell.hi() > self.floor {
                 return Step::Halve([(a, mid), (mid, b)]);
             }
             match out.last_mut() {

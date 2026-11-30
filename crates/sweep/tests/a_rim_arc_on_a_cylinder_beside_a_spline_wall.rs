@@ -8,13 +8,12 @@
 //! every Bézier piece of its net has a point off the cylinder
 //! (`reduce::spline_off_carrier`).
 //!
-//! The tube's walls are cut at each half arc's sub-arc joint, four
-//! quarter walls, and a seam of the tube starts on the cylinder's top rim
-//! and leaves the cylinder's wall across it, tangent to the wall to
-//! fourth order. The seam's meeting with the wall is read as its own
-//! start, which the seam leaves the face from across the rim (the
-//! off-face reading's exit, `topo`'s `boolean::carrier_touch`), and the
-//! union goes on to describe the edges it mints.
+//! The union then stops further on, at every ε alike: the tube's walls
+//! are cut at each half arc's sub-arc joint, four quarter walls, and a
+//! seam of the tube ending on the cylinder's top rim meets the
+//! cylinder's wall at that rim, a meeting exact in ℝ that the curve-pair
+//! reading encloses at about 1.5 ε, in band
+//! (`work/splice/a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -88,43 +87,56 @@ fn tube(end: Point3<f64>) -> AtRestBody<f64> {
 
 /// The tube bends toward `+x`, so its wall leaves the cylinder above
 /// the rim on every piece: the rim arc is taken, and the union goes on.
-/// The tube's seams at its quarter joints start on the cylinder's top
-/// rim tangent to its wall, and are read off the wall's face. The union
-/// stops at the result, where a minted edge of the tube's spline wall
-/// and a plane face does not certify its description
-/// (`EdgeUndescribed`, `PlaneNurbs(TubeStraddles)`,
-/// `work/ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero.md`).
-/// The same holds with every reduction taking its vertex pairs and their
-/// records in reverse (`test_support::with_vertex_pairs_reversed`).
+/// It stops, at every ε row, where the tube's seam `6v1` meets the
+/// cylinder's wall `3v1` on the wall's top rim: the curve-pair reading
+/// against that edge (`Crossing(OnEdge)`) encloses the meeting at about
+/// 1.5 ε, measured 1.521e-6, 1.538e-9 and 1.556e-12 at ε 1e-6, 1e-9 and
+/// 1e-12, inside the band. The same holds with every reduction taking
+/// its vertex pairs and their records in reverse
+/// (`test_support::with_vertex_pairs_reversed`).
 #[test]
 fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
     let union = || topo::union(&cylinder(), &tube(Point3::new(1.5, 0.0, 3.0)), tol());
     let (reversed, _) = topo::test_support::with_vertex_pairs_reversed(union);
+    let eps = tol().eps();
     for (order, got) in [("as read", union()), ("reversed", reversed)] {
-        let Err(BooleanError::EdgeUndescribed {
+        assert!(
+            !matches!(got, Err(BooleanError::CurvedPierceUnsupported { .. })),
+            "{order}: the cap's rim arc lies on the cylinder beside a spline wall off it: {got:?}"
+        );
+        let key = |k: &dyn core::fmt::Debug| format!("{k:?}");
+        let Err(BooleanError::CurvedPierceEscalated {
+            operand: topo::Operand::B,
+            face,
             edge,
-            failure: topo::EdgeDescribeFailure::Intersection,
-            cause: Some(cause),
-            fitted: false,
+            decision,
+            diag,
         }) = &got
         else {
-            panic!(
-                "{order}: past the rim arc and the seams, the union stops at a minted \
-                 intersection edge's description: {got:?}"
-            )
+            panic!("{order}: the tube's seam escalates against the cylinder's rim: {got:?}")
         };
-        let topo::EulerOpError::DescriptionUncertified {
-            edge: topo::EdgeSubject::Keyed(described),
-            error:
-                geom_brep::CertifyError::PlaneNurbs(geom_brep::PlaneNurbsRefusal::TubeStraddles {
-                    verdict: geom_brep::recourse::Refused::Zero(_),
-                    ..
-                }),
-        } = cause.as_ref()
-        else {
-            panic!("{order}: a plane and a spline wall's edge straddles no tube: {got:?}")
+        assert!(
+            key(face) == "FaceKey(3v1)"
+                && key(edge) == "EdgeKey(6v1)"
+                && key(decision) == "Crossing(OnEdge)"
+                && diag.predicate == Some("spline_composite_past_the_band"),
+            "{order}: the seam on the cylinder's rim: {got:?}"
+        );
+        // The reading's farther end from zero, through the margin's one
+        // door to its numbers.
+        let margin = match diag.margin.diagnostic_f64_for_error_text() {
+            geom_core::ErrorTextReading::Value(m) => m.abs(),
+            geom_core::ErrorTextReading::Enclosure { lo, hi } => lo.abs().max(hi.abs()),
+            geom_core::ErrorTextReading::Invalid => f64::NAN,
         };
-        assert_eq!(described, edge, "{order}: the refusal names its own edge");
+        // `margin / ε ∈ [1, 2)` records TODAY's reader, which encloses an
+        // exact meeting a few ε wide. It should go red when SPLICE's class
+        // row (`work/splice/a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band.md`)
+        // improves the reader, and be re-pinned at the stop that follows.
+        assert!(
+            (1.0..2.0).contains(&(margin / eps)),
+            "{order}: the reading encloses an exact meeting at about 1.5 ε, read {margin:e}"
+        );
     }
 }
 

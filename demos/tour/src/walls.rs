@@ -120,12 +120,12 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
     JoinStop {
         scene: "bottle",
         wall: 3,
-        rows: &["a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm"],
+        rows: &["a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band"],
     },
     JoinStop {
         scene: "bottle",
         wall: 4,
-        rows: &["a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm"],
+        rows: &["a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band"],
     },
     // The handle's union builds; the joined pot does not mesh, on the
     // section edge between the vessel's sphere and the handle's torus.
