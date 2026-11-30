@@ -2561,8 +2561,10 @@ pub(crate) enum Exempt<'r> {
         rest: &'r [(FaceKey, FaceKey)],
         /// The junctions on a lone tangent parallel.
         junctions: &'r [(FaceKey, FaceKey)],
-        /// The point touches both faces hold (`point_touch`): the
-        /// touch is all of where the pair meets, glued on its decision.
+        /// The point touches the declaration door decided
+        /// (`point_touch`), held by both faces or at a vertex of one:
+        /// the touch is all of where the pair meets, glued on its
+        /// decision.
         touches: &'r [(FaceKey, FaceKey)],
     },
 }
@@ -2598,8 +2600,9 @@ struct Evidence<'r> {
     /// answers where the section is their lone tangent parallel
     /// ([`Exempt::NoCrossings`]).
     junctions: &'r [(FaceKey, FaceKey)],
-    /// The point touches both faces hold (`point_touch`), answered
-    /// without their section.
+    /// The point touches the declaration door decided (`point_touch`),
+    /// held by both faces or at a vertex of one, answered without their
+    /// section.
     touches: &'r [(FaceKey, FaceKey)],
     /// The pairs the reduction settled one carrier, whose refusals are
     /// held for the fallback's shell verdicts ([`OnDeferred`]).

@@ -1,43 +1,52 @@
-//! **A point touch both faces hold** (C1's point touch, C3's face–face
-//! point record): two faces on distinct carriers whose interiors meet at
-//! one point, opposed there, with `κ_rel` definitely positive. D10
-//! glues it on the margin that decides the gap `Zero`: the declaration
-//! door records the decision and the face–face record that cites it,
-//! and the section certificates answer the pair without its section
-//! (`ops::Evidence`), since the touch is the whole of where the two
-//! faces meet.
+//! **A point touch**: two faces on distinct carriers whose interiors
+//! meet at one point, opposed there, with `κ_rel` definitely positive
+//! (`crates/topo/README.md` C1's point touch, C3's point record).
 //!
-//! Read on the closed-form lanes the at-rest census confirms such a
-//! record on (`census::point`): a convex sphere against a plane it
-//! stands outside of, and two convex spheres outside one another.
+//! `docs/DESIGN.md` `[coincidence.booleans]`: "Where its verdicts decide
+//! Zero, a union, a cut or a meet glues where the operands touch, and an
+//! assemble records the touch". This door is that verdict where the
+//! touch is a point. The declaration door reads it before the sweep and
+//! records the decision ([`super::tangent_row`], whose
+//! [`PointTouch::at`] says it is a point). From it:
 //!
-//! The pairs it reads and the one bracket it needs, a radius from
-//! above, are the driver's (`boolean_reduce_declared_strategy`).
+//! - the section certificates answer the pair without its section
+//!   (`ops::Evidence::touches`): the touch is all of where the two
+//!   faces meet;
+//! - a touch both faces hold ([`Where::Held`]) is a face–face record
+//!   citing the row;
+//! - a touch at a vertex of the sphere's face ([`Where::AtVertex`]) is
+//!   the vertex's own record on the plane's face, which the sweep
+//!   writes, and the vertex pass reads that face's sector outside the
+//!   other solid (`vtxfac::read_vertex_on_face`): a convex sphere stands
+//!   wholly on the outward side of the plane;
+//! - an n-ary fold step is given the decision and places the point
+//!   against its own faces ([`given`]), deciding nothing of the carriers.
 //!
-//! **The near band is inside both faces.** A gap decided `Zero` admits
-//! every pose within the band, where the carriers stand within `m` of
-//! one another over a disc about the touch of radius at most `√(2rm)`
-//! (`r` the smaller radius). The touch is glued only where that disc is
-//! placed inside both faces ([`clearance`]): then no edge of either face
-//! comes within the band of the other carrier over the other face, so
-//! the pair carries no event and nothing of either boundary is near
-//! the touch.
+//! **The lanes** are the ones the at-rest census confirms a point record
+//! on, read from its closed forms so the two never part
+//! (`census::point`'s [`Toward`] and [`Outside`]): a convex sphere on a
+//! plane it stands outside of, and two convex spheres outside one
+//! another. Any other pair is none of this door's.
 //!
-//! **A touch at a vertex of a sphere's face on a plane's**
-//! ([`Where::AtVertex`]) is decided the same way, the plane's face
-//! holding the disc: the sweep records the
-//! vertex on that face, the vertex's record is the touch's, and the
-//! vertex pass reads the sector of the touching face outside the other
-//! solid on this decision (`vtxfac::read_vertex_on_face`), the sphere
-//! standing wholly on the outward side of its partner.
-//!
-//! A touch nearer a boundary any other way is left to the stage that
-//! meets it, which refuses it on its own reading.
+//! **The near band, this door's soundness bound.** A gap decided `Zero`
+//! admits every pose within the band, and there the carriers stand
+//! within `m` of one another only over a disc about the touch, `m`
+//! twice the band's escalation threshold. The door glues where the disc
+//! of radius `ρ = 2√(2rm) + m` about the point is placed inside the
+//! face ([`clearance`]; `r` the smaller radius, read from above: `ρ` is
+//! twice the disc's own bound `√(2rm) + m`, and at `r = 1` it is 4e-4
+//! at ε = 1e-9). Inside both faces, no edge of either comes within the
+//! band of the other carrier over the other face, so the pair carries no
+//! event. At a vertex of the sphere's face the plane's face holds the
+//! disc and the sweep reads the sphere's edges there. A touch whose disc
+//! reaches a boundary any other way is not glued: the stage that meets
+//! the pair refuses it on its own reading.
 
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign};
 
 use super::{BooleanError, Operand};
 use crate::body::Body;
+use crate::census::point::{Outside, Surface, Toward, plane_foot};
 use crate::entity::{FaceKey, VertexKey};
 use crate::validate::{decide, decide_reported};
 
@@ -53,7 +62,7 @@ pub(super) struct PointTouch {
 
 /// Where a decided touch's point lies in its two faces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Where {
+pub(in crate::boolean) enum Where {
     /// Inside both: a face–face record.
     Held,
     /// At this vertex of the named operand's face, a sphere's, inside
@@ -66,123 +75,169 @@ const GAP: &str = "bool_point_touch_gap";
 /// The relative curvature across the touch, levered by the curved
 /// carrier's radius.
 const KAPPA: &str = "bool_point_touch_kappa";
+/// The sphere's centre over the plane's outward side.
+const SIDE: &str = "bool_point_touch_side";
 
 pub(super) const PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
     "bool_point_touch_pairs",
     "the sphere and plane face pairs whose boxes meet, read for a point touch",
 );
 
-/// Two carriers where a touch would be: the gap there, the point, the
-/// smaller radius, `κ_rel` and its arm.
-struct Candidate<T: geom_core::Real> {
-    gap: T,
-    at: Point3<T>,
-    radius: T,
-    kappa: T,
+/// Whether a face's carrier is one this door's lanes read.
+pub(super) fn on_lane<T: geom_core::Real>(s: &geom::Surface<T>) -> bool {
+    Surface::of(s).is_some()
+}
+
+/// Two carriers on one of the door's lanes, as the census's closed
+/// forms read them.
+enum Form<T: geom_core::Real> {
+    /// A convex sphere and a plane: the sphere toward the plane's foot,
+    /// its centre's height over the plane's outward side, and whether
+    /// the sphere is A's.
+    OnPlane {
+        toward: Toward<T>,
+        height: T,
+        sphere_is_a: bool,
+    },
+    /// Two convex spheres.
+    Spheres(Outside<T>),
+}
+
+/// What a form reads of its touch.
+struct Read<T: geom_core::Real> {
+    form: Form<T>,
+    /// The sphere's centre and the smaller radius, for the near band's
+    /// reach.
+    ball: (Point3<T>, T),
     arm: geom_core::Lever<T>,
 }
 
-/// A convex sphere against a plane, by the plane's outward side: the
-/// gap is the centre's height over the plane less the radius, at the
-/// centre's foot.
-fn sphere_plane<T: Decide>(
-    (sphere, sphere_sense): (&geom::Surface<T>, bool),
-    (plane, plane_sense): (&geom::Surface<T>, bool),
-) -> Option<Candidate<T>> {
-    let (&geom::Surface::Sphere { frame, radius }, &geom::Surface::Plane { frame: flat }) =
-        (sphere, plane)
-    else {
-        return None;
+/// The two faces' carriers on this door's lanes; none off them, or
+/// where a sphere's face is not convex.
+fn read<T: Decide>(
+    (sa, sense_a): (&geom::Surface<T>, bool),
+    (sb, sense_b): (&geom::Surface<T>, bool),
+) -> Option<Read<T>> {
+    let on_plane = |sphere: (Point3<T>, T, geom_core::Lever<T>),
+                    plane: (Point3<T>, geom_core::Vec3<T>, bool),
+                    sphere_is_a| {
+        let ((center, radius, arm), (origin, normal, outward)) = (sphere, plane);
+        let s = geom::plane_offset(origin, normal, center);
+        Read {
+            form: Form::OnPlane {
+                toward: Toward::of(center, radius, plane_foot(origin, normal, center)),
+                // A plane face of sense false has its material on the
+                // stored normal's side.
+                height: if outward { s } else { -s },
+                sphere_is_a,
+            },
+            ball: (center, radius),
+            arm,
+        }
     };
-    if !sphere_sense {
-        return None;
+    match (Surface::of(sa)?, Surface::of(sb)?) {
+        (
+            Surface::Sphere {
+                center,
+                radius,
+                arm,
+            },
+            Surface::Plane { origin, normal },
+        ) if sense_a => Some(on_plane(
+            (center, radius, arm),
+            (origin, normal, sense_b),
+            true,
+        )),
+        (
+            Surface::Plane { origin, normal },
+            Surface::Sphere {
+                center,
+                radius,
+                arm,
+            },
+        ) if sense_b => Some(on_plane(
+            (center, radius, arm),
+            (origin, normal, sense_a),
+            false,
+        )),
+        (
+            Surface::Sphere {
+                center: c1,
+                radius: r1,
+                arm: arm1,
+            },
+            Surface::Sphere {
+                center: c2,
+                radius: r2,
+                arm: arm2,
+            },
+        ) if sense_a && sense_b => Some(Read {
+            form: Form::Spheres(Outside::of((c1, r1), (c2, r2))),
+            ball: (c1, r1.min(r2)),
+            arm: arm1.min(arm2),
+        }),
+        _ => None,
     }
-    let (center, normal) = (frame.origin(), flat.axis());
-    let s = geom::plane_offset(flat.origin(), normal, center);
-    let height = if plane_sense { s } else { -s };
-    Some(Candidate {
-        gap: height - radius,
-        at: center - normal * s,
-        radius,
-        kappa: T::one() / radius,
-        arm: geom_brep::uniform_curvature_arm(sphere),
-    })
 }
 
-/// Two convex spheres outside one another: the gap is the centres'
-/// distance less both radii, at the first's point toward the second.
-fn sphere_sphere<T: Decide>(
-    (s1, sense1): (&geom::Surface<T>, bool),
-    (s2, sense2): (&geom::Surface<T>, bool),
-) -> Option<Candidate<T>> {
-    let (
-        &geom::Surface::Sphere {
-            frame: f1,
-            radius: r1,
-        },
-        &geom::Surface::Sphere {
-            frame: f2,
-            radius: r2,
-        },
-    ) = (s1, s2)
-    else {
-        return None;
-    };
-    if !(sense1 && sense2) {
-        return None;
+impl<T: Decide> Form<T> {
+    fn gap(&self) -> T {
+        match self {
+            Self::OnPlane { toward, .. } => toward.gap(),
+            Self::Spheres(outside) => outside.gap(),
+        }
     }
-    let (c1, c2) = (f1.origin(), f2.origin());
-    let (u, dist) = (c2 - c1).direction_and_length();
-    Some(Candidate {
-        gap: dist - (r1 + r2),
-        at: c1 + u * r1,
-        radius: r1.min(r2),
-        kappa: T::one() / r1 + T::one() / r2,
-        arm: geom_brep::uniform_curvature_arm(s1).min(geom_brep::uniform_curvature_arm(s2)),
-    })
+
+    fn kappa(&self) -> T {
+        match self {
+            Self::OnPlane { toward, .. } => toward.kappa(),
+            Self::Spheres(outside) => outside.kappa(),
+        }
+    }
+
+    /// The touch's point, read once the gap is decided `Zero`.
+    fn at(&self) -> Point3<T> {
+        match self {
+            Self::OnPlane { toward, .. } => toward.at(),
+            Self::Spheres(outside) => outside.at(),
+        }
+    }
+
+    /// Which operand's face is the sphere's vertex arm's: the sphere of
+    /// a sphere and a plane.
+    fn sphere_on_plane(&self) -> Option<Operand> {
+        match self {
+            Self::OnPlane {
+                sphere_is_a: true, ..
+            } => Some(Operand::A),
+            Self::OnPlane {
+                sphere_is_a: false, ..
+            } => Some(Operand::B),
+            Self::Spheres(_) => None,
+        }
+    }
 }
 
 /// **The band a touch's point is placed on**, whose definite `In` holds
 /// the near band's disc: a point placed inside on it stands at least
-/// `2√(2rm) + m` from the face's boundary, `m` twice the run's
-/// escalation threshold, the most a gap decided `Zero` admits with the
-/// slack its reading carries.
+/// `ρ = 2√(2rm) + m` from the face's boundary (module docs).
 fn clearance(radius: f64, band: Band) -> Option<Band> {
     let m = 2.0 * band.escalate();
     let reach = 2.0 * (2.0 * radius * m).sqrt() + m;
     Band::new(reach * (band.zero() / band.escalate()), reach).ok()
 }
 
-/// Whether a face's carrier is one this door's lanes read.
-pub(super) fn on_lane<T: geom_core::Real>(s: &geom::Surface<T>) -> bool {
-    matches!(
-        s,
-        geom::Surface::Plane { .. } | geom::Surface::Sphere { .. }
-    )
-}
-
-/// The two faces' carriers on this door's lanes, with what the touch
-/// reads there; none off them.
-fn candidate<T: Decide>(
-    (sa, sense_a): (&geom::Surface<T>, bool),
-    (sb, sense_b): (&geom::Surface<T>, bool),
-) -> Option<Candidate<T>> {
-    sphere_plane((sa, sense_a), (sb, sense_b))
-        .or_else(|| sphere_plane((sb, sense_b), (sa, sense_a)))
-        .or_else(|| sphere_sphere((sa, sense_a), (sb, sense_b)))
-}
-
-/// Where the touch `near` lies in `fa` and `fb`: held by both, at a
-/// vertex of a sphere's face inside a plane's, or neither. `radius` is
-/// the pair's smaller radius, from above.
+/// Where the touch at `at` lies in `fa` and `fb`: held by both, at a
+/// vertex of the sphere's face inside the plane's, or neither. `radius`
+/// is the pair's smaller radius, from above.
 ///
 /// # Errors
 ///
 /// The placement's, for a torn face.
 fn placed<T: Decide>(
-    (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
-    (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
-    near: &Candidate<T>,
+    (a, fa): (&Body<T>, FaceKey),
+    (b, fb): (&Body<T>, FaceKey),
+    (at, sphere): (Point3<T>, Option<Operand>),
     radius: f64,
     band: Band,
 ) -> Result<Option<Where>, BooleanError> {
@@ -190,33 +245,27 @@ fn placed<T: Decide>(
     let Some(wide) = clearance(radius, band) else {
         return Ok(None);
     };
-    let sphere = |s: &geom::Surface<T>| matches!(s, geom::Surface::Sphere { .. });
-    let holds = |body: &Body<T>, f| {
-        super::ops::place_witness(body, f, near.at, wide).map(|at| at == Some(In))
-    };
+    let holds =
+        |body: &Body<T>, f| super::ops::place_witness(body, f, at, wide).map(|at| at == Some(In));
     let vertex = |body: &Body<T>, f| {
-        super::ops::place_witness(body, f, near.at, band).map(|at| match at {
+        super::ops::place_witness(body, f, at, band).map(|at| match at {
             Some(OnVertex(v)) => Some(v),
             _ => None,
         })
     };
-    Ok(match (holds(a, fa)?, holds(b, fb)?) {
-        (true, true) => Some(Where::Held),
-        (false, true) if sphere(sa) && !sphere(sb) => {
-            vertex(a, fa)?.map(|v| Where::AtVertex(Operand::A, v))
-        }
-        (true, false) if sphere(sb) && !sphere(sa) => {
-            vertex(b, fb)?.map(|v| Where::AtVertex(Operand::B, v))
-        }
+    Ok(match (holds(a, fa)?, holds(b, fb)?, sphere) {
+        (true, true, _) => Some(Where::Held),
+        (false, true, Some(Operand::A)) => vertex(a, fa)?.map(|v| Where::AtVertex(Operand::A, v)),
+        (true, false, Some(Operand::B)) => vertex(b, fb)?.map(|v| Where::AtVertex(Operand::B, v)),
         _ => None,
     })
 }
 
 /// **The point touch of `fa` and `fb`**, held by both faces or at a
-/// vertex of one ([`Where`]). A gap in band, a touch placed neither way
-/// and a pair off these lanes are none: the stage that meets the pair
-/// reads it. `above` reads a radius from above, for the near band's
-/// reach.
+/// vertex of the sphere's ([`Where`]). A gap in band, a touch placed
+/// neither way and a pair off these lanes are none: the stage that meets
+/// the pair reads it. `above` bounds a ball's radius from above, for the
+/// near band's reach.
 ///
 /// # Errors
 ///
@@ -224,35 +273,47 @@ fn placed<T: Decide>(
 pub(super) fn touch_of<T: Decide>(
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),
-    above: impl Fn(T) -> f64,
+    above: impl Fn(Point3<T>, T) -> f64,
     band: Band,
 ) -> Result<Option<PointTouch>, BooleanError> {
     let (sa, sense_a) = super::glued_face(a, fa, Operand::A)?;
     let (sb, sense_b) = super::glued_face(b, fb, Operand::B)?;
-    let Some(near) = candidate((&sa, sense_a), (&sb, sense_b)) else {
+    let Some(read) = read((&sa, sense_a), (&sb, sense_b)) else {
         return Ok(None);
     };
     // Each reading that does not decide leaves the pair to the stage
     // that meets it, so what it asked is not the outcome's.
-    let (read, asked) = geom_core::k_stats::detached(|| {
-        let Ok(gap) = decide_reported(GAP, Margin::of(near.gap), band) else {
+    let (margin, asked) = geom_core::k_stats::detached(|| {
+        if let Form::OnPlane { height, .. } = &read.form
+            && !matches!(decide(SIDE, Margin::of(*height), band), Ok(Sign::Positive))
+        {
+            return None;
+        }
+        let Ok(gap) = decide_reported(GAP, Margin::of(read.form.gap()), band) else {
             return None;
         };
         if gap.sign != Sign::Zero {
             return None;
         }
         matches!(
-            decide(KAPPA, Margin::sagitta(near.kappa, near.arm), band),
+            decide(KAPPA, Margin::sagitta(read.form.kappa(), read.arm), band),
             Ok(Sign::Positive)
         )
         .then_some(gap.margin)
     });
-    let Some(margin) = read else {
+    let Some(margin) = margin else {
         geom_core::k_stats::splice_superseded(asked);
         return Ok(None);
     };
     geom_core::k_stats::splice(asked);
-    let at = placed((a, fa, &sa), (b, fb, &sb), &near, above(near.radius), band)?;
+    let point = (read.form.at(), read.form.sphere_on_plane());
+    let at = placed(
+        (a, fa),
+        (b, fb),
+        point,
+        above(read.ball.0, read.ball.1),
+        band,
+    )?;
     Ok(at.map(|at| PointTouch {
         a: fa,
         b: fb,
@@ -272,13 +333,22 @@ pub(super) fn touch_of<T: Decide>(
 pub(super) fn given<T: Decide>(
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),
-    above: impl Fn(T) -> f64,
+    above: impl Fn(Point3<T>, T) -> f64,
     band: Band,
 ) -> Result<Option<Where>, BooleanError> {
     let (sa, sense_a) = super::glued_face(a, fa, Operand::A)?;
     let (sb, sense_b) = super::glued_face(b, fb, Operand::B)?;
-    match candidate((&sa, sense_a), (&sb, sense_b)) {
-        Some(near) => placed((a, fa, &sa), (b, fb, &sb), &near, above(near.radius), band),
+    match read((&sa, sense_a), (&sb, sense_b)) {
+        Some(read) => {
+            let point = (read.form.at(), read.form.sphere_on_plane());
+            placed(
+                (a, fa),
+                (b, fb),
+                point,
+                above(read.ball.0, read.ball.1),
+                band,
+            )
+        }
         None => Ok(None),
     }
 }
