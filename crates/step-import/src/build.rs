@@ -241,13 +241,9 @@ enum Running {
         /// The chord's length.
         len: f64,
     },
-    /// The iso of the wall reversed along it, on `[lo, hi]`: `lo + hi − t`.
-    Mirror {
-        /// The domain's start.
-        lo: f64,
-        /// The domain's end.
-        hi: f64,
-    },
+    /// The carrier is the iso run back, reflected through 0
+    /// (`geom_brep::reversed_column`): `−t`, exactly.
+    Mirror,
 }
 
 /// **Builds one shell** (module docs). `moves` receives a record for each
@@ -362,11 +358,11 @@ pub(crate) fn build<'a>(
 
 impl IsoMap {
     fn image(self, t0: f64, t1: f64) -> Pcurve<f64> {
-        // Held to the iso's own ends where the map lands one unit of the
-        // last place past one: its arithmetic rounds once, so its image
-        // may step one place past the end, and that step is the end. A
-        // coordinate farther out is left as it lands, and certification
-        // reads it.
+        // A chord's coordinate is held to the iso's own ends where the
+        // map lands one unit of the last place past one: its arithmetic
+        // rounds, so its image may step one place past the end, and that
+        // step is the end. A coordinate farther out is left as it lands,
+        // and certification reads it.
         let held = |x: f64, a: f64, b: f64| {
             let (lo, hi) = (a.min(b), a.max(b));
             if x < lo && x >= lo.next_down() {
@@ -380,7 +376,7 @@ impl IsoMap {
         let at = |t: f64| match self.running {
             Running::Own => t,
             Running::Chord { from, to, len } => held(from + (to - from) * (t / len), from, to),
-            Running::Mirror { lo, hi } => held(lo + hi - t, lo, hi),
+            Running::Mirror => -t,
         };
         if self.column {
             Pcurve::iso_column(self.fixed, (at(t0), at(t1)), (t0, t1))
@@ -1474,9 +1470,7 @@ fn iso_of_wall(
                 }
                 match column_match(spec, &iso, (p_start, p_end), file) {
                     Some(ColumnMatch::Column) => {
-                        if let Some((carrier, running)) =
-                            column_carrier(id, net, (column, end), iso, spec, file)?
-                        {
+                        if let Some((carrier, running)) = column_carrier(iso, spec, file) {
                             let map = IsoMap { running, ..own };
                             return Ok(Some(chosen(
                                 wall,
@@ -1640,9 +1634,7 @@ fn cap_row(
                 if file.read(STEP_EDGE_ON_DESCRIPTION, held) != Read::Zero {
                     continue;
                 }
-                let Some((carrier, running)) =
-                    column_carrier(id, net, (column, end), iso, spec, file)?
-                else {
+                let Some((carrier, running)) = column_carrier(iso, spec, file) else {
                     continue;
                 };
                 let map = IsoMap {
@@ -1682,47 +1674,22 @@ pub(crate) const STEP_ISO_STRAIGHT: &str = "step_iso_straight";
 pub(crate) const STEP_ISO_ENDS: &str = "step_iso_ends";
 
 /// **A wall's boundary column or row as the edge's carrier**, on the
-/// column's own parameter where the edge runs with it, or on the wall's
-/// reversed column, whose parameter `t` is the wall's running coordinate
-/// `lo + hi − t` ([`Running::Mirror`]; a knot vector that is its own
-/// reflection), where the edge runs against it. The one home of that
-/// choice for every rung that carries an edge on a column (the iso rung,
-/// a cap's rim). `None` where the edge runs along neither.
+/// column's own parameter where the edge runs with it, or on the column
+/// run back (`geom_brep::reversed_column`), whose parameter `t` is the
+/// wall's running coordinate `−t` ([`Running::Mirror`]), where the edge
+/// runs against it. The one home of that choice for every rung that
+/// carries an edge on a column (the iso rung, a cap's rim). `None` where
+/// the edge runs along neither.
 fn column_carrier(
-    id: u64,
-    net: &geom::NurbsSurface<f64>,
-    (column, end): (bool, bool),
     iso: geom::NurbsCurve3<f64>,
     spec: &EdgeSpec,
     file: FileBand,
-) -> Result<Option<(geom::NurbsCurve3<f64>, Running)>, StepImportError> {
+) -> Option<(geom::NurbsCurve3<f64>, Running)> {
     if runs_along(&iso, spec, file) {
-        return Ok(Some((iso, Running::Own)));
+        return Some((iso, Running::Own));
     }
-    let reversed = if column {
-        net.reversed_v()
-    } else {
-        net.reversed_u()
-    };
-    let Ok(reversed) = reversed else {
-        return Ok(None);
-    };
-    let back = if column {
-        geom_brep::boundary_iso_u(&reversed, end)
-    } else {
-        geom_brep::boundary_iso_v(&reversed, end)
-    }
-    .map_err(|source| StepImportError::WallColumnStructure { id, source })?;
-    if !runs_along(&back, spec, file) {
-        return Ok(None);
-    }
-    let running_domain = if column {
-        net.knot_values_v().domain()
-    } else {
-        net.knot_values_u().domain()
-    };
-    let (lo, hi) = running_domain;
-    Ok(Some((back, Running::Mirror { lo, hi })))
+    let back = geom_brep::reversed_column(&iso);
+    runs_along(&back, spec, file).then_some((back, Running::Mirror))
 }
 
 /// How the edge on a wall's column is carried ([`column_match`]).

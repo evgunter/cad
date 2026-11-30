@@ -1,24 +1,17 @@
-//! **What `NurbsSurface::reversed_v` / `reversed_u` actually accept.**
+//! **`NurbsSurface::reversed_v` is total and exact.**
 //!
-//! The door is defined on a knot vector that is its own reflection as a
-//! set of REAL numbers, and the doc says so. What that leaves in and
-//! out is not obvious from the sentence, because "symmetric" means
-//! symmetric AFTER decimal-to-binary rounding — so these rows are the
-//! acceptance set written down, in the two forms a caller meets it:
-//! the interior pair a user types, and the knot vector the kernel's own
-//! loft producer mints for `k` equally spaced sections.
-//!
-//! The loft row is also the evidence behind
-//! `work/blend/interpolate-columns-averaged-knots-could-be-mirror-symmetric.md`: the
-//! averaged knots `skin::interpolate_columns` computes could be minted
-//! mirror-symmetric by construction when the parameters are, and the
-//! `k = 7` and `k = 8` refusals below are what it costs that they are
-//! not.
+//! The door reflects through 0: the net's columns reversed onto
+//! `knots_v` negated, on `[−hi, −lo]`. Negation does not round, so no
+//! knot vector is refused, and these rows run it over the two
+//! populations where a reflection about the chart's own domain is not
+//! an `f64` map: interior pairs a user types as mirrored, and the knot
+//! vectors the kernel's own loft producer mints for `k` equally spaced
+//! sections.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Point3, Tol};
+use geom_core::{Bounds as _, Interval, Point3, Real as _, Tol};
 use profile::SketchPlane;
 
 /// A `3 × nv` net with no symmetry of its own, on a given `knots_v`.
@@ -41,14 +34,109 @@ fn surface_on(knots_v: Vec<f64>, pv: usize) -> NurbsSurface<f64> {
     NurbsSurface::new(ku, kv, control, weights).unwrap()
 }
 
+/// The whole claim on one surface.
+///
+/// - The structure is exact: `knots_v` is the source's negated and
+///   reversed bit for bit, the net and weights are the source's with
+///   each column run back, and `knots_u` is untouched. Twice is the
+///   source.
+/// - The point at `(u, −v)` is the source's at `(u, v)`. Both sides are
+///   one real evaluation, since `−v` is exact; an `f64` evaluation sums
+///   its window in the opposite order on the two charts, so the `f64`
+///   readings agree to rounding at the net's scale, and the `Interval`
+///   enclosures, which each hold the real point, meet.
+fn reverses_exactly(s: &NurbsSurface<f64>, what: &str) {
+    let r = s.reversed_v();
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    let knots = s.knots_v_f64_interim().knots();
+    let reflected: Vec<f64> = knots.iter().rev().map(|k| 0.0 - k).collect();
+    assert_eq!(
+        bits(r.knots_v_f64_interim().knots()),
+        bits(&reflected),
+        "{what}: knots_v is the source's reflected through 0, bit for bit"
+    );
+    assert_eq!(
+        bits(r.knots_u_f64_interim().knots()),
+        bits(s.knots_u_f64_interim().knots()),
+        "{what}: knots_u is carried verbatim"
+    );
+    let net = |n: &NurbsSurface<f64>| -> Vec<[u64; 4]> {
+        n.control()
+            .iter()
+            .zip(n.weights())
+            .map(|(p, w)| [p.x, p.y, p.z, *w].map(f64::to_bits))
+            .collect()
+    };
+    let (got_net, want_net) = (net(&r), net(s));
+    let (nu, nv) = s.control_counts();
+    for iu in 0..nu {
+        for iv in 0..nv {
+            let (got, want) = (iu * nv + iv, iu * nv + (nv - 1 - iv));
+            assert_eq!(
+                got_net[got],
+                want_net[want],
+                "{what}: net entry ({iu}, {iv}) is the source's ({iu}, {})",
+                nv - 1 - iv
+            );
+        }
+    }
+    let back = r.reversed_v();
+    assert!(
+        bits(back.knots_v_f64_interim().knots()) == bits(knots) && net(&back) == want_net,
+        "{what}: reversed twice is the source"
+    );
+
+    let scale = s.control().iter().fold(1.0f64, |m, p| {
+        m.max(p.x.abs()).max(p.y.abs()).max(p.z.abs())
+    });
+    let tol = 8.0 * f64::EPSILON * scale;
+    let (ri, si) = (
+        r.map_scalar(Interval::from_f64),
+        s.map_scalar(Interval::from_f64),
+    );
+    let ((u0, u1), (v0, v1)) = (
+        s.knots_u_f64_interim().domain(),
+        s.knots_v_f64_interim().domain(),
+    );
+    // The grid, and every knot: a knot is where the two charts locate
+    // their spans from opposite sides.
+    let mut vs: Vec<f64> = (0..=16)
+        .map(|i| v0 + (v1 - v0) * (i as f64 / 16.0))
+        .collect();
+    vs.extend_from_slice(knots);
+    for iu in 0..=8 {
+        let u = u0 + (u1 - u0) * (iu as f64 / 8.0);
+        for &v in &vs {
+            let (got, want) = (r.eval(u, -v), s.eval(u, v));
+            let gap = (got - want).norm();
+            assert!(
+                gap <= tol,
+                "{what}: S′({u}, {}) = {got:?} against S({u}, {v}) = {want:?} (gap {gap:e})",
+                -v
+            );
+            let ui = Interval::from_f64(u);
+            let (got, want) = (
+                ri.eval(ui, Interval::from_f64(-v)),
+                si.eval(ui, Interval::from_f64(v)),
+            );
+            for (a, b) in [(got.x, want.x), (got.y, want.y), (got.z, want.z)] {
+                assert!(
+                    a.lo() <= b.hi() && b.lo() <= a.hi(),
+                    "{what}: at ({u}, {v}) the Interval enclosures {a:?} and {b:?} \
+                     hold one real coordinate, so they meet"
+                );
+            }
+        }
+    }
+}
+
 /// An interior pair a user WRITES as mirrored is usually not mirrored
-/// once it is `f64`: its two halves' real sum misses `lo + hi` by one
-/// rounding residual. Every pair here passes the rounded test
-/// (`a + b == 1.0` exactly), so this row is also what separates the
-/// shipped exact test from the rounded one the spec first prescribed.
+/// once it is `f64`: every pair here has rounded sum exactly 1, and the
+/// first five miss 1 in ℝ by one 2Sum residual, so no reflection about
+/// `[0, 1]` reproduces them. The reflection through 0 takes all eight,
+/// and a vector with no symmetry at all.
 #[test]
-fn decimal_symmetric_interior_pairs_mostly_refuse() {
-    // (name, lo knot, hi knot, accepted?)
+fn decimal_and_asymmetric_interiors_all_reverse_exactly() {
     let pairs: [(&str, f64, f64, bool); 8] = [
         ("thirds", 1.0 / 3.0, 2.0 / 3.0, false),
         ("0.1/0.9", 0.1, 0.9, false),
@@ -59,29 +147,22 @@ fn decimal_symmetric_interior_pairs_mostly_refuse() {
         ("0.125/0.875", 0.125, 0.875, true),
         ("0.25/0.75", 0.25, 0.75, true),
     ];
-    for (name, a, b, accepted) in pairs {
+    for (name, a, b, mirrored) in pairs {
         assert_eq!(a + b, 1.0, "{name}: the ROUNDED sum IS lo + hi");
         let s = surface_on(vec![0.0, 0.0, 0.0, a, b, 1.0, 1.0, 1.0], 2);
-        let out = s.reversed_v();
+        let kv = s.knots_v_f64_interim();
         assert_eq!(
-            out.is_ok(),
-            accepted,
-            "{name}: ({a:?}, {b:?}) — the door decides the REAL sum, not the rounded one; \
-             got {:?}",
-            out.err()
+            kv.is_reflection_of(kv),
+            mirrored,
+            "{name}: ({a:?}, {b:?}) is its own reflection about [0, 1] only where \
+             the REAL sum is 1"
         );
-        if !accepted {
-            // The whole gap is one residual of the rounded sum — below
-            // half an ulp of 1.0, which is why the rounded test above
-            // cannot see it.
-            let residual = geom_core::exact::two_sum(a, b).1;
-            assert!(
-                residual != 0.0 && residual.abs() <= f64::EPSILON / 2.0,
-                "{name}: the pair misses the midline by one 2Sum residual \
-                 ({residual:e}), invisible to the rounded sum"
-            );
-        }
+        reverses_exactly(&s, name);
     }
+    reverses_exactly(
+        &surface_on(vec![0.5, 0.5, 0.5, 0.5, 0.7, 1.1, 3.0, 3.0, 3.0, 3.0], 3),
+        "an asymmetric cubic off the origin",
+    );
 }
 
 /// The unit square, through the crate's own section helper.
@@ -89,9 +170,8 @@ fn square() -> sweep::Section {
     crate::common::quad([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)])
 }
 
-/// The `knots_v` a `k`-section loft of equally spaced squares mints,
-/// and whether the door reverses the resulting wall.
-fn lofted_wall_verdict(k: usize) -> (Vec<f64>, bool) {
+/// A wall of a `k`-section loft of equally spaced squares.
+fn lofted_wall(k: usize) -> NurbsSurface<f64> {
     let sections: Vec<_> = (0..k).map(|_| square()).collect();
     let places: Vec<_> = (0..k)
         .map(|j| SketchPlane::xy_at(Point3::new(0.0, 0.0, j as f64)))
@@ -100,29 +180,29 @@ fn lofted_wall_verdict(k: usize) -> (Vec<f64>, bool) {
         sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("the loft builds");
     let fk = lofted.side_faces[0][0][0][0].unwrap();
     let sk = lofted.body.get_face(fk).unwrap().surface;
-    let n = match lofted.body.get_surface(sk) {
+    match lofted.body.get_surface(sk) {
         Ok(Surface::Nurbs(n)) => (**n).clone(),
         other => panic!("a lofted wall is a NURBS chart: {other:?}"),
-    };
-    let knots = n.knots_v_f64_interim().knots().to_vec();
-    (knots, n.reversed_v().is_ok())
+    }
 }
 
-/// On the kernel's OWN producer the acceptance set falls out as a
-/// section count: equally spaced sections give a mirror-symmetric
-/// `knots_v` up to `k = 6` and a refusing one at `k = 7` and `k = 8`,
-/// because `skin::interpolate_columns` averages chord parameters that
-/// are only symmetric to rounding. A user who lofts seven sections and
-/// asks for a reversed wall gets a typed refusal, not a surface.
+/// On the kernel's OWN producer: `skin::interpolate_columns` averages
+/// chord parameters that are symmetric only to rounding, so the `k = 7`
+/// and `k = 8` walls' `knots_v` are not their own reflection about
+/// `[0, 1]`. Every wall reverses exactly all the same.
 #[test]
-fn a_lofted_walls_v_knots_are_symmetric_up_to_six_sections() {
+fn a_lofted_wall_reverses_exactly_at_every_section_count() {
     for k in 3..=8usize {
-        let (knots, reversible) = lofted_wall_verdict(k);
-        assert_eq!(
-            reversible,
-            k <= 6,
-            "k = {k}: knots_v = {knots:?} — the loft's averaged knots are \
-             mirror-symmetric exactly up to six sections"
-        );
+        let wall = lofted_wall(k);
+        let kv = wall.knots_v_f64_interim();
+        if k >= 7 {
+            assert!(
+                !kv.is_reflection_of(kv),
+                "k = {k}: knots_v = {:?} is not its own reflection, so this wall is \
+                 one a domain-keeping reversal has no exact answer for",
+                kv.knots()
+            );
+        }
+        reverses_exactly(&wall, &format!("k = {k}"));
     }
 }
