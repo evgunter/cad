@@ -43,10 +43,6 @@ use sweep::ExtrudeSide;
 use sweep::loft_body;
 use topo::{MassMeasurement, Stop};
 
-/// The resolution this row reads its numbers at, as a multiple of ε:
-/// the pinned resolution's (`topo::test_support::pinned_resolution`).
-const QUAD_TARGET_LEN_FACTOR: f64 = 1024.0;
-
 /// The two honest outcomes of a certified quadrature at a given ε.
 #[derive(Debug, PartialEq, Eq)]
 enum EpsPosture {
@@ -217,15 +213,12 @@ fn tier3_admits_the_rational_wall_body_and_its_volume_brackets_the_extrusion() {
         want.enclosure.volume,
     );
     // 2. PAD CEILING, pinned separately: a loosening enclosure cannot
-    // absorb assertion 1 without tripping this. The ceiling is keyed
-    // to ε because the schedule is fixed and the pad is what the
-    // schedule achieves. Each face is read about a vertex of the
-    // shell's first quadrature face (`topo::props`' `shell_reference`),
-    // so a quadrature face's lever is the extent of the shell's
-    // quadrature faces: on this prism, centred on the world origin, its
-    // diameter where the origin's was its radius. The ceiling is a
-    // measured pad with headroom, not a bound the rule guarantees.
-    let ceiling = 4.0 * QUAD_TARGET_LEN_FACTOR * Tol::witness().get().eps;
+    // absorb assertion 1 without tripping this. The pinned resolution is
+    // read over the measured surface as a whole, so a met measurement
+    // promises a volume half-width of at most `len·A/2` over the body's
+    // area `A` (`common::differential::resolution_pad`), the closed form's area here.
+    let ceiling =
+        crate::common::differential::resolution_pad(Tol::witness(), want.enclosure.surface_area);
     assert!(
         got.volume_pad < ceiling,
         "PAD CEILING: volume pad {} vs {ceiling}",
