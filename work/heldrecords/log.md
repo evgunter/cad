@@ -347,6 +347,7 @@
   - The reviewer showed the three loft/NURBS containment reds are main's, from INSIDE's PR 7798 (`33191a617a`). Filed P1 `work/inside/main-red-three-loft-rows-expect-point-containment-to-refuse-a-spline-face`.
   - Dispatched lane `heldrecords/minted-door` (session_018u3gVFsPxLJDhJLgrGLPTt), single FULL review.
   - one-list told to merge main and re-diff.
+- 2026-11-26 — (LATHE orchestrator) `crates/topo/src/boolean/mod.rs`'s doc on the `touches` field cited `[`ReductionContacts::ff`]`, which PR 7782 removed, so main's doc-gate was red. LATHE's PR 7414 re-points it to `OperandRecords::face_face`, the face–face rows' reader. Say so if a different target was meant.
 
 - 2026-11-26 PR 7782 (one-list) merged main (head e60352af27). The per-test verdict diff against ffc8c37d4c, slow set included, is empty. Main has 10 reds, the same on both sides: the pierce row (minted-door), three loft/NURBS rows (INSIDE), and six that were already red before PR 7745 (recourse_roster on ORBIT, square_search fuzzer on GERM, review_cleave_nurbs ×2, shell_general_door, an_aimed_ray). Single FULL review dispatched (session_018u3gVFebXNVvDBVxhHuhAN).
 
@@ -378,4 +379,70 @@
 
 - 2026-11-26 Checked whether PR 7782 (one-list, mine) caused the 10–20× slow sweep rows the minted-door lane filed. `cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall`, same build on both sides, is >2100 s and killed both on 7782's merge d23272dea5 and on its first parent 7ce370250a. So 7782 is not the cause; the slowdown is earlier. The row `main-slow-sweep-rows-run-ten-to-twenty-times-longer-since-ffc8c37d4` stays open; candidates are INSIDE's 7801/7813/7814.
 
-- 2026-11-26 Bisected main's slowdown to INSIDE's PR 7801 (`1bb20a9fce1`, the face door's spline arm). The ball-across-cylinder row takes 374 s on its first parent and > 900 s on the merge; ffc8c37d4c gives 378 s and 7807 gives 383 s. Filed P0 `work/inside/main-slow-since-7801-…`: it holds every PR's `gate ok`, because the mesh-budget job hangs. Told the minted-door lane to point its heldrecords copy there rather than land a duplicate.
+- 2026-11-26 Bisected main's slowdown to INSIDE's PR 7801 (`1bb20a9fce1`, the face door's spline arm). The ball-across-cylinder row takes 374 s on its first parent and > 900 s on the merge; ffc8c37d4c gives 378 s and 7807 gives 383 s. Filed P0 `work/inside/main-slow-since-7801-…`: it holds every PR's `gate ok`, because the mesh-budget job hangs. Told the minted-door lane to drop its heldrecords copy (`main-slow-sweep-rows-…`, deleted on PR 7808's branch, never on main) in favour of the INSIDE row.
+
+- 2026-11-27 **Another main red from PR 7745, in editor-core.** `union_fold_face_face_touch::a_piece_of_the_plates_face_still_holds_the_line` passes on cc90e26a7a1 and fails on 0ac627ec92 and on 9a25655c18 (PR 7799). It is the editor-core twin of the sweep row PR 7799 mended. My evidence bar for carry changes now includes the editor-core slow set, not only topo and sweep. Filed P0 `main-red-an-editor-core-fold-refuses-its-plates-face-touch-unread-since-7745`, sent to the 7745/7799 lane. `germ_coplanar_conic` (a wrong `Out`) passes at 7799; I'm bisecting it further.
+- 2026-11-27 Bisected `germ_coplanar_conic` (a wrong point_in_solid `Out` on main) to INSIDE's PR 7801 as well: it passes on 2fc64636e46 and fails on 1bb20a9fce1. Added to INSIDE's P0 row. PR 7782 (mine) is cleared of both the slowdown and this wrong answer.
+
+- 2026-11-27 PR 7808 (minted-door) merged as a754565f20, after a delta re-read (MERGEABLE) and a full `gate ok` on f24622b527, the mesh job included.
+  - Closed `the-boolean-door-decides-no-minted-vertex-on-edge-meeting`.
+  - Closed INSIDE's duplicate filing `main-red-the-removed-members-merge-reds-two-carried-record-rows`; both items are green.
+  - The unwitnessed structure arm is noted on the re-opened section-vertices row.
+- 2026-11-27 Board after PR 7808. Only one P0 is in flight: the editor-core fold red, with lane session_018u3gVK16A8ND9orBs4bSqb. Every other open P1 waits on EMBED's PR 7124 (`a-finished-body-holds-its-contact-records-at-every-door`), which has been open and untouched since 2026-11-24 06:20Z:
+  - the split stack, 7421 → 7481 → the merged parting-division;
+  - the nested-assemble cut;
+  - the parted record;
+  - the ringed-wall re-measure;
+  - the gate flip.
+
+  Those four rows are marked blocked on it. `a-built-sliver…` stays parked on its own blocker. Once the editor-core red lands, the program has only blocked rows left, and the sitting hands back as blocked on PR 7124.
+- 2026-11-27 The editor-core P0 fix is up as PR 7825 (head c088350de7).
+  - Cause: since PR 7745, section edges are named, and the coplanar merge substitutes faces for two of them. So the minted cells included result faces, and an out-of-lane (wall, merged face) pair refused `Unread`.
+  - Fix: `fate_of` drops a minted cell whose live image is a face.
+  - Evidence: a full default per-test run over three crates. Built→refused is empty.
+  - Single FULL review dispatched (session_018u3gVFjNGPDis7jF2MHewX).
+- 2026-11-27 PR 7825 merged (412cd214f3) after a single FULL review (MERGEABLE, no MAJOR). The editor-core fold is green, so all three of PR 7745's mains reds are fixed.
+  - Coverage gap: 40 sweep slow rows were not run past 90 s, because main's slowdown since PR 7801 makes them impractical. Within what ran, built→refused is empty and the carry mutant counts are unchanged against NOFIX.
+  - Follow-up sent to the lane:
+    - a `ci` pin from the reviewer's flush-block poses;
+    - a P1 row for the root, where since PR 7745 a division's `minted` names boundary cells, and `landings`' `?` refuses the whole record on any out-of-lane image pair.
+- 2026-11-27 Merged PR 7830 (5e6a0212e0). It adds three `ci` pins for PR 7825's filter (3/3 red under NOFIX) and files P1 `a-divisions-minted-cells-name-cells-on-the-cells-boundary`. I merged with every job green except the mesh-budget job, which is main's slowdown and is filed on INSIDE. Dispatched that P1 to the same lane (session_018u3gVK16A8ND9orBs4bSqb) as `heldrecords/interior-minted`: restore the interior invariant upstream, then one home for the normalisation; measure the `landings` `?` class but do not change it; single FULL review.
+- 2026-11-28 PR 7832 review (session_018u3gVHyCmejkykUP8oNARM): MERGEABLE at f9a6cc7487, no MAJOR.
+  - Held:
+    - The twin rule is exact on everything reached: 0 of 2546 ci exclusions (16520 in the slow set) descend from the divided face.
+    - The debug assertion is silent everywhere.
+    - The 138 slow rows reached pair identically with old.
+    - The mutants hold, once the fall-through hook is added to PR 7825's GAP probe.
+  - MINOR: the retired filter passes a stale face through in release. Fix: refuse it, typed.
+  - NOTEs:
+    - IGNREM/JOINTBAD `ci` reach fell from 35/31 to 18/14, because zero-piece divisions now read `Removed`.
+    - `minted_read` drops edges as well as faces.
+    - The head is 26 commits behind main.
+  - Fix pass sent: release refusal; docs matched to code (twins, `fate_of`, the "one home" claim); a wider pin; a removed-member `ci` row; a P2 row for the twin rule's blind spots and the point-key re-derivation; merge main and re-run.
+- 2026-11-29 PR 7832 (interior-minted) merged as 39e0a47f54 on its fix-pass evidence, on the merged tree against main 5b07da25a4:
+  - `ci` at both ε is identical.
+  - The 160 paired slow rows match (147/3/10 on both sides).
+  - Built→refused is empty.
+  - Every job is green except mesh-budget, which is main's hang, filed on INSIDE.
+
+  Row closed. A P2 for the twin rule's blind spots was filed.
+
+  **Hand-back: HELDRECORDS goes to `ready`.** Its P2 and P3 rows can still be picked up, and every remaining P0/P1 row waits on EMBED's PR 7124 (`a-finished-body-holds-its-contact-records-at-every-door`), open and untouched since 2026-11-24 06:20Z:
+  - the split stack: PR 7421 → PR 7481, the latter carrying the merged parting-division (PR 7783);
+  - the nested-assemble cut;
+  - the parted record;
+  - the ringed-wall re-measure;
+  - the at-rest gate flip.
+
+  `a-built-sliver…` stays parked on its own blocker.
+
+  **When PR 7124 merges:**
+  1. Retarget 7421 to main and merge it.
+  2. Merge 7481.
+  3. Pin the tube-in-ball witnesses once the stack carries PR 7602.
+  4. Close the curved-face division row.
+  5. Dispatch the four blocked rows.
+
+  **Lessons from this sitting, already in the log:**
+  - A carry or records change merges only on a full default-profile per-test diff over topo, sweep **and editor-core** against its base. PR 7745 left four reds that a `ci`-only bar missed.
+  - Main's slowdown and its wrong `point_in_solid` answer since INSIDE's PR 7801 are filed P0 on INSIDE. That slowdown makes sweep's slow set and the mesh-budget job impractical until it is fixed.

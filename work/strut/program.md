@@ -2,7 +2,7 @@
 id: strut
 kind: program
 title: STRUT — one sweep rule with several homes: the strut rule, the chain model and the walks beside them
-status: ready
+status: active
 opened: 2026-09-20
 group: kernel/sweep/loft
 prefix: strut/

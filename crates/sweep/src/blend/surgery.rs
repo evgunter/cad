@@ -43,7 +43,7 @@
 //! may run across joints (`admit::Joint`) — consecutive links on the
 //! same two support faces, which a coplanar-face merge leaves wherever
 //! a wall was subdivided — and is then carved as ONE face over all its
-//! links; or across junctions (`admit::Junction`) onto links on other
+//! links; or across junctions (`admit::HostJunction`) onto links on other
 //! supports, a torus or frustum link between two of them, and is then carved one
 //! face per link with the section between each two
 //! ([`super::junction`]).
@@ -80,12 +80,12 @@
 //!
 //! The **ANNULUS** rim (a full solid of revolution's latitude rim):
 //! ONE closed edge — or SEVERAL arcs of one rim meeting at chart-seam
-//! vertices, on a pole-touching revolve whose walls are half-bands —
-//! with no ladder to walk either way. The MATE side is a revolution
-//! WALL — a curved full-revolve wall is one face whose single cycle
-//! carries two closed latitude rims and a doubly-traversed seam
-//! meridian; a pole-touching revolve mints two half-band faces per
-//! segment, each traversing each seam once. The HOST side is such a
+//! vertices, on a body whose walls are half-bands of one surface — with
+//! no ladder to walk
+//! either way. The MATE side is a revolution WALL — a curved
+//! full-revolve wall is one face whose single cycle carries its closed
+//! latitude rims and a doubly-traversed seam meridian; a half-band wall
+//! traverses each seam once. The HOST side is such a
 //! wall too, or a PLANE: a full revolve mints each plane wall as one
 //! face with no seam, a disc or an annulus whose circles are its outer
 //! cycle and its ring. The band is minted as one more wall of the
@@ -227,11 +227,12 @@ use topo::{
 
 use super::admit::{AdmittedOpen, CornerLinks, OpenBand, RequestedBoundary, StationKind};
 use super::arms::{BallSection, Banded, BlendArm, TrimCurve};
+use super::band_end::Turn;
 use super::battery::{
-    BatteryVerdict, Chain, ChainClosure, Convexity, Link, Turn, blend_sense, face_clearance_margin,
-    same_supports,
+    BatteryVerdict, Convexity, blend_sense, face_clearance_margin, same_supports,
 };
 use super::build::{Blended, face_cycle, face_cycle_edges, fan_at, outward_of};
+use super::chain::{Chain, ChainClosure, Link};
 use super::consume::Feature;
 use super::junction::{self, RimCarrier, rim_carrier, rim_trim_circles, scaled, strut_foot};
 use super::naming::{BlendNaming, RimSide, second_support_is_host};
@@ -243,6 +244,7 @@ use super::open::planar::{
 };
 use super::open::ruled::{RuledPlan, ruled_phase};
 use super::reach::{RingOn, TakenRing, Unclear, sure};
+use super::trihedron::Trihedron;
 use super::{BlendDecision, BlendError, BlendKind, BlendSite, Breach, UnbuiltEnd, classify};
 use geom_core::Tol;
 
@@ -408,8 +410,8 @@ enum RimShape {
     /// wall or a plane. The band is minted as one more wall of the
     /// same shape.
     ///
-    /// A pole-touching profile's revolve splits every wall into
-    /// half-bands, so the rim arrives as SEVERAL arcs meeting at
+    /// A body whose walls are half-bands of one surface (an import's
+    /// half-turn pair) brings the rim as SEVERAL arcs meeting at
     /// chart-seam vertices. The band is still one annulus: the surface
     /// is smooth through such a vertex (the seam is a chart artifact,
     /// and the two extra edges there are co-surface meridians whose
@@ -676,7 +678,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 "a turn the verdict admitted does not end exactly two admitted planar links",
             ));
         };
-        let at = foot_param(source, turn.edge, turn.vertex, turn.foot)?;
+        let at = foot_param(source, turn.meet.trihedron.third, turn.vertex, turn.foot)?;
         turns.push(turn_plan(source, turn, [a, b], at, kind, band)?);
     }
     turns.sort_by_key(|t| t.turn.vertex);
@@ -772,7 +774,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             .chain(
                 turns
                     .iter()
-                    .map(|t| (t.turn.edge, t.turn.vertex, t.turn.foot)),
+                    .map(|t| (t.turn.meet.trihedron.third, t.turn.vertex, t.turn.foot)),
             ),
         band,
     )?;
@@ -791,7 +793,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         })
         .chain(cut_offs.iter().map(|c| cut_off(&c.end.sliver, &c.link)))
         .chain(turns.iter().filter_map(|t| {
-            let o = t.overrun.as_ref()?;
+            let o = t.overrun()?;
             Some(CapMeter {
                 sliver: &o.sliver,
                 convexity: t.links[o.of.far].convexity(),
@@ -1576,8 +1578,10 @@ fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
         // feet IN this cycle, so an edge of it the request did not name
         // would end up inside a strip the carve excises. The recourse is
         // true at the site because its clause asks for the rim to be the
-        // host's WHOLE outer cycle. A finished host reaches it through a
-        // pinch: `fillet_h5_r2_probes::a_finished_pinched_host_refuses_at_the_hostless_gate`.
+        // host's WHOLE outer cycle. A finished host pinched at a one-edge
+        // rim refuses before it, at the one-edge rim door
+        // (`fillet_h5_r2_probes::a_finished_pinched_host_refuses_at_the_one_edge_rim_door`),
+        // so no finished fixture reaches this arm.
         if cycle != want {
             return Err(unbuilt_chain(
                 link0.edge,
@@ -1738,7 +1742,7 @@ fn resolve_mixed_rim<'a, T: Decide>(
     let links: Vec<&Link<T>> = chain.links().collect();
     // Each junction read once, as the open door reads it
     // ([`junction::shape`]); every link of a closed chain meets two.
-    let mut shapes: Vec<(VertexKey, junction::Shape)> = Vec::with_capacity(links.len());
+    let mut shapes: Vec<(VertexKey, Trihedron)> = Vec::with_capacity(links.len());
     for j in &chain.junctions {
         let shape = junction::shape(
             body,
@@ -1752,8 +1756,8 @@ fn resolve_mixed_rim<'a, T: Decide>(
     // Faces, not surfaces: the carve cuts the host's one cycle, so every
     // junction must share ONE face. Links sharing only the host's surface
     // over several faces refuse here.
-    let host = shapes[0].1.host;
-    if shapes.iter().any(|(_, s)| s.host != host) {
+    let host = shapes[0].1.shared;
+    if shapes.iter().any(|(_, s)| s.shared != host) {
         return Err(unbuilt_chain(
             link0.edge,
             "a closed chain of links on different supports shares no one support face",
@@ -1821,7 +1825,7 @@ fn resolve_mixed_rim<'a, T: Decide>(
         };
         let mut pair = [mates[i], mates[next]];
         pair.sort_unstable();
-        let mut read = shape.mates;
+        let mut read = shape.others;
         read.sort_unstable();
         if read != pair {
             return Err(disagrees(
@@ -1831,7 +1835,7 @@ fn resolve_mixed_rim<'a, T: Decide>(
         }
         crossings.push(MixedCrossing {
             vertex,
-            mate_edge: shape.mate_edge,
+            mate_edge: shape.third,
         });
     }
     Ok(RimPlan {
@@ -1884,9 +1888,10 @@ fn rims_share_support<T: Real>(a: &RimPlan<'_, T>, b: &RimPlan<'_, T>) -> bool {
 ///   so the earlier carve leaves the later rim's plan nothing stale.
 ///   Identity is all that
 ///   moves: every decision stays the plan's (#935; the one-call result
-///   is pinned against the sequential composition, bit-equal on a
-///   shared WALL and to within a summation ulp on a shared PLANE —
-///   `blend_tworims::a_seam_split_rim_pair_on_shared_half_band_walls_composes_in_one_call`,
+///   is pinned against the sequential composition to within the
+///   integrator's summation order, on a shared WALL and on a shared
+///   PLANE —
+///   `blend_tworims::a_lantern_rim_pair_on_a_shared_wall_composes_in_one_call`,
 ///   `blend2_r2_probes::r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call`).
 /// - **A MIXED rim** carves beside a ladder or another mixed rim. Its
 ///   plan names the junction vertices and the rim arcs, which no other
@@ -1909,15 +1914,13 @@ fn rims_share_support<T: Real>(a: &RimPlan<'_, T>, b: &RimPlan<'_, T>) -> bool {
 ///   any mutation, with the sequential recourse (each call plans
 ///   against its own source, so sequence is always honest).
 ///
-///   **The mixed pair is REACHABLE and this arm is what refuses it.**
-///   A revolve whose flat top runs in to a dome, followed by
-///   `merge_coplanar_faces`, mints one plane face carrying both a RING
-///   (the dome rim, a ladder) and a revolution-wall outer cycle (the
-///   top rim, a hostless annulus); requesting the two together is a
-///   mixed pair, and each rim carves ALONE. Rowed by
-///   `ring_clearance_forms::the_bosss_two_rims_refuse_together_and_compose_sequentially`,
-///   which also follows the recourse: the two calls in sequence build
-///   the same solid at the sum of the two closed forms.
+///   No fixture reaches this arm today. The boss — a revolve whose flat
+///   top runs in to a dome, followed by `merge_coplanar_faces` — mints
+///   one plane face carrying both a RING (the dome rim) and a
+///   revolution-wall outer cycle (the top rim), but each rim there plans
+///   as an ANNULUS, so the pair is two annuli on one support and the
+///   call builds at the sum of the two closed forms
+///   (`ring_clearance_forms::the_bosss_two_rims_carve_together_and_compose_sequentially`).
 fn shared_support_gate<T: Real>(rims: &[RimPlan<'_, T>]) -> Result<(), BlendError> {
     for (i, a) in rims.iter().enumerate() {
         for b in rims.iter().skip(i + 1) {
@@ -1980,12 +1983,13 @@ struct LiveSeams {
 /// strut this phase mints, which no earlier carve can have staled. A
 /// second rim of the same call CAN rest on that host face — the host may
 /// carry rings, and a ring of it is itself a candidate rim (the boss's
-/// dome rim beside its top rim) — but such a pair is a LADDER or MIXED
-/// rim and an ANNULUS sharing a support, which [`shared_support_gate`] refuses
-/// before any plan mutates, with the sequential recourse. So nothing on
-/// the host side can have moved by the time this runs, and what such a
-/// rim can share is its MATE wall, which is exactly the side still
-/// re-read.
+/// dome rim beside its top rim). A LADDER or MIXED rim there and an
+/// ANNULUS share a support, which [`shared_support_gate`] refuses before
+/// any plan mutates, with the sequential recourse; an ANNULUS ring rim
+/// carves the plane host's ring alone, which holds no seam this rim's
+/// crossing reads. So nothing on the host side this rim reads can have
+/// moved by the time this runs, and what such a rim can share is its
+/// MATE wall, which is exactly the side still re-read.
 fn refresh_annulus_seams<T: Decide + Bounds>(
     body: &Body<T>,
     rim: &RimPlan<'_, T>,
@@ -4848,7 +4852,7 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
                       here and there kills it"
         )
     };
-    let band_face = match (face_of_half(body, hp), face_of_half(body, hm)) {
+    let band_face = match (body.face_of_half_edge(hp), body.face_of_half_edge(hm)) {
         (Some(f1), Some(f2)) => {
             if rim.mates.contains(&f1) {
                 f2
@@ -5007,7 +5011,8 @@ fn lone_host_trim<T: Decide + topo::AtRestPolicy>(
             tol,
         )
         .map_err(|e| op("annulus host trim mef", e))?;
-    let strip = face_of_half(body, trim.he_minus)
+    let strip = body
+        .face_of_half_edge(trim.he_minus)
         .ok_or_else(|| unresolved(EntityId::Edge(trim.edge), "a lone host trim's new face"))?;
     body.ring_move(rim_ring, strip)
         .map_err(|e| op("annulus lone host ring move", e))?;
@@ -5665,7 +5670,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
              carries its first link"
         )
     };
-    let Some(band_face) = face_of_half(body, first_mate.he_minus) else {
+    let Some(band_face) = body.face_of_half_edge(first_mate.he_minus) else {
         unreachable!(
             "annulus band: a mate trim's minus half bounds the strip `mef` minted for \
              it, and the `kef`s above kill the HOST strips"
@@ -5960,7 +5965,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
 
     let mut faces = Vec::with_capacity(n);
     for (i, l) in links.iter().enumerate() {
-        let Some(face) = face_of_half(body, mate_trims[i].he_minus) else {
+        let Some(face) = body.face_of_half_edge(mate_trims[i].he_minus) else {
             unreachable!(
                 "mixed rim: a mate trim's minus half bounds the strip its `mef` minted, and \
                  the `kef`s above kill the host strips"
@@ -6028,10 +6033,6 @@ pub(super) fn halves_of<T: Decide>(
 
 pub(super) fn loop_of_half<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<LoopKey> {
     Some(body.get_half_edge(he)?.parent_loop)
-}
-
-pub(super) fn face_of_half<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<FaceKey> {
-    Some(body.get_loop(loop_of_half(body, he)?)?.face)
 }
 
 // ------------------------------------------------------------------
@@ -6111,7 +6112,7 @@ impl SourceFaces {
         site: &'static str,
         tol: Tol,
     ) -> Result<(), BlendError> {
-        let f = face_of_half(body, dying).ok_or_else(|| {
+        let f = body.face_of_half_edge(dying).ok_or_else(|| {
             invariant_broken(
                 EntityId::HalfEdge(dying),
                 "a carve step's dying half does not resolve to a face",

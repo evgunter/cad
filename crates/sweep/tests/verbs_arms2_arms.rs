@@ -40,7 +40,7 @@ use crate::common::oracles::sigma;
 use geom::{Curve3, Surface};
 use geom_brep::SurfaceSide::{self, Inner, Outer};
 use geom_core::{Point3, Vec3};
-use sweep::blend::arms::{BlendArm, Branch, EdgeBlend, Meridian, Ruling, plane_sphere_blend};
+use sweep::blend::arms::{BlendArm, Branch, Meridian, Ruling, plane_sphere_blend};
 use sweep::blend::{Convexity, FILLET3_SPINE_KIND_RECOURSE, ball_side};
 use sweep::test_support::minted_arm;
 

@@ -143,14 +143,17 @@
 
 mod admit;
 pub mod arms;
+pub(crate) mod band_end;
 pub mod battery;
 pub mod build;
+pub(crate) mod chain;
 mod consume;
 mod junction;
 pub mod naming;
 mod open;
 pub(crate) mod reach;
 pub mod surgery;
+mod trihedron;
 
 use core::fmt;
 
@@ -161,12 +164,14 @@ use geom_core::{Band, BandError, Decide, Indeterminate, Margin, MarginDiag, Marg
 use topo::{EdgeKey, EntityId, FaceKey, VertexKey};
 
 pub use arms::{BlendArm, CornerBall, EdgeBlend, RimBlend};
+pub use band_end::{EndSection, Overrun, Turn, TurnMeet, TurnRunOut};
 pub use battery::{
-    BatteryVerdict, BlendRequest, ChainClosure, Convexity, Link, Overrun, Turn, TurnRunOut,
-    ball_side, blend_sense, run_battery, run_battery_for,
+    BatteryVerdict, BlendRequest, Convexity, ball_side, blend_sense, run_battery, run_battery_for,
 };
 pub use build::{Blended, Chamfered, Filleted, chamfer_edges, fillet_edges};
+pub use chain::{Chain, ChainClosure, Junction, Link};
 pub use naming::{BlendNaming, RimSide};
+pub use trihedron::Trihedron;
 
 /// **Which band a request grafts onto its edges.** The battery, the
 /// admission doors and the composition surgery are shared by both
@@ -1717,7 +1722,7 @@ pub enum BlendError {
         edge: EdgeKey,
         /// Meters; positive = convex. This is the link's OWN
         /// classified margin, the one its convexity was decided from
-        /// when the link resolved (`battery::Link::convexity_margin`):
+        /// when the link resolved (`chain::Link::convexity_margin`):
         /// `((n₊ × n₋)·τ̂)·arm` under `dihedral_sign` at the
         /// fold's first station on a crease, and on a knife link the end's
         /// levered sagitta under `material_cusp_side` (a cusp convex, a slit

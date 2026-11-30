@@ -952,11 +952,27 @@ tiers".
   more than K·ε apart. Where faces do meet, or a face is read against
   itself, the question reads from the verdict what tier 3 decided
   there (an edge's class and turn, an end, a pole or apex vertex) and
-  decides none of it. Over each cell it reads the rate at which the
-  two faces part, the faces' rates summed, levered at how far the
-  narrower of them runs from what they share, measured across it
-  ([tolerance.epsilon]), never at a cell of the question's own
-  subdivision, and that passes by more than the band. Where tier 3
+  decides none of it. Beside what two faces share they are within the
+  band of each other whatever their angle ([topology.census]), and so
+  are the edges that meet there, so there the question cannot ask for
+  distance between what meets. It asks what it asks of pieces that do
+  not meet: each part of either face's boundary that does not meet
+  what they share (an edge with no vertex on it, a vertex off it) is
+  more than the band from the other face, and neither face lies
+  wholly within the band of the other. It reads both through the
+  angle between the two faces (across an edge, the wedge or what is
+  left of the turn, whichever is less; that it is an angle at all is
+  the edge's class, tier 3's), levered as every angle is at the reach
+  of the geometry it governs ([tolerance.epsilon]): how far the
+  narrower face runs out from what they share to where it first ends,
+  at the nearest such part or at its own far side, whichever is
+  nearer. That run times the angle's sine, taken as one from a right
+  angle on (no point of a face is farther from the other face than
+  from what they share), passes by more than the band. The run is a
+  fact of the face that tier 3 keeps, never a cell of the question's
+  own subdivision, which shrinks as the walk cuts; and a certified
+  cell is discharged whole, so the pair that holds it answers for
+  every such part in it. Where tier 3
   holds no fact, that reading is the only one. A cell holds none of a
   face only where it lies off the face. A
   reading inside the band refuses as ambiguous, never as Holds or

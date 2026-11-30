@@ -28,6 +28,11 @@ stands.
 - **`description`'s pair: done.** `MustCarryVerdict::description` takes
   `pair: SurfacePair` (`crates/geom-brep/src/dihedral.rs:1174`), so no
   doc sentence holds the order.
-- **Prose copies: stands.** `crates/sweep/src/extrude.rs:37-48` (step 4)
-  and `:52-66` (step 6) and `crates/sweep/src/lib.rs:78-108` still
-  restate the verdict list beside `MustCarryVerdict::description`'s doc.
+- **Prose copies: one left.** After STRUT's PR 7866, `crates/sweep/src/lib.rs`
+  states no verdict list: its joins and rims bullets point at
+  `extrude`'s module docs. Step 6 there points at step 4. Step 4 itself
+  (`crates/sweep/src/extrude.rs`, "**Joins.**") still spells the list
+  (crease ⇒ `Intersection`, jet-determinate ⇒ `TangentIntersection`,
+  under-determined ⇒ conventional at rest) beside
+  `MustCarryVerdict::description`'s doc. It is the sweep's one statement
+  of what it stores, and its code is `swept::rest_by_wedge`.

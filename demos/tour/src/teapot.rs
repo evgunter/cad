@@ -19,8 +19,8 @@
 //!   a cavity is invisible in an opaque render at every camera (the
 //!   hollow ring's founding reason, on this verb's own shape).
 //! - **the lid** — a second `revolve` of a solid profile, its three
-//!   rims rolled in one request, each band carved over the rim's two
-//!   half-arcs. Rendered LIFTED above the
+//!   rims rolled in one request, each band carved over the rim's one
+//!   closed edge. Rendered LIFTED above the
 //!   mouth: an exploded view. No mate is authored and none is implied
 //!   — declared contact is M9's territory, and a scene that faked one
 //!   here would be claiming a certification nothing issued.
@@ -119,10 +119,9 @@
 //!    genus 0, meshing, and leaves as STEP as one shell; the sealed
 //!    two-shell body leaves as one `BREP_WITH_VOIDS` and comes back.
 //! 3. **The lid is solid, and its rims roll whole.** A full revolve
-//!    of a profile that touches the axis mints half-walls, and each
-//!    latitude rim is two open arcs meeting at two seam vertices. One
-//!    arc alone refuses `UnbuiltEnd::Seam` at a seam vertex; the pair
-//!    carves as ONE torus band
+//!    of a profile that touches the axis mints each wall as one face,
+//!    and each latitude rim is one closed edge, which carves as ONE
+//!    torus band
 //!    (`verbs_arms1_r1_probes::the_unbored_hemisphere_equator_carves_as_one_band`).
 //!    So the lid is what a potter turns — a solid knob and no vent —
 //!    and its three rims are asked for whole, two names each. A vent
@@ -168,27 +167,26 @@
 //!    traced on the wall's chart, carried, laid off the edges as chords,
 //!    and each chord certified at rest as the sphere's and the wall's
 //!    intersection. That is the pierce the join needs, the spout's walls
-//!    entering the belly, and it is now read. The inside/outside test
-//!    sends its rays through the spout and crosses its spline walls, and
-//!    the union stops one layer later, at the result's volume: a face on
-//!    a rational spline chart reaches the trimmed quadrature lane, which
-//!    reads polynomial charts only (`VolumeUncomputable { Face {
-//!    QuadratureUnsupported } }`), at the default ε and at ε = 1e-6
-//!    (`work/quad/a-rational-spline-face-with-a-general-row-has-no-volume-lane`).
+//!    entering the belly, and it is now read. The section loop reads its
+//!    sides at its chords, each held inside a spout wall and read by that
+//!    wall's normal at the chart point its placement found. The
+//!    inside/outside test sends its rays through the spout and crosses
+//!    its spline walls, and at the default ε and at ε = 1e-6 the result
+//!    validates, its volume included: the spout's cut walls are faces on
+//!    rational spline charts bounded by `General` rows, which the trimmed
+//!    quadrature lane's rational arm measures. The montage still draws
+//!    the spout and the pot as two bodies
+//!    (`work/splice/the-teapots-spout-union-builds-and-the-montage-draws-it-apart`).
 //!    At ε = 1e-12 it stops in the join, where a chord's at-rest
 //!    certificate reads its own image of the arc on the wall a hair past
 //!    that ε (`Escalated { check: PlaneNurbsHullValue }`, 1.01e-12 m;
 //!    `work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`).
-//!    Making the spout the shape a potter draws did not make it
-//!    joinable; it moved the refusal off a pair the model does not care
-//!    about, through the meeting itself, and onto the question of what
-//!    is inside a solid with a spline wall. Wall 3 pins it and the note
-//!    carries the payload.
+//!    Wall 3's probe reads the outcome by ε and the note carries it.
 //!
-//!    **The refusal arrives through the DOCUMENT**: each join is a
-//!    `Node::Union` that lowers to the same kernel `union`; the spout's
-//!    fails at `evaluate`, and what the note quotes is that node's own
-//!    carried refusal rather than a second measurement of it.
+//!    **The outcome arrives through the DOCUMENT**: each join is a
+//!    `Node::Union` that lowers to the same kernel `union`, and what the
+//!    note quotes is that node's own carried outcome rather than a
+//!    second measurement of it.
 //!
 //!    Wall 3's probe pins no arena KEY, and that is why it survived a
 //!    re-authoring that moved one: the same physical face, the
@@ -302,8 +300,8 @@ use pncad::prelude::{
 use pncad::prelude::{SurfaceKind, SurfaceKindSet};
 use pncad::profile::ArcSweep;
 use pncad::select::{
-    ProfileEdgeRef, ProfilePieces, ProfileVertexRef, band, band_rim, band_rim_pi, edge_name,
-    face_carrier_kind, face_frame, meridian_vertex, select, vertex_position,
+    ProfileEdgeRef, ProfilePieces, ProfileVertexRef, band, band_rim, edge_name, face_carrier_kind,
+    face_frame, meridian_vertex, select, vertex_position,
 };
 use pncad::topo::readback::euler_counts;
 use pncad::topo::{Body, BooleanError};
@@ -897,13 +895,10 @@ fn vertex_at(doc: &Doc<ProfileProgram>, sweep: RecipeNodeId, v: u32, tol: Tol) -
         .expect("the vertex is the meridian's")
 }
 
-/// **The latitude rim at `vertex`, WHOLE**: on a full revolve of a
-/// profile that touches the axis, a rim is two half-arcs meeting at
-/// two seam vertices, named `BandRim` (`[0, π)`) and `BandRimPi`
-/// (`[π, 2π)`). The fillet takes the pair; either arc alone ends at a
-/// seam vertex and refuses `UnbuiltEnd::Seam`.
-fn rim_arcs(node: RecipeNodeId, vertex: ProfileVertexRef) -> [StableName; 2] {
-    [band_rim(node, vertex), band_rim_pi(node, vertex)]
+/// **The latitude rim at `vertex`, WHOLE**: on a full revolve a rim is
+/// one closed edge, named `BandRim`.
+fn rim_names(node: RecipeNodeId, vertex: ProfileVertexRef) -> [StableName; 1] {
+    [band_rim(node, vertex)]
 }
 
 fn build_doc(tol: Tol) -> Recipe {
@@ -942,15 +937,14 @@ fn build_doc(tol: Tol) -> Recipe {
     // seam-piece identities are re-read against the partially-carved
     // body, so the convenient spelling is the door's grain.
     //
-    // The lid's profile touches the axis, so each rim is two half-arcs
-    // and is asked for whole ([`rim_arcs`]); the band carves over both.
+    // Each rim is one closed edge, asked for whole ([`rim_names`]).
     //
     // The flange's rim and the dome's foot stand at the two ends of the
     // flange cone, so both bands slit and cross THAT segment's meridians;
     // their names tell the two apart by the band that made each.
     let rims: Vec<StableName> = LID_RIMS
         .iter()
-        .flat_map(|&(v, ..)| rim_arcs(plain_lid, vertex_at(&doc, plain_lid, v, tol)))
+        .flat_map(|&(v, ..)| rim_names(plain_lid, vertex_at(&doc, plain_lid, v, tol)))
         .collect();
     let lid = insert(
         &mut doc,
@@ -1178,9 +1172,9 @@ fn band_faces(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<StableName> {
 /// different rim standing at the same station cannot answer the right
 /// radius: the radius is the edges', not a neighbouring vertex's.
 ///
-/// The same read serves an annular profile (a rim of one closed edge)
-/// and an axis-touching one (two half-arcs, `BandRim` and
-/// `BandRimPi`). What is asserted, each a way the tie could be false:
+/// The same read serves an annular profile and an axis-touching one:
+/// on a full revolve each rim is one closed edge, `BandRim`. What is
+/// asserted, each a way the tie could be false:
 /// the `BandRim` name denotes EXACTLY ONE edge; the rim through it is
 /// named by this vertex's rim names and no others; every edge of it
 /// stands on one circle centred on the axis; and the meridian VERTEX of
@@ -1195,7 +1189,7 @@ fn rim_circle(
     vertex: u32,
 ) -> (f64, f64) {
     let start = vertex_at(doc, node, vertex, Tol::witness());
-    let names = rim_arcs(node, start);
+    let names = rim_names(node, start);
     let seeds: Vec<_> = query::all_edges(body)
         .into_iter()
         .filter(|&k| edge_name(ev, node, 0, k).ok() == Some(&names[0]))
@@ -1654,9 +1648,9 @@ type Census = (usize, usize, usize);
 fn per_rim_answers(tol: Tol) -> Vec<(&'static str, String, Option<Census>)> {
     let mut doc: Doc<ProfileProgram> = Doc::empty_derived("teapot-lid-rims", tol);
     let lid = revolved(&mut doc, lid_meridian(), tol);
-    let rims: Vec<[StableName; 2]> = LID_RIMS
+    let rims: Vec<[StableName; 1]> = LID_RIMS
         .iter()
-        .map(|&(v, ..)| rim_arcs(lid, vertex_at(&doc, lid, v, tol)))
+        .map(|&(v, ..)| rim_names(lid, vertex_at(&doc, lid, v, tol)))
         .collect();
     let asked: Vec<(&'static str, RecipeNodeId)> = LID_RIMS
         .iter()
@@ -1766,54 +1760,104 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
     // the meeting read it at. The spout's walls read the belly's pierce
     // point off their trims, the join reads the section of the belly's
     // sphere and the spout's outer wall and certifies its chords, the
-    // inside/outside test crosses the spout's walls, and the union stops
-    // at the result's volume, a rational spline face in the trimmed
-    // quadrature lane
-    // (`work/quad/a-rational-spline-face-with-a-general-row-has-no-volume-lane`).
-    //
-    // The predicate pins the gate's one finding by its shape
-    // ([`wall3_pinned`]), not by an arena key, which moves whenever the
-    // model is re-authored.
-    crate::walls::join_wall(
-        "teapot",
-        3,
+    // section loop reads its sides by the spout walls' normals at its
+    // chords, the inside/outside test crosses the spout's walls, and at
+    // ε 1e-6 and 1e-9 the result validates, its volume included: the
+    // spout's cut walls are rational spline faces the trimmed quadrature
+    // lane's rational arm measures. At 1e-12 the union stops in the join
+    // ([`wall3_probe`]).
+    wall3_probe(
         "join the CANAL to the vessel (union; the root disc wholly inside the belly)",
         join_outcome(ev, r.spout_union),
-        |e| wall3_pinned(e, Tol::witness()),
-        "make the teapot ONE solid: union the spout into the joined pot the montage \
-         ships, and re-state the montage caption, which currently says three solids",
+        Tol::witness(),
     );
 }
 
-/// **Wall 3's pinned refusal**, by ε.
+/// **Wall 3's probe**, by ε. At ε = 1e-6 and 1e-9 the union builds and
+/// validates; the montage still draws the spout and the pot as two
+/// bodies (`work/splice/the-teapots-spout-union-builds-and-the-montage-draws-it-apart`).
+/// At ε = 1e-12 it stops in the join, pinned by [`wall3_pinned`] by the
+/// refusal's shape, not by an arena key, which moves whenever the model
+/// is re-authored.
 ///
-/// At the default ε and at ε = 1e-6 the join completes, the
-/// inside/outside test crosses the spout's spline walls, and the union
-/// stops at the result's volume: a face on a rational spline chart
-/// reaches the trimmed quadrature lane, which reads polynomial charts
-/// only (`ResultInvalid { VolumeUncomputable { Face { QuadratureUnsupported
-/// } } }`, the gate's one finding;
-/// `work/quad/a-rational-spline-face-with-a-general-row-has-no-volume-lane`).
+/// # Panics
 ///
-/// At ε = 1e-12 the union stops in the join instead: a chord of the
+/// As [`crate::walls::join_wall`] does at 1e-12; where the union refuses
+/// at 1e-6 or 1e-9; at an ε the wall was not measured at.
+fn wall3_probe(what: &str, outcome: Result<(), &BooleanError>, tol: Tol) {
+    let eps = tol.eps();
+    if eps == 1e-12 {
+        crate::walls::join_wall(
+            "teapot",
+            3,
+            what,
+            outcome,
+            |e| wall3_pinned(e, tol),
+            "make the teapot ONE solid: union the spout into the joined pot the \
+             montage ships, and re-state the montage caption",
+        );
+        return;
+    }
+    assert!(
+        eps == 1e-9 || eps == 1e-6,
+        "wall 3 was measured at ε = 1e-6, 1e-9 and 1e-12, not at {eps:e}"
+    );
+    match outcome {
+        Ok(()) => println!("   wall 3 — {what}: BUILDS at ε = {eps:e}"),
+        Err(e) => panic!(
+            "wall 3 ({what}) built at ε = {eps:e} when last measured, and refuses again \
+             ({e:?}) — re-derive this probe, its walls::CURVED_JOIN_STOPS entry and {}'s \
+             table row with it",
+            crate::walls::UMBRELLA
+        ),
+    }
+}
+
+/// **Wall 3 with its union's members the other way round**: the spout,
+/// then the cup, as a second document request. The section loop's
+/// chords are read from the other operand's seat, and the union ends
+/// where wall 3 does ([`wall3_probe`]).
+///
+/// # Panics
+///
+/// As [`crate::walls::join_wall`] does.
+pub fn wall3_reversed_probe(tol: Tol) {
+    let mut r = build_doc(tol);
+    let reversed = insert(
+        &mut r.doc,
+        Node::Union {
+            members: Bodies::spelled(vec![r.spout.into(), r.cup.into()]),
+        },
+        tol,
+    );
+    let ev = evaluate::<f64>(
+        &r.doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    );
+    wall3_probe(
+        "join the vessel to the CANAL (union, the spout first)",
+        join_outcome(&ev, reversed),
+        tol,
+    );
+}
+
+/// **Wall 3's pinned refusal**, at ε = 1e-12, the one ε it refuses at
+/// ([`wall3_probe`]): the union stops in the join, where a chord of the
 /// belly's sphere on a spout wall escalates at its at-rest certificate,
 /// whose image of the arc on the wall misses by 1.01e-12 m
 /// (`Escalated { check: PlaneNurbsHullValue }`;
 /// `work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`).
-///
-/// # Panics
-///
-/// At an ε the wall was not measured at.
 pub fn wall3_pinned(e: &BooleanError, tol: Tol) -> bool {
-    use pncad::geom_brep::props::PropsError;
     use pncad::geom_brep::{CertCheck, CertifyError};
-    use pncad::topo::{EulerOpError, JoinError, MassPropsError, ValidationError};
-    let eps = tol.eps();
-    if eps == 1e-12 {
-        let BooleanError::Join(join) = e else {
-            return false;
-        };
-        return matches!(
+    use pncad::topo::{EulerOpError, JoinError};
+    let BooleanError::Join(join) = e else {
+        return false;
+    };
+    tol.eps() == 1e-12
+        && matches!(
             join.error(),
             JoinError::Euler(EulerOpError::DescriptionUncertified {
                 error: CertifyError::Escalated {
@@ -1822,25 +1866,37 @@ pub fn wall3_pinned(e: &BooleanError, tol: Tol) -> bool {
                 },
                 ..
             })
-        );
-    }
-    assert!(
-        eps == 1e-9 || eps == 1e-6,
-        "wall 3 was measured at ε = 1e-6, 1e-9 and 1e-12, not at {eps:e}"
-    );
-    let BooleanError::ResultInvalid { findings } = e else {
-        return false;
+        )
+}
+
+/// **The spout's union, measured** at `1024·ε` beside its two operands: `(union, cup, spout)` volumes, or `None` where the union
+/// refuses (ε = 1e-12, [`wall3_probe`]).
+///
+/// # Panics
+///
+/// Where a body that built does not measure at `1024·ε`. At ε = 1e-6
+/// the printed 1.024e-6 m is three orders finer than the run's ε, and
+/// the union's trimmed faces escalate there (a piece's monotone margin,
+/// which shrinks with the round, enters the ambiguity band).
+pub fn spout_union_volumes(tol: Tol) -> Option<[f64; 3]> {
+    let (r, ev) = evaluated(tol);
+    join_outcome(&ev, r.spout_union).ok()?;
+    let volume = |id: RecipeNodeId, what: &str| {
+        let body = body_at(&ev, id, tol);
+        let resolution = pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(
+            1024.0 * tol.eps(),
+        ));
+        pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, resolution)
+            .unwrap_or_else(|e| panic!("{what} measures: {e}"))
+            .met()
+            .unwrap_or_else(|e| panic!("{what} meets 1024·ε: {e}"))
+            .volume
     };
-    matches!(
-        findings.as_slice(),
-        [ValidationError::VolumeUncomputable {
-            source: MassPropsError::Face {
-                source: PropsError::QuadratureUnsupported { what },
-                ..
-            },
-            ..
-        }] if what.starts_with("a RATIONAL chart reached the trimmed lane")
-    )
+    Some([
+        volume(r.spout_union, "the spout's union"),
+        volume(r.cup, "the cup"),
+        volume(r.spout, "the spout"),
+    ])
 }
 
 /// The scene's recipe, built and evaluated. Both the render walk and
@@ -1870,11 +1926,11 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             bellied.edges().count(),
             bellied.faces().count(),
         ),
-        (6, 10, 6),
+        (3, 5, 4),
         "four revolved meridian segments (the fifth is the axis and sweeps nothing): \
-         the two curved walls each cut at the two seam meridians into a pair of \
-         half-walls, the two planar discs swept whole — one arc where the squared pot \
-         spent three segments on shoulder, belly, shoulder"
+         the two curved walls each one face across its one seam meridian, the two \
+         planar discs swept whole — one arc where the squared pot spent three \
+         segments on shoulder, belly, shoulder"
     );
     // The mouth disc's segment index is read off the PROGRAM rather
     // than transcribed: it is the segment whose meridian step lands on
@@ -2013,8 +2069,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
     assert_eq!(
         (pv, pe, pf),
-        (12, 20, 12),
-        "the operand's 6/10/6, twice: the cavity is the same boundary offset inward, \
+        (6, 10, 8),
+        "the operand's 3/5/4, twice: the cavity is the same boundary offset inward, \
          inserted whole through the shared void door"
     );
     assert_eq!(
@@ -2098,10 +2154,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             plain_lid.edges().count(),
             plain_lid.faces().count(),
         ),
-        (8, 14, 8),
-        "an axis-touching profile mints half-walls: the two discs whole, the cone, sphere \
-         and cylinder as two faces each; four latitude rims of two half-arcs each, and two \
-         meridians per curved wall"
+        (4, 7, 5),
+        "an axis-touching profile mints each wall as one face: the two discs, the cone, \
+         sphere and cylinder; four latitude rims of one closed edge each, and one seam \
+         meridian per curved wall"
     );
     // THE THREE RIMS, BY NAME — and the name checked against the
     // DESCRIPTION a scan would have matched on, which is the station
@@ -2125,28 +2181,26 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // Each band's own census delta is asserted here, one rim at a
     // time, so the one-request total below is the sum of THESE deltas
     // and not a mix that happens to reach it. A band adds a face, two
-    // trimline feet and their edges; on a whole planar disc the foot the
-    // slit does not reach has valence two, so the blend's closing join
-    // takes it (+1, +2, +1). On a half-wall every foot sits on a seam
-    // meridian and stays (+2, +3, +1).
+    // trimline feet and their edges; each rim is one closed edge crossed
+    // once at its seam, so a band adds (+1, +2, +1).
     for ((what, answer, census), want) in
         per_rim_answers(tol)
             .into_iter()
-            .zip([(9, 16, 9), (10, 17, 9), (9, 16, 9)])
+            .zip([(5, 9, 6), (5, 9, 6), (5, 9, 6)])
     {
         println!("   {what}: {answer}");
         assert_eq!(
             census,
             Some(want),
-            "{what}, rolled alone, is one band over its two half-arcs on the sharp 8/14/8"
+            "{what}, rolled alone, is one band over its one-edge rim on the sharp 4/7/5"
         );
     }
     // THREE rims, THREE DIFFERENT coaxial arms. The lid is
     // the tour's carrier of the curved-support fillet family now that
     // `bud` is off the sheet: the flange rim is cone × plane(⊥), the
     // dome's foot is sphere × cone, and the knob's top is
-    // cylinder × plane. Each is a latitude circle of two half-arcs, and
-    // each band carves over both.
+    // cylinder × plane. Each is a latitude circle of one closed edge, and
+    // each band carves it whole.
     //
     // The radius is per REQUEST rather than per edge, and each later
     // rim's seam-piece identities are re-read against the
@@ -2158,8 +2212,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             rolled.edges().count(),
             rolled.faces().count(),
         ),
-        (12, 21, 11),
-        "three bands, each over a rim's two half-arcs, each the delta it adds alone"
+        (7, 13, 8),
+        "three bands, each over a rim's one closed edge, each the delta it adds alone"
     );
     let bands = band_faces(&ev, r.lid);
     assert_eq!(bands.len(), 3, "three rims, three bands");
@@ -2203,8 +2257,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             }
             assert!(
                 f.rings.is_empty(),
-                "a band is ring-free: one cycle over its two half-arcs' trims and the \
-                 meridians between them"
+                "a band is ring-free: one cycle over its trims and the seam meridian \
+                 between them"
             );
         }
         hit.unwrap_or_else(|| panic!("no band has its spine at {y}"))
@@ -2803,8 +2857,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     vec![TourStop {
         name: "teapot",
         caption: "THE TEAPOT (FOUR solids drawn: the opened pot, the lid lifted, the \
-                  handle, which joins the pot but cannot be drawn joined, and the spout \
-                  it will not join)"
+                  handle, which joins the pot but cannot be drawn joined, and the spout, \
+                  which joins the pot and is drawn apart)"
             .to_string(),
         montage: true,
         story: "shell's designated demo, and ONE recipe document: every body below is a \
@@ -2816,18 +2870,18 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 does not mesh, so it is drawn as its own body. The lid is a SECOND \
                 solid, rendered lifted: an exploded view, not a mate. The spout is \
                 another, and its union with the pot is attempted on every pass and \
-                REFUSES — so what the montage shows is four bodies sitting where a \
-                teapot's parts sit",
+                BUILDS, but the montage still draws it as its own body — so what the \
+                montage shows is four bodies sitting where a teapot's parts sit",
         ops: "ONE recipe document: Profile -> Revolve -> Node::Shell(t = 7.8125 mm, the \
               mouth disc BY NAME) for the vessel; Profile -> Revolve -> \
               ONE Node::Fillet over the flange rim, the dome foot and the knob top, \
-              each by its two half-arcs' names, for the lid; Profile(2 circle loops) x7 -> \
+              each by its one rim name, for the lid; Profile(2 circle loops) x7 -> \
               Node::Loft(v_degree 3, six stations) -> Place against the pot (its root cap \
               on a frame read off the pot) for the spout; \
               Node::Tube -> Place against the pot (its spine's axis on a frame read off \
               the pot) -> Node::Union with the opened vessel for the handle. Two walls \
-              pinned: the joined pot's mesh, and the spout's union, a Node::Union that \
-              refuses at evaluate",
+              probed: the joined pot's mesh, and the spout's union, a Node::Union that \
+              builds at evaluate and refuses at ε = 1e-12",
         delta: DELTA,
         note: Some(format!(
             "ONE RECIPE DOCUMENT, AND EVERY BODY HERE IS A NODE'S VALUE — the mouth and \
@@ -2836,7 +2890,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              same operand and the same wall through the same node kind twice, parted \
              only by the open list: EMPTY for the sealed hollow, the mouth disc's \
              name for the cup. Sealed it is {pv} vertices, {pe} edges, \
-             {pf} faces over TWO shells in one solid — the operand's 6/10/6 twice, \
+             {pf} faces over TWO shells in one solid — the operand's 3/5/4 twice, \
              since the cavity is that same boundary offset inward and inserted whole \
              through the shared void door. Genus 0. V = {:.9} m³ of WALL against the \
              difference of two closed-form SPHERICAL ZONES on a foot, and A = {:.9} m² \
@@ -2876,18 +2930,14 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              leaves as one BREP_WITH_VOIDS and imports back as one solid with \
              {sealed_voids} cavity, V = {sealed_volume:.6} m³. THE LID, which is where the CURVED-SUPPORT fillet family \
              lives on this tour. It is what a potter turns: a SOLID knob, no vent — \
-             the profile closes down the axis, so the revolve mints half-walls like \
-             the pot's: 8/14/8 sharp (two whole discs, the cone, sphere and cylinder \
-             as two faces each, four latitude rims of two half-arcs each), \
+             the profile closes down the axis, and the revolve mints each wall as one \
+             face: 4/7/5 sharp (two discs, the cone, sphere and cylinder, four \
+             latitude rims of one closed edge each), \
              V = 5369*pi/3 / 256^3 m^3 and A = (453 + 52*sqrt(10))*pi / 256^2 m^2 \
              by Archimedes' zone and the stack, both met to 1e-12. THREE rims roll \
-             in ONE request, each asked for WHOLE — both its half-arcs, BandRim and \
-             BandRimPi, minted by `band_rim` and `band_rim_pi` — and each band \
-             carves over both arcs: 12/21/11 rolled, the sum of the lone bands' \
-             deltas — (+2, +3, +1) each, less one vertex and one edge where the \
-             blend's closing join makes a trimline on a WHOLE disc (the base under \
-             the flange, the top under the knob) one closed circle; the dome's foot \
-             runs between two half-walled supports and keeps both. The flange's rim and the \
+             in ONE request, each asked for WHOLE — its one closed edge, BandRim, \
+             minted by `band_rim` — and each band carves it: 7/13/8 rolled, the sum \
+             of the lone bands' deltas, (+1, +2, +1) each. The flange's rim and the \
              dome's foot are the two ends of ONE meridian segment, so both bands slit \
              and cross THAT segment's meridians, and their names tell the two apart \
              by the band that made each. Their supports are three \
@@ -2952,20 +3002,18 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              evidence is both caps', because a translation cannot rotate a normal. On THIS platform the \
              angle's cosine and sine come back as {cos_t} and {sin_t}, which are the \
              direction's components bit for bit; that is reported and not asserted, \
-             because a bitwise pin here would gate the scene on one libm's last ulp. THE SPOUT DOES NOT JOIN. spout ∪ vessel: {spout_refusal} — and this \
-             refusal moved when the spout became a canal. A loft's walls are Nurbs and the pair rung HAS a Nurbs arm, so the \
-             request now gets past it into the sweep, which meets the belly's revolve seam \
+             because a bitwise pin here would gate the scene on one libm's last ulp. THE SPOUT JOINS AND IS DRAWN APART. spout ∪ vessel: {spout_refusal}. A loft's walls are Nurbs and the pair rung HAS a Nurbs arm, so the \
+             request gets past it into the sweep, which meets the belly's revolve seam \
              (a meridian, where the spout leaves the belly) with one of the spout's NURBS walls, on that wall's seam, \
              splits both there, reads the section of the belly's sphere and the spout's outer wall, \
-             certifies its chords, and stops one layer later: the inside/outside test sends a ray \
-             through the spout and cannot cross a spline face. The shape a potter \
-             draws did not become joinable; the refusal moved off a pair nobody modelled, \
-             through the meeting itself, and onto what is inside a solid with a spline wall \
-             (at ε = 1e-12 it stops in the join, on a chord's own image of the arc). The schedule is \
-             the ray test's spline arm. THE REFUSAL ARRIVES \
+             certifies its chords, sends the inside/outside test's rays through the spout's \
+             spline walls, and validates the result, its volume measured on the spout's cut \
+             walls, rational spline faces trimmed by General rows (at ε = 1e-12 it stops in \
+             the join, on a chord's own image of the arc). The montage still draws the spout \
+             as its own body. THE OUTCOME ARRIVES \
              THROUGH THE DOCUMENT: the union is a `Node::Union` that lowers to the \
-             same kernel `union` and fails at `evaluate`, so what is quoted here is \
-             the evaluation's own carried refusal. THE PROBE PINS NO ARENA KEY, which \
+             same kernel `union`, so what is quoted here is \
+             the evaluation's own carried outcome. THE PROBE PINS NO ARENA KEY, which \
              is why it survives a re-authoring that moves one — the mouth-rim annulus \
              at y = 1/8 was FaceKey(1v1) off the plane scan and is FaceKey(2v1) off \
              the document. Wall 3 matches the face it names by its geometry, never \
