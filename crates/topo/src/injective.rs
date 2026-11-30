@@ -23478,6 +23478,74 @@ mod margin_reach_rows {
         )
     }
 
+    /// REVIEW PROBE (delta, K): the fold with its two faces oriented as
+    /// one body's. `x_flip` / `y_flip` reverse that face's sense and its
+    /// use of the shared edge. As the rows build it both are unflipped:
+    /// the floor's outward normal is `+z` (material below: a reflex
+    /// edge) and the folded face's is `(0, −sin φ, cos φ)` (material in
+    /// the wedge: a convex edge). `y_flip` alone is the reflex body,
+    /// `x_flip` alone the convex one.
+    #[test]
+    fn rv_probe_the_fold_oriented_as_one_body() {
+        use crate::EdgeClass as C;
+        use geom_brep::Convexity;
+        let o = [0.0; 3];
+        let phi = 0.5_f64;
+        for (what, x_flip, y_flip) in [
+            ("as the rows build it", false, false),
+            ("reflex body (y flipped)", false, true),
+            ("convex body (x flipped)", true, false),
+        ] {
+            for class in [
+                None,
+                Some(C::Crease(Convexity::Concave)),
+                Some(C::Crease(Convexity::Convex)),
+                Some(C::Seam),
+            ] {
+                for folded_near in [true, false] {
+                    let make = |verts: &[(u64, [f64; 3])], flip: bool| {
+                        let mut b = boundary(vec![line(1, [1, 2], o, [1.0, 0.0, 0.0])], verts);
+                        if flip {
+                            b.sense = false;
+                            b.edges[0].uses[0].plus = false;
+                        }
+                        match class {
+                            Some(class) => b.with_class(key(1), class),
+                            None => b,
+                        }
+                    };
+                    let x = make(
+                        &[(1, o), (2, [1.0, 0.0, 0.0]), (3, [1.0, 1.0, 0.0]), (4, [0.0, 1.0, 0.0])],
+                        x_flip,
+                    );
+                    let y = make(
+                        &[(1, o), (2, [1.0, 0.0, 0.0]), (5, [0.5, phi.cos(), phi.sin()])],
+                        y_flip,
+                    );
+                    let (sx, sy) = (floor(), folded(phi));
+                    let here = Local { edges: vec![0], vertices: Vec::new() };
+                    let away = Local::default();
+                    let near = Near { edges: vec![(0, 0)], vertices: Vec::new() };
+                    let cell = ((0.4, 0.6), (0.0, 0.1));
+                    let got = certify_pair(
+                        &piece(1, &sx, &x, &here, cell),
+                        &piece(2, &sy, &y, if folded_near { &here } else { &away }, cell),
+                        &near,
+                        band(),
+                    );
+                    println!(
+                        "[rv] {what} | class {class:?} | folded_near {folded_near}: {}",
+                        match got {
+                            Outcome::Certified { .. } => "Certified".to_owned(),
+                            Outcome::Split { .. } => "Split".to_owned(),
+                            other => format!("{other:?}").chars().take(60).collect(),
+                        }
+                    );
+                }
+            }
+        }
+    }
+
     /// **A strip in band with an ear a metre off its edge's line reads
     /// the ear's run.** The ruling's flat strip (`1e-7` wide, leaving
     /// the floor at the sine `5e-5`) is undecided; the same strip with
