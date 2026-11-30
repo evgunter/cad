@@ -224,25 +224,29 @@ Branch `tang/pinch-u2c-rims`. A rim through a node builds.
 - **Near a node** (`a_rim_near_a_node_answers_alike_in_either_operand_order`):
   a cap or a rim's vertex off a node, from within the zero out to
   `2·√escalate`, builds in every order or refuses in every order with
-  one kind of refusal, and none faults.
+  one kind of refusal, the poses below apart, and none faults.
   - *The rim's vertex beside the node.* Past the band the capped rod's
     seam crosses the partner wall beside the node, and the arc from
-    there to the node, described by two walls tangent at it, does not
-    certify short of a few `√escalate` (between 2.8 and 4 at 90° and 75°, more at 40°)
-    (`work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`).
-    Where a rim passes through a node of the operation that
-    certification's refusal is the node's, `NodeUnbuilt(OnBoundary)`
-    naming the part with the rim (`boolean::rim_arc_refusal`), as main
-    refused these poses before a rim built. Without a rim the same arc
-    still ends in the certification's own refusal, the sectarms row's.
-  - *Listed apart there:* a partner's seam near a node that a rim
-    passes through. In the band it is also in band of the cap's plane,
-    and the two orders name different decisions; past the band it
-    builds in four cells and refuses in two
-    (`a-seam-near-a-node-on-a-rim-refuses-by-sweep-order`).
+    there to the node is described by two walls tangent at it. The join
+    refuses it as itself, `JoinError::SectionArcTangent`, naming the
+    chord's face and ends: the arc's own limit, raised where its
+    certification refuses, at any node and beside any edge, and no
+    refusal of the rim's node
+    (`an_arc_beside_a_far_node_refuses_as_itself`;
+    `work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`).
+    U2b's seam cells refuse the same way, where they ended in the
+    certification's refusal carried as an operator's, a fault to a
+    caller.
+  - *Listed apart there, by operand order*
+    (`a-seam-near-a-node-on-a-rim-refuses-by-sweep-order`): a partner's
+    seam near a node that a rim passes through, and a rim's vertex
+    beyond the partner's cap. In the band the orders name different
+    decisions. Past it each builds in four cells and refuses in two,
+    the two where the finish moves an end of the short arc.
   - *Stopped at the band there:* two caps, one at the station and one
-    off, which mint no node and at right angles end in a join desync,
-    on main too (`two-caps-one-off-the-station-desync-the-join`).
+    short of it, which mint no node and at right angles end in a join
+    desync, on main too
+    (`two-caps-one-off-the-station-desync-the-join`).
 - **What still refuses, and the two reasons that do not retire.**
   - `NodeWhy::OnBoundary` stands. A rim whose cap the partner's wall
     crosses refuses it: a bore's square mouth, where the rod's wall
@@ -253,9 +257,9 @@ Branch `tang/pinch-u2c-rims`. A rim through a node builds.
     (`a_bores_square_mouth_and_a_rods_foot_through_the_nodes_refuse_typed`),
     and scheduled
     (`a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt`).
-    So do two rims that leave the walls no ray in common, the arc
-    beside a rim's node above, and the untagged node on an edge along a
-    branch (`an_edge_along_a_branch_through_a_node_refuses_typed`).
+    So do two rims that leave the walls no ray in common, and the
+    untagged node on an edge along a branch
+    (`an_edge_along_a_branch_through_a_node_refuses_typed`).
   - `NodeWhy::GermOnNode` stands, and no row reaches it, as before U2c
     (`work/sectarms/two-node-reading-arms-no-row-reaches.md`). Every
     vertex on a wall's boundary at a node is now claimed, so what could

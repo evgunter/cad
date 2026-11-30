@@ -4,7 +4,7 @@ kind: issue
 title: A seam in band of a node that the partner's rim passes through refuses by a different decision in each operand order
 status: open
 opened: 2026-11-30
-priority: P3
+priority: P2
 ---
 
 
@@ -41,28 +41,51 @@ asserts the kinds agree at every other pose and that this one refuses
 in every order.
 
 **Done when** the sweep's escalations at one vertex are gathered before
-one is raised, so that both orders name the same decision, and the
-row's listed pose joins the others. The same shape as
+one is raised, so that both orders name the same decision; the finish
+moves the short arc's end in every order or in none, so that a pose
+past the band builds or refuses whole; and the row's listed poses join
+the others. The same shape as
 `three-crossings-in-band-along-one-seam-refuse-by-sweep-order`.
 
-## Past the band, and a second instance (U2c fix pass, 2026-11-30)
+## Past the band: buildability follows the operand order (U2c, 2026-11-30)
 
-**Past the band the same pose builds in some cells and refuses in
-others.** A capped at the meeting point, B's seam `d` off the node, at
-right angles, ε 1e-9, `d` from `1e-6` to `1e-4`: `A ∪ B`, `B ∪ A`,
-`B ∩ A` and `B ∖ A` build at their closed forms; `A ∩ B` and `A ∖ B`
-refuse `NodeUnbuilt(OnBoundary)`. In those two the arc from the seam's
-crossing to the node is re-described by the two walls when an end of it
-moves, and does not certify (`boolean::rim_arc_refusal`); the other four
-never re-describe it. From `2e-4` every cell builds, and at 75° every
-cell refuses alike through `1e-4`. Before the fix pass the two refusing
-cells ended in the certification's fault. Main refuses every cell,
-since it refuses the rim.
+Re-banded P2 on this: past the band the same pose builds in one order
+and refuses in the other. Unit rods at right angles, every ε row, from
+`0.3·√escalate`:
 
-**A second instance, from review 1 of PR 7906** (its n2, not
-re-measured here): at 75° with `r = 2`, A's cap `k` zeros below the
-station and B's rim vertex `k` zeros off the node, `k = 0.9 … 10`, one
-order escalates `Containment(Loop(Boundary))` and the other
-`Crossing(OnEdge)`; the same at 90°, `k = 7`, with B capped. Inherited
-there too.
+| pose | builds | refuses `JoinError::SectionArcTangent` (an edge) |
+|---|---|---|
+| A capped at the meeting point, B's seam `d` off the node | `A ∪ B`, `B ∪ A`, `B ∩ A`, `B ∖ A` | `A ∩ B`, `A ∖ B` |
+| both capped there, A's seam `d` off the node on the side beyond B's cap | `A ∪ B`, `B ∪ A`, `A ∩ B`, `A ∖ B` | `B ∩ A`, `B ∖ A` |
 
+The cells that build are at their closed forms. In the two that refuse,
+the finish moves an end of the short arc between the seam's crossing
+and the node, and the arc's two walls, tangent at the node, no longer
+certify along it (`EulerOpError::RebasedCarrier`, margin `1.25e-11` at
+`d = 1e-5` on the second pose by review 2's measurement; raised as the
+join's refusal, `chord_join::rebased_arc_tangent`). The other four
+never move that end. The first pose builds whole from `2·√escalate`;
+the second still splits there. At 40 zeros both refuse the arc at its
+mint in all six cells. Main refuses every cell of both, since it
+refuses the rim.
+
+Pinned cell by cell in
+`bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order`
+("the partner's seam", "the rim's vertex beyond B's cap").
+
+## In the band: more instances of the first kind
+
+- **A rim's vertex beside two caps** (found by the same row): both rods
+  capped at the meeting point, A's seam `k` zeros off the node on B's
+  side, `k = 1 … 7`: the two orders escalate different decisions. The
+  row asserts every cell escalates.
+- **From review 1 of PR 7906** (its n2, not re-measured here): at 75°
+  with `r = 2`, A's cap `k` zeros below the station and B's rim vertex
+  `k` zeros off the node, `k = 0.9 … 10`, one order escalates
+  `Containment(Loop(Boundary))` and the other `Crossing(OnEdge)`; the
+  same at 90°, `k = 7`, with B capped.
+- **From review 2** (its n-3, not re-measured here): both caps in band
+  at 120°, `k = 1`, `Coincidence` in one order and `Crossing` in the
+  other.
+
+All inherited from the sweep, which U2c does not change.
