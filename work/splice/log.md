@@ -1560,3 +1560,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 - 2026-11-30 01:05Z — **PR 7876 dual review dispatched**, concurrent on frozen head `9dbe6e18`, identical briefs, ten claims.
   - Tier reason: a new certified exit at a rim that every composite count reads.
   - Reviewers: A `session_01VyvYnH741eeK3FnLt6SgjZ` (Opus 5.5) and B `session_01VyvYnMHonMpReXNYT9RQyZ` (Fable 5.2). These are dispatch labels, with no draw, and no row is recorded (rule 12; see 00:35Z).
+- 2026-11-30 01:21Z — **PR 7876 reviewer A reported** (evidence branch `splice/review-7876-2c93` @ `0bc225ba`): APPROVE-WITH-FIXES with one MAJOR, an exit built for an end off the face's boundary (the boundary is checked about p while the side bound is applied about b). Adjudication waits for reviewer B.
