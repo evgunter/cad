@@ -543,8 +543,6 @@ failure-output = "immediate-final"
 #    2.35 s  sweep::all review_approx_through_a_motion::an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap
 # A test in a file PR 7748 edits, timed by its gate (hosted runner, alone):
 #    0.31 s  topo solid_contain::volume_read_key_rows::a_second_band_racing_the_first_is_read_afresh
-# A test in a file PR 7878 edits, timed by its gate (hosted runner, alone):
-#    0.33 s  sweep::all band_planar_mitre::concave_mitres_beside_an_island_refuse_where_their_bands_reach_it
 default-filter = """
 not (
   (binary_id(sweep::all) & test(=band_planar_mitre::concave_mitres_beside_an_island_refuse_where_their_bands_reach_it)) |

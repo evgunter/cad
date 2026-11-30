@@ -66,9 +66,7 @@ use geom::Surface;
 use geom::{Curve3, EllipseInvalid};
 use geom_brep::SurfaceSide;
 use geom_core::UnitVec3;
-use geom_core::{
-    Band, Bounds, Decide, Decided, Lever, Margin, MarginDiag, Point3, Real, Sign, Vec3,
-};
+use geom_core::{Band, Bounds, Decide, Lever, Margin, MarginDiag, Point3, Real, Sign, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceKey, SurfaceKey, VertexKey};
 
 use super::arms::{
@@ -2078,39 +2076,25 @@ fn turn_at<T: Decide + Bounds>(
         chords,
         ends,
     } = turn_reading(body, vertex, links, third)?;
-    let requested = links.map(|l| l.edge);
-    let feet_apart = turn_verdict(vertex, gap, chords, band)?;
-    let (foot, run_out) = match feet_apart.sign {
-        Sign::Zero => (
-            feet[0].mid(feet[1]),
-            TurnRunOut::Mitre(row(
-                requested.map(|e| topo::RowCell::edge(topo::Operand::A, e)),
-                topo::Relation::CommonFoot,
-                topo::DecisionSite::BatteryTurn,
-                feet_apart.margin,
-            )),
-        ),
-        apart => {
-            let far = usize::from(apart == Sign::Negative);
-            // The far band's cut-off at the near band's face of `third`.
-            let near = meet.others[1 - far];
-            let normal = outward(body, near, point_at(body, vertex)?).map_err(|miss| {
-                super::surgery::surface_missed(near, "an overrun's end face's stored plane", miss)
-            })?;
-            let section = cut_off_section(vertex, links[far], normal, radius, kind, band)?;
-            (
-                feet[far],
-                TurnRunOut::Overrun(Overrun {
-                    far,
-                    end: ends[far],
-                    section,
-                }),
-            )
-        }
+    let run_out = turn_verdict(vertex, meet.requested, gap, chords, band, |far| {
+        // The far band's cut-off at the near band's face of `third`.
+        let near = meet.others[1 - far];
+        let normal = outward(body, near, point_at(body, vertex)?).map_err(|miss| {
+            super::surgery::surface_missed(near, "an overrun's end face's stored plane", miss)
+        })?;
+        let section = cut_off_section(vertex, links[far], normal, radius, kind, band)?;
+        Ok(Overrun {
+            far,
+            end: ends[far],
+            section,
+        })
+    })?;
+    let foot = match &run_out {
+        TurnRunOut::Mitre(_) => feet[0].mid(feet[1]),
+        TurnRunOut::Overrun(o) => feet[o.far],
     };
     Ok(Turn {
         vertex,
-        requested,
         edge: third,
         meet,
         foot,
@@ -2118,11 +2102,11 @@ fn turn_at<T: Decide + Bounds>(
     })
 }
 
-/// **The turn's verdict on its two readings** ([`turn_at`]): the sign
-/// the two decided together, on the gap's orientation — Zero where the
-/// feet are one point, Positive where the first band's is further,
-/// Negative where the second's is — with the margin the coincidence
-/// records at Zero. Escalates where they do not decide one sign.
+/// **The turn's verdict on its two readings** ([`turn_at`]): the mitre,
+/// its coincidence between the `requested` edges recorded on the two
+/// readings' joint margin, where both decide Zero; the overrun `overrun`
+/// mints for the far band where both decide the feet apart on one side.
+/// Escalates where they do not decide one outcome.
 ///
 /// # Errors
 ///
@@ -2130,18 +2114,29 @@ fn turn_at<T: Decide + Bounds>(
 /// decided on different sides of it (`fillet3_turn_feet`).
 pub(crate) fn turn_verdict<T: Decide>(
     vertex: VertexKey,
+    requested: [EdgeKey; 2],
     gap: T,
     chords: [T; 2],
     band: Band,
-) -> Result<Decided, BlendError> {
+    overrun: impl FnOnce(usize) -> Result<Overrun<T>, BlendError>,
+) -> Result<TurnRunOut<T>, BlendError> {
     let site = BlendSite::Joint { vertex };
     let feet = classify_reported(site, BlendDecision::TurnFeetGap, Margin::of(gap), band)?;
-    let reach = match feet.sign {
-        Sign::Positive => chords[0],
-        Sign::Negative => -chords[1],
-        Sign::Zero => chords[0].max(chords[1]),
+    // The gap is positive where band 0's foot is further: the one place
+    // its sign is read as a band.
+    let far = match feet.sign {
+        Sign::Zero => None,
+        Sign::Positive => Some(0),
+        Sign::Negative => Some(1),
     };
-    let overrun = classify_reported(
+    // The far band's chord, signed as the gap is, so the two readings
+    // answer the same question.
+    let reach = match far {
+        None => chords[0].max(chords[1]),
+        Some(0) => chords[0],
+        Some(k) => -chords[k],
+    };
+    let chord = classify_reported(
         site,
         BlendDecision::TurnOverrunChord,
         Margin::of(reach),
@@ -2149,11 +2144,11 @@ pub(crate) fn turn_verdict<T: Decide>(
     )?;
     // Two lengths on one scale, read for one fact (the feet one point or
     // apart): the straddle hulls their margins under the pair's name.
-    if feet.sign != overrun.sign {
-        let (lower, upper) = if feet.sign < overrun.sign {
-            (feet, overrun)
+    if feet.sign != chord.sign {
+        let (lower, upper) = if feet.sign < chord.sign {
+            (feet, chord)
         } else {
-            (overrun, feet)
+            (chord, feet)
         };
         return Err(super::straddle(
             site,
@@ -2163,9 +2158,14 @@ pub(crate) fn turn_verdict<T: Decide>(
             band,
         ));
     }
-    Ok(Decided {
-        sign: feet.sign,
-        margin: feet.margin.jointly(overrun.margin),
+    Ok(match far {
+        None => TurnRunOut::Mitre(row(
+            requested.map(|e| topo::RowCell::edge(topo::Operand::A, e)),
+            topo::Relation::CommonFoot,
+            topo::DecisionSite::BatteryTurn,
+            feet.margin.jointly(chord.margin),
+        )),
+        Some(far) => TurnRunOut::Overrun(overrun(far)?),
     })
 }
 
@@ -2175,7 +2175,8 @@ pub(crate) struct TurnReading<T: Real> {
     pub(crate) meet: TurnMeet<T>,
     /// Each band's foot on the third edge.
     pub(crate) feet: [Point3<T>; 2],
-    /// `fillet3_turn_feet_gap`'s reading.
+    /// `fillet3_turn_feet_gap`'s reading, positive where band 0's foot
+    /// is further from the vertex.
     pub(crate) gap: T,
     /// `fillet3_turn_overrun_chord`'s reading with band `k` the further.
     pub(crate) chords: [T; 2],
@@ -2187,8 +2188,7 @@ pub(crate) struct TurnReading<T: Real> {
 /// **What a turn's verdict reads**, from the two links alone: the face
 /// they share and each one's other support, each requested edge's unit
 /// direction out of `vertex`, the trimlines' crossing on the shared
-/// face, each band's foot on `third`, the gap between the feet (signed
-/// positive where the first link's is further from `vertex`), and each
+/// face, each band's foot on `third`, the gap between the feet, and each
 /// band's overrun chord were it the further ([`turn_at`]).
 ///
 /// # Errors
@@ -2224,14 +2224,7 @@ pub(crate) fn turn_reading<T: Decide>(
     let along_unit = out(third)?;
     let along = along_unit.get();
     let dirs = [out(l1.edge)?.get(), out(l2.edge)?.get()];
-    let other = |l: &Link<T>| {
-        if l.face_a == shared {
-            l.face_b
-        } else {
-            l.face_a
-        }
-    };
-    let others = [other(l1), other(l2)];
+    let others = [l1.across(shared), l2.across(shared)];
     let trimline = |l: &Link<T>, f: FaceKey| match l.trim_on(f) {
         Some((Curve3::Line(line), _)) => Ok(*line),
         _ => Err(unbuilt_geometry(
@@ -2313,6 +2306,7 @@ pub(crate) fn turn_reading<T: Decide>(
     let ends = [end(0)?, end(1)?];
     Ok(TurnReading {
         meet: TurnMeet {
+            requested: [l1.edge, l2.edge],
             shared,
             others,
             out: dirs,
@@ -2905,10 +2899,11 @@ fn cut_off_section<T: Decide + Bounds>(
 }
 
 /// **Whether an open chain's junction is a joint**, and if not why not,
-/// read once for every reader: the open-chain door (`admit::Joint::admit`) refuses each non-joint
-/// arm by name, and predicate 2 groups exactly the [`JointVerdict::Joint`]
-/// junctions into one feature — so the two cannot disagree on which
-/// junctions are joints.
+/// read once for every reader: the open-chain door
+/// (`admit::Joint::admit`) refuses each non-joint arm by name, and
+/// predicate 2 groups exactly the [`JointVerdict::Joint`] junctions into
+/// one feature — so the two cannot disagree on which junctions are
+/// joints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum JointVerdict {
     /// Both links plane–plane, on the same two support faces, at a
@@ -3396,10 +3391,27 @@ mod turn_verdict_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let v = VertexKey::default();
         let (z, d) = (1e-10, 1e-6);
-        let sign = |gap: f64, chords: [f64; 2]| turn_verdict(v, gap, chords, band).unwrap().sign;
-        assert_eq!(sign(z, [z, 0.0]), Sign::Zero, "the mitre");
-        assert_eq!(sign(d, [d, 1.0]), Sign::Positive, "the first band far");
-        assert_eq!(sign(-d, [1.0, d]), Sign::Negative, "the second band far");
+        let verdict = |gap: f64, chords: [f64; 2]| {
+            turn_verdict(v, [EdgeKey::default(); 2], gap, chords, band, |far| {
+                Ok(Overrun {
+                    far,
+                    end: Point3::new(0.0, 0.0, 0.0),
+                    section: EndSection::Chord,
+                })
+            })
+        };
+        assert!(
+            matches!(verdict(z, [z, 0.0]), Ok(TurnRunOut::Mitre(_))),
+            "the mitre"
+        );
+        assert!(
+            matches!(verdict(d, [d, 1.0]), Ok(TurnRunOut::Overrun(o)) if o.far == 0),
+            "the first band far"
+        );
+        assert!(
+            matches!(verdict(-d, [1.0, d]), Ok(TurnRunOut::Overrun(o)) if o.far == 1),
+            "the second band far"
+        );
         for (gap, chords, decision) in [
             (5e-9, [d, d], BlendDecision::TurnFeetGap),
             (d, [5e-9, d], BlendDecision::TurnOverrunChord),
@@ -3407,7 +3419,7 @@ mod turn_verdict_rows {
             (z, [z, d], BlendDecision::TurnFeet),
             (-d, [d, z], BlendDecision::TurnFeet),
         ] {
-            match turn_verdict(v, gap, chords, band) {
+            match verdict(gap, chords) {
                 Err(BlendError::Escalated { decision: got, .. }) => {
                     assert_eq!(got, decision, "gap {gap:e}, chords {chords:?}");
                 }

@@ -7,7 +7,8 @@
 //! home of that shape and of its moves. Where two links of a chain meet
 //! at all is the chain model's [`super::chain::Junction`]; whether an
 //! open chain's junction is a joint instead, its two links on one
-//! support pair, is [`super::battery::JointVerdict`].
+//! support pair, is [`super::battery::JointVerdict`]; the open band's
+//! admitted instance of this shape is [`super::admit::HostJunction`].
 //!
 //! - the shape, read once for both admissions ([`shape`]);
 //! - where its feet are, and the section between them ([`read`]);
