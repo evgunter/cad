@@ -24523,3 +24523,7 @@ mod margin_reach_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "near_run_bodies.rs"]
+mod near_run_bodies;

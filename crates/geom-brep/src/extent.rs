@@ -1496,6 +1496,37 @@ impl<T: SpanLocate> Chord<T> {
         ((perp.powi(2) + out.powi(2)).sqrt() - mine - theirs).max(T::zero())
     }
 
+    /// **The least distance between this piece and the circle `core`,
+    /// from below**, for a straight piece (a curved one is read by its
+    /// cover, [`Strangers::near_from_edge`]). Off the circle's axis a
+    /// point of the segment has an offset affine along it, at least its
+    /// part along the two ends' offsets' mean and at most the longer
+    /// end's; along the axis its height lies between the two ends'. The
+    /// circle is `|ρ − r|` off radially and the height off axially, the
+    /// two square to one another. Differences first, and no quotient by
+    /// the segment's lean off the axis: a segment parallel to the axis
+    /// has none.
+    fn below_circle(&self, core: &Core<T>) -> T {
+        let Some(bulge) = self.bulge else {
+            return T::zero();
+        };
+        let axis = Line {
+            origin: core.axis.origin,
+            dir: UnitVec3::chord(core.axis.dir.get()).0,
+        };
+        let u = axis.dir.get();
+        let (w0, w1) = (axis.offset(self.a), axis.offset(self.b));
+        let toward = w0 + w1;
+        let inner = w0.dot(toward).min(w1.dot(toward)).max(T::zero())
+            / toward.norm().max(T::from_f64(f64::MIN_POSITIVE));
+        let outer = w0.norm().max(w1.norm());
+        let r = core.radius.abs();
+        let radial = (inner - r).max(r - outer).max(T::zero());
+        let (h0, h1) = ((self.a - axis.origin).dot(u), (self.b - axis.origin).dot(u));
+        let height = h0.min(h1).max(T::zero() - h0.max(h1)).max(T::zero());
+        ((radial.powi(2) + height.powi(2)).sqrt() - bulge).max(T::zero())
+    }
+
     /// The least distance between this piece and the point `p`, from
     /// below: `p`'s distance from the segment, less the bulge.
     fn below_point(&self, p: Point3<T>) -> T {
@@ -1520,7 +1551,7 @@ pub struct Chords<T: Real> {
     whole: Option<Chord<T>>,
     pieces: Vec<Chord<T>>,
     /// The whole circle a circular edge lies on.
-    round: Option<Around<T>>,
+    round: Option<Core<T>>,
 }
 
 impl<T: SpanLocate> Chords<T> {
@@ -1545,11 +1576,9 @@ impl<T: SpanLocate> Chords<T> {
             round: carrier
                 .as_circle()
                 .zip(centre_line(carrier))
-                .map(|(circle, axis)| {
-                    Around::Circle(Core {
-                        axis,
-                        radius: circle.radius(),
-                    })
+                .map(|(circle, axis)| Core {
+                    axis,
+                    radius: circle.radius(),
                 }),
         }
     }
@@ -1598,13 +1627,15 @@ impl<'a, T: SpanLocate> Strangers<'a, T> {
     /// distance, from below, between a piece of the shared edge's own
     /// span and a piece of a stranger ([`Chord::below`]).
     ///
-    /// Beside a circular shared edge a curved piece and a vertex are
-    /// also read about the whole circle, and the greater bound kept: a
-    /// concentric rim stands its exact distance from the circle, which
-    /// the chords under-read by two bulges, so a washer thinner than a
-    /// bulge would read no width. A line stranger is not read about the
-    /// circle: a segment parallel to the circle's axis has no certified
-    /// near distance from it at a box scalar.
+    /// Beside a circular shared edge every piece is also read about the
+    /// whole circle, and the greater bound kept: a concentric rim, and a
+    /// radial edge that ends beside the circle, stand their exact
+    /// distance from it, which the chords under-read by the bulges, so a
+    /// washer thinner than a bulge would read no width. A curved piece
+    /// is read by its cover; a straight one and a vertex by
+    /// [`Chord::below_circle`], since a segment parallel to the circle's
+    /// axis has no certified near distance from it through its cover at
+    /// a box scalar.
     pub fn near_from_edge(&self, shared: &Chords<T>) -> Option<Lever<T>> {
         let chordal = |other: &Chord<T>| {
             shared
@@ -1614,14 +1645,17 @@ impl<'a, T: SpanLocate> Strangers<'a, T> {
                 .reduce(T::min)
                 .unwrap_or_else(T::zero)
         };
-        let about = |cover: Option<Cover<T>>, d: T| match (&shared.round, cover) {
-            (Some(circle), Some(cover)) => d.max(cover.range_about(circle).0),
-            _ => d,
+        let read = |piece: &Chord<T>| {
+            let d = chordal(piece);
+            match (&shared.round, &piece.cover) {
+                (Some(circle), Some(cover)) => {
+                    d.max(cover.range_about(&Around::Circle(*circle)).0)
+                }
+                (Some(circle), None) => d.max(piece.below_circle(circle)),
+                (None, _) => d,
+            }
         };
-        self.least(
-            |piece| about(piece.cover.clone(), chordal(piece)),
-            |p| about(Cover::points(vec![p]), chordal(&Chord::straight(p, p))),
-        )
+        self.least(read, |p| read(&Chord::straight(p, p)))
     }
 
     /// **The near run from the vertex at `shared`**: the least distance,
@@ -2710,7 +2744,8 @@ mod tests {
     ///   to the side's end, within half a percent (one piece per stranger
     ///   edge would read 0.866);
     /// - a washer `1e-5` wide from its outer rim, thinner than a piece's
-    ///   bulge: its width, by the whole circle;
+    ///   bulge, and a radial edge that ends `1e-7` off a rim: the width
+    ///   and the gap, by the whole circle;
     /// - an ellipse's arc against a circle's arc bulging toward it, a
     ///   metre apart at their vertices: a metre less the pieces' bulges
     ///   as their covers read them, within a percent (0.9928);
@@ -2771,6 +2806,15 @@ mod tests {
             1e-5,
             1e-12,
             "a thin washer",
+        );
+        // A radial edge that ends `1e-7` outside the rim, a hair above
+        // its plane, and runs away from it.
+        let spoke = segment(p(2.0 + 1e-7, 0.0, 5e-12), p(3.0, 0.0, 5e-12));
+        below(
+            near(&(circle(2.0), quarter), &[spoke], &[]),
+            1e-7,
+            1e-12,
+            "a spoke beside a rim",
         );
         let ellipse = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
