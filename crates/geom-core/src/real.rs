@@ -210,11 +210,10 @@ impl SymRegistration {
 /// registered-identity door forwards the lane scalar's refusal arm —
 /// [`SymRegistration::Contradicted`] from an exact witness,
 /// [`SymRegistration::Disputed`] from an inexact one — and
-/// `Sym<T>::sign_within` charges a theorem-vs-numeric contradiction
-/// the same way: asserted at an exact witness, counted
-/// ([`crate::SymCounts::theorems_disputed`]) at an inexact one. Both
-/// are the same question about the same channel, so they read one
-/// marker rather than two roster copies.
+/// `Sym<T>::sign_within` checks a symbolic `Zero` against its enclosure
+/// at an exact witness only, where the enclosure is a proof. Both are
+/// the same question about the same channel, so they read one marker
+/// rather than two roster copies.
 ///
 /// **That they cannot drift is a property of the PIN, not of the
 /// marker**, and the difference is one a first cut got wrong: a const
@@ -232,8 +231,11 @@ pub enum Witness {
     /// enclosure that excludes zero proves the margin is not zero.
     /// There is no slack in either test and no scale at which the
     /// answer is the arithmetic giving up, so a disagreement with a
-    /// form is a defect in one of the two channels and this codebase
-    /// fails loud on it.
+    /// form is a defect in one of the two channels: a proven zero whose
+    /// enclosure excludes zero fails a `debug_assert!` where the tier
+    /// returns it (`sym::discharge_checked`), and a zero the tier would
+    /// prove under a definite sign, which the decision does not ask, is
+    /// the test instrument's report (`sym::contradiction`).
     Exact,
     /// **A comparison here is a MEASUREMENT of one rounded number.**
     /// `f64` and [`crate::Probe`] evaluate at a point: at a far
@@ -241,17 +243,30 @@ pub enum Witness {
     /// error in a sign argument becomes a whole `2.0` at the margin,
     /// and at a pole the channel has no clause 1 to refuse with. None
     /// of those is a false claim by the form, so none of them may be
-    /// charged to the form: the numeric answer is kept and the
-    /// disagreement is counted.
+    /// charged to the form: the numeric answer is kept.
     Inexact,
 }
 
 /// **The plain formula `(q − o)·n`**, in [`crate::Vec3::dot`]'s order:
-/// [`Real::difference_dot`]'s default, and the reading every scalar falls
-/// back to where its posed one does not apply.
+/// the reading a scalar falls back to where its posed one
+/// ([`Real::difference_dot`]) does not apply.
 #[must_use]
 pub fn plain_difference_dot<T: Real>(q: [T; 3], o: [T; 3], n: [T; 3]) -> T {
     (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1] + (q[2] - o[2]) * n[2]
+}
+
+/// **The plain formulas for a depressed quartic's `Δ` and
+/// `D = 64s − 16p²`**: the reading a scalar falls back to where its posed
+/// one ([`Real::quartic_sign_algebra`]) does not apply.
+#[must_use]
+pub fn plain_quartic_sign_algebra<T: Real>(p: T, q_hat: T, s: T) -> [T; 2] {
+    let (p2, q2, s2) = (p.powi(2), q_hat.powi(2), s.powi(2));
+    let disc = T::from_f64(256.0) * s2 * s - T::from_f64(128.0) * p2 * s2
+        + T::from_f64(144.0) * p * q2 * s
+        - T::from_f64(27.0) * q2.powi(2)
+        + T::from_f64(16.0) * p2.powi(2) * s
+        - T::from_f64(4.0) * p2 * p * q2;
+    [disc, T::from_f64(64.0) * s - T::from_f64(16.0) * p2]
 }
 
 /// **A first harmonic's curve as it is stored**: the point `at` it
@@ -289,8 +304,8 @@ impl<T: Copy> StoredHarmonic<T> {
 }
 
 /// **The plain formula for [`Real::harmonic_belly`]**: `√(A² + B²) − |D|`
-/// with every term rounded as it is formed: its default, and the reading
-/// every scalar falls back to where its posed one does not apply.
+/// with every term rounded as it is formed: the reading a scalar falls
+/// back to where its posed one does not apply.
 #[must_use]
 pub fn plain_harmonic_belly<T: Real>(curve: StoredHarmonic<T>, o: [T; 3], n: [T; 3]) -> T {
     let StoredHarmonic {
@@ -408,6 +423,24 @@ pub trait Real:
     /// records and cannot certify is not constructible from this side.
     type Carries<C: Copy + Debug + Send + Sync + 'static>: Copy + Debug + Send + Sync + 'static;
 
+    /// **The expression this scalar carries**: at [`crate::Sym`] its
+    /// node in the document's expression graph, and at every numeric
+    /// scalar a type with no values ([`NoExpression`]). What is asked
+    /// of an expression is asked of this type ([`Expression`]), so a
+    /// question about the expression cannot be put to a number.
+    ///
+    /// One sentence per scalar: `Sym<T>` carries its node, the
+    /// expression its value was computed as, or the identity a margin
+    /// was given in its place ([`crate::Decide::free_identity`]); `f64`,
+    /// [`crate::Interval`], [`crate::Dual`] and [`crate::Probe`] carry a
+    /// value and no expression.
+    type Expression: Expression;
+
+    /// This value's expression: the node at [`crate::Sym`], and nothing
+    /// at a numeric scalar, where `Option<NoExpression>` has the one
+    /// value.
+    fn expression(self) -> Option<Self::Expression>;
+
     /// **This scalar with its tangent removed**: the scalar a place is
     /// evaluated at and a decision reads, which DL5.2 (the crate README)
     /// calls the value channel. It is not [`crate::SpanLocate`]'s
@@ -453,16 +486,18 @@ pub trait Real:
     /// enters through [`Real::from_computed`].
     fn from_f64(x: f64) -> Self;
 
-    /// Embeds an `f64` that a NUMERICAL routine computed (a root, a
-    /// march point, a bound read off an enclosure): the value is
+    /// Embeds an `f64` that a NUMERICAL routine computed: the value is
     /// [`Real::from_f64`]'s, and at [`crate::Sym`] each call is its own
     /// unknown ([`crate::Sym::opaque`]), so no identity is proved over
     /// it. Declared, never defaulted: a scalar that defaulted it to
     /// `from_f64` would re-enter every computed value as a constant.
     ///
-    /// Which code may call it, and the door every other computed value
-    /// takes instead, is DL5.2 (the crate README, "Reading a bracket
-    /// where nothing certifies").
+    /// Which code may call it is DL5.2 (the crate README, "Reading a
+    /// bracket where nothing certifies"): the solved-value door
+    /// ([`crate::solved::decide_admit`]), a scalar's own impl, and a
+    /// place-taking evaluator's private step. The calls the rule does not
+    /// yet allow are owed, each listed with the work item that retires it
+    /// (`scripts/gates/from-computed-sites.sh`).
     fn from_computed(x: f64) -> Self;
 
     /// **What this scalar reads as in a sentence**: its value, its
@@ -499,10 +534,7 @@ pub trait Real:
     ///
     /// This is a *value-channel* question — the one every scalar can
     /// answer without a bracket — and it exists for **structure
-    /// discrimination**, not for deciding geometry: the first consumer
-    /// is `NurbsSurface::is_placeholder` (M6-3), which must tell the
-    /// all-poison "no description yet" placeholder from a described
-    /// control net at every evaluation scalar. Predicates on real
+    /// discrimination**, not for deciding geometry. Predicates on real
     /// margins keep going through `Decide`, whose poison arm carries
     /// the diagnostic; this method never replaces one.
     fn is_poison(self) -> bool;
@@ -575,14 +607,12 @@ pub trait Real:
     /// (Ogita, Rump and Oishi's `Dot2`), so the value is the exact one's
     /// rounding up to a term of order `u²·Σ|nᵢ(qᵢ − oᵢ)|`, whatever the
     /// cancellation; at an enclosure stated at points it is the exact sum
-    /// enclosed. The
-    /// default is the plain formula, the real function every scalar
-    /// computes; a scalar that carries `T`'s value channel computes it
-    /// through `T`'s own.
+    /// enclosed. A scalar that carries `T`'s value channel computes it
+    /// through `T`'s own. There is no default: the plain formula
+    /// ([`plain_difference_dot`]) is what this posing exists to replace,
+    /// so a scalar states its reading.
     #[must_use]
-    fn difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self {
-        plain_difference_dot(q, o, n)
-    }
+    fn difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self;
 
     /// **The belly `√(A² + B²) − |D|` of a first harmonic read across a
     /// plane, posed so its digits are the belly's own**: the height
@@ -622,13 +652,34 @@ pub trait Real:
     /// its axis and seam as enclosures of the polar factor, not as
     /// points, so it reads the plain enclosure, about `10¹⁶u` of the
     /// belly wide at a far scale, and a decision on it escalates
-    /// (`work/germ/a-lifted-frames-interval-belly-reads-the-plain-enclosure.md`). The default is the plain formula ([`plain_harmonic_belly`]);
-    /// a scalar that carries `T`'s value channel computes it through
-    /// `T`'s own.
+    /// (`work/germ/a-lifted-frames-interval-belly-reads-the-plain-enclosure.md`).
+    /// A scalar that carries `T`'s value channel computes it through
+    /// `T`'s own. There is no default ([`plain_harmonic_belly`] is the
+    /// fallback a scalar names), as for [`Real::difference_dot`].
     #[must_use]
-    fn harmonic_belly(curve: StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
-        plain_harmonic_belly(curve, o, n)
-    }
+    fn harmonic_belly(curve: StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self;
+
+    /// **The discriminant `Δ` and the depth `D = 64s − 16p²` of the
+    /// depressed monic quartic `y⁴ + p y² + q̂ y + s`, posed so their
+    /// digits are their own**: the two signs its real-root count is read
+    /// off. Near a repeated root `Δ` is a sum of terms orders larger than
+    /// it (two roots `δ` apart put `Δ ≈ δ²·L¹⁰` beside terms of `L¹²` and
+    /// more, `L` the roots' spread), and `D` cancels where `16s ≈ 4p²`,
+    /// so the plain formulas keep only their terms' rounding there.
+    ///
+    /// **At a value scalar** each is its exact expansion over the stored
+    /// coefficients ([`crate::exact::quartic_sign_algebra`]) rounded once,
+    /// within `2u` of itself whatever the cancellation; poison where the
+    /// coefficients' digits do not fit an exact expansion (a monomial's
+    /// lowest bit below the least subnormal, or an overflow), so a
+    /// decision on it escalates rather than answering on a plain reading.
+    /// **At an enclosure** stated at points, the exact expansions
+    /// enclosed; anywhere else the plain enclosure, which is sound. A
+    /// scalar that carries `T`'s value channel computes it through `T`'s
+    /// own. There is no default ([`plain_quartic_sign_algebra`] is the
+    /// fallback a scalar names), as for [`Real::difference_dot`].
+    #[must_use]
+    fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2];
 
     /// **The `f64` this value states**, where it is a plain enclosure
     /// that is a certified point (its two ends one `f64`); `None` (the
@@ -1376,6 +1427,28 @@ pub fn is_underflowed_length<T: Real>(len: T, witness: T) -> bool {
 ///   the zero vector, not whether it is short.
 pub fn is_zero_length<T: Real>(len: T, witness: T) -> bool {
     !is_finite_length(len / witness)
+}
+
+/// **A measured norm less a locus's radius**, `norm − radius`, spelled
+/// `(norm − radius)·(norm + radius) / (norm + radius)`: the same real
+/// wherever `norm + radius ≠ 0`. The numerator is the difference of
+/// squares, a polynomial in the vector's and the radius's data, so for
+/// a vector built at the radius's length it is the zero form with
+/// nothing known of the radius's sign. `radius` is positive in value
+/// and passed as its construction spelled it; the doors that admit one
+/// decide it positive first.
+///
+/// - `f64`: the difference to two roundings of itself, exactly zero
+///   where `norm` is `radius`; no rounding of the squares enters.
+/// - `Interval`: an enclosure of the difference, wider than the direct
+///   subtraction by `(1 + ρ)/(1 − ρ)` at most, `ρ` the relative
+///   half-width of `norm + radius`; unbounded where that sum's
+///   enclosure holds zero, and a decision on it refuses.
+/// - `Dual`: the difference's tangent.
+/// - `Sym<T>`: `T`'s value, and the zero form above.
+pub fn radius_gap<T: Real>(norm: T, radius: T) -> T {
+    let sum = norm + radius;
+    (norm - radius) * sum / sum
 }
 
 /// Whether `x` is EXACTLY zero, of either sign: at the point scalars
@@ -2234,6 +2307,88 @@ pub struct Uncertified;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoLane {}
 
+/// **What a scalar's expression answers** ([`Real::Expression`]): the
+/// symbolic tier's node, or [`NoExpression`].
+pub trait Expression: Copy + Debug + Send + Sync + 'static + expression_seal::Sealed {
+    /// **Is this expression zero as a function of the document's
+    /// variables?** A proof where the symbolic tier's normal form shows
+    /// it (ERROR-DESIGN E12, the structural question), and `None` where
+    /// it shows nothing: the value may still be zero.
+    ///
+    /// Not a decision: it counts nothing, records nothing, defers
+    /// nothing, and reads no value, so a graph built inside its session
+    /// gets one answer at every valuation and in every session. Its
+    /// licence is to choose between two spellings of one real value,
+    /// and the proof is spent on the spelling it chooses.
+    ///
+    /// It is a method of the expression, so it cannot be asked of a
+    /// number or of a scalar that may be one:
+    ///
+    /// ```compile_fail,E0599
+    /// use geom_core::Expression;
+    /// let _ = 0.0_f64.proves_zero();
+    /// ```
+    ///
+    /// ```compile_fail,E0599
+    /// use geom_core::Expression;
+    /// let _ = geom_core::Interval::from_bounds(0.0, 0.0).proves_zero();
+    /// ```
+    ///
+    /// ```compile_fail,E0599
+    /// use geom_core::Expression;
+    /// fn asks<T: geom_core::Real>(x: T) -> bool {
+    ///     x.proves_zero().is_some()
+    /// }
+    /// ```
+    ///
+    /// ```
+    /// use geom_core::{Expression, Real};
+    /// fn asks<T: Real>(x: T) -> bool {
+    ///     x.expression().and_then(Expression::proves_zero).is_some()
+    /// }
+    /// assert!(!asks(0.0_f64));
+    /// ```
+    fn proves_zero(self) -> Option<ProvedZero>;
+}
+
+pub(crate) mod expression_seal {
+    pub trait Sealed {}
+    impl Sealed for super::NoExpression {}
+}
+
+/// **The expression of a scalar that carries none**: a type with no
+/// values, so nothing is asked of it and no impl answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoExpression {}
+
+impl Expression for NoExpression {
+    fn proves_zero(self) -> Option<ProvedZero> {
+        match self {}
+    }
+}
+
+/// **A proof that an expression is zero** wherever the build takes the
+/// decisions it took ([`Expression::proves_zero`]). Only the symbolic
+/// tier makes one, and it is neither copied nor cloned: the caller that
+/// chooses a spelling on it gives it up there.
+#[derive(Debug)]
+#[must_use]
+pub struct ProvedZero(());
+
+impl ProvedZero {
+    /// The tier's proof.
+    pub(crate) fn by_the_tier() -> Self {
+        Self(())
+    }
+
+    /// **The closed spelling of the value proved zero**: the literal
+    /// zero, for which the proof is given up.
+    #[must_use]
+    pub fn zero<T: Real>(self) -> T {
+        T::zero()
+    }
+}
+
 /// **A scalar that transports tangents and never certifies** — the
 /// dual's side of [`Real::Carries`]' partition: its doors construct and
 /// never check, and what they hold in a record's place is
@@ -2429,13 +2584,19 @@ impl Real for f64 {
     /// **INEXACT**: `f64` compares one rounded number against another.
     /// Its [`Real::register_equal`] refuses with
     /// [`SymRegistration::Disputed`] for that reason, and the same
-    /// reason is why a theorem contradicted by this channel is a
-    /// dispute rather than a defect.
+    /// reason is why a symbolic zero is not checked against this
+    /// channel's reading.
     const WITNESS: Witness = Witness::Inexact;
 
     const NAME: &'static str = "f64";
 
     type Carries<C: Copy + Debug + Send + Sync + 'static> = C;
+
+    type Expression = NoExpression;
+
+    fn expression(self) -> Option<NoExpression> {
+        None
+    }
 
     type Value = f64;
 
@@ -2490,6 +2651,13 @@ impl Real for f64 {
             return 0.0;
         }
         squares.estimate() / rise
+    }
+
+    /// The exact expansions, each rounded once; poison where they cannot
+    /// be exact (the trait's docs).
+    fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
+        crate::exact::quartic_sign_algebra(p, q_hat, s)
+            .map_or([f64::NAN; 2], |parts| parts.map(|e| e.estimate()))
     }
 
     /// The identity — every `f64` embeds as itself, exactly.
@@ -2591,8 +2759,7 @@ impl Real for f64 {
     /// cannot tell a false claim from a true one the arithmetic lost at
     /// this scale, and `Contradicted` is reserved for the exact witness
     /// that can ([`crate::Interval`]'s meet). The same const is what
-    /// keeps a theorem this channel contradicts a counted dispute
-    /// rather than a panic ([`crate::SymCounts::theorems_disputed`]);
+    /// keeps a symbolic zero unchecked against this channel's reading;
     /// a row pins the two together, so the door and the tier cannot
     /// drift apart.
     ///

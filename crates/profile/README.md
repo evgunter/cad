@@ -292,7 +292,8 @@ applies is a fact of the loop's provenance, carried by its type.
 - **A table** (`ProfileLoop`: the fixture door, a hand-built loop,
   `map_scalar`) is checked: `Profile::validate` decides
   the three as ε-decisions at the validating scalar
-  (`arc_start_on_carrier`, `arc_landing`, `arc_sweep_range`) and refuses
+  (`arc_start_on_carrier`, `arc_landing`, `arc_sweep_range`, and first
+  that a table's stored radius is positive, `arc_radius`) and refuses
   `InconsistentArc`. A check whose difference the scene cannot resolve
   at ε (its scale times the check's stated rounding bound in ulps past
   the band) refuses `ArcBelowSceneResolution` instead.
