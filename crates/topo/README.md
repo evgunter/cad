@@ -548,26 +548,49 @@ and κ_rel decides both signs round the rim, is an overlap beside the rim,
 not a contact, and refuses `RimOverlapArmUnbuilt`. A wedge-0 junction along a line
 locus builds through the ON-edge lane and passes tier 3 on its jet
 (κ_rel determinate); `BooleanError::RimCuspArmUnbuilt` remains where no
-locus arm exists. A tangent locus is a line, or a circle about an axis
-the two carriers share; what an op leaves on it is read off the result's
-material sectors there (D1 tier 3), the same for either. Two operands
-whose materials overlap beside a tangent locus (an overlapping tangency)
-leave on it the edges those sectors give: a π sector a face continuing,
-a creased one an edge, two material crescents two coincident cusp edges.
-Two operands that touch only along a tangent locus leave no junction:
-each keeps its own edge on the locus, the membership decides every op, ∖
-returns the operand, ∩ is empty, and ∪ is two solids (D1's pieces) whose
-touch is recorded as any pair whose interiors meet — an edge–edge record
-of the two edges on the line, citing the glue's tangency decision and
-confirmed by reconstruction from its bounding vertex records. Where the
-locus runs through a face's interior the touch is a face–face curve
-touch, recorded the same way and bounded by the records of the cells
-its ends lie in, or standing whole where the locus closes; where the two sides are one piece (the operands also
-overlap elsewhere, or a later op joins them), the result is one solid
-pinched along the line, carrying the same record. A pinch whose
-crescents are void is a record, never a junction; where they are
-material (a bore tangent to a face from inside), the line carries two
-coincident cusp edges, wedge 0, one per cusp, and no face–face record.
+locus arm exists. A tangent locus is a curve along which two distinct
+carriers meet with their normals parallel, whatever its shape; it is the
+curve the pair's section reading certifies where it decides the carriers
+tangent. A piece of it is a stretch along which κ_rel keeps one definite
+sign and each of the two faces either holds the piece in its interior or
+ends on it. A piece ends where the locus ends, where a face's boundary
+meets it, and at a neutral point, where κ_rel vanishes: there a second
+branch of the pair's section crosses the locus, the sheets cross beside
+it and their sides swap, so a neutral point is a node of the section and
+a vertex of the result, and each side is its own piece; the crossing
+branch is an ordinary section curve, built by the section lane or
+refused typed by it (`RimOverlapArmUnbuilt` and its kin). Along a piece
+the sheets do not cross, so the plane normal to it has four sectors
+(under both sheets, over both, and the two crescents between), and each
+op leaves on the piece what the result's material in those sectors
+gives (D1 tier 3):
+- material on both sides with void crescents is a touch: no junction,
+  each operand keeps its own cells, ∖ returns the operand, ∩ is empty,
+  and ∪ is two solids (D1's pieces), or one solid pinched along the
+  piece where the two sides are one piece elsewhere, carrying the
+  touch's record. The touch is recorded as any pair whose interiors
+  meet, citing the glue's tangency decision: edge–edge where both faces
+  end on the piece, edge–face where one does, face–face through
+  interiors, each confirmed by reconstruction from its bounding vertex
+  records and bounded by the records of the cells its ends lie in; a
+  locus that closes has no ends, and its record stands whole;
+- material in the crescents alone is two coincident cusp edges, wedge
+  0, one per crescent, and no face–face record;
+- where one sheet bounds the result, its face runs through and the piece
+  carries nothing;
+- where both faces end on the piece and bound the result, the piece is
+  a junction read by its wedge (π a smooth seam, 0 a knife rim), and a
+  wedge-0 junction builds through the ON-edge lane and passes tier 3 on
+  its jet.
+
+A touch at an isolated point is the same reading with no edge to cut: a
+record, or nothing. A piece whose κ_rel is not definitely signed away
+from its ends escalates. The section reading certifies the locus of a
+plane and a cylinder, of two parallel cylinders, and the circle about an
+axis two carriers share; a tangency along any other curve, a locus with
+a neutral point, and a result form no arm builds refuse typed where they
+are met, and none is left unglued for a later stage to meet as a graze
+read from values.
 
 The same substrate is the at-rest door: `validate_pseudomanifold` with
 the records the census confirms (`record_at_rest`) in
@@ -780,11 +803,13 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    tangent line) and a reflex edge lying in one of its own faces are
    two coincident distinct edges, each classifying separately; an edge
    touching a face from outside its wedge stays one edge, in contact
-   with that face. Where four sheets continue through a tangent locus
-   (a line, or a circle about an axis the two carriers share) and the
-   crescents beside it are material, each cusp is a creased
-   sector of wedge 0, so the locus carries two coincident cusp edges,
-   one per cusp, each classifying separately; where the crescents are
+   with that face. Where four sheets continue through a piece of a
+   tangent locus (C7: a stretch along which κ_rel keeps one definite
+   sign) and the crescents beside it are material, each cusp is a
+   creased sector of wedge 0, so the piece carries two coincident cusp
+   edges, one per cusp, each classifying separately; a cusp edge ends at
+   a neutral point only as a vertex where the crossing branch meets it,
+   and over its open span κ_rel stays bounded away from zero; where the crescents are
    void, the wedges are a touch between faces, recorded like any touch,
    and no op cuts edges to make a junction of it. Where the locus ends
    inside a face, that face carries its edges as a zero-area ring,
@@ -793,9 +818,9 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    a face (a circle), it cuts the face in two along it, with no ring
    and no slit. The complement pairs
    the sheets differently, so a door that complements material across
-   such a line re-pairs there.
+   such a locus re-pairs there.
    Tier 3′ reads every touch for sides, the coincident edges on one
-   line included. Along a line, touching cells' materials lie on
+   piece included. Along a piece, touching cells' materials lie on
    opposite sides of each other (each material sector has its own
    edge). At an isolated point where one solid touches itself, no
    crease runs through the touch, and the solid's whole link there
