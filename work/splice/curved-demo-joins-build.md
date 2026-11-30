@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-03
 priority: P0
 cost: C
-blocked_on: [a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm, c5-plane-torus-cone-cylinder-arms]
+blocked_on: [a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung, a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band, a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound, cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm, an-unread-rider-related-only-by-its-own-vertices-refuses, a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero]
 ---
 
 
@@ -19,7 +19,13 @@ refusal changes panics, so the pin cannot rot). This row keeps, in one
 place, the stop each join reaches today and the rows known to stand
 behind it. Its `blocked_on` is the set of current stops, so lint warns
 when one closes. That warning is the cue to re-measure the join and
-update the row.
+update the row. The same set is in code: each join's probe is
+`walls::join_wall`, which names its stop rows in
+`walls::CURVED_JOIN_STOPS` (`demos/tour/src/walls.rs`), and
+`walls::tests::the_umbrella_waits_on_every_join_stop` fails unless this
+row's `blocked_on` is exactly the union of those rows. A probe re-pinned
+onto a new stop therefore moves this row too, and lint's band rule then
+holds the new stop to this row's P0.
 
 Filed 2026-11-03, asked for in chat: the joins' rows were spread over SECT,
 SECTARMS, SPLICE, LATHE and SPIRICARM, and the stops of three joins sat
@@ -31,11 +37,11 @@ the same change.
 
 | join | pin | stops today at | then, as far as is known |
 |---|---|---|---|
-| **klein wall 3**: the swept loop ∪ the revolved bulb | `demos/tour/src/klein.rs` `wall3_pinned` | `GermFrameUnsupported { a_face: 6v1 Cone, b_face: 4v1 Nurbs }` at every ε row (measured 2026-11-04 on PR 6481): the join's germ pair of the bulb's cone and the loop's spline wall has no section arm to frame it, the NURBS × cone section, `sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm` (its cone stage). Its stop before, the loop's start-cap rim arc lying on the neck cylinder beside the NURBS tube wall, is taken (`splice/a-rim-arc-lying-on-a-cylinder-refuses-as-a-curved-pierce`) | behind the section, `sect/the-cone-has-no-implicit-enclosure-or-metres-conversion` |
-| **klein wall 4**: bulb ∖ loop, the self-intersection cut | `demos/tour/src/klein.rs` `wall4_pinned` | wall 3's stop, the same refusal and payload as wall 3's union (`wall4_pinned` compares them): `GermFrameUnsupported { a_face: 6v1 Cone, b_face: 4v1 Nurbs }` at every ε row (measured 2026-11-04 on PR 6481), `sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm` | everything wall 3 meets, under ∖ |
-| **teapot wall 2**: handle (torus) ∪ vessel (sphere) | `demos/tour/src/teapot.rs` `wall_probes` | the union builds and validates: its chorded sphere face and the handle's chorded torus face measure through the rotational lane (SPIRICARM stages 2 and 3, 2026-11-10); the probe is retired to an assertion that the join composes | re-cut the handle's 11.2 mm overshoot, join it into the pot, re-state the caption, and hold the joined teapot to an independent volume (none reads it yet) |
-| **teapot wall 3**: lofted spout ∪ vessel | `demos/tour/src/teapot.rs` `wall_probes` | past its seam split since PR 6441 and past the held pierce since PR 6435 (2026-11-03). `GermFrameUnsupported { a_face: 6v1 Sphere, b_face: 3v3 Nurbs }` at every ε row (measured 2026-11-04 on `splice/teapot-1e6-floor`; `wall3_pinned` is one pin across ε): the belly's sphere against the spout's outer wall in the join, `sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm`. Its 1e-6 stop before, `SplineCrossingUnsettled { why: Floor }` on the belly meridian against a spout bore wall, is taken (`splice/teapot-wall-3-at-1e-6-floors-the-meridian-against-a-spout-wall`) | the NURBS × sphere section (the SECTARMS row above) |
-| **lily wall 8**: the lofted leaf grown out of the stem's tube | `demos/tour/src/lily.rs` `wall_probes` | `GermSectionSpiric { RoutesToGeneralRung { "plane×torus" } }`: the tube's torus against the leaf's tilted cap, `sect/c5-plane-torus-cone-cylinder-arms` | the NURBS × torus section, `sectarms/a-nurbs-face-against-a-torus-has-no-section-arm` |
+| **klein wall 3**: the swept loop ∪ the revolved bulb | `demos/tour/src/klein.rs` `wall3_pinned` | `CurvedPierceEscalated { operand: B, face: 4v1 Cylinder, edge: 10v1, Crossing(OnEdge) }` at ε 1e-9 (measured 2026-11-22 on `lathe/skin-sub-arc-walls`): since the sweep cuts the loop's walls at their sub-arc joints, the boolean meets first the loop's seam at a profile vertex (in `y = 0`, a seam main already had), which ends exactly on the bulb's neck cylinder's edge and reads 3.2e-9 there, in band, `splice/a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band`. Re-measured 2026-11-30 on `splice/seam-on-edge` (PR 7876, the exit certificate dropped): the same stop, 3.137e-9. The read is the off-face reading's (`topo::boolean::carrier_touch::off_face`): the seam runs within the band of the neck from its start on the rim, and no ball about the piece holding that start is off the face. The boundary pass reads that start as an end meeting on the face's vertex 0, and the end's meeting is to be read through it, pending a ratified change to C5's clause (`crates/geom-brep/README.md`). PR 7876 measured that, past this stop, the walls meet `GermFrameUnsupported { a_face: 6v1 Cone, b_face: 3v3 Nurbs }`, `sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm`. Its stop before, `GermFrameUnsupported { a_face: 6v1 Cone, b_face: 4v1 Nurbs }`, is no longer reached | the NURBS × cone section, `sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm`, as far as is known |
+| **klein wall 4**: bulb ∖ loop, the self-intersection cut | `demos/tour/src/klein.rs` `wall4_pinned` | wall 3's stop, the same refusal and payload as wall 3's union (`wall4_pinned` compares them), `splice/a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band` | everything wall 3 meets, under ∖ |
+| **teapot wall 2**: handle (torus) ∪ vessel (sphere), drawn | `demos/tour/src/teapot.rs` `wall_probes` | the union BUILDS and validates, and its volume holds to the operands' less their overlap (`teapot::handle_overlap_volume`); the handle was re-cut so its roots are set into the belly wall (2026-11-25). The joined pot does not MESH: `UnsupportedCurve` from `mesh::chords::chart_image` on the section edge between the sphere and the torus, whose image on either face is a projected spline, `tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm` (the sphere's half) and `tesslane/a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound` (the torus's). The montage draws pot and handle as two bodies | the sphere's projected-spline speed bound, eleven orders loose, `tesslane/a-projected-spline-images-speed-bound-on-a-sphere-is-eleven-orders-loose` |
+| **teapot wall 3**: lofted spout ∪ vessel | `demos/tour/src/teapot.rs` `wall3_probe` | the union BUILDS and validates at ε 1e-6 and 1e-9 (measured 2026-11-29 on `quad/rational-trimmed-arm`): the section loop decides, the inside/outside test crosses the spout's spline walls, and the result's volume is measured, the spout's cut walls (rational charts of bidegree (2, 3), weights constant along the loft, each trimmed by a `General` row) taking the trimmed lane's rational arm, every one accepted at its round 0. The montage still draws the spout apart, `splice/the-teapots-spout-union-builds-and-the-montage-draws-it-apart`. At 1e-12 it stops in the join: a chord of the belly's sphere on a spout wall escalates at rest (`Escalated { check: PlaneNurbsHullValue }`, a 1.01e-12 m miss), `sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`. Its stops before, the result's volume (`VolumeUncomputable { Face { QuadratureUnsupported: "a RATIONAL chart reached the trimmed lane …" } }`, `quad/a-rational-spline-face-with-a-general-row-has-no-volume-lane`, 2026-11-27), the section loop undecided (`Join(SectionLoopUndecided)`, 2026-11-26), the NURBS × sphere germ frame (`GermFrameUnsupported { a_face: 6v1 Sphere, b_face: 3v3 Nurbs }`, measured 2026-11-04), the seam split (PR 6441) and the held pierce (PR 6435), are taken | at 1e-6 and 1e-9, shipping the joined teapot in the montage (its mesh not yet measured) |
+| **lily wall 8**: the lofted leaf grown out of the stem's tube | `demos/tour/src/lily.rs` `wall_probes` | at ε 1e-9 (measured 2026-11-29 on `splice/leaf-wall-closed-lift`): past the pierce pass, whose leaf walls each carry a pierce ring of one null edge that their trims now leave out. The slit pass asks a circle rim arc of the leaf (a planar cap's edge) whether it lies in the leaf's other NURBS wall, which holds both the arc's vertices with no record, partner or crossing: `EdgeInFace { gap: SplineFace }`, `splice/an-unread-rider-related-only-by-its-own-vertices-refuses`. At 1e-6 it stops in the join instead, on the minted torus × spline section edge's tube: `Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, error: PlaneNurbs(TubeStraddles { margin 0.0, boxes: 28 }) })))`, `ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero`. Its stop before, `HeldPierceUnbuilt { placed: false }` (2026-11-25, `splice/lily-wall-8s-leaf-wall-lifts-no-closed-trim-at-the-pierce-pass`), is taken | not measured past the rider at 1e-9 or the tube at 1e-6 |
 
 Not joins, so not on this row: the tour's other walls are other verbs
 (lily 3 and 4, an oblique extrude and a non-uniform scale), meshes
@@ -62,7 +68,7 @@ frontier is.
     `sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm`
     (X, staged) and its torus row;
   - plane × torus off the axis's planes (the general spiric), which is
-    `sect/c5-plane-torus-cone-cylinder-arms` (X).
+    `secttorus/c5-plane-torus-cone-cylinder-arms` (X).
 
   `Approx` is off every roster by decision (`reduce.rs`,
   `boolean_arm_exists`), not by gap.
@@ -84,11 +90,15 @@ frontier is.
 ## Keeping this row true
 
 - A PR that re-pins one of these walls updates the join's row in the
-  table above, and `blocked_on` if the stop's row changed. The wall
-  probe panics on any change of refusal, so such a PR cannot miss that
-  it moved one.
+  table above, its entry in `walls::CURVED_JOIN_STOPS`, and
+  `blocked_on` if the stop's row changed. The wall probe panics on any
+  change of refusal, and its panic names the entry and this row; the
+  tour's `the_umbrella_waits_on_every_join_stop` fails when the entry
+  and `blocked_on` disagree.
 - A PR that retires a wall (the join builds) deletes its table row and
   says so in its body. The row closes when the table is empty.
-- A new curved demo join joins the table when its scene pins it.
+- A new curved demo join joins the table when its scene pins it, with
+  `walls::join_wall` as its probe and an entry in
+  `walls::CURVED_JOIN_STOPS`.
 
 Moved from `work/issues/` to `work/splice/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.

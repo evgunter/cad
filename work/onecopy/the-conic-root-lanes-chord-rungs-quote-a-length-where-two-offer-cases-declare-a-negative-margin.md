@@ -81,3 +81,7 @@ Reproduce (red before the pin, at any ε row):
 `plane_crossing.rs` is SPLICE's by `scripts/work.py territory`, and
 `curve_pair/span.rs` CPAIR's and ONECOPY's; the row is on ONECOPY because
 the change was its PR and the case table is its ground too.
+
+## 2026-11-29 — a third case, on main (TANG orchestrator)
+
+Two TANG lanes found the test red on a clean origin/main worktree (20dc54cd7, 4be2d18fa) with a third case of the same shape: `neighbours_lifted_in_band`, which quotes 5.5e-9 against a computed −5.5e-9. The test is in the slow set, so it runs on every PR that edits `offer_rows.rs`. Registering a new `BooleanError` variant is a mandatory edit of that file (PRs 7870 and 7865), so each such PR inherits this red.
