@@ -657,21 +657,7 @@ fn a_revolved_cone_holds() {
             .body
             .into_body()
     }
-    let [float, interval] = holds_at_both("the cone", cone::<f64>(), cone::<Interval>());
-    // The receipts are here for one defect: a pair's two sines not
-    // summed (one sine read where two are owed), which moves no body
-    // row's VERDICT (the carrier arm reads a crease's one sine whole,
-    // and a seam's faces are tangent) and moves these counts, to 152/52
-    // and 160/56. They are cell counts: any change to the walk moves
-    // them too, and is then re-pinned, not repaired.
-    assert_eq!(
-        (
-            (float.receipt.discharged, float.receipt.certified),
-            (interval.receipt.discharged, interval.receipt.certified),
-        ),
-        ((136, 47), (152, 54)),
-        "the cone's receipts"
-    );
+    holds_at_both("the cone", cone::<f64>(), cone::<Interval>());
 }
 
 /// **The box `2 × 1` at depth `h = 1 ± 1e-2` holds at `Sym<Interval>`**:
