@@ -26,7 +26,9 @@
 //!   quotient statement;
 //! - [`trimmed`]: [`trimmed_patch_face_rounds`], whose region is what a
 //!   face's chart IMAGE bounds rather than a rectangle of its chart: a
-//!   second Green-form boundary integral, on the image's chord polygon.
+//!   second Green-form boundary integral, on the image's chord polygon,
+//!   on a polynomial chart or on a rational one whose weights are
+//!   constant along `v`.
 //!
 //! What they share has its own homes: [`run`] (the rounds, the stop and
 //! the answer, [`Run`]), [`net`] (the patch substrate, [`PatchNet`]),

@@ -5641,6 +5641,11 @@ const TAG_INVENTORY: &[TagEntry] = &[
         delegates: &[],
     },
     TagEntry {
+        function: "profile_refusal_tag",
+        values: &["empty_profile", "invalid_profile"],
+        delegates: &["segment_error_tag"],
+    },
+    TagEntry {
         function: "program_refusal_tag",
         values: &[
             "geometry",
@@ -5860,6 +5865,15 @@ const TAG_INVENTORY: &[TagEntry] = &[
         delegates: &[],
     },
     TagEntry {
+        function: "segment_error_tag",
+        values: &[
+            "arc_sweep_undecided",
+            "degenerate_segment",
+            "segment_structure",
+        ],
+        delegates: &[],
+    },
+    TagEntry {
         function: "select_refusal_tag",
         values: &[
             "bad_value",
@@ -5941,12 +5955,9 @@ const TAG_INVENTORY: &[TagEntry] = &[
     TagEntry {
         function: "skin_error_tag",
         values: &[
-            "arc_sweep_undecided",
             "bad_degree",
             "band",
-            "degenerate_section",
             "domain_not_unit",
-            "empty_profile",
             "fit",
             "knot_algebra",
             "no_parameter_step",
@@ -5957,13 +5968,12 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "path_tangent_vanishes",
             "path_undecided",
             "row_motion_undecided",
-            "section_profile",
             "section_shape_mismatch",
             "station_not_finite",
             "structure",
             "too_few_sections",
         ],
-        delegates: &[],
+        delegates: &["profile_refusal_tag"],
     },
     TagEntry {
         function: "slot_id_tag",
@@ -6521,6 +6531,10 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // (`Doc::var_read_faults`): a definition reading a variable at
     // another kind.
     ("definition_var_kind", 2),
+    // One fact on two sides of one decision: the profile validator's
+    // segment degenerate under the band, and the skin's segment that
+    // does not convert, degenerate exactly; both name the same recourse.
+    ("degenerate_segment", 2),
     // Overlapping, not one fact: at rest the word is the ring half's
     // decided refusal alone (a nonpositive tube is
     // `unrepresentable_surface_datum` there); in the Boolean, wherever
@@ -6806,13 +6820,16 @@ fn a_space_mismatch_has_one_word_at_the_door_and_at_evaluation() {
 #[test]
 fn an_empty_profile_is_one_word_at_every_sweep() {
     use crate::tags::{extrude_error_tag, revolve_error_tag, skin_error_tag};
-    use pncad::sweep::{ExtrudeError, RevolveError, SkinError};
+    use pncad::sweep::{ExtrudeError, ProfileRefusal, RevolveError, SkinError};
     let word = extrude_error_tag(&ExtrudeError::EmptyProfile);
     assert_eq!(word, revolve_error_tag(&RevolveError::EmptyProfile));
-    assert_eq!(
-        word,
-        skin_error_tag(&SkinError::EmptyProfile { section: Some(0) })
-    );
+    let loft = SkinError::Section {
+        section: 0,
+        source: ProfileRefusal::Empty,
+    };
+    assert_eq!(word, skin_error_tag(&loft), "a loft's section");
+    let sweep = SkinError::Profile(ProfileRefusal::Empty);
+    assert_eq!(word, skin_error_tag(&sweep), "a path sweep's profile");
 }
 
 #[test]

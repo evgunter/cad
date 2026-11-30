@@ -119,6 +119,8 @@ mod a_keel_ring_in_an_elliptic_section;
 mod a_keel_tree_in_the_plane;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
+#[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
+mod a_lofted_cylinder_less_a_ball_holds_its_volume;
 #[path = "a_lofted_lens_blade_certifies_its_sign.rs"]
 mod a_lofted_lens_blade_certifies_its_sign;
 #[path = "a_lofts_chart_ends_read_as_placed.rs"]
