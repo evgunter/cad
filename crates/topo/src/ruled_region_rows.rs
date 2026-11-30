@@ -80,8 +80,7 @@ fn cylinder(edges: Vec<Edge<f64>>) -> RuledFaceRegion<f64> {
         charted,
         surface,
         sense: true,
-        scale: 1.0,
-        apex_ball: None,
+        reach: reach_of(&surface, 1.0),
         edges,
     }
 }
@@ -244,6 +243,15 @@ fn a_wall_under_a_tilted_section_reads_its_region() {
     );
 }
 
+/// A fixture's reach at `scale`: a wall's radius, or a cone's ball of
+/// that radius about its apex.
+fn reach_of(surface: &Ruled<f64>, scale: f64) -> RuledReach<f64> {
+    match *surface {
+        Ruled::Cylinder { .. } => RuledReach::Radius(scale),
+        Ruled::Cone { apex, .. } => RuledReach::Apex(geom_brep::ExtentBall::fixture(apex, scale)),
+    }
+}
+
 fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
     let (charted, surface) = on(&geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
@@ -253,8 +261,7 @@ fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
         charted,
         surface,
         sense: true,
-        scale,
-        apex_ball: None,
+        reach: reach_of(&surface, scale),
         edges,
     }
 }
@@ -490,7 +497,7 @@ fn a_cone_faces_scale_bounds_its_reach_from_the_apex() {
     );
     let (t0, t1) = (arc.t0, arc.t1);
     let cover = crate::cover::edge_cover_over(&arc.carrier, (t0, t1), (arc.at(t0), arc.at(t1)));
-    let scale = reach_bound(&cone_surface(), &[cover]);
+    let scale = reach_bound(&cone_surface(), &[cover]).scale();
     assert!(scale >= sampled, "scale {scale} under the reach {sampled}");
 }
 
@@ -748,8 +755,7 @@ fn cone_window(
         charted,
         surface,
         sense: true,
-        scale: 2.0,
-        apex_ball: None,
+        reach: reach_of(&surface, 2.0),
         edges: vec![
             cone_rim(1, vs.0, us, true),
             segment(2, on_cone(us.1, vs.0), on_cone(us.1, vs.1)),
@@ -792,8 +798,7 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
                 charted,
                 surface,
                 sense: true,
-                scale: 1.0,
-                apex_ball: None,
+                reach: reach_of(&surface, 1.0),
                 edges: window(1, us, zs, false),
             }
         })
