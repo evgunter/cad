@@ -2801,16 +2801,16 @@ mod recourse_tests {
             BlendError::ComputedSize {
                 at: EntityId::Edge(EdgeKey::default()),
                 size: super::arms::ArmSize::Trim,
-                refusal: geom_core::Size::new(f64::INFINITY).unwrap_err(),
+                refusal: geom_core::Size::new(f64::INFINITY).expect_err("an infinite size refuses"),
             },
             BlendError::CornerRing {
                 vertex: VertexKey::default(),
                 source: geom::require_ring_torus(
                     2e-12,
                     1e-12,
-                    Band::linear(geom_core::Tol::witness()).unwrap(),
+                    Band::linear(geom_core::Tol::witness()).expect("the witness band"),
                 )
-                .unwrap_err(),
+                .expect_err("a ring inside the band refuses"),
             },
             BlendError::UnsupportedChain {
                 edge: EdgeKey::default(),

@@ -3446,7 +3446,12 @@ pub fn band_reach_for_tests<T: Decide + Bounds>(
     }
     let (chains, _) =
         super::battery::split_at_decided_turns(req.body, super::chain::walk_chains(links), band)?;
-    let regular = super::battery::spine_tokens(&chains, band)?;
+    let mut regular = Vec::new();
+    for link in chains.iter().flat_map(super::chain::Chain::links) {
+        regular.extend(super::battery::link_spine(link, |s, r| {
+            super::battery::spine_regularity(s, r, band)
+        })?);
+    }
     let chains = super::battery::minted(chains, regular)?;
     band_reach(
         req.body,

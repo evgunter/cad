@@ -316,7 +316,7 @@ fn every_curved_arm_solves_the_rolling_ball_equations_in_both_configurations() {
             (Outer, Inner),
         ] {
             let (blend, center) = row.blend(radius, senses);
-            let blend = minted_arm(blend);
+            let blend = minted_arm(blend, geom_core::Tol::witness());
             for (s, sense, which) in [(&row.a, senses.0, "first"), (&row.b, senses.1, "second")] {
                 let d = signed_dist(s, center);
                 assert!(
@@ -396,7 +396,7 @@ fn every_curved_arm_mints_its_spine_from_the_ball_centre() {
     let radius = 0.05;
     for row in rows() {
         let (blend, center) = row.blend(radius, (Inner, Inner));
-        let blend = minted_arm(blend);
+        let blend = minted_arm(blend, geom_core::Tol::witness());
         match (row.axis, blend.surface.clone()) {
             (
                 Some((o, k)),
@@ -488,17 +488,20 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
     let rim = Point3::new(1.0, 0.0, 0.0);
     let n = Vec3::new(0.0, -1.0, 0.0);
     for sphere_sense in [true, false] {
-        let old = minted_arm(plane_sphere_blend(
-            Point3::new(0.0, 0.0, 0.0),
-            n,
-            Vec3::new(1.0, 0.0, 0.0),
-            sphere_c,
-            1.0,
-            radius,
-            sphere_sense,
-            // A CONVEX chain: the ball rests on the material side of both.
-            Convexity::Convex,
-        ));
+        let old = minted_arm(
+            plane_sphere_blend(
+                Point3::new(0.0, 0.0, 0.0),
+                n,
+                Vec3::new(1.0, 0.0, 0.0),
+                sphere_c,
+                1.0,
+                radius,
+                sphere_sense,
+                // A CONVEX chain: the ball rests on the material side of both.
+                Convexity::Convex,
+            ),
+            geom_core::Tol::witness(),
+        );
         let sheet = Meridian {
             axis: geom::Line {
                 origin: Point3::new(0.0, 0.0, 0.0),
@@ -520,7 +523,10 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
                 ball_side(Convexity::Convex, sphere_sense),
             )
             .unwrap();
-        let new = minted_arm(sheet.blend(tp, ts, radius, Branch::Rim));
+        let new = minted_arm(
+            sheet.blend(tp, ts, radius, Branch::Rim),
+            geom_core::Tol::witness(),
+        );
         let (
             Surface::Torus {
                 frame: torus_frame_2,

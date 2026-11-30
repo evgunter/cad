@@ -283,6 +283,9 @@ pub struct BlendRequest<'a, T: Real> {
     pub size: T,
 }
 
+/// A chain as the battery holds it: its bands the arms' records.
+pub(crate) type RecordChain<T> = Chain<T, ArmRecord<T>>;
+
 impl<T: Real> Link<T, ArmRecord<T>> {
     /// **The link with its band minted** ([`ArmRecord::mint`]).
     fn minted(self, regular: Option<geom::SpineRegular<T>>) -> Result<Link<T>, BlendError> {
@@ -309,32 +312,25 @@ impl<T: Real> Link<T, ArmRecord<T>> {
     }
 }
 
-/// **Predicate 3 over every link of `chains`**
-/// ([`spine_regularity`]), on each band's own spine and ball: the
-/// tokens its circular spines were decided regular by, keyed by the
-/// link's edge.
+/// **One link's predicate 3** ([`spine_regularity`]) on its band's own
+/// spine and ball: the token a circular spine was decided regular by,
+/// keyed by the link's edge.
 ///
 /// # Errors
 ///
 /// [`spine_regularity`]'s; a fillet link whose band has no ball breaks
 /// an invariant.
-pub(crate) fn spine_tokens<T: Decide + Bounds>(
-    chains: &[Chain<T, ArmRecord<T>>],
-    band: Band,
-) -> Result<Vec<(EdgeKey, geom::SpineRegular<T>)>, BlendError> {
-    let mut regular = Vec::new();
-    for link in chains.iter().flat_map(Chain::links) {
-        let tube = link.band().ball().ok_or_else(|| {
-            invariant_broken(
-                EntityId::Edge(link.edge),
-                "a fillet link's band is not a rolling ball's",
-            )
-        })?;
-        if let Some(token) = spine_regularity(link.band().spine(), tube, band)? {
-            regular.push((link.edge, token));
-        }
-    }
-    Ok(regular)
+pub(crate) fn link_spine<T: Real>(
+    link: &Link<T, ArmRecord<T>>,
+    decide: impl FnOnce(Spine<T>, Size<T>) -> Result<Option<geom::SpineRegular<T>>, BlendError>,
+) -> Result<Option<(EdgeKey, geom::SpineRegular<T>)>, BlendError> {
+    let tube = link.band().ball().ok_or_else(|| {
+        invariant_broken(
+            EntityId::Edge(link.edge),
+            "a fillet link's band is not a rolling ball's",
+        )
+    })?;
+    Ok(decide(link.band().spine(), tube)?.map(|token| (link.edge, token)))
 }
 
 /// **The one post-battery mint, over every chain** ([`Chain::minted`]).
@@ -1853,7 +1849,7 @@ pub(crate) fn split_at_decided_turns<T: Decide + Bounds>(
     body: &Body<T>,
     chains: Vec<Chain<T, ArmRecord<T>>>,
     band: Band,
-) -> Result<(Vec<Chain<T, ArmRecord<T>>>, Vec<topo::Coincidence>), BlendError> {
+) -> Result<(Vec<RecordChain<T>>, Vec<topo::Coincidence>), BlendError> {
     let mut broken: Vec<Chain<T, ArmRecord<T>>> = Vec::with_capacity(chains.len());
     let mut joints = Vec::new();
     for chain in chains {
@@ -1954,11 +1950,12 @@ pub fn run_battery_for<T: Decide + Bounds>(
     // a chamfer. A circular spine decided regular hands back the token
     // its torus's ring is minted from, kept by the link's edge for the
     // post-battery mint.
-    let regular = if rolling_ball {
-        spine_tokens(&chains, band)?
-    } else {
-        Vec::new()
-    };
+    let mut regular = Vec::new();
+    if rolling_ball {
+        for link in chains.iter().flat_map(Chain::links) {
+            regular.extend(link_spine(link, |s, r| spine_regularity(s, r, band))?);
+        }
+    }
 
     // --- 4. chain G1 closure (closed) / termination (open). The
     // junctions the walk recorded are exactly the vertices where two

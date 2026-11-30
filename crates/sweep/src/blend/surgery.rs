@@ -6779,16 +6779,19 @@ mod tests {
     fn trim_selection_is_by_support_kind() {
         // The die's own pip numbers: plane z = 0, pip ball centred
         // 0.05 below it, R = 0.09, blend r = 0.02.
-        let blend = crate::test_support::minted_arm(plane_sphere_blend(
-            Point3::new(0.0_f64, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-            Point3::new(0.3, -0.2, -0.05),
-            0.09,
-            0.02,
-            false,
-            Convexity::Convex,
-        ));
+        let blend = crate::test_support::minted_arm(
+            plane_sphere_blend(
+                Point3::new(0.0_f64, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                Point3::new(0.3, -0.2, -0.05),
+                0.09,
+                0.02,
+                false,
+                Convexity::Convex,
+            ),
+            geom_core::Tol::witness(),
+        );
         let mut swapped = blend.clone();
         core::mem::swap(&mut swapped.trim_a, &mut swapped.trim_b);
         // The edge only names the site of a refusal; this pin takes

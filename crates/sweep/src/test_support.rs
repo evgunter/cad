@@ -2602,19 +2602,20 @@ pub fn assert_full_revolve_rim(arcs: &[EdgeKey], name: &str) {
 
 /// **A bare arm's record, minted as the battery mints it**: predicate 3
 /// run on its own spine and ball at `tol`'s band, then the one
-/// post-battery mint ([`ArmRecord::mint`]) on its token, at the witness
-/// tolerance. For rows that read a bare arm's band as an entity.
+/// post-battery mint ([`ArmRecord::mint`]) on its token, at `tol`'s
+/// band. For rows that read a bare arm's band as an entity.
 ///
 /// # Panics
 ///
 /// If the arm refused, predicate 3 refuses the spine, or the record is a
 /// chamfer's: a row minting such a band reads the refusal instead.
 #[must_use]
-pub fn minted_arm<T: Decide + geom_core::Bounds>(
-    record: Result<ArmRecord<T>, crate::blend::arms::ArmRefusal>,
-) -> crate::blend::EdgeBlend<T> {
+pub fn minted_arm(
+    record: Result<ArmRecord<f64>, crate::blend::arms::ArmRefusal>,
+    tol: Tol,
+) -> crate::blend::EdgeBlend<f64> {
     let record = record.unwrap_or_else(|e| panic!("the arm states its record, got {e:?}"));
-    let band = Band::linear(Tol::witness()).expect("the run's band");
+    let band = Band::linear(tol).expect("the run's band");
     let token = match record.band.ball() {
         Some(ball) => crate::blend::battery::spine_regularity(record.band.spine(), ball, band)
             .unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e}")),
