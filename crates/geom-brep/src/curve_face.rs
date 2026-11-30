@@ -727,8 +727,6 @@ mod cull_rows;
 pub mod ellipse_torus;
 pub mod end_root;
 #[cfg(test)]
-mod lies_limb2_probe;
-#[cfg(test)]
 mod line_clearance_fuzz;
 pub mod line_patch;
 pub mod line_quadric;

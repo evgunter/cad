@@ -567,7 +567,7 @@ impl Constant {
 ///
 /// The reader's gap on [`PoseRung::WithinBand`]; its kernel limit as
 /// [`PoseRefusal::KernelLimit`].
-fn within<T: ScalarLanes>(
+pub(super) fn within<T: ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
@@ -1528,9 +1528,6 @@ pub(super) enum ConeRead<T: Real> {
     Lies,
     /// The within-band reader read the run on the cone where no rung did.
     Within,
-    /// Where `Lies` is to be excluded and no reader was handed in (the
-    /// ray lane's wrapper).
-    Unexcluded,
     /// Off the apex, parallel to a generator: the method's own
     /// degenerate form.
     Parallel,
@@ -1608,8 +1605,7 @@ pub(super) enum ConeRead<T: Real> {
 /// bounds the residual only through the floor `m = min(sin α, cos α)`.
 ///
 /// `lies` is the within-band reader on the run, `true` within the band
-/// ([`within`]); with none, a run whose `Lies` is to be excluded reads
-/// [`ConeRead::Unexcluded`].
+/// ([`within`]).
 ///
 /// # Errors
 ///
@@ -1622,7 +1618,7 @@ pub(super) fn line_cone_read<T: Decide>(
     line: geom::Line<T>,
     (cone, half_angle): (geom::Line<T>, T),
     (t0, t1): (T, T),
-    lies: Option<&dyn Fn() -> Result<bool, PoseRefusal>>,
+    lies: &dyn Fn() -> Result<bool, PoseRefusal>,
     band: Band,
 ) -> Result<ConeRead<T>, PoseRefusal> {
     use super::line_quadric::{About, apex_root_spread, line_cone_quadratic};
@@ -1706,11 +1702,10 @@ pub(super) fn line_cone_read<T: Decide>(
             return Ok(ConeRead::Lies);
         }
         // `Lies` unexcluded, the apex's gap refuses the whole run.
-        match lies.map(|lies| lies()) {
-            None => return Ok(ConeRead::Unexcluded),
-            Some(Ok(true)) => return Ok(ConeRead::Within),
-            Some(Ok(false)) => {}
-            Some(Err(refusal)) => return Err(apex_gap.unwrap_or(refusal)),
+        match lies() {
+            Ok(true) => return Ok(ConeRead::Within),
+            Ok(false) => {}
+            Err(refusal) => return Err(apex_gap.unwrap_or(refusal)),
         }
         let spread = apex_root_spread(at(at_apex), dir.get(), (axis.get(), half_angle));
         let reach = spread / dir.get().norm();
@@ -1739,14 +1734,11 @@ pub(super) fn line_cone_read<T: Decide>(
         if on_surface()? {
             return Ok(ConeRead::Lies);
         }
-        return match lies.map(|lies| lies()) {
-            None => Ok(ConeRead::Unexcluded),
-            Some(read) => Ok(if read? {
-                ConeRead::Within
-            } else {
-                ConeRead::Parallel
-            }),
-        };
+        return Ok(if lies()? {
+            ConeRead::Within
+        } else {
+            ConeRead::Parallel
+        });
     }
     let disc = centred.disc();
     let vertex = centred.shift - b2 / a2;
@@ -1812,13 +1804,10 @@ fn line_cone<T: ScalarLanes>(
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
     let lies = || within(span, surface, band);
-    let read = line_cone_read(line, cone, span.params(), Some(&lies), band)?;
+    let read = line_cone_read(line, cone, span.params(), &lies, band)?;
     Ok(match read {
         ConeRead::Lies => on_surface(span, surface, band)?,
         ConeRead::Within => Pose::Lies,
-        ConeRead::Unexcluded => {
-            return Err(PoseRefusal::Fault("the line × cone arm read with no reader").into());
-        }
         ConeRead::Parallel => Pose::Isolated(Form(Formed::LineCone { parallel: true })),
         ConeRead::Through { at, reach } => Pose::Through(Singular {
             at,
@@ -2101,7 +2090,8 @@ fn harmonic_constant<T: Decide>(
 ///
 /// - **coaxial** ([`harmonic_constant`]): `Apart`, or on the surface for
 ///   the reader, or falling through to the extremes, which decide the
-///   same carrier;
+///   same carrier; a meter it reads that refuses is the pose's refusal
+///   once the reader has excluded `Lies`;
 /// - **extremes** (`curve_face_pose_extreme`), each the interval its
 ///   noise spans: one definitely past zero on the far side is `Apart`,
 ///   definitely straddling is `Isolated`, and one in the zero band is a
@@ -2118,8 +2108,18 @@ fn first_harmonic<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    if let Some(constant) = harmonic_constant(&h, cone, band)? {
-        return Ok(constant.pose(PoseRung::Coaxial, span, surface, band)?);
+    match harmonic_constant(&h, cone, band) {
+        Ok(Some(constant)) => return Ok(constant.pose(PoseRung::Coaxial, span, surface, band)?),
+        Ok(None) => {}
+        // A meter the closed form reads refused: the reader's later
+        // stages may still read the span on the surface.
+        Err(meter @ PoseRefusal::Meter { .. }) => {
+            return match unless_lies(span, surface, band)? {
+                Some(lies) => Ok(lies),
+                None => Err(meter.into()),
+            };
+        }
+        Err(other) => return Err(other.into()),
     }
     let a1 = (h.hi.value - h.lo.value) / T::from_f64(2.0);
     // Each extreme read as the interval its noise spans: ends that

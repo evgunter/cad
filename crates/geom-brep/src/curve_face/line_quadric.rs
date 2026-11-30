@@ -839,17 +839,27 @@ impl<T: geom_core::Real> ConeRoots<T> {
 /// # Errors
 ///
 /// A rung other than the spread in band, with its diagnostics.
-pub fn line_cone_roots<T: Decide>(
+pub fn line_cone_roots<T: crate::ScalarLanes>(
     line: geom::Line<T>,
     (cone, half_angle): (geom::Line<T>, T),
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Result<ConeRoots<T>, Unsettled>, Indeterminate> {
     use super::pose::{ConeRead, PoseRefusal, PoseRung};
-    match super::pose::line_cone_read(line, (cone, half_angle), (t0, t1), None, band) {
-        // A ruling, a line parallel to one, or one no rung parts from
-        // them: the quadratic degenerates.
-        Ok(ConeRead::Lies | ConeRead::Within | ConeRead::Parallel | ConeRead::Unexcluded) => {
+    // The cone as a surface for the within-band reader, which reads it by
+    // its apex and axis alone: its reference direction completes the axis
+    // with no decision.
+    let axis = cone.dir.get();
+    let surface = geom::Surface::Cone {
+        frame: geom::Frame::new(cone.origin, axis, axis.orthonormal_basis().0),
+        half_angle,
+    };
+    let carrier = geom::Curve3::Line(line);
+    let span = crate::curve_pair::Span::new(&carrier, (t0, t1));
+    let lies = || super::pose::within(&span, &surface, band);
+    match super::pose::line_cone_read(line, (cone, half_angle), (t0, t1), &lies, band) {
+        // A ruling, or a line parallel to one: the quadratic degenerates.
+        Ok(ConeRead::Lies | ConeRead::Within | ConeRead::Parallel) => {
             Ok(Err(Unsettled::Degenerate))
         }
         Ok(ConeRead::Through { at, .. }) => Ok(Ok(ConeRoots::Apex(at))),
@@ -887,6 +897,9 @@ pub fn line_cone_roots<T: Decide>(
         ) => Ok(Err(Unsettled::AtApex)),
         Err(refusal) if let Some(why) = refusal.unsettled() => Ok(Err(why)),
         Err(PoseRefusal::InBand { diag, .. }) => Err(diag),
+        // The reader's kernel limit: nothing decides whether the run lies
+        // on the cone.
+        Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::Degenerate)),
         Err(other) => unreachable!("the cone's rungs refuse in band only: {other:?}"),
     }
 }

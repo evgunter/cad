@@ -3553,7 +3553,7 @@ fn worse<E>(
 /// the meter cannot place) grazes, and so does the apex's double root
 /// ([`ConeRoots::Apex`]), where the cone has no tangent plane. A rung in
 /// band, escalated at `face`.
-fn cone_door<T: Decide>(
+fn cone_door<T: geom_brep::ScalarLanes>(
     ray: &geom::Ray<T>,
     (cone, face): ((geom::Line<T>, T), FaceKey),
     reach: T,

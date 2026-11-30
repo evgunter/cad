@@ -623,29 +623,6 @@ fn a_circle_grazing_a_tubes_top_across_its_centre_circle_refuses() {
     );
 }
 
-/// **A span no point of which reads off the surface is degenerate to the
-/// doors' old entries** (`PoseRefusal::unsettled`): a Villarceau circle
-/// of the torus escalates the pose's not-`Lies` rung in its zero band,
-/// which the circle × torus door's old entry answers
-/// `Unsettled::Degenerate`, not a graze's `Tangency`.
-#[test]
-fn a_villarceau_circle_is_degenerate_to_the_old_entry() {
-    let (big, small) = (2.0_f64, 0.7_f64);
-    let tilt = (small / big).asin();
-    let lean = Vec3::new(0.0, -1.0, 0.0) * tilt.cos() + Vec3::unit_z() * tilt.sin();
-    let villarceau = Curve3::circle(
-        Point3::new(small, 0.0, 0.0),
-        Vec3::unit_x().cross(lean),
-        big,
-        Vec3::unit_x(),
-    );
-    let got = super::circle_torus::circle_torus_roots(&villarceau, 0.0, TAU, &torus(), band());
-    assert!(
-        matches!(got, Ok(Err(crate::roots::Unsettled::Degenerate))),
-        "{got:?}"
-    );
-}
-
 /// **A pair the band cannot part is one window, neither found**
 /// (`super::cross::place`): two roots `1e-12` apart along a line are
 /// within the band of each other by their chord, so the placement keeps

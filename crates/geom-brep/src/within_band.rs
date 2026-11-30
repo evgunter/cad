@@ -35,6 +35,9 @@ use crate::AnalyticRung3Refusal;
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
 
+#[cfg(test)]
+mod rows;
+
 /// **The reader's answer** ([`read`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BandReading {

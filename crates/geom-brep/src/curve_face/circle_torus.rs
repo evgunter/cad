@@ -1278,14 +1278,14 @@ mod tests {
             );
         }
     }
-    /// **Circles lying ON the torus, whatever their pose.** `F` is
-    /// identically zero along them, so its coefficients are rounding
+    /// **Circles lying ON the torus, whatever their pose, read `On`.** `F`
+    /// is identically zero along them, so its coefficients are rounding
     /// noise and the conditioning ratio can read anything. A meridian
-    /// circle, at several azimuths, is the meridian rung's
-    /// `On`; a Villarceau circle has no rung, and the pole's own
-    /// residual decision refuses it.
+    /// circle, at several azimuths, is the meridian rung's shape, which
+    /// the within-band reader's first stage reads; a Villarceau circle
+    /// has no closed form, and the reader's enclosure reads it.
     #[test]
-    fn circles_lying_on_the_torus_are_meridians_or_uncertain() {
+    fn circles_lying_on_the_torus_read_on_it() {
         let mut poses = Vec::new();
         let tilt = (RT / R).asin();
         for k in 0..24 {
@@ -1314,11 +1314,7 @@ mod tests {
                 let got = door(pose, t0, t1);
                 let want_meridian = i % 2 == 0;
                 assert!(
-                    if want_meridian {
-                        matches!(got, Ok(CircleRoots::On(_)))
-                    } else {
-                        got.is_err()
-                    },
+                    matches!(got, Ok(CircleRoots::On(_))),
                     "pose {i} (a {}), arc [{t0}, {t1}]: {got:?}",
                     if want_meridian {
                         "meridian"
