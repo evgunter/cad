@@ -635,11 +635,11 @@ fn polyline(points: Vec<Point3<f64>>) -> Curve3<f64> {
 
 /// **A long stretch in band beside the face, off it, is read at its own
 /// scale.** The circle of the unit cylinder at height `1.3`, `0.3` above
-/// the quarter sheet's rim, over azimuths `[0.5, 0.9]`: it lies on the
+/// the quarter sheet's rim, over azimuths `[0, 6]`: it lies on the
 /// carrier, so no distance bound clears any piece of it, and cut to the
-/// tangency floor it is some twenty thousand pieces, past the walk's
-/// budget. Each piece is settled by its own ball, off the face, long
-/// before the floor.
+/// tangency floor (`√escalate/8`, its coarsest at ε 1e-6) it is over seven
+/// thousand pieces, past the walk's budget at every ε. Each piece is
+/// settled by its own ball, off the face, long before the floor.
 #[test]
 fn a_long_stretch_in_band_beside_the_face_is_read_by_its_balls() {
     let (body, face, surface) = quarter_sheet();
@@ -649,7 +649,7 @@ fn a_long_stretch_in_band_beside_the_face_is_read_by_its_balls() {
         1.0,
         Vec3::unit_x(),
     );
-    let got = off_face(&body, face, &surface, &c, (0.5, 0.9), band());
+    let got = off_face(&body, face, &surface, &c, (0.0, 6.0), band());
     assert!(
         matches!(got, Ok(true)),
         "the arc lies above the face: {got:?}"
@@ -676,6 +676,29 @@ fn a_span_within_the_band_of_its_ends_is_their_meeting() {
     assert!(
         matches!(got, Ok(true)),
         "a span inside the band of its ends: {got:?}"
+    );
+}
+
+/// **The band's gap is not an end's.** The segment of
+/// [`a_span_within_the_band_of_its_ends_is_their_meeting`], `3·ε` long:
+/// its middle lies `1.5·ε` from either end, in the band's gap of both, so
+/// it is no end's meeting, and it lies on the face.
+#[test]
+fn a_span_past_the_band_of_its_ends_keeps_its_middle() {
+    let (body, face, surface) = quarter_sheet();
+    let (p, _, t) = on_unit_cylinder(0.7);
+    let c = Curve3::line(p, geom::stated_direction(t));
+    let got = off_face(
+        &body,
+        face,
+        &surface,
+        &c,
+        (0.0, 3.0 * band().zero()),
+        band(),
+    );
+    assert!(
+        matches!(got, Ok(false)),
+        "its middle is in the gap of both ends: {got:?}"
     );
 }
 

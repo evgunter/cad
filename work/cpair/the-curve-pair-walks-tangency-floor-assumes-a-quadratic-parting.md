@@ -27,12 +27,14 @@ higher order, they stay within `escalate` over a stretch far longer
 than `√(2ρ·escalate)`, and that stretch is cut into stretch/floor pieces.
 
 The same shape in `topo`'s off-face reading (`boolean::carrier_touch`,
-`crates/topo/src/boolean/carrier_touch.rs:97`)
+`crates/topo/src/boolean/carrier_touch.rs:99`)
 ran its `PIECE_BUDGET` out on two witnesses: a tube seam meeting a
 cylinder to fourth order (`f = 2.25·t⁴`) and klein's loop seam, whose
 contact with the bulb's neck has a parting radius about a hundred times
-the reach. There the fix was to settle a piece by a second certificate
-(its ball off the face) at its own scale. For the curve-pair walk the
+the reach. There PR 7876 settled a piece by a second certificate (its ball off the
+face) at its own scale. That closed the budget half only: both witnesses
+still stop where they stopped on main, at the end their seams share with
+the face's edge, which waits on `[ev]` PR 7887. For the curve-pair walk the
 question is what settles a piece in a long in-band stretch other than
 the floor: a stretch along which the two curves run together is a
 meeting window, and the walk may already read it so.

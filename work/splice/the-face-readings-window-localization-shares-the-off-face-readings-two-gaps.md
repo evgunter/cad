@@ -1,7 +1,7 @@
 ---
 id: the-face-readings-window-localization-shares-the-off-face-readings-two-gaps
 kind: issue
-title: face_reading's window localization has the two gaps carrier_touch's off-face reading closed: a long contact stretch exhausts its budget, and a window holding a span end on the face's edge is never off
+title: "face_reading's window localization shares the off-face reading's two gaps: a long contact stretch exhausts its budget (closed in the off-face reading by PR 7876, open here), and a window holding a span end on the face's edge is never off (open in both)"
 status: open
 opened: 2026-11-29
 priority: P2
@@ -18,7 +18,7 @@ Found by `splice/seam-on-edge`'s sweep (PR 7876), while closing
 `topo::boolean::face_reading::window_off_face` (`face_reading.rs:280`)
 localizes a window with its own `localize` (`face_reading.rs:353`), a
 near copy of the off-face reading's walk (`carrier_touch::off_face`,
-`carrier_touch.rs:97`, and `Walk::clusters`, `carrier_touch.rs:212`) as
+`carrier_touch.rs:99`, and `Walk::clusters`, `carrier_touch.rs:224`) as
 it stood before that PR. It shares both of these gaps; the PR closed the
 first there:
 
@@ -41,17 +41,17 @@ first there:
 
 Verbatim or near-verbatim between the two files:
 
-- `CLUSTER_BUDGET = 8` (`face_reading.rs:261`, `carrier_touch.rs:86`);
-- the `Unlocalized` stop (`face_reading.rs:321`; `carrier_touch.rs:182`,
+- `CLUSTER_BUDGET = 8` (`face_reading.rs:261`, `carrier_touch.rs:88`);
+- the `Unlocalized` stop (`face_reading.rs:321`; `carrier_touch.rs:194`,
   now a variant of `Stopped`);
 - the `parting` match over `MedialDistance` (`face_reading.rs:364`,
-  inline; `carrier_touch.rs:173`, `parting`);
+  inline; `carrier_touch.rs:185`, `parting`);
 - the per-piece Lipschitz, curl and second-order bound block
-  (`face_reading.rs:382` on, `carrier_touch.rs:231` on). They differ in
+  (`face_reading.rs:382` on, `carrier_touch.rs:243` on). They differ in
   the clear test: `Margin::of(bound - escalate)` under
   `curve_face_window_piece_clear` (`face_reading.rs:407`) against
   `Margin::of(bound)` under `bool_touch_piece_clear`
-  (`carrier_touch.rs:253`).
+  (`carrier_touch.rs:265`).
 
 ## Owed
 

@@ -45,7 +45,9 @@
 //! end ([`geom_brep::curve_pair::Span::place_param`]: the chord decided
 //! zero). A span ending on the face's boundary keeps a cluster beside
 //! that end wherever it runs within the band of the carrier there, since
-//! no ball about a piece holding a point of the boundary is off the face.
+//! no ball about a piece holding a point of the boundary is off the face:
+//! that end's meeting is to be read through the boundary pass
+//! (`[ev]` PR 7887; `work/splice/a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band.md`).
 //!
 //! # Reading a ball against the face
 //!
@@ -111,7 +113,13 @@ pub(super) fn off_face<T: Decide + Bounds>(
     let half = T::from_f64(0.5);
     let escalate = T::from_f64(band.escalate());
     // A piece's ball: about its middle's foot on the carrier, holding
-    // every meeting of the piece within the band (module docs).
+    // every meeting of the piece within the band (module docs). The radius
+    // is a bound: a meeting's foot lies within `ℓ` of the middle's foot,
+    // up to the normal's turn across a piece `|dist|` off a carrier of
+    // reach ρ (`ℓ·|dist|/(ρ − |dist|)`), and a touch in band moves its
+    // foot by its own distance, at most `escalate`. `|dist|` and
+    // `escalate` keep the bound exact there; no row resolves either from
+    // `ℓ`, the sup-speed reach overstating a piece's own.
     let ball = |(a, b): (T, T)| {
         let (dist, foot, _) = distance(surface, carrier.eval((a + b) * half))?;
         Some((
@@ -121,7 +129,11 @@ pub(super) fn off_face<T: Decide + Bounds>(
     };
     // A piece certified off the face by its ball as it is read. A refusal
     // in band is no verdict, and leaves the piece to be read finer; a
-    // fault stops.
+    // fault stops. No row reaches the refusal: the ball's foot is placed
+    // only once every boundary member is decided clear of it past its
+    // radius, itself at least `escalate`, so the placement's boundary
+    // reading is past the band, and what is left is a ray walk's in-band
+    // reading, which no fixture here builds.
     let off = |(a, b): (T, T)| -> Result<bool, BooleanError> {
         let Some((foot, radius)) = ball((a, b)) else {
             return Ok(false);
@@ -256,6 +268,11 @@ impl<T: Decide + Bounds> Walk<'_, T> {
             }
             // A piece every point of which lies within the band of an end
             // of the span is that end's meeting (`bool_touch_end_chord`).
+            // No piece is cut finer than the floor, which is far coarser
+            // than the band, so only a whole span shorter than it is read
+            // here, and it lies alike about its middle from either end: no
+            // row tells the start's reading from the stop's, nor the
+            // middle's distance from the piece's farthest point's.
             let m = carrier.eval(mid);
             let at_end = self.ends.iter().any(|&end| {
                 matches!(
