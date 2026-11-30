@@ -886,10 +886,10 @@ impl JoinError {
             ),
             Self::SectionArcTangent { .. } => write!(
                 f,
-                "the parts' faces meet along a curve where they are so nearly tangent that a \
-                 piece of it cannot be certified, as where an edge of one crosses the other's \
-                 face close to a point the faces touch at. Recourse: move or turn the parts so \
-                 that no edge of either crosses the other's face close to where the faces touch"
+                "two faces meet along a curve where they are so nearly tangent that a piece of \
+                 it cannot be certified, for example where an edge of one part crosses the \
+                 other's face close to a point the faces touch at. Recourse: move or turn the \
+                 parts so their faces cross more steeply along that curve"
             ),
             Self::SingleSiteSectionLoop { count } => write!(
                 f,

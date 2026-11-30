@@ -107,6 +107,11 @@ whatever stands at another
 (`bisector_nodes::an_arc_beside_a_far_node_refuses_as_itself`). The
 seam rows of `bisector_nodes` are re-pinned to it.
 
+Not covered: a Boolean plane chord near a needle cone's apex (the
+`Split` and `BoolPlanar` lanes, not the carried one) still ends in
+`Join(Euler(DescriptionUncertified))`, a kernel fault, as on main (the
+delta check of PR 7906; not re-measured by the lane).
+
 Where the finish moves an end of the short arc, the refusal follows
 the operand order: the same pose builds in four cells and refuses in
 two (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).

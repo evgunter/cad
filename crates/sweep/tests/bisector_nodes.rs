@@ -573,7 +573,7 @@ impl Answer {
     fn of(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> Self {
         match r {
             Ok(_) => Self::Built,
-            Err(_) if transversality_refused(r) => Self::ArcTangent,
+            Err(_) if arc_tangent(r).is_some() => Self::ArcTangent,
             Err(topo::BooleanError::Escalated { decision, .. }) => {
                 Self::Escalated(core::mem::discriminant(decision))
             }
@@ -1193,17 +1193,28 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
     }
 }
 
-/// Whether `r` is the join's refusal of a piece of the section along
-/// which the two walls read tangent (`JoinError::SectionArcTangent`): a
-/// chord from a pierce to a node, `2δ` long at a dihedral of about `δ`,
+/// Whether `r` is the join's refusal, at its mint, of a piece of the
+/// section along which the two walls read tangent
+/// (`JoinError::SectionArcTangent`, `TangentArc::Minted`): a chord from a
+/// pierce to a node, `2δ` long at a dihedral of about `δ`,
 /// described by the two walls, whose crossing angle there reads `Zero`
 /// or in the band
 /// (`work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`).
 fn transversality_refused(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
+    matches!(arc_tangent(r), Some(topo::TangentArc::Minted { .. }))
+}
+
+/// The piece of the section `r` refuses as read tangent by its two
+/// faces (`JoinError::SectionArcTangent`): a chord at its mint, or an
+/// edge whose end an operator would move.
+fn arc_tangent(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> Option<topo::TangentArc> {
     let Err(topo::BooleanError::Join(join)) = r else {
-        return false;
+        return None;
     };
-    matches!(join.error(), topo::JoinError::SectionArcTangent { .. })
+    match join.error() {
+        topo::JoinError::SectionArcTangent { arc } => Some(*arc),
+        _ => None,
+    }
 }
 
 /// Whether `r` is a pcurve's chart map refusing its residual, at the
