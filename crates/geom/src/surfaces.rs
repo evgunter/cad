@@ -56,6 +56,7 @@
 
 pub mod approx;
 pub mod boxes;
+pub mod inversion;
 pub mod nurbs;
 pub mod projection;
 
@@ -73,6 +74,9 @@ use crate::frame::Frame;
 
 use crate::azimuth;
 pub use approx::{ApproxSurface, ApproxWindow, OffsetCertificate, SurfaceDescription, SurfaceSpec};
+pub use inversion::{
+    INVERT_DEPTH, INVERT_MAX_CELLS, INVERT_SAME_FOOT, SurfaceInversion, SurfaceInversionRefusal,
+};
 pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow};
 pub use projection::{SurfaceProjection, SurfaceProjectionInconclusive};
 
