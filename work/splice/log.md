@@ -1727,3 +1727,21 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Filed:** the curve-pair reader past the escalation needs a different certificate; the split plane's window is a second statement of the rule.
   - **The lane's open doubts:** the past-end and touch readings, the bounds-gate count going 4 → 6, and `Meeting::joined` versus a variant.
 - 2026-11-30 19:05Z — **PR 7920 to a single FULL review**, on frozen head `4bc729b8`, reviewer `session_01VyvYnHYXhexX1roDMQB8tz`. The reviewer arm was drawn and committed to the analysis branch.
+- 2026-11-30 19:45Z — **PR 7920 single FULL review** (frozen head `4bc729b8`; reviewer `session_01VyvYnHYXhexX1roDMQB8tz`; evidence `splice/review-7920-3848`): **NOT-MERGEABLE-AS-IS**.
+  - **Held:**
+    - the rule's home;
+    - the run certificate, fuzzed over 400k runs with the worst point at 0.999995ε and no violation;
+    - the sphere-region re-pin;
+    - the bounds-gate count going 4 → 6, a legitimate entry change.
+  - **MAJOR 1:** three readers drop a run-joined root with no trim reading. The plane lane and `composite_count` drops are DEMONSTRATED at their input; `cross::place` absorbs a 30ε root. The README sentence is false at the first two.
+  - **MAJOR 2:** `pose::reaches` still reads chord-only, giving End, refuse, End at 0.5, 5 and 50ε.
+  - **MINORs:**
+    - the census reads an end touch as stale;
+    - the rows cannot go red under the curvature, off-axis or run-length guard mutants;
+    - classify checks that *some* end is recorded rather than the joined one;
+    - `place_at`'s held arm changed undisclosed.
+  - **Style:** the curvature/clearing bound now exists twice, in two crates, signs flipped; more statements of the rule remain; sweep misses.
+  - **Adjudication:** all taken. The fix is structural: the run becomes a type every consumer must handle.
+  - **Touch reading ruled by me:** a touch inside the span is the end's where its in-band arc reaches the end, up to ~√ε along. The reviewer suggested it might be Ev's. I keep it as the ruling's literal text ("whatever its chord") and C5's stretch rule, not a new fork. The PR body states it with the measured lengths.
+  - **The same reviewer confirms after the fix pass.**
+  - **Class (logged):** a value that changes how consumers must read a meeting, carried as an optional field, lets every old consumer compile unchanged and keep its old reading. A run-joined end was read as a chord end at five sites. Carry such a value in the type the consumers match on.
