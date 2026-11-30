@@ -1428,7 +1428,12 @@ with no boundary of the face reaching it, holds no point of the face;
 any other window, less the stretches of the boundary meetings at the
 span's ends, refuses the face reading, naming the window and its
 why.
-Implemented: the table (`curve_face::route`), the boundary pass
+Implemented: the table (`curve_face::route`), the end rule
+(`curve_pair::Span::place_root`, which `cross` places every root by,
+its run read on a plane, a sphere, a cylinder and a ring torus by
+`curve_face::carrier_distance::run_on`; a face's reader takes a joined
+end as its vertex's only where the face's boundary is clear of the run,
+and refuses the run otherwise), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
 carrier for a spline face and through which its on-carrier crossing
 reading reads every face's boundary, and the spline span × analytic

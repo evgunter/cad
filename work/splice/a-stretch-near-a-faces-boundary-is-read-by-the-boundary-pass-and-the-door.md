@@ -36,3 +36,11 @@ Filed by the SPLICE orchestrator from the design fork "what a span end owns in t
 - Both witnesses, re-pinned past this stop. The klein walls stop next at `GermFrameUnsupported { Cone, Nurbs }`, measured on the exit head.
 - The designers' fixture rows on `splice/fork-endgap-3172`: a leaving and an entering span at the rim, a split-vertex rim, a grazing exit at slopes 1 to 1e-6, and a 3 nm stretch.
 - The review's band probe (a crossing 0.5ε outside the rim, kept).
+
+## What the end rule left for this unit (the `one-end-rule-for-every-lane` lane, 2026-11-30)
+
+- **The rule's home is `geom_brep::curve_pair::Span::place_root`.** Its run is certified by the reader: `curve_face::carrier_distance::run_on` reads it on a plane, a sphere, a cylinder and a ring torus. A cone and a spline surface have no distance there, so no run is certified on them and a gap chord still refuses.
+- **`cross` reads the run on the carrier, not on the face.** A meeting the rule gives an end by its run carries the run (`curve_face::Meeting::joined`). `topo`'s `face_reading::face_crossings` takes it as the end vertex's only where no boundary member of the face reaches the ball about the run (`run_clear_of_boundary`). Where the boundary may reach it, it refuses the run as a limit (`RUN_ACROSS_THE_TRIM`, `SpanVerdict::Unsettled` at `wall_crossing`). That refusal is this unit's to lift: it is a stretch the boundary pass cuts.
+- **One row moved from a pierce to that limit**: a line that starts on the sphere `25ε` outside a cap's rim and enters the ball `50ε` along, `25ε` inside it (`reduce::end_rule_rows::a_joined_run_the_faces_boundary_reaches_is_refused`). Main read the root inside the span and placed it in the face.
+- **The readers of `cross` that read no trim** take a joined end as any end: the split plane (`classify::edge_roots`, which holds it to a vertex's record), the region doors and the co-surface arm, `ring_path`, `trace`, the covered posture, and the point-in-solid ray (a graze).
+

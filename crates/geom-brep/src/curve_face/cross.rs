@@ -374,7 +374,7 @@ pub fn cross<T: Decide>(
                 _ => desync(),
             },
             Door::SplineComposite => super::composite::method(span, surface, band),
-            Door::SplineFace => return line_patch_method(span, surface, pose, band),
+            Door::SplineFace => return line_patch_method(span, surface, pose, &on, band),
             Door::Spiric | Door::Sheet => desync(),
         },
     };
@@ -396,13 +396,14 @@ pub fn cross<T: Decide>(
 }
 
 /// **The spline face door's line method** ([`super::line_patch`]): the
-/// crossings it holds, placed on the span as every door's roots are, each
-/// with its cell's rectangle and incidence; its unread stretches as
-/// windows.
+/// crossings it holds, placed on the span as every door's roots are
+/// (`on` the end rule's run, [`place`]), each with its cell's rectangle
+/// and incidence; its unread stretches as windows.
 fn line_patch_method<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     pose: Pose<T>,
+    on: &dyn Fn((T, T)) -> bool,
     band: Band,
 ) -> Result<Crossings<T>, CrossRefusal<T>> {
     use super::line_patch::{PatchRefusal, read};
@@ -435,8 +436,7 @@ fn line_patch_method<T: Decide>(
             along: c.advance,
         })
         .collect();
-    let on = |run| super::carrier_distance::run_on(surface, span.carrier(), run, band);
-    let (meetings, placed) = place(span, &roots, &on, band).read_charted(door, None, &charts);
+    let (meetings, placed) = place(span, &roots, on, band).read_charted(door, None, &charts);
     let windows = unread
         .into_iter()
         .map(|u| Undecided {
