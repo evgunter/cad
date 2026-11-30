@@ -44,3 +44,25 @@ in every order.
 one is raised, so that both orders name the same decision, and the
 row's listed pose joins the others. The same shape as
 `three-crossings-in-band-along-one-seam-refuse-by-sweep-order`.
+
+## Past the band, and a second instance (U2c fix pass, 2026-11-30)
+
+**Past the band the same pose builds in some cells and refuses in
+others.** A capped at the meeting point, B's seam `d` off the node, at
+right angles, ε 1e-9, `d` from `1e-6` to `1e-4`: `A ∪ B`, `B ∪ A`,
+`B ∩ A` and `B ∖ A` build at their closed forms; `A ∩ B` and `A ∖ B`
+refuse `NodeUnbuilt(OnBoundary)`. In those two the arc from the seam's
+crossing to the node is re-described by the two walls when an end of it
+moves, and does not certify (`boolean::rim_arc_refusal`); the other four
+never re-describe it. From `2e-4` every cell builds, and at 75° every
+cell refuses alike through `1e-4`. Before the fix pass the two refusing
+cells ended in the certification's fault. Main refuses every cell,
+since it refuses the rim.
+
+**A second instance, from review 1 of PR 7906** (its n2, not
+re-measured here): at 75° with `r = 2`, A's cap `k` zeros below the
+station and B's rim vertex `k` zeros off the node, `k = 0.9 … 10`, one
+order escalates `Containment(Loop(Boundary))` and the other
+`Crossing(OnEdge)`; the same at 90°, `k = 7`, with B capped. Inherited
+there too.
+

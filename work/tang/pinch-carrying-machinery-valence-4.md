@@ -206,11 +206,12 @@ Branch `tang/pinch-u2c-rims`. A rim through a node builds.
 - **Two caps cross in a line** from node to node, minted as the run's
   other germ on the caps' face pair, its direction the planes' line
   signed into both caps (`bool_node_cap_line`).
-- **The cap stands where the rim's halves do.** Along its rim a rod's
-  wall lies inside the partner's wall, so the cap meets that wall at the
-  node alone and takes the rim's side of it (`rim_clear`). No read is
-  made of it: it is the node's own sector sides, as the value lists
-  them.
+- **The cap stands where the rim's halves do.** A rim builds where the
+  partner's wall keeps out of its cap, so the cap meets that wall at
+  the node alone and takes the rim's side of it (`rim_clear`). No read
+  is made of it: it is the node's own sector sides, as the value lists
+  them. A rod's square end passes; so does a bore's mouth cut steeper
+  than the ellipses (`a_bores_steep_mouth_through_the_nodes_builds`).
 - **What builds** (`sweep/tests/bisector_nodes.rs`,
   `the_tee_and_the_capped_cross_build_with_a_rim_through_the_nodes`,
   `a_rim_through_the_nodes_builds_at_an_oblique_angle`): the tee and two
@@ -221,22 +222,40 @@ Branch `tang/pinch-u2c-rims`. A rim through a node builds.
   2. Both capped: ∩ V2 E4 F4 valence 4 with the caps' line, at
   `4(1 + cos θ)/(3 sin θ)`. Also at 60° and 120°.
 - **Near a node** (`a_rim_near_a_node_answers_alike_in_either_operand_order`):
-  a cap or a rim's vertex `k` zeros off a node builds in every order or
-  refuses in every order with one kind of refusal, and none faults.
-  Listed apart there: a partner's seam in band of a node that a rim
-  passes through, which is also in band of the cap's plane
-  (`a-seam-near-a-node-on-a-rim-refuses-by-sweep-order`).
+  a cap or a rim's vertex off a node, from within the zero out to
+  `2·√escalate`, builds in every order or refuses in every order with
+  one kind of refusal, and none faults.
+  - *The rim's vertex beside the node.* Past the band the capped rod's
+    seam crosses the partner wall beside the node, and the arc from
+    there to the node, described by two walls tangent at it, does not
+    certify short of a few `√escalate` (between 2.8 and 4 at 90° and 75°, more at 40°)
+    (`work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`).
+    Where a rim passes through a node of the operation that
+    certification's refusal is the node's, `NodeUnbuilt(OnBoundary)`
+    naming the part with the rim (`boolean::rim_arc_refusal`), as main
+    refused these poses before a rim built. Without a rim the same arc
+    still ends in the certification's own refusal, the sectarms row's.
+  - *Listed apart there:* a partner's seam near a node that a rim
+    passes through. In the band it is also in band of the cap's plane,
+    and the two orders name different decisions; past the band it
+    builds in four cells and refuses in two
+    (`a-seam-near-a-node-on-a-rim-refuses-by-sweep-order`).
+  - *Stopped at the band there:* two caps, one at the station and one
+    off, which mint no node and at right angles end in a join desync,
+    on main too (`two-caps-one-off-the-station-desync-the-join`).
 - **What still refuses, and the two reasons that do not retire.**
-  - `NodeWhy::OnBoundary` stands. A bore's mouth through a node refuses
-    it, naming the bore in either order
-    (`a_bores_mouth_and_a_rods_foot_through_the_nodes_refuse_typed`): along the mouth
-    the rod's wall lies inside the bore's material side, so it cuts the
-    brick's face in a curve tangent to the mouth at the node, two more
-    germs tied with the rim's, which this design does not build. So
-    does a rod's foot on a plate, a reflex rim (the same row), a curved
-    neighbour of the wall at the node, and the untagged node on an edge
-    along a branch
-    (`an_edge_along_a_branch_through_a_node_refuses_typed`).
+  - `NodeWhy::OnBoundary` stands. A rim whose cap the partner's wall
+    crosses refuses it: a bore's square mouth, where the rod's wall
+    cuts the brick's face in a curve tangent to the mouth at the node,
+    two more germs tied with the rim's; and a rod's foot on a plate, a
+    reflex rim. Both are pinned, naming the rimmed operand in either
+    order
+    (`a_bores_square_mouth_and_a_rods_foot_through_the_nodes_refuse_typed`),
+    and scheduled
+    (`a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt`).
+    So do two rims that leave the walls no ray in common, the arc
+    beside a rim's node above, and the untagged node on an edge along a
+    branch (`an_edge_along_a_branch_through_a_node_refuses_typed`).
   - `NodeWhy::GermOnNode` stands, and no row reaches it, as before U2c
     (`work/sectarms/two-node-reading-arms-no-row-reaches.md`). Every
     vertex on a wall's boundary at a node is now claimed, so what could
@@ -245,6 +264,23 @@ Branch `tang/pinch-u2c-rims`. A rim through a node builds.
     shown unreachable, so the refusal is kept.
 
 ## Remaining
+
+U2's four units are built. What is left of the row is on its own rows:
+
+- the rims the one-sided fan does not build, which keep
+  `NodeWhy::OnBoundary` alive
+  (`a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt`,
+  a design question);
+- the refusals that follow the sweep's order
+  (`three-crossings-in-band-along-one-seam-refuse-by-sweep-order`,
+  `a-seam-near-a-node-on-a-rim-refuses-by-sweep-order`,
+  `a-seam-pair-near-a-node-at-a-shallow-angle-faults-at-the-split-edges-end`);
+- two caps with one off the station
+  (`two-caps-one-off-the-station-desync-the-join`);
+- the in-band arm of the edge along a branch
+  (`a-nodes-edge-along-a-branch-refusal-has-no-row-that-reaches-it`).
+
+The design U2 was built to, as approved:
 
 - **U2, a node on an operand edge.** A seam, rim or other edge passes through a node. The common case is a node at an operand *vertex*: an extruded wall's one seam ruling ends at the rims' only vertices, so the usual tee puts one node at the branch rim's vertex, and the usual pipe cross puts both seams through one node and none through the other. The edge is not avoidable: a rim is real geometry, and a seam's place is convention (D2), so whether an op builds must not depend on it.
   - **The refused ring on main.** The crossing sweep reads an edge lying on one wall against the partner wall through the cylinder equation, whose root lane decides "two roots or one" on a discriminant quadratic in the roots' separation (`line_quadric::line_wall_roots`, `WallRoots::Tangent`). Near a node such an edge is nearly tangent to the partner wall, so every node carries a refused region about √band wide: two extruded rods at 90°, at the witness band, refuse `CurvedPierceUnsupported` with a seam turned up to 3e-5 rad off a node or a cap up to 1e-4 m off the meeting station, and build from 3e-4 (`a-sqrt-band-refused-ring-around-every-pinch-node`).

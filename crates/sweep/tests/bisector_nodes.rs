@@ -570,7 +570,7 @@ fn a_bores_square_mouth_and_a_rods_foot_through_the_nodes_refuse_typed() {
 ///   `k` zeros off the node. Past the band the seam crosses `B`'s wall
 ///   beside the node, and the arc from that crossing to the node is
 ///   described by two walls tangent there, which its certification does
-///   not pass short of about `3·√escalate`: the node refuses,
+///   not pass short of a few `√escalate`: the node refuses,
 ///   `NodeUnbuilt(OnBoundary)` naming the rod with the rim, as it did
 ///   before a rim through a node built;
 /// - *both caps*, through the band: `A` capped at the meeting point and
