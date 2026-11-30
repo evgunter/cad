@@ -6,9 +6,6 @@ status: open
 opened: 2026-11-22
 priority: P1
 cost: H
-design: true
-branch: vgeom/ev-failed-picture
-pr: 7761
 ---
 
 **Ev reported this** (in chat, 2026-11-22): "when a boolean fails, it'd be cool if the parts did not disappear but instead highlighted where the problem was".
@@ -36,3 +33,13 @@ a site lane of its own. Scope is every body-consuming node, not only
 booleans. They split on whether the stand-in rule is stated in GQ2 or
 only in the viewer README. Put to Ev on the `vgeom/ev-failed-picture`
 PR. Kernel and evaluator rows are filed once Ev rules.
+
+## Ruled (2026-11-30)
+
+Ev approved PR 7761 as diffed ("looks good!"): the stand-in rule is
+stated both in GQ2 and in the viewer README. The row is now a build in
+three pieces: the picture (intermediacy reads the landed run; stand-ins
+drawn with their own mark; hover names the node), and the site, which
+needs `boolean-error-names-the-entities-it-cites` (kernel) and
+`a-node-failure-carries-its-site-as-stable-names` (evaluator) before the
+viewer's site lane can mark it.
