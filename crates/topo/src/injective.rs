@@ -8547,6 +8547,9 @@ fn departure(
     // across a crease (a seam's faces are tangent to each other's
     // carriers), or where tier 3 read no class. Not between two faces of
     // one face: the face is its own carrier.
+    // Barred (a seam near, or one face against itself), the pair goes
+    // on to the planes through the shared cell and the graph below, each
+    // piece pair under its own; an end has already refused above.
     let creased = classes
         .iter()
         .all(|(_, class)| matches!(class, None | Some(crate::EdgeClass::Crease(_))));
@@ -12151,6 +12154,260 @@ mod presentation_rows {
         a
     }
 
+    /// **A two-piece corner against a face folded off one of its rims.**
+    /// The floor's sector from `+x` round to the heading 170°, about
+    /// vertex 1, in a cell about the vertex: two pieces, rim 0's (the
+    /// 170° rim) first and rim 1's (`+x`) second, meeting along the ray
+    /// at 85°. Against it a plane face through the `shared` rim's line,
+    /// folded up from the floor by `phi`, its cell beside that rim with
+    /// no edge in its reach, so that it has no zero side and only its own
+    /// carrier can sign the pair, over the sector's two pieces. The
+    /// shared rim is classed `class` on both.
+    ///
+    /// Off the folded face's carrier the shared rim's piece leaves at
+    /// `sin φ · sin 85°` (across its side, along the ray) and the other
+    /// at `sin φ · sin 10°` (its corner's lesser axis, the far rim). The
+    /// extent is the sector's run from the shared rim's line, `4 sin 10°`.
+    fn folded_off_a_sector(
+        shared: usize,
+        phi: f64,
+        class: Option<crate::EdgeClass>,
+        swap: bool,
+    ) -> Outcome {
+        let key = [2, 1][shared];
+        let d = [heading(170.0), PX][shared];
+        // In the folded plane, square to the rim: `cos φ (ẑ × d) + sin φ ẑ`.
+        let w = [-d[1] * phi.cos(), d[0] * phi.cos(), phi.sin()];
+        let n = [d[1] * phi.sin(), -d[0] * phi.sin(), phi.cos()];
+        let classed = |(s, b): (Surface<Interval>, Boundary)| match class {
+            Some(class) => (s, b.with_class(edge(key), class)),
+            None => (s, b),
+        };
+        let f = classed(sector_at_vertex_1(PZ, PX, heading(170.0), (1, 2)));
+        let g = classed(sector_at_vertex_1(n, d, w, (key, 9)));
+        let (local, away) = (both_rims_and_vertex_1(), Local::default());
+        let about = (-0.5, 0.5);
+        let (x, y) = (
+            cell_keyed(1, &f, &local, about, about),
+            cell_keyed(2, &g, &away, (0.0, 0.5), (0.0, 0.1)),
+        );
+        let near = |edges| Near {
+            edges,
+            vertices: Vec::new(),
+        };
+        if swap {
+            certify_pair(&y, &x, &near(vec![(1, shared)]), band())
+        } else {
+            certify_pair(&x, &y, &near(vec![(shared, 1)]), band())
+        }
+    }
+
+    /// **The carrier arm over a two-piece corner certifies only where
+    /// each piece is signed and parts by its own rate, and holds each
+    /// piece along a crease to that crease's turn** ([`departure`]).
+    /// [`folded_off_a_sector`], the shared rim the second piece's and
+    /// then the first's, each pair order:
+    /// - half a radian, the crease's own turn (convex about `+x`,
+    ///   concave about the 170° rim, the folded face standing on the
+    ///   floor's other side there), or no class: certified;
+    /// - the other turn: `TurnContradicted`, whichever piece lies along
+    ///   the crease;
+    /// - a seam: the carrier arm is barred, and nothing else signs a
+    ///   face with no zero side: split;
+    /// - a fold at which the shared rim's piece parts (twice the band at
+    ///   the extent) and the other does not (`sin 10°` of that): not
+    ///   certified, whichever piece is first.
+    ///
+    /// Red if one signed piece certifies the face, if one piece's rate is
+    /// read for both, if the turn is checked on the first piece alone, or
+    /// if the carrier arm runs across a seam for a corner in two pieces.
+    #[test]
+    fn the_carrier_arm_reads_each_piece_of_a_two_piece_corner() {
+        use crate::EdgeClass as C;
+        use geom_brep::Convexity;
+        let run = 4.0 * 10.0_f64.to_radians().sin();
+        let shallow = (2.0 * band().escalate() / run).asin();
+        for shared in [1, 0] {
+            for swap in [false, true] {
+                let at = |phi, class| folded_off_a_sector(shared, phi, class, swap);
+                let what = format!("rim {shared} shared, folded face first {swap}");
+                let [other, held] = if shared == 1 {
+                    [Convexity::Concave, Convexity::Convex]
+                } else {
+                    [Convexity::Convex, Convexity::Concave]
+                }
+                .map(|turn| Some(C::Crease(turn)));
+                for class in [None, held] {
+                    let got = at(0.5, class);
+                    assert!(
+                        matches!(got, Outcome::Certified { .. }),
+                        "{what}, {class:?}: {got:?}"
+                    );
+                }
+                let got = at(0.5, other);
+                assert!(
+                    matches!(
+                        got,
+                        Outcome::Refuse(EngineRefusal::TurnContradicted { edge: e, .. })
+                            if e == edge([2, 1][shared])
+                    ),
+                    "{what}, the other turn: {got:?}"
+                );
+                let got = at(0.5, Some(C::Seam));
+                assert!(
+                    matches!(got, Outcome::Split { .. }),
+                    "{what}, a seam: {got:?}"
+                );
+                for class in [None, held] {
+                    let got = at(shallow, class);
+                    assert!(
+                        matches!(got, Outcome::Split { .. }),
+                        "{what}, {class:?}, one piece inside the band: {got:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A piece the carrier does not sign leaves the face uncertified.**
+    /// The floor's reflex sector from `+x` round to 240° against a face
+    /// folded off its `+x` rim by half a radian: the rim's piece, from
+    /// `+x` to the ray at 120°, lies on one side of the folded face's
+    /// carrier, and the other, from 120° to 240°, crosses it. Red if the
+    /// signed piece alone certifies.
+    #[test]
+    fn a_two_piece_corner_with_one_piece_unsigned_is_not_certified() {
+        let phi = 0.5_f64;
+        let f = sector_at_vertex_1(PZ, PX, heading(240.0), (1, 2));
+        let g = sector_at_vertex_1(
+            [0.0, -phi.sin(), phi.cos()],
+            PX,
+            [0.0, phi.cos(), phi.sin()],
+            (1, 9),
+        );
+        let (local, away) = (both_rims_and_vertex_1(), Local::default());
+        let about = (-0.5, 0.5);
+        let (x, y) = (
+            cell_keyed(1, &f, &local, about, about),
+            cell_keyed(2, &g, &away, (0.0, 0.5), (0.0, 0.1)),
+        );
+        let near = Near {
+            edges: vec![(1, 1)],
+            vertices: Vec::new(),
+        };
+        let Ok(Presentation::Pair(first, second)) = present_plane(&x, &[1], &[], band()) else {
+            panic!("the reflex sector is two pieces");
+        };
+        let psi = Psi::Carrier(implicit_of(&y, band()).expect("a plane's carrier"));
+        assert!(
+            sign_on(&psi, None, &first, None, band()).is_none()
+                && sign_on(&psi, None, &second, None, band()).is_some(),
+            "the far piece crosses the carrier and the rim's piece does not"
+        );
+        for got in [
+            certify_pair(&x, &y, &near, band()),
+            certify_pair(&y, &x, &near, band()),
+        ] {
+            assert!(matches!(got, Outcome::Split { .. }), "{got:?}");
+        }
+    }
+
+    /// **A turn that does not read refuses a two-piece corner too.** The
+    /// sector of [`folded_off_a_sector`] in a short cell about its
+    /// vertex, against a cone that holds the `+x` rim as a ruling, its
+    /// apex half a metre back along it, the cone's cell with no edge in
+    /// reach. Both pieces lie inside the cone and are signed by its
+    /// carrier; the rim's piece, the second, lies along the crease.
+    /// - the cone's cell off its apex: the turn reads, and the pair is
+    ///   certified under one turn and contradicted under the other;
+    /// - centred on its apex: no turn reads, and the pair is refused
+    ///   under either.
+    ///
+    /// Red if the turn is asked of the first piece alone, which lies
+    /// along no crease.
+    #[test]
+    fn a_two_piece_corner_along_a_crease_whose_turn_does_not_read_refuses() {
+        use crate::EdgeClass as C;
+        use geom_brep::Convexity;
+        let alpha = 0.4_f64;
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let apex = Point3::new(iv0(-0.5), iv0(0.0), iv0(0.0));
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(
+                apex,
+                v3([alpha.cos(), alpha.sin(), 0.0]),
+                v3([alpha.sin(), -alpha.cos(), 0.0]),
+            ),
+            half_angle: iv0(alpha),
+        };
+        let read = |class, v: (f64, f64), swap: bool| {
+            let (plane, b) = sector_at_vertex_1(PZ, PX, heading(170.0), (1, 2));
+            let f = (plane, b.with_class(edge(1), class));
+            // The cone's face: the shared rim, and a third vertex off the
+            // floor a unit along the ruling a quarter turn round.
+            let third = apex + v3([alpha.cos().powi(2), alpha.cos() * alpha.sin(), alpha.sin()]);
+            let g = (
+                cone.clone(),
+                Boundary {
+                    sense: true,
+                    edges: vec![f.1.edges[1].clone()],
+                    vertices: BTreeMap::from([
+                        (vertex(1), origin()),
+                        (vertex(101), origin() + v3(PX) * iv0(4.0)),
+                        (vertex(5), third),
+                    ]),
+                    extent: None,
+                    outer: None,
+                    facts: None,
+                }
+                .with_runs()
+                .with_class(edge(1), class),
+            );
+            let (local, away) = (both_rims_and_vertex_1(), Local::default());
+            let short = (-1e-6, 1e-6);
+            let (x, y) = (
+                cell_keyed(1, &f, &local, short, short),
+                cell_keyed(2, &g, &away, (-0.1, 0.1), v),
+            );
+            let near = |edges| Near {
+                edges,
+                vertices: Vec::new(),
+            };
+            if swap {
+                certify_pair(&y, &x, &near(vec![(0, 1)]), band())
+            } else {
+                certify_pair(&x, &y, &near(vec![(1, 0)]), band())
+            }
+        };
+        let turns = [Convexity::Convex, Convexity::Concave].map(C::Crease);
+        for swap in [false, true] {
+            let off = turns.map(|class| read(class, (0.4, 0.6), swap));
+            assert!(
+                matches!(
+                    &off,
+                    [
+                        Outcome::Certified { .. },
+                        Outcome::Refuse(EngineRefusal::TurnContradicted { .. })
+                    ]
+                ),
+                "off the apex the turn reads convex, cone first {swap}: {off:?}"
+            );
+            for class in turns {
+                let got = read(class, (-0.5, 0.5), swap);
+                assert!(
+                    matches!(
+                        got,
+                        Outcome::Refuse(EngineRefusal::Uncertified {
+                            arm: CertificateArm::Departure,
+                            ..
+                        })
+                    ),
+                    "centred on the apex, {class:?}, cone first {swap}: {got:?}"
+                );
+            }
+        }
+    }
+
     const PX: [f64; 3] = [1.0, 0.0, 0.0];
     const MX: [f64; 3] = [-1.0, 0.0, 0.0];
     const PY: [f64; 3] = [0.0, 1.0, 0.0];
@@ -12737,13 +12994,19 @@ mod presentation_rows {
     ///   of a carrier its own edge lies in.
     #[test]
     fn faces_sharing_an_edge_of_the_corner_are_parted_or_refused() {
-        let f = sector_at_vertex_1(PZ, PX, MX, (1, 2));
-        let g = sector_at_vertex_1(MY, MX, PX, (2, 1));
+        // A half plane's rims lie on one line, so no station of it
+        // stands off either: its run from them is stated, the rims'
+        // length.
+        let half = |(s, b): (Surface<Interval>, Boundary)| {
+            (s, b.with_stated_runs(&[edge(1), edge(2)], 4.0))
+        };
+        let f = half(sector_at_vertex_1(PZ, PX, MX, (1, 2)));
+        let g = half(sector_at_vertex_1(MY, MX, PX, (2, 1)));
         assert!(
             parted_at_vertex_1(&f, &g, &[(1, 0), (0, 1)]),
             "both halves near"
         );
-        let folded = sector_at_vertex_1(MZ, MX, PX, (2, 1));
+        let folded = half(sector_at_vertex_1(MZ, MX, PX, (2, 1)));
         assert!(
             !parted_at_vertex_1(&f, &folded, &[(1, 0), (0, 1)]),
             "a partner folded onto the face"
@@ -24451,6 +24714,13 @@ mod margin_rows {
     /// greater, if it is measured from the edge's middle (edge `1` then
     /// reads `√100.25`), if a vertex pair is levered at an edge, or if a
     /// null edge lends one.
+    ///
+    /// The reading pinned is the one this unit was built to: each face's
+    /// run the farthest it stands from what the pair shares, the two
+    /// faces' rates summed. `docs/DESIGN.md` `[topology.tiers]`, as since
+    /// ruled, reads the narrower face's run to where it first ends, times
+    /// the sine of the angle between the faces; unit `embed/near-run`
+    /// turns this row over.
     #[test]
     fn the_extent_is_the_narrower_faces_run_the_least_over_what_the_pair_is_near() {
         let o = [0.0; 3];
@@ -24881,14 +25151,17 @@ mod margin_reach_rows {
     /// a metre from the edge's line, reads an extent of one metre and
     /// is certified.
     ///
-    /// **Pinned as it reads, and under question.** The run is the
-    /// supremum over the face of its distance from the shared edge's
-    /// whole line, which the ear attains; whether `[topology.tiers]`
-    /// means that, where no point of the strip beside the edge is more
-    /// than its width from the other face, is a question about the
-    /// clause held open on EMBED's slate (the row its orchestrator
-    /// files on what a face's run means). This row moves with its
-    /// answer.
+    /// **Pinned as it reads.** The run is the supremum over the face of
+    /// its distance from the shared edge's whole line, which the ear
+    /// attains, where no point of the strip beside the edge is more than
+    /// its width from the other face.
+    ///
+    /// The reading pinned is the one this unit was built to: each face's
+    /// run the farthest it stands from what the pair shares, the two
+    /// faces' rates summed. `docs/DESIGN.md` `[topology.tiers]`, as since
+    /// ruled, reads the narrower face's run to where it first ends, times
+    /// the sine of the angle between the faces; unit `embed/near-run`
+    /// turns this row over.
     #[test]
     fn an_eared_strip_in_band_reads_its_ears_run() {
         let (width, sine) = (1e-7_f64, 5e-5_f64);
@@ -24965,6 +25238,13 @@ mod margin_reach_rows {
     /// Pinned as it reads: the sum is the chord between the two faces'
     /// far sides over the run, and a face that narrow at that open an
     /// angle is not turned through the other by an ε move.
+    ///
+    /// The reading pinned is the one this unit was built to: each face's
+    /// run the farthest it stands from what the pair shares, the two
+    /// faces' rates summed. `docs/DESIGN.md` `[topology.tiers]`, as since
+    /// ruled, reads the narrower face's run to where it first ends, times
+    /// the sine of the angle between the faces; unit `embed/near-run`
+    /// turns this row over.
     #[test]
     fn a_wide_wedge_reads_its_chord_under_the_plane_arm() {
         let o = [0.0; 3];
@@ -25053,8 +25333,11 @@ mod margin_reach_rows {
     /// edge's start and which holds the edge as a ruling, the cone's
     /// cell holding no edge in its reach, so that only the cone's
     /// carrier can sign the pair. The floor's cell lies inside the cone,
-    /// behind its face, and is short along the edge: the cone's carrier
-    /// reads zero over the edge only on a short cell.
+    /// behind its face, and is `1e-6` long along the edge: the cone's
+    /// carrier is read zero over the cell's side on the edge by its
+    /// enclosure there, which sits inside the band's zero at `1e-5` and
+    /// shorter. At `1e-3` it does not, the carrier signs nothing, and
+    /// this fixture splits whatever the cone's cell.
     /// - the cone's cell off its apex: the turn reads at its middle,
     ///   convex, and the pair is certified under that turn and
     ///   contradicted under the other;
@@ -25399,6 +25682,13 @@ mod margin_reach_rows {
     /// right verdict at the wrong door
     /// (`work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`).
     /// Red if the extent is the plate's.
+    ///
+    /// The reading pinned is the one this unit was built to: each face's
+    /// run the farthest it stands from what the pair shares, the two
+    /// faces' rates summed. `docs/DESIGN.md` `[topology.tiers]`, as since
+    /// ruled, reads the narrower face's run to where it first ends, times
+    /// the sine of the angle between the faces; unit `embed/near-run`
+    /// turns this row over.
     #[test]
     fn a_flat_strip_inside_the_band_of_its_plate_refuses() {
         let (width, sine) = (1e-7_f64, 5e-5_f64);
@@ -25479,6 +25769,13 @@ mod margin_reach_rows {
     /// whole sliver is signed off a plane it never leaves the band of.
     ///
     /// Red if the extent is the plane's run.
+    ///
+    /// The reading pinned is the one this unit was built to: each face's
+    /// run the farthest it stands from what the pair shares, the two
+    /// faces' rates summed. `docs/DESIGN.md` `[topology.tiers]`, as since
+    /// ruled, reads the narrower face's run to where it first ends, times
+    /// the sine of the angle between the faces; unit `embed/near-run`
+    /// turns this row over.
     #[test]
     fn a_curling_sliver_inside_the_band_of_its_plate_refuses() {
         let (r, s, phi) = (1e-3_f64, 1e-4_f64, 2e-8_f64);

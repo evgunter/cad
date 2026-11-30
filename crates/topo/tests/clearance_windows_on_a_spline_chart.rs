@@ -308,8 +308,18 @@ fn standing_through(at: f64) -> (Embedding, [FaceKey; 2]) {
         1.0,
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
     )[0];
-    // Two laminae are construction state tier 3 refuses, asked on
-    // fixture facts.
+    // Two laminae are construction state tier 3 refuses (first with a
+    // lamina's wedge), asked on fixture facts.
+    match topo::geometric(&body, Tol::witness()) {
+        Ok(_) => panic!("tier 3 passes the laminae: ask them on its verdict"),
+        Err(findings) => {
+            let first = format!("{:?}", findings.first());
+            assert!(
+                first.contains("LaminaWedge"),
+                "tier 3 refuses the laminae first with {first}"
+            );
+        }
+    }
     (
         embedded(
             &topo::Geometric::fixture(&body),

@@ -45,3 +45,5 @@ enclosures; that is a guess.
 
 `bodies_built_off_the_dyadic_grid_hold_in_every_pose_but_one` pins the
 exit as a finding and goes red the day the body holds.
+
+- 2026-11-30 — **It holds on `embed/verdict-read` with the landing tip `66370b338c` merged** (lane `embed/verdict-read`, last pass): the off-grid drum mirrored across the generic plane reads `Embedded` at `Interval`, and the row that pinned the refusal now asserts the hold in every pose (`self_intersection_proves_injectivity::bodies_built_off_the_dyadic_grid_hold_in_every_pose`, renamed from `…_but_one`). Which change moved it (the tip's corner pieces or clip-vertex, or main's) was not isolated. Closing the row is its owner's.

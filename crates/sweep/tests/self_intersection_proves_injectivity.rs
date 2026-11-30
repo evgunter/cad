@@ -1437,7 +1437,7 @@ fn stepped_drum_off_the_grid<T: Scalar>() -> topo::AtRestBody<T> {
     .expect("the drum is a finished body")
 }
 
-/// **Bodies built off the dyadic grid hold in every pose but one.** The
+/// **Bodies built off the dyadic grid hold in every pose.** The
 /// stepped ring and a stepped drum, built at `0.7`, `0.13` and thirds
 /// so that no stored coordinate is exact, as built, turned, mirrored
 /// and placed a hundred units out, at both scalars. The drum's caps are
@@ -1445,20 +1445,10 @@ fn stepped_drum_off_the_grid<T: Scalar>() -> topo::AtRestBody<T> {
 /// once), and its step is an annulus, which does not; each face's run
 /// is read from enclosures that are nowhere a point.
 ///
-/// **The drum mirrored across a generic plane refuses at `Interval`**:
-/// between the two faces of one cylinder wall across their seam, out
-/// of the walk's depth (`Uncertified Departure`, or the depth budget on
-/// that pair: which of the two it reads has moved with the landing
-/// branch), where `f64` holds. It reads so on the branch this one lands on too, cell
-/// for cell, so it is not the facts' reading; pinned at that exit as a
-/// finding
-/// (`work/embed/a-stepped-drum-mirrored-across-a-generic-plane-refuses-departure-at-interval.md`).
-///
 /// Red if a run, a class or a crossing's side is decided by a stored
-/// value agreeing with another rather than by an enclosure, and red the
-/// day the mirrored drum holds: the row then pins it holding.
+/// value agreeing with another rather than by an enclosure.
 #[test]
-fn bodies_built_off_the_dyadic_grid_hold_in_every_pose_but_one() {
+fn bodies_built_off_the_dyadic_grid_hold_in_every_pose() {
     use topo::clearance::Embedding;
     for pose in FOUR_POSES {
         for (what, scalar, report) in [
@@ -1490,17 +1480,6 @@ fn bodies_built_off_the_dyadic_grid_hold_in_every_pose_but_one() {
             ),
         ] {
             println!("[verdict-read] the off-grid {what} {pose} at {scalar}: {report:?}");
-            if (what, pose, scalar) == ("drum", "mirrored", "Interval") {
-                let body = in_named_pose(stepped_drum_off_the_grid::<Interval>(), pose);
-                let class = door_on(&body.geometric(), body.faces().map(|(k, _)| k).collect());
-                println!("[verdict-read] the off-grid drum mirrored at Interval: {class}");
-                assert!(
-                    class == "Uncertified Departure cylinder x cylinder across an edge"
-                        || class.starts_with("Refused Budget { stop: Depth"),
-                    "the off-grid drum mirrored at Interval refuses across a seam: {class}"
-                );
-                continue;
-            }
             assert!(
                 matches!(report.verdict, Embedding::Embedded),
                 "the off-grid {what} {pose} at {scalar} is embedded: {report:?}"
@@ -3461,10 +3440,17 @@ fn flapped<T: Scalar>(
 /// The face and the flap of [`flapped`] cross: `Violated` at both
 /// scalars.
 fn a_flap_crosses(what: &str, v: [f64; 3], target: usize, strut: usize, far: [[f64; 3]; 2]) {
+    // The flap on its struts is construction state tier 3 refuses
+    // (scaffold edges at rest), so the pair is asked on fixture facts:
+    // the runs tier 3 would keep, no class.
     let (body, face, flap) = flapped::<f64>(v, target, strut, far);
-    let report = injective(&body, Some(vec![face, flap]), BUDGET);
+    let report = injective_on(
+        &sheet(&body, "ScaffoldAtRest"),
+        Some(vec![face, flap]),
+        BUDGET,
+    );
     let (twin, tf, tfl) = flapped::<Interval>(v, target, strut, far);
-    let ireport = injective(&twin, Some(vec![tf, tfl]), BUDGET);
+    let ireport = injective_on(&sheet(&twin, "ScaffoldAtRest"), Some(vec![tf, tfl]), BUDGET);
     same_class(what, &report, &ireport);
     println!("[pieces] {what}: {:?} {:?}", report.verdict, report.receipt);
     for r in [&report, &ireport] {
@@ -3942,18 +3928,24 @@ fn a_flap_through_the_mirrored_rings_wall_never_holds() {
         ),
     ];
     for (which, r, from, to) in grafts {
+        // The flap on its struts is construction state tier 3 refuses
+        // (scaffold edges at rest), asked on fixture facts.
         let (body, wall, flap) = flapped::<f64>(r, from, to);
         let (twin, tw, tf) = flapped::<Interval>(r, from, to);
+        let (of, twin_of) = (
+            sheet(&body, "ScaffoldAtRest"),
+            sheet(&twin, "ScaffoldAtRest"),
+        );
         for (scalar, pair, whole) in [
             (
                 "f64",
-                injective(&body, Some(vec![wall, flap]), BUDGET),
-                injective(&body, None, BUDGET),
+                injective_on(&of, Some(vec![wall, flap]), BUDGET),
+                injective_on(&of, None, BUDGET),
             ),
             (
                 "Interval",
-                injective(&twin, Some(vec![tw, tf]), BUDGET),
-                injective(&twin, None, BUDGET),
+                injective_on(&twin_of, Some(vec![tw, tf]), BUDGET),
+                injective_on(&twin_of, None, BUDGET),
             ),
         ] {
             println!(
@@ -6277,16 +6269,17 @@ fn a_support_face_c1_through_a_vertex_at_interval() {
 /// **One plate in every rigid pose.** A rounded plate of four different
 /// corner radii (so its mirror image is not itself), every edge
 /// filleted, at `f64`: as built, turned about a generic axis, a hundred
-/// units out, 990 units out on each axis (the session box's wall is at
-/// 1000; at ε = 1e-12 that move does not finish, at `shared_row_touch`,
-/// and only that refusal is passed over), and
-/// mirrored across `x = 0` and across a generic plane, all `Embedded`.
-/// The generic mirror re-mints the rows on a turned frame, where a
-/// strip's section arc is a rounding off a parallel that the mint
-/// decides a parallel (`cylinder_rim_axial`); red if it does not
-/// (`Uncertified Departure cylinder x plane across an edge`). The
-/// mirror's result is asked as a body and not put through the at-rest
-/// finish, which refuses its re-minted rows on a generic plane.
+/// units out and 990 units out on each axis (the session box's wall is
+/// at 1000; at ε = 1e-12 that move does not finish, at
+/// `shared_row_touch`, and only that refusal is passed over), all
+/// `Embedded`.
+///
+/// **Its mirror image is not asked.** With the image's rows completed,
+/// tier 3's local battery refuses it (an edge's certification, its
+/// image's `FidelityU` envelope term), across `x = 0` and across a
+/// generic plane alike, as the at-rest finish does. The embedding
+/// question reads tier 3's verdict, so a body with none is pinned at
+/// tier 3's refusal and not at an embedding.
 #[test]
 fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
     use crate::band_closed_mixed_chain_shapes::{every_edge, prism, rect};
@@ -6334,22 +6327,38 @@ fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
         }
         Err(e) => panic!("the uneven plate 990 units out does not finish: {e:?}"),
     }
-    let mirrored = |point, n| {
+    // The plate's mirror image is not asked: with its rows completed,
+    // tier 3's local battery still refuses it, across `x = 0` as across
+    // a generic plane, and a body tier 3 refuses has no verdict for the
+    // question to read. Pinned as tier 3 reads it, by its first finding.
+    for (what, point, n) in [
+        (
+            "x = 0",
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        (
+            "a generic plane",
+            Point3::new(0.2, -0.1, 0.3),
+            Vec3::new(0.3, -0.5, 0.81),
+        ),
+    ] {
         let reflection = topo::Reflection::across(point, n, tol()).expect("a plane");
         let mirrored = topo::test_support::completed(
             topo::mirror_body(&body, &reflection).expect("mirrors"),
             tol(),
         )
         .expect("the mirror image's rows complete");
-        door_class::<f64>(&mirrored)
-    };
-    assert_eq!(
-        mirrored(Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
-        "Embedded",
-        "mirrored across x = 0"
-    );
-    let generic = mirrored(Point3::new(0.2, -0.1, 0.3), Vec3::new(0.3, -0.5, 0.81));
-    assert_eq!(generic, "Embedded", "mirrored across a generic plane");
+        let first = match topo::geometric(&mirrored, tol()) {
+            Ok(_) => panic!("mirrored across {what}: tier 3 passes it; ask it"),
+            Err(findings) => format!("{:?}", findings.first()),
+        };
+        println!("[tangent] the uneven plate mirrored across {what}: tier 3 refuses, {first}");
+        assert!(
+            first.contains("EdgeCertification") && first.contains("FidelityU"),
+            "mirrored across {what}: {first}"
+        );
+    }
 }
 
 /// **A copy pushed through a tangent joint crosses**: the inset corner

@@ -362,6 +362,13 @@ fn a_sector_parallel_at_a_short_arm_is_coplanar_only_if_its_bounds_read_on() {
 /// reach read before
 /// `the-embedding-question-reads-tier-3s-class-and-the-pairs-extent-from-the-verdict`.
 ///
+/// The reading pinned is the one that unit was built to: each face's
+/// run the farthest it stands from what the pair shares, the two faces'
+/// rates summed. `docs/DESIGN.md` `[topology.tiers]`, as since ruled,
+/// reads the narrower face's run to where it first ends, times the sine
+/// of the angle between the faces; unit `embed/near-run` turns this row
+/// over.
+///
 /// Before `a-plane-cell-holding-both-sides-of-a-thin-face-is-read-only-below-its-width`
 /// it read `Budget(Pairs)` on the top against a long side wall, a face
 /// 10 m long and at most 500ε tall that no presentation read. That row
