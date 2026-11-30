@@ -1,6 +1,6 @@
 //! **A closed chain's junctions are judged against the links that
 //! touch them.** A chain's junction carries the two links the walk
-//! found incident to it (`battery::Junction`), and the G1 check reads
+//! found incident to it (`blend::Junction`), and the G1 check reads
 //! those — so a closed rim of N ≥ 3 arcs, whose junction list in walk
 //! order is rotated against its ring order, is judged at every
 //! junction between the two arcs that meet there and carves, where a
@@ -55,8 +55,9 @@
 
 use crate::common::approx::band;
 use geom_core::Tol;
-use sweep::blend::battery::{BlendRequest, Chain, ChainClosure, run_battery};
+use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
+use sweep::blend::{Chain, ChainClosure};
 use sweep::test_support::{
     bored_block_of_arcs, boss_of_arcs, circle_arcs_at_z, cube, disc_of_arcs, dome, one_edge_rim_at,
     pocket_of_arcs, resolved_links, walked_chains, walked_links, wedge_fill,

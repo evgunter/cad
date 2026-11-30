@@ -1574,3 +1574,21 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - A: the nextest cost comment is the tier-`all` trap; the exit is read in two places.
   - **Adjudication:** everything is TAKEN. The fix pass went to the lane at 02:05Z. The MAJOR's fix goes to a confirming review on the fix head.
   - **Class (logged):** a certificate whose premise is checked about one point and applied about another fails open in the gap. Here `near` is about p and the bound about b. `Pair::sector`, the older end-on-rim reading, gates exactly this ("an end whose foot on the edge lies past the band") and the new copy dropped the gate. Two readings of one role drift on their preconditions.
+- 2026-11-30 02:30Z — **PR 7872 fix pass accepted** (head `9e0e0a06`, CI run 46336268823 green except the inherited mesh-budget job); orchestrator's read.
+  - All eight items are in:
+    - the skip is "a ring that lifts to no row", which covers lone-vertex rings, with the at-rest argument in the PR body;
+    - the outer-refusal row turns the reviewer's mutant red;
+    - the renamed row places points at and beside the ring;
+    - the docs are made true;
+    - two rows filed (SPLICE P3 cover window, ONECOPY P1 one home);
+    - the pin's looseness is explained;
+    - the lily ring points are measured as tube-edge crossings, not vertices.
+  - The lane's second filing duplicated `green/main-red-the-mesh-budget-job-runs-six-hours`. I deleted it and folded its measurements into that row.
+- 2026-11-30 02:30Z — **State sync for PR 7872**, done after main was merged into the branch:
+  - closed `lily-wall-8s-leaf-wall-lifts-no-closed-trim-at-the-pierce-pass`;
+  - re-parked SECTARMS' `a-nurbs-face-against-a-torus-has-no-section-arm` on wall 8's new stops (the rider row and ssiedge's tube-straddles row) beside `c5-plane-torus-cone-cylinder-arms`;
+  - recorded no model-comparison row (rule 12).
+- 2026-11-30 02:40Z — **PR 7872 merged** (`4fb72bac`, head `215b3006`).
+  - The merged head adds only merges of main and tracker edits to the green head `9e0e0a06`. The one job not green is the inherited mesh-budget job.
+  - The lane's state-sync commit (folding its duplicate mesh-budget row) arrived alongside mine. I kept its version.
+  - Lane `session_01VyvYnLJbshaEc4H9aza7SV` is archived.
