@@ -322,37 +322,43 @@ fn a_rod_whose_wall_touches_a_crossing_rod_past_its_end_builds() {
     );
 }
 
-/// **The same tangencies on both faces keep their refusals.** Each
-/// touch is moved to `(0, 0, 1)` or `(0, 0.5, 0)`, a point interior to
-/// both faces: the boundaries genuinely touch there, which the
-/// no-crossings path does not cut in.
+/// **A point touch on both faces builds on the lanes that decide it.**
+/// The unit ball's touch moved to `(0, 0, 1)`, a point interior to both
+/// faces, against a brick's face and against a smaller ball outside it:
+/// the boundaries touch there, the declaration door decides the touch
+/// (`topo`'s `boolean/point_touch.rs`), and every op is its closed form.
 #[test]
-fn the_same_tangencies_on_both_faces_refuse() {
+fn a_point_touch_on_both_faces_builds_on_a_plane_and_between_two_balls() {
     let unit = ball(1.0, Vec3::new(0.0, 0.0, 0.0));
     let brick: Body<f64> =
         sweep::test_support::brick((-1.0, 1.0), (-1.0, 1.0), (1.0, 2.0), Tol::witness());
-    assert_every_op_refuses("ball, brick", &unit, &brick, |e| {
-        matches!(
-            e,
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::Sphere(topo::SphereQuestion::AgainstPlane),
-                ..
-            }
-        )
-    });
+    assert_every_op(
+        "ball, brick",
+        &unit,
+        &brick,
+        (ball_volume(1.0), 4.0),
+        Pose::Apart,
+    );
+    let outer = ball(0.3, Vec3::new(0.0, 0.0, 1.3));
+    assert_every_op(
+        "ball, ball(0.3)",
+        &unit,
+        &outer,
+        (ball_volume(1.0), ball_volume(0.3)),
+        Pose::Apart,
+    );
+}
+
+/// **The other tangencies on both faces keep their refusals.** Each
+/// touch is moved to `(0, 0, 1)` or `(0, 0.5, 0)`, a point interior to
+/// both faces, on a pair no lane decides a point touch on: a ball inside
+/// a ball, a ball on a rod's wall, two skew rods.
+#[test]
+fn the_same_tangencies_on_both_faces_refuse() {
+    let unit = ball(1.0, Vec3::new(0.0, 0.0, 0.0));
     let inner = ball(0.4, Vec3::new(0.0, 0.0, 0.6));
     assert_every_op_refuses("ball ⊃ ball(0.4)", &unit, &inner, |e| {
         matches!(e, BooleanError::SpheresMeet { .. })
-    });
-    let outer = ball(0.3, Vec3::new(0.0, 0.0, 1.3));
-    assert_every_op_refuses("ball, ball(0.3)", &unit, &outer, |e| {
-        matches!(
-            e,
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::Sphere(topo::SphereQuestion::Apart),
-                ..
-            }
-        )
     });
     let tangent = |e: &BooleanError| matches!(e, BooleanError::FallbackExtentUnsupported { what, .. } if what.contains("tangent"));
     let rod = rod_x(0.5, (0.0, 1.5), (-1.5, 2.0), true);
