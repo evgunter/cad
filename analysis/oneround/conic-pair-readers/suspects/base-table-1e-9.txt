@@ -15,8 +15,8 @@ under S in               fat  truth INPLANE      | rrr rrr rrr rrr rrr rrr RRR W
 under S lift5            fat  truth GAP          | RRR RRR RRR RRR RRR RRR RRR GGG <<<
 under S lift30           fat  truth APART        | rrr rrr rrr rrr rrr rrr rrr rrr
 under S cross30          fat  truth CROSS        | rrr rrr rrr rrr rrr rrr rrr PPP <<<
-meet  A through          fat  truth MEETS        | rrr rrr rrr rrr rrr Rrr RRR WWW <<<
-meet  A short30          fat  truth APART        | rrr rrr rrr rrr rrr Rrr RRR rrr
+meet  A through          fat  truth MEETS        | rrr rrr rrr rrr rrr RrR rRR WWW <<<
+meet  A short30          fat  truth APART        | rrr rrr rrr rrr rrr RrR rRR rrr
 meet  A short300         fat  truth APART        | rrr rrr rrr rrr rrr rrr rrr rrr
 meet  C g90              fat  truth MEETS        | rrr rrr rrr rrr rrr rrr rWW WWW <<<
 meet  C g90off30         fat  truth APART        | rrr rrr rrr rrr rrr rrr rrr rrr
@@ -51,7 +51,7 @@ meet  F clear30          fat  truth APART        | RRR RRR RRR RRR RRR RRR RRr r
 meet  F clear30-rev      fat  truth APART        | RRR RRR RRR RRR RRR RRR RRR rrr
 meet  G coplanar         fat  truth MEETS        | rrr rrr rrr rrr rrr RRR RRR WWW <<<
 meet  G across           fat  truth MEETS        | rrr rrr rrr rrr rrr rrr WWW WWW <<<
-meet  B out-300          fat  truth MEETS        | r   r   r   r   r   R   r   W   <<<
+meet  B out-300          fat  truth MEETS        | r   r   r   r   r   R   R   W   <<<
 meet  B out-30           fat  truth MEETS        | r   r   r   r   r   R   R   W   <<<
 meet  B out-2            fat  truth MEETS        | R   R   R   R   R   R   R   W   <<<
 meet  B out0             fat  truth MEETS        | r   r   r   r   r   r   r   r  
@@ -72,9 +72,9 @@ under S in               thin truth INPLANE      | rrr rrr rrr rrr rrr rrr RRR W
 under S lift5            thin truth GAP          | RRR RRR RRR RRR RRR RRR RRR GGG <<<
 under S lift30           thin truth APART        | rrr rrr rrr rrr rrr rrr rrr rrr
 under S cross30          thin truth CROSS        | rrr rrr rrr rrr rrr rrr rrr PPP <<<
-meet  A through          thin truth MEETS        | rrr rrr rrr rrr rrr rRR rRR WWW <<<
-meet  A short30          thin truth APART        | rrr rrr rrr rrr rrr rRR rRR rrr
-meet  A short300         thin truth APART        | rrr rrr rrr rrr rrr rRR rRR rrr
+meet  A through          thin truth MEETS        | rrr rrr rrr rrr rrr rrr rrr WWW <<<
+meet  A short30          thin truth APART        | rrr rrr rrr rrr rrr rrr rrr rrr
+meet  A short300         thin truth APART        | rrr rrr rrr rrr rrr rrr rrr rrr
 meet  C g90              thin truth MEETS        | rrr rrr rrr RRr RRR RRR RWR WWW <<<
 meet  C g90off30         thin truth APART        | rrr rrr rrr rrr rrr rrr rrr rrR
 meet  C g30              thin truth MEETS        | rrr rrr rrr RRr RRR RRR RRR WWW <<<
@@ -108,7 +108,7 @@ meet  F clear30          thin truth APART        | RRR RRR RRR RRR RRR RRR RRR r
 meet  F clear30-rev      thin truth APART        | RRR RRR RRR RRR RRR RRR RRR rrr
 meet  G coplanar         thin truth MEETS        | rrr rrr rrr rrr rrr RRR RRR WWW <<<
 meet  G across           thin truth MEETS        | rrr rrr rrr RRr RRR RRR WRR WWW <<<
-meet  B out-300          thin truth MEETS        | r   r   r   r   r   r   r   W   <<<
+meet  B out-300          thin truth MEETS        | r   r   r   r   r   r   R   W   <<<
 meet  B out-30           thin truth MEETS        | r   r   r   r   r   r   R   W   <<<
 meet  B out-2            thin truth MEETS        | R   R   R   R   R   R   R   W   <<<
 meet  B out0             thin truth MEETS        | r   r   r   r   r   r   r   r  

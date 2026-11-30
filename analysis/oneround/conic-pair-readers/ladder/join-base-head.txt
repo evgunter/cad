@@ -1,11 +1,11 @@
 ===== eps 1e-9: 2016 readings
 --- ACCEPTANCE: in the box, seam at the anchor: 864 readings
-  f64: head wrong 0, right->wrong 0, base wrong 29
+  f64: head wrong 0, right->wrong 0, base wrong 30
     base WRONG    -> head refused  6
-    base WRONG    -> head right    23
+    base WRONG    -> head right    24
     base refused  -> head refused  24
-    base refused  -> head right    21
-    base right    -> head right    358
+    base refused  -> head right    10
+    base right    -> head right    368
   interval: head wrong 0, right->wrong 0, base wrong 36
     base WRONG    -> head refused  18
     base WRONG    -> head right    18
@@ -17,29 +17,29 @@
      interval refused:curve_pair_pose_basin 30
      interval refused:curve_pair_pose_level_arc 18
 --- past the box (no claim): 1152 readings
-  f64: head wrong 5, right->wrong 2, base wrong 27
+  f64: head wrong 5, right->wrong 2, base wrong 29
     base WRONG    -> head WRONG    2
-    base WRONG    -> head refused  4
+    base WRONG    -> head refused  6
     base WRONG    -> head right    21
     base refused  -> head WRONG    1
     base refused  -> head refused  8
-    base refused  -> head right    15
+    base refused  -> head right    9
     base right    -> head WRONG    2
-    base right    -> head refused  8
-    base right    -> head right    515
+    base right    -> head refused  6
+    base right    -> head right    521
   interval: head wrong 0, right->wrong 0, base wrong 38
     base WRONG    -> head refused  29
     base WRONG    -> head right    9
     base refused  -> head refused  111
-    base refused  -> head right    30
+    base refused  -> head right    29
     base right    -> head refused  70
-    base right    -> head right    327
+    base right    -> head right    328
   right on base, refused on head, by (lane, door, refusing row):
      f64 circle WRONG 2
      f64 circle refused:curve_pair_meet_window 1
      f64 circle refused:curve_pair_pose_basin 1
      f64 line refused:curve_pair_pose_closest 1
-     f64 line refused:curve_pair_walk_pair_gap 5
+     f64 line refused:curve_pair_walk_pair_gap 3
      interval circle refused:curve_pair_pose_basin 64
      interval line refused:curve_pair_pose_level_arc 4
      interval line refused:curve_pair_walk_pair_gap 2
@@ -63,8 +63,8 @@
     base WRONG    -> head refused  26
     base WRONG    -> head right    81
     base refused  -> head refused  4
-    base refused  -> head right    17
-    base right    -> head right    304
+    base refused  -> head right    8
+    base right    -> head right    313
   interval: head wrong 0, right->wrong 0, base wrong 72
     base WRONG    -> head refused  33
     base WRONG    -> head right    39
@@ -77,16 +77,16 @@
      interval refused:curve_pair_pose_level_arc 40
      interval refused:curve_pair_walk_pair_gap 7
 --- past the box (no claim): 1152 readings
-  f64: head wrong 9, right->wrong 2, base wrong 40
+  f64: head wrong 9, right->wrong 2, base wrong 39
     base WRONG    -> head WRONG    5
     base WRONG    -> head refused  3
-    base WRONG    -> head right    32
+    base WRONG    -> head right    31
     base refused  -> head WRONG    2
-    base refused  -> head refused  6
-    base refused  -> head right    9
+    base refused  -> head refused  7
+    base refused  -> head right    6
     base right    -> head WRONG    2
-    base right    -> head refused  26
-    base right    -> head right    491
+    base right    -> head refused  25
+    base right    -> head right    495
   interval: head wrong 0, right->wrong 0, base wrong 40
     base WRONG    -> head refused  40
     base refused  -> head refused  193
@@ -99,7 +99,7 @@
      f64 circle refused:curve_pair_walk_pair_gap 1
      f64 line WRONG 1
      f64 line refused:curve_pair_meet_window 1
-     f64 line refused:curve_pair_pose_closest 5
+     f64 line refused:curve_pair_pose_closest 4
      f64 line refused:curve_pair_walk_pair_gap 4
      interval circle refused:curve_pair_pose_basin 177
      interval line refused:curve_pair_pose_level_arc 4

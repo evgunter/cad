@@ -13,9 +13,9 @@ The arc-held ladder of `oneround/conic-pair-readers` (PR 7543).
   first table, the poses in the box with the seam at the anchor, is the
   unit's acceptance (0 wrong, 0 right-to-wrong); the past-box poses
   beside it carry no claim.
-- `ladder/`: the tables at 1e-9 and 1e-12 on the base (PR 7510's head
-  `0645d2b68` merged with the head's main) and on the final head, and
-  `join-base-head.txt`.
+- `ladder/`: the tables at 1e-9 and 1e-12 on the base (main at
+  `812374b83`, which holds PR 7510, with this unit's rows copied in) and
+  on the final head, and `join-base-head.txt`.
 - `suspects/`: the suspects lane's harness and its tables.
 - `seamed/`: the reviewer's ladder with every section seamed a quarter turn
   off its anchor, and its tables, as the review ran them (PR 7543's first

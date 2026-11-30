@@ -10,16 +10,14 @@ circle	interval	apart	right	374
 circle	interval	between	right	18
 circle	interval	meets	WRONG	112
 line	f64	apart	refused:curve_pair_meet_window	2
-line	f64	apart	refused:curve_pair_pose_closest	4
-line	f64	apart	right	371
-line	f64	between	refused:curve_pair_pose_closest	2
+line	f64	apart	refused:curve_pair_pose_closest	5
+line	f64	apart	right	370
+line	f64	between	refused:curve_pair_pose_closest	3
 line	f64	between	refused:curve_pair_walk_pair_gap	1
-line	f64	between	right	20
-line	f64	meets	WRONG	74
-line	f64	meets	refused:curve_pair_meet_window	2
-line	f64	meets	refused:curve_pair_pose_closest	4
-line	f64	meets	refused:curve_pair_walk_pair_gap	14
-line	f64	meets	right	10
+line	f64	between	right	19
+line	f64	meets	WRONG	73
+line	f64	meets	refused:curve_pair_walk_pair_gap	7
+line	f64	meets	right	24
 line	interval	apart	refused:curve_pair_walk_pair_gap	279
 line	interval	apart	right	98
 line	interval	between	refused:curve_pair_walk_pair_gap	23
@@ -187,7 +185,6 @@ WRONG {"door": "circle", "lane": "interval", "fat": false, "target": 10000.0, "c
 WRONG {"door": "circle", "lane": "interval", "fat": false, "target": 10000.0, "case": 7, "place": "far", "theta": 2.0, "gamma": 0.5235987755982988, "shift": 0.0, "kind": "ok", "fault": null, "row": null, "in_box": false, "seam_at_anchor": true, "gap": 5.742510738972814e-13, "truth": "meets", "said": "apart", "wrong": true, "off": []}
 WRONG {"door": "circle", "lane": "interval", "fat": false, "target": 10000.0, "case": 8, "place": "near", "theta": 0.0016102798096268671, "gamma": 0.08726646259971647, "shift": 0.0, "kind": "ok", "fault": null, "row": null, "in_box": true, "seam_at_anchor": true, "gap": 3.966842928145624e-17, "truth": "meets", "said": "apart", "wrong": true, "off": []}
 WRONG {"door": "circle", "lane": "interval", "fat": false, "target": 10000.0, "case": 9, "place": "near", "theta": -0.01610279809626867, "gamma": 0.08726646259971647, "shift": 0.0, "kind": "ok", "fault": null, "row": null, "in_box": true, "seam_at_anchor": true, "gap": 3.980660358779313e-16, "truth": "meets", "said": "apart", "wrong": true, "off": []}
-WRONG {"door": "line", "lane": "f64", "fat": false, "target": 10000.0, "case": 10, "place": "far", "theta": 0.5, "gamma": 0.08726646259971647, "shift": 0.0, "kind": "ok", "fault": null, "row": null, "in_box": false, "seam_at_anchor": true, "gap": 6.389059502228728e-14, "truth": "meets", "said": "meets", "wrong": true, "off": [1.063933648656359e-11]}
 WRONG {"door": "circle", "lane": "interval", "fat": false, "target": 10000.0, "case": 10, "place": "far", "theta": 0.5, "gamma": 0.08726646259971647, "shift": 0.0, "kind": "ok", "fault": null, "row": null, "in_box": false, "seam_at_anchor": true, "gap": 9.503452782762195e-15, "truth": "meets", "said": "apart", "wrong": true, "off": []}
 WRONG {"door": "circle", "lane": "interval", "fat": false, "target": 10000.0, "case": 11, "place": "far", "theta": 2.0, "gamma": 0.08726646259971647, "shift": 0.0, "kind": "ok", "fault": null, "row": null, "in_box": false, "seam_at_anchor": true, "gap": 2.673986062641139e-13, "truth": "meets", "said": "apart", "wrong": true, "off": []}
 WRONG {"door": "circle", "lane": "interval", "fat": false, "target": 100000.0, "case": 0, "place": "near", "theta": 0.000509218251696883, "gamma": 1.5707963267948966, "shift": 0.0, "kind": "ok", "fault": null, "row": null, "in_box": true, "seam_at_anchor": true, "gap": 6.22407512674323e-17, "truth": "meets", "said": "apart", "wrong": true, "off": []}
