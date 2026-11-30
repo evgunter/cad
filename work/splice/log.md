@@ -1525,3 +1525,10 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - `lily-wall-8s-leaf-wall-lifts-no-closed-trim-at-the-pierce-pass` → `splice/leaf-wall-closed-lift`, lane `session_01VyvYnLJbshaEc4H9aza7SV`. The brief asks which of `NoClosedLift`'s three causes it is, and whether the ten no-foot reads are right.
   - Both lanes stop and report on a design fork rather than choose one; such a fork waits for the Fable reset.
 - 2026-11-29 20:03Z — **PR 7872 (`splice/leaf-wall-closed-lift`) to a single FULL review on Opus 5.5**, frozen head `7850b53e`, reviewer `session_01VyvYnJaRKtKZbxhEFFxm5z`. Tier reason: a small change, but it decides what a spline trim bounds, and the boolean reads that for containment. CI run 46291786858 is green except `mesh budget meter`, which is held by main's inherited slowdown (`inside/main-slow-since-7801-the-face-door-spline-arm-runs-slow-rows-and-the-mesh-budget-job-for-hours`, P0); that check is not gating here.
+- 2026-11-30 00:35Z — **All three sessions stopped on the account's weekly usage limit** at about 20:50Z on 11-29: both lanes and PR 7872's reviewer. None had reported. Resumed by message after the 00:00Z reset.
+  - PR 7872's mesh-budget job was still held by the inherited slowdown.
+  - PR 7876's lane had reported its demos green and was waiting on the kernel and mesh jobs.
+- 2026-11-30 00:35Z — **Fable is available again** (Ev, in chat).
+  - Under `docs/MODEL-COMPARE-PROTOCOL.md` rule 12, PRs 7872 and 7876 each had an agent dispatched during the outage, so **neither records a model-comparison row and neither takes a draw**. No draws were taken during the outage, so `analysis/model-compare/` needs no note.
+  - PR 7876's review is still dual tier, because the off-face exit certificate is tricky certified logic, so it goes to one Opus and one Fable reviewer, concurrent, on one frozen head.
+  - Draws resume with the first unit dispatched from here on.
