@@ -120,7 +120,50 @@ U2a (the factored crossing, PR 5192), U-lever
 (`u-lever-the-wedge-is-levered-at-the-faces-extent`, PR 5204) and U2p
 (the pair reading at the pierce, PR 5203) are on main. The near-node
 seam and cap poses build at their closed forms in every op; the √band
-ring's one open row is its pcert item. U2b and U2c below remain.
+ring's one open row is its pcert item.
+
+## Built: U2b (2026-11-30)
+
+Branch `tang/pinch-u2b-node-split`. A seam through a node builds.
+
+- **The sweep** (`boolean/factored_crossing.rs`, `reduce.rs`). Two
+  bisector-plane roots Zero apart are one crossing at a node: the edge is
+  split once, onto the point the section value lists
+  (`split_edge_onto`), and the contact is tagged with the node
+  (`node::NodeTag`: the face pair and the side of the axes' meeting
+  point, `bool_node_side`). An end on both planes is recorded by the
+  endpoint posture and tagged where the face holds it. In band the
+  separation escalates `VertexOnVertex`, as before.
+- **The node pass** (`boolean/node.rs`, `vtxfac::mint_node`). It claims
+  every tagged vertex ahead of the vertex-on-face loop, so no pierce or
+  pair reader reads one, and mints each node with a site per operand: the
+  claimed vertex and its fan, or a ring vertex where the node lies
+  inside the face. Each edge through the node takes its sector's side
+  (`bool_node_edge_sector`, two reads levered at the radius). An untagged
+  node is placed by the containment door's interior walk
+  (`contain::interior_placement_on_carrier`).
+- **A wall is several faces.** An extruded circle's wall is two
+  half-cylinder faces, its two seams half a turn apart, so the
+  as-extruded pipe cross puts both operands' seams through both nodes
+  (the row's "both seams through one node and none through the
+  other" is not what the extruder makes), and a seam's vertex has two
+  faces of its wall round it. A tag is per face pair; the tags one
+  vertex carries are gathered into one node, and each arc is read on
+  the face pair it leaves between.
+- **What builds** (`sweep/tests/bisector_nodes.rs`,
+  `the_pipe_cross_builds_with_its_seams_through_the_nodes`): the pipe
+  cross as extruded and with either rod turned, ∪, ∩ and ∖, both
+  operand orders, re-posed, at the closed forms, at ε 1e-9, 1e-6 and
+  1e-12. ∪ valence 8 as extruded and 6 with one rod turned, ∩ V2 E4
+  F4, ∖ valence 3 where the minuend's seam passes and 2 where it does
+  not. The certified scalar builds the Steinmetz pose too.
+- **What still refuses.** A rim through a node (`NodeUnbuilt`,
+  `OnBoundary`): the vertex has its cap's face round it, U2c's.
+  `NodeWhy::OnBoundary` and `GermOnNode` stand until U2c; an edge along a
+  branch refuses `EdgeAlongBranch`, which no row reaches
+  (`a-nodes-edge-along-a-branch-refusal-has-no-row-that-reaches-it`).
+
+U2c below remains.
 
 ## Remaining
 
