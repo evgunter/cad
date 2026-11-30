@@ -248,7 +248,10 @@ read's verdict ends in:
   constant in the inputs, so it has no tangent to get wrong. Code a
   dual reaches through its value view returns a selection and nothing
   else, by its return type: no `T` comes back, since a number solved on
-  the value and re-entered as a `T` would claim a zero tangent.
+  the value and re-entered as a `T` would claim a zero tangent. A
+  selection reached through the value view may rest on certifying
+  arithmetic at the value scalar: it holds no certificate, and its
+  refusal is the base build's.
 
 A certificate's verdict never selects a construction: its refusal is a
 finding, or the gap of its lane. A door that both builds and certifies

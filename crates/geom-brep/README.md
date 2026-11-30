@@ -221,7 +221,8 @@ edge's at rest. For a carrier between two analytic surfaces the three
 limbs are the edge certificate's own (`edge_nurbs::analytic_edge_limbs`,
 through the scalar's certified lane): limb 2 against each operand, its
 distance from that surface over the edge's interval, whatever faces
-store pcurve rows (a planar face stores none), which implies limb 1;
+store pcurve rows (a planar face stores none), read by C5's within-band
+reader, whose measured-miss stage is limb 1;
 and the tube over the same interval, or over the whole carrier where
 the carrier is rational with unequal weights (no piece of it has `f64`
 weights at an enclosure scalar). Certification is a property of the
@@ -1410,10 +1411,22 @@ the co-surface arm, the ring path's plane roots through the co-surface
 arm, the census's touch confirm), and one that serves fewer answers
 matches on the answer and refuses the rest typed.
 The face's interior is `cross`'s answer read through the trim, every
-time: each meeting is placed by the trim. A window whose region on the
+time: each meeting is placed by the trim. A span meets a face along
+stretches as it meets a curve, and where the face's boundary reaches a
+stretch the face's side of it is read at its boundary meetings and
+between them, never point by point: the boundary pass cuts the stretch
+at its meetings with the face's boundary cells, each meeting at a span
+end carrying its stretch; a piece inside the stretch of an end's meeting
+that holds no other meeting is that end's; every other piece is placed
+once by the face's placement, at a point decided clear of every boundary
+curve. A root joined to a span end by a run everywhere decided on the
+other object is that end's meeting, whatever its chord to the end; a
+root near an end with no such run, its chord to the end in the band's
+gap, escalates. A window whose region on the
 surface the face's own placement certifies wholly outside the face,
 with no boundary of the face reaching it, holds no point of the face;
-any other window refuses the face reading, naming the window and its
+any other window, less the stretches of the boundary meetings at the
+span's ends, refuses the face reading, naming the window and its
 why.
 Implemented: the table (`curve_face::route`), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
@@ -1490,8 +1503,18 @@ are built here, each keeping its method; their classes are the pose's
 module), and `curve_face::cross` reads the pose then the door's method,
 placing each root against the span's ends and ordering the meetings
 apart by their chord (`curve_face_cross_*`). Every arm answers
-`Isolated` only once a rung has excluded `Lies`, and an arm with none
-reads one span point past the band (`curve_face_pose_not_lies`). A
+`Isolated` only once `Lies` is excluded, and `Lies` has one source: the
+within-band reader, which answers whether a carrier over a span stays
+within the band of an analytic surface, and which the edge certificate
+(C2's limbs 1 and 2) and the tangent witness read too. It reads, in
+order, the closed-form shapes the kind pair can show, a measured miss
+at fixed points, which proves only that the carrier leaves the band,
+and the enclosure; each stage proves only the side it answers, and a
+closed-form quantity the pose also reads for its other classes is one
+function. A dual reaches the reader through its value view, by one
+method of the scalar's lane trait that forwards to its base, and takes
+its base's answer. A reader stopped at the kernel's limit refuses as
+that, never as in band. A
 `Tangent`'s arc is `(π/2)·√(2z/κ)` in the carrier's parameter about the
 double root, `κ` the residual's second derivative there and `z` the
 band's zero plus the extreme's own reading, which a residual falling
