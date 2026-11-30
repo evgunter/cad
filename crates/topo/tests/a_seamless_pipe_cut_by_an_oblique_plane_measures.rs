@@ -254,17 +254,21 @@ fn try_pipe<T: Decide + AtRestPolicy>(
 /// **The poses pinned to refuse at `Interval` at ε ≤ 1e-12**, each a
 /// frame's axis and a floor height, with the window its refusal's upper
 /// end must fall in: the floor 100 m up the axis in the two tilted
-/// frames (measured 2.193e-12 along `(1, 2, 3)` and 1.415e-12 in the far
+/// frames (measured 1.969e-12 along `(1, 2, 3)` and 1.278e-12 in the far
 /// one). Rung 3 stalls against the wall's cylinder on `ssi_hull_sup`.
 /// Cause: bracket ([`geom_core::test_support::at_the_frame_cost_band`]);
 /// mutant F1X alone builds both, and mutant A also narrows them (to
 /// 1.619e-12 and 1.079e-12), out of their windows, so each reds the pin.
-/// F1F moves neither. The cost is counted on ONEHOME's
+/// F1F moves neither. They read 2.193e-12 and 1.415e-12 until the
+/// pcurve chart's orthonormal twin (`geom_brep`'s `orthonormal_chart`)
+/// held its squared basis rather than squaring it again at `Interval`;
+/// either re-square (the whole frame, or its axis alone) puts them back
+/// out of the windows. The cost is counted on ONEHOME's
 /// `pr-7131s-frame-cost-at-1e-12-is-larger-than-it-counted`. At ε 1e-9
 /// and 1e-6 every pose builds, and at `f64` every pose builds at every ε.
 const FRAME_COST: [([f64; 3], f64, (f64, f64)); 2] = [
-    ([1.0, 2.0, 3.0], 100.0, (2.1e-12, 2.3e-12)),
-    ([0.3, -0.2, 0.9], 100.0, (1.35e-12, 1.5e-12)),
+    ([1.0, 2.0, 3.0], 100.0, (1.9e-12, 2.05e-12)),
+    ([0.3, -0.2, 0.9], 100.0, (1.2e-12, 1.33e-12)),
 ];
 
 /// **The pipe at `Interval`, or `None` where [`FRAME_COST`] pins it to
