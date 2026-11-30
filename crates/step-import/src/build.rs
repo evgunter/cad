@@ -2446,7 +2446,12 @@ fn rooted(
             let surface = solid.surface(f);
             // The edge as the carrier the root's sine is read on holds it;
             // where its ends' feet on that carrier do not resolve, the
-            // printed edge it stands in for.
+            // printed edge it stands in for. No file in the test suite
+            // takes that fallback: a foot fails to resolve only where a
+            // spline carrier's projection runs out its Newton budget (or
+            // on a periodic carrier, which the build has made a spline by
+            // here), and a valid file's printed edge stands within its
+            // tolerance of the carrier it is read on.
             let printed_edge = (&spec.carrier, (spec.t0, spec.t1));
             let edge = span_on(carrier, printed_edge).map_or(printed_edge, |span| (carrier, span));
             match root_on(surface, carrier, printed, edge, band) {
@@ -3651,14 +3656,96 @@ mod tests {
         assert!(gap >= true_sup, "sound: {gap:e} < {true_sup:e}");
     }
 
+    /// **`rooted` levers a vertex's root on the chosen carrier, over the
+    /// printed edge's span of it ([`span_on`]), not on the printed edge.**
+    /// Vertex 1 at the origin ends edge 1, whose chosen carrier is a line
+    /// meeting the floor `z = 0` at the sine `0.8·10⁻⁹` there, held by two
+    /// planes through it; its printed curve, a quadratic spline to the
+    /// line's point at 1, bulges `1.5` off the line. Read on the line over
+    /// `[0, 1]`, the floor's root at the vertex reaches 1 and grazes under
+    /// `(10⁻⁹, 10⁻⁸)`: the floor does not fix the vertex. Read on the
+    /// printed spline, which reaches past `1.5` from the vertex, the sine
+    /// reads in band and the vertex escalates. This shows the lever, not a
+    /// valid file admitted: a printed edge `1.5` off the carrier its faces
+    /// hold is no valid file, and a valid one's printed edge stands within
+    /// tolerance of it.
+    #[test]
+    fn a_vertex_is_rooted_on_the_chosen_carrier_over_the_printed_edges_span() {
+        let s = 0.8e-9_f64;
+        let dir = Vec3::new((1.0 - s * s).sqrt(), 0.0, s);
+        let line = Curve3::Line(geom::Line {
+            origin: Point3::origin(),
+            dir: geom_core::UnitVec3::squared(dir),
+        });
+        let printed = Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                vec![Point3::origin(), Point3::new(0.5, 3.0, 0.0), line.eval(1.0)],
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        ));
+        let plane = |axis: Vec3<f64>| Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), axis, dir),
+        };
+        let face = |id: u64| FaceSpec {
+            id,
+            record: id + 100,
+            sense: true,
+            loops: Vec::new(),
+            band: false,
+        };
+        let stated = [
+            (10, plane(Vec3::new(0.0, 1.0, 0.0))),
+            (11, plane(Vec3::new(-s, 1.0, dir.x) / 2.0_f64.sqrt())),
+            (12, plane(Vec3::unit_z())),
+        ];
+        let solid = SolidSpec {
+            id: 1,
+            faces: stated.iter().map(|&(id, _)| face(id)).collect(),
+            edges: BTreeMap::from([(
+                1,
+                EdgeSpec {
+                    start: 1,
+                    end: 2,
+                    carrier: printed,
+                    t0: 0.0,
+                    t1: 1.0,
+                    reversed: false,
+                    curve: None,
+                },
+            )]),
+            vertices: BTreeMap::from([(1, Point3::origin()), (2, line.eval(1.0))]),
+            surfaces: crate::entities::records_of(stated.into_iter().map(|(id, s)| (id + 100, s))),
+            band_seams: std::collections::BTreeSet::new(),
+        };
+        let sides = BTreeMap::from([(1, (0, 1))]);
+        let chosen = BTreeMap::from([(1, Chosen::built(Description::Intersection, line))]);
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let got = rooted(
+            &solid,
+            &sides,
+            &chosen,
+            (&[1], &[0, 1, 2]),
+            Point3::origin(),
+            band,
+        );
+        assert!(
+            matches!(got, Ok(Rooted::Unfixed)),
+            "levered on the line over [0, 1], the floor grazes and does not fix the vertex"
+        );
+    }
+
     /// **A vertex's root is levered at the reach of the carrier its sine
-    /// is read on, not the printed edge's.** The chosen carrier is a line
+    /// is read on, not the printed edge's.** As the row above, at
+    /// [`root_on`] with each region handed in. The chosen carrier is a line
     /// meeting `z = 0` at the sine `0.8·10⁻⁹` at its origin; the printed
     /// edge is a quadratic spline between the line's points at `±1` that
     /// bulges `1.5` off it. The edge read on the line is `[−1, 1]`
     /// ([`span_on`]), whose reach from the root is 1: the graze reads Zero
     /// under `(10⁻⁹, 10⁻⁸)` and is served. The printed spline reaches
     /// `1.5` from the root (its middle), where the same sine reads in band.
+    /// Like the row above, it shows the lever, not a valid file admitted.
     #[test]
     fn a_vertex_root_is_levered_on_the_carrier_its_sine_is_read_on() {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
