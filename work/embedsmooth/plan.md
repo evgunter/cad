@@ -45,3 +45,8 @@ run along it.
 - spline charts: `a-revolved-spline-walls-pole-may-read-as-a-loose-vertex-in-the-departure-arm`,
   `joints-are-not-read-on-any-spline-chart-so-an-open-spline-face-with-a-split-side-stays-local`,
   `the-free-form-injectivity-arms-still-name-an-approximated-face-no-window-hands-them`.
+
+One row here straddles the seam:
+`a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading` has
+a torus half that is EMBEDCHART's; re-home that half rather than work
+it here.

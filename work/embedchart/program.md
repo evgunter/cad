@@ -14,7 +14,9 @@ keep_out: [cut from EMBED on 2026-11-30 after Ev asked in chat whether EMBED (85
 decides, for one cell pair, whether two faces are apart, by presenting
 each face in the cell. This track owns the presentations of a curved
 face on its chart: `present_chart`, the clips of a chart rectangle,
-`zero_of` and its `Zero` (`Side`, `Point`, `Through`), the run
+`zero_of` and its `Zero` (`Side`, `Point`, `Through`), a cell outside
+the face beside a chart's corner (`vacuous` there; on a plane face it
+is EMBEDCORNER's), the run
 through a vertex (`through_read`), and the iso circles (`iso_circle`,
 `iso_is_circle`). Cones and apexes are not this track's: they stay on
 EMBED until its cone unit (PR 7605) is decided.

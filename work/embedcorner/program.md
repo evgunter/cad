@@ -16,7 +16,8 @@ each face in the cell. This track owns the presentations of a plane
 face's boundary: `present_plane` and its corners, the two pieces a
 corner is read as (`pieces`, `two_edges`), a cell beside a curved
 edge (`beside_curve`), a line corner's leaving (`leaves_line`), a cell
-outside the face (`vacuous`), the quadrant at a vertex shared alone,
+outside a plane face (`vacuous` there; beside a curved chart's corner it
+is EMBEDCHART's), the quadrant at a vertex shared alone,
 and the plane that parts two wedges (`planes_through`).
 
 It builds on two of EMBED's units.

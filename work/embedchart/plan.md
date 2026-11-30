@@ -4,8 +4,7 @@
 `711248214a`, clip-vertex in), at both scalars.** Clip-vertex reads a
 side through a vertex, which several of these rows lacked when they
 were filed. The collinear-cover lane's measurement (on
-`vacuous-reads-a-cell-at-a-corner-local-at-every-depth`, now
-EMBEDCORNER's) read the corpus bushing and the lily lantern `Embedded`
+`vacuous-reads-a-cell-at-a-corner-local-at-every-depth`) read the corpus bushing and the lily lantern `Embedded`
 with its joint reading, which landed with EMBED's second landing (PR
 7679); check those two rows before cutting a unit for either. Stack on
 the landing branch rather than wait for it to merge.
@@ -25,10 +24,12 @@ the landing branch rather than wait for it to merge.
    reading of a corner of two different conics (measured on a sphere
    where a meridian meets an off-axis circle) or of a spiric wall
    continued onto its next arc.
-4. `a-lunes-cavity-refuses-its-shell-at-interval` (P0, M): the two-arc
-   lune hollowed refuses at its shell's cavity check at `Interval`
-   where `f64` holds; traced as far as `one_conic`, which at `Interval`
-   admits only carriers stored as points. Trace the refused cell first.
+4. `vacuous-reads-a-cell-at-a-corner-local-at-every-depth` (P0,
+   unpriced): `vacuous` reads a torus cell outside its face beside a
+   corner on the chart `Local` at every depth. PR 7322 read the joint
+   of two collinear edges; the corner shape (four of the eleven
+   plane/torus census rows traced) is what is left, and the row asks
+   whether `vacuous` follows `present_chart`'s run-on.
 5. `the-lily-lantern-refuses-departure-on-its-cone-torus-pair-in-a-tilted-frame`
    (P1, M): since PR 7131's carrier frames the tour's lily lantern
    refuses `Departure` on its cone-torus pair, through `present_chart`'s
@@ -43,3 +44,9 @@ the landing branch rather than wait for it to merge.
 - a chart side a rounding off its carrier: `edge-piece-misses-a-chart-sides-stored-carrier-by-the-charts-rounding`,
   `the-lift-reads-a-rows-ends-as-points-at-f64-so-a-joints-two-rows-read-a-rounding-apart`;
 - the carrier arm: `presented-partners-the-carrier-arm-still-does-not-sign-at-a-cylinder-or-plane-corner`.
+
+Two rows here straddle the seam: the lily lantern
+(`the-lily-lantern-refuses-departure-on-its-cone-torus-pair-in-a-tilted-frame`)
+and `a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant` touch
+cones, which are EMBED's for now; re-home them, or their cone halves,
+when EMBED cuts its cone track.
