@@ -5,7 +5,7 @@ title: A one-carrier verdict holds its records, the faces and the region it was 
 status: open
 opened: 2026-11-30
 priority: P1
-cost: L
+cost: H
 parent: unsourced-levers-await-a-source
 ---
 
@@ -25,6 +25,6 @@ Stacked on `a-whole-face-verdict-is-minted-only-from-the-face` (PR 7931), which 
 
 **What waits on PR 7926 and what does not.** 1, 2 and 6 do not wait: they hold under every answer. 3 does not wait for the pair boolean's decided path or for retiring several records; the merge's run stays on the reading-less mint until the answer says who reads it. 5 does not wait for the pairs the pass did read; the fold's given pair whose step faces wear a record the pass never read against the other stays on the reading-less mint until the answer. 4 is needed by 5 and by the rule; its shape (a function from accumulation record to member record) does not depend on the answer, what consumes it does.
 
-**Cost.** L. The verdict becomes generic in the scalar (the region) and is not `Eq`, so `Coincident`, `SettledPair`, `ShellVerdict` and `PairRecord` lose `Copy` / `Eq` or hold the use (a small `Copy` value) while the verdict stays in the glue records. About 30 fixture sites in `recl`, `reduce`, `offer_rows` and `refusal_routes` state a glue by class and need a stated verdict with faces. The door's public return type changes again (`PairVerdict<T>`), which `editor-core/coincide/replay.rs` and the census read.
+**Cost.** H. The verdict becomes generic in the scalar (the region) and is not `Eq`, so `Coincident`, `SettledPair`, `ShellVerdict` and `PairRecord` lose `Copy` / `Eq` or hold the use (a small `Copy` value) while the verdict stays in the glue records. About 30 fixture sites in `recl`, `reduce`, `offer_rows` and `refusal_routes` state a glue by class and need a stated verdict with faces. The door's public return type changes again (`PairVerdict<T>`), which `editor-core/coincide/replay.rs` and the census read.
 
 **Started, not applied.** `analysis/oneround/whole-face-verdicts/part2-wip.patch` on PR 7931's branch (against `55a43f1112`): items 1 and 2's types only, in `boolean/carrier_pair/verdict.rs` — `SameCarrier<T>` with records, faces, region and margin, minted in `read`; `CarrierUse` (`Copy`, `Eq`: orientation and the two faces) minted only by `SameCarrier::used_on`, the key check; `carried` taking the step's two faces; `PairVerdict<T>`. It does not compile: 22 errors, each a reader still to convert (the list above), one of them `ExtentBall` lacking `PartialEq`. No reader is converted in it.
