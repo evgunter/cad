@@ -472,7 +472,7 @@ where
                 continue;
             }
             worst = worst.max(miss);
-            match crossing(&read, wall, (&lines, degree), (pair[0], pair[1]), band) {
+            match crossing(&read, wall, &lines, (pair[0], pair[1]), band) {
                 Some(crease) => creases.push(crease),
                 None => add.extend(span_middle(&chain, at)),
             }
@@ -568,14 +568,12 @@ fn rectangle<T: Decide + Bounds>(wall: &NurbsSurface<T>) -> [(f64, f64); 2] {
 /// feet [`CROSSING_HALVINGS`] times with the path followed to each
 /// middle, with the line's multiplicity, axis and value. `None` where the feet lie on
 /// one side of every line, or a middle's foot is not reached. A foot on
-/// a line, its neighbour off it, is the crossing itself. A side of the
-/// wall's rectangle is read first, where one foot has landed on it and
-/// the other has not: a break at the landing, at the image's degree. Of
-/// two lines crossed, the first listed.
+/// a line, its neighbour off it, is the crossing itself. Of two lines
+/// crossed, the first listed.
 fn crossing<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
-    (lines, degree): (&[KnotLine], usize),
+    lines: &[KnotLine],
     (a, b): (Foot, Foot),
     band: Band,
 ) -> Option<(f64, usize, usize, f64)>
@@ -583,34 +581,6 @@ where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
     let along = |f: &Foot, axis: usize| if axis == 0 { f.uv.x } else { f.uv.y };
-    // A side of the wall's rectangle one foot lies on and the other does
-    // not: the path of a carrier standing off the wall runs along the
-    // side from where its foot first lands on it, and bends there. The
-    // landing is found between the two.
-    for (axis, (lo, hi)) in rectangle(wall).into_iter().enumerate() {
-        for side in [lo, hi] {
-            let (on_a, on_b) = (along(&a, axis) == side, along(&b, axis) == side);
-            if on_a == on_b {
-                continue;
-            }
-            let (mut inside, mut landed) = if on_a { (b, a) } else { (a, b) };
-            for _ in 0..CROSSING_HALVINGS {
-                let at = 0.5 * (inside.at + landed.at);
-                let between =
-                    (inside.at < at && at < landed.at) || (landed.at < at && at < inside.at);
-                if !between {
-                    break;
-                }
-                let foot = follow(read, wall, inside, at, band, FOLLOW_HALVINGS).ok()?;
-                if along(&foot, axis) == side {
-                    landed = foot;
-                } else {
-                    inside = foot;
-                }
-            }
-            return Some((landed.at, degree, axis, side));
-        }
-    }
     // A line the two feet lie on either side of, or one of them lies on
     // and the other does not: the path's kink is then at that foot.
     let &(axis, k, multiplicity) = lines.iter().find(|(axis, k, _)| {
