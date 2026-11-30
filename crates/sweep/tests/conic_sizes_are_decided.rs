@@ -69,10 +69,10 @@ fn a_blend_of_infinite_size_is_refused_at_the_door() {
 /// door passes it (it is positive and finite), the lip's two straight
 /// traces decide no room, and the sheet's centre overflows: the arm's
 /// sizes are minted as they are computed, so the overflow is the arm's
-/// own refusal, or a predicate's before it, and never a panic.
-///
-/// Mutant: `arms::sized` returning its value unminted panics in
-/// `Circle::new: radius NaN` at the post-battery mint.
+/// own refusal, or a predicate's before it, and never a panic. On the
+/// base this panicked in `Circle::new: radius NaN`; an unminted size no
+/// longer type-checks into a record, so the row has no mutant short of
+/// the type.
 #[test]
 fn a_blend_past_half_the_float_range_refuses_typed() {
     let t = Tol::witness();
@@ -105,7 +105,7 @@ fn a_blend_past_half_the_float_range_refuses_typed() {
 /// ball of radius 1 at `(0, 0, −1)` exactly: the spine `|s| = 0` is no
 /// size. The refusal is the arm's, told as computed and as not positive.
 ///
-/// Mutant: `Meridian::blend` storing `|s|` unminted reds the refusal.
+/// Mutant: `arms::sized` minting at the given role reds the told role.
 #[test]
 fn a_spine_on_the_axis_is_no_size() {
     use geom_brep::SurfaceSide;

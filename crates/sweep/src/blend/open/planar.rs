@@ -2110,8 +2110,8 @@ mod tests {
     /// at the corner's vertex, and the buildable size mints the ring at
     /// `2r` over `r`.
     ///
-    /// Mutant: the corner torus stating `major_radius: r + r` unminted
-    /// builds an infinite ring at the first size.
+    /// Mutant: the corner torus stating its radii without
+    /// `RingTorus::of` builds the ring inside the band.
     #[test]
     fn a_mixed_corners_ring_is_minted_on_the_runs_band() {
         let body = crate::test_support::prism_at(
