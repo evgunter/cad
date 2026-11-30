@@ -20,3 +20,4 @@ They stay on Opus as work in flight, reviews included. The Opus designer pairs o
 
 Order note: the byte was drawn a moment before the letter and tier were committed here. Both were fixed beforehand, from the row's own unit table (U2b M) and the tier rule (a valence-4 topology change is dual). The draw is used as drawn, not redrawn.
 | 2026-11-30 | pinch-carrying-machinery-valence-4 U2b | M | dual (sequential) | first reviewer (head 107497914b) | 141 | Fable |
+| 2026-11-30 | pinch-carrying-machinery-valence-4 U2b | M | dual (sequential) | second reviewer (review 1 raised a MAJOR; fix-pass head 05b5dc81b8) | — (the other model, rule 2) | Opus |
