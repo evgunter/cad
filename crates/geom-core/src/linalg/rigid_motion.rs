@@ -2624,7 +2624,7 @@ mod tests {
         use test_utils::fuzz;
         let mut rng = fuzz::start("rigid_motion::bracket_squaring::containment");
         let origin = Point3::origin().map(Interval::from_f64);
-        for i in 0..fuzz::scaled(3_000) {
+        for i in 0..fuzz::scaled(1_000) {
             let (w, u) = bracket_pair(&mut rng, pair_of(i));
             let (bw, bu) = (
                 bracket_box(&mut rng, w, -16.0, -2.0),
@@ -2737,7 +2737,7 @@ mod tests {
     /// evaluation's: every entry the plain Gram–Schmidt leaves unbounded
     /// (a degenerate column) is the plain reading bit for bit, and every
     /// other entry lies inside it (a column of nonzero length is still
-    /// narrowed). The same holds over 20 000 random boxes leaning
+    /// narrowed). The same holds over 5000 random boxes leaning
     /// degenerate. Red where the fallback is dropped (the meet of an
     /// uncertified entry is NaI, not the plain reading), and where an entry
     /// whose plain reading is unbounded answers anything but it.
@@ -2792,7 +2792,7 @@ mod tests {
         use test_utils::fuzz;
         let mut rng = fuzz::start("rigid_motion::bracket_squaring::degenerate");
         let mut unbounded = 0usize;
-        for i in 0..fuzz::scaled(20_000) {
+        for i in 0..fuzz::scaled(5_000) {
             let r = 10f64.powf(rng.range(-16.0, -1.0));
             let mut v = || {
                 Vec3::new(

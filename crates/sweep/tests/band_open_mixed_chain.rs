@@ -273,7 +273,11 @@ fn teardrop_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     let (a, d) = section(r);
     let s3 = 3f64.sqrt();
     let truth = a * (1.0 - d) * (2.0 * s3 + 4.0 * PI / 3.0);
-    let tightest = assert_shared_row_unadmitted;
+    // At `Interval` at ε 1e-12 its slanted section admits as the shared
+    // row since the bracket frames square by their centered form
+    // (`geom_core::RigidMotion::squared`), and the touch reading
+    // escalates, as on every mixed rim; it refused the admission before.
+    let tightest = crate::band_closed_mixed_chain_shapes::assert_touch_escalation;
     run_row(what, &body, &rim, r, size, (3, 2), (-1.0, truth), tightest);
 }
 
