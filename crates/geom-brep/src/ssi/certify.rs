@@ -100,10 +100,11 @@
 //! On the ℝ³ arm the chain is limb 3's own cover of the carrier
 //! ([`CoverBase`]): at a rung, a box wider than the rung that is no
 //! graph padded by it is halved, under the crate's stop rule. The
-//! carrier is read and never refitted. The certificate records two
-//! rungs, each proved over its own cover: the tube, the widest that
-//! proves, and the narrowest that proves, which a pad is read off
-//! ([`SsiTube::Spatial`]).
+//! carrier is read and never refitted. The certificate records the
+//! tube, the widest rung that proves; a carry asks the narrowest that
+//! proves one arc over its own cover, which a pad and a winding are
+//! read off, and records it beside the tube ([`SsiTube::Spatial`],
+//! [`narrow_rung`]).
 //!
 //! Which rung speaks when none certifies is [`limb_three`]'s: the
 //! narrowest probed, as the most specific reading of the carrier.

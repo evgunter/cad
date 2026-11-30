@@ -22,9 +22,11 @@
 //! evaluated, within its evaluation rounding of the true point, and the
 //! rectangle puts the stretch at least the chain's rung from the centre
 //! (the pieces are padded boxes, below), so its angle is off by at most
-//! that rounding over the rung. The premise is that the rung (eight ε
-//! at the least, the ladder's floor) is many orders above the rounding
-//! (`1e-15` of the loop's size). Then a principal difference read within `3π/4`
+//! that rounding over the rung. The premise is that the rung is many
+//! orders above the rounding (`1e-15` of the loop's size). The ladder's
+//! narrowest rung is its twentieth, `2.4e-7` of the march's extent, and
+//! never under its floor of eight ε; at the floor itself, a loop a
+//! kilometre across at ε = `1e-12` reads its ends to about `1e-2` rad. Then a principal difference read within `3π/4`
 //! of zero is the true turning to within far less than the `π/4` left
 //! before a wrong branch, and a piece read past it refuses. Neighbouring
 //! pieces share their end, evaluated once each side at the same
@@ -62,7 +64,7 @@
 //! every box and links neighbours, but a walk could double back
 //! (`m = 0`) or go round twice. So the carrier's turns are `m` times
 //! the component's. Where they are not zero the component is essential,
-//! whatever `m` is. Where the box holding the whole tube clears a
+//! whatever `m` is. Where the box holding the whole chain clears a
 //! centre, the component, inside it, is null about that channel. A null
 //! reading that neither settles needs `m ≠ 0`, and the walk is then
 //! shown once round ([`once_round`], [`gated`]), or the reading refuses
@@ -80,7 +82,7 @@
 //! sign the component's orientation takes, which essentiality does not
 //! read.
 //!
-//! Where the tube comes back near itself (two lobes of a loop near a
+//! Where the chain comes back near itself (two lobes of a loop near a
 //! node), runs that far apart meet, and the walk is shown once round by
 //! a gate instead ([`gated`]): one piece the walk must cross, at a
 //! slice of its box that no other box reaches.
@@ -157,7 +159,7 @@ impl WindsRefusal {
     /// **The recourse every rendering of this refusal ends with**: a
     /// kernel defect where what the march built contradicts it, and "not
     /// yet" where the reading does not settle a loop, which a looser
-    /// tolerance only makes worse by widening its tube, and the format's
+    /// tolerance only makes worse by coarsening its chain, and the format's
     /// range where a carrier point is not finite.
     #[must_use]
     pub const fn recourse(self) -> &'static str {
@@ -341,7 +343,7 @@ pub(crate) fn winding(
             turns[k] = whole as i64;
         }
     }
-    // A null reading the whole tube's box does not settle needs the
+    // A null reading the whole chain's box does not settle needs the
     // walk once round (module docs).
     let hull = hull(pieces);
     let unsettled = chans

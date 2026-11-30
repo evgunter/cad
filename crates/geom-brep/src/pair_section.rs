@@ -55,8 +55,8 @@
 //! with its C2 certificate ([`crate::ssi::SsiCertificate`]). Where the
 //! classification is marched, the carried components are the march's
 //! closed branches, each winding as the fitted loop's turns about each
-//! surface's axis and core circle, read over the loop's uniqueness tube
-//! in ℝ³, say
+//! surface's axis and core circle, read over the loop's narrow chain
+//! in ℝ³ (C2 limb 3), say
 //! ([`winds`]); where it is counted, the march's distinct branches are
 //! matched one to one to the count, so the closed form is a cross-check
 //! of the march's exhaustiveness receipt, and where the ruling sweep
@@ -2724,8 +2724,9 @@ impl<T: Real> SsiLaneOf<T> for geom_core::NoLane {
 /// finds closes; a pose the ruling sweep counts is marched from the
 /// count's witnesses ([`PairSection::seeds`]), its branches ending at the
 /// ball the sweep cut the section by ([`PairPose::cut`]). Each closed
-/// branch's winding about each operand is read over its uniqueness tube
-/// ([`winds`]).
+/// branch's winding about each operand is read over its narrow chain
+/// ([`winds`]), the narrowest rung limb 3 proves one arc over, which
+/// the carry asks of each branch ([`narrow_asked`]).
 fn march_over_the_ball(
     section: &PairSection<f64>,
     band: Band,
@@ -3432,7 +3433,7 @@ pub struct CarriedComponent<T: Real> {
     /// Whether it winds about each surface's carrier, in the order the
     /// section was asked of: a closed form's as classified, a fitted
     /// loop's turns about each surface's axis and core read over its
-    /// uniqueness tube ([`winds`]). An arc of a node-joined set claims
+    /// narrow chain ([`winds`]). An arc of a node-joined set claims
     /// nothing here (`[false, false]`): its set does
     /// ([`PairSection::node_sets`]), so a reader of a carried arc asks the
     /// set.
@@ -3440,9 +3441,10 @@ pub struct CarriedComponent<T: Real> {
     /// **How far from its carrier a point of this component is read**,
     /// in metres; zero for a closed form. Every reading of a point
     /// against the component pads its band by it ([`Self::witness`]), and
-    /// the certificate's W3 rests on it. A marched loop's is
+    /// the certificate's W3 rests on it. A marched branch's is
     /// [`pad_and_reach`]'s over the boxes of its narrow chain, the
-    /// narrowest rung limb 3 proves one arc over ([`Tube::of`]). A fitted
+    /// narrowest rung limb 3 proves one arc over, and for an open arc
+    /// over its tube's two end boxes as well ([`Tube::of`]). A fitted
     /// spline × implicit arc's is the widest of its cells'
     /// ([`Self::boxes`]): the farthest from its carrier that the cells of
     /// its chart tube's windows stand, cut to the knot rectangle, less
@@ -3451,22 +3453,27 @@ pub struct CarriedComponent<T: Real> {
     /// Two facts make it the pad, each a limb of the C2 certificate.
     ///
     /// - **Closeness**: every point of the component lies within `pad`
-    ///   of the carrier. The exhaustiveness receipt accounts each cell of
-    ///   the domain to a branch's uniqueness tube (limb 3 says it holds
-    ///   exactly one arc, the branch's own), and the pad bounds every
-    ///   point of the tube's distance from the carrier, or every point of
-    ///   it the partner's form does not clear, which the section's points
-    ///   are among. And limbs 1 and 2 put the carrier within `hull_sup`
-    ///   of each surface, which the pad holds, so a point of the carrier
-    ///   lies within the pad of each surface too. A marched loop's pad
-    ///   is read once off its whole narrow chain and is at least that
-    ///   chain's rung, so a limb-2 bound past it is a certificate
-    ///   outrunning its own proof, and refuses
-    ///   ([`CarryRefusal::PadShort`]). The component lies in that
-    ///   chain from one end of its carrier to the other, and its tube, a
-    ///   wider rung's chain, is not what the pad bounds: a point of an
-    ///   open arc past its carrier's end by more than the pad reads on
-    ///   no component, and a site there refuses. A
+    ///   of the carrier, the component being the arc limb 3's tube
+    ///   holds: the exhaustiveness receipt accounts each cell of the
+    ///   domain to a branch's uniqueness tube, which holds exactly one
+    ///   arc, the branch's own. A marched branch's arc lies in its narrow
+    ///   chain from one end of its carrier to the other (limb 3 proves
+    ///   that chain one arc spanning the carrier), so a marched loop,
+    ///   which has no other part, lies in the narrow chain's boxes, and
+    ///   the pad is the farthest any of them stands from the carrier. An
+    ///   open arc runs on past its carrier's two ends; what the tube
+    ///   holds of it there lies in the tube's first and last boxes, one
+    ///   piece a box, and the pad is read over those two as well. It
+    ///   does not bound the rest of the tube, which is wider, and need
+    ///   not: no point of the component lies there. A fitted spline ×
+    ///   implicit arc's pad bounds every point of its chart tube the
+    ///   partner's form does not clear, which the section's points are
+    ///   among. And limbs 1 and 2 put the carrier within `hull_sup` of
+    ///   each surface, which the pad holds, so a point of the carrier
+    ///   lies within the pad of each surface too. A marched branch's
+    ///   pad is at least its narrow chain's rung, so a limb-2 bound past
+    ///   it is a certificate outrunning its own proof, and refuses
+    ///   ([`CarryRefusal::PadShort`]). A
     ///   cell's is read off what the partner's form leaves of the tube
     ///   and narrows as the cell is halved, so it can fall under a
     ///   limb-2 bound that is sound and merely loose (the bound is on
@@ -3480,10 +3487,10 @@ pub struct CarriedComponent<T: Real> {
     ///   on two components is not chosen between: it desyncs.
     pub pad: f64,
     /// **How far the witness may stand from the component**, in metres;
-    /// zero for a closed form. It is the farthest a piece of the tube
-    /// whose span holds the witness's parameter reaches from the witness
+    /// zero for a closed form. It is the farthest a piece whose span
+    /// holds the witness's parameter reaches from the witness
     /// ([`pad_and_reach`]): limb 3 puts a piece of the component in every
-    /// piece of the tube, a marched loop's chain box or the cells of a
+    /// piece, a box of a marched branch's narrow chain or the cells of a
     /// fitted arc's chart window, so for an arc whose pcurve is one span
     /// it is about half the arc. The certificate's W3 reads the witness
     /// within it.

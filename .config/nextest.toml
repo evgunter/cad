@@ -41,6 +41,8 @@ failure-output = "immediate-final"
 #    1.38 s  geom-brep ssi::certify::tests::a_pair_that_never_becomes_a_graph_refuses_naming_the_covers_stop
 #    0.29 s  geom-brep ssi::enclose::tests::a_torus_pair_reads_two_points_where_one_would_call_two_solutions_a_graph
 #    4.1 s   geom-brep pair_section::wiring::a_halved_cover_is_the_chain_its_readers_bank
+#    7.9 s   geom-brep pair_section::wiring::an_open_arcs_pad_holds_its_tubes_end_boxes
+#    0.9 s   geom-brep pair_section::wiring::the_accounting_banks_only_the_chain_its_certificate_counted
 # A cone pair's carry, which pays the pad's rung a second one-arc proof
 # (work/ssiarith/the-pads-rung-costs-a-one-arc-proof-over-boxes-the-arc-leaves-at-their-corners.md;
 # PR 7776's hosted run, timed alone):
@@ -688,7 +690,7 @@ not (
   (binary_id(sweep::all) & (test(=germ_interior_saddle::the_saddle_is_a_certified_interior_loop_naming_both_walls) | test(=tang_circle_cylinder::a_d_prism_beside_a_cylinder_builds_under_every_boolean) | test(=verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly))) |
   (binary_id(geom-brep::all) & (test(=cylinder_pair_section::the_surveys_crossing_poses_are_on_the_value_and_carry) | test(=cylinder_pair_section::crossing_walls_count_one_or_two_loops_by_the_nest) | test(=cylinder_pair_section::thin_rods_read_crossing_at_the_region_and_refuse_typed) | test(=cylinder_pair_section::meeting_axes_of_two_radii_cut_in_two_loops_about_the_thinner_wall) | test(=cylinder_pair_section::the_carried_loop_lies_within_the_pairs_ball) | test(=cylinder_pair_section::a_region_through_a_branch_point_escalates) | test(=cylinder_pair_section::a_region_off_the_pair_counts_the_arc_it_cuts))) |
   (binary_id(geom-brep) & test(=ssi::boundary::tests::a_planes_partial_reads_one_derivative_box_per_reading)) |
-  (binary_id(geom-brep) & (test(=ssi::certify::tests::a_pair_that_never_becomes_a_graph_refuses_naming_the_covers_stop) | test(=ssi::enclose::tests::a_torus_pair_reads_two_points_where_one_would_call_two_solutions_a_graph) | test(=pair_section::wiring::a_halved_cover_is_the_chain_its_readers_bank))) |
+  (binary_id(geom-brep) & (test(=ssi::certify::tests::a_pair_that_never_becomes_a_graph_refuses_naming_the_covers_stop) | test(=ssi::enclose::tests::a_torus_pair_reads_two_points_where_one_would_call_two_solutions_a_graph) | test(=pair_section::wiring::a_halved_cover_is_the_chain_its_readers_bank) | test(=pair_section::wiring::an_open_arcs_pad_holds_its_tubes_end_boxes) | test(=pair_section::wiring::the_accounting_banks_only_the_chain_its_certificate_counted))) |
   (binary_id(sweep::all) & test(=germ_cone_section_rows::the_preview_pairs_clear_with_the_sweeps_events)) |
   (binary_id(geom-brep) & (test(=pair_section::wiring::a_cut_arc_found_twice_and_one_missed_is_a_desync) | test(=pair_section::wiring::cut_ends_that_do_not_end_one_branch_are_a_desync) | test(=pair_section::wiring::the_ruling_coverage_keeps_its_headroom) | test(=pair_section::wiring::the_cylinder_sphere_coverage_keeps_its_headroom) | test(=pair_section::wiring::a_node_sets_claimed_winding_is_held_by_its_arcs))) |
   (binary_id(sweep::all) & test(=mate7a_r1_probes::the_lilys_tori_exhaust_the_doors_cell_budget)) |

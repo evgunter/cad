@@ -226,15 +226,23 @@ is quartic and a cone's is its elevation, and a pair with either reads
 two points. Which reading a pair takes is its forms' alone, never one
 reading tried after the other. On the ℝ³ arm the chain is limb 3's own
 cover of the carrier: one box a span of its certification net, and at
-a rung every box that is wider than the rung and, padded by it, no
-graph is halved at its span's midpoint, round by round, until every box
-is a graph or the crate's stop rule ends the rounds (`crate::descent`,
-in its own units: no such box is left, the widest of them did not narrow
-over two rounds running, or the next round would pass sixteen halvings
-a box of the first cover, `CoverStop`). A half is the same curve's hull
-over half the span, so the carrier is not touched and nothing is
-re-proposed; a box no wider than its rung is held by its padding, which
-halving does not narrow. The solution set in the chain is one arc, and it spans
+a rung every box still to halve is halved at its span's midpoint, round
+by round, until every box is a graph or the rounds stop. A box is still
+to halve where, padded by the rung, it is no graph, it is wider than
+the rung, and its padding alone does not hold it: the rung's own box
+about the carrier's point at the middle of its span is a graph. A box
+no wider than its rung, or one whose rung-box about that point is no
+graph, is held by its padding, which halving does not narrow; the
+second is a stop rule and not a theorem (a half reads across its own
+axis), under which the same rungs proved as without it on every case
+measured (1,344 carriers, pairs and rungs). The rounds stop by the
+crate's rule (`crate::descent`, in its own units, `CoverStop`): the
+rung is lost, some box being no graph and not to be halved, so no
+other is halved; the widest box still to halve did not narrow over two
+rounds running, a backstop no row reaches; or the next round would
+pass the work bound, sixteen halvings a box of the first cover and 2048
+at the least. A half is the same curve's hull over half the span, so
+the carrier is not touched and nothing is re-proposed. The solution set in the chain is one arc, and it spans
 the carrier; the proof is the same at every door, a search's and an
 edge's at rest. For a carrier between two analytic surfaces the three
 limbs are the edge certificate's own (`edge_nurbs::analytic_edge_limbs`,
@@ -340,15 +348,21 @@ by kind, a radius in metres or the per-axis chart pad (`SsiTube`), and
 the exhaustiveness accounting banks exactly the region it records.
 On the ℝ³ arm the tube and the pad are two claims about one carrier.
 The tube is the widest rung whose cover proves one arc, and the
-accounting reads it. Beside it the certificate records
-the narrowest rung whose own cover proves one arc, and a marched
-component's pad is that cover's reach, read box by box: the farthest a
-box of it stands from the carrier. A loop's winding is read over that
-cover too, whose boxes meet only their neighbours. Neither cover is stored: it is a
-function of the carrier, the pair and the rung, a reader re-derives it
-by the one function limb 3 proved over (`ssi::certify::tube_chain`),
-and the certificate's box count is the tube's, which a reader checks,
-so the region banked is the region proved.
+accounting reads it. The narrow rung is the narrowest whose own cover
+is a graph and proves one arc, read from the ladder's floor up; no
+trilean decides its margin, since a zero-free enclosure and a one-arc
+proof are certified at any size. The carry asks it of each branch it
+carries, and no other reader does, so a search nobody carries and an
+edge at rest record none. A marched component's pad is the narrow
+cover's reach, read box by box, the farthest a box of it stands from
+the carrier; an open arc, which runs on past its carrier's ends inside
+the tube, reads the tube's first and last boxes with it. A loop's
+winding is read over the narrow cover too, whose boxes meet only their
+neighbours. Neither cover is stored: it is a function of the carrier,
+the pair and the rung, and a reader re-derives it by the one function
+limb 3 proved over, at the box count the certificate recorded for that
+rung or not at all (`ssi::certify::counted_chain`), so the region
+banked is the region proved.
 A component outside the chain is C3's exhaustiveness obligation, a
 separate theorem. Refusal
 is typed, never a retry loop: an enclosure that does not clear the
