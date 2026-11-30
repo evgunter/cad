@@ -158,7 +158,9 @@ space or that profile node, and it is dropped when that key stops naming
 such a picture (an undo or an edit removes the space or the node, or an
 edit draws the profile on a frame, after which it moves with that frame's
 space; `DisplayState::prune`). The world is not moved: every other frame
-is measured against it.
+is measured against it. Nothing is free-moved outside the session box
+(Ev, PR 7793): a gesture that would carry a picture past it is refused,
+so a moved picture stays where the run's rounding argument holds.
 Consequences:
 
 - Keeping a relation means stating it: a placement's mates read poses off
