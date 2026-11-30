@@ -17,9 +17,9 @@
 //! one opens.
 //!
 //! **The reach is known from both sides** ([`geom_brep::ReachBounds`]),
-//! each read from the carrier's middle, and each caller takes the bound
-//! its action needs (`crates/geom-core/README.md`, "Float rounding", the
-//! lever bullet). From below: the faces' boundary vertices and the
+//! each read from the carrier's middle, and every reading levered at it
+//! is decided against both through one door ([`geom_brep::decide_at_reach`];
+//! `crates/geom-core/README.md`, "Float rounding", the lever bullet). From below: the faces' boundary vertices and the
 //! edge's own ends ([`reach_over`], the reach's one recipe), each a
 //! point of the region, so a short arc of a large circle reads the
 //! arc's ends and not the circle, and a lune of a large sphere its own
@@ -27,8 +27,14 @@
 //! ([`crate::cover::face_cover`]), which hold what bulges past the
 //! boundary (a curved edge's bulge, a sphere's far side), and the
 //! edge's own cover over its span, for a door minting it into a face it
-//! does not bound yet; a face with no cover reads poison there, which a
-//! reading levered at it escalates. The reach is measured from the
+//! does not bound yet. The two are read apart: the points are not maxed into
+//! the bound from above, nor the covers into the bound from below. The
+//! bound from above is read on first ask, once per face, and nothing
+//! bounds the reach from above where a face has no cover, where a cover
+//! reads short of the faces' own points ([`geom_brep::checked_above`]),
+//! or where the door's faces are not yet on their own surface or
+//! boundary ([`WedgeReach::unfinished`], a face whose surface slot is
+//! pending): there a definite sign stands and a Zero is refused. The reach is measured from the
 //! edge's middle, so a face's run ALONG the edge counts as lever,
 //! though two faces separate only with distance from the edge
 //! (`work/honeone/the-wedge-reach-counts-a-faces-run-along-its-edge.md`).
@@ -450,4 +456,131 @@ pub fn edge_faces<T: geom_core::Real>(body: &Body<T>, edge: EdgeKey) -> [FaceKey
         body.face_of_half_edge(he)
             .unwrap_or_else(|| unreachable!("{he:?}, a half of live {edge:?}, has no face"))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use geom_core::{Band, Tol};
+
+    use crate::body::Body;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **A face whose surface slot is pending bounds no reach from
+    /// above**: the reach of every edge of an all-pending prism is its
+    /// points' alone, and no cover is read.
+    #[test]
+    fn a_pending_face_bounds_no_reach_from_above() {
+        let body = crate::fixtures::raw_prism(4, Tol::witness()).body;
+        let mut read = 0;
+        for (edge, _) in body.edges() {
+            let Some(reach) = super::edge_wedge_reach(&body, edge, band()) else {
+                continue;
+            };
+            read += 1;
+            assert!(
+                reach.bounds().above().is_none(),
+                "{edge:?}: a pending face's edge reads a bound from above"
+            );
+        }
+        assert!(read > 0, "the fixture has certified edges");
+    }
+
+    /// **A cover read short of its face's own points is no bound, and is
+    /// counted**: a cylinder wall restated at a thousandth of its radius
+    /// under its unchanged boundary, the state a door leaves a face in
+    /// before its boundary moves. Folding the points into the bound from
+    /// above would hide it.
+    #[test]
+    fn a_cover_short_of_its_faces_points_bounds_nothing_and_is_counted() {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let (face, cyl) = crate::test_support_fixtures::unit_cyl_sheet(
+            &mut body,
+            None,
+            (0.0, 1.5),
+            (0.0, 1.0),
+            true,
+            tol,
+        );
+        let edge = body
+            .proven_face(face)
+            .half_edges()
+            .into_iter()
+            .map(|he| body.half_edges[he].edge)
+            .find(|&e| super::edge_wedge_reach(&body, e, band()).is_some())
+            .expect("the sheet has a certified edge");
+        let before = geom_brep::inverted_reaches();
+        {
+            let reach = super::edge_wedge_reach(&body, edge, band()).unwrap();
+            assert!(
+                reach.bounds().above().is_some(),
+                "the wall's cover holds its points"
+            );
+        }
+        assert_eq!(
+            geom_brep::inverted_reaches(),
+            before,
+            "nothing inverted at rest"
+        );
+        if let Some(geom::Surface::Cylinder { radius, .. }) = body.surface_mut(cyl) {
+            *radius *= 1e-3;
+        }
+        let reach = super::edge_wedge_reach(&body, edge, band()).unwrap();
+        assert!(
+            reach.bounds().above().is_none(),
+            "a cover short of the points bounds nothing from above"
+        );
+        assert_eq!(
+            geom_brep::inverted_reaches(),
+            before + 1,
+            "and it is counted"
+        );
+    }
+
+    /// **The doors whose faces are not on their own surface or boundary
+    /// say so** (module docs): a rebased run, a surface set before its
+    /// boundary moves, and the graft's working face read their reaches
+    /// unfinished. The fourth, an edge certified onto a face whose slot is
+    /// pending, is read off the slot ([`a_pending_face_bounds_no_reach_from_above`]).
+    #[test]
+    fn the_unfinished_doors_read_their_reaches_unfinished() {
+        for (file, src, function, needle) in [
+            (
+                "euler.rs",
+                include_str!("euler.rs"),
+                "fn certify_rebased_run",
+                "wedge_reach_unfinished(",
+            ),
+            (
+                "attach.rs",
+                include_str!("attach.rs"),
+                "fn set_face_surfaces_certifying",
+                "WedgeReach::unfinished(",
+            ),
+            (
+                "boolean/combine.rs",
+                include_str!("boolean/combine.rs"),
+                "fn graft_solids_impl",
+                "wedge_reach_unfinished(",
+            ),
+        ] {
+            let start = src
+                .find(function)
+                .unwrap_or_else(|| panic!("{file}: {function} is gone"));
+            let body = &src[start..];
+            let end = body[1..].find("\nfn ").map_or(body.len(), |i| i + 1);
+            let end = end.min(
+                body[1..]
+                    .find("\n    pub(crate) fn ")
+                    .map_or(body.len(), |i| i + 1),
+            );
+            assert!(
+                body[..end].contains(needle),
+                "{file}: {function} reads its reach as a finished face's"
+            );
+        }
+    }
 }

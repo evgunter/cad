@@ -250,3 +250,117 @@ pub(crate) fn decide_at_reach_read<T: Decide>(
         Sign::Negative => Err(geom_core::k_stats::straddle(names.1, upper, lower, band)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use core::cell::Cell;
+
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Band, Lever, Margin, Sign, Tol};
+
+    use super::{ReachBounds, ReadAbove, checked_above, decide_at_reach, inverted_reaches};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// A bound from above that counts how often it is read.
+    struct Counted(Lever<f64>, Cell<u32>);
+
+    impl ReadAbove<f64> for Counted {
+        fn above(&self) -> Option<Lever<f64>> {
+            self.1.set(self.1.get() + 1);
+            Some(self.0)
+        }
+    }
+
+    const NAMES: (&str, &str) = ("reach_door_row", "reach_door_row_straddle");
+
+    fn levered(x: f64) -> impl Fn(Lever<f64>) -> Margin<f64> {
+        move |arm| Margin::levered(x, arm)
+    }
+
+    #[test]
+    fn a_definite_sign_below_stands_and_reads_nothing_above() {
+        let above = Counted(fixture_lever(1e3), Cell::new(0));
+        let reach = ReachBounds::lazy(fixture_lever(1.0), &above);
+        let decided = decide_at_reach(NAMES, reach, levered(1.0), band()).unwrap();
+        assert_eq!(
+            decided.sign,
+            Sign::Positive,
+            "a definite sign at the bound from below"
+        );
+        assert_eq!(above.1.get(), 0, "no cover is read for a definite sign");
+    }
+
+    #[test]
+    fn a_zero_stands_only_where_the_bound_from_above_reads_zero_too() {
+        let near = Counted(fixture_lever(2.0), Cell::new(0));
+        let reach = ReachBounds::lazy(fixture_lever(1.0), &near);
+        let zero = decide_at_reach(NAMES, reach, levered(1e-10), band()).unwrap();
+        assert_eq!(zero.sign, Sign::Zero, "zero at both bounds");
+        assert_eq!(near.1.get(), 1, "a Zero reads the bound from above once");
+        // Zero below, Positive above: the two straddle the band, on the
+        // straddle row; with the bounds swapped the reading would serve
+        // the Positive.
+        let far = Counted(fixture_lever(1e3), Cell::new(0));
+        let reach = ReachBounds::lazy(fixture_lever(1.0), &far);
+        let straddle = decide_at_reach(NAMES, reach, levered(1e-10), band()).unwrap_err();
+        assert_eq!(
+            straddle.predicate,
+            Some(NAMES.1),
+            "refused on the straddle row"
+        );
+    }
+
+    #[test]
+    fn with_no_bound_from_above_a_definite_sign_stands_and_a_zero_is_refused() {
+        let reach = ReachBounds::below_only(fixture_lever(1.0));
+        let definite = decide_at_reach(NAMES, reach, levered(-1.0), band()).unwrap();
+        assert_eq!(
+            definite.sign,
+            Sign::Negative,
+            "a definite sign stands from below"
+        );
+        let zero = decide_at_reach(NAMES, reach, levered(1e-10), band()).unwrap_err();
+        assert_eq!(
+            zero.predicate,
+            Some(NAMES.0),
+            "the Zero is refused on its own row"
+        );
+    }
+
+    #[test]
+    fn an_exact_reach_answers_from_one_reading() {
+        let reach = ReachBounds::exact(fixture_lever(1.0));
+        let zero = decide_at_reach(NAMES, reach, levered(1e-10), band()).unwrap();
+        assert_eq!(zero.sign, Sign::Zero, "a known length serves its Zero");
+    }
+
+    #[test]
+    fn a_bound_from_above_short_of_the_bound_from_below_past_the_band_is_none_and_counted() {
+        let before = inverted_reaches();
+        let short = checked_above(fixture_lever(1.0), fixture_lever(0.5), band());
+        assert!(short.is_none(), "a cover short of the points is no bound");
+        assert_eq!(inverted_reaches(), before + 1, "and it is counted");
+        let rounding = checked_above(fixture_lever(1.0), fixture_lever(1.0 - 1e-13), band());
+        assert!(rounding.is_some(), "a shortfall inside the band stands");
+        assert_eq!(inverted_reaches(), before + 1, "and is not counted");
+    }
+
+    #[test]
+    fn a_fold_caps_both_bounds() {
+        let above = Counted(fixture_lever(10.0), Cell::new(0));
+        let reach = ReachBounds::lazy(fixture_lever(1.0), &above).folded(fixture_lever(3.0));
+        assert_eq!(
+            reach.below().length(),
+            1.0,
+            "the arm past the bound from below"
+        );
+        assert_eq!(
+            reach.above().map(Lever::length),
+            Some(3.0),
+            "the arm caps the bound from above"
+        );
+    }
+}
