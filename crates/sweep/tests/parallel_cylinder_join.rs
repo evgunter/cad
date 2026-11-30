@@ -262,7 +262,7 @@ fn the_walls_join_along_their_carried_rulings() {
                 let cylinders = pair
                     .keys()
                     .iter()
-                    .all(|&k| matches!(body.get_surface(k), Some(geom::Surface::Cylinder { .. })));
+                    .all(|&k| matches!(body.get_surface(k), Ok(geom::Surface::Cylinder { .. })));
                 if !cylinders {
                     continue;
                 }
@@ -430,21 +430,27 @@ fn the_lens_oracle_agrees_with_a_second_slicing() {
 /// of radius `r` about `(c, 0)` over `z ∈ [−half, half]`, tipped `theta`
 /// about the `x` axis through its centre.
 fn tipped(r: f64, c: f64, half: f64, theta: f64) -> Pose {
+    try_tipped(r, c, half, theta)
+        .unwrap_or_else(|e| panic!("the tipped rod is not a finished body: {e:?}"))
+}
+
+/// [`tipped`], or the tipped rod's own finish refusal.
+fn try_tipped(r: f64, c: f64, half: f64, theta: f64) -> Result<Pose, topo::NotFinished> {
     let tol = Tol::witness();
     let m = Affine3::rotation_about_axis(Point3::new(c, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), theta);
     let rod_b = rod(r, (c, 0.0), (-half, half));
-    Pose {
+    let b = topo::finish(
+        topo::transform_rigid(&rod_b, &geom_core::test_support::rigid(&m, tol)).unwrap(),
+        tol,
+    )?;
+    Ok(Pose {
         label: format!("drum × rod r {r} at {c}, half-length {half}, tipped {theta:e}"),
         a: rod(0.5, (0.0, 0.0), (-half - 1.0, half + 1.0)),
-        b: finished(
-            "the tipped rod",
-            topo::transform_rigid(&rod_b, &geom_core::test_support::rigid(&m, tol)).unwrap(),
-            tol,
-        ),
+        b,
         va: PI * 0.25 * (2.0 * half + 2.0),
         vb: PI * r * r * 2.0 * half,
         shared: lens((0.0, 0.0), 0.5, (c, 0.0), r).0 * 2.0 * half,
-    }
+    })
 }
 
 /// The tipped poses [`a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew`]
@@ -454,6 +460,9 @@ fn tipped(r: f64, c: f64, half: f64, theta: f64) -> Pose {
 /// the drum's seam: at `x = 0.5` its axis runs within the tip's drift of
 /// the drum's seam line, which is a reading of its own
 /// ([`a_tipped_rod_on_the_drums_seam_escalates_its_census_in_band`]).
+/// Every rod finishes at every ε, the half-length 200 ones at 1e-12 since
+/// their walls' face anchor is read at a point
+/// ([`geom_brep::surface_anchored_at`]).
 fn tipped_poses() -> Vec<(f64, f64, Pose)> {
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let mut poses = Vec::new();
@@ -503,7 +512,8 @@ fn built_at_coarse(half: f64, k: f64) -> Option<f64> {
 /// - at `1e-12` every pose refuses at `CurvedPierceUnsupported`. The
 ///   half-length 200 rod finishes there since its cylinder's face anchor
 ///   is read at a point ([`geom_brep::surface_anchored_at`]); before, its
-///   rims' off-axis reading refused it in band
+///   rims' off-axis reading refused it in band, margin 1.307e-12, the
+///   frame cost PR 7131 carried
 ///   (`work/onehome/pr-7131s-frame-cost-at-1e-12-is-larger-than-it-counted.md`).
 ///
 /// At `1e-6` these tips refused every op until PR 7112, with
@@ -534,7 +544,14 @@ fn a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew() {
                     );
                 }
                 None => assert!(
-                    matches!(&res, Err(e) if !matches!(e, BooleanError::Pcurves { .. })),
+                    matches!(&res, Err(e) if !matches!(
+                        e,
+                        BooleanError::ResultInvalid { findings }
+                            if findings
+                                .as_slice()
+                                .iter()
+                                .any(|f| matches!(f, topo::ValidationError::Pcurve { .. }))
+                    )),
                     "{} | {op}: {:?}",
                     pose.label,
                     res.map(|_| "a body")
@@ -565,7 +582,14 @@ fn a_tipped_rod_on_the_drums_seam_escalates_its_census_in_band() {
     for (op, res, want) in pose.runs() {
         if tol.eps() != 1e-6 {
             assert!(
-                matches!(&res, Err(e) if !matches!(e, BooleanError::Pcurves { .. })),
+                matches!(&res, Err(e) if !matches!(
+                    e,
+                    BooleanError::ResultInvalid { findings }
+                        if findings
+                            .as_slice()
+                            .iter()
+                            .any(|f| matches!(f, topo::ValidationError::Pcurve { .. }))
+                )),
                 "{} | {op}: {:?}",
                 pose.label,
                 res.map(|_| "a body")
@@ -801,7 +825,7 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
     // Pinned red at 1e-6: six of the runs tipped `1.5·zero / 3.2` build a
     // body 2.0e-7 to 2.8e-7 under the closed form, where the row wants every
     // one SOUND
-    // (`work/onedoor/main-red-four-sweep-rows-hold-volumes-the-one-surface-record-moves-at-1e-6.md`).
+    // (`work/onedoor/a-planar-faces-volume-term-reads-its-unweighted-mean-vertex-so-in-band-vertices-lever-over-the-face.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[1e-6],
@@ -990,7 +1014,7 @@ fn one_face_walls(az: f64, theta: f64) -> Pose {
 fn one_face_walls_read_their_axes_as_an_angle() {
     // Pinned red at 1e-6: four of the runs tipped `0.2·zero` build a body
     // 1.2e-7 under the closed form, where the row wants every one SOUND
-    // (`work/onedoor/main-red-four-sweep-rows-hold-volumes-the-one-surface-record-moves-at-1e-6.md`).
+    // (`work/onedoor/a-planar-faces-volume-term-reads-its-unweighted-mean-vertex-so-in-band-vertices-lever-over-the-face.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[1e-6],
