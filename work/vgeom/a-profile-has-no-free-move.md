@@ -6,7 +6,6 @@ status: open
 opened: 2026-11-22
 priority: P1
 cost: M
-design: true
 branch: vgeom/ev-free-profile-frame
 pr: 7773
 ---
@@ -29,3 +28,12 @@ keyed by the profile node, and DI5 is widened from "the space it was
 drawn for" to "the picture it was drawn for". Put to Ev on the
 `vgeom/ev-free-profile-frame` PR; the code waits for the ruling and
 builds on PR 7771.
+
+## Ruled (2026-11-30)
+
+Ev approved DI5's widening on PR 7773 ("sounds good!"): a free-move
+frame belongs to the picture it was drawn for, a shown space or a free
+profile, keyed by that space or that profile node. The row is now a
+build: a free profile gets a frame of its own (no witness in the saved
+layout; dropped when the node is deleted or undone past, or when an
+edit draws it on a frame), and `AdmissionFault::InNoSpace` retires.
