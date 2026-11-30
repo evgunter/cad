@@ -1,71 +1,70 @@
-//! Measurement probes (embed-run): finished bodies whose face is narrow
-//! beside a shared edge and wide elsewhere along its line. Records what
-//! tier 3, the census and the embedding question read on each. Not a
-//! row of the suite: prints, asserts nothing but construction.
+//! **Closed solids with a face that is narrow beside a shared edge and
+//! wide elsewhere along its line**, each with a control, read through
+//! the verdict door ([`crate::clearance::embedded`]) at both scalars.
+//!
+//! In each body `S` leaves the plate `P` about their shared edge at a
+//! sine of `5e-5` and is cut back to the width `a` over part of that
+//! edge, so `S`'s boundary first ends `a` from the edge while its far
+//! side stands a metre off. At `a = 1e-7` that first end is `5e-12`
+//! above `P`, inside the band; at `a = 1e-3` it is `5e-8` above, five
+//! bands. The pair `S`, `P` holds the shared edge and has to answer for
+//! that end (`docs/DESIGN.md` `[topology.tiers]`): it is never
+//! `Embedded` on the first and is `Embedded` on the second.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::Body;
-use crate::boolean::ContactRecords;
+use crate::clearance::{Budgets, Embedding, EngineRefusal};
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
+use crate::injective::CertificateArm;
 use crate::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use geom_core::{Band, Point3, Tol};
 use std::collections::{BTreeMap, BTreeSet};
 
 type P = [f64; 3];
 
+/// A scalar the verdict door reads a body at.
+trait Lane:
+    geom_core::Certifies + geom_core::CertifiedBounds + crate::props::AtRestPolicy
+{
+}
+impl<T: geom_core::Certifies + geom_core::CertifiedBounds + crate::props::AtRestPolicy> Lane for T {}
+
 fn tol() -> Tol {
     Tol::witness()
 }
 
-fn pt(p: P) -> Point3<f64> {
-    Point3::new(p[0], p[1], p[2])
+fn pt<T: Lane>(p: P) -> Point3<T> {
+    Point3::new(T::from_f64(p[0]), T::from_f64(p[1]), T::from_f64(p[2]))
 }
+
+/// A polyhedron's topology with its faces by name.
+struct Built<T: Lane> {
+    body: Body<T>,
+    faces: BTreeMap<&'static str, FaceKey>,
+}
+
+type Faces = [(&'static str, &'static [&'static str])];
+type Spec<'a, T> = dyn Fn(&str, &str) -> geom_brep::EdgeCurveSpec<T> + 'a;
 
 /// A polyhedron by Euler ops from named corners and faces (each a CCW
-/// cycle of corner names about its outward normal). Greedy: struts
-/// along face cycles, a face closed by `mef` once one edge of it is
-/// missing and its run is contiguous in the seed face's loop.
-#[allow(dead_code)]
-pub(super) struct Built {
-    pub body: Body<f64>,
-    pub faces: BTreeMap<&'static str, FaceKey>,
-    pub verts: BTreeMap<&'static str, VertexKey>,
-}
-
-fn nxt(body: &Body<f64>, he: HalfEdgeKey) -> HalfEdgeKey {
-    body.get_half_edge(he).unwrap().next
-}
-fn start(body: &Body<f64>, he: HalfEdgeKey) -> VertexKey {
-    body.get_half_edge(he).unwrap().start
-}
-
-pub(super) fn build(
+/// cycle of corner names about its outward normal), every edge
+/// `spec(from, to)` and every face on the seed's placeholder; with each
+/// edge and its two corner names in the direction its spec was stated.
+/// Greedy: struts along face cycles, a face closed by `mef` once one
+/// edge of it is missing and its run is contiguous in the seed face's
+/// loop.
+fn topology<T: Lane>(
     corners: &[(&'static str, P)],
-    faces: &[(&'static str, &[&'static str])],
-) -> Built {
-    let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
-    let spec = |a: &str, b: &str| line(pt(pos[a]), pt(pos[b]));
-    let (mut built, _) = build_gen(corners, faces, &spec);
-    plane_every_face(&mut built.body, tol());
-    describe_as_intersections(&mut built.body, tol());
-    built
-}
-
-pub(super) type Spec<'a> = dyn Fn(&str, &str) -> geom_brep::EdgeCurveSpec<f64> + 'a;
-
-/// The topology alone, every edge `spec(from, to)`, every face on the
-/// seed's placeholder; returns each edge with its two corner names in
-/// the direction its spec was stated.
-pub(super) fn build_gen(
-    corners: &[(&'static str, P)],
-    faces: &[(&'static str, &[&'static str])],
-    spec: &Spec<'_>,
-) -> (Built, Vec<(EdgeKey, &'static str, &'static str)>) {
+    faces: &Faces,
+    spec: &Spec<'_, T>,
+) -> (Built<T>, Vec<(EdgeKey, &'static str, &'static str)>) {
     let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
     let t = tol();
-    let mut made_edges: Vec<(EdgeKey, &'static str, &'static str)> = Vec::new();
-    let mut body = Body::<f64>::new();
+    let nxt = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().next;
+    let start = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().start;
+    let mut made: Vec<(EdgeKey, &'static str, &'static str)> = Vec::new();
+    let mut body = Body::<T>::new();
     let f0 = faces[0].1;
     let seed = body.mvfs(pt(pos[f0[0]]), true).unwrap();
     let big = seed.face;
@@ -81,34 +80,29 @@ pub(super) fn build_gen(
             t,
         )
         .unwrap();
-    made_edges.push((m.edge, f0[0], f0[1]));
+    made.push((m.edge, f0[0], f0[1]));
     verts.insert(f0[1], m.vertex);
     let mut edges: BTreeSet<(&str, &str)> = BTreeSet::new();
     let ek = |a: &'static str, b: &'static str| if a < b { (a, b) } else { (b, a) };
     edges.insert(ek(f0[0], f0[1]));
     let mut closed: BTreeMap<&'static str, FaceKey> = BTreeMap::new();
-    let n_faces = faces.len();
     let mut guard = 0;
-    while closed.len() < n_faces - 1 {
+    while closed.len() < faces.len() - 1 {
         guard += 1;
         assert!(guard < 1000, "builder stuck: closed {:?}", closed.keys());
-        // 1. close a face with one edge missing and a contiguous run.
+        // A face with one edge missing and a contiguous run is closed.
         let mut progressed = false;
         for &(name, cyc) in faces {
-            if closed.contains_key(name) {
+            if closed.contains_key(name) || !cyc.iter().all(|c| verts.contains_key(c)) {
                 continue;
             }
             let k = cyc.len();
-            if !cyc.iter().all(|c| verts.contains_key(c)) {
-                continue;
-            }
             let missing: Vec<usize> = (0..k)
                 .filter(|&i| !edges.contains(&ek(cyc[i], cyc[(i + 1) % k])))
                 .collect();
             if missing.len() != 1 {
                 continue;
             }
-            // Rotate so the missing edge is cyc[k-1] -> cyc[0].
             let r = (missing[0] + 1) % k;
             let rot: Vec<&'static str> = (0..k).map(|i| cyc[(r + i) % k]).collect();
             let Some(he1) = body.find_half_edge(big, verts[rot[0]], verts[rot[1]]) else {
@@ -116,8 +110,8 @@ pub(super) fn build_gen(
             };
             let mut he = he1;
             let mut ok = true;
-            for i in 0..k - 1 {
-                if start(&body, he) != verts[rot[i]] {
+            for corner in &rot[..k - 1] {
+                if start(&body, he) != verts[corner] {
                     ok = false;
                     break;
                 }
@@ -126,7 +120,7 @@ pub(super) fn build_gen(
             if !ok || start(&body, he) != verts[rot[k - 1]] {
                 continue;
             }
-            let made = body
+            let face = body
                 .lifting_rechart_refusals_for_tests(|body| {
                     body.mef(
                         MefSite::Chords { he1, he2: he },
@@ -136,16 +130,17 @@ pub(super) fn build_gen(
                     )
                 })
                 .unwrap();
-            made_edges.push((made.edge, rot[0], rot[k - 1]));
+            made.push((face.edge, rot[0], rot[k - 1]));
             edges.insert(ek(rot[0], rot[k - 1]));
-            closed.insert(name, made.face);
+            closed.insert(name, face.face);
             progressed = true;
             break;
         }
         if progressed {
             continue;
         }
-        // 2. a strut along some face: c_{i-1} -> c_i present, c_{i+1} new.
+        // Else a strut along some face: its last edge present, its next
+        // corner new.
         'outer: for &(name, cyc) in faces {
             if closed.contains_key(name) {
                 continue;
@@ -161,14 +156,9 @@ pub(super) fn build_gen(
                 };
                 let h = nxt(&body, inb);
                 let s = body
-                    .mev(
-                        MevSite::Fan { he1: h, he2: h },
-                        pt(pos[c]),
-                        spec(b, c),
-                        t,
-                    )
+                    .mev(MevSite::Fan { he1: h, he2: h }, pt(pos[c]), spec(b, c), t)
                     .unwrap();
-                made_edges.push((s.edge, b, c));
+                made.push((s.edge, b, c));
                 verts.insert(c, s.vertex);
                 edges.insert(ek(b, c));
                 progressed = true;
@@ -183,140 +173,121 @@ pub(super) fn build_gen(
         .unwrap()
         .0;
     closed.insert(last, big);
-    let _ = &pos;
     (
         Built {
             body,
             faces: closed,
-            verts,
         },
-        made_edges,
+        made,
     )
 }
 
-fn shared_edge(body: &Body<f64>, a: FaceKey, b: FaceKey) -> Option<EdgeKey> {
-    body.edges().map(|(k, _)| k).find(|&e| {
-        let f = crate::edge_faces(body, e);
-        f.contains(&a) && f.contains(&b)
-    })
+/// **Where a plane-faced body is built**: its corners are moved before
+/// it is built, so each pose is a body stated at its own coordinates.
+#[derive(Clone, Copy)]
+struct Pose {
+    name: &'static str,
+    map: fn(P) -> P,
+    /// A reflection: every face's cycle is then run the other way.
+    mirrored: bool,
 }
 
-fn short(s: String) -> String {
-    if s.len() > 1500 {
-        format!("{}…[{} chars]", &s[..1500], s.len())
-    } else {
-        s
-    }
+fn turned(p: P) -> P {
+    // 0.7 rad about (1, 2, 3) through (0.3, −0.2, 0.1).
+    let n = 14.0_f64.sqrt();
+    let k = [1.0 / n, 2.0 / n, 3.0 / n];
+    let c = [0.3, -0.2, 0.1];
+    let w = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
+    let (sin, cos) = 0.7_f64.sin_cos();
+    let dot = k[0] * w[0] + k[1] * w[1] + k[2] * w[2];
+    let cross = [
+        k[1] * w[2] - k[2] * w[1],
+        k[2] * w[0] - k[0] * w[2],
+        k[0] * w[1] - k[1] * w[0],
+    ];
+    core::array::from_fn(|i| c[i] + w[i] * cos + cross[i] * sin + k[i] * dot * (1.0 - cos))
 }
 
-fn budgets() -> crate::clearance::Budgets {
-    crate::clearance::Budgets {
-        max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH,
-        max_cell_pairs: 65_536,
-    }
+fn mirrored(p: P) -> P {
+    // Across the plane through (0.1, −0.2, 0.3) with normal (1, 2, 3).
+    let c = [0.1, -0.2, 0.3];
+    let n = [1.0, 2.0, 3.0];
+    let d = (0..3).map(|i| (p[i] - c[i]) * n[i]).sum::<f64>() / 14.0;
+    core::array::from_fn(|i| p[i] - 2.0 * d * n[i])
 }
 
-/// Every door on `b`, and the question on each of `pairs` and on all.
-pub(super) fn measure(what: &str, b: &Built, pairs: &[(&str, &str)], runs: &[(&str, &str)]) {
-    let t = tol();
-    let band = Band::linear(t).unwrap();
-    let body = &b.body;
-    let name_of = |f: FaceKey| {
-        b.faces
-            .iter()
-            .find(|(_, k)| **k == f)
-            .map_or("?", |(n, _)| *n)
-    };
-    println!("=== {what} ===");
-    println!(
-        "faces: {}",
-        b.faces
-            .iter()
-            .map(|(n, k)| format!("{n}={k:?}"))
-            .collect::<Vec<_>>()
-            .join(" ")
-    );
-    let tier12 = crate::validate::validate_closed(body);
-    println!("tier 1-2 (validate_closed): {}", short(format!("{tier12:?}")));
-    let geo = crate::geometric(body, t);
-    let (geometric, door) = match &geo {
-        Ok(g) => (g.clone(), "tier-3 local battery (topo::geometric)"),
-        Err(e) => {
-            println!(
-                "tier 3 local battery (topo::geometric) REFUSES: {}",
-                short(format!("{e:?}"))
-            );
-            (
-                crate::Geometric::fixture(body),
-                "Geometric::fixture (tier 3 refused; runs only)",
-            )
-        }
-    };
-    let full = crate::validate_geometric(body, t);
-    println!(
-        "tier 3 (validate_geometric): {}",
-        short(format!("{full:?}"))
-    );
-    match crate::finish(body.clone(), t) {
-        Ok(at) => {
-            let census = at.validate_pseudomanifold(&ContactRecords::default(), t);
-            println!(
-                "tier 3' census (AtRestBody::validate_pseudomanifold): {}",
-                short(format!("{census:?}"))
-            );
-        }
-        Err(e) => println!("finish refuses: {} findings", e.as_slice().len()),
-    }
-    println!("question asked on: {door}");
-    let facts = geometric.facts();
-    for &(x, y) in runs {
-        let (fx, fy) = (b.faces[x], b.faces[y]);
-        if let Some(e) = shared_edge(body, fx, fy) {
-            println!(
-                "  edge {x}|{y} {e:?}: class {:?}; run({x}) {:?}; run({y}) {:?}",
-                facts.class(e),
-                facts.edge_run(fx, e).map(|l| (l.near().map(|n| n.length()), l.far().length())),
-                facts.edge_run(fy, e).map(|l| (l.near().map(|n| n.length()), l.far().length())),
-            );
-        } else {
-            println!("  {x}|{y}: no shared edge");
-        }
-    }
-    for &(x, y) in pairs {
-        let faces = if x == y {
-            vec![b.faces[x]]
-        } else {
-            vec![b.faces[x], b.faces[y]]
-        };
-        let r = crate::clearance::embedded(&geometric, faces, band, budgets());
-        println!(
-            "  embedded{{{x},{y}}}: {} | receipt {:?}",
-            short(format!("{:?}", r.verdict)),
-            r.receipt
-        );
-    }
-    let all: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
-    let r = crate::clearance::embedded(&geometric, all, band, budgets());
-    println!(
-        "  embedded{{ALL}}: {} | receipt {:?}",
-        short(format!("{:?}", r.verdict)),
-        r.receipt
-    );
-    let _ = name_of;
-}
+const POSES: [Pose; 5] = [
+    Pose {
+        name: "as built",
+        map: |p| p,
+        mirrored: false,
+    },
+    Pose {
+        name: "turned about a generic axis",
+        map: turned,
+        mirrored: false,
+    },
+    Pose {
+        name: "a hundred units out",
+        map: |p| [p[0] + 100.0, p[1] - 100.0, p[2] + 100.0],
+        mirrored: false,
+    },
+    Pose {
+        name: "mirrored across a generic plane",
+        map: mirrored,
+        mirrored: true,
+    },
+    Pose {
+        name: "at non-dyadic coordinates",
+        map: |p| [p[0] + 1.0 / 3.0, p[1] + 0.13, p[2] - 0.7],
+        mirrored: false,
+    },
+];
 
-// ---------------------------------------------------------------- B1
+/// A plane-faced body in `pose`: straight edges, a Newell plane on
+/// every face, every edge described as its two faces' intersection.
+fn polyhedron<T: Lane>(corners: &[(&'static str, P)], faces: &Faces, pose: Pose) -> Built<T> {
+    let corners: Vec<(&'static str, P)> = corners.iter().map(|&(n, p)| (n, (pose.map)(p))).collect();
+    let reversed: Vec<(&'static str, Vec<&'static str>)> = faces
+        .iter()
+        .map(|&(name, cycle)| {
+            let mut cycle = cycle.to_vec();
+            if pose.mirrored {
+                cycle.reverse();
+            }
+            (name, cycle)
+        })
+        .collect();
+    // The cycles outlive the build: leaked, a few names per test.
+    let faces: Vec<(&'static str, &'static [&'static str])> = reversed
+        .into_iter()
+        .map(|(name, cycle)| (name, &*Box::leak(cycle.into_boxed_slice())))
+        .collect();
+    let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
+    let spec = |a: &str, b: &str| line(pt::<T>(pos[a]), pt::<T>(pos[b]));
+    let (mut built, _) = topology(&corners, &faces, &spec);
+    plane_every_face(&mut built.body, tol());
+    describe_as_intersections(&mut built.body, tol());
+    built
+}
 
 const SINE: f64 = 5e-5;
 
-/// B1: P z=0 over [0,2]x[0,1]; S through the x axis at sine 5e-5, L
-/// shaped (narrow `a` across for x in [0,1], to y=1 for x in [1,2]);
-/// T from S's narrow far edge at 45 deg to the back wall y=1.
-fn b1(a_width: f64) -> Built {
+/// `S`'s slope, its width `a` laid flat, and the height of the wall
+/// that closes the body above the narrow arm.
+fn slope(a_width: f64) -> (f64, f64, f64) {
     let t = SINE / (1.0 - SINE * SINE).sqrt();
     let a = a_width * (1.0 - SINE * SINE).sqrt();
-    let h = a * t + (1.0 - a);
-    build(
+    (t, a, a * t + (1.0 - a))
+}
+
+/// **The L**: `P` is `z = 0` over `[0, 2] × [0, 1]`; `S` leaves it about
+/// the `x` axis, `a` across for `x` in `[0, 1]` and out to `y = 1` for
+/// `x` in `[1, 2]`; `T` rises from `S`'s narrow far edge at 45° to the
+/// back wall.
+fn the_l<T: Lane>(a_width: f64, pose: Pose) -> Built<T> {
+    let (t, a, h) = slope(a_width);
+    polyhedron(
         &[
             ("P0", [0.0, 0.0, 0.0]),
             ("P1", [2.0, 0.0, 0.0]),
@@ -338,155 +309,13 @@ fn b1(a_width: f64) -> Built {
             ("end2", &["P1", "P2", "S2"]),
             ("back", &["P3", "T0", "T1", "S3", "S2", "P2"]),
         ],
+        pose,
     )
 }
 
-/// B1n: the narrow arm in the middle (x in [0.5, 1.5]), wide arms both
-/// sides, so no closing vertex sits on an end wall.
-fn b1n(a_width: f64) -> Built {
-    let t = SINE / (1.0 - SINE * SINE).sqrt();
-    let a = a_width * (1.0 - SINE * SINE).sqrt();
-    let h = a * t + (1.0 - a);
-    build(
-        &[
-            ("P0", [0.0, 0.0, 0.0]),
-            ("P1", [2.0, 0.0, 0.0]),
-            ("P2", [2.0, 1.0, 0.0]),
-            ("P3", [0.0, 1.0, 0.0]),
-            ("A0", [0.0, 1.0, t]),
-            ("A1", [0.5, 1.0, t]),
-            ("N0", [0.5, a, a * t]),
-            ("N1", [1.5, a, a * t]),
-            ("B1", [1.5, 1.0, t]),
-            ("B2", [2.0, 1.0, t]),
-            ("T0", [0.5, 1.0, h]),
-            ("T1", [1.5, 1.0, h]),
-        ],
-        &[
-            ("S", &["P0", "P1", "B2", "B1", "N1", "N0", "A1", "A0"]),
-            ("P", &["P0", "P3", "P2", "P1"]),
-            ("T", &["N0", "N1", "T1", "T0"]),
-            ("stepL", &["N0", "T0", "A1"]),
-            ("stepR", &["N1", "B1", "T1"]),
-            ("end0", &["P0", "A0", "P3"]),
-            ("end2", &["P1", "P2", "B2"]),
-            ("back", &["P3", "A0", "A1", "T0", "T1", "B1", "B2", "P2"]),
-        ],
-    )
-}
-
-/// B1t: the narrow arm tapers: S's far edge runs from P0 on the shared
-/// edge up to (1, a, a t), so no closing vertex hangs over P's interior
-/// at x = 0; T holds that tapering edge.
-fn b1t(a_width: f64) -> Built {
-    let t = SINE / (1.0 - SINE * SINE).sqrt();
-    let a = a_width * (1.0 - SINE * SINE).sqrt();
-    let h = a * t + (1.0 - a);
-    // T's plane through P0, S4, T1; T0 at x=0, y=1 on it.
-    let s4 = [1.0, a, a * t];
-    let t1 = [1.0, 1.0, h];
-    let n = [
-        s4[1] * t1[2] - s4[2] * t1[1],
-        s4[2] * t1[0] - s4[0] * t1[2],
-        s4[0] * t1[1] - s4[1] * t1[0],
-    ];
-    let zt0 = -n[1] / n[2];
-    build(
-        &[
-            ("P0", [0.0, 0.0, 0.0]),
-            ("P1", [2.0, 0.0, 0.0]),
-            ("P2", [2.0, 1.0, 0.0]),
-            ("P3", [0.0, 1.0, 0.0]),
-            ("S2", [2.0, 1.0, t]),
-            ("S3", [1.0, 1.0, t]),
-            ("S4", s4),
-            ("T0", [0.0, 1.0, zt0]),
-            ("T1", t1),
-        ],
-        &[
-            ("S", &["P0", "P1", "S2", "S3", "S4"]),
-            ("P", &["P0", "P3", "P2", "P1"]),
-            ("T", &["P0", "S4", "T1", "T0"]),
-            ("step", &["S4", "S3", "T1"]),
-            ("end0", &["P0", "T0", "P3"]),
-            ("end2", &["P1", "P2", "S2"]),
-            ("back", &["P3", "T0", "T1", "S3", "S2", "P2"]),
-        ],
-    )
-}
-
-#[test]
-fn run_probe_b1() {
-    for (what, a) in [("B1 (a=1e-7)", 1e-7), ("B1c (a=1e-3)", 1e-3)] {
-        let b = b1(a);
-        measure(
-            what,
-            &b,
-            &[
-                ("S", "P"),
-                ("T", "P"),
-                ("step", "P"),
-                ("end0", "P"),
-                ("S", "T"),
-                ("end0", "end0"),
-                ("S", "S"),
-            ],
-            &[("S", "P"), ("S", "T"), ("end0", "P"), ("end0", "S")],
-        );
-    }
-}
-
-#[test]
-fn run_probe_b1n() {
-    for (what, a) in [("B1n (a=1e-7)", 1e-7), ("B1nc (a=1e-3)", 1e-3)] {
-        let b = b1n(a);
-        measure(
-            what,
-            &b,
-            &[
-                ("S", "P"),
-                ("T", "P"),
-                ("stepL", "P"),
-                ("stepR", "P"),
-                ("S", "T"),
-                ("S", "S"),
-            ],
-            &[("S", "P"), ("S", "T"), ("stepL", "S"), ("stepR", "S")],
-        );
-    }
-}
-
-#[test]
-fn run_probe_b1t() {
-    for (what, a) in [("B1t (a=1e-7)", 1e-7), ("B1tc (a=1e-3)", 1e-3)] {
-        let b = b1t(a);
-        measure(
-            what,
-            &b,
-            &[("S", "P"), ("T", "P"), ("step", "P"), ("S", "T"), ("S", "S")],
-            &[("S", "P"), ("S", "T"), ("T", "end0")],
-        );
-    }
-}
-
-// ---------------------------------------------------------------- B3
-
-/// B3: B1n revolved. B1n's `(x, y, z)` maps to the cylindrical
-/// `(θ = −K·x, r = 1 + y, z)`, `K = 0.6`: P a planar annular sector in
-/// z = 0 (r in [1, 2]); S the flat cone z = (r − 1)·tan φ (sine 5e-5)
-/// sharing P's inner arc r = 1; S narrow (r to 1 + a) over the middle
-/// of the sector and wide (to r = 2) at both ends; T the 45° cone from
-/// S's narrow far ARC up to the outer cylinder r = 2; walls in planes
-/// through the z axis. The in-band far boundary is the arc S|T, a
-/// curved edge of two cones, `a·tan φ` above P.
-fn b3(a_width: f64) -> Built {
-    use geom::{Curve3, Surface};
-    use geom_core::Vec3;
-    const K: f64 = 0.6;
-    let t = SINE / (1.0 - SINE * SINE).sqrt();
-    let a = a_width * (1.0 - SINE * SINE).sqrt();
-    let h = a * t + (1.0 - a);
-    let local: Vec<(&'static str, P)> = vec![
+const NOTCH_CORNERS: fn(f64) -> [(&'static str, P); 12] = |a_width| {
+    let (t, a, h) = slope(a_width);
+    [
         ("P0", [0.0, 0.0, 0.0]),
         ("P1", [2.0, 0.0, 0.0]),
         ("P2", [2.0, 1.0, 0.0]),
@@ -499,90 +328,162 @@ fn b3(a_width: f64) -> Built {
         ("B2", [2.0, 1.0, t]),
         ("T0", [0.5, 1.0, h]),
         ("T1", [1.5, 1.0, h]),
+    ]
+};
+
+const NOTCH_FACES: &Faces = &[
+    ("S", &["P0", "P1", "B2", "B1", "N1", "N0", "A1", "A0"]),
+    ("P", &["P0", "P3", "P2", "P1"]),
+    ("T", &["N0", "N1", "T1", "T0"]),
+    ("stepL", &["N0", "T0", "A1"]),
+    ("stepR", &["N1", "B1", "T1"]),
+    ("end0", &["P0", "A0", "P3"]),
+    ("end2", &["P1", "P2", "B2"]),
+    ("back", &["P3", "A0", "A1", "T0", "T1", "B1", "B2", "P2"]),
+];
+
+/// **The notch**: the narrow arm in the middle (`x` in `[0.5, 1.5]`),
+/// wide arms both sides, so no vertex of the narrow end sits on an end
+/// wall.
+fn the_notch<T: Lane>(a_width: f64, pose: Pose) -> Built<T> {
+    polyhedron(&NOTCH_CORNERS(a_width), NOTCH_FACES, pose)
+}
+
+/// **The taper**: `S`'s far edge runs from `P0`, on the shared edge, up
+/// to `(1, a, a·t)`, so the narrow end meets the shared edge at one
+/// end and hangs over `P` at the other; `T` holds that tapering edge.
+fn the_taper<T: Lane>(a_width: f64, pose: Pose) -> Built<T> {
+    let (t, a, h) = slope(a_width);
+    // T's plane through P0, S4, T1; T0 at x = 0, y = 1 on it.
+    let s4 = [1.0, a, a * t];
+    let t1 = [1.0, 1.0, h];
+    let n = [
+        s4[1] * t1[2] - s4[2] * t1[1],
+        s4[2] * t1[0] - s4[0] * t1[2],
+        s4[0] * t1[1] - s4[1] * t1[0],
     ];
+    polyhedron(
+        &[
+            ("P0", [0.0, 0.0, 0.0]),
+            ("P1", [2.0, 0.0, 0.0]),
+            ("P2", [2.0, 1.0, 0.0]),
+            ("P3", [0.0, 1.0, 0.0]),
+            ("S2", [2.0, 1.0, t]),
+            ("S3", [1.0, 1.0, t]),
+            ("S4", s4),
+            ("T0", [0.0, 1.0, -n[1] / n[2]]),
+            ("T1", t1),
+        ],
+        &[
+            ("S", &["P0", "P1", "S2", "S3", "S4"]),
+            ("P", &["P0", "P3", "P2", "P1"]),
+            ("T", &["P0", "S4", "T1", "T0"]),
+            ("step", &["S4", "S3", "T1"]),
+            ("end0", &["P0", "T0", "P3"]),
+            ("end2", &["P1", "P2", "S2"]),
+            ("back", &["P3", "T0", "T1", "S3", "S2", "P2"]),
+        ],
+        pose,
+    )
+}
+
+/// **The notch revolved**: the notch's `(x, y, z)` is the cylindrical
+/// `(θ = −0.6·x, r = 1 + y, z)`, moved by `shift`. `P` is a plane
+/// annular sector; `S` the flat cone leaving it about its inner arc at
+/// the same sine, narrow over the middle of the sector; `T` the 45°
+/// cone from `S`'s narrow far ARC up to the outer cylinder; the walls
+/// in planes through the axis. The first end of `S` is an arc of two
+/// cones, with two radial edges that end beside the shared arc.
+fn the_revolved_notch<T: Lane>(a_width: f64, shift: P) -> Built<T> {
+    use geom::{Curve3, Surface};
+    use geom_core::Vec3;
+    const K: f64 = 0.6;
+    let (t, a, _) = slope(a_width);
+    let local = NOTCH_CORNERS(a_width);
+    let moved = |[x, y, z]: P| [x + shift[0], y + shift[1], z + shift[2]];
     let to3 = |[x, y, z]: P| {
         let (r, th) = (1.0 + y, -K * x);
-        [r * th.cos(), r * th.sin(), z]
+        moved([r * th.cos(), r * th.sin(), z])
     };
     let corners: Vec<(&'static str, P)> = local.iter().map(|&(n, p)| (n, to3(p))).collect();
     let loc: BTreeMap<&str, P> = local.iter().copied().collect();
-    let faces: &[(&'static str, &[&'static str])] = &[
-        ("S", &["P0", "P1", "B2", "B1", "N1", "N0", "A1", "A0"]),
-        ("P", &["P0", "P3", "P2", "P1"]),
-        ("T", &["N0", "N1", "T1", "T0"]),
-        ("stepL", &["N0", "T0", "A1"]),
-        ("stepR", &["N1", "B1", "T1"]),
-        ("end0", &["P0", "A0", "P3"]),
-        ("end2", &["P1", "P2", "B2"]),
-        ("back", &["P3", "A0", "A1", "T0", "T1", "B1", "B2", "P2"]),
-    ];
-    let arc_of = |p: P, q: P| -> Option<(f64, f64, f64, f64)> {
-        // (radius, height, θ0, θ1) where p, q share r and z.
-        (p[1] == q[1] && p[2] == q[2] && p[0] != q[0]).then(|| (1.0 + p[1], p[2], -K * p[0], -K * q[0]))
+    // (radius, height, θ0, θ1) of an arc: both ends at one r and z.
+    let arc_of = |p: P, q: P| {
+        (p[1] == q[1] && p[2] == q[2] && p[0] != q[0])
+            .then(|| (1.0 + p[1], p[2], -K * p[0], -K * q[0]))
     };
-    let mid_of = |a_: &str, b_: &str| -> Point3<f64> {
+    let mid_of = |a_: &str, b_: &str| -> Point3<T> {
         let (p, q) = (loc[a_], loc[b_]);
         if arc_of(p, q).is_some() {
-            pt(to3([(p[0] + q[0]) / 2.0, p[1], p[2]]))
+            pt(to3([f64::midpoint(p[0], q[0]), p[1], p[2]]))
         } else {
             let (u, v) = (to3(p), to3(q));
-            pt([(u[0] + v[0]) / 2.0, (u[1] + v[1]) / 2.0, (u[2] + v[2]) / 2.0])
+            pt(core::array::from_fn(|i| f64::midpoint(u[i], v[i])))
         }
     };
-    let spec = |a_: &str, b_: &str| -> geom_brep::EdgeCurveSpec<f64> {
+    let vec = |v: P| Vec3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]));
+    let spec = |a_: &str, b_: &str| -> geom_brep::EdgeCurveSpec<T> {
         let (p, q) = (loc[a_], loc[b_]);
         match arc_of(p, q) {
             Some((r, z, th0, th1)) => {
                 let (n, t0, t1) = if th0 < th1 {
-                    (Vec3::unit_z(), th0, th1)
+                    ([0.0, 0.0, 1.0], th0, th1)
                 } else {
-                    (-Vec3::unit_z(), -th0, -th1)
+                    ([0.0, 0.0, -1.0], -th0, -th1)
                 };
-                let c = Curve3::circle(Point3::new(0.0, 0.0, z), n, r, Vec3::unit_x());
-                geom_brep::EdgeCurveSpec::arc_of_circle(c, t0, t1).expect("a circle")
+                let c = Curve3::circle(
+                    pt(moved([0.0, 0.0, z])),
+                    vec(n),
+                    T::from_f64(r),
+                    vec([1.0, 0.0, 0.0]),
+                );
+                geom_brep::EdgeCurveSpec::arc_of_circle(c, T::from_f64(t0), T::from_f64(t1))
+                    .expect("a circle")
             }
             None => line(pt(to3(p)), pt(to3(q))),
         }
     };
-    let (mut built, edges) = build_gen(&corners, faces, &spec);
+    let (mut built, edges) = topology(&corners, NOTCH_FACES, &spec);
     let tl = tol();
-    let theta_hat = |th: f64| Vec3::new(-th.sin(), th.cos(), 0.0);
+    let frame = |origin: P, axis: P, u: P| geom::Frame::new(pt(moved(origin)), vec(axis), vec(u));
     let wall = |th: f64, out: f64| Surface::Plane {
-        frame: geom::Frame::new(Point3::origin(), theta_hat(th) * out, Vec3::unit_z()),
+        frame: frame(
+            [0.0; 3],
+            [-th.sin() * out, th.cos() * out, 0.0],
+            [0.0, 0.0, 1.0],
+        ),
     };
-    let surfaces: Vec<(&str, Surface<f64>, bool)> = vec![
+    let z = [0.0, 0.0, 1.0];
+    let x = [1.0, 0.0, 0.0];
+    let surfaces: Vec<(&str, Surface<T>, bool)> = vec![
         (
             "P",
             Surface::Plane {
-                frame: geom::Frame::new(Point3::origin(), -Vec3::unit_z(), Vec3::unit_x()),
+                frame: frame([0.0; 3], [0.0, 0.0, -1.0], x),
             },
             true,
         ),
         (
             "S",
             Surface::Cone {
-                frame: geom::Frame::new(Point3::new(0.0, 0.0, -t), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: (1.0 / t).atan(),
+                frame: frame([0.0, 0.0, -t], z, x),
+                half_angle: T::from_f64((1.0 / t).atan()),
             },
             false,
         ),
         (
             "T",
             Surface::Cone {
-                frame: geom::Frame::new(
-                    Point3::new(0.0, 0.0, a * t - 1.0 - a),
-                    Vec3::unit_z(),
-                    Vec3::unit_x(),
-                ),
-                half_angle: core::f64::consts::FRAC_PI_4,
+                frame: frame([0.0, 0.0, a * t - 1.0 - a], z, x),
+                half_angle: T::from_f64(core::f64::consts::FRAC_PI_4),
             },
             false,
         ),
         (
             "back",
             Surface::Cylinder {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 2.0,
+                frame: frame([0.0; 3], z, x),
+                radius: T::from_f64(2.0),
             },
             true,
         ),
@@ -618,22 +519,130 @@ fn b3(a_width: f64) -> Built {
     built
 }
 
-#[test]
-fn run_probe_b3() {
-    for (what, a) in [("B3c (a=1e-3)", 1e-3), ("B3 (a=1e-7)", 1e-7)] {
-        let b = b3(a);
-        measure(
-            what,
-            &b,
-            &[
-                ("S", "P"),
-                ("T", "P"),
-                ("stepL", "P"),
-                ("stepR", "P"),
-                ("S", "T"),
-                ("S", "S"),
-            ],
-            &[("S", "P"), ("S", "T"), ("stepL", "S"), ("stepR", "S")],
-        );
+fn budgets() -> Budgets {
+    Budgets {
+        max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
     }
+}
+
+/// What the door reads of `S` against `P`, and of the whole body, on
+/// tier 3's own facts: a body tier 3 refuses is no row here.
+fn read<T: Lane>(what: &str, built: &Built<T>) -> (Embedding, Embedding) {
+    let band = Band::linear(tol()).unwrap();
+    let geometric = crate::geometric(&built.body, tol())
+        .unwrap_or_else(|e| panic!("{what}: tier 3 passes: {e:?}"));
+    let pair = vec![built.faces["S"], built.faces["P"]];
+    let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
+    (
+        crate::clearance::embedded(&geometric, pair, band, budgets()).verdict,
+        crate::clearance::embedded(&geometric, all, band, budgets()).verdict,
+    )
+}
+
+/// The pair holding the shared edge refuses across it, at the departure.
+fn refuses_at_the_edge(verdict: &Embedding) -> bool {
+    matches!(
+        verdict,
+        Embedding::Refused(EngineRefusal::Uncertified {
+            arm: CertificateArm::Departure,
+            ..
+        })
+    )
+}
+
+/// `S` against `P` over one body, in band (`a = 1e-7`) and its control
+/// (`a = 1e-3`): the first never `Embedded`, by the pair's own refusal
+/// across the shared edge, and the whole body never `Embedded`; the
+/// second `Embedded`.
+fn the_pair_answers<T: Lane>(what: &str, build: &dyn Fn(f64) -> Built<T>) {
+    let scalar = core::any::type_name::<T>();
+    let (pair, body) = read(what, &build(1e-7));
+    assert!(
+        refuses_at_the_edge(&pair),
+        "{what} at {scalar}, in band: S against P refuses across their edge: {pair:?}"
+    );
+    assert!(
+        !matches!(body, Embedding::Embedded),
+        "{what} at {scalar}, in band: the body is never embedded: {body:?}"
+    );
+    let (pair, _) = read(what, &build(1e-3));
+    assert!(
+        matches!(pair, Embedding::Embedded),
+        "{what} at {scalar}, the control: S against P holds: {pair:?}"
+    );
+}
+
+/// **A face in the band beside a shared edge beyond its first end is
+/// never certified by the pair that holds the edge**, on the L, the
+/// notch and the taper, in every pose of [`POSES`], at `f64` and at
+/// `Interval`; each control holds. Red where the run is the face's far
+/// side (`S` stands a metre from the edge's line and the pair
+/// certifies), or the nearest part is read from above.
+#[test]
+fn a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair() {
+    for pose in POSES {
+        for (name, body) in [("the L", 0), ("the notch", 1), ("the taper", 2)] {
+            let what = format!("{name}, {}", pose.name);
+            fn one<T: Lane>(what: &str, body: usize, pose: Pose) {
+                the_pair_answers::<T>(what, &|a| match body {
+                    0 => the_l(a, pose),
+                    1 => the_notch(a, pose),
+                    _ => the_taper(a, pose),
+                });
+            }
+            one::<f64>(&what, body, pose);
+            one::<geom_core::Interval>(&what, body, pose);
+        }
+    }
+}
+
+/// **The same on cones**: the notch revolved, its narrow end an arc of
+/// two cones with radial edges that end beside the shared arc, as built
+/// and a hundred units out, at both scalars. Red as above, and where a
+/// straight edge beside a shared circle is read through the circle's
+/// chords alone (the control's near run then falls a bulge short).
+#[test]
+fn a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair() {
+    for (pose, shift) in [("as built", [0.0; 3]), ("a hundred units out", [100.0, -100.0, 100.0])] {
+        let what = format!("the revolved notch, {pose}");
+        the_pair_answers::<f64>(&what, &|a| the_revolved_notch(a, shift));
+        the_pair_answers::<geom_core::Interval>(&what, &|a| the_revolved_notch(a, shift));
+    }
+}
+
+/// **A control holds whole**: the L, the notch and the revolved notch
+/// with the narrow end five bands clear are `Embedded` over every pair,
+/// at `f64`, as built, a hundred units out and at non-dyadic
+/// coordinates. Two of their walls are read by parts that pass beside a
+/// shared edge's end and run on past it:
+/// - the L's end wall has a vertex hanging five bands over its own
+///   foot, an edge that passes under the low end of the slanted edge the
+///   wall shares with the next. The wall's run from that edge is those
+///   five bands; read off the slanted edge's line alone it is none;
+/// - the revolved notch's outer cylinder has a rim passing `5e-5` under
+///   the low end of a ruling it shares with a step wall, nearer than the
+///   rim's pieces' bulge. Its run from the ruling is that `5e-5`, the
+///   ruling read about the rim's whole circle; by chords alone it is
+///   none.
+///
+/// Not asserted, and the same on this unit's base: the taper runs out
+/// of depth between `T` and `P` in every pose, and the L and the notch
+/// between `P` and a step wall when turned or mirrored
+/// (`work/embedwalk/a-plate-against-a-step-wall-runs-out-of-depth-turned-or-mirrored.md`).
+#[test]
+fn the_controls_are_embedded_whole() {
+    let holds = |what: &str, built: &Built<f64>| {
+        let (_, body) = read(what, built);
+        assert!(matches!(body, Embedding::Embedded), "{what}: {body:?}");
+    };
+    for pose in [POSES[0], POSES[2], POSES[4]] {
+        holds(&format!("the L, {}", pose.name), &the_l(1e-3, pose));
+        holds(&format!("the notch, {}", pose.name), &the_notch(1e-3, pose));
+    }
+    holds("the revolved notch", &the_revolved_notch(1e-3, [0.0; 3]));
+    holds(
+        "the revolved notch, a hundred units out",
+        &the_revolved_notch(1e-3, [100.0, -100.0, 100.0]),
+    );
 }

@@ -1460,9 +1460,20 @@ impl<T: SpanLocate> Chord<T> {
         }
     }
 
-    /// **The least distance between this piece and `other`, from below.**
-    ///
-    /// Read off this chord's line, differences first. A point of
+    /// **The least distance between this piece and `other`, from
+    /// below**: the greater of the two pieces' readings off their own
+    /// chords' lines ([`Self::off_line`]). One alone reads nothing where
+    /// the other piece crosses its line beyond its end and runs back
+    /// over it (an edge passing just under the end of a slanted one):
+    /// off the line the offsets change side, and along it the ranges
+    /// overlap. The segment crossed is then wholly to one side of the
+    /// other's line, and that reading holds.
+    fn below(&self, other: &Self) -> T {
+        self.off_line(other).max(other.off_line(self))
+    }
+
+    /// The least distance between this piece and `other`, from below,
+    /// read off this chord's line, differences first. A point of
     /// `other`'s segment has an offset off the line that is affine along
     /// the segment, so its length is at least its part along any one
     /// direction, taken here as the two ends' offsets' mean; and its
@@ -1474,7 +1485,7 @@ impl<T: SpanLocate> Chord<T> {
     /// Nothing is read through a cover's own near distance: a segment's
     /// from a line parallel to it divides by an enclosure holding zero,
     /// and an arc's from a line in the arc's plane reads zero.
-    fn below(&self, other: &Self) -> T {
+    fn off_line(&self, other: &Self) -> T {
         let (Some(mine), Some(theirs)) = (self.bulge, other.bulge) else {
             return T::zero();
         };
@@ -1607,61 +1618,89 @@ impl<'a, T: SpanLocate> Strangers<'a, T> {
         Self { edges, vertices }
     }
 
-    /// The least of `read` over every part; `None` where there is none.
-    fn least(
-        &self,
-        piece: impl Fn(&Chord<T>) -> T,
-        vertex: impl Fn(Point3<T>) -> T,
-    ) -> Option<Lever<T>> {
-        let edges = self.edges.iter().flat_map(|edge| match edge {
-            Some(chords) => chords.pieces.iter().map(&piece).collect::<Vec<_>>(),
-            None => vec![T::zero()],
-        });
-        edges
-            .chain(self.vertices.iter().map(|&p| vertex(p)))
-            .reduce(T::min)
-            .map(Lever::of_consumed_extent)
+    /// The least of these distances, as a run; `None` where there is
+    /// none.
+    fn least(distances: impl Iterator<Item = T>) -> Option<Lever<T>> {
+        distances.reduce(T::min).map(Lever::of_consumed_extent)
     }
 
     /// **The near run from the edge `shared`** ([`Run`]): the least
     /// distance, from below, between a piece of the shared edge's own
     /// span and a piece of a stranger ([`Chord::below`]).
     ///
-    /// Beside a circular shared edge every piece is also read about the
-    /// whole circle, and the greater bound kept: a concentric rim, and a
-    /// radial edge that ends beside the circle, stand their exact
-    /// distance from it, which the chords under-read by the bulges, so a
-    /// washer thinner than a bulge would read no width. A curved piece
-    /// is read by its cover; a straight one and a vertex by
+    /// **Where either edge is an arc of a circle, the other's pieces are
+    /// also read about that whole circle**, and the greater bound kept.
+    /// The chords under-read by their bulges, and a circle's parts stand
+    /// their exact distance from what is beside it: a concentric rim, a
+    /// radial edge that ends beside the shared circle, a stranger rim
+    /// that passes under the end of a shared ruling. Without it a washer
+    /// thinner than a bulge reads no width. A curved piece is read about
+    /// the circle by its cover; a straight one and a vertex by
     /// [`Chord::below_circle`], since a segment parallel to the circle's
     /// axis has no certified near distance from it through its cover at
-    /// a box scalar.
+    /// a box scalar. An ellipse, a spiric oval and a spline have no such
+    /// reading and are bounded by their chords alone.
     pub fn near_from_edge(&self, shared: &Chords<T>) -> Option<Lever<T>> {
-        let chordal = |other: &Chord<T>| {
-            shared
-                .from()
+        let about = |piece: &Chord<T>, circle: &Core<T>| match &piece.cover {
+            Some(cover) => cover.range_about(&Around::Circle(*circle)).0,
+            None => piece.below_circle(circle),
+        };
+        let from = shared.from();
+        let edges = self.edges.iter().flat_map(|edge| {
+            let Some(chords) = edge else {
+                return vec![T::zero()];
+            };
+            // The shared edge's least distance from the stranger's whole
+            // circle bounds every piece of the stranger.
+            let whole = chords.round.as_ref().and_then(|circle| {
+                from.iter().map(|piece| about(piece, circle)).reduce(T::min)
+            });
+            chords
+                .pieces
                 .iter()
-                .map(|piece| piece.below(other))
+                .map(|other| {
+                    let d = from
+                        .iter()
+                        .map(|piece| piece.below(other))
+                        .reduce(T::min)
+                        .unwrap_or_else(T::zero);
+                    let d = whole.map_or(d, |whole| d.max(whole));
+                    shared
+                        .round
+                        .as_ref()
+                        .map_or(d, |circle| d.max(about(other, circle)))
+                })
+                .collect::<Vec<_>>()
+        });
+        // A vertex has no line of its own: it is read off the shared
+        // pieces' lines alone, which is its distance from each segment.
+        let vertices = self.vertices.iter().map(|&p| {
+            let point = Chord::straight(p, p);
+            let d = from
+                .iter()
+                .map(|piece| piece.off_line(&point))
                 .reduce(T::min)
-                .unwrap_or_else(T::zero)
-        };
-        let read = |piece: &Chord<T>| {
-            let d = chordal(piece);
-            match (&shared.round, &piece.cover) {
-                (Some(circle), Some(cover)) => {
-                    d.max(cover.range_about(&Around::Circle(*circle)).0)
-                }
-                (Some(circle), None) => d.max(piece.below_circle(circle)),
-                (None, _) => d,
-            }
-        };
-        self.least(read, |p| read(&Chord::straight(p, p)))
+                .unwrap_or_else(T::zero);
+            shared
+                .round
+                .as_ref()
+                .map_or(d, |circle| d.max(point.below_circle(circle)))
+        });
+        Self::least(edges.chain(vertices))
     }
 
     /// **The near run from the vertex at `shared`**: the least distance,
     /// from below, from it to a piece of a stranger.
     pub fn near_from_vertex(&self, shared: Point3<T>) -> Option<Lever<T>> {
-        self.least(|piece| piece.below_point(shared), |p| (p - shared).norm())
+        let edges = self.edges.iter().flat_map(|edge| match edge {
+            Some(chords) => chords
+                .pieces
+                .iter()
+                .map(|piece| piece.below_point(shared))
+                .collect::<Vec<_>>(),
+            None => vec![T::zero()],
+        });
+        Self::least(edges.chain(self.vertices.iter().map(|&p| (p - shared).norm())))
     }
 }
 
@@ -2749,6 +2788,11 @@ mod tests {
     /// - an ellipse's arc against a circle's arc bulging toward it, a
     ///   metre apart at their vertices: a metre less the pieces' bulges
     ///   as their covers read them, within a percent (0.9928);
+    /// - a rim passing `5e-5` under the end of a ruling: `5e-5`, the
+    ///   ruling read about the rim's whole circle;
+    /// - an edge passing `5e-8` under the end of a slanted one and
+    ///   running back over it: `5e-8`, off its own line, where off the
+    ///   slanted edge's line it reads nothing;
     /// - a part with no readable geometry reads no distance, and a face
     ///   with no such part has no near run.
     ///
@@ -2829,6 +2873,16 @@ mod tests {
             1e-2,
             "an arc against an arc",
         );
+        // A rim passing `5e-5` under the low end of a ruling of its own
+        // cylinder, nearer than its pieces' bulge.
+        let ruling = segment(p(2.0, 0.0, 5e-5), p(2.0, 0.0, 1.0));
+        let rim = (circle(2.0), (-0.6, 0.6));
+        below(near(&ruling, &[rim], &[]), 5e-5, 1e-12, "a rim under a ruling");
+        // A wall's foot passing five bands under the low end of a
+        // slanted edge, and on past it.
+        let slant = segment(p(0.0, 1e-3, 5e-8), p(0.0, 1.0, 1.0));
+        let foot = segment(p(0.0, 1.0, 0.0), p(0.0, 0.0, 0.0));
+        below(near(&slant, &[foot], &[]), 5e-8, 1e-14, "a foot under an end");
         let base = segment(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
         assert_eq!(near(&base, &[], &[]), None, "no part");
         let unread = Strangers::new(vec![None], vec![p(0.0, 5.0, 0.0)])
