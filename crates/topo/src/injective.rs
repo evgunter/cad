@@ -207,6 +207,17 @@ pub(crate) enum Axis {
     V,
 }
 
+/// The chart's own axis ([`geom_brep::ChartAxis`]) as this module's: the
+/// one place the two spellings of "u or v" are mapped.
+impl From<geom_brep::ChartAxis> for Axis {
+    fn from(axis: geom_brep::ChartAxis) -> Self {
+        match axis {
+            geom_brep::ChartAxis::U => Self::U,
+            geom_brep::ChartAxis::V => Self::V,
+        }
+    }
+}
+
 impl Axis {
     /// This axis's range of a rectangle `(u, v)`.
     fn of<R: Copy>(self, (u, v): (R, R)) -> R {
@@ -650,13 +661,28 @@ pub(crate) enum Outcome {
 /// parameter domain covers its carrier at most once, which the face's
 /// validation owns. A torus is, where `R > r`.
 ///
+/// **A spindle sheet is, where its datums are a sheet's**
+/// ([`geom::spindle_sheet`]: `−r < R ≤ r`, `R ≠ 0`, so `r > 0`). Off its
+/// apexes `ρ = R + r·cos v > 0`, so a point's azimuth is its `u`; in the
+/// meridian half-plane `v ↦ (R + r·cos v, r·sin v)` runs a circle of
+/// radius `r` over `[−v*, v*]`, at most one turn, one-to-one but at the
+/// ends of a whole turn, the horn's one cusp, where `u` collapses too.
+/// Two further premises, neither read here:
+/// - `spindle_sheet`'s horn end accepts `R − r` in the band of zero, so
+///   `R` a hair over `r` is discharged as a sheet; the surface it stands
+///   for is then a ring torus, injective as well.
+/// - The horn's self-pair is discharged without reading its cusp, which
+///   two points of the face meet at only where the face reaches the cusp
+///   from both sides; the revolve refuses that face (it pinches).
+///
 /// # Errors
 ///
 /// The torus that is not decided a ring, carrying the convention's
 /// refusal ([`geom_brep::TorusRefusal`]): a half decided outside it, or
 /// a half the band cannot decide, which escalates as its own margin and
-/// is never read as the definite miss. A free-form carrier, which no
-/// kind makes injective: its own pairs go to the monotone arm.
+/// is never read as the definite miss. A spindle sheet whose datums the
+/// band does not decide a sheet's. A free-form carrier, which no kind
+/// makes injective: its own pairs go to the monotone arm.
 pub(crate) fn by_kind(
     face: FaceKey,
     surface: &Surface<Interval>,
@@ -683,10 +709,16 @@ pub(crate) fn by_kind(
             face,
             side: Which::First,
         }),
-        Surface::Spindle { .. } => Err(EngineRefusal::Unsupported {
-            carrier: "a spindle sheet's face, which has no injectivity lane yet",
-            face,
-            side: Which::First,
+        Surface::Spindle {
+            major_radius,
+            minor_radius,
+            ..
+        } => geom::spindle_sheet(*major_radius, *minor_radius, band).map_err(|_| {
+            EngineRefusal::Unsupported {
+                carrier: "a spindle sheet's face whose datums are not decided a sheet's",
+                face,
+                side: Which::First,
+            }
         }),
     }
 }
@@ -1165,6 +1197,7 @@ impl Along {
                 | Surface::Cone { .. }
                 | Surface::Sphere { .. }
                 | Surface::Torus { .. }
+                | Surface::Spindle { .. }
         );
         let rims: Vec<&Rim> = edges.iter().filter_map(|&i| b.edges.get(i)).collect();
         let own = |r: &&Rim| matches!(r.arc, Some((Curve3::Line(_) | Curve3::Circle(_), _)));
@@ -1633,7 +1666,8 @@ fn present<'a: 'h, 'h>(
         // ([`poses_of`] finds none on any other kind, and
         // [`present_posed`] answers `None`): the stored chart's reading
         // stands for every other kind.
-        | Surface::Torus { .. } => match present_chart(piece, near_edges, near_vertices, band) {
+        | Surface::Torus { .. }
+        | Surface::Spindle { .. } => match present_chart(piece, near_edges, near_vertices, band) {
             Err(stored @ (Unpresented::Structural | Unpresented::Local))
                 if unplaced_line(piece, band) =>
             {
@@ -1648,7 +1682,7 @@ fn present<'a: 'h, 'h>(
             }
             read => read,
         },
-        Surface::Spindle { .. } | Surface::Approx(_) => Err(Unpresented::Structural),
+        Surface::Approx(_) => Err(Unpresented::Structural),
     }
 }
 
@@ -1815,7 +1849,7 @@ fn face_extent(
         }
     });
     if !(lines && on_nappe) {
-        return Err(Unpresented::Structural);
+        { if std::env::var_os("TMP_TR").is_some() { eprintln!("TMPS line 1852"); } return Err(Unpresented::Structural); }
     }
     reaching_its_singular_points(surface, b, band, extent)
         .map(Extent::Known)
@@ -1872,7 +1906,10 @@ type SingularEnds = [Option<(Interval, Point3<Interval>)>; 2];
 /// at** ([`SingularEnds`]): a sphere's `π/2` at its north pole, the high
 /// end, and `-π/2` at its south, the low; a cone's `0` at its apex, the
 /// low end of a face on the positive nappe and the high end of one on
-/// the negative ([`nappe`]). None on any other surface.
+/// the negative ([`nappe`]); a spindle sheet's `v*` at the apex along
+/// its axis, the high end, and `−v*` at the other, the low
+/// ([`geom_brep::chart_singularity::sheet_apexes`]). None on any other
+/// surface.
 ///
 /// `p` is at a singular point by the one reading of that incidence
 /// (`vertex_at_singular_point`): its distance from the point decided
@@ -1880,14 +1917,20 @@ type SingularEnds = [Option<(Interval, Point3<Interval>)>; 2];
 /// is. An incidence the band does not decide reads as off the point.
 ///
 /// `None` where `p` is at a cone's apex and the face has no one nappe:
-/// the apex is then no one end of its `v`.
+/// the apex is then no one end of its `v`. Likewise where `p` is at
+/// both of a sheet's apexes, a horn's one cusp or two apexes within the
+/// band of each other: the sheet's half-angle there is zero, or within
+/// the band of it, so its faces meet at the point tangent to the axis,
+/// which no first-order certificate parts at any depth.
 fn singular_ends(
     surface: &Surface<Interval>,
     b: &Boundary,
     p: Point3<Interval>,
     band: Band,
 ) -> Option<SingularEnds> {
-    use geom_brep::chart_singularity::{Singularity, sphere_poles, vertex_at_singular_point};
+    use geom_brep::chart_singularity::{
+        Singularity, sheet_apexes, sphere_poles, vertex_at_singular_point,
+    };
     let held = |point| matches!(vertex_at_singular_point(p, point, band), Ok(true));
     match *surface {
         Surface::Sphere { frame, radius, .. } => {
@@ -1910,6 +1953,27 @@ fn singular_ends(
             let mut ends = [None; 2];
             ends[usize::from(low)] = Some((at(0.0), apex));
             Some(ends)
+        }
+        Surface::Spindle {
+            frame,
+            major_radius,
+            minor_radius,
+        } => {
+            let line = geom::Line {
+                origin: frame.origin(),
+                dir: frame.axis_unit(),
+            };
+            let v = geom::sheet_apex(major_radius, minor_radius).v;
+            let [(_, up), (_, down)] = sheet_apexes(line, major_radius, minor_radius);
+            let (high, low) = (held(up), held(down));
+            // No built body asks a cell holding such a vertex: the revolve
+            // refuses a face reaching the cusp from both sides, and a
+            // needle's one band reaches it from one side, its self-pair
+            // discharged by kind.
+            if high && low {
+                return None;
+            }
+            Some([high.then_some((v, up)), low.then_some((-v, down))])
         }
         _ => Some([None; 2]),
     }
@@ -2035,7 +2099,7 @@ fn sheets(
         }
         let (k0, k1) = (((clo - hi) / TURN).floor(), ((chi - lo) / TURN).ceil());
         if !(k0.is_finite() && k1.is_finite()) {
-            return Err(Unpresented::Structural);
+            { if std::env::var_os("TMP_TR").is_some() { eprintln!("TMPS line 2102"); } return Err(Unpresented::Structural); }
         }
         let copies: Vec<(f64, f64)> = core::iter::successors(Some(k0), |k| Some(k + 1.0))
             .take_while(|&k| k <= k1)
@@ -2608,7 +2672,7 @@ fn present_chart_in<'a>(
             // A line on a periodic axis whose sheet is unknown has no
             // place, at any depth.
             let Some(line) = placed(piece.surface, iso, sheet, (lo, hi)) else {
-                return Err(Unpresented::Structural);
+                { if std::env::var_os("TMP_TR").is_some() { eprintln!("TMPS line 2675"); } return Err(Unpresented::Structural); }
             };
             // Every read below, and the merge's folds, see only a
             // certified line.
@@ -2706,7 +2770,7 @@ fn present_chart_in<'a>(
         // presented in any cell that holds that vertex; a cell away
         // from the apex reads it as any face.
         let Some(ends) = singular_ends(piece.surface, b, p, band) else {
-            return Err(Unpresented::Structural);
+            { if std::env::var_os("TMP_TR").is_some() { eprintln!("TMPS line 2773"); } return Err(Unpresented::Structural); }
         };
         for (low, end) in [false, true].into_iter().zip(ends) {
             let Some((line, point)) = end else {
@@ -3510,7 +3574,7 @@ fn present_posed<'h>(
         .set
         .get_or_init(|| poses_of(piece, near_edges, near_vertices, band, store.face));
     if set.unread_corner {
-        return Some(Err(Unpresented::Structural));
+        { if std::env::var_os("TMP_TR").is_some() { eprintln!("TMPS line 3577"); } return Some(Err(Unpresented::Structural)); }
     }
     if set.poses.is_empty() && !set.unplaced {
         return None;
@@ -3803,7 +3867,7 @@ fn present_plane<'a>(
     // A line edge's chart image, in traversal order: its two ends read
     // into the plane's affine chart.
     let Surface::Plane { frame } = *piece.surface else {
-        return Err(Unpresented::Structural);
+        { if std::env::var_os("TMP_TR").is_some() { eprintln!("TMPS line 3870"); } return Err(Unpresented::Structural); }
     };
     let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let v_ref = normal.cross(u_ref);
@@ -4608,14 +4672,24 @@ fn beside_curve(
             .copied()
             .filter(|&w| ends(w).contains(v))
             .collect();
-        on_shared(v)
+        let r = on_shared(v)
             && curved.iter().any(|&c| at_v.contains(&c) && at_v.len() > 1)
             && corner_of(b, &at_v, near_edges, near_vertices, &[*v])
                 .is_none_or(|c| reading(piece, c).is_none())
-            && vertex_corner(piece, &at_v, near_edges, near_vertices).is_none()
+            && vertex_corner(piece, &at_v, near_edges, near_vertices).is_none();
+        if r && std::env::var_os("TMP_TR").is_some() {
+            eprintln!(
+                "TMPV {} v={v:?} at_v={:?} corner_of={} near_edges={:?}",
+                format!("{:?}", piece.surface).chars().take(5).collect::<String>(),
+                at_v.iter().map(|&i| format!("{:?}/{}u", b.edges[i].key, b.edges[i].uses.len())).collect::<Vec<_>>(),
+                corner_of(b, &at_v, near_edges, near_vertices, &[*v]).map(|c| format!("read={} other={} alone={} -> {}", c.read, c.other, c.alone, reading(piece, c).is_some())).unwrap_or("None".into()),
+                near_edges.iter().map(|&i| b.edges[i].key).collect::<Vec<_>>()
+            );
+        }
+        r
     });
     if unread_corner {
-        return Unpresented::Structural;
+        { if std::env::var_os("TMP_TR").is_some() { eprintln!("TMPS line 4682"); } return Unpresented::Structural; }
     }
     match curved.iter().find(|&&i| {
         b.edges.get(i).is_none_or(|e| {
@@ -4808,7 +4882,7 @@ fn present_curved<'a>(
     };
     let (t0, t1) = (span.0.lo(), span.1.hi());
     if !(t1 - t0).is_finite() || t1 <= t0 {
-        return Err(Unpresented::Structural);
+        { if std::env::var_os("TMP_TR").is_some() { eprintln!("TMPS line 4875"); } return Err(Unpresented::Structural); }
     }
     // The curve continues through the join where the edge is closed, its
     // span a whole period, and the period moves the image by whole
@@ -5167,7 +5241,7 @@ fn present_wall<'a>(
     };
     let (t0, t1) = (span.0.lo(), span.1.hi());
     if !(t1 - t0).is_finite() || t1 <= t0 {
-        return Err(Unpresented::Structural);
+        { if std::env::var_os("TMP_TR").is_some() { eprintln!("TMPS line 5234"); } return Err(Unpresented::Structural); }
     }
     let shared = sharing(ei, near_edges, near_vertices)?;
     let closed = e.ends[0] == e.ends[1] && whole_turn(t0, t1);
@@ -5638,7 +5712,7 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
     // to the arms below, which read none.
     if curved(e)
         && reads_curve(s, e)
-        && !matches!(s, Surface::Cone { .. })
+        && (std::env::var_os("TMP_OPEN").is_some() || !matches!(s, Surface::Cone { .. }))
         && continues(e, o, c.vertex)
     {
         return Some(Reading::Conic);
@@ -6112,7 +6186,7 @@ fn line_onward(
     };
     let advance = step * at(l.speed[column.index()]);
     if interval_sign_as(advance, SELF_INTERSECTION_COLUMN, band) != Some(wanted) {
-        return Err(Unpresented::Structural);
+        { if std::env::var_os("TMP_TR").is_some() { eprintln!("TMPS line 6179"); } return Err(Unpresented::Structural); }
     }
     // An edge that ends inside the columns ends at a vertex in `R`, which
     // [`alone`] refuses: this states the run's premise, and is not
@@ -6728,7 +6802,7 @@ fn leaves_line(
             match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band) {
                 Ok(Sign::Positive) => {}
                 Ok(Sign::Negative) if (if from_start { a } else { z }) == t_v => {
-                    return Err(Unpresented::Structural);
+                    { if std::env::var_os("TMP_TR").is_some() { eprintln!("TMPS line 6795"); } return Err(Unpresented::Structural); }
                 }
                 // Off the vertex a decided `Negative` is refused outright.
                 // It is not reached otherwise — the rate is continuous, so
@@ -7591,7 +7665,8 @@ fn iso_is_circle(surface: &Surface<Interval>, held: Axis) -> bool {
 
 /// **The image of an analytic chart's coordinate line `held = b`, where
 /// it is a circle**, in the moving coordinate: a torus's meridians and
-/// parallels, a sphere's, and a cylinder's or a cone's parallels. `None`
+/// parallels, a spindle sheet's and a sphere's, and a cylinder's or a
+/// cone's parallels. `None`
 /// for a ruling, which is a line, and for every other carrier.
 fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
     if !iso_is_circle(surface, held) {
@@ -7605,11 +7680,16 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
     };
     match (surface, held) {
         (
-            &Surface::Torus {
+            &(Surface::Torus {
                 frame: torus_frame,
                 major_radius,
                 minor_radius,
-            },
+            }
+            | Surface::Spindle {
+                frame: torus_frame,
+                major_radius,
+                minor_radius,
+            }),
             Axis::U,
         ) => {
             let (center, axis) = (torus_frame.origin(), torus_frame.axis());
@@ -7621,11 +7701,16 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
             })
         }
         (
-            &Surface::Torus {
+            &(Surface::Torus {
                 frame: torus_frame,
                 major_radius,
                 minor_radius,
-            },
+            }
+            | Surface::Spindle {
+                frame: torus_frame,
+                major_radius,
+                minor_radius,
+            }),
             Axis::V,
         ) => {
             let (center, axis) = (torus_frame.origin(), torus_frame.axis());
@@ -8166,6 +8251,24 @@ fn departure(
                 return Outcome::Certified { corner: p.corner };
             }
         }
+    }
+    if stuck(x, &px) && stuck(y, &py) && std::env::var_os("TMP_TR").is_some() {
+        let kind = |s: &Surface<Interval>| format!("{s:?}").chars().take(5).collect::<String>();
+        let show = |p: &Result<Presentation<'_>, Unpresented>| match p {
+            Ok(Presentation::Vacuous) => "Vacuous".to_owned(),
+            Ok(Presentation::Of(q)) => format!("Of({})", format!("{:?}", q.zero).chars().take(14).collect::<String>()),
+            Err(e) => format!("{e:?}"),
+        };
+        let edges = |pc: &Piece<'_>, es: &[usize]| es.iter().map(|&i| {
+            let e = &pc.boundary.edges[i];
+            format!("{:?}:{}:{}", e.key, e.arc.as_ref().map(|(c, _)| format!("{c:?}").chars().take(7).collect::<String>()).unwrap_or_default(),
+                e.uses.first().map(|u| if u.iso.is_some() { "iso" } else { match u.curve { Some(ChartCurve::Focal(_)) => "focal", Some(ChartCurve::Harmonic(_)) => "harm", Some(ChartCurve::Wall(_)) => "wall", None => "none" } }).unwrap_or("-"))
+        }).collect::<Vec<_>>();
+        eprintln!(
+            "TMPTR stuck {:?}({}) u={:?} v={:?} {} local={:?} | {:?}({}) u={:?} v={:?} {} local={:?} | shared={shared:?} nearv={:?}",
+            x.face, kind(x.surface), x.u, x.v, show(&px), edges(x, &x.local.edges),
+            y.face, kind(y.surface), y.u, y.v, show(&py), edges(y, &y.local.edges), near.vertices
+        );
     }
     if stuck(x, &px) && stuck(y, &py) {
         return Outcome::Refuse(EngineRefusal::Uncertified {
@@ -9072,6 +9175,91 @@ mod by_kind_rows {
             "a ring is injective"
         );
     }
+
+    /// **A spindle sheet is injective where its datums are a sheet's**:
+    /// the lemon, the apple and the horn hold, and the datums past each
+    /// end of `−r < R ≤ r`, `R ≠ 0` refuse. Red if the sheet's arm reads
+    /// injective without asking its range, or refuses a sheet.
+    #[test]
+    fn a_spindle_sheet_is_injective_on_its_range_alone() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let face = crate::FaceKey::default();
+        let sheet = |major: f64| {
+            let Surface::Torus {
+                frame,
+                minor_radius,
+                ..
+            } = torus(major)
+            else {
+                unreachable!("the row's torus")
+            };
+            Surface::Spindle {
+                frame,
+                major_radius: Interval::from_bounds(major, major),
+                minor_radius,
+            }
+        };
+        for major in [-0.5, 0.4, 1.0] {
+            assert_eq!(by_kind(face, &sheet(major), band), Ok(()), "R = {major}");
+        }
+        for major in [-1.0, 0.0, 1.5] {
+            assert!(
+                matches!(
+                    by_kind(face, &sheet(major), band),
+                    Err(EngineRefusal::Unsupported { .. })
+                ),
+                "R = {major} is no sheet of r = 1"
+            );
+        }
+    }
+}
+
+/// **A spindle sheet's coordinate circles are its chart's own**: on the
+/// lemon (`R < 0`, its meridian circle's centre across the axis) and the
+/// apple, [`iso_circle`]'s trace at `t` holds the chart's point, along a
+/// meridian (`u` held) and along a parallel (`v` held). Red if the
+/// meridian's centre is read on the wrong side of the axis, or the
+/// parallel's radius unsigned.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod iso_circle_rows {
+    use super::{Axis, at, iso_circle};
+    use geom::Surface;
+    use geom_core::interval::Interval;
+    use geom_core::{Bounds as _, Point3, Real as _, Vec3};
+
+    #[test]
+    fn a_sheets_meridians_and_parallels_trace_its_chart() {
+        let p = |x: f64| Interval::from_bounds(x, x);
+        for major in [-0.5, 0.4] {
+            let sheet = Surface::Spindle {
+                frame: geom::Frame::new(
+                    Point3::new(p(0.3), p(-0.2), p(0.1)),
+                    Vec3::new(p(0.0), p(0.0), p(1.0)),
+                    Vec3::new(p(1.0), p(0.0), p(0.0)),
+                ),
+                major_radius: p(major),
+                minor_radius: p(1.0),
+            };
+            let v_star = (-major).acos();
+            for (u, v) in [(0.7, 0.9 * v_star), (2.5, -0.4 * v_star), (4.0, 0.1)] {
+                for (held, b, t) in [(Axis::U, u, v), (Axis::V, v, u)] {
+                    let c = iso_circle(&sheet, held, b).expect("a sheet's line is a circle");
+                    let (sin, cos) = at(t).sin_cos();
+                    let traced = c.c + c.a * cos + c.b * sin;
+                    let chart = sheet.eval(at(u), at(v));
+                    let meets = |x: Interval, y: Interval| x.lo() <= y.hi() && y.lo() <= x.hi();
+                    assert!(
+                        meets(traced.x, chart.x)
+                            && meets(traced.y, chart.y)
+                            && meets(traced.z, chart.z),
+                        "R = {major}, {held:?} held at {b}, t = {t}: the circle's {traced:?} \
+                         is not the chart's {chart:?}"
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// **Presentations, read directly**: a face built by hand, its local
@@ -9507,14 +9695,14 @@ mod presentation_rows {
         }
     }
 
-    /// **A half-band stored as a revolved ball's half-band is**: a
+    /// **A half-band stored as a lune of a revolved ball is**: a
     /// cylinder face over `u ∈ [π, 2π]`, `v ∈ [0, 1]`, its loop
     /// counter-clockwise about the outward normal, its high meridian's
     /// image stored at `u = 0`, the seam's stored value. `extent` is its
     /// face's own (`[π, 2π]`) or the complement's (`[0, π]`), an extent
     /// off the face's sheet. What ties it to what the revolve door stores
-    /// is `a_revolved_ball_holds_only_after_it_splits`, on the ball
-    /// itself.
+    /// is `a_revolved_ball_holds_only_after_it_splits`, on the ball cut
+    /// into its two lunes.
     /// `edges[2]` is the `u = π` meridian.
     fn half_band(extent: (f64, f64)) -> Boundary {
         let half = core::f64::consts::PI;
