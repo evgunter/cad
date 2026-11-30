@@ -656,7 +656,8 @@ pub fn assert_circle_census(
 
 /// **The edges `rim` cover the circle `at` exactly once**: each lies on
 /// it ([`assert_circle`]), and their stored parameter spans sum to one
-/// full turn, `2π`, within `within.angle` radians. With the chain
+/// full turn (the carrier's own period, [`geom::Curve3::period`]),
+/// within `within.angle` radians. With the chain
 /// [`topo::query::rim_of`] hands back closing, a sum of one turn is a
 /// cover with no gap and no lap.
 ///
@@ -672,16 +673,20 @@ pub fn assert_closed_circle(
     within: Within,
     what: &str,
 ) {
+    let mut turn = None;
     let turned: f64 = rim
         .iter()
         .map(|&e| {
-            let (t0, t1) = assert_circle(body, e, at, within, what).params();
+            let c = assert_circle(body, e, at, within, what);
+            turn = turn.or_else(|| c.carrier().period().map(|p| p.length()));
+            let (t0, t1) = c.params();
             (t1 - t0).abs()
         })
         .sum();
+    let turn = turn.unwrap_or_else(|| panic!("{what}: the rim has a circle to turn round"));
     assert!(
-        (turned - core::f64::consts::TAU).abs() < within.angle,
-        "{what}: the rim's {} arcs cover the circle once, but they turn {turned} rad",
+        (turned - turn).abs() < within.angle,
+        "{what}: the rim's {} arcs cover the circle once ({turn} rad), but they turn {turned} rad",
         rim.len()
     );
 }
