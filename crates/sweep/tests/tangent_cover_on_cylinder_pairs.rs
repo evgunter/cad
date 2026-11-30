@@ -516,3 +516,52 @@ fn the_capsules_joint_refuses_at_the_crossing_layer() {
         );
     }
 }
+
+/// Every edge of `b` whose box (its cover's, at the sweep's pad) is not
+/// inside the box of a face it bounds, with both boxes.
+pub(crate) fn edge_boxes_outside_their_faces(b: &Body<f64>) -> Vec<String> {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let pad = band.escalate() + 2.0 * band.zero();
+    let mut out = Vec::new();
+    for (ek, e) in b.edges() {
+        let eb = topo::edge_cover(b, ek).map(|c| c.aabb(pad));
+        for he in [e.he_plus, e.he_minus] {
+            let f = b.face_of_half_edge(he).unwrap();
+            let fb = topo::face_cover(b, f, band).map(|c| c.aabb(pad));
+            let inside = match (&eb, &fb) {
+                (Ok(e), Ok(f)) => {
+                    e.min_x >= f.min_x
+                        && e.min_y >= f.min_y
+                        && e.min_z >= f.min_z
+                        && e.max_x <= f.max_x
+                        && e.max_y <= f.max_y
+                        && e.max_z <= f.max_z
+                }
+                _ => false,
+            };
+            if !inside {
+                out.push(format!("{ek:?} in {f:?}: {eb:?} against {fb:?}"));
+            }
+        }
+    }
+    out
+}
+
+/// **An edge's box lies inside each face it bounds**, at the sweep's
+/// pad, on the arc-joint plates and the capsule (the rounded stack's
+/// plates: `reach_continuation`). Wherever the sweep meets an edge
+/// against a face of the other operand, the boxes of the edge's own
+/// faces meet that face too, so the glue door is asked about each pair
+/// the edge's touch could need.
+#[test]
+fn an_edges_box_lies_inside_its_faces_boxes() {
+    for (what, b) in [
+        ("the inside plate", plate(Outline::Inside, 0.0)),
+        ("the S plate", plate(Outline::S, 1.0)),
+        ("the cut-back plate", plate(Outline::CutBack, 1.0)),
+        ("the capsule", capsule()),
+    ] {
+        let outside = edge_boxes_outside_their_faces(&b);
+        assert!(outside.is_empty(), "{what}: {outside:#?}");
+    }
+}

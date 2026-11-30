@@ -1112,3 +1112,18 @@ fn a_rod_continuing_a_fillet_is_covered_by_the_glued_line_touch() {
     }
     assert!(covered > 0, "some tangent edge implies a line touch");
 }
+
+/// **An edge's box lies inside each face it bounds** on the rounded
+/// stack's plates
+/// (`tangent_cover_on_cylinder_pairs::an_edges_box_lies_inside_its_faces_boxes`).
+#[test]
+fn the_rounded_plates_edge_boxes_lie_inside_their_faces() {
+    for (what, b) in [
+        ("rounded", plate(rounded(R), 0.0)),
+        ("cut back", plate(rounded_west(R), 1.0)),
+        ("the corner rod", corner_rod(R, 1.0, 1.0)),
+    ] {
+        let outside = crate::tangent_cover_on_cylinder_pairs::edge_boxes_outside_their_faces(&b);
+        assert!(outside.is_empty(), "{what}: {outside:#?}");
+    }
+}

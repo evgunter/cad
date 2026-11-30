@@ -342,15 +342,18 @@ profile is the structural form of the same fact.
 **The crossing layer's one-sided cover.** An edge touching the other
 operand's carrier — a root at an end, its interior uncertified — is
 recorded at its endpoints only when the edge's parent carrier is
-certified to lie in one closed side of that carrier.
+certified to lie in one closed side of that carrier. The crossing
+layer decides no tangency itself: the cover's sources are the glue
+door's records, and an operand's own tangent edges certify nothing
+across operands.
 
 *Sources.* That certificate comes from exactly these glues of the
 parent with the target: a verified `Rest` (residual ≡ 0), a verified
 continuation, a glued `Tangent` (along a line from the witness lane, a
 global side by the lane's own contract; along a rim, as below), or a
-rim junction. An operand's own edge described `TangentIntersection` is
-no source. Where a face across one touches the other operand along a
-line, the glue door glues that touch. The one-profile capsule's joint
+rim junction. Where a face across an operand's own edge described
+`TangentIntersection` touches the other operand along a line, the glue
+door glues that touch. The one-profile capsule's joint
 circle is the case measured without one: the door glues no tangency
 between its half ball and the wall of a coaxial rod reaching past the
 joint, so that crossing keeps its typed door.
@@ -371,7 +374,7 @@ tell the two apart.
 parent face, and an endpoint off the carrier is eventless only on that
 side. It is never read from values: a root verdict of "tangent" is a
 band decision, so a graze within the band refuses, and an exact tangency
-is reached only through structure or a glue.
+is reached only through a glue.
 
 *An end on a junction's rim.* Where an edge's parent face and the
 target face were glued a junction on a rim (C4's `Junction` row: both
