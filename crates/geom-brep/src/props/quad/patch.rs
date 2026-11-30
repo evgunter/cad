@@ -23,7 +23,7 @@ use super::net::{
 use super::rational::rational_patch;
 use super::run::{
     Accept, CellLane, CellRead, CellRounds, CellsRun, FaceCutBounds, KERNEL_QUESTION_WORK, LaneEnd,
-    LaneRun, LaneStop, RoundWindow, drive_rounds, face_extent,
+    LaneRun, LaneStop, RoundWindow, count_cell_rounds, drive_rounds, face_extent,
 };
 use crate::props::PropsError;
 use crate::props::bracket::pt;
@@ -229,7 +229,9 @@ pub fn nurbs_patch_face_rounds<T: Decide>(
 /// `rounds` asks of it ([`CellsRun`]): a walk that spends one budget
 /// over many faces refines the cells whose next round buys the most,
 /// whichever face they lie on. The exact per-span arm has no rounds: it
-/// answers as one cell at its floor.
+/// answers as one cell at its floor. A reading that reads every cell
+/// carries the face's area, and asks its extent gate
+/// (`props_quad_face_extent`) of it.
 ///
 /// # Errors
 ///
@@ -249,18 +251,32 @@ pub fn nurbs_patch_face_cells<T: Decide>(
         boundary_defect,
         band,
         |lane| match lane {
-            PatchLane::Cells(lane) => (lane.read)(rounds),
-            PatchLane::Exact { bounds, .. } => Ok(CellsRun {
-                cells: vec![Some(CellRead {
-                    round: 0,
-                    flux: bounds.flux,
-                    removable: 0.0,
-                    spent: 0,
-                    next_cost: 0,
-                })],
-                rest: Interval::zero(),
-                area: Some(bounds.area),
-            }),
+            PatchLane::Cells(lane) => {
+                let read = (lane.read)(rounds)?;
+                count_cell_rounds(read.cells.iter().flatten().count());
+                // The area is read once, on the reading of every cell,
+                // and its extent gate is asked of that reading: no round
+                // changes the area, so the reading a walk stops at holds
+                // the same one.
+                if let Some(area) = read.area {
+                    (lane.gate)(area)?;
+                }
+                Ok(read)
+            }
+            PatchLane::Exact { bounds, gate } => {
+                gate()?;
+                Ok(CellsRun {
+                    cells: vec![Some(CellRead {
+                        round: 0,
+                        flux: bounds.flux,
+                        removable: 0.0,
+                        spent: 0,
+                        next_cost: 0,
+                    })],
+                    rest: Interval::zero(),
+                    area: Some(bounds.area),
+                })
+            }
         },
     )
 }

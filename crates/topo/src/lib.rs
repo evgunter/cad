@@ -1014,6 +1014,14 @@ pub mod test_support {
     }
     pub use crate::test_support_samples::{arc_end_clear_of_corners, validation_error_samples};
 
+    /// **Runs `f` with the validity gate on this thread asking a body's
+    /// signs within `budget`** rather than the kernel's constant: the
+    /// planted lever a row reaches a sign the gate's budget runs out on
+    /// with, where every body it can build settles under the constant.
+    pub fn with_gate_budget<R>(budget: crate::Budget, f: impl FnOnce() -> R) -> R {
+        crate::props::settle::with_gate_budget(budget, f)
+    }
+
     /// Runs `f` with every boolean on this thread taking its vertex
     /// pairs, and each pair's crossing records, in reverse order, and
     /// returns how many reductions inside [`ops_under_test`] held two

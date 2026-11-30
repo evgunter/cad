@@ -94,6 +94,22 @@ enum Spendable {
     Work(usize),
 }
 
+#[cfg(any(test, feature = "test-support"))]
+std::thread_local! {
+    /// The gate budget a row plants on this thread ([`Budget::gate`]).
+    static GATE_BUDGET: core::cell::Cell<Option<Budget>> = const { core::cell::Cell::new(None) };
+}
+
+/// Runs `f` with the validity gate on this thread asking its signs
+/// within `budget` ([`Budget::gate`]).
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn with_gate_budget<R>(budget: Budget, f: impl FnOnce() -> R) -> R {
+    let before = GATE_BUDGET.with(|held| held.replace(Some(budget)));
+    let out = f();
+    GATE_BUDGET.with(|held| held.set(before));
+    out
+}
+
 impl Budget {
     /// `readings` times the work of reading the measured surface once.
     /// The door refuses one that is not finite or is less than one
@@ -109,6 +125,17 @@ impl Budget {
     pub(crate) const KERNEL: Self = Self(Spendable::Work(
         geom_brep::props::quad::KERNEL_QUESTION_WORK,
     ));
+
+    /// **The budget the validity gate asks a body's signs within**:
+    /// [`Self::KERNEL`], or on this thread the one a row plants
+    /// ([`crate::test_support::with_gate_budget`]).
+    pub(crate) fn gate() -> Self {
+        #[cfg(any(test, feature = "test-support"))]
+        if let Some(planted) = GATE_BUDGET.with(core::cell::Cell::get) {
+            return planted;
+        }
+        Self::KERNEL
+    }
 
     /// A fixed amount of `work`: the kernel's form, for the rows that
     /// measure as the kernel's own questions do.

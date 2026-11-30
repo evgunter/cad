@@ -99,6 +99,13 @@ fn unit(reach: f64) -> f64 {
     crate::common::box_unit(reach, crate::common::FAR_END, eps / 1024.0)
 }
 
+/// **The work the strip's gate is planted to ask its signs within**
+/// ([`an_undecided_sign_with_the_schedule_run_out_refuses`]). Measured
+/// at ε = 1e-9: at `2.5e5`, `1e6`, `4e6` and `14.25e6` the `1e-1` strip
+/// settles at round 0 and the `1e-10` strip's sign stays open; within
+/// `geom_brep::props::quad::KERNEL_QUESTION_WORK` it settles.
+const STRIP_GATE_WORK: usize = 1_000_000;
+
 /// The strip's scale, in [`unit`]s: `1e14`, reaching `1e14` (its half
 /// width and its height are `s`).
 const STRIP: f64 = 1.0e14;
@@ -222,17 +229,18 @@ fn a_relation_run_out_at_the_wall_is_the_refusal_carrying_the_bracket() {
 /// **The fixture** is `common::strip_section`'s thin curved strip:
 /// two large rational walls whose fluxes nearly cancel, so the volume
 /// is `≈ 2·s·delta` per unit height while the enclosure width is the
-/// walls' own. At `s = 1e14·ε` no wall reaches the reporting target
-/// at any ε (each stops at the work wall after 11 rounds, 2.489e-5 m
-/// against 1.024e-6 m at ε = 1e-9), so the sign walk runs the schedule
-/// out wherever the sign stays open: at `delta/s = 1e-1` it settles and
+/// walls' own. At `s = 1e14·ε` the walls do not reach the reporting
+/// target at any ε within the pinned budget (the row asserts it of every
+/// admitted strip), so the sign walk runs the schedule out wherever the
+/// sign stays open: at `delta/s = 1e-1` it settles and
 /// the number is a bracket, and at `1e-10` it does not settle and check 7
-/// refuses `VolumeSignUnresolved` (measured at 1e-9; `1e-8` settles, so
-/// the refusing arm sits two decades past it). The scale was `1e12·ε`
-/// and the thin arm `1e-8` while every lane stopped at its round cap
-/// and refused a face at round 0 on a predicted last round: the walls
-/// now refine to the work wall, which certifies the `1e12·ε` strip's
-/// number and settles its `1e-8` sign.
+/// refuses `VolumeSignUnresolved`. The schedule run out is planted:
+/// the gate asks the signs within [`STRIP_GATE_WORK`]
+/// ([`topo::test_support::with_gate_budget`]), since within the kernel's
+/// own constant one budget spent widest first over both walls settles
+/// the `1e-10` sign too, and the loft builds no thinner strip. The scale
+/// was `1e12·ε` and the thin arm `1e-8` while every lane stopped at its
+/// round cap and refused a face at round 0 on a predicted last round.
 /// The family's disposition is a function of `delta/s` alone, which is
 /// why two thicknesses pin the same two arms at every ε row rather than
 /// going vacuous at one of them. Both traversal senses are built; the
@@ -255,8 +263,13 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
             let label = format!("strip rel={rel:e} reversed={reversed}");
             let body = strip_loft(s, rel * s, reversed)
                 .unwrap_or_else(|| panic!("{label}: the strip lofts at every ε row"));
-            let gated = topo::validate_geometric_certificate(&body, tol);
-            let plain = topo::validate_geometric(&body, tol);
+            let planted = || topo::Budget::work(STRIP_GATE_WORK);
+            let gated = topo::test_support::with_gate_budget(planted(), || {
+                topo::validate_geometric_certificate(&body, tol)
+            });
+            let plain = topo::test_support::with_gate_budget(planted(), || {
+                topo::validate_geometric(&body, tol)
+            });
             assert_eq!(
                 gated.is_ok(),
                 plain.is_ok(),
@@ -653,9 +666,12 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
 /// - A bound `1e-5` of the volume above it straddles at round 0, so the
 ///   walk REFINES, and then settles `≤` as holding on a narrower
 ///   enclosure.
-/// - The volume itself is the threshold: the walk refines while the
-///   enclosure straddles the band and STOPS IN IT (`Stop::Band`) on a
-///   narrower enclosure, where no narrower one decides it.
+/// - The volume itself, its closed form `(3 + π/2)·s³`, is the
+///   threshold: the walk refines while the enclosure straddles the band
+///   and STOPS IN IT (`Stop::Band`) on a narrower enclosure, where no
+///   narrower one decides it. (A measured midpoint is no threshold: an
+///   enclosure narrower than the one it was read from can lie wholly on
+///   one side of it.)
 ///
 /// Each ask is recorded under the relation's name, so the walks that
 /// refine record more of it than the one that settles at round 0.
@@ -713,7 +729,7 @@ fn a_relation_refines_a_quadrature_face_and_settles_or_stops_in_the_band() {
         near < round_zero,
         "it refined past round 0: width {near:e} against round 0's {round_zero:e}"
     );
-    let (stop, at, asked_at) = ask(v);
+    let (stop, at, asked_at) = ask((3.0 + core::f64::consts::FRAC_PI_2) * s.powi(3));
     assert_eq!(
         stop,
         Stop::Band,

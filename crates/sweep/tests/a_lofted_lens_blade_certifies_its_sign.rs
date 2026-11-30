@@ -136,7 +136,7 @@ const TUBE: f64 = 4.096e12;
 /// The blade certifies: tier 3 admits it on a positive enclosure, the
 /// reporting door measures it at the default ε and looser, and the
 /// number sits in the gate's bracket. At ε = 1e-9:
-/// `0.034605927320410755 ± 1.04e-6` m³, which holds the body's volume
+/// `0.03460595556862933 ± 9.93e-7` m³, which holds the body's volume
 /// as an independent quadrature of its two walls measures it (its own
 /// rational de Boor and Gauss–Legendre per knot span, about a point on
 /// both caps' planes), `0.0346059453481`.
@@ -174,8 +174,8 @@ fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
                         measured.enclosure.volume_pad.to_bits()
                     ),
                     (
-                        0.034_605_927_320_410_755_f64.to_bits(),
-                        1.035_232_624_013_726_6e-6_f64.to_bits()
+                        0.034_605_955_568_629_33_f64.to_bits(),
+                        9.929_642_618_885_146e-7_f64.to_bits()
                     ),
                     "the blade's bits at the default ε: {measured:?}"
                 );

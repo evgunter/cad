@@ -6668,7 +6668,7 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
             tol,
             quad,
             crate::props::FaceWalk::Mapped,
-            crate::props::Budget::KERNEL,
+            crate::props::Budget::gate(),
         ) {
             Ok(certificate) => {
                 unmeasured.push(None);

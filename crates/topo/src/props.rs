@@ -7607,6 +7607,12 @@ mod wiring_rows {
             return Err("cut_face_rounds is not `quad_lane::cut_face_rounds`");
         }
         if !std::ptr::fn_addr_eq(
+            QuadLane::<T>::certified().cut_face_cells,
+            quad_lane::cut_face_cells::<T> as fn(_, _, _, _, _, _, _, _) -> _,
+        ) {
+            return Err("cut_face_cells is not `quad_lane::cut_face_cells`");
+        }
+        if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().closed_form,
             quad_lane::closed_form::<T> as fn(_, _, _, _, _, _, _) -> _,
         ) {

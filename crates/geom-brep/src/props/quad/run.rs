@@ -248,6 +248,16 @@ pub(in crate::props) fn face_extent<T: Decide>(
 #[cfg(any(test, feature = "test-support"))]
 static ROUNDS_RUN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
+/// Counts `cells` reads toward [`ROUNDS_RUN`]: a knot-span cell read
+/// at a round is one round of that cell, so a one-cell face read at a
+/// round counts as the whole-face [`Run`] does.
+pub(in crate::props) fn count_cell_rounds(cells: usize) {
+    #[cfg(any(test, feature = "test-support"))]
+    ROUNDS_RUN.fetch_add(cells, core::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = cells;
+}
+
 /// `run`'s answer, and the face-lane rounds it ran ([`ROUNDS_RUN`]).
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]

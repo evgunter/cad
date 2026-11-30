@@ -1,7 +1,7 @@
 ---
 id: no-walk-asks-the-face-extent-gate
 kind: issue
-title: no walk asks a quadrature face's extent gate since a resolution is read over the whole surface
+title: the one-cell lanes' walks ask no quadrature face's extent gate since a resolution is read over the whole surface
 status: open
 opened: 2026-11-29
 priority: P3
@@ -30,7 +30,14 @@ reaches `DegenerateFace` on a non-positive lever). A face with no
 certified extent inside a body whose other faces carry the area is
 therefore no longer refused by a measurement that meets its resolution.
 
-Measured: `sweep`'s
+The rectangle lane's cell door (`quad::nurbs_patch_face_cells`) asks it
+of the reading that carries the face's area, its first, in both its
+cell and its exact per-span arm; no round changes that area. What
+remains open is the one-cell lanes (rotational, trimmed, the Taylor
+and spiric lanes), which a walk reads through single-round windows and
+whose `Run::ask` gate fires only on an accepted round.
+
+Measured: before the cell door asked it, `sweep`'s
 `mass_props_are_thread_count_invariant::the_roster_records_the_props_lanes_own_verdicts`
 found no `props_quad_*` verdict in the loft prism's walk (its walls take
 the exact per-span arm, whose one pass the walk never accepts).
