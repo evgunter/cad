@@ -1481,7 +1481,7 @@ mod tests {
     /// edge at 60 stations (480 queries). A query counts where any frame
     /// answers otherwise than the first. With the legs started at
     /// `surface.eval(uv)`, the chart's round trip of the foot, 142 did;
-    /// started at the foot, 35 on frames squared where they are stated,
+    /// started at the foot, 33 on frames squared where they are stated,
     /// each a frame that answers where another refuses: none answers
     /// against another.
     /// What is left is the frame a curve
@@ -1509,8 +1509,11 @@ mod tests {
     }
 
     /// [`a_torus_faces_circle_legs_read_no_chart_frame_at_the_escalation`]'s
-    /// count.
-    const KEPT_TORUS: usize = 35;
+    /// count: 35 while a leg's plane squared its curve's normal again
+    /// (`SurfaceCurve::plane_surface`), 33 with the normal held as the
+    /// curve's frame holds it; either re-square (the whole frame, or the
+    /// normal alone) puts it back to 35.
+    const KEPT_TORUS: usize = 33;
 
     /// The frame pins' patch, `0.4 < u < 2.9`, `−0.5 < v < 0.8`, on each of
     /// [`geom::test_support::CHART_FRAMES`], its 3D edges fixed.
