@@ -116,7 +116,9 @@ impl ConicRootFault {
 ///   same-side ON contact for the sector classification);
 /// - a pose rung in band is the rung's [`ConicRootFault`], a graze's
 ///   curvature in the zero band its [`ConicRootFault::BellyGraze`];
-/// - a root in band of an end is [`ConicRootFault::CrossingInterior`], and
+/// - a root whose chord to an end is in the band's gap, with no run on
+///   the plane joining it to that end (the span's end rule,
+///   [`Span::place_root`]), is [`ConicRootFault::CrossingInterior`], and
 ///   two roots the placement cannot part [`ConicRootFault::RootOrder`];
 ///   two within the band of each other by their chord are one,
 ///   inserted once.

@@ -27,6 +27,7 @@ It refuses, so nothing is wrong today. It is the one input on which the curve-pa
 
 - `geom_brep::curve_pair::stretches` (`crates/geom-brep/src/curve_pair.rs`): the escalation.
 - `geom_brep::curve_pair::PlaceRead::of`: a polished parameter's place, read by `Span::place_param`, which has no object to join a run on. `Span::place_root` takes the certificate.
+- `geom_brep::curve_pair::on_surface`'s `place` (the co-surface arm): a crossing's point placed on the edge's span by `Span::place_param`, the same reading with no object. A gap chord refuses there (`MeetRefusal::Place`); the same certificate would serve it.
 - The row that pins it: `curve_pair::end_rule_rows::a_joined_root_past_the_escalation_refuses_on_its_stretch`.
 
 ## What a fix needs
