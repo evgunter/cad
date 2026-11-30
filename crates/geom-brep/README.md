@@ -1410,10 +1410,22 @@ the co-surface arm, the ring path's plane roots through the co-surface
 arm, the census's touch confirm), and one that serves fewer answers
 matches on the answer and refuses the rest typed.
 The face's interior is `cross`'s answer read through the trim, every
-time: each meeting is placed by the trim. A window whose region on the
+time: each meeting is placed by the trim. A span meets a face along
+stretches as it meets a curve, and where the face's boundary reaches a
+stretch the face's side of it is read at its boundary meetings and
+between them, never point by point: the boundary pass cuts the stretch
+at its meetings with the face's boundary cells, each meeting at a span
+end carrying its stretch; a piece inside the stretch of an end's meeting
+that holds no other meeting is that end's; every other piece is placed
+once by the face's placement, at a point decided clear of every boundary
+curve. A root joined to a span end by a run everywhere decided on the
+other object is that end's meeting, whatever its chord to the end; a
+root near an end with no such run, its chord to the end in the band's
+gap, escalates. A window whose region on the
 surface the face's own placement certifies wholly outside the face,
 with no boundary of the face reaching it, holds no point of the face;
-any other window refuses the face reading, naming the window and its
+any other window, less the stretches of the boundary meetings at the
+span's ends, refuses the face reading, naming the window and its
 why.
 Implemented: the table (`curve_face::route`), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
