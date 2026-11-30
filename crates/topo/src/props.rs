@@ -955,36 +955,12 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
         );
         let mut moved = false;
         for (member, _) in members.iter_mut().zip(&wants).filter(|(_, want)| **want) {
-            let (units, slack) = widest_first(&member.runs, member.spend);
-            if units.is_empty() {
-                continue;
-            }
-            moved = true;
-            let reads = batch_reads(&member.runs, &units, slack);
             let hook = round_hook(member.quad);
             let (body, band, tol) = (member.body, member.band, member.tol);
-            // Each face about what round 0 read it about.
-            let runs = &member.runs;
-            let decided = decide_each(&reads, |(slot, read)| {
-                face_flux_read(
-                    body,
-                    runs[*slot].face,
-                    band,
-                    &hook,
-                    tol,
-                    read.read(),
-                    runs[*slot].about,
-                    None,
-                )
+            moved |= refine_batch(&mut member.runs, &mut member.spend, |_, run, read| {
+                // Each face about what round 0 read it about.
+                face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
             });
-            for ((slot, read), run) in reads.iter().zip(decided) {
-                let spent = match &run {
-                    Ok(run) => run.spent(),
-                    Err(_) => read.charge(&member.runs[*slot]),
-                };
-                member.spend.spent = member.spend.spent.saturating_add(spent);
-                member.runs[*slot].advance(run);
-            }
         }
         if !moved {
             let refused = members
@@ -996,6 +972,128 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
             return Walked::Exhausted { refused };
         }
     }
+}
+
+/// **One step of one question's walk** ([`walk_set`]): its widest-first
+/// batch ([`widest_first`], [`batch_reads`]), each face of it read by
+/// `read` (its slot, its run and its read; one indexed map in the faces' own order, [`decide_each`]),
+/// charged to `spend` as it ran ([`BatchRead::charge`]) and kept narrower
+/// ([`FaceRun::advance`]). `false` where no batch fits.
+fn refine_batch<T: Real>(
+    runs: &mut [FaceRun<T>],
+    spend: &mut Spend,
+    read: impl Fn(usize, &FaceRun<T>, FaceRead<'_>) -> Result<FaceRun<T>, MassPropsError> + Send + Sync,
+) -> bool {
+    let (units, slack) = widest_first(runs, *spend);
+    if units.is_empty() {
+        return false;
+    }
+    let reads = batch_reads(runs, &units, slack);
+    let held = &*runs;
+    let decided = decide_each(&reads, |(slot, batch)| {
+        geom_brep::props::quad::work_spent_by(|| read(*slot, &held[*slot], batch.read()))
+    });
+    for ((slot, batch), (run, ran)) in reads.iter().zip(decided) {
+        let spent = match &run {
+            Ok(run) => run.spent(),
+            Err(_) => batch.charge(&runs[*slot], ran),
+        };
+        spend.spent = spend.spent.saturating_add(spent);
+        runs[*slot].advance(run);
+    }
+    true
+}
+
+/// **A rectangle face as [`walk_cell_faces`] reads it**: its knot-span
+/// cells at the rounds asked.
+#[cfg(any(test, feature = "test-support"))]
+pub type CellReader<'a> = dyn Fn(CellRounds<'_>) -> Result<CellsRun, PropsError> + Sync + 'a;
+
+/// **Where [`walk_cell_faces`] stopped**: whether the surface met the
+/// resolution, what the question spent, and the surface's flux and area
+/// enclosures summed.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Copy, Debug)]
+pub struct CellWalk {
+    /// The surface as a whole met the resolution ([`whole_width_len`]).
+    pub met: bool,
+    /// What the question spent, its reading included.
+    pub spent: usize,
+    /// The faces' kept flux enclosures summed.
+    pub flux: Interval,
+    /// The faces' area enclosures summed.
+    pub area: Interval,
+}
+
+/// **The resolution walk over faces given as their rectangle lanes'
+/// cell readers** (each `faces[i]` reads its knot-span cells at the
+/// rounds asked, [`geom_brep::props::quad::nurbs_patch_face_cells`]),
+/// read about the origin, to a resolution of `len` within `budget`:
+/// the reading, then [`refine_batch`] until the surface as a whole meets
+/// `len` or no batch fits. The walk [`resolution_walk`] runs, on faces a
+/// finished body cannot hold (a multi-span C⁰ face).
+///
+/// A later read that refuses stands its face at the cells it held, as
+/// in any walk ([`FaceStop::Refused`]).
+///
+/// # Errors
+///
+/// A reader's refusal of the reading.
+#[cfg(any(test, feature = "test-support"))]
+pub fn walk_cell_faces(
+    faces: &[&CellReader<'_>],
+    len: f64,
+    budget: usize,
+) -> Result<CellWalk, PropsError> {
+    let run_of = |read: CellsRun| {
+        let cells = FaceCells::of(read);
+        FaceRun::<f64> {
+            face: FaceKey::null(),
+            contribution: cells.contribution(None),
+            state: FaceState::Cells(Box::new(cells)),
+            about: ReadAbout::Shell(Point3::origin()),
+        }
+    };
+    let mut runs: Vec<FaceRun<f64>> = faces
+        .iter()
+        .map(|face| face(CellRounds::Every(0)).map(run_of))
+        .collect::<Result<_, _>>()?;
+    let mut spend = Spend {
+        budget,
+        spent: runs.iter().map(FaceRun::reading).sum(),
+    };
+    let met = loop {
+        if whole_width_len(&runs).is_ok_and(|width| width <= len) {
+            break true;
+        }
+        let refined = refine_batch(&mut runs, &mut spend, |slot, run, read| {
+            let FaceRead::Cells(rounds) = read else {
+                unreachable!("a face read per cell reads per cell again")
+            };
+            faces[slot](CellRounds::Each(rounds))
+                .map(run_of)
+                .map_err(|source| MassPropsError::Face {
+                    face: run.face,
+                    source,
+                })
+        });
+        if !refined {
+            break false;
+        }
+    };
+    let (flux, area) = runs
+        .iter()
+        .filter_map(|run| run.contribution.enclosure)
+        .fold(
+            (Interval::zero(), Interval::zero()),
+            |(flux, area), (f, a)| (flux + f, area + a),
+        );
+    Ok(CellWalk {
+        met,
+        spent: spend.spent,
+        flux,
+        area,
+    })
 }
 
 /// **What one question may spend, and has spent**, in the walk's unit
@@ -1058,24 +1156,31 @@ fn widest_first<T: Real>(runs: &[FaceRun<T>], spend: Spend) -> (Vec<Unit>, usize
     (open, left - taken)
 }
 
-/// **A batch's reads, one per face** (`(slot, read, budget)`): a face its
-/// lane reads whole is read at its unit's round, its window spending its
-/// round's cost and whatever the batch left (a ringed lane refines past
-/// the round asked while a ring stays undecided, [`RoundWindow`]); a face
-/// read per cell is read at the rounds of its cells in the batch, each
-/// other cell standing.
+/// **A batch's reads, one per face** (`(slot, read)`): a face its lane
+/// reads whole is read at its unit's round, its window spending its
+/// round's cost and an equal share of what the batch left (a ringed lane
+/// refines past the round asked while a ring stays undecided,
+/// [`RoundWindow`]); a face read per cell is read at the rounds of its
+/// cells in the batch, each other cell standing.
+///
+/// The share is `slack` over the batch's whole-face windows, a function
+/// of the batch's contents alone, so the batch's windows together never
+/// pass `slack` past the units' own cost: a batch admits at most what the
+/// question has left ([`widest_first`]), whatever its faces' order.
 fn batch_reads<T: Real>(
     runs: &[FaceRun<T>],
     units: &[Unit],
     slack: usize,
 ) -> Vec<(usize, BatchRead)> {
+    let windows = units.iter().filter(|unit| unit.cell.is_none()).count();
+    let share = slack / windows.max(1);
     let mut reads: Vec<(usize, BatchRead)> = Vec::new();
     for unit in units {
         match unit.cell {
             None => reads.push((
                 unit.slot,
                 BatchRead::Window(
-                    RoundWindow::at(unit.round).within(unit.work.next_cost.saturating_add(slack)),
+                    RoundWindow::at(unit.round).within(unit.work.next_cost.saturating_add(share)),
                 ),
             )),
             Some(cell) => {
@@ -1113,11 +1218,12 @@ impl BatchRead {
         }
     }
 
-    /// What the read may spend where it refuses outright, so a refused
-    /// read is charged.
-    fn charge<T: Real>(&self, run: &FaceRun<T>) -> usize {
+    /// What a read that refused outright is charged: the rounds a window
+    /// ran (`ran`, [`geom_brep::props::quad::work_spent_by`]), or the
+    /// cells' rounds the batch admitted.
+    fn charge<T: Real>(&self, run: &FaceRun<T>, ran: usize) -> usize {
         match self {
-            Self::Window(window) => window.budget,
+            Self::Window(_) => ran,
             Self::Cells(rounds) => run
                 .units(0)
                 .iter()
@@ -2466,7 +2572,10 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     /// certificate holds them, reusing every round already taken.
     ///
     /// It is a new question: its budget is a multiple of the certificate's
-    /// reading, and the rounds already run cost it nothing. It refines
+    /// reading, and the rounds already run cost it nothing, so
+    /// `Budget::readings(1)` here buys a reading's worth of refinement past
+    /// where the faces stand, where the door reading the surface fresh
+    /// spends it on the reading. It refines
     /// widest first from where the faces stand, so a face the walk that
     /// made the certificate refined past what the question needs keeps
     /// its narrower enclosure, and a face it left short is refined if the
@@ -2781,10 +2890,7 @@ fn decide_faces_serially<I, T: Decide>(
 /// round records the same at every thread count; under a symbolic
 /// session the items are decided on the caller's thread, for
 /// [`decide_faces_serially`]'s reason.
-fn decide_each<I: Sync, T: Decide>(
-    items: &[I],
-    run: impl Fn(&I) -> Result<FaceRun<T>, MassPropsError> + Send + Sync,
-) -> Vec<Result<FaceRun<T>, MassPropsError>> {
+fn decide_each<I: Sync, R: Send>(items: &[I], run: impl Fn(&I) -> R + Send + Sync) -> Vec<R> {
     if geom_core::sym::decisions_are_thread_portable() {
         geom_core::k_stats::map_detached(items, run)
             .into_iter()
@@ -3356,6 +3462,77 @@ mod region_carry_tests {
 /// refuses OUTRIGHT. The certificate is built by hand, so the refusing
 /// face can be one no body would hand the walk.
 #[cfg(test)]
+mod batch_share_tests {
+    #![allow(clippy::expect_used, clippy::panic)]
+
+    use super::*;
+
+    /// A whole-face unit at slot `slot`, its next round costing `cost`.
+    fn window(slot: usize, cost: usize) -> Unit {
+        Unit {
+            slot,
+            cell: None,
+            round: 1,
+            work: FaceWork {
+                reading: 1,
+                spent: 1,
+                next_cost: cost,
+                removable: 1.0,
+            },
+        }
+    }
+
+    /// **Several ringed faces in one batch admit at most what the
+    /// question has left**, whatever their order: every whole-face
+    /// window may refine past its round (a ringed lane's undecided ring,
+    /// [`RoundWindow`]), so the batch's windows together may spend their
+    /// rounds and the batch's slack, once. Each window's budget is its
+    /// round and an equal share of the slack, so permuting the faces
+    /// moves no budget.
+    #[test]
+    fn several_ringed_faces_in_one_batch_admit_at_most_the_budget_left() {
+        let costs = [864usize, 864, 216, 54, 3456];
+        for windows in 1..=costs.len() {
+            for slack in [0usize, 1, 7, 864, 16_777_216] {
+                let units: Vec<Unit> = (0..windows).map(|s| window(s, costs[s])).collect();
+                let budgets = |units: &[Unit]| -> Vec<(usize, usize)> {
+                    let mut by_slot: Vec<(usize, usize)> = batch_reads::<f64>(&[], units, slack)
+                        .into_iter()
+                        .map(|(slot, read)| match read {
+                            BatchRead::Window(w) => (slot, w.budget),
+                            BatchRead::Cells(_) => panic!("a whole-face unit reads whole"),
+                        })
+                        .collect();
+                    by_slot.sort_unstable();
+                    by_slot
+                };
+                let admitted = budgets(&units);
+                let rounds: usize = units.iter().map(|u| u.work.next_cost).sum();
+                let total: usize = admitted.iter().map(|(_, b)| b).sum();
+                assert!(
+                    total <= rounds + slack,
+                    "{windows} windows, slack {slack}: admitted {total} past rounds {rounds} \
+                     and slack {slack}"
+                );
+                for (slot, budget) in &admitted {
+                    assert!(
+                        *budget >= costs[*slot],
+                        "{windows} windows, slack {slack}: slot {slot} admits its own round"
+                    );
+                }
+                let mut reversed = units.clone();
+                reversed.reverse();
+                assert_eq!(
+                    budgets(&reversed),
+                    admitted,
+                    "{windows} windows, slack {slack}: the faces' order moves no budget"
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod continuation_refusal_order_tests {
     #![allow(clippy::expect_used, clippy::panic)]
 
@@ -3486,6 +3663,10 @@ mod continuation_refusal_order_tests {
         assert!(
             decided.runs[0].refused().is_some() && decided.runs[0].next_round().is_none(),
             "the face stands on its refusal and refines no further"
+        );
+        assert_eq!(
+            decided.spend.spent, 0,
+            "a refusal before any round ran is charged nothing, not its window's budget"
         );
 
         let mut open = certificate(&body, vec![held.clone()]);
@@ -4503,12 +4684,31 @@ impl FaceCells {
     /// The face's flux and area enclosures as its cells stand: a partial
     /// read's area is no area, until it is merged.
     fn enclosure(&self) -> (Interval, Interval) {
+        debug_assert!(
+            self.area.is_none() || self.cells.iter().all(Option::is_some),
+            "a face holding its area holds every cell: a partial read is merged before it is summed"
+        );
         let flux = self
             .cells
             .iter()
             .flatten()
             .fold(self.rest, |flux, cell| flux + cell.kept.flux);
         (flux, self.area.unwrap_or_else(Interval::zero))
+    }
+
+    /// The face's contribution as its cells stand, `carry` added to its
+    /// flux.
+    fn contribution<T: Real>(&self, carry: Option<Interval>) -> FaceFlux<T> {
+        let (flux, area) = self.enclosure();
+        let flux = flux + carry.unwrap_or_else(Interval::zero);
+        let (at, fp, ap) = quadrature_contribution::<T>(flux, area);
+        FaceFlux {
+            flux: at.flux,
+            area: at.area,
+            flux_pad: fp,
+            area_pad: ap,
+            enclosure: Some((flux, area)),
+        }
     }
 
     /// `read`'s cells merged in: each cell read takes its last read, and
@@ -4616,16 +4816,7 @@ impl<T: Real> FaceRun<T> {
                 unreachable!("a face read per cell reads per cell again")
             };
             held.merge(*read);
-            let (flux, area) = held.enclosure();
-            let flux = flux + self.about.carry().unwrap_or_else(Interval::zero);
-            let (at, fp, ap) = quadrature_contribution::<T>(flux, area);
-            self.contribution = FaceFlux {
-                flux: at.flux,
-                area: at.area,
-                flux_pad: fp,
-                area_pad: ap,
-                enclosure: Some((flux, area)),
-            };
+            self.contribution = held.contribution(self.about.carry());
             return;
         }
         let held = core::mem::replace(self, run);
@@ -6670,6 +6861,11 @@ impl std::error::Error for ShellClassifyError {}
 /// It classifies a finished body (`&AtRestBody`, Ev's decision on PR
 /// 4822), as [`mass_properties`] measures one;
 /// `topo::test_support::classify_unvalidated` is the raw door.
+///
+/// **A role is one of the kernel's own questions** (`[tolerance.measure]`):
+/// a sign it reads is walked within the kernel's fixed constant
+/// (`geom_brep::props::quad::KERNEL_QUESTION_WORK`), as the validity gate
+/// walks check 7's, not within a budget the caller states.
 pub fn classify_shells<F: crate::FinishedBody>(
     body: &F,
     tol: Tol,
@@ -6724,6 +6920,9 @@ pub fn classify_shells_structural<F: crate::FinishedBody>(
 ///
 /// [`ShellClassifyError`] — [`classify_shells`]'s, raised by the first
 /// NAMED shell that cannot be classified.
+///
+/// A kernel question, as [`classify_shells`] is: its signs are walked
+/// within the kernel's fixed constant.
 pub fn classify_shells_of<F: crate::FinishedBody>(
     body: &F,
     shells: &[ShellKey],

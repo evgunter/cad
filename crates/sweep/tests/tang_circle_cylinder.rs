@@ -300,7 +300,7 @@ fn a_stop_short_of_the_resolution_is_held_to_its_guard() {
 /// spline-chorded walls measured by the rotational lane, at the crossed
 /// cylinders' sliced volume (`common::crossed_cylinders`). Every op is
 /// SOUND, or UNMET off the witness ε where the measurement stops at the
-/// work wall (every op at 1e-12, under `TILTED_ROD_WALL_GUARD`): ∪'s
+/// budget (every op at 1e-12, under `TILTED_ROD_WALL_GUARD`): ∪'s
 /// census reads the rod's ruling inside a chorded cylinder face through
 /// the ruled region, which reads its spline chords.
 ///
@@ -343,7 +343,7 @@ fn a_tilted_rod_through_a_rim_builds_at_its_sliced_volume() {
     // The operands' area together: the drum's `6π`, the rod's
     // `2π·0.3·3 + 2π·0.09`.
     let area = 6.0 * PI + 2.0 * PI * (0.9 + 0.09);
-    // Off ε 1e-9 the chorded walls may reach the work wall short of the
+    // Off ε 1e-9 the chorded walls may reach the budget short of the
     // pinned resolution (at 1e-12, every op): the enclosure still holds
     // the closed form, under `TILTED_ROD_WALL_GUARD`
     // ([`judged_at_resolution`]).

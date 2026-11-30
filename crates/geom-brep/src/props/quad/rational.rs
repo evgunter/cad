@@ -216,7 +216,7 @@ pub(super) fn round_cost(
 }
 
 /// **Certified RATIONAL patch contributions** (M8-3) — the same two
-/// numbers [`nurbs_patch_face`](super::patch::nurbs_patch_face) certifies, for a patch whose weights
+/// numbers `nurbs_patch_face` certifies, for a patch whose weights
 /// are not all 1.
 ///
 /// # The enclosure, derived
@@ -253,7 +253,7 @@ pub(super) fn round_cost(
 /// per knot span double per round from
 /// [`SPAN_INIT_PIECES`](super::cells::SPAN_INIT_PIECES); which round the
 /// loop stops at is decided by the caller's acceptance and by the lane's
-/// floor and work wall ([`Run`](super::run::Run)), functions of the face and the caller
+/// floor and budget ([`Run`](super::run::Run)), functions of the face and the caller
 /// alone), with the two 1-D Taylor remainders per cell:
 ///
 /// ```text
@@ -285,7 +285,7 @@ pub(super) fn round_cost(
 /// vectors are what the cuts are taken from.) Whether a round is enough
 /// is the caller's question ([`super::Accept`]), and the face-extent gate
 /// `props_quad_face_extent` is asked of the round it accepts. A call the
-/// caller does not accept ends at the lane's floor or its work wall and
+/// caller does not accept ends at the lane's floor or its budget and
 /// says which ([`LaneEnd`](super::run::LaneEnd)); a wide answer is never returned silently.
 ///
 /// # The practical envelope (measured; every row re-measured)
@@ -296,7 +296,7 @@ pub(super) fn round_cost(
 /// move with ε, so each carrier stops at the same displacement on every
 /// ε row and only the `1024·ε` target moves. The width here is the one
 /// a budget of the calibrating face's work stops the lane at (14.25e6,
-/// a quarter of [`KERNEL_QUESTION_WORK`](super::run::KERNEL_QUESTION_WORK)): on a one-span face, the
+/// about two ninths of [`KERNEL_QUESTION_WORK`](super::run::KERNEL_QUESTION_WORK)): on a one-span face, the
 /// composite arm's round 7 and the exact-v arm's round 11. It is the Taylor
 /// remainder's, which quarters per round (exactly where every cell
 /// splits evenly; more slowly where a cell abuts an off-grid knot); the
@@ -554,6 +554,14 @@ pub(super) fn rational_patch<T: Decide, R>(
         W_RATIONAL_COMPOSITE
     };
     let rest = widen(Interval::zero(), boundary_defect * p_bound);
+    // The face's flux is its cells' and this pad: an uncertified pad (a
+    // non-finite position bound) refuses as an uncertified cell does.
+    if !rest.is_certified() {
+        return Err(PropsError::QuadratureUnsupported {
+            what: "a rational patch enclosure refused (a weight hull straddling zero, or a \
+                   non-finite net) — refusing rather than answering wide",
+        });
+    }
     // One knot-span cell's cut lists at `round` ([`span_cell_cuts`]),
     // and their work.
     let cell_cuts = |(su, sv): ((f64, f64), (f64, f64)), round: usize| {
@@ -717,7 +725,7 @@ mod tests {
     /// The two HONEST outcomes of an ε-coupled convergence row.
     ///
     /// The target is `REPORTING_RESOLUTION_FACTOR·ε` while the lane's floor
-    /// and work wall do not scale with ε, so the same patch that
+    /// and budget do not scale with ε, so the same patch that
     /// certifies at ε = 1e-6 genuinely cannot at ε = 1e-12: the target
     /// is a million times tighter. A row asserting `Ok` unconditionally
     /// is ε-BLIND, not strict — it fails on the hosted ε matrix for a
@@ -726,7 +734,7 @@ mod tests {
     enum EpsPosture {
         /// The enclosure met the target — it must CONTAIN the truth.
         Certified,
-        /// The lane stopped (its floor or its work wall) with an
+        /// The lane stopped (its floor or its budget) with an
         /// enclosure DEFINITELY wider than the run's target.
         Stopped,
     }
@@ -1027,7 +1035,7 @@ mod tests {
         // ε-independent. The RATIONAL rows ride the exact-v arm's O(h²)
         // composite in u against an ε-coupled target, and every one
         // certifies down to ε = 1e-12, the C⁰ kink's at its last
-        // round under the work wall. A posture that moves is a finding.
+        // round within the budget. A posture that moves is a finding.
         let certified: Vec<&str> = postures
             .iter()
             .filter(|(_, p)| *p == EpsPosture::Certified)

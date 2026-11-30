@@ -32,7 +32,7 @@ const TURNED_PAD_GUARD: f64 = 9.1e-6;
 
 /// **The turned pose's stopped-short ceiling, a regression guard**: four
 /// times the widest volume half-width its six runs measured at ε `1e-12`
-/// (`4.02e-8`; every run stops at the work wall there, short of the
+/// (`4.02e-8`; every run stops at the budget there, short of the
 /// pinned resolution,
 /// `work/quad/chorded-walls-reach-the-work-wall-short-of-the-pinned-resolution-at-1e-12.md`).
 /// The resolution's ceiling (`1.6e-8` at 1e-12) does not bound a
@@ -837,7 +837,7 @@ fn seams_on_the_walls(axis: Vec3<f64>, theta: f64) -> Pose {
 /// against the crossed cylinders' sliced volume
 /// (`common::crossed_cylinders`), its spline-chorded walls measured by
 /// the rotational lane (off the witness band UNMET where the measurement
-/// stops at the work wall, every run at 1e-12, under
+/// stops at the budget, every run at 1e-12, under
 /// [`TURNED_WALL_GUARD`]), and about `y` an edge pierces a curved face the
 /// Boolean cannot yet read (`CurvedPierceUnsupported`).
 ///
@@ -952,7 +952,7 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region_row() {
                         read.line
                     };
                     // Off the witness band the chorded walls may reach the
-                    // work wall short of the pinned resolution (at 1e-12,
+                    // budget short of the pinned resolution (at 1e-12,
                     // all six runs), as an escalation may come first: the
                     // enclosure still holds the closed form, under
                     // `TURNED_WALL_GUARD`.

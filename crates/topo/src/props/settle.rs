@@ -80,8 +80,12 @@ impl<T: Real> Settle<T> {
 /// The reading is every measured face's first round, counted in weighted
 /// cell evaluations (`geom_brep::props::quad::KERNEL_QUESTION_WORK`'s
 /// unit), so it depends on the geometry and not on how the surface is
-/// cut into faces. A budget of one reading reads the surface and refines
-/// nothing.
+/// cut into faces. At a door that reads the surface
+/// ([`crate::mass_properties`]) a budget of one reading reads it and
+/// refines nothing. A continuation ([`crate::SignCertificate::measure`],
+/// [`crate::AtRestBody::measure`]) is a new question on a surface already
+/// read, whose rounds already run cost it nothing, so the same budget
+/// buys one reading's worth of refinement past where the faces stand.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Budget(Spendable);
 
@@ -94,22 +98,6 @@ enum Spendable {
     Work(usize),
 }
 
-#[cfg(any(test, feature = "test-support"))]
-std::thread_local! {
-    /// The gate budget a row plants on this thread ([`Budget::gate`]).
-    static GATE_BUDGET: core::cell::Cell<Option<Budget>> = const { core::cell::Cell::new(None) };
-}
-
-/// Runs `f` with the validity gate on this thread asking its signs
-/// within `budget` ([`Budget::gate`]).
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) fn with_gate_budget<R>(budget: Budget, f: impl FnOnce() -> R) -> R {
-    let before = GATE_BUDGET.with(|held| held.replace(Some(budget)));
-    let out = f();
-    GATE_BUDGET.with(|held| held.set(before));
-    out
-}
-
 impl Budget {
     /// `readings` times the work of reading the measured surface once.
     /// The door refuses one that is not finite or is less than one
@@ -120,22 +108,11 @@ impl Budget {
     }
 
     /// **The fixed constant the kernel's own questions state**
-    /// (the validity gate, a boolean's decisions):
+    /// (the validity gate's signs, a boolean's decisions):
     /// `geom_brep::props::quad::KERNEL_QUESTION_WORK`.
     pub(crate) const KERNEL: Self = Self(Spendable::Work(
         geom_brep::props::quad::KERNEL_QUESTION_WORK,
     ));
-
-    /// **The budget the validity gate asks a body's signs within**:
-    /// [`Self::KERNEL`], or on this thread the one a row plants
-    /// ([`crate::test_support::with_gate_budget`]).
-    pub(crate) fn gate() -> Self {
-        #[cfg(any(test, feature = "test-support"))]
-        if let Some(planted) = GATE_BUDGET.with(core::cell::Cell::get) {
-            return planted;
-        }
-        Self::KERNEL
-    }
 
     /// A fixed amount of `work`: the kernel's form, for the rows that
     /// measure as the kernel's own questions do.
@@ -144,6 +121,20 @@ impl Budget {
     #[must_use]
     pub const fn work(work: usize) -> Self {
         Self(Spendable::Work(work))
+    }
+
+    /// **The budget, or the refusal every door raises before it reads
+    /// anything** ([`super::MassPropsError::Budget`]): a door that does
+    /// other work before it measures (a validity gate) asks this first.
+    ///
+    /// # Errors
+    ///
+    /// [`super::MassPropsError::Budget`] where the budget is under one
+    /// reading or not finite.
+    pub fn checked(self) -> Result<Self, super::MassPropsError> {
+        self.of_reading(0)
+            .map(|_| self)
+            .map_err(|readings| super::MassPropsError::Budget { readings })
     }
 
     /// **The work this budget allows a question whose reading cost
@@ -518,5 +509,22 @@ mod tests {
             relation_step(e(f64::NAN, f64::NAN), RelOp::Le, 1.0, "t", band()),
             Step::Poisoned(_)
         ));
+    }
+
+    /// **A budget under one reading, or not finite, is refused before
+    /// anything is read**, by the check a door with work before its
+    /// measurement (a validity gate) asks first.
+    #[test]
+    fn a_budget_under_one_reading_is_refused_unread() {
+        for k in [0.5, 0.999_999, 0.0, -1.0, f64::NAN, f64::INFINITY] {
+            let refused = super::Budget::readings(k).checked();
+            assert!(
+                matches!(refused, Err(super::super::MassPropsError::Budget { readings }) if readings.to_bits() == k.to_bits()),
+                "{k}: {refused:?}"
+            );
+        }
+        for k in [1.0, 4.0, 65536.0] {
+            assert!(super::Budget::readings(k).checked().is_ok(), "{k}");
+        }
     }
 }

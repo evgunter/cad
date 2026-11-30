@@ -265,7 +265,7 @@ pub fn judged_within(
 /// accept a round that only just meets the pinned resolution:
 /// - an enclosure that met it is held to [`resolution_pad`], the widest
 ///   the resolution admits;
-/// - one that stopped short of it (at the work wall on a fine ε,
+/// - one that stopped short of it (at the budget on a fine ε,
 ///   `work/quad/chorded-walls-reach-the-work-wall-short-of-the-pinned-resolution-at-1e-12.md`)
 ///   has no ceiling of that kind, whose premise is that every face met
 ///   the resolution. It reads [`Verdict::Unmet`] where the checks pass,

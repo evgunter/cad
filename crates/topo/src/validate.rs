@@ -6675,7 +6675,7 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
             tol,
             quad,
             crate::props::FaceWalk::Mapped,
-            crate::props::Budget::gate(),
+            crate::props::Budget::KERNEL,
         ) {
             Ok(certificate) => {
                 unmeasured.push(None);
@@ -10804,6 +10804,11 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     /// not run. The certificate is left as it was, so each call continues
     /// from the gate's rounds; its band is `Band::linear` of the finish's
     /// `tol`, and its lane the certified quadrature.
+    ///
+    /// The question is a new one on a surface the gate already read, so
+    /// its budget is spent past the gate's rounds: `Budget::readings(1)`
+    /// buys a reading's worth of refinement here, and none at
+    /// [`crate::mass_properties`], which spends it reading the surface.
     ///
     /// # Errors
     ///

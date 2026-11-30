@@ -17,7 +17,7 @@ and on the geometry, never on how its surface is cut into faces".
 `the-measurement-spends-a-question-budget-widest-first` builds that for
 the rectangle lanes: a face on `geom_brep::props::quad::nurbs_patch_face_cells`
 is refined per knot-span cell, so a patch whole and as its tiles spend
-alike (`crates/geom-brep/tests/a_conic_torus_whole_and_as_tiles_spend_alike.rs`).
+alike (`crates/topo/tests/a_conic_torus_whole_and_as_tiles_spend_alike.rs`).
 
 Every other lane is read as ONE cell (`topo::props::FaceState::Quad`,
 `FaceRun::units`): the rotational lane (`rotational_cut_face_rounds`), the

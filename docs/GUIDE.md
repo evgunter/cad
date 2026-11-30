@@ -765,6 +765,22 @@ question still undecided where it can refine no further is the refusal:
 `Undecided`, carrying the bracket it reached (in Python,
 `measure_refusal == "undecided"` with `volume` and `stop`).
 
+**Choosing `k`.** Each step of the walk refines the units whose next
+round buys the most width for its work, about doubling what the
+question has spent, and it takes all the units of one yield or none of
+them. A surface whose cells are alike (a cylinder's, a regular patch's)
+has one yield across all of them, so its next round costs a whole
+round of the surface at once, several readings' worth: at `k` around 4
+such a surface refines nothing past its reading, and a budget refines
+it in whole rounds or not at all. The examples here pass `4096`, which
+reaches a micrometre on the parts they build; a resolution or a
+decision the budget cannot reach answers `Stop::Wall` with the bracket
+it reached, so a program that sees one can raise `k` and ask again. A
+continuation (`AtRestBody::measure`, `SignCertificate::measure`, every
+Python door) is a new question on a surface the gate already read: its
+budget is spent past the rounds already run, so there `k = 1` already
+buys a reading's worth of refinement.
+
 **Gating and then measuring pays for one quadrature, not two — if you
 ask for it that way.** `mass_properties` reads a finished body, and
 tier 3's orientation check *is* a certified quadrature over the same

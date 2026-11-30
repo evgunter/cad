@@ -1014,12 +1014,15 @@ pub mod test_support {
     }
     pub use crate::test_support_samples::{arc_end_clear_of_corners, validation_error_samples};
 
-    /// **Runs `f` with the validity gate on this thread asking a body's
-    /// signs within `budget`** rather than the kernel's constant: the
-    /// planted lever a row reaches a sign the gate's budget runs out on
-    /// with, where every body it can build settles under the constant.
-    pub fn with_gate_budget<R>(budget: crate::Budget, f: impl FnOnce() -> R) -> R {
-        crate::props::settle::with_gate_budget(budget, f)
+    pub use crate::props::{CellReader, CellWalk, walk_cell_faces};
+
+    /// **The validity gate's own sign predicate** (check 7's
+    /// `PLUS_V_SIGN`), for a row that asks a body's sign as a question
+    /// with a budget of its own, as the gate asks it within the kernel's
+    /// constant.
+    #[must_use]
+    pub fn gate_sign<T: Real>() -> crate::Settle<T> {
+        crate::Settle::Sign(crate::validate::PLUS_V_SIGN)
     }
 
     /// Runs `f` with every boolean on this thread taking its vertex

@@ -1,5 +1,5 @@
 //! **When a lane stops** (module docs of [`super`]): the one home
-//! every face lane runs its rounds through ([`Run`]), the work wall and
+//! every face lane runs its rounds through ([`Run`]), the budget and
 //! the floor share it stops on, the vocabulary a caller drives a lane
 //! with ([`RoundWindow`], [`Accept`], [`LaneRun`]), the funnel wrapper
 //! the lanes decide through, the face-extent gate an accepted round
@@ -258,6 +258,24 @@ pub(in crate::props) fn count_cell_rounds(cells: usize) {
     let _ = cells;
 }
 
+std::thread_local! {
+    /// The work every [`Run`] on this thread has spent, wrapping
+    /// ([`work_spent_by`]).
+    static WORK_SPENT: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// **`run`'s answer, and the work its face-lane rounds spent on this
+/// thread**, in [`KERNEL_QUESTION_WORK`]'s unit, whether it answered or
+/// refused: a refusal carries no [`LaneRun::spent`], and a walk charges
+/// its question what a refused call ran. A ringed lane can run past its
+/// window's first round before it refuses ([`Run::ringed`]).
+pub fn work_spent_by<R>(run: impl FnOnce() -> R) -> (R, usize) {
+    let before = WORK_SPENT.with(core::cell::Cell::get);
+    let answer = run();
+    let after = WORK_SPENT.with(core::cell::Cell::get);
+    (answer, after.wrapping_sub(before))
+}
+
 /// `run`'s answer, and the face-lane rounds it ran ([`ROUNDS_RUN`]).
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
@@ -319,7 +337,9 @@ impl<'c> Run<'c> {
     ) -> LaneStop {
         #[cfg(any(test, feature = "test-support"))]
         ROUNDS_RUN.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        self.work.spend((self.cost)(round));
+        let cost = (self.cost)(round);
+        self.work.spend(cost);
+        WORK_SPENT.with(|spent| spent.set(spent.get().wrapping_add(cost)));
         self.removable = removable;
         let width = bounds.flux.width();
         if self
@@ -598,8 +618,11 @@ const YIELD_BITS: u32 = 3;
 /// Two readings of one geometry agree only to their arithmetic's
 /// rounding (a patch read whole and as its tiles, a face and its mirror
 /// image), so a yield ranked at every bit would order them by that
-/// rounding. At three bits, yields within an eighth of a binade of each
-/// other are one rank, and a rank is refined whole.
+/// rounding. Truncated to three bits, two yields an ulp apart share a
+/// rank unless an eighth-of-a-binade edge falls between them: `1.0`
+/// ranks `1.0` and its predecessor `0.9375`. Ranks are therefore equal in
+/// practice across such readings, not by construction; an edge between
+/// two of them splits one rank in two, and each is still taken whole.
 #[must_use]
 pub fn yield_rank(removable: f64, next_cost: usize) -> f64 {
     #[allow(clippy::cast_precision_loss)]
@@ -905,6 +928,29 @@ mod tests {
     /// **The floor is a removable share of at most 2⁻¹⁰**: a round
     /// whose remainder is that share of its width or less stops there;
     /// one whose remainder is more refines, half its width included.
+    /// **A rank is a truncation, so it has edges**: yields an ulp apart
+    /// share a rank away from an eighth-of-a-binade edge, and differ by
+    /// an eighth across one.
+    #[test]
+    fn a_yield_rank_has_hard_edges_at_eighths_of_a_binade() {
+        let below = f64::from_bits(1.0f64.to_bits() - 1);
+        assert_eq!(yield_rank(1.0, 1), 1.0, "an edge ranks itself");
+        assert_eq!(
+            yield_rank(below, 1),
+            0.9375,
+            "its predecessor ranks an eighth below"
+        );
+        let inside: f64 = 1.0 + 1.0 / 16.0;
+        let next = f64::from_bits(inside.to_bits() + 1);
+        assert_eq!(
+            yield_rank(inside, 1),
+            yield_rank(next, 1),
+            "an ulp apart away from an edge is one rank"
+        );
+        assert_eq!(yield_rank(0.0, 1), 0.0, "nothing removable ranks last");
+        assert_eq!(yield_rank(f64::NAN, 1), 0.0, "no yield ranks last");
+    }
+
     #[test]
     fn the_floor_is_a_removable_share_of_at_most_one_in_1024() {
         let cost = |_: usize| 1;

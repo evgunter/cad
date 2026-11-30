@@ -100,6 +100,35 @@ pub(super) fn composite_round_cost(
     W_INTEGRAL_COMPOSITE * cell_count(&round_cuts(rect, knots, false, round))
 }
 
+/// [`nurbs_patch_face_rounds`] over the whole schedule, within
+/// [`KERNEL_QUESTION_WORK`]: the lane rows' spelling of one of the
+/// kernel's own questions on one face. No production walk reads a face
+/// whole; `topo`'s walk reads its cells ([`nurbs_patch_face_cells`]).
+///
+/// # Errors
+///
+/// As [`nurbs_patch_face_rounds`].
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub fn nurbs_patch_face<T: Decide>(
+    net: &PatchNet<'_>,
+    rect: (f64, f64, f64, f64),
+    perimeter: f64,
+    boundary_defect: f64,
+    band: Band,
+    accept: &mut Accept<'_>,
+) -> Result<LaneRun, PropsError> {
+    nurbs_patch_face_rounds::<T>(
+        net,
+        rect,
+        perimeter,
+        boundary_defect,
+        band,
+        RoundWindow::schedule(KERNEL_QUESTION_WORK),
+        accept,
+    )
+}
+
 /// **Certified NURBS-patch contributions** (M6-3 Leg C): the
 /// chart-normal volume flux `∫∫ S·(S_u×S_v) du dv` and the patch area
 /// `∫∫ |S_u×S_v| du dv` of a patch over the exact UV
@@ -142,35 +171,7 @@ pub(super) fn composite_round_cost(
 /// The flux is signed by the CHART normal `S_u×S_v`; the caller owns
 /// the loop-winding sign (S10: winding-derived end to end).
 ///
-/// The whole schedule, one of the kernel's own questions: it spends at
-/// most [`KERNEL_QUESTION_WORK`].
-///
-/// # Errors
-///
-/// [`PropsError`] — `accept`'s own refusal, an escalated funnel
-/// decision, a degenerate face, or the rational lane's own refusals.
-pub fn nurbs_patch_face<T: Decide>(
-    net: &PatchNet<'_>,
-    rect: (f64, f64, f64, f64),
-    perimeter: f64,
-    boundary_defect: f64,
-    band: Band,
-    accept: &mut Accept<'_>,
-) -> Result<LaneRun, PropsError> {
-    nurbs_patch_face_rounds::<T>(
-        net,
-        rect,
-        perimeter,
-        boundary_defect,
-        band,
-        RoundWindow::schedule(KERNEL_QUESTION_WORK),
-        accept,
-    )
-}
-
-/// [`nurbs_patch_face`] over a [`RoundWindow`] — the same schedule (and
-/// the same rational lane behind it), entered and left where the window
-/// says.
+/// Over a [`RoundWindow`]: entered and left where the window says.
 ///
 /// The exact per-span arm has no rounds at all: it answers once, at
 /// its floor ([`LaneStop::Floor`]), and a window can neither start
@@ -182,7 +183,8 @@ pub fn nurbs_patch_face<T: Decide>(
 ///
 /// # Errors
 ///
-/// As [`nurbs_patch_face`].
+/// [`PropsError`] — `accept`'s own refusal, an escalated funnel
+/// decision, a degenerate face, or the rational lane's own refusals.
 pub fn nurbs_patch_face_rounds<T: Decide>(
     net: &PatchNet<'_>,
     rect: (f64, f64, f64, f64),
@@ -235,7 +237,7 @@ pub fn nurbs_patch_face_rounds<T: Decide>(
 ///
 /// # Errors
 ///
-/// As [`nurbs_patch_face`].
+/// As [`nurbs_patch_face_rounds`].
 pub fn nurbs_patch_face_cells<T: Decide>(
     net: &PatchNet<'_>,
     rect: (f64, f64, f64, f64),

@@ -522,7 +522,7 @@ fn a_multi_solid_certificate_reads_each_face_once() {
 ///
 /// **CONTINUATION BRACKET** rides on those two. In both the gate stopped
 /// the exhausting prism's walls where the sign settled, and the
-/// continuation runs them on to their work wall, so the bracket it hands
+/// continuation runs them on to their budget, so the bracket it hands
 /// back must be strictly narrower than the certificate's, meet it, and
 /// hold the closed form.
 ///

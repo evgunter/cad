@@ -3135,6 +3135,39 @@ mod tests {
                 ),
                 "ring {r} at {level}: round 0's enclosure must straddle the band: {at0:?}"
             );
+            // A window at round 0 with work past it refines the ring on,
+            // and a walk is charged what it ran, refused or not.
+            let (refused, at0_ran) = crate::props::quad::work_spent_by(|| {
+                rotational_cut_face_rounds::<f64>(
+                    &unit_face(&loops),
+                    band,
+                    RoundWindow::at(0),
+                    &mut to_target(target),
+                )
+            });
+            assert!(refused.is_err() && at0_ran > 0, "ring {r} at {level}");
+            let (past, ran) = crate::props::quad::work_spent_by(|| {
+                rotational_cut_face_rounds::<f64>(
+                    &unit_face(&loops),
+                    band,
+                    RoundWindow::at(0).within(4096),
+                    &mut to_target(target),
+                )
+            });
+            let past = past.unwrap_or_else(|e| {
+                panic!(
+                    "ring {r} at {level}: a window with work past round 0 refines the ring: {e:?}"
+                )
+            });
+            assert_eq!(
+                (ran, past.rounds),
+                (past.spent, 2),
+                "ring {r} at {level}: decided at round 1, metered as it spent"
+            );
+            assert!(
+                ran > at0_ran,
+                "ring {r} at {level}: round 1 ran past round 0"
+            );
             let whole = met(rotational_cut_face_rounds::<f64>(
                 &unit_face(&loops),
                 band,

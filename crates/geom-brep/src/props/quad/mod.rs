@@ -60,7 +60,7 @@
 //! uninterrupted run derives once.
 //!
 //! **One arm has no rounds to address and ignores the window's
-//! start**: [`nurbs_patch_face`]'s exact per-span rule, which answers
+//! start**: `nurbs_patch_face`'s exact per-span rule, which answers
 //! a whole patch in one Newton–Cotes pass, at its floor.
 
 mod area;
@@ -79,7 +79,9 @@ pub use area::boundary_chord_perimeter_lo;
 pub use super::trig::trig_at_limit;
 pub use green::bspline_green_integral;
 pub use net::{PatchNet, RVec3};
-pub use patch::{nurbs_patch_face, nurbs_patch_face_cells, nurbs_patch_face_rounds};
+#[cfg(any(test, feature = "test-support"))]
+pub use patch::nurbs_patch_face;
+pub use patch::{nurbs_patch_face_cells, nurbs_patch_face_rounds};
 pub use rotational::{
     ChartTermQ, EdgeTermQ, FramedQ, HarmChan, ProjectedEdgeQ, RotationalChartQ, RotationalFaceQ,
     SpiricWallQ, TrimEdgeQ, rotational_cut_face_rounds, rotational_material_sign,
@@ -89,7 +91,7 @@ pub use run::rounds_run_by;
 pub use run::{
     Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, KERNEL_QUESTION_WORK,
     LaneEnd, LaneRun, LaneStop, RoundWindow, batch_end, cell_face_extent,
-    mean_boundary_displacement, narrower, yield_rank,
+    mean_boundary_displacement, narrower, work_spent_by, yield_rank,
 };
 pub(super) use run::{EDGE_INIT_PIECES, Run, face_extent};
 pub use trimmed::{TrimChord, TrimPiece, trimmed_patch_face_rounds};

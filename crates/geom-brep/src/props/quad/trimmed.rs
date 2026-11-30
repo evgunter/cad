@@ -3615,10 +3615,10 @@ mod tests {
         encloses(b.flux, truth, "Q14 converged flux");
     }
 
-    /// **Q15 — a composite face that never meets its caller stops at the
-    /// work wall, holding its closed form.** A caller that accepts no
+    /// **Q15 — a composite face that never meets its caller stops at its
+    /// budget, holding its closed form.** A caller that accepts no
     /// round runs the composite arm until the next round would pass
-    /// `FACE_WORK_WALL`; the round it hands back is the narrowest, still
+    /// its window's budget; the round it hands back is the narrowest, still
     /// an enclosure, which the door hands back as its bracket.
     #[test]
     fn q15_a_composite_face_short_of_its_caller_stops_at_the_wall() {
@@ -4427,8 +4427,12 @@ mod tests {
         ];
         let moment = quarter_arc_moment(c);
         let (flux, area) = (r * r * h * moment, r * h * moment);
-        let out = trimmed(&net, &chords, RoundWindow::SCHEDULE)
-            .expect("the rational arm answers the quarter cylinder");
+        let out = trimmed(
+            &net,
+            &chords,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        )
+        .expect("the rational arm answers the quarter cylinder");
         // The net's `√½` and Greville heights are rounded to `f64`, which
         // moves the surface by about an ulp of its size.
         let slack = 1e-13 * flux;
@@ -4696,7 +4700,11 @@ mod tests {
                     &net,
                     &chords,
                     Band::linear(Tol::witness()).unwrap(),
-                    RoundWindow { first: 0, last: 4 },
+                    RoundWindow {
+                        first: 0,
+                        last: 4,
+                        budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                    },
                     &mut |b, _| {
                         rounds.push((b.flux, b.area));
                         Ok(false)
@@ -4767,7 +4775,11 @@ mod tests {
             &net,
             &chords,
             Band::linear(Tol::witness()).unwrap(),
-            RoundWindow { first: 0, last: 4 },
+            RoundWindow {
+                first: 0,
+                last: 4,
+                budget: crate::props::quad::KERNEL_QUESTION_WORK,
+            },
             &mut |b, _| {
                 widths.push(b.flux.width());
                 Ok(false)
@@ -4828,7 +4840,11 @@ mod tests {
                 &patch(&ku, &kvv, &net, &chart.weights),
                 &chords,
                 Band::linear(Tol::witness()).unwrap(),
-                RoundWindow { first: 0, last: 4 },
+                RoundWindow {
+                    first: 0,
+                    last: 4,
+                    budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                },
                 &mut |b, _| {
                     rounds.push(b.flux);
                     Ok(false)

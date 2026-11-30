@@ -39,7 +39,7 @@ Built on PR 7884:
 - **The walk:** one budget per question, widest first over knot-span cells (`nurbs_patch_face_cells`, `yield_rank`, `batch_end`).
 - **Resolution** is read over the whole surface.
 - **The kernel's constant:** `KERNEL_QUESTION_WORK = 64e6`.
-- **Acceptance 1:** `crates/geom-brep/tests/a_conic_torus_whole_and_as_tiles_spend_alike.rs`. The whole bands and their 162 tiles stop alike for 23,558,400 units at 1.024 µm, and alike unmet at 1 pm.
+- **Acceptance 1:** `crates/topo/tests/a_conic_torus_whole_and_as_tiles_spend_alike.rs`. The whole bands and their 162 tiles stop alike for 23,558,400 units at 1.024 µm, and alike unmet at 1 pm.
 - **Acceptance 2:** the 12+12-knot `cert5_r2` rows at 1e-12 stop at the budget in 43 s and 51 s.
 - **Filed:** `the-one-cell-lanes-spend-by-how-their-surface-is-cut` and `no-walk-asks-the-face-extent-gate`.
 - **The designers' two filings** are closed by the build.

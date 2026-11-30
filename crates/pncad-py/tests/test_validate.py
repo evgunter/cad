@@ -749,7 +749,7 @@ class TestGateAndMeasureInOneQuadrature(unittest.TestCase):
 
         A body can be tier-3 VALID (its volume's SIGN is definite, which
         is all check 7 reads) and still stop short of a resolution: a
-        rational wall stops at the work wall, its removable width still
+        rational wall stops at the budget, its removable width still
         dominant there. The reporting target is `1024 * eps`, a LENGTH that
         shrinks with the run's tolerance; at eps = 1e-12 the 64 m tapered
         tube (the largest the session box holds there) meets that target
@@ -850,6 +850,25 @@ class TestSettle(unittest.TestCase):
             self.cube().mass_properties(Settle.resolution(1e-10 * m).within(BUDGET))
         self.assertEqual(refused.exception.reason, "mass_properties_failed")
         self.assertEqual(refused.exception.measure_refusal, "resolution_finer_than_eps")
+
+    def test_a_question_reprs_as_the_python_that_builds_it(self):
+        """Every predicate and budget, non-finite ones included, reprs as
+        an expression that rebuilds an equal question."""
+        nan, inf = float("nan"), float("inf")
+        names = {"Settle": Settle, "m": m}
+        for question in (
+            Settle.sign().within(4.0),
+            Settle.at_most(1e-10).within(inf),
+            Settle.at_least(-inf).within(nan),
+            Settle.contains(0.5, nan).within(65536.0),
+            Settle.resolution(1e-6 * m).within(1.0),
+        ):
+            with self.subTest(question=repr(question)):
+                rebuilt = eval(repr(question), names)  # noqa: S307 - the repr under test
+                self.assertEqual(repr(rebuilt), repr(question))
+                self.assertEqual(
+                    repr(rebuilt.budget), repr(question.budget), "the budget round-trips"
+                )
 
     def test_a_budget_under_one_reading_is_refused(self):
         with self.assertRaises(ValidationError) as refused:

@@ -1,7 +1,7 @@
 //! **Check 7 decides a sign while the number is still open.** Tier 3's
 //! +V check reads only the SIGN of a volume enclosure, so a body can be
 //! admitted at a run's ε while a caller asking for its volume NUMBER is
-//! refused: the faces' lanes stop (at their floor or their work wall)
+//! refused: the faces' lanes stop (at their floor or their budget)
 //! short of the reporting target `1024·ε`. That is this file's subject.
 //!
 //! The blade lofted through lens sections — two arcs on one chord,
@@ -9,7 +9,7 @@
 //! rational skin with cubic knots along the path — was its fixture
 //! while its walls could not reach the target. They reach it now (the
 //! rational quotient statement narrowed their hulls, and the measured
-//! work wall gives the knot-cut walls their round 7), so the blade is
+//! budget gives the knot-cut walls their round 7), so the blade is
 //! the row that CERTIFIES, number and sign alike. The open number is
 //! carried by [`round_tube`], which stops at the wall short of its
 //! resolution at every ε row whose session box holds it (not 1e-6,
@@ -81,10 +81,10 @@ fn blade(tol: Tol) -> topo::Body<f64> {
 /// is a rational quarter turn) of radii `23.4·s` and `11.7·s`, lofted
 /// `125·s` apart, `s = 4.096e12` units (`common::box_unit`) measured at
 /// `1024` units, so the tube stands `4e9` resolutions across. The width a wall reaches at
-/// the work wall is a length that grows with the part, so that ratio
+/// the budget is a length that grows with the part, so that ratio
 /// puts the same crossing at every ε row. Measured at ε = 1e-9 and the
 /// pinned `1024·ε`: the tube certifies its number at `s = 512` and stops
-/// each wall at the work wall at 4096, with its bracket holding the
+/// each wall at the budget at 4096, with its bracket holding the
 /// frustum.
 ///
 /// The unit is ε where the tube, `125·s` high, fits the far end of the
@@ -125,11 +125,11 @@ fn round_tube(tol: Tol) -> Option<(topo::Body<f64>, topo::Question<f64>)> {
 /// The tube's scale, in [`crate::common::box_unit`]s: `4096` at ε = 1e-9.
 ///
 /// The scale is a property of today's meter, not of the tube: it is a
-/// scale at which the walls stop at the work wall, measured, and it
+/// scale at which the walls stop at the budget, measured, and it
 /// moved from `512` to `4096` when the skin cut the walls into quarter
 /// turns. A change to the quadrature schedule or to how a wall is cut
 /// moves it again; re-measure it by raising `s` by powers of two at
-/// ε = 1e-9 until every wall stops at the work wall with the frustum in
+/// ε = 1e-9 until every wall stops at the budget with the frustum in
 /// its bracket, as [`round_tube`]'s note records.
 const TUBE: f64 = 4.096e12;
 

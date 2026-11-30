@@ -148,4 +148,4 @@ most of it: a whole 9×9 conic half band (`R = 24`, `r = 6`, rational)
 reads one cell in 2.36 s with the pass and 0.60 s without, release, one
 thread. The whole-band walk to 1.024 µm takes 8 steps and 29 s, the
 same walk over its 162 tiles 38 s
-(`crates/geom-brep/tests/a_conic_torus_whole_and_as_tiles_spend_alike.rs`).
+(`crates/topo/tests/a_conic_torus_whole_and_as_tiles_spend_alike.rs`).

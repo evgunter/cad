@@ -13,14 +13,19 @@
 //! the exact partition the import's C⁰ split makes, so a tile reads the
 //! parameters its cell reads in the whole band.
 //!
-//! **The walk** is the one `topo` runs over a question's faces, on the
-//! lane's own pieces: every cell's round 0 is the reading, a step
-//! refines the cells [`batch_end`] takes widest first by
-//! [`yield_rank`], each cell keeps its narrowest read, and the walk
-//! stops where the resolution, read over the surface as a whole, is met
-//! or the budget does not admit the next rank. A finished body never
-//! holds a multi-span C⁰ face (the import splits it), so the comparison
-//! is made here, at the lane, rather than through a door.
+//! **The walk** is `topo`'s own (`test_support::walk_cell_faces`): every
+//! cell's round 0 is the reading, then the resolution walk's steps, each
+//! a widest-first batch admitted against the question's budget, each
+//! cell keeping its narrowest read, until the resolution, read over the
+//! surface as a whole, is met or no batch fits. A finished body never
+//! holds a multi-span C⁰ face (the import splits it), so the faces are
+//! handed to the walk as their lanes' cell readers rather than through a
+//! door.
+//!
+//! **The boundary defect** a face states pads its flux once, outside its
+//! cells (its rest). The second pair of rows states one: each band's
+//! defect `D`, each tile the share of `D` its sides on the band's
+//! boundary carry, so a tile's own rest is compared with its band's.
 //!
 //! **The oracle** is the closed form: the caps lie in planes through the
 //! torus axis, so the tube's flux about the origin is three times the
@@ -30,19 +35,20 @@
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
-use crate::shared::patch::patch_net;
-use crate::shared::ring::p3 as p;
+use geom_brep::props::PropsError;
 use geom_brep::props::quad::{
-    CellRead, CellRounds, KERNEL_QUESTION_WORK, batch_end, mean_boundary_displacement, narrower,
-    nurbs_patch_face_cells, yield_rank,
+    CellRounds, CellsRun, KERNEL_QUESTION_WORK, PatchNet, nurbs_patch_face_cells,
 };
-use geom_core::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::KnotVector;
+use geom_core::{Band as TolBand, Interval, Tol};
+use topo::test_support::{CellReader, CellWalk, walk_cell_faces};
 
 const R: f64 = 24.0;
 const MINOR: f64 = 6.0;
 const SPANS: usize = 9;
+/// The boundary defect a band states in the defect rows (m²).
+const DEFECT: f64 = 1e-5;
 
 /// One half band as its span ends per axis and its `(2·9 + 1)²` net.
 struct Band {
@@ -103,14 +109,16 @@ fn c0_knots(ends: &[f64]) -> KnotVector {
 }
 
 /// **One face of the walk**: a band whole, or one span cell of a band
-/// on its own knots, read through the lane's cell door.
+/// on its own knots, read through the lane's cell door, stating
+/// `defect` of boundary.
 struct Face<'b> {
     band: &'b Band,
     tile: Option<(usize, usize)>,
+    defect: f64,
 }
 
 impl Face<'_> {
-    fn read(&self, rounds: CellRounds<'_>) -> geom_brep::props::quad::CellsRun {
+    fn read(&self, rounds: CellRounds<'_>) -> Result<CellsRun, PropsError> {
         let nv = 2 * SPANS + 1;
         let (eu, ev, rows, cols): (Vec<f64>, Vec<f64>, Vec<usize>, Vec<usize>) = match self.tile {
             None => (
@@ -131,125 +139,61 @@ impl Face<'_> {
         for &a in &rows {
             for &b in &cols {
                 let c = self.band.cp[a * nv + b];
-                cp.push(p(c[0], c[1], c[2]));
+                cp.push(c.map(Interval::point));
                 w.push(self.band.w[a * nv + b]);
             }
         }
         let rect = (eu[0], *eu.last().unwrap(), ev[0], *ev.last().unwrap());
         nurbs_patch_face_cells::<f64>(
-            &patch_net(&ku, &kv, &cp, &w),
+            &PatchNet::new(&ku, &kv, &cp, &w).unwrap(),
             rect,
             1.0,
-            0.0,
-            crate::shared::tol::band(),
+            self.defect,
+            TolBand::linear(Tol::witness()).unwrap(),
             rounds,
         )
-        .expect("the patch has an enclosure")
     }
 }
 
-/// Where a walk stopped, what it spent, and the surface's enclosures.
-#[derive(Debug)]
-struct Walked {
-    met: bool,
-    spent: usize,
-    flux: Interval,
-    area: Interval,
+/// **`topo`'s walk over `faces`** to a resolution of `len` (m, mean
+/// boundary displacement over the whole surface) within `budget`.
+fn walk(faces: &[Face<'_>], len: f64, budget: usize) -> CellWalk {
+    let readers: Vec<_> = faces
+        .iter()
+        .map(|face| move |rounds: CellRounds<'_>| face.read(rounds))
+        .collect();
+    let readers: Vec<&CellReader<'_>> = readers.iter().map(|r| r as &CellReader<'_>).collect();
+    walk_cell_faces(&readers, len, budget).expect("every face reads")
 }
 
-/// **The walk over `faces`** to a resolution of `len` (m, mean boundary
-/// displacement over the whole surface) within `budget`.
-fn walk(faces: &[Face<'_>], len: f64, budget: usize) -> Walked {
-    // Each cell: (kept, last).
-    let mut cells: Vec<Vec<(CellRead, CellRead)>> = Vec::new();
-    let mut area = Interval::zero();
-    let mut rest = Interval::zero();
-    let mut spent = 0usize;
-    for face in faces {
-        let read = face.read(CellRounds::Every(0));
-        area = area + read.area.expect("a read of every cell reads the area");
-        rest = rest + read.rest;
-        let held: Vec<(CellRead, CellRead)> = read
-            .cells
-            .into_iter()
-            .map(|c| {
-                let c = c.expect("round 0 reads every cell");
-                spent += c.spent;
-                (c, c)
-            })
-            .collect();
-        cells.push(held);
-    }
-    let flux_of = |cells: &[Vec<(CellRead, CellRead)>]| {
-        cells
-            .iter()
-            .flatten()
-            .fold(rest, |flux, (kept, _)| flux + kept.flux)
-    };
-    loop {
-        let flux = flux_of(&cells);
-        if mean_boundary_displacement(flux, area).unwrap() <= len {
-            return Walked {
-                met: true,
-                spent,
-                flux,
-                area,
-            };
-        }
-        let mut open: Vec<(f64, usize, usize, usize)> = cells
-            .iter()
-            .enumerate()
-            .flat_map(|(f, face)| {
-                face.iter()
-                    .enumerate()
-                    .filter(|(_, (_, last))| !last.at_floor())
-                    .map(move |(c, (_, last))| {
-                        (
-                            yield_rank(last.removable, last.next_cost),
-                            last.next_cost,
-                            f,
-                            c,
-                        )
-                    })
-            })
-            .collect();
-        open.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let ranked: Vec<(f64, usize)> = open.iter().map(|&(y, cost, _, _)| (y, cost)).collect();
-        let (end, _) = batch_end(&ranked, spent, budget.saturating_sub(spent));
-        if end == 0 {
-            return Walked {
-                met: false,
-                spent,
-                flux,
-                area,
-            };
-        }
-        let mut asked: Vec<Vec<Option<usize>>> =
-            cells.iter().map(|face| vec![None; face.len()]).collect();
-        for &(_, _, f, c) in &open[..end] {
-            asked[f][c] = Some(cells[f][c].1.round + 1);
-        }
-        for (f, rounds) in asked.iter().enumerate() {
-            if rounds.iter().all(Option::is_none) {
-                continue;
-            }
-            let read = faces[f].read(CellRounds::Each(rounds));
-            for (held, new) in cells[f].iter_mut().zip(read.cells) {
-                if let Some(new) = new {
-                    spent += new.spent;
-                    held.1 = new;
-                    if narrower(new.flux, held.0.flux) {
-                        held.0 = new;
-                    }
-                }
-            }
-        }
-    }
+/// The faces' rests summed: each face's boundary-defect pad.
+fn rest(faces: &[Face<'_>]) -> Interval {
+    faces.iter().fold(Interval::zero(), |sum, face| {
+        sum + face.read(CellRounds::Every(0)).unwrap().rest
+    })
 }
 
-/// The two bands whole, and as their 162 tiles, walked alike.
-fn whole_and_tiles(bands: &[Band], len: f64, budget: usize) -> (Walked, Walked) {
-    let whole: Vec<Face<'_>> = bands.iter().map(|band| Face { band, tile: None }).collect();
+/// The share of its band's boundary a tile's sides carry.
+#[allow(clippy::cast_precision_loss)]
+fn boundary_share((i, j): (usize, usize)) -> f64 {
+    let sides = [i == 0, i + 1 == SPANS, j == 0, j + 1 == SPANS]
+        .into_iter()
+        .filter(|&s| s)
+        .count();
+    sides as f64 / (4 * SPANS) as f64
+}
+
+/// The two bands whole, and as their 162 tiles, each stating its share
+/// of `defect` per band.
+fn faces(bands: &[Band], defect: f64) -> (Vec<Face<'_>>, Vec<Face<'_>>) {
+    let whole: Vec<Face<'_>> = bands
+        .iter()
+        .map(|band| Face {
+            band,
+            tile: None,
+            defect,
+        })
+        .collect();
     let tiles: Vec<Face<'_>> = bands
         .iter()
         .flat_map(|band| {
@@ -257,17 +201,24 @@ fn whole_and_tiles(bands: &[Band], len: f64, budget: usize) -> (Walked, Walked) 
                 (0..SPANS).map(move |j| Face {
                     band,
                     tile: Some((i, j)),
+                    defect: defect * boundary_share((i, j)),
                 })
             })
         })
         .collect();
     assert_eq!(tiles.len(), 162, "two bands of 9 × 9 spans");
+    (whole, tiles)
+}
+
+/// The two bands whole, and as their 162 tiles, walked alike.
+fn whole_and_tiles(bands: &[Band], defect: f64, len: f64, budget: usize) -> (CellWalk, CellWalk) {
+    let (whole, tiles) = faces(bands, defect);
     (walk(&whole, len, budget), walk(&tiles, len, budget))
 }
 
 /// Both walks hold the closed form, spend the same and reach the same
 /// width; `what` names the target.
-fn assert_alike(whole: &Walked, tiles: &Walked, what: &str) {
+fn assert_alike(whole: &CellWalk, tiles: &CellWalk, what: &str) {
     let flux = 1.5 * PI * PI * MINOR * MINOR * R;
     let area = PI * PI * MINOR * R;
     for (name, walked) in [("whole", whole), ("tiles", tiles)] {
@@ -300,7 +251,7 @@ fn assert_alike(whole: &Walked, tiles: &Walked, what: &str) {
 #[test]
 fn the_conic_torus_whole_and_as_tiles_meets_its_target_for_the_same_work() {
     let bands = [band(-FRAC_PI_2), band(FRAC_PI_2)];
-    let (whole, tiles) = whole_and_tiles(&bands, 1.024e-6, KERNEL_QUESTION_WORK);
+    let (whole, tiles) = whole_and_tiles(&bands, 0.0, 1.024e-6, KERNEL_QUESTION_WORK);
     assert!(whole.met, "the target is met: {whole:?}");
     assert_alike(&whole, &tiles, "at 1.024 µm");
 }
@@ -310,10 +261,47 @@ fn the_conic_torus_whole_and_as_tiles_meets_its_target_for_the_same_work() {
 #[test]
 fn the_conic_torus_whole_and_as_tiles_stops_at_its_budget_for_the_same_work() {
     let bands = [band(-FRAC_PI_2), band(FRAC_PI_2)];
-    let (whole, tiles) = whole_and_tiles(&bands, 1e-12, 4_000_000);
+    let (whole, tiles) = whole_and_tiles(&bands, 0.0, 1e-12, 4_000_000);
     assert!(
         !whole.met,
         "a picometre is not met within the budget: {whole:?}"
     );
     assert_alike(&whole, &tiles, "at 1 pm");
+}
+
+/// **A stated boundary defect pads each face once**: the tiles' rests,
+/// each its own share of its band's defect over its own position bound,
+/// sum to no more than the bands' own (measured: ±7.46e-4 against
+/// ±1.21e-3), and the walks meet the target alike, holding the closed
+/// form, the tiles no wider.
+#[test]
+fn the_conic_torus_whole_and_as_tiles_meets_its_target_alike_under_a_boundary_defect() {
+    let bands = [band(-FRAC_PI_2), band(FRAC_PI_2)];
+    let (whole_faces, tile_faces) = faces(&bands, DEFECT);
+    let (whole_rest, tile_rest) = (rest(&whole_faces), rest(&tile_faces));
+    assert!(
+        whole_rest.width() > 0.0 && tile_rest.width() > 0.0,
+        "a stated defect pads: whole {whole_rest:?}, tiles {tile_rest:?}"
+    );
+    assert!(
+        tile_rest.width() <= whole_rest.width(),
+        "a tile's position bound is at most its band's, so its share pads no more: \
+         whole {whole_rest:?}, tiles {tile_rest:?}"
+    );
+    let (whole, tiles) = whole_and_tiles(&bands, DEFECT, 1.024e-6, KERNEL_QUESTION_WORK);
+    assert!(
+        whole.met && tiles.met,
+        "the target is met: {whole:?}, {tiles:?}"
+    );
+    for (name, walked) in [("whole", &whole), ("tiles", &tiles)] {
+        let flux = 1.5 * PI * PI * MINOR * MINOR * R;
+        assert!(
+            walked.flux.contains(-flux) && walked.area.contains(PI * PI * MINOR * R),
+            "{name}: {walked:?} holds the closed form"
+        );
+    }
+    assert!(
+        tiles.flux.width() <= whole.flux.width(),
+        "the tiles' narrower rests leave them no wider: {whole:?}, {tiles:?}"
+    );
 }

@@ -432,29 +432,61 @@ impl MassProperties {
 #[derive(Clone, Copy)]
 pub(crate) struct Settle(topo::Settle<f64>);
 
+/// `x` as a Python expression that evaluates to it: `float('nan')` and
+/// `float('inf')` where a literal has no spelling.
+fn py_float(x: f64) -> String {
+    if x.is_nan() {
+        "float('nan')".to_owned()
+    } else if x.is_infinite() {
+        if x > 0.0 {
+            "float('inf')"
+        } else {
+            "-float('inf')"
+        }
+        .to_owned()
+    } else {
+        format!("{x:?}")
+    }
+}
+
 /// **A measurement's question** (`[tolerance.measure]`): its predicate
 /// and the budget its caller states with it, in readings of the measured
 /// surface (`Settle.within`). Every measurement door takes one.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone, Copy)]
-pub(crate) struct Question(topo::Question<f64>, f64);
+pub(crate) struct Question {
+    settle: topo::Settle<f64>,
+    /// The budget, in readings of the measured surface.
+    readings: f64,
+}
+
+impl Question {
+    /// The question as the kernel asks it.
+    fn asked(self) -> topo::Question<f64> {
+        self.settle.within(topo::Budget::readings(self.readings))
+    }
+}
 
 #[pymethods]
 impl Question {
     /// The predicate asked.
     #[getter]
     fn settle(&self) -> Settle {
-        Settle(self.0.settle)
+        Settle(self.settle)
     }
 
     /// The budget, in readings of the measured surface.
     #[getter]
     fn budget(&self) -> f64 {
-        self.1
+        self.readings
     }
 
     fn __repr__(&self) -> String {
-        format!("{}.within({})", Settle(self.0.settle).__repr__(), self.1)
+        format!(
+            "{}.within({})",
+            Settle(self.settle).__repr__(),
+            py_float(self.budget())
+        )
     }
 }
 
@@ -523,16 +555,25 @@ impl Settle {
     /// budget under one reading is refused (`measure_refusal`
     /// `"budget"`).
     fn within(&self, budget: f64) -> Question {
-        Question(self.0.within(topo::Budget::readings(budget)), budget)
+        Question {
+            settle: self.0,
+            readings: budget,
+        }
     }
 
     fn __repr__(&self) -> String {
         match self.0 {
             topo::Settle::Sign(_) => "Settle.sign()".to_owned(),
-            topo::Settle::AtMost { bound, .. } => format!("Settle.at_most({bound})"),
-            topo::Settle::AtLeast { bound, .. } => format!("Settle.at_least({bound})"),
-            topo::Settle::Contains { lo, hi, .. } => format!("Settle.contains({lo}, {hi})"),
-            topo::Settle::Resolution(len) => format!("Settle.resolution({} m)", len.meters()),
+            topo::Settle::AtMost { bound, .. } => format!("Settle.at_most({})", py_float(bound)),
+            topo::Settle::AtLeast { bound, .. } => {
+                format!("Settle.at_least({})", py_float(bound))
+            }
+            topo::Settle::Contains { lo, hi, .. } => {
+                format!("Settle.contains({}, {})", py_float(lo), py_float(hi))
+            }
+            topo::Settle::Resolution(len) => {
+                format!("Settle.resolution({} * m)", py_float(len.meters()))
+            }
         }
     }
 }
@@ -793,6 +834,12 @@ impl Body {
         py: Python<'_>,
         question: Question,
     ) -> PyResult<MassMeasurement> {
+        // The budget is refused before the gate reads anything.
+        question
+            .asked()
+            .budget
+            .checked()
+            .map_err(|err| measurement_err(py, &err))?;
         let tol = Tol::witness();
         let certificate = match topo::validate_geometric_certificate(&self.inner, tol) {
             Ok(certificate) => certificate,
@@ -808,7 +855,7 @@ impl Body {
             }
         };
         certificate
-            .measure(question.0)
+            .measure(question.asked())
             .map(MassMeasurement::from)
             .map_err(|err| measurement_err(py, &err))
     }
@@ -2622,7 +2669,7 @@ impl ImportReport {
     /// The measurement refusal `validate_geometric_measured` raises.
     fn measure(&self, py: Python<'_>, question: Question) -> PyResult<MassMeasurement> {
         self.certified
-            .measure(question.0)
+            .measure(question.asked())
             .map(MassMeasurement::from)
             .map_err(|err| measurement_err(py, &err))
     }
