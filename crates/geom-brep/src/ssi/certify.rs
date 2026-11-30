@@ -5110,6 +5110,77 @@ mod tests {
         }
     }
 
+    /// **Nothing is halved once a rung is lost** (C2). The same torus
+    /// and plane, and a polygon whose first eight links are twice as
+    /// long as its other thirty-two. At a rung of 19.6 mm every link is
+    /// no graph; the long ones are still to halve, and the short ones
+    /// near the diagonal, no wider than the rung, are not. One of those
+    /// alone loses the rung, so the cover stops as it stands: its chain
+    /// is the first cover's forty boxes.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_rung_lost_on_one_link_halves_no_other() {
+        use super::{CoverBase, box_graph_margin, tube_chain};
+        use geom::{NurbsCurve3, Surface};
+        use geom_core::spline::KnotVector;
+        use geom_core::{Point3, Vec3};
+        let upright = |at: Point3<f64>| geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x());
+        let (big, small, slope) = (2.0, 0.5, 0.2_f64);
+        let donut = Surface::Torus {
+            frame: upright(Point3::origin()),
+            major_radius: big,
+            minor_radius: small,
+        };
+        let height = small * slope.cos();
+        let plane = Surface::Plane {
+            frame: upright(Point3::new(0.0, 0.0, height)),
+        };
+        let rho = big + small * slope.sin();
+        let step = 0.4 / 32.0;
+        // Eight links of two steps, then thirty-two of one.
+        let angles: Vec<f64> = (0..=8)
+            .map(|k| 2.0 * f64::from(k))
+            .chain((1..=32).map(|k| 16.0 + f64::from(k)))
+            .map(|steps| core::f64::consts::FRAC_PI_4 + step * (steps - 24.0))
+            .collect();
+        let links = angles.len() - 1;
+        let polygon: Vec<Point3<f64>> = angles
+            .iter()
+            .map(|u| Point3::new(rho * u.cos(), rho * u.sin(), height))
+            .collect();
+        let knots: Vec<f64> = core::iter::once(0.0)
+            .chain((0..=links).map(|k| k as f64 / links as f64))
+            .chain(core::iter::once(1.0))
+            .collect();
+        let outer = NurbsCurve3::new(
+            KnotVector::clamped(knots, 1).unwrap(),
+            polygon,
+            vec![1.0; links + 1],
+        )
+        .unwrap();
+        let rung = 0.0196;
+        let base = CoverBase::of(&outer);
+        assert_eq!(base.links.len(), 40, "the first cover");
+        let open: Vec<bool> = base
+            .links
+            .iter()
+            .map(|l| {
+                let margin = box_graph_margin(&donut, &plane, l.raw.pad(rung), l.e);
+                assert_eq!(margin, Some(0.0), "every link is no graph at the rung");
+                base.open(l, margin, (&donut, &plane), rung)
+            })
+            .collect();
+        assert!(
+            open[..8].iter().all(|o| *o) && open[8..].iter().any(|o| !*o),
+            "the long links are still to halve, and some short one is not: {open:?}"
+        );
+        assert_eq!(
+            tube_chain(&outer, (&donut, &plane), rung).len(),
+            40,
+            "the rung is lost on a short link, and no long one is halved"
+        );
+    }
+
     /// **The narrow rung is the narrowest whose chain is proved one
     /// arc** (C2), on a probe that answers by rung. The ladder is read
     /// from its floor up and only below the tube's rung; a rung that is
