@@ -1,8 +1,8 @@
 diff --git a/crates/geom-brep/src/certify.rs b/crates/geom-brep/src/certify.rs
-index f8c0bf791a..a4ebcebb9f 100644
+index f8c0bf791a..b0f17292c3 100644
 --- a/crates/geom-brep/src/certify.rs
 +++ b/crates/geom-brep/src/certify.rs
-@@ -5307,13 +5307,36 @@ fn in_the_box<T: Decide>(
+@@ -5307,13 +5307,73 @@ fn in_the_box<T: Decide>(
      band: Band,
  ) -> Result<(), CertifyError> {
      use crate::session_box::BoxRefusal;
@@ -18,6 +18,43 @@ index f8c0bf791a..a4ebcebb9f 100644
 -    )
 -    .map_err(|refusal| match refusal {
 +    );
++    if let Some(path) = std::env::var_os("CAD_REACH_LOG") {
++        // Reviewer's virtual box: log every asked edge whose own points
++        // reach past CAD_REACH_AT metres (f64 only), with its callers.
++        thread_local! { static N: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
++        if core::any::type_name::<T>() == "f64" && N.with(|n| n.get()) < 25 {
++            let at: f64 = std::env::var("CAD_REACH_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(30.0);
++            let reach = crate::session_box::edge_points_reach(
++                &spec.carrier,
++                (spec.param_start, spec.param_end),
++                ends,
++                None,
++            );
++            let reach: f64 = format!("{reach:?}").parse().unwrap_or(0.0);
++            if reach > at {
++                N.with(|n| n.set(n.get() + 1));
++                let bt = std::backtrace::Backtrace::force_capture().to_string();
++                let frames: Vec<&str> = bt
++                    .lines()
++                    .map(str::trim)
++                    .filter(|l| l.split_once(": ").is_some_and(|(i, f)| {
++                        i.parse::<u32>().is_ok()
++                            && ["topo::", "sweep::", "editor_core::", "step_import::", "verbs::", "profile::", "mesh::", "pncad::"]
++                                .iter()
++                                .any(|c| f.contains(c))
++                            && !f.contains("{closure")
++                    }))
++                    .map(|l| l.split_once(": ").map_or(l, |(_, f)| f))
++                    .take(9)
++                    .collect();
++                use std::io::Write;
++                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++                    let name = std::thread::current().name().unwrap_or("?").to_owned();
++                    let _ = writeln!(f, "{reach:.1}\t{:?}\t{name}\t{}", spec.carrier.kind(), frames.join(" < "));
++                }
++            }
++        }
++    }
 +    if let (Err(e), Some(path)) = (&got, std::env::var_os("CAD_BOX_LOG")) {
 +        use std::io::Write;
 +        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
