@@ -1709,3 +1709,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - The build is re-dispatched to the same implementer arm, starting from its measurement branch.
   - GERM's U4d has not landed, so this unit creates the shared per-scalar trait. It builds on the existing sealed lane trait in `geom-brep` (`NurbsLaneOf`, `lane_seal`), and the seam note on GERM's log stands.
   - The tier stays a single FULL review.
+  - Lane `session_01VyvYnLhmuKCgX3gdDE57qj`, dispatched 16:34Z.
