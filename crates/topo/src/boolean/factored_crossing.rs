@@ -16,9 +16,12 @@
 //! here its two crossings stand `2δ/sin θ` apart, linear in the offset,
 //! so what refuses closes to one band about the node.
 //!
-//! Where an edge has two crossings, one on each plane, standing within
-//! the band of each other, it passes through a node, and this read
-//! declines: the edge keeps the quadric's route. In band, it escalates.
+//! What decides an edge through a node is the separation of its two
+//! crossings, one on each plane. Zero apart they are one crossing, at the
+//! node: the sweep splits the edge there once, on the point the section
+//! value lists for the node, and tags the contact with the node
+//! ([`node::NodeTag`]), which the node pass claims. In band it
+//! escalates; definitely apart they are two crossings.
 
 use geom_core::{Band, Decide, Margin, Point3, Sign};
 
@@ -39,30 +42,28 @@ pub(in crate::boolean) const FACTORED_PLANE_SIDE: &str = "bool_factored_plane_si
 /// meeting axes, by an edge of `x` lying on the pair's other wall**,
 /// read through the two bisector planes (module docs). `Ok(None)` leaves
 /// the pair to the quadric's route: no such pair, a conic lying in or in
-/// band of a bisector plane (on a branch of the section), a carrier no
-/// planar lane takes, or two crossings that coincide, the edge passing
-/// through a node.
+/// band of a bisector plane (on a branch of the section), or a carrier no
+/// planar lane takes.
 ///
 /// Otherwise the answer takes the quadric route's arms. Of the crossings
 /// strictly inside the span, taken in plane order (the `â₁ − â₂` plane's
-/// first, then the other's), the first the trim places in the face (on
-/// its boundary included) is a pierce, which the sweep splits and
-/// re-queues; with none, each end on a plane, so on the partner wall,
-/// is placed in the face (the endpoint posture,
-/// [`vertex_on_curved_face`]), and the span is eventless here when every
-/// such end is placed elsewhere. An end on both planes is a node at an
-/// operand vertex: where the face holds it, it refuses as a node on the
-/// boundary.
+/// first, then the other's, a crossing at a node with the first's), the
+/// first the trim places in the face (on its boundary included) is a
+/// pierce, which the sweep splits and re-queues; with none, each end on
+/// a plane, so on the partner wall, is placed in the face (the endpoint
+/// posture, [`vertex_on_curved_face_at`]), and the span is eventless
+/// here when every such end is placed elsewhere. An end on both planes
+/// is an operand vertex at a node, recorded by that posture and tagged
+/// with the node where the face holds it. A node's tag names each face of
+/// the edge that is a face of the wall.
 ///
 /// # Errors
 ///
-/// [`BooleanError::NodeUnbuilt`] (`OnBoundary`) for an end at a node the
-/// face does not place outside it; [`BooleanError::Escalated`]: two
-/// crossings whose distance is in band
+/// [`BooleanError::Escalated`]: two crossings whose distance is in band
 /// (`VertexOnVertex`), or a planar lane's root in band; an end's plane
 /// distance in band (`VertexOnCurvedFace`); a landing the containment
 /// door escalates; the typed frontier where a landing or an end has no
-/// verdict.
+/// verdict; [`node::node_at`]'s desyncs.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
     (x, x_is): (&Body<T>, Operand),
@@ -245,11 +246,8 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         // An end on both planes is an operand vertex at a node: the
         // endpoint posture records it, tagged where this face holds it.
         let at_node = ends[k][1 - i].sign == Sign::Zero;
-        let tag = if at_node
-            && matches!(
-                landing_held(y, face, crate::held::Held::decided(pw, on.margin), band)?,
-                Landing::At(..)
-            ) {
+        let held = crate::held::Held::decided(pw, on.margin);
+        let tag = if at_node && matches!(landing_held(y, face, held, band)?, Landing::At(..)) {
             Some(node_at(y, pw)?.0)
         } else {
             None

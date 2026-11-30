@@ -1,14 +1,17 @@
 //! **The nodes of a pair's section** (C5: a branch may end at a node).
 //! Two cylinder walls of one radius whose axes meet cut each other in
 //! the two bisector-plane ellipses, which cross at two points where the
-//! walls are tangent. Where such a node lies inside a face of each
-//! operand, the section crosses itself there with no operand edge to
-//! mark it: this pass reads it from the section value, as the value
-//! lists it (`geom_brep::PairSection::nodes`), and mints it, a ring in
-//! each wall ([`super::vtxfac::mint_node`]), before the join matches any
-//! germ. Its germs are minted from the arc ends the value lists there,
-//! one per end, each riding its arc's component; the arcs then join like
-//! any others, on the carried lane.
+//! walls are tangent. This pass reads each node from the section value,
+//! as the value lists it (`geom_brep::PairSection::nodes`), and mints it
+//! ([`super::vtxfac::mint_node`]) before the join matches any germ. Where
+//! the node lies inside a face of an operand, with no edge of it to mark
+//! the crossing, that wall takes a ring vertex there. Where an edge of an
+//! operand's wall passes through it (a seam), the sweep has split the
+//! edge at the node and tagged the vertex ([`NodeTag`]): this pass claims
+//! every tagged vertex, so no pierce or pair reader reads one, and mints
+//! the node at it. The node's germs are minted from the arc ends the
+//! value lists there, one per end, each riding its arc's component; the
+//! arcs then join like any others, on the carried lane.
 
 use geom_core::{Band, Decide, Tol};
 
@@ -280,15 +283,15 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             // lists the same node, its rays the same four: the one along
             // `ray`, the bisector pose's rays being square to each other.
             let along = node.rays()[ray];
-            let mut same = (0..4).filter_map(|j| {
-                match crate::validate::decide(
-                    "bool_node_ray",
-                    geom_core::Margin::levered(along.dot(here.rays()[j]), held.lever()),
-                    band,
-                ) {
-                    Ok(geom_core::Sign::Positive) => Some(j),
-                    _ => None,
-                }
+            let mut same = (0..4).filter(|&j| {
+                matches!(
+                    crate::validate::decide(
+                        "bool_node_ray",
+                        geom_core::Margin::levered(along.dot(here.rays()[j]), held.lever()),
+                        band,
+                    ),
+                    Ok(geom_core::Sign::Positive)
+                )
             });
             match (same.next(), same.next()) {
                 (Some(j), None) => Ok(geom_brep::SectionPick::Component(arcs[j])),

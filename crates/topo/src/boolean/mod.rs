@@ -3151,12 +3151,12 @@ impl SlitFaceGap {
 ///
 /// **The falsifier is a caller that acts on the case by itself**: a
 /// placement driver that slides a part along its axis when it reads
-/// `OnBoundary`, which moves the seam or rim off the node. Then carry it
+/// `OnBoundary`, which moves the rim off the node. Then carry it
 /// and delete this paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeWhy {
-    /// The node lies on an edge or a vertex of the operand's face: a
-    /// seam or rim through it.
+    /// A vertex of the operand stands at the node with more round it
+    /// than seams of its wall: a rim through the node, or a corner there.
     OnBoundary(Operand),
     /// The operand's face trim gives the node no verdict.
     Unplaced(Operand),
@@ -6001,9 +6001,9 @@ impl BooleanError {
             Self::NodeUnbuilt { why, .. } => {
                 let (where_, recourse) = match why {
                     NodeWhy::OnBoundary(_) => (
-                        "where they cross on an edge of either part",
-                        "move or turn the parts so that each crossing point lies inside a \
-                         face of both walls or outside one of them",
+                        "where they cross on a rim or at a corner of either part",
+                        "move or turn the parts so that no rim or corner of either part \
+                         stands at a crossing point",
                     ),
                     NodeWhy::Unplaced(_) => (
                         "where they cross, which it cannot place inside or outside a face of \
@@ -7344,8 +7344,9 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         }
     }
 
-    // The nodes of the equal cylinder pairs' sections, each a ring in
-    // both walls (`node::mint_nodes`).
+    // The nodes of the equal cylinder pairs' sections, each minted in
+    // both walls (`node::mint_nodes`), with the class of every edge of a
+    // claimed vertex.
     let walls = glue::overlapping_pairs(WALL_PAIRS, a_operand, b_operand, node::is_wall, band)?;
     for minted in node::mint_nodes(
         &declared.sections,

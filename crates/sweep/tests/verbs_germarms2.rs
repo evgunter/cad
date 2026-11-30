@@ -57,24 +57,6 @@ use sweep::test_support::finished;
 use sweep::{Extrusion, extrude};
 use topo::{Body, BooleanError};
 
-fn union_err(a: &Body<f64>, b: &Body<f64>) -> BooleanError {
-    let tol = Tol::witness();
-    let (a, b) = (
-        finished("operand A", a.clone(), tol),
-        finished("operand B", b.clone(), tol),
-    );
-    topo::union(&a, &b, tol).expect_err("this pose refuses")
-}
-
-/// Asserts that the refusal of the direct pose and of its re-posed twin
-/// are one door ([`same_door`]).
-fn assert_same_door(direct: &BooleanError, reposed: &BooleanError, what: &str) {
-    assert!(
-        same_door(direct, reposed),
-        "{what}: direct {direct:?}, re-posed {reposed:?}"
-    );
-}
-
 /// The single cylinder surface of an operand built by [`cyl`].
 fn wall(b: &Body<f64>) -> (Point3<f64>, Vec3<f64>, f64) {
     let mut found = None;

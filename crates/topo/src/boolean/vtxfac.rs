@@ -3540,6 +3540,7 @@ mod tests {
         let vv = |a, b| VvContact { a, b };
         let read = |c: &ReductionContacts| match pierced_and_paired(
             c,
+            &Default::default(),
             [&Default::default(), &Default::default()],
             [&Body::<f64>::new(), &Body::<f64>::new()],
         )
