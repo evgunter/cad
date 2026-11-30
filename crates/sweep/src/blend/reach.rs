@@ -100,10 +100,11 @@ use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
 
 use super::arms::{chamfer_corner_patch, corner_ball, line_meet};
+use super::band_end::{MixedVertex, Turn, TurnRunOut};
 use super::battery::{
-    Chain, Convexity, Link, MixedVertex, Turn, TurnRunOut, carrier_of, classified,
-    face_clearance_margin, outward, same_supports,
+    Convexity, carrier_of, classified, face_clearance_margin, outward, same_supports,
 };
+use super::chain::{Chain, Link};
 use super::open::planar::{MixedGeometry, MixedLink, mixed_corner_geometry};
 use super::surgery::{disagrees, loop_walk, surface_missed, unresolved, unwalked};
 use super::{BlendDecision, BlendError, BlendKind, BlendSite, classify};
@@ -1657,7 +1658,7 @@ fn canonical_axis<T: Bounds>(axis: geom::Line<T>) -> geom::Line<T> {
 
 /// **A mixed turn's near band, cut off in the far band's strip
 /// plane** (the odd edge with one pair edge: the pair strip ends in the
-/// odd strip's plane, `battery::Turn`), where a uniform turn's ends in
+/// odd strip's plane, `band_end::Turn`), where a uniform turn's ends in
 /// its third face's.
 struct MixedCut<T: Real> {
     vertex: VertexKey,
@@ -1685,7 +1686,7 @@ fn mixed_cuts<T: Real>(
                     )
                 })
         };
-        let pair = [link(t.requested[0])?, link(t.requested[1])?];
+        let pair = [link(t.meet.requested[0])?, link(t.meet.requested[1])?];
         if pair[0].convexity == pair[1].convexity {
             continue;
         }
@@ -3429,7 +3430,7 @@ pub fn band_reach_for_tests<T: Decide + Bounds>(
         }
     }
     let (chains, _) =
-        super::battery::broken_at_turns(req.body, super::battery::walk_chains(links), band)?;
+        super::battery::split_at_decided_turns(req.body, super::chain::walk_chains(links), band)?;
     band_reach(
         req.body,
         (&chains, &[], &[]),

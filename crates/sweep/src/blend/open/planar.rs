@@ -30,7 +30,7 @@
 //! chain on the same two supports, [`Joint`]) one `kef` and one `kev`
 //! fuse the two links' strips into one band face and retire the joint
 //! vertex, leaving its two feet on the band's trimlines; per junction
-//! (two links on different supports, [`Junction`]) the edge between its
+//! (two links on different supports, [`HostJunction`]) the edge between its
 //! mates split at the mate foot before the struts, a strut on the host,
 //! and after the link `kef`s one `kev` retiring the strut and the vertex
 //! and leaving the split's piece as the section between the two links'
@@ -57,18 +57,20 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
 use super::end_face::{CapSliver, CutRims, EndCut, cut_off, fold_sliver};
 use crate::blend::admit::{
-    AdmittedOpen, CornerFaces, CornerLinks, Foot, Joint, Junction, OpenBand, PlannedStation,
+    AdmittedOpen, CornerFaces, CornerLinks, Foot, HostJunction, Joint, OpenBand, PlannedStation,
     RequestedBoundary, StationKind,
 };
 use crate::blend::arms::{BallSection, chamfer_corner_patch, corner_ball, line_meet};
-use crate::blend::battery::{Convexity, EndSection, Link, MixedVertex, Overrun, Turn, signed};
+use crate::blend::band_end::{EndSection, MixedVertex, Overrun, Turn, TurnRunOut};
+use crate::blend::battery::{Convexity, signed};
 use crate::blend::build::{fan_at, octant_chart, outward_of};
+use crate::blend::chain::Link;
 use crate::blend::junction::{self, JunctionReading, MixedTrim, strut_foot};
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     CORNER_SUPPORT_NOT_PLANAR, ContactCarrier, Described, ExpectedSource, SourceFaces, chord_site,
-    disagrees, face_of_half, halves_of, host_side_half, invariant_broken, op, open_trimline,
-    point_of, retire_fragment, split_fragment, unbuilt_geometry, unresolved, unwalked,
+    disagrees, halves_of, host_side_half, invariant_broken, op, open_trimline, point_of,
+    retire_fragment, split_fragment, unbuilt_geometry, unresolved, unwalked,
 };
 use crate::blend::{BlendDecision, BlendError, BlendKind, BlendSite};
 
@@ -622,7 +624,7 @@ pub(in crate::blend) fn joint_plan<'a, T: Decide>(
 /// off — the one whose host-side traversal starts there — and the
 /// reading ([`junction::read`]).
 pub(in crate::blend) struct JunctionPlan<'a, T: Real> {
-    pub(in crate::blend) junction: &'a Junction,
+    pub(in crate::blend) junction: &'a HostJunction,
     pub(in crate::blend) reader: EdgeKey,
     pub(in crate::blend) reading: JunctionReading<T>,
 }
@@ -636,7 +638,7 @@ pub(in crate::blend) struct JunctionPlan<'a, T: Real> {
 /// [`junction::mixed_trims`]' and [`junction::read`]'s.
 pub(in crate::blend) fn junction_plan<'a, T: Decide>(
     body: &Body<T>,
-    junction: &'a Junction,
+    junction: &'a HostJunction,
     opens: &[AdmittedOpen<'_, T>],
 ) -> Result<JunctionPlan<'a, T>, BlendError> {
     let vertex = junction.vertex();
@@ -773,8 +775,8 @@ pub(in crate::blend) fn planned_stations<T: Real>(
         });
     }
     for t in turns {
-        let mut on = vec![(t.shared, Foot::At(t.crossing), StationKind::Mitre)];
-        on.extend(t.others.iter().filter_map(|&f| {
+        let mut on = vec![(t.meet.shared, Foot::At(t.meet.crossing), StationKind::Mitre)];
+        on.extend(t.meet.others.iter().filter_map(|&f| {
             t.foot_on(f)
                 .map(|p| (f, Foot::At(p), StationKind::TurnFoot))
         }));
@@ -856,10 +858,17 @@ pub(in crate::blend) struct TurnPlan<'a, T: Real> {
     /// The mitre's carrier: the chord where two plane bands cross, or
     /// the ellipse where two cylinder bands do.
     mitre: ContactCarrier<T>,
-    /// The turn's overrun with its planned cut-off, present exactly
-    /// when the battery decided one: the plan's readers take the overrun
-    /// from here, never from [`Turn::overrun`].
-    pub(in crate::blend) overrun: Option<PlannedOverrun<'a, T>>,
+    /// The turn's overrun with its planned cut-off, read through
+    /// [`TurnPlan::overrun`]: minted in [`turn_plan`] by one match on the
+    /// turn's run-out, which no other code writes.
+    overrun: Option<PlannedOverrun<'a, T>>,
+}
+
+impl<'a, T: Real> TurnPlan<'a, T> {
+    /// The turn's overrun, planned; `None` at a mitre.
+    pub(in crate::blend) fn overrun(&self) -> Option<&PlannedOverrun<'a, T>> {
+        self.overrun.as_ref()
+    }
 }
 
 /// **An overrun with its far band's cut-off at the near band's face of
@@ -918,8 +927,8 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
 ) -> Result<TurnPlan<'a, T>, BlendError> {
     let vertex = turn.vertex;
     let links = match links {
-        [a, b] if [a.edge(), b.edge()] == turn.requested => [a, b],
-        [a, b] if [b.edge(), a.edge()] == turn.requested => [b, a],
+        [a, b] if [a.edge(), b.edge()] == turn.meet.requested => [a, b],
+        [a, b] if [b.edge(), a.edge()] == turn.meet.requested => [b, a],
         _ => {
             return Err(disagrees(
                 EntityId::Vertex(vertex),
@@ -951,8 +960,8 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
             // The two radii are the one request's radius: equal by
             // construction, so the table's radius margin decides Zero.
             let section = cylinder_cylinder_section(
-                &cylinder(l1, turn.out[0])?,
-                &cylinder(l2, turn.out[1])?,
+                &cylinder(l1, turn.meet.out[0])?,
+                &cylinder(l2, turn.meet.out[1])?,
                 // Unsourced lever: the links' sampled diameters
                 // (`Link::arm_len`) taken as a radius about the turn's
                 // vertex, a ball through the edges' samples rather than
@@ -975,9 +984,9 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
             ContactCarrier::Transverse(e1)
         }
     };
-    let overrun = match turn.overrun() {
-        None => None,
-        Some(of) => {
+    let overrun = match &turn.run_out {
+        TurnRunOut::Mitre(_) => None,
+        TurnRunOut::Overrun(of) => {
             let end = cut_off_plan(body, links[of.far], vertex, of.section.clone())?.end;
             Some(PlannedOverrun {
                 of,
@@ -1135,10 +1144,10 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
     for t in turns {
         let foot = turn_split(body, t, rec, tol)?;
         let mut feet = [foot; 2];
-        if let Some(o) = &t.overrun {
+        if let Some(o) = t.overrun() {
             feet[o.of.near()] = overrun_cut(body, t, o, foot, &mut described, rec, tol)?;
         }
-        for (f, x) in t.turn.others.into_iter().zip(feet) {
+        for (f, x) in t.turn.meet.others.into_iter().zip(feet) {
             once(
                 &mut foot_of,
                 (t.turn.vertex, f),
@@ -1561,7 +1570,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         // incidence lists in ascending edge order, which `sorted`
         // exists precisely not to depend on.
         let quad = hex_face(body, seed.edge());
-        let patch = match (face_of_half(body, ahp), face_of_half(body, ahm)) {
+        let patch = match (body.face_of_half_edge(ahp), body.face_of_half_edge(ahm)) {
             (Some(f1), Some(f2)) => {
                 if Some(f1) == quad {
                     f2
@@ -1608,11 +1617,11 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         // strip holds the overrun, and folded into the far one; it runs
         // from the crossing to that band's foot on its face of the third
         // edge (the mitre's end there).
-        let near = t.overrun.as_ref().map_or(0, |o| o.of.near());
+        let near = t.overrun().map_or(0, |o| o.of.near());
         let v = t.turn.vertex;
         let ends = [
-            foot_at(&foot_of, v, t.turn.shared)?,
-            foot_at(&foot_of, v, t.turn.others[near])?,
+            foot_at(&foot_of, v, t.turn.meet.shared)?,
+            foot_at(&foot_of, v, t.turn.meet.others[near])?,
         ];
         let cut = [b1, b2][near];
         turn_fusion(body, t, cut, strut, ends, sources, &mut described, rec, tol)?;
@@ -1797,7 +1806,7 @@ fn overrun_cut<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<VertexKey, BlendError> {
     let o = planned.of;
-    let near = t.turn.others[o.near()];
+    let near = t.turn.meet.others[o.near()];
     let he = half_from(body, near, foot)?;
     let p =
         point_of(body, foot).ok_or_else(|| unresolved(EntityId::Vertex(foot), "a turn foot"))?;
@@ -1871,12 +1880,12 @@ fn turn_fusion<T: Decide + topo::AtRestPolicy>(
     let (sp, sm) = halves_of(body, strut)
         .ok_or_else(|| unresolved(EntityId::Edge(strut), "a turn's strut"))?;
     let triangle = created.face;
-    let dying = if face_of_half(body, sp) == Some(triangle) {
+    let dying = if body.face_of_half_edge(sp) == Some(triangle) {
         sp
     } else {
         sm
     };
-    if face_of_half(body, dying) != Some(triangle) {
+    if body.face_of_half_edge(dying) != Some(triangle) {
         return Err(disagrees(
             EntityId::Edge(strut),
             "a turn's strut does not bound the triangle the mitre cut off",
@@ -1937,7 +1946,8 @@ mod tests {
     use geom::Surface;
 
     use super::{AdmittedOpen, BlendKind, CornerLinks, Foot, OpenBand, corner_plan};
-    use crate::blend::battery::{Chain, ChainClosure, Convexity, Link, blend_sense};
+    use crate::blend::battery::{Convexity, blend_sense};
+    use crate::blend::chain::{Chain, ChainClosure, Link};
     use crate::test_support::{L, R, all_links, cube};
 
     /// One open chain per link of a cube, so the door has something to

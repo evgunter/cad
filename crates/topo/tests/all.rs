@@ -510,8 +510,8 @@ mod split_tangent_edge;
 mod split_through_a_union_pinch;
 #[path = "split_through_an_apex.rs"]
 mod split_through_an_apex;
-#[path = "tangent_touch_charges_both_sags.rs"]
-mod tangent_touch_charges_both_sags;
+#[path = "tangent_touch_reads_the_signed_separation.rs"]
+mod tangent_touch_reads_the_signed_separation;
 #[path = "the_fin_crown_winds_as_a_solid.rs"]
 mod the_fin_crown_winds_as_a_solid;
 #[path = "the_offset_door_sections_a_cone_with_a_coaxial_sphere_or_torus.rs"]

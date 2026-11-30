@@ -71,7 +71,8 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, ShellKey
 
 use super::admit::{CornerFaces, CornerLinks};
 use super::arms::corner_chart;
-use super::battery::{BlendRequest, Link, ball_side, run_battery, sided};
+use super::battery::{BlendRequest, ball_side, run_battery, sided};
+use super::chain::Link;
 use super::surgery::{CORNER_SUPPORT_NOT_PLANAR, disagrees, unbuilt_geometry};
 use super::{BlendError, BlendKind, BlendRefusal};
 use geom_core::Tol;
@@ -513,7 +514,8 @@ mod tests {
 
     use super::super::BlendError;
     use super::super::admit::{AdmittedOpen, CornerFaces, CornerLinks, OpenBand};
-    use super::super::battery::{Chain, ChainClosure, Convexity, Link};
+    use super::super::battery::Convexity;
+    use super::super::chain::{Chain, ChainClosure, Link};
     use crate::test_support::{L, all_links, cube};
 
     /// An empty fan is the corruption refusal; a stale key's `None`

@@ -542,7 +542,10 @@ operands' rim edges convex ⇒ a `Junction`, whatever its bend; anything
 else ⇒ the rim is read as before, by the tangency table along its turn
 and, after a touch, the routing: π ⇒ smooth seam; 0/2π ⇒ the cusp
 family; stations that disagree, or a spline face, refuse
-(`TangencyUnsupported`). A wedge-0 junction along a line
+(`TangencyUnsupported`). A rim the table reads in band on its second-order
+row, where the routing reads the seam with both faces leaving on one side
+and κ_rel decides both signs round the rim, is an overlap beside the rim,
+not a contact, and refuses `RimOverlapArmUnbuilt`. A wedge-0 junction along a line
 locus builds through the ON-edge lane and passes tier 3 on its jet
 (κ_rel determinate); `BooleanError::RimCuspArmUnbuilt` remains where no
 locus arm exists. Two operands whose materials overlap beside a tangent
@@ -1107,16 +1110,26 @@ reparents only within one shell (`EulerOpError::CrossShell`).
   pair, or on one iso family of one surface's chart, and that locus is
   one regular curve at their shared vertex: the surfaces are transverse
   there (tangent arms one order up), or the chart is regular there.
-  Distinct components of one locus never share a point, so the vertex
-  decides the branch, and nothing is compared between the two edges.
-  The iso-family arm is a class reading of each carrier, so a boolean
-  whose join makes two of its input edges one on it records that
-  reading's Zero, the most either carrier misses its family by, as one
-  coincidence row naming the two (`DecisionSite::IsoJoin`, one carrier
+  Distinct components of one locus never share a point, so on these
+  arms the vertex decides the branch, and nothing is compared between
+  the two edges. Where the pair under-determines the locus (an
+  `OnPair` edge, beside another or beside a tangency piece of the same
+  seam), the locus is the edge's carrier, and the two edges are
+  compared: they are one where each lies on the other's carrier run on
+  through the vertex, by structure where they are pieces of one stated
+  carrier, else read at each one's stations, so the answer does not
+  hang on which edge the join keeps. The joined edge of a smooth pair
+  stores what the must-carry rule reads over its span. The iso-family
+  arm and the carrier reading each read a carrier, so a boolean whose
+  join makes two of its input edges one on either records that
+  reading's Zero, the most a carrier misses its family or the other
+  carrier by, as one coincidence row naming the two
+  (`DecisionSite::CarrierJoin`, one carrier
   continuing) for the `unproven-coincidence` lint ([coincidence]); a
   join of two pieces of one input edge is that edge read twice, and a
-  join of two edges whose descriptions name one surface pair is that
-  pair's locus read twice, so neither records anything. A pole, a
+  join of two edges whose descriptions name one surface pair that
+  determines their locus is that pair's locus read twice, so neither
+  records anything. A pole, a
   cone's apex or any point where the locus is not one curve is never
   joinable; a reading of the vertex in the margin band refuses
   typed. A closed edge the join makes keeps one *conventional vertex*:
@@ -2051,7 +2064,9 @@ already and reads no extent.
 
 - Inside one body the `EdgeFacePierce` arm (issue 973) refuses typed;
   nothing admits it (C6).
-- The glued-cusp wedge-0/2π arm is defined, unbuilt (941).
+- A tangent line whose crescents are material, inside one result, owes
+  two coincident cusp edges, which no op builds yet
+  (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 - Sphere, cone and torus cross-description recorded pairs refuse
   `ChartDivergence`; the C9 exclusion ring for same-solid distinct-key
   curved pairs is built for the closed-form tangent line only (C2).

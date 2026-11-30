@@ -4,9 +4,13 @@
 //! ball's circle, or a chamfer's generator between its two feet. It is one shape in either carve that meets it, the closed
 //! mixed rim ([`super::surgery`]'s `rim_phase_mixed`) and the open band
 //! ([`super::open::planar`]'s `blank_phase`), and this module is the one
-//! home of what it is and of its moves:
+//! home of that shape and of its moves. Where two links of a chain meet
+//! at all is the chain model's [`super::chain::Junction`]; whether an
+//! open chain's junction is a joint instead, its two links on one
+//! support pair, is [`super::battery::JointVerdict`]; the open band's
+//! admitted instance of this shape is [`super::admit::HostJunction`].
 //!
-//! - what a junction is, read once for both admissions ([`shape`]);
+//! - the shape, read once for both admissions ([`shape`]);
 //! - where its feet are, and the section between them ([`read`]);
 //! - the split of the edge between its two mates at the mate foot
 //!   ([`split_mate`], over [`split_at`]);
@@ -45,8 +49,9 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
 use super::admit::{RequestedBoundary, StationKind};
 use super::arms::{BallSection, EdgeBlend, radial_about};
-use super::battery::{Link, same_supports};
+use super::battery::same_supports;
 use super::build::{fan_at, outward_of};
+use super::chain::Link;
 use super::naming::BlendNaming;
 use super::open::end_face::feet_in_order;
 use super::surgery::{
@@ -56,7 +61,8 @@ use super::surgery::{
 };
 use super::{BlendError, UnbuiltEnd};
 
-/// **What a junction is, read once for every admission**: the face its
+/// **The shape of a junction between links on different supports**,
+/// read once for every admission: the face its
 /// two links share (the HOST), each link's other support (its MATE,
 /// arriving then leaving), and the one edge off the chain at the vertex,
 /// between the two mates.
