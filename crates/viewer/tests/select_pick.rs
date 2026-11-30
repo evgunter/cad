@@ -1013,8 +1013,8 @@ fn a_moved_face_in_front_of_a_tied_batch_is_the_answer() {
         "the moved copy's face is the answer, not the refusal of the batch behind it"
     );
     assert!(
-        hit.t_hi < hits[0].t_lo && hit.t_hi < hits[1].t_lo,
-        "and it is in front of both tied faces by the certified order: {hit:?} vs {hits:?}"
+        hit.t < hits[0].t && hit.t < hits[1].t,
+        "and it is in front of both tied faces: {hit:?} vs {hits:?}"
     );
 }
 

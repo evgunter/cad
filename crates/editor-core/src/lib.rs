@@ -270,8 +270,8 @@ pub use var::{
 // direct bvh dependency.
 pub use bvh::Ray;
 pub use resolve::{
-    MeshPick, MeshPickError, NameLookupError, NodePick, NodePickError, PickHit, PickMemo,
-    PickTarget, pick_face,
+    Mark, MeshPick, MeshPickError, NameLookupError, NodePick, NodePickError, PickHit, PickMemo,
+    PickTarget, mark_in_front, pick_face, pick_front,
 };
 pub use stackup::{
     BindingViolation, Chamber, ChamberSpan, DivergedAt, LiftRefusal, PerParam, RecordReading, Rss,

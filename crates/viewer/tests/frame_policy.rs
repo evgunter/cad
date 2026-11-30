@@ -2000,8 +2000,6 @@ fn the_status_line_renders_two_tied_faces_as_two_different_phrases() {
         node: index.parts().first().expect("a part").node(),
         body: 0,
         t,
-        t_lo: t,
-        t_hi: t,
         point: Point3::new(0.0, 0.0, t),
     };
     let refusal = pickindex::PickError::HitTest(pncad::select::HitTestError::Ambiguous {
@@ -3738,8 +3736,6 @@ fn every_typed_refusal_door_says_whether_anything_will_say_it_again() {
         node: RecipeNodeId::new(0, tagged(3)),
         body: 0,
         t,
-        t_lo: t,
-        t_hi: t,
         point: Point3::new(0.0, 0.0, t),
     };
     let cases = [

@@ -173,8 +173,8 @@ pub use topo::readback::{Pose, ReadbackError};
 // `boundary_names`, so a slot read through this façade is matchable;
 // and `NameLookupError` is those two doors' refusal of the whole call.
 pub use editor_core::{
-    HitTestError, MeshPickError, NameLookupError, NodePick, NodePickError, PickHit, PickMemo,
-    PickTarget, Ray, UnnamedEntity, pick_face,
+    HitTestError, Mark, MeshPickError, NameLookupError, NodePick, NodePickError, PickHit, PickMemo,
+    PickTarget, Ray, UnnamedEntity, mark_in_front, pick_face, pick_front,
 };
 
 // **The resolution verdict a stored name gets at the next

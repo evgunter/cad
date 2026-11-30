@@ -68,9 +68,9 @@ pub use hit::{
     HitTestError, UnnamedEntity, body_name, edge_name, entity_name, face_name, vertex_name,
 };
 pub use pick::{
-    Answer, BoundaryRim, ChordFaces, Crossing, FaceAnswer, MeshPick, MeshPickError,
-    NameLookupError, NodePick, NodePickError, PickHit, PickMemo, PickTarget, RimNameFault, TSpan,
-    answer_of, crossing, pick_face, ray_segment_point, ray_triangle,
+    Answer, BoundaryRim, FaceAnswer, Mark, MeshPick, MeshPickError, Met, NameLookupError, NodePick,
+    NodePickError, PickHit, PickMemo, PickTarget, RimNameFault, answer_of, mark_in_front,
+    pick_face, pick_front, posed_in_box, ray_triangle,
 };
 pub use vdiff::{
     FirstTurn, FlipSet, NodeVerdictDelta, NodeVerdicts, Parting, Path, RunStatus, SummaryDelta,
