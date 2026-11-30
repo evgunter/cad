@@ -300,7 +300,7 @@ pub(crate) enum ChartFault {
     },
     /// The arm is too short to decide an angle over
     /// ([`Arm::decides_over`]).
-    Unleverable(super::LeverRefusal),
+    Unleverable(Box<super::LeverRefusal>),
     /// The chart's own refusal.
     Kind(Box<NodeErrorKind>),
 }
@@ -315,10 +315,9 @@ impl ChartFault {
                 orient,
                 write,
             })),
-            Self::Unleverable(refusal) => NodeErrorKind::Mate(Box::new(MateFault::Unleverable {
-                mate,
-                refusal: Box::new(refusal),
-            })),
+            Self::Unleverable(refusal) => {
+                NodeErrorKind::Mate(Box::new(MateFault::Unleverable { mate, refusal }))
+            }
             Self::Kind(kind) => *kind,
         }
     }
@@ -430,7 +429,9 @@ impl<T: SolveScalar> Chart<T> {
         let Some((d, copy_d, seat)) = Self::sides(on, to) else {
             return Ok(None);
         };
-        let arm = arm.decides_over(band).map_err(ChartFault::Unleverable)?;
+        let arm = arm
+            .decides_over(band)
+            .map_err(|refusal| ChartFault::Unleverable(Box::new(refusal)))?;
         // Unsourced lever: the mate bundle's `Arm`, the copy's reach and its written
         // slides plus the poses' distances from their origins, an `f64` sum no extent
         // read spells. The least turn levers its pole and its conditioning at an arm
@@ -1647,7 +1648,7 @@ impl<T: SolveScalar> FaceChart<T> {
                     write,
                 }))
             }
-            Err(ChartFault::Unleverable(refusal)) => Err(unleverable(refusal)),
+            Err(ChartFault::Unleverable(refusal)) => Err(unleverable(*refusal)),
             Err(ChartFault::Kind(kind)) => Err(*kind),
         }
     }
@@ -1701,7 +1702,7 @@ impl<T: SolveScalar> FaceChart<T> {
                     write,
                 }));
             }
-            Err(ChartFault::Unleverable(refusal)) => return Err(unleverable(refusal)),
+            Err(ChartFault::Unleverable(refusal)) => return Err(unleverable(*refusal)),
             Err(ChartFault::Kind(kind)) => return Err(*kind),
         };
         self.settled(chart)
