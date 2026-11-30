@@ -400,6 +400,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
     planes: [node::Bisector<T>; 2],
     band: Band,
 ) -> Result<Landing, BooleanError> {
+    use crate::contain::{CurvedPlacement, FaceContainment};
     let on_face = |diag| {
         BooleanError::coincidence(
             Coincide::VertexOnCurvedFace,
@@ -410,12 +411,11 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
     let moot = |_| crate::boolean::DeclarationRead::Moot;
     let p = held.point();
     match landing_held(y, face, held, band)? {
-        Landing::At(crate::contain::FaceContainment::OnEdge(edge), on) => {
-            let curve = super::certified(y.edge(edge).ok_or(
-                BooleanError::ClassificationInvariant {
+        Landing::At(FaceContainment::OnEdge(edge), on) => {
+            let curve =
+                super::certified(y.edge(edge).ok_or(BooleanError::ClassificationInvariant {
                     what: "an edge a node lands on does not resolve",
-                },
-            )?)?;
+                })?)?;
             let ((_, pu), (_, pv)) = super::edge_ends(y, edge)?;
             let reads = plane_reads(
                 (curve.carrier(), curve.params()),
@@ -425,10 +425,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
                 band,
             )?;
             if reads.is_none_or(|reads| reads.through_a_node()) {
-                return Ok(Landing::At(
-                    crate::contain::FaceContainment::OnEdge(edge),
-                    on,
-                ));
+                return Ok(Landing::At(FaceContainment::OnEdge(edge), on));
             }
             let at = crate::contain::interior_placement_on_carrier(
                 y,
@@ -438,16 +435,14 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
             )
             .map_err(|e| super::esc(e, y_is, face))?;
             Ok(match at {
-                crate::contain::CurvedPlacement::Trim(Some(
-                    crate::contain::FaceContainment::In,
-                )) => Landing::At(crate::contain::FaceContainment::In, None),
-                crate::contain::CurvedPlacement::Trim(Some(
-                    crate::contain::FaceContainment::Out,
-                )) => Landing::Out,
+                CurvedPlacement::Trim(Some(FaceContainment::In)) => {
+                    Landing::At(FaceContainment::In, None)
+                }
+                CurvedPlacement::Trim(Some(FaceContainment::Out)) => Landing::Out,
                 _ => Landing::Unplaced,
             })
         }
-        Landing::At(crate::contain::FaceContainment::OnVertex(vertex), on) => {
+        Landing::At(FaceContainment::OnVertex(vertex), on) => {
             let at = y.resolve_vertex_point(vertex, crate::live::Proven);
             for (centre, normal) in planes {
                 let d = geom_core::k_stats::decide_reported(
@@ -465,10 +460,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
                     });
                 }
             }
-            Ok(Landing::At(
-                crate::contain::FaceContainment::OnVertex(vertex),
-                on,
-            ))
+            Ok(Landing::At(FaceContainment::OnVertex(vertex), on))
         }
         other => Ok(other),
     }

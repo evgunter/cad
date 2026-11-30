@@ -104,26 +104,32 @@ fn cylinder_unions_glue_their_coincidences_and_steinmetz_builds() {
     )
     .unwrap();
     let a_tall = cyl(0.0, 0.0, 1.0, -2.0, 2.0);
-    for (name, a, b, want) in [
+    // The last column: whether the body is metered exactly. The glued
+    // rows' bodies are prisms over circle arcs; the Steinmetz union's
+    // walls end at ellipse arcs, and it is held to its certified bracket.
+    for (name, a, b, want, exact) in [
         (
             "coaxial-equal-r",
             &a,
             cyl(0.0, 0.0, 1.0, 1.0, 3.0),
             3.0 * PI,
+            true,
         ),
         (
             "coaxial-stacked",
             &a,
             cyl(0.0, 0.0, 1.0, 2.0, 4.0),
             4.0 * PI,
+            true,
         ),
         (
             "parallel-equal-r",
             &a,
             cyl(1.2, 0.0, 1.0, 0.0, 2.0),
             2.0 * (2.0 * PI - lens),
+            true,
         ),
-        ("steinmetz", &a_tall, turned, 8.0 * PI - 16.0 / 3.0),
+        ("steinmetz", &a_tall, turned, 8.0 * PI - 16.0 / 3.0, false),
     ] {
         let (a, b) = (
             finished("operand A", a.clone(), tol),
@@ -138,13 +144,10 @@ fn cylinder_unions_glue_their_coincidences_and_steinmetz_builds() {
             Ok(()),
             "{name}: tier 3"
         );
-        // The glued rows' bodies are prisms over circle arcs, metered
-        // exactly; the Steinmetz union's walls end at ellipse arcs, and
-        // it is held to its certified bracket.
         let m = topo::mass_properties(&bb.body, tol, topo::test_support::pinned_resolution(tol))
             .unwrap();
         let (v, width) = (m.enclosure.volume, m.enclosure.volume_pad);
-        let slack = if name == "steinmetz" { width } else { 0.0 };
+        let slack = if exact { 0.0 } else { width };
         assert!(
             (v - want).abs() < slack + 1e-9,
             "{name}: {v} ± {width} vs the closed form {want}"

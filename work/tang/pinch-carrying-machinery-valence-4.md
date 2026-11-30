@@ -135,8 +135,8 @@ Branch `tang/pinch-u2b-node-split`. A seam through a node builds.
   endpoint posture and tagged where the face holds it. In band the
   separation escalates `VertexOnVertex`, as before.
 - **The node pass** (`boolean/node.rs`, `vtxfac::mint_node`). It claims
-  every tagged vertex ahead of the vertex-on-face loop, so no pierce or
-  pair reader reads one, and mints each node with a site per operand: the
+  every tagged vertex ahead of the vertex-on-face loop, which skips it
+  as the vertex-pair pass does, and mints each node with a site per operand: the
   claimed vertex and its fan, or a ring vertex where the node lies
   inside the face. Each edge through the node takes its sector's side
   (`bool_node_edge_sector`, two reads levered at the radius). An untagged
@@ -160,8 +160,21 @@ Branch `tang/pinch-u2b-node-split`. A seam through a node builds.
 - **What still refuses.** A rim through a node (`NodeUnbuilt`,
   `OnBoundary`): the vertex has its cap's face round it, U2c's.
   `NodeWhy::OnBoundary` and `GermOnNode` stand until U2c; an edge along a
-  branch refuses `EdgeAlongBranch`, which no row reaches
+  branch refuses `EdgeAlongBranch`, pinned on a mitred rod, its in-band
+  arm unreached
   (`a-nodes-edge-along-a-branch-refusal-has-no-row-that-reaches-it`).
+- **One owner per fact.** Whether an edge passes through a node is that
+  edge's own plane-root separation, in either sweep direction: where a
+  node crossing lands on the partner's edge by the door's distance, the
+  partner edge's separation is read (`factored_crossing::node_landing`),
+  Zero landing on it, in band escalating `VertexOnVertex`, definite
+  landing by the interior walk. A seam `δ` off a node therefore builds
+  or refuses alike in both operand orders
+  (`a_seam_near_a_node_answers_alike_in_either_operand_order`, at
+  `θ = π/2`, 1, 0.2 and 0.05).
+- **A rod in a bore as extruded** builds, and its union's self-touches
+  at the nodes are unread at tier 3′
+  (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`).
 
 U2c below remains.
 

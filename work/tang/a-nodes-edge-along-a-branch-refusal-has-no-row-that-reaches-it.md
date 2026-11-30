@@ -1,7 +1,7 @@
 ---
 id: a-nodes-edge-along-a-branch-refusal-has-no-row-that-reaches-it
 kind: issue
-title: NodeUnbuilt(EdgeAlongBranch), the node pass's refusal of an operand edge leaving a node along a section ellipse, has no row that reaches it
+title: NodeUnbuilt(EdgeAlongBranch)'s in-band arm, a node edge whose direction reads in the band of a tangent line, has no row that reaches it
 status: open
 opened: 2026-11-30
 priority: P3
@@ -23,23 +23,19 @@ against a line leaves along a branch of the section, and refuses
 (`pinch-carrying-machinery-valence-4`, "An edge lying along a branch
 has one factor identically zero and refuses typed").
 
-**The gap.** No test reaches either arm. The message is held by
-`editor-core`'s `refusal_concision` row alone. A seam through a node
-reads `±√½` against both lines at right angles and `sin(θ/2)`,
-`cos(θ/2)` at an angle `θ`, so the pipe cross's rows decide every read
-far from Zero.
+**Reached.** The Zero arm is pinned
+(`sweep/tests/bisector_nodes.rs`,
+`an_edge_along_a_branch_through_a_node_refuses_typed`): a rod cut along
+the bisector plane and joined again keeps the cut's ellipse as an edge,
+and with its seams through the nodes every operation refuses
+`EdgeAlongBranch`, naming the mitred operand (found by PR 7886's first
+review).
 
-**What reaches it.** A wall face one of whose edges is an arc of the
-section ellipse itself, ending at the node, beside a seam through the
-node that the sweep tags: the result of an earlier boolean against a
-cylinder of the same radius on the same axis as the second operand's
-(`rod_z ∖ rod_y`, then that body against a `rod_y` again). The crossing
-layer reads a conic lying in a bisector plane as no factored crossing
-(`factored_crossing`, `ConicPlaneMeet::InPlane`), so whether the tagged
-seam vertex's fan holds the arc, and which refusal the pose ends on,
-is not measured. A second candidate is a pair at a small angle, where
-`sin(θ/2)·r` falls into the band and the seam itself reads along the
-`â₁ + â₂` line.
+**The gap.** The in-band arm, `Coincide::Sectors` escalated from
+`bool_node_edge_sector`, has no row. It needs an edge at a node whose
+direction stands in the band of a tangent line without lying on it: an
+ellipse edge of a cut a hair off the bisector plane, or a pair at an
+angle small enough that a seam's `sin(θ/2)·r` falls into the band.
 
-**What a fix owes.** One row for each arm that a pose reaches, or the
-statement that none does, with the reading that shows it.
+**What a fix owes.** A row that reaches it, or the statement that no
+pose does, with the reading that shows it.

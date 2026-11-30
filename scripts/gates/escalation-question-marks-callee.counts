@@ -52,9 +52,10 @@ crates/topo/src/contain.rs 1
 # two reads, a fixpoint where each join is read on the body the last one
 # left: NOT A SEARCH.
 crates/topo/src/boolean/edge_join.rs 3
-# factored_crossing: both parameters' landings are needed, and each end's
-# landing and posture (2), both ends read: NOT A SEARCH.
-crates/topo/src/boolean/factored_crossing.rs 3
+# factored_crossing: both parameters' landings are needed, a crossing's
+# at a node or off one (2), and each end's node landing and posture (2),
+# both ends read: NOT A SEARCH.
+crates/topo/src/boolean/factored_crossing.rs 4
 # fate: places' corner and place's reading, the side a corner holds: WHICH.
 crates/topo/src/boolean/fate.rs 2
 # insert: walk_order's comparison (a sort): NOT A SEARCH. Not counted

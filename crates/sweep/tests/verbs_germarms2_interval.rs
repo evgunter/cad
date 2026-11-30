@@ -380,8 +380,8 @@ fn a_skew_pair_stays_off_the_nodes_at_the_certified_scalar() {
 ///     predicate: Some("carrier_on_surface_1") } } })))
 /// ```
 ///
-/// That escape is admitted at the narrowest band alone and by its shape,
-/// as [`same_door_or_escalated`] admits the fixture's.
+/// That cell is pinned: at the narrowest band the twin takes exactly
+/// that escape, and at the two wider ones it builds.
 #[test]
 fn the_steinmetz_pose_builds_at_the_certified_scalar() {
     let (a, b) = (cyl(1.0, 2.0), spin(&cyl(1.0, 2.0), x_axis(), PI / 2.0));
@@ -412,14 +412,19 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
         Ok(topo::BooleanResult::Body(out)) => assert_union(&out, "the Steinmetz pose"),
         other => panic!("the Steinmetz pose builds, got {other:?}"),
     }
+    let narrowest = geom_core::Band::linear(tol).expect("a linear band").zero() <= 1e-12;
     match union(&repose(&a), &repose(&b)) {
-        Ok(topo::BooleanResult::Body(out)) => assert_union(&out, "the re-posed Steinmetz pose"),
-        Err(BooleanError::Join(j)) => {
-            let band = geom_core::Band::linear(tol).expect("a linear band");
+        Ok(topo::BooleanResult::Body(out)) => {
             assert!(
-                band.zero() <= 1e-12,
-                "at eps with zero band {:e} the re-posed Steinmetz pose builds, got {j:?}",
-                band.zero()
+                !narrowest,
+                "at the narrowest band the re-posed twin escalates its fixture, and it built"
+            );
+            assert_union(&out, "the re-posed Steinmetz pose");
+        }
+        Err(BooleanError::Join(j)) => {
+            assert!(
+                narrowest,
+                "wider than the narrowest band the re-posed Steinmetz pose builds, got {j:?}"
             );
             let topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
                 error: geom_brep::CertifyError::Escalated { cause, .. },

@@ -2041,26 +2041,30 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         classes: Vec::new(),
     };
     let mut strut_edge = BTreeMap::new();
-    // A's null edge of run `run`: the halves face A's start and end, and
-    // the record keeps B's slot order, slot k one germ in both (the
-    // null-edge pair's contract).
-    let mut a_minted = |run: usize, mint: crate::star::NullRunMint, dangling: bool| {
+    // Run `run`'s null edge in `operand`'s wall, as its record: the
+    // halves face the minting wall's own start and end, and the record
+    // keeps B's slot order, slot k one germ in both (the null-edge pair's
+    // contract), so A's are swapped where the normals are opposed.
+    let record = |operand: Operand, run: usize, mint: crate::star::NullRunMint, dangling| {
         let (start_germ, end_germ) = run_germs[run];
-        let [a_start, a_end] = mint.halves;
-        let (start_he, end_he) = if normals_agree {
-            (a_start, a_end)
+        let [start, end] = mint.halves;
+        let (start_he, end_he) = if operand == Operand::B || normals_agree {
+            (start, end)
         } else {
-            (a_end, a_start)
+            (end, start)
         };
-        strut_edge.insert(run, mint.created.edge);
-        out.edges.push(BoolNullEdgeRecord {
-            operand: Operand::A,
+        BoolNullEdgeRecord {
+            operand,
             at_vertex: mint.at,
             edge: mint.created.edge,
             attr: mint.attr,
             dangling,
             germs: [half_germ(start_he, start_germ), half_germ(end_he, end_germ)],
-        });
+        }
+    };
+    let mut a_minted = |run: usize, mint: crate::star::NullRunMint, dangling: bool| {
+        strut_edge.insert(run, mint.created.edge);
+        out.edges.push(record(Operand::A, run, mint, dangling));
     };
     let a_vertex = match (&sides.0, &fans.0) {
         (&NodeSide::Site(v, _), Some(fan)) => {
@@ -2133,16 +2137,8 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 let site =
                     crate::star::arc_site(&*b, v, &fan.entries, arc, || format!("node run {run}"));
                 let mint = b.mev_null_run(site, NewVertexSide::Below)?;
-                let (start_germ, end_germ) = run_germs[run];
-                let [start_he, end_he] = mint.halves;
-                out.edges.push(BoolNullEdgeRecord {
-                    operand: Operand::B,
-                    at_vertex: mint.at,
-                    edge: mint.created.edge,
-                    attr: mint.attr,
-                    dangling: site.dangling(),
-                    germs: [half_germ(start_he, start_germ), half_germ(end_he, end_germ)],
-                });
+                out.edges
+                    .push(record(Operand::B, run, mint, site.dangling()));
                 out.pairs.push(NullEdgePairRecord {
                     a_edge: a_edge(run)?,
                     b_edge: mint.created.edge,
@@ -2278,9 +2274,8 @@ impl Fan {
     /// as it then stands.
     fn mint_order(&self) -> [(usize, crate::star::Run); 2] {
         let n = self.entries.len();
-        let holds_an_edge = |run: crate::star::Run| {
-            (0..run.len).any(|j| self.entries[(run.start + j) % n].real)
-        };
+        let holds_an_edge =
+            |run: crate::star::Run| (0..run.len).any(|j| self.entries[(run.start + j) % n].real);
         let [r0, r1] = self.runs;
         if holds_an_edge(r0) && !holds_an_edge(r1) {
             [(1, r1), (0, r0)]

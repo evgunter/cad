@@ -8,8 +8,8 @@
 //! the crossing, that wall takes a ring vertex there. Where an edge of an
 //! operand's wall passes through it (a seam), the sweep has split the
 //! edge at the node and tagged the vertex ([`NodeTag`]): this pass claims
-//! every tagged vertex, so no pierce or pair reader reads one, and mints
-//! the node at it. The node's germs are minted from the arc ends the
+//! every tagged vertex, which the vertex-on-face and vertex-pair passes
+//! then skip, and mints the node at it. The node's germs are minted from the arc ends the
 //! value lists there, one per end, each riding its arc's component; the
 //! arcs then join like any others, on the carried lane.
 
@@ -108,8 +108,8 @@ pub(super) struct Claims {
 }
 
 impl Claims {
-    /// Whether the node pass claims `vertex` of `operand`: no pierce or
-    /// pair reader reads it.
+    /// Whether the node pass claims `vertex` of `operand`: the
+    /// vertex-on-face and vertex-pair passes skip it.
     pub(super) fn holds(&self, operand: Operand, vertex: VertexKey) -> bool {
         self.of.contains_key(&(operand, vertex))
     }
@@ -117,7 +117,10 @@ impl Claims {
 
 /// **The vertices the node pass claims**: every vertex a contact the
 /// sweep recorded at a node tags (`tags`), gathered by node. Two tags one
-/// vertex carries are one node, read on two face pairs of its walls.
+/// vertex carries are one node, read on two face pairs of its walls. A
+/// vertex-vertex record holds a claimed vertex of A exactly where it
+/// holds one of B, at the same node, so a reader that skips the records
+/// of A's claimed vertices skips those of B's.
 ///
 /// # Errors
 ///
@@ -465,12 +468,7 @@ pub(super) fn bisectors<T: crate::props::AtRestPolicy>(
     // not is a desync. A sweep-only door's table holds none, and its
     // crossing keeps the quadric's route.
     match held {
-        Some(Ok(held)) => Ok(match held.pose() {
-            geom_brep::PairPose::CylinderCylinder(pose) => pose
-                .bisector_planes()
-                .map(|(centre, [n1, n2])| [(centre, n1), (centre, n2)]),
-            _ => None,
-        }),
+        Some(Ok(held)) => Ok(planes_of(held)),
         Some(Err(_)) => Ok(None),
         None if !sections.unheld_is_desync() => Ok(None),
         None => Err(BooleanError::JoinDesync {
@@ -479,8 +477,8 @@ pub(super) fn bisectors<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// **A node the sweep found an edge or a vertex at**: the wall pair, A's
-/// face then B's, and which of the pair's two nodes, by the side of the
+/// **A node the sweep found an edge or a vertex at**: the face pair, A's
+/// wall face then B's, and which of the pair's two nodes, by the side of the
 /// axes' meeting point it stands on along the bisector planes' common
 /// line ([`node_side`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

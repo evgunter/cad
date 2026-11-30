@@ -7122,7 +7122,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     let mut unread_partners = Vec::new();
 
     // The vertices the sweep recorded at a node are the node pass's
-    // (`node::mint_nodes`): no pierce or pair reader reads one.
+    // (`node::mint_nodes`): the two vertex passes below skip them.
     let claims = node::claims(&node_tags, &contacts)?;
     let (rereads, walls) = vtxfac::pierced_and_paired(
         &contacts,
@@ -7412,6 +7412,8 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     // pairs that cross at one vertex are planned together
     // (`insert::reconcile_shared`), so no mint moves a half-edge another
     // pair's plan read.
+    // A record of a claimed vertex is the node pass's; it holds A's
+    // claimed vertex wherever it holds B's (`node::claims`).
     let vv: Vec<KindRow<'_, VvContact>> = contacts
         .vv()
         .filter(|c| !claims.holds(Operand::A, c.a))
