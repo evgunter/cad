@@ -306,8 +306,8 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Revolve/VoidInsertion",
     "Skin/BadDegree",
     "Skin/DomainNotUnit",
-    "Skin/Profile/Profile",
-    "Skin/Section/Profile",
+    "Skin/Profile/Invalid",
+    "Skin/Section/Invalid",
     "Tube/DegenerateWindow",
     "Tube/FullRangeWindow",
 ];
@@ -799,8 +799,8 @@ mod kernel {
     use profile::ProfileError;
     use sweep::ExtrudeError;
     use sweep::LoftError;
+    use sweep::ProfileRefusal;
     use sweep::RevolveError;
-    use sweep::SectionError;
     use sweep::SegmentError;
     use sweep::SkinError;
     use sweep::TubeError;
@@ -860,9 +860,9 @@ mod kernel {
     }
 
     test_utils::f6_variants! {
-        /// `SectionError`'s arms, for the `Skin/Section/` and
+        /// `ProfileRefusal`'s arms, for the `Skin/Section/` and
         /// `Skin/Profile/` rows.
-        pub(super) const SECTION_ERROR: SectionError = [Profile, Empty, Segment];
+        pub(super) const PROFILE_REFUSAL: ProfileRefusal = [Invalid, Empty, Segment];
     }
 
     test_utils::f6_variants! {
@@ -1080,7 +1080,7 @@ const ROSTERS: &[(&str, &[&str])] = {
         ("RevolveError", REVOLVE_ERROR.identifiers()),
         ("TubeError", TUBE_ERROR.identifiers()),
         ("SkinError", SKIN_ERROR.identifiers()),
-        ("SectionError", SECTION_ERROR.identifiers()),
+        ("ProfileRefusal", PROFILE_REFUSAL.identifiers()),
         ("SegmentError", SEGMENT_ERROR.identifiers()),
         ("LoftError", LOFT_ERROR.identifiers()),
         ("BlendError", BLEND_ERROR.identifiers()),
@@ -1209,14 +1209,14 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         }
         NodeErrorKind::Blend { error, .. } => one("BlendError", error),
         NodeErrorKind::Skin(e) => {
-            use sweep::{SectionError as S, SkinError as E};
+            use sweep::{ProfileRefusal as S, SkinError as E};
             let mut levels = vec![level("SkinError", e)];
             match e {
                 E::Section { source, .. } | E::Profile(source) => {
-                    levels.push(level("SectionError", source));
+                    levels.push(level("ProfileRefusal", source));
                     match source {
                         S::Segment(segment) => levels.push(level("SegmentError", segment)),
-                        S::Profile(_) | S::Empty => {}
+                        S::Invalid(_) | S::Empty => {}
                     }
                 }
                 E::TooFewSections { .. }
@@ -3622,11 +3622,11 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
 /// One profile's refusals, each named by its arms, for each wrapper
 /// that names the profile.
 fn section_arms() -> Vec<(String, sweep::SkinError)> {
-    use sweep::{SectionError as S, SegmentError as G, SkinError as E};
+    use sweep::{ProfileRefusal as S, SegmentError as G, SkinError as E};
     let sources = [
         (
-            "Profile",
-            S::Profile(profile::ProfileError::EmptyLoop { loop_index: 0 }),
+            "Invalid",
+            S::Invalid(profile::ProfileError::EmptyLoop { loop_index: 0 }),
         ),
         ("Empty", S::Empty),
         (
@@ -3646,6 +3646,12 @@ fn section_arms() -> Vec<(String, sweep::SkinError)> {
             "Segment/Structure",
             S::Segment(G::Structure(geom_core::spline::Built::new(
                 geom_core::SplineError::CarrierWeightNotAPoint { index: 1 },
+            ))),
+        ),
+        (
+            "Segment/Structure(KernelLimit)",
+            S::Segment(G::Structure(geom_core::spline::Built::new(
+                geom_core::SplineError::DomainInvalid { lo: 1.0, hi: 0.0 },
             ))),
         ),
     ];

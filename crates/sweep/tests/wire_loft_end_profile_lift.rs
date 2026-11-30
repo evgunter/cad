@@ -250,7 +250,7 @@ mod interval {
             matches!(
                 lofted,
                 Err(LoftError::Skin(SkinError::Section {
-                    source: sweep::SectionError::Profile(_),
+                    source: sweep::ProfileRefusal::Invalid(_),
                     ..
                 }))
             ),
@@ -279,7 +279,7 @@ mod interval {
         ) {
             Err(LoftError::Skin(SkinError::Section {
                 section: 0,
-                source: sweep::SectionError::Segment(sweep::SegmentError::Structure(e)),
+                source: sweep::ProfileRefusal::Segment(sweep::SegmentError::Structure(e)),
             })) if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }) => {}
             other => panic!(
                 "the cone loft at Interval refuses its arc weights at the carrier's door; \

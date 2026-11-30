@@ -5640,6 +5640,11 @@ const TAG_INVENTORY: &[TagEntry] = &[
         delegates: &[],
     },
     TagEntry {
+        function: "profile_refusal_tag",
+        values: &["empty_profile", "invalid_profile"],
+        delegates: &["segment_error_tag"],
+    },
+    TagEntry {
         function: "program_refusal_tag",
         values: &[
             "geometry",
@@ -5844,11 +5849,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
         delegates: &[],
     },
     TagEntry {
-        function: "section_error_tag",
-        values: &["empty_profile", "section_profile"],
-        delegates: &["segment_error_tag"],
-    },
-    TagEntry {
         function: "section_id_fault_tag",
         values: &["not_this_lofts", "preminted", "repeated"],
         delegates: &[],
@@ -5972,7 +5972,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "structure",
             "too_few_sections",
         ],
-        delegates: &["section_error_tag"],
+        delegates: &["profile_refusal_tag"],
     },
     TagEntry {
         function: "slot_id_tag",
@@ -6814,15 +6814,15 @@ fn a_space_mismatch_has_one_word_at_the_door_and_at_evaluation() {
 #[test]
 fn an_empty_profile_is_one_word_at_every_sweep() {
     use crate::tags::{extrude_error_tag, revolve_error_tag, skin_error_tag};
-    use pncad::sweep::{ExtrudeError, RevolveError, SectionError, SkinError};
+    use pncad::sweep::{ExtrudeError, ProfileRefusal, RevolveError, SkinError};
     let word = extrude_error_tag(&ExtrudeError::EmptyProfile);
     assert_eq!(word, revolve_error_tag(&RevolveError::EmptyProfile));
     let loft = SkinError::Section {
         section: 0,
-        source: SectionError::Empty,
+        source: ProfileRefusal::Empty,
     };
     assert_eq!(word, skin_error_tag(&loft), "a loft's section");
-    let sweep = SkinError::Profile(SectionError::Empty);
+    let sweep = SkinError::Profile(ProfileRefusal::Empty);
     assert_eq!(word, skin_error_tag(&sweep), "a path sweep's profile");
 }
 

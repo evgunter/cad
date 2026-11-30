@@ -418,6 +418,67 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
     }
 }
 
+/// **A path sweep's profile that does not validate refuses as the
+/// profile, at every door.** A bowtie crosses itself, so the profile
+/// door refuses it; the path sweep has one profile and no section index,
+/// so the refusal is [`sweep::SkinError::Profile`] through
+/// `sweep_geometry` and through the sweep body at a projective scalar
+/// (`f64`, `Dual64`: the value channel's validation, then the guided
+/// one) and at an enclosure scalar (`Interval`), never a loft section's.
+#[test]
+fn a_swept_profile_that_does_not_validate_refuses_as_the_profile_at_every_door() {
+    use geom_core::{Dual64, Interval};
+    use sweep::{LoftError, ProfileRefusal, SkinError};
+    fn bowtie<T: geom_core::Decide>() -> Vec<ProfileLoop<T>> {
+        let corner = |x: f64, y: f64| (Point2::new(T::from_f64(x), T::from_f64(y)), T::zero());
+        vec![bulge_loop(vec![
+            corner(0.0, 0.0),
+            corner(1.0, 1.0),
+            corner(1.0, 0.0),
+            corner(0.0, 1.0),
+        ])]
+    }
+    fn swept<T: geom_core::Decide + topo::AtRestPolicy>() -> Result<(), LoftError>
+    where
+        ProfileLoop<T>: sweep::SectionLoop<T>,
+    {
+        sweep::test_support::sweep_body_construction::<T>(
+            &bowtie::<T>(),
+            SketchPlane::xy(),
+            &sweep::test_support::elbow_path(),
+            3,
+            1,
+            Tol::witness(),
+        )
+        .map(|_| ())
+    }
+    let invalid = |e: &SkinError| matches!(e, SkinError::Profile(ProfileRefusal::Invalid(_)));
+    let geometry = sweep::sweep_geometry(
+        &bowtie::<f64>(),
+        SketchPlane::xy(),
+        &sweep::test_support::elbow_path(),
+        3,
+        1,
+        Tol::witness(),
+    );
+    assert!(
+        geometry.as_ref().is_err_and(invalid),
+        "sweep_geometry: expected the swept profile's validation refusal, got {:?}",
+        geometry.map(|_| ())
+    );
+    for (scalar, got) in [
+        ("f64", swept::<f64>()),
+        ("Dual64", swept::<Dual64>()),
+        ("Interval", swept::<Interval>()),
+    ] {
+        assert!(
+            matches!(&got, Err(LoftError::Skin(e)) if invalid(e)),
+            "the sweep body at {scalar}: expected the swept profile's validation refusal, \
+             got {got:?}"
+        );
+    }
+}
+
 /// **What the enclosure skin cannot carry refuses typed.** A carrier's
 /// weights and knots are points at every scalar
 /// (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`):
@@ -435,7 +496,7 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
 fn what_a_carrier_cannot_hold_refuses_typed_at_interval() {
     use geom_core::Interval;
     use geom_core::spline::SplineError;
-    use sweep::{LoftError, SectionError, SegmentError, SkinError};
+    use sweep::{LoftError, ProfileRefusal, SegmentError, SkinError};
     let weight = |e: &SegmentError| {
         matches!(e, SegmentError::Structure(e)
             if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }))
@@ -455,7 +516,7 @@ fn what_a_carrier_cannot_hold_refuses_typed_at_interval() {
         match loft_body::<Interval>(&[square, section(b)], &places, 1, Tol::witness()) {
             Err(LoftError::Skin(SkinError::Section {
                 section: 1,
-                source: SectionError::Segment(e),
+                source: ProfileRefusal::Segment(e),
             })) if weight(&e) => {}
             other => panic!(
                 "{what}: expected section 1's arc refusal, got {:?}",
@@ -470,7 +531,7 @@ fn what_a_carrier_cannot_hold_refuses_typed_at_interval() {
             1,
             Tol::witness(),
         ) {
-            Err(LoftError::Skin(SkinError::Profile(SectionError::Segment(e)))) if weight(&e) => {}
+            Err(LoftError::Skin(SkinError::Profile(ProfileRefusal::Segment(e)))) if weight(&e) => {}
             other => panic!(
                 "{what}: expected the swept profile's arc refusal, got {:?}",
                 other.map(|_| ())
@@ -567,7 +628,7 @@ fn point_inputs_loft_in_t_at_interval() {
     match at_interval(&[section(0.2), section(0.2)], &[0.0, 1.0], 1) {
         Err(LoftError::Skin(SkinError::Section {
             section: 0,
-            source: sweep::SectionError::Segment(sweep::SegmentError::Structure(e)),
+            source: sweep::ProfileRefusal::Segment(sweep::SegmentError::Structure(e)),
         })) if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }) => {}
         other => panic!(
             "an arc section: expected its weight's refusal, got {:?}",
@@ -790,13 +851,10 @@ fn make_compatible_at_interval_runs_the_knot_algebra_homogeneous() {
     use sweep::{SketchSegment, SkinError, make_compatible, segment_curve};
     let i = Interval::from_f64;
     let p = |x: f64, y: f64| Point2::new(i(x), i(y));
-    let line = segment_curve::<Interval>(
-        SketchSegment::Line {
-            a: p(0.0, 0.0),
-            b: p(1.0, 0.0),
-        },
-        geom_core::Affine3::identity(),
-    )
+    let line = segment_curve::<Interval>(SketchSegment::Line {
+        a: p(0.0, 0.0),
+        b: p(1.0, 0.0),
+    })
     .expect("a line converts at Interval");
     let three = NonZeroUsize::new(3).expect("three");
     let quadratic = |w: f64| {
@@ -1046,7 +1104,10 @@ fn strip_skin<T: geom_core::spline::ProjectiveScalar>(b: T) -> geom::NurbsSurfac
         .into_iter()
         .zip([0.0, 1.0, 2.0, 4.0])
         .map(|(seg, z)| {
-            segment_curve(seg, at_height(T::from_f64(z)).placement()).expect("a section curve")
+            let place = at_height(T::from_f64(z)).placement();
+            segment_curve(seg)
+                .expect("a section curve")
+                .map_points(|p| place.transform_point(p))
         })
         .collect();
     let compatible = make_compatible(&curves).expect("the strip is made compatible");

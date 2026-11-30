@@ -170,9 +170,9 @@ pub use revolve::{
 pub use geom_brep::SketchSegment;
 pub use profile::{ConstructedLoop, ProfileLoop};
 pub use skin::{
-    ArcSweepDecision, LoftGeometry, PathDecision, Section, SectionError, SectionLoop, SegmentError,
-    SkinError, loft_geometry, loft_parameters, make_compatible, segment_curve, skin, skin_on,
-    skin_parameters, sweep_geometry, sweep_places,
+    ArcSweepDecision, LoftGeometry, PathDecision, ProfileRefusal, Section, SectionLoop,
+    SegmentError, SkinError, loft_geometry, loft_parameters, make_compatible, segment_curve, skin,
+    skin_on, skin_parameters, sweep_geometry, sweep_places,
 };
 
 pub mod blend;

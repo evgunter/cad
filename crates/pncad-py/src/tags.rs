@@ -154,7 +154,7 @@ use pncad::step_import::{
 };
 use pncad::sweep::blend::{BlendError, UnbuiltEnd};
 use pncad::sweep::{
-    ExtrudeError, LoftError, RevolveError, SectionError, SegmentError, SkinError, TubeError,
+    ExtrudeError, LoftError, ProfileRefusal, RevolveError, SegmentError, SkinError, TubeError,
 };
 use pncad::topo::splitting::SplitError as SplitOpError;
 use pncad::topo::{
@@ -1739,7 +1739,9 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
     match err {
         SkinError::TooFewSections { .. } => "too_few_sections",
         SkinError::SectionShapeMismatch { .. } => "section_shape_mismatch",
-        SkinError::Section { source, .. } | SkinError::Profile(source) => section_error_tag(source),
+        SkinError::Section { source, .. } | SkinError::Profile(source) => {
+            profile_refusal_tag(source)
+        }
         SkinError::DomainNotUnit { .. } => "domain_not_unit",
         SkinError::BadDegree { .. } => "bad_degree",
         SkinError::NoParameterStep { .. } => "no_parameter_step",
@@ -1760,18 +1762,20 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
 
 /// The stable tag for one profile's refusal in a loft or path sweep —
 /// the inner arm of [`SkinError::Section`] and [`SkinError::Profile`],
-/// which a loft's section and a sweep's profile share.
-pub fn section_error_tag(err: &SectionError) -> &'static str {
+/// which a loft's section and a sweep's profile share. Each word says
+/// what the profile is, never where it sits: the locus is the outer
+/// arm's.
+pub fn profile_refusal_tag(err: &ProfileRefusal) -> &'static str {
     match err {
-        SectionError::Profile(_) => "section_profile",
-        SectionError::Empty => "empty_profile",
-        SectionError::Segment(inner) => segment_error_tag(inner),
+        ProfileRefusal::Invalid(_) => "invalid_profile",
+        ProfileRefusal::Empty => "empty_profile",
+        ProfileRefusal::Segment(inner) => segment_error_tag(inner),
     }
 }
 
 /// The stable tag for a segment's refusal to convert to a curve
 /// (`sweep::segment_curve`), and the inner arm of
-/// [`SectionError::Segment`].
+/// [`ProfileRefusal::Segment`].
 pub fn segment_error_tag(err: &SegmentError) -> &'static str {
     match err {
         SegmentError::Degenerate { .. } => "degenerate_segment",

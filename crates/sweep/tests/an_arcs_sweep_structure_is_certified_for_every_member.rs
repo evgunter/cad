@@ -12,7 +12,7 @@
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom_core::Bounds;
 use geom_core::spline::SplineError;
-use geom_core::{Affine3, Arc2, Interval, Point2, Real};
+use geom_core::{Arc2, Interval, Point2, Real};
 use sweep::{ArcSweepDecision, SegmentError, SketchSegment, segment_curve};
 
 /// The arc of radius 1 about the origin from `(1, 0)` sweeping `sweep`,
@@ -37,7 +37,7 @@ fn arc<T: Real>(sweep: T, to_itself: bool) -> SketchSegment<T> {
 }
 
 fn sub_arcs(sweep: f64, to_itself: bool) -> usize {
-    let c = segment_curve(arc(sweep, to_itself), Affine3::identity()).expect("the arc converts");
+    let c = segment_curve(arc(sweep, to_itself)).expect("the arc converts");
     (c.control().len() - 1) / 2
 }
 
@@ -82,10 +82,7 @@ fn undecided(got: Result<geom::NurbsCurve3<Interval>, SegmentError>, which: ArcS
 }
 
 fn convert(lo: f64, hi: f64, to_itself: bool) -> Result<geom::NurbsCurve3<Interval>, SegmentError> {
-    segment_curve(
-        arc(Interval::from_bounds(lo, hi), to_itself),
-        Affine3::identity(),
-    )
+    segment_curve(arc(Interval::from_bounds(lo, hi), to_itself))
 }
 
 /// **Each sweep decision refuses undecided over a straddling bracket,
@@ -156,7 +153,7 @@ fn an_arc_at_interval_refuses_at_the_carriers_door_until_s4_s5() {
 #[test]
 fn the_turn_checks_read_the_true_turns_bracket_at_both_ends() {
     undecided(
-        segment_curve(arc(Interval::tau(), false), Affine3::identity()),
+        segment_curve(arc(Interval::tau(), false)),
         ArcSweepDecision::TurnBetweenPoints,
     );
     undecided(
@@ -186,10 +183,7 @@ fn whether_an_arc_ends_where_it_starts_is_decided_for_every_member() {
             sweep: Interval::from_f64(FRAC_PI_2),
         },
     };
-    match segment_curve(
-        with_end(Point2::new(iv(0.9, 1.1), iv(-0.1, 0.1))),
-        Affine3::identity(),
-    ) {
+    match segment_curve(with_end(Point2::new(iv(0.9, 1.1), iv(-0.1, 0.1)))) {
         Err(SegmentError::ArcSweepUndecided {
             which: ArcSweepDecision::Endpoints,
             margin,
@@ -203,10 +197,7 @@ fn whether_an_arc_ends_where_it_starts_is_decided_for_every_member() {
         }
         other => panic!("an end some members share: {:?}", other.map(|_| ())),
     }
-    match segment_curve(
-        with_end(Point2::new(iv(0.0, 0.0), iv(1.0, 1.0))),
-        Affine3::identity(),
-    ) {
+    match segment_curve(with_end(Point2::new(iv(0.0, 0.0), iv(1.0, 1.0)))) {
         Err(SegmentError::Structure(e))
             if matches!(
                 e.refusal(),

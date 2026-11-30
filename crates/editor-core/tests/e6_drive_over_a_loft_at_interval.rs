@@ -214,7 +214,7 @@ fn with_no_box_an_arc_section_refuses_and_a_rotated_copy_places() {
     match run(&arc).node_error(arc_loft).map(|e| &e.kind) {
         Some(NodeErrorKind::Skin(SkinError::Section {
             section: 0,
-            source: sweep::SectionError::Segment(sweep::SegmentError::Structure(e)),
+            source: sweep::ProfileRefusal::Segment(sweep::SegmentError::Structure(e)),
         })) if matches!(
             e.refusal(),
             geom_core::spline::SplineError::CarrierWeightNotAPoint { .. }
