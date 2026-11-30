@@ -644,3 +644,30 @@ What changed, and what is recorded without a change:
   and the suite file on the head merged with `5285a2d569`: every one
   reddens a row, the ray guard's at the default ε.
 
+## Last pass after the delta re-reads (2026-11-30)
+
+Both re-reads of the fix pass approved with fixes, no wrong
+certificate. What changed:
+
+- **A spike's or slit's refusal is `Structural` exactly where the cell
+  holds the corner's vertex**, whatever the pair shares (ruled): no
+  smaller cell holding that vertex reads the corner. The fix pass had
+  keyed it on what the pair shares, which a probe refuted both ways.
+  Rows whose refusal changes name: the spike row's off-the-shared-cell
+  leg (`Local` to `Structural`, the cell holds the vertex). No verdict
+  or receipt of the suite moved. Pinned:
+  `a_spike_is_structural_only_in_a_cell_holding_its_vertex`,
+  `two_spikes_at_one_vertex_are_refused_without_a_split`.
+- **The piece's side span** (the second read at
+  `SELF_INTERSECTION_SPAN`) is reached by every body of the unit and
+  was pinned by none of its rows once the far-end read came first. Now
+  pinned by `a_reflex_pieces_side_is_refused_past_its_edges_far_end`:
+  at a reflex corner it is the only read that stops a piece's side
+  running past its edge's far end.
+- Recorded from the re-reads: the far-end read fires on no body of the
+  suite; the side span coming before the off-cone exit refuses a few
+  more hand-built random cells (4,826 of 5,913 and 4,493 of 6,000
+  certified against 4,834 and 4,500 on the first head), no wrong
+  certificate; `Structural` changes an outcome only where both faces
+  are stuck.
+
