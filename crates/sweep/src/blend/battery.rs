@@ -2193,18 +2193,16 @@ pub(crate) fn turn_reading<T: Decide>(
 ) -> Result<TurnReading<T>, BlendError> {
     let [l1, l2] = links;
     let at = EntityId::Vertex(vertex);
-    let trihedron = Trihedron::read(body, vertex, links)?.map_err(|m| {
-        disagrees(
+    let trihedron = Trihedron::read(body, vertex, links)?.map_err(|m| match m {
+        Misread::NoShared => disagrees(at, "a turn's two requested edges share no face"),
+        Misread::BothShared => {
+            disagrees(at, "a turn's two requested edges lie on one pair of faces")
+        }
+        Misread::Valence => disagrees(at, VALENCE),
+        Misread::Astray => disagrees(
             at,
-            match m {
-                Misread::NoShared => "a turn's two requested edges share no face",
-                Misread::BothShared => "a turn's two requested edges lie on one pair of faces",
-                Misread::Valence => VALENCE,
-                Misread::Astray => {
-                    "a turn's third edge does not bound its two requested edges' other faces"
-                }
-            },
-        )
+            "a turn's third edge does not bound its two requested edges' other faces",
+        ),
     })?;
     let Trihedron {
         shared,
@@ -2829,18 +2827,14 @@ fn mixed_pair<T: Real>(
             "a mixed corner's links are not its odd edge's and two others",
         ));
     };
-    Trihedron::read(body, vertex, [a, b])?.map_err(|m| {
-        disagrees(
+    Trihedron::read(body, vertex, [a, b])?.map_err(|m| match m {
+        Misread::NoShared => disagrees(at, "a mixed corner's pair shares no face"),
+        Misread::BothShared => disagrees(at, "a mixed corner's pair lies on one pair of faces"),
+        Misread::Valence => disagrees(at, VALENCE),
+        Misread::Astray => disagrees(
             at,
-            match m {
-                Misread::NoShared => "a mixed corner's pair shares no face",
-                Misread::BothShared => "a mixed corner's pair lies on one pair of faces",
-                Misread::Valence => VALENCE,
-                Misread::Astray => {
-                    "a mixed corner's odd edge does not bound the faces its pair does not share"
-                }
-            },
-        )
+            "a mixed corner's odd edge does not bound the faces its pair does not share",
+        ),
     })
 }
 
