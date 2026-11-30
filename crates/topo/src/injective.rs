@@ -1350,8 +1350,11 @@ impl<'a> Presentation<'a> {
 /// Why a face is not presented in a cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Unpresented {
-    /// A shared edge near the cell whose image no presentation reads:
-    /// no smaller cell changes that.
+    /// No smaller cell changes it: a shared edge near the cell whose
+    /// image no presentation reads, or a plane's corner of two lines in
+    /// the cell with its vertex that is a spike or a slit within the
+    /// band (`present_plane`: every smaller cell holding that vertex
+    /// holds both edges and reads the same corner).
     Structural,
     /// A null edge's vertex: the chart collapses there.
     Collapsed(VertexKey),
@@ -3935,12 +3938,12 @@ fn present_plane<'a>(
         })))
     };
     // Two line edges at their common vertex `vtx`, read in the chart:
-    // the vertex, each edge's vector to its far end and its toward-face
-    // normal, and each edge's parameters at the vertex and at its far end.
+    // the vertex, each edge's vector to its far end (`to1`, `to2`) and its
+    // toward-face normal, and each edge's parameters at the vertex and at its far end.
     struct TwoEdges {
         o: Point2<Interval>,
-        a: [Interval; 2],
-        b: [Interval; 2],
+        to1: [Interval; 2],
+        to2: [Interval; 2],
         n1: [Interval; 2],
         n2: [Interval; 2],
         on1: (Interval, Interval),
@@ -3967,8 +3970,8 @@ fn present_plane<'a>(
         };
         Ok(TwoEdges {
             o,
-            a: [far1.x - o.x, far1.y - o.y],
-            b: [far2.x - o.x, far2.y - o.y],
+            to1: [far1.x - o.x, far1.y - o.y],
+            to2: [far2.x - o.x, far2.y - o.y],
             n1: toward_face([q1.x - p1.x, q1.y - p1.y], orientation),
             n2: toward_face([q2.x - p2.x, q2.y - p2.y], orientation),
             on1: (v1, w1),
@@ -3997,8 +4000,8 @@ fn present_plane<'a>(
         }
         let TwoEdges {
             o,
-            a,
-            b: bv,
+            to1: a,
+            to2: bv,
             n1,
             n2,
             on1: (v1, w1),
@@ -4073,8 +4076,8 @@ fn present_plane<'a>(
         }
         let TwoEdges {
             o,
-            a,
-            b: bv,
+            to1: a,
+            to2: bv,
             n1,
             n2,
             on1: (v1, w1),
@@ -4099,15 +4102,18 @@ fn present_plane<'a>(
         // cell's): the ray stands off each edge's line by more than the
         // band over that edge, metres, at [`SELF_INTERSECTION_CORNER`].
         // It only refuses. The decision is the corner's, the same in
-        // every cell holding both edges, so where the corner is on the
-        // shared cell no smaller cell pair changes it.
+        // every cell holding both edges. A cell that holds the corner's
+        // vertex has no smaller cell holding that vertex without both
+        // edges, so there it is `Structural`, whatever the pair shares;
+        // a cell off the vertex may be split to one holding one edge,
+        // which is read alone, so there it is `Local`.
         let (u1, u2) = (unit(n1), unit(n2));
         let ray = [u1[0] + u2[0], u1[1] + u2[1]];
         let ray_inside = |u: [Interval; 2], edge: [Interval; 2]| {
             positive(lean(ray, u) * length(edge), SELF_INTERSECTION_CORNER)
         };
         if !(ray_inside(u1, a) && ray_inside(u2, bv)) {
-            return Err(if vertex_shared {
+            return Err(if piece.local.vertices.contains(&vtx) {
                 Unpresented::Structural
             } else {
                 Unpresented::Local
@@ -4131,7 +4137,12 @@ fn present_plane<'a>(
         // image of `[0, x] × [0, y]`; `None` where the cell lies wholly
         // off it. Its side along its edge, `x` measured parallel to the
         // ray, is asked short of the edge's far end before that too: the
-        // side is the edge's own points.
+        // side is the edge's own points. The read above bounds the cell
+        // along the edge, which bounds `x` only where the piece is under
+        // a quarter turn (the ray leaning forward along the edge); at a
+        // reflex corner the ray leans back, a cell short of the far end
+        // on the face side reaches the edge's line, parallel to the ray,
+        // past it, and this is the only read that refuses it.
         let cone = |e: [Interval; 2],
                     zero: &dyn Fn(Interval) -> Zero|
          -> Result<Option<Presented<'a>>, Unpresented> {
@@ -8077,6 +8088,7 @@ fn departure(
     }
     // Read once a sign may be asked: the returns above never use it.
     let arm = arm_of(x, y, near);
+    let corner = |ps: &[&Presented<'_>]| ps.iter().any(|p| p.corner);
     // One face's carrier, the other departing it: every piece of the
     // other. Not between two faces of one face: the face is its own
     // carrier.
@@ -8089,7 +8101,7 @@ fn departure(
                     sign_on(&psi, None, p, None, arm, band).is_some()
                 }) {
                     return Outcome::Certified {
-                        corner: pieces.iter().any(|p| p.corner),
+                        corner: corner(&pieces),
                     };
                 }
             }
@@ -8118,7 +8130,6 @@ fn departure(
     // edge lists the edge's ends, so it holds the corner of a piece off
     // that edge.
     let (qxs, qys) = (px.pieces(), py.pieces());
-    let corner = |ps: &[&Presented<'_>]| ps.iter().any(|p| p.corner);
     let parted = |qx: &Presented<'_>, qy: &Presented<'_>| {
         planes_through(x, y, near, qx, qy)
             .into_iter()
@@ -8314,7 +8325,9 @@ fn arm_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval>> 
 /// parts are stuck is refused as two `Structural` parts are: a split
 /// could still part the two corners where they are at different
 /// vertices, which this does not wait for. Such a part is the corner
-/// [`beside_curve`] types `Structural` where the two arcs are not read.
+/// [`beside_curve`] types `Structural` where the two arcs are not read,
+/// or a plane's spike or slit of two lines in a cell holding its vertex
+/// (`present_plane`), whether or not the pair shares that vertex.
 /// A curve run on along the next edge ([`RunOn`]) is not stuck: a
 /// smaller cell may decide that edge onto the face's side and read the
 /// curve alone, with nothing past the shared cell.
@@ -11648,30 +11661,11 @@ mod presentation_rows {
     /// Red if the threshold moves either way.
     #[test]
     fn a_thin_wedge_on_a_convex_corners_edge_is_certified_from_the_rays_sine() {
-        let local = both_rims_and_vertex_1();
-        let about = (-0.5, 0.5);
-        let none = FacePoses::default();
         let certified = |delta: f64| {
             let n = [0.0, -delta.sin(), delta.cos()];
             let f = sector_at_vertex_1(PZ, PX, PY, (2, 3));
             let h = sector_at_vertex_1(n, PX, [0.0, delta.cos(), delta.sin()], (2, 21));
-            let (x, y) = (
-                cell_keyed(1, &f, &local, about, about),
-                cell_keyed(2, &h, &local, about, about),
-            );
-            let near = Near {
-                edges: vec![(1, 1)],
-                vertices: vec![vertex(1)],
-            };
-            let asked = |x, y| {
-                matches!(
-                    departure(x, y, &near, band(), true, (&none, &none)),
-                    Outcome::Certified { .. }
-                )
-            };
-            let (a, b) = (asked(&x, &y), asked(&y, &x));
-            assert_eq!(a, b, "either face first, at {delta:e}");
-            a
+            parted_at_vertex_1(&f, &h, &[(1, 1)])
         };
         // The threshold is a sine at the band: 0.32 of its escalation
         // width at these rims (3.2e-9 at the default ε).
@@ -11685,8 +11679,11 @@ mod presentation_rows {
     /// everything but that) the two normals are opposed and the ray has
     /// no direction: the corner is refused where the ray stands off an
     /// edge's line by no more than the band over that edge's length,
-    /// `l·sin(θ/2)`. On the shared cell that refusal is `Structural`: it
-    /// is the corner's, the same in every cell. A corner kinked off
+    /// `l·sin(θ/2)`. In a cell holding the corner's vertex that refusal
+    /// is `Structural`, whatever the pair shares: it is the corner's, the
+    /// same in every smaller cell holding that vertex
+    /// ([`a_spike_is_structural_only_in_a_cell_holding_its_vertex`] pins
+    /// the other leg). A corner kinked off
     /// straight by less than the band, either way, is cut as any other:
     /// its side of straight is never asked.
     ///
@@ -11695,7 +11692,12 @@ mod presentation_rows {
     /// pieces' placement refuses it first and the guard is not what is
     /// read; over a rim of 1e-2 the placement is certified from about
     /// 1e-6 rad and only the guard refuses there. Red if the ray's
-    /// decision is not asked (both legs, at any ε), or a lean is.
+    /// decision is not asked, or a lean is. What goes red differs by ε.
+    /// At the default band and at 1e-6, with the guard off the half-band
+    /// corner is cut (`Pair`), so the half-band legs pin the refusal
+    /// itself. At a band under 1e-9 the placement refuses that corner
+    /// too (`Local` with the guard off), so there both legs pin only the
+    /// refusal's name, `Structural`.
     #[test]
     fn a_spike_or_a_slit_within_the_band_is_not_cut() {
         let local = both_rims_and_vertex_1();
@@ -11725,16 +11727,14 @@ mod presentation_rows {
         };
         for reach in [1e-2, 4e-3] {
             for sign in [1.0, -1.0] {
-                assert_eq!(
-                    short(reach, sign * 0.5, &[vertex(1)]),
-                    Read::Structural,
-                    "half a band, rim {reach}, {sign}: refused on the shared cell"
-                );
-                assert_eq!(
-                    short(reach, sign * 0.5, &[]),
-                    Read::Local,
-                    "half a band, rim {reach}, {sign}: off the shared cell a split may part it"
-                );
+                for near in [&[vertex(1)][..], &[]] {
+                    assert_eq!(
+                        short(reach, sign * 0.5, near),
+                        Read::Structural,
+                        "half a band, rim {reach}, {sign}, near {near:?}: refused in a cell \
+                         holding the vertex"
+                    );
+                }
                 // Five bands. At the default band and wider the guard
                 // passes and the corner is cut (the spike, from 1e-5 rad
                 // at these rims, is wide enough for the ray's direction
@@ -11766,6 +11766,126 @@ mod presentation_rows {
         ] {
             assert!(matches!(read_of(d2), Read::Pair(..)), "{what}");
         }
+    }
+
+    /// **A spike's refusal is `Structural` exactly where the cell holds
+    /// its vertex.** A spike half a band wide on a rim of 1e-2.
+    /// - A cell off the vertex that holds both rims, rim 1 shared: `Local`.
+    ///   A smaller cell there holding rim 1 alone is read (`Of`), so a
+    ///   split does change it.
+    /// - A cell holding the vertex: `Structural`, with nothing shared and
+    ///   with the vertex shared alike. Every smaller cell holding the
+    ///   vertex holds both rims and refuses again.
+    ///
+    /// Red if the refusal's kind is keyed on what the pair shares.
+    #[test]
+    fn a_spike_is_structural_only_in_a_cell_holding_its_vertex() {
+        let reach = 1e-2;
+        let angle = 2.0 * 0.5 * band().escalate() / reach;
+        let f = sector_of_reach(PZ, PX, [angle.cos(), angle.sin(), 0.0], (1, 2), reach);
+        let both = Local {
+            edges: vec![0, 1],
+            vertices: vec![],
+        };
+        let rim1 = Local {
+            edges: vec![1],
+            vertices: vec![],
+        };
+        let x0 = 0.5 * reach;
+        let gap = angle * x0;
+        let off_the_vertex = cell_of(&f, &both, (x0, x0 + 1e-10), (-gap, 2.0 * gap));
+        assert_eq!(
+            read(present_plane(&off_the_vertex, &[1], &[], band())),
+            Read::Local,
+            "both rims, off the vertex, rim 1 shared"
+        );
+        let on_rim_1 = cell_of(&f, &rim1, (x0, x0 + 1e-10), (-0.4 * gap, 0.4 * gap));
+        assert!(
+            matches!(
+                read(present_plane(&on_rim_1, &[1], &[], band())),
+                Read::Of(..)
+            ),
+            "a smaller cell holding rim 1 alone is read"
+        );
+        let at_v = both_rims_and_vertex_1();
+        let about = (-1e-10, 1e-10);
+        for near in [&[][..], &[vertex(1)]] {
+            assert_eq!(
+                read(present_plane(
+                    &cell_of(&f, &at_v, about, about),
+                    &[],
+                    near,
+                    band()
+                )),
+                Read::Structural,
+                "a cell holding the vertex, near {near:?}"
+            );
+        }
+    }
+
+    /// **Two spikes at one vertex are refused at once.** Two faces, each
+    /// a spike in the band at vertex 1, sharing the vertex alone: each is
+    /// `Structural` in a cell holding the vertex, so the pair is refused
+    /// `Uncertified` at the vertex without a split, which could only
+    /// refuse again to the depth floor. Red if a `Structural` part of a
+    /// two-line corner does not count as stuck.
+    #[test]
+    fn two_spikes_at_one_vertex_are_refused_without_a_split() {
+        let reach = 1e-2;
+        let angle = 2.0 * 0.5 * band().escalate() / reach;
+        let f = sector_of_reach(PZ, PX, [angle.cos(), angle.sin(), 0.0], (1, 2), reach);
+        let g = sector_of_reach(MY, PZ, [-angle.sin(), 0.0, angle.cos()], (5, 6), reach);
+        let local = both_rims_and_vertex_1();
+        let c = 0.1 * angle * reach;
+        let (x, y) = (
+            cell_keyed(1, &f, &local, (-c, c), (-c, c)),
+            cell_keyed(2, &g, &local, (-c, c), (-c, c)),
+        );
+        let none = FacePoses::default();
+        let near = Near {
+            edges: vec![],
+            vertices: vec![vertex(1)],
+        };
+        let got = departure(&x, &y, &near, band(), true, (&none, &none));
+        assert!(
+            matches!(
+                got,
+                Outcome::Refuse(EngineRefusal::Uncertified {
+                    shared: SharedCell::Vertex(_),
+                    arm: CertificateArm::Departure,
+                    ..
+                })
+            ),
+            "{got:?}"
+        );
+    }
+
+    /// **A piece's side stays short of its edge's far end**
+    /// (`SELF_INTERSECTION_SPAN`, the second span read). The three
+    /// quadrants from `+x` round to `-y`, rims 4 long, rim 1 (`+x`)
+    /// shared. A cell on the face side near rim 1's far end is short of
+    /// that end measured along the edge, so the first read passes; but
+    /// the ray of a reflex corner leans back, and the cell's reach onto
+    /// the edge's line parallel to the ray runs past the far end. The
+    /// piece's side, the shared edge's own points, would then be read to
+    /// `x > 1`: refused. A cell further in is presented. Red if the
+    /// piece's side is not asked short of its edge's end.
+    #[test]
+    fn a_reflex_pieces_side_is_refused_past_its_edges_far_end() {
+        let f = sector_at_vertex_1(PZ, PX, MY, (1, 2));
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![],
+        };
+        let read_in = |u, v| read(present_plane(&cell_of(&f, &local, u, v), &[1], &[], band()));
+        for (u, v) in [((3.85, 3.9), (0.1, 0.2)), ((3.5, 3.6), (0.3, 0.5))] {
+            assert_eq!(read_in(u, v), Read::Local, "{u:?} × {v:?}");
+        }
+        assert!(
+            matches!(read_in((3.0, 3.1), (0.1, 0.2)), Read::Of(..)),
+            "a cell whose reach parallel to the ray stays on the edge: {:?}",
+            read_in((3.0, 3.1), (0.1, 0.2))
+        );
     }
 
     /// **Two faces that share a vertex alone are parted piece pair by
@@ -13316,7 +13436,33 @@ mod presentation_rows {
                     "against a partner's piece whose zero lies on edges {edges:?}"
                 );
             }
+            // The piece off the shared edge: its zero is the vertex, and
+            // the wall's side is read against it.
+            for q in pieces.iter().filter(|q| matches!(q.zero, Zero::Point(..))) {
+                assert_eq!(
+                    sign(Some(&on(true)), Some(q)),
+                    Some(Sign::Positive),
+                    "against a partner's piece at the vertex, edges {edges:?}"
+                );
+            }
         }
+        // A partner whose zero is a corner of two sides (a strip's end
+        // with both edges shared, a chart's corner of two clips): not
+        // read. A two-line plane corner no longer presents one, so it is
+        // built from the two pieces' sides.
+        let [first, second] = present(&[0, 1]);
+        let (Zero::Side(_, on_first), Zero::Side(_, on_second)) =
+            (first.zero.clone(), second.zero.clone())
+        else {
+            panic!("two sides");
+        };
+        let mut cornered = first;
+        cornered.zero = Zero::Corner((Side::YLo, on_first), (Side::XLo, on_second));
+        assert_eq!(
+            sign(Some(&on(true)), Some(&cornered)),
+            None,
+            "against a partner whose zero is a corner of two sides"
+        );
     }
 
     /// **The plane through a side's line holds the line**: built for a
