@@ -1689,3 +1689,18 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - B took A's mechanism, a method on the row-306 per-scalar trait. B withdrew `Real::Value: CertifiedBounds` because the bounds gate reads spellings and could not see a bracket read through an implied `T::Value` bound.
   - A took B's three smaller points: every `Lies` from the reader; a new `PoseRefusal` arm for a kernel limit; closed forms first.
   - Round 2 sent the consolidated statement (`splice/fork-poselies-reports` @ `c541aa06`). I posted a seam note on GERM's log: one trait, shared with U4d, and its bound must reach `splitting::reduce`.
+- 2026-11-30 09:00Z — **Fork "poselies" reconciled and sent to Ev: `[ev]` PR 7898.** Both designers agree after two rounds.
+  - One within-band reader, lifted from C2 limb 2, staged as closed forms, then a measured miss, then the enclosure. Every `Lies` comes from it, and so do the edge certificate and the tangent witness.
+  - A dual reaches it through one method on the row-306 per-scalar trait, which forwards the value view to its base. That is ONE trait, shared with GERM's U4d, and its bound reaches `splitting::reduce`.
+  - Ratified text: a DL5.3 sentence, plus C5 and C2 wording. The row's recommendation half is on the PR. I am subscribed to it.
+  - The row is parked on 7898, and the implementer, designer and reviewer sessions are archived. The build re-dispatches from the measurement on `splice/pose-lies-reads-limb2` @ `12142791b` once Ev rules.
+- 2026-11-30 09:00Z — **Sitting ends; program set `ready`.** Every P0/P1 row is now parked:
+  - on Ev: PR 7887 (the end rule and the stretch reading, which close the klein seam row) and PR 7898 (pose/limb-2);
+  - on other programs: CLEAR's embedding gate, and the curved-demo joins' section arms.
+  - Open P2/P3 rows remain dispatchable.
+  - **Merged this sitting:** PR 7872 (lily wall 8 past the pierce pass), PR 7876 (the no-exit interim: the in-walk ball settle), and tracker PRs 7885 and 7896.
+  - **Filed:**
+    - SPLICE: `one-end-rule-for-every-lane` (P0), `a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door` (P0), `a-placeholder-in-a-torus-faces-loop-abandons-its-chart-window` (P3), and PR 7876's face-reading and cpair rows.
+    - ONECOPY: `a-placeholder-bounds-nothing-is-spelled-in-five-region-readers` (P1).
+    - STRUT: `main-red-the-profile-layers-reversed-joint-export-is-neither-carried-nor-listed` (P1).
+  - **For a successor:** when Ev answers 7887 or 7898, record the decision (the fork-log row's second commit, with the label→model mapping from `analysis/design-fork/what-a-span-end-owns-in-the-bands-gap` or `analysis/design-fork/how-a-certified-lies-reaches-every-scalar`), amend the text, merge, then un-park the units. The pose/limb-2 build re-dispatches on the same implementer arm (`analysis/model-compare/splice-2026-11-30`).

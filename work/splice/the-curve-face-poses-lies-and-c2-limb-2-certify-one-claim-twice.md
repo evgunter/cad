@@ -2,13 +2,14 @@
 id: the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice
 kind: issue
 title: curve_face::pose's Lies rungs and C2 limb 2 (pcurve_cache::limb2_offset_sup) are two independent instruments for one claim, a carrier lying within the band of an analytic surface
-status: dispatched
+status: parked
 opened: 2026-11-29
 priority: P1
 cost: M
 refs: [a-torus-meridian-rims-span-bound-is-wider-than-the-band, a-villarceau-circle-lying-on-a-torus-is-unsettled]
 branch: splice/pose-lies-reads-limb2
 design: true
+blocked_on: [7898]
 ---
 
 
