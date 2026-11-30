@@ -20,7 +20,7 @@ use sweep::test_support::{band_reach, corners, finished, keyed, revolved_about_y
 use topo::boolean::BooleanOp;
 use topo::{AtRestBody, Body, EdgeKey, validate_geometric};
 
-use crate::common::cavity::{brick, cavity_edges, rod, vented_cavity};
+use crate::common::cavity::{brick, cavity_edges, rod, sealed_round_void, vented_cavity};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -307,7 +307,11 @@ fn a_sphere_zone_beside_a_band_is_metered_by_its_own_extent() {
     ];
     let body = keyed::revolved_about_y(lid, Revolution::Full, tol());
     // The flange's outer corner, the dome's foot, the knob's top.
-    let edges: Vec<_> = [1, 2, 4].iter().flat_map(|&v| body.rim(0, v)).collect();
+    let (flange, dome_foot, knob) = (1, 2, 4);
+    let edges: Vec<_> = [flange, dome_foot, knob]
+        .iter()
+        .flat_map(|&v| body.rim(0, v))
+        .collect();
     assert_eq!(edges.len(), 3, "three rims, one edge each");
     let f = fillet_edges(
         &sweep::test_support::at_rest(&body, tol()),
@@ -364,14 +368,7 @@ fn a_band_cut_off_at_its_end_faces_refuses_an_island_in_its_reach() {
 /// void's floor rim, the void's vertex `(1.5, 1)` carried through both
 /// booleans.
 fn washer_in_round_void(gap: f64, bore: Option<f64>) -> (AtRestBody<f64>, Vec<EdgeKey>) {
-    let block = brick(Point3::new(-3.0, 0.0, -3.0), Point3::new(3.0, 4.0, 3.0));
-    let void = keyed::revolved_about_y(
-        corners(&[(0.0, 1.0), (1.5, 1.0), (1.5, 3.0), (0.0, 3.0)]),
-        Revolution::Full,
-        tol(),
-    );
-    let sealed = keyed::realized(BooleanOp::Subtract, &block, &void, tol());
-    let floor = sealed.b_rim(&void.rim(0, 1));
+    let (sealed, floor) = sealed_round_void();
     let (y0, rho) = (1.0 + gap, 1.5 - gap);
     let washer = match bore {
         None => revolved_about_y(

@@ -20,7 +20,7 @@ use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;
 use sweep::chamfer::chamfer_edges;
 use sweep::test_support::{
-    ball_poled_z, dome, dome_profile, finished, lantern, revolved_about_y_at, rim_arcs_at,
+    ball_poled_z, dome, dome_profile, finished, keyed, lantern_rims, revolved_about_y_at,
     sphere_zone,
 };
 use topo::{Body, FaceKey, ReplaceFaceError};
@@ -38,9 +38,9 @@ use topo::{Body, FaceKey, ReplaceFaceError};
 #[test]
 fn a_blend_of_infinite_size_is_refused_at_the_door() {
     let t = Tol::witness();
-    let body = finished("the lantern", lantern(t), t);
-    let lip = rim_arcs_at(&body, 0.2, 1.2);
-    assert!(!lip.is_empty(), "the lantern has its lip rim");
+    let made = keyed::lantern(t);
+    let body = finished("the lantern", made.body.clone(), t);
+    let lip = made.rim_in(&body, 0, lantern_rims::LIP);
     let f = fillet_edges(&body, &lip, f64::INFINITY, t).expect_err("no ball is infinite");
     assert!(
         matches!(f.error, BlendError::SizeBeyondRange { size } if size == f64::INFINITY),

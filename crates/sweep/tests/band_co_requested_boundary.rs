@@ -378,7 +378,7 @@ fn a_ruled_link_co_requested_with_an_annulus_rim_is_metered_at_its_trimline() {
     let out = rod_request(&made, THE_ROD, 0.22)
         .unwrap_or_else(|e| panic!("clear trims carve, got {e:?}"));
     validate_geometric(&out.body, tol()).expect("the carve is tier-3 valid");
-    let (got, want) = (volume(&out.body) - volume(&body), THE_ROD.carve_dv(0.22));
+    let (got, want) = (volume(&out.body) - volume(body), THE_ROD.carve_dv(0.22));
     assert!(
         (got - want).abs() < 1e-9,
         "ΔV {got} is the rod's fillet less the rim's spandrel ring, {want}"
@@ -448,7 +448,7 @@ fn the_co_requested_rod_refuses_and_carves_on_its_closed_form_clearance() {
                         (got - want).abs() < 1e-9,
                         "{rod:?} r {r}: the carved trims stand {got} apart, derived {want}"
                     );
-                    let (dv, dv_want) = (volume(&out.body) - volume(&body), rod.carve_dv(r));
+                    let (dv, dv_want) = (volume(&out.body) - volume(body), rod.carve_dv(r));
                     assert!(
                         (dv - dv_want).abs() < 1e-9,
                         "{rod:?} r {r}: ΔV {dv}, the rod's fillet less the rim's ring {dv_want}"
