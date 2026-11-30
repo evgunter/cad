@@ -7511,10 +7511,11 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             band,
         )?;
         // A partner along the touched face, its side unread, refuses
-        // where a sector pair lies on one plane, before `recl_sectors`
-        // reads one.
+        // where a sector pair's every bound reads on the other's face
+        // near the vertex (the records the coincidence lump reads among
+        // them), before `recl_sectors` reads one.
         if let Some(refusal) = along
-            && records.iter().any(sectors::PairRecord::coplanar)
+            && records.iter().any(sectors::PairRecord::all_on)
         {
             return Err(refusal);
         }

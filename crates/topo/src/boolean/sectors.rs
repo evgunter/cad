@@ -1245,6 +1245,15 @@ impl PairRecord {
         }
     }
 
+    /// Whether every code reads on: each sector's two bounds lie on the
+    /// other's face near the vertex, to first order at the bounds' own
+    /// reaches. It is a reading of the corner's neighbourhood: that the
+    /// two faces are one carrier is the glue door's verdict
+    /// ([`Self::coincident`]'s `Glued`), which four On codes do not make.
+    pub(super) fn all_on(&self) -> bool {
+        self.sa == (SideCode::On, SideCode::On) && self.sb == (SideCode::On, SideCode::On)
+    }
+
     /// Whether this record reaches null-edge insertion: the one test
     /// [`super::insert::plan_null_pairs`] filters its survivors by,
     /// and the reduction reads to tell a vertex pair that crosses from
