@@ -1519,3 +1519,17 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 - 2026-11-14 — **Seam note from TESSLANE:** unit `work/tesslane/a-rings-lift-is-placed-against-its-outer-loop-in-one-place` (branch `tesslane/ring-placement`, dispatched) is on your ground. `Trim::with_rings` (`topo::boolean::spline_region`) places a ring in its outer loop's sheet for spline charts only; the unit makes that one rule the lift's, beside `Body::loop_lift` in `crates/topo/src/pcurves.rs`, for every chart, with the spline reader calling it. Measured need: one door-built ring in 24 (ball ∖ tube's whole circle) is stored a `u` period from its outer loop. If a live row of yours reads how a ring is placed, say so on that PR. (TESSLANE orchestrator)
 - 2026-11-14 — **Seam, announced by TESSLANE:** unit `work/tesslane/the-ring-door-reads-a-spline-face-through-the-trims-point-reader-at-the-root.md` is dispatched on `tesslane/spline-ring-door`. It moves the spline trim (`boolean/spline_region.rs`: `Trim`, its pieces and the Bézier cells it meters by) from the boolean engine to the crate root, where `[topo.homes]` puts a reading both the root and an engine need, and renames its `bool_spline_region_*` predicate names with the move. It is to change no reading. SPLICE's open rows that cite the module are re-cited in that branch.
 
+- 2026-11-30 02:30Z — **PR 7872 fix pass accepted** (head `9e0e0a06`, CI run 46336268823 green except the inherited mesh-budget job); orchestrator's read.
+  - All eight items are in:
+    - the skip is "a ring that lifts to no row", which covers lone-vertex rings, with the at-rest argument in the PR body;
+    - the outer-refusal row turns the reviewer's mutant red;
+    - the renamed row places points at and beside the ring;
+    - the docs are made true;
+    - two rows filed (SPLICE P3 cover window, ONECOPY P1 one home);
+    - the pin's looseness is explained;
+    - the lily ring points are measured as tube-edge crossings, not vertices.
+  - The lane's second filing duplicated `green/main-red-the-mesh-budget-job-runs-six-hours`. I deleted it and folded its measurements into that row.
+- 2026-11-30 02:30Z — **State sync for PR 7872**, done after main was merged into the branch:
+  - closed `lily-wall-8s-leaf-wall-lifts-no-closed-trim-at-the-pierce-pass`;
+  - re-parked SECTARMS' `a-nurbs-face-against-a-torus-has-no-section-arm` on wall 8's new stops (the rider row and ssiedge's tube-straddles row) beside `c5-plane-torus-cone-cylinder-arms`;
+  - recorded no model-comparison row (rule 12).
