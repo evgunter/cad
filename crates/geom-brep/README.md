@@ -221,7 +221,8 @@ edge's at rest. For a carrier between two analytic surfaces the three
 limbs are the edge certificate's own (`edge_nurbs::analytic_edge_limbs`,
 through the scalar's certified lane): limb 2 against each operand, its
 distance from that surface over the edge's interval, whatever faces
-store pcurve rows (a planar face stores none), which implies limb 1;
+store pcurve rows (a planar face stores none), read by C5's within-band
+reader, whose measured-miss stage is limb 1;
 and the tube over the same interval, or over the whole carrier where
 the carrier is rational with unequal weights (no piece of it has `f64`
 weights at an enclosure scalar). Certification is a property of the
@@ -1490,8 +1491,18 @@ are built here, each keeping its method; their classes are the pose's
 module), and `curve_face::cross` reads the pose then the door's method,
 placing each root against the span's ends and ordering the meetings
 apart by their chord (`curve_face_cross_*`). Every arm answers
-`Isolated` only once a rung has excluded `Lies`, and an arm with none
-reads one span point past the band (`curve_face_pose_not_lies`). A
+`Isolated` only once `Lies` is excluded, and `Lies` has one source: the
+within-band reader, which answers whether a carrier over a span stays
+within the band of an analytic surface, and which the edge certificate
+(C2's limbs 1 and 2) and the tangent witness read too. It reads, in
+order, the closed-form shapes the kind pair can show, a measured miss
+at fixed points, which proves only that the carrier leaves the band,
+and the enclosure; each stage proves only the side it answers, and a
+closed-form quantity the pose also reads for its other classes is one
+function. A dual reaches the reader through its value view, by one
+method of the scalar's lane trait that forwards to its base, and takes
+its base's answer. A reader stopped at the kernel's limit refuses as
+that, never as in band. A
 `Tangent`'s arc is `(π/2)·√(2z/κ)` in the carrier's parameter about the
 double root, `κ` the residual's second derivative there and `z` the
 band's zero plus the extreme's own reading, which a residual falling
