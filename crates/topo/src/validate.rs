@@ -10951,23 +10951,48 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     }
 
     /// This body, the image of `source` under an isometry and finished
-    /// again where it stands, at the LOWER of the bar its own gate paid
-    /// and the bar `source`'s gate paid. The source's bounds it from
-    /// above: the image's gate reads the records again but does not see
-    /// what a `⊔`'s census decided between the source's arrivals, so it
-    /// can name tier 3′ where the source names tier 3. Its own bounds
-    /// it too: nothing shows that a record the source's gate confirmed
-    /// cannot read as no lane's where the image stands (a lane is
-    /// chosen on relations decided in a band, and the image's
-    /// coordinates are the source's moved in floating point), and a
-    /// body is never named above what its own gate read. It takes the
-    /// source, not a bar, so no caller names a bar no gate computed.
+    /// again where it stands, named no higher than `source` and no
+    /// higher than its own gate read of a record.
+    ///
+    /// The source bounds it from above: the image's gate reads the
+    /// records again but does not see what a `⊔`'s census decided
+    /// between the source's arrivals, so it can name tier 3′ where the
+    /// source names tier 3.
+    ///
+    /// Its own gate bounds it where it held a record on its citation:
+    /// nothing shows that a record the source's gate confirmed cannot
+    /// read as no lane's where the image stands (a lane is chosen on
+    /// relations decided in a band, and the image's coordinates are the
+    /// source's moved in floating point), and a body is never named
+    /// above what its own gate read of its records.
+    ///
+    /// An image that holds no record read nothing lower: its gate names
+    /// tier 3 only because it was handed none, as its source was, and
+    /// what the source's bar says beyond that (a `⊔`'s census between
+    /// arrivals that touch nowhere) an isometry does not change. It
+    /// takes the source, not a bar, so no caller names a bar no gate
+    /// computed.
     pub(crate) fn at_the_bar_of(self, source: &Self) -> Self {
-        let bar = match (self.bar, source.bar) {
+        let own = if self.records.is_empty() {
+            source.bar
+        } else {
+            self.bar
+        };
+        let bar = match (own, source.bar) {
             (Bar::Tier3Prime, Bar::Tier3Prime) => Bar::Tier3Prime,
             (Bar::Tier3, _) | (_, Bar::Tier3) => Bar::Tier3,
         };
         Self { bar, ..self }
+    }
+
+    /// This body as a gate that held one of its records on its citation
+    /// would name it: a row's stand-in for such an image.
+    #[cfg(test)]
+    pub(crate) fn named_tier_3_for_tests(self) -> Self {
+        Self {
+            bar: Bar::Tier3,
+            ..self
+        }
     }
 
     /// **Maps its records' citations**

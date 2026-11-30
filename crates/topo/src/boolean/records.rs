@@ -1444,11 +1444,12 @@ mod a_moves_bar_rows {
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
 
-    /// A kiss of two cubes names tier 3′ and a lone cube tier 3. Each
-    /// stands in for an image whose own gate read one bar beside a
-    /// source that read the other: `at_the_bar_of` reads only the two
-    /// bars. Red where the image takes its source's bar whatever its
-    /// own gate read: the first reads tier 3′.
+    /// A kiss of two cubes names tier 3′. The same kiss named tier 3
+    /// stands in for an image whose gate held a record on its citation,
+    /// and a lone cube for one handed no record: `at_the_bar_of` reads
+    /// the two bars and whether the image holds a record. Red where the
+    /// image takes its source's bar whatever its own gate read: the
+    /// first reads tier 3′.
     #[test]
     fn an_image_is_named_at_the_lower_of_its_own_bar_and_its_sources() {
         let tol = Tol::witness();
@@ -1468,15 +1469,17 @@ mod a_moves_bar_rows {
         let BooleanResult::Body(kiss) = union(&a, &b, tol).unwrap() else {
             panic!("the kiss is empty");
         };
-        let (prime, plain) = (crate::AtRestBody::clone(&kiss.body), a.clone());
-        assert_eq!((prime.bar(), plain.bar()), (Bar::Tier3Prime, Bar::Tier3));
+        let (prime, bare) = (crate::AtRestBody::clone(&kiss.body), a.clone());
+        let held = prime.clone().named_tier_3_for_tests();
+        assert_eq!((prime.bar(), bare.bar()), (Bar::Tier3Prime, Bar::Tier3));
+        assert!(!prime.records().is_empty() && bare.records().is_empty());
         assert_eq!(
-            plain.clone().at_the_bar_of(&prime).bar(),
+            held.clone().at_the_bar_of(&prime).bar(),
             Bar::Tier3,
-            "an image whose own gate read tier 3 is not raised by its source"
+            "an image whose gate held a record on its citation is not raised by its source"
         );
         assert_eq!(
-            prime.clone().at_the_bar_of(&plain).bar(),
+            prime.clone().at_the_bar_of(&held).bar(),
             Bar::Tier3,
             "an image is not named above its source"
         );
@@ -1484,6 +1487,11 @@ mod a_moves_bar_rows {
             prime.clone().at_the_bar_of(&prime).bar(),
             Bar::Tier3Prime,
             "both read tier 3′"
+        );
+        assert_eq!(
+            bare.clone().at_the_bar_of(&prime).bar(),
+            Bar::Tier3Prime,
+            "an image handed no record read nothing lower than its source"
         );
     }
 }
