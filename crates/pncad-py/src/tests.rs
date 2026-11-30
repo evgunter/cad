@@ -6494,6 +6494,11 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     ("anonymous_var_unread", 2),
     ("assertion_dimension", 2),
     ("band", 17),
+    // A coincidence: an analysis refinement that ran out of its budget
+    // (`refusal_reason_tag`), and a measurement whose stated budget the
+    // door refuses as no budget, under one reading or not finite
+    // (`mass_props_error_tag`).
+    ("budget", 2),
     // One fact: a ring meeting its outer loop and a ring meeting
     // another ring name the same shape (`ring_pair_contact_tag`);
     // `ring_pair_words_are_the_outer_contact_words` pins them.
