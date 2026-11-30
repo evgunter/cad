@@ -189,26 +189,37 @@ mod tests {
             );
         }
         let arm = CornerArm::of(own.reach(), next.reach());
-        let names = ("bool_sector_within", "bool_sector_within_straddle");
         let band = Band::new(1e-9, 1.5e-9).unwrap();
         let t = 7.6e-11;
         let at = |l: f64| {
             geom_core::k_stats::decide(
-                names.0,
+                "bool_sector_within",
                 Margin::levered(t, geom_core::test_support::fixture_lever(l)),
                 band,
             )
         };
         assert_eq!(at(20.0), Ok(Sign::Positive), "definite at the diameter");
         assert_eq!(
-            arm.decide_levered(names, t, band),
+            arm.decide_levered(
+                ("bool_sector_within", "bool_sector_within_straddle"),
+                t,
+                band
+            ),
             Ok(Sign::Zero),
             "within the band over the part the rim runs"
         );
         let tight = Band::new(1e-9, 1.02e-9).unwrap();
         let straddle = arm
-            .decide_levered(names, 9.5e-11, tight)
+            .decide_levered(
+                ("bool_sector_within", "bool_sector_within_straddle"),
+                9.5e-11,
+                tight,
+            )
             .expect_err("Zero at √101, Positive at 11");
-        assert_eq!(straddle.predicate, Some(names.1), "{straddle:?}");
+        assert_eq!(
+            straddle.predicate,
+            Some("bool_sector_within_straddle"),
+            "{straddle:?}"
+        );
     }
 }

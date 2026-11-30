@@ -378,7 +378,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SECOND_ORDER"),
     NameCarrier::Const("SECTION_PIN_WITHIN"),
     NameCarrier::Const("SECTOR_APEX_TILT"),
+    NameCarrier::Const("SECTOR_APEX_TILT_STRADDLE"),
     NameCarrier::Const("SECTOR_APEX_WINDOW"),
+    NameCarrier::Const("SECTOR_APEX_WINDOW_STRADDLE"),
     NameCarrier::Const("SESSION_BOX_REACH"),
     NameCarrier::Const("CELL_REGION_SINGULAR"),
     NameCarrier::Const("SELF_INTERSECTION_SPAN"),
@@ -485,6 +487,8 @@ const SAME_NAMED_TRAVEL: &str = "a spline wall piece's `travel()`, its extent fr
                                  direction of travel, which shares the declared `travel` carrier's \
                                  token and takes no name";
 
+const ROW_AND_STRADDLE: &str = "a row and its straddle handed to the both-bounds door as a pair of \
+                                declared consts, each read where it is declared";
 const PAIRED: &str = "a row and its floor handed on as an array: its literals are read, the rest \
                       forwards its caller's name";
 const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its callers' names, read where \
@@ -942,14 +946,27 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("splitting/spline_arc.rs: all_as: row", FORWARDS),
     (
+        "sector_shape.rs: apex_extrema_inside: (SECTOR_APEX_TILT, SECTOR_APEX_TILT_STRADDLE)",
+        ROW_AND_STRADDLE,
+    ),
+    (
+        "sector_shape.rs: ruling_chord: (SECTOR_APEX_WINDOW, SECTOR_APEX_WINDOW_STRADDLE)",
+        ROW_AND_STRADDLE,
+    ),
+    ("star/corner.rs: corner_holds: ", ACCESSOR_LIKE_A_DOOR),
+    (
+        "star/corner.rs: corner_holds: (name, names.straddle())",
+        CLOSURE_FORWARDS,
+    ),
+    (
+        "star/corner.rs: corner_holds: (names.bend(), names.bend_straddle())",
+        ROW_FIELD,
+    ),
+    (
         "test_support_samples.rs: rejected_negative_as: predicate",
         FORWARDS,
     ),
     ("validate.rs: decide: name", FORWARDS),
-    ("validate.rs: decide_agreed: name", FORWARDS),
-    ("validate.rs: decide_agreed: straddle", FORWARDS),
-    ("validate.rs: decide_at_lever: names", ROW_FIELD),
-    ("validate.rs: decide_at_lever: names.0", ROW_FIELD),
     ("validate.rs: decide_levered: names", ROW_FIELD),
     ("validate.rs: decide_nonzero: name", FORWARDS),
     ("validate.rs: decide_positive: name", FORWARDS),
@@ -959,25 +976,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ("validate.rs: ring_outer_contact: body", CARRIER_CALL),
     ("validate.rs: ring_outer_contact_about_as: $name", FORWARDS),
     ("validate.rs: tier3_local_checks_marked: body", CARRIER_CALL),
-    ("validate.rs: wedge_holds_named: ", ACCESSOR_LIKE_A_DOOR),
-    (
-        "validate.rs: wedge_holds_named: (name, names.straddle())",
-        CLOSURE_FORWARDS,
-    ),
-    ("validate.rs: wedge_holds_named: name", CLOSURE_FORWARDS),
-    (
-        "validate.rs: wedge_holds_named: names.after_leaving()",
-        CARRIER_CALL,
-    ),
-    (
-        "validate.rs: wedge_holds_named: names.before_arriving()",
-        CARRIER_CALL,
-    ),
-    (
-        "validate.rs: wedge_holds_named: names.straight()",
-        CARRIER_CALL,
-    ),
-    ("validate.rs: wedge_holds_named: names.turn()", CARRIER_CALL),
     ("vertex_section.rs: decide_vertex_on_plane: name", FORWARDS),
     ("vertex_section.rs: side_as: name", FORWARDS),
 ];
