@@ -33,14 +33,19 @@ PR CI slower than its alarm is P0 (`work/README.md`, Priority). Any PR that sele
 
 Find what made these tests (or the `budget` feature's instrumentation in them) about 150× slower since 11-21: bisect on main, or time the named tests at opt-level 1 with and without `--features budget`. Fix the cause, and decide whether this job should run the slow set at all (the `test` job runs it under nextest's filter). Not measured: whether the same tests are slow under the `test` job's nextest run.
 
-## More evidence (SPLICE, 2026-11-30)
+## Evidence from PR 7872 (SPLICE `splice/leaf-wall-closed-lift`, 2026-11-30)
 
-From the `splice/leaf-wall-closed-lift` lane (PR 7872), folded in here from the duplicate row it filed:
+- Run 46291786858 (head `7850b53e7`): the job was **cancelled at the 6 h
+  hosted-runner limit** (18:19 → 00:19 UTC), so `gate ok` failed with every
+  other job green.
+- Locally, one box, `cargo nextest run -p mesh --features budget` at
+  opt-level 1 (the job's test profile):
+  - `lift_probes::the_spline_section_bodies_read_lifts_that_close`: 437 s;
+  - three `quadric_pair_sections` ball rows still running past 1020 s;
+  - `two_rods_crossing_build_and_mesh` and
+    `a_loops_edges_read_simple_knots_at_every_scale`: over 240 s each with
+    that PR's only `src` change (`topo::spline_trim`) reverted to
+    `origin/main`'s.
 
-- Run 46245278596 on main (2026-11-29) succeeded after 5 h 49 min. Run 46291786858 (PR 7872, head `7850b53e7`) was cancelled at the 6 h runner limit; every other job was green.
-- Local times, under `cargo nextest run -p mesh --features budget` at opt-level 1:
-  - `lift_probes::the_spline_section_bodies_read_lifts_that_close`: 437 s. The `splice/seam-on-edge` lane measured it past 600 s on base `071f6ccd6`.
-  - `quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin`, `::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders` and `::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops`: still running at ≥ 1020 s.
-  - `quadric_pair_sections::two_rods_crossing_build_and_mesh` and `::a_loops_edges_read_simple_knots_at_every_scale`: over 240 s each, with PR 7872's `src` change reverted, so main's cost.
-
-  Not bisected. INSIDE's `main-slow-since-7801-the-face-door-spline-arm-runs-slow-rows-and-the-mesh-budget-job-for-hours` bisects the slow sweep rows to PR 7801.
+  So the cost is main's, and nextest's process-per-test spelling is slow
+  as well, not only `cargo test`'s.
