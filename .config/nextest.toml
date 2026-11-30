@@ -543,19 +543,6 @@ failure-output = "immediate-final"
 #    2.35 s  sweep::all review_approx_through_a_motion::an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap
 # A test in a file PR 7748 edits, timed by its gate (hosted runner, alone):
 #    0.31 s  topo solid_contain::volume_read_key_rows::a_second_band_racing_the_first_is_read_afresh
-# A seam through a node of an equal cylinder pair: the pipe cross as
-# extruded and with either rod turned, every op, both orders, re-posed;
-# the Steinmetz rows that pinned its refusal and now build it; the rim
-# rows, which run the whole sweep before the node pass refuses (a local
-# run, each alone, debug):
-#    7.47 s  sweep::all bisector_nodes::the_pipe_cross_builds_with_its_seams_through_the_nodes
-#    1.05 s  sweep::all bisector_nodes::a_rim_through_the_nodes_refuses_typed
-#    0.91 s  sweep::all bisector_nodes::a_rim_vertex_on_a_node_refuses_as_a_node_on_the_boundary
-#    0.44 s  sweep::all review_r1_roots_split::review_r1_a_seam_touch_is_not_the_users_lever
-#    0.66 s  sweep::all verbs_cylcyl_probe::cylinder_unions_glue_their_coincidences_and_steinmetz_builds
-#    0.90 s  sweep::all verbs_germarms2::the_steinmetz_pair_answers_identically_under_a_rigid_re_pose
-#    0.60 s  sweep::all verbs_germarms2::the_steinmetz_seams_are_tangent_at_the_sections_pinch_points
-#    1.18 s  sweep::all verbs_germarms2_interval::the_steinmetz_pose_builds_at_the_certified_scalar
 default-filter = """
 not (
   (binary_id(sweep::all) & (test(=bisector_nodes::the_pipe_cross_builds_with_its_seams_through_the_nodes) | test(=bisector_nodes::a_rim_through_the_nodes_refuses_typed) | test(=bisector_nodes::a_rim_vertex_on_a_node_refuses_as_a_node_on_the_boundary) | test(=review_r1_roots_split::review_r1_a_seam_touch_is_not_the_users_lever) | test(=verbs_cylcyl_probe::cylinder_unions_glue_their_coincidences_and_steinmetz_builds) | test(=verbs_germarms2::the_steinmetz_pair_answers_identically_under_a_rigid_re_pose) | test(=verbs_germarms2::the_steinmetz_seams_are_tangent_at_the_sections_pinch_points) | test(=verbs_germarms2_interval::the_steinmetz_pose_builds_at_the_certified_scalar))) |
