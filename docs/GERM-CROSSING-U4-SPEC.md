@@ -354,8 +354,10 @@ whose rescues must each be shown kept. Dual: the face reading is the rule every 
   Only the vertex rows (the plane's vertex-section rule, the curved face's `vertex_on_curved_face`) and
   the touch treatment (§2.3) differ by face kind. On a plane, a window the method refuses as
   `Unsettled(Tangency)` that reaches an end whose vertex reads on the face is that end's, as a touch
-  at an end is, where the span's stretch inside it is decided within the zero band of the plane
-  (`bool_plane_end_tangency`, its farthest offset in metres); otherwise it keeps the frontier.
+  at an end is, where the span's stretch inside it is decided to hold no piercing: standing past the
+  plane on one side by no more than the zero band, whatever its clearance on the other
+  (`bool_plane_end_tangency`, the smaller of its two sides' excursions in metres); otherwise it keeps
+  the frontier.
 - `slit::conic_or_line_on` reads `pose` for every built analytic pair (`Lies` is on; `Apart`,
   `Tangent`, `Through` and `Isolated` are off; in band escalates). `line_on_quadric_carrier` and the
   sampled `Variety` arms go from `slit`. A spline or spiric against a curved face keeps
