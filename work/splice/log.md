@@ -1641,3 +1641,14 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - the end rule becomes its own unit, landing before the stretch reading (A's order);
   - B's interim taken: PR 7876 lands with no exit at all (the in-walk ball settle and the filings), witnesses re-pinned to today's refusal. A band-decided exit clears nothing a witness needs, and point 1 deletes it.
   - The PR 7876 lane was told at 04:57Z to stop the exit-mutant work, measure the boundary pass on both witnesses' seams, and reshape the PR to that interim.
+- 2026-11-30 06:35Z — **PR 7876 reshaped to the interim** (head `a2448b62`, CI run 46363772901).
+  - **Removed:** the exit certificate.
+  - **Kept:** the in-walk ball settle and the end-band settle (chord decided Zero), each with a row that goes red without it.
+  - **The band probe is live:** the reviewer's crossing 0.5ε outside the rim is kept at every δ and ε.
+  - **Both witnesses are back at main's stop and payload**, at the off-face reading's end cluster (gap 2). Gap 1, the piece budget, is fixed.
+  - **CI** is green except the inherited mesh-budget job and `test (app)`. That red is main's, from STRUT's `56ba8f7e3`, filed as `strut/main-red-the-profile-layers-reversed-joint-export-is-neither-carried-nor-listed` (P1).
+- 2026-11-30 06:35Z — **The boundary pass, measured on both witnesses** (ε 1e-9, on `ef72663d`, instrumented at `composite_count`):
+  - **The sweep rim-arc seam (6v1 vs 3v1):** one end meeting on boundary vertex 0, where the rim is split at the seam's start. No cut inside; the run's middle foot is placed `Out`. As the design predicts.
+  - **Klein (10v1 vs neck 4v1):** one end meeting on a vertex. No cut inside, but the run's middle foot lands `OnEdge(14v1)`, so the door needs a point decided clear of the boundary (designer B's tightening).
+  - **`meet` exposes no stretch extent** for an end meeting (`Hit::End(SpanEnd)` carries no interval). That is the one piece of new plumbing, in geom-brep.
+  - **Where the follow-up lands:** topo and geom-brep, not `curve_pair`'s walk. Posted on PR 7887 for Ev.
