@@ -1068,3 +1068,10 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
 - 2026-11-29 — Merged PR 7863 (turned lens; row closed). It went through a single STYLE review and a fix pass: band-scaled turns now run all three arms at every ε, and the in-band refusal pins its decision and margin. The mesh-budget job was inherited.
 - 2026-11-29 — PR 7870 (elbow): single FULL review, no MAJOR, all six claims hold. A fix pass is dispatched: escalations superseded when the refusal is renamed; nested_rim's copy of junction_of's routing; the duplicate station schedule; negative-case pins; docs; recourse wording; the blind-spot row.
 - 2026-11-29 — PR 7880 (limb-2 tangent witness) opened. Dual review dispatched, two Opus reviewers that do not see each other: one local, one a cloud session (session_01VyvYnJtps1HG34tfm6FEBB).
+
+## 2026-11-30 — Fable is back; usage restored
+
+- Fable usage returned about 00:15Z, and the account's weekly limit (which stopped every lane about 20:50Z) reset at 00:00Z. Every lane was resumed where it stopped. Units dispatched in the outage stay on Opus 5.5 and record no experiment row; the note is on `analysis/model-compare/tang-2026-11-30`.
+- **`pinch-carrying-machinery-valence-4` U2b** (the sweep's node split and tag; the node pass's claim and mint, built to Ev's PR 5178 design): letter M, tier **dual**, because it is a valence-4 topology change whose logic is especially tricky. Under the model comparison's rule 2 for an M unit the two reviews run sequentially. Implementer drawn per protocol. Branch `tang/pinch-u2b-node-split`.
+- PR 7880 (limb-2 witness): both Opus reviews are in. Neither found a soundness break; both found the touch unguarded against a permissive mutant (touch = 0 and divisor ×2 leave every suite green), and the doc link that reds lint. One fix pass takes the union.
+- PR 7875 (edge join, both rows closed on its branch): single FULL review dispatched.
