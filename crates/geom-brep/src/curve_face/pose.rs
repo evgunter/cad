@@ -862,8 +862,8 @@ pub(super) fn plane_line<T: Decide>(
 /// `d₀ + R cos(θ − φ)` ([`geom::Height`], read from the point the conic
 /// stores), on its rungs: the belly (`R − |d₀|`, read to its own digits
 /// by [`geom::Conic::belly_along`]: negative, apart), the parallel gate
-/// (`R` in the zero band: the extremes decide lies or apart, the nearer
-/// one the belly), then the belly's two roots ([`geom::Height::roots`],
+/// (`R` in the zero band: the height's own extremes decide lies or
+/// apart), then the belly's two roots ([`geom::Height::roots`],
 /// posed per placement) or its graze, whose side its far extreme decides
 /// and whose curvature [`kappa`] reads. A belly in its gap is a window
 /// over the graze's reach ([`graze_window`]).
@@ -894,11 +894,16 @@ pub(super) fn plane_conic<T: Decide>(
     match decide("curve_face_pose_plane_parallel", Margin::of(r), band)
         .map_err(PoseRefusal::in_band(PoseRung::PlaneParallel))?
     {
+        // Parallel, the extremes are `d₀` within the zero band and cancel
+        // nothing, so the height's own are read, not the belly: the belly
+        // reads the stored seam as it lies, which leaves the stated plane
+        // by its departure from square (about `u·a`), and past `30ε` that
+        // swing crosses a plane the span misses, far round the conic.
         Sign::Zero => {
             return Ok(extremes_residual_as(
                 "curve_face_pose_plane_offset",
                 PoseRung::PlaneParallel,
-                (lo, hi),
+                height.extremes(),
                 band,
             )?
             .pose(PoseRung::PlaneParallel)?);

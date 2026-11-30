@@ -3075,21 +3075,19 @@ fn an_arc_held_edges_plane_reads_a_line_against_it() {
 }
 
 /// **The plane door reads an arc-held ellipse's own plane as its plane**,
-/// and the plane `30ε + 10·u·a` above it as missed. The base read the
-/// conic's height against the plane from its derived centre and answered
+/// and the plane `30ε` above it as missed. The base read the conic's
+/// height against the plane from its derived centre and answered
 /// `Roots([])` for its own plane from `a = 1e9` at `1e-9`, `1e7` at
-/// `1e-12`. The miss is read past `10·u·a` as well as `30ε`: the stored
-/// `u_ref` leaves the stored axis's plane by its departure from square,
-/// so the stored ellipse's far side stands off its stated plane by about
-/// `u·a` (`1e-8` m at `a = 1e9`), which `belly_along` reads to its digits;
-/// a plane `30ε` above is then not missed at `1e-12`, and the parallel
-/// gate escalates `curve_face_pose_plane_offset`.
+/// `1e-12`. The parallel gate reads the height's own extremes: read
+/// through the belly, which takes the stored seam as it lies (`u·a` off
+/// the stated plane), the plane `30ε` above refused at `a = 1e7` and
+/// `1e9` at `1e-12`.
 #[test]
 fn the_plane_door_reads_an_arc_held_ellipses_own_plane() {
     use crate::curve_face::plane_crossing::{
         ConicPlaneMeet, PlaneCrossingLane, plane_crossing_lane,
     };
-    let lift = |a: f64| 30.0 * band().zero() + 10.0 * f64::EPSILON * a;
+    let thirty = 30.0 * band().zero();
     for a in [1e7, 1e9] {
         let f = near(a);
         let lane = |lift: f64| {
@@ -3107,10 +3105,10 @@ fn the_plane_door_reads_an_arc_held_ellipses_own_plane() {
             matches!(own, PlaneCrossingLane::Conic(ConicPlaneMeet::InPlane)),
             "a = {a:e}, its own plane: {own:?}"
         );
-        let above = lane(lift(a));
+        let above = lane(thirty);
         assert!(
             matches!(above, PlaneCrossingLane::Conic(ConicPlaneMeet::Miss)),
-            "a = {a:e}, 30ε + 10ua above: {above:?}"
+            "a = {a:e}, 30ε above: {above:?}"
         );
     }
 }
