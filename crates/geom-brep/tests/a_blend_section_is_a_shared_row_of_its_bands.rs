@@ -213,7 +213,7 @@ fn certify<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 .cloned()
                 .ok_or(geom_brep::SurfaceMiss::Stale)
         },
-        geom_core::test_support::fixture_lever(T::from_f64(1.0)),
+        geom_core::test_support::fixture_lever(T::from_f64(1.0)).into(),
         band(),
         geom_brep::NurbsLane::certified(),
     )

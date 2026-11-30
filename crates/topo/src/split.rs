@@ -240,7 +240,7 @@ impl<T: Decide> Body<T> {
                     (spec.param_start, spec.param_end),
                     band,
                 )
-                .below(),
+                .bounds(),
                 witness,
             },
             band,

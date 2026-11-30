@@ -77,6 +77,7 @@ pub mod enters;
 mod exact_q;
 pub mod extent;
 pub mod fitted_lane;
+pub mod reach;
 
 /// The seal of the lane traits (`NurbsLaneOf`, `SplineFootOf`,
 /// `FittedLaneOf`, `OffsetFitLaneOf`, `SsiLaneOf`): each is implemented
@@ -294,6 +295,7 @@ pub use props::{
     FaceContribution, LoopEdge, PropsError, curved_face, planar_face, require_iso_rectangle,
     require_one_chart_branch,
 };
+pub use reach::{ReachBounds, ReadAbove, checked_above, decide_at_reach, inverted_reaches};
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
 pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,

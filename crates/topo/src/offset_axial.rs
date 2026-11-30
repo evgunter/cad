@@ -885,7 +885,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                                 (t0, t1),
                                 band,
                             )
-                            .below(),
+                            .bounds(),
                             declared,
                             band,
                         )
@@ -903,7 +903,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                                 (t0, t1),
                                 band,
                             )
-                            .below(),
+                            .bounds(),
                             band,
                         )
                     },

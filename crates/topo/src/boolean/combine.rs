@@ -230,7 +230,7 @@ fn graft_door<T: crate::props::AtRestPolicy>(
     start: Point3<T>,
     end: Point3<T>,
     surfaces: &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: geom_core::Band,
     locus: &[&geom_brep::LocusCertificate<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError> {
@@ -244,7 +244,7 @@ pub(crate) type GraftDoor<T> = fn(
     Point3<T>,
     Point3<T>,
     &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
-    geom_core::Lever<T>,
+    geom_brep::ReachBounds<'_, T>,
     geom_core::Band,
     &[&geom_brep::LocusCertificate<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError>;
@@ -964,14 +964,14 @@ fn graft_solids_impl<T: geom_core::Decide>(
         let band = geom_core::Band::linear(tol)?;
         // The graft copies the source's geometry verbatim, so the wedge's
         // reach is the source's, read before `dst`'s curves are all in.
-        let reach = crate::wedge_reach(
+        let reach_read = crate::wedge_reach::wedge_reach_unfinished(
             src,
             crate::edge_faces(src, src_edge_key),
             curve.carrier(),
             curve.params(),
             band,
-        )
-        .below();
+        );
+        let reach = reach_read.bounds();
         let surfaces = |sk| dst.resolve_surface(sk);
         let recert = door(
             spec,
@@ -1095,7 +1095,7 @@ mod recertify_door_tests {
                     start,
                     end,
                     surfaces,
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_core::test_support::fixture_lever(1.0).into(),
                     band,
                     geom_brep::NurbsLane::certified(),
                 )

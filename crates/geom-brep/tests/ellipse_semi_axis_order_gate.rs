@@ -61,7 +61,7 @@ fn the_gate_meters_either_order() {
                     .cloned()
                     .ok_or(geom_brep::SurfaceMiss::Stale)
             },
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band,
             geom_brep::NurbsLane::certified(),
         )

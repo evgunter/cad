@@ -246,12 +246,24 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         // ([`edge_reach`]): two distinct edges once the split lands.
         let plus = is_plus(body, half_edge);
         let faces = crate::wedge_reach::edge_faces(body, half_edge_record(body, half_edge).edge);
-        let first_reach = || Some(wedges.reach(faces, &carrier, (t0, t)));
-        let second_reach = || Some(wedges.reach(faces, &carrier, (t, t1)));
+        let first_reach = || {
+            Some(super::decision::TurnReach::of(&wedges.reach(
+                faces,
+                &carrier,
+                (t0, t),
+            )))
+        };
+        let second_reach = || {
+            Some(super::decision::TurnReach::of(&wedges.reach(
+                faces,
+                &carrier,
+                (t, t1),
+            )))
+        };
         let child_half = |second: bool| -> JointHalf<'_, T> {
             let (a, b) = if second { (t, t1) } else { (t0, t) };
             let (entry, exit) = entry_exit(plus, a, b);
-            let reach: &dyn Fn() -> Option<geom_brep::LeverBounds<T>> =
+            let reach: &dyn Fn() -> Option<super::decision::TurnReach<T>> =
                 if second { &second_reach } else { &first_reach };
             JointHalf {
                 carrier: &carrier,
@@ -1073,12 +1085,21 @@ pub(crate) fn site_rows<T: Decide>(
         // neighbour, or a loop that does not close: the face is cleared.
         // Each half's reach is read over the face the door mints, as the
         // door leaves it and alone ([`edge_reach`]).
+        let boundary: Vec<_> = every_half()
+            .into_iter()
+            .map(|at| {
+                let (carrier, t0, t1, ..) = traversal(at);
+                (carrier, t0, t1)
+            })
+            .collect();
         let reach = |i: usize| {
             let (carrier, t0, t1, ..) = traversal(halves[i]);
             Some(edge_reach(
                 &carrier,
                 (t0, t1),
+                (chart.surface(), &boundary),
                 every_half().into_iter().map(|at| traversal(at).4),
+                band,
             ))
         };
         let Ok(pinned) = walk_cycle(chart, face.sense, n, item, |i| keep[i], &reach, band, true)

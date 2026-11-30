@@ -773,12 +773,15 @@ fn joinable<T: Decide>(
     // every reader of their wedge is (`crate::wedge_reach`), read from
     // both edges so the lever does not depend on which edge the arena
     // lists first.
-    let reach = [e1, e2]
-        .into_iter()
-        .filter_map(|e| crate::edge_wedge_reach(body, e, band).map(geom_brep::LeverBounds::below))
-        .reduce(geom_core::Lever::max);
-    let Some(reach) = reach else {
-        return Ok(None);
+    let reads = [e1, e2].map(|e| crate::edge_wedge_reach(body, e, band));
+    let farther;
+    let reach = match &reads {
+        [Some(a), Some(b)] => {
+            farther = crate::wedge_reach::Farther(a, b);
+            farther.bounds()
+        }
+        [Some(read), None] | [None, Some(read)] => read.bounds(),
+        [None, None] => return Ok(None),
     };
     let class = geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
         .map_err(|e| regularity(e.diag()))?

@@ -2804,7 +2804,7 @@ fn plan_edge<'s, T: Decide>(
                     curve.params(),
                     band,
                 )
-                .below(),
+                .bounds(),
                 (a, b),
                 band,
                 tol,
@@ -2981,7 +2981,7 @@ fn plan_edge<'s, T: Decide>(
                         (t0, t1),
                         band,
                     )
-                    .below(),
+                    .bounds(),
                 ),
                 band,
                 (
@@ -3150,7 +3150,7 @@ fn plan_edge<'s, T: Decide>(
                     (t0, t1),
                     band,
                 )
-                .below(),
+                .bounds(),
                 band,
             )?;
             match demanded {
@@ -3190,7 +3190,7 @@ fn plan_edge<'s, T: Decide>(
                     (t0, t1),
                     band,
                 )
-                .below(),
+                .bounds(),
                 carried_declaration,
                 band,
             )?
@@ -3287,7 +3287,7 @@ fn plan_edge<'s, T: Decide>(
                     (t0, t1),
                     band,
                 )
-                .below(),
+                .bounds(),
                 carried_declaration,
                 band,
             )?
@@ -3371,7 +3371,7 @@ fn plan_between_moved<'w, 's, T: Decide>(
         &geom_brep::EdgeCurve<T>,
         Result<geom_brep::Reach<T>, ReplaceFaceError<T>>,
     ),
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     (a, b): (&'s MovedChart<'_, T>, &'s MovedChart<'_, T>),
     band: Band,
     tol: Tol,
@@ -3563,7 +3563,7 @@ fn derive_edge<'w, 's, T: Decide>(
         &'s Surface<T>,
         &'s Surface<T>,
     ),
-    (extent, reach): (geom_core::Lever<T>, geom_core::Lever<T>),
+    (extent, reach): (geom_core::Lever<T>, geom_brep::ReachBounds<'_, T>),
     band: Band,
     (section_lane, (new_slot, neighbour_slot)): (
         Option<impl crate::SectionLaneOf<T>>,
@@ -4273,7 +4273,7 @@ fn plan_reanchors<T: Decide>(
                         (t0, t1),
                         band,
                     )
-                    .below(),
+                    .bounds(),
                     || Ok(declared),
                     band,
                 )?

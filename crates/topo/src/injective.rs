@@ -21941,7 +21941,7 @@ mod margin_reach_rows {
                 &cyl,
                 &plane,
                 pa([r, 0.0, 0.5]),
-                fixture_lever(iv0(1.0)),
+                fixture_lever(iv0(1.0)).into(),
                 band(),
             ) {
                 Ok(geom_brep::Dihedral::Corner(_)) => "corner",

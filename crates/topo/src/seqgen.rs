@@ -1062,7 +1062,7 @@ fn split_site(body: &Body<f64>, edge: EdgeKey, tol: Tol) -> Option<(f64, EdgeCur
         p0,
         p1,
         |k| body.get_surface(k).cloned(),
-        crate::edge_wedge_reach(body, edge, band).map(geom_brep::LeverBounds::below)?,
+        crate::edge_wedge_reach(body, edge, band)?.bounds(),
         band,
         geom_brep::NurbsLane::certified(),
     ) {
@@ -1241,8 +1241,8 @@ fn assert_unlisted_members_answer_to_the_gate(
                     m.end,
                     |k| body.get_surface(k).cloned(),
                     crate::edge_wedge_reach(body, m.edge, band)
-                        .map(geom_brep::LeverBounds::below)
-                        .expect("the walk mints no null edge"),
+                        .expect("the walk mints no null edge")
+                        .bounds(),
                     band,
                     geom_brep::NurbsLane::certified(),
                 )
@@ -1339,10 +1339,10 @@ fn carrier_is_coherent(body: &Body<f64>, edge: EdgeKey, tol: Tol) -> bool {
     let (Some(curve), Ok(band)) = (view.certified(), Band::linear(tol)) else {
         return false;
     };
-    let Some(reach) = crate::edge_wedge_reach(body, edge, band).map(geom_brep::LeverBounds::below)
-    else {
+    let Some(reach_read) = crate::edge_wedge_reach(body, edge, band) else {
         return false;
     };
+    let reach = reach_read.bounds();
     curve
         .recertify(
             *p0,

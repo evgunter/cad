@@ -142,7 +142,7 @@ fn certify(partner: Surface<f64>, circle: Curve3<f64>) -> Result<EdgeCurve<f64>,
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0),
+        geom_core::test_support::fixture_lever(1.0).into(),
         band(),
         NurbsLane::certified(),
     )

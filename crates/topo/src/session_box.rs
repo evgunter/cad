@@ -414,7 +414,7 @@ mod tests {
                 arc.eval(t0),
                 arc.eval(t1),
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0),
+                geom_core::test_support::fixture_lever(1.0).into(),
                 band,
                 geom_brep::NurbsLane::certified(),
             )

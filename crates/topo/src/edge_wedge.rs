@@ -86,7 +86,7 @@ fn one_surface_seam<T: geom_core::Real>(
 fn verdict_of<T: Decide>(
     body: &Body<T>,
     read: &EdgeRead<'_, T>,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
     side: geom_core::k_stats::Role,
 ) -> geom_brep::WedgeVerdict {
@@ -106,7 +106,8 @@ pub fn edge_wedge<T: Decide>(
     band: Band,
 ) -> Option<geom_brep::WedgeVerdict> {
     let read = walk_of(body, edge)?;
-    let reach = crate::edge_wedge_reach(body, edge, band).map(geom_brep::LeverBounds::below)?;
+    let reach_read = crate::edge_wedge_reach(body, edge, band)?;
+    let reach = reach_read.bounds();
     Some(verdict_of(
         body,
         &read,
@@ -121,7 +122,7 @@ pub fn edge_wedge<T: Decide>(
 pub(crate) fn edge_wedge_at<T: Decide>(
     body: &Body<T>,
     edge: EdgeKey,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Option<geom_brep::WedgeVerdict> {
     let read = walk_of(body, edge)?;
@@ -162,10 +163,11 @@ pub(crate) fn edge_wedge_read<T: Decide>(
     Result<geom_brep::MustCarryDescription<T>, geom_brep::WedgeRefusal>,
 )> {
     let read = walk_of(body, edge)?;
+    let reach_read = crate::edge_wedge_reach(body, edge, band)?;
     let verdict = verdict_of(
         body,
         &read,
-        crate::edge_wedge_reach(body, edge, band).map(geom_brep::LeverBounds::below)?,
+        reach_read.bounds(),
         band,
         geom_core::k_stats::Role::Check,
     );

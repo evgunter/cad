@@ -349,14 +349,14 @@ fn adopt_edges(
                         )
                     })
                 };
-                let reach = topo::wedge_reach(
+                let reach_read = topo::wedge_reach(
                     body,
                     [sides.plus.face, sides.minus.face],
                     &edge.carrier,
                     interval,
                     band,
-                )
-                .below();
+                );
+                let reach = reach_read.bounds();
                 match must_carry_rung(
                     [(fs_plus, surface(fs_plus)), (fs_minus, surface(fs_minus))],
                     &edge.carrier,
@@ -472,7 +472,7 @@ fn must_carry_rung(
     surfaces: [(geom_brep::SurfaceKey, &Surface<f64>); 2],
     carrier: &Curve3<f64>,
     interval: (f64, f64),
-    reach: geom_core::Lever<f64>,
+    reach: geom_brep::ReachBounds<'_, f64>,
     declared: Option<MappedCurve<f64>>,
     band: geom_core::Band,
     edge: topo::EdgeKey,
@@ -481,7 +481,7 @@ fn must_carry_rung(
     if !geom_brep::must_carry_reads(a, b) {
         return None;
     }
-    match geom_brep::reask_pair(surfaces, carrier, interval, reach, declared, band) {
+    match geom_brep::reask_pair(surfaces, carrier, interval, reach.into(), declared, band) {
         Ok(pair @ EdgeDescriptionSpec::OnPair { .. }) => Some(Ok(pair)),
         Ok(_) => None,
         Err(geom_brep::PairRefusal::InBand(escalation)) => {
@@ -686,7 +686,7 @@ mod tests {
                 [(kp, a), (kc, b)],
                 &carrier,
                 (0.0, 1.0),
-                reach,
+                reach.into(),
                 None,
                 band,
                 topo::EdgeKey::default(),

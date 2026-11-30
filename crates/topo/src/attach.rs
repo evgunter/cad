@@ -360,7 +360,7 @@ impl<T: Decide> Body<T> {
         };
         // One reader for every listed edge, so a face's boundary is
         // collected once however many of its edges are listed.
-        let wedges = crate::wedge_reach::WedgeReach::new(self, band);
+        let wedges = crate::wedge_reach::WedgeReach::unfinished(self, band);
 
         // ---- The listed edges. ----
         let mut written: Written<T> = Written::with_capacity(redescriptions.len());
@@ -383,13 +383,12 @@ impl<T: Decide> Body<T> {
                 });
             }
             let (p_start, p_end) = self.edge_endpoints(edge);
-            let reach = wedges
-                .reach(
-                    crate::edge_faces(self, edge),
-                    &spec.carrier,
-                    (spec.param_start, spec.param_end),
-                )
-                .below();
+            let reach_read = wedges.reach(
+                crate::edge_faces(self, edge),
+                &spec.carrier,
+                (spec.param_start, spec.param_end),
+            );
+            let reach = reach_read.bounds();
             let curve = crate::policy_lane::certify_stated(
                 origin,
                 spec.clone(),
@@ -962,14 +961,15 @@ impl<T: Decide> Body<T> {
             }
             let (p_start, p_end) = self.edge_endpoints(edge);
             let resolve = |k: SurfaceKey| self.slot_surface(&[], sides.repoint(k)).cloned();
-            let reach = crate::wedge_reach(
+            let carrier = spec.carrier.clone();
+            let reach_read = crate::wedge_reach(
                 self,
                 crate::edge_faces(self, edge),
-                &spec.carrier,
+                &carrier,
                 (spec.param_start, spec.param_end),
                 band()?,
-            )
-            .below();
+            );
+            let reach = reach_read.bounds();
             let origin =
                 crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::ReDescription);
             let kept = self
@@ -1459,7 +1459,7 @@ impl<T: Decide> Body<T> {
             [surface(ka), surface(kb)],
             carrier,
             interval,
-            crate::wedge_reach(self, faces, carrier, interval, band).below(),
+            crate::wedge_reach(self, faces, carrier, interval, band).bounds(),
             declared,
             band,
         )
@@ -1502,7 +1502,8 @@ impl<T: Decide> Body<T> {
             return Ok(None);
         };
         let (fa, fb) = sides.faces();
-        let reach = crate::wedge_reach(self, [fa, fb], carrier, interval, band).below();
+        let reach_read = crate::wedge_reach(self, [fa, fb], carrier, interval, band);
+        let reach = reach_read.bounds();
         geom_brep::reask_chart([a, b], carrier, interval, reach, band)
     }
 

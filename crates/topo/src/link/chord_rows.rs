@@ -702,8 +702,9 @@ fn a_tight_cylinder_face_on_a_plate_reads_by_its_sector() {
             &cylinder,
             &plane(-y, p),
             p,
-            geom_core::test_support::fixture_lever(2.0),
-        );
+            geom_core::test_support::fixture_lever(2.0).into(),
+        )
+        .below();
         assert!(
             geom_core::k_stats::decide("t", geom_core::Margin::levered(-1.0, folded), band)
                 .is_err(),

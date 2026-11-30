@@ -1229,14 +1229,18 @@ fn stands_on<T: crate::props::AtRestPolicy>(
         let Some(n) = plane(x, face) else {
             continue;
         };
-        let arm =
-            crate::wedge_reach(x, [face, face], curve.carrier(), curve.params(), band).below();
+        let reach = crate::wedge_reach(x, [face, face], curve.carrier(), curve.params(), band);
         let cosine = if flips { -n.dot(n_f) } else { n.dot(n_f) };
-        return Ok(
-            decide("bool_rim_face_opposed", Margin::levered(cosine, arm), band).map_err(
-                |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag),
-            )? == Sign::Negative,
-        );
+        let opposed = geom_brep::decide_at_reach(
+            ("bool_rim_face_opposed", "bool_rim_face_opposed_straddle"),
+            reach.bounds(),
+            |arm| Margin::levered(cosine, arm),
+            band,
+        )
+        .map_err(|diag| {
+            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
+        })?;
+        return Ok(opposed.sign == Sign::Negative);
     }
     Ok(false)
 }

@@ -1806,7 +1806,7 @@ mod square {
                 [(ka, &moved), (kb, &held)],
                 &carrier,
                 (t0, t1),
-                geom_core::test_support::fixture_lever(1.0),
+                geom_core::test_support::fixture_lever(1.0).into(),
                 None,
                 band,
             )

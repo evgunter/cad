@@ -7794,7 +7794,7 @@ pub(crate) fn tier3_local_checks_marked<
     // collected once, and each edge's reach is read once and shared by
     // its re-certification and its dihedral check (`crate::WedgeReach`).
     let wedges = crate::WedgeReach::new(body, band);
-    let mut reaches: slotmap::SecondaryMap<EdgeKey, geom_brep::LeverBounds<T>> =
+    let mut reaches: slotmap::SecondaryMap<EdgeKey, crate::wedge_reach::EdgeReach<'_, '_, '_, T>> =
         slotmap::SecondaryMap::new();
 
     // ------------------------------------------------------------------
@@ -7842,7 +7842,7 @@ pub(crate) fn tier3_local_checks_marked<
             p_start,
             p_end,
             |k| body.resolve_surface(k),
-            reach.below(),
+            reaches[edge_key].bounds(),
             band,
             stated.as_ref(),
         ) {
@@ -7959,9 +7959,12 @@ pub(crate) fn tier3_local_checks_marked<
         // The wedge is levered at the farther face's extent, never the
         // edge's own (`crate::wedge_reach`), read once by check 2 under
         // the same three guards as this loop's.
-        let reach = reaches.get(edge_key).map(|r| r.below()).unwrap_or_else(|| {
-            unreachable!("check 2 read {edge_key:?}'s reach under this loop's guards")
-        });
+        let reach = reaches
+            .get(edge_key)
+            .map(|r| r.bounds())
+            .unwrap_or_else(|| {
+                unreachable!("check 2 read {edge_key:?}'s reach under this loop's guards")
+            });
         // Check 4: the whole-edge wedge fold over the stations
         // (`geom_brep::edge_wedge_over`), read by `wedge_reading`: a
         // crease, the π seam, a wedge end or the lamina, a split or a
@@ -13663,8 +13666,9 @@ mod tests {
         ];
         for (row, s1, s2, extent, want) in rows {
             let extent = geom_core::test_support::fixture_lever(extent);
-            let escalation = geom_brep::classify_dihedral(s1, s2, Point3::origin(), extent, band)
-                .expect_err("each pose escalates");
+            let escalation =
+                geom_brep::classify_dihedral(s1, s2, Point3::origin(), extent.into(), band)
+                    .expect_err("each pose escalates");
             let finding = dihedral_finding(EdgeKey::default(), escalation);
             let text = finding.render(geom_brep::recourse::Reading::AtRest);
             let got = match finding {
@@ -15112,7 +15116,7 @@ mod tests {
             s,
             t,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )
@@ -15145,7 +15149,7 @@ mod tests {
             s,
             t,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )
@@ -15900,7 +15904,7 @@ mod tests {
             start,
             end,
             surfaces,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )
@@ -16496,7 +16500,7 @@ mod tests {
             start,
             end,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )

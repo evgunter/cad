@@ -1929,7 +1929,7 @@ impl DoorCheck for CertCheck {
 fn tube_separated<T: Decide>(
     kappa_min: T,
     kappa_drift: T,
-    arm: geom_core::Lever<T>,
+    arm: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<(), CertifyError> {
     match crate::dihedral::tube_separation(kappa_min, kappa_drift, arm, band)
@@ -2584,7 +2584,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         start: Point3<T>,
         end: Point3<T>,
         surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-        reach: geom_core::Lever<T>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
         lane: NurbsLane<T>,
     ) -> Result<Self, CertifyError> {
@@ -2608,7 +2608,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         start: Point3<T>,
         end: Point3<T>,
         surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-        reach: geom_core::Lever<T>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
         lane: NurbsLane<T>,
         stated: Option<&StatedImage<T>>,
@@ -2631,7 +2631,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         start: Point3<T>,
         end: Point3<T>,
         surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-        reach: geom_core::Lever<T>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
         lane: NurbsLane<T>,
         stated: Option<&StatedImage<T>>,
@@ -2678,7 +2678,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         start: Point3<T>,
         end: Point3<T>,
         surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-        reach: geom_core::Lever<T>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
         lane: NurbsLane<T>,
     ) -> Result<Certificate<T>, CertifyError> {
@@ -2702,7 +2702,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         start: Point3<T>,
         end: Point3<T>,
         surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-        reach: geom_core::Lever<T>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
         lane: NurbsLane<T>,
         stated: Option<&StatedImage<T>>,
@@ -4433,7 +4433,7 @@ fn gap_orientation<T: Decide>(
         crate::implicit::implicit_gradient(surf1, p),
         crate::implicit::implicit_gradient(surf2, p),
     );
-    let arm = crate::folded_lever_arm(surf1, surf2, p, extent);
+    let arm = crate::folded_lever_arm(surf1, surf2, p, extent.into()).below();
     if let Some(margin) = named_by_parallelism(crate::tangent::normal_sine(g1, g2), arm, band) {
         geom_core::k_stats::splice_superseded(orientation);
         return Err(CertifyError::ResidualExceeded {
@@ -5458,7 +5458,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     start: Point3<T>,
     end: Point3<T>,
     surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-    reach: geom_core::Lever<T>,
+    reach: crate::ReachBounds<'_, T>,
     lane: NurbsLane<T>,
     stated: Option<&StatedImage<T>>,
     band: Band,
@@ -5518,7 +5518,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // sampled second-order data for the tube statement.
     let mut tangent_sigma: Option<geom_core::NonzeroSign> = None;
     let mut tangent_kappa_min = T::from_f64(f64::MAX);
-    let mut tangent_arm_min: Option<geom_core::Lever<T>> = None;
+    let mut tangent_arm_min: Option<crate::ReachBounds<'_, T>> = None;
     for i in 0..CERT_SAMPLES {
         let t = sample_param(t0, t1, i);
         // Each arm takes the point through the door it needs: the
@@ -5608,7 +5608,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 let r2 = implicit_residual(surf2, p);
                 // One σ along the edge: the shared normal's orientation is
                 // the pair's, and the span's touch reads it once.
-                let (sign, oriented) = gap_orientation(surf1, surf2, p, reach, i, band)?;
+                // The orientation passes only a definite σ, so the bound
+                // from below decides it (`crate::ReachBounds::below`).
+                let (sign, oriented) = gap_orientation(surf1, surf2, p, reach.below(), i, band)?;
                 match tangent_sigma {
                     None => tangent_sigma = Some(sign),
                     Some(first) if first != sign => {
@@ -5715,8 +5717,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                             });
                         }
                     }
+                    let folded = crate::folded_lever_arm(surf1, surf2, p, reach);
                     tangent_kappa_min = tangent_kappa_min.min(jet.kappa_rel.abs());
-                    tangent_arm_min = Some(tangent_arm_min.map_or(arm, |least| least.min(arm)));
+                    tangent_arm_min =
+                        Some(tangent_arm_min.map_or(folded, |least| least.least(folded)));
                     check_residual(
                         "tangent_normal_parallel",
                         CertCheck::TangentParallel,
@@ -5736,7 +5740,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     let jet = crate::tangent::tangent_jet(surf1, surf2, p, end_tau);
                     let arm = crate::folded_lever_arm(surf1, surf2, p, reach);
                     tangent_kappa_min = tangent_kappa_min.min(jet.kappa_rel.abs());
-                    tangent_arm_min = Some(tangent_arm_min.map_or(arm, |least| least.min(arm)));
+                    tangent_arm_min = Some(tangent_arm_min.map_or(arm, |least| least.least(arm)));
                 }
             }
             // The fenced scaffolding arm (D3): the ONE conventional
@@ -7224,7 +7228,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -7251,7 +7255,7 @@ mod tests {
             q0,
             q1,
             &plookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -7274,7 +7278,7 @@ mod tests {
             a,
             b,
             &empty,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -7297,7 +7301,7 @@ mod tests {
             a,
             b,
             &empty,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -7327,7 +7331,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -7369,7 +7373,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             d2_band(drift),
             NurbsLane::certified(),
         )
@@ -7389,7 +7393,7 @@ mod tests {
             a,
             b,
             &empty,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             d2_band(drift),
             NurbsLane::certified(),
         )
@@ -7480,7 +7484,7 @@ mod tests {
             q0 + off,
             q1 + off,
             &plookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             d2_band(2.5e-10),
             NurbsLane::certified(),
         )
@@ -7749,7 +7753,7 @@ mod tests {
             p,
             p,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -7764,7 +7768,7 @@ mod tests {
                 p,
                 p,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0),
+                geom_core::test_support::fixture_lever(1.0).into(),
                 band(),
                 NurbsLane::certified()
             )
@@ -7782,7 +7786,7 @@ mod tests {
             p0,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -7792,7 +7796,7 @@ mod tests {
             p0,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -7809,7 +7813,7 @@ mod tests {
             p0,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -7831,7 +7835,7 @@ mod tests {
             p0,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -7858,7 +7862,7 @@ mod tests {
             p0,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -7916,7 +7920,7 @@ mod tests {
             p0,
             p1,
             &src_lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -7958,7 +7962,7 @@ mod tests {
                 p0,
                 p1,
                 &dst_lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                geom_core::test_support::fixture_lever(1.0).into(),
                 band(),
                 NurbsLane::certified(),
             )
@@ -7975,7 +7979,7 @@ mod tests {
             p0,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -8017,7 +8021,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -8035,7 +8039,7 @@ mod tests {
             Point3::new(0.0, 0.5, 0.0),
             Point3::new(1.0, 0.5, 0.0),
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -8063,7 +8067,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -8092,7 +8096,7 @@ mod tests {
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                geom_core::test_support::fixture_lever(1.0).into(),
                 band(),
                 NurbsLane::certified()
             )
@@ -8112,7 +8116,7 @@ mod tests {
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                geom_core::test_support::fixture_lever(1.0).into(),
                 band(),
                 NurbsLane::certified()
             )
@@ -8156,7 +8160,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -8195,7 +8199,7 @@ mod tests {
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                geom_core::test_support::fixture_lever(1.0).into(),
                 band(),
                 NurbsLane::certified()
             )
@@ -8235,7 +8239,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -8250,7 +8254,7 @@ mod tests {
             q0,
             q1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -8277,7 +8281,7 @@ mod tests {
                 o0,
                 o1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                geom_core::test_support::fixture_lever(1.0).into(),
                 band(),
                 NurbsLane::certified()
             )
@@ -8297,7 +8301,7 @@ mod tests {
                 p0,
                 p1,
                 &plookup,
-                geom_core::test_support::fixture_lever(1.0),
+                geom_core::test_support::fixture_lever(1.0).into(),
                 band(),
                 NurbsLane::certified()
             )
@@ -8336,7 +8340,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -8354,7 +8358,7 @@ mod tests {
                     q0,
                     q1,
                     &lookup,
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_core::test_support::fixture_lever(1.0).into(),
                     band(),
                     NurbsLane::certified()
                 )
@@ -8374,7 +8378,7 @@ mod tests {
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                geom_core::test_support::fixture_lever(1.0).into(),
                 band(),
                 NurbsLane::certified()
             )
@@ -8389,7 +8393,7 @@ mod tests {
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                geom_core::test_support::fixture_lever(1.0).into(),
                 band(),
                 NurbsLane::certified()
             )
@@ -8411,7 +8415,7 @@ mod tests {
                 p0,
                 p1,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0),
+                geom_core::test_support::fixture_lever(1.0).into(),
                 band(),
                 NurbsLane::certified()
             )
@@ -8426,7 +8430,7 @@ mod tests {
             nan,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -8463,7 +8467,7 @@ mod tests {
             p,
             p,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -8508,7 +8512,7 @@ mod tests {
             p0,
             p1,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -8685,7 +8689,7 @@ mod tests {
                 tube_separated(
                     kappa_min,
                     drift,
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_core::test_support::fixture_lever(1.0).into(),
                     band
                 ),
                 at_f64,
@@ -8695,7 +8699,7 @@ mod tests {
                 tube_separated(
                     point(kappa_min),
                     point(drift),
-                    geom_core::test_support::fixture_lever(point(1.0)),
+                    geom_core::test_support::fixture_lever(point(1.0)).into(),
                     band
                 ),
                 at_interval,
@@ -9005,7 +9009,7 @@ mod tests {
             start,
             end,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             coarse,
             NurbsLane::certified(),
         )
@@ -9020,7 +9024,7 @@ mod tests {
                     start,
                     end,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_core::test_support::fixture_lever(1.0).into(),
                     finer,
                     NurbsLane::certified(),
                 )
@@ -9048,7 +9052,7 @@ mod tests {
                     start,
                     end,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_core::test_support::fixture_lever(1.0).into(),
                     finer,
                     NurbsLane::certified(),
                     None,
@@ -9095,7 +9099,7 @@ mod tests {
                     start,
                     end,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_core::test_support::fixture_lever(1.0).into(),
                     band,
                     NurbsLane::certified(),
                 )
@@ -9109,7 +9113,7 @@ mod tests {
                     start,
                     end,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_core::test_support::fixture_lever(1.0).into(),
                     band,
                     lane,
                     None,
@@ -9257,7 +9261,7 @@ mod tests {
                 a,
                 b,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0),
+                geom_core::test_support::fixture_lever(1.0).into(),
                 band,
                 NurbsLane::certified(),
             )
@@ -9274,7 +9278,7 @@ mod tests {
                     a,
                     b,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_core::test_support::fixture_lever(1.0).into(),
                     band,
                     NurbsLane::certified(),
                 )
@@ -9291,7 +9295,7 @@ mod tests {
                     a,
                     b,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_core::test_support::fixture_lever(1.0).into(),
                     band,
                     lane,
                     None,
@@ -9313,7 +9317,7 @@ mod tests {
                     a,
                     b,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_core::test_support::fixture_lever(1.0).into(),
                     band,
                     NurbsLane::certified(),
                 )
@@ -9327,7 +9331,7 @@ mod tests {
                     a,
                     b,
                     |_| Err(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_core::test_support::fixture_lever(1.0).into(),
                     band,
                     NurbsLane::certified(),
                     None,
@@ -9400,7 +9404,7 @@ mod tests {
                 p,
                 q,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(1.0),
+                geom_core::test_support::fixture_lever(1.0).into(),
                 band,
                 NurbsLane::certified(),
             )
@@ -10621,7 +10625,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             band(),
             NurbsLane::certified(),
         )
@@ -10912,7 +10916,7 @@ mod tests {
             on,
             end,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_core::test_support::fixture_lever(1.0).into(),
             b,
             NurbsLane::certified(),
         )

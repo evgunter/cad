@@ -540,8 +540,8 @@ fn both_orders(
 ) -> (MustCarryVerdict, MustCarryVerdict) {
     let extent = geom_core::test_support::fixture_lever(extent);
     (
-        must_carry_over_edge(s1, s2, carrier, 0.0, t1, extent, band()),
-        must_carry_over_edge(s2, s1, carrier, 0.0, t1, extent, band()),
+        must_carry_over_edge(s1, s2, carrier, 0.0, t1, extent.into(), band()),
+        must_carry_over_edge(s2, s1, carrier, 0.0, t1, extent.into(), band()),
     )
 }
 

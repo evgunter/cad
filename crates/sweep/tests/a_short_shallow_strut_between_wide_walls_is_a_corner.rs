@@ -77,14 +77,17 @@ fn a_short_shallow_strut_between_wide_walls_rests_as_their_intersection() {
     let surface = |f| body.face_surface(f).unwrap().clone();
     let (sf, sg) = (surface(f), surface(g));
     let mid = Point3::new(0.0, 0.0, h / 2.0);
-    let reach = topo::edge_wedge_reach(&body, strut, band).unwrap().below();
+    let reach = topo::edge_wedge_reach(&body, strut, band)
+        .unwrap()
+        .bounds()
+        .below();
     assert!(
         reach.length() >= 1.0,
         "the walls reach a metre from the strut: {}",
         reach.length()
     );
     assert_eq!(
-        geom_brep::classify_dihedral(&sf, &sg, mid, reach, band).map(|d| d.class()),
+        geom_brep::classify_dihedral(&sf, &sg, mid, reach.into(), band).map(|d| d.class()),
         Ok(DihedralClass::Transverse),
         "levered at the walls' extent the turn is a corner"
     );
@@ -93,7 +96,7 @@ fn a_short_shallow_strut_between_wide_walls_rests_as_their_intersection() {
             &sf,
             &sg,
             mid,
-            geom_core::test_support::fixture_lever(h),
+            geom_core::test_support::fixture_lever(h).into(),
             band
         )
         .map(|d| d.class()),

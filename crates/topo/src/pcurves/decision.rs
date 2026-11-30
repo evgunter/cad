@@ -194,7 +194,7 @@ pub(crate) struct EdgeEnd<'a, T: Real> {
 /// and leaves it at, whether the loop traverses it forward, which edge
 /// it is a half of, and its edge's reach ([`edge_reach`]).
 #[derive(Clone, Copy)]
-pub(crate) struct JointHalf<'a, T: Real> {
+pub(crate) struct JointHalf<'a, T: Decide> {
     pub(crate) carrier: &'a geom::Curve3<T>,
     pub(crate) entry: T,
     pub(crate) exit: T,
@@ -202,7 +202,59 @@ pub(crate) struct JointHalf<'a, T: Real> {
     pub(crate) edge: WalkEdge,
     /// The extent of the faces the edge bounds, asked only at a joint
     /// on the singular set; `None` where it is not read.
-    pub(crate) reach: &'a dyn Fn() -> Option<geom_brep::LeverBounds<T>>,
+    pub(crate) reach: &'a dyn Fn() -> Option<TurnReach<T>>,
+}
+
+/// **An edge's reach at a joint** ([`edge_reach`]), read when a joint on
+/// the singular set asks for it: its bound from below, and its bound from
+/// above where one is read ([`geom_brep::ReachBounds`]).
+#[derive(Clone, Copy)]
+pub(crate) struct TurnReach<T: Decide> {
+    below: geom_core::Lever<T>,
+    above: Option<geom_core::Lever<T>>,
+}
+
+impl<T: Decide> TurnReach<T> {
+    /// A reach known exactly.
+    #[cfg(test)]
+    pub(crate) fn exact(length: geom_core::Lever<T>) -> Self {
+        Self {
+            below: length,
+            above: Some(length),
+        }
+    }
+
+    /// An edge the body holds, read through its faces.
+    pub(crate) fn of(read: &crate::wedge_reach::EdgeReach<'_, '_, '_, T>) -> Self {
+        let bounds = read.bounds();
+        Self {
+            below: bounds.below(),
+            above: bounds.above(),
+        }
+    }
+}
+
+/// **The nearer of a joint's two reaches** ([`JointSides::lever`]):
+/// bounded from below by the nearer bound from below, and from above by
+/// the nearer of the bounds from above there are, read on first ask.
+pub(crate) struct Nearer<T: Decide>([TurnReach<T>; 2]);
+
+impl<T: Decide> Nearer<T> {
+    pub(crate) fn bounds(&self) -> geom_brep::ReachBounds<'_, T> {
+        let [a, b] = self.0;
+        geom_brep::ReachBounds::lazy(a.below.min(b.below), self)
+    }
+}
+
+impl<T: Decide> geom_brep::ReadAbove<T> for Nearer<T> {
+    fn above(&self) -> Option<geom_core::Lever<T>> {
+        let [a, b] = self.0;
+        match (a.above, b.above) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (Some(one), None) | (None, Some(one)) => Some(one),
+            (None, None) => None,
+        }
+    }
 }
 
 /// **The face's side of a joint**: what [`decide_joint`] reads of a
@@ -210,7 +262,7 @@ pub(crate) struct JointHalf<'a, T: Real> {
 /// singular set ([`singular_turn`]). Built by [`JointSides::of_halves`]
 /// alone, so what the two halves are to each other is read one way.
 #[derive(Clone, Copy)]
-pub(crate) struct JointSides<'a, T: Real> {
+pub(crate) struct JointSides<'a, T: Decide> {
     /// The sense of the face the loop bounds.
     sense: bool,
     /// Whether the walk leaves the vertex along the edge it arrived on:
@@ -221,7 +273,7 @@ pub(crate) struct JointSides<'a, T: Real> {
     /// The edge the walk leaves on.
     leaving: EdgeEnd<'a, T>,
     /// The two edges' reaches, the arriving edge's first.
-    reaches: [&'a dyn Fn() -> Option<geom_brep::LeverBounds<T>>; 2],
+    reaches: [&'a dyn Fn() -> Option<TurnReach<T>>; 2],
     /// **The rest of the loop**: its other joints' elements composed,
     /// where the loop is closed and every one of them is decided. Read
     /// only where two distinct edges leave the point along one
@@ -229,7 +281,7 @@ pub(crate) struct JointSides<'a, T: Real> {
     rest: Option<Winding>,
 }
 
-impl<'a, T: Real> JointSides<'a, T> {
+impl<'a, T: Decide> JointSides<'a, T> {
     /// The joint from `arrived` into `leaving`, two consecutive halves
     /// of a loop of a face of sense `sense`, with the rest of that loop
     /// where it is known (`rest`).
@@ -261,9 +313,9 @@ impl<'a, T: Real> JointSides<'a, T> {
     /// the faces they bound, the shorter of the two edges' reaches
     /// ([`edge_reach`]), bounded from both sides. `None` where either is
     /// not read.
-    fn lever(&self) -> Option<geom_brep::LeverBounds<T>> {
+    fn lever(&self) -> Option<Nearer<T>> {
         let [arrived, leaving] = self.reaches;
-        Some(arrived()?.min(leaving()?))
+        Some(Nearer([arrived()?, leaving()?]))
     }
 }
 
@@ -298,19 +350,46 @@ impl<'a, T: Real> JointSides<'a, T> {
 pub(super) fn edge_reach<T: Decide>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
+    face: (&geom::Surface<T>, &[(geom::Curve3<T>, T, T)]),
     points: impl IntoIterator<Item = geom_core::Point3<T>>,
-) -> geom_brep::LeverBounds<T> {
+    band: Band,
+) -> TurnReach<T> {
+    let below = crate::wedge_reach::reach_over(carrier, (t0, t1), points);
     let at = carrier.mid_point(t0, t1);
-    let points = [carrier.eval(t0), carrier.eval(t1)]
-        .into_iter()
-        .chain(points)
-        .collect();
-    let far = |cover: Option<&geom::cover::Cover<T>>| {
-        geom_brep::ExtentBall::of_cover_from(cover, at).lever()
+    let above = held_face_cover(face.0, face.1)
+        .map(|cover| geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever())
+        .and_then(|above| geom_brep::checked_above(below, above, band));
+    TurnReach { below, above }
+}
+
+/// **A cover of a face a door mints, off what the door holds**: its
+/// surface and its boundary's arcs, the face not yet in the body. A
+/// face on a plane, a cylinder or a cone lies on segments between its
+/// boundary's points (its rulings), so the hull of its boundary holds it,
+/// with a cone's apex, where a ruling can end; a face on a sphere or a
+/// torus lies on its surface, which holds it. `None` for a spline face,
+/// or where a boundary arc has no cover.
+fn held_face_cover<T: Decide>(
+    surface: &geom::Surface<T>,
+    boundary: &[(geom::Curve3<T>, T, T)],
+) -> Option<geom::cover::Cover<T>> {
+    let hull = || {
+        boundary
+            .iter()
+            .map(|(carrier, t0, t1)| {
+                let ends = (carrier.eval(*t0), carrier.eval(*t1));
+                crate::cover::edge_cover_over(carrier, (*t0, *t1), ends).ok()
+            })
+            .reduce(|a, b| Some(a?.hull(b?)))
+            .flatten()
     };
-    geom_brep::LeverBounds::Between {
-        below: far(geom::cover::Cover::points(points).as_ref()),
-        above: far(None),
+    match surface {
+        geom::Surface::Plane { .. } | geom::Surface::Cylinder { .. } => hull(),
+        geom::Surface::Cone { frame, .. } => {
+            Some(hull()?.hull(geom::cover::Cover::points(vec![frame.origin()])?))
+        }
+        geom::Surface::Sphere { .. } | geom::Surface::Torus { .. } => surface.cover().ok(),
+        _ => None,
     }
 }
 
@@ -320,8 +399,50 @@ pub(super) fn stored_reach<T: Decide>(
     wedges: &crate::wedge_reach::WedgeReach<'_, T>,
     body: &Body<T>,
     half_edge: HalfEdgeKey,
-) -> Option<geom_brep::LeverBounds<T>> {
-    wedges.edge(half_edge_record(body, half_edge).edge)
+) -> Option<TurnReach<T>> {
+    let read = wedges.edge(half_edge_record(body, half_edge).edge)?;
+    Some(TurnReach::of(&read))
+}
+
+/// **The turn at a joint on the singular set, levered at its reach**
+/// ([`geom_brep::decide_at_reach`]'s rule): the branch the gap is on,
+/// decided at the bound from below, where a branch stands. A gap on a
+/// half-period mark there is a Zero, which stands only where the bound
+/// from above reads it on the mark too. Read on a branch there, the mark
+/// straddles the band between the bounds, and it is refused under
+/// `"pcurve_singular_turn_straddle"`; with nothing bounding the reach
+/// from above, the Zero is refused under `"pcurve_singular_turn"`.
+fn turn_at_reach<T: Decide>(
+    gap: T,
+    lever: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<i32, geom_brep::WalkStop> {
+    const NAME: &str = "pcurve_singular_turn";
+    let period = geom_brep::Period::angle();
+    let at = |arm: geom_core::Lever<T>| period.decide(NAME, gap, |g| Margin::levered(g, arm), band);
+    let stop = match at(lever.below()) {
+        Err(stop) if matches!(stop.miss, BranchMiss::OnMark) => stop,
+        read => return read,
+    };
+    // The mark the walk stopped on, half a period above the lower branch
+    // astride it, and its reading at each bound.
+    let Some([lower, _]) = stop.astride else {
+        return Err(stop);
+    };
+    let mark = gap - (T::from_f64(f64::from(lower)) + T::from_f64(0.5)) * period.length();
+    let refused = |cause| geom_brep::WalkStop {
+        miss: BranchMiss::Undecided(cause),
+        astride: stop.astride,
+    };
+    match geom_brep::decide_at_reach(
+        (NAME, "pcurve_singular_turn_straddle"),
+        lever,
+        |arm| Margin::levered(mark, arm),
+        band,
+    ) {
+        Ok(_) => Err(stop),
+        Err(cause) => Err(refused(cause)),
+    }
 }
 
 /// Why the singular-set rule decided no turn ([`singular_turn`]).
@@ -492,7 +613,7 @@ pub(super) fn walk_cycle<T: Decide, I: WalkImage<T>, E>(
     len: usize,
     mut item: impl FnMut(usize) -> Result<WalkItem<T, I>, E>,
     kept: impl Fn(usize) -> Option<JointElement>,
-    reach: &dyn Fn(usize) -> Option<geom_brep::LeverBounds<T>>,
+    reach: &dyn Fn(usize) -> Option<TurnReach<T>>,
     band: Band,
     closes: bool,
 ) -> Result<Vec<Pinned<T, I>>, WalkFail<E>> {
@@ -1328,12 +1449,13 @@ fn singular_turn<T: Decide>(
     if sides.mates {
         return Ok((step, false));
     }
-    let Some(lever) = sides.lever() else {
+    let Some(nearer) = sides.lever() else {
         return Err(PinMiss::Singular(SingularMiss::NoLever));
     };
+    let lever = nearer.bounds();
     let entry = image.eval(entry_t);
     // The sheet claims a definite side (its Zero refuses), so it reads
-    // the bound from below.
+    // the bound from below (`geom_brep::ReachBounds::below`).
     let twin = half_turn_off(chart, sides.arrived, prev.x, lever.below(), band)?
         != half_turn_off(chart, sides.leaving, entry.x, lever.below(), band)?;
     let entry = if twin {
@@ -1347,12 +1469,7 @@ fn singular_turn<T: Decide>(
     let gap = prev.x - entry.x;
     let half = T::tau() * T::from_f64(0.5);
     let shifted = if step > 0 { gap + half } else { gap - half };
-    match geom_brep::Period::angle().decide(
-        "pcurve_singular_turn",
-        shifted,
-        |g| Margin::levered(g, lever.below()),
-        band,
-    ) {
+    match turn_at_reach(shifted, lever, band) {
         Ok(k) => Ok((k, twin)),
         Err(stop) => match stop.miss {
             BranchMiss::Undecided(cause) => Err(PinMiss::Escalated(cause)),
@@ -1851,7 +1968,11 @@ pub(super) fn decide_plain_joint<T: Decide>(
         vertex,
         geom_core::UnitVec3::checked(along(image.eval(entry_t).x)),
     );
-    let reach = || Some(geom_core::Lever::curvature_radius(T::one()).into());
+    let reach = || {
+        Some(TurnReach::exact(geom_core::Lever::curvature_radius(
+            T::one(),
+        )))
+    };
     decide_joint(
         chart,
         image,

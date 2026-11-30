@@ -85,7 +85,7 @@ fn witnessed(
         carrier.eval(t0),
         carrier.eval(t1),
         move |k| arena.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
-        fixture_lever(extent),
+        fixture_lever(extent).into(),
         band(),
         NurbsLane::certified(),
     );

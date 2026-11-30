@@ -1383,7 +1383,7 @@ pub(crate) fn classify_shared_rim<T: Decide>(
     s_minus: &geom::Surface<T>,
     sense_minus: bool,
     rim: Rim<T>,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<RimRouting, Indeterminate> {
     if s_plus.spline_chart().is_some() || s_minus.spline_chart().is_some() {
@@ -1646,7 +1646,7 @@ mod redfirst {
             &cylinder,
             true,
             equator,
-            rim_diameter(equator),
+            rim_diameter(equator).into(),
             band(),
         )
         .expect("the equator tangency routes");
@@ -1656,7 +1656,7 @@ mod redfirst {
             &cylinder,
             false,
             equator,
-            rim_diameter(equator),
+            rim_diameter(equator).into(),
             band(),
         )
         .expect("and so does its reversed reading");
@@ -1702,14 +1702,29 @@ mod redfirst {
             radius: 0.8,
             u_ref: Vec3::new(1.0, 0.0, 0.0),
         };
-        let got = classify_shared_rim(&sphere, true, &plane, true, rim, rim_diameter(rim), band());
+        let got = classify_shared_rim(
+            &sphere,
+            true,
+            &plane,
+            true,
+            rim,
+            rim_diameter(rim).into(),
+            band(),
+        );
         println!("transverse rim answers {got:?}");
         assert!(
             !matches!(got, Ok(RimRouting::Seam)),
             "a definite 53-degree crossing is not a smooth seam: {got:?}"
         );
-        let flipped =
-            classify_shared_rim(&sphere, true, &plane, false, rim, rim_diameter(rim), band());
+        let flipped = classify_shared_rim(
+            &sphere,
+            true,
+            &plane,
+            false,
+            rim,
+            rim_diameter(rim).into(),
+            band(),
+        );
         println!("transverse rim, reversed sense, answers {flipped:?}");
         assert!(
             !matches!(flipped, Ok(RimRouting::Cusp(_))),
@@ -1785,7 +1800,7 @@ mod r2_probes {
             &cut_plane(1.0),
             true,
             cut_rim(),
-            rim_diameter(cut_rim()),
+            rim_diameter(cut_rim()).into(),
             band(),
         );
         println!("[r2] transverse sphere/plane rim routes to {got:?}");
@@ -1815,7 +1830,7 @@ mod r2_probes {
             &cut_plane(1.0),
             true,
             cut_rim(),
-            rim_diameter(cut_rim()),
+            rim_diameter(cut_rim()).into(),
             band(),
         );
         let down = classify_shared_rim(
@@ -1824,7 +1839,7 @@ mod r2_probes {
             &cut_plane(-1.0),
             true,
             cut_rim(),
-            rim_diameter(cut_rim()),
+            rim_diameter(cut_rim()).into(),
             band(),
         );
         println!("[r2] normal up routes to {up:?}; normal down routes to {down:?}");

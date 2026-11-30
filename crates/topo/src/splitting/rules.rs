@@ -544,10 +544,10 @@ fn edge_wedge<T: Decide>(
     let (s_own, s_mate) = (sector_surface(own_face), sector_surface(mate_face));
     let along = star.bounds[k].ray();
     let edge = proven(&body.half_edges, star.bounds[k].he, EntityId::HalfEdge).edge;
-    let Some(extent) = crate::edge_wedge_reach(body, edge, band).map(geom_brep::LeverBounds::below)
-    else {
+    let Some(extent_read) = crate::edge_wedge_reach(body, edge, band) else {
         unreachable!("the star read {edge:?}'s departure off its certified carrier")
     };
+    let extent = extent_read.bounds();
     // Both faces are read along the edge's ray: at the vertex where each
     // has a tangent plane, and out along the ray where either is a cone at
     // its apex, whose normal is constant along the ruling the ray lies on
@@ -567,7 +567,9 @@ fn edge_wedge<T: Decide>(
     // `n_mate × (−along)` (interior-left, the orbit conventions in
     // `neighborhood`).
     let into_mate = along.cross(n_mate.vec());
-    let arm = geom_brep::folded_lever_arm(s_own, s_mate, p, extent);
+    // Entering passes only a definite sign, so the bound from below
+    // decides it (`geom_brep::ReachBounds::below`).
+    let arm = geom_brep::folded_lever_arm(s_own, s_mate, p, extent).below();
     match enters_material(into_mate, n_own, arm, band) {
         Ok(EntersMaterial::Enters) => Ok(Some(true)),
         Ok(EntersMaterial::Exits) => Ok(Some(false)),

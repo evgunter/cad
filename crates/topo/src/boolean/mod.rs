@@ -9039,10 +9039,12 @@ fn rim_routing<T: Decide>(
 ) -> RimRead {
     let circle = geom::Curve3::circle(rim.center, rim.axis.get(), rim.radius, rim.u_ref);
     let whole = (T::zero(), geom::conic_period::<T>().length());
-    let reach = crate::wedge_reach(a, [fa; 2], &circle, whole, band)
-        .below()
-        .max(crate::wedge_reach(b, [fb; 2], &circle, whole, band).below());
-    crate::rim_wedge::classify_shared_rim(sa, sense_a, sb, sense_b, rim, reach, band)
+    let (ra, rb) = (
+        crate::wedge_reach(a, [fa; 2], &circle, whole, band),
+        crate::wedge_reach(b, [fb; 2], &circle, whole, band),
+    );
+    let reach = crate::wedge_reach::Farther(&ra, &rb);
+    crate::rim_wedge::classify_shared_rim(sa, sense_a, sb, sense_b, rim, reach.bounds(), band)
 }
 
 /// **What a rim's departures left unread, as the glue door refuses it**:

@@ -287,7 +287,7 @@ fn a_pair_whose_kappa_rel_varies_along_the_carrier_decides_at_a_later_station() 
         .map(|i| {
             let t = geom_brep::sample_param(t0, t1, i);
             let p = carrier.eval(t);
-            geom_brep::tangent_second_order(&s1, &s2, p, carrier.deriv(t), extent, band())
+            geom_brep::tangent_second_order(&s1, &s2, p, carrier.deriv(t), extent.into(), band())
         })
         .collect();
     let kappas: Vec<f64> = stations.iter().map(|s| s.jet.kappa_rel.abs()).collect();
@@ -305,7 +305,7 @@ fn a_pair_whose_kappa_rel_varies_along_the_carrier_decides_at_a_later_station() 
         deciding > 0,
         "the deciding station must not be the first, or the row proves nothing: {kappas:?}"
     );
-    let answer = must_carry_over_edge(&s1, &s2, &carrier, t0, t1, extent, band());
+    let answer = must_carry_over_edge(&s1, &s2, &carrier, t0, t1, extent.into(), band());
     assert_ne!(
         answer,
         MustCarryVerdict::JetDeterminate,
