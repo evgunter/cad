@@ -2,11 +2,11 @@
 id: a-torus-seam-graze-needs-the-rim-root-deflated
 kind: issue
 title: A G1 torus chain declared a Seam stops at the graze of an edge leaving the rim: a torus×torus seam certifies no side
-status: parked
+status: closed
 opened: 2026-10-02
 priority: P1
 cost: M
-blocked_on: [a-torus-meridian-rims-span-bound-is-wider-than-the-band]
+closed: 2026-11-29
 ---
 
 
@@ -85,3 +85,31 @@ This row acts on declared contacts: a declared `Seam` / `Rest` pair, or a declar
 above no longer stands. The row still waits on
 `a-torus-meridian-rims-span-bound-is-wider-than-the-band` (open); when
 that lands, its first step is the re-read against the built code.
+
+## Closed (2026-11-29, TANG, `tang/tangent-witness-limb2`): moot
+
+Re-read against the built code, as the row asked. The graze is no
+longer reached by any operation on the fixture, so there is nothing for
+a deflated rim root to license:
+
+- The G1 tube chain glues its shared meridian as a rim JUNCTION (the
+  routing's π seam, opposite departures, both rim edges convex), not as
+  a tangency, so the meridian's witness lane is never asked
+  (`crates/sweep/tests/mate7a_torus_rest.rs`,
+  `the_g1_tube_chain_is_one_bent_tube`: `rim_door` reads `Junction` on
+  both torus walls). A ∪ B and B ∪ A each build one solid at the two
+  segments' Pappus volumes' sum, tier 3 and 3′ sound.
+- ∖ and ∩ on the chain pass the crossing layer and refuse at the
+  fallback's extent (`subtract_and_intersect_on_the_torus_rest_fixtures`:
+  `FallbackExtentUnsupported` in every order), not
+  `CurvedPierceUnsupported` at the equator's graze.
+- Measured on this branch (the tangent witness reading C2's limb 2) at
+  ε 1e-9, 1e-6 and 1e-12: all three `mate7a_torus_rest` chain rows pass
+  (`the_chain_fixture_is_g1_with_one_shared_rim`,
+  `the_g1_tube_chain_is_one_bent_tube`,
+  `subtract_and_intersect_on_the_torus_rest_fixtures`).
+
+The fallback extent the ∖ and ∩ rows stop at is
+`a-declared-seam-subtract-and-intersect-stop-at-the-fallback-extent`'s
+class, not this row's.
+
