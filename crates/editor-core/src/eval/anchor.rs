@@ -409,7 +409,7 @@ pub(crate) fn loops_reach<T: crate::mate::SolveScalar>(
         crate::mate::reach::loops_reach_from(validated, geom_core::Point3::origin())
             .and_then(|r| r.ok_or(ReachRefusal::NoExtent)),
     )
-    .map_err(|refusal| crate::mate::LeverRefusal::Shape {
+    .map_err(|refusal| crate::mate::LeverRefusal::Carried {
         shape: profile,
         refusal,
     })
@@ -501,7 +501,7 @@ fn swept_reach<T: crate::mate::SolveScalar>(
     let band = super::wire::band(tol)?;
     Ok(
         crate::mate::reach::lever_reach(crate::mate::part_reach_from(body, about, band)).map_err(
-            |refusal| crate::mate::LeverRefusal::Shape {
+            |refusal| crate::mate::LeverRefusal::Carried {
                 shape: sweep,
                 refusal,
             },

@@ -222,24 +222,29 @@ pub(crate) fn on_frame<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 
 /// **The datums' charts `read` holds** (D10 `[placement.datums]`), for
 /// the reader that carries it to decide: those of each datum it reads,
-/// plainly, through a role or inside a definition. A read of a datum's
-/// `z` axis, `xy` plane or origin uses its turn at the datum's origin;
-/// every other read of it, through its roll, at the reader's own points
-/// ([`crate::mate::DatumFrame::read`]). A read that evaluated has its
-/// datum's value in `results`.
+/// plainly, through a role or inside a definition, each once
+/// ([`crate::mate::value::distinct`]). A read of a datum's `z` axis,
+/// `xy` plane or origin uses its own turn at its origin; every other read
+/// of it, through its roll, at the reader's own points
+/// ([`crate::mate::DatumFrame::read`]). Inside a definition, a spin's
+/// axis levers the turn twice (a spin about a tilted line moves a point
+/// by up to twice its offset times the tilt), and a carried pose holds
+/// the datum's origin where its copy carries it. A read that evaluated
+/// has its datum's value, and its copies' motion, in `results`.
 pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
     results: &Results<T>,
     read: RoleRead<VarId>,
 ) -> Vec<crate::mate::value::Pending<T>> {
-    use crate::pose::PoseRole;
+    use crate::pose::{PoseRead, PoseRole};
+    let evaluated = "a read that evaluated reads its datum's frame and its copies' motion";
     match doc.var(read.read).map(crate::Var::def) {
         Some(VarDef::Output { node, port: 0 })
             if matches!(doc.node(*node), Some(Node::Datum { .. })) =>
         {
             let Ok(ValuePayload::Datum(datum)) = value_of(results, *node).map(|v| &v.payload)
             else {
-                unreachable!("a read that evaluated reads its datum's frame")
+                unreachable!("{evaluated}")
             };
             let at_origin = matches!(
                 read.role,
@@ -247,13 +252,36 @@ pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             );
             datum.read(at_origin)
         }
-        Some(VarDef::Pose(def)) => def
-            .reads()
-            .into_iter()
-            .flat_map(|(_, &inner, role, _)| {
-                datum_charts(doc, results, RoleRead { read: inner, role })
-            })
-            .collect(),
+        Some(VarDef::Pose(def)) => {
+            let carried = match def {
+                PoseDef::Carried { copy, .. } => {
+                    let placement = super::super::read_at(doc, OperandSlot::Frame, *copy)
+                        .unwrap_or_else(|_| unreachable!("{evaluated}"));
+                    value_of(results, placement)
+                        .unwrap_or_else(|_| unreachable!("{evaluated}"))
+                        .motion
+                }
+                _ => None,
+            };
+            let spun = matches!(def, PoseDef::Spin { .. });
+            let charts = def
+                .reads()
+                .into_iter()
+                .flat_map(|(which, &inner, role, _)| {
+                    datum_charts(doc, results, RoleRead { read: inner, role })
+                        .into_iter()
+                        .map(move |chart| match spun && which == PoseRead::About {
+                            true => chart.doubled(),
+                            false => chart,
+                        })
+                })
+                .map(|chart| match &carried {
+                    Some(motion) => chart.moved(motion),
+                    None => chart,
+                })
+                .collect();
+            crate::mate::value::distinct(charts)
+        }
         _ => Vec::new(),
     }
 }

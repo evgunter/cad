@@ -866,6 +866,16 @@ pub enum LeverRefusal {
         /// Why its reach is not in hand.
         refusal: ReachRefusal,
     },
+    /// **A carriage's reach**, refused: what a reader of a frame's turn
+    /// carries through it (a profile's loops or sweep on a face's chart
+    /// or a datum's frame; a mirror's, a split's or a measure's body
+    /// through a datum's) has no finite extent to lever the turn over.
+    Carried {
+        /// The node whose body it is.
+        shape: RecipeNodeId,
+        /// Why its reach is not in hand.
+        refusal: ReachRefusal,
+    },
     /// Both parts' reach is in hand, but the lever they form with the
     /// datum's own terms is a length the format cannot decide a tilt
     /// over ([`coset::Arm::of`]): each half is finite where it is
@@ -907,6 +917,14 @@ impl crate::spoken::Say for LeverRefusal {
                     "the body ",
                     by.node(*shape),
                     sentence!(" copies ", Said(&refusal, by))
+                )
+            }
+            Self::Carried { shape, refusal } => {
+                say!(
+                    f,
+                    "the body ",
+                    by.node(*shape),
+                    sentence!(", carried through a frame's turn, ", Said(&refusal, by))
                 )
             }
             Self::OutOfRange { parts, datum } => {

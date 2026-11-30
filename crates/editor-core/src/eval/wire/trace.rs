@@ -90,8 +90,8 @@ impl<T: geom_core::Real> DrawnFrame<T> {
 impl<T: crate::mate::SolveScalar> DrawnFrame<T> {
     /// **The frame, carrying what reaches `reach` from its origin**: a
     /// face's chart's verdict over that reach, or the verdicts of the
-    /// datums' charts a frame pose reads over it, past the frame's origin
-    /// from its space's; and its one map.
+    /// datums' charts a frame pose reads over it, measured from the
+    /// frame's origin; and its one map.
     ///
     /// # Errors
     ///
@@ -104,11 +104,9 @@ impl<T: crate::mate::SolveScalar> DrawnFrame<T> {
         match self {
             Self::Charted(chart) => chart.carries(reach, super::band(tol)?, tol)?,
             Self::Posed(map, charts) if !charts.is_empty() => {
-                let o = map.origin() - geom_core::Point3::origin();
-                let origin = crate::mate::SolveScalar::upper(o.norm());
                 let b = super::band(tol)?;
                 for chart in charts.iter() {
-                    chart.carries(reach.clone().map(|r| r + origin), b, tol)?;
+                    chart.carries(reach.clone(), map.origin(), b, tol)?;
                 }
             }
             Self::Posed(..) => {}

@@ -536,8 +536,12 @@ impl Arm {
     /// times the arm, so at an arm no longer than the band's zero
     /// threshold every one of them reads zero: every pair of
     /// directions is parallel and perpendicular at once, and a verdict
-    /// would be the band's, not the geometry's. Every site that decides
-    /// an angle over an arm asks this first.
+    /// would be the band's, not the geometry's. A chart asks this
+    /// before its pole verdict and refuses such an arm
+    /// (`mate::value::Chart::read_as`); a reader of a datum's chart asks
+    /// it and decides nothing over such an arm, where the turn moves no
+    /// point it reads past the band (`mate::value::DatumChart::decided`);
+    /// the unobservability report asks it of its own lever.
     ///
     /// # Errors
     ///
