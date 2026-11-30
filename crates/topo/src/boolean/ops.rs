@@ -11938,11 +11938,13 @@ mod witness_rows {
 /// **The sphere cut's arc decides its seam off the raw offset**
 /// ([`meridian_arc`], `bool_sphere_cut_arc_seam`): a low end square to the
 /// meridian's axis states the frame `w` and `from / r` give, bit for bit;
-/// one on the axis refuses as degenerate; and one off the axis by less
-/// than the band, whose normalized offset would read as a unit seam,
-/// does not decide. Mutants: the decision dropped (the on-axis end
-/// mints a poisoned frame) reds both rows; the offset normalized before
-/// it is decided (the band read off a unit length) reds the in-band row.
+/// one on the axis refuses as degenerate; and one whose offset stands off
+/// the axis by less than the band does not decide, on a sphere small
+/// enough (`r = 0.01`) that the same offset normalized first would stand
+/// off it by fifty times as much, past the band. Mutants: the decision
+/// dropped (the on-axis end mints a poisoned frame) reds both rows; the
+/// offset normalized before it is decided, `from.normalize()` or
+/// `from / r`, reds the in-band row on the small sphere.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod meridian_arc_rows {
@@ -11987,6 +11989,16 @@ mod meridian_arc_rows {
         assert!(
             meridian_arc(center, w, (near, r), band()).is_err(),
             "a low end off the axis inside the band is not decided a seam"
+        );
+        let small = 0.01;
+        let near = Vec3::new(0.0, 0.5 * band().zero(), small);
+        assert!(
+            0.5 * band().zero() / small > band().escalate(),
+            "normalized, the offset would stand past the band"
+        );
+        assert!(
+            meridian_arc(center, w, (near, small), band()).is_err(),
+            "on a small sphere the raw offset, not its direction, is decided"
         );
     }
 }
