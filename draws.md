@@ -10,3 +10,14 @@ Bytes: 90, 79.
 |---|---|
 | A | Fable 5.2 |
 | B | Opus 5.5 |
+
+## Versions and tokens (harness `get_session`, 2026-11-30 08:55Z, after round 2)
+
+`last_served_model`: A claude-fable-5-2 (Fable 5.2), B claude-opus-5-5 (Opus 5.5).
+
+| label | session | total: input / output / cache read / cache write |
+|---|---|---|
+| A | session_01VyvYnM9WxAFsvzcwgQYceC | 77 / 36,515 / 5,553,549 / 144,324 |
+| B | session_01VyvYnLEUqCaxauSH9T3fSL | 101 / 42,974 / 7,537,886 / 135,037 |
+
+`[ev]` PR: 7898. Reconciliation: two rounds, agreed (crossed in round 1).
