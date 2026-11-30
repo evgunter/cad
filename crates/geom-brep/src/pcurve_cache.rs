@@ -4369,8 +4369,10 @@ const TOUCH_ROUNDS: u32 = 12;
 /// signed divisor's), and their sum is enclosed in certification
 /// arithmetic. A part whose `|s|` does not clear the band's zero is
 /// halved, both operands' alike, for up to [`TOUCH_ROUNDS`] rounds; the
-/// rounds stop early once a round takes the bound no lower, or the net
-/// would pass limb 2's work (`SSI_HULL_WORK` parts). The reading
+/// rounds stop early once a part's `|s|` lies wholly past the band's zero
+/// (a measured separation no halving clears), a round takes the bound no
+/// lower, or the net would pass limb 2's work (`SSI_HULL_WORK` parts).
+/// The reading
 /// is the hull of every overlapped part's `s`: a certified enclosure of
 /// the separation over the window, for its caller to decide at ε.
 ///
@@ -4442,6 +4444,9 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
         let mut hull: Option<Interval> = None;
         let mut sup = 0.0f64;
         let mut halve = Vec::new();
+        // A part whose `|s|` lies wholly past the band's zero is a measured
+        // separation no halving clears.
+        let mut measured = false;
         for k in parts {
             let (a, b) = (h1.spans[k], h2.spans[k]);
             let read = |s: (f64, f64)| Interval::from_bounds(s.0, s.1);
@@ -4456,6 +4461,7 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
             sup = sup.max(mag);
             if !crate::ssi::certify::clears(mag, band) {
                 halve.push(geom::bracket_mid(a.range));
+                measured |= certified_lower(part.abs(), true) > band.zero();
             }
             hull = Some(hull.map_or(part, |h| h.enclosure_hull(part)));
         }
@@ -4466,7 +4472,7 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
         // rounds' work, ends them.
         let stalled = last.is_some_and(|before| sup >= before);
         let spent = h1.spans.len() + halve.len() > crate::ssi::certify::SSI_HULL_WORK;
-        if halve.is_empty() || round == TOUCH_ROUNDS || stalled || spent {
+        if halve.is_empty() || measured || round == TOUCH_ROUNDS || stalled || spent {
             return Ok(hull);
         }
         last = Some(sup);
