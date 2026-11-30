@@ -799,7 +799,7 @@ enum Chart {
 
 /// A polynomial chart's position grid and its derivative ladder to the
 /// second order.
-struct PolyChart {
+pub(super) struct PolyChart {
     s: PatchGrid,
     su: Option<PatchGrid>,
     sv: Option<PatchGrid>,
@@ -809,7 +809,21 @@ struct PolyChart {
 }
 
 impl PolyChart {
-    fn of(net: &PatchNet<'_>) -> Self {
+    /// Its flux integrand.
+    pub(super) fn integrand(&self) -> PolyIntegrand<'_> {
+        PolyIntegrand::of(
+            &self.s,
+            [
+                self.su.as_ref(),
+                self.sv.as_ref(),
+                self.suu.as_ref(),
+                self.suv.as_ref(),
+                self.svv.as_ref(),
+            ],
+        )
+    }
+
+    pub(super) fn of(net: &PatchNet<'_>) -> Self {
         let s = PatchGrid::base(&net.positions());
         let su = s.deriv_u();
         let sv = s.deriv_v();
@@ -862,32 +876,22 @@ const TRIM_RATIONAL_ALONG_V: &str = "a RATIONAL chart whose weights vary along v
 impl Quotient {
     /// The quotient statement of `net` over the column the trim box
     /// `tb_u × tb_v` stands on (the chart's lowest `v` up to the box).
-    fn of(net: &PatchNet<'_>, tb_u: Interval, tb_v: Interval) -> Result<Self, PropsError> {
+    pub(super) fn of(
+        net: &PatchNet<'_>,
+        tb_u: Interval,
+        tb_v: Interval,
+    ) -> Result<Self, PropsError> {
         // Exact `f64` structure (C6), as the rational patch lane reads
         // it: the hull facts need strictly positive weights, and the
         // exact inner rule needs them constant along every `v` row.
-        if net.with_weights(|ws| ws.iter().any(|w| w.lo() <= 0.0)) {
-            return Err(PropsError::QuadratureUnsupported {
-                what: "a rational chart with a non-positive weight reached the trimmed \
-                       lane: the convex-hull property (and with it every enclosure here) \
-                       needs strictly positive weights",
-            });
-        }
-        let nv = net.knots_v().control_count();
-        if !net.with_weights(|ws| {
-            ws.chunks_exact(nv)
-                .all(|row| row.iter().all(|x| x.lo() == row[0].lo()))
-        }) {
+        net.weights_positive()?;
+        if !net.weights_constant_along_v() {
             return Err(PropsError::QuadratureUnsupported {
                 what: TRIM_RATIONAL_ALONG_V,
             });
         }
-        let a = PatchGrid::base(&net.map_points(|c, w| {
-            let rw = pt(w);
-            [rw * c[0], rw * c[1], rw * c[2]]
-        }));
-        let w =
-            PatchGrid::base(&net.map_points(|_, w| [pt(w), Interval::zero(), Interval::zero()]));
+        let a = PatchGrid::base(&net.homogeneous());
+        let w = PatchGrid::base(&net.weight_net());
         let (du, dv) = (net.knots_u().domain(), net.knots_v().domain());
         let rect = PatchRect::new((
             tb_u.lo().max(du.0),
@@ -922,6 +926,24 @@ impl Quotient {
     /// `N = ⟨A, A_u×A_v⟩`, the flux numerator over `w³`.
     fn numerator(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
         flux_at(&self.a, self.au.as_ref(), self.av.as_ref(), u, v)
+    }
+
+    /// Its flux integrand, the quotient rule over the homogeneous net's.
+    pub(super) fn integrand(&self) -> QuotientIntegrand<'_> {
+        QuotientIntegrand {
+            homogeneous: PolyIntegrand::of(
+                &self.a,
+                [
+                    self.au.as_ref(),
+                    self.av.as_ref(),
+                    self.auu.as_ref(),
+                    self.auv.as_ref(),
+                    self.avv.as_ref(),
+                ],
+            ),
+            q: self,
+            v0: self.breaks.1[0],
+        }
     }
 
     /// `f = N/w³` ([`Self::over`]).
@@ -1039,16 +1061,6 @@ impl Chart {
             Ok(Self::Rational(Box::new(Quotient::of(net, tb_u, tb_v)?)))
         } else {
             Ok(Self::Polynomial(Box::new(PolyChart::of(net))))
-        }
-    }
-
-    /// The polynomial chart the exact and composite rules run on.
-    fn poly(&self) -> &PolyChart {
-        match self {
-            Self::Polynomial(c) => c,
-            Self::Rational(_) => {
-                unreachable!("the polynomial rules are chosen on a polynomial chart only")
-            }
         }
     }
 
@@ -1411,22 +1423,22 @@ impl<'g> Curvature<'g> {
 /// rule's weights exist for the chord integrand's degree
 /// `3p_u + 3p_v − 1`.
 pub(super) enum OuterRule<'g> {
-    /// Closed Newton–Cotes weights of that order: exact on a piece.
-    Exact(Vec<Interval>),
+    /// Closed Newton–Cotes weights of that order, on the chart they
+    /// integrate: exact on a piece.
+    Exact(Vec<Interval>, &'g PolyChart),
     /// The composite midpoint rule with its certified remainder.
-    Composite(Box<Curvature<'g>>),
-    /// The composite midpoint rule on a rational chart's quotient
-    /// ([`QuotientIntegrand`]), with the homogeneous net's curvature.
-    Rational(&'g Quotient, Box<Curvature<'g>>),
+    Composite(Box<PolyIntegrand<'g>>),
+    /// The composite midpoint rule on a rational chart's quotient.
+    Rational(Box<QuotientIntegrand<'g>>),
 }
 
 impl OuterRule<'_> {
     /// Weight of one cell of this rule, in [`FACE_WORK_WALL`](super::run::FACE_WORK_WALL)'s unit.
     fn weight(&self, p_u: usize, p_v: usize) -> usize {
         match self {
-            Self::Exact(_) => w_trimmed(p_u, p_v),
+            Self::Exact(..) => w_trimmed(p_u, p_v),
             Self::Composite(_) => w_trimmed_composite(p_u, p_v),
-            Self::Rational(..) => w_trimmed_rational(p_u, p_v),
+            Self::Rational(_) => w_trimmed_rational(p_u, p_v),
         }
     }
 
@@ -1435,8 +1447,8 @@ impl OuterRule<'_> {
     /// image has blocks.
     fn iso_pieces(&self, pieces: usize) -> usize {
         match self {
-            Self::Exact(_) => 1,
-            Self::Composite(_) | Self::Rational(..) => pieces,
+            Self::Exact(..) => 1,
+            Self::Composite(_) | Self::Rational(_) => pieces,
         }
     }
 
@@ -1457,8 +1469,8 @@ impl OuterRule<'_> {
 
     fn crossing_cut(&self) -> CrossingCut {
         match self {
-            Self::Exact(_) => CrossingCut::Midpoint,
-            Self::Composite(_) | Self::Rational(..) => CrossingCut::Bracket,
+            Self::Exact(..) => CrossingCut::Midpoint,
+            Self::Composite(_) | Self::Rational(_) => CrossingCut::Bracket,
         }
     }
 }
@@ -1556,7 +1568,6 @@ struct ChordFlux {
 /// pinning the cell, exactly as [`patch_flux_exact`](super::patch::patch_flux_exact) does.
 #[allow(clippy::too_many_arguments)]
 fn chord_polygon_flux(
-    chart: &Chart,
     rule: &OuterRule<'_>,
     kv_u: &KnotVector,
     kv_v: &KnotVector,
@@ -1595,34 +1606,16 @@ fn chord_polygon_flux(
         for w in cut.cuts.windows(2) {
             let (p, q) = (w[0], w[1]);
             let read = match rule {
-                OuterRule::Exact(wu) => {
-                    let c = chart.poly();
+                OuterRule::Exact(wu, c) => {
                     let (su, sv) = (c.su.as_ref(), c.sv.as_ref());
                     acc = acc + exact_piece(&c.s, su, sv, wu, wv, &vbreaks, &chord, p, q);
                     continue;
                 }
-                OuterRule::Composite(k) => {
-                    let c = chart.poly();
-                    let integrand = PolyIntegrand {
-                        s: &c.s,
-                        su: c.su.as_ref(),
-                        sv: c.sv.as_ref(),
-                        k,
-                    };
-                    composite_piece(&integrand, wv, &vbreaks, &chord, &cut.gaps, p, q)
+                OuterRule::Composite(integrand) => {
+                    composite_piece(&**integrand, wv, &vbreaks, &chord, &cut.gaps, p, q)
                 }
-                OuterRule::Rational(quotient, k) => {
-                    let integrand = QuotientIntegrand {
-                        numerator: PolyIntegrand {
-                            s: &quotient.a,
-                            su: quotient.au.as_ref(),
-                            sv: quotient.av.as_ref(),
-                            k,
-                        },
-                        q: quotient,
-                        v0: vbreaks[0],
-                    };
-                    composite_piece(&integrand, wv, &vbreaks, &chord, &cut.gaps, p, q)
+                OuterRule::Rational(integrand) => {
+                    composite_piece(&**integrand, wv, &vbreaks, &chord, &cut.gaps, p, q)
                 }
             };
             match read {
@@ -1696,26 +1689,39 @@ enum Piece {
 trait PieceIntegrand {
     /// `f` at one collapse pair.
     fn f(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval;
-    /// `(G_f, ∫_{v₀}^{top} f_uu)` at `u`, by the inner rule; the second
-    /// only when `curvature` is asked for.
-    fn columns(
+    /// `G_f = ∫_{v₀}^{top} f` at `u`, by the inner rule.
+    fn column(&self, wv: &[Interval], column: &Column, u: Collapse<'_>, top: Interval) -> Interval;
+    /// `∫_{v₀}^{top} f_uu` at `u`, by the inner rule.
+    fn column_uu(
         &self,
         wv: &[Interval],
         column: &Column,
         u: Collapse<'_>,
         top: Interval,
-        curvature: bool,
-    ) -> (Interval, Interval);
+    ) -> Interval;
     /// `(f_u, f_v)` at one collapse pair.
     fn slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval);
 }
 
-/// A polynomial chart's integrand `f = ⟨S, S_u×S_v⟩`.
-struct PolyIntegrand<'a> {
+/// A polynomial chart's integrand `f = ⟨S, S_u×S_v⟩`, with the
+/// curvature its remainder reads.
+pub(super) struct PolyIntegrand<'a> {
     s: &'a PatchGrid,
     su: Option<&'a PatchGrid>,
     sv: Option<&'a PatchGrid>,
-    k: &'a Curvature<'a>,
+    k: Curvature<'a>,
+}
+
+impl<'a> PolyIntegrand<'a> {
+    /// The integrand of the position grid `s` and its derivative ladder.
+    fn of(s: &'a PatchGrid, [su, sv, suu, suv, svv]: [Option<&'a PatchGrid>; 5]) -> Self {
+        Self {
+            s,
+            su,
+            sv,
+            k: Curvature::of(suu, suv, svv),
+        }
+    }
 }
 
 impl PieceIntegrand for PolyIntegrand<'_> {
@@ -1723,33 +1729,31 @@ impl PieceIntegrand for PolyIntegrand<'_> {
         flux_at(self.s, self.su, self.sv, u, v)
     }
 
-    fn columns(
+    fn column(&self, wv: &[Interval], column: &Column, u: Collapse<'_>, top: Interval) -> Interval {
+        column_integral(wv, column, top, &|cv| self.f(u, cv))
+    }
+
+    fn column_uu(
         &self,
         wv: &[Interval],
         column: &Column,
         u: Collapse<'_>,
         top: Interval,
-        curvature: bool,
-    ) -> (Interval, Interval) {
+    ) -> Interval {
         let (s, su, sv) = (self.s, self.su, self.sv);
-        if curvature {
-            let uu = column_integral(wv, column, top, &|cv| flux_uu(s, su, sv, self.k, u, cv));
-            (Interval::refused(), uu)
-        } else {
-            let g = column_integral(wv, column, top, &|cv| flux_at(s, su, sv, u, cv));
-            (g, Interval::refused())
-        }
+        column_integral(wv, column, top, &|cv| flux_uu(s, su, sv, &self.k, u, cv))
     }
 
     fn slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
-        flux_slopes(self.s, self.su, self.sv, self.k, u, v)
+        flux_slopes(self.s, self.su, self.sv, &self.k, u, v)
     }
 }
 
 /// A rational chart's integrand `f = N/w³` ([`Quotient`]), `w` a
-/// function of `u` alone: the numerator's reads are the polynomial
-/// integrand's on the homogeneous net, and the quotient rule in `u`
-/// alone carries them through `w`,
+/// function of `u` alone: the numerator `N = ⟨A, A_u×A_v⟩` and its
+/// partials are the polynomial integrand's reads on the homogeneous net
+/// ([`Self::n`]), and the quotient rule in `u` alone carries them through
+/// `w`,
 ///
 /// ```text
 /// f_u  = (N_u·w − 3N·w_u)/w⁴,    f_v = N_v/w³,
@@ -1760,8 +1764,8 @@ impl PieceIntegrand for PolyIntegrand<'_> {
 /// states over a block (its `W_v` terms zero here), read pointwise so it
 /// narrows with the piece. `w` leaves every `v` integral, so the inner
 /// rule integrates `N`, `N_u` and `N_uu` exactly.
-struct QuotientIntegrand<'a> {
-    numerator: PolyIntegrand<'a>,
+pub(super) struct QuotientIntegrand<'a> {
+    homogeneous: PolyIntegrand<'a>,
     q: &'a Quotient,
     /// A `v` the weight is read at: any, `w` being constant along `v`.
     v0: f64,
@@ -1777,6 +1781,22 @@ impl QuotientIntegrand<'_> {
             grid_vec(self.q.wuu.as_ref(), u, v)[0],
         ]
     }
+
+    /// `N`, the flux numerator.
+    fn n(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
+        self.homogeneous.f(u, v)
+    }
+
+    /// `(N_u, N_v)`.
+    fn n_slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
+        self.homogeneous.slopes(u, v)
+    }
+
+    /// `N_uu`.
+    fn n_uu(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
+        let h = &self.homogeneous;
+        flux_uu(h.s, h.su, h.sv, &h.k, u, v)
+    }
 }
 
 impl PieceIntegrand for QuotientIntegrand<'_> {
@@ -1784,39 +1804,31 @@ impl PieceIntegrand for QuotientIntegrand<'_> {
         self.q.flux(u, v)
     }
 
-    fn columns(
+    fn column(&self, wv: &[Interval], column: &Column, u: Collapse<'_>, top: Interval) -> Interval {
+        let [w, _, _] = self.weight(u);
+        column_integral(wv, column, top, &|cv| self.n(u, cv)) / w.powi(3)
+    }
+
+    fn column_uu(
         &self,
         wv: &[Interval],
         column: &Column,
         u: Collapse<'_>,
         top: Interval,
-        curvature: bool,
-    ) -> (Interval, Interval) {
-        let n = &self.numerator;
+    ) -> Interval {
         let [w, wu, wuu] = self.weight(u);
-        if !curvature {
-            let g = column_integral(wv, column, top, &|cv| n.f(u, cv));
-            return (g / w.powi(3), Interval::refused());
-        }
         let [g, gu, guu] = column_integrals(wv, column, top, &|cv| {
-            [
-                n.f(u, cv),
-                n.slopes(u, cv).0,
-                flux_uu(n.s, n.su, n.sv, n.k, u, cv),
-            ]
+            [self.n(u, cv), self.n_slopes(u, cv).0, self.n_uu(u, cv)]
         });
-        let uu = (w.sqr() * guu - pt(6.0) * w * wu * gu - pt(3.0) * w * wuu * g
-            + pt(12.0) * wu.sqr() * g)
-            / w.powi(5);
-        (Interval::refused(), uu)
+        (w.sqr() * guu - pt(6.0) * w * wu * gu - pt(3.0) * w * wuu * g + pt(12.0) * wu.sqr() * g)
+            / w.powi(5)
     }
 
     fn slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
-        let n = &self.numerator;
         let [w, wu, _] = self.weight(u);
-        let (nu, nv) = n.slopes(u, v);
-        let f = n.f(u, v);
-        ((nu * w - pt(3.0) * f * wu) / w.powi(4), nv / w.powi(3))
+        let (nu, nv) = self.n_slopes(u, v);
+        let n = self.n(u, v);
+        ((nu * w - pt(3.0) * n * wu) / w.powi(4), nv / w.powi(3))
     }
 }
 
@@ -1854,13 +1866,13 @@ fn composite_piece(
     let column = Column::under(vbreaks, cell);
     let mi = geom::mid_param(pi, qi);
     let cu = Collapse::AtSpan { mid: m, t: &mi };
-    let value = h * integrand.columns(wv, &column, cu, chord.ell(mi), false).0;
+    let value = h * integrand.column(wv, &column, cu, chord.ell(mi));
     // `φ''` over the piece, every term read on the located cells'
     // polynomials at the piece's own brackets, so its enclosure narrows
     // with the piece.
     let piece = Interval::hull(pi, qi);
     let cu_piece = Collapse::AtSpan { mid: m, t: &piece };
-    let g_uu = integrand.columns(wv, &column, cu_piece, band, true).1;
+    let g_uu = integrand.column_uu(wv, &column, cu_piece, band);
     let cv_band = Collapse::AtSpan {
         mid: column.mid_v,
         t: &band,
@@ -2135,24 +2147,13 @@ pub fn trimmed_patch_face_rounds<T: Decide>(
     // A rational chart's integrand is a quotient, which no closed rule
     // integrates exactly: it takes the composite rule on the quotient.
     let rule = match &chart {
-        Chart::Rational(quotient) => OuterRule::Rational(
-            quotient,
-            Box::new(Curvature::of(
-                quotient.auu.as_ref(),
-                quotient.auv.as_ref(),
-                quotient.avv.as_ref(),
-            )),
-        ),
+        Chart::Rational(quotient) => OuterRule::Rational(Box::new(quotient.integrand())),
         Chart::Polynomial(c) => match (3 * p_u + 3 * p_v)
             .checked_sub(1)
             .and_then(newton_cotes_weights)
         {
-            Some(wu) => OuterRule::Exact(wu),
-            None => OuterRule::Composite(Box::new(Curvature::of(
-                c.suu.as_ref(),
-                c.suv.as_ref(),
-                c.svv.as_ref(),
-            ))),
+            Some(wu) => OuterRule::Exact(wu, c),
+            None => OuterRule::Composite(Box::new(c.integrand())),
         },
     };
     let (s_hull, (h_su, h_sv), normal, sup_f) = match certified_box(tb_u, tb_v) {
@@ -2292,7 +2293,7 @@ pub fn trimmed_patch_face_rounds<T: Decide>(
             flux: flux_raw,
             sliver,
             removable: remainder,
-        } = chord_polygon_flux(&chart, &rule, kv_u, kv_v, &cells, &per_cell, &wv);
+        } = chord_polygon_flux(&rule, kv_u, kv_v, &cells, &per_cell, &wv);
         // **Two of the terms below and one inside `chord_polygon_flux`
         // are not independently guarded, and saying so is cheaper than
         // implying they are.** The GAP term is guarded where its lever
