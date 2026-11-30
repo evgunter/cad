@@ -2829,22 +2829,12 @@ fn turn_readings_of<T: Decide>(
         .into_iter()
         .find(|v| ends(edges[1]).contains(v))
         .expect("the two edges share a vertex");
-    let thirds: Vec<EdgeKey> = topo::query::all_edges(body)
-        .into_iter()
-        .filter(|e| !edges.contains(e) && ends(*e).contains(&vertex))
-        .collect();
-    let [third] = thirds[..] else {
-        panic!(
-            "a turn is a trivalent vertex: {} edges besides the two requested",
-            thirds.len()
-        )
-    };
     let links = links.map(|l| match l {
         Ok(Resolved::Link(link)) => link,
         Ok(Resolved::Smooth(e, _)) => panic!("a turning edge resolves, {e:?} is smooth"),
         Err(err) => panic!("a turning edge resolves, got {err}"),
     });
-    let reading = crate::blend::battery::turn_reading(body, vertex, [&links[0], &links[1]], third)
+    let reading = crate::blend::battery::turn_reading(body, vertex, [&links[0], &links[1]])
         .unwrap_or_else(|err| panic!("the turn reads, got {err}"));
     (reading.gap, reading.chords)
 }
