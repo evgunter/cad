@@ -1716,3 +1716,6 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 - 2026-11-30 16:50Z — **Fixed a broken main I caused.** PR 7887's merge carried conflict markers into `docs/DESIGN-FORK-LOG.md`: merging main into the `[ev]` branch conflicted on the log rows, and my `git commit -qam` swept the conflicted file in. The same thing happened on my orchestrator branch earlier this sitting (caught before main).
   - Fixed by PR 7908 (`f99c4112`): the three marker lines removed, rows 7883, 7887 and 7903 all kept. Main was grepped clean.
   - **Class (logged):** a merge that stops on a conflict, followed by `commit -a`, commits the markers. The rule (`memories/agent-lane-operations.md`) is to grep the whole tree for markers after any merge. Here that grep was skipped because the merge ran in the same shell command as the commit. Merge in its own call, check its exit status and the conflicted-file list, and only then edit and commit.
+- 2026-11-30 16:55Z — **`one-end-rule-for-every-lane` dispatched.**
+  - **Letter M; tier single FULL review.** The reason: it changes how three readers in two crates (`wall_crossing`, `curve_face::cross::place`, `Span::place_param`/`held_end`) place a root near a span end, and a wrong reading drops or invents a meeting.
+  - Branch `splice/one-end-rule`. The implementer is drawn after this commit.
