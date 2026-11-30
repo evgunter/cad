@@ -254,7 +254,7 @@ pub(super) fn round_cost(
 /// per knot span double per round from
 /// [`SPAN_INIT_PIECES`](super::cells::SPAN_INIT_PIECES); which round the
 /// loop stops at is decided by the caller's acceptance and by the lane's
-/// floor and work wall ([`Run`]), functions of the face and the caller
+/// floor and work wall ([`Run`](super::run::Run)), functions of the face and the caller
 /// alone), with the two 1-D Taylor remainders per cell:
 ///
 /// ```text
@@ -694,7 +694,12 @@ pub(super) fn rational_patch<T: Decide, R>(
         } else {
             None
         };
-        Ok(CellsRun { cells, rest, area })
+        Ok(CellsRun {
+            cells,
+            rest,
+            area,
+            perimeter,
+        })
     };
     let gate = |area: Interval| {
         face_extent::<T>(area, perimeter, band)?;

@@ -86,8 +86,8 @@ pub use rotational::{
 pub use run::rounds_run_by;
 pub use run::{
     Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, KERNEL_QUESTION_WORK,
-    LaneEnd, LaneRun, LaneStop, RoundWindow, batch_end, mean_boundary_displacement, narrower,
-    yield_rank,
+    LaneEnd, LaneRun, LaneStop, RoundWindow, batch_end, cell_face_extent,
+    mean_boundary_displacement, narrower, yield_rank,
 };
 pub(super) use run::{EDGE_INIT_PIECES, Run, face_extent};
 pub use trimmed::{TrimChord, TrimPiece, trimmed_patch_face_rounds};

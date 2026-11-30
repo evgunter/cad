@@ -693,6 +693,14 @@ fn resolution_walk<T: AtRestPolicy + geom_core::Bounds>(
     let Some(stop) = resolution_stop(certificate, len, true) else {
         unreachable!("an exhausted resolution reads a stop")
     };
+    if matches!(stop, Ok(Stop::Met)) {
+        // Where the surface meets the resolution, each rectangle face's
+        // extent is asked, as a whole-face caller asks it of the round it
+        // accepts; a sign walk asks none.
+        for run in &certificate.runs {
+            run.extent(certificate.band)?;
+        }
+    }
     stop
 }
 
@@ -3523,7 +3531,9 @@ mod continuation_refusal_order_tests {
             .mvfs(Point3::new(0.0, 0.0, 0.0), true)
             .expect("the skeletal body builds")
             .face;
-        let resolution = Settle::Resolution(Length::from_meters(1024.0 * Tol::witness().eps()));
+        let resolution = Settle::Resolution(Length::from_meters(crate::test_support::pinned_len(
+            Tol::witness(),
+        )));
         for (stop, budget, want) in [
             (LaneStop::Floor, Budget::KERNEL, Stop::Floor),
             (LaneStop::Refinable, Budget::work(0), Stop::Wall),
@@ -4446,6 +4456,9 @@ struct FaceCells {
     /// a partial read, which [`FaceRun::advance`] merges into a face that
     /// holds it.
     area: Option<Interval>,
+    /// The face's boundary length (m), over which its extent gate
+    /// meters the area ([`FaceRun::extent`]).
+    perimeter: f64,
     /// The work of every cell's round 0: the face's share of the reading.
     reading: usize,
     /// A later read that refused outright: the face stands at the cells
@@ -4481,6 +4494,7 @@ impl FaceCells {
                 .collect(),
             rest: run.rest,
             area: run.area,
+            perimeter: run.perimeter,
             reading,
             refused: None,
         }
@@ -4633,6 +4647,30 @@ impl<T: Real> FaceRun<T> {
             (&mut self.state, &held.state)
         {
             *taken = *kept;
+        }
+    }
+
+    /// **The face's extent gate where a resolution is met**
+    /// (`props_quad_face_extent`, [`geom_brep::props::quad::cell_face_extent`]):
+    /// a rectangle face's area, read with its reading, metered over its
+    /// boundary. A one-cell lane's face asks it of a round it accepts,
+    /// which no walk does (`work/quad/no-walk-asks-the-face-extent-gate.md`).
+    fn extent(&self, band: Band) -> Result<(), MassPropsError>
+    where
+        T: Decide,
+    {
+        match &self.state {
+            FaceState::Cells(cells) => match cells.area {
+                Some(area) => {
+                    geom_brep::props::quad::cell_face_extent::<T>(area, cells.perimeter, band)
+                        .map_err(|source| MassPropsError::Face {
+                            face: self.face,
+                            source,
+                        })
+                }
+                None => Ok(()),
+            },
+            FaceState::Quad { .. } | FaceState::Closed => Ok(()),
         }
     }
 

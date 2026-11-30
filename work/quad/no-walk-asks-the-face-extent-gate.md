@@ -26,18 +26,26 @@ What stands instead: the whole-surface meter
 (`topo::props::whole_width_len`) refuses a summed area that is not
 positive, and an exhausted resolution refuses the first face whose own
 width does not meter (`resolution_stop`, `FaceRun::width_len`, which
-reaches `DegenerateFace` on a non-positive lever). A face with no
-certified extent inside a body whose other faces carry the area is
-therefore no longer refused by a measurement that meets its resolution.
+reaches `DegenerateFace` on a non-positive lever). A one-cell lane's
+face with no certified extent, inside a body whose other faces carry
+the area, is therefore not refused by a measurement that meets its
+resolution.
 
-The rectangle lane's cell door (`quad::nurbs_patch_face_cells`) asks it
-of the reading that carries the face's area, its first, in both its
-cell and its exact per-span arm; no round changes that area. What
-remains open is the one-cell lanes (rotational, trimmed, the Taylor
-and spiric lanes), which a walk reads through single-round windows and
-whose `Run::ask` gate fires only on an accepted round.
+A resolution walk that meets its target asks it of every rectangle
+face (`topo::props::resolution_walk`, `FaceRun::extent`, through
+`quad::cell_face_extent`): the area the face's reading read, metered
+over its boundary, as a whole-face caller asked it of the round it
+accepted. A sign walk asks none, as before. What remains open is the
+one-cell lanes (rotational, trimmed, the Taylor and spiric lanes),
+which a walk reads through single-round windows and whose `Run::ask`
+gate fires only on an accepted round.
 
-Measured: before the cell door asked it, `sweep`'s
+Measured: asking it at the cell door's reading instead (so in sign
+walks too) refused `sweep`'s
+`bool6r1_probes::the_two_section_slab_margin_is_the_step_itself` slabs
+at the validity gate on an in-band extent margin, which main admits.
+
+Before a met resolution asked it, `sweep`'s
 `mass_props_are_thread_count_invariant::the_roster_records_the_props_lanes_own_verdicts`
 found no `props_quad_*` verdict in the loft prism's walk (its walls take
 the exact per-span arm, whose one pass the walk never accepts).

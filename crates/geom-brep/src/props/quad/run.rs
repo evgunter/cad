@@ -521,6 +521,26 @@ pub struct CellsRun {
     /// walk refining some keeps the area its first reading read), `None`
     /// otherwise.
     pub area: Option<Interval>,
+    /// The face's boundary length (m), over which its extent gate meters
+    /// the area ([`cell_face_extent`]).
+    pub perimeter: f64,
+}
+
+/// **The extent gate of a rectangle face read through its cells**
+/// (`props_quad_face_extent`, [`face_extent`]): the area its reading
+/// read, metered over its `perimeter` ([`CellsRun`]). A walk asks it
+/// where a resolution is met, as a whole-face caller asks it of the
+/// round it accepts; a sign walk does not.
+///
+/// # Errors
+///
+/// As [`face_extent`].
+pub fn cell_face_extent<T: Decide>(
+    area: Interval,
+    perimeter: f64,
+    band: Band,
+) -> Result<(), PropsError> {
+    face_extent::<T>(area, perimeter, band)
 }
 
 /// **A rectangle lane once set up**: what [`drive_rounds`] and a

@@ -125,7 +125,7 @@ pub(super) fn composite_round_cost(
 /// the same knot-aligned cells) — sound at every
 /// resolution and O(h), because the +V gate meters `V/A` and needs an
 /// honest denominator. A patch whose weights are not one constant
-/// ([`constant_weight`](geom_core::spline::constant_weight)) routes to [`rational_patch_face`] (M8-3), which certifies the same
+/// ([`constant_weight`](geom_core::spline::constant_weight)) routes to the rational arm ([`rational_patch`], M8-3), which certifies the same
 /// two numbers through the quotient statement.
 ///
 /// Honesty pads (both directions accounted): `boundary_defect` is the
@@ -230,8 +230,8 @@ pub fn nurbs_patch_face_rounds<T: Decide>(
 /// over many faces refines the cells whose next round buys the most,
 /// whichever face they lie on. The exact per-span arm has no rounds: it
 /// answers as one cell at its floor. A reading that reads every cell
-/// carries the face's area, and asks its extent gate
-/// (`props_quad_face_extent`) of it.
+/// carries the face's area; its extent gate is the caller's to ask
+/// ([`super::run::cell_face_extent`]), where a resolution is met.
 ///
 /// # Errors
 ///
@@ -254,29 +254,20 @@ pub fn nurbs_patch_face_cells<T: Decide>(
             PatchLane::Cells(lane) => {
                 let read = (lane.read)(rounds)?;
                 count_cell_rounds(read.cells.iter().flatten().count());
-                // The area is read once, on the reading of every cell,
-                // and its extent gate is asked of that reading: no round
-                // changes the area, so the reading a walk stops at holds
-                // the same one.
-                if let Some(area) = read.area {
-                    (lane.gate)(area)?;
-                }
                 Ok(read)
             }
-            PatchLane::Exact { bounds, gate } => {
-                gate()?;
-                Ok(CellsRun {
-                    cells: vec![Some(CellRead {
-                        round: 0,
-                        flux: bounds.flux,
-                        removable: 0.0,
-                        spent: 0,
-                        next_cost: 0,
-                    })],
-                    rest: Interval::zero(),
-                    area: Some(bounds.area),
-                })
-            }
+            PatchLane::Exact { bounds, .. } => Ok(CellsRun {
+                cells: vec![Some(CellRead {
+                    round: 0,
+                    flux: bounds.flux,
+                    removable: 0.0,
+                    spent: 0,
+                    next_cost: 0,
+                })],
+                rest: Interval::zero(),
+                area: Some(bounds.area),
+                perimeter,
+            }),
         },
     )
 }
@@ -567,7 +558,12 @@ fn nurbs_patch<T: Decide, R>(
         } else {
             None
         };
-        Ok(CellsRun { cells, rest, area })
+        Ok(CellsRun {
+            cells,
+            rest,
+            area,
+            perimeter,
+        })
     };
     drive(PatchLane::Cells(&CellLane {
         read: &read,
