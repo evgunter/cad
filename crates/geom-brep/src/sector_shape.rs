@@ -171,24 +171,35 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 ///
 /// ```compile_fail
 /// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
-/// let _ = arm.0;
+/// let _ = arm.bounds;
 /// ```
 #[derive(Clone, Copy, Debug)]
-pub struct CornerArm<T>(LeverBounds<T>);
+pub struct CornerArm<T> {
+    bounds: LeverBounds<T>,
+    /// Both reaches it was built from are finite lengths.
+    finite: bool,
+}
 
 impl<T: Real> CornerArm<T> {
     /// The arm of the corner between two bounds with reaches `own` and
     /// `next`: the lesser at each bound.
     #[must_use]
     pub fn of(own: EdgeReach<T>, next: EdgeReach<T>) -> Self {
-        Self(own.bounds().min(next.bounds()))
+        let (own, next) = (own.bounds(), next.bounds());
+        Self {
+            bounds: own.min(next),
+            finite: own.is_finite() && next.is_finite(),
+        }
     }
 
     /// The arm stated outright, for a row with no corner to read.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn fixture(bounds: LeverBounds<T>) -> Self {
-        Self(bounds)
+        Self {
+            bounds,
+            finite: bounds.is_finite(),
+        }
     }
 }
 
@@ -207,7 +218,7 @@ impl<T: Decide> CornerArm<T> {
         margin: impl Fn(Lever<T>) -> Margin<T>,
         band: Band,
     ) -> Result<Decided, Indeterminate> {
-        decide_at_lever(names, self.0, margin, band)
+        decide_at_lever(names, self.bounds, margin, band)
     }
 
     /// The dimensionless `x` levered at the arm ([`Self::decide`]).
@@ -223,15 +234,6 @@ impl<T: Decide> CornerArm<T> {
     ) -> Result<Sign, Indeterminate> {
         self.decide(names, |arm| Margin::levered(x, arm), band)
             .map(|d| d.sign)
-    }
-
-    /// **The arm as bounds, at a seam that has not taken the type yet**:
-    /// the boolean's sector passes and the link read a corner's lever as
-    /// a [`LeverBounds`] until their own unit gives them this type
-    /// (`work/oneround/a-sector-bound-is-a-departure-record-not-a-scaled-vector.md`).
-    #[must_use]
-    pub fn seam_bounds(self) -> LeverBounds<T> {
-        self.0
     }
 }
 
@@ -403,15 +405,13 @@ pub fn sector_shape<T: Decide>(
 ///
 /// As [`sector_shape`]'s first two rungs.
 pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), SectorFault> {
-    let finite = |l: Lever<T>| geom_core::is_finite_length(l.length());
-    let bounds = arm.0;
-    if !(finite(bounds.below()) && finite(bounds.above())) {
+    if !arm.finite {
         return Err(SectorFault::NonFiniteChord);
     }
     let decided = arm
         .decide(
             (SECTOR_ARM, SECTOR_ARM_STRADDLE),
-            |l| Margin::of(l.length()),
+            |l| Margin::levered(T::one(), l),
             band,
         )
         .map_err(refused(SectorRung::Arm))?;

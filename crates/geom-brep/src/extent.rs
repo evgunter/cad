@@ -861,6 +861,13 @@ impl<T: Real> LeverBounds<T> {
         }
     }
 
+    /// Whether both bounds are finite lengths: an overflowed or poisoned
+    /// bound is not, and a lesser one beside it would hide it.
+    #[must_use]
+    pub fn is_finite(self) -> bool {
+        is_finite_length(self.below().length()) && is_finite_length(self.above().length())
+    }
+
     /// The bounds on the lesser of two lengths: each bound the lesser of
     /// the two's, exact where both are.
     #[must_use]
