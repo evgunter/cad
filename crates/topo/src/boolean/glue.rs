@@ -144,7 +144,7 @@ impl GlueCensus {
 ///
 /// [`BooleanError::ClassificationInvariant`] where the face tree returns
 /// an index past its input; a face box's own refusal.
-pub(crate) fn decided_glue<'d, T: Decide + Bounds>(
+pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
     decls: &'d Glue<T>,
@@ -268,7 +268,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds>(
 /// # Panics
 ///
 /// Where `fa` or `fb`, faces the glue door enumerated, does not resolve.
-fn distinct<T: Decide>(
+fn distinct<T: Decide + crate::props::AtRestPolicy>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,

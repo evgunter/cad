@@ -66,36 +66,16 @@ fn moved(b: &Body<f64>, d: Vec3<f64>) -> Body<f64> {
 /// pose's own `Cylinder`s carried as its bodies are.
 #[test]
 fn every_reachable_crossing_pose_refuses_typed_or_answers_correctly() {
-    // Pinned red off the witness band. At 1e-6 the perpendicular pair's
-    // union holds its closed form in an enclosure wider than the row's
-    // ceiling
+    // Pinned red at 1e-6: the perpendicular pair's union holds its closed
+    // form in an enclosure wider than the row's ceiling
     // (`work/spiricarm/main-red-three-cylinder-pair-volume-pads-pass-the-fixed-budget-at-1e-6.md`).
-    // At 1e-12 the tall thin pair's union refuses its section, a fitted
-    // carrier's limb 2 read in band, where the row wants it built
-    // (`work/ssiarith/main-red-a-tall-thin-cylinder-pairs-section-reads-limb-2-in-band-at-1e-12.md`).
-    let eps = Tol::witness().eps();
-    let (stops_at, says): (&[f64], &[&str]) = if test_utils::kernel_limit::at_row(eps, &[1e-12]) {
-        (
-            &[1e-12],
-            &[
-                "tall thin through short fat/union: refused GermSectionUnbuilt, not a frontier refusal",
-                "whether the fitted carrier passes limb 2 (control-hull sup-norm bound) is undecided",
-                "lies inside the ambiguity band (1e-12, 1e-11)",
-            ],
-        )
-    } else {
-        (
-            &[1e-6],
-            &[
-                "perpendicular unequal radii/union: OK BAD t2=true t3p=true cert=true operand=true v=81.651534547 pad=6.7e-6 want=81.651534544",
-            ],
-        )
-    };
     test_utils::pinned_red::row(
-        eps,
-        stops_at,
+        Tol::witness().eps(),
+        &[1e-6],
         "the crossing poses",
-        says,
+        &[
+            "perpendicular unequal radii/union: OK BAD t2=true t3p=true cert=true operand=true v=81.651534548 pad=2.1e-6 want=81.651534544",
+        ],
         every_reachable_crossing_pose_refuses_typed_or_answers_correctly_row,
     );
 }
@@ -194,6 +174,7 @@ fn every_reachable_crossing_pose_refuses_typed_or_answers_correctly_row() {
         "perpendicular unequal radii",
         "skew axes, crossing walls",
         "parallel axes, shallow overlap",
+        "tall thin through short fat",
     ];
     for (name, a, b, truth) in &poses {
         let (a, b) = (
@@ -465,12 +446,13 @@ fn revolve_minted_walls_meet_the_same_gate() {
 }
 
 /// The containment door handed a revolve-minted wall: an on-wall point
-/// at mid-height, far from the seams, is `In` exactly one wall face and
-/// `Out` of the other. An axis-touching revolve mints the wall as two
-/// half-turn faces; a genuine full-turn wall is
+/// at mid-height, far from the seam, is `In` exactly one wall face and
+/// `Out` of every other. A full revolve mints the wall as one face, its
+/// seam a wrap edge, so the one face holds the point; the washer's
+/// full-turn walls are
 /// `full_turn_wall::a_washers_full_turn_walls_are_height_bands`.
 #[test]
-fn a_revolved_walls_two_half_turns_place_an_on_wall_point_in_one() {
+fn a_revolved_wall_places_an_on_wall_point_in_one_face() {
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
     let body = revolved_cyl(1.0, 2.0);

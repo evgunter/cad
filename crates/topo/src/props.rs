@@ -1799,30 +1799,36 @@ fn walked_closed_form<T: geom_core::Certifies>(
 /// **A closed-form face's flux and area read again at the interval
 /// scalar** about the point its run was read about, with its region's
 /// carry ([`closed_form_or_carried`]), and whether it was read there.
+///
+/// It is read off the log, for every caller: ledger row F48
+/// (`docs/predicate-dimension-audit.md`) says why, and what its
+/// decisions still steer.
 fn lifted_closed_form<T: geom_core::Certifies>(
     body: &Body<T>,
     band: Band,
     lane: QuadLane<T>,
     run: &FaceRun<T>,
 ) -> Result<((Interval, Interval), bool), MassPropsError> {
-    let face = body.proven_face(run.face);
-    let (c, moved) = closed_form_or_carried(
-        |surface, loops, points, same_sense, band, about, cap| {
-            (lane.closed_form)(surface, loops, points, same_sense, band, about, cap)
-        },
-        face.expect_described(),
-        &face_loops(face)?,
-        &face_tips(face)?,
-        face.sense(),
-        band,
-        corner_of(lane, run),
-    )
-    .map_err(|source| MassPropsError::Face {
-        face: run.face,
-        source,
-    })?;
-    let carry = run.about.carry().unwrap_or_else(Interval::zero);
-    Ok(((c.flux + carry, c.area), moved))
+    geom_core::k_stats::unlogged("F48", || {
+        let face = body.proven_face(run.face);
+        let (c, moved) = closed_form_or_carried(
+            |surface, loops, points, same_sense, band, about, cap| {
+                (lane.closed_form)(surface, loops, points, same_sense, band, about, cap)
+            },
+            face.expect_described(),
+            &face_loops(face)?,
+            &face_tips(face)?,
+            face.sense(),
+            band,
+            corner_of(lane, run),
+        )
+        .map_err(|source| MassPropsError::Face {
+            face: run.face,
+            source,
+        })?;
+        let carry = run.about.carry().unwrap_or_else(Interval::zero);
+        Ok(((c.flux + carry, c.area), moved))
+    })
 }
 
 /// A face's loops as their vertex points, in traversal order, the outer
@@ -5550,7 +5556,8 @@ pub fn loop_edges<T: Decide>(
 /// **A loop's chart image, flattened**: [`loop_edges`] over the loop's
 /// cycle with its spurs taken out ([`crate::surface_boundary::chart_image`]),
 /// its seams kept. The view every integrator and chart reader takes; empty
-/// where the loop is all spurs.
+/// where the loop is all spurs. It is [`image_with_tips`] without the tips,
+/// which a reader of the face's side must not drop.
 ///
 /// # Errors
 ///
@@ -5577,7 +5584,8 @@ pub(crate) fn image_of_cycle<T: Decide>(
 
 /// [`image_of_cycle`] with the stored point of every tip the chart image
 /// drops ([`crate::surface_boundary::tips`]), the datum of the face's
-/// side ([`geom_brep::props::boundary_material_sign_holding`]).
+/// side ([`geom_brep::props::boundary_material_sign_holding`]). A reader
+/// of the face's side reads the image with them, never without.
 ///
 /// # Errors
 ///
@@ -6621,6 +6629,16 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// A value of the walk's scalar as the interval holding it —
     /// `Interval::from_certified` (`wiring_rows` pins the pointer).
     lift: fn(T) -> Interval,
+    /// The side a cylinder or sphere face's loops encode where no
+    /// closed form reads them — `quad_lane::material_sign`
+    /// (`wiring_rows` pins the pointer).
+    material_sign: fn(
+        &Body<T>,
+        &Surface<T>,
+        &[FlatLoop<T>],
+        &[Point3<T>],
+        Band,
+    ) -> Result<geom_brep::props::MaterialSign, PropsError>,
 }
 
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
@@ -6637,6 +6655,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
             cut_face_rounds: quad_lane::cut_face_rounds::<T>,
             closed_form: quad_lane::closed_form::<T>,
             lift: Interval::from_certified::<T>,
+            material_sign: quad_lane::material_sign::<T>,
         }
     }
 }
@@ -6697,6 +6716,16 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
     /// A value of the walk's scalar as the interval holding it
     /// (`Interval::from_certified`).
     fn lift(self, x: T) -> Interval;
+    /// The side a cylinder or sphere face's loops encode where no closed
+    /// form reads them (`quad_lane::material_sign`).
+    fn material_sign(
+        self,
+        body: &Body<T>,
+        surface: &Surface<T>,
+        loops: &[FlatLoop<T>],
+        held: &[Point3<T>],
+        band: Band,
+    ) -> Result<geom_brep::props::MaterialSign, PropsError>;
     /// `crate::loop_winding::enclosed_winding_with`.
     fn enclosed_winding(
         self,
@@ -6752,6 +6781,16 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
     fn lift(self, x: T) -> Interval {
         QuadLane::lift(self, x)
     }
+    fn material_sign(
+        self,
+        body: &Body<T>,
+        surface: &Surface<T>,
+        loops: &[FlatLoop<T>],
+        held: &[Point3<T>],
+        band: Band,
+    ) -> Result<geom_brep::props::MaterialSign, PropsError> {
+        (self.material_sign)(body, surface, loops, held, band)
+    }
     fn enclosed_winding(
         self,
         walked: &[crate::loop_winding::Step<'_, T>],
@@ -6804,6 +6843,16 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
     }
 
     fn lift(self, _x: T) -> Interval {
+        match self {}
+    }
+    fn material_sign(
+        self,
+        _body: &Body<T>,
+        _surface: &Surface<T>,
+        _loops: &[FlatLoop<T>],
+        _held: &[Point3<T>],
+        _band: Band,
+    ) -> Result<geom_brep::props::MaterialSign, PropsError> {
         match self {}
     }
     fn enclosed_winding(
@@ -6952,7 +7001,8 @@ mod wiring_rows {
     use super::{AtRestPolicy, QuadLane, ShellDoor, quad_lane};
 
     /// `Ok(())` when the quadrature door holds
-    /// `quad_lane::cut_face_rounds` and `quad_lane::closed_form`;
+    /// `quad_lane::cut_face_rounds`, `quad_lane::closed_form` and
+    /// `quad_lane::material_sign`;
     /// otherwise the name of the field that moved.
     fn holds_the_certified_quadrature<T: geom_core::Certifies + geom_core::CertifiedBounds>()
     -> Result<(), &'static str> {
@@ -6973,6 +7023,12 @@ mod wiring_rows {
             geom_core::interval::Interval::from_certified::<T> as fn(_) -> _,
         ) {
             return Err("lift is not `Interval::from_certified`");
+        }
+        if !std::ptr::fn_addr_eq(
+            QuadLane::<T>::certified().material_sign,
+            quad_lane::material_sign::<T> as fn(_, _, _, _, _) -> _,
+        ) {
+            return Err("material_sign is not `quad_lane::material_sign`");
         }
         Ok(())
     }
@@ -7293,26 +7349,11 @@ pub trait AtRestPolicy: Decide {
     /// ([`crate::ReplaceFaceError::NurbsLaneUnsupported`]).
     fn spline_foot() -> Option<Self::SplineFoot>;
 
-    /// **A spline span's crossings of an analytic face's carrier at this
-    /// scalar, or `None` where it is not derived here** — the boolean's
-    /// planar lane ([`geom_brep::NurbsLane::surface_crossings`], the
-    /// curve × face table's ring-composite arm). The arm crosses its
-    /// scalars into certification arithmetic by their certified
-    /// enclosures, so it is read at the certifying scalars alone, and
-    /// a dual answers `None` and the lane refuses the class by name.
-    fn spline_face_crossings(
-        net: &geom::NurbsCurve3<Self>,
-        params: (Self, Self),
-        surface: &geom::Surface<Self>,
-        band: geom_core::Band,
-    ) -> Option<Result<Vec<Self>, geom_brep::curve_face::composite::CompositeRefusal>>;
-
     /// **An analytic span's meetings with a spline chart at this
     /// scalar, or `None` where it is not derived here** — the boolean's
     /// spline-face lane ([`geom_brep::NurbsLane::chart_meetings`], the
     /// curve × face table's spline-face arm), read at the certifying
-    /// scalars as [`AtRestPolicy::spline_face_crossings`] is, and `None`
-    /// at a dual, where the lane refuses the class by name.
+    /// scalars, and `None` at a dual, where the lane refuses the class by name.
     fn spline_chart_meetings(
         carrier: &geom::Curve3<Self>,
         params: (Self, Self),
@@ -7436,15 +7477,34 @@ pub trait AtRestPolicy: Decide {
     /// no verdict (DUAL-DESIGN DL3).
     type Finished: crate::FinishedBody<Scalar = Self>;
 
-    /// **The one place a body's verdict is derived**: tier 3, whose
-    /// first act is tiers 1 and 2, with the verdict kept beside the body,
-    /// at a certifying scalar; tier 2 alone at a dual. A finished body
-    /// moved by an isometry stays finished ([`crate::FinishedBody::moved`]).
+    /// **The one place a body's verdict is derived**: its pcurve rows
+    /// completed ([`crate::Completed`]), then [`AtRestPolicy::finish_completed`].
+    /// A finished body moved by an isometry stays finished
+    /// ([`crate::FinishedBody::moved`]).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::NotFinished`]: every finding, none folded into another;
+    /// completion's refusal as [`ValidationError::Pcurve`].
+    fn finish(body: Body<Self>, tol: Tol) -> Result<Self::Finished, crate::NotFinished> {
+        let mut completed = crate::finish::complete(body, tol)?;
+        let refused = completed.take_refused();
+        crate::finish::with_refusals(Self::finish_completed(completed, tol), refused)
+    }
+
+    /// **The verdict of a completed body**: tier 3, whose first act is
+    /// tiers 1 and 2, with the verdict kept beside the body, at a
+    /// certifying scalar; tier 2 alone at a dual. Reached only through
+    /// [`AtRestPolicy::finish`] and [`AtRestPolicy::leaf`], whose
+    /// completion is the one constructor of its argument.
     ///
     /// # Errors
     ///
     /// [`crate::NotFinished`]: every finding, none folded into another.
-    fn finish(body: Body<Self>, tol: Tol) -> Result<Self::Finished, crate::NotFinished>;
+    fn finish_completed(
+        body: crate::Completed<Self>,
+        tol: Tol,
+    ) -> Result<Self::Finished, crate::NotFinished>;
 
     /// **This scalar's leaf** ([`crate::LeafBody`]): what a sweep door
     /// (extrude, revolve, loft, sweep) returns, and what an evaluator
@@ -7506,8 +7566,23 @@ pub trait AtRestPolicy: Decide {
     /// # Errors
     ///
     /// [`crate::NotFinished`]: the finish's findings, or tier 2's at
-    /// the box scalars.
-    fn leaf(body: Body<Self>, tol: Tol) -> Result<Self::Leaf, crate::NotFinished>;
+    /// the box scalars; completion's refusal as [`ValidationError::Pcurve`].
+    fn leaf(body: Body<Self>, tol: Tol) -> Result<Self::Leaf, crate::NotFinished> {
+        let mut completed = crate::finish::complete(body, tol)?;
+        let refused = completed.take_refused();
+        crate::finish::with_refusals(Self::leaf_completed(completed, tol), refused)
+    }
+
+    /// **The leaf of a completed body** ([`AtRestPolicy::leaf`], its
+    /// completion run).
+    ///
+    /// # Errors
+    ///
+    /// As [`AtRestPolicy::leaf`], completion's aside.
+    fn leaf_completed(
+        body: crate::Completed<Self>,
+        tol: Tol,
+    ) -> Result<Self::Leaf, crate::NotFinished>;
 
     /// **The one taker door** ([`crate::take`]): `leaf` as the finished
     /// body a door that takes finished bodies takes. At `f64` and `Probe`
@@ -7617,15 +7692,6 @@ impl AtRestPolicy for f64 {
         Some(geom_brep::SplineFoot::certified())
     }
 
-    fn spline_face_crossings(
-        net: &geom::NurbsCurve3<Self>,
-        params: (Self, Self),
-        surface: &geom::Surface<Self>,
-        band: geom_core::Band,
-    ) -> Option<Result<Vec<Self>, geom_brep::curve_face::composite::CompositeRefusal>> {
-        Some(geom_brep::NurbsLane::certified().surface_crossings(net, params, surface, band))
-    }
-
     fn spline_chart_meetings(
         carrier: &geom::Curve3<Self>,
         params: (Self, Self),
@@ -7687,8 +7753,11 @@ impl AtRestPolicy for f64 {
 
     type Finished = crate::AtRestBody<Self>;
 
-    fn finish(body: Body<Self>, tol: Tol) -> Result<Self::Finished, crate::NotFinished> {
-        crate::AtRestBody::validate(body, tol).map_err(crate::NotFinished::new)
+    fn finish_completed(
+        body: crate::Completed<Self>,
+        tol: Tol,
+    ) -> Result<Self::Finished, crate::NotFinished> {
+        crate::AtRestBody::validate(body.into_body(), tol).map_err(crate::NotFinished::new)
     }
     type Leaf = crate::AtRestBody<Self>;
     const TAKE_FINISHES: bool = false;
@@ -7698,9 +7767,12 @@ impl AtRestPolicy for f64 {
     /// (`docs/predicate-dimension-audit.md` F34). A refusal has no
     /// taker: its record is relogged here, so the failure carries what
     /// its frame recorded on the way to it.
-    fn leaf(body: Body<Self>, tol: Tol) -> Result<Self::Leaf, crate::NotFinished> {
+    fn leaf_completed(
+        body: crate::Completed<Self>,
+        tol: Tol,
+    ) -> Result<Self::Leaf, crate::NotFinished> {
         let scope = geom_core::k_stats::Bracket::open();
-        let finished = Self::finish(body, tol);
+        let finished = Self::finish_completed(body, tol);
         let record = scope.finish();
         match finished {
             Ok(body) => Ok(body.holding(record)),
@@ -7795,15 +7867,6 @@ impl AtRestPolicy for geom_core::Probe {
         Some(geom_brep::SplineFoot::certified())
     }
 
-    fn spline_face_crossings(
-        net: &geom::NurbsCurve3<Self>,
-        params: (Self, Self),
-        surface: &geom::Surface<Self>,
-        band: geom_core::Band,
-    ) -> Option<Result<Vec<Self>, geom_brep::curve_face::composite::CompositeRefusal>> {
-        Some(geom_brep::NurbsLane::certified().surface_crossings(net, params, surface, band))
-    }
-
     fn spline_chart_meetings(
         carrier: &geom::Curve3<Self>,
         params: (Self, Self),
@@ -7867,8 +7930,11 @@ impl AtRestPolicy for geom_core::Probe {
 
     type Finished = crate::AtRestBody<Self>;
 
-    fn finish(body: Body<Self>, tol: Tol) -> Result<Self::Finished, crate::NotFinished> {
-        crate::AtRestBody::validate(body, tol).map_err(crate::NotFinished::new)
+    fn finish_completed(
+        body: crate::Completed<Self>,
+        tol: Tol,
+    ) -> Result<Self::Finished, crate::NotFinished> {
+        crate::AtRestBody::validate(body.into_body(), tol).map_err(crate::NotFinished::new)
     }
     type Leaf = crate::AtRestBody<Self>;
     const TAKE_FINISHES: bool = false;
@@ -7878,9 +7944,12 @@ impl AtRestPolicy for geom_core::Probe {
     /// (`docs/predicate-dimension-audit.md` F34). A refusal has no
     /// taker: its record is relogged here, so the failure carries what
     /// its frame recorded on the way to it.
-    fn leaf(body: Body<Self>, tol: Tol) -> Result<Self::Leaf, crate::NotFinished> {
+    fn leaf_completed(
+        body: crate::Completed<Self>,
+        tol: Tol,
+    ) -> Result<Self::Leaf, crate::NotFinished> {
         let scope = geom_core::k_stats::Bracket::open();
-        let finished = Self::finish(body, tol);
+        let finished = Self::finish_completed(body, tol);
         let record = scope.finish();
         match finished {
             Ok(body) => Ok(body.holding(record)),
@@ -7971,15 +8040,6 @@ impl AtRestPolicy for geom_core::interval::Interval {
         Some(geom_brep::SplineFoot::certified())
     }
 
-    fn spline_face_crossings(
-        net: &geom::NurbsCurve3<Self>,
-        params: (Self, Self),
-        surface: &geom::Surface<Self>,
-        band: geom_core::Band,
-    ) -> Option<Result<Vec<Self>, geom_brep::curve_face::composite::CompositeRefusal>> {
-        Some(geom_brep::NurbsLane::certified().surface_crossings(net, params, surface, band))
-    }
-
     fn spline_chart_meetings(
         carrier: &geom::Curve3<Self>,
         params: (Self, Self),
@@ -8042,15 +8102,21 @@ impl AtRestPolicy for geom_core::interval::Interval {
 
     type Finished = crate::AtRestBody<Self>;
 
-    fn finish(body: Body<Self>, tol: Tol) -> Result<Self::Finished, crate::NotFinished> {
-        crate::AtRestBody::validate(body, tol).map_err(crate::NotFinished::new)
+    fn finish_completed(
+        body: crate::Completed<Self>,
+        tol: Tol,
+    ) -> Result<Self::Finished, crate::NotFinished> {
+        crate::AtRestBody::validate(body.into_body(), tol).map_err(crate::NotFinished::new)
     }
     /// The switch's box-scalar arm ([`AtRestPolicy::leaf`]).
     type Leaf = crate::Replay<Self>;
     const TAKE_FINISHES: bool = true;
 
-    fn leaf(body: Body<Self>, _tol: Tol) -> Result<Self::Leaf, crate::NotFinished> {
-        crate::Replay::of(body)
+    fn leaf_completed(
+        body: crate::Completed<Self>,
+        _tol: Tol,
+    ) -> Result<Self::Leaf, crate::NotFinished> {
+        crate::Replay::of(body.into_body())
     }
 
     fn take(
@@ -8143,15 +8209,6 @@ where
         Some(geom_brep::SplineFoot::certified())
     }
 
-    fn spline_face_crossings(
-        net: &geom::NurbsCurve3<Self>,
-        params: (Self, Self),
-        surface: &geom::Surface<Self>,
-        band: geom_core::Band,
-    ) -> Option<Result<Vec<Self>, geom_brep::curve_face::composite::CompositeRefusal>> {
-        Some(geom_brep::NurbsLane::certified().surface_crossings(net, params, surface, band))
-    }
-
     fn spline_chart_meetings(
         carrier: &geom::Curve3<Self>,
         params: (Self, Self),
@@ -8220,15 +8277,21 @@ where
 
     type Finished = crate::AtRestBody<Self>;
 
-    fn finish(body: Body<Self>, tol: Tol) -> Result<Self::Finished, crate::NotFinished> {
-        crate::AtRestBody::validate(body, tol).map_err(crate::NotFinished::new)
+    fn finish_completed(
+        body: crate::Completed<Self>,
+        tol: Tol,
+    ) -> Result<Self::Finished, crate::NotFinished> {
+        crate::AtRestBody::validate(body.into_body(), tol).map_err(crate::NotFinished::new)
     }
     /// The switch's box-scalar arm ([`AtRestPolicy::leaf`]).
     type Leaf = crate::Replay<Self>;
     const TAKE_FINISHES: bool = true;
 
-    fn leaf(body: Body<Self>, _tol: Tol) -> Result<Self::Leaf, crate::NotFinished> {
-        crate::Replay::of(body)
+    fn leaf_completed(
+        body: crate::Completed<Self>,
+        _tol: Tol,
+    ) -> Result<Self::Leaf, crate::NotFinished> {
+        crate::Replay::of(body.into_body())
     }
 
     fn take(
@@ -8331,15 +8394,6 @@ where
     }
 
     /// The arm reads certified enclosures, which a dual does not hold.
-    fn spline_face_crossings(
-        _net: &geom::NurbsCurve3<Self>,
-        _params: (Self, Self),
-        _surface: &geom::Surface<Self>,
-        _band: geom_core::Band,
-    ) -> Option<Result<Vec<Self>, geom_brep::curve_face::composite::CompositeRefusal>> {
-        None
-    }
-
     /// The arm reads certified enclosures, which a dual does not hold.
     fn spline_chart_meetings(
         _carrier: &geom::Curve3<Self>,
@@ -8409,15 +8463,21 @@ where
 
     /// Tier 2 alone: a dual certifies nothing (DL1), so its finished
     /// body is a replay's, carrying no verdict.
-    fn finish(body: Body<Self>, _tol: Tol) -> Result<Self::Finished, crate::NotFinished> {
-        crate::Replay::of(body)
+    fn finish_completed(
+        body: crate::Completed<Self>,
+        _tol: Tol,
+    ) -> Result<Self::Finished, crate::NotFinished> {
+        crate::Replay::of(body.into_body())
     }
 
     type Leaf = crate::Replay<Self>;
     const TAKE_FINISHES: bool = false;
 
-    fn leaf(body: Body<Self>, tol: Tol) -> Result<Self::Leaf, crate::NotFinished> {
-        Self::finish(body, tol)
+    fn leaf_completed(
+        body: crate::Completed<Self>,
+        tol: Tol,
+    ) -> Result<Self::Leaf, crate::NotFinished> {
+        Self::finish_completed(body, tol)
     }
 
     /// The leaf is the finished body: passed through as it is.
@@ -9846,5 +9906,115 @@ mod review_7437_probe {
             refusal.contains("Corrupt") && refusal.contains("curve key does not resolve"),
             "the raw door refuses a removed curve Corrupt: {refusal}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod lifted_pass_rows {
+    use super::*;
+
+    /// The role walk's runs over the seamless drum at `f64`, and the lane
+    /// they were read through.
+    fn drum_runs(tol: Tol) -> (Body<f64>, Band, QuadLane<f64>, Vec<FaceRun<f64>>) {
+        let band = Band::linear(tol).unwrap();
+        let body = crate::test_support_fixtures::seamless_drum::<f64>(0.8125, 1.0, tol);
+        let faces = crate::query::all_faces(&body);
+        let lane = QuadLane::<f64>::certified();
+        let hook = round_hook(Some(lane));
+        let refs = References::of(&body, faces.iter().copied(), band, Some(lane));
+        let runs = decide_faces_serially(&faces, |&f| {
+            face_flux(
+                &body,
+                f,
+                band,
+                &hook,
+                tol,
+                RoundWindow::SCHEDULE,
+                &refs,
+                Some(crate::test_support::pinned_len(tol)),
+            )
+        })
+        .unwrap();
+        (body, band, lane, runs)
+    }
+
+    /// **The re-derivation states nothing on the log at a scalar that
+    /// rounds** (ledger row F48): the drum's wall is read again at the
+    /// interval scalar and none of its premises is recorded. That the
+    /// read is taken at all is the next row's.
+    ///
+    /// Red where the lifted pass runs on the log (`unlogged` taken out
+    /// of `lifted_closed_form`): the wall's premises are recorded,
+    /// `props_circle_axis_class` first.
+    #[test]
+    fn the_lifted_pass_records_nothing_on_the_log() {
+        let tol = Tol::witness();
+        let (body, band, lane, runs) = drum_runs(tol);
+        let (read, log) =
+            geom_core::k_stats::detached(|| rederive(&body, band, tol, lane, &runs, true));
+        let recorded = log.recorded();
+        assert!(
+            recorded.verdicts.is_empty() && recorded.escalations.is_empty(),
+            "the re-derivation recorded {:?}",
+            recorded.verdicts
+        );
+        read.unwrap();
+    }
+
+    /// `quad_lane::closed_form`, refusing every curved face by a payload
+    /// of its own.
+    fn refusing_curved_faces(
+        surface: &Surface<f64>,
+        loops: &[Vec<LoopEdge<f64>>],
+        held: &[Point3<f64>],
+        sense: bool,
+        band: Band,
+        centre: Point3<Interval>,
+        measured: Option<((Interval, Interval), Point3<Interval>)>,
+    ) -> Result<(FaceContribution<Interval>, bool), PropsError> {
+        if !matches!(surface, Surface::Plane { .. }) {
+            return Err(PropsError::OffSurface {
+                what: "the row's planted refusal of the lifted pass",
+            });
+        }
+        quad_lane::closed_form(surface, loops, held, sense, band, centre, measured)
+    }
+
+    /// **The lifted pass is run on a curved face, and a refusal inside
+    /// it refuses the face by its own payload**: a lane whose closed
+    /// form refuses the drum's wall refuses the re-derivation at that
+    /// face, with the refusal it was handed.
+    ///
+    /// Red where the re-derivation answers a refused lifted pass some
+    /// other way (the walk's sums in its place): it reads a volume.
+    #[test]
+    fn a_refusal_in_the_lifted_pass_refuses_the_face_by_its_payload() {
+        let tol = Tol::witness();
+        let (body, band, lane, runs) = drum_runs(tol);
+        let lane = QuadLane {
+            closed_form: refusing_curved_faces,
+            ..lane
+        };
+        let wall = runs
+            .iter()
+            .find(|run| {
+                !matches!(
+                    body.proven_face(run.face).expect_described(),
+                    Surface::Plane { .. }
+                )
+            })
+            .unwrap()
+            .face;
+        match rederive(&body, band, tol, lane, &runs, true) {
+            Err(MassPropsError::Face {
+                face,
+                source: PropsError::OffSurface { what },
+            }) => {
+                assert_eq!(face, wall, "the refused face is the wall");
+                assert_eq!(what, "the row's planted refusal of the lifted pass");
+            }
+            other => panic!("the re-derivation did not refuse the wall by its payload: {other:?}"),
+        }
     }
 }

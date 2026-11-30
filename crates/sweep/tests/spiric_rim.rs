@@ -986,7 +986,7 @@ mod interval_rows {
     /// interval and f64 twins are built by one spelling.
     /// NOT `common::torus_walls::vessel_quarter`: the scalar-generic twin,
     /// its band an exact bulge rather than an arc about its centre.
-    fn vessel_loop<T: geom_core::Real>(iv: &impl Fn(f64) -> T) -> ProfileLoop<T> {
+    fn vessel_loop<T: geom_core::Decide>(iv: &impl Fn(f64) -> T) -> ProfileLoop<T> {
         let p = |x: f64, y: f64| Point2::new(iv(x), iv(y));
         bulge_loop(vec![
             (p(0.0, 0.0), iv(0.0)),
@@ -1043,8 +1043,10 @@ mod interval_rows {
                 );
                 return;
             }
-            Err(e) => panic!("the vessel's rims mint at the certified scalar: {e:?}"),
+            Err(e) => panic!("the vessel's corners solve at the certified scalar: {e:?}"),
         }
+        let cavity = topo::test_support::completed(cavity, tol)
+            .unwrap_or_else(|e| panic!("the vessel's rims mint at the certified scalar: {e:?}"));
         let f64_body = vessel_at(&|x| x);
         let mut f64_cavity = f64_body.clone();
         topo::offset_charts_together(

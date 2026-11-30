@@ -369,7 +369,7 @@ fn an_isosceles_turn_is_recorded_as_a_value_decided_coincidence() {
             };
             assert_eq!(
                 row.cells,
-                turn.requested.map(cell),
+                turn.meet.trihedron.edges.map(cell),
                 "{kind:?}: the row names the turn's two requested edges"
             );
             assert_eq!(row.relation, topo::Relation::CommonFoot, "{kind:?}");
@@ -1126,7 +1126,13 @@ fn the_turn_foot_lies_on_both_trimlines_within_the_band() {
             });
             assert!(!verdict.turns.is_empty(), "{what} ({kind:?}): a turn");
             for turn in &verdict.turns {
-                for (edge, face) in turn.requested.iter().zip(turn.others) {
+                for (edge, face) in turn
+                    .meet
+                    .trihedron
+                    .edges
+                    .iter()
+                    .zip(turn.meet.trihedron.others)
+                {
                     let link = verdict
                         .chains
                         .iter()
