@@ -1503,7 +1503,9 @@ impl<T: SpanLocate> Chord<T> {
             / toward.norm().max(T::from_f64(f64::MIN_POSITIVE));
         let (c0, c1) = ((other.a - self.a).dot(u), (other.b - self.a).dot(u));
         let len = (self.b - self.a).norm();
-        let out = (c0.min(c1) - len).max(T::zero() - c0.max(c1)).max(T::zero());
+        let out = (c0.min(c1) - len)
+            .max(T::zero() - c0.max(c1))
+            .max(T::zero());
         ((perp.powi(2) + out.powi(2)).sqrt() - mine - theirs).max(T::zero())
     }
 
@@ -1596,7 +1598,9 @@ impl<T: SpanLocate> Chords<T> {
 
     /// The pieces a distance is read from.
     fn from(&self) -> &[Chord<T>] {
-        self.whole.as_ref().map_or(&self.pieces, core::slice::from_ref)
+        self.whole
+            .as_ref()
+            .map_or(&self.pieces, core::slice::from_ref)
     }
 }
 
@@ -1652,9 +1656,10 @@ impl<'a, T: SpanLocate> Strangers<'a, T> {
             };
             // The shared edge's least distance from the stranger's whole
             // circle bounds every piece of the stranger.
-            let whole = chords.round.as_ref().and_then(|circle| {
-                from.iter().map(|piece| about(piece, circle)).reduce(T::min)
-            });
+            let whole = chords
+                .round
+                .as_ref()
+                .and_then(|circle| from.iter().map(|piece| about(piece, circle)).reduce(T::min));
             chords
                 .pieces
                 .iter()
@@ -2816,7 +2821,12 @@ mod tests {
                 ]
                 .map(pose);
                 let strip = near(&segment(c[0], c[1]), &[segment(c[2], c[3])], &[c[2], c[3]]);
-                below(strip, width, width * 1e-5, &format!("a strip {width} wide, {what}"));
+                below(
+                    strip,
+                    width,
+                    width * 1e-5,
+                    &format!("a strip {width} wide, {what}"),
+                );
             }
             let apex = pose(p(3.0, 1.0, 0.0));
             let base = segment(pose(p(0.0, 0.0, 0.0)), pose(p(1.0, 0.0, 0.0)));
@@ -2846,7 +2856,11 @@ mod tests {
         }
         let quarter = (0.0, core::f64::consts::FRAC_PI_2);
         below(
-            near(&(circle(2.0), quarter), &[(circle(2.0 - 1e-5), quarter)], &[]),
+            near(
+                &(circle(2.0), quarter),
+                &[(circle(2.0 - 1e-5), quarter)],
+                &[],
+            ),
             1e-5,
             1e-12,
             "a thin washer",
@@ -2868,7 +2882,11 @@ mod tests {
         let facing = Curve3::circle(p(3.0, 0.0, 0.0), v(0.0, 0.0, 1.0), 1.0, v(1.0, 0.0, 0.0));
         let half = core::f64::consts::FRAC_PI_2;
         below(
-            near(&(ellipse, (-half, half)), &[(facing, (half, 3.0 * half))], &[]),
+            near(
+                &(ellipse, (-half, half)),
+                &[(facing, (half, 3.0 * half))],
+                &[],
+            ),
             1.0,
             1e-2,
             "an arc against an arc",
@@ -2877,12 +2895,22 @@ mod tests {
         // cylinder, nearer than its pieces' bulge.
         let ruling = segment(p(2.0, 0.0, 5e-5), p(2.0, 0.0, 1.0));
         let rim = (circle(2.0), (-0.6, 0.6));
-        below(near(&ruling, &[rim], &[]), 5e-5, 1e-12, "a rim under a ruling");
+        below(
+            near(&ruling, &[rim], &[]),
+            5e-5,
+            1e-12,
+            "a rim under a ruling",
+        );
         // A wall's foot passing five bands under the low end of a
         // slanted edge, and on past it.
         let slant = segment(p(0.0, 1e-3, 5e-8), p(0.0, 1.0, 1.0));
         let foot = segment(p(0.0, 1.0, 0.0), p(0.0, 0.0, 0.0));
-        below(near(&slant, &[foot], &[]), 5e-8, 1e-14, "a foot under an end");
+        below(
+            near(&slant, &[foot], &[]),
+            5e-8,
+            1e-14,
+            "a foot under an end",
+        );
         let base = segment(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
         assert_eq!(near(&base, &[], &[]), None, "no part");
         let unread = Strangers::new(vec![None], vec![p(0.0, 5.0, 0.0)])
@@ -2905,7 +2933,12 @@ mod tests {
                 .map(|run| run.length())
         };
         below(from(vec![p(1.0, 1.0, 0.0)]), 1.0, 1e-12, "the segment");
-        below(from(vec![p(0.0, 0.25, 0.0)]), 0.25, 1e-12, "a nearer vertex");
+        below(
+            from(vec![p(0.0, 0.25, 0.0)]),
+            0.25,
+            1e-12,
+            "a nearer vertex",
+        );
     }
 
     /// **At a box scalar the near run of a thin strip is certified and

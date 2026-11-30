@@ -341,36 +341,11 @@ fn a_sector_parallel_at_a_short_arm_is_coplanar_only_if_its_bounds_read_on() {
     );
 }
 
-/// The embedding ask on the `∩` of
-/// [`a_sector_parallel_at_a_short_arm_is_coplanar_only_if_its_bounds_read_on`]:
-/// a sliver 10 m long and 1 mm wide whose top (a piece of the block's
-/// `z = 0`) and bottom (the wedge's tilted face) share its 1 mm tip
-/// edge and part at 5e-8 rad, so they are within ε of each other for
-/// about 20 mm from it and 500ε apart at the far end.
-///
-/// **It reads `Embedded`.** The question levers the pair's departure
-/// at how far the narrower face runs from what the two share
-/// (`[topology.tiers]`), read from tier 3's verdict as the farthest
-/// each face stands from the tip edge's line: both run the sliver's
-/// 10 m from it. The two faces' summed sine there is 500ε, past the
-/// band, so the pair is certified. The run is not the 20 mm over which
-/// the faces stay within ε of each other: that stretch is a statement
-/// about the pair's separation, not about either face, and reading it
-/// as the lever is what
-/// `the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous`
-/// holds open. The verdict and the receipt are the ones the pair's
-/// reach read before
-/// `the-embedding-question-reads-tier-3s-class-and-the-pairs-extent-from-the-verdict`.
-///
-/// Before `a-plane-cell-holding-both-sides-of-a-thin-face-is-read-only-below-its-width`
-/// it read `Budget(Pairs)` on the top against a long side wall, a face
-/// 10 m long and at most 500ε tall that no presentation read. That row
-/// presents the wall's end, so the walk now finishes, and its pair
-/// counts are pinned: they are the same at 1e-9, 1e-6 and 1e-12.
-#[test]
-fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_read() {
+/// The embedding ask on the sector sliver whose far end stands
+/// `dip_zeros` zero thresholds below the block's top.
+fn sector_sliver_ask(dip_zeros: f64) -> topo::clearance::EmbeddingReport {
     let tol = Tol::witness();
-    let dip = DIP * tol.eps();
+    let dip = dip_zeros * tol.eps();
     let block = common::finished(
         "block",
         common::brick::<f64>((0.0, 20.0), (0.0, 20.0), (-20.0, 0.0), tol),
@@ -382,7 +357,7 @@ fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_re
     let wedge = common::finished("wedge", common::mapped_cube(point, tol), tol);
     let meet = body_of(intersect(&block, &wedge, tol), "tilted wedge: ∩");
     let geometric = topo::geometric(&meet, tol).expect("the ∩ passes tier 3's local battery");
-    let report = topo::clearance::embedded(
+    topo::clearance::embedded(
         &geometric,
         meet.faces().map(|(k, _)| k).collect(),
         Band::linear(tol).unwrap(),
@@ -390,7 +365,65 @@ fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_re
             max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
         },
+    )
+}
+
+/// **The same sliver 20ε apart at its far end is not certified: it
+/// runs out of depth.** Its reading beside the tip edge is about two
+/// bands (9.61 m at 2e-9 rad), past the band, but the walk does not
+/// finish: the cells clear of the tip edge are read by distance, and
+/// the two faces stay inside the band for metres. A valid body refused,
+/// pinned as it reads
+/// (`work/embed/a-pair-past-the-band-beside-a-shallow-wedge-refuses-on-its-budget.md`,
+/// re-measured after the lever beside a shared cell became the near
+/// run: the refusal is the walk's and not the lever's).
+#[test]
+fn the_sector_sliver_twenty_epsilon_apart_at_its_far_end_runs_out_of_depth() {
+    let report = sector_sliver_ask(20.0);
+    assert!(
+        matches!(
+            report.verdict,
+            topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Budget {
+                stop: topo::clearance::CellBudget::Depth { .. },
+                ..
+            })
+        ),
+        "{report:?}"
     );
+}
+
+/// The embedding ask on the `∩` of
+/// [`a_sector_parallel_at_a_short_arm_is_coplanar_only_if_its_bounds_read_on`]:
+/// a sliver 10 m long and 1 mm wide whose top (a piece of the block's
+/// `z = 0`) and bottom (the wedge's tilted face) share its 1 mm tip
+/// edge and part at 5e-8 rad, so they are within ε of each other for
+/// about 20 mm from it and 500ε apart at the far end.
+///
+/// **It reads `Embedded`.** The question levers the pair's departure
+/// at how far the narrower face runs out from what the two share to
+/// where it first ends (`[topology.tiers]`), read from tier 3's verdict.
+/// Each face's nearest part that does not meet the tip edge is a far
+/// vertex, 10.05 m from the edge's own span (past its end, along the
+/// slant), and each face's far side stands 9.61 m from the edge's line:
+/// the far side caps the run at 9.61 m. The sine of the angle between
+/// the faces times that is about 480ε, past the band, so the pair is
+/// certified. The run is not the 20 mm over which the faces stay within
+/// ε of each other: no part of either boundary ends there.
+///
+/// Before
+/// `the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`
+/// the run was the far side alone and the rate the two faces' sines
+/// summed: the same 9.61 m and, at this angle, the same product. The
+/// verdict and the receipt did not move.
+///
+/// Before `a-plane-cell-holding-both-sides-of-a-thin-face-is-read-only-below-its-width`
+/// it read `Budget(Pairs)` on the top against a long side wall, a face
+/// 10 m long and at most 500ε tall that no presentation read. That row
+/// presents the wall's end, so the walk now finishes, and its pair
+/// counts are pinned: they are the same at 1e-9, 1e-6 and 1e-12.
+#[test]
+fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_read() {
+    let report = sector_sliver_ask(DIP);
     assert!(
         matches!(report.verdict, topo::clearance::Embedding::Embedded),
         "the sector's sliver reads Embedded at its faces' run: {report:?}"

@@ -15,8 +15,8 @@
 use crate::Body;
 use crate::clearance::{Budgets, Embedding, EngineRefusal};
 use crate::construction::{FaceSurface, MefSite, MevSite};
-use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
 use crate::injective::CertificateArm;
+use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
 use crate::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use geom_core::{Band, Point3, Tol};
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,10 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 type P = [f64; 3];
 
 /// A scalar the verdict door reads a body at.
-trait Lane:
-    geom_core::Certifies + geom_core::CertifiedBounds + crate::props::AtRestPolicy
-{
-}
+trait Lane: geom_core::Certifies + geom_core::CertifiedBounds + crate::props::AtRestPolicy {}
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds + crate::props::AtRestPolicy> Lane for T {}
 
 fn tol() -> Tol {
@@ -247,7 +244,8 @@ const POSES: [Pose; 5] = [
 /// A plane-faced body in `pose`: straight edges, a Newell plane on
 /// every face, every edge described as its two faces' intersection.
 fn polyhedron<T: Lane>(corners: &[(&'static str, P)], faces: &Faces, pose: Pose) -> Built<T> {
-    let corners: Vec<(&'static str, P)> = corners.iter().map(|&(n, p)| (n, (pose.map)(p))).collect();
+    let corners: Vec<(&'static str, P)> =
+        corners.iter().map(|&(n, p)| (n, (pose.map)(p))).collect();
     let reversed: Vec<(&'static str, Vec<&'static str>)> = faces
         .iter()
         .map(|&(name, cycle)| {
@@ -604,7 +602,10 @@ fn a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair() {
 /// chords alone (the control's near run then falls a bulge short).
 #[test]
 fn a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair() {
-    for (pose, shift) in [("as built", [0.0; 3]), ("a hundred units out", [100.0, -100.0, 100.0])] {
+    for (pose, shift) in [
+        ("as built", [0.0; 3]),
+        ("a hundred units out", [100.0, -100.0, 100.0]),
+    ] {
         let what = format!("the revolved notch, {pose}");
         the_pair_answers::<f64>(&what, &|a| the_revolved_notch(a, shift));
         the_pair_answers::<geom_core::Interval>(&what, &|a| the_revolved_notch(a, shift));

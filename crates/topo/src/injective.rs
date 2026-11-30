@@ -23789,7 +23789,10 @@ mod margin_reach_rows {
         let unit = Some(fixture_lever(iv0(1.0)));
         let sine = iv0(1.2 * band().escalate());
         assert!(parts(Parting::Off(sine), &plane, unit, band()), "a plane");
-        assert!(!parts(Parting::Off(sine), &graph, unit, band()), "the graph");
+        assert!(
+            !parts(Parting::Off(sine), &graph, unit, band()),
+            "the graph"
+        );
     }
 
     /// **The class tier 3 kept decides which arguments run.** One fold,

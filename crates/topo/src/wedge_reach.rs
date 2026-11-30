@@ -351,7 +351,9 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         }
         let curve = edge.certified()?;
         let chords = Rc::new(geom_brep::Chords::of(curve.carrier(), curve.params()));
-        self.chords.borrow_mut().insert(edge.key(), Rc::clone(&chords));
+        self.chords
+            .borrow_mut()
+            .insert(edge.key(), Rc::clone(&chords));
         Some(chords)
     }
 
@@ -660,12 +662,7 @@ mod rows {
     /// The unit circle's quarter arc from `k` quarter turns on, as the
     /// edge `k + 1` between the vertices `k + 1` and `k + 2` (mod 4).
     fn quarter(k: u64, uses: usize) -> (EdgeKey, Part<f64>) {
-        let circle = Curve3::circle(
-            Point3::origin(),
-            Vec3::unit_z(),
-            1.0,
-            Vec3::unit_x(),
-        );
+        let circle = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
         let h = core::f64::consts::FRAC_PI_2;
         let span = (h * k as f64, h * (k + 1) as f64);
         let part = Part {
@@ -710,7 +707,11 @@ mod rows {
                 .expect("the arc is on the cap")
                 .map(|run| run.length())
         };
-        assert_eq!(near(&Beside::Face(&face(&[0, 1, 2, 3]))), None, "a whole wall");
+        assert_eq!(
+            near(&Beside::Face(&face(&[0, 1, 2, 3]))),
+            None,
+            "a whole wall"
+        );
         let chord = 2.0_f64.sqrt();
         for (what, got) in [
             ("a quarter wall", near(&Beside::Face(&face(&[0])))),
@@ -732,7 +733,10 @@ mod rows {
             None,
             "across a seam: the two edges used twice hold every vertex"
         );
-        assert!(cap.near_from_edge(edge(9), &Beside::Alone).is_none(), "off the face");
+        assert!(
+            cap.near_from_edge(edge(9), &Beside::Alone).is_none(),
+            "off the face"
+        );
     }
 
     /// **From a vertex the parts are those that do not hold it**: the
