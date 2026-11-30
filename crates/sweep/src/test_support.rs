@@ -124,7 +124,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{NurbsCurve3, NurbsSurface};
-use geom_core::{Affine3, Band, Bounds, Decide, Point2, Point3, Real, RigidMotion, Vec2, Vec3};
+use geom_core::{Affine3, Band, Decide, Point2, Point3, Real, RigidMotion, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
 use std::sync::Arc;
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
@@ -647,78 +647,6 @@ pub fn dome_profile(r: f64) -> Vec<(Point2<f64>, f64)> {
     ]
 }
 
-/// **Every arc of the latitude rim at radius `rim_r` and station
-/// `rim_y`** — a FIXTURE SELECTION that names one of the rim's arcs,
-/// and the kernel door that hands back the rest.
-///
-/// A rim a chart seam has SPLIT is several edges, and the fillet verbs
-/// take exactly its set: one edge fewer stops at a seam vertex, and a
-/// seam meridian added is a smooth seam the verb leaves as it is. Producing
-/// that set is [`topo::query::rim_of`]'s job and not a fixture's, so
-/// this scan does the half only a fixture can do — find the arc the
-/// suite means, by the radius and station it stated analytically — and
-/// asks the door for the rim whole.
-///
-/// The scan still reads the co-surface exclusion, because it is
-/// choosing a SEED: a sphere's seam meridian is a great circle that can
-/// share a rim's radius and centre exactly, and seeding the door with
-/// one refuses `CoSurface` rather than naming the rim beside it.
-///
-/// Comparison is against a fixed `1e-9`: fixtures state their rims
-/// analytically, so this is a fixture-selection tolerance and not a
-/// kernel predicate. The door it feeds carries no tolerance at all.
-///
-/// Generic over the scalar so the interval lane selects its rims through
-/// the same door: the comparison reads both bounds of the stored
-/// enclosure, which at `f64` is the value itself. The bound is the SOLE
-/// `Bounds` the scope rule allows a driver to write (`Real` comes with
-/// it); nothing here decides — a fixture selector reads.
-///
-/// # Panics
-///
-/// If the door refuses the arc this scan chose. Every refusal is a
-/// statement about the FIXTURE (its rim is open, its arcs are not one
-/// rim), so it is louder as a panic here than as an empty answer.
-/// A radius and station no arc sits at stays an empty answer, which is
-/// what a suite asserting a rim's absence means by it.
-#[must_use]
-pub fn rim_arcs_at<T: Bounds>(body: &Body<T>, rim_r: f64, rim_y: f64) -> Vec<EdgeKey> {
-    match arcs_at(body, rim_r, rim_y).first() {
-        None => Vec::new(),
-        Some(seed) => topo::query::rim_of(body, *seed).unwrap_or_else(|e| {
-            panic!("the rim at radius {rim_r}, station {rim_y} is one rim, got {e}")
-        }),
-    }
-}
-
-/// **The ONE edge of the rim at radius `rim_r` and station `rim_y`** —
-/// [`rim_arcs_at`]'s answer for a fixture whose rim is a single closed
-/// edge, in the shape a caller that holds one key needs.
-///
-/// Carries no scan and no window of its own: the selection is
-/// [`arcs_at`]'s and the rim is [`topo::query::rim_of`]'s. What it adds
-/// is the fixture's claim that this rim is ONE edge, said once here
-/// instead of at every suite that wants a key rather than a set.
-///
-/// `f64` where [`rim_arcs_at`] is generic: the interval lane blends the
-/// rim as the SET the door hands back, so the key shape has no caller
-/// there and buys no [`Bounds`] bracket read of its own.
-///
-/// # Panics
-///
-/// If the rim at that radius and station is not exactly one edge — an
-/// empty answer (no arc sits there) included, because a caller holding
-/// a key has no way to say "no rim".
-#[must_use]
-pub fn one_edge_rim_at(body: &Body<f64>, rim_r: f64, rim_y: f64) -> EdgeKey {
-    match rim_arcs_at(body, rim_r, rim_y)[..] {
-        [only] => only,
-        ref many => {
-            panic!("the rim at radius {rim_r}, station {rim_y} is one closed edge, got {many:?}")
-        }
-    }
-}
-
 /// **An L prism's reflex vertical edge and one floor edge of its
 /// corner**: the edge of `body` standing at plan point `(x, y)` and the
 /// edge in the floor `z = 0` from that corner along `y = const`, each
@@ -763,51 +691,6 @@ pub fn reflex_edge_and_floor_leg(body: &Body<f64>, (x, y): (f64, f64)) -> [EdgeK
     [reflex, floor_leg]
 }
 
-/// **The circle edges at radius `rim_r` and station `rim_y` whose two
-/// supports are different surfaces**, in key order — the raw scan, and
-/// deliberately NOT a rim.
-///
-/// [`rim_arcs_at`] seeds the rim door from this, and one suite wants
-/// the scan itself: a PARTIALLY revolved body's equator is a set of
-/// open arcs on one circle that no rim door will hand back, because
-/// they are not one. Selecting them is a fixture's job; what the door
-/// says about them is the row's subject.
-///
-/// **Retiring**: a rim is selected by the record its builder returns
-/// ([`RevolvedBody::rim`], [`ExtrudedBody::cap_rim`],
-/// [`RealizedBody`]), and this scan goes once its last caller has moved
-/// (`seed-finder-home-reads-only-the-y-station`). Its station is
-/// `center.y` and nothing else, the premise a posed body breaks and a
-/// record-named rim does not have
-/// (`review_blend4_r4_probes::a_domes_vertex_names_the_same_rim_after_posing`).
-///
-/// The `1e-9` and the sole [`Bounds`] bound are [`rim_arcs_at`]'s, for
-/// its reasons.
-#[must_use]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
-pub fn arcs_at<T: Bounds>(body: &Body<T>, rim_r: f64, rim_y: f64) -> Vec<EdgeKey> {
-    let near = |x: T, want: f64| (x.lo() - want).abs() < 1e-9 && (x.hi() - want).abs() < 1e-9;
-    body.edges()
-        .filter_map(|(k, e)| {
-            let c = body.get_curve_geom(e.curve)?.certified()?;
-            let geom::Curve3::Circle(conic_k) = *c.carrier() else {
-                return None;
-            };
-            let frame = conic_k.frame();
-            let center = frame.origin();
-            let radius = conic_k.radius();
-            if !near(radius, rim_r) || !near(center.y, rim_y) {
-                return None;
-            }
-            let sides = topo::readback::edge_sides(body, k).ok()?;
-            (sides.plus.surface != sides.minus.surface).then_some(k)
-        })
-        .collect()
-}
-
 /// **The waisted body**: two cones meeting at radius `0.5` —
 /// `(0,0)→(1,0)→(0.5,0.5)→(1,1)→(0,1)` revolved fully. The waist rim is
 /// CONCAVE (the void wedge at the waist vertex is 90°) and the base and
@@ -815,7 +698,7 @@ pub fn arcs_at<T: Bounds>(body: &Body<T>, rim_r: f64, rim_y: f64) -> Vec<EdgeKey
 /// on the walls' seam vertex. The closed-rim suites' concave
 /// fixture, beside its own convex twins.
 ///
-/// Its rims, for [`rim_arcs_at`]: waist `(0.5, 0.5)`, base `(1, 0)`,
+/// Its rims ([`waisted_rims`]): waist `(0.5, 0.5)`, base `(1, 0)`,
 /// top `(1, 1)`. Its volume is two frusta, `7π/12`.
 pub fn waisted(tol: Tol) -> Body<f64> {
     waisted_at(tol)
@@ -1145,7 +1028,7 @@ pub fn prism_at<T: Decide + topo::AtRestPolicy>(
 /// revolve mints four walls and every latitude rim as ONE closed edge;
 /// its two sphere rims share the sphere wall, its cap rims the caps.
 ///
-/// Its rims, for [`rim_arcs_at`]: sphere-lo `(√3.75, −0.5)`, sphere-hi
+/// Its rims ([`sphere_zone_rims`]): sphere-lo `(√3.75, −0.5)`, sphere-hi
 /// `(√3, 1)`, bore-lo `(bore, −0.5)`, bore-hi `(bore, 1)`.
 pub fn sphere_zone(bore: f64, rev: crate::Revolution<f64>, tol: Tol) -> Body<f64> {
     keyed::sphere_zone(bore, rev, tol).body
@@ -1169,7 +1052,7 @@ pub mod sphere_zone_rims {
 /// cone to the lip `(0.2, 1.2)`, top disk — every wall one band and
 /// every latitude rim one closed edge on its wall's seam vertex.
 ///
-/// Its rims, for [`rim_arcs_at`]: neck `(1, 0)`, shoulder
+/// Its rims ([`lantern_rims`]): neck `(1, 0)`, shoulder
 /// `(0.8, 0.6)`, lip `(0.2, 1.2)`.
 pub fn lantern(tol: Tol) -> Body<f64> {
     keyed::lantern(tol).body
@@ -2140,47 +2023,6 @@ pub fn bored_cylinder(a: f64, d: f64, outer_phi: f64, tol: Tol) -> Body<f64> {
     keyed::bored_cylinder(a, d, outer_phi, tol).body
 }
 
-/// The whole rim at radius `r` in the plane `z = z0` of a `z`-extruded
-/// body, selected by its carrier's stored circle and by whether that
-/// circle's centre is OFF the `z` axis — the discriminator a bored
-/// cylinder's two coplanar rims need, since both are circles in one
-/// plane.
-pub fn z_rim(body: &Body<f64>, r: f64, z0: f64, off_axis: bool) -> Vec<EdgeKey> {
-    let found = circle_arcs_where(body, |center, radius, axis| {
-        (radius - r).abs() < 1e-9
-            && (center.z - z0).abs() < 1e-9
-            && axis.z.abs() > 0.9
-            && (center.x.hypot(center.y) > 0.1) == off_axis
-    });
-    let seed = *found.first().expect("the rim's seed edge");
-    topo::query::rim_of(body, seed).expect("one rim")
-}
-
-/// Every edge whose stored carrier is a circle that `pick` accepts
-/// (centre, radius, axis), in key order — the seed scan [`z_rim`] and
-/// [`circle_arcs_at_z`] share.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
-fn circle_arcs_where(
-    body: &Body<f64>,
-    pick: impl Fn(Point3<f64>, f64, Vec3<f64>) -> bool,
-) -> Vec<EdgeKey> {
-    body.edges()
-        .filter(|(_, e)| {
-            matches!(
-                body.get_curve_geom(e.curve)
-                    .and_then(|g| g.certified())
-                    .map(|c| c.carrier()),
-                Some(geom::Curve3::Circle(c))
-                    if pick(c.frame().origin(), c.radius(), c.axis())
-            )
-        })
-        .map(|(k, _)| k)
-        .collect()
-}
-
 /// The rod's radius, meters.
 pub const ROD_R: f64 = 0.5;
 /// The flat's distance from the rod's axis, meters.
@@ -2741,40 +2583,6 @@ pub fn arc_polygon(n: usize, r: f64, c: Point2<f64>) -> Vec<(Point2<f64>, f64)> 
             (Point2::new(c.x + r * th.cos(), c.y + r * th.sin()), bulge)
         })
         .collect()
-}
-
-/// **The rim at station `z`** of the extruded fixtures above: the
-/// first arc (key order) whose stored carrier is a circle centred at
-/// `z` seeds [`topo::query::rim_of`], and the door hands back the rim
-/// whole, in its own order.
-///
-/// The z-poled twin of [`rim_arcs_at`]'s seed scan, an instance
-/// `work/strut/seed-finder-home-reads-only-the-y-station` records
-/// against the day the home reads a station on either axis. Each
-/// builder above mints one circle per station (the seams it leaves are
-/// lines, so no co-surface circle exists), which this checks by
-/// requiring the rim to be every circle arc at `z` — two rims at one
-/// station are then a loud fixture bug rather than a silent half.
-///
-/// # Panics
-///
-/// If the door refuses the seed, or the rim is not every circle arc
-/// at `z`. A station no arc sits at is an empty answer.
-#[must_use]
-pub fn circle_arcs_at_z(body: &Body<f64>, z: f64) -> Vec<EdgeKey> {
-    let found = circle_arcs_where(body, |center, _, _| (center.z - z).abs() < 1e-9);
-    let Some(&seed) = found.first() else {
-        return Vec::new();
-    };
-    let rim = topo::query::rim_of(body, seed)
-        .unwrap_or_else(|e| panic!("the rim at station z = {z} is one rim, got {e}"));
-    let mut sorted = rim.clone();
-    sorted.sort();
-    assert_eq!(
-        sorted, found,
-        "one rim at station z = {z}: it is every circle arc there"
-    );
-    rim
 }
 
 /// **A full revolve's rim is one closed edge** — the fact a suite

@@ -3434,7 +3434,7 @@ mod turn_verdict_rows {
 mod coaxial_spine_rows {
     use super::*;
     use crate::blend::arms::{Branch, Meridian, sheet_center};
-    use crate::test_support::{corners, finished, revolved_about_y, rim_arcs_at};
+    use crate::test_support::{corners, finished, keyed};
     use geom_core::Tol;
 
     /// **A ball centre past the axis mints its spine at its distance from
@@ -3457,16 +3457,14 @@ mod coaxial_spine_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let t30 = (core::f64::consts::PI / 6.0).tan();
-        let body = finished(
-            "body",
-            revolved_about_y(
-                corners(&[(0.1, 0.0), (1.0, 0.0), (0.2, 0.8 * t30), (0.1, 0.8 * t30)]),
-                crate::Revolution::Full,
-                tol,
-            ),
+        let frustum = keyed::revolved_about_y(
+            corners(&[(0.1, 0.0), (1.0, 0.0), (0.2, 0.8 * t30), (0.1, 0.8 * t30)]),
+            crate::Revolution::Full,
             tol,
         );
-        let edges = rim_arcs_at(&body, 1.0, 0.0);
+        let body = finished("body", frustum.body.clone(), tol);
+        // The base rim: profile vertex `(1, 0)`.
+        let edges = frustum.rim_in(&body, 0, 1);
         assert!(!edges.is_empty(), "the base rim");
         for (r, swallowed) in [(0.3, true), (0.5, false)] {
             for &edge in &edges {
