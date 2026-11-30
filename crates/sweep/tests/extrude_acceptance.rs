@@ -904,7 +904,7 @@ fn an_extruded_box_and_an_euler_box_describe_every_edge_alike() {
 fn a_profile_with_no_loops_refuses_at_every_sweep() {
     use sweep::{LoftError, ProfileRefusal, Revolution, RevolveAxis, RevolveError, SkinError};
     const WORDS: &str =
-        "profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
+        "the profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
     let tol = Tol::witness();
     let at = |z: f64| SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
     let empty = Profile::<f64>::new(at(0.0), vec![])

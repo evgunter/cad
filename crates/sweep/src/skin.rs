@@ -231,9 +231,9 @@ impl core::fmt::Display for SegmentError {
                 "an arc leaves {which} undecided over the values it stands for, reading \
                  {margin} from the breakpoint. Recourse: narrow the range of the arc's endpoints \
                  or bulge until that reading clears the breakpoint; if the width is rounding \
-                 alone (a constant sweep of exactly a full turn), {POINT_SCALAR_LEVER}"
+                 alone (a constant sweep of exactly a full turn), {SEGMENT_SCALAR_LEVER}"
             ),
-            Self::Structure(e) => spline_refused(f, "the segment's", e),
+            Self::Structure(e) => spline_refused(f, "a segment's", e, SEGMENT_SCALAR_LEVER),
         }
     }
 }
@@ -452,10 +452,13 @@ pub enum SkinError {
 }
 
 /// The lever a loft or path sweep refused over a value that is no point
-/// holds: the scalar it is evaluated in. A segment's refusal ends with
-/// it too, since the loft or sweep that converts the segment is what the
-/// user evaluates.
+/// holds: the scalar it is evaluated in.
 const POINT_SCALAR_LEVER: &str = "evaluate the loft or sweep at a point scalar";
+
+/// The same lever in a segment's own words, which name no door: a
+/// segment converts alone ([`segment_curve`]) as well as inside a loft or
+/// path sweep, and its refusal names no loft.
+const SEGMENT_SCALAR_LEVER: &str = "evaluate at a point scalar";
 
 /// Whether a spline's refusal is over a value that is no point, or
 /// undecided over the values it stands for: the scalar the loft or path
@@ -473,19 +476,17 @@ const fn scalar_limit(e: &SplineError) -> bool {
 }
 
 /// **A spline's refusal of validated construction**, `whose` spline it
-/// is: the scalar lever where [`scalar_limit`] holds, the kernel's limit
-/// otherwise. The one sentence a segment's curve and the skin's built
-/// spline refuse in.
+/// is: `lever`, the scalar lever in the refuser's own words, where
+/// [`scalar_limit`] holds, the kernel's limit otherwise. The one sentence
+/// a segment's curve and the skin's built spline refuse in.
 fn spline_refused(
     f: &mut core::fmt::Formatter<'_>,
     whose: &str,
     e: &Built<SplineError>,
+    lever: &str,
 ) -> core::fmt::Result {
     if scalar_limit(e.refusal()) {
-        write!(
-            f,
-            "{whose} spline refused: {e}. Recourse: {POINT_SCALAR_LEVER}"
-        )
+        write!(f, "{whose} spline refused: {e}. Recourse: {lever}")
     } else {
         write!(f, "{whose} spline refused: {e}. {KERNEL_LIMIT_RECOURSE}")
     }
@@ -642,7 +643,7 @@ impl core::fmt::Display for SkinError {
                 "a knot edit of the sections refused: {e}. {}",
                 knot_edit_ending(e.refusal())
             ),
-            Self::Structure(e) => spline_refused(f, "the skin's", e),
+            Self::Structure(e) => spline_refused(f, "the skin's", e, POINT_SCALAR_LEVER),
         }
     }
 }
