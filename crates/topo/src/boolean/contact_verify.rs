@@ -292,6 +292,60 @@ pub(crate) fn tangency_reading<T: Decide>(
     )
 }
 
+/// **Whether the table's in-band reading `diag` is a bend that changes
+/// sign along `carrier`**: the table refused on its second-order row
+/// ([`SECOND_ORDER`]), and on the certification schedule over `[t0, t1]`
+/// the signed relative curvature `κ_rel` reads definitely positive at one
+/// sample and definitely negative at another ([`signs_both_ways`]), each
+/// levered as the table levers it.
+///
+/// **The tangency is the caller's premise**, not this reading's: the
+/// table stops at its first refusing sample, so it has not read the
+/// first-order rows at every sample. The glue door asks this only of a
+/// rim the routing read as the seam all round
+/// ([`crate::rim_wedge::RimRouting::Seam`]: tangent planes, outward
+/// normals aligned, at every station). There `κ_rel` is continuous along
+/// the rim, so opposite signs pass through zero between them and the
+/// sheets cross there, a decided pose that no tolerance makes one contact.
+/// The schedule is the table's first, not its refinement
+/// (`work/tang/the-bend-sign-reading-keeps-its-own-copy-of-the-tables-schedule.md`).
+#[allow(clippy::too_many_arguments)]
+pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
+    diag: &Indeterminate,
+    s1: &geom::Surface<T>,
+    s2: &geom::Surface<T>,
+    carrier: &Curve3<T>,
+    t0: T,
+    t1: T,
+    band: Band,
+) -> bool {
+    if diag.predicate != Some(SECOND_ORDER) {
+        return false;
+    }
+    let extent = geom_brep::edge_extent_sup(carrier, t0, t1);
+    signs_both_ways((0..CERT_SAMPLES).map(|i| {
+        let (p, tau) = carrier.ders1(schedule_param(t0, t1, i, CERT_SAMPLES));
+        let arm = geom_brep::folded_lever_arm(s1, s2, p, extent);
+        let bend = Margin::sagitta(tangent_jet(s1, s2, p, tau).kappa_rel, arm);
+        crate::validate::decide("contact_tangent_bend_sign", bend, band)
+    }))
+}
+
+/// Whether `readings` hold a definite positive and a definite negative.
+/// A zero, an in-band reading and a poisoned one are evidence of neither
+/// sign.
+fn signs_both_ways(readings: impl IntoIterator<Item = Result<Sign, Indeterminate>>) -> bool {
+    let mut seen = [false; 2];
+    for reading in readings {
+        match reading {
+            Ok(Sign::Positive) => seen[0] = true,
+            Ok(Sign::Negative) => seen[1] = true,
+            Ok(Sign::Zero) | Err(_) => {}
+        }
+    }
+    seen == [true, true]
+}
+
 /// What the table is asked to verify.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Claim {
@@ -1657,6 +1711,109 @@ mod tests {
             at.map(|d| d.sign),
             [Sign::Negative, Sign::Positive],
             "the earlier sample's reading first: {at:?}"
+        );
+    }
+
+    /// **A rim whose bend changes sign is read so, and only that one**:
+    /// a cylinder of radius 1 about `z` and a torus about the line
+    /// through `(3, 0, 2)` along `y`, major radius 3 and minor 1, share the
+    /// rim of radius 1 at `z = 2`, where the torus's curvature across the
+    /// rim passes through zero at `y = ±1`. The table refuses on its
+    /// second-order row, and the stations read the bend both signs. A
+    /// sphere of radius 1 on the rim's centre bends one way all round, and
+    /// a reading on another row is not the bend's.
+    #[test]
+    fn a_rim_whose_bend_changes_sign_reads_both_signs_at_its_stations() {
+        let frame = |c: [f64; 3], a: [f64; 3], u: [f64; 3]| {
+            geom::Frame::new(
+                Point3::from_array(c),
+                Vec3::from_array(a),
+                Vec3::from_array(u),
+            )
+        };
+        let cylinder = Surface::Cylinder {
+            frame: frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+            radius: 1.0,
+        };
+        let torus = Surface::Torus {
+            frame: frame([3.0, 0.0, 2.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]),
+            major_radius: 3.0,
+            minor_radius: 1.0,
+        };
+        let sphere = Surface::Sphere {
+            frame: frame([0.0, 0.0, 2.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+            radius: 1.0,
+        };
+        let rim = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 2.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            1.0,
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let turn = std::f64::consts::TAU;
+        let TangentVerdict::InBand(diag) =
+            tangency_reading(&cylinder, false, &torus, false, &rim, 0.0, turn, band())
+        else {
+            panic!("the bend's zeros keep the table from certifying the rim");
+        };
+        assert_eq!(
+            diag.predicate,
+            Some(SECOND_ORDER),
+            "on the second-order row"
+        );
+        assert!(
+            bend_changes_sign(&diag, &cylinder, &torus, &rim, 0.0, turn, band()),
+            "the torus bends both ways across the rim"
+        );
+        assert!(
+            !bend_changes_sign(&diag, &cylinder, &sphere, &rim, 0.0, turn, band()),
+            "the sphere bends one way all round"
+        );
+        let elsewhere = Indeterminate {
+            predicate: Some("contact_tangent_parallel"),
+            ..diag
+        };
+        assert!(
+            !bend_changes_sign(&elsewhere, &cylinder, &torus, &rim, 0.0, turn, band()),
+            "a reading on another row is not the bend's"
+        );
+    }
+
+    /// **Only a definite sign of each kind is a bend that changes sign**:
+    /// one decided sign beside in-band stations, and every station in band
+    /// (an osculating pair), read no change, so a reading that counted an
+    /// escalation as either sign turns one of them.
+    #[test]
+    fn an_in_band_station_is_evidence_of_no_sign() {
+        use Sign::{Negative, Positive, Zero};
+        let in_band = || {
+            Err(Indeterminate {
+                margin: geom_core::MarginDiag::value(0.5 * band().zero()),
+                band: band(),
+                predicate: Some("contact_tangent_bend_sign"),
+                terminal_sliver: false,
+            })
+        };
+        let reads = |r: Vec<Result<Sign, Indeterminate>>| signs_both_ways(r);
+        assert!(
+            reads(vec![Ok(Positive), in_band(), Ok(Negative)]),
+            "both signs decided"
+        );
+        assert!(
+            !reads(vec![Ok(Positive), in_band(), Ok(Positive), in_band()]),
+            "one decided sign beside in-band stations"
+        );
+        assert!(
+            !reads(vec![Ok(Negative), in_band(), Ok(Negative), in_band()]),
+            "the other decided sign beside in-band stations"
+        );
+        assert!(
+            !reads(vec![in_band(), in_band(), in_band()]),
+            "every station in band, an osculating pair"
+        );
+        assert!(
+            !reads(vec![Ok(Positive), Ok(Zero), Ok(Positive)]),
+            "a decided zero is no sign"
         );
     }
 }
