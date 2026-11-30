@@ -1653,3 +1653,13 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **`meet` exposes no stretch extent** for an end meeting (`Hit::End(SpanEnd)` carries no interval). That is the one piece of new plumbing, in geom-brep.
   - **Where the follow-up lands:** topo and geom-brep, not `curve_pair`'s walk. Posted on PR 7887 for Ev.
 - 2026-11-30 06:40Z — **PR 7887's body updated in place** with the boundary-pass measurement. **PR 7876's interim** (head `a2448b62`) sent to the same confirming reviewer, `session_01VyvYnLpCMjJbpcoTzaqHbw`, for a whole-unit FULL review, with six claims.
+- 2026-11-30 07:05Z — **PR 7876 interim's confirming review** (head `a2448b62`; reviewer `session_01VyvYnLpCMjJbpcoTzaqHbw`, Fable 5.2; evidence `splice/review-7876c-19cb` @ `335d0436`): **APPROVE-WITH-FIXES**, no MAJOR.
+  - **Held:** the exit is gone; the in-walk ball is sound; the end-band settle is `place_param`'s rule, and stricter; the band probe is kept at every δ and ε; the pncad red is main's.
+  - **MINORs, all DEMONSTRATED row gaps:**
+    - the in-walk ball row passes at 1e-6 without the ball;
+    - no row says a refusal never turns a piece Off;
+    - no row says a gap chord is not the end's;
+    - mutants E, F, G and H survive.
+  - **Style:** two filings overstate the fix; the module doc's limit cites nothing.
+  - **NOTE:** the demos job was skipped on this head.
+  - **All taken.** A small fix pass is sent, and it gets the orchestrator's read.
