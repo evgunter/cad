@@ -149,13 +149,12 @@ fn review_r1_steinmetz_by_seam_placement() {
 /// pair (two unit cylinders, axes `z` and `y`, length 4): with each
 /// cylinder spun about its own axis, the same two solids, and their
 /// seams away from the tangent rulings, the union builds at the closed
-/// form `8π − 16/3`. With the seams where the extrusion puts them, one
-/// seam ruling of each is exactly tangent to the partner wall. On PR
-/// 5993's merge base that refused `CurvedPierceUnsupported` (the
-/// kernel's frontier); on its head it escalates
-/// `WallRoots(Discriminant)`, "move the parts so the edge clearly
-/// crosses the wall or clearly misses it": a lever on an edge the user
-/// never drew, for a pair the kernel builds once the seam is elsewhere.
+/// form `8π − 16/3`. With the seams where the extrusion puts them, each
+/// seam ruling is exactly tangent to the partner wall, at a point where
+/// the section crosses itself. That touch never escalates to "move the
+/// parts so the edge clearly crosses the wall or clearly misses it": a
+/// lever on an edge the user never drew, for a pair the kernel builds
+/// wherever the seam is ([`review3_the_seamed_pair_builds`]).
 #[test]
 fn review_r1_a_seam_touch_is_not_the_users_lever() {
     let tol = Tol::witness();
@@ -251,32 +250,29 @@ fn review3_where_the_escalations_stand() {
     }
 }
 
-/// **Review 3 (PR 5993): the seamed Steinmetz pair's seam touch is no
-/// user's lever, located or not.** [`review_r1_a_seam_touch_is_not_the_users_lever`]
-/// rejects only `Escalated`, but the head routes every span-path door
-/// escalation through `CurvedPierceEscalated`, so a seam touch read in
-/// the gap would pass it. Its seam ruling is exactly tangent to the
-/// partner wall at a node of the pair's section, where it crosses both
-/// bisector planes at one point: the factored read refuses it at the node
-/// (`NodeUnbuilt`, `NodeWhy::GermOnNode`; C5), a limit that offers no
-/// lever, where the quadric door's frontier stood before.
+/// **The seamed Steinmetz pair builds.** Its seam rulings are exactly
+/// tangent to the partner wall, a decided Zero between each ruling's two
+/// bisector-plane crossings: one crossing, at a node of the section,
+/// where the seam is split and the node minted. The union meets the
+/// closed form `8π − 16/3`, as the spun pair's does.
 #[test]
-fn review3_the_seam_touch_keeps_the_frontier() {
+fn review3_the_seamed_pair_builds() {
     let tol = Tol::witness();
     let seamed = topo::union(
         &finished("A", cyl_spun(0.0, false), tol),
         &finished("B", cyl_spun(0.0, true), tol),
         tol,
     );
+    let Ok(topo::BooleanResult::Body(out)) = &seamed else {
+        panic!("the seamed pair builds: {}", kind(&seamed));
+    };
+    let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
+        .expect("the seamed union measures");
+    let want = 8.0 * core::f64::consts::PI - 16.0 / 3.0;
     assert!(
-        matches!(
-            seamed,
-            Err(BooleanError::NodeUnbuilt {
-                why: topo::NodeWhy::GermOnNode,
-                ..
-            })
-        ),
-        "the seam through the node refuses at the node: {}",
-        kind(&seamed)
+        (m.enclosure.volume - want).abs() <= m.enclosure.volume_pad + 1e-9,
+        "the seamed union: {} ± {} vs {want}",
+        m.enclosure.volume,
+        m.enclosure.volume_pad
     );
 }

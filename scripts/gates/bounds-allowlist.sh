@@ -562,7 +562,10 @@ BOUNDS_ALLOWLIST=(
   # `Bounds` their calls do not compile. `section_cert.rs` itself, the
   # classifier and the per-pair rule, reads no box and carries no
   # compound bound, and `section_report` runs at `f64` only.
-  'crates/topo/src/boolean/ops.rs 26 2026-07-29 (M5 PR 8), the driver amendment'
+  # `section_extent_pass` left the seam: it reads the verdicts
+  # `no_crossings_pass` hands it, no body and no box, so it carries no
+  # bound. 26 − 1 = 25.
+  'crates/topo/src/boolean/ops.rs 25 2026-07-29 (M5 PR 8), the driver amendment'
   # reduce.rs's four are the sweep's own doors (`first_unsupported_pair`,
   # `gate_operand_pairs`, `face_tree`, `sweep_direction`); the fifth,
   # `sweep_and_settle`, is the one driver every boolean sweeps through,
@@ -777,7 +780,20 @@ BOUNDS_ALLOWLIST=(
   # `Interval::from_certified`. They are reached only from `nurbs_face`,
   # under `QuadLane::certified`'s first field, so they are the same
   # plumbing at the same door and are never formed at a dual.
-  'crates/topo/src/props/quad_lane.rs 18 M5 PR 11, the certified-quadrature plumbing'
+  # 18 -> 20 (LATHE, the flipped sphere face): `rotational_face`
+  # (`Decide + CertifiedBounds`) is `cut_face_lane`'s rotational arm
+  # moved out whole, the one place the face is assembled from its loops
+  # (assembled once per reader: check 6's side and check 7's volume
+  # each call it, the cost filed at
+  # work/lathe/tier3-lane-side-reading-costs-a-second-per-transversal-body.md);
+  # `material_sign` (`Decide + CertifiedBounds`) hands
+  # that face to `geom_brep::props::quad::rotational_material_sign`, the
+  # side check 6 reads where no closed form reads a face's trims. Both
+  # lift the face's loops through `Interval::from_certified` and are
+  # reached only under `QuadLane::certified`'s fields (`cut_face_rounds`
+  # and `material_sign`), so they are the same plumbing at the same
+  # door and are never formed at a dual.
+  'crates/topo/src/props/quad_lane.rs 20 M5 PR 11, the certified-quadrature plumbing'
   # The clearance engine's door, under the same seam and for the same
   # reason as `QuadLane::certified` (its own ledger paragraph in
   # `real.rs`, after the M5 PR 11 entry): it reads a `Body<T>` at any
@@ -1050,7 +1066,7 @@ BOUNDS_ALLOWLIST=(
   # C2 as ratified on PR 5652 (limbs 1 and 2 owed by every carrier)
   # adds `limb2_offset_sup`, limb 2's one reader for every carrier
   # (a closed form through its enclosing net), at that limb's bound.
-  'crates/geom-brep/src/pcurve_cache.rs 10 M6-2, the SSI rung-3 certificate; C2 2026-10-24 (PR 5652), limb 2 for every carrier kind at the same bound'
+  'crates/geom-brep/src/pcurve_cache.rs 14 M6-2, the SSI rung-3 certificate; C2 2026-10-24 (PR 5652), limb 2 for every carrier kind at the same bound; the limb 2 per-operand net (Limb2Net) and the tangent touch read on the two operands shared partition (touch_enclosure) at that bound, 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2), retroactive Ev review'
   # The fitted lane's door value, beside the bodies it holds:
   # `FittedLane::certified`'s block (`Decide + CertifiedBounds`) is the
   # certification RIGHT the value stands for, so the type cannot be
@@ -1081,7 +1097,7 @@ BOUNDS_ALLOWLIST=(
   # it is public so the at-rest rows can run the limb directly.
   # C2 as ratified on PR 5652 adds `analytic_edge_limbs`, the analytic
   # pair's limbs for a carrier of every kind, at `analytic_rung3`'s bound.
-  'crates/geom-brep/src/edge_nurbs.rs 20 M7-8, the declare-and-check edge lane; the rung-3 tube body at M6-2; its NURBS x NURBS twin (nurbs_pair_limbs) at the same bound; its incidence alone for OnPair (plane_nurbs_incidence) at the same bound; C2 2026-10-24 (PR 5652), the analytic limbs for every carrier kind at the same bound; the pcurve mint'"'"'s image of every carrier on a spline chart (general_chart_image) at chart_image'"'"'s bound, PR 6532 under the M7-8 / C2 precedent, retroactive Ev review; the lane'"'"'s curved-partner twin (curved_nurbs_limbs) and the body the two share (residual_nurbs_limbs) at plane_nurbs_limbs'"'"'s bound, 2026-11-12 under the M7-8 / C2 precedent, retroactive Ev review; necessity in geom-core real.rs'
+  'crates/geom-brep/src/edge_nurbs.rs 24 M7-8, the declare-and-check edge lane; the rung-3 tube body at M6-2; its NURBS x NURBS twin (nurbs_pair_limbs) at the same bound; its incidence alone for OnPair (plane_nurbs_incidence) at the same bound; C2 2026-10-24 (PR 5652), the analytic limbs for every carrier kind at the same bound; the pcurve mint'"'"'s image of every carrier on a spline chart (general_chart_image) at chart_image'"'"'s bound, PR 6532 under the M7-8 / C2 precedent, retroactive Ev review; the lane'"'"'s curved-partner twin (curved_nurbs_limbs) and the body the two share (residual_nurbs_limbs) at plane_nurbs_limbs'"'"'s bound, 2026-11-12 under the M7-8 / C2 precedent, retroactive Ev review; the tangent witness limb 2 and touch (tangent_witness_limb, tangent_touch_limb) at the analytic limbs bound, 2026-11-29 under the C2 precedent (C7), retroactive Ev review; necessity in geom-core real.rs'
   # M7-8's 2026-09-02 amendment, the lane's split as a BOUND: the one
   # DOOR that names the certified body `plane_nurbs_limbs`, the lane's
   # door value `NurbsLane::certified`'s block (`Decide +

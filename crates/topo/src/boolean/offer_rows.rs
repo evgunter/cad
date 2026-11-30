@@ -743,7 +743,7 @@ fn line_run(profile: [(f64, f64); 4]) -> Result<(), BooleanError> {
         (0.0, 1.0),
         tol,
     );
-    let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+    let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
     let mut acc = ContactAcc::default();
     curved_face_arm(
         &x,
@@ -790,7 +790,7 @@ fn arc_on_its_glued_wall() -> Result<(), BooleanError> {
         pairs: vec![GluedPair::read((&x, xw), (&y, yw), GlueClass::Rest, band())],
         ..Glue::none()
     };
-    let declared = GluedPairs::without_struts(&decls, [(xw, yw)].into_iter().collect());
+    let declared = GluedPairs::of_one_carrier(&decls, [(xw, yw)].into_iter().collect());
     let (edge_key, _) = x
         .edges()
         .map(|(k, e)| (k, e.clone()))
@@ -1066,7 +1066,7 @@ fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
         arm: geom_core::test_support::fixture_lever(arm),
         bend: crate::bound_side::FaceBend::Plane,
     };
-    let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+    let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
     let sa = [sector(z, x, 1.0, fca), sector(-y, z, 1.0, fca)];
     let sb = [sector(z, y, arm, fcb), sector(x, z, arm, fcb)];
     resolve_edge_edge(
@@ -2196,7 +2196,6 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::NormalAtConeApex
         | BooleanErrorKind::VertexPairAtConeApex
         | BooleanErrorKind::VertexNearConeAxis
-        | BooleanErrorKind::ResultPinchedAtConeApex
         | BooleanErrorKind::ApexSection
         | BooleanErrorKind::NormalAtSplineCrease
         | BooleanErrorKind::PierceLeverUnread
@@ -2213,6 +2212,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::UnderflowedSectorChord
         | BooleanErrorKind::TangencyUnsupported
         | BooleanErrorKind::RimCuspArmUnbuilt
+        | BooleanErrorKind::RimOverlapArmUnbuilt
         | BooleanErrorKind::HeldPierceUnbuilt
         | BooleanErrorKind::InvalidInput
         | BooleanErrorKind::PairingMismatch
@@ -2264,6 +2264,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::SlitLineCrossed
         | BooleanErrorKind::SlitFaceGlued
         | BooleanErrorKind::CurvedFaceClosesAcrossSlit
+        | BooleanErrorKind::CutOutlineUndecided
         | BooleanErrorKind::SlitFaceClosesMidSlit
         | BooleanErrorKind::LineWedges => Vec::new(),
     }
@@ -2541,31 +2542,73 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     (
         "factored_crossing.rs",
         "factored_crossing",
+        "BooleanDecision::Coincidence",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "factored_crossing",
+        "Coincide::EdgeOnCurvedFace",
+        2,
+    ),
+    (
+        "factored_crossing.rs",
+        "lying_in_bisector",
+        "BooleanDecision::Coincidence",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "lying_in_bisector",
+        "Coincide::EdgeOnCurvedFace",
+        2,
+    ),
+    (
+        "factored_crossing.rs",
+        "lying_in_bisector",
+        "Coincide::VertexOnCurvedFace",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "passes",
+        "BooleanDecision::Coincidence",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "passes",
+        "Coincide::EdgeOnCurvedFace",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "plane_reads",
         "BooleanDecision::VertexOnVertex",
         1,
     ),
     (
         "factored_crossing.rs",
         "factored_crossing",
-        "BooleanDecision::Coincidence",
-        2,
-    ),
-    (
-        "factored_crossing.rs",
-        "factored_crossing",
-        "Coincide::EdgeOnCurvedFace",
-        4,
-    ),
-    (
-        "factored_crossing.rs",
-        "factored_crossing",
         "Coincide::VertexOnCurvedFace",
         1,
     ),
     (
         "factored_crossing.rs",
-        "lying_in_bisector",
+        "on_face",
         "Coincide::VertexOnCurvedFace",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "passes",
+        "BooleanDecision::VertexOnVertex",
+        1,
+    ),
+    (
+        "factored_crossing.rs",
+        "node_landing",
+        "BooleanDecision::Containment",
         1,
     ),
     ("fan.rs", "face_side_code", "Coincide::Sectors", 1),
@@ -2697,6 +2740,42 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("ops.rs", "apply_cut_ins", "SphereQuestion::CutIn", 1),
     ("ops.rs", "sphere_pair_cut", "BooleanDecision::Sphere", 1),
     ("ops.rs", "sphere_pair_cut", "SphereQuestion::CutIn", 1),
+    (
+        "ops.rs",
+        "plane_cut_of_sphere",
+        "BooleanDecision::Sphere",
+        1,
+    ),
+    (
+        "ops.rs",
+        "plane_cut_of_sphere",
+        "SphereQuestion::AgainstPlane",
+        1,
+    ),
+    (
+        "ops/interior_cuts.rs",
+        "closing_meridians",
+        "BooleanDecision::Sphere",
+        1,
+    ),
+    (
+        "ops/interior_cuts.rs",
+        "closing_meridians",
+        "SphereQuestion::CutIn",
+        1,
+    ),
+    (
+        "ops/interior_cuts.rs",
+        "loop_cut_in",
+        "BooleanDecision::Sphere",
+        1,
+    ),
+    (
+        "ops/interior_cuts.rs",
+        "loop_cut_in",
+        "SphereQuestion::CutIn",
+        1,
+    ),
     ("ops.rs", "of_describe", "BooleanDecision::EdgeOnFaces", 1),
     (
         "ops.rs",
@@ -2890,7 +2969,12 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::CONTAINMENT_UNNAMED",
         1,
     ),
-    ("reduce.rs", "landing", "BooleanDecision::Containment", 1),
+    (
+        "reduce.rs",
+        "landing_held",
+        "BooleanDecision::Containment",
+        1,
+    ),
     ("reduce.rs", "sheets_part", "Coincide::Sectors", 1),
     ("reduce.rs", "vertex_refusal", "Coincide::SectorSide", 1),
     ("reduce.rs", "vertex_refusal", "Coincide::VertexOnFace", 1),
@@ -3089,6 +3173,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::VertexOnVertex",
         1,
     ),
+    ("vtxfac.rs", "read_fan", "Coincide::Sectors", 1),
     ("vtxfac.rs", "ring_struts", "Coincide::Sectors", 1),
     (
         "zip.rs",

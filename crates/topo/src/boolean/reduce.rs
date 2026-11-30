@@ -158,7 +158,23 @@ pub(super) struct ContactAcc {
     /// ([`crate::face_normal::spline_outward_normal_at`]). The first
     /// placement of a pair is kept.
     pub(super) charts: std::collections::BTreeMap<(Operand, VertexKey, FaceKey), (f64, f64)>,
+    /// The node of an equal cylinder pair's section each vertex the sweep
+    /// recorded at one stands at ([`super::node::NodeTag`]): the node
+    /// pass claims those vertices.
+    nodes: NodeTags,
 }
+
+/// A crossing's node, as the sweep tags it: on the wall face of the edge
+/// it read first, and on the edge's other face where that is a face of
+/// the same wall.
+pub(super) type NodeTagged = (super::node::NodeTag, Option<super::node::NodeTag>);
+
+/// Each vertex the sweep recorded at a node, with its nodes
+/// ([`ContactAcc::tag`]).
+pub(super) type NodeTags = std::collections::BTreeMap<
+    (Operand, VertexKey),
+    std::collections::BTreeSet<super::node::NodeTag>,
+>;
 
 /// **A vertex identity the reduction decided**: one with a margin is a
 /// coincidence, whether or not a surviving record cites it, published
@@ -305,6 +321,32 @@ impl ContactAcc {
         &mut self,
     ) -> std::collections::BTreeMap<(Operand, VertexKey, FaceKey), (f64, f64)> {
         core::mem::take(&mut self.charts)
+    }
+
+    /// Tags `vertex` of `operand`, and the other operand's `partner` a
+    /// contact the sweep recorded pairs it with, at the node `tags` name:
+    /// one tag for each wall face of the edge the sweep read there.
+    pub(super) fn tag(
+        &mut self,
+        operand: Operand,
+        vertex: VertexKey,
+        partner: Option<VertexKey>,
+        (tag, other): NodeTagged,
+    ) {
+        let sites = [
+            Some((operand, vertex)),
+            partner.map(|p| (operand.other(), p)),
+        ];
+        for site in sites.into_iter().flatten() {
+            let at = self.nodes.entry(site).or_default();
+            at.insert(tag);
+            at.extend(other);
+        }
+    }
+
+    /// The node tags the sweep recorded ([`Self::tag`]), taken out.
+    pub(super) fn take_nodes(&mut self) -> NodeTags {
+        core::mem::take(&mut self.nodes)
     }
 
     /// The bisector planes the sweep recorded ([`Self::planes`]), taken out.
@@ -1023,7 +1065,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // against the piercing side, and the remainder fragment
                 // is re-queued so the second root of the same span is
                 // found on the next pass.
-                let (t, p, at, on, plane, chart, on_edge) = match event {
+                let (t, p, at, on, plane, chart, on_edge, node) = match event {
                     CurvedEvent::Pierce {
                         t,
                         p,
@@ -1032,7 +1074,8 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         plane,
                         chart,
                         on_edge,
-                    } => (t, p, at, on, plane, chart, on_edge),
+                        node,
+                    } => (t, p, at, on, plane, chart, on_edge, node),
                     CurvedEvent::Deferred => {
                         deferred.push(DeferredTouch {
                             x_is,
@@ -1065,9 +1108,20 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 match at {
                     FaceContainment::Out => continue,
                     FaceContainment::In => {
-                        let w =
-                            split_at(x, x_is, edge_key, t, super::Cell::Face(face), tol, contacts)?;
+                        let w = split_logged(
+                            x,
+                            x_is,
+                            edge_key,
+                            t,
+                            node.map(|_| p),
+                            super::Cell::Face(face),
+                            tol,
+                            contacts,
+                        )?;
                         push_vf(contacts, x_is, w, face, on);
+                        if let Some(tags) = node {
+                            contacts.tag(x_is, w, None, tags);
+                        }
                         if let Some(plane) = plane {
                             contacts.planes.insert((x_is, w), plane);
                         }
@@ -1088,8 +1142,16 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         )?;
                     }
                     FaceContainment::OnEdge(ey) => {
-                        let w =
-                            split_at(x, x_is, edge_key, t, super::Cell::Edge(ey), tol, contacts)?;
+                        let w = split_logged(
+                            x,
+                            x_is,
+                            edge_key,
+                            t,
+                            node.map(|_| p),
+                            super::Cell::Edge(ey),
+                            tol,
+                            contacts,
+                        )?;
                         let wy = split_other_at_point(
                             y,
                             x_is.other(),
@@ -1101,6 +1163,9 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             contacts,
                         )?;
                         push_vv(contacts, x_is, w, wy, on);
+                        if let Some(tags) = node {
+                            contacts.tag(x_is, w, Some(wy), tags);
+                        }
                         read_then_requeue(
                             &mut worklist,
                             (x, tips, x_is, edge_key, &edge),
@@ -1126,6 +1191,9 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             contacts,
                         )?;
                         push_vv(contacts, x_is, w, vy, on);
+                        if let Some(tags) = node {
+                            contacts.tag(x_is, w, Some(vy), tags);
+                        }
                         read_then_requeue(
                             &mut worklist,
                             (x, tips, x_is, edge_key, &edge),
@@ -2791,11 +2859,9 @@ fn past_the_window<T: geom_core::Real>(
 /// whose carrier is CERTIFIED to lie in one closed side of `face`'s
 /// ([`super::GluedPairs::one_sided`]) — by a verified `Rest` or
 /// continuation (the edge bounds a face on the shared carrier, so it
-/// lies ON that carrier), a verified `Tangent` (the on-carrier locus IS
-/// the verified tangency: the ruling a tangent edge realizes), or a
-/// structural tangency on either operand to a face verified one carrier
-/// with `face` (a flat wall whose fillet strut is tangent to the other
-/// plate's continued corner cylinder) — takes the planar sweep's
+/// lies ON that carrier) or a verified `Tangent` or junction (the
+/// on-carrier locus IS the verified tangency: the ruling a tangent edge
+/// realizes) — takes the planar sweep's
 /// endpoint posture instead of the frontier door. A roots-lane
 /// "tangent" verdict is a band decision and never a source, so a
 /// graze within the band keeps the frontier. The cover records
@@ -3485,6 +3551,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     plane: None,
                     chart: None,
                     on_edge: None,
+                    node: None,
                 }),
                 // A span lying on the surface cannot be off it at one
                 // end, and a definite miss cannot hold a zero endpoint:
@@ -3715,6 +3782,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     plane: None,
                     chart: None,
                     on_edge: None,
+                    node: None,
                 }),
                 SpanVerdict::NoInterior
                 | SpanVerdict::Elsewhere
@@ -3766,6 +3834,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     plane: None,
                     chart: None,
                     on_edge: None,
+                    node: None,
                 }),
                 // No interior root, or no root at all, or roots
                 // and touches read off this face: no event here.
@@ -3887,6 +3956,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
                     plane: None,
                     chart: None,
                     on_edge: super::carrier_cross::held_on(at, held),
+                    node: None,
                 }),
                 None => Err(disagree()),
             }
@@ -4027,6 +4097,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                 plane: None,
                 chart: None,
                 on_edge: None,
+                node: None,
             });
         }
         match crate::spline_region::spline_chart_placement(y, face, m.uv, band).map_err(esc_y)? {
@@ -4039,6 +4110,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                     plane: None,
                     chart: Some(m.uv),
                     on_edge: None,
+                    node: None,
                 });
             }
             Some(FaceContainment::Out) => {}
@@ -4292,6 +4364,7 @@ fn interior<T: crate::props::AtRestPolicy>(
             plane: None,
             chart: None,
             on_edge,
+            node: None,
         })
     };
     let read = boundary_crossing(
@@ -4381,8 +4454,10 @@ fn interior<T: crate::props::AtRestPolicy>(
 /// there needs the same parameter); a face's normal at `p` refused, in
 /// the Boolean's words ([`BooleanError::of_pierced_normal`]: in band, at
 /// a cone's apex, on a degenerate torus or a spline crease, or `p` off
-/// the face's surface); the [`Coincide::Sectors`] coincidence where the
-/// cosine is in band.
+/// the face's surface); [`BooleanError::CurvedBooleanUnsupported`] where
+/// a face is a spline sheet, which has no normal at a point
+/// ([`BooleanError::of_declined_normal`]); the [`Coincide::Sectors`]
+/// coincidence where the cosine is in band.
 fn sheets_part<T: crate::props::AtRestPolicy>(
     (x, x_is, edge): (&Body<T>, Operand, &crate::entity::Edge),
     (y, face, at): (&Body<T>, FaceKey, FaceContainment),
@@ -4432,9 +4507,14 @@ fn sheets_part<T: crate::props::AtRestPolicy>(
     };
     let tau_y = c_y.carrier().deriv(s);
     let normal = |body: &Body<T>, operand: Operand, f: FaceKey| -> Result<Vec3<T>, BooleanError> {
-        match crate::face_normal::face_outward_normal_at(body, f, p, band) {
-            Ok(Some(n)) => Ok(n.vec()),
-            Ok(None) => Err(desync("a face a crossing reads does not resolve")),
+        match crate::face_normal::face_outward_normal_or_why(body, f, p, band) {
+            Ok(Ok(n)) => Ok(n.vec()),
+            Ok(Err(why)) => Err(BooleanError::of_declined_normal(
+                operand,
+                f,
+                why,
+                desync("a face a crossing reads does not resolve"),
+            )),
             Err(why) => Err(BooleanError::of_pierced_normal(why, operand, f)),
         }
     };
@@ -4634,6 +4714,7 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
                 plane: None,
                 chart: None,
                 on_edge,
+                node: None,
             }),
             BoundaryCrossing::Clear => interior_clear(),
             BoundaryCrossing::Unread => None,
@@ -5487,6 +5568,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         plane: None,
                         chart: None,
                         on_edge: None,
+                        node: None,
                     });
                 }
             }
@@ -6088,6 +6170,7 @@ fn straddle_event<T: geom_core::Real>(
             plane: None,
             chart: None,
             on_edge: None,
+            node: None,
         }),
         // The straddle's crossing, found and certified OFF this face:
         // every root inside the span is on the carrier outside the trim,
@@ -6264,6 +6347,16 @@ fn landing<T: Decide>(
     band: Band,
 ) -> Result<Landing, BooleanError> {
     let crossing = crate::held::Held::constructed(p, "a crossing certified on the face's carrier");
+    landing_held(y, face, crossing, band)
+}
+
+/// [`landing`] of a point the caller holds on `face`'s carrier.
+fn landing_held<T: Decide>(
+    y: &Body<T>,
+    face: FaceKey,
+    crossing: crate::held::Held<T>,
+    band: Band,
+) -> Result<Landing, BooleanError> {
     match crate::contain::placement_on_carrier(y, face, crossing, band) {
         // OffCarrier → Unplaced (contradicts the crossing's certificate).
         Ok((CurvedPlacement::OffCarrier | CurvedPlacement::Trim(None), _, _)) => {
@@ -6353,6 +6446,11 @@ pub(super) enum CurvedEvent<T: geom_core::Real> {
         /// a meeting reading put `p` inside it
         /// ([`super::carrier_cross::Held`]).
         on_edge: Option<super::carrier_cross::Held<T>>,
+        /// The node of an equal cylinder pair's section the crossing is
+        /// at, where the edge's two bisector-plane roots are one
+        /// ([`factored_crossing`]): `p` is then the point the section
+        /// value lists for it, which the split's vertex takes.
+        node: Option<NodeTagged>,
     },
 }
 
@@ -7673,7 +7771,7 @@ mod declaration_order_rows {
                 .unwrap_or_default(),
             ..Glue::none()
         };
-        let declared = GluedPairs::<f64>::without_struts(&decls, Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&decls, Default::default());
         let mut acc = ContactAcc::default();
         curved_face_arm(
             &x,
@@ -7864,7 +7962,7 @@ mod declaration_order_rows {
             .map(|_| (xw, yw))
             .into_iter()
             .collect();
-        let declared = GluedPairs::<f64>::without_struts(&decls, one);
+        let declared = GluedPairs::<f64>::of_one_carrier(&decls, one);
         let edges: Vec<_> = x.edges().map(|(k, e)| (k, e.clone())).collect();
         let mut out = Vec::new();
         for (edge_key, edge) in edges {
@@ -8086,7 +8184,7 @@ mod declaration_order_rows {
             *x.get_point(x.get_vertex(k).expect("a live vertex").point)
                 .expect("a live point")
         };
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let mut acc = ContactAcc::default();
         let got = curved_face_arm(
             &x,
@@ -9364,7 +9462,7 @@ mod spline_face_rows {
         acc: &mut ContactAcc,
     ) -> Result<CurvedEvent<f64>, BooleanError> {
         let ((u, pu), (v, pv)) = edge_ends(x, ek).unwrap();
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         curved_face_arm(
             x,
             y,
@@ -9419,7 +9517,7 @@ mod spline_face_rows {
             &mut y,
             w,
             &[LyingIn::Along(face)],
-            &GluedPairs::<f64>::without_struts(&Glue::none(), Default::default()),
+            &GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default()),
             &mut acc,
             band(),
             tol,

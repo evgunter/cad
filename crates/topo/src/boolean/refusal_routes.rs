@@ -1937,7 +1937,7 @@ pub(in crate::boolean) mod tests {
                     .unwrap_or_default(),
                 ..Glue::none()
             };
-            GluedPairs::<f64>::without_struts(&decls, Default::default())
+            GluedPairs::<f64>::of_one_carrier(&decls, Default::default())
         };
         let mut reads = vec![declared(None).read(&pair, which, &[])];
         for &class in GlueClass::ALL {
@@ -2684,7 +2684,7 @@ pub(in crate::boolean) mod tests {
         use crate::boolean::{Glue, GluedPair, GluedPairs};
         let face = crate::entity::FaceKey::default();
         let pair = [(Operand::A, face, Operand::B, face)];
-        let none = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let none = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let settled = |which: Coincide| -> &'static [GlueClass] {
             match which {
                 Coincide::Sectors => &[
@@ -2735,7 +2735,7 @@ pub(in crate::boolean) mod tests {
                     pairs: vec![GluedPair::new(face, face, class)],
                     ..Glue::none()
                 };
-                let declared = GluedPairs::<f64>::without_struts(&decls, Default::default());
+                let declared = GluedPairs::<f64>::of_one_carrier(&decls, Default::default());
                 assert_eq!(
                     declared.read(&pair, which, GlueClass::ALL),
                     DeclarationRead::Spent(class),

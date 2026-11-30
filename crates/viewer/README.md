@@ -2116,8 +2116,9 @@ is its preview.
   face latched to trace, its one chain runs onto that face's trace and
   along it. A
   profile with no loops is the empty region: it evaluates and draws
-  nothing, and a sweep of it refuses `EmptyProfile` at the sweep's own
-  door. The editor's add-loop choices (circle, rectangle, path) are
+  nothing, and a sweep of it refuses at the sweep's own door as the
+  empty profile (`empty_profile`: an extrusion's or revolution's
+  `EmptyProfile`, a loft's or path sweep's `ProfileRefusal::Empty`). The editor's add-loop choices (circle, rectangle, path) are
   the templates.
 - **New plane**, **New axis** and **New frame** each insert a datum
   (`SessionOp::AddDatum`, DESIGN `[placement.datums]`) into the selected

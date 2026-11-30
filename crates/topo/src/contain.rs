@@ -905,6 +905,23 @@ pub(crate) fn face_placement<T: Decide>(
     band: Band,
     on_plane: &'static str,
 ) -> Result<CurvedPlacement, PlacementError> {
+    face_placement_charted(body, face, q, band, on_plane).map(|(at, _)| at)
+}
+
+/// [`face_placement`], with the chart point a spline face's `In`
+/// placement was decided at ([`ChartedPlacement`]'s third), `None` for
+/// every other placement and kind.
+///
+/// # Errors
+///
+/// As [`face_placement`].
+pub(crate) fn face_placement_charted<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+    on_plane: &'static str,
+) -> Result<(CurvedPlacement, Option<(f64, f64)>), PlacementError> {
     if let Ok(&geom::Surface::Plane { frame, .. }) = body.proven_face(face).surface() {
         let (origin, normal) = (frame.origin(), frame.axis());
         match decide(
@@ -913,12 +930,12 @@ pub(crate) fn face_placement<T: Decide>(
             band,
         ) {
             Ok(Sign::Zero) => {}
-            Ok(Sign::Positive | Sign::Negative) => return Ok(CurvedPlacement::OffCarrier),
+            Ok(Sign::Positive | Sign::Negative) => return Ok((CurvedPlacement::OffCarrier, None)),
             Err(diag) => return Err(PlacementError::OnPlane(diag)),
         }
     }
     placement_unheld(body, face, q, band)
-        .map(|(at, _, _)| at)
+        .map(|(at, _, uv)| (at, uv))
         .map_err(PlacementError::Door)
 }
 
@@ -942,6 +959,28 @@ pub(crate) fn placement_on_carrier<T: Decide>(
         held.check(surface, band);
     }
     placement_unheld(body, face, held.point(), band)
+}
+
+/// **Where a point the caller holds on a curved `face`'s carrier lies in
+/// the face's region, the boundary pre-pass passed over**: the caller has
+/// decided that no edge or vertex of the face stands at the point, by a
+/// reading of its own, and asks only which side of the boundary it is
+/// on. A plane answers `Trim(None)`.
+///
+/// # Errors
+///
+/// The containment door's own refusal.
+#[track_caller]
+pub(crate) fn interior_placement_on_carrier<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    held: crate::held::Held<T>,
+    band: Band,
+) -> Result<CurvedPlacement, ContainError> {
+    if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
+        held.check(surface, band);
+    }
+    curved_interior_placement(body, face, held.point(), band, None).map(|(at, _)| at)
 }
 
 /// **Where a point lies against `face`, with nothing said of its
