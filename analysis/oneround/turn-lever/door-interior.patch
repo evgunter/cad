@@ -1,5 +1,5 @@
 diff --git a/.config/nextest.toml b/.config/nextest.toml
-index 1a9c25ce..9cae1a59 100644
+index 1a9c25ceda..9cae1a5928 100644
 --- a/.config/nextest.toml
 +++ b/.config/nextest.toml
 @@ -529,3 +529,7 @@ filter = '''(binary_id(sweep::all) & (
@@ -11,7 +11,7 @@ index 1a9c25ce..9cae1a59 100644
 +fail-fast = false
 +slow-timeout = { period = "120s", terminate-after = 3 }
 diff --git a/crates/geom-brep/src/dihedral.rs b/crates/geom-brep/src/dihedral.rs
-index 8f60664c..df082668 100644
+index 8f60664cad..df082668d0 100644
 --- a/crates/geom-brep/src/dihedral.rs
 +++ b/crates/geom-brep/src/dihedral.rs
 @@ -354,6 +354,27 @@ pub fn classify_dihedral<T: Decide>(
@@ -154,7 +154,7 @@ index 8f60664c..df082668 100644
      let stations = interior_stations(carrier, t0, t1);
      let reads = match crate::edge_wedge::class_pass(s1, s2, stations, reach, band) {
 diff --git a/crates/geom-brep/src/edge_wedge.rs b/crates/geom-brep/src/edge_wedge.rs
-index cbb032b2..cc9ccd7f 100644
+index cbb032b269..cc9ccd7f85 100644
 --- a/crates/geom-brep/src/edge_wedge.rs
 +++ b/crates/geom-brep/src/edge_wedge.rs
 @@ -320,6 +320,43 @@ pub fn edge_wedge_over_as<T: Decide>(
@@ -202,7 +202,7 @@ index cbb032b2..cc9ccd7f 100644
      let (plus, minus) = (walk.plus, walk.minus);
      let senses = [plus.sense, minus.sense];
 diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
-index f25fa027..3381df75 100644
+index f25fa02724..3381df75bb 100644
 --- a/crates/geom-brep/src/lib.rs
 +++ b/crates/geom-brep/src/lib.rs
 @@ -54,6 +54,8 @@
@@ -216,7 +216,7 @@ index f25fa027..3381df75 100644
  pub mod carrier_pose;
 diff --git a/crates/geom-brep/src/tl_shadow.rs b/crates/geom-brep/src/tl_shadow.rs
 new file mode 100644
-index 00000000..b2b62ea7
+index 0000000000..b2b62ea7ab
 --- /dev/null
 +++ b/crates/geom-brep/src/tl_shadow.rs
 @@ -0,0 +1,592 @@
@@ -813,7 +813,7 @@ index 00000000..b2b62ea7
 +    }
 +}
 diff --git a/crates/geom-core/src/k_stats.rs b/crates/geom-core/src/k_stats.rs
-index 67332a72..27622eca 100644
+index 67332a727f..27622ecac4 100644
 --- a/crates/geom-core/src/k_stats.rs
 +++ b/crates/geom-core/src/k_stats.rs
 @@ -490,6 +490,46 @@ fn classify<T: Decide, A: MarginTerms>(
@@ -907,7 +907,7 @@ index 67332a72..27622eca 100644
 +    })
 +}
 diff --git a/crates/geom/tests/all.rs b/crates/geom/tests/all.rs
-index 1e97bed8..2f8d7372 100644
+index 1e97bed804..2f8d7372cf 100644
 --- a/crates/geom/tests/all.rs
 +++ b/crates/geom/tests/all.rs
 @@ -228,3 +228,5 @@ mod curves_n3r2_c24_meter;
@@ -918,7 +918,7 @@ index 1e97bed8..2f8d7372 100644
 +mod tl_dual_cover_probe;
 diff --git a/crates/geom/tests/tl_dual_cover_probe.rs b/crates/geom/tests/tl_dual_cover_probe.rs
 new file mode 100644
-index 00000000..95e59c70
+index 0000000000..95e59c70f1
 --- /dev/null
 +++ b/crates/geom/tests/tl_dual_cover_probe.rs
 @@ -0,0 +1,44 @@
@@ -967,7 +967,7 @@ index 00000000..95e59c70
 +    let _ = Dual64::constant(0.0).sqrt();
 +}
 diff --git a/crates/sweep/tests/all.rs b/crates/sweep/tests/all.rs
-index f9bf6227..efcb6a96 100644
+index f9bf622782..efcb6a96ea 100644
 --- a/crates/sweep/tests/all.rs
 +++ b/crates/sweep/tests/all.rs
 @@ -1477,3 +1477,4 @@ mod a_partner_across_a_lofted_wall_is_joined_on_its_section_value;
@@ -977,7 +977,7 @@ index f9bf6227..efcb6a96 100644
 +mod tl_g1_row_table;
 diff --git a/crates/sweep/tests/tl_g1_row_table.rs b/crates/sweep/tests/tl_g1_row_table.rs
 new file mode 100644
-index 00000000..6079651c
+index 0000000000..6079651c4e
 --- /dev/null
 +++ b/crates/sweep/tests/tl_g1_row_table.rs
 @@ -0,0 +1,42 @@
@@ -1024,7 +1024,7 @@ index 00000000..6079651c
 +    }
 +}
 diff --git a/crates/topo/src/boolean/edge_join.rs b/crates/topo/src/boolean/edge_join.rs
-index 53163520..d2894b60 100644
+index 531635204d..d2894b6042 100644
 --- a/crates/topo/src/boolean/edge_join.rs
 +++ b/crates/topo/src/boolean/edge_join.rs
 @@ -733,6 +733,37 @@ fn joinable<T: Decide>(
@@ -1066,7 +1066,7 @@ index 53163520..d2894b60 100644
          .map_err(|e| regularity(e.diag()))?
          .class();
 diff --git a/crates/topo/src/boolean/join.rs b/crates/topo/src/boolean/join.rs
-index 963dbf90..94f975e9 100644
+index 963dbf90f3..94f975e956 100644
 --- a/crates/topo/src/boolean/join.rs
 +++ b/crates/topo/src/boolean/join.rs
 @@ -1244,9 +1244,19 @@ fn stands_on<T: crate::props::AtRestPolicy>(
@@ -1092,7 +1092,7 @@ index 963dbf90..94f975e9 100644
              decide("bool_rim_face_opposed", Margin::levered(cosine, arm), band).map_err(
                  |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag),
 diff --git a/crates/topo/src/boolean/mod.rs b/crates/topo/src/boolean/mod.rs
-index 2b2945a4..4c38cfd9 100644
+index 2b2945a408..4c38cfd900 100644
 --- a/crates/topo/src/boolean/mod.rs
 +++ b/crates/topo/src/boolean/mod.rs
 @@ -8415,12 +8415,19 @@ fn route_rim<T: Decide>(
@@ -1122,7 +1122,7 @@ index 2b2945a4..4c38cfd9 100644
          crate::rim_wedge::RimRouting::Seam => {
              match crate::rim_wedge::departures(
 diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
-index 09c479c4..acd236af 100644
+index 09c479c4b9..acd236af73 100644
 --- a/crates/topo/src/boolean/reduce.rs
 +++ b/crates/topo/src/boolean/reduce.rs
 @@ -3923,9 +3923,21 @@ fn sheets_part<T: crate::props::AtRestPolicy>(
@@ -1151,7 +1151,7 @@ index 09c479c4..acd236af 100644
          "bool_touch_sheets_part",
          Margin::levered(into_x.dot(into_y), arm),
 diff --git a/crates/topo/src/boolean/slit.rs b/crates/topo/src/boolean/slit.rs
-index e2533524..5eefb542 100644
+index e2533524f1..5eefb542f4 100644
 --- a/crates/topo/src/boolean/slit.rs
 +++ b/crates/topo/src/boolean/slit.rs
 @@ -2021,18 +2021,26 @@ fn walls_inside<T: Decide>(
@@ -1185,7 +1185,7 @@ index e2533524..5eefb542 100644
          {
              Sign::Negative => true,
 diff --git a/crates/topo/src/pcurves/decision.rs b/crates/topo/src/pcurves/decision.rs
-index 51a734a5..45d58858 100644
+index 51a734a540..45d58858fd 100644
 --- a/crates/topo/src/pcurves/decision.rs
 +++ b/crates/topo/src/pcurves/decision.rs
 @@ -307,6 +307,15 @@ pub(super) fn edge_reach<T: Decide>(
@@ -1232,7 +1232,7 @@ index 51a734a5..45d58858 100644
          Ok(k) => Ok((k, twin)),
          Err(stop) => match stop.miss {
 diff --git a/crates/topo/src/splitting/rules.rs b/crates/topo/src/splitting/rules.rs
-index 421d90fd..abffa0dd 100644
+index 421d90fd63..abffa0dda1 100644
 --- a/crates/topo/src/splitting/rules.rs
 +++ b/crates/topo/src/splitting/rules.rs
 @@ -559,6 +559,26 @@ fn edge_wedge<T: Decide>(
@@ -1263,7 +1263,7 @@ index 421d90fd..abffa0dd 100644
          Ok(geom_brep::Dihedral::Tangent(_)) => return Ok(None),
          Ok(geom_brep::Dihedral::Corner(_)) => {}
 diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
-index af5756d1..ef9efb3c 100644
+index af5756d14e..ef9efb3c56 100644
 --- a/crates/topo/src/validate.rs
 +++ b/crates/topo/src/validate.rs
 @@ -7722,6 +7722,7 @@ pub(crate) fn tier3_local_checks_marked<
@@ -1275,7 +1275,7 @@ index af5756d1..ef9efb3c 100644
          Ok(band) => band,
          Err(error) => return (vec![ValidationError::Band { error }], None),
 diff --git a/crates/topo/src/wedge_reach.rs b/crates/topo/src/wedge_reach.rs
-index ff643caa..405b3087 100644
+index ff643caa94..bc405dc34f 100644
 --- a/crates/topo/src/wedge_reach.rs
 +++ b/crates/topo/src/wedge_reach.rs
 @@ -64,6 +64,7 @@ use crate::live::BoundaryMember;
@@ -1408,7 +1408,7 @@ index ff643caa..405b3087 100644
 +            if let Curve3::Line(line) = carrier {
 +                return self.tl_g1(a, b, *line, &tl_points, below, own.as_ref(), reads.clone().map(|f| f.cover.as_ref().ok()).collect());
 +            }
-+        }
+         }
 +        if geom_brep::tl_shadow::active() {
 +            let loc = format!("{}:{}", self.at.file(), self.at.line());
 +            let lane = std::any::type_name::<T>();
@@ -1536,12 +1536,12 @@ index ff643caa..405b3087 100644
 +                    let _ = f.write_all(line.as_bytes());
 +                }
 +            }
-         }
++        }
 +        LeverBounds::Between { below, above }
      }
  
      /// [`edge_wedge_reach`], reading faces through this cache.
-@@ -182,6 +367,574 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
+@@ -182,6 +367,584 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
          Some(self.reach(edge_faces(self.body, edge), curve.carrier(), curve.params()))
      }
  
@@ -1552,6 +1552,16 @@ index ff643caa..405b3087 100644
 +    /// a dense grid over the interior against the boundary's farthest point.
 +    fn tl_interior(&self, f: FaceKey, to_line: &impl Fn(Point3<T>) -> T) {
 +        let body = self.body;
++        thread_local! {
++            static TL_INT_SEEN: RefCell<std::collections::HashSet<(usize, FaceKey, &'static str, u32)>> =
++                RefCell::new(std::collections::HashSet::new());
++        }
++        // Each face of each body once per door per test: the check is the
++        // face's, not the read's; a door at rest checks it again.
++        let key = (std::ptr::from_ref(body) as usize, f, self.at.file(), self.at.line());
++        if !TL_INT_SEEN.with(|s| s.borrow_mut().insert(key)) {
++            return;
++        }
 +        let c = |k: String| geom_brep::tl_shadow::count(format!("INT\t{k}"));
 +        let g = |x: T| tl_f64(x).unwrap_or(f64::NAN);
 +        let surface = body.proven_face(f).surface().clone();
@@ -2116,7 +2126,7 @@ index ff643caa..405b3087 100644
      /// `face`'s read (module docs): every loop's vertices, a lone vertex
      /// included, and its cover. Read on first ask.
      fn face(&self, face: FaceKey) -> Rc<FaceRead<T>> {
-@@ -191,11 +944,13 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
+@@ -191,11 +954,13 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
          let body = self.body;
          let view = body.proven_face(face);
          let mut points = Vec::new();
@@ -2130,7 +2140,7 @@ index ff643caa..405b3087 100644
                          points.push(body.linked_vertex_point(
                              half.start,
                              EntityId::HalfEdge(he),
-@@ -205,13 +960,23 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
+@@ -205,13 +970,23 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
                  }
              }
          }
