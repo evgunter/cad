@@ -49,6 +49,7 @@ use super::junction::{self, JUNCTION_ON_ONE_PAIR};
 use super::surgery::{
     CORNER_SUPPORT_NOT_PLANAR, disagrees, unbuilt_chain, unbuilt_geometry, unresolved, unwalked,
 };
+use super::trihedron::Trihedron;
 
 /// **One link of an admitted open band**, whose arm is plane–plane
 /// (the band between trivalent corners) or ruled (the cylinder band
@@ -175,8 +176,7 @@ impl Joint {
 /// edge between them, which the carve splits there.
 pub(super) struct HostJunction {
     vertex: VertexKey,
-    shape: junction::Shape,
-    links: [EdgeKey; 2],
+    shape: Trihedron,
 }
 
 impl HostJunction {
@@ -198,7 +198,6 @@ impl HostJunction {
         Ok(Self {
             vertex,
             shape: junction::shape(body, vertex, arriving, leaving, chain)?,
-            links: [arriving.edge, leaving.edge],
         })
     }
 
@@ -209,22 +208,27 @@ impl HostJunction {
 
     /// The support both links share.
     pub(super) fn host(&self) -> FaceKey {
-        self.shape.host
+        self.shape.shared
     }
 
     /// Each link's other support, arriving then leaving.
     pub(super) fn mates(&self) -> [FaceKey; 2] {
-        self.shape.mates
+        self.shape.others
+    }
+
+    /// The mate of `link`, one of [`HostJunction::links`].
+    pub(super) fn mate_of(&self, link: EdgeKey) -> Option<FaceKey> {
+        self.shape.other_of(link)
     }
 
     /// The source edge between the two mates.
     pub(super) fn mate_edge(&self) -> EdgeKey {
-        self.shape.mate_edge
+        self.shape.third
     }
 
     /// The two links, arriving then leaving.
     pub(super) fn links(&self) -> [EdgeKey; 2] {
-        self.links
+        self.shape.edges
     }
 }
 
