@@ -2,10 +2,13 @@
 id: blend-turn-and-junction-vocabulary-spells-one-fact-in-parallel-shapes
 kind: issue
 title: blend's turn and junction vocabulary spells one fact in parallel shapes
-status: open
+status: closed
 opened: 2026-11-29
 priority: P1
 cost: M
+closed: 2026-11-29
+pr: 7878
+branch: strut/turn-vocabulary-one-shape
 ---
 
 
@@ -73,3 +76,13 @@ would separate them.
 
 Cost M: the turn collapse touches the battery, `reach.rs` and the
 open plans. The rest is renames and headers.
+
+## Closed
+
+PR 7878. `BandEnd::Turn` replaces `BandEnd::{Mitre, Overrun}`, and
+`turn_verdict` returns the decided sign (`geom_core::Decided`), so
+`TurnRunOut` is the one spelling of mitre against overrun. `TurnMeet`
+is the geometry both `TurnReading` and `Turn` hold. The predicate-4
+pass is `split_at_decided_turns`. `chain::Junction`, `JointVerdict` and
+`blend/junction.rs` each say which junction fact they hold.
+`CycleReading` and `BandEnd::Patch` stay, for the reasons the PR gives.
