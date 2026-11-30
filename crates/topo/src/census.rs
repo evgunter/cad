@@ -1866,9 +1866,10 @@ impl<T: Decide> Corner<T> {
     /// of the counterclockwise sweep from `from` to `to`. It has no edge
     /// behind it, so each of its signs is read at the bound's reach.
     fn middle(self, axis: Vec3<T>) -> crate::star::corner::Aim<T> {
-        crate::star::corner::Aim::bare(geom_core::UnitVec3::squared(
-            axis.cross(self.from.dir.get() - self.to.dir.get()),
-        ))
+        crate::star::corner::Aim::divider(
+            geom_core::UnitVec3::squared(axis.cross(self.from.dir.get() - self.to.dir.get())),
+            geom_brep::sector_shape::CornerArm::of(self.from.reach, self.to.reach),
+        )
     }
 }
 
@@ -1951,14 +1952,17 @@ fn face_cone<T: Decide>(
                 (false, true) => false,
                 (false, false) => return Err(Unread::Unbuilt),
             };
-            // A straight edge's departure from the point is the edge
-            // itself out to its far vertex, so it is the snapshot's chord
-            // at its length, not a unit tangent ([`curved::edge_tangent_at`]):
-            // the corner's lever is that length.
+            // A straight edge's departure from the point is the edge's
+            // own direction, the snapshot's chord, not a unit tangent
+            // ([`curved::edge_tangent_at`]); its reach is the edge's from
+            // the point, read off its cover.
             let along = match geo.line_edge(e) {
                 Some(g) => crate::star::corner::Leaving {
                     dir: g.dir,
-                    reach: geom_brep::EdgeReach::of_chord(g.p0, g.p1),
+                    reach: body
+                        .edge(e)
+                        .and_then(|edge| crate::cover::departure_reach(body, edge, q))
+                        .ok_or(Unread::Unbuilt)?,
                     bend: Some(Vec3::zero()),
                 },
                 None => {
@@ -2018,7 +2022,14 @@ fn face_cone<T: Decide>(
             {
                 return Ok(Cone::Full);
             }
-            let departure = |he| crate::validate::side(body, he).and_then(|(_, _, d)| d);
+            // Each side's reach is read from `q`, the point both faces'
+            // corners are read at, so two faces' corners at one point
+            // compare directions out of that one point.
+            let departure = |he| {
+                let (_, edge, d) = crate::validate::side(body, he)?;
+                let reach = crate::cover::departure_reach(body, body.edge(edge)?, q)?;
+                d.map(|d| crate::star::corner::Leaving { reach, ..d })
+            };
             let arriving = crate::validate::mate(body, before).ok_or(Unread::Unbuilt)?;
             match (departure(leaving), departure(arriving)) {
                 (Some(from), Some(to)) => Ok(Cone::Corner(Corner { from, to })),
@@ -2220,7 +2231,7 @@ fn in_overlap_closure<T: Decide>(
                 axis,
                 crate::star::corner::Leaving {
                     dir: UnitVec3::squared(d),
-                    reach: Some(w.from.reach),
+                    reach: crate::star::corner::AimReach::Edge(w.from.reach),
                     bend: None,
                 },
                 band,
@@ -2700,7 +2711,7 @@ impl WedgeRefusal {
 
 /// Every reason [`WedgeRefusal::Unread`] carries, for the samples.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) const WEDGE_UNREAD: [TouchUnread; 7] = [
+pub(crate) const WEDGE_UNREAD: [TouchUnread; 8] = [
     TouchUnread::Curved(CurvedUnread::Unreadable),
     TouchUnread::PendingFace,
     TouchUnread::NormalFault(NormalAbort::KernelFault),
@@ -2708,6 +2719,7 @@ pub(crate) const WEDGE_UNREAD: [TouchUnread; 7] = [
     TouchUnread::NormalFault(crate::face_normal::NORMAL_INVALID_INPUTS[1]),
     TouchUnread::Degenerate,
     TouchUnread::ChordScale,
+    TouchUnread::Corrupt,
 ];
 
 /// One edge's material wedge on the line: its two face sheets (the
@@ -2887,7 +2899,10 @@ fn wedge<T: Decide>(
     // The wedge about a line edge is levered at the edge's own length
     // (`work/oneround/a-turns-lever-is-read-from-below-for-every-caller.md`): both its
     // sheets run the edge's whole length.
-    let length = geom_brep::EdgeReach::of_chord(e.p0, e.p1);
+    let length = body
+        .edge(e.key)
+        .and_then(|edge| crate::cover::departure_reach(body, edge, e.p0))
+        .ok_or(WedgeRefusal::Unread(e.key, TouchUnread::Corrupt))?;
     let arm = geom_brep::sector_shape::CornerArm::of(length, length);
     let shape = geom_brep::sector_shape::edge_wedge_shape((own, next), arm, e.dir.get(), band)
         .map_err(|fault| match fault {

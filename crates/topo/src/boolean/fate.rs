@@ -2303,7 +2303,9 @@ mod corner_bounds_rows {
         let at = |reach: Option<LeverBounds<f64>>, (out, back)| {
             let d = Aim {
                 dir: geom_core::UnitVec3::squared(d),
-                reach: reach.map(geom_brep::EdgeReach::fixture),
+                reach: reach.map_or(crate::star::corner::AimReach::Bare, |r| {
+                    crate::star::corner::AimReach::Edge(geom_brep::EdgeReach::fixture(r))
+                }),
                 bend: None,
             };
             let bounds = (bound(bounds.0, out), bound(bounds.1, back));
@@ -2372,9 +2374,10 @@ mod tie_rows {
         let divisions = FaceDivisions::new(LineageRows::FaceDivisions);
         let diagonal = Vec3::new(1.0, 1.0, 0.0).normalize();
         let at = |dir: Vec3<f64>, bend: Vec3<f64>| {
-            let reach = Some(geom_brep::EdgeReach::fixture(LeverBounds::Exact(
-                fixture_lever(0.5),
-            )));
+            let reach = crate::star::corner::AimReach::Edge(geom_brep::EdgeReach::fixture_at(
+                LeverBounds::Exact(fixture_lever(0.5)),
+                Point3::new(0.0, 0.0, 1.0),
+            ));
             let tangent = Aim {
                 dir: geom_core::UnitVec3::squared(dir),
                 reach,

@@ -33,7 +33,22 @@ pub(crate) struct Leaving<T: Real, R = EdgeReach<T>> {
 
 /// A direction read against a corner ([`corner_holds`]): an edge's
 /// [`Leaving`], or one with no edge behind it, which has no reach.
-pub(crate) type Aim<T> = Leaving<T, Option<EdgeReach<T>>>;
+pub(crate) type Aim<T> = Leaving<T, AimReach<T>>;
+
+/// What a direction read against a corner reaches.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum AimReach<T: Real> {
+    /// An edge's reach from the vertex.
+    Edge(EdgeReach<T>),
+    /// A direction drawn inside a corner, with that corner's arm: it has
+    /// no extent of its own ([`CornerArm::beside_divider`]).
+    Divider(CornerArm<T>),
+    /// A direction with neither: a divider of a sector that does not yet
+    /// carry its corner's arm (the boolean's, until
+    /// `work/oneround/the-bound-side-reading-takes-the-departure-record.md`),
+    /// read at the bound's reach alone.
+    Bare,
+}
 
 impl<T: Real> Leaving<T> {
     /// How an edge leaves its vertex, as its departure record says.
@@ -49,7 +64,7 @@ impl<T: Real> Leaving<T> {
     pub(crate) fn ray(self) -> Aim<T> {
         Leaving {
             dir: self.dir,
-            reach: Some(self.reach),
+            reach: AimReach::Edge(self.reach),
             bend: self.bend,
         }
     }
@@ -86,22 +101,36 @@ impl<T: Real, R> Leaving<T, R> {
 }
 
 impl<T: Real> Aim<T> {
+    /// A direction drawn inside a corner whose arm is `corner`.
+    pub(crate) fn divider(d: UnitVec3<T>, corner: CornerArm<T>) -> Self {
+        Leaving {
+            dir: d,
+            reach: AimReach::Divider(corner),
+            bend: None,
+        }
+    }
+
     /// A direction with no edge behind it.
     pub(crate) fn bare(d: UnitVec3<T>) -> Self {
         Leaving {
             dir: d,
-            reach: None,
+            reach: AimReach::Bare,
             bend: None,
         }
     }
 }
 
 /// **The arm a direction's side of a bound is read at**: the corner the
-/// two make, the lesser of their reaches ([`CornerArm::of`]); the
-/// bound's own where the direction has none (a divider of another
-/// corner, read over the part the bound runs).
-fn pair_arm<T: Real>(bound: EdgeReach<T>, own: Option<EdgeReach<T>>) -> CornerArm<T> {
-    CornerArm::of(bound, own.unwrap_or(bound))
+/// two make, the lesser of their reaches ([`CornerArm::of`]); against a
+/// divider, the divider's corner's arm, no longer than the bound's reach
+/// ([`CornerArm::beside_divider`]); the bound's own reach where the
+/// direction carries neither.
+fn pair_arm<T: Real>(bound: EdgeReach<T>, own: AimReach<T>) -> CornerArm<T> {
+    match own {
+        AimReach::Edge(own) => CornerArm::of(bound, own),
+        AimReach::Divider(corner) => CornerArm::beside_divider(bound, corner),
+        AimReach::Bare => CornerArm::of(bound, bound),
+    }
 }
 
 /// Where [`corner_holds`] reads a direction against one corner.

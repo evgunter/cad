@@ -882,50 +882,87 @@ impl<T: Real> LeverBounds<T> {
     }
 }
 
-/// **How far an edge reaches from the vertex it leaves**, bounded from
-/// both sides: a line's chord, exact; a curved edge's
-/// ([`edge_reach_bounds`]), exact on a circle arc and otherwise between
-/// its samples' reach and its cover's far distance. A corner's arm is
-/// built only from two of these
+/// **How far an edge reaches from the point it is read from**, bounded
+/// from both sides, with that point: a line's chord and a circle arc's
+/// reach exact, an ellipse's, a spiric's or a spline's between its
+/// samples' reach and its region's far distance ([`edge_reach_bounds`]),
+/// the exactness decided once, at the mint, by the carrier's kind. Its
+/// one mint is [`Self::of_edge`]. A corner's arm is built only from two
+/// of these read from one point
 /// ([`crate::sector_shape::CornerArm::of`]); a reader that wants the
 /// bounds themselves reads [`Self::bounds`].
 #[derive(Clone, Copy, Debug)]
-pub struct EdgeReach<T>(LeverBounds<T>);
+pub struct EdgeReach<T: Real> {
+    bounds: LeverBounds<T>,
+    from: Point3<T>,
+}
 
 impl<T: Real> EdgeReach<T> {
-    /// A line edge's reach from its vertex `base`: the distance to its
-    /// far vertex `far`, exact, read through the chord's one prescale
-    /// ([`UnitVec3::chord`]), so a chord whose squares would underflow
-    /// keeps its length, and one with no finite length is poison, which
-    /// no lesser reach beside it hides.
-    #[must_use]
-    pub fn of_chord(base: Point3<T>, far: Point3<T>) -> Self {
-        Self(LeverBounds::Exact(Lever::of_consumed_extent(
-            UnitVec3::chord(far - base).1,
-        )))
-    }
-
     /// The bounds on the reach.
     #[must_use]
     pub fn bounds(self) -> LeverBounds<T> {
-        self.0
+        self.bounds
     }
 
-    /// A reach stated outright, for a row with no edge to read.
+    /// The point the reach was read from.
+    #[must_use]
+    pub fn from(self) -> Point3<T> {
+        self.from
+    }
+
+    /// Whether `other` was read from this reach's point, exactly: each
+    /// coordinate read as the same number or the same enclosure.
+    #[must_use]
+    pub fn read_from_one_point(self, other: Self) -> bool {
+        same_point(self.from, other.from)
+    }
+
+    /// A line's reach from `base`, the distance to `far`, for a row with
+    /// no edge to read.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn of_chord(base: Point3<T>, far: Point3<T>) -> Self {
+        Self {
+            bounds: LeverBounds::Exact(Lever::of_consumed_extent(UnitVec3::chord(far - base).1)),
+            from: base,
+        }
+    }
+
+    /// A reach stated outright, read from the origin, for a row with no
+    /// edge to read.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn fixture(bounds: LeverBounds<T>) -> Self {
-        Self(bounds)
+        Self::fixture_at(bounds, Point3::origin())
+    }
+
+    /// A reach stated outright, read from `from`.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at(bounds: LeverBounds<T>, from: Point3<T>) -> Self {
+        Self { bounds, from }
     }
 }
 
+/// Whether two points are the same, coordinate by coordinate, as their
+/// scalar reads them.
+pub(crate) fn same_point<T: Real>(a: Point3<T>, b: Point3<T>) -> bool {
+    a.x.told_reading() == b.x.told_reading()
+        && a.y.told_reading() == b.y.told_reading()
+        && a.z.told_reading() == b.z.told_reading()
+}
+
 impl<T: SpanLocate> EdgeReach<T> {
-    /// A curved edge's reach from its vertex `vertex`, the edge `carrier`
-    /// over `span` and `above` its region's far distance from `vertex`
-    /// ([`edge_reach_bounds`]).
+    /// **The one mint**: the reach of the edge on `carrier` over `span`
+    /// from `vertex`, a point of it, `above` the far distance from
+    /// `vertex` of the region the edge occupies, which the caller reads
+    /// off its cover ([`edge_reach_bounds`]).
     #[must_use]
     pub fn of_edge(carrier: &Curve3<T>, span: (T, T), vertex: Point3<T>, above: Lever<T>) -> Self {
-        Self(edge_reach_bounds(carrier, span, vertex, above))
+        Self {
+            bounds: edge_reach_bounds(carrier, span, vertex, above),
+            from: vertex,
+        }
     }
 }
 
