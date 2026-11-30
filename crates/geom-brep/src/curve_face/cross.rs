@@ -612,7 +612,7 @@ pub(super) struct Placed<T: Real> {
 impl<T: Decide> Placed<T> {
     /// The meetings, each a crossing or the pose's touch with its
     /// parameter, and the windows, each the method's.
-    fn read(self, door: Door, touch: Option<Touch<T>>) -> Read<T> {
+    pub(super) fn read(self, door: Door, touch: Option<Touch<T>>) -> Read<T> {
         self.read_charted(door, touch, &[])
     }
 
