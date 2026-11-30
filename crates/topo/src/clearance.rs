@@ -506,8 +506,17 @@ pub struct Windows<'b, T: Real> {
 
 impl<T: CertifiedBounds> Windows<'_, T> {
     /// These windows with tier 3's facts on each face's boundary
-    /// ([`injective::Facts::of`]), each kept length crossed once, here,
-    /// through the lane's crossing ([`Interval::from_certified`]).
+    /// ([`injective::Facts::of`]), each kept length crossed once, here
+    /// ([`geom_core::Lever::certified`]).
+    ///
+    /// `kept` must be the facts of the body these windows were read off.
+    /// Nothing in the types ties the two; what holds it is that this is
+    /// private and has two callers, each of which reads both from one
+    /// body: [`Side::windows_of`] builds its side from the
+    /// [`crate::Geometric`]'s own body, and the lane's battery
+    /// (`ClearanceLane::battery_of`) runs tier 3 over the body it is
+    /// handed beside the windows. A face the facts do not hold reads no
+    /// run and no class, and a pair on it is not certified.
     fn reading(mut self, kept: &crate::Tier3Facts<T>) -> Self {
         for w in &mut self.of {
             w.boundary.facts = Some(injective::Facts::of(
@@ -515,7 +524,6 @@ impl<T: CertifiedBounds> Windows<'_, T> {
                 w.face,
                 &w.boundary.edges,
                 &w.boundary.vertices,
-                Interval::from_certified,
             ));
         }
         self
@@ -5056,7 +5064,11 @@ pub struct ClearanceLane<T: geom_core::Certifies> {
     verdict_facts: for<'b> fn(Windows<'b, T>, &crate::Tier3Facts<T>) -> Windows<'b, T>,
     /// Windows with the facts tier 3's local battery decides on their
     /// body now ([`crate::geometric`]).
-    battery: for<'b> fn(Windows<'b, T>, &'b Body<T>, geom_core::Tol) -> Windows<'b, T>,
+    battery: for<'b> fn(
+        Windows<'b, T>,
+        &'b Body<T>,
+        geom_core::Tol,
+    ) -> Result<Windows<'b, T>, crate::NotFinished>,
 }
 
 impl<T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy> ClearanceLane<T> {
@@ -5077,11 +5089,10 @@ impl<T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy> Cle
         windows: Windows<'b, T>,
         body: &'b Body<T>,
         tol: geom_core::Tol,
-    ) -> Windows<'b, T> {
-        match crate::geometric(body, tol) {
-            Ok(of) => windows.reading(of.facts()),
-            Err(_) => windows,
-        }
+    ) -> Result<Windows<'b, T>, crate::NotFinished> {
+        crate::geometric(body, tol)
+            .map(|of| windows.reading(of.facts()))
+            .map_err(crate::NotFinished::new)
     }
 
     fn facts_of<'b>(windows: Windows<'b, T>, kept: &crate::Tier3Facts<T>) -> Windows<'b, T> {
@@ -5151,7 +5162,7 @@ impl<T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy> Cle
 ///         self,
 ///         _windows: Windows<'b, f64>,
 ///         _of: &topo::Geometric<'b, f64>,
-///     ) -> Windows<'b, f64> {
+///     ) -> Result<Windows<'b, f64>, topo::NotFinished> {
 ///         unimplemented!()
 ///     }
 ///     fn reading_unfinished<'b>(
@@ -5159,7 +5170,7 @@ impl<T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy> Cle
 ///         _windows: Windows<'b, f64>,
 ///         _body: &'b topo::Body<f64>,
 ///         _tol: geom_core::Tol,
-///     ) -> Windows<'b, f64> {
+///     ) -> Result<Windows<'b, f64>, topo::NotFinished> {
 ///         unimplemented!()
 ///     }
 /// }
@@ -5204,14 +5215,17 @@ pub trait ClearanceLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + S
 
     /// **[`Self::reading`] for a caller that holds `body` bare**: tier
     /// 3's local battery is run over it now for the facts
-    /// ([`crate::geometric`]); where it refuses, `bare` comes back
-    /// carrying none.
+    /// ([`crate::geometric`]).
+    ///
+    /// # Errors
+    ///
+    /// The battery's findings, where it refuses `body`.
     fn reading_unfinished<'b>(
         self,
         bare: Windows<'b, T>,
         body: &'b Body<T>,
         tol: geom_core::Tol,
-    ) -> Windows<'b, T>;
+    ) -> Result<Windows<'b, T>, crate::NotFinished>;
 }
 
 impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
@@ -5288,7 +5302,7 @@ impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
         bare: Windows<'b, T>,
         body: &'b Body<T>,
         tol: geom_core::Tol,
-    ) -> Windows<'b, T> {
+    ) -> Result<Windows<'b, T>, crate::NotFinished> {
         (self.battery)(bare, body, tol)
     }
 }
@@ -5339,7 +5353,7 @@ impl<T: Decide> ClearanceLaneOf<T> for geom_core::NoLane {
         _windows: Windows<'b, T>,
         _body: &'b Body<T>,
         _tol: geom_core::Tol,
-    ) -> Windows<'b, T> {
+    ) -> Result<Windows<'b, T>, crate::NotFinished> {
         match self {}
     }
 }
@@ -5410,6 +5424,13 @@ pub struct EmbeddingReport {
 /// candidate's carriers ([`Candidate::enclosure`]), is least at its
 /// upper end, decided at the strict site, where a separation in the band
 /// is a coincidence.
+///
+/// **`band` beside a verdict decided at a tolerance.** `of`'s facts are
+/// classes, runs and keys: none is a reading against a band, and a body
+/// tier 3 passed at one tolerance holds the same ones at another it
+/// passes at. `band` is the question's own, the one its departures are
+/// held against; a caller that asks at a band other than the verdict's
+/// tolerance's asks a coarser or finer question of the same facts.
 pub fn embedded<T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy>(
     of: &crate::Geometric<'_, T>,
     faces: Vec<FaceKey>,
@@ -5517,7 +5538,7 @@ mod wiring_rows {
                     super::Windows<'b, T>,
                     &'b crate::Body<T>,
                     geom_core::Tol,
-                ) -> super::Windows<'b, T>,
+                ) -> Result<super::Windows<'b, T>, crate::NotFinished>,
         ) {
             return Err("battery is not `geometric` then `Windows::reading`");
         }

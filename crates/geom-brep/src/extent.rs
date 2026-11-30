@@ -1311,7 +1311,7 @@ impl<T: Real> Reach<T> {
 ///
 /// - **the stations** ([`BoundaryStations`]): each is a point of the
 ///   face's boundary, so of the face, and its distance from the locus
-///   read from below ([`locus_distance_below`]) is a distance the face
+///   read from below (`Locus::distance_below`) is a distance the face
 ///   reaches;
 /// - **the spanned curve** ([`centre_line`], [`oval_clearance`]), for a
 ///   face whose stations all lie on the shared closed curve.
@@ -1350,7 +1350,7 @@ impl<T: SpanLocate> BoundaryStations<T> {
 
     /// The face's run from the edge on `carrier` over `span`, from
     /// below: the farthest of its stations from the carrier's locus
-    /// ([`locus_distance_below`]). Zero for a face with no station.
+    /// (`Locus::distance_below`). Zero for a face with no station.
     pub fn run_from_edge(&self, carrier: &Curve3<T>, span: (T, T)) -> Lever<T> {
         let locus = Locus::of(carrier, span);
         Lever::of_consumed_extent(
@@ -1483,12 +1483,11 @@ impl<T: SpanLocate> Locus<T> {
         if let Some(line) = carrier.as_line() {
             return Self::About(Around::Line(line));
         }
-        if let Some(circle) = carrier.as_circle() {
+        // A circle's axis is read off its own points, as any closed
+        // curve's centre line is, and not off its stored frame.
+        if let (Some(circle), Some(axis)) = (carrier.as_circle(), centre_line(carrier)) {
             return Self::About(Around::Circle(Core {
-                axis: Line {
-                    origin: circle.frame().origin(),
-                    dir: circle.frame().axis_unit(),
-                },
+                axis,
                 radius: circle.radius(),
             }));
         }
@@ -1510,9 +1509,10 @@ impl<T: SpanLocate> Locus<T> {
     /// A distance `p` stands from the locus, never past the true one.
     fn distance_below(&self, p: Point3<T>) -> T {
         match self {
-            // One point's range about a line or a circle is its distance.
+            // One point's range about a line or a circle is its distance;
+            // a station held as a box is read at its nearest.
             Self::About(around) => {
-                Cover::points(vec![p]).map_or_else(T::zero, |at| at.range_about(around).1)
+                Cover::points(vec![p]).map_or_else(T::zero, |at| at.range_about(around).0)
             }
             Self::Pieces(pieces) => pieces
                 .iter()
@@ -2422,6 +2422,36 @@ mod tests {
         assert!(
             (corner - 16.0025_f64.sqrt()).abs() < 1e-12,
             "from a vertex: {corner}"
+        );
+    }
+
+    /// **A station held as a box is read as an enclosure that holds its
+    /// near side.** A lone station a metre off the `x` axis, held `0.2`
+    /// wide across it: the run from an edge on the axis is the enclosure
+    /// `[0.9, 1.1]`, whose low end a decision levered at it is held
+    /// against, so the run is argued from below. A one-point cover's
+    /// range about the line has that one enclosure at both its ends.
+    /// Red if the run's low end is past the box's near side.
+    #[test]
+    fn a_wide_stations_run_holds_its_near_side() {
+        use geom_core::{Bounds, Interval};
+        let iv = Interval::from_f64;
+        let origin = Point3::new(iv(0.0), iv(0.0), iv(0.0));
+        let dir = geom_core::UnitVec3::exact_x();
+        let axis = Curve3::line(origin, dir);
+        let station = Point3::new(iv(0.5), Interval::from_bounds(0.9, 1.1), iv(0.0));
+        let face = BoundaryStations::of_boundary([(&axis, (iv(0.0), iv(1.0)))], [station]);
+        let run = face.run_from_edge(&axis, (iv(0.0), iv(1.0))).length();
+        assert!(
+            run.lo() <= 0.9 + 1e-12 && run.lo() > 0.89 && run.hi() >= 1.1,
+            "the enclosure holds the near side: {run:?}"
+        );
+        let (near, far) = Cover::points(vec![station])
+            .unwrap()
+            .range_about(&Around::Line(Line { origin, dir }));
+        assert!(
+            near.lo() <= 0.9 + 1e-12 && far.lo() <= 0.9 + 1e-12,
+            "both ends of a point's range hold it: {near:?} {far:?}"
         );
     }
 

@@ -620,6 +620,14 @@ pub enum ClearanceRefusal {
         /// The scalar this build ran at ([`geom_core::Real::NAME`]).
         scalar: &'static str,
     },
+    /// **The body is not valid at rest.** The strict question over one
+    /// body reads what tier 3 decided on it, and tier 3's local battery
+    /// refused it: whether its boundary crosses itself is not asked of a
+    /// body with no verdict. The findings, whole.
+    NotValid {
+        /// What the battery found.
+        findings: topo::NotFinished,
+    },
     /// The run's tolerance admits no linear band, so nothing here can be
     /// classified at all.
     ToleranceHasNoBand(
@@ -683,6 +691,7 @@ impl ClearanceRefusal {
             Self::ToleranceHasNoBand(error) => format!("{error:?}"),
             Self::RecordedContact { a, b } => format!("{a:?}/{b:?}"),
             Self::Stopped(stopped) => format!("{stopped:?}"),
+            Self::NotValid { findings } => format!("{:?}", findings.first()),
         }
     }
 
@@ -699,6 +708,7 @@ impl ClearanceRefusal {
             Self::ToleranceHasNoBand(_) => "tolerance_has_no_band",
             Self::RecordedContact { .. } => "recorded_contact",
             Self::Stopped(_) => "stopped",
+            Self::NotValid { .. } => "not_valid",
         }
     }
 }
@@ -754,6 +764,11 @@ impl crate::spoken::Say for ClearanceRefusal {
                  itself there by declaration and the injectivity question is not asked"
             ),
             Self::Stopped(stopped) => write!(f, "the leaf's replay stopped: {stopped}"),
+            Self::NotValid { findings } => write!(
+                f,
+                "the body is not valid at rest, so whether its boundary crosses itself is not \
+                 asked: {findings}"
+            ),
         }
     }
 }
@@ -1127,9 +1142,16 @@ impl ClearanceReport {
 
     /// **The human form** (M10-6 §2): the verdict in words, the
     /// witness as numbers rather than as bits, and the measured
-    /// discharge widths that say what the certificate cost.
-    pub fn render(&self) -> String {
+    /// discharge widths that say what the certificate cost. One
+    /// sentence per line; a refusal's nodes are mentioned by tag.
+    pub fn render(&self) -> crate::Lines {
+        self.rendered().lines()
+    }
+
+    /// [`Self::render`]'s lines, as one sentence.
+    fn rendered(&self) -> crate::Sentence {
         use core::fmt::Write as _;
+        let mut said = crate::Sentence::new();
         let mut s = String::new();
         match &self.verdict {
             ClearanceVerdict::Holds => {
@@ -1150,7 +1172,12 @@ impl ClearanceReport {
                 );
             }
             ClearanceVerdict::Refused(r) => {
-                let _ = writeln!(s, "REFUSED ({}): {r}", r.name());
+                let _ = crate::say!(
+                    &mut said,
+                    format_args!("REFUSED ({}): ", r.name()),
+                    crate::Said(r, crate::Speaker::TAG),
+                    "\n"
+                );
             }
         }
         let r = self.receipt;
@@ -1185,7 +1212,8 @@ impl ClearanceReport {
                 .map_or_else(|| "none".to_owned(), |x| format!("{x}")),
             w.deepest
         );
-        s
+        let _ = crate::say!(&mut said, s);
+        said
     }
 
     /// `verdict`, with the sweep's receipt, widths and region count.
@@ -1420,11 +1448,18 @@ impl crate::eval::AtLeaf for Replayed<'_> {
         let same_body = a.at == b.at && a.body == b.body;
         // The strict question over one body reads tier 3's facts on it
         // (`topo::Geometric`). The leaf here is read as a bare body, so
-        // tier 3's local battery is run over it for them; where it
-        // refuses, the windows carry none and a touching pair refuses
-        // typed, naming that.
-        let windows_a = if same_body && matches!(query.bound, ClearanceBound::StrictlyPositive) {
-            engine.reading_unfinished(windows_a, body_a.body(), query.tol)
+        // tier 3's local battery is run over it for them, and both
+        // sides' windows read that one verdict; a body the battery
+        // refuses is not asked.
+        let strict_same = same_body && matches!(query.bound, ClearanceBound::StrictlyPositive);
+        let facts = |bare, body| engine.reading_unfinished(bare, body, query.tol);
+        let not_valid =
+            |findings| ClearanceReport::refused(ClearanceRefusal::NotValid { findings });
+        let windows_a = if strict_same {
+            match facts(windows_a, body_a.body()) {
+                Ok(w) => w,
+                Err(findings) => return not_valid(findings),
+            }
         } else {
             windows_a
         };
@@ -1445,6 +1480,10 @@ impl crate::eval::AtLeaf for Replayed<'_> {
                 Which::Second,
                 body_b.motion(),
             ) {
+                Ok(w) if strict_same => match facts(w, body_b.body()) {
+                    Ok(w) => w,
+                    Err(findings) => return not_valid(findings),
+                },
                 Ok(w) => w,
                 Err(r) => return ClearanceReport::refused(refused(r)),
             }
@@ -1725,33 +1764,44 @@ impl LeafFold {
 
     /// **The human form**: the verdict, then the four mass columns as
     /// percentages with the drive's uncertified share on its own line,
-    /// so no reader takes "holds" for "holds everywhere".
-    pub fn render(&self) -> String {
+    /// so no reader takes "holds" for "holds everywhere". One sentence
+    /// per line, as [`ClearanceReport::render`].
+    pub fn render(&self) -> crate::Lines {
         use core::fmt::Write as _;
-        let mut s = ClearanceReport {
+        let mut lines = ClearanceReport {
             verdict: self.verdict.clone(),
             receipt: self.receipt,
             widths: self.widths,
             decided: self.decided,
         }
-        .render();
+        .rendered();
+        let mut s = String::new();
         let m = &self.mass;
         let _ = writeln!(s, "  over {} certified leaf/leaves:", self.leaves.len());
         let _ = writeln!(
             s,
             "    {} of the measure holds",
-            crate::report::percent(&m.holds)
+            crate::report::percent(&m.holds, crate::Speaker::TAG, 0)
         );
-        let _ = writeln!(s, "    {} violated", crate::report::percent(&m.violated));
+        let _ = writeln!(
+            s,
+            "    {} violated",
+            crate::report::percent(&m.violated, crate::Speaker::TAG, 0)
+        );
         for (class, v) in &m.refused {
-            let _ = writeln!(s, "    {} refused ({class})", crate::report::percent(v));
+            let _ = writeln!(
+                s,
+                "    {} refused ({class})",
+                crate::report::percent(v, crate::Speaker::TAG, 0)
+            );
         }
         let _ = writeln!(
             s,
             "    {} the DRIVE never certified — this certificate says nothing about it",
-            crate::report::percent(&m.uncertified_by_the_drive)
+            crate::report::percent(&m.uncertified_by_the_drive, crate::Speaker::TAG, 0)
         );
-        s
+        let _ = crate::say!(&mut lines, s);
+        lines.lines()
     }
 }
 
