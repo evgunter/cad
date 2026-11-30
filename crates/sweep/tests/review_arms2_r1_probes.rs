@@ -21,7 +21,7 @@ use sweep::blend::build::fillet_edges;
 use sweep::test_support::pappus::{pappus_volume, sector, segment, triangle};
 use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::{
-    CircleAt, RevolvedBody, Within, assert_circle_census, circle_edges_on, keyed,
+    CircleAt, RevolvedBody, Within, keyed, rim_trim_on,
 };
 use topo::{Body, validate_geometric};
 
@@ -116,19 +116,12 @@ fn a_sphere_cone_seam_at_a_second_latitude_fillets_to_its_hand_torus() {
         (band_y - cy).abs() < 1e-12,
         "axial station: hand {cy}, kernel {band_y}"
     );
-    // Both trim circles at their closed forms: the record's two rim
-    // trims, one on each, and no other edge on either.
+    // Both trim circles at their closed forms: one of the record's rim
+    // trims on each, and no other edge on either. The closed forms
+    // re-derive the kernel's arithmetic, so the trims land within
+    // rounding of them.
     let sphere_trim = (cx / (1.0 - R1), cy / (1.0 - R1));
     let cone_trim = (cx + R1 / s5, cy + 2.0 * R1 / s5);
-    let trims: Vec<_> = out
-        .naming
-        .as_ref()
-        .expect("a fillet's birth records")
-        .rim_trims
-        .iter()
-        .map(|&(trim, _, _)| trim)
-        .collect();
-    assert_eq!(trims.len(), 2, "one trim circle per support");
     for (want_r, want_y, which) in [
         (sphere_trim.0, sphere_trim.1, "sphere"),
         (cone_trim.0, cone_trim.1, "cone"),
@@ -138,16 +131,11 @@ fn a_sphere_cone_seam_at_a_second_latitude_fillets_to_its_hand_torus() {
             axis: Vec3::new(0.0, 1.0, 0.0),
             radius: want_r,
         };
-        // The closed forms are the kernel's own arithmetic re-derived,
-        // so the trims land within rounding of them.
         let within = Within {
             length: 1e-12,
             angle: 1e-12,
         };
-        let on = circle_edges_on(&out.body, at, within);
-        let named: Vec<_> = trims.iter().copied().filter(|t| on.contains(t)).collect();
-        assert_eq!(named.len(), 1, "one rim trim lies on the {which} trim circle");
-        assert_circle_census(&out.body, &named, at, within, which);
+        rim_trim_on(&out, at, within, &format!("the {which} trim"));
     }
 }
 

@@ -444,6 +444,37 @@ impl<T: Real> RealizedBody<T> {
         self.body.get_face(k).is_some().then_some(k)
     }
 
+    /// Operand A's edge `edge` as the result names it: itself where the
+    /// result is A's arena. `None` where A's material is absent or the
+    /// edge did not survive.
+    #[must_use]
+    pub fn a_edge(&self, edge: EdgeKey) -> Option<EdgeKey> {
+        let k = match self.naming.a_keys {
+            OperandKeys::Direct => Some(edge),
+            OperandKeys::Grafted | OperandKeys::Absent => None,
+        }?;
+        self.body.get_edge(k).is_some().then_some(k)
+    }
+
+    /// **Operand A's rim through `edges`, as the result holds it,
+    /// whole**, as [`Self::b_rim`] reads B's.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::b_rim`].
+    #[must_use]
+    pub fn a_rim(&self, edges: &[EdgeKey]) -> Vec<EdgeKey> {
+        let kept: Vec<EdgeKey> = edges.iter().filter_map(|&e| self.a_edge(e)).collect();
+        let seed = *kept.first().expect("operand A's rim survives the boolean");
+        let rim = rim_whole(&self.body, seed, || "operand A's rim".to_owned());
+        assert_eq!(
+            sorted(&rim),
+            sorted(&kept),
+            "operand A's rim is the edges it kept"
+        );
+        rim
+    }
+
     /// Operand B's edge `edge` as the result names it: itself where the
     /// result is B's arena, its graft row where B was grafted. `None`
     /// where B's material is absent or the edge did not survive.
@@ -704,4 +735,35 @@ pub fn face_edges<T: Real>(body: &Body<T>, f: FaceKey) -> Vec<EdgeKey> {
         }
     }
     out
+}
+
+/// **The one rim trim of `out` that lies on the circle `at`**: of the
+/// trim circles a fillet's birth record names
+/// ([`crate::blend::naming::BlendNaming::rim_trims`]), the one on `at`,
+/// and every edge of the body on `at` ([`assert_circle_census`]) — so a
+/// stray circle there, or a trim that missed it, fails.
+///
+/// # Panics
+///
+/// Where `out` carries no birth record, where no or several trims lie
+/// on `at`, or where the census misses.
+#[track_caller]
+pub fn rim_trim_on(
+    out: &crate::blend::build::Blended<f64>,
+    at: CircleAt,
+    within: Within,
+    what: &str,
+) -> EdgeKey {
+    let on = circle_edges_on(&out.body, at, within);
+    let named: Vec<EdgeKey> = out
+        .naming
+        .as_ref()
+        .unwrap_or_else(|| panic!("{what}: the fillet wrote its birth records"))
+        .rim_trims
+        .iter()
+        .map(|&(trim, _, _)| trim)
+        .filter(|t| on.contains(t))
+        .collect();
+    assert_circle_census(&out.body, &named, at, within, what);
+    one_edge(&named, || format!("{what}: the rim trim on its circle"))
 }
