@@ -81,6 +81,8 @@ mod a_cone_with_a_ball_or_a_cone_in_every_order;
 mod a_conical_ended_football_revolves;
 #[path = "a_corner_cut_on_a_far_wall_reads_its_sections_width.rs"]
 mod a_corner_cut_on_a_far_wall_reads_its_sections_width;
+#[path = "a_crossings_path_cut_in_is_made_only_where_its_closing_is_total.rs"]
+mod a_crossings_path_cut_in_is_made_only_where_its_closing_is_total;
 #[path = "a_curve_off_its_face_at_a_build_is_the_kernels.rs"]
 mod a_curve_off_its_face_at_a_build_is_the_kernels;
 #[path = "a_curved_keel_in_the_plane.rs"]
@@ -129,6 +131,8 @@ mod a_minted_vertex_on_a_curved_face;
 mod a_mirrored_loft_placement_is_no_sketch_plane;
 #[path = "a_move_through_a_neighbour_inverts_the_body.rs"]
 mod a_move_through_a_neighbour_inverts_the_body;
+#[path = "a_one_band_face_covers_its_face.rs"]
+mod a_one_band_face_covers_its_face;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
 mod a_pierce_held_in_a_curved_face;
 #[path = "a_plane_across_a_one_face_wall.rs"]
@@ -227,6 +231,8 @@ mod a_wrap_tip_sits_on_its_faces_chart_singularity;
 mod an_annular_tube_through_a_plate;
 #[path = "an_apex_lying_in_a_partners_face.rs"]
 mod an_apex_lying_in_a_partners_face;
+#[path = "an_approximated_face_is_embedded_as_its_fit.rs"]
+mod an_approximated_face_is_embedded_as_its_fit;
 #[path = "an_arc_loft_seams_its_rational_wall_at_every_spacing.rs"]
 mod an_arc_loft_seams_its_rational_wall_at_every_spacing;
 #[path = "an_arc_off_a_plane_or_cylinder_face_ends_as_its_incidence_read.rs"]
@@ -243,6 +249,8 @@ mod an_edge_on_a_ruling_lying_in_its_own_face;
 mod an_edge_running_past_a_face_reads_its_crossings;
 #[path = "an_inside_out_thin_tube_operand.rs"]
 mod an_inside_out_thin_tube_operand;
+#[path = "an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed.rs"]
+mod an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed;
 #[path = "at_rest_pcurve_faces.rs"]
 mod at_rest_pcurve_faces;
 #[path = "band_apart_partners_on_a_steep_ellipse.rs"]
@@ -413,6 +421,8 @@ mod review_4996_blend_cap;
 mod review_5956_r1_probes;
 #[path = "review_5956_r2_probes.rs"]
 mod review_5956_r2_probes;
+#[path = "review_approx_through_a_motion.rs"]
+mod review_approx_through_a_motion;
 #[path = "review_arm_vs_reach_probes.rs"]
 mod review_arm_vs_reach_probes;
 #[path = "review_r2_vv_probes.rs"]
@@ -604,6 +614,8 @@ mod cert8_r1_probes;
 mod closed_chain_junctions;
 #[path = "conic_edge_curved_face.rs"]
 mod conic_edge_curved_face;
+#[path = "conic_sizes_are_decided.rs"]
+mod conic_sizes_are_decided;
 #[path = "contact11_torus_chart_l.rs"]
 mod contact11_torus_chart_l;
 #[path = "contact_edge_must_carry.rs"]
@@ -1241,6 +1253,9 @@ mod review_fillet_h6_r2_probes;
 
 #[path = "review_blend_k_rk_probes.rs"]
 mod review_blend_k_rk_probes;
+
+#[path = "a_rod_pair_fillets_its_cylinder_cylinder_creases.rs"]
+mod a_rod_pair_fillets_its_cylinder_cylinder_creases;
 
 #[path = "fillet_h7_transverse_cap.rs"]
 mod fillet_h7_transverse_cap;

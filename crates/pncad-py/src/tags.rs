@@ -1576,6 +1576,7 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::Escalated { .. } => "escalated",
         BlendError::RepeatedEdge { .. } => "repeated_edge",
         BlendError::NonpositiveSize { .. } => "nonpositive_size",
+        BlendError::SizeBeyondRange { .. } => "size_beyond_range",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
         BlendError::UnsupportedGeometry { .. } => "unsupported_geometry",
         BlendError::BodyNotIntact { .. } => "body_not_intact",
@@ -1631,7 +1632,6 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::NormalAtConeApex => "normal_at_cone_apex",
         BooleanErrorKind::VertexPairAtConeApex => "vertex_pair_at_cone_apex",
         BooleanErrorKind::VertexNearConeAxis => "vertex_near_cone_axis",
-        BooleanErrorKind::ResultPinchedAtConeApex => "result_pinched_at_cone_apex",
         BooleanErrorKind::ApexSection => "apex_section",
         BooleanErrorKind::NormalAtSplineCrease => "normal_at_spline_crease",
         BooleanErrorKind::PierceLeverUnread => "pierce_lever_unread",
@@ -1703,6 +1703,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::SlitLineCrossed => "slit_line_crossed",
         BooleanErrorKind::SlitFaceGlued => "slit_face_glued",
         BooleanErrorKind::CurvedFaceClosesAcrossSlit => "curved_face_closes_across_slit",
+        BooleanErrorKind::CutOutlineUndecided => "cut_outline_undecided",
         BooleanErrorKind::SlitFaceClosesMidSlit => "slit_face_closes_mid_slit",
         BooleanErrorKind::LineWedges => "line_wedges",
     }
@@ -2400,13 +2401,12 @@ pub fn snap_relation_tag(relation: &SnapRelation) -> &'static str {
 /// payload, which crosses at `singularity` beside the record's `kind`
 /// word rather than folded into it, as `surface_promotion`'s does.
 ///
-/// The match is exhaustive, so a fourth disposition stops this crate
-/// compiling instead of arriving under one of these three words.
+/// The match is exhaustive, so a third disposition stops this crate
+/// compiling instead of arriving under one of these two words.
 pub fn singularity_found_tag(found: &SingularityFound) -> &'static str {
     match found {
         SingularityFound::Interior => "interior",
         SingularityFound::InsideEdge => "inside_edge",
-        SingularityFound::ValenceOneVertex => "valence_one_vertex",
     }
 }
 

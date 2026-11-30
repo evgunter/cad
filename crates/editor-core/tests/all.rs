@@ -778,6 +778,8 @@ mod kstats_bracket_rows;
 #[path = "m10_9_r1_probes_interval.rs"]
 mod m10_9_r1_probes_interval;
 
+#[path = "a_nodes_result_at_the_symbolic_scalar_is_its_keys.rs"]
+mod a_nodes_result_at_the_symbolic_scalar_is_its_keys;
 #[path = "sym_9_retry_interval.rs"]
 mod sym_9_retry_interval;
 
@@ -817,6 +819,8 @@ mod wire_rv_bytes;
 mod wire_rv_unknown;
 #[path = "wire_selection_kind_doors.rs"]
 mod wire_selection_kind_doors;
+#[path = "witness_premises_rows.rs"]
+mod witness_premises_rows;
 
 #[path = "a_cut_through_a_conventional_vertex_reads_its_edge.rs"]
 mod a_cut_through_a_conventional_vertex_reads_its_edge;

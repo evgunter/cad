@@ -19,8 +19,8 @@ use core::f64::consts::PI;
 
 use crate::common::approx::band;
 use geom_core::{Point2, Tol};
-use sweep::blend::battery::{Chain, ChainClosure};
 use sweep::blend::build::fillet_edges;
+use sweep::blend::{Chain, ChainClosure};
 use sweep::test_support::{
     bored_block_of_arcs, boss_of_arcs, circle_arcs_at_z, cube, disc_of_arcs, pocket_of_arcs, prism,
     walked_chains, wedge_fill,

@@ -406,18 +406,19 @@ premises, each proven over the spread: the target's carrier is one graph
 over the junction's tangent plane there (`junction_end_reach`: the
 spread at most half its least radius of curvature, a cone's taken within
 the reach and short of its other nappe), and the spread is short of the
-rim's radius (`junction_end_rim_reach`). A window read past the order's
-own term, whose spread holds roots of the quotient as well as the end's,
-is read only where the target face is bounded within the spread by the
-rim alone, or by edges leaving the end on the target's own side of it
-(`junction_end_boundary_clear`); otherwise it refuses
-`JunctionEndUnread` with `NearBoundary`. At the order's own term the
-target face's other edges are assumed to stand off the spread, and no
-reading checks it. A root nearer the end
+rim's radius (`junction_end_rim_reach`). A root nearer the end
 than where that margin clears the band lies within the band of the
 target face's boundary, not necessarily at the vertex, and is the touch
 the vertex's own placement records. No window, a premise not proven or a
-side not held refuses `JunctionEndUnread` with `Window`. An end where the glued
+side not held refuses `JunctionEndUnread` with `Window`. The window is
+read, at every pivot, only where nothing but the rim bounds the target
+face on the edge's side within the spread
+(`junction_end_boundary_clear`): the rim's own edges pass; an edge
+leaving the end passes where it holds the target's own side of the rim
+out to `1.25σ` and its carrier's distance floor clears the spread past
+that; any other edge passes where its carrier's distance floor clears
+the spread, and a lone vertex where its distance does. Anything else
+refuses `JunctionEndUnread` with `NearBoundary`. An end where the glued
 stretch stops is read only where the target face's corner there is
 decided within π (`junction_end_corner`), since only then does that face
 lie on its own side of the rim's tangent; a reflex or undecided corner
@@ -1094,7 +1095,9 @@ reparents only within one shell (`EulerOpError::CrossShell`).
   is a legal boolean operand; only a curved group's skip is recorded
   and shipped. Every op's output also has **maximal edges**: no
   *joinable* vertex, meaning valence 2 with two distinct edges on one
-  structural carrier between the same two faces. Two edges are on one
+  structural carrier between the same two faces, or both a wrap edge of
+  one face: a station on its seam, which the face's loop passes twice
+  and the join's kill takes at both passes. Two edges are on one
   structural carrier when both lie on one locus of the faces' surface
   pair, or on one iso family of one surface's chart, and that locus is
   one regular curve at their shared vertex: the surfaces are transverse
@@ -2043,7 +2046,9 @@ already and reads no extent.
 
 - Inside one body the `EdgeFacePierce` arm (issue 973) refuses typed;
   nothing admits it (C6).
-- The glued-cusp wedge-0/2π arm is defined, unbuilt (941).
+- A tangent line whose crescents are material, inside one result, owes
+  two coincident cusp edges, which no op builds yet
+  (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 - Sphere, cone and torus cross-description recorded pairs refuse
   `ChartDivergence`; the C9 exclusion ring for same-solid distinct-key
   curved pairs is built for the closed-form tangent line only (C2).
