@@ -101,7 +101,10 @@ pub const SESSION_BOX_EXTENT: f64 = 1e3;
 /// no geometry nearer in hand.
 #[must_use]
 pub fn session_box_reach_from(distance: f64) -> f64 {
-    3f64.sqrt() * SESSION_BOX_EXTENT + distance
+    // Each step rounded up: `3f64.sqrt()` is below `√3`, and a rounded
+    // product or sum may fall below the real one.
+    let corner = (3f64.sqrt().next_up() * SESSION_BOX_EXTENT).next_up();
+    (corner + distance).next_up()
 }
 
 /// **The admission floor**: the rounding of a short, division-free
@@ -1029,8 +1032,9 @@ mod tests {
     /// **The session box's reach from a point holds the corner opposite
     /// it**: a point 10 m out along `(1, 1, 1)/√3` stands `√3·E + 10`
     /// from the corner `(−E, −E, −E)`, and the reach is that. Red against
-    /// the half-width read as the cube's (`√3·E/2`), and against the
-    /// point's own distance left out.
+    /// the half-width read as the cube's (`√3·E/2`), against the point's
+    /// own distance left out, and against the corner read with `√3`
+    /// rounded down, whose square falls short of `3·E²`.
     #[test]
     fn the_session_boxs_reach_from_a_point_holds_the_far_corner() {
         let e = SESSION_BOX_EXTENT;
@@ -1040,6 +1044,10 @@ mod tests {
         assert!(
             (reach - corner).abs() <= 1e-9,
             "{reach} against the corner's {corner}"
+        );
+        assert!(
+            session_box_reach_from(0.0).powi(2) >= 3.0 * e * e,
+            "the far corner's reach is read from above"
         );
     }
     use crate::tolerance::Tol;
