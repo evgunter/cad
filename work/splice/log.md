@@ -1720,3 +1720,10 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Letter M; tier single FULL review.** The reason: it changes how three readers in two crates (`wall_crossing`, `curve_face::cross::place`, `Span::place_param`/`held_end`) place a root near a span end, and a wrong reading drops or invents a meeting.
   - Branch `splice/one-end-rule`. The implementer is drawn after this commit.
   - Lane `session_01VyvYnMJhcSCnTgGtp2dVfd`, dispatched 16:45Z.
+- 2026-11-30 19:05Z — **PR 7920 (`splice/one-end-rule`) reported:** head `4bc729b8`, CI run 46476257900 green except the inherited mesh-budget job.
+  - **Measured on main:** the three readers disagreed both ways on a joined root. At 5ε `meet` reads End while `cross` refuses and `wall_crossing` escalates; at 50ε `meet` refuses while the other two read Inside or Pierce.
+  - **The change:** one home, `Span::place_root`/`end_rule`. The run is certified for curve × face by `carrier_distance::run_on`, moved from topo, and a trim guard applies where the boundary reaches the run.
+  - **Rows moved:** four rows were re-read, not restored to their old pins.
+  - **Filed:** the curve-pair reader past the escalation needs a different certificate; the split plane's window is a second statement of the rule.
+  - **The lane's open doubts:** the past-end and touch readings, the bounds-gate count going 4 → 6, and `Meeting::joined` versus a variant.
+- 2026-11-30 19:05Z — **PR 7920 to a single FULL review**, on frozen head `4bc729b8`, reviewer `session_01VyvYnHYXhexX1roDMQB8tz`. The reviewer arm was drawn and committed to the analysis branch.
