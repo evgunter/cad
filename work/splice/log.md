@@ -1719,3 +1719,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 - 2026-11-30 16:55Z — **`one-end-rule-for-every-lane` dispatched.**
   - **Letter M; tier single FULL review.** The reason: it changes how three readers in two crates (`wall_crossing`, `curve_face::cross::place`, `Span::place_param`/`held_end`) place a root near a span end, and a wrong reading drops or invents a meeting.
   - Branch `splice/one-end-rule`. The implementer is drawn after this commit.
+  - Lane `session_01VyvYnMJhcSCnTgGtp2dVfd`, dispatched 16:45Z.
