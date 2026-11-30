@@ -1,32 +1,28 @@
-//! **The strut source of the one-sided cover on cylinder pairs**
-//! (`topo::boolean`'s `tangency_certifies_side`, its strut column),
+//! **The one-sided cover on cylinder pairs tangent along a ruling**
+//! (`crates/topo/README.md`, the crossing layer's one-sided cover),
 //! measured and pinned.
 //!
 //! A plate whose outline runs a big arc into a small one, tangent at
 //! the joint, is extruded: its two walls are cylinders tangent along a
 //! ruling, and the edge between them is described
 //! `TangentIntersection`: the small arc is authored as the big one's
-//! tangent continuation (`.tangent()`), a constructed tangency, as the
-//! rounded stack's fillets are. Two such plates are stacked, as the
-//! rounded stack of `reach_continuation` is. The union needs the strut cover on the
-//! cylinder pair: the lower plate's tangent ruling ends on the upper
-//! plate's continued wall, and the cover is what lets that endpoint
-//! through the crossing layer. Three stacks, in both member orders: the
-//! small arc inside the big one's circle, and outside it (an S), each
-//! on a plate of its own outline; and the inside joint under a plate
-//! cut back to the big arc alone, which has no strut, so that the cover
-//! comes from the lower plate's strut in each direction the row
-//! certifies.
+//! tangent continuation (`.tangent()`), as the rounded stack's fillets
+//! are. Two such plates are stacked, as the rounded stack of
+//! `reach_continuation` is. The lower plate's tangent ruling ends on the
+//! upper plate's continued wall, and the cover the glue door's tangency
+//! along that ruling gives is what lets that endpoint through the
+//! crossing layer; the edge's own description is no source. Three
+//! stacks, in both member orders: the small arc inside the big one's
+//! circle, and outside it (an S), each on a plate of its own outline;
+//! and the inside joint under a plate cut back to the big arc alone,
+//! which has no tangent edge of its own.
 //!
-//! The rows pin the outcome: every stack unions at its closed form,
-//! its difference is its minuend and its intersection nothing; the
-//! one-profile capsule's
-//! sphere × cylinder strut, met by a coaxial rod, refuses at the
+//! The rows pin the outcome: every stack unions at its closed form and
+//! where its point probes say, its difference is its minuend and its
+//! intersection nothing. The one-profile capsule's joint, a circle
+//! between its tube and half ball, met by a coaxial rod, refuses at the
 //! crossing layer, save the rod ending on the joint, which unions at its
-//! closed form in both member orders. The `#[ignore]`d row meters the covered stack against
-//! point probes through its mesh, which the tessellation refuses; run
-//! it with `cargo nextest run -p sweep --run-ignored only -E
-//! 'test(strut_cover_on_cylinder_pairs)'`.
+//! closed form in both member orders.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -65,7 +61,7 @@ enum Outline {
     S,
     /// [`Outline::Inside`] cut back to the big arc alone: from the
     /// joint straight down to the small arc's far end's height, so its
-    /// big-arc wall ends on the joint's ruling and it has no strut.
+    /// big-arc wall ends on the joint's ruling and it has no tangent edge.
     CutBack,
 }
 
@@ -354,7 +350,6 @@ fn two_cylinders_tangent_along_a_ruling_cover_the_stack() {
 /// the union's watertight mesh puts it, in every stack and both member
 /// orders.
 #[test]
-#[ignore = "the covered stack's tessellation refuses CertificateExceeded on the lower plate's wall at 5e-3; run with --run-ignored only"]
 fn the_covered_stack_meets_its_point_probes() {
     for (lower, upper) in STACKS {
         for (label, bb) in stacks(lower, upper) {
@@ -450,20 +445,19 @@ fn rod(z0: f64, len: f64) -> AtRestBody<f64> {
     finished("the rod", rod, t)
 }
 
-/// **The capsule's sphere × cylinder strut has no witness yet**: a
-/// coaxial rod of the capsule's radius, its wall a continuation of the
-/// capsule's, reaching the joint circle past it
-/// (into the half ball, or past the whole ball) or starting from it
-/// refuses `CurvedPierceUnsupported` in both member orders. Ending ON
-/// the joint, the union builds in both member orders, the capsule with
-/// the rod's stub below it. With the
-/// strut column's sphere row admitted each pose refuses at a later door
-/// instead (the join's `CurvedBooleanUnsupported`, the interior-loop
-/// guard's `CurvedPairUnsupported`, or an escalated sector coincidence),
-/// so that row waits for a witness. A rod stopping short of the joint, which no cover is
-/// asked about, builds at its closed form.
+/// **The capsule's joint circle gives no cover**: the glue door glues
+/// no tangency between the half ball and the wall of a coaxial rod
+/// reaching past the joint, so a rod
+/// of the capsule's radius, its wall a continuation of the capsule's,
+/// reaching the joint circle past it (into the half ball, or past the
+/// whole ball) or starting from it refuses at the crossing layer
+/// (`CurvedPierceUnsupported`, or `ArcCylinderRoots` escalated) in both
+/// member orders. Ending ON the joint, the union builds in both member
+/// orders, the capsule with the rod's stub below it. A rod stopping
+/// short of the joint, which no cover is asked about, builds at its
+/// closed form.
 #[test]
-fn the_capsules_strut_waits_at_the_crossing_layer() {
+fn the_capsules_joint_refuses_at_the_crossing_layer() {
     let cap = capsule();
     let struts = tangent_struts(&cap);
     assert!(

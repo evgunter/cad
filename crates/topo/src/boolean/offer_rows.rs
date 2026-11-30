@@ -743,7 +743,7 @@ fn line_run(profile: [(f64, f64); 4]) -> Result<(), BooleanError> {
         (0.0, 1.0),
         tol,
     );
-    let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+    let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
     let mut acc = ContactAcc::default();
     curved_face_arm(
         &x,
@@ -790,7 +790,7 @@ fn arc_on_its_glued_wall() -> Result<(), BooleanError> {
         pairs: vec![GluedPair::read((&x, xw), (&y, yw), GlueClass::Rest, band())],
         ..Glue::none()
     };
-    let declared = GluedPairs::without_struts(&decls, [(xw, yw)].into_iter().collect());
+    let declared = GluedPairs::of_one_carrier(&decls, [(xw, yw)].into_iter().collect());
     let (edge_key, _) = x
         .edges()
         .map(|(k, e)| (k, e.clone()))
@@ -1066,7 +1066,7 @@ fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
         arm: geom_core::test_support::fixture_lever(arm),
         bend: crate::bound_side::FaceBend::Plane,
     };
-    let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+    let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
     let sa = [sector(z, x, 1.0, fca), sector(-y, z, 1.0, fca)];
     let sb = [sector(z, y, arm, fcb), sector(x, z, arm, fcb)];
     resolve_edge_edge(

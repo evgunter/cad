@@ -5,8 +5,8 @@
 //! the crossing layer's one-sided cover).
 //!
 //! The rows: a continuation merges, planar and curved alike; the rounded
-//! stack's tangent wall edges are covered through a structural tangency
-//! on EITHER operand, and a tangency in the middle of an edge builds in
+//! stack's tangent wall edges are covered whichever operand carries the
+//! fillet, and a tangency in the middle of an edge builds in
 //! either operand order; and every output is a legal boolean operand.
 //! The rows after them: a kiss or a gap is no continuation; an
 //! overlapping continuation builds in every op; and the overlaps that
@@ -185,20 +185,19 @@ fn a_continuation_merges_planar_and_curved_walls() {
     assert!((v - closed).abs() <= 1e-12, "rounded: {v} vs {closed}");
 }
 
-/// **The one-sided cover reaches a tangent wall edge through a
-/// structural tangency on EITHER operand.**
+/// **The one-sided cover reaches a tangent wall edge whichever operand
+/// carries the fillet.**
 ///
 /// Rounded on rounded: P's flat wall edge ends tangent to Q's fillet
-/// cylinder, covered by P's own strut (`TangentIntersection` with P's
-/// fillet) and the verified continuation of P's fillet into Q's.
+/// cylinder, covered by the glued tangency of P's wall with Q's fillet
+/// along their common ruling.
 ///
 /// Rounded under a plate cut back to `x ≤ W − r` (west corners rounded,
 /// east side sharp): Q's flat south wall ends exactly at P's south-east
-/// tangent point. Q has no strut there; the tangency is P's (wall ↔
-/// fillet), reached through the verified continuation of Q's wall into
-/// P's. It builds in both operand orders.
+/// tangent point, where only P has a fillet; the glued tangency of Q's
+/// wall with P's fillet covers it. It builds in both operand orders.
 #[test]
-fn the_tangent_edge_cover_reads_a_strut_on_either_operand() {
+fn the_tangent_edge_cover_holds_with_the_fillet_on_either_operand() {
     let (p, q) = (plate(rounded(R), 0.0), plate(rounded(R), 1.0));
     union_honest("rounded on rounded", &p, &q);
 
