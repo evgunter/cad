@@ -315,3 +315,4 @@ pub use tangent::{
     tangent_span_bounds,
 };
 pub use torus_convention::{TorusConvention, TorusRefusal, TorusStanding};
+pub use pcurve_cache::mutant as pcurve_cache_mutant;

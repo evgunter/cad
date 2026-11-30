@@ -4230,7 +4230,8 @@ impl Focal {
         ]
         .iter()
         .all(|x| x.is_certified());
-        let inside = certified && -1.0 < image.beta.lo() && image.beta.hi() < 1.0;
+        let inside = certified
+            && (mutant("of_any_beta") || (-1.0 < image.beta.lo() && image.beta.hi() < 1.0));
         inside.then_some(Self {
             image: *image,
             sense,
@@ -4255,6 +4256,14 @@ impl Focal {
             Axis::U => (window.u_min, window.u_max),
             Axis::V => (window.v_min, window.v_max),
         };
+        if mutant("hull_inside") && axis == Axis::U {
+            let (a, b) = (low.hi(), high.lo());
+            return Interval::from_bounds(a.min(b), a.max(b));
+        }
+        if mutant("extent_ends") && axis == Axis::V {
+            let (a, b) = (image.eval(at(t.lo())).y, image.eval(at(t.hi())).y);
+            return Interval::from_bounds(a.lo().min(b.lo()), a.hi().max(b.hi()));
+        }
         if low.is_certified() && high.is_certified() {
             Interval::from_bounds(low.lo(), high.hi())
         } else {
@@ -4278,6 +4287,7 @@ impl Focal {
                 let rate = (at(1.0) - b2) / den;
                 match self.sense {
                     Sense::With => rate,
+                    Sense::Against if mutant("rate_sense") => rate,
                     Sense::Against => at(0.0) - rate,
                 }
             }
@@ -4773,7 +4783,13 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// `a_cone_rectangle_holding_its_apex_is_read_by_no_curved_reading`).
 fn cone_regular(surface: &Surface<Interval>, x: (f64, f64), y: (f64, f64)) -> bool {
     match surface {
-        Surface::Cone { .. } => (y.0 > 0.0 || y.1 < 0.0) && x.1 - x.0 < TURN,
+        Surface::Cone { .. } => {
+            if mutant("regular_off") {
+                return true;
+            }
+            (mutant("apex_off") || y.0 > 0.0 || y.1 < 0.0)
+                && (mutant("turn_off") || x.1 - x.0 < TURN)
+        }
         _ => true,
     }
 }
@@ -5709,7 +5725,11 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
         };
         match (s, curve) {
             (Surface::Cylinder { .. }, Some(c @ ChartCurve::Harmonic(_)))
-            | (Surface::Cone { .. }, Some(c @ ChartCurve::Focal(_))) => Some(Reading::Line(c)),
+            | (Surface::Cone { .. }, Some(c @ ChartCurve::Focal(_)))
+                if !(mutant("no_line_arm") && matches!(s, Surface::Cone { .. })) =>
+            {
+                Some(Reading::Line(c))
+            }
             (Surface::Torus { .. }, Some(c @ ChartCurve::Wall(_))) if parallel(e) => {
                 Some(Reading::Line(c))
             }
@@ -5786,9 +5806,10 @@ fn one_stated_conic(e: &Curve3<f64>, o: &Curve3<f64>) -> bool {
             // The stored `v`, which no reading of the conic hands out:
             // the centre frame carries the stored axes as they are.
             let v = |e: &geom::Ellipse<f64>| e.frame().motion().v().get();
-            a.restatements()
-                .into_iter()
-                .any(|r| Curve3::Ellipse(r).same_content(o) && v(&r).equals_exactly(v(b)))
+            mutant("conic_admit_all")
+                || a.restatements()
+                    .into_iter()
+                    .any(|r| Curve3::Ellipse(r).same_content(o) && v(&r).equals_exactly(v(b)))
         }
         _ => false,
     }
@@ -5958,8 +5979,31 @@ fn shifted(x: [Interval; 2], k: [f64; 2]) -> [Interval; 2] {
 /// upper bounds (`rect_jet`'s): what a chart length along each axis
 /// levers into metres.
 fn speeds(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> [f64; 2] {
+    if matches!(surface, Surface::Cone { .. }) && mutant("speed_near") {
+        let near = if v.0.abs() < v.1.abs() { v.0 } else { v.1 };
+        let (ju, jv, _) = rect_jet(surface, u, (near, near));
+        return [ju.norm().hi(), jv.norm().hi()];
+    }
     let (ju, jv, _) = rect_jet(surface, u, v);
+    if matches!(surface, Surface::Cone { .. }) && mutant("speed_lower") {
+        return [ju.norm().lo(), jv.norm().lo()];
+    }
     [ju.norm().hi(), jv.norm().hi()]
+}
+
+/// SCRATCH: the near slant alone, on a cone.
+fn near_slant(surface: &Surface<Interval>, y: (f64, f64)) -> (f64, f64) {
+    if let Surface::Cone { .. } = surface {
+        let n = if y.0.abs() < y.1.abs() { y.0 } else { y.1 };
+        (n, n)
+    } else {
+        y
+    }
+}
+
+/// SCRATCH.
+fn mutant(name: &str) -> bool {
+    geom_brep::pcurve_cache_mutant(name)
 }
 
 /// The hull of chart boxes `[u, v]`, per axis.
@@ -6052,7 +6096,11 @@ fn leaving(
     let [near, far] = ends;
     let k = turns_to(periodic_axes(surface), [near.x, near.y], vertex);
     no_other_copy(surface, ends, k, r)?;
-    let speed = speeds(surface, r.0, r.1);
+    let speed = if mutant("site_curve") || mutant("Rnearsite") {
+        speeds(surface, r.0, near_slant(surface, r.1))
+    } else {
+        speeds(surface, r.0, r.1)
+    };
     let (near, far) = (shifted([near.x, near.y], k), shifted([far.x, far.y], k));
     if !on_vertex(near, vertex, speed, band) {
         return None;
@@ -6192,6 +6240,11 @@ fn present_line_corner<'a>(
     let (held, moving) = (iso.held, iso.held.other());
     let line = placed(surface, iso, sheet, held.of(cell)).ok_or(Unpresented::Structural)?;
     let sigma = face_side(ue, iso, b.orientation()).ok_or(Unpresented::Local)?;
+    let sigma = if matches!(surface, Surface::Cone { .. }) && mutant("side_flip_line") {
+        -sigma
+    } else {
+        sigma
+    };
     let [i0, i1] = ue.image.ok_or(Unpresented::Local)?;
     let (mlo, mhi) = moving.of(cell);
     let vm = iso.moving(if e.ends[0] == c.vertex { i0 } else { i1 });
@@ -6232,7 +6285,11 @@ fn present_line_corner<'a>(
         return Err(Unpresented::Local);
     }
     let from_start = o.ends[0] == c.vertex;
-    let speed = speeds(surface, x, y);
+    let speed = if mutant("site_line") || mutant("Rnearsite") {
+        speeds(surface, x, near_slant(surface, y))
+    } else {
+        speeds(surface, x, y)
+    };
     leaves_line(
         periodic_axes(surface),
         &h,
@@ -6696,6 +6753,9 @@ fn leaves_line(
     if !on_vertex(shifted(start, k), vertex, speed, band) {
         return Err(Unpresented::Local);
     }
+    if mutant("leaves_any") && matches!(h, ChartCurve::Focal(_)) {
+        return Ok(());
+    }
     let lever = speed[held.index()];
     let away = if from_start { 1.0 } else { -1.0 };
     let width = t1 - t0;
@@ -6999,6 +7059,11 @@ fn graph_read(
         .boundary
         .orientation()
         .interior_is_on(left_is_above(rising == plus, column));
+    let above = if matches!(surface, Surface::Cone { .. }) && mutant("side_flip_curve") {
+        !above
+    } else {
+        above
+    };
     if let Some(th) = through {
         // The vertex is in `R`, on the run read: its parameter in the
         // run's, and its point on the run's copy. The cell was widened to
