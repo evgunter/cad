@@ -159,23 +159,6 @@ fn frusta(shape: Shape, zs: &[f64], scale: impl Fn(usize) -> f64) -> f64 {
         .sum()
 }
 
-/// The edges `a` and `b` share.
-fn shared_edges(body: &Body<f64>, a: topo::FaceKey, b: topo::FaceKey) -> Vec<topo::EdgeKey> {
-    let face_of = |he| {
-        body.get_loop(body.get_half_edge(he).unwrap().parent_loop)
-            .unwrap()
-            .face
-    };
-    let mut out: Vec<topo::EdgeKey> = body
-        .half_edges()
-        .filter(|&(he, _)| face_of(he) == a && face_of(body.mate(he).unwrap()) == b)
-        .map(|(_, h)| h.edge)
-        .collect();
-    out.sort_unstable();
-    out.dedup();
-    out
-}
-
 /// Tier 3 and tier 3′, by name.
 fn at_rest(body: &Body<f64>, what: &str) {
     assert_eq!(topo::validate_closed(body), Ok(()), "{what}: tier 2");
@@ -402,7 +385,8 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         for s in 1..slabs {
             for (j, walls) in subs.iter().enumerate() {
                 let (below, above) = (walls[s - 1].unwrap(), walls[s].unwrap());
-                let shared = shared_edges(body, below, above);
+                let shared =
+                    topo::query::edges_between(body, below, above).expect("the wall below is live");
                 let [rim] = shared[..] else {
                     panic!("{what}: section {s}, segment {j}: walls share {shared:?}")
                 };

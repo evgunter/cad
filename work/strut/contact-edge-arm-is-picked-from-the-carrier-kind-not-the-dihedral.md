@@ -5,7 +5,8 @@ title: sweep: attach_contact picks seam/transverse/smooth from the carrier KIND 
 status: open
 opened: 2026-09-13
 priority: P1
-cost: D
+cost: H
+design: true
 ---
 
 
