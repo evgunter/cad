@@ -4497,6 +4497,10 @@ MEMBERS_NOT_BOUND = {
     # them where a door refuses over them, `ExportError` with
     # `variant == "unplaced_below"`, its `parts` naming each.
     "Evaluation::epoch": INTERIOR,
+    # The records each part's run built (the symbolic scalar's session),
+    # which ride the evaluation for the gather and the drive; a Python
+    # caller reads a part's value, never its scope's record.
+    "Evaluation::parts_sym": INTERIOR,
     "Evaluation::appearance": SHAPE,
     # The one recipe node kind with no Python constructor, and it is not
     # an omission: `wire_sweep` refuses unconditionally (U4/LQ3,
