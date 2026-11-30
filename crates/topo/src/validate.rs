@@ -3374,16 +3374,8 @@ impl UncoveredCause {
         let carrier = carrier.unknowns();
         if carrier.iter().any(|(_, u)| *u == Unknown::PoisonedNet) {
             // The cover reads NaN and `±∞` in a net alike; the cause
-            // tells them apart by the net itself.
-            let control = match surface {
-                Surface::Nurbs(patch) => patch.control(),
-                Surface::Approx(approx) => approx.fit().control(),
-                _ => &[],
-            };
-            let poisoned = control
-                .iter()
-                .any(|p| p.x.is_poison() || p.y.is_poison() || p.z.is_poison());
-            return if poisoned || control.is_empty() {
+            // tells them apart.
+            return if surface.net_holds_poison() {
                 Self::PoisonedNet
             } else {
                 Self::InfiniteNet

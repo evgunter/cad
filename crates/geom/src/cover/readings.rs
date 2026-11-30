@@ -7,7 +7,9 @@
 //! A carrier's data enters a piece as given: each piece reads its own
 //! radii's signs, once, and holds any frame its carrier hands it. Data
 //! that is not a finite number names no bounded region, and refuses
-//! [`Unknown::NonFinite`].
+//! [`Unknown::NonFinite`]; a net that is not finite refuses
+//! [`Unknown::PoisonedNet`], and [`Surface::net_holds_poison`] says
+//! whether it holds poison or only infinities.
 
 use geom_core::{Point3, Real};
 
@@ -60,6 +62,28 @@ impl<T: Real> Surface<T> {
             Surface::Nurbs(patch) => net(entity, patch.control()),
             Surface::Approx(approx) => net(entity, approx.fit().control()),
         }
+    }
+
+    /// **Whether the control net [`Self::cover`] refuses holds poison**,
+    /// as against only infinities. The cover reads the two alike
+    /// ([`Unknown::PoisonedNet`]); a reader that names the refusal tells
+    /// them apart here. `false` for a carrier with no net, and for a net
+    /// whose every coordinate is a number (finite or `±∞`).
+    #[must_use]
+    pub fn net_holds_poison(&self) -> bool {
+        let control = match self {
+            Surface::Nurbs(patch) => patch.control(),
+            Surface::Approx(approx) => approx.fit().control(),
+            Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Sphere { .. }
+            | Surface::Torus { .. }
+            | Surface::Spindle { .. } => return false,
+        };
+        control
+            .iter()
+            .any(|p| p.x.is_poison() || p.y.is_poison() || p.z.is_poison())
     }
 
     /// **The region a face of this carrier occupies, given its boundary's
