@@ -153,9 +153,8 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
     if let Some(Pose::Through(apex)) = pose {
         // A root of the carrier on this surface, placed as `cross` places
         // every root: by the span's end rule, its run read on the surface.
-        let on = |_, run| {
-            geom_brep::curve_face::carrier_distance::run_on(surface, carrier, run, band)
-        };
+        let on =
+            |_, run| geom_brep::curve_face::carrier_distance::run_on(surface, carrier, run, band);
         let on_span = match span.place_root(apex.at, on, band).map(|(place, _)| place) {
             Ok(geom_brep::curve_pair::Place::Inside) => Some(OnSpan::Inside { t: apex.at }),
             Ok(geom_brep::curve_pair::Place::End(end)) => Some(OnSpan::End(end)),

@@ -174,15 +174,15 @@ pub fn run_within<T: Decide>(
     let speed = geom::carrier_speed::speed_between(carrier, run.0, run.1).1;
     let bend = geom::carrier_speed::curvature_hi_over(carrier, run);
     let half = T::from_f64(0.5);
-    let zero = |name: &'static str, bound: T| {
-        matches!(decide(name, Margin::of(bound), band), Ok(Sign::Zero))
-    };
     let piece = |(a, b): (T, T)| {
         let mid = geom::mid_param(a, b);
         let Some((dist, normal)) = dist(carrier.eval(mid)) else {
             return Step::Stop(());
         };
-        if !zero("curve_face_end_run_at", dist) {
+        if !matches!(
+            decide("curve_face_end_run_at", Margin::of(dist), band),
+            Ok(Sign::Zero)
+        ) {
             return Step::Stop(());
         }
         let ell = geom_core::bisect::reach(speed, (a, b));
@@ -205,10 +205,9 @@ pub fn run_within<T: Decide>(
             Some(curl) => lipschitz.min(dist.abs() + ell * slope + ell.powi(2) * curl * half),
             None => lipschitz,
         };
-        if zero("curve_face_end_run", bound) {
-            Step::Settled
-        } else {
-            Step::Halve([(a, mid), (mid, b)])
+        match decide("curve_face_end_run", Margin::of(bound), band) {
+            Ok(Sign::Zero) => Step::Settled,
+            _ => Step::Halve([(a, mid), (mid, b)]),
         }
     };
     let (walk, record) =

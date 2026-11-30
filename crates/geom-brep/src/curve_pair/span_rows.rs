@@ -1092,3 +1092,176 @@ fn a_ball_is_clear_of_a_span_only_by_its_walk() {
     let endless = Span::new(&circle, (0.0, TAU)).endless();
     assert!(!endless.clear_by(at(1.0), radius, band()));
 }
+
+/// The end rule's reading of a root of the `x` axis from the origin, for
+/// the table: its place's name, with `+run` where an end is the root's by
+/// its run and not by its chord.
+fn root(got: Result<(Place, Option<geom_core::Decided>), geom_core::Indeterminate>) -> String {
+    match got {
+        Ok((Place::Inside, _)) => "inside".into(),
+        Ok((Place::Past, _)) => "past".into(),
+        Ok((Place::End(end), Some(_))) => format!("{end:?}"),
+        Ok((Place::End(end), None)) => format!("{end:?}+run"),
+        Err(diag) => format!("refused: {}", diag.predicate.unwrap_or("unnamed")),
+    }
+}
+
+/// **The end rule** (module docs): a root of the `x` axis, the span from
+/// the origin to `1`, against a plane, the reader's object its
+/// certificate reads (`curve_face::carrier_distance::run_on_plane`). The
+/// plane through the root at a slope puts the start a stated number of
+/// zero bands off it:
+///
+/// - the start `10.5ε` off, the root `9.5ε` along (a root's point lies
+///   within the band of its object, not on it): refuses on the chord;
+/// - the start `0.5ε` off, the root `5ε` or `50ε` along, and the stop
+///   `0.5ε` off with the root `5ε` short of it or `5ε` past it: the
+///   end's, by the run;
+/// - the root `3ε` along, the start `3ε` or `1.5ε` off: refuses on the
+///   chord;
+/// - the root `0.9ε` along: the start's by its chord, no run read;
+/// - a root `50ε` along with no run to either end: inside.
+///
+/// With no object ([`Span::place_param`]) the same roots read by their
+/// chords alone. Red where an end owns its chord's ball whatever the
+/// object reads there (the first row is the start's), and where the chord
+/// alone reads an end (the second rows refuse or read inside).
+#[test]
+fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses() {
+    use crate::curve_face::carrier_distance::run_on_plane;
+    let c = Curve3::line(
+        Point3::origin(),
+        geom_core::UnitVec3::squared(Vec3::unit_x()),
+    );
+    let span = Span::new(&c, (0.0, 1.0));
+    const CHORD: &str = "refused: curve_pair_span_end_chord";
+    // The plane through the `x` axis's point at `at`, its unit normal
+    // tilted `sin` out of the axis's direction.
+    let read = |t: f64, at: f64, sin: f64| {
+        let normal = Vec3::new(sin, 0.0, (1.0 - sin * sin).sqrt());
+        let plane = (Point3::new(at, 0.0, 0.0), normal);
+        let on = |_, run| run_on_plane(plane, &c, run, band());
+        root(span.place_root(t, on, band()))
+    };
+    for (label, t, at, sin, want, bare) in [
+        (
+            "the start 10.5ε off, the root 9.5ε along",
+            9.5 * ZERO,
+            10.5 * ZERO,
+            1.0,
+            CHORD,
+            CHORD,
+        ),
+        (
+            "the start 0.5ε off, the root 5ε along",
+            5.0 * ZERO,
+            5.0 * ZERO,
+            0.1,
+            "Start+run",
+            CHORD,
+        ),
+        (
+            "the start 0.5ε off, the root 50ε along",
+            50.0 * ZERO,
+            50.0 * ZERO,
+            0.01,
+            "Start+run",
+            "inside",
+        ),
+        (
+            "the stop 0.5ε off, the root 5ε short of it",
+            1.0 - 5.0 * ZERO,
+            1.0 - 5.0 * ZERO,
+            0.1,
+            "Stop+run",
+            CHORD,
+        ),
+        (
+            "the stop 0.5ε off, the root 5ε past it",
+            1.0 + 5.0 * ZERO,
+            1.0 + 5.0 * ZERO,
+            0.1,
+            "Stop+run",
+            CHORD,
+        ),
+        (
+            "the start 3ε off, the root 3ε along",
+            3.0 * ZERO,
+            3.0 * ZERO,
+            1.0,
+            CHORD,
+            CHORD,
+        ),
+        (
+            "the start 1.5ε off, the root 3ε along",
+            3.0 * ZERO,
+            3.0 * ZERO,
+            0.5,
+            CHORD,
+            CHORD,
+        ),
+        (
+            "the root 0.9ε along",
+            0.9 * ZERO,
+            0.9 * ZERO,
+            1.0,
+            "Start",
+            "Start",
+        ),
+        (
+            "the start 50ε off, the root 50ε along",
+            50.0 * ZERO,
+            50.0 * ZERO,
+            1.0,
+            "inside",
+            "inside",
+        ),
+    ] {
+        assert_eq!(read(t, at, sin), want, "{label}");
+        assert_eq!(
+            root(span.place_param_read(t, band())),
+            bare,
+            "{label}, with no object"
+        );
+    }
+}
+
+/// **A foot held at an end reads the end rule's chords, as a parameter
+/// does** (module docs, "The held end"): on the ellipse's span `(0, 1)`,
+/// the carrier's point `3ε` and `0.5ε` past the stop along the arc. Its
+/// foot over the span is held at the stop; the first's chord to it is in
+/// the band's gap and refuses on that chord, the second's decides zero
+/// and is the stop. The parameter itself reads the same of each.
+#[test]
+fn a_foot_held_at_an_end_reads_the_end_rules_chords() {
+    let c = ellipse();
+    let span = Span::new(&c, (0.0, 1.0));
+    let speed = c.deriv(1.0).norm();
+    for (arc, want) in [(3.0, "refused: curve_pair_span_end_chord"), (0.5, "Stop")] {
+        let t = 1.0 + arc * ZERO / speed;
+        let q = c.eval(t);
+        assert_eq!(
+            span.foot(q, 0.5).seed(),
+            1.0,
+            "the foot is held at the stop"
+        );
+        let held = match span.place(q, 0.5, band()) {
+            Ok(Place::End(end)) => format!("{end:?}"),
+            Ok(other) => format!("{other:?}"),
+            Err(refusal) => format!(
+                "refused: {}",
+                refusal
+                    .escalation()
+                    .ok()
+                    .and_then(|d| d.predicate)
+                    .unwrap_or("unnamed")
+            ),
+        };
+        assert_eq!(held, want, "{arc}ε past the stop, by its foot");
+        assert_eq!(
+            root(span.place_param_read(t, band())),
+            want,
+            "{arc}ε past the stop, by its parameter"
+        );
+    }
+}

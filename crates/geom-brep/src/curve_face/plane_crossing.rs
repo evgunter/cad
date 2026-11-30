@@ -729,11 +729,13 @@ mod tests {
     /// `δ/2` before `t₀ = 0.3`, crosses the circle once inside
     /// `[0.3, 2.0]`. The belly reads it a graze and keeps only the
     /// extremum, which lies off the span; its reach at the band's
-    /// escalation covers part of the span, which is a window, never a
-    /// miss. Clear of the span by twice that reach it misses.
+    /// in-band arc holds the span's start, so the graze is the start's
+    /// meeting by the span's end rule, carrying that arc, never a miss.
+    /// Clear of the span by twice its reach at the band's escalation it
+    /// misses.
     #[test]
     fn a_graze_whose_roots_reach_the_span_is_not_a_miss() {
-        use crate::curve_face::{Pose, cross};
+        use crate::curve_face::{OnSpan, Pose, cross};
         let band = Band::new(1e-9, 1e-8).unwrap();
         let z = band.zero();
         // The true roots' distance from the extremum: `1 − cos δ = z/2`.
@@ -751,7 +753,18 @@ mod tests {
         };
         let near = meet(0.3 - 0.5 * root);
         assert!(
-            matches!(&near, Err(refusal) if !refusal.windows.is_empty()),
+            matches!(
+                &near,
+                Ok(read) if matches!(
+                    read.meetings[..],
+                    [crate::curve_face::Meeting {
+                        on_span: OnSpan::End(crate::curve_pair::SpanEnd::Start),
+                        kind: crate::curve_face::MeetingKind::Touch { arc },
+                        joined: Some(_),
+                        ..
+                    }] if arc.1 >= 0.3 + 0.5 * root
+                )
+            ),
             "{near:?}"
         );
         let reach = core::f64::consts::FRAC_PI_2 * (2.0 * (band.escalate() + 0.5 * z)).sqrt();

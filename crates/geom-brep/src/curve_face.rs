@@ -712,6 +712,7 @@ pub fn cross<T: Decide>(
 pub use cross::{CrossRefusal, CrossWhy, Crossings, Meeting, MeetingKind, OnSpan};
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
 
+pub mod carrier_distance;
 pub mod circle_roots;
 pub mod circle_torus;
 pub mod composite;
@@ -722,7 +723,6 @@ pub mod composite;
 pub mod conic_oracle;
 pub mod conic_quadric;
 pub mod cross;
-pub mod carrier_distance;
 #[cfg(test)]
 mod cull_rows;
 pub mod ellipse_torus;

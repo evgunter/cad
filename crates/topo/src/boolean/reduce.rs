@@ -11037,58 +11037,115 @@ mod junction_end_rows {
 mod curved_posture_rows;
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic, clippy::print_stderr)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod end_rule_rows {
-    use super::wall_crossing;
+    //! **The end rule at the boolean's reader** ([`wall_crossing`]), on
+    //! the rows its home (`geom_brep`'s `curve_pair::span_rows`) and
+    //! `cross`'s placement (`curve_face::end_rule_rows`) read: a line
+    //! enters the unit ball through a sphere cap a stated number of zero
+    //! bands along from its start, at a stated slope, so its start stands
+    //! a stated number of zero bands off the sphere.
+
+    use super::{SpanVerdict, wall_crossing};
+    use crate::boolean::BooleanError;
     use crate::test_support_fixtures::sphere_cap;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    #[test]
-    fn probe() {
+    /// [`wall_crossing`] of the span of the line that enters the unit
+    /// ball at `at`, a point of the cap below `z = 0.5`, `along` zero
+    /// bands along from its start, heading along `d`; the span stops
+    /// short of the line's other root.
+    fn read(at: Point3<f64>, d: Vec3<f64>, along: f64) -> Result<SpanVerdict<f64>, BooleanError> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let zero = band.zero();
-        eprintln!("band zero {zero} escalate {}", band.escalate());
         let (body, cap) = sphere_cap(0.5, tol);
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: 1.0,
         };
-        for (label, s, sin, from) in [
-            ("A end 9.5 off, root 9.5 along", 9.5, 1.0, 0.0),
-            ("B end 0.5 off, root 5 along", 5.0, 0.1, 0.0),
-            ("C end 3 off, root 3 along", 3.0, 1.0, 0.0),
-            ("D end 0.5 off, root 50 along", 50.0, 0.01, 0.0),
-            ("E end 1.5 off, root 3 along", 3.0, 0.5, 0.0),
-            ("F end 0.9 off, root 0.9 along", 0.9, 1.0, 0.0),
-            ("G root 5 PAST the start, start 0.5 off", 5.0, 0.1, 10.0),
-            ("I root 50 PAST the start, start .5 off", 50.0, 0.01, 100.0),
-        ] {
-            let cos = f64::sqrt(1.0 - sin * sin);
-            let d = Vec3::new(cos, 0.0, sin);
-            // The line enters the ball at the south pole, `s` zero bands
-            // along from its start below it.
-            let origin = Point3::new(0.0, 0.0, -1.0) - d * (s * zero);
-            let line = geom::Curve3::line(origin, geom_core::UnitVec3::squared(d));
-            let got = wall_crossing(
-                &body,
-                cap,
-                crate::boolean::Operand::B,
-                &sphere,
-                &line,
-                from * zero,
-                0.5,
-                band,
-                &super::door_escalates,
+        let line = geom::Curve3::line(
+            at - d * (along * band.zero()),
+            geom_core::UnitVec3::squared(d),
+        );
+        wall_crossing(
+            &body,
+            cap,
+            crate::boolean::Operand::B,
+            &sphere,
+            &line,
+            0.0,
+            1e-3,
+            band,
+            &super::door_escalates,
+        )
+    }
+
+    /// The line's direction at the south pole, its slope into the ball
+    /// `sin`.
+    fn into(sin: f64) -> Vec3<f64> {
+        Vec3::new(f64::sqrt(1.0 - sin * sin), 0.0, sin)
+    }
+
+    /// **A root joined to the span's start by an in-band run is the
+    /// start's incidence, whatever its chord**: the start `0.5ε` outside
+    /// the sphere at its south pole, deep inside the cap, the root `5ε`
+    /// and `50ε` along. No pierce: the endpoint rows own it. Red where
+    /// the chord alone reads the end: the first escalates on its gap
+    /// chord, and the second is a pierce `50ε` from a vertex on the face.
+    #[test]
+    fn a_root_joined_to_the_end_by_an_in_band_run_is_the_ends() {
+        let pole = Point3::new(0.0, 0.0, -1.0);
+        for (along, sin) in [(5.0, 0.1), (50.0, 0.01)] {
+            let got = read(pole, into(sin), along);
+            assert!(
+                matches!(got, Ok(SpanVerdict::NoInterior)),
+                "a root {along}ε along from a start {}ε off: {got:?}",
+                along * sin
             );
-            let line = match &got {
-                Ok(v) => format!("{v:?}"),
-                Err(crate::boolean::BooleanError::Escalated { decision, diag }) => {
-                    format!("ESCALATED {decision:?} {:?}", diag.predicate)
-                }
-                Err(e) => format!("ERR {e:?}"),
-            };
-            eprintln!("{label}: {line}");
         }
+    }
+
+    /// **A root near an end no run joins it to, its chord in the band's
+    /// gap, escalates on that chord**: the start `9.5ε`, `3ε` and `1.5ε`
+    /// outside the sphere, the root `9.5ε` or `3ε` along. An exact root
+    /// keeps an end within its own chord of the surface, so `9.5ε` is the
+    /// farthest off this reader can meet a root `9.5ε` along; the end
+    /// `10.5ε` off is `cross`'s placement's row.
+    #[test]
+    fn a_root_near_an_end_no_run_joins_it_to_escalates() {
+        let pole = Point3::new(0.0, 0.0, -1.0);
+        for (along, sin) in [(9.5, 1.0), (3.0, 1.0), (3.0, 0.5)] {
+            let got = read(pole, into(sin), along);
+            assert!(
+                matches!(&got, Err(BooleanError::Escalated { diag, .. })
+                    if diag.predicate == Some("curve_pair_span_end_chord")),
+                "a root {along}ε along from a start {}ε off: {got:?}",
+                along * sin
+            );
+        }
+    }
+
+    /// **A run the face's boundary may reach is not the end vertex's**:
+    /// the line starts `0.5ε` outside the sphere `25ε` above the cap's
+    /// rim, off the face, and enters the ball `50ε` along, `25ε` below
+    /// the rim, in the face. The run is decided on the sphere, so the
+    /// root is the start's meeting with the carrier, but the rim cuts it:
+    /// the start's own placement reads off the face a crossing the face
+    /// holds. The reading refuses the run as a limit. Red where a joined
+    /// end is the vertex's whatever the trim: `NoInterior`, the crossing
+    /// lost.
+    #[test]
+    fn a_joined_run_the_faces_boundary_reaches_is_refused() {
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        // Down the meridian through the rim's point at `y = 0`, `x > 0`.
+        let phi = f64::asin(0.5) - 25.0 * zero;
+        let at = Point3::new(phi.cos(), 0.0, phi.sin());
+        let (down, inward) = (
+            Vec3::new(phi.sin(), 0.0, -phi.cos()),
+            Vec3::new(-phi.cos(), 0.0, -phi.sin()),
+        );
+        let sin: f64 = 0.01;
+        let got = read(at, down * f64::sqrt(1.0 - sin * sin) + inward * sin, 50.0);
+        assert!(matches!(got, Ok(SpanVerdict::Unsettled)), "{got:?}");
     }
 }
