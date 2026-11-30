@@ -23183,15 +23183,16 @@ mod margin_rows {
     /// - near edge `2` alone: the first face runs one metre from it, so
     ///   one;
     /// - near both, in either order: the lesser, one;
-    /// - near the origin alone: the first face's farthest station from
-    ///   it, ten, against the second's twenty;
+    /// - near the origin alone: the first face's nearest vertex off it,
+    ///   one metre along edge `1` (its farthest station stands ten);
     /// - one face against itself: its own run;
     /// - near a null edge: none.
     ///
     /// Red if the extent is the farther face's, the first edge's or the
     /// greater, if it is measured from the edge's middle (edge `1` then
-    /// reads `√100.25`), if a vertex pair is levered at an edge, or if a
-    /// null edge lends one.
+    /// reads `√100.25`), if a vertex pair is levered at an edge or at
+    /// the face's far side from the vertex (ten), or if a null edge
+    /// lends one.
     #[test]
     fn the_extent_is_the_narrower_faces_run_the_least_over_what_the_pair_is_near() {
         let o = [0.0; 3];
@@ -23256,7 +23257,7 @@ mod margin_rows {
             1.0,
             "both edges, the other way round",
         );
-        close(read((2, &y), &[], &[1]), 10.0, "the vertex alone");
+        close(read((2, &y), &[], &[1]), 1.0, "the vertex alone");
         close(read((1, &x), &[1], &[]), 1.0, "one face against itself");
         close(
             read((2, &y), &[1], &[]),
@@ -23271,7 +23272,7 @@ mod margin_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod margin_reach_rows {
     //! The departure's lever: each face's run from what a pair shares,
-    //! the class that decides which separators run, the summed sines,
+    //! the class that decides which separators run, the pair's rate,
     //! and a face's spanning of a rim, each felt in a decision.
     use super::margin_rows::{along, band, iv0, key, on, p3, v3};
     use super::presentation_rows::arm;
@@ -23429,9 +23430,8 @@ mod margin_reach_rows {
     /// **A fold between two faces certifies by its sine times the
     /// narrower face's run, and not by any other length.** The floor's
     /// square beside its edge on the `x` axis, against a face folded up
-    /// about that axis by `φ`. The floor runs 1.5 from that edge's line
-    /// (its second edge, at `y = 1.5`) and the folded face 3 (its far
-    /// vertex), so the extent is 1.5.
+    /// about that axis by `φ`. The floor runs 1.5 out from that edge to
+    /// its far vertices and the folded face 3, so the extent is 1.5.
     /// - `sin φ` times 1.5 at 1.2 times the band: certified;
     /// - at 0.7 times the band: not certified.
     ///
@@ -23444,21 +23444,14 @@ mod margin_reach_rows {
         let certified = |times: f64| {
             let phi = (times * band().escalate() / least).asin();
             let o = [0.0; 3];
-            // The two shared edges: the fold's, and a short one whose
-            // middle is (0.5, 1.5, 0) on the floor.
-            let edges = || {
-                vec![
-                    line(1, [1, 2], o, [1.0, 0.0, 0.0]),
-                    line(2, [7, 8], [0.4, 1.5, 0.0], [0.6, 1.5, 0.0]),
-                ]
-            };
+            let edges = || vec![line(1, [1, 2], o, [1.0, 0.0, 0.0])];
             let x = boundary(
                 edges(),
                 &[
                     (1, o),
                     (2, [1.0, 0.0, 0.0]),
-                    (3, [1.0, 1.0, 0.0]),
-                    (4, [0.0, 1.0, 0.0]),
+                    (3, [1.0, 1.5, 0.0]),
+                    (4, [0.0, 1.5, 0.0]),
                 ],
             );
             let y = boundary(
@@ -23476,7 +23469,7 @@ mod margin_reach_rows {
             };
             let away = Local::default();
             let near = Near {
-                edges: vec![(0, 0), (1, 1)],
+                edges: vec![(0, 0)],
                 vertices: Vec::new(),
             };
             let cell = ((0.4, 0.6), (0.0, 0.1));
@@ -23540,15 +23533,18 @@ mod margin_reach_rows {
                 b
             }
         };
-        let rims = |to: [f64; 3]| {
+        // The second edge ends at the face's own far vertex, by key: an
+        // end with a key of its own would leave that vertex a part that
+        // does not meet the edge, at no distance from it.
+        let rims = |end: u64, to: [f64; 3]| {
             let mut rims = vec![line(1, [1, 2], o, [1.0, 0.0, 0.0])];
             if second {
-                rims.push(line(2, [2, 9], [1.0, 0.0, 0.0], to));
+                rims.push(line(2, [2, end], [1.0, 0.0, 0.0], to));
             }
             rims
         };
         let x = classed(boundary(
-            rims([1.0, 1.0, 0.0]),
+            rims(3, [1.0, 1.0, 0.0]),
             &[
                 (1, o),
                 (2, [1.0, 0.0, 0.0]),
@@ -23557,7 +23553,7 @@ mod margin_reach_rows {
             ],
         ));
         let y = classed(boundary(
-            rims([0.5, phi.cos(), phi.sin()]),
+            rims(5, [0.5, phi.cos(), phi.sin()]),
             &[
                 (1, o),
                 (2, [1.0, 0.0, 0.0]),
@@ -23587,23 +23583,17 @@ mod margin_reach_rows {
         )
     }
 
-    /// **A strip in band with an ear a metre off its edge's line reads
-    /// the ear's run.** The ruling's flat strip (`1e-7` wide, leaving
-    /// the floor at the sine `5e-5`) is undecided; the same strip with
+    /// **A strip in band with an ear a metre off its edge's line is read
+    /// at its width.** The ruling's flat strip (`1e-7` wide, leaving the
+    /// floor at the sine `5e-5`) is undecided; so is the same strip with
     /// one more boundary vertex in its plane, beyond the edge's end and
-    /// a metre from the edge's line, reads an extent of one metre and
-    /// is certified.
-    ///
-    /// **Pinned as it reads, and under question.** The run is the
-    /// supremum over the face of its distance from the shared edge's
-    /// whole line, which the ear attains; whether `[topology.tiers]`
-    /// means that, where no point of the strip beside the edge is more
-    /// than its width from the other face, is a question about the
-    /// clause held open on EMBED's slate (the row its orchestrator
-    /// files on what a face's run means). This row moves with its
-    /// answer.
+    /// a metre from the edge's line. The strip's far vertices are still
+    /// the nearest parts of its boundary that do not meet the edge, its
+    /// width away and `5e-12` from the floor; the ear only lengthens the
+    /// face's far side. Red if the run is the farthest the face stands
+    /// from the edge's line (the ear then reads a metre and certifies).
     #[test]
-    fn an_eared_strip_in_band_reads_its_ears_run() {
+    fn an_eared_strip_in_band_is_read_at_its_width() {
         let (width, sine) = (1e-7_f64, 5e-5_f64);
         let phi = sine.asin();
         let o = [0.0; 3];
@@ -23660,26 +23650,27 @@ mod margin_reach_rows {
             "the strip alone: {plain:?}"
         );
         assert!(
-            eared.0.is_some_and(|e| (e - 1.0).abs() < 1e-6) && eared.1,
+            eared.0.is_some_and(|e| e < 2e-7) && !eared.1,
             "the strip with its ear: {eared:?}"
         );
     }
 
-    /// **A wide wedge reads its chord under the plane arm**
-    /// ([`parts`]). A strip narrower than the band, folded up from the
-    /// floor about their edge:
-    /// - `0.8` of the band wide at a right angle: undecided where the
-    ///   carrier arm alone reads it (`sin θ = 1`), certified once a
-    ///   plane through the edge does (the two sines summed, `√2`);
-    /// - `0.6` of the band wide at 2.6 rad: certified, where no point
-    ///   of the strip is more than `0.6` of the band from the floor's
-    ///   plane.
+    /// **A wide wedge reads one under a plane between the faces and its
+    /// sine under a carrier** ([`Parting::sine`]). A strip folded up
+    /// from the floor about their edge:
+    /// - `0.8` of the band wide at a right angle, and `0.6` wide at
+    ///   2.6 rad: undecided under every separator. No point of either is
+    ///   more than its width from the floor;
+    /// - `1.5` of the band wide at 2.6 rad: certified by the plane arm,
+    ///   which reads one past a right angle, and not where the carrier
+    ///   arm alone reads it, at `sin 2.6`, `0.77` of the band;
+    /// - twice the band wide at 2.8 rad: certified.
     ///
-    /// Pinned as it reads: the sum is the chord between the two faces'
-    /// far sides over the run, and a face that narrow at that open an
-    /// angle is not turned through the other by an ε move.
+    /// Red if the two sines are summed (the right angle then reads `√2`
+    /// and the first two certify), or if the rate past a right angle is
+    /// the wedge's sine under a plane (the last two then fail).
     #[test]
-    fn a_wide_wedge_reads_its_chord_under_the_plane_arm() {
+    fn a_wide_wedge_reads_one_under_the_plane_arm_and_its_sine_under_the_carriers() {
         let o = [0.0; 3];
         let class = crate::EdgeClass::Crease(geom_brep::Convexity::Concave);
         let read = |phi: f64, times: f64, folded_near: bool| {
@@ -23731,9 +23722,13 @@ mod margin_reach_rows {
             )
         };
         let right = core::f64::consts::FRAC_PI_2;
-        assert!(!read(right, 0.8, false), "the carrier arm alone");
-        assert!(read(right, 0.8, true), "a plane through the edge");
-        assert!(read(2.6, 0.6, true), "0.6 of the band wide at 2.6 rad");
+        for near in [false, true] {
+            assert!(!read(right, 0.8, near), "0.8 at a right angle, {near}");
+            assert!(!read(2.6, 0.6, near), "0.6 at 2.6 rad, {near}");
+        }
+        assert!(read(2.6, 1.5, true), "1.5 at 2.6 rad, a plane");
+        assert!(!read(2.6, 1.5, false), "1.5 at 2.6 rad, the carrier alone");
+        assert!(read(2.8, 2.0, true), "twice the band at 2.8 rad");
     }
 
     /// **Across a seam the other face's carrier is no separator.** The
@@ -23769,9 +23764,9 @@ mod margin_reach_rows {
     /// greatest.** With slopes in `[0, 1]` its gradient `m − t·γ′` runs
     /// from length 1 to `√2`, so a difference in `ψ` is worth `1/√2` of
     /// itself in metres; a plane's and a carrier's is worth all of it.
-    /// Red if the graph's sum is banded as a distance's.
+    /// Red if the graph's rate is banded as a distance's.
     #[test]
-    fn a_graphs_sum_is_scaled_by_its_gradients_range() {
+    fn a_graphs_rate_is_scaled_by_its_gradients_range() {
         let graph = Psi::Graph {
             m: va([0.0, 1.0, 0.0]),
             t: va([1.0, 0.0, 0.0]),
@@ -23867,7 +23862,8 @@ mod margin_reach_rows {
     /// band over the extent 1: under a crease the other face's carrier
     /// reads the wedge's sine; under a seam class that arm is barred and
     /// the plane bisecting the faces reads each at half the wedge, the
-    /// two summed. Both certify the first and neither the second.
+    /// two composed to the wedge's own sine. Both certify the first and
+    /// neither the second.
     ///
     /// Red if the plane's two sines are each banded alone (1.2 then
     /// reads 0.6 twice and fails), or if the carrier arm runs under a
@@ -23893,20 +23889,78 @@ mod margin_reach_rows {
         }
     }
 
-    /// **The banded reading is the two faces' sines summed, and each
-    /// face's own side is its enclosure's sign.**
-    /// - one face's sine a millionth of the band and the other's well
-    ///   past it: the pair parts;
-    /// - each at 0.4 of the band, the sum inside it: it does not;
-    /// - each at 0.7: the sum is past the band, and it parts;
+    /// **The banded reading is the sine of the angle between the two
+    /// faces, one from a right angle on, and each face's own side is its
+    /// enclosure's sign** ([`Parting::sine`]).
+    /// - elevations whose sines are 0.6 and 0.3 read `sin(α + β)`,
+    ///   0.8124, under their sum;
+    /// - a hair under a right angle between them (each sine a hair under
+    ///   `√½`) reads a hair under one, and a hair over it reads one: no
+    ///   step at the right angle;
+    /// - a face on the separator reads the other's sine, and so does a
+    ///   second sine of zero;
+    /// - enclosures are read at their lower ends: one that straddles the
+    ///   right angle reads its lower ends' sine, and a far end past one
+    ///   adds nothing;
+    /// - at the band: one sine a millionth of it and the other well past
+    ///   parts; each at 0.4 does not; each at 0.7 does;
     /// - a sine whose enclosure holds zero has no side, however large
     ///   its far end; one a rounding off zero has one.
     ///
-    /// Red if each face is banded alone (the first and third fail), if
-    /// one sine is counted twice or the larger alone is read (the second
-    /// passes at 0.8), or if a side is read at an enclosure's middle.
+    /// Red if the two sines are summed (0.6 and 0.3 read 0.9), if the
+    /// rate past a right angle is `sin(α + β)` falling again, if an
+    /// enclosure is read at its middle or far end, or if each face is
+    /// banded alone.
     #[test]
-    fn the_pairs_sines_are_summed_and_each_side_is_its_enclosures_sign() {
+    fn the_pairs_rate_is_the_sine_of_its_angle_and_each_side_is_its_enclosures_sign() {
+        let rate = |parting: Parting| parting.sine();
+        let near = |got: Interval, want: f64, what: &str| {
+            assert!(
+                got.lo() <= want + 1e-15 && (got.lo() - want).abs() < 1e-12,
+                "{what}: {got:?}, not {want}"
+            );
+        };
+        near(
+            rate(Parting::Between(iv0(0.6), iv0(0.3))),
+            0.6 * 0.91_f64.sqrt() + 0.3 * 0.8,
+            "sin(α + β)",
+        );
+        let half = core::f64::consts::FRAC_1_SQRT_2;
+        let under = rate(Parting::Between(iv0(half - 1e-9), iv0(half - 1e-9)));
+        assert!(
+            under.lo() < 1.0 && under.lo() > 1.0 - 1e-15,
+            "a hair under a right angle: {under:?}"
+        );
+        assert!(
+            exactly(
+                rate(Parting::Between(iv0(half + 1e-9), iv0(half + 1e-9))),
+                1.0
+            ),
+            "a hair over a right angle"
+        );
+        assert!(
+            exactly(rate(Parting::Between(iv0(0.9), iv0(0.8))), 1.0),
+            "well past a right angle"
+        );
+        near(rate(Parting::Off(iv0(0.3))), 0.3, "a face on the separator");
+        near(
+            rate(Parting::Between(iv0(0.3), iv0(0.0))),
+            0.3,
+            "a second sine of zero",
+        );
+        near(
+            rate(Parting::Between(
+                Interval::from_bounds(0.6, 0.9),
+                Interval::from_bounds(0.7, 0.95),
+            )),
+            0.6 * 0.51_f64.sqrt() + 0.7 * 0.8,
+            "a straddling enclosure reads its lower ends",
+        );
+        near(
+            rate(Parting::Off(Interval::from_bounds(0.2, 7.0))),
+            0.2,
+            "a far end past one",
+        );
         let unit = Some(fixture_lever(iv0(1.0)));
         let plane = Psi::Linear {
             n: va([0.0, 0.0, 1.0]),
@@ -23922,8 +23976,8 @@ mod margin_reach_rows {
             )
         };
         assert!(parts_at(1e-6, 5.0), "a tiny sine and a large one");
-        assert!(!parts_at(0.4, 0.4), "two small sines, their sum in band");
-        assert!(parts_at(0.7, 0.7), "two sines, their sum past the band");
+        assert!(!parts_at(0.4, 0.4), "two small sines, their angle in band");
+        assert!(parts_at(0.7, 0.7), "two sines, their angle past the band");
         assert!(
             !parts(Parting::Off(iv0(5.0 * band_edge)), &plane, None, band()),
             "no extent"
@@ -24000,8 +24054,9 @@ mod margin_reach_rows {
     /// metre the same sine is five thousand times the band.
     ///
     /// Tier 3's check 4 levers at the farther face's run and reads this
-    /// edge a crease, so the question refuses a body check 4 passed: the
-    /// right verdict at the wrong door
+    /// edge a crease, which is its own fact at its own lever; the
+    /// question refuses the body check 4 passed, and this is the door
+    /// that asks whether the strip's far side is clear of the plate
     /// (`work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`).
     /// Red if the extent is the plate's.
     #[test]
