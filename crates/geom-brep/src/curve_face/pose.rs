@@ -880,8 +880,10 @@ pub(super) fn plane_conic<T: Decide>(
     // `R − |d₀|`, the nearer extreme's reach past the plane, read to its
     // own digits rather than as the difference of two terms of the
     // conic's size; the far extreme is the sum, which cancels nothing.
-    let (lo, hi) =
-        crate::curve_pair::pose::nearer_by_belly(height.extremes(), conic.belly_along(origin, normal));
+    let (lo, hi) = crate::curve_pair::pose::nearer_by_belly(
+        height.extremes(),
+        conic.belly_along(origin, normal),
+    );
     // The belly as the nearer extreme read it (at an enclosure, its meet
     // with the height's own reach).
     let depth = hi.min(T::zero() - lo);
