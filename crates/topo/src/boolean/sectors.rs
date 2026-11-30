@@ -130,7 +130,10 @@ pub(crate) struct BoolSector<T: geom_core::Real> {
 
 impl<T: geom_core::Real> BoolSector<T> {
     /// **The star's sectors, as the pair algebra reads them**: sector `k`
-    /// between bound `k`, its end, and bound `k + 1`, its start.
+    /// between bound `k`, its end, and bound `k + 1`, its start. Each bound
+    /// and the sector's lever are read through the star's seam
+    /// ([`crate::star::Bound::support`], the sector's `seam`),
+    /// which the bound-side unit retires.
     pub(super) fn of_star(star: &Star<T>) -> Vec<Self> {
         star.sectors
             .iter()
@@ -139,14 +142,14 @@ impl<T: geom_core::Real> BoolSector<T> {
                 let (end, start) = (&star.bounds[k], star.start(k));
                 Self {
                     he: end.he,
-                    start: start.dir,
-                    end: end.dir,
-                    start_reach: start.reach,
-                    end_reach: end.reach,
+                    start: start.dir.get(),
+                    end: end.dir.get(),
+                    start_reach: start.support(),
+                    end_reach: end.support(),
                     face: sector.face,
                     at_vertex: sector.at,
                     bend: sector.bend,
-                    arm: sector.arm,
+                    arm: sector.seam,
                 }
             })
             .collect()
@@ -375,7 +378,6 @@ pub(super) fn star_fault(
 fn sector_fault(fault: SectorFault, vertex: VertexKey, face: FaceKey) -> BooleanError {
     match fault {
         SectorFault::NonFiniteChord => BooleanError::NonFiniteSectorChord { vertex, face },
-        SectorFault::UnderflowedChord => BooleanError::UnderflowedSectorChord { vertex, face },
         SectorFault::Rung { rung, diag } => BooleanError::Escalated {
             decision: BooleanDecision::Corner(rung),
             diag,

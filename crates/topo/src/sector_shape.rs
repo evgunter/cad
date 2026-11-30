@@ -9,14 +9,13 @@
 //! its rule ([`reads_slit_tip_turn`]).
 
 use geom_brep::sector_shape::{
-    CornerBounds, SectorFault, SectorRung, metering_arm, reads_slit_tip_turn, sector_arm,
+    CornerArm, CornerBounds, SectorFault, SectorRung, reads_slit_tip_turn, sector_arm,
 };
-use geom_core::{Band, Decide, Margin, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Decided, Margin, Real, Sign, SizedPass, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 use crate::live::proven;
-use crate::validate::{decide, decide_positive};
 
 /// **The tips of an operand's slits and zero-area rings**, read from
 /// the operand at rest: each `(vertex, face)` where two distinct line
@@ -141,17 +140,22 @@ impl SlitTips {
 /// one side as every other.
 const SECTOR_APEX_TILT: &str = "sector_apex_tilt";
 
+/// [`SECTOR_APEX_TILT`]'s straddle: its readings at the arm's two bounds
+/// decided different signs.
+const SECTOR_APEX_TILT_STRADDLE: &str = "sector_apex_tilt_straddle";
+
 /// K name: how far a ruling of a cone's apex stands from a bound of the
 /// apex sector it is read in, the chord between their points a lever
 /// from the apex (metres): the window's width between distinct edges,
 /// and an extremal ruling's distance in from each bound.
 const SECTOR_APEX_WINDOW: &str = "sector_apex_window";
 
+/// [`SECTOR_APEX_WINDOW`]'s straddle.
+const SECTOR_APEX_WINDOW_STRADDLE: &str = "sector_apex_window_straddle";
+
 /// What [`apex_shape`] decided about a corner at a cone's apex.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ApexShape<T: Real> {
-    /// The metering arm, as [`geom_brep::sector_shape::SectorShape::arm`].
-    pub arm: T,
     /// The azimuth the face's sweep turns through from the next bound to
     /// its own ([`crate::sector_face::ConeApex::azimuth_from`]), as the
     /// window was decided: the whole turn `2π` where the corner is one
@@ -164,11 +168,18 @@ pub(crate) struct ApexShape<T: Real> {
 }
 
 /// The chord between the points a lever out along two rulings of `apex`
-/// `angle` apart, levered at `arm`.
-fn ruling_chord<T: Decide>(apex: &crate::sector_face::ConeApex<T>, angle: T, arm: T) -> Margin<T> {
-    Margin::levered(
-        (angle * T::from_f64(0.5)).sin() * apex.half_angle.sin() * T::from_f64(2.0),
-        metering_arm(arm),
+/// `angle` apart, decided at the corner's `arm` ([`CornerArm::decide`]).
+fn ruling_chord<T: Decide>(
+    apex: &crate::sector_face::ConeApex<T>,
+    angle: T,
+    arm: CornerArm<T>,
+    band: Band,
+) -> Result<Decided, geom_core::Indeterminate> {
+    let x = (angle * T::from_f64(0.5)).sin() * apex.half_angle.sin() * T::from_f64(2.0);
+    arm.decide(
+        (SECTOR_APEX_WINDOW, SECTOR_APEX_WINDOW_STRADDLE),
+        |l| Margin::levered(x, l),
+        band,
     )
 }
 
@@ -187,23 +198,32 @@ fn ruling_chord<T: Decide>(apex: &crate::sector_face::ConeApex<T>, angle: T, arm
 /// between distinct edges whose width is not decided positive as
 /// [`SectorRung::Straight`] (whether the corner folds back on itself).
 fn apex_shape<T: Decide>(
-    dir_own: Vec3<T>,
-    dir_next: Vec3<T>,
+    (own, next): (UnitVec3<T>, UnitVec3<T>),
+    arm: CornerArm<T>,
     apex: &crate::sector_face::ConeApex<T>,
     full_circle: bool,
     band: Band,
 ) -> Result<ApexShape<T>, SectorFault> {
-    let arm = sector_arm(dir_own, dir_next, band)?;
+    sector_arm(arm, band)?;
     let window = if full_circle {
         T::tau()
     } else {
-        let w = apex.azimuth_from(dir_next.normalize(), dir_own.normalize());
-        decide_positive(SECTOR_APEX_WINDOW, ruling_chord(apex, w, arm), band)
-            .map_err(|diag| straight(full_circle, diag))?;
+        let w = apex.azimuth_from(next.get(), own.get());
+        let width = ruling_chord(apex, w, arm, band).map_err(|diag| straight(false, diag))?;
+        if width.sign != Sign::Positive {
+            return Err(straight(
+                false,
+                geom_core::k_stats::gate_rejection(
+                    SECTOR_APEX_WINDOW,
+                    width,
+                    band,
+                    SizedPass::Positive,
+                ),
+            ));
+        }
         w
     };
     Ok(ApexShape {
-        arm,
         window,
         whole_turn: full_circle,
     })
@@ -224,12 +244,13 @@ fn straight(full_circle: bool, diag: geom_core::Indeterminate) -> SectorFault {
 ///
 /// As [`apex_shape`], but for the whole turn at a slit's tip.
 pub(crate) fn apex_corner_shape<T: Decide>(
-    (dir_own, dir_next): (Vec3<T>, Vec3<T>),
+    dirs: (UnitVec3<T>, UnitVec3<T>),
+    arm: CornerArm<T>,
     apex: &crate::sector_face::ConeApex<T>,
     bounds: CornerBounds,
     band: Band,
 ) -> Result<ApexShape<T>, SectorFault> {
-    let shape = |full_circle| apex_shape(dir_own, dir_next, apex, full_circle, band);
+    let shape = |full_circle| apex_shape(dirs, arm, apex, full_circle, band);
     match shape(bounds == CornerBounds::OneEdge) {
         Err(fault) if reads_slit_tip_turn(bounds, &fault, Sign::Zero) => shape(true),
         read => read,
@@ -249,15 +270,14 @@ pub(crate) fn apex_corner_shape<T: Decide>(
 pub(crate) fn apex_over_half_turn<T: Decide>(
     apex: &crate::sector_face::ConeApex<T>,
     window: T,
-    arm: T,
+    arm: CornerArm<T>,
     band: Band,
 ) -> Result<bool, SectorFault> {
     let rest = T::tau() * T::from_f64(0.5) - window;
-    Ok(
-        decide(SECTOR_APEX_WINDOW, ruling_chord(apex, rest, arm), band)
-            .map_err(|diag| straight(false, diag))?
-            != Sign::Positive,
-    )
+    Ok(ruling_chord(apex, rest, arm, band)
+        .map_err(|diag| straight(false, diag))?
+        .sign
+        != Sign::Positive)
 }
 
 /// **The extremal rulings of a plane through the apex strictly inside a
@@ -280,18 +300,19 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
     apex: &crate::sector_face::ConeApex<T>,
     (from, window): (Vec3<T>, T),
     across: Vec3<T>,
-    arm: T,
+    arm: CornerArm<T>,
     band: Band,
 ) -> Result<Vec<Vec3<T>>, SectorFault> {
     let rung = |diag| straight(false, diag);
     let axis = apex.axis().get();
     let n_r = across - axis * across.dot(axis);
-    if decide(
-        SECTOR_APEX_TILT,
-        Margin::levered(n_r.norm() * apex.half_angle.sin(), metering_arm(arm)),
-        band,
-    )
-    .map_err(rung)?
+    if arm
+        .decide_levered(
+            (SECTOR_APEX_TILT, SECTOR_APEX_TILT_STRADDLE),
+            n_r.norm() * apex.half_angle.sin(),
+            band,
+        )
+        .map_err(rung)?
         != Sign::Positive
     {
         return Ok(Vec::new());
@@ -315,14 +336,10 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
             psi_toward.min(psi_away),
         ),
     ] {
-        let from_start =
-            decide(SECTOR_APEX_WINDOW, ruling_chord(apex, psi, arm), band).map_err(rung)?;
-        let to_end = decide(
-            SECTOR_APEX_WINDOW,
-            ruling_chord(apex, window - psi, arm),
-            band,
-        )
-        .map_err(rung)?;
+        let from_start = ruling_chord(apex, psi, arm, band).map_err(rung)?.sign;
+        let to_end = ruling_chord(apex, window - psi, arm, band)
+            .map_err(rung)?
+            .sign;
         if from_start == Sign::Positive && to_end == Sign::Positive {
             rulings.push(g);
         }
@@ -358,13 +375,16 @@ pub(crate) fn tangent_extrema_inside<T: Decide>(
     n: Vec3<T>,
     (start, end): (Vec3<T>, Vec3<T>),
     partner: &crate::sector_face::ConeApex<T>,
-    arm: geom_core::Lever<T>,
+    arm: CornerArm<T>,
     band: Band,
 ) -> Result<Option<Vec3<T>>, geom_core::Indeterminate> {
     let tilt = partner.axis().get() - n * partner.axis().get().dot(n);
-    if decide(
-        "bool_sector_partner_tilt",
-        Margin::levered(tilt.norm(), arm),
+    if arm.decide_levered(
+        (
+            "bool_sector_partner_tilt",
+            "bool_sector_partner_tilt_straddle",
+        ),
+        tilt.norm(),
         band,
     )? != Sign::Positive
     {
@@ -375,9 +395,9 @@ pub(crate) fn tangent_extrema_inside<T: Decide>(
     for d in extrema {
         let d = d.normalize();
         let inside = |a: Vec3<T>, b: Vec3<T>| {
-            decide(
-                "bool_sector_within",
-                Margin::levered(a.cross(b).dot(n), arm),
+            arm.decide_levered(
+                ("bool_sector_within", "bool_sector_within_straddle"),
+                a.cross(b).dot(n),
                 band,
             )
         };

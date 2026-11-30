@@ -1343,13 +1343,25 @@ pub(crate) fn edge_reach_bounds<T: SpanLocate>(
     e: EdgeView<'_, T>,
     pivot: Point3<T>,
 ) -> Option<geom_brep::LeverBounds<T>> {
+    edge_reach(body, e, pivot).map(geom_brep::EdgeReach::bounds)
+}
+
+/// [`edge_reach_bounds`] as the reach a corner's arm is built from
+/// ([`geom_brep::EdgeReach`]): `e`'s reach from `pivot`, one of its
+/// vertices.
+pub(crate) fn edge_reach<T: SpanLocate>(
+    body: &Body<T>,
+    e: EdgeView<'_, T>,
+    pivot: Point3<T>,
+) -> Option<geom_brep::EdgeReach<T>> {
     let curve = e.certified()?;
     let cover = edge_cover_linked(body, e).ok();
-    Some(reach_bounds_in(
+    let above = geom_brep::ExtentBall::of_cover_from(cover.as_ref(), pivot).lever_from(pivot);
+    Some(geom_brep::EdgeReach::of_edge(
         curve.carrier(),
         curve.params(),
-        cover.as_ref(),
         pivot,
+        above,
     ))
 }
 
@@ -1364,21 +1376,10 @@ pub(crate) fn piece_reach_bounds<T: SpanLocate>(
     span: (T, T),
     ends: (Point3<T>, Point3<T>),
     pivot: Point3<T>,
-) -> geom_brep::LeverBounds<T> {
+) -> geom_brep::EdgeReach<T> {
     let cover = edge_cover_over(carrier, span, ends).ok();
-    reach_bounds_in(carrier, span, cover.as_ref(), pivot)
-}
-
-/// The reach bounds of an arc whose region is `cover`: from above its
-/// far distance from `pivot` ([`geom_brep::ExtentBall::of_cover_from`]).
-fn reach_bounds_in<T: SpanLocate>(
-    carrier: &geom::Curve3<T>,
-    span: (T, T),
-    cover: Option<&Cover<T>>,
-    pivot: Point3<T>,
-) -> geom_brep::LeverBounds<T> {
-    let above = geom_brep::ExtentBall::of_cover_from(cover, pivot).lever_from(pivot);
-    geom_brep::edge_reach_bounds(carrier, span, pivot, above)
+    let above = geom_brep::ExtentBall::of_cover_from(cover.as_ref(), pivot).lever_from(pivot);
+    geom_brep::EdgeReach::of_edge(carrier, span, pivot, above)
 }
 
 /// [`edge_cover_of`] for `edge`, its ends read through its half-edges.

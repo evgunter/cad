@@ -875,6 +875,99 @@ impl<T: Real> LeverBounds<T> {
     }
 }
 
+/// **How far an edge reaches from the vertex it leaves**, bounded from
+/// both sides: a line's chord, exact; a curved edge's
+/// ([`edge_reach_bounds`]), exact on a circle arc and otherwise between
+/// its samples' reach and its cover's far distance. A corner's arm is
+/// built only from two of these
+/// ([`crate::sector_shape::CornerArm::of`]); a reader that wants the
+/// bounds themselves reads [`Self::bounds`].
+#[derive(Clone, Copy, Debug)]
+pub struct EdgeReach<T>(LeverBounds<T>);
+
+impl<T: Real> EdgeReach<T> {
+    /// A line edge's reach from its vertex `base`: the distance to its
+    /// far vertex `far`, exact, read through the chord's one prescale
+    /// ([`Vec3::direction_and_length`]), so a chord whose squares would
+    /// underflow keeps its length.
+    #[must_use]
+    pub fn of_chord(base: Point3<T>, far: Point3<T>) -> Self {
+        Self(LeverBounds::Exact(Lever::of_consumed_extent(
+            (far - base).direction_and_length().1,
+        )))
+    }
+
+    /// The bounds on the reach.
+    #[must_use]
+    pub fn bounds(self) -> LeverBounds<T> {
+        self.0
+    }
+
+    /// A reach stated outright, for a row with no edge to read.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture(bounds: LeverBounds<T>) -> Self {
+        Self(bounds)
+    }
+}
+
+impl<T: SpanLocate> EdgeReach<T> {
+    /// A curved edge's reach from its vertex `vertex`, the edge `carrier`
+    /// over `span` and `above` its region's far distance from `vertex`
+    /// ([`edge_reach_bounds`]).
+    #[must_use]
+    pub fn of_edge(carrier: &Curve3<T>, span: (T, T), vertex: Point3<T>, above: Lever<T>) -> Self {
+        Self(edge_reach_bounds(carrier, span, vertex, above))
+    }
+}
+
+/// **The one both-bounds door**: the reading `margin` gives at the
+/// length `lever` sets, decided once under `names.0` where the lever is
+/// exact, else at both its bounds under `names.0`, a verdict only where
+/// the two agree. A margin that grows with the length (a tilt's
+/// displacement, a second-order departure's `l²`) is never read from one
+/// end alone: a definite sign is served at the bound from below, where
+/// it is weakest, and a Zero at the bound from above, so the [`Decided`]
+/// returned for an agreed verdict carries that bound's margin. Where the
+/// two disagree no verdict answers for the lengths between them, and the
+/// reading is their straddle of the band under `names.1`, the site's own
+/// row ([`geom_core::k_stats::straddle`]), refused as an in-band reading
+/// is: so an agreed Zero and a straddle are never one answer.
+///
+/// # Errors
+///
+/// Either reading's escalation, or the straddle.
+///
+/// [`Decided`]: geom_core::Decided
+pub fn decide_at_lever<T: geom_core::Decide>(
+    names: (&'static str, &'static str),
+    lever: LeverBounds<T>,
+    margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+    use geom_core::k_stats::{decide_reported, straddle};
+    match lever {
+        LeverBounds::Exact(arm) => decide_reported(names.0, margin(arm), band),
+        LeverBounds::Between { below, above } => {
+            let lower = decide_reported(names.0, margin(below), band)?;
+            let upper = decide_reported(names.0, margin(above), band)?;
+            if lower.sign == upper.sign {
+                return Ok(if lower.sign == geom_core::Sign::Zero {
+                    upper
+                } else {
+                    lower
+                });
+            }
+            let (lo, hi) = if lower.sign < upper.sign {
+                (lower, upper)
+            } else {
+                (upper, lower)
+            };
+            Err(straddle(names.1, lo, hi, band))
+        }
+    }
+}
+
 /// A length known exactly.
 impl<T> From<Lever<T>> for LeverBounds<T> {
     fn from(x: Lever<T>) -> Self {

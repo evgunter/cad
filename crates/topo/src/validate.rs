@@ -515,67 +515,20 @@ pub(crate) fn decide_reported<T: Decide>(
     geom_core::k_stats::decide_reported(name, margin, band)
 }
 
-/// **One reading taken at both bounds of its lever**: `lower` and
-/// `upper` are the reading levered at the bound from below and from
-/// above ([`geom_brep::LeverBounds`]), each decided under `name`. A
-/// verdict both give is the reading's; where they differ no verdict
-/// answers for the lever between them, and the reading is their
-/// straddle of the band under `straddle`, the site's own row
-/// ([`geom_core::k_stats::straddle`]), refused as an in-band reading is.
+/// `x`, a dimensionless reading, levered at `lever`: decided through the
+/// both-bounds door ([`geom_brep::decide_at_lever`]), once where the
+/// lever is exact, else at both its bounds.
 ///
 /// # Errors
 ///
-/// Either reading's escalation, or the straddle.
-pub(crate) fn decide_agreed<T: Decide>(
-    (name, straddle): (&'static str, &'static str),
-    lower: Margin<T>,
-    upper: Margin<T>,
-    band: Band,
-) -> Result<Sign, Indeterminate> {
-    let a = decide_reported(name, lower, band)?;
-    let b = decide_reported(name, upper, band)?;
-    if a.sign == b.sign {
-        return Ok(a.sign);
-    }
-    let (lower, upper) = if a.sign < b.sign { (a, b) } else { (b, a) };
-    Err(geom_core::k_stats::straddle(straddle, lower, upper, band))
-}
-
-/// `x`, a dimensionless reading, levered at `lever`: decided once where
-/// the lever is exact, else at both its bounds ([`decide_at_lever`]).
-///
-/// # Errors
-///
-/// As [`decide_agreed`].
+/// As [`geom_brep::decide_at_lever`].
 pub(crate) fn decide_levered<T: Decide>(
     names: (&'static str, &'static str),
     x: T,
     lever: geom_brep::LeverBounds<T>,
     band: Band,
 ) -> Result<Sign, Indeterminate> {
-    decide_at_lever(names, lever, |arm| Margin::levered(x, arm), band)
-}
-
-/// The reading `margin` gives at a length `lever` sets: decided once
-/// under `names.0` where the lever is exact, else at both its bounds
-/// ([`decide_agreed`]), so a margin that grows with the length (a
-/// second-order departure's `l²`) is never read from one end alone.
-///
-/// # Errors
-///
-/// As [`decide_agreed`].
-pub(crate) fn decide_at_lever<T: Decide>(
-    names: (&'static str, &'static str),
-    lever: geom_brep::LeverBounds<T>,
-    margin: impl Fn(geom_core::Lever<T>) -> Margin<T>,
-    band: Band,
-) -> Result<Sign, Indeterminate> {
-    match lever {
-        geom_brep::LeverBounds::Exact(arm) => decide(names.0, margin(arm), band),
-        geom_brep::LeverBounds::Between { below, above } => {
-            decide_agreed(names, margin(below), margin(above), band)
-        }
-    }
+    geom_brep::decide_at_lever(names, lever, |arm| Margin::levered(x, arm), band).map(|d| d.sign)
 }
 
 /// [`decide`] gated on a nonzero margin, for a side read off a sign
@@ -9096,89 +9049,10 @@ fn pinch_corner_errors<T: Decide>(
 }
 
 /// One corner side: the half-edge leaving the point, its edge, and
-/// its departure there.
-pub(crate) type CornerSide<T> = (HalfEdgeKey, EdgeKey, Option<Departure<T>>);
+/// how it leaves there.
+pub(crate) type CornerSide<T> = (HalfEdgeKey, EdgeKey, Option<Leaving<T>>);
 
-/// **A departure scaled to its edge's lever**, so a cross product over
-/// its length is a length ([`wedge_holds_named`]): exact where the
-/// lever is (a line's chord, a circle arc's reach), else the one
-/// direction at both bounds of the lever
-/// ([`geom_brep::edge_reach_bounds`]), each sign it levers then read at
-/// both and acted on only where they agree.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Departure<T: Real> {
-    /// Scaled to the lever itself.
-    Exact(geom_core::Vec3<T>),
-    /// Scaled to the lever's bound from below, and from above.
-    Between(geom_core::Vec3<T>, geom_core::Vec3<T>),
-}
-
-impl<T: Real> Departure<T> {
-    /// The unit direction `dir` scaled to `lever`.
-    pub(crate) fn along(dir: geom_core::Vec3<T>, lever: geom_brep::LeverBounds<T>) -> Self {
-        match lever {
-            geom_brep::LeverBounds::Exact(arm) => Self::Exact(dir * arm.length()),
-            geom_brep::LeverBounds::Between { below, above } => {
-                Self::Between(dir * below.length(), dir * above.length())
-            }
-        }
-    }
-
-    /// Scaled to the lever's bound from below.
-    pub(crate) fn below(self) -> geom_core::Vec3<T> {
-        match self {
-            Self::Exact(v) | Self::Between(v, _) => v,
-        }
-    }
-
-    /// Scaled to the lever's bound from above (the lever where exact).
-    pub(crate) fn above(self) -> geom_core::Vec3<T> {
-        match self {
-            Self::Exact(v) | Self::Between(_, v) => v,
-        }
-    }
-
-    /// `f` of each scaling.
-    #[must_use]
-    pub(crate) fn map(self, f: impl Fn(geom_core::Vec3<T>) -> geom_core::Vec3<T>) -> Self {
-        match self {
-            Self::Exact(v) => Self::Exact(f(v)),
-            Self::Between(lo, hi) => Self::Between(f(lo), f(hi)),
-        }
-    }
-
-    /// `f` of the two departures' scalings, below with below and above
-    /// with above: exact where both are.
-    #[must_use]
-    pub(crate) fn zip(
-        self,
-        other: Self,
-        f: impl Fn(geom_core::Vec3<T>, geom_core::Vec3<T>) -> geom_core::Vec3<T>,
-    ) -> Self {
-        match (self, other) {
-            (Self::Exact(a), Self::Exact(b)) => Self::Exact(f(a, b)),
-            _ => Self::Between(
-                f(self.below(), other.below()),
-                f(self.above(), other.above()),
-            ),
-        }
-    }
-}
-
-/// A departure scaled to an exact lever.
-impl<T: Real> From<geom_core::Vec3<T>> for Departure<T> {
-    fn from(v: geom_core::Vec3<T>) -> Self {
-        Self::Exact(v)
-    }
-}
-
-impl<T: Real> core::ops::Neg for Departure<T> {
-    type Output = Self;
-
-    fn neg(self) -> Self {
-        self.map(|v| -v)
-    }
-}
+pub(crate) use crate::star::corner::Leaving;
 
 /// One corner of a loop at a point: its vertex, and its leaving and
 /// arriving sides as departures from the point.
@@ -9302,47 +9176,33 @@ pub(crate) fn mate<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<HalfEdgeK
     })
 }
 
-/// `he`'s edge and its departure from `he`'s start, scaled to the
-/// edge's extent so a cross product over its length is a lever: a line
-/// by its chord, a conic or spiric arc by its walk tangent there at the
-/// arc's reach from that start, its edge cover's far distance from
-/// above (`boolean::crate::cover::edge_reach_bounds`). The
-/// wedge acts on every sign, so its lever is the region's own measure
-/// from where it is read; where that is known only from both sides (an
-/// ellipse or spiric arc, whose bound from above can pass it many times
-/// over near a spiric's pinch) the departure carries both
-/// ([`Departure`]) and the wedge acts only on a sign both read.
-/// `None` for the departure of a NURBS edge, the residue.
+/// `he`'s edge and how it leaves `he`'s start, as its departure record
+/// says ([`crate::star::Departure::of`]): a line by its chord, a conic or
+/// spiric arc by its walk tangent there, each with its reach from that
+/// start and its bend. `None` for the departure of a NURBS edge, the
+/// residue.
 pub(crate) fn side<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<CornerSide<T>> {
     let h = body.half_edges.get(he)?;
     let curve = certified_carrier(body, h.edge)?;
-    let plus = body.edges.get(h.edge)?.he_plus == he;
-    let (p0, p1) = (
-        vertex_point(body, h.start)?,
-        vertex_point(body, body.half_edge_end(he)?)?,
-    );
+    vertex_point(body, h.start)?;
+    vertex_point(body, body.half_edge_end(he)?)?;
     let departure = match curve.carrier() {
-        geom::Curve3::Line(_) => Some(Departure::Exact(p1 - p0)),
-        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) | geom::Curve3::Spiric { .. } => {
-            let lever = crate::cover::edge_reach_bounds(body, body.edge(h.edge)?, p0)?;
-            Some(Departure::along(
-                curve.walk_tangents(plus).0.normalize(),
-                lever,
-            ))
-        }
+        geom::Curve3::Line(_)
+        | geom::Curve3::Circle(..)
+        | geom::Curve3::Ellipse(..)
+        | geom::Curve3::Spiric { .. } => crate::star::Departure::of(body, h.start, he)
+            .ok()
+            .map(|d| Leaving::of_departure(&d)),
         geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => None,
     };
     Some((he, h.edge, departure))
 }
 
 /// Whether `d` lies strictly inside the wedge swept counterclockwise
-/// about `n` from `a` to `b`, all three departures from one point. Each
-/// sign is a lever: `n · (x × y) / |x|`, how far `y`'s tip stands off
-/// `x`'s line, so it is levered at `y`'s length; where `y` is known only
-/// between two scalings ([`Departure::Between`]) the sign is read at
-/// both and taken only where they agree, their straddle refusing as an
-/// in-band sign does. A side along either bound is not inside, and a
-/// wedge whose bounds leave along one tangent is a cusp, not read.
+/// about `n` from `a` to `b`, all three leaving one point: the corner
+/// reading ([`crate::star::corner::corner_holds`]) under tier 3's names.
+/// A side along either bound is not inside, nor is a wedge whose bounds
+/// leave along one tangent read as wrapping.
 ///
 /// # Errors
 ///
@@ -9350,19 +9210,21 @@ pub(crate) fn side<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<CornerS
 /// two readings.
 fn wedge_holds<T: Decide>(
     n: geom_core::Vec3<T>,
-    a: impl Into<Departure<T>>,
-    b: impl Into<Departure<T>>,
-    d: impl Into<Departure<T>>,
+    a: Leaving<T>,
+    b: Leaving<T>,
+    d: Leaving<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    wedge_holds_named(&PINCH_CORNER, n, a, b, d, band)
+    wedge_holds_named(&PINCH_CORNER, n, a, b, d.ray(), band)
 }
 
 /// Tier 3's pinch-corner names ([`wedge_holds`]).
 const PINCH_CORNER: WedgeNames = crate::rows::PINCH_CORNER;
 
-/// [`wedge_holds`] under the caller's predicate names: the same reading,
-/// asked of another question.
+/// [`wedge_holds`] under the caller's predicate names, for a direction
+/// `d` with or without an edge behind it: inside only where
+/// [`crate::star::corner::corner_holds`] reads it
+/// [`crate::star::corner::Holds::In`].
 ///
 /// # Errors
 ///
@@ -9370,51 +9232,15 @@ const PINCH_CORNER: WedgeNames = crate::rows::PINCH_CORNER;
 pub(crate) fn wedge_holds_named<T: Decide>(
     names: &WedgeNames,
     n: geom_core::Vec3<T>,
-    a: impl Into<Departure<T>>,
-    b: impl Into<Departure<T>>,
-    d: impl Into<Departure<T>>,
+    a: Leaving<T>,
+    b: Leaving<T>,
+    d: crate::star::corner::Ray<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    let (a, b, d) = (a.into(), b.into(), d.into());
-    // `f(x, y)` is levered at `y`'s length: read once where it is exact,
-    // else at both its scalings.
-    let read_as =
-        |name,
-         x: Departure<T>,
-         y: Departure<T>,
-         f: &dyn Fn(geom_core::Vec3<T>, geom_core::Vec3<T>) -> T| match y {
-            Departure::Exact(y) => decide(name, Margin::of(f(x.above(), y)), band),
-            Departure::Between(lo, hi) => decide_agreed(
-                (name, names.straddle()),
-                Margin::of(f(x.below(), lo)),
-                Margin::of(f(x.above(), hi)),
-                band,
-            ),
-        };
-    let off = |x: geom_core::Vec3<T>, y: geom_core::Vec3<T>| n.dot(x.cross(y)) / x.norm();
-    let left_as = |name, x, y| read_as(name, x, y, &off).map(|s| s == Sign::Positive);
-    let (after_a, before_b) = (
-        left_as(names.after_leaving(), a, d),
-        left_as(names.before_arriving(), d, b),
-    );
-    match read_as(names.turn(), a, b, &off)? {
-        // Under a half turn: inside both bounds.
-        Sign::Positive => match (after_a, before_b) {
-            (Ok(false), _) | (_, Ok(false)) => Ok(false),
-            (Ok(true), Ok(true)) => Ok(true),
-            (Err(e), _) | (_, Err(e)) => Err(e),
-        },
-        // Over a half turn: inside either.
-        Sign::Negative => match (after_a, before_b) {
-            (Ok(true), _) | (_, Ok(true)) => Ok(true),
-            (Ok(false), Ok(false)) => Ok(false),
-            (Err(e), _) | (_, Err(e)) => Err(e),
-        },
-        Sign::Zero => match read_as(names.straight(), a, b, &|x, y| x.dot(y) / x.norm())? {
-            Sign::Negative => after_a,
-            Sign::Zero | Sign::Positive => Ok(false),
-        },
-    }
+    Ok(
+        crate::star::corner::corner_holds(names, d, (a, b), || Ok(false), |e| e, n, band)?
+            == crate::star::corner::Holds::In,
+    )
 }
 
 /// What check 9 found between `ring` and the outer loop of its face.

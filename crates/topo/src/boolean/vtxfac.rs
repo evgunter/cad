@@ -2364,11 +2364,11 @@ fn read_fan<T: Decide + crate::props::AtRestPolicy>(
     // Each edge with its sector and the face of the corner after it.
     let mut reals = Vec::new();
     for (bound, sector) in star.bounds.iter().zip(&star.sectors) {
-        if !bound.real {
+        if !bound.real() {
             continue;
         }
-        let alpha = side(bound.dir.cross(l1).dot(node.normal))?;
-        let beta = side(l0.cross(bound.dir).dot(node.normal))?;
+        let alpha = side(bound.dir.get().cross(l1).dot(node.normal))?;
+        let beta = side(l0.cross(bound.dir.get()).dot(node.normal))?;
         let q = match (alpha, beta) {
             (true, true) => 0,
             (false, true) => 1,

@@ -1,0 +1,204 @@
+//! **Whether a direction lies inside a corner**: the one reading of a
+//! direction out of a vertex against a face's corner there, taken by the
+//! cut's fate (`boolean::fate`), its overlap's half-turns, the split's
+//! cone corners, tier 3's pinch corners and the census's corners alike
+//! ([`corner_holds`]).
+
+use geom_brep::EdgeReach;
+use geom_brep::sector_shape::CornerArm;
+use geom_core::{Band, Decide, Indeterminate, Real, Sign, UnitVec3, Vec3};
+
+use crate::rows::WedgeNames;
+
+use super::Departure;
+
+/// **A direction leaving a vertex, as a corner reads it**: an edge's
+/// ([`Self::of_departure`]), a piece of an edge's or a secant's, its
+/// reach `R` known; or, as a [`Ray`], one with no edge behind it (a
+/// sector's divider), whose reach is `None`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Leaving<T: Real, R = EdgeReach<T>> {
+    /// The unit direction: the edge's tangent, or its secant.
+    pub dir: UnitVec3<T>,
+    /// How far the edge reaches from the vertex.
+    pub reach: R,
+    /// The edge's curvature vector where `dir` is its tangent: a line's
+    /// zero, a circle's or an ellipse's. `None` for a secant, for a
+    /// spiric or a spline edge, whose bend carries no bound
+    /// ([`geom_brep::BendBounds::Unbounded`]), and for a direction with
+    /// no edge behind it. What tells a direction apart from a bound it
+    /// leaves along at first order ([`corner_holds`]).
+    pub bend: Option<Vec3<T>>,
+}
+
+/// A direction read against a corner ([`corner_holds`]): an edge's
+/// [`Leaving`], or one with no edge behind it, which has no reach.
+pub(crate) type Ray<T> = Leaving<T, Option<EdgeReach<T>>>;
+
+impl<T: Real> Leaving<T> {
+    /// How an edge leaves its vertex, as its departure record says.
+    pub(crate) fn of_departure(d: &Departure<T>) -> Self {
+        Self {
+            dir: d.dir(),
+            reach: d.reach(),
+            bend: d.bend(),
+        }
+    }
+
+    /// As a direction read against a corner, its reach its own.
+    pub(crate) fn ray(self) -> Ray<T> {
+        Leaving {
+            dir: self.dir,
+            reach: Some(self.reach),
+            bend: self.bend,
+        }
+    }
+}
+
+impl<T: Real, R> Leaving<T, R> {
+    /// The same edge's direction the other way along it, from a point
+    /// inside it: its reach and its curvature vector are the edge's.
+    #[must_use]
+    pub(crate) fn reversed(self) -> Self {
+        Leaving {
+            dir: self.dir.reversed(),
+            reach: self.reach,
+            bend: self.bend,
+        }
+    }
+}
+
+impl<T: Real> Ray<T> {
+    /// A direction with no edge behind it.
+    pub(crate) fn bare(d: UnitVec3<T>) -> Self {
+        Leaving {
+            dir: d,
+            reach: None,
+            bend: None,
+        }
+    }
+}
+
+/// **The arm a direction's side of a bound is read at**: the corner the
+/// two make, the lesser of their reaches ([`CornerArm::of`]); the
+/// bound's own where the direction has none (a divider of another
+/// corner, read over the part the bound runs).
+fn pair_arm<T: Real>(bound: EdgeReach<T>, own: Option<EdgeReach<T>>) -> CornerArm<T> {
+    CornerArm::of(bound, own.unwrap_or(bound))
+}
+
+/// Where [`corner_holds`] reads a direction against one corner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Holds {
+    /// Strictly inside it.
+    In,
+    /// Not strictly inside it: outside its turn, or along one of its
+    /// bounds at first order and bending away from the corner one order
+    /// down.
+    Out,
+    /// Along its first bound at first order, with no bend on one side
+    /// to read it by one order down.
+    Along,
+    /// Along one of its bounds at both orders, the two bends reading
+    /// equal; `along_out` where that bound is the first, the face's own
+    /// edge leaving with the direction. Two arcs of one circle, or two
+    /// lines, coincide and never part; a curve of equal curvature but
+    /// another shape (an ellipse against its osculating circle) parts
+    /// only at third order, which is not read.
+    Tied {
+        /// Whether the bound is the corner's first.
+        along_out: bool,
+    },
+}
+
+/// **Where unit `d.dir` lies against the corner swept counterclockwise
+/// about `n` from `out` to `back`**, every sign under `names`. Where the
+/// two bounds leave along one ray, `wraps` says whether the face wraps
+/// round it, the corner then the whole turn but the ray itself, or the
+/// cusp between them.
+///
+/// Every sign is a verdict on the turn between two directions out of
+/// the vertex, used over the part where both run, so each is levered at
+/// the arm of the two ([`CornerArm`]): `d`'s side of each bound at the
+/// lesser of that bound's reach and `d`'s own (the bound's alone where
+/// `d` has none), and the bounds' turn against each other at the lesser
+/// of theirs, each decided through the arm's both-bounds door: a verdict
+/// only where the two bounds agree, their straddle refused.
+///
+/// Where `d` leaves along a bound at first order, its side of that bound
+/// is read one order down off the two bends
+/// ([`geom_brep::parting`], with `û` the unit in-plane direction square
+/// to the bound into the corner), at the same arm.
+///
+/// **Where the rule stops.** Along a bound with no bend to read on
+/// either side (a spline or spiric edge, a divider, a secant), `d` is
+/// [`Holds::Along`] at `out`, and at `back` leaves `s2` Zero: the corner
+/// then holds it only as its turn holds a direction on that bound, a
+/// convex corner not and a reflex one by `s1` alone. Along either bound
+/// with bends that read equal, `d` is [`Holds::Tied`]. Both answer
+/// before `wraps` is asked.
+///
+/// # Errors
+///
+/// The escalation of a sign, or the straddle of its two readings, as
+/// `refuse` makes it; or `wraps`' own.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn corner_holds<T: Decide, E>(
+    names: &WedgeNames,
+    d: Ray<T>,
+    (out, back): (Leaving<T>, Leaving<T>),
+    wraps: impl FnOnce() -> Result<bool, E>,
+    refuse: impl Fn(Indeterminate) -> E,
+    n: Vec3<T>,
+    band: Band,
+) -> Result<Holds, E> {
+    let sign = |name, x: T, arm: CornerArm<T>| {
+        arm.decide_levered((name, names.straddle()), x, band)
+            .map_err(&refuse)
+    };
+    // `d`'s side of bound `b` it leaves along, read one order down at
+    // `arm`, `u` square to the bound into the corner.
+    let past = |b: Leaving<T>, arm: CornerArm<T>, u: Vec3<T>| {
+        let (Some(k), Some(kb)) = (d.bend, b.bend) else {
+            return Ok(None);
+        };
+        arm.decide(
+            (names.bend(), names.bend_straddle()),
+            |l| geom_brep::parting(k - kb, u, l),
+            band,
+        )
+        .map(|decided| Some(decided.sign))
+        .map_err(&refuse)
+    };
+    let (dd, od, bd) = (d.dir.get(), out.dir.get(), back.dir.get());
+    let at_out = pair_arm(out.reach, d.reach);
+    let mut s1 = sign(names.after_leaving(), n.dot(od.cross(dd)), at_out)?;
+    if s1 == Sign::Zero && sign(names.straight(), od.dot(dd), at_out)? == Sign::Positive {
+        match past(out, at_out, n.cross(od))? {
+            None => return Ok(Holds::Along),
+            Some(Sign::Zero) => return Ok(Holds::Tied { along_out: true }),
+            Some(s) => s1 = s,
+        }
+    }
+    let at_back = pair_arm(back.reach, d.reach);
+    let mut s2 = sign(names.before_arriving(), n.dot(dd.cross(bd)), at_back)?;
+    if s2 == Sign::Zero && sign(names.straight(), bd.dot(dd), at_back)? == Sign::Positive {
+        match past(back, at_back, bd.cross(n))? {
+            None => {}
+            Some(Sign::Zero) => return Ok(Holds::Tied { along_out: false }),
+            Some(s) => s2 = s,
+        }
+    }
+    let either = s1 == Sign::Positive || s2 == Sign::Positive;
+    let both = s1 == Sign::Positive && s2 == Sign::Positive;
+    let arm = CornerArm::of(out.reach, back.reach);
+    let holds = match sign(names.turn(), n.dot(od.cross(bd)), arm)? {
+        Sign::Positive => both,
+        Sign::Negative => either,
+        Sign::Zero if sign(names.straight(), od.dot(bd), arm)? == Sign::Positive => {
+            wraps()? || both
+        }
+        Sign::Zero => either,
+    };
+    Ok(if holds { Holds::In } else { Holds::Out })
+}

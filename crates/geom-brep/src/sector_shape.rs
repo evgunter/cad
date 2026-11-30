@@ -7,23 +7,24 @@
 //!
 //! # The inputs
 //!
-//! A corner is given as two chords leaving the vertex, each scaled to
-//! its edge's length (a line edge's chord; a curved edge's extent from
-//! below, [`crate::edge_extent_inf`], through [`crate::ConicDeparture`]),
-//! and the face's [`OutwardNormal`] at the vertex. `own` is the corner's
-//! own chord, its counter-clockwise-**last** bound, and `next` the
-//! counter-clockwise-**first**: the corner's interior directions sweep
-//! from `next` counter-clockwise about the normal to `own`. The rungs
-//! read the bounds as given and the normal's sense as it stands; they
-//! apply no sense of their own.
+//! A corner is given as its two bounds' unit directions out of the
+//! vertex, the corner's arm ([`CornerArm`], the lesser of the two
+//! bounds' reaches from the vertex, at each bound), and the face's
+//! [`OutwardNormal`] at the vertex. `own` is the corner's own bound, its
+//! counter-clockwise-**last**, and `next` the counter-clockwise-**first**:
+//! the corner's interior directions sweep from `next` counter-clockwise
+//! about the normal to `own`. The rungs read the bounds as given and the
+//! normal's sense as it stands; they apply no sense of their own. Every
+//! rung decides through the arm's both-bounds door
+//! ([`CornerArm::decide`]): once where the arm is exact, else at both its
+//! bounds, a verdict only where they agree.
 //!
 //! # What each rung decides
 //!
-//! 1. **Is the corner metered at all?** The lever arm is the shorter of
-//!    the two bounds' lengths ([`sector_arm`]); a bound whose length is
-//!    not a finite number, or underflowed out of the format, is refused
-//!    as such, and a non-positive arm is a degenerate corner, refused
-//!    typed.
+//! 1. **Is the corner metered at all?** The arm is positive
+//!    ([`sector_arm`]); an arm whose bounds are not finite numbers is
+//!    refused as such, and a non-positive arm is a degenerate corner,
+//!    refused typed.
 //! 2. **Is the corner convex (< 180°)?** `sin θ = (b̂ × â)·n` metered at
 //!    the arm. Positive: the corner is convex and one entry reads it
 //!    (`bisector` is `None`).
@@ -47,8 +48,8 @@
 //! plane at the vertex. At a cone's apex it has none: the interior is
 //! the fan of rulings between the bounds at every width, not the
 //! positive cone of the bounds, so rungs 2 and 3 answer nothing about
-//! it. A reader of such a corner takes [`sector_arm`] and
-//! [`metering_arm`] from here and reads the window itself, and takes a
+//! it. A reader of such a corner takes [`sector_arm`] and the
+//! [`CornerArm`] from here and reads the window itself, and takes a
 //! window of no width at [`CornerBounds::SlitTip`] bounds as the whole
 //! turn by [`reads_slit_tip_turn`].
 //!
@@ -113,11 +114,13 @@
 //! below). The ruling that pooled the per-reader names into these three,
 //! and its evidence, is `docs/K-REPORT.md`'s census note (2026-08-19).
 
-use crate::OutwardNormal;
-use geom_core::k_stats::{decide, decide_negative, decide_positive};
-use geom_core::{Band, Decide, Indeterminate, LengthOutOfFormat, Lever, Margin, Real, Sign, Vec3};
+use crate::{EdgeReach, LeverBounds, OutwardNormal, decide_at_lever};
+use geom_core::k_stats::gate_rejection;
+use geom_core::{
+    Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass, UnitVec3, Vec3,
+};
 
-/// Rung 1's K name: the metering arm is positive. Private, as its two
+/// Rung 1's K name: the corner's arm is positive. Private, as its two
 /// siblings are (module docs, "One K name per rung").
 const SECTOR_ARM: &str = "sector_arm";
 
@@ -130,15 +133,114 @@ const SECTOR_REFLEX: &str = "sector_reflex";
 /// tighter tolerance can decide a straight corner, never a spike.
 const SECTOR_STRAIGHT: &str = "sector_straight";
 
+/// Each rung's straddle: its two readings, at the arm's bound from below
+/// and from above, decided different signs ([`decide_at_lever`]).
+const SECTOR_ARM_STRADDLE: &str = "sector_arm_straddle";
+const SECTOR_REFLEX_STRADDLE: &str = "sector_reflex_straddle";
+const SECTOR_STRAIGHT_STRADDLE: &str = "sector_straight_straddle";
+
 /// What the rung named `predicate` decides, in the words a flip report
-/// states; `None` for a name that is not one of the three.
+/// states; `None` for a name that is not one of the three or their
+/// straddles.
 pub fn rung_words(predicate: &str) -> Option<&'static str> {
     Some(match predicate {
-        SECTOR_ARM => SectorRung::Arm.subject(),
-        SECTOR_REFLEX => "whether a corner is convex or reflex",
-        SECTOR_STRAIGHT => SectorRung::Straight { full_circle: false }.subject(),
+        SECTOR_ARM | SECTOR_ARM_STRADDLE => SectorRung::Arm.subject(),
+        SECTOR_REFLEX | SECTOR_REFLEX_STRADDLE => "whether a corner is convex or reflex",
+        SECTOR_STRAIGHT | SECTOR_STRAIGHT_STRADDLE => {
+            SectorRung::Straight { full_circle: false }.subject()
+        }
         _ => return None,
     })
+}
+
+/// **A corner's arm**: the lever of a verdict on the turn between a
+/// corner's two bounds out of its vertex, used over the part where both
+/// run (`crates/geom-core/README.md`, "The consumed extent"): the lesser
+/// of the two bounds' reaches, at each bound ([`LeverBounds::min`]),
+/// exact where both are.
+///
+/// Its one constructor takes the corner's two bounds' reaches
+/// ([`Self::of`]); a direction drawn between them (a divider) has no
+/// reach of its own and carries the arm of the corner it divides. A Zero
+/// decided at an arm is a neighbourhood Zero: nothing parts within that
+/// part, and nothing more. A verdict used over more (a whole face, a
+/// whole edge) reads the extent it is used over, not this.
+///
+/// The arm is read only through the both-bounds door ([`Self::decide`]),
+/// never as one length:
+///
+/// ```compile_fail
+/// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
+/// let _ = arm.0;
+/// ```
+#[derive(Clone, Copy, Debug)]
+pub struct CornerArm<T>(LeverBounds<T>);
+
+impl<T: Real> CornerArm<T> {
+    /// The arm of the corner between two bounds with reaches `own` and
+    /// `next`: the lesser at each bound.
+    #[must_use]
+    pub fn of(own: EdgeReach<T>, next: EdgeReach<T>) -> Self {
+        Self(own.bounds().min(next.bounds()))
+    }
+
+    /// The arm of the turn between a bound with reach `edge` and a
+    /// divider of a corner whose arm is `divider`: the lesser at each
+    /// bound, the divider standing for no more than its corner's part.
+    #[must_use]
+    pub fn beside_divider(edge: EdgeReach<T>, divider: Self) -> Self {
+        Self(edge.bounds().min(divider.0))
+    }
+
+    /// The arm stated outright, for a row with no corner to read.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture(bounds: LeverBounds<T>) -> Self {
+        Self(bounds)
+    }
+}
+
+impl<T: Decide> CornerArm<T> {
+    /// **A reading at the arm, through the both-bounds door**
+    /// ([`decide_at_lever`]): `margin` at the arm where it is exact, else
+    /// at both bounds, a verdict only where they agree, their straddle
+    /// under `names.1`.
+    ///
+    /// # Errors
+    ///
+    /// As [`decide_at_lever`].
+    pub fn decide(
+        self,
+        names: (&'static str, &'static str),
+        margin: impl Fn(Lever<T>) -> Margin<T>,
+        band: Band,
+    ) -> Result<Decided, Indeterminate> {
+        decide_at_lever(names, self.0, margin, band)
+    }
+
+    /// The dimensionless `x` levered at the arm ([`Self::decide`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`decide_at_lever`].
+    pub fn decide_levered(
+        self,
+        names: (&'static str, &'static str),
+        x: T,
+        band: Band,
+    ) -> Result<Sign, Indeterminate> {
+        self.decide(names, |arm| Margin::levered(x, arm), band)
+            .map(|d| d.sign)
+    }
+
+    /// **The arm as bounds, at a seam that has not taken the type yet**:
+    /// the boolean's sector passes and the link read a corner's lever as
+    /// a [`LeverBounds`] until their own unit gives them this type
+    /// (`work/oneround/a-sector-bound-is-a-departure-record-not-a-scaled-vector.md`).
+    #[must_use]
+    pub fn seam_bounds(self) -> LeverBounds<T> {
+        self.0
+    }
 }
 
 /// Which rung of [`sector_shape`] refused: the refusal's words and what
@@ -151,7 +253,7 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
     strum_discriminants(name(SectorRungKind), derive(strum::EnumIter), doc(hidden))
 )]
 pub enum SectorRung {
-    /// Rung 1: the metering arm is a positive length.
+    /// Rung 1: the corner's arm is a positive length.
     Arm,
     /// Rung 3: the corner is straight, not a spike.
     Straight {
@@ -176,30 +278,18 @@ impl SectorRung {
 /// Why [`sector_shape`] refused.
 ///
 /// Two causes, kept apart because their recourses are different
-/// sentences: a bounding chord whose length is not a NUMBER is not a
-/// coincidence at any tolerance and no tolerance lever reaches it,
-/// while everything the rungs themselves refuse is a band question
-/// carrying a classifier payload.
+/// sentences: a bound whose reach is not a NUMBER is not a coincidence
+/// at any tolerance and no tolerance lever reaches it, while everything
+/// the rungs themselves refuse is a band question carrying a classifier
+/// payload.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SectorFault {
-    /// A bounding chord's length is not a finite number: its
-    /// components overflow the norm (past ~1e154), or one of them is
-    /// not a number. Carries nothing — which of the two chords it was
-    /// is not a distinction a caller can act on, and the recourse is
-    /// the same either way.
+    /// A bound's reach is not a finite number at one of its bounds: its
+    /// edge's far end overflows the format (past ~1e154), or a
+    /// coordinate is not a number. Carries nothing: which bound it was
+    /// is not a distinction a caller can act on, and the recourse is the
+    /// same either way.
     NonFiniteChord,
-    /// A bounding chord's length **underflowed out of the format**:
-    /// its components are small enough (below ~1e-162 at `f64`) that
-    /// `norm_squared` flushed to zero, so the norm is exactly zero for
-    /// a chord that has a perfectly good direction. Carries nothing,
-    /// for the reason its overflow sibling carries nothing.
-    ///
-    /// Its own arm because no tolerance lever reaches it either: the
-    /// squared norm is zero at every eps, so the arm rung below decides
-    /// `Zero` definitely and the corner is reported as an invalid
-    /// (non-positive) arm. That is true of the arithmetic and false of
-    /// the input, whose recourse is the overflow end's — scale.
-    UnderflowedChord,
     /// A rung refused or escalated.
     Rung {
         /// Which rung.
@@ -212,182 +302,142 @@ pub enum SectorFault {
 /// What the sector-shape rungs decided about one corner.
 #[derive(Clone, Copy, Debug)]
 pub struct SectorShape<T: Real> {
-    /// The metering arm: the shorter of the two bounding chords, in
-    /// metres. Every downstream margin of this sector is levered at it.
-    pub arm: T,
-    /// Unit direction of the sector's own orbit chord (CCW-last bound).
-    pub unit_own: Vec3<T>,
-    /// Unit direction of the next orbit chord (CCW-first bound).
-    pub unit_next: Vec3<T>,
+    /// Unit direction of the sector's own bound (CCW-last).
+    pub unit_own: UnitVec3<T>,
+    /// Unit direction of the next bound (CCW-first).
+    pub unit_next: UnitVec3<T>,
     /// `None` when the corner is definitely convex (one entry
     /// suffices); otherwise the interior direction the sector is
     /// convexly subdivided at.
-    pub bisector: Option<Vec3<T>>,
+    pub bisector: Option<UnitVec3<T>>,
 }
 
 /// Climbs the three rungs for one sector (module docs).
 ///
-/// `dir_own` and `dir_next` are the bounds **scaled to their edges'
-/// lengths** (a line's chord, a curved edge's extent from below) — their
-/// norms are the arm's raw material and their directions the bounds.
-/// `normal` is the face's [`OutwardNormal`] at the base vertex, its sense
-/// already folded in; the bounds are in the orbit order that sense
-/// describes, so the rungs apply no sense of their own (a second factor
-/// would read every convex corner as reflex).
+/// `own` and `next` are the bounds' unit directions out of the vertex,
+/// and `arm` the corner's arm, built from their two reaches
+/// ([`CornerArm::of`]). Every rung decides through the arm's both-bounds
+/// door, so a rung whose two readings disagree refuses as their
+/// straddle. `normal` is the face's [`OutwardNormal`] at the base
+/// vertex, its sense already folded in; the bounds are in the orbit
+/// order that sense describes, so the rungs apply no sense of their own
+/// (a second factor would read every convex corner as reflex).
 /// `full_circle` says the two bounds are the SAME orbit half-edge (a
 /// strut vertex), which is what makes a θ ≈ 0 / ≈ 2π reading
 /// legitimate rather than a spike.
 ///
-/// **Rung 0: are both chord lengths NUMBERS?** Asked before rung 1,
-/// and asked of each chord SEPARATELY, because rung 1's arm is their
-/// `min` and [`Real::min`] propagates `NaN` but not infinity — so
-/// `min` hides an OVERFLOWED chord behind a finite one (`min(3, ∞) =
-/// 3`) while a poisoned one stops rung 1 on its own. A chord past
-/// [`Vec3::norm`]'s ~1e154 overflow band has an infinite norm;
-/// hidden under the `min`, rung 1 sees a healthy arm and passes on a
-/// length that is not a number.
+/// **Rung 0: are the arm's bounds NUMBERS?** Asked before rung 1,
+/// because an overflowed reach (`∞`) is maximally definite to the
+/// funnel, and a non-finite arm would pass rung 1 with no length behind
+/// it. A reach read through the chord's prescale
+/// ([`EdgeReach::of_chord`]) keeps a chord whose squares underflow, so
+/// that end of the format is no rung-0 question: such a chord is a
+/// short arm, which rung 1 refuses as one.
 ///
-/// Measured on this body before the question went first, over all
-/// eight shapes (four chord pairs × `full_circle`): **two** of them
-/// returned `Ok`, both with `full_circle` set and one chord
-/// overflowed, once in each order. One produced an all-zero bisector;
-/// the other produced `(-1,0,0)` — a unit direction built by `n ×
-/// unit_next` from the chord that survived, with nothing about it to
-/// smell. The other six refused, but never for this reason and never
-/// with a recourse that could work: the two poisoned shapes escalated
-/// at rung 1, the two doubly-overflowed ones at rung 3, and the two
-/// single-overflow shapes with `full_circle` clear were refused as
-/// SPIKES. The tests carry the full table.
-///
-/// **Rung 0 asks the other end of the format too**, per chord for the
-/// same reason: a chord below `Vec3::norm`'s ~1e-162 underflow
-/// band squares to zero, so `norm` is EXACTLY zero, and `min` puts that
-/// zero straight into the arm — an underflowed chord hides behind a
-/// good one exactly as an overflowed one did, and it hides HARDER,
-/// because zero is what `min` prefers. The arm rung then decides `Zero`
-/// definitely and the corner is refused as a non-positive arm: true of
-/// the arithmetic, false of the chord, and offering a band that cannot
-/// reach a squared norm of zero. `is_underflowed_length` is asked
-/// against each chord's own largest `|component|`
-/// (`Vec3::norm_witness`), which is that predicate's contract, and it
-/// is asked AFTER the finiteness question because an overflowed or
-/// poisoned length makes its two ratios non-finite for an unrelated
-/// reason.
-///
-/// **Point-scalar gates.** Both are value questions, and at
-/// `T = Interval` neither bites: `Interval::is_poison` is
-/// `is_nai() || is_empty()`, and `[1e200, ∞] − [1e200, ∞]` is
-/// `[−∞, ∞]`, which answers finite; and a norm whose lower end
-/// underflowed still ENCLOSES the true length, so the underflow ratio
-/// is an unbounded enclosure rather than poison and the question
-/// answers `false`. So rung 0 bites at `f64` and `Probe` and waves an
-/// interval chord through to the rungs below. No live caller
-/// instantiates this body at `Interval` today; see
-/// `geom_core::is_finite_length` for the general statement.
-///
-/// **K consequence.** Rung 0 refuses before the funnel, so a
-/// non-finite chord contributes no sample under `sector_arm` (nor,
-/// where it used to reach them, under `sector_reflex` or
-/// `sector_straight`). Those samples were a `+∞` margin recorded as a
-/// definite `Positive` and two NaN margins recorded as escalations.
-/// Rung 0 emits no sample of its own: it is a value-channel question,
-/// not a classification, so it adds no row to `docs/K-REPORT.md`.
+/// **Point-scalar gate.** At `T = Interval` rung 0 does not bite:
+/// `Interval::is_poison` is `is_nai() || is_empty()`, and an overflowed
+/// enclosure answers finite. No live caller instantiates this body at
+/// `Interval` past a finite reach; see `geom_core::is_finite_length`.
 ///
 /// # Errors
 ///
-/// [`SectorFault::NonFiniteChord`] when either bounding chord's
-/// length is not a finite number;
-/// [`SectorFault::UnderflowedChord`] when either underflowed out of
-/// the format; otherwise [`SectorFault::Rung`]
-/// named by the rung that produced it — the funnel's escalation, which
-/// for a definite verdict the rung does not admit (non-positive arm; a
-/// spike between distinct edges) is the gate's rejection from
-/// [`decide_positive`] or [`decide_negative`], carrying the decided
-/// margin, on the frame's log.
+/// [`SectorFault::NonFiniteChord`] when a bound of the arm is not a
+/// finite number; otherwise [`SectorFault::Rung`] named by the rung that
+/// produced it: the funnel's escalation, the straddle of its two
+/// readings, or, for a definite verdict the rung does not admit
+/// (non-positive arm; a spike between distinct edges), the gate's
+/// rejection carrying the decided margin, on the frame's log.
 pub fn sector_shape<T: Decide>(
-    dir_own: Vec3<T>,
-    dir_next: Vec3<T>,
+    (own, next): (UnitVec3<T>, UnitVec3<T>),
+    arm: CornerArm<T>,
     normal: OutwardNormal<T>,
     full_circle: bool,
     band: Band,
 ) -> Result<SectorShape<T>, SectorFault> {
-    let arm = sector_arm(dir_own, dir_next, band)?;
-    let (unit_own, unit_next) = (dir_own.normalize(), dir_next.normalize());
+    sector_arm(arm, band)?;
+    let (a, b) = (own.get(), next.get());
     // Wideness: sin θ = (b̂ × â)·n metered at the arm. Positive ⇒
     // convex; negative ⇒ reflex; zero-band ⇒ disambiguate by cosine
     // (for unit bounds sin and cos cannot both vanish, so the second
     // margin is definite whenever the first is not).
     let n = normal.vec();
-    let reflex_margin = Margin::levered(unit_next.cross(unit_own).dot(n), metering_arm(arm));
-    let bisector = match decide(SECTOR_REFLEX, reflex_margin, band) {
+    let reflex = arm.decide_levered(
+        (SECTOR_REFLEX, SECTOR_REFLEX_STRADDLE),
+        b.cross(a).dot(n),
+        band,
+    );
+    let bisector = match reflex {
         Ok(Sign::Positive) => None,
         // Definite reflex, θ ∈ (π, 2π): symmetric in the two bounds at
         // the scalars the module docs name. The collapse â + b̂ → 0
         // happens only at θ → π, which lands in the Zero band below.
-        Ok(Sign::Negative) => Some(-((unit_own + unit_next).normalize())),
+        Ok(Sign::Negative) => Some(UnitVec3::squared(-(a + b))),
         Ok(Sign::Zero) | Err(_) => {
-            let straight_margin = Margin::levered(unit_own.dot(unit_next), metering_arm(arm));
             let rung = SectorRung::Straight { full_circle };
-            if full_circle {
-                // A one-edge orbit admits every definite reading: θ ≈ π,
-                // or θ ≈ 0 / ≈ 2π, the legitimate full-circle sector.
-                decide(SECTOR_STRAIGHT, straight_margin, band).map_err(refused(rung))?;
-            } else {
-                // Between two distinct edges only θ ≈ π (a negative
-                // `cos θ`) is a corner; a spike has no interior
-                // direction to guess.
-                decide_negative(SECTOR_STRAIGHT, straight_margin, band).map_err(refused(rung))?;
+            let straight = arm
+                .decide(
+                    (SECTOR_STRAIGHT, SECTOR_STRAIGHT_STRADDLE),
+                    |l| Margin::levered(a.dot(b), l),
+                    band,
+                )
+                .map_err(refused(rung))?;
+            // A one-edge orbit admits every definite reading: θ ≈ π, or
+            // θ ≈ 0 / ≈ 2π, the legitimate full-circle sector. Between
+            // two distinct edges only θ ≈ π (a negative `cos θ`) is a
+            // corner; a spike has no interior direction to guess.
+            if !full_circle && straight.sign != Sign::Negative {
+                return Err(refused(rung)(gate_rejection(
+                    SECTOR_STRAIGHT,
+                    straight,
+                    band,
+                    SizedPass::Negative,
+                )));
             }
             // 90° into the interior, valid throughout the band.
-            Some(n.cross(unit_next))
+            Some(UnitVec3::squared(n.cross(b)))
         }
     };
     Ok(SectorShape {
-        arm,
-        unit_own,
-        unit_next,
+        unit_own: own,
+        unit_next: next,
         bisector,
     })
 }
 
-/// Rungs 0 and 1 of [`sector_shape`]: both bounds' lengths are numbers,
-/// and the shorter, the corner's metering arm, is positive.
-pub fn sector_arm<T: Decide>(
-    dir_own: Vec3<T>,
-    dir_next: Vec3<T>,
-    band: Band,
-) -> Result<T, SectorFault> {
-    // Per CHORD, against that chord's own witness — the arm below is
-    // their `min`, which has no witness of its own and would hide the
-    // underflowed one behind the good one. A non-finite chord is named
-    // before an underflowed one, whichever bound it is.
-    let (norm_own, norm_next) = match (dir_own.checked_length(), dir_next.checked_length()) {
-        (Ok(own), Ok(next)) => (own, next),
-        (Err(LengthOutOfFormat::NonFinite), _) | (_, Err(LengthOutOfFormat::NonFinite)) => {
-            return Err(SectorFault::NonFiniteChord);
-        }
-        (Err(LengthOutOfFormat::Underflowed), _) | (_, Err(LengthOutOfFormat::Underflowed)) => {
-            return Err(SectorFault::UnderflowedChord);
-        }
-    };
-    let arm = norm_own.min(norm_next);
-    decide_positive(SECTOR_ARM, Margin::of(arm), band).map_err(refused(SectorRung::Arm))?;
-    Ok(arm)
-}
-
-/// **A corner's metering arm** ([`sector_shape`]'s, the shorter of its
-/// bounds' departure vectors' norms) as the lever its sectors read at.
-pub fn metering_arm<T: Real>(arm: T) -> Lever<T> {
-    // Unsourced lever: the norm of a departure vector, a curved bound's
-    // read back from its extent times a unit tangent (or a line's chord),
-    // which differs from that extent by rounding: the edges' `Lever::min`
-    // would round differently.
-    Lever::unsourced(arm)
+/// Rungs 0 and 1 of [`sector_shape`]: the arm's bounds are numbers, and
+/// the arm is positive at both.
+///
+/// # Errors
+///
+/// As [`sector_shape`]'s first two rungs.
+pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), SectorFault> {
+    let finite = |l: Lever<T>| geom_core::is_finite_length(l.length());
+    let bounds = arm.0;
+    if !(finite(bounds.below()) && finite(bounds.above())) {
+        return Err(SectorFault::NonFiniteChord);
+    }
+    let decided = arm
+        .decide(
+            (SECTOR_ARM, SECTOR_ARM_STRADDLE),
+            |l| Margin::of(l.length()),
+            band,
+        )
+        .map_err(refused(SectorRung::Arm))?;
+    if decided.sign == Sign::Positive {
+        Ok(())
+    } else {
+        Err(refused(SectorRung::Arm)(gate_rejection(
+            SECTOR_ARM,
+            decided,
+            band,
+            SizedPass::Positive,
+        )))
+    }
 }
 
 /// [`sector_shape`] for the wedge square to an edge: the sector CCW
-/// about the edge's own direction `axis` from `dir_next` to `dir_own`,
-/// both square to it. The orientation is the edge's (its plus half runs
+/// about the edge's own direction `axis` from `next` to `own`, both
+/// square to it. The orientation is the edge's (its plus half runs
 /// along `axis`), not a face's, so there is no sense bit to fold:
 /// `axis` is the sector plane's normal as it stands.
 ///
@@ -395,14 +445,14 @@ pub fn metering_arm<T: Real>(arm: T) -> Lever<T> {
 ///
 /// As [`sector_shape`].
 pub fn edge_wedge_shape<T: Decide>(
-    dir_own: Vec3<T>,
-    dir_next: Vec3<T>,
+    (own, next): (UnitVec3<T>, UnitVec3<T>),
+    arm: CornerArm<T>,
     axis: Vec3<T>,
     band: Band,
 ) -> Result<SectorShape<T>, SectorFault> {
     sector_shape(
-        dir_own,
-        dir_next,
+        (own, next),
+        arm,
         OutwardNormal::from_chart(axis, true),
         false,
         band,
@@ -410,8 +460,8 @@ pub fn edge_wedge_shape<T: Decide>(
 }
 
 /// A rung's escalation, as the fault naming that rung. The escalation
-/// is the funnel's — an in-band margin, or a definite verdict the
-/// rung's gate does not admit — so it is on the frame's log already.
+/// is the funnel's (an in-band margin, a straddle, or a definite verdict
+/// the rung's gate does not admit), so it is on the frame's log already.
 fn refused(rung: SectorRung) -> impl FnOnce(Indeterminate) -> SectorFault {
     move |diag| SectorFault::Rung { rung, diag }
 }
@@ -442,16 +492,14 @@ pub enum CornerShape<T: Real> {
 }
 
 /// A face's full turn round [`CornerBounds::SlitTip`] bounds, from the
-/// next orbit chord counter-clockwise (about the face's outward normal)
-/// round to the corner's own, the two along one ray.
+/// next bound counter-clockwise (about the face's outward normal) round
+/// to the corner's own, the two along one ray.
 #[derive(Clone, Copy, Debug)]
 pub struct FullTurn<T: Real> {
-    /// The metering arm, as [`SectorShape::arm`].
-    pub arm: T,
-    /// Unit direction of the next orbit chord, the turn's start.
-    pub unit_next: Vec3<T>,
-    /// Unit direction of the corner's own orbit chord, its end.
-    pub unit_own: Vec3<T>,
+    /// Unit direction of the next bound, the turn's start.
+    pub unit_next: UnitVec3<T>,
+    /// Unit direction of the corner's own bound, its end.
+    pub unit_own: UnitVec3<T>,
     /// `unit_next` turned a quarter about the outward normal.
     quarter: Vec3<T>,
 }
@@ -486,7 +534,7 @@ impl<T: Real> FullTurn<T> {
     /// `unit_next` turned [`TurnOrder::quarter_fractions`] of the turn,
     /// listed in `order`.
     pub fn quarters(&self, order: TurnOrder) -> [Vec3<T>; 3] {
-        let (q, back) = (self.quarter, -self.unit_next);
+        let (q, back) = (self.quarter, -self.unit_next.get());
         match order {
             TurnOrder::FromNext => [q, back, -q],
             TurnOrder::FromOwn => [-q, back, q],
@@ -503,27 +551,25 @@ impl<T: Real> FullTurn<T> {
 /// As [`sector_shape`], but for the full turn round
 /// [`CornerBounds::SlitTip`] bounds.
 pub fn corner_shape<T: Decide>(
-    dir_own: Vec3<T>,
-    dir_next: Vec3<T>,
+    (own, next): (UnitVec3<T>, UnitVec3<T>),
+    arm: CornerArm<T>,
     normal: OutwardNormal<T>,
     bounds: CornerBounds,
     band: Band,
 ) -> Result<CornerShape<T>, SectorFault> {
     match sector_shape(
-        dir_own,
-        dir_next,
+        (own, next),
+        arm,
         normal,
         bounds == CornerBounds::OneEdge,
         band,
     ) {
         Ok(shape) => Ok(CornerShape::Sector(shape)),
         Err(fault) if reads_slit_tip_turn(bounds, &fault, Sign::Positive) => {
-            let unit_next = dir_next.normalize();
             Ok(CornerShape::FullTurn(FullTurn {
-                arm: dir_own.norm().min(dir_next.norm()),
-                unit_next,
-                unit_own: dir_own.normalize(),
-                quarter: normal.vec().cross(unit_next),
+                unit_next: next,
+                unit_own: own,
+                quarter: normal.vec().cross(next.get()),
             }))
         }
         Err(fault) => Err(fault),
@@ -561,52 +607,29 @@ mod tests {
     }
 
     /// **The arm at the interval scalar reads each chord's prescaled
-    /// length.** An enclosure within the prescale's reach reads as
-    /// narrow as its plain norm or narrower, and decides as it did on
-    /// the plain norm: `[0.1, 1]` is a positive arm; `[1e-300, 1]`
-    /// encloses `[1e-300, ∞]` and escalates, as `[0, 1]` did. One that
-    /// spans more magnitude than any prescale arm holds (`[1, 1e300]`,
-    /// past `2⁵¹⁰`) loses its lower end to the squares, as
-    /// `Vec3::normalize`'s does, and escalates where the plain norm's
-    /// `[1, ∞]` decided positive: sound, and the documented width of the
-    /// one prescale.
+    /// length** ([`EdgeReach::of_chord`]): `[0.1, 1]` is a positive arm;
+    /// `[1e-300, 1]` encloses lengths down to the band and escalates at
+    /// the arm rung, as a reach that may be nothing must.
     #[test]
     fn the_arm_of_an_interval_chord_is_its_prescaled_length() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::{Interval, Point3};
         let iv = Interval::from_bounds;
-        let chord = |lo: f64, hi: f64| Vec3::new(iv(lo, hi), iv(0.0, 0.0), iv(0.0, 0.0));
-        let unit = chord(1.0, 1.0);
-        let arm = sector_arm(chord(0.1, 1.0), unit, band()).expect("[0.1, 1] is a positive arm");
+        let o = Point3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(0.0, 0.0));
+        let reach = |lo: f64, hi: f64| EdgeReach::of_chord(o, Point3::new(iv(lo, hi), o.y, o.z));
+        let unit = reach(1.0, 1.0);
         assert!(
-            arm.lo() <= 0.1 && arm.lo() > 0.09 && arm.hi() == 1.0,
-            "[0.1, 1]: {arm:?}"
+            sector_arm(CornerArm::of(reach(0.1, 1.0), unit), band()).is_ok(),
+            "[0.1, 1] is a positive arm"
         );
-        for (lo, hi) in [(1e-300, 1.0), (1.0, 1e300)] {
-            let length = chord(lo, hi).checked_length().expect("in the format");
-            assert!(
-                length.lo() <= lo && lo <= length.hi() && hi <= length.hi(),
-                "[{lo:e}, {hi:e}] encloses its length: {length:?}"
-            );
-            assert!(
-                matches!(
-                    sector_arm(chord(lo, hi), unit, band()),
-                    Err(SectorFault::Rung {
-                        rung: SectorRung::Arm,
-                        ..
-                    })
-                ),
-                "[{lo:e}, {hi:e}] escalates at the arm"
-            );
-        }
-        assert_eq!(
-            chord(1.0, 1e300).checked_length().map(|n| n.lo()),
-            Ok(0.0),
-            "[1, 1e300] loses its lower end to the prescale"
-        );
-        assert_eq!(
-            chord(1e-300, 1.0).checked_length().map(|n| n.hi()),
-            Ok(f64::INFINITY),
-            "[1e-300, 1] loses its upper end to the prescale"
+        assert!(
+            matches!(
+                sector_arm(CornerArm::of(reach(1e-300, 1.0), unit), band()),
+                Err(SectorFault::Rung {
+                    rung: SectorRung::Arm,
+                    ..
+                })
+            ),
+            "[1e-300, 1] escalates at the arm"
         );
     }
 
@@ -642,13 +665,28 @@ mod tests {
         );
     }
 
+    /// A line bound's unit direction and reach, from the vertex at the
+    /// origin out along the chord `v`.
+    fn chorded(v: Vec3<f64>) -> (UnitVec3<f64>, EdgeReach<f64>) {
+        let o = geom_core::Point3::origin();
+        (UnitVec3::chord(v).0, EdgeReach::of_chord(o, o + v))
+    }
+
+    /// The corner between two line bounds along the chords `own` and
+    /// `next`, its arm the lesser of their lengths.
+    fn corner(own: Vec3<f64>, next: Vec3<f64>) -> ((UnitVec3<f64>, UnitVec3<f64>), CornerArm<f64>) {
+        let ((a, ra), (b, rb)) = (chorded(own), chorded(next));
+        ((a, b), CornerArm::of(ra, rb))
+    }
+
     fn shape(
         own: Vec3<f64>,
         next: Vec3<f64>,
         full_circle: bool,
     ) -> Result<SectorShape<f64>, SectorFault> {
         let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
-        sector_shape(own, next, n, full_circle, band())
+        let (dirs, arm) = corner(own, next);
+        sector_shape(dirs, arm, n, full_circle, band())
     }
 
     /// A right-angle corner (θ = 90°, `sin θ` = +1) is convex: no
@@ -659,9 +697,8 @@ mod tests {
         // +x → +y CCW around +z, so (b̂ × â)·n = (x̂ × ŷ)·ẑ = +1.
         let s = shape(Vec3::new(0.0, 3.0, 0.0), Vec3::new(2.0, 0.0, 0.0), false).unwrap();
         assert!(s.bisector.is_none());
-        assert_eq!(s.arm, 2.0);
-        assert_dir(s.unit_own, Vec3::new(0.0, 1.0, 0.0));
-        assert_dir(s.unit_next, Vec3::new(1.0, 0.0, 0.0));
+        assert_dir(s.unit_own.get(), Vec3::new(0.0, 1.0, 0.0));
+        assert_dir(s.unit_next.get(), Vec3::new(1.0, 0.0, 0.0));
     }
     /// A definitely reflex corner (θ = 270°) subdivides at
     /// `−normalize(â + b̂)`, which points INTO the reflex span.
@@ -669,7 +706,7 @@ mod tests {
     fn reflex_corner_subdivides_at_the_reflex_bisector() {
         // own = +x, next = +y: (ŷ × x̂)·ẑ = −1 ⇒ reflex.
         let s = shape(Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), false).unwrap();
-        let b = s.bisector.expect("a reflex corner subdivides");
+        let b = s.bisector.expect("a reflex corner subdivides").get();
         assert!(b.same_bits(-(Vec3::new(1.0, 1.0, 0.0).normalize())));
         // The sector sweeps +y → +x the LONG way; the bisector is
         // strictly interior to it, i.e. on the far side from (+1, +1).
@@ -682,7 +719,7 @@ mod tests {
         let s = shape(Vec3::new(1.0, 0.0, 0.0), Vec3::new(-1.0, 0.0, 0.0), false).unwrap();
         // n × b̂ = ẑ × (−x̂) = −ŷ.
         assert_dir(
-            s.bisector.expect("a straight corner subdivides"),
+            s.bisector.expect("a straight corner subdivides").get(),
             Vec3::new(0.0, -1.0, 0.0),
         );
     }
@@ -706,141 +743,55 @@ mod tests {
         );
         assert_eq!(e.band, band());
     }
-    /// **Rung 0, the other end: a chord whose length UNDERFLOWED.**
-    /// Components below ~1e-162 square to zero, so `norm` is exactly
-    /// zero for a chord that names its direction perfectly well.
-    ///
-    /// **Measured on this body without the underflow arm, all eight
-    /// shapes** — four chord pairs × `full_circle`. Every row was
-    /// executed: all eight refused identically, as
-    /// `Rung(Indeterminate { margin: Invalid, band, predicate:
-    /// Some("sector_arm") })` — the arm gate's refusal, which says the
-    /// arm is non-positive and offers the
-    /// band. Both halves are false of the input: the chord is not
-    /// short, it is unmeasurable, and no band reaches a squared norm
-    /// of zero.
-    ///
-    /// **`min` hides this end HARDER than the overflow end.** There,
-    /// `min(3.0, ∞) = 3.0` let a healthy-looking arm through to rung
-    /// 3, where two of eight shapes returned `Ok`. Here
-    /// `min(3.0, 0.0) = 0.0`, so the underflowed chord always WINS the
-    /// `min` and the refusal is never silent — but it is never about
-    /// the chord either, and the arm it names is the good chord's
-    /// neighbour rather than the one that failed. Asking each chord
-    /// separately is what recovers the cause; asking the arm could not,
-    /// because the arm is a `min` of two chords and has no witness of
-    /// its own.
-    ///
-    /// `full_circle` is carried through every row for the same reason
-    /// the overflow rows carry it: it is the flag that separated silent
-    /// from loud there, and a row that dropped it would be testing less
-    /// than its sibling.
+    /// **A chord whose squares underflow is a short arm, not a fault.**
+    /// Components below ~1e-162 square to zero, but the reach is read
+    /// through the chord's prescale ([`EdgeReach::of_chord`]), so the
+    /// arm is the chord's true length, and rung 1 refuses it as short,
+    /// quoting that length; a chord whose squares overflow (1e200) is a
+    /// long arm and climbs the rungs.
     #[test]
-    fn a_chord_whose_length_underflowed_refuses_at_rung_zero() {
+    fn a_chord_out_of_the_squares_range_keeps_its_length() {
         let tiny = 1e-200;
-        // The premise: the norm flushed, and the direction survives in
-        // the witness the underflow question is asked against.
-        assert_eq!(Vec3::new(0.0, tiny, 0.0).norm(), 0.0);
-        assert_eq!(Vec3::new(0.0, tiny, 0.0).norm_witness(), tiny);
+        assert_eq!(Vec3::new(0.0, tiny, 0.0).norm(), 0.0, "the premise");
         for full_circle in [false, true] {
-            for (own, next) in [
-                (Vec3::new(0.0, tiny, 0.0), Vec3::new(0.0, tiny, 0.0)),
-                (Vec3::new(0.0, 3.0, 0.0), Vec3::new(tiny, 0.0, 0.0)),
-                (Vec3::new(tiny, 0.0, 0.0), Vec3::new(0.0, 3.0, 0.0)),
-                (Vec3::new(tiny, tiny, tiny), Vec3::new(0.0, 3.0, 0.0)),
-            ] {
-                assert_eq!(
-                    shape(own, next, full_circle).err(),
-                    Some(SectorFault::UnderflowedChord),
-                    "{own:?} / {next:?} / full_circle={full_circle}"
-                );
-            }
+            assert_eq!(
+                gate_refusal(
+                    shape(
+                        Vec3::new(0.0, 3.0, 0.0),
+                        Vec3::new(tiny, 0.0, 0.0),
+                        full_circle
+                    )
+                    .err()
+                ),
+                Some((
+                    SectorRung::Arm,
+                    Some(SECTOR_ARM),
+                    ErrorTextReading::Value(tiny),
+                    Some(Sign::Zero)
+                )),
+                "full_circle={full_circle}"
+            );
         }
-        // A chord that is genuinely SHORT rather than unmeasurable is
-        // still the arm rung's, not this one's: 1e-12 squares to 1e-24,
-        // which the format holds.
-        assert_eq!(
-            gate_refusal(shape(Vec3::new(0.0, 1e-12, 0.0), Vec3::new(0.0, 3.0, 0.0), false).err()),
-            Some((
-                SectorRung::Arm,
-                Some(SECTOR_ARM),
-                ErrorTextReading::Value(1e-12),
-                Some(Sign::Zero)
-            ))
-        );
-        // And the zero chord is not an underflowed one: it has no
-        // direction to recover, so its witness is zero too and the
-        // predicate's two ratios are both poison.
-        assert_eq!(
-            gate_refusal(shape(Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 3.0, 0.0), false).err()),
-            Some((
-                SectorRung::Arm,
-                Some(SECTOR_ARM),
-                ErrorTextReading::Value(0.0),
-                Some(Sign::Zero)
-            ))
+        assert!(
+            shape(
+                Vec3::new(0.0, 1e200, 0.0),
+                Vec3::new(1e200, 0.0, 0.0),
+                false
+            )
+            .is_ok()
         );
     }
-    /// **Rung 0: a chord whose length is not a NUMBER.** A chord past
-    /// `Vec3::norm`'s ~1e154 overflow band has an infinite norm,
-    /// which is maximally definite to the arm rung.
-    ///
-    /// **Measured on this body at the merge base (`5fbdda206`), all
-    /// EIGHT shapes** — four chord pairs × `full_circle`. Every line
-    /// below was executed, not argued:
-    ///
-    /// | chords (own / next) | `full_circle` clear | `full_circle` set |
-    /// |---|---|---|
-    /// | `1e200` / `1e200` | rung 3 escalation | rung 3 escalation |
-    /// | finite / `1e200` | rung 3 spike refusal | **`Ok`, bisector `(0,0,0)`** |
-    /// | `1e200` / finite | rung 3 spike refusal | **`Ok`, bisector `(-1,0,0)`** |
-    /// | `NaN` / finite | rung 1 escalation | rung 1 escalation |
-    ///
-    /// **Two shapes returned `Ok`, not one, and the second is the
-    /// worse of the pair.** With `full_circle` set and ONE chord
-    /// overflowed, the door reported success either way round:
-    ///
-    /// - own finite, next overflowed — `arm: 3.0, unit_own: (0,1,0),
-    ///   unit_next: (0,0,0), bisector: Some((0,0,0))`. A subdivision
-    ///   direction of nothing.
-    /// - own overflowed, next finite — `arm: 3.0, unit_own: (0,0,0),
-    ///   unit_next: (0,1,0), bisector: Some((-1,0,0))`. The bisector
-    ///   is `n × unit_next`, built from the chord that SURVIVED, so
-    ///   it is a unit vector in a plausible direction with nothing
-    ///   about it to smell. The all-zero bisector above at least
-    ///   looks wrong to a downstream reader; this one does not.
-    ///
-    /// **Why `min` hides exactly one of the two ends.** [`Real::min`]
-    /// propagates `NaN` but not infinity, so `min(3.0, ∞) = 3.0`
-    /// (the arm looks healthy and rung 1 passes) while
-    /// `min(3.0, NaN) = NaN` (rung 1 escalates immediately). That is
-    /// the whole of the split above: the OVERFLOW end is hidden by
-    /// `min` and reaches rung 3 or slips through, the POISON end
-    /// never gets past rung 1. It is also why rung 0 asks each chord
-    /// separately rather than asking the arm — asking the arm would
-    /// have left both silent shapes open.
-    ///
-    /// The six loud shapes were loud in two different ways, neither
-    /// of which names the chord or a recourse that could work: the
-    /// two `NaN` rows and the two `1e200`/`1e200` rows are `decide`
-    /// ESCALATIONS (a poisoned margin, `MarginKind::Invalid`), while
-    /// the two single-overflow rows with `full_circle` clear are this
-    /// straightness gate's spike refusal. Those two OUTCOMES were
-    /// indistinguishable by value — both carried `MarginKind::Invalid`
-    /// under the rung's name.
-    ///
-    /// The `full_circle` flag is carried through every row because it
-    /// is what separates the silent shapes from the loud ones: a row
-    /// that only tested the loud shapes would have gone green on the
-    /// merge base.
+
+    /// **Rung 0: a bound whose reach is not a NUMBER.** An infinite or
+    /// poisoned coordinate gives an arm with no length behind it, which
+    /// rung 1 would read as maximally definite: refused first, whichever
+    /// bound, with `full_circle` set or clear.
     #[test]
-    fn a_chord_with_no_finite_length_refuses_at_rung_zero() {
-        let big = 1e200;
+    fn a_reach_with_no_finite_length_refuses_at_rung_zero() {
         for full_circle in [false, true] {
             for (own, next) in [
-                (Vec3::new(big, 0.0, 0.0), Vec3::new(big, 0.0, 0.0)),
-                (Vec3::new(0.0, 3.0, 0.0), Vec3::new(big, 0.0, 0.0)),
-                (Vec3::new(big, 0.0, 0.0), Vec3::new(0.0, 3.0, 0.0)),
+                (Vec3::new(f64::INFINITY, 0.0, 0.0), Vec3::new(0.0, 3.0, 0.0)),
+                (Vec3::new(0.0, 3.0, 0.0), Vec3::new(f64::INFINITY, 0.0, 0.0)),
                 (Vec3::new(f64::NAN, 0.0, 0.0), Vec3::new(0.0, 3.0, 0.0)),
             ] {
                 assert_eq!(
@@ -850,10 +801,9 @@ mod tests {
                 );
             }
         }
-        // A finite pair still climbs the rungs — the row above cannot
-        // be passing because rung 0 refuses everything.
         assert!(shape(Vec3::new(0.0, 3.0, 0.0), Vec3::new(2.0, 0.0, 0.0), false).is_ok());
     }
+
     /// The SAME reading on a one-edge orbit is the legitimate strut
     /// full-circle sector and subdivides instead of refusing — the row
     /// that separates the two, so the spike row above cannot be passing
@@ -862,7 +812,7 @@ mod tests {
     fn strut_full_circle_subdivides() {
         let s = shape(Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), true).unwrap();
         assert_dir(
-            s.bisector.expect("a strut vertex subdivides"),
+            s.bisector.expect("a strut vertex subdivides").get(),
             Vec3::new(0.0, 1.0, 0.0),
         );
     }
@@ -924,8 +874,8 @@ mod tests {
     #[test]
     fn bounds_along_one_ray_are_a_full_turn_only_at_a_slit_tip() {
         let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
-        let ray = Vec3::new(2.0, 0.0, 0.0);
-        let read = |bounds| corner_shape(ray, ray, n, bounds, band());
+        let (dirs, arm) = corner(Vec3::new(2.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 0.0));
+        let read = |bounds| corner_shape(dirs, arm, n, bounds, band());
         assert!(
             matches!(
                 read(CornerBounds::Distinct),
@@ -939,7 +889,6 @@ mod tests {
         let Ok(CornerShape::FullTurn(turn)) = read(CornerBounds::SlitTip) else {
             panic!("at a slit's tip the reading is the full turn");
         };
-        assert_eq!(turn.arm, 2.0, "the arm is the shorter bound's length");
         let from_next = turn.quarters(TurnOrder::FromNext);
         for (got, want) in from_next.iter().zip([
             Vec3::new(0.0, 1.0, 0.0),

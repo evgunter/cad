@@ -536,7 +536,7 @@ fn half_plane<T: Decide>(
         .ok_or(OverlapRefusal::Unread(OverlapUnread::UnplacedParameter))?;
     let d = carrier.deriv(t);
     let (u, speed) = (d.normalize(), geom::carrier_speed::speed_at_any(carrier, t));
-    let unit = if forward { u } else { -u };
+    let unit = geom_core::UnitVec3::squared(if forward { d } else { -d });
     let bend = match carrier {
         geom::Curve3::Line(_) => Some(Vec3::new(T::zero(), T::zero(), T::zero())),
         geom::Curve3::Circle { .. } | geom::Curve3::Ellipse { .. } => {
@@ -573,7 +573,7 @@ fn half_plane<T: Decide>(
             bend,
         },
         Leaving {
-            dir: -unit,
+            dir: unit.reversed(),
             reach: reach(t, behind),
             bend,
         },

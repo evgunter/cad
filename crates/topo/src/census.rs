@@ -343,8 +343,8 @@ use crate::link::{
 #[cfg(test)]
 use crate::link::{PieceAt, Sector, face_piece};
 use crate::validate::{
-    CensusContact, CensusSubject, CensusUnsupportedCause, CrossingSideVerdict, Departure,
-    StaleDeclaration, Undecidable, ValidationError, decide,
+    CensusContact, CensusSubject, CensusUnsupportedCause, CrossingSideVerdict, StaleDeclaration,
+    Undecidable, ValidationError, decide,
 };
 
 /// One edge's exact census geometry (post-gate: a `Line` carrier).
@@ -1825,13 +1825,11 @@ fn pair_verified<T: crate::props::AtRestPolicy>(
 /// One corner of a face at a point of its boundary, in the plane tangent
 /// to the face there: the face's material, swept counterclockwise about
 /// the face's outward normal from `from` to `to`, each the departure
-/// along a boundary edge scaled to the edge, at both bounds of its lever
-/// where that is known only from both sides
-/// ([`crate::validate::Departure`]).
+/// along a boundary edge with its reach ([`crate::star::corner::Leaving`]).
 #[derive(Clone, Copy)]
 struct Corner<T: Real> {
-    from: Departure<T>,
-    to: Departure<T>,
+    from: crate::star::corner::Leaving<T>,
+    to: crate::star::corner::Leaving<T>,
 }
 
 impl<T: Decide> Corner<T> {
@@ -1841,7 +1839,7 @@ impl<T: Decide> Corner<T> {
     fn holds(
         self,
         axis: Vec3<T>,
-        d: Departure<T>,
+        d: crate::star::corner::Ray<T>,
         band: Band,
         errors: &mut Vec<ValidationError>,
     ) -> Option<bool> {
@@ -1865,12 +1863,12 @@ impl<T: Decide> Corner<T> {
 
     /// A direction strictly inside the corner, wherever its bounds
     /// turn under a whole turn: `axis × (from̂ − tô)` is the bisector
-    /// of the counterclockwise sweep from `from` to `to`.
-    fn middle(self, axis: Vec3<T>) -> Departure<T> {
-        self.from.zip(self.to, |from, to| {
-            let (a, b) = (from.norm(), to.norm());
-            axis.cross(from / a - to / b) * (a * b / (a + b))
-        })
+    /// of the counterclockwise sweep from `from` to `to`. It has no edge
+    /// behind it, so each of its signs is read at the bound's reach.
+    fn middle(self, axis: Vec3<T>) -> crate::star::corner::Ray<T> {
+        crate::star::corner::Ray::bare(geom_core::UnitVec3::squared(
+            axis.cross(self.from.dir.get() - self.to.dir.get()),
+        ))
     }
 }
 
@@ -1887,7 +1885,7 @@ fn corners_meet<T: Decide>(
 ) -> Option<bool> {
     let mut undecided = false;
     for (w, probe) in [(x, y), (y, x)] {
-        for d in [probe.from, probe.to, probe.middle(axis)] {
+        for d in [probe.from.ray(), probe.to.ray(), probe.middle(axis)] {
             match w.holds(axis, d, band, errors) {
                 Some(true) => return Some(true),
                 Some(false) => {}
@@ -1958,7 +1956,11 @@ fn face_cone<T: Decide>(
             // at its length, not a unit tangent ([`curved::edge_tangent_at`]):
             // the corner's lever is that length.
             let along = match geo.line_edge(e) {
-                Some(g) => Departure::Exact(g.dir.get() * g.len),
+                Some(g) => crate::star::corner::Leaving {
+                    dir: g.dir,
+                    reach: geom_brep::EdgeReach::of_chord(g.p0, g.p1),
+                    bend: Some(Vec3::zero()),
+                },
                 None => {
                     let mut refused = Vec::new();
                     match curved::tangent_on_interior(body, e, q, band, &mut refused) {
@@ -1970,8 +1972,11 @@ fn face_cone<T: Decide>(
                     }
                 }
             };
-            let from = if plus { along } else { -along };
-            Ok(Cone::Corner(Corner { from, to: -from }))
+            let from = if plus { along } else { along.reversed() };
+            Ok(Cone::Corner(Corner {
+                from,
+                to: from.reversed(),
+            }))
         }
         FaceContainment::OnVertex(v) => {
             let face = body.get_face(f).ok_or(Unread::Unbuilt)?;
@@ -2210,7 +2215,17 @@ fn in_overlap_closure<T: Decide>(
     for d in [dir, -dir] {
         let mut inside = |c: Cone<T>| match c {
             Cone::Full => Some(true),
-            Cone::Corner(w) => w.holds(axis, w.from.map(|from| d * from.norm()), band, errors),
+            // The line runs as far as the corner's first bound does.
+            Cone::Corner(w) => w.holds(
+                axis,
+                crate::star::corner::Leaving {
+                    dir: UnitVec3::squared(d),
+                    reach: Some(w.from.reach),
+                    bend: None,
+                },
+                band,
+                errors,
+            ),
         };
         match (inside(x), inside(y)) {
             (Some(true), Some(true)) => return Some(true),
@@ -2697,13 +2712,14 @@ pub(crate) const WEDGE_UNREAD: [TouchUnread; 7] = [
 
 /// One edge's material wedge on the line: its two face sheets (the
 /// unit directions square to the line into each face), the edge's
-/// direction it turns about, an interior direction, and the arm its
-/// readings are levered at.
+/// direction it turns about, an interior direction, and the edge's
+/// length its readings are levered at, as a reach and as a length.
 struct Wedge<T: Real> {
     axis: Vec3<T>,
     own: Vec3<T>,
     next: Vec3<T>,
     inside: Vec3<T>,
+    length: geom_brep::EdgeReach<T>,
     arm: T,
 }
 
@@ -2866,10 +2882,14 @@ fn wedge<T: Decide>(
     // on `f_minus`; each sheet is the face's normal crossed with its
     // half's direction, which points into the face.
     let (n_plus, n_minus) = (normal(e.f_plus)?, normal(e.f_minus)?);
-    let own = n_plus.vec().cross(e.dir.get());
-    let next = n_minus.vec().cross(-e.dir.get());
-    let arm = e.len;
-    let shape = geom_brep::sector_shape::edge_wedge_shape(own * arm, next * arm, e.dir.get(), band)
+    let own = UnitVec3::squared(n_plus.vec().cross(e.dir.get()));
+    let next = UnitVec3::squared(n_minus.vec().cross(-e.dir.get()));
+    // The wedge about a line edge is levered at the edge's own length
+    // (`work/oneround/a-turns-lever-is-read-from-below-for-every-caller.md`): both its
+    // sheets run the edge's whole length.
+    let length = geom_brep::EdgeReach::of_chord(e.p0, e.p1);
+    let arm = geom_brep::sector_shape::CornerArm::of(length, length);
+    let shape = geom_brep::sector_shape::edge_wedge_shape((own, next), arm, e.dir.get(), band)
         .map_err(|fault| match fault {
             geom_brep::sector_shape::SectorFault::Rung {
                 rung: geom_brep::sector_shape::SectorRung::Straight { .. },
@@ -2880,19 +2900,20 @@ fn wedge<T: Decide>(
             geom_brep::sector_shape::SectorFault::Rung { diag, .. } => {
                 WedgeRefusal::Undecided(diag)
             }
-            geom_brep::sector_shape::SectorFault::NonFiniteChord
-            | geom_brep::sector_shape::SectorFault::UnderflowedChord => {
+            geom_brep::sector_shape::SectorFault::NonFiniteChord => {
                 WedgeRefusal::Unread(e.key, TouchUnread::ChordScale)
             }
         })?;
+    let (own, next) = (shape.unit_own.get(), shape.unit_next.get());
     Ok(Wedge {
         axis: e.dir.get(),
-        own: shape.unit_own,
-        next: shape.unit_next,
+        own,
+        next,
         inside: shape
             .bisector
-            .unwrap_or_else(|| (shape.unit_own + shape.unit_next).normalize()),
-        arm: shape.arm,
+            .map_or_else(|| (own + next).normalize(), UnitVec3::get),
+        length,
+        arm: e.len,
     })
 }
 
@@ -2901,12 +2922,18 @@ fn wedge<T: Decide>(
 /// half's sheet to its plus half's, every direction scaled to the
 /// wedge's arm so each sign is a length.
 fn strictly_inside<T: Decide>(w: &Wedge<T>, v: Vec3<T>, band: Band) -> Result<bool, WedgeRefusal> {
+    // Each sheet runs the edge's length, and so does the direction read.
+    let sheet = |d: Vec3<T>| crate::star::corner::Leaving {
+        dir: UnitVec3::squared(d),
+        reach: w.length,
+        bend: None,
+    };
     crate::validate::wedge_holds_named(
         &LINE_WEDGE,
         w.axis,
-        w.next * w.arm,
-        w.own * w.arm,
-        v * w.arm,
+        sheet(w.next),
+        sheet(w.own),
+        sheet(v).ray(),
         band,
     )
     .map_err(WedgeRefusal::Undecided)
@@ -4872,8 +4899,8 @@ fn edge_in_curved_face<T: Decide>(
     for sheet in [w.own, w.next] {
         match decide(
             "pm_census_ef_curved_wall_side",
-            // Unsourced lever: the wedge's arm, `SectorShape::arm`, the shorter of the two sheets
-            // as scaled by the edge's length; it waits on that record (the metering-arm family).
+            // Unsourced lever: the wedge's arm, the edge's length; it waits on
+            // that record (the metering-arm family).
             Margin::levered(sheet.dot(floor), geom_core::Lever::unsourced(w.arm)),
             band,
         ) {
@@ -9892,24 +9919,27 @@ fn foot_normal<T: Decide>(
     }
 }
 
-/// Where half-edge `he` leaves its start `v`, scaled to its reach,
-/// whether it is a line, and its curvature vector there (nothing on a
-/// line): the star's reading of a bound ([`crate::star::departure`]), a
-/// line's chord or a curve's tangent scaled to its extent.
+/// Where half-edge `he` leaves its start `v`, scaled as the link's
+/// tangent fan reads it, whether it is a line, and its curvature vector
+/// there (nothing on a line).
+///
+/// **The seam to the link**, which reads a bound as one vector until its
+/// own unit gives it the departure record
+/// (`work/oneround/the-links-cone-takes-the-departure-record.md`): the
+/// record's direction ([`crate::star::Departure::of`]) at the length the
+/// link read before it, a line's chord or a curve's extent from below.
+/// Nothing else reads this vector.
 fn departure<T: Decide>(
     body: &Body<T>,
     v: VertexKey,
     he: HalfEdgeKey,
 ) -> Result<(Vec3<T>, bool, Vec3<T>), TouchUnread> {
-    let (dir, reach) = crate::star::departure(body, v, he)
+    let departure = crate::star::Departure::of(body, v, he)
         .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))?;
-    use crate::bound_side::BoundSupport;
-    Ok(match reach {
-        BoundSupport::Conic { bend, .. } => (dir, false, bend.curvature),
-        BoundSupport::Chord { .. } => (dir, true, Vec3::zero()),
-        BoundSupport::Extent(_) | BoundSupport::Bisector { .. } => {
-            unreachable!("an edge's departure stands on its chord or its curve, never a probe's")
-        }
+    let dir = departure.dir().get() * departure.support().lever().length();
+    Ok(match departure.behind() {
+        crate::star::Behind::Curve { bend, .. } => (dir, false, bend.curvature),
+        crate::star::Behind::Chord { .. } => (dir, true, Vec3::zero()),
     })
 }
 

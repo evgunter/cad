@@ -77,9 +77,6 @@ impl StarFault {
             Self::Shape(face, SectorFault::NonFiniteChord) => {
                 SplitReduceError::NonFiniteSectorChord { vertex, face }
             }
-            Self::Shape(face, SectorFault::UnderflowedChord) => {
-                SplitReduceError::UnderflowedSectorChord { vertex, face }
-            }
             Self::Shape(face, SectorFault::Rung { diag, .. }) | Self::Cut(face, diag) => {
                 sliver(face, diag)
             }
@@ -166,12 +163,12 @@ fn bound_reading<T: Decide, E>(
     far: impl FnOnce(VertexKey) -> Result<PlaneSide, E>,
     band: Band,
 ) -> Result<(PlaneSide, bool), EntryFault<E>> {
-    if let BoundSupport::Chord { .. } = bound.reach {
+    if let BoundSupport::Chord { .. } = bound.support() {
         return far(body.proven_half_edge_end(bound.he))
             .map(|side| (side, false))
             .map_err(EntryFault::Far);
     }
-    match crate::bound_side::read_plane_side(bound.dir, bound.reach, reference, band) {
+    match crate::bound_side::read_plane_side(bound.dir.get(), bound.support(), reference, band) {
         Ok(BoundSide::Off(Side::Below) | BoundSide::Tied(Descent::Leaves(Side::Below))) => {
             Ok((PlaneSide::Below, false))
         }
@@ -234,7 +231,7 @@ pub fn classify_neighborhood<T: Decide>(
         .zip(&hood.classes)
         .map(|(b, &class)| BoundClass {
             he: b.he,
-            real: b.real,
+            real: b.real(),
             class,
         })
         .collect())
