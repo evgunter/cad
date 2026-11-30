@@ -740,7 +740,13 @@ BOUNDS_ALLOWLIST=(
   # retires with the policy's spline reader: the curve × face table reads
   # a spline span against an analytic face at every deciding scalar, so
   # no door hands a reader in (INSIDE, the face door's spline arm).
-  'crates/topo/src/props.rs 16 M5 PR 11, the certified-quadrature plumbing'
+  # props.rs 16 -> 20: the whole-surface resolution (`[tolerance.measure]`,
+  # `[ev]` PR 6102): `whole_width_len`, `resolution_stop`,
+  # `resolution_walk` and `measure_to` read the fold's area enclosure at
+  # the scalar's bounds, where the per-face meter read each lane's
+  # interval; every caller is a certified door's walk or test vocabulary,
+  # the same plumbing.
+  'crates/topo/src/props.rs 20 M5 PR 11, the certified-quadrature plumbing'
   # quad_lane.rs 14 -> 15: `closed_form` re-derives a closed-form
   # face's flux at the interval scalar, lifting the face's geometry
   # through `Interval::from_certified` (`Decide + CertifiedBounds`), and
@@ -791,7 +797,11 @@ BOUNDS_ALLOWLIST=(
   # reached only under `QuadLane::certified`'s fields (`cut_face_rounds`
   # and `material_sign`), so they are the same plumbing at the same
   # door and are never formed at a dual.
-  'crates/topo/src/props/quad_lane.rs 20 M5 PR 11, the certified-quadrature plumbing'
+  # quad_lane.rs 20 -> 26: the rectangle lane's per-cell door
+  # (`cut_face_cells`, `nurbs_face_cells`) and the setup it shares with
+  # `nurbs_face` (`rectangle_patch`) carry `nurbs_face`'s own bounds,
+  # reached only under `QuadLane::certified`'s `cut_face_cells` field.
+  'crates/topo/src/props/quad_lane.rs 26 M5 PR 11, the certified-quadrature plumbing'
   # The clearance engine's door, under the same seam and for the same
   # reason as `QuadLane::certified` (its own ledger paragraph in
   # `real.rs`, after the M5 PR 11 entry): it reads a `Body<T>` at any

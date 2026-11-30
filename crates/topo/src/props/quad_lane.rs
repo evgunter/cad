@@ -1143,12 +1143,7 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
         return trimmed_face(body, payload, outer, hes, band, window, centre, accept);
     }
     let patch = rectangle_patch(body, payload, outer, hes, centre)?;
-    let net = PatchNet::new(
-        payload.knots_u_f64_interim(),
-        payload.knots_v_f64_interim(),
-        &patch.control,
-        payload.weights_f64_interim(),
-    )?;
+    let net = patch.net(payload)?;
     let out = quad::nurbs_patch_face_rounds::<T>(
         &net,
         patch.rect.corners(),
@@ -1186,12 +1181,7 @@ fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
         return Ok(None);
     }
     let patch = rectangle_patch(body, payload, outer, hes, centre)?;
-    let net = PatchNet::new(
-        payload.knots_u_f64_interim(),
-        payload.knots_v_f64_interim(),
-        &patch.control,
-        payload.weights_f64_interim(),
-    )?;
+    let net = patch.net(payload)?;
     let mut out = quad::nurbs_patch_face_cells::<T>(
         &net,
         patch.rect.corners(),
@@ -1219,6 +1209,22 @@ struct RectanglePatch {
     turn: Turn,
     perimeter: f64,
     boundary_defect: f64,
+}
+
+impl RectanglePatch {
+    /// The patch net the rectangle lane reads: `payload`'s knots and
+    /// weights over this control net.
+    fn net<'p, T: geom_core::Real>(
+        &'p self,
+        payload: &'p geom::NurbsSurface<T>,
+    ) -> Result<PatchNet<'p>, PropsError> {
+        Ok(PatchNet::new(
+            payload.knots_u_f64_interim(),
+            payload.knots_v_f64_interim(),
+            &self.control,
+            payload.weights_f64_interim(),
+        )?)
+    }
 }
 
 /// [`RectanglePatch`] of a face whose half-edges carry iso pcurves.
