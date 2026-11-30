@@ -24,34 +24,6 @@ use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::euler::EulerOpError;
 
-/// **What decided the faces a [`OneRecord`] moves one carrier with the
-/// record they are left on**: a verdict read over those faces, which the
-/// token is minted from.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct DecidedBy(());
-
-/// **A verdict that faces are one carrier over the whole of them**,
-/// which a [`OneRecord`] is minted on ([`DecidedBy::verdict`]): the
-/// face-pair door's on two faces, and the wedge reading's across an edge
-/// whose two planes join in the π seam ([`SmoothAcross`]). A reading of
-/// a corner's neighbourhood is not one.
-pub(crate) trait OneCarrierVerdict {}
-
-impl OneCarrierVerdict for SmoothAcross {}
-
-impl DecidedBy {
-    /// The witness that `_verdict` decided the faces one carrier.
-    pub(crate) fn verdict(_verdict: &impl OneCarrierVerdict) -> Self {
-        Self(())
-    }
-
-    /// A row's stated coincidence, with no reading behind it.
-    #[cfg(test)]
-    pub(crate) const fn stated() -> Self {
-        Self(())
-    }
-}
-
 /// **One value-decided coincidence verdict, ready to be acted on**: the
 /// faces it moves onto `kept` from its other records.
 /// Only a deciding reading mints one ([`Self::minted`]).
@@ -71,10 +43,8 @@ pub(crate) struct OneRecord {
 
 impl OneRecord {
     /// The token a deciding reading mints: `moved`, read over with the
-    /// decided faces, onto `kept` from `other`, on the verdict `_by` that
-    /// they are one carrier.
+    /// decided faces, onto `kept` from `other`.
     pub(crate) fn minted(
-        _by: DecidedBy,
         (kept, other): (SurfaceKey, SurfaceKey),
         charts_agree: bool,
         moved: BTreeSet<FaceKey>,
@@ -341,7 +311,6 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         first: FaceKey,
         tol: Tol,
     ) -> Result<Option<crate::Coincidence>, EulerOpError> {
-        let by = DecidedBy::verdict(&verdict);
         let SmoothAcross {
             edge,
             faces,
@@ -396,7 +365,6 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
             ],
         );
         let token = OneRecord::minted(
-            by,
             (kept_key, other_key),
             charts_agree,
             moved_closure(self, &[moving]),

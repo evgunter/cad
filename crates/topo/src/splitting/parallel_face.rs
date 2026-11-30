@@ -29,7 +29,7 @@ use super::PlaneSide;
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
 use crate::face_reach::{UncoveredFace, face_extent};
-use crate::live::{BoundaryMember, Proven};
+use crate::live::Proven;
 
 /// The row the face's parallelism to the split plane is decided on: the
 /// sine between the two normals, levered at the face's reach.
@@ -41,9 +41,9 @@ pub(super) const COPLANAR_STRADDLE: &str = "split_sector_coplanar_straddle";
 
 /// **How far a face reaches from one of its vertices, from both sides**:
 /// from above, its cover's far distance ([`face_extent`]); from below,
-/// the farthest of its boundary edges' reaches, each read from below,
-/// every one a distance to a point of the face. Built only from the
-/// face.
+/// its boundary's reach
+/// ([`boundary_reach_below`](crate::cover::boundary_reach_below)). Built
+/// only from the face.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct FaceReach<T: Real> {
     below: Lever<T>,
@@ -55,46 +55,51 @@ impl<T: Decide> FaceReach<T> {
     ///
     /// # Errors
     ///
-    /// [`UncoveredFace`], as [`face_extent`].
-    ///
-    /// # Panics
-    ///
-    /// Where the face has a cover and no boundary edge with one: a face's
-    /// cover is read off its boundary edges' (`crate::cover::face_cover`).
+    /// [`FaceUnreached::Uncovered`], as [`face_extent`];
+    /// [`FaceUnreached::Boundary`], as
+    /// [`boundary_reach_below`](crate::cover::boundary_reach_below).
     pub(super) fn from_vertex(
         body: &Body<T>,
         vertex: VertexKey,
         face: FaceKey,
         band: Band,
-    ) -> Result<Self, UncoveredFace> {
-        let above = face_extent(body, vertex, face, band)?;
+    ) -> Result<Self, FaceUnreached> {
+        let above = face_extent(body, vertex, face, band).map_err(FaceUnreached::Uncovered)?;
         let pivot = body.resolve_vertex_point(vertex, Proven);
-        let below = body
-            .proven_face(face)
-            .boundary()
-            .filter_map(|member| match member {
-                // A lone vertex is a point of the face no edge reaches;
-                // leaving it out reads the reach from below still.
-                BoundaryMember::Isolated { .. } => None,
-                // Null scaffolding holds no point of the face to read.
-                BoundaryMember::Edge { edge, .. } => {
-                    crate::cover::edge_reach_bounds(body, edge, pivot)
-                        .map(geom_brep::LeverBounds::below)
-                }
-            })
-            .reduce(Lever::max)
-            .unwrap_or_else(|| {
-                unreachable!(
-                    "{face:?} has a cover, read off its boundary edges' covers, and no boundary \
-                     edge with one"
-                )
-            });
+        let below = crate::cover::boundary_reach_below(body, face, pivot)
+            .map_err(|why| FaceUnreached::Boundary { face, why })?;
         Ok(Self { below, above })
     }
 
     /// The reach from above: the lever of a Zero acted on over the face.
     pub(super) fn above(&self) -> Lever<T> {
         self.above
+    }
+}
+
+/// Why a face has no reach from one of its vertices
+/// ([`FaceReach::from_vertex`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum FaceUnreached {
+    /// The face has no cover, so no reach from above.
+    Uncovered(UncoveredFace),
+    /// The face's boundary gives no reach from below.
+    Boundary {
+        /// The face.
+        face: FaceKey,
+        /// Why.
+        why: crate::cover::BoundaryReachUnread,
+    },
+}
+
+impl From<FaceUnreached> for super::SplitReduceError {
+    fn from(unreached: FaceUnreached) -> Self {
+        match unreached {
+            FaceUnreached::Uncovered(UncoveredFace { face, why }) => {
+                Self::UncoveredFace { face, why }
+            }
+            FaceUnreached::Boundary { face, why } => Self::FaceReachUnread { face, why },
+        }
     }
 }
 
@@ -141,15 +146,7 @@ impl<T: Decide> ParallelFace<T> {
     /// DEFINES the Above/Below convention and carries no sense to thread,
     /// so it travels as a bare vector in the `dir` slot.
     pub(super) fn material_side(self) -> Result<(PlaneSide, MarginDiag), Indeterminate> {
-        let (sense, margin) = self
-            .normal
-            .sense()
-            .map_err(|escalation| escalation.diag())?;
-        let side = match sense {
-            ParallelSense::Exits => PlaneSide::Below,
-            ParallelSense::Enters => PlaneSide::Above,
-        };
-        Ok((side, margin))
+        material_side(self.normal)
     }
 
     /// The sine margin the parallel verdict was decided on.
@@ -204,4 +201,18 @@ pub(super) fn face_alignment<T: Decide>(
             band,
         )),
     }
+}
+
+/// Which side of the split plane the material of a face lies on, its
+/// outward normal decided parallel to the plane's (`normal`): the sense
+/// of `dir = +n_SP` against the face, `Exits` ⇒ Below.
+pub(super) fn material_side<T: Decide>(
+    normal: geom_brep::ParallelNormal<T>,
+) -> Result<(PlaneSide, MarginDiag), Indeterminate> {
+    let (sense, margin) = normal.sense().map_err(|escalation| escalation.diag())?;
+    let side = match sense {
+        ParallelSense::Exits => PlaneSide::Below,
+        ParallelSense::Enters => PlaneSide::Above,
+    };
+    Ok((side, margin))
 }

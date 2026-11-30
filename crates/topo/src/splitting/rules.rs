@@ -153,11 +153,11 @@
 //! manifold results; `Below` is kept for both witnesses' agreement and
 //! for rule (a)'s Fig. 14.8 coplanar-edge-goes-below choice.
 
-use geom_brep::{EntersMaterial, WallBend, enters_material};
+use geom_brep::{EntersMaterial, NormalAlignment, WallBend, enters_material};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Real, Sign};
 
-use super::parallel_face::{FaceAlignment, FaceReach, ParallelFace, face_alignment};
+use super::parallel_face::{COPLANAR, FaceAlignment, FaceReach, ParallelFace, face_alignment};
 use super::{
     KnifeEdge, KnifeEdgeSite, PlaneSide, SectorReading, SplitPlane, SplitReduceError,
     TangencyReadings,
@@ -246,7 +246,7 @@ pub(super) fn apply_rule_a<T: Decide>(
             StarFace::Tangent(n_face) => n_face,
             StarFace::Apex(apex) => {
                 let bounds = [&star.bounds[k], star.start(k)];
-                let reading = apex_reading(plane, &apex, bounds, &reach, band).map_err(sliver)?;
+                let reading = apex_reading(plane, &apex, bounds, band).map_err(sliver)?;
                 if let WallReading::Grazed(_) = reading
                     && !apex.material_inside()
                 {
@@ -307,7 +307,7 @@ pub(super) fn apply_rule_a<T: Decide>(
                             })?;
                             match bend {
                                 WallBend::IntoMaterial => {
-                                    readings.push(WallReading::Grazed(parallel));
+                                    readings.push(WallReading::Grazed(Graze::Wall(parallel)));
                                     continue;
                                 }
                                 WallBend::OutOfMaterial => {
@@ -370,21 +370,15 @@ fn goes_with_its_material<T: Decide>(
 /// `bounds`: an edge, or a ruling the star cut the corner at (its halving
 /// or quarters, or an extremal ruling of the plane, `Star::refine`). A
 /// cone is never coplanar with the plane, and the apex has no tangent
-/// plane: the plane grazes the face along a ruling where the face's side
-/// is extremal, and every such ruling is a bound. At an extremal ruling
-/// `g` the plane's normal has no component round the axis, so the sine
-/// between it and the outward normal along `g` is `|n·ĝ|`, the quantity
-/// the split read the bound's side by. So the sub-sector is grazed where
-/// the outward normal along either bounding ray is parallel to the
-/// plane's over the face ([`face_alignment`]), and otherwise clear.
+/// plane: the plane grazes the face along a ruling, and every such
+/// ruling is a bound. The sub-sector is grazed where the outward normal
+/// along either bounding ray is parallel to the plane's at that ray's
+/// reach (`split_sector_coplanar`), and otherwise clear.
 ///
-/// A graze is used along the ruling as far as the face runs: the section
-/// does not run along it, and a wall bending away from its material
-/// there refuses the split. A ruling's offset from a plane through the
-/// apex grows linearly along it, so the verdict is levered at the face's
-/// reach from the apex (`reach`), where the walk read the bound's own
-/// side at the bound's reach: the walk's On says nothing parts from the
-/// plane near the apex, and only this says the face does not.
+/// The graze is a verdict over the ruling, not over the face
+/// ([`RulingGraze`]): it is used along that ruling (the section does not
+/// run along it, and a wall bending away from its material there refuses
+/// the split), so it is levered at the ruling's reach, the bound's.
 ///
 /// The cone is straight along a ruling, so there is no bend to read: a
 /// graze's material side is the parallel normal's sense, and whether the
@@ -394,17 +388,62 @@ fn apex_reading<T: Decide>(
     plane: &SplitPlane<T>,
     apex: &ConeApex<T>,
     bounds: [&Bound<T>; 2],
-    reach: &FaceReach<T>,
     band: Band,
 ) -> Result<WallReading<T>, Indeterminate> {
-    let [first, second] =
-        bounds.map(|bound| face_alignment(reach, plane.normal, apex.normal_along(bound.dir), band));
+    let [first, second] = bounds.map(|bound| {
+        geom_brep::normal_alignment(
+            COPLANAR,
+            plane.normal.get(),
+            apex.normal_along(bound.dir),
+            bound.reach.lever(),
+            band,
+        )
+    });
     Ok(match (first?, second?) {
-        (FaceAlignment::Parallel(parallel), _) | (_, FaceAlignment::Parallel(parallel)) => {
-            WallReading::Grazed(parallel)
+        (NormalAlignment::Parallel(parallel), _) | (_, NormalAlignment::Parallel(parallel)) => {
+            WallReading::Grazed(Graze::Ruling(RulingGraze(parallel)))
         }
-        (FaceAlignment::Oblique(sine), FaceAlignment::Oblique(_)) => WallReading::Clear(sine),
+        (NormalAlignment::Oblique(sine), NormalAlignment::Oblique(_)) => WallReading::Clear(sine),
     })
+}
+
+/// **A cone's outward normal along a ruling out of its apex, parallel to
+/// the split plane's at that ruling's reach**: the plane grazes the cone
+/// along the ruling. A verdict over the ruling, which only
+/// [`apex_reading`] makes; it says nothing of the face beyond it, and is
+/// no [`ParallelFace`].
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RulingGraze<T: Real>(geom_brep::ParallelNormal<T>);
+
+/// A plane's graze of a curved wall, as rule (a) read it: over the
+/// wall's whole face at a vertex where it has a tangent plane, or along
+/// one ruling at a cone's apex.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Graze<T: Real> {
+    /// The wall is parallel to the plane over its face.
+    Wall(ParallelFace<T>),
+    /// The cone is parallel to the plane along a ruling out of its apex.
+    Ruling(RulingGraze<T>),
+}
+
+impl<T: Decide> Graze<T> {
+    /// Which side of the plane the wall's material lies on, with the
+    /// sense margin it was decided on ([`ParallelFace::material_side`]).
+    fn material_side(self) -> Result<(PlaneSide, MarginDiag), Indeterminate> {
+        match self {
+            Self::Wall(face) => face.material_side(),
+            Self::Ruling(RulingGraze(normal)) => super::parallel_face::material_side(normal),
+        }
+    }
+
+    /// The sine margin the graze was decided on, and the band it was
+    /// decided against.
+    fn margin_and_band(self) -> (MarginDiag, Band) {
+        match self {
+            Self::Wall(face) => (face.margin(), face.band()),
+            Self::Ruling(RulingGraze(normal)) => (normal.margin(), normal.band()),
+        }
+    }
 }
 
 /// What rule (a) read of an entry's face against the split plane, for
@@ -413,7 +452,7 @@ fn apex_reading<T: Decide>(
 pub(super) enum WallReading<T: Real> {
     /// A curved wall the plane grazes from outside: parallel to it at the
     /// vertex, and bending into its material.
-    Grazed(ParallelFace<T>),
+    Grazed(Graze<T>),
     /// A face read definitely not parallel to the plane, with the sine
     /// margin it was read on.
     Clear(MarginDiag),
@@ -621,9 +660,9 @@ fn tangency_readings<T: Decide>(a: WallReading<T>, b: WallReading<T>) -> Tangenc
     match (a, b) {
         (WallReading::Grazed(wall), WallReading::Clear(clear))
         | (WallReading::Clear(clear), WallReading::Grazed(wall)) => TangencyReadings {
-            tangent: wall.margin(),
+            tangent: wall.margin_and_band().0,
             clear,
-            band: wall.band(),
+            band: wall.margin_and_band().1,
         },
         (a, b) => unreachable!(
             "two faces' verdicts differ only where one is grazed and the other clear: {a:?}, {b:?}"
@@ -945,7 +984,7 @@ mod tests {
     ) -> WallReading<f64> {
         let reach = FaceReach::from_vertex(body, vertex, face, band).unwrap();
         match face_alignment(&reach, plane.normal, n, band).unwrap() {
-            FaceAlignment::Parallel(p) => WallReading::Grazed(p),
+            FaceAlignment::Parallel(p) => WallReading::Grazed(Graze::Wall(p)),
             FaceAlignment::Oblique(sine) => WallReading::Clear(sine),
         }
     }

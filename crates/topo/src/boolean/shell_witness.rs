@@ -319,18 +319,8 @@ fn on_verdict<T: Decide>(
             _ => Err(ShellOrientation::Mixed),
         }
     };
-    let named = |read: Result<SameCarrier, ShellOrientation>| {
-        read.map_or_else(
-            |mixed| mixed,
-            |verdict| {
-                if verdict.aligned() {
-                    ShellOrientation::Same
-                } else {
-                    ShellOrientation::Opposite
-                }
-            },
-        )
-    };
+    let named =
+        |read: Result<SameCarrier, ShellOrientation>| read.map_or_else(|mixed| mixed, facing);
     let mut partners: Vec<ShellKey> = pairs.iter().map(|q| q.1).collect();
     partners.sort();
     partners.dedup();
@@ -344,6 +334,15 @@ fn on_verdict<T: Decide>(
     match orientation(Some(partner)) {
         Ok(verdict) => Ok(ShellVerdict::On { partner, verdict }),
         Err(mixed) => Err(refuse(mixed)),
+    }
+}
+
+/// How a shell whose settled pairs share `verdict` faces its partner.
+const fn facing(verdict: SameCarrier) -> ShellOrientation {
+    if verdict.aligned() {
+        ShellOrientation::Same
+    } else {
+        ShellOrientation::Opposite
     }
 }
 
@@ -418,11 +417,7 @@ pub(super) fn check_mutual<T: Decide>(
                 return Err(BooleanError::CoincidentShell {
                     operand,
                     shell,
-                    orientation: if verdict.aligned() {
-                        ShellOrientation::Same
-                    } else {
-                        ShellOrientation::Opposite
-                    },
+                    orientation: facing(verdict),
                 });
             }
         }

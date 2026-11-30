@@ -1897,7 +1897,6 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 work.proven_face(other).record(),
             );
             let token = crate::one_record::OneRecord::minted(
-                crate::one_record::DecidedBy::stated(),
                 (k.surface, o.surface),
                 crate::one_record::charts_agree(true, [k.sense, o.sense]),
                 crate::one_record::moved_closure(&work, &[other]),

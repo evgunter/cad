@@ -456,7 +456,7 @@ pub(crate) fn boundary_reach_below<T: Decide>(
 
 /// Why [`boundary_reach_below`] read no reach.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum BoundaryReachUnread {
+pub enum BoundaryReachUnread {
     /// The face does not resolve.
     StaleFace,
     /// A loop of the face is a lone vertex.

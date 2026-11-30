@@ -39,8 +39,6 @@ pub struct SameCarrier {
     aligned: bool,
 }
 
-impl crate::one_record::OneCarrierVerdict for SameCarrier {}
-
 impl SameCarrier {
     /// Whether the two faces' outward normals agree (a continuation);
     /// opposed, they rest on each other.

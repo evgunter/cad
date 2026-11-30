@@ -4,9 +4,9 @@
 use geom_brep::NormalAlignment;
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::parallel_face::{COPLANAR, FaceAlignment, FaceReach, face_alignment};
-use super::rules::{WallReading, apply_rule_a};
-use super::{PlaneSide, SplitPlane, SplitReduceError, neighborhood};
+use super::parallel_face::{COPLANAR, COPLANAR_STRADDLE, FaceAlignment, FaceReach, face_alignment};
+use super::rules::{Graze, WallReading, apply_rule_a};
+use super::{PlaneSide, SplitPlane};
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
 use crate::sector_shape::SlitTips;
@@ -43,27 +43,22 @@ fn hinged_plane(theta: f64, tol: Tol) -> SplitPlane<f64> {
     )
 }
 
-/// **A face a hundred deep is not in a plane that its mid-side corner
-/// reads flat.** The slab's top face against a plane along its side
-/// through the middle vertex, tilted `0.5ε` per unit, either way:
+/// **A face a hundred deep is not read parallel to a plane that its
+/// mid-side corner reads flat.** The slab's top face against a plane along
+/// its side through the middle vertex, tilted `0.5ε` per unit, either way:
 ///
 /// - at the corner's arm (the side's two edges, each 1 long) the tilt
 ///   reads `0.5ε`, a Zero: nothing parts from the plane near the vertex;
-/// - over the face it stands `50ε` off the plane at depth 100, and the
-///   door reads it oblique, at its reach from below as from above;
-/// - the split's reading of the vertex does not take the face as a wall
-///   in the plane: every bound of its corner is On and none is
-///   reclassified, which the split refuses.
+/// - through the door, at the face's reach, it reads oblique: the face
+///   stands `50ε` off the plane at depth 100.
 ///
 /// Red where the door levers the verdict at the corner's arm: the face
-/// then reads parallel, and the vertex classifies with the face's bounds
-/// sent to its material's side.
+/// then reads parallel.
 #[test]
-fn a_face_a_hundred_deep_is_not_in_a_plane_its_mid_side_corner_reads_flat() {
+fn a_face_a_hundred_deep_is_not_read_parallel_where_its_mid_side_corner_reads_flat() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let (body, vertex, top) = deep_slab(tol);
-    let operand = crate::test_support::finished("the slab", body.clone(), tol);
     let tips = SlitTips::of(&body);
     for k in [0.5, -0.5] {
         let label = format!("tilt {k}·ε per unit");
@@ -87,23 +82,70 @@ fn a_face_a_hundred_deep_is_not_in_a_plane_its_mid_side_corner_reads_flat() {
             matches!(near, Ok(NormalAlignment::Parallel(_))),
             "{label}: at the corner's arm the tilt is a Zero: {near:?}"
         );
-        let (sides, _) = crate::vertex_sides(&operand, &plane, tol).unwrap();
-        let hood = neighborhood::classify(&body, &plane, &sides, vertex, &tips, band);
-        assert!(
-            matches!(
-                hood,
-                Err(SplitReduceError::ConsecutiveOnSectors { vertex: v }) if v == vertex
-            ),
-            "{label}: the split does not take the face as a wall in the plane: {:?}",
-            hood.map(|h| h.classes)
-        );
         let reach = FaceReach::from_vertex(&body, vertex, top, band).unwrap();
         let over = face_alignment(&reach, plane.normal, n_top, band);
         assert!(
             matches!(over, Ok(FaceAlignment::Oblique(_))),
-            "{label}: over the face it stands 50ε off the plane: {over:?}"
+            "{label}: at the face's reach it is not parallel: {over:?}"
         );
     }
+}
+
+/// **The face's two reaches are read each for its own sign.** A cone cap
+/// 100 tall and 1 in radius, read from a vertex of its rim: its boundary
+/// reaches 2 from there (the rim's diameter) and its cover about 100 (the
+/// apex). A plane's normal turned off the cap's outward normal there by a
+/// sine `s`:
+///
+/// - `s·100` within the band: parallel, read at the reach from above;
+/// - `s·2` past the band: oblique, read at the reach from below;
+/// - `s·2` within the band and `s·100` past it: neither, and the two
+///   reaches' straddle of the band refuses on its own row.
+///
+/// Red where the reaches are swapped, where the straddle is served as its
+/// Zero, and where the definite sign is read at the reach from above.
+#[test]
+fn a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let (body, cap) = crate::test_support_fixtures::cone_cap(0.01f64.atan(), 100.0, tol);
+    let vertex = body.vertices().next().map(|(k, _)| k).unwrap();
+    let star = Star::walk(&body, vertex, &SlitTips::default(), band).unwrap();
+    let sector = star
+        .sectors
+        .iter()
+        .find(|s| s.face == cap)
+        .expect("the rim vertex's star holds the cap");
+    let StarFace::Tangent(outward) = sector.at else {
+        panic!("the cap has a tangent plane at its rim")
+    };
+    let across = outward.vec().cross(Vec3::unit_z()).normalize();
+    let reach = FaceReach::from_vertex(&body, vertex, cap, band).unwrap();
+    let read = |sine: f64| {
+        let plane = crate::test_support_fixtures::split_plane(
+            Point3::origin(),
+            outward.vec() + across * sine,
+            tol,
+        );
+        face_alignment(&reach, plane.normal, outward, band)
+    };
+    let eps = band.zero();
+    let flat = read(0.004 * eps);
+    assert!(
+        matches!(flat, Ok(FaceAlignment::Parallel(_))),
+        "0.4ε at the reach from above is parallel: {flat:?}"
+    );
+    let steep = read(12.0 * eps);
+    assert!(
+        matches!(steep, Ok(FaceAlignment::Oblique(_))),
+        "24ε at the reach from below is oblique: {steep:?}"
+    );
+    let between = read(0.2 * eps);
+    assert!(
+        matches!(&between, Err(diag) if diag.predicate == Some(COPLANAR_STRADDLE)),
+        "0.4ε at the reach from below and 20ε at the reach from above straddle the band: \
+         {between:?}"
+    );
 }
 
 /// A stepped sector of the cone of half-angle π/4 about `+z` from the
@@ -189,21 +231,19 @@ fn stepped_cone_sector(tol: Tol) -> (Body<f64>, VertexKey) {
     (body, seed.vertex)
 }
 
-/// **A graze at a cone's apex is read over the face, not at the ruling
-/// it is read along.** The stepped sector's short ruling (1 long, on a
-/// face reaching 100 from the apex) against a plane through the apex
-/// that holds the ruling and is turned `0.5ε` off the cone's tangent
-/// plane along it:
+/// **A graze at a cone's apex is read along its ruling.** The stepped
+/// sector's short ruling (1 long, on a face reaching 100 from the apex)
+/// against a plane through the apex that holds the ruling and is turned
+/// `0.5ε` about it off the cone's tangent plane: the plane is tangent to
+/// the cone along the ruling to well inside the band, a graze. Rule (a)
+/// reads the two sectors on that ruling grazed along it, at the ruling's
+/// reach, and no other.
 ///
-/// - at the ruling's own reach the two normals' sine reads `0.5ε`, a
-///   Zero;
-/// - over the face it is `50ε`, and rule (a) reads every sector at the
-///   apex clear of the plane.
-///
-/// Red where the door levers the verdict at a bound's reach: the
-/// sectors on the short ruling then read grazed.
+/// Red where the graze is levered at the face's reach: the sine times
+/// 100 is `50ε`, and the sectors read clear of a plane that holds their
+/// ruling.
 #[test]
-fn a_graze_at_a_cones_apex_is_read_over_the_face() {
+fn a_graze_at_a_cones_apex_is_read_along_its_ruling() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let (body, vertex) = stepped_cone_sector(tol);
@@ -223,25 +263,17 @@ fn a_graze_at_a_cones_apex_is_read_over_the_face() {
         along.vec() + round * (0.5 * band.zero()),
         tol,
     );
-    let near = geom_brep::normal_alignment(
-        COPLANAR,
-        plane.normal.get(),
-        along,
-        star.bounds[short].reach.lever(),
-        band,
-    );
-    assert!(
-        matches!(near, Ok(NormalAlignment::Parallel(_))),
-        "at the ruling's reach the turn is a Zero: {near:?}"
-    );
     let mut classes = vec![PlaneSide::Above; n];
     classes[short] = PlaneSide::On;
     let readings = apply_rule_a(&body, &plane, &star, &mut classes, band).unwrap();
     assert_eq!(readings.len(), n, "one reading a sector");
     for (k, reading) in readings.iter().enumerate() {
-        assert!(
-            matches!(reading, WallReading::Clear(_)),
-            "sector {k} of {n} at the apex is clear of the plane over its face: {reading:?}"
+        // Sector `k` lies between bounds `k` and `k + 1`.
+        let on_the_ruling = k == short || (k + 1) % n == short;
+        assert_eq!(
+            matches!(reading, WallReading::Grazed(Graze::Ruling(_))),
+            on_the_ruling,
+            "sector {k} of {n} (on the short ruling: {on_the_ruling}): {reading:?}"
         );
     }
 }
