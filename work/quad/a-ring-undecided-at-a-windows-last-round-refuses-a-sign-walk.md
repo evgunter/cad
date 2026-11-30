@@ -76,7 +76,8 @@ left, as on main. Measured on the witness row
 `props::quad::rotational::tests::a_ring_undecided_at_the_first_converged_round_refines_on`
 (its three rings, radius 3e-5 at 0.2 and 0.95, 2e-5 at 0.95):
 `RoundWindow::at(0)` escalates `props_ring_winding` on all three
-(288 units run), and `RoundWindow::at(0).within(4096)` decides each at
-round 1 (864 units, `Accepted(Refinable)`). The row now pins both. A fix
+(288 units run), and `RoundWindow::at(0).within(4096)` decides each past
+round 0: at round 1 at ε 1e-9 (864 units, `Accepted(Refinable)`), at
+round 2 at 1e-6 (2016 units). The row now pins both. A fix
 lets the reading spend past round 0 on a ring, against the question's
 budget, which the reading is measured before it knows.

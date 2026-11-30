@@ -3159,10 +3159,11 @@ mod tests {
                     "ring {r} at {level}: a window with work past round 0 refines the ring: {e:?}"
                 )
             });
-            assert_eq!(
-                (ran, past.rounds),
-                (past.spent, 2),
-                "ring {r} at {level}: decided at round 1, metered as it spent"
+            // Decided at round 1 at ε 1e-9, at round 2 at 1e-6.
+            assert_eq!(ran, past.spent, "ring {r} at {level}: metered as it spent");
+            assert!(
+                past.rounds >= 2,
+                "ring {r} at {level}: decided past round 0: {past:?}"
             );
             assert!(
                 ran > at0_ran,
