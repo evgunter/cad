@@ -893,6 +893,41 @@ mod tests {
         );
     }
 
+    /// **A corner is two directions out of one point**: an arm from two
+    /// reaches read from different points fails loud, the caller's
+    /// defect, however close the points.
+    #[test]
+    #[should_panic(expected = "read from different points")]
+    fn an_arm_from_two_points_fails_loud() {
+        let o = geom_core::Point3::origin();
+        let p = geom_core::Point3::new(0.0, 0.0, 1e-15);
+        let _ = CornerArm::of(
+            EdgeReach::of_chord(o, o + Vec3::new(1.0, 0.0, 0.0)),
+            EdgeReach::of_chord(p, p + Vec3::new(0.0, 1.0, 0.0)),
+        );
+    }
+
+    /// **A reach read from another point** widens by the distance between
+    /// the two, either way, and is read from the new point: 2 from the
+    /// origin is between 1.5 and 2.5 from a point 0.5 off it.
+    #[test]
+    fn a_reach_read_from_another_point_widens_by_their_distance() {
+        let o = geom_core::Point3::origin();
+        let at = geom_core::Point3::new(0.0, 0.5, 0.0);
+        let r = EdgeReach::of_chord(o, o + Vec3::new(2.0, 0.0, 0.0)).read_from(at);
+        let (b, a) = (r.bounds().below().length(), r.bounds().above().length());
+        assert!(
+            (b - 1.5).abs() < 1e-12 && (a - 2.5).abs() < 1e-12,
+            "{b}, {a}"
+        );
+        let same = EdgeReach::of_chord(o, o + Vec3::new(2.0, 0.0, 0.0)).read_from(o);
+        assert!(
+            matches!(same.bounds(), LeverBounds::Exact(_)),
+            "exact at its own point"
+        );
+        let _ = CornerArm::of(r, EdgeReach::of_chord(at, at + Vec3::new(0.0, 1.0, 0.0)));
+    }
+
     /// The SAME reading on a one-edge orbit is the legitimate strut
     /// full-circle sector and subdivides instead of refusing — the row
     /// that separates the two, so the spike row above cannot be passing
