@@ -2151,10 +2151,13 @@ pub(crate) struct VerifiedGlue<T: Real> {
     /// interiors: the reduction's face–face rows
     /// ([`OperandRecords::face_face`]).
     pub(crate) touches: Vec<GluedTouch>,
-    /// The point touches both faces hold ([`point_touch`]), each a row
-    /// of [`Self::touches`] too: the pairs the section certificates
-    /// answer without their section.
+    /// The point touches the door decided ([`point_touch`]): the pairs
+    /// the section certificates answer without their section. One both
+    /// faces hold is a row of [`Self::touches`] too.
     pub(crate) point_touches: Vec<(FaceKey, FaceKey)>,
+    /// The point touches at a vertex of one face
+    /// ([`point_touch::Where::AtVertex`]), by pair.
+    pub(crate) vertex_touches: std::collections::BTreeMap<(FaceKey, FaceKey), (Operand, VertexKey)>,
     /// The line each tangency verified along a line was decided along
     /// ([`GlueVerdict`]).
     pub(crate) lines: std::collections::BTreeMap<(FaceKey, FaceKey), geom::Line<T>>,
@@ -2173,6 +2176,7 @@ impl<T: Real> Default for VerifiedGlue<T> {
             junction: std::collections::BTreeMap::new(),
             touches: Vec::new(),
             point_touches: Vec::new(),
+            vertex_touches: std::collections::BTreeMap::new(),
             lines: std::collections::BTreeMap::new(),
             coincidences: Vec::new(),
         }
@@ -2461,6 +2465,21 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
         Self::key(o1, f1, o2, f2)
             .and_then(|k| self.verified.junction.get(&k))
             .and_then(|cert| Some((cert.rim?, &cert.touch)))
+    }
+
+    /// Whether the (operand-tagged) pair, `f1` a face at `o1`'s vertex
+    /// `vertex`, is a point touch the door decided at that vertex
+    /// ([`point_touch::Where::AtVertex`]).
+    pub(crate) fn touches_at_vertex(
+        &self,
+        (o1, vertex): (Operand, VertexKey),
+        f1: FaceKey,
+        o2: Operand,
+        f2: FaceKey,
+    ) -> bool {
+        Self::key(o1, f1, o2, f2)
+            .and_then(|k| self.verified.vertex_touches.get(&k))
+            .is_some_and(|&at| at == (o1, vertex))
     }
 
     /// The coincidence the (operand-tagged) face pair is declared under,
@@ -8124,12 +8143,19 @@ fn verify_glued_contacts<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
     }
     for touch in point_touch::decided(a, b, decls, band)? {
-        verified.touches.push(GluedTouch {
-            a: touch.a,
-            b: touch.b,
-            margin: touch.margin,
-            row: verified.coincidences.len(),
-        });
+        match touch.at {
+            point_touch::Where::Held => verified.touches.push(GluedTouch {
+                a: touch.a,
+                b: touch.b,
+                margin: touch.margin,
+                row: verified.coincidences.len(),
+            }),
+            point_touch::Where::AtVertex(operand, vertex) => {
+                verified
+                    .vertex_touches
+                    .insert((touch.a, touch.b), (operand, vertex));
+            }
+        }
         verified
             .coincidences
             .push(tangent_row(touch.a, touch.b, touch.margin));

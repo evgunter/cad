@@ -18,23 +18,43 @@
 //! placed inside both faces ([`clearance`]): then no edge of either face
 //! comes within the band of the other carrier over the other face, so
 //! the pair carries no event and nothing of either boundary is near
-//! the touch. A touch nearer a boundary is left to the stage that meets
-//! it, which refuses it on its own reading.
+//! the touch.
+//!
+//! **A touch at a vertex of a sphere's face** ([`Where::AtVertex`]) is decided
+//! the same way, the other face holding the disc: the sweep records the
+//! vertex on that face, the vertex's record is the touch's, and the
+//! vertex pass reads the sector of the touching face outside the other
+//! solid on this decision (`vtxfac::read_vertex_on_face`), the sphere
+//! standing wholly on the outward side of its partner.
+//!
+//! A touch nearer a boundary any other way is left to the stage that
+//! meets it, which refuses it on its own reading.
 
 use geom_core::{Band, Bounds, Decide, Margin, MarginDiag, Point3, Sign};
 
 use super::{BooleanError, Glue, Operand};
 use crate::body::Body;
-use crate::entity::FaceKey;
+use crate::entity::{FaceKey, VertexKey};
 use crate::validate::{decide, decide_reported};
 
-/// A point touch the door decided: its faces and the margin that
-/// decided the gap `Zero`.
+/// A point touch the door decided: its faces, the margin that decided
+/// the gap `Zero`, and where the point lies.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct PointTouch {
     pub(super) a: FaceKey,
     pub(super) b: FaceKey,
     pub(super) margin: MarginDiag,
+    pub(super) at: Where,
+}
+
+/// Where a decided touch's point lies in its two faces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Where {
+    /// Inside both: a face–face record.
+    Held,
+    /// At this vertex of the named operand's face, a sphere's, inside
+    /// the other face: the vertex's own record.
+    AtVertex(Operand, VertexKey),
 }
 
 /// The gap between the two carriers where they come nearest.
@@ -92,8 +112,14 @@ fn sphere_sphere<T: Decide>(
     (s2, sense2): (&geom::Surface<T>, bool),
 ) -> Option<Nearest<T>> {
     let (
-        &geom::Surface::Sphere { frame: f1, radius: r1 },
-        &geom::Surface::Sphere { frame: f2, radius: r2 },
+        &geom::Surface::Sphere {
+            frame: f1,
+            radius: r1,
+        },
+        &geom::Surface::Sphere {
+            frame: f2,
+            radius: r2,
+        },
     ) = (s1, s2)
     else {
         return None;
@@ -123,11 +149,11 @@ fn clearance(radius: f64, band: Band) -> Option<Band> {
     Band::new(reach * (band.zero() / band.escalate()), reach).ok()
 }
 
-/// **The point touches of `a` and `b` both faces hold**, in A's face
-/// order and B's within each, among the pairs `decls` does not already
-/// glue. A gap in band, a touch whose near band is not placed inside
-/// both faces, and a pair off these lanes are none: the stage that meets
-/// the pair reads it.
+/// **The point touches of `a` and `b`**, held by both faces or at a
+/// vertex of one ([`Where`]), in A's face order and B's within each,
+/// among the pairs `decls` does not already glue. A gap in band, a touch
+/// placed neither way, and a pair off these lanes are none: the stage
+/// that meets the pair reads it.
 ///
 /// # Errors
 ///
@@ -139,7 +165,10 @@ pub(super) fn decided<T: Decide + Bounds + crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Vec<PointTouch>, BooleanError> {
     let lane = |s: &geom::Surface<T>| {
-        matches!(s, geom::Surface::Plane { .. } | geom::Surface::Sphere { .. })
+        matches!(
+            s,
+            geom::Surface::Plane { .. } | geom::Surface::Sphere { .. }
+        )
     };
     let mut out = Vec::new();
     for (fa, fb) in super::glue::overlapping_pairs(PAIRS, a, b, lane, band)? {
@@ -177,12 +206,31 @@ pub(super) fn decided<T: Decide + Bounds + crate::props::AtRestPolicy>(
         let Some(wide) = clearance(near.radius.hi(), band) else {
             continue;
         };
-        let inside = |body: &Body<T>, f| {
-            super::ops::place_witness(body, f, near.at, wide)
-                .map(|at| at == Some(crate::FaceContainment::In))
+        use crate::FaceContainment::{In, OnVertex};
+        let sphere = |s: &geom::Surface<T>| matches!(s, geom::Surface::Sphere { .. });
+        let holds = |body: &Body<T>, f| {
+            super::ops::place_witness(body, f, near.at, wide).map(|at| at == Some(In))
         };
-        if inside(a, fa)? && inside(b, fb)? {
-            out.push(PointTouch { a: fa, b: fb, margin });
+        let vertex = |body: &Body<T>, f| {
+            super::ops::place_witness(body, f, near.at, band).map(|at| match at {
+                Some(OnVertex(v)) => Some(v),
+                _ => None,
+            })
+        };
+        let at = match (holds(a, fa)?, holds(b, fb)?) {
+            (true, true) => Some(Where::Held),
+            (false, true) if sphere(&sa) => vertex(a, fa)?.map(|v| Where::AtVertex(Operand::A, v)),
+            (true, false) if sphere(&sb) => vertex(b, fb)?.map(|v| Where::AtVertex(Operand::B, v)),
+            (false, true) | (true, false) => None,
+            (false, false) => None,
+        };
+        if let Some(at) = at {
+            out.push(PointTouch {
+                a: fa,
+                b: fb,
+                margin,
+                at,
+            });
         }
     }
     Ok(out)

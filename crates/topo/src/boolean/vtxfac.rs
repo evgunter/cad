@@ -1086,6 +1086,16 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             tangent[k] = true;
             continue;
         }
+        // A point touch decided at this vertex: the sector's face meets
+        // the pierced face's carrier at the vertex alone and stands
+        // outside its solid everywhere else.
+        if declared.touches_at_vertex((piercing, vertex), s.face, pierced_op, contact.face) {
+            for e in [k, (k + 1) % n] {
+                entries[e].class = SideCode::Out;
+                entries[e].lumped = true;
+            }
+            continue;
+        }
         let rel = match declared.glued_relation(piercing, s.face, pierced_op, contact.face) {
             Some(rel) => rel,
             None => {
