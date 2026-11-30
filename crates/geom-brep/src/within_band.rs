@@ -89,10 +89,25 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
             what: "the within-band reader reads an analytic surface",
         }));
     }
-    if closed_form_lies(&Span::new(carrier, params), surface, band) {
+    // Stages 1 and 2 answer only the side they prove and hand on anything
+    // else. A stage that answers keeps its verdicts on the log (a reading
+    // of its in the band's gap before the one that answered is
+    // superseded by it); one that hands on decided nothing the reader
+    // answers, so its readings are dropped, and the log is the stage that
+    // decides: otherwise the count of its readings, which differs between
+    // a point and an enclosure of the same input (a sample in the gap over
+    // a box records no verdict), would part a build from its own replay.
+    let (lies, recorded) = geom_core::k_stats::detached(|| {
+        closed_form_lies(&Span::new(carrier, params), surface, band)
+    });
+    if lies {
+        geom_core::k_stats::splice_superseded(recorded);
         return Ok(BandReading::Within);
     }
-    if let Some(margin) = measured_miss(carrier, params, surface, band) {
+    let (miss, recorded) =
+        geom_core::k_stats::detached(|| measured_miss(carrier, params, surface, band));
+    if let Some(margin) = miss {
+        geom_core::k_stats::splice_superseded(recorded);
         return Ok(BandReading::Off { margin });
     }
     let enclosure = crate::edge_nurbs::limb2(
