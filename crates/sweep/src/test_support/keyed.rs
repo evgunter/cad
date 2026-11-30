@@ -190,6 +190,24 @@ pub fn lantern(tol: Tol) -> RevolvedBody<f64> {
     )
 }
 
+/// [`lentil`](super::lentil) with its rims: each is [`lentil_rims`]' vertex of
+/// loop 0.
+pub fn lentil(tol: Tol) -> RevolvedBody<f64> {
+    // A profile arc's bulge is the tangent of a quarter of its sweep,
+    // here the angle between the exact unit vectors `(0.6, −0.8)` and
+    // `(0.8, −0.6)`, whose cosine is exactly `0.96`.
+    let bulge = (0.96f64.acos() / 4.0).tan();
+    revolved_about_y(
+        vec![
+            (Point2::new(0.6, -0.2), bulge),
+            (Point2::new(0.8, 0.0), bulge),
+            (Point2::new(0.6, 0.2), 0.0),
+        ],
+        crate::Revolution::Full,
+        tol,
+    )
+}
+
 /// [`bowl`](super::bowl) with its rims: each is [`bowl_rims`]' vertex of loop 0.
 pub fn bowl(tol: Tol) -> RevolvedBody<f64> {
     bowl_at(tol)

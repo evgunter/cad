@@ -1676,3 +1676,37 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Letter M; tier single FULL review.** The reason: it changes when `pose` certifies `Lies`, which every curve × surface consumer reads.
   - Branch `splice/pose-lies-reads-limb2`.
   - Lane `session_01VyvYnHjqatnPGUmVQ2qTdd`, dispatched 08:02Z.
+- 2026-11-30 08:36Z — **The pose/limb-2 lane stopped at a contract fork** (branch head `12142791b`; its measurement is in the row on that branch). It changed no production code.
+  - **What limb 2 does:** it certifies the Villarceau circle and the designers' probes.
+  - **Rungs that keep their place:** four closed-form rungs answer at 1e-12 where limb 2 refuses (torus coaxial, meridian, first-harmonic coaxial, plane × conic offset). Three rungs have no such row.
+  - **Cost:** limb 2's miss costs about 500× today's sampled ruling-out.
+  - **The blocker:** `pose` is instantiated at the dual (via `topo::split` on a `Replay<Dual64>`), while limb 2 needs a certifying scalar. Tightening the bound rippled through at least 77 files and broke the dual replay.
+  - **The open question:** how a certified `Lies` reaches every scalar, a dual agreeing with its base, and whether a cheap uncertified screen may stand in front. It touches DL1 and the scalar contract, so it is treated as a fork. The row is set `design: true`.
+- 2026-11-30 08:36Z — **Fork "poselies" to two designers**, concurrent, one problem statement with no options (`docs/DESIGN-FORK-PROTOCOL.md`). Draws are on `analysis/design-fork/how-a-certified-lies-reaches-every-scalar`.
+  - Designer A: `session_01VyvYnM9WxAFsvzcwgQYceC`. Designer B: `session_01VyvYnLEUqCaxauSH9T3fSL`.
+  - The implementer lane is held, to build from the ruling on the same arm.
+- 2026-11-30 08:55Z — **Fork "poselies", round 1: the designers crossed.**
+  - B took A's mechanism, a method on the row-306 per-scalar trait. B withdrew `Real::Value: CertifiedBounds` because the bounds gate reads spellings and could not see a bracket read through an implied `T::Value` bound.
+  - A took B's three smaller points: every `Lies` from the reader; a new `PoseRefusal` arm for a kernel limit; closed forms first.
+  - Round 2 sent the consolidated statement (`splice/fork-poselies-reports` @ `c541aa06`). I posted a seam note on GERM's log: one trait, shared with U4d, and its bound must reach `splitting::reduce`.
+- 2026-11-30 09:00Z — **Fork "poselies" reconciled and sent to Ev: `[ev]` PR 7898.** Both designers agree after two rounds.
+  - One within-band reader, lifted from C2 limb 2, staged as closed forms, then a measured miss, then the enclosure. Every `Lies` comes from it, and so do the edge certificate and the tangent witness.
+  - A dual reaches it through one method on the row-306 per-scalar trait, which forwards the value view to its base. That is ONE trait, shared with GERM's U4d, and its bound reaches `splitting::reduce`.
+  - Ratified text: a DL5.3 sentence, plus C5 and C2 wording. The row's recommendation half is on the PR. I am subscribed to it.
+  - The row is parked on 7898, and the implementer, designer and reviewer sessions are archived. The build re-dispatches from the measurement on `splice/pose-lies-reads-limb2` @ `12142791b` once Ev rules.
+- 2026-11-30 09:00Z — **Sitting ends; program set `ready`.** Every P0/P1 row is now parked:
+  - on Ev: PR 7887 (the end rule and the stretch reading, which close the klein seam row) and PR 7898 (pose/limb-2);
+  - on other programs: CLEAR's embedding gate, and the curved-demo joins' section arms.
+  - Open P2/P3 rows remain dispatchable.
+  - **Merged this sitting:** PR 7872 (lily wall 8 past the pierce pass), PR 7876 (the no-exit interim: the in-walk ball settle), and tracker PRs 7885 and 7896.
+  - **Filed:**
+    - SPLICE: `one-end-rule-for-every-lane` (P0), `a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door` (P0), `a-placeholder-in-a-torus-faces-loop-abandons-its-chart-window` (P3), and PR 7876's face-reading and cpair rows.
+    - ONECOPY: `a-placeholder-bounds-nothing-is-spelled-in-five-region-readers` (P1).
+    - STRUT: `main-red-the-profile-layers-reversed-joint-export-is-neither-carried-nor-listed` (P1).
+  - **For a successor:** when Ev answers 7887 or 7898, record the decision (the fork-log row's second commit, with the label→model mapping from `analysis/design-fork/what-a-span-end-owns-in-the-bands-gap` or `analysis/design-fork/how-a-certified-lies-reaches-every-scalar`), amend the text, merge, then un-park the units. The pose/limb-2 build re-dispatches on the same implementer arm (`analysis/model-compare/splice-2026-11-30`).
+- 2026-11-30 16:40Z — **Ev approved `[ev]` PR 7898** ("sounds good!", on the PR, 16:32Z). The PR is merged (`77e488db`): the DL5.3 sentence and the C5/C2 within-band reader text. The row's second commit carries Ev's decision, a match with the designers' agreed recommendation, and the label mapping.
+- 2026-11-30 16:40Z — **SPLICE picked back up (`active`).** `the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice` is un-parked and its design flag cleared, so it is a dispatchable P1.
+  - The build is re-dispatched to the same implementer arm, starting from its measurement branch.
+  - GERM's U4d has not landed, so this unit creates the shared per-scalar trait. It builds on the existing sealed lane trait in `geom-brep` (`NurbsLaneOf`, `lane_seal`), and the seam note on GERM's log stands.
+  - The tier stays a single FULL review.
+  - Lane `session_01VyvYnLhmuKCgX3gdDE57qj`, dispatched 16:34Z.
