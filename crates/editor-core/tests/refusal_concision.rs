@@ -885,7 +885,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             "Containment(KindUnsupported)",
             PointInSolidError::KindUnsupported {
                 face,
-                kind: SurfaceKind::Nurbs,
+                kind: SurfaceKind::Spindle,
             },
         ),
         (
@@ -903,6 +903,10 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
         (
             "Containment(PartialTorusFace)",
             PointInSolidError::PartialTorusFace { face },
+        ),
+        (
+            "Containment(PartialSplineFace)",
+            PointInSolidError::PartialSplineFace { face },
         ),
         (
             "Containment(EdgeCarrierUnsupported)",
@@ -952,6 +956,7 @@ fn as_the_viewer_shows_it(e: topo::BooleanError) -> String {
         node: editor_core::RecipeNodeId::new(0, 5),
         kind: editor_core::NodeErrorKind::Boolean(e),
         escalations: std::sync::Arc::new(Vec::new()),
+        sym: std::sync::Arc::default(),
     }
     .to_string()
 }

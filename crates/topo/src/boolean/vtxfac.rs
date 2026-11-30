@@ -131,15 +131,11 @@ pub(super) fn pierced_and_paired<T: Decide>(
 ) -> Result<(Rereads, Walls), BooleanError> {
     let mut rereads = BTreeMap::new();
     let mut walls = Walls::new();
-    for (operand, pierced) in [
-        (Operand::A, &contacts.a_on_b),
-        (Operand::B, &contacts.b_on_a),
-    ] {
+    for (operand, pierced) in Operand::BOTH.map(|o| (o, contacts.on(o).collect::<Vec<_>>())) {
         let theirs = operand.other().index();
         let declared = |x: FaceKey, y: FaceKey| {
-            records[theirs].ff.iter().any(|r| {
-                ([r.contact.a, r.contact.b] == [x, y] || [r.contact.a, r.contact.b] == [y, x])
-                    && crate::contact::area_record(bodies[theirs], x, y)
+            records[theirs].face_face().any(|(_, a, b)| {
+                (a, b) == (x.min(y), x.max(y)) && crate::contact::area_record(bodies[theirs], x, y)
             })
         };
         let mut pierces = BTreeMap::new();
@@ -159,7 +155,7 @@ pub(super) fn pierced_and_paired<T: Decide>(
                 return Err(twice);
             }
         }
-        for c in &contacts.vv {
+        for c in contacts.vv() {
             let (own, other) = match operand {
                 Operand::A => (c.a, c.b),
                 Operand::B => (c.b, c.a),
@@ -798,9 +794,10 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             Ok(Some(n)) => n,
             // A spline face, read at the chart point the sweep placed the
             // pierce at (`chart`); one it placed at none refuses C5's
-            // typed refusal, naming the kind. That `p` has no second foot
-            // on another in-trim sheet within the band is the placement's
-            // claim (`work/splice/the-spline-placement-read-certifies-no-second-in-trim-foot`).
+            // typed refusal, naming the kind. The placement certifies no
+            // second in-trim sheet within the band of `p`, so this reads
+            // one sheet's normal as the face's
+            // (`work/splice/the-spline-placement-read-certifies-no-second-in-trim-foot`).
             Ok(None) => {
                 use crate::face_normal::SplineNormalError;
                 let uv = chart.ok_or_else(unbuilt)?;
@@ -1953,9 +1950,12 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     let point = node.point;
     // Each face's outward normal at the node, which it lies on.
     let outward = |operand, body: &Body<T>, face| -> Result<Vec3<T>, BooleanError> {
-        match crate::face_normal::face_outward_normal_at(body, face, point, band) {
-            Ok(Some(n)) => Ok(n.vec()),
-            Ok(None) => Err(BooleanError::ClassificationInvariant {
+        match crate::face_normal::face_outward_normal_or_why(body, face, point, band) {
+            Ok(Ok(n)) => Ok(n.vec()),
+            // A node's faces are cylinder walls (`node::is_wall`), which
+            // have an arm at every point off the axis, so a declined normal
+            // here is a torn record whatever the reason.
+            Ok(Err(_)) => Err(BooleanError::ClassificationInvariant {
                 what: "a node's face has no outward normal",
             }),
             Err(refusal) => Err(BooleanError::of_pierced_normal(refusal, operand, face)),
@@ -3204,14 +3204,20 @@ mod tests {
         let rows = [
             (
                 "pierced twice by A",
-                ReductionContacts {
-                    a_on_b: vec![
-                        crate::Cited::new(vf(v, f), crate::Cites::decided(0)),
-                        crate::Cited::new(vf(w, f), crate::Cites::decided(0)),
-                        crate::Cited::new(vf(v, g), crate::Cites::decided(0)),
-                    ],
-                    ..Default::default()
-                },
+                ReductionContacts::of_rows([
+                    crate::Cited::new(
+                        vf(v, f).cells(crate::boolean::Operand::A),
+                        crate::Cites::decided(0),
+                    ),
+                    crate::Cited::new(
+                        vf(w, f).cells(crate::boolean::Operand::A),
+                        crate::Cites::decided(0),
+                    ),
+                    crate::Cited::new(
+                        vf(v, g).cells(crate::boolean::Operand::A),
+                        crate::Cites::decided(0),
+                    ),
+                ]),
                 Err((
                     Operand::A,
                     v,
@@ -3220,36 +3226,35 @@ mod tests {
             ),
             (
                 "pierced and paired, B",
-                ReductionContacts {
-                    b_on_a: vec![crate::Cited::new(vf(w, f), crate::Cites::decided(0))],
-                    vv: vec![
-                        crate::Cited::new(vv(x, v), crate::Cites::decided(0)),
-                        crate::Cited::new(vv(v, w), crate::Cites::decided(0)),
-                        crate::Cited::new(vv(x, w), crate::Cites::decided(0)),
-                    ],
-                    ..Default::default()
-                },
+                ReductionContacts::of_rows([
+                    crate::Cited::new(
+                        vf(w, f).cells(crate::boolean::Operand::B),
+                        crate::Cites::decided(0),
+                    ),
+                    crate::Cited::new(vv(x, v).cells(), crate::Cites::decided(0)),
+                    crate::Cited::new(vv(v, w).cells(), crate::Cites::decided(0)),
+                    crate::Cited::new(vv(x, w).cells(), crate::Cites::decided(0)),
+                ]),
                 Ok(vec![((Operand::B, w), SectorRead::Pair(v))]),
             ),
             (
                 "paired twice",
-                ReductionContacts {
-                    vv: vec![
-                        crate::Cited::new(vv(v, w), crate::Cites::decided(0)),
-                        crate::Cited::new(vv(v, x), crate::Cites::decided(0)),
-                        crate::Cited::new(vv(x, w), crate::Cites::decided(0)),
-                    ],
-                    ..Default::default()
-                },
+                ReductionContacts::of_rows([
+                    crate::Cited::new(vv(v, w).cells(), crate::Cites::decided(0)),
+                    crate::Cited::new(vv(v, x).cells(), crate::Cites::decided(0)),
+                    crate::Cited::new(vv(x, w).cells(), crate::Cites::decided(0)),
+                ]),
                 Ok(vec![]),
             ),
             (
                 "one key on each operand, pierced by A's and paired by B's",
-                ReductionContacts {
-                    a_on_b: vec![crate::Cited::new(vf(v, f), crate::Cites::decided(0))],
-                    vv: vec![crate::Cited::new(vv(w, v), crate::Cites::decided(0))],
-                    ..Default::default()
-                },
+                ReductionContacts::of_rows([
+                    crate::Cited::new(
+                        vf(v, f).cells(crate::boolean::Operand::A),
+                        crate::Cites::decided(0),
+                    ),
+                    crate::Cited::new(vv(w, v).cells(), crate::Cites::decided(0)),
+                ]),
                 Ok(vec![]),
             ),
         ];

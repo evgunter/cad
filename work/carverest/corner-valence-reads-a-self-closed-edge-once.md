@@ -10,7 +10,7 @@ cost: M
 
 ## Finding (the class sweep of `self-closed-link-sharing-its-vertex-records-two-junctions`, and its review)
 
-`walk_chains` (`crates/sweep/src/blend/battery.rs`) counts a
+`walk_chains` (`crates/sweep/src/blend/chain.rs`) counts a
 self-closed link at its one vertex twice, because the link arrives
 there and leaves. So a self-closed requested link `s` beside another
 requested link `o` at its vertex `v` is a corner. `o`'s chain is OPEN
