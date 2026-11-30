@@ -127,24 +127,36 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
         wall: 4,
         rows: &["a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band"],
     },
-    // At ε 1e-6 and 1e-9 the union stops at containment; at 1e-12, in
-    // the join (`teapot::wall3_pinned`).
+    // The handle's union builds; the joined pot does not mesh, on the
+    // section edge between the vessel's sphere and the handle's torus.
+    JoinStop {
+        scene: "teapot",
+        wall: 2,
+        rows: &[
+            "cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm",
+            "a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound",
+        ],
+    },
+    // At ε 1e-6 and 1e-9 the union builds; at 1e-12 it stops in the
+    // join (`teapot::wall3_probe`).
     JoinStop {
         scene: "teapot",
         wall: 3,
-        rows: &[
-            "point-containments-ray-test-has-no-spline-arm",
-            "a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung",
-        ],
+        rows: &["a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung"],
     },
-    // At the tour's scalar the torus × spline section runs to its cell
-    // budget. The K sweep's scalar, which has no march lane, reads it
+    // At the tour's scalar the union gets past its torus × spline
+    // sections and the pierce pass, and stops at a leaf rim arc asked
+    // against the leaf's other spline wall at 1e-9; at 1e-6, in the join.
+    // The K sweep's scalar, which has no march lane, reads the section
     // one refusal short, and that is the probe's pin, not the scene's
     // stop.
     JoinStop {
         scene: "lily",
         wall: 8,
-        rows: &["the-chart-accounting-clears-a-thin-torus-only-in-sub-millimetre-cells"],
+        rows: &[
+            "an-unread-rider-related-only-by-its-own-vertices-refuses",
+            "a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero",
+        ],
     },
 ];
 

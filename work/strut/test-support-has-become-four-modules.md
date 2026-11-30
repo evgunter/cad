@@ -51,10 +51,12 @@ here.
 `waisted:279` documents its three rims as `(radius, station)` pairs in
 its doc comment, for `rim_arcs_at` to be called with. `dome:141` does
 not, so its callers state `(1.0, 0.0)` at each site and its BORE rims —
-two rims of one radius `0.5r` at two stations, the hazard
-`rim-seed-finders-disagree-on-at-this-radius` names — are computed in a
-review probe (`crates/sweep/tests/review_blend4_r4_probes.rs:226`)
-rather than stated where the fixture is built. Whichever way it goes,
+two rims of one radius `0.5r` at two stations, which a radius-only
+seed scan cannot tell apart — are computed in a review probe
+(`crates/sweep/tests/review_blend4_r4_probes.rs:226`) rather than
+stated where the fixture is built. (`seed-finder-home-reads-only-the-y-station`
+now names every revolve fixture's rims by profile vertex, so this half
+is answered for the fixtures it reached.) Whichever way it goes,
 a fixture that mints latitude rims should say where they are, or none
 should.
 

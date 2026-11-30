@@ -175,6 +175,12 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("cover_sphere_seam", &BOOLEAN),
     ("cover_face_nearest_foot", &BOOLEAN),
     ("curve_carrier_clear", &BOOLEAN),
+    // The face reading's piece of a window standing past its reach from
+    // the carrier, and clear of the carrier's medial axis for its
+    // second-order bound (`boolean::face_reading`, named in the curve ×
+    // face window's family); each hands on in band and refuses nothing.
+    ("curve_face_window_piece_clear", &BOOLEAN),
+    ("curve_face_window_piece_off_axis", &BOOLEAN),
     // The star's cuts and their order (`topo::star`), which both verbs
     // read; the Boolean's is the first door to raise them.
     ("germ_line", &BOOLEAN),
@@ -221,8 +227,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("arm", &UNIT_TEST),
     // `splitting::finish`'s `escalation_endings` rows.
     ("finish_straddle", &UNIT_TEST),
-    // `on_surface_as`'s unit test's `(name, side)` row.
-    ("probe_on", &UNIT_TEST),
     ("probe_oracle", &UNIT_TEST),
     // `test_support_samples`' cause named after geom-brep's arm row.
     ("dihedral_arm", &UNIT_TEST),
@@ -246,9 +250,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CLEARANCE_MARGIN"),
     NameCarrier::Const("SELF_INTERSECTION_GAP"),
     // `(name, value)` pairs, opened by the census: the pair section's
-    // sign batch and the tangent witness's `(name, side)`.
+    // sign batch.
     NameCarrier::Call("signs_as"),
-    NameCarrier::Call("on_surface_as"),
     // `bound_side::first_order_as`'s two rows, picked by a `match` on the
     // support.
     NameCarrier::Const("BOOL_CHORD_SIDE"),
@@ -508,14 +511,9 @@ const INDIRECT: &[(&str, &str)] = &[
         "boolean/contact_verify.rs: a_rim_the_pose_reads_tangent_can_still_escalate_along_the_rim: &first",
         NOT_A_NAME,
     ),
-    ("boolean/contact_verify.rs: on_surface_as: on", FORWARDS),
     (
-        "boolean/contact_verify.rs: on_surface_as: row.predicate()",
+        "boolean/contact_verify.rs: on_surface_at: row.predicate()",
         CLOSED_TYPE,
-    ),
-    (
-        "boolean/contact_verify.rs: tangent_pass: (on, side)",
-        CARRIER_CALL,
     ),
     ("contain.rs: face_placement: on_plane", FORWARDS),
     ("boolean/join.rs: line_of: name", CLOSURE_FORWARDS),
