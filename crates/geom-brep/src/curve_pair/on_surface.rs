@@ -426,19 +426,6 @@ pub enum FamilyRefusal {
     },
 }
 
-/// **The band a dimensionless sine is decided in at its rounding**: its
-/// zero the rounding a computed unit cross product carries
-/// ([`geom_core::rounding_charge`] of one, sixteen half-ulps), its
-/// escalation twice that. A sine below it is rounding alone, whose
-/// direction names nothing.
-fn rounding_band() -> Band {
-    let charge = geom_core::rounding_charge(1.0_f64);
-    match Band::new(charge, 2.0 * charge) {
-        Ok(band) => band,
-        Err(e) => unreachable!("a positive finite charge is a band: {e:?}"),
-    }
-}
-
 impl From<NoSuchFamily> for FamilyRefusal {
     fn from(refused: NoSuchFamily) -> Self {
         Self::NoSuchFamily(refused)
@@ -826,7 +813,7 @@ impl<T: Decide> SurfaceCurve<T> {
         match geom_core::k_stats::decide(
             "on_surface_great_circle_plane",
             Margin::of(normal.norm() / t.norm()),
-            rounding_band(),
+            Band::rounding(),
         ) {
             Ok(Sign::Positive) => {}
             Ok(Sign::Zero | Sign::Negative) => {

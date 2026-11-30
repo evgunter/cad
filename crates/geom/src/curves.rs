@@ -445,19 +445,6 @@ impl EllipseInvalid {
     }
 }
 
-/// **The band a conic's reference sine is decided in**
-/// (`ellipse_frame_reference`): its zero the rounding a computed unit
-/// residual carries ([`geom_core::rounding_charge`] of one, sixteen
-/// half-ulps), its escalation twice that. A sine below it is a residual
-/// of rounding alone, whose direction names nothing.
-fn reference_band() -> Band {
-    let charge = geom_core::rounding_charge(1.0_f64);
-    match Band::new(charge, 2.0 * charge) {
-        Ok(band) => band,
-        Err(e) => unreachable!("a positive finite charge is a band: {e:?}"),
-    }
-}
-
 impl EllipseInvalid {
     /// **The undecided margin this refusal carries**: a constructor
     /// predicate's escalation (`ellipse_minor_positive`), or the frame
@@ -1579,8 +1566,8 @@ impl<T: Decide> Curve3<T> {
     /// residual's direction, the ellipse's major direction, would be
     /// noise. So the reference's sine off the normal, `|u − n(n·u)| / |u|`
     /// (dimensionless, as the lengths are), is decided against the
-    /// rounding a computed residual carries ([`geom_core::rounding_charge`]
-    /// of one), and refuses as no basis ([`EllipseInvalid::Frame`] under
+    /// rounding a computed residual carries ([`Band::rounding`]), and
+    /// refuses as no basis ([`EllipseInvalid::Frame`] under
     /// [`OrthoAxis::V`](geom_core::OrthoAxis::V), escalated in that band).
     fn conic_frame(
         origin: Point3<T>,
@@ -1606,7 +1593,7 @@ impl<T: Decide> Curve3<T> {
         match geom_core::k_stats::decide(
             "ellipse_frame_reference",
             Margin::of(sine),
-            reference_band(),
+            Band::rounding(),
         ) {
             Ok(Sign::Positive) => Ok(Frame::of_motion(&motion)),
             Ok(Sign::Zero | Sign::Negative) => Err(refused(geom_core::UnitVec3Error::Degenerate)),
