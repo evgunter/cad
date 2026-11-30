@@ -5,7 +5,6 @@ title: A datum flush on a face through its space's origin (New plane on a part's
 status: open
 opened: 2026-11-30
 priority: P1
-design: false
 ---
 
 
