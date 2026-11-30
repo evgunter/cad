@@ -2668,6 +2668,186 @@ mod tests {
         BoundaryStations::of_boundary(edges.iter().map(|(c, s)| (c, *s)), [])
     }
 
+    /// `q` turned 0.7 rad about `(1, 2, 3)` and moved a hundred units
+    /// out: a pose no coordinate of which is dyadic.
+    fn posed(q: Point3<f64>) -> Point3<f64> {
+        let k = v(1.0, 2.0, 3.0).normalize();
+        let w = q - p(0.0, 0.0, 0.0);
+        let (sin, cos) = 0.7_f64.sin_cos();
+        let turned = w * cos + k.cross(w) * sin + k * (k.dot(w) * (1.0 - cos));
+        p(100.0, -100.0, 100.0) + turned
+    }
+
+    /// The near run from the edge `shared` to these parts, in metres.
+    fn near(
+        shared: &(Curve3<f64>, (f64, f64)),
+        edges: &[(Curve3<f64>, (f64, f64))],
+        vertices: &[Point3<f64>],
+    ) -> Option<f64> {
+        let chords: Vec<Chords<f64>> = edges.iter().map(|(c, s)| Chords::of(c, *s)).collect();
+        Strangers::new(chords.iter().map(Some).collect(), vertices.to_vec())
+            .near_from_edge(&Chords::of(&shared.0, shared.1))
+            .map(|run| run.length())
+    }
+
+    /// `got` is a lower bound of `truth` and within `slack` of it.
+    fn below(got: Option<f64>, truth: f64, slack: f64, what: &str) {
+        let got = got.unwrap_or_else(|| panic!("{what}: a near run"));
+        assert!(
+            got <= truth * (1.0 + 1e-12) && got >= truth - slack,
+            "{what}: {got:e} for {truth:e}, slack {slack:e}"
+        );
+    }
+
+    /// **The near run is from below, and within its stated under-read,
+    /// where the true one is known in closed form.**
+    /// - a strip's far edge, parallel: its width, to a rounding, as built
+    ///   and in a generic pose a hundred units out, down to a width of
+    ///   two bands;
+    /// - a triangle's apex whose foot is past its base's end: the slant
+    ///   to that end, to a rounding;
+    /// - a regular hexagon of side 1 from one side: 1, at the vertex next
+    ///   to the side's end, within half a percent (one piece per stranger
+    ///   edge would read 0.866);
+    /// - a washer `1e-5` wide from its outer rim, thinner than a piece's
+    ///   bulge: its width, by the whole circle;
+    /// - an ellipse's arc against a circle's arc bulging toward it, a
+    ///   metre apart at their vertices: a metre less the pieces' bulges
+    ///   as their covers read them, within a percent (0.9928);
+    /// - a part with no readable geometry reads no distance, and a face
+    ///   with no such part has no near run.
+    ///
+    /// Red if a piece's bulge is its cover's near distance from its chord
+    /// (the two arcs then read past their metre), if a stranger edge is
+    /// one piece, if the far edge is read by three stations (above), or
+    /// if the distance is from the shared edge's whole line (the
+    /// triangle then reads its height, 1).
+    #[test]
+    fn the_near_run_is_from_below_and_within_its_stated_under_read() {
+        for (what, pose) in [
+            ("as built", (|q| q) as fn(Point3<f64>) -> Point3<f64>),
+            ("posed", posed),
+        ] {
+            for width in [0.05, 2e-8] {
+                let c = [
+                    p(0.0, 0.0, 0.0),
+                    p(4.0, 0.0, 0.0),
+                    p(4.0, width, 0.0),
+                    p(0.0, width, 0.0),
+                ]
+                .map(pose);
+                let strip = near(&segment(c[0], c[1]), &[segment(c[2], c[3])], &[c[2], c[3]]);
+                below(strip, width, width * 1e-5, &format!("a strip {width} wide, {what}"));
+            }
+            let apex = pose(p(3.0, 1.0, 0.0));
+            let base = segment(pose(p(0.0, 0.0, 0.0)), pose(p(1.0, 0.0, 0.0)));
+            below(
+                near(&base, &[], &[apex]),
+                5.0_f64.sqrt(),
+                1e-9,
+                &format!("a triangle, {what}"),
+            );
+            let h = 0.75_f64.sqrt();
+            let hex = [
+                p(0.0, 0.0, 0.0),
+                p(1.0, 0.0, 0.0),
+                p(1.5, h, 0.0),
+                p(1.0, 2.0 * h, 0.0),
+                p(0.0, 2.0 * h, 0.0),
+                p(-0.5, h, 0.0),
+            ]
+            .map(pose);
+            let far: Vec<_> = (2..5).map(|k| segment(hex[k], hex[k + 1])).collect();
+            below(
+                near(&segment(hex[0], hex[1]), &far, &hex[2..]),
+                1.0,
+                5e-3,
+                &format!("a hexagon, {what}"),
+            );
+        }
+        let quarter = (0.0, core::f64::consts::FRAC_PI_2);
+        below(
+            near(&(circle(2.0), quarter), &[(circle(2.0 - 1e-5), quarter)], &[]),
+            1e-5,
+            1e-12,
+            "a thin washer",
+        );
+        let ellipse = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            1.0,
+            0.5,
+        ));
+        let facing = Curve3::circle(p(3.0, 0.0, 0.0), v(0.0, 0.0, 1.0), 1.0, v(1.0, 0.0, 0.0));
+        let half = core::f64::consts::FRAC_PI_2;
+        below(
+            near(&(ellipse, (-half, half)), &[(facing, (half, 3.0 * half))], &[]),
+            1.0,
+            1e-2,
+            "an arc against an arc",
+        );
+        let base = segment(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
+        assert_eq!(near(&base, &[], &[]), None, "no part");
+        let unread = Strangers::new(vec![None], vec![p(0.0, 5.0, 0.0)])
+            .near_from_edge(&Chords::of(&base.0, base.1))
+            .map(|run| run.length());
+        assert_eq!(unread, Some(0.0), "a part with no geometry");
+    }
+
+    /// **The near run from a vertex** is the least distance to a part
+    /// that does not hold it: a segment a metre off, whose ends stand
+    /// `√2` away, reads the metre; nearer the vertex a lone vertex reads
+    /// its own distance.
+    #[test]
+    fn the_near_run_from_a_vertex_is_to_the_nearest_part() {
+        let wall = segment(p(1.0, -1.0, 0.0), p(1.0, 1.0, 0.0));
+        let chords = Chords::of(&wall.0, wall.1);
+        let from = |vertices: Vec<Point3<f64>>| {
+            Strangers::new(vec![Some(&chords)], vertices)
+                .near_from_vertex(p(0.0, 0.0, 0.0))
+                .map(|run| run.length())
+        };
+        below(from(vec![p(1.0, 1.0, 0.0)]), 1.0, 1e-12, "the segment");
+        below(from(vec![p(0.0, 0.25, 0.0)]), 0.25, 1e-12, "a nearer vertex");
+    }
+
+    /// **At a box scalar the near run of a thin strip is certified and
+    /// its width**: a wall two bands tall, in a generic pose a hundred
+    /// units out, read as enclosures. Red where a segment's distance
+    /// from a line parallel to it is read through a quotient (the
+    /// enclosure of the divisor holds zero and the run crosses to no
+    /// lane), or the gap is a difference of absolute supports (the run
+    /// then reads a fraction of the width).
+    #[test]
+    fn a_thin_strips_near_run_is_certified_at_a_box_scalar() {
+        use geom_core::Bounds as _;
+        let iv = geom_core::Interval::from_f64;
+        let lift = |q: Point3<f64>| Point3::new(iv(q.x), iv(q.y), iv(q.z));
+        let edge = |a: Point3<f64>, b: Point3<f64>| {
+            let (a, b) = (lift(a), lift(b));
+            let (dir, length) = geom_core::UnitVec3::chord(b - a);
+            (Curve3::line(a, dir), (iv(0.0), length))
+        };
+        let width = 2e-8;
+        let c = [
+            p(0.0, 0.0, 0.0),
+            p(1.0, 0.0, 0.0),
+            p(1.0, width, 0.0),
+            p(0.0, width, 0.0),
+        ]
+        .map(posed);
+        let (shared, far) = (edge(c[0], c[1]), edge(c[2], c[3]));
+        let chords = Chords::of(&far.0, far.1);
+        let run = Strangers::new(vec![Some(&chords)], vec![lift(c[2]), lift(c[3])])
+            .near_from_edge(&Chords::of(&shared.0, shared.1))
+            .expect("a near run")
+            .length();
+        assert!(run.is_certified(), "certified: {run:?}");
+        assert!(
+            run.lo() > width * 0.999 && run.lo() <= width * (1.0 + 1e-9),
+            "the wall's height: {run:?}"
+        );
+    }
+
     /// **A face's run from a line edge is across it, not along it.** A
     /// strip 4 along the `x` axis and 0.05 across: its run from the edge
     /// on the axis is 0.05, where its farthest station from that edge's
