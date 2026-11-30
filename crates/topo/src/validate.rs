@@ -7883,11 +7883,9 @@ pub(crate) fn tier3_local_checks_marked<
         );
         reaches.insert(edge_key, reach);
         for face in [sides.plus.face, sides.minus.face] {
-            facts.keep_edge_run(
-                face,
-                edge_key,
-                wedges.run_from_edge(face, curve.carrier(), (t0, t1)),
-            );
+            if let Some(run) = wedges.run_from_edge(face, edge_key) {
+                facts.keep_edge_run(face, edge_key, run);
+            }
         }
         if let Err(error) = crate::policy_lane::recertify_stated(
             crate::policy_lane::Origin::Callers,

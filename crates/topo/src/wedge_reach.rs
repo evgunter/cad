@@ -3,10 +3,11 @@
 //! check 4, certification of an `Intersection` or `TangentIntersection`,
 //! and the must-carry rule wherever a door decides what a join stores
 //! pass it to [`geom_brep::folded_lever_arm`]. The embedding question
-//! does not lever at it: it reads each face's run from what a pair
-//! shares, measured across it ([`WedgeReach::run_from_edge`],
+//! does not lever at it: it reads how far each face runs out from what
+//! a pair shares to where it first ends ([`WedgeReach::run_from_edge`],
 //! [`WedgeReach::run_from_vertex`]), which tier 3 keeps beside its
-//! verdict ([`crate::Tier3Facts`]).
+//! verdict ([`crate::Tier3Facts`]). Which parts of a face's boundary do
+//! not meet what a pair shares is decided here, by key ([`Keyed`]).
 //!
 //! A dihedral is how far the two faces separate as they leave the edge,
 //! so it is levered at how far they run (D4 ¶1's face extent) and how
@@ -49,7 +50,9 @@ use geom_core::{Band, Decide, Lever, Margin, Point3, Sign, Vec3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId, FaceKey};
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 use crate::live::BoundaryMember;
 use crate::validate::decide;
 
@@ -140,15 +143,128 @@ pub struct WedgeReach<'a, T: Decide> {
     body: &'a Body<T>,
     points: RefCell<SecondaryMap<FaceKey, Rc<[Point3<T>]>>>,
     stations: RefCell<SecondaryMap<FaceKey, Rc<Stations<T>>>>,
+    chords: RefCell<SecondaryMap<EdgeKey, Rc<geom_brep::Chords<T>>>>,
+}
+
+/// One edge of a face's boundary, by key: its end vertices, how many
+/// times the face uses it, and its geometry as the near run reads it
+/// (`None` for an edge with no certified curve).
+#[derive(Clone, Debug)]
+pub(crate) struct Part<T: geom_core::Real> {
+    pub(crate) ends: [VertexKey; 2],
+    pub(crate) uses: usize,
+    pub(crate) chords: Option<Rc<geom_brep::Chords<T>>>,
+}
+
+/// **A face's whole boundary by key**: every edge of every loop, and
+/// every vertex, a lone one too. The one place it is decided which parts
+/// of the boundary do not meet what two faces share
+/// (`docs/DESIGN.md` `[topology.tiers]`: "an edge with no vertex on it,
+/// a vertex off it"), for tier 3 over a body and for a fixture over its
+/// lifted boundary alike.
+#[derive(Clone, Debug)]
+pub(crate) struct Keyed<T: geom_core::Real> {
+    pub(crate) edges: BTreeMap<EdgeKey, Part<T>>,
+    pub(crate) vertices: BTreeMap<VertexKey, Point3<T>>,
+}
+
+/// The face a shared edge's other side is ([`Keyed::near_from_edge`]).
+pub(crate) enum Beside<'a, T: geom_core::Real> {
+    /// Another face, with its boundary.
+    Face(&'a Keyed<T>),
+    /// The face itself, across a seam.
+    Itself,
+    /// No face is held: a fixture's one boundary. What is shared is then
+    /// the edge alone, which never names fewer strangers than a face
+    /// would.
+    #[cfg(test)]
+    Alone,
+}
+
+impl<T: geom_core::spline::SpanLocate> Keyed<T> {
+    /// The parts with no vertex among `met`, less the edges `shared`.
+    fn strangers(
+        &self,
+        shared: impl Fn(EdgeKey, &Part<T>) -> bool,
+        met: &BTreeSet<VertexKey>,
+    ) -> geom_brep::Strangers<'_, T> {
+        geom_brep::Strangers::new(
+            self.edges
+                .iter()
+                .filter(|&(&key, part)| {
+                    !shared(key, part) && part.ends.iter().all(|end| !met.contains(end))
+                })
+                .map(|(_, part)| part.chords.as_deref())
+                .collect(),
+            self.vertices
+                .iter()
+                .filter(|(vertex, _)| !met.contains(vertex))
+                .map(|(_, &point)| point)
+                .collect(),
+        )
+    }
+
+    /// **The near run from `edge`, whose other side is `beside`**: the
+    /// outer `None` where the edge is off the face or has no readable
+    /// geometry.
+    ///
+    /// **What the two faces share is every cell on both**: each edge on
+    /// both (one the face uses twice, across a seam) and each vertex on
+    /// both. Not the edge's own two ends: a rim cut into four arcs is
+    /// shared whole by a cap and a wall, and read from one arc by its own
+    /// ends the arc across from it would be a part that "does not meet",
+    /// a quarter turn's chord away, where the cap runs its radius.
+    /// Distances are from `edge`'s own span.
+    pub(crate) fn near_from_edge(
+        &self,
+        edge: EdgeKey,
+        beside: &Beside<'_, T>,
+    ) -> Option<Option<geom_core::Lever<T>>> {
+        let from = self.edges.get(&edge)?.chords.as_deref()?;
+        let shared = |key: EdgeKey, part: &Part<T>| match beside {
+            Beside::Face(other) => other.edges.contains_key(&key),
+            Beside::Itself => part.uses > 1,
+            #[cfg(test)]
+            Beside::Alone => key == edge,
+        };
+        let mut met: BTreeSet<VertexKey> = self
+            .edges
+            .iter()
+            .filter(|&(&key, part)| shared(key, part))
+            .flat_map(|(_, part)| part.ends)
+            .collect();
+        if let Beside::Face(other) = beside {
+            met.extend(
+                self.vertices
+                    .keys()
+                    .filter(|vertex| other.vertices.contains_key(vertex)),
+            );
+        }
+        Some(self.strangers(shared, &met).near_from_edge(from))
+    }
+
+    /// **The near run from `vertex`, at `at`**: from the parts of the
+    /// boundary that do not hold it. A vertex is shared alone by several
+    /// faces at once, so the parts are the face's own and not a pair's:
+    /// never fewer than a pair's would be, so never a longer run.
+    pub(crate) fn near_from_vertex(
+        &self,
+        vertex: VertexKey,
+        at: Point3<T>,
+    ) -> Option<geom_core::Lever<T>> {
+        self.strangers(|_, _| false, &BTreeSet::from([vertex]))
+            .near_from_vertex(at)
+    }
 }
 
 /// One edge of a face's boundary as the crossing count reads it: its
 /// carrier, its span, and how many times the face uses it.
 pub(crate) type Used<T> = (Curve3<T>, (T, T), usize);
 
-/// A face's boundary stations.
+/// A face's boundary stations, and its boundary by key.
 struct Stations<T: Decide> {
     of: geom_brep::BoundaryStations<T>,
+    keyed: Keyed<T>,
 }
 
 impl<'a, T: Decide> WedgeReach<'a, T> {
@@ -159,65 +275,130 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
             body,
             points: RefCell::new(SecondaryMap::new()),
             stations: RefCell::new(SecondaryMap::new()),
+            chords: RefCell::new(SecondaryMap::new()),
         }
     }
 
-    /// **How far `face` runs from the edge on `carrier` over `span`**,
-    /// measured across it and from below, as its boundary stations read
-    /// it ([`geom_brep::BoundaryStations::run_from_edge`]). **A face that
-    /// spans the closed curve the edge lies on** (a disc on its rim, a
-    /// cap, a tilted cut) has every station on that curve and reads a
-    /// rounding here: the embedding question raises that run, where it
-    /// reads it (`injective::Facts::of`, by [`spanned`]), and that is
-    /// the one place the raise is made
+    /// **How far `face` runs out from its `edge` to where it first
+    /// ends** ([`geom_brep::Run`]), each part from below: the near run,
+    /// from the edge's own span to the parts of the face's boundary that
+    /// do not meet what the face shares with the edge's other face
+    /// ([`Keyed::near_from_edge`]); and the far run, as the face's
+    /// boundary stations read it
+    /// ([`geom_brep::BoundaryStations::run_from_edge`]). `None` for an
+    /// edge with no certified curve, or off the face.
+    ///
+    /// **A face that spans the closed curve the edge lies on** (a disc
+    /// on its rim, a cap, a tilted cut) has every station on that curve
+    /// and reads a rounding for its far run here: the embedding question
+    /// raises it where it reads it (`injective::Facts::of`, by
+    /// [`spanned`]), the one place the raise is made
     /// (`work/embed/a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3.md`).
-    /// The extent the embedding question levers a pair's parting at is
-    /// the lesser of the two faces' runs. Not the reach above, which is
-    /// the farther face's, from the edge's middle.
+    /// The extent the question levers a pair's parting at is the lesser
+    /// of the two faces' runs. Not the reach above, which is the farther
+    /// face's, from the edge's middle.
+    ///
+    /// Nothing here decides: the near run is distances, least and
+    /// greatest, at the body's scalar.
     ///
     /// # Panics
     ///
     /// As [`wedge_reach`].
     #[must_use]
-    pub fn run_from_edge(
+    pub fn run_from_edge(&self, face: FaceKey, edge: EdgeKey) -> Option<geom_brep::Run<T>> {
+        let curve = self.body.proven_edge(edge).certified()?;
+        let stations = self.face_stations(face);
+        let far = stations.of.run_from_edge(curve.carrier(), curve.params());
+        let other = edge_faces(self.body, edge)
+            .into_iter()
+            .find(|&f| f != face)
+            .map(|f| self.face_stations(f));
+        let beside = other
+            .as_ref()
+            .map_or(Beside::Itself, |other| Beside::Face(&other.keyed));
+        Some(geom_brep::Run::new(
+            stations.keyed.near_from_edge(edge, &beside)?,
+            far,
+        ))
+    }
+
+    /// **How far `face` runs out from `vertex`, at `at`, to where it
+    /// first ends**: the near run from the parts of its boundary that do
+    /// not hold the vertex ([`Keyed::near_from_vertex`]), and the far
+    /// run ([`geom_brep::BoundaryStations::run_from_vertex`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`wedge_reach`].
+    #[must_use]
+    pub fn run_from_vertex(
         &self,
         face: FaceKey,
-        carrier: &Curve3<T>,
-        span: (T, T),
-    ) -> geom_core::Lever<T> {
-        self.face_stations(face).of.run_from_edge(carrier, span)
+        vertex: VertexKey,
+        at: Point3<T>,
+    ) -> geom_brep::Run<T> {
+        let stations = self.face_stations(face);
+        geom_brep::Run::new(
+            stations.keyed.near_from_vertex(vertex, at),
+            stations.of.run_from_vertex(at),
+        )
     }
 
-    /// **How far `face` runs from `vertex`**, from below
-    /// ([`geom_brep::BoundaryStations::run_from_vertex`]).
-    ///
-    /// # Panics
-    ///
-    /// As [`wedge_reach`].
-    #[must_use]
-    pub fn run_from_vertex(&self, face: FaceKey, vertex: Point3<T>) -> geom_core::Lever<T> {
-        self.face_stations(face).of.run_from_vertex(vertex)
+    /// `edge` as the near run reads it, built once.
+    fn edge_chords(&self, edge: crate::live::EdgeView<'_, T>) -> Option<Rc<geom_brep::Chords<T>>> {
+        if let Some(chords) = self.chords.borrow().get(edge.key()) {
+            return Some(Rc::clone(chords));
+        }
+        let curve = edge.certified()?;
+        let chords = Rc::new(geom_brep::Chords::of(curve.carrier(), curve.params()));
+        self.chords.borrow_mut().insert(edge.key(), Rc::clone(&chords));
+        Some(chords)
     }
 
-    /// `face`'s boundary stations: each certified edge of its loops
-    /// once, and each lone vertex. Collected on first ask.
+    /// `face`'s boundary stations (each certified edge of its loops
+    /// once, and each lone vertex) and its boundary by key. Collected on
+    /// first ask.
     fn face_stations(&self, face: FaceKey) -> Rc<Stations<T>> {
         if let Some(stations) = self.stations.borrow().get(face) {
             return Rc::clone(stations);
         }
         let body = self.body;
         let view = body.proven_face(face);
-        let (mut edges, mut lone) = (std::collections::BTreeMap::new(), Vec::new());
+        let (mut edges, mut lone) = (BTreeMap::new(), Vec::new());
+        let mut vertices = BTreeMap::new();
         for (_, members, _) in view.boundary_by_loop() {
             for member in members {
                 match member {
-                    BoundaryMember::Isolated { point, .. } => lone.push(point),
-                    BoundaryMember::Edge { edge, .. } => {
+                    BoundaryMember::Isolated { vertex, point } => {
+                        lone.push(point);
+                        vertices.insert(vertex, point);
+                    }
+                    BoundaryMember::Edge { edge, he, half } => {
                         edges.entry(edge.key()).or_insert((edge, 0_usize)).1 += 1;
+                        vertices.entry(half.start).or_insert_with(|| {
+                            body.linked_vertex_point(half.start, EntityId::HalfEdge(he), "start")
+                        });
                     }
                 }
             }
         }
+        let keyed = Keyed {
+            edges: edges
+                .iter()
+                .map(|(&key, &(edge, uses))| {
+                    let (start, end) = body.edge_vertices(key).unwrap_or_else(|| {
+                        unreachable!("{key:?}, an edge of live {face:?}, has no ends")
+                    });
+                    let part = Part {
+                        ends: [start, end],
+                        uses,
+                        chords: self.edge_chords(edge),
+                    };
+                    (key, part)
+                })
+                .collect(),
+            vertices,
+        };
         let stations = Rc::new(Stations {
             of: geom_brep::BoundaryStations::of_boundary(
                 edges.values().filter_map(|&(edge, _)| {
@@ -226,6 +407,7 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
                 }),
                 lone,
             ),
+            keyed,
         });
         self.stations
             .borrow_mut()

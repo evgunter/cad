@@ -1298,12 +1298,51 @@ impl<T: Real> Reach<T> {
     }
 }
 
-/// **How far a face runs from what it shares with another**: the
-/// supremum, over the face, of the distance from the shared locus (a
-/// shared edge's whole carrier line or conic; a shared vertex). Two faces
-/// are compared only where both exist, so a reading of how they part is
-/// levered at the lesser of their two runs
-/// (`docs/DESIGN.md` `[topology.tiers]`).
+/// **How far a face runs out from what it shares with another, to where
+/// it first ends** (`docs/DESIGN.md` `[topology.tiers]`): the lesser of
+/// two lengths, each read from below.
+///
+/// - `near`: the least distance from the shared cell's own span to a
+///   part of the face's boundary that does not meet what the two faces
+///   share ([`Strangers`]). `None` for a face with no such part (an end
+///   cap on its rim, a half-disc, a triangle beside its base's two
+///   neighbours), which runs to its own far side.
+/// - `far`: the farthest the face stands from the shared locus
+///   ([`BoundaryStations`]). It caps the near run: a part standing past
+///   the shared edge's end can be farther from the edge's span than the
+///   face is from the edge's line.
+#[derive(Clone, Copy, Debug)]
+pub struct Run<T> {
+    near: Option<Lever<T>>,
+    far: Lever<T>,
+}
+
+impl<T: Real> Run<T> {
+    /// A run of these two readings.
+    pub fn new(near: Option<Lever<T>>, far: Lever<T>) -> Self {
+        Self { near, far }
+    }
+
+    /// The near run; `None` where no part of the boundary fails to meet
+    /// what is shared.
+    pub fn near(&self) -> Option<Lever<T>> {
+        self.near
+    }
+
+    /// The far run.
+    pub fn far(&self) -> Lever<T> {
+        self.far
+    }
+
+    /// The run: the near one, never past the far one.
+    pub fn lever(&self) -> Lever<T> {
+        self.near.map_or(self.far, |near| near.min(self.far))
+    }
+}
+
+/// **How far a face stands from what it shares with another, at its far
+/// side**: the supremum, over the face, of the distance from the shared
+/// locus (a shared edge's whole carrier line or conic; a shared vertex).
 ///
 /// **Every reading here is a lower bound of that supremum, never more**:
 /// a lever past the run reads a pair more definitely than its faces
@@ -1364,6 +1403,231 @@ impl<T: SpanLocate> BoundaryStations<T> {
     /// it, each distance exact.
     pub fn run_from_vertex(&self, vertex: Point3<T>) -> Lever<T> {
         points_lever_from(vertex, self.0.iter().copied())
+    }
+}
+
+/// **One piece of an edge read as a segment**: the chord between the
+/// carrier's points at the piece's ends, run on to the piece's cover's
+/// range along it, with the piece's bulge off the chord's line. Every
+/// point of the piece is within `bulge` of the segment `a..b`: its foot
+/// on the chord's line lies in the cover's range along it, and it stands
+/// no farther off the line than the cover does.
+#[derive(Clone, Debug)]
+struct Chord<T: Real> {
+    a: Point3<T>,
+    b: Point3<T>,
+    /// The cover's FAR distance from the chord's line; `None` for a piece
+    /// with no cover, which is then read as no distance from anything.
+    bulge: Option<T>,
+    /// A curved piece's cover, for the reading about a shared circle.
+    cover: Option<Cover<T>>,
+}
+
+impl<T: SpanLocate> Chord<T> {
+    /// A straight piece: the segment itself.
+    fn straight(a: Point3<T>, b: Point3<T>) -> Self {
+        Self {
+            a,
+            b,
+            bulge: Some(T::zero()),
+            cover: None,
+        }
+    }
+
+    /// A curved piece of `carrier` over `(t0, t1)` under `cover`.
+    fn curved(carrier: &Curve3<T>, (t0, t1): (T, T), cover: Option<Cover<T>>) -> Self {
+        let (p, q) = (carrier.eval(t0), carrier.eval(t1));
+        let Some(cover) = cover else {
+            return Self {
+                a: p,
+                b: q,
+                bulge: None,
+                cover: None,
+            };
+        };
+        let line = Line {
+            origin: p,
+            dir: UnitVec3::chord(q - p).0,
+        };
+        let u = line.dir.get();
+        let base = (p - Point3::origin()).dot(u);
+        let (lo, hi) = cover.range_along(u);
+        Self {
+            a: line.at((lo - base).min(T::zero())),
+            b: line.at((hi - base).max((q - p).norm())),
+            bulge: Some(cover.range_about(&Around::Line(line)).1),
+            cover: Some(cover),
+        }
+    }
+
+    /// **The least distance between this piece and `other`, from below.**
+    ///
+    /// Read off this chord's line, differences first. A point of
+    /// `other`'s segment has an offset off the line that is affine along
+    /// the segment, so its length is at least its part along any one
+    /// direction, taken here as the two ends' offsets' mean; and its
+    /// coordinate along the line stands outside this chord's own range by
+    /// at least the gap between the two ranges. The two are square to one
+    /// another. Each piece is within its bulge of its segment, so both
+    /// bulges come off. Exact for a point and for a parallel segment.
+    ///
+    /// Nothing is read through a cover's own near distance: a segment's
+    /// from a line parallel to it divides by an enclosure holding zero,
+    /// and an arc's from a line in the arc's plane reads zero.
+    fn below(&self, other: &Self) -> T {
+        let (Some(mine), Some(theirs)) = (self.bulge, other.bulge) else {
+            return T::zero();
+        };
+        let line = Line {
+            origin: self.a,
+            dir: UnitVec3::chord(self.b - self.a).0,
+        };
+        let u = line.dir.get();
+        let (w0, w1) = (line.offset(other.a), line.offset(other.b));
+        let toward = w0 + w1;
+        // A mean offset of no length names no direction and reads no
+        // distance off the line; the floor only keeps the quotient a
+        // number there.
+        let perp = w0.dot(toward).min(w1.dot(toward)).max(T::zero())
+            / toward.norm().max(T::from_f64(f64::MIN_POSITIVE));
+        let (c0, c1) = ((other.a - self.a).dot(u), (other.b - self.a).dot(u));
+        let len = (self.b - self.a).norm();
+        let out = (c0.min(c1) - len).max(T::zero() - c0.max(c1)).max(T::zero());
+        ((perp.powi(2) + out.powi(2)).sqrt() - mine - theirs).max(T::zero())
+    }
+
+    /// The least distance between this piece and the point `p`, from
+    /// below: `p`'s distance from the segment, less the bulge.
+    fn below_point(&self, p: Point3<T>) -> T {
+        let Some(bulge) = self.bulge else {
+            return T::zero();
+        };
+        let line = Line {
+            origin: self.a,
+            dir: UnitVec3::chord(self.b - self.a).0,
+        };
+        (line.distance_within(p, (T::zero(), (self.b - self.a).norm())) - bulge).max(T::zero())
+    }
+}
+
+/// **An edge as the near run reads it** ([`Run`]): in pieces, each a
+/// [`Chord`]. A line edge is also kept whole, as the one segment a
+/// distance is read FROM; as a stranger it is read in pieces like any
+/// other, since a piece is read off the shared chord's line by one
+/// direction and a long skew segment under-reads there.
+#[derive(Clone, Debug)]
+pub struct Chords<T: Real> {
+    whole: Option<Chord<T>>,
+    pieces: Vec<Chord<T>>,
+    /// The whole circle a circular edge lies on.
+    round: Option<Around<T>>,
+}
+
+impl<T: SpanLocate> Chords<T> {
+    /// The edge on `carrier` over `span`.
+    pub fn of(carrier: &Curve3<T>, span: (T, T)) -> Self {
+        if carrier.as_line().is_some() {
+            return Self {
+                whole: Some(Chord::straight(carrier.eval(span.0), carrier.eval(span.1))),
+                pieces: halved(span)
+                    .into_iter()
+                    .map(|(t0, t1)| Chord::straight(carrier.eval(t0), carrier.eval(t1)))
+                    .collect(),
+                round: None,
+            };
+        }
+        Self {
+            whole: None,
+            pieces: span_pieces(carrier, span)
+                .into_iter()
+                .map(|(piece, cover)| Chord::curved(carrier, piece, cover))
+                .collect(),
+            round: carrier
+                .as_circle()
+                .zip(centre_line(carrier))
+                .map(|(circle, axis)| {
+                    Around::Circle(Core {
+                        axis,
+                        radius: circle.radius(),
+                    })
+                }),
+        }
+    }
+
+    /// The pieces a distance is read from.
+    fn from(&self) -> &[Chord<T>] {
+        self.whole.as_ref().map_or(&self.pieces, core::slice::from_ref)
+    }
+}
+
+/// **The parts of a face's boundary that do not meet what it shares
+/// with another face**: edges with no vertex on the shared cells, and
+/// vertices off them. Which parts those are is the caller's, by key; an
+/// edge with no readable geometry is `None`, and reads as no distance
+/// from anything: a part that cannot be bounded from below under-reads,
+/// it is never skipped.
+#[derive(Clone, Debug)]
+pub struct Strangers<'a, T: Real> {
+    edges: Vec<Option<&'a Chords<T>>>,
+    vertices: Vec<Point3<T>>,
+}
+
+impl<'a, T: SpanLocate> Strangers<'a, T> {
+    /// These parts.
+    pub fn new(edges: Vec<Option<&'a Chords<T>>>, vertices: Vec<Point3<T>>) -> Self {
+        Self { edges, vertices }
+    }
+
+    /// The least of `read` over every part; `None` where there is none.
+    fn least(
+        &self,
+        piece: impl Fn(&Chord<T>) -> T,
+        vertex: impl Fn(Point3<T>) -> T,
+    ) -> Option<Lever<T>> {
+        let edges = self.edges.iter().flat_map(|edge| match edge {
+            Some(chords) => chords.pieces.iter().map(&piece).collect::<Vec<_>>(),
+            None => vec![T::zero()],
+        });
+        edges
+            .chain(self.vertices.iter().map(|&p| vertex(p)))
+            .reduce(T::min)
+            .map(Lever::of_consumed_extent)
+    }
+
+    /// **The near run from the edge `shared`** ([`Run`]): the least
+    /// distance, from below, between a piece of the shared edge's own
+    /// span and a piece of a stranger ([`Chord::below`]).
+    ///
+    /// Beside a circular shared edge a curved piece and a vertex are
+    /// also read about the whole circle, and the greater bound kept: a
+    /// concentric rim stands its exact distance from the circle, which
+    /// the chords under-read by two bulges, so a washer thinner than a
+    /// bulge would read no width. A line stranger is not read about the
+    /// circle: a segment parallel to the circle's axis has no certified
+    /// near distance from it at a box scalar.
+    pub fn near_from_edge(&self, shared: &Chords<T>) -> Option<Lever<T>> {
+        let chordal = |other: &Chord<T>| {
+            shared
+                .from()
+                .iter()
+                .map(|piece| piece.below(other))
+                .reduce(T::min)
+                .unwrap_or_else(T::zero)
+        };
+        let about = |cover: Option<Cover<T>>, d: T| match (&shared.round, cover) {
+            (Some(circle), Some(cover)) => d.max(cover.range_about(circle).0),
+            _ => d,
+        };
+        self.least(
+            |piece| about(piece.cover.clone(), chordal(piece)),
+            |p| about(Cover::points(vec![p]), chordal(&Chord::straight(p, p))),
+        )
+    }
+
+    /// **The near run from the vertex at `shared`**: the least distance,
+    /// from below, from it to a piece of a stranger.
+    pub fn near_from_vertex(&self, shared: Point3<T>) -> Option<Lever<T>> {
+        self.least(|piece| piece.below_point(shared), |p| (p - shared).norm())
     }
 }
 
@@ -1437,6 +1701,14 @@ pub type SpanPiece<T> = ((T, T), Option<Cover<T>>);
 /// **A carrier over `span` in `2^` [`LOCUS_HALVINGS`] equal pieces**:
 /// each piece's span and its cover, `None` for a piece with none.
 pub fn span_pieces<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> Vec<SpanPiece<T>> {
+    halved(span)
+        .into_iter()
+        .map(|(t0, t1)| ((t0, t1), carrier.cover_over(ParamWindow::new(t0, t1)).ok()))
+        .collect()
+}
+
+/// `span` in `2^` [`LOCUS_HALVINGS`] equal pieces.
+fn halved<T: Real>(span: (T, T)) -> Vec<(T, T)> {
     let mut spans = vec![span];
     for _ in 0..LOCUS_HALVINGS {
         spans = spans
@@ -1448,9 +1720,6 @@ pub fn span_pieces<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> Vec<Span
             .collect();
     }
     spans
-        .into_iter()
-        .map(|(t0, t1)| ((t0, t1), carrier.cover_over(ParamWindow::new(t0, t1)).ok()))
-        .collect()
 }
 
 /// How many times a span is halved into pieces ([`span_pieces`]).
