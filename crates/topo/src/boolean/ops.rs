@@ -11934,3 +11934,59 @@ mod witness_rows {
         );
     }
 }
+
+/// **The sphere cut's arc decides its seam off the raw offset**
+/// ([`meridian_arc`], `bool_sphere_cut_arc_seam`): a low end square to the
+/// meridian's axis states the frame `w` and `from / r` give, bit for bit;
+/// one on the axis refuses as degenerate; and one off the axis by less
+/// than the band, whose normalized offset would read as a unit seam,
+/// does not decide. Mutants: the decision dropped (the on-axis end
+/// mints a poisoned frame) reds both rows; the offset normalized before
+/// it is decided (the band read off a unit length) reds the in-band row.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod meridian_arc_rows {
+    use super::meridian_arc;
+    use geom_core::{Band, Point3, Tol, UnitVec3Error, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    #[test]
+    fn the_cut_arcs_seam_is_its_raw_offset_decided() {
+        let (center, w, r) = (Point3::new(1.0, -2.0, 0.5), Vec3::new(0.0, 0.0, -1.0), 2.0);
+        let from = Vec3::new(0.0, 2.0, 0.0);
+        let Ok(frame) = meridian_arc(center, w, (from, r), band()) else {
+            panic!("a seam square to the axis is a direction");
+        };
+        let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
+        assert_eq!(
+            [
+                frame.origin() - Point3::origin(),
+                frame.axis(),
+                frame.u_ref()
+            ]
+            .map(bits),
+            [center - Point3::origin(), w, from / r].map(bits),
+            "the frame the axis and the seam state"
+        );
+        assert!(
+            matches!(
+                meridian_arc(center, w, (Vec3::new(0.0, 0.0, 2.0), r), band()),
+                Err(UnitVec3Error::Degenerate)
+            ),
+            "a low end on the axis has no seam"
+        );
+    }
+
+    #[test]
+    fn a_low_end_off_the_axis_inside_the_band_is_not_a_seam() {
+        let (center, w, r) = (Point3::new(1.0, -2.0, 0.5), Vec3::new(0.0, 0.0, -1.0), 2.0);
+        let near = Vec3::new(0.0, 0.5 * band().zero(), 2.0);
+        assert!(
+            meridian_arc(center, w, (near, r), band()).is_err(),
+            "a low end off the axis inside the band is not decided a seam"
+        );
+    }
+}
