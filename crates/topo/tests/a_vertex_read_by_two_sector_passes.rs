@@ -71,7 +71,7 @@ use geom_core::{Band, Point3, Tol, Vec3};
 use topo::test_support::VolumeOracle;
 use topo::{
     AlongFace, AtRestBody, BooleanError, BooleanErrorKind, BooleanOp, BooleanResult, CensusContact,
-    EntityId, Operand, SectorRead, SideCode, SolidContainment, ValidationError, intersect,
+    EntityId, Operand, SectorRead, SideCode, SiteKey, SolidContainment, ValidationError, intersect,
     mass_properties, point_in_solid, point_in_solid_of, readback, subtract, union,
     validate_geometric, validate_pseudomanifold,
 };
@@ -569,6 +569,16 @@ fn builds_where(
     held
 }
 
+/// A refusal's site as `(operand, key)`, its points checked absent.
+fn site_of(err: &BooleanError) -> Vec<(Operand, SiteKey)> {
+    let site = err.site();
+    assert!(
+        site.iter().all(|e| e.point.is_none()),
+        "no site point: {site:?}"
+    );
+    site.iter().map(|e| (e.side, e.key)).collect()
+}
+
 /// Every op on `(x, y)`, in both orders, refuses on a vertex of `x`'s
 /// operand that touches the top and pairs with a partner along it, its
 /// apex at [`MEET`] or one the sweep mints where `x`'s edge crosses the
@@ -597,14 +607,24 @@ fn refuses_beside_the_ray(
     ] {
         let crosses = crossing.contains(&what);
         let what = format!("{label}, {}, {what}", pose.label);
+        let site = r.as_ref().err().map(site_of).unwrap_or_default();
         match r {
             Err(BooleanError::PartnerAlongFace {
                 operand,
                 vertex,
+                face,
                 partner,
                 along,
-                ..
             }) => {
+                assert_eq!(
+                    site,
+                    [
+                        (x_is, SiteKey::Vertex(vertex)),
+                        (x_is.other(), SiteKey::Face(face)),
+                        (x_is.other(), SiteKey::Vertex(partner)),
+                    ],
+                    "{what}: the site is the vertex, the face it touches and its partner"
+                );
                 assert!(
                     !crosses,
                     "{what}: refuses at the crossing pierce, got {along:?}"
@@ -619,9 +639,20 @@ fn refuses_beside_the_ray(
             Err(BooleanError::VertexReadTwice {
                 operand,
                 vertex,
-                reads: [SectorRead::Pierce(_), SectorRead::Pair(partner)],
+                reads: [SectorRead::Pierce(pierced), SectorRead::Pair(partner)],
                 ..
             }) => {
+                assert_eq!(
+                    site.get(..3),
+                    Some(
+                        &[
+                            (x_is, SiteKey::Vertex(vertex)),
+                            (x_is.other(), SiteKey::Face(pierced)),
+                            (x_is.other(), SiteKey::Vertex(partner)),
+                        ][..]
+                    ),
+                    "{what}: the site opens on the vertex, the face it pierces and its partner"
+                );
                 assert!(crosses, "{what}: refuses {how:?}, got the crossing pierce");
                 assert_eq!(operand, x_is, "{what}: the touching operand");
                 assert!(
@@ -660,6 +691,7 @@ fn refuses(
         ("y ∩ x", Operand::B, intersect(y, x, t())),
     ] {
         let what = format!("{label}, {}, {what}", pose.label);
+        let site = r.as_ref().err().map(site_of).unwrap_or_default();
         match r {
             Err(BooleanError::VertexReadTwice {
                 operand,
@@ -667,6 +699,21 @@ fn refuses(
                 reads: [SectorRead::Pierce(first), next],
                 ..
             }) => {
+                let cited_next = match next {
+                    SectorRead::Pierce(f) => SiteKey::Face(f),
+                    SectorRead::Pair(v) => SiteKey::Vertex(v),
+                };
+                assert_eq!(
+                    site.get(..3),
+                    Some(
+                        &[
+                            (x_is, SiteKey::Vertex(vertex)),
+                            (x_is.other(), SiteKey::Face(first)),
+                            (x_is.other(), cited_next),
+                        ][..]
+                    ),
+                    "{what}: the site opens on the vertex and its two reads"
+                );
                 assert_eq!(operand, x_is, "{what}: the operand read twice");
                 if minted {
                     assert!(

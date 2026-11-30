@@ -2,12 +2,11 @@
 id: a-node-failure-carries-its-site-as-stable-names
 kind: issue
 title: a node's failure carries no site the picture can light: the evaluator wraps BooleanError bare and keeps Blend's edge as a one-off
-status: parked
+status: open
 opened: 2026-11-30
 priority: P1
 cost: M
 parent: a-failed-boolean-hides-its-operands-and-marks-no-failure-site
-blocked_on: [boolean-error-names-the-entities-it-cites]
 ---
 
 
@@ -28,3 +27,12 @@ member }}` (a defect in its own right).
 Ground: `crates/editor-core/src/eval/` is claimed by BORDERS, TALLY and
 others; this row sits here as the blocker of VGEOM's P1. Announce on the
 owners' logs before landing.
+
+## Unblocked (2026-11-30)
+
+The kernel accessor landed with `vgeom/boolean-site`:
+`topo::BooleanError::site()` and `topo::NaryRefusal::site()`, entries
+`topo::SiteEntry { side, key, point }`. A key may be one the run
+minted (see `cleavetail/a-refusal-citing-a-minted-vertex-names-nothing-its-input-holds`),
+and a `SiteKey::Shell` stands for a whole shell; both need a
+translation, or a said "not named".
