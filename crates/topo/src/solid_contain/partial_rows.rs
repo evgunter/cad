@@ -181,3 +181,38 @@ fn a_partial_cone_refuses_only_inside_its_ball() {
         through.err()
     );
 }
+
+/// **A trimmable cone's generator-parallel rung is levered over the run
+/// its ball about the apex makes**: on the cone face of half-angle π/4
+/// up to its rim at `z = 2` (the ball's radius `2√2`, its run along the
+/// ray `4√2`), a ray 0.5 outside a generator and turned toward the axis
+/// by `φ`, so that the lead coefficient times the run is 15 of the
+/// band's zero thresholds, has its lead decided and its crossings read.
+/// Red against the ball read at half its radius, whose run puts the
+/// lead in band, so the ray grazes.
+#[test]
+fn a_trimmable_cones_generator_rung_is_levered_over_its_balls_run() {
+    let alpha = core::f64::consts::FRAC_PI_4;
+    let (body, face) = crate::test_support_fixtures::cone_cap(alpha, 2.0, Tol::witness());
+    let charts = SolidFaces::of_body(&body).expect("its faces").charts;
+    let geos = [(
+        face,
+        face_geo(&body, face, &charts, band()).expect("the face's geometry"),
+    )];
+    assert!(
+        matches!(geos[0].1, FaceGeo::Cone { .. }),
+        "a trimmable cone face"
+    );
+    let run = 4.0 * 2f64.sqrt();
+    let phi = 15.0 * band().zero() / run;
+    let d = Vec3::new((alpha - phi).sin(), 0.0, (alpha - phi).cos());
+    let n = Vec3::new(1.0, 0.0, -1.0) * core::f64::consts::FRAC_1_SQRT_2;
+    let ray = geom::Ray::new(
+        Point3::new(1.0, 0.0, 1.0) + n * 0.5 - d * 0.5,
+        geom::stated_direction(d),
+    );
+    assert!(
+        carrier_roots(&geos, &ray, 10.0, band(), SCHEDULE_ROWS).is_ok(),
+        "the lead decides over the run, and the crossings read"
+    );
+}
