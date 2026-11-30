@@ -138,8 +138,8 @@ pub use boundary::{
     BoundaryChart, BoundaryPoint, ChartCorner, ChartEnd, ChartSide, SsiBoundaryContact,
 };
 pub use certify::{
-    CoverStop, OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS, SSI_HULL_WORK, SSI_TUBE_RADIUS,
-    SsiCertificate, SsiLimb, SsiTube,
+    CoverStop, NarrowRung, OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS, SSI_HULL_WORK,
+    SSI_TUBE_RADIUS, SsiCertificate, SsiLimb, SsiTube,
 };
 pub use exhaust::{
     ExhaustLane, Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal,
@@ -1093,19 +1093,14 @@ impl core::fmt::Display for SsiError {
                 verdict,
                 boxes,
                 stop,
-            } => {
-                write!(
-                    f,
-                    "ssi: over its {boxes}-box chain {} is not clear of the zero band (bound \
-                     {:e} m), so a second branch may lie inside the tube",
-                    crate::certify::TUBE_CROSSING_BOUND,
-                    verdict.margin()
-                )?;
-                match stop {
-                    Some(stop) => write!(f, "; the chain was halved until {stop}"),
-                    None => Ok(()),
-                }
-            }
+            } => write!(
+                f,
+                "ssi: over its {boxes}-box chain {} is not clear of the zero band (bound {:e} \
+                 m), so a second branch may lie inside the tube{}",
+                crate::certify::TUBE_CROSSING_BOUND,
+                verdict.margin(),
+                certify::HalvedUntil(*stop)
+            ),
             Self::TubeNotOneArc { rungs, cause } => write!(
                 f,
                 "ssi: at {rungs} rungs the uniqueness tube was a graph but not proved one arc; \
@@ -2199,7 +2194,7 @@ impl SsiDomain {
     }
 
     /// The slab as a enclosure box.
-    fn slab(&self) -> Box3 {
+    pub(crate) fn slab(&self) -> Box3 {
         Box3::around(self.center, self.half_extent)
     }
 
@@ -2563,13 +2558,9 @@ fn branch_tubes(branch: &SsiBranch, pair: (&Surface<f64>, &Surface<f64>)) -> Vec
     ) else {
         return Vec::new();
     };
-    let boxes = certify::tube_boxes(&c, pair, radius);
-    // The chain the certificate counted, or nothing.
-    if u32::try_from(boxes.len()) == Ok(branch.certificate.tube_boxes) {
-        boxes
-    } else {
-        Vec::new()
-    }
+    certify::counted_chain(&c, pair, (radius, branch.certificate.tube_boxes))
+        .map(|chain| chain.into_iter().map(|(b, _, _)| b).collect())
+        .unwrap_or_default()
 }
 
 /// The chart windows of a certified chart-lane branch — the tubes

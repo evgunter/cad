@@ -441,13 +441,29 @@ trait MeanValue {
 /// and `at` the form over the centre's point box. Sound where `f` is
 /// C¹ over `b`, which each form's own refusals secure.
 fn mean_value_met<F: MeanValue>(b: Box3, over: &F, at: impl FnOnce(Box3) -> Option<F>) -> Interval {
-    let c = b.center();
-    let mid = Box3::between(c, c);
-    let Some(centre) = at(mid) else {
+    let about = Centred::of(b);
+    let Some(centre) = at(about.mid) else {
         return Interval::refused();
     };
-    let d = [b.x - mid.x, b.y - mid.y, b.z - mid.z];
-    (centre.residual() + dot(&over.gradient(), &d)).meet(over.residual())
+    (centre.residual() + dot(&over.gradient(), &about.d)).meet(over.residual())
+}
+
+/// **A box about its centre**: the centre's point box, and the box's
+/// offsets from it, which a centred form multiplies its slopes by.
+struct Centred {
+    mid: Box3,
+    d: [Interval; 3],
+}
+
+impl Centred {
+    fn of(b: Box3) -> Self {
+        let c = b.center();
+        let mid = Box3::between(c, c);
+        Self {
+            mid,
+            d: [b.x - mid.x, b.y - mid.y, b.z - mid.z],
+        }
+    }
 }
 
 /// The enclosure over `b` of the gradient of [`implicit_enclosure`]'s
@@ -466,29 +482,13 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             let normal = frame.axis();
             constv(normal)
         }
+        // A quadratic form about its centre or axis point: `∇f = J·q`,
+        // its Hessian against the offset ([`Hessian`]).
         Surface::Sphere { frame, radius, .. } => {
-            let center = frame.origin();
-            let q = subp(b, center);
-            let r = Interval::from_certified(radius);
-            [q[0] / r, q[1] / r, q[2] / r]
+            Hessian::scaled(radius).apply(&subp(b, frame.origin()))
         }
         Surface::Cylinder { frame, radius, .. } => {
-            let (origin, axis) = (frame.origin(), frame.axis());
-            // The exact derivative of [`implicit_enclosure`]'s own form
-            // `(|w|² − r²)/2r`, `w = q − â h`, `h = q·â`:
-            // `(q − â h (2 − |â|²))/r`. An `f64` unit axis is not exactly
-            // unit, and Krawczyk's uniqueness reads this as that form's
-            // Jacobian, so `|â|²` is kept; it is one thin constant, so
-            // the enclosure is as tight as the unit form's.
-            let q = subp(b, origin);
-            let a = constv(axis);
-            let h = dot(&q, &a) * (Interval::from_bounds(2.0, 2.0) - norm_sq(&a));
-            let r = Interval::from_certified(radius);
-            [
-                (q[0] - a[0] * h) / r,
-                (q[1] - a[1] * h) / r,
-                (q[2] - a[2] * h) / r,
-            ]
+            Hessian::axial(frame.axis(), radius).apply(&subp(b, frame.origin()))
         }
         Surface::Torus {
             frame,
@@ -805,12 +805,11 @@ pub(crate) fn graph_margin<T: CertifiedBounds>(
 /// `(∇f₁(ξ₁) × ∇f₂(ξ₂))·e` with the two gradients read at independent
 /// points of the box ([`graph_margin`]).
 ///
-/// Where both forms are quadratic ([`AffineGradient`]: a plane, a
-/// sphere, a cylinder) the identity `f(x) − f(y) = ∇f((x + y)/2)·(x − y)`
-/// is exact, so both mean-value points are the chord's midpoint, which
+/// Where both forms are quadratic ([`Hessian::of`]: a plane, a sphere,
+/// a cylinder) the identity `f(x) − f(y) = ∇f((x + y)/2)·(x − y)` is
+/// exact, so both mean-value points are the chord's midpoint, which
 /// lies in the convex box, and the quantity is `(∇f₁(x) × ∇f₂(x))·e` at
-/// one point `x` ([`one_point_margin`]). The two-point enclosure
-/// encloses that range too, so the two are met.
+/// one point `x` ([`OnePoint::margin`]).
 ///
 /// Which reading a pair takes is its forms' alone: a torus's form is
 /// quartic and a cone's is its elevation, so a pair with either reads
@@ -821,32 +820,27 @@ pub(crate) fn graph_quantity<T: CertifiedBounds>(
     b: Box3,
     e: Vec3<T>,
 ) -> Interval {
-    let two_point = graph_margin(s1, s2, b, e);
-    match (AffineGradient::of(s1, b), AffineGradient::of(s2, b)) {
-        (Some(g1), Some(g2)) => one_point_margin(&g1, &g2, b, e).meet(two_point),
-        _ => two_point,
+    match OnePoint::of(s1, s2, b) {
+        Some(one_point) => one_point.margin(e),
+        None => graph_margin(s1, s2, b, e),
     }
 }
 
-/// **The gradient of a quadratic form over a box, as the affine map it
-/// is**: `∇f(c + d) = ∇f(c) + J·d` with `c` the box's centre and `J`
-/// the form's constant, symmetric Hessian. `Some` for exactly the kinds
-/// whose [`implicit_enclosure`] form is a polynomial of degree at most
-/// two (the plane's is linear), whatever the box.
-struct AffineGradient {
-    /// `∇f(c)`, enclosed at the centre's point box.
-    centre: [Interval; 3],
-    hessian: Hessian,
-}
-
-/// A quadratic form's Hessian `J`, by the form.
+/// A quadratic form's Hessian `J`, constant and symmetric, by the form.
+/// It is the one source of the sphere's and the cylinder's gradients:
+/// [`implicit_gradient_enclosure`] reads `J·q` off it, and the one-point
+/// reading its `J`.
 enum Hessian {
     /// The plane's: zero.
     Zero,
     /// The sphere's: `I/r`.
     Scaled { r: Interval },
-    /// The cylinder's: `(I − k·ââᵀ)/r`, `k = 2 − |â|²`
-    /// ([`implicit_gradient_enclosure`]'s own form).
+    /// The cylinder's: `(I − k·ââᵀ)/r`, `k = 2 − |â|²`, the exact
+    /// Hessian of [`implicit_enclosure`]'s own form `(|w|² − r²)/2r`,
+    /// `w = q − â h`, `h = q·â`. An `f64` unit axis is not exactly unit,
+    /// and Krawczyk's uniqueness reads `J·q` as that form's Jacobian, so
+    /// `|â|²` is kept; it is one thin constant, so the enclosure is as
+    /// tight as the unit form's.
     Axial {
         a: [Interval; 3],
         k: Interval,
@@ -855,6 +849,37 @@ enum Hessian {
 }
 
 impl Hessian {
+    fn scaled<T: CertifiedBounds>(radius: T) -> Self {
+        Self::Scaled {
+            r: Interval::from_certified(radius),
+        }
+    }
+
+    fn axial<T: CertifiedBounds>(axis: Vec3<T>, radius: T) -> Self {
+        let a = constv(axis);
+        Self::Axial {
+            a,
+            k: Interval::from_bounds(2.0, 2.0) - norm_sq(&a),
+            r: Interval::from_certified(radius),
+        }
+    }
+
+    /// The Hessian of `surface`'s form where that form is a polynomial
+    /// of degree at most two (the plane's is linear), whatever the box;
+    /// `None` for every other kind.
+    fn of<T: CertifiedBounds>(surface: &Surface<T>) -> Option<Self> {
+        match *surface {
+            Surface::Plane { .. } => Some(Self::Zero),
+            Surface::Sphere { radius, .. } => Some(Self::scaled(radius)),
+            Surface::Cylinder { frame, radius, .. } => Some(Self::axial(frame.axis(), radius)),
+            Surface::Torus { .. }
+            | Surface::Cone { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
+        }
+    }
+
     /// `J·v`.
     fn apply(&self, v: &[Interval; 3]) -> [Interval; 3] {
         match self {
@@ -872,60 +897,48 @@ impl Hessian {
     }
 }
 
-impl AffineGradient {
-    fn of<T: CertifiedBounds>(surface: &Surface<T>, b: Box3) -> Option<Self> {
-        let hessian = match *surface {
-            Surface::Plane { .. } => Hessian::Zero,
-            Surface::Sphere { radius, .. } => Hessian::Scaled {
-                r: Interval::from_certified(radius),
-            },
-            Surface::Cylinder { frame, radius, .. } => {
-                let a = constv(frame.axis());
-                Hessian::Axial {
-                    a,
-                    k: Interval::from_bounds(2.0, 2.0) - norm_sq(&a),
-                    r: Interval::from_certified(radius),
-                }
-            }
-            Surface::Torus { .. }
-            | Surface::Cone { .. }
-            | Surface::Spindle { .. }
-            | Surface::Nurbs(_)
-            | Surface::Approx(_) => return None,
-        };
-        let c = b.center();
-        Some(Self {
-            centre: implicit_gradient_enclosure(surface, Box3::between(c, c)),
-            hessian,
-        })
-    }
+/// **Two quadratic forms' gradients over one box, each as the affine
+/// map it is**: `∇fᵢ(c + d) = gᵢ + Jᵢ·d`, `c` the box's centre and
+/// `gᵢ = ∇fᵢ(c)`. Both are held about the one box, so the reading
+/// cannot be asked over another.
+struct OnePoint {
+    about: Centred,
+    /// `∇f₁(c)` and `∇f₂(c)`, each enclosed at the centre's point box.
+    g: [[Interval; 3]; 2],
+    j: [Hessian; 2],
 }
 
-/// `(∇f₁(x) × ∇f₂(x))·e` over `x ∈ b`, both gradients at the one point,
-/// for two quadratic forms: with `x = c + d`,
-///
-/// `(g₁ × g₂)·e + L·d + (J₁d × J₂d)·e`, `L = J₁(g₂ × e) + J₂(e × g₁)`,
-///
-/// `gᵢ = ∇fᵢ(c)`. The first-order term is one vector against `d`, so
-/// what the two gradients share of `d` cancels in `L` before the box's
-/// width is read; the last term is second order in the box.
-fn one_point_margin<T: CertifiedBounds>(
-    g1: &AffineGradient,
-    g2: &AffineGradient,
-    b: Box3,
-    e: Vec3<T>,
-) -> Interval {
-    let e = constv(e);
-    let c = b.center();
-    let mid = Box3::between(c, c);
-    let d = [b.x - mid.x, b.y - mid.y, b.z - mid.z];
-    let first = {
-        let l1 = g1.hessian.apply(&cross(&g2.centre, &e));
-        let l2 = g2.hessian.apply(&cross(&e, &g1.centre));
-        [l1[0] + l2[0], l1[1] + l2[1], l1[2] + l2[2]]
-    };
-    let second = cross(&g1.hessian.apply(&d), &g2.hessian.apply(&d));
-    dot(&cross(&g1.centre, &g2.centre), &e) + dot(&first, &d) + dot(&second, &e)
+impl OnePoint {
+    /// `Some` where both forms are quadratic.
+    fn of<T: CertifiedBounds>(s1: &Surface<T>, s2: &Surface<T>, b: Box3) -> Option<Self> {
+        let j = [Hessian::of(s1)?, Hessian::of(s2)?];
+        let about = Centred::of(b);
+        let g = [
+            implicit_gradient_enclosure(s1, about.mid),
+            implicit_gradient_enclosure(s2, about.mid),
+        ];
+        Some(Self { about, g, j })
+    }
+
+    /// `(∇f₁(x) × ∇f₂(x))·e` over the box, both gradients at the one
+    /// point `x = c + d`:
+    ///
+    /// `(g₁ × g₂)·e + L·d + (J₁d × J₂d)·e`, `L = J₁(g₂ × e) + J₂(e × g₁)`.
+    ///
+    /// The first-order term is one vector against `d`, so what the two
+    /// gradients share of `d` cancels in `L` before the box's width is
+    /// read; the last term is second order in the box.
+    fn margin<T: CertifiedBounds>(&self, e: Vec3<T>) -> Interval {
+        let e = constv(e);
+        let ([g1, g2], [j1, j2], d) = (&self.g, &self.j, &self.about.d);
+        let first = {
+            let l1 = j1.apply(&cross(g2, &e));
+            let l2 = j2.apply(&cross(&e, g1));
+            [l1[0] + l2[0], l1[1] + l2[1], l1[2] + l2[2]]
+        };
+        let second = cross(&j1.apply(d), &j2.apply(d));
+        dot(&cross(g1, g2), &e) + dot(&first, d) + dot(&second, &e)
+    }
 }
 
 /// **The partner a chart tube reads `φ` of**, along the wall `S`: the
@@ -3438,14 +3451,9 @@ pub(super) mod tests {
             let b = Box3::between(corner, corner + Vec3::new(0.4, 0.4, 0.3) * size);
             for s1 in &kinds {
                 for s2 in &kinds {
-                    // The one-point arm itself: limb 3's reading meets it
-                    // with the two-point enclosure, which would hide a
-                    // one-point enclosure that is too narrow.
-                    let (g1, g2) = (
-                        AffineGradient::of(s1, b).expect("a quadratic form"),
-                        AffineGradient::of(s2, b).expect("a quadratic form"),
-                    );
-                    let one = one_point_margin(&g1, &g2, b, e);
+                    let one = OnePoint::of(s1, s2, b)
+                        .expect("two quadratic forms")
+                        .margin(e);
                     assert!(one.is_certified(), "{:?} × {:?}", s1.kind(), s2.kind());
                     for n in 0..125 {
                         let at =

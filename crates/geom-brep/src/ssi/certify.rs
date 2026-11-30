@@ -210,18 +210,18 @@ pub const SSI_CERT_SPANS: usize = 32;
 pub enum SsiTube<T> {
     /// The ℝ³ arm: limb 3's cover of the carrier at a rung
     /// ([`tube_chain`]), each box padded by the rung, is the proved
-    /// region. Two rungs are recorded, each proved over its own cover.
+    /// region.
     Spatial {
         /// The tube's rung, in metres: the widest of the ladder whose
         /// cover of the carrier, each box padded by it, is proved one
-        /// arc. The exhaustiveness accounting reads it.
+        /// arc. The exhaustiveness accounting reads it, and its box
+        /// count is [`SsiCertificate::tube_boxes`].
         radius: T,
-        /// The narrowest rung of the ladder whose own cover, each box
-        /// padded by it, is proved one arc: a second claim about the
-        /// same carrier, which a pad and a loop's winding are read off.
-        /// It is `radius` where no narrower rung proves, and on an edge
-        /// certified at rest, where neither is read and none is asked.
-        narrow: T,
+        /// A second rung proved over its own cover, where a carry asked
+        /// one of the branch ([`narrow_rung`]); `None` where none was
+        /// asked: on an edge certified at rest and on a search's branch
+        /// nobody carries.
+        narrow: Option<NarrowRung<T>>,
     },
     /// The chart arm (plane × NURBS): a per-span window chain around
     /// the wall's pcurve, padded per axis in chart units. The rung is
@@ -255,13 +255,30 @@ pub enum SsiTube<T> {
     },
 }
 
+/// **The narrowest rung of the ladder whose own cover of a carrier,
+/// each box padded by it, is proved one arc** (C2): a second claim
+/// about the carrier beside its tube, which a marched component's pad
+/// and a loop's winding are read off. It is the tube's rung and count
+/// where no narrower rung proves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NarrowRung<T> {
+    /// The rung, in metres.
+    pub rung: T,
+    /// How many boxes its chain has, which a reader re-deriving the
+    /// chain checks ([`counted_chain`]).
+    pub boxes: u32,
+}
+
 impl<T> SsiTube<T> {
     /// The tube at another scalar, field by field.
     pub(crate) fn map<U>(self, f: impl Fn(T) -> U) -> SsiTube<U> {
         match self {
             Self::Spatial { radius, narrow } => SsiTube::Spatial {
                 radius: f(radius),
-                narrow: f(narrow),
+                narrow: narrow.map(|n| NarrowRung {
+                    rung: f(n.rung),
+                    boxes: n.boxes,
+                }),
             },
             Self::Chart {
                 rung,
@@ -316,7 +333,10 @@ pub struct SsiCertificate<T: Real> {
     /// ring's zero-free lower bound times the caller's feature extent,
     /// so it carries the extent's scalar.
     pub tube_transversality: T,
-    /// Limb 3: how many boxes the chain has.
+    /// Limb 3: how many boxes the tube's chain has (on the ℝ³ arm the
+    /// cover at [`SsiTube::Spatial`]'s `radius`, not its narrow rung's,
+    /// which carries its own count). A reader that re-derives the chain
+    /// takes it only at this count ([`counted_chain`]).
     pub tube_boxes: u32,
 }
 
@@ -1431,13 +1451,18 @@ const COVER_FLOOR: usize = 1 << 11;
 /// which is one ([`SsiError::TubeStraddles`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CoverStop {
-    /// Every box that is no graph is held by its padding, which
-    /// halving its span does not narrow: the box is no wider than the
-    /// rung, or the rung's box about one point of the carrier in it is
-    /// itself no graph. Nothing is left to halve.
+    /// Some box that is no graph is not to be halved, so the rung
+    /// cannot prove and nothing more is halved: the box is no wider than
+    /// the rung, or the rung's box about the carrier's point at the
+    /// middle of its span is itself no graph (its padding holds it,
+    /// which halving its span does not narrow), or it has no halves (its
+    /// span's midpoint is one of its ends, or a half's hull is refused).
     Padding,
     /// The widest box still to halve stopped narrowing over two rounds
-    /// running.
+    /// running. Every halving narrows a box whose hull reads, and one
+    /// that cannot be halved stops the loop as [`Self::Padding`], so no
+    /// row reaches this: it is `crate::descent`'s backstop, kept so the
+    /// loop's end does not rest on that argument.
     Stall,
     /// The next round would pass the work bound: sixteen halvings a box
     /// of the carrier's first cover, 2048 at least.
@@ -1447,10 +1472,41 @@ pub enum CoverStop {
 impl core::fmt::Display for CoverStop {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(match self {
-            Self::Padding => "every box that is no graph was held by the rung's padding",
+            Self::Padding => {
+                "a box that is no graph was held by the rung's padding, or had no halves"
+            }
             Self::Stall => "the widest box still to halve stopped narrowing",
             Self::Work => "the cover's work bound was reached",
         })
+    }
+}
+
+/// **The clause a tube refusal ends with where its chain was halved**:
+/// `"; the chain was halved until <stop>"`, and nothing for a chain that
+/// is not halved (a chart arm's).
+pub(crate) struct HalvedUntil(pub(crate) Option<CoverStop>);
+
+impl core::fmt::Display for HalvedUntil {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.0 {
+            Some(stop) => write!(f, "; the chain was halved until {stop}"),
+            None => Ok(()),
+        }
+    }
+}
+
+/// A link of a rung's cover as [`CoverBase::at`] reads it: its graph
+/// margin at the rung (`None` where its enclosure is refused), and
+/// whether it is still to halve ([`CoverBase::open`]).
+struct Read<T: Real> {
+    link: Link<T>,
+    margin: Option<f64>,
+    open: bool,
+}
+
+impl<T: Real> Read<T> {
+    fn is_graph(&self) -> bool {
+        self.margin.is_some_and(|m| m > 0.0)
     }
 }
 
@@ -1583,13 +1639,13 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
     }
 
     /// **The cover at the rung `radius`** (C2): the first cover, and
-    /// round by round every link that is wider than the rung and,
-    /// padded by it, no graph ([`box_graph_margin`]) halved, until every
-    /// link is a graph or the loop stops through `crate::descent`:
+    /// round by round every link still to halve ([`Self::open`]) halved,
+    /// until every link is a graph or the loop stops through
+    /// `crate::descent`:
     ///
-    /// - **nothing to halve** ([`CoverStop::Padding`]): every link that
-    ///   is no graph is held by its padding ([`Self::open`]), or has no
-    ///   halves;
+    /// - **the rung is lost** ([`CoverStop::Padding`]): some link is no
+    ///   graph and not to be halved, so no halving of the others can
+    ///   make the chain a graph at this rung, and none is done;
     /// - **the stall** ([`CoverStop::Stall`]): the widest link still to
     ///   halve, which every halving narrows, did not narrow over two
     ///   rounds running;
@@ -1601,40 +1657,42 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
     /// returned as it stands, its margin `None`.
     ///
     /// It is a function of the carrier, the pair and the rung alone, so
-    /// a reader of a certificate's tube re-derives the cover limb 3
+    /// a reader of a certificate's rung re-derives the cover limb 3
     /// proved over ([`tube_chain`]).
     fn at(&self, pair: (&Surface<T>, &Surface<T>), radius: f64) -> Cover<T> {
-        // Each link with its margin and whether it is still to halve.
-        let read = |l: Link<T>| {
-            let margin = box_graph_margin(pair.0, pair.1, l.raw.pad(radius), l.e);
-            (l, margin, self.open(&l, margin, pair, radius))
+        let read = |link: Link<T>| {
+            let margin = box_graph_margin(pair.0, pair.1, link.raw.pad(radius), link.e);
+            Read {
+                link,
+                margin,
+                open: self.open(&link, margin, pair, radius),
+            }
         };
-        let mut links: Vec<(Link<T>, Option<f64>, bool)> =
-            self.links.iter().map(|l| read(*l)).collect();
+        let mut links: Vec<Read<T>> = self.links.iter().map(|l| read(*l)).collect();
         let mut work = Work::new(COVER_FLOOR.max(COVER_PER_BOX.saturating_mul(links.len())));
         let mut descent: Option<Descent<()>> = None;
         let stop = loop {
-            let mut margin = Some(f64::INFINITY);
-            for (_, m, _) in &links {
-                margin = margin.zip(*m).map(|(a, b)| a.min(b));
-            }
+            let margin = links
+                .iter()
+                .try_fold(f64::INFINITY, |least, l| Some(least.min(l.margin?)));
             if !margin.is_some_and(|m| m <= 0.0) {
                 return Cover {
-                    links: links.into_iter().map(|(l, _, _)| l).collect(),
+                    links: links.into_iter().map(|l| l.link).collect(),
                     margin,
                     stop: None,
                 };
             }
-            let cost = links.iter().filter(|(_, _, open)| *open).count();
+            let lost = links.iter().any(|l| !l.is_graph() && !l.open);
+            let cost = links.iter().filter(|l| l.open).count();
             let widest = links
                 .iter()
-                .filter(|(_, _, open)| *open)
-                .map(|(l, _, _)| l.raw.width())
+                .filter(|l| l.open)
+                .map(|l| l.link.raw.width())
                 .fold(0.0, f64::max);
             let rounds = Descent::after(descent.take(), widest, ());
             let wall = (!work.admits(cost)).then_some(CoverStop::Work);
-            match rounds.stop(cost == 0, wall) {
-                Some(Stop::Stall) if cost == 0 => break CoverStop::Padding,
+            match rounds.stop(lost, wall) {
+                Some(Stop::Stall) if lost => break CoverStop::Padding,
                 Some(Stop::Stall) => break CoverStop::Stall,
                 Some(Stop::Wall(wall)) => break wall,
                 None => {}
@@ -1643,14 +1701,14 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
             work.spend(cost);
             links = links
                 .into_iter()
-                .flat_map(|link| match (link.2, self.halves(&link.0)) {
-                    (true, Some(parts)) => parts.map(read).to_vec(),
-                    _ => vec![(link.0, link.1, false)],
+                .flat_map(|l| match (l.open, self.halves(&l.link)) {
+                    (true, Some(parts)) => Vec::from(parts.map(read)),
+                    _ => vec![Read { open: false, ..l }],
                 })
                 .collect();
         };
         Cover {
-            links: links.into_iter().map(|(l, _, _)| l).collect(),
+            links: links.into_iter().map(|l| l.link).collect(),
             margin: Some(0.0),
             stop: Some(stop),
         }
@@ -1659,10 +1717,18 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
     /// **Whether a link is still to halve at the rung `radius`**: it is
     /// no graph (`margin`), it is wider than the rung, and its padding
     /// alone does not hold it: the rung's box about the carrier's point
-    /// at the middle of its span is a graph across the link's axis. That
-    /// box lies in every part of the link that holds the point, however
-    /// often the link is halved, so where it is no graph halving the
-    /// link is not what the rung lacks.
+    /// at the middle of its span is a graph across the link's axis.
+    ///
+    /// That last is a stop rule, not a theorem. The rung's box about the
+    /// point lies in every part of the link that holds the point, however
+    /// often the link is halved, but a part reads the graph quantity
+    /// across its own axis, the carrier's tangent at the part's own
+    /// middle, and the one-point form is not monotone under inclusion,
+    /// so a part could in principle be a graph where this box, across
+    /// the link's axis, is not. None is known: over 1,344 measured
+    /// carriers, pairs and rungs the same rungs prove with the hold and
+    /// without it. It bears on which rungs prove, never on what a proved
+    /// rung claims.
     fn open(
         &self,
         link: &Link<T>,
@@ -1751,7 +1817,7 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
 ) -> Option<Rung> {
     let tube = SsiTube::Spatial {
         radius,
-        narrow: radius,
+        narrow: None,
     };
     let cover = base.at((s1, s2), radius);
     let padded: Vec<Box3> = cover.links.iter().map(|l| l.raw.pad(radius)).collect();
@@ -2418,31 +2484,13 @@ pub(crate) fn chart_partner_form<T: Real>(
     Ok(form.with_frame([e0, e2.cross(e0), e2]))
 }
 
-/// The uniqueness tube of a certified carrier at the rung `radius`, as
-/// boxes: what the exhaustiveness accounting pass consumes to prove
-/// cells "accounted" (spec §4's second state). It is the chain limb 3
-/// proved one-arc-ness on ([`tube_chain`]), so a cell inside one of
-/// these boxes is inside a region where the solution set is exactly the
-/// branch already found.
-pub(crate) fn tube_boxes(
-    carrier: &NurbsCurve3<f64>,
-    pair: (&Surface<f64>, &Surface<f64>),
-    radius: f64,
-) -> Vec<Box3> {
-    tube_chain(carrier, pair, radius)
-        .into_iter()
-        .map(|(b, _, _)| b)
-        .collect()
-}
-
 /// **The chain limb 3 proves a rung over, re-derived**: the carrier's
 /// cover against `pair` at `radius` ([`CoverBase::at`]), each box padded
 /// by it, beside the axis limb 3 read it a graph over the slices square
 /// to and the carrier's parameter span it hulls. The cover is a
-/// function of the carrier, the pair in its order and the rung, and
-/// limb 3's probe reads this one, so a reader holding a certificate's
-/// rung holds the region it proved; the certificate's box count is that
-/// chain's ([`SsiCertificate::tube_boxes`]).
+/// function of the carrier, the pair and the rung, and limb 3's probe
+/// reads this one, so a reader holding a certificate's rung holds the
+/// region it proved.
 pub(crate) fn tube_chain(
     carrier: &NurbsCurve3<f64>,
     pair: (&Surface<f64>, &Surface<f64>),
@@ -2454,6 +2502,43 @@ pub(crate) fn tube_chain(
         .into_iter()
         .map(|l| (l.raw.pad(radius), l.e, l.span))
         .collect()
+}
+
+/// **A certificate's chain, or nothing**: [`tube_chain`] at `rung`
+/// where it has the `boxes` the certificate counted there, `None` where
+/// it has another number. Every reader of a recorded rung takes its
+/// chain through here: the accounting banks no box of a chain that is
+/// not the one counted, and the carry desyncs.
+pub(crate) fn counted_chain(
+    carrier: &NurbsCurve3<f64>,
+    pair: (&Surface<f64>, &Surface<f64>),
+    (rung, boxes): (f64, u32),
+) -> Option<Vec<ChainBox<f64>>> {
+    let chain = tube_chain(carrier, pair, rung);
+    (u32::try_from(chain.len()) == Ok(boxes)).then_some(chain)
+}
+
+/// **The narrow rung of a search's branch, asked by its carry** (C2):
+/// the narrowest rung of the ladder below the tube's whose own cover of
+/// `carrier` is a graph and proved one arc, over the same slab, between
+/// the same ends and at the same ε as the tube was
+/// ([`narrowest_proving`]). `tube` is the certificate's rung and count,
+/// which is the answer where no narrower rung proves.
+pub(crate) fn narrow_rung(
+    carrier: &NurbsCurve3<f64>,
+    (s1, s2): (&Surface<f64>, &Surface<f64>),
+    (slab, extent, band): (Box3, f64, Band),
+    tube: (f64, u32),
+) -> NarrowRung<f64> {
+    let (t0, t1) = carrier.domain();
+    let ends = [t0, t1].map(|t| {
+        let p = carrier.eval(t);
+        Box3::between(p, p)
+    });
+    let base = CoverBase::of(carrier);
+    narrowest_proving((extent, band), tube, |radius| {
+        probe_tube_analytic(&base, (s1, s2), radius, (Some(slab), ends, band.zero()))
+    })
 }
 
 /// Why limb 3 did not prove a tube's chain one arc, read at the
@@ -2646,25 +2731,34 @@ fn limb_three<T: Decide>(
     })
 }
 
-/// **The pad's rung** (C2): the narrowest rung of the ladder below the
-/// tube's `radius` whose own cover is a graph and proved one arc, read
-/// from the narrowest up; `radius` itself where none below it proves.
-/// Like the ladder it is structure: a zero-free enclosure and a one-arc
-/// proof are certified whatever their size, and the one banded decision
-/// stays the tube's ([`tube_transversality`]).
+/// **The narrowest proving rung** (C2): the narrowest rung of the
+/// ladder below the tube's whose own cover is a graph **and** proved
+/// one arc, read from the ladder's floor up, with its box count; the
+/// tube's rung and count where none below it proves. A graph alone is
+/// not taken: the pad and the winding rest on the one arc. Like the
+/// ladder it is structure: a zero-free enclosure and a one-arc proof
+/// are certified whatever their size, and the one banded decision stays
+/// the tube's ([`tube_transversality`]).
 fn narrowest_proving(
     (widest, band): (f64, Band),
-    radius: f64,
+    (radius, boxes): (f64, u32),
     probe: impl Fn(f64) -> Option<Rung>,
-) -> f64 {
+) -> NarrowRung<f64> {
     let below: Vec<f64> = tube_ladder(widest, band).filter(|r| *r < radius).collect();
     below
         .into_iter()
         .rev()
-        .find(|r| {
-            probe(*r).is_some_and(|rung| rung.margin > 0.0 && matches!(rung.one_arc, Some(Ok(()))))
+        .find_map(|rung| {
+            let read = probe(rung)?;
+            (read.margin > 0.0 && matches!(read.one_arc, Some(Ok(())))).then_some(NarrowRung {
+                rung,
+                boxes: read.boxes,
+            })
         })
-        .unwrap_or(radius)
+        .unwrap_or(NarrowRung {
+            rung: radius,
+            boxes,
+        })
 }
 
 /// The certificate the three limbs proved.
@@ -3004,19 +3098,14 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                 });
             };
             let base = CoverBase::of(net);
-            let probe =
-                |radius| probe_tube_analytic(&base, (s1, s2), radius, (slab, ends, band.zero()));
-            let (mut rung, t) = limb_three((widest, extent), band, |radius| Ok(probe(radius)))?;
-            // The pad's rung is asked of a search's branch, whose carry
-            // reads a pad off it; an edge at rest is read by its tube
-            // alone, and its narrow rung is its tube's.
-            if let (SsiTube::Spatial { radius, .. }, Some(_)) = (rung.tube, slab) {
-                rung.tube = SsiTube::Spatial {
+            limb_three((widest, extent), band, |radius| {
+                Ok(probe_tube_analytic(
+                    &base,
+                    (s1, s2),
                     radius,
-                    narrow: narrowest_proving((widest, band), radius, probe),
-                };
-            }
-            (rung, t)
+                    (slab, ends, band.zero()),
+                ))
+            })?
         }
         (SsiOperand::Analytic(partner), SsiOperand::Nurbs(n))
         | (SsiOperand::Nurbs(n), SsiOperand::Analytic(partner)) => {
@@ -4429,7 +4518,7 @@ mod tests {
             Ok(Some(Rung {
                 tube: SsiTube::Spatial {
                     radius,
-                    narrow: radius,
+                    narrow: None,
                 },
                 margin,
                 boxes: 4,
