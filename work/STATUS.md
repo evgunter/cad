@@ -2311,7 +2311,7 @@ prefix `strut/`; tag `(STRUT orchestrator)`; ab_band `7900-7999`.
 |---|---|---|---|---|---|---|---|
 | P1 | `blend-tests-same-support-pair-by-face-in-one-place-and-by-surface-in-another` | issue | M +design | open | a joint is the same support FACES, a host junction's refusal the same SURFACES, so a seam-split pair is neither |  |  |
 | P1 | `contact-edge-arm-is-picked-from-the-carrier-kind-not-the-dihedral` | issue | H +design | open | sweep: attach_contact picks seam/transverse/smooth from the carrier KIND where the sweep verbs ask classify_dihedral first |  |  |
-| P1 | `interpolate-columns-averaged-knots-could-be-mirror-symmetric` | issue | H +design | open | interpolate_columns' averaged knots could be minted mirror-symmetric when the parameters are |  |  |
+| P1 | `interpolate-columns-averaged-knots-could-be-mirror-symmetric` | issue | H | open | interpolate_columns' averaged knots could be minted mirror-symmetric when the parameters are |  | #7902 |
 | P2 | `extrude-arc-walls-are-ruled-in-n-not-w` | issue | M | open | extrude rules an arc leg's wall cylinder in the sketch normal, not in w, so an admitted tilted Vector fails untyped |  |  |
 | P2 | `hand-rolled-rim-scans-outside-the-homed-selectors` | issue | M | open | suites that select a rim by a hand-rolled coordinate scan, outside the six homed selectors |  |  |
 | P3 | `perp-unit-takes-an-unchecked-unit-axis` | issue | E | open | blend/arms.rs perp_unit takes a unit axis it does not check — the Meridian's stored axis, so no caller holds the witness yet |  |  |
