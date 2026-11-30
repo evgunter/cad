@@ -1810,7 +1810,8 @@ pub mod keyed;
 pub mod rims;
 pub use rims::{
     Cap, CircleAt, ExtrudedBody, RealizedBody, RevolvedBody, Within, assert_circle,
-    assert_circle_census, assert_closed_circle, circle_edges_on, face_edges, rim_trim_on,
+    assert_circle_census, assert_closed_circle, assert_z_rim_census, circle_edges_on, face_edges,
+    rim_trim_on,
 };
 
 /// The volume a ball shares with a solid of revolution, by a 1-D

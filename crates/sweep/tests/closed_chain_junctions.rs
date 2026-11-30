@@ -54,13 +54,16 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::approx::band;
-use geom_core::Tol;
+use geom_core::{Point3, Tol};
 use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{Chain, ChainClosure};
+use sweep::test_support::keyed::{
+    bored_block_of_arcs, boss_of_arcs, disc_of_arcs, dome, pocket_of_arcs,
+};
 use sweep::test_support::{
-    bored_block_of_arcs, boss_of_arcs, circle_arcs_at_z, cube, disc_of_arcs, dome, one_edge_rim_at,
-    pocket_of_arcs, resolved_links, walked_chains, walked_links, wedge_fill,
+    Cap, assert_z_rim_census, cube, dome_rims, resolved_links, walked_chains, walked_links,
+    wedge_fill,
 };
 use topo::{Body, EdgeKey, VertexKey, validate_geometric};
 
@@ -194,32 +197,42 @@ fn carve_and_check(body: &Body<f64>, arcs: &[EdgeKey], signed: f64, what: &str) 
 /// the check reads it.
 #[test]
 fn every_junction_of_every_walked_chain_touches_both_its_links() {
-    let mut closed: Vec<(String, Body<f64>, f64)> = Vec::new();
+    // (name, body, its rim of arcs), each rim counted against its
+    // circle as it is read.
+    let mut closed: Vec<(String, Body<f64>, Vec<EdgeKey>)> = Vec::new();
+    let mid = |z: f64| Point3::new(L / 2.0, L / 2.0, z);
     for n in 2..=5 {
-        closed.push((format!("{n}-arc disc"), disc_of_arcs(n, R, 1.0, tol()), 1.0));
+        let (name, disc) = (format!("{n}-arc disc"), disc_of_arcs(n, R, 1.0, tol()));
+        let rim = disc.cap_rim(0, Cap::Top);
+        assert_z_rim_census(&disc, &rim, Point3::new(0.0, 0.0, 1.0), R, n, &name);
+        closed.push((name, disc.into_body(), rim));
     }
     for n in 2..=4 {
-        closed.push((
+        let (name, bore) = (
             format!("{n}-arc bore"),
             bored_block_of_arcs(n, L, 1.0, R, tol()),
-            1.0,
-        ));
-        closed.push((
+        );
+        let rim = bore.cap_rim(1, Cap::Top);
+        assert_z_rim_census(&bore, &rim, mid(1.0), R, n, &name);
+        closed.push((name, bore.into_body(), rim));
+        let (name, boss) = (
             format!("{n}-arc boss"),
             boss_of_arcs(n, L, R, 1.0, 2.0, tol()),
-            L,
-        ));
-        closed.push((
+        );
+        let rim = boss.foot();
+        assert_z_rim_census(&boss, &rim, mid(L), R, n, &name);
+        closed.push((name, boss.into_body(), rim));
+        let (name, pocket) = (
             format!("{n}-arc pocket"),
             pocket_of_arcs(n, L, R, 1.5, tol()),
-            1.5,
-        ));
+        );
+        let rim = pocket.floor();
+        assert_z_rim_census(&pocket, &rim, mid(1.5), R, n, &name);
+        closed.push((name, pocket.into_body(), rim));
     }
     let mut walks = 0;
-    for (name, body, z) in &closed {
-        let arcs = circle_arcs_at_z(body, *z);
+    for (name, body, arcs) in &closed {
         let n = arcs.len();
-        assert!(n >= 2, "{name}: a rim of arcs");
         let mut orders: Vec<Vec<EdgeKey>> = (0..n)
             .map(|k| {
                 let mut o = arcs.clone();
@@ -284,9 +297,10 @@ fn assert_incident(chain: &Chain<f64>, name: &str) {
 fn n_arc_discs_carve_the_annulus_at_the_convex_closed_form() {
     for n in 2..=5 {
         let body = disc_of_arcs(n, R, 1.0, tol());
-        let arcs = circle_arcs_at_z(&body, 1.0);
-        assert_eq!(arcs.len(), n, "the raised rim is the N arcs authored");
-        carve_and_check(&body, &arcs, -corner_fill(true), &format!("{n}-arc disc"));
+        let arcs = body.cap_rim(0, Cap::Top);
+        let what = format!("{n}-arc disc");
+        assert_z_rim_census(&body, &arcs, Point3::new(0.0, 0.0, 1.0), R, n, &what);
+        carve_and_check(&body, &arcs, -corner_fill(true), &what);
     }
 }
 
@@ -297,9 +311,10 @@ fn n_arc_discs_carve_the_annulus_at_the_convex_closed_form() {
 fn n_arc_pocket_floors_carve_the_annulus_at_the_concave_closed_form() {
     for n in 2..=4 {
         let body = pocket_of_arcs(n, L, R, 1.5, tol());
-        let arcs = circle_arcs_at_z(&body, 1.5);
-        assert_eq!(arcs.len(), n, "the floor rim is the N arcs authored");
-        carve_and_check(&body, &arcs, corner_fill(true), &format!("{n}-arc pocket"));
+        let arcs = body.floor();
+        let what = format!("{n}-arc pocket");
+        assert_z_rim_census(&body, &arcs, Point3::new(L / 2.0, L / 2.0, 1.5), R, n, &what);
+        carve_and_check(&body, &arcs, corner_fill(true), &what);
     }
 }
 
@@ -312,17 +327,15 @@ fn n_arc_pocket_floors_carve_the_annulus_at_the_concave_closed_form() {
 fn n_arc_bores_and_boss_feet_carve_the_ladder_at_their_closed_forms() {
     for n in 2..=4 {
         let bore = bored_block_of_arcs(n, L, 1.0, R, tol());
-        let arcs = circle_arcs_at_z(&bore, 1.0);
-        assert_eq!(arcs.len(), n, "the bore's cap rim is the N arcs authored");
-        carve_and_check(&bore, &arcs, -corner_fill(false), &format!("{n}-arc bore"));
+        let arcs = bore.cap_rim(1, Cap::Top);
+        let what = format!("{n}-arc bore");
+        assert_z_rim_census(&bore, &arcs, Point3::new(L / 2.0, L / 2.0, 1.0), R, n, &what);
+        carve_and_check(&bore, &arcs, -corner_fill(false), &what);
 
         let boss = boss_of_arcs(n, L, R, 1.0, 2.0, tol());
-        let arcs = circle_arcs_at_z(&boss, L);
-        assert_eq!(
-            arcs.len(),
-            n,
-            "the boss's foot rim is the N arcs the top cuts"
-        );
+        let arcs = boss.foot();
+        let what = format!("{n}-arc boss: the foot rim is the N arcs the top cuts");
+        assert_z_rim_census(&boss, &arcs, Point3::new(L / 2.0, L / 2.0, L), R, n, &what);
         carve_and_check(&boss, &arcs, corner_fill(false), &format!("{n}-arc boss"));
     }
 }
@@ -400,8 +413,8 @@ fn an_open_three_link_chain_turns_at_both_junctions() {
 fn a_self_closed_link_counts_its_vertex_twice() {
     let body = dome(1.0, tol());
     let rims = [
-        one_edge_rim_at(&body, 1.0, 0.0),
-        one_edge_rim_at(&body, 0.5, 0.0),
+        body.one_edge_rim(0, dome_rims::EQUATOR),
+        body.one_edge_rim(0, dome_rims::BORE_FOOT),
     ];
     let [s, other] = <[_; 2]>::try_from(resolved_links(&body, &rims, RHO, band())).unwrap();
     let v = s.start;

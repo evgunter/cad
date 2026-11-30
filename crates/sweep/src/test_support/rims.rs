@@ -767,3 +767,40 @@ pub fn rim_trim_on(
     assert_circle_census(&out.body, &named, at, within, what);
     one_edge(&named, || format!("{what}: the rim trim on its circle"))
 }
+
+/// **The census of a `z`-poled rim of `n` arcs**: `rim`, which a
+/// record named, is `n` edges, and they are every edge of `body` on the
+/// circle of `radius` about `centre` in the plane `z = centre.z`
+/// ([`assert_circle_census`]) — the body-wide count beside the record,
+/// for the N-arc fixtures ([`super::disc_of_arcs`] and its kin), which
+/// state their circles analytically: `1e-9` is far inside the distance
+/// to every other circle they carry.
+///
+/// # Panics
+///
+/// Where the count or the census misses.
+#[track_caller]
+pub fn assert_z_rim_census(
+    body: &Body<f64>,
+    rim: &[EdgeKey],
+    centre: geom_core::Point3<f64>,
+    radius: f64,
+    n: usize,
+    what: &str,
+) {
+    assert_eq!(rim.len(), n, "{what}: the rim is the {n} arcs authored");
+    assert_circle_census(
+        body,
+        rim,
+        CircleAt {
+            centre,
+            axis: geom_core::Vec3::new(0.0, 0.0, 1.0),
+            radius,
+        },
+        Within {
+            length: 1e-9,
+            angle: 1e-9,
+        },
+        what,
+    );
+}
