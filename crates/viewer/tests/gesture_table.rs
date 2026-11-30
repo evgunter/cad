@@ -895,8 +895,13 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
             "{slot:?}: mid-drag, the landing still answers the shown document's spaces"
         );
         assert_eq!(
-            viewer::display::free_move_check(session.doc(), spaces, post),
-            viewer::display::free_move_check(session.committed_doc(), spaces, post),
+            viewer::display::free_move_check(session.doc(), &session.run_standing(), spaces, post),
+            viewer::display::free_move_check(
+                session.committed_doc(),
+                &session.run_standing(),
+                spaces,
+                post
+            ),
             "{slot:?}: the shown and committed documents admit the same probes"
         );
         // The member the read takes is the dragged value, so the two
@@ -920,6 +925,7 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
         assert!(
             viewer::display::free_move_check(
                 session.committed_doc(),
+                &session.run_standing(),
                 session.space_evaluation(),
                 post
             )

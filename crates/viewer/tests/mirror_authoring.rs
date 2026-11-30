@@ -235,7 +235,7 @@ fn a_copy_mirrored_across_its_own_face_becomes_its_symmetric_part() {
         outcome.committed
     );
     assert_eq!(
-        viewer::world::drawn_nodes(doc, &viewer::world::RunStanding::healthy()),
+        viewer::world::drawn_nodes(doc, &session.run_standing()),
         [part],
         "the symmetric part is drawn where the copy stood"
     );
@@ -397,7 +397,7 @@ fn a_mirror_on_one_of_two_copies_is_that_copys_part_alone() {
         [first, second],
         "both copies still place the block"
     );
-    let mut drawn = viewer::world::drawn_nodes(doc, &viewer::world::RunStanding::healthy());
+    let mut drawn = viewer::world::drawn_nodes(doc, &session.run_standing());
     drawn.sort_unstable();
     let mut want = vec![second, part];
     want.sort_unstable();
@@ -528,11 +528,11 @@ fn an_unplaced_body_becomes_its_symmetric_part() {
         .find(|&&n| matches!(doc.node(n), Some(Node::Union { .. })))
         .expect("the symmetric part");
     assert!(
-        viewer::world::is_drawn(doc, &viewer::world::RunStanding::healthy(), union),
+        viewer::world::is_drawn(doc, &session.run_standing(), union),
         "the union is drawn"
     );
     assert!(
-        !viewer::world::is_drawn(doc, &viewer::world::RunStanding::healthy(), loose),
+        !viewer::world::is_drawn(doc, &session.run_standing(), loose),
         "in the body's place"
     );
     assert_eq!(common::world(doc), world, "the world stands");

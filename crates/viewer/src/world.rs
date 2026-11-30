@@ -32,8 +32,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    Doc, Evaluation, Node, NodeStanding, Operand, OperandSlot, PortKind, ProfileProgram,
-    RecipeNodeId, VarDef, VarId, VarKind, eval_var_count,
+    Doc, Evaluation, Node, Operand, OperandSlot, PortKind, ProfileProgram, RecipeNodeId, VarDef,
+    VarId, VarKind, eval_var_count,
 };
 
 /// **Which of a node's bodies a read takes, or a drawing covers**, by
@@ -337,9 +337,10 @@ impl Shown {
 }
 
 /// **The landed run's standing, as the picture reads it**: the nodes
-/// that run says have no value — failed, poisoned through a failure,
-/// or in its order and never reached. A node the run did not evaluate
-/// (one added since) is no such node: the run says nothing of it.
+/// in that run's order it leaves without a value — failed, poisoned
+/// through a failure, or never reached. A node added since the run is
+/// in no run's order, so it is no such node: the run says nothing of
+/// it.
 ///
 /// A function of the run alone, so the picture's key, which names the
 /// run's generation ([`crate::pickindex::PictureKey`]), names it too.
@@ -361,12 +362,7 @@ impl RunStanding {
             run.order
                 .iter()
                 .copied()
-                .filter(|&node| {
-                    !matches!(
-                        run.usable(node),
-                        Ok(_) | Err(NodeStanding::NotInDocument { .. })
-                    )
-                })
+                .filter(|&node| run.usable(node).is_err())
                 .collect(),
         ))
     }
@@ -461,9 +457,9 @@ impl Picture {
                     Covers::AllBut(bodies)
                 }
             };
-            pieces(doc, id, kept, &mut Vec::new(), &mut drawn);
+            pieces(doc, standing, id, kept, &mut Vec::new(), &mut drawn);
         }
-        let product = product_of(doc);
+        let product = product_of(doc, standing);
         let mut picture = Self {
             drawn,
             product: Vec::new(),
@@ -487,7 +483,14 @@ impl Picture {
                 continue;
             }
             let mut added = Vec::new();
-            pieces(doc, node, Covers::all(), &mut Vec::new(), &mut added);
+            pieces(
+                doc,
+                standing,
+                node,
+                Covers::all(),
+                &mut Vec::new(),
+                &mut added,
+            );
             picture.draw(added);
         }
         picture
@@ -581,32 +584,38 @@ pub fn drawn_bodies(doc: &Doc<ProfileProgram>, standing: &RunStanding) -> Vec<Dr
     Picture::of(doc, standing).drawn
 }
 
-/// **What the product slot reaches**, a `⊔` as its pieces: the
-/// document's, whatever any run says.
-fn product_of(doc: &Doc<ProfileProgram>) -> Vec<Drawn> {
+/// **What the product slot reaches**, a `⊔` that has a value as its
+/// pieces ([`pieces`]).
+fn product_of(doc: &Doc<ProfileProgram>, standing: &RunStanding) -> Vec<Drawn> {
     let mut product = Vec::new();
     if let Some(var) = doc.product()
         && let Some((node, covers)) = taken_by(doc, RecipeNodeId::WORLD, var, &[])
     {
-        pieces(doc, node, covers, &mut Vec::new(), &mut product);
+        pieces(doc, standing, node, covers, &mut Vec::new(), &mut product);
     }
     product
 }
 
-/// **`node`'s `covers`, drawn**: as itself, or for a `⊔` as each operand
-/// it reads, taken as the read takes it, `within` naming the `⊔`s
-/// around it.
+/// **`node`'s `covers`, drawn**: as itself, or for a `⊔` that has a
+/// value as each operand it reads, taken as the read takes it, `within`
+/// naming the `⊔`s around it. A `⊔` with no value is drawn as itself,
+/// which draws nothing: its operands are drawn on their own, as the
+/// stand-ins of a reader with no value.
 fn pieces(
     doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
     node: RecipeNodeId,
     covers: Covers,
     within: &mut Vec<RecipeNodeId>,
     out: &mut Vec<Drawn>,
 ) {
-    if matches!(doc.node(node), Some(Node::Assemble { .. })) && !within.contains(&node) {
+    if matches!(doc.node(node), Some(Node::Assemble { .. }))
+        && !standing.lacks(node)
+        && !within.contains(&node)
+    {
         within.push(node);
         for (operand, taken) in takes(doc, node) {
-            pieces(doc, operand, taken, within, out);
+            pieces(doc, standing, operand, taken, within, out);
         }
         within.pop();
     } else {
@@ -1218,12 +1227,6 @@ pub fn product_reads(doc: &Doc<ProfileProgram>) -> Vec<VarId> {
             .collect(),
         Some(_) => vec![var],
     }
-}
-
-/// **What the product slot reaches**, as the picture draws it
-/// ([`Picture::product`]).
-pub fn product_pieces(doc: &Doc<ProfileProgram>) -> Vec<Drawn> {
-    product_of(doc)
 }
 
 /// **The read of the body `node` draws**: its one output holding a

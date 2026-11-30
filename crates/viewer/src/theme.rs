@@ -400,13 +400,14 @@ const NEUTRAL_OUTSIDE: Mark = Mark {
     strength: MixFraction::new(0.45).unwrap(),
 };
 
-/// **The neutral palettes' stand-in**: a burnt orange, warm where the
-/// outside slate is cool and deeper than the selection amber. Strong,
-/// because the dark palette's unlit facets bring every tint toward the
-/// slate: the binding pair is stand-in against outside, in shadow.
+/// **The neutral palettes' stand-in**: a deep rust, warm where the
+/// outside slate is cool and far below the selection amber. Dark and
+/// strong, because a selection or a hover mixed over it must still tell
+/// it from the bare body under the same mark, and in the dark palette's
+/// shadow that pair binds (`tests/theme.rs`).
 const NEUTRAL_STAND_IN: Mark = Mark {
-    tint: Rgba8::opaque(220, 110, 20),
-    strength: MixFraction::new(0.7).unwrap(),
+    tint: Rgba8::opaque(105, 30, 0),
+    strength: MixFraction::new(0.8).unwrap(),
 };
 
 /// The palette this viewer has always drawn, re-expressed in sRGB.

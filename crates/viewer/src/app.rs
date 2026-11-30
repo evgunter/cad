@@ -1136,6 +1136,9 @@ impl ViewerApp {
         let withdrawn = self.session.take_landed_withdrawals();
         self.notices
             .extend(withdrawn.iter().flat_map(frame::withdrawal_notices));
+        let unrestored = self.session.take_landed_layout();
+        self.notices
+            .extend(unrestored.iter().flat_map(frame::layout_notices));
         self.survive_tools();
         // **The budget picks the δ a document opens at**, once, before
         // anything is built at the δ in force — so the un-budgeted
@@ -5795,7 +5798,7 @@ mod properties_pane_tests {
     /// has to resolve: an instance of one that does not has no value, so
     /// its placement has none either, and the instance is a stand-in,
     /// drawn.
-    fn an_undrawn_instance() -> (crate::session::DocSession, RecipeNodeId) {
+    fn an_undrawn_instance() -> (crate::session::DocSession, RecipeNodeId, FixtureDir) {
         use crate::test_support::{inserted, placed, square_profile};
         use pncad::document::{DocRef, DocumentId, Node, Operand, ProfileDoc, VarId};
         let tol = pncad::tolerance::witness();
@@ -5858,7 +5861,19 @@ mod properties_pane_tests {
         assert!(opened.refusal.is_none(), "{:?}", opened.refusal);
         session.pump();
         assert!(!session.toggles().body_on(a), "the premise: a reads off");
-        (session, a)
+        (session, a, FixtureDir(dir))
+    }
+
+    /// **A fixture's directory, removed when the row is done with it**:
+    /// the opened session resolves its parts from it for as long as the
+    /// row runs.
+    struct FixtureDir(std::path::PathBuf);
+
+    impl Drop for FixtureDir {
+        fn drop(&mut self) {
+            // A directory left behind is litter, not a failure of the row.
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 
     /// **The tree's checkbox on an instance the default leaves out reads
@@ -5867,7 +5882,7 @@ mod properties_pane_tests {
     /// which holds nothing.
     #[test]
     fn the_tree_checkbox_of_an_undrawn_instance_shows_it() {
-        let (session, a) = an_undrawn_instance();
+        let (session, a, _dir) = an_undrawn_instance();
         let mut pane = Driven::with_seams(Vec::new(), |app| app.session = session);
         let at = pane.each("shown");
         pane.click_at(at[0]);
@@ -5883,7 +5898,7 @@ mod properties_pane_tests {
     /// selected undrawn instance, a click shows it.
     #[test]
     fn the_properties_checkbox_of_an_undrawn_instance_shows_it() {
-        let (session, a) = an_undrawn_instance();
+        let (session, a, _dir) = an_undrawn_instance();
         let mut pane = Driven::with_seams(vec![SessionOp::Select(Selection::Node(a))], |app| {
             app.session = session
         });

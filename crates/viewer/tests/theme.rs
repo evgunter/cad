@@ -320,6 +320,38 @@ fn a_stand_in_is_told_from_the_body_the_outside_tint_and_the_marks() {
     }
 }
 
+/// **A selected or hovered stand-in is told from a selected or hovered
+/// body**, under the vision types a palette's claim covers, across the
+/// shading range: the state mark mixed over the stand-in against the
+/// same mark over the bare body. Otherwise a stand-in under the cursor
+/// reads as a healthy body under it.
+///
+/// Not held for `colorblind-safe`: its selection and hover marks are
+/// mixed at 0.75 and 0.70, so they leave a quarter of what is under
+/// them, and no stand-in tint keeps the pair apart under all three
+/// dichromacies (the best, a near-black at 0.9, measures 0.041). There
+/// a selected stand-in is told by the hover's words and its reader's
+/// tree row, not by colour.
+#[test]
+fn a_stand_in_under_a_state_mark_is_told_from_a_body_under_it() {
+    for theme in Theme::ALL
+        .iter()
+        .filter(|theme| theme.safety != Safety::ColorblindSafe)
+    {
+        for (name, mark) in [("selected", theme.selected), ("hovered", theme.hovered)] {
+            let (worst, at) =
+                cvd::worst_layered_separation(theme, &[theme.stand_in, mark], &[mark]);
+            assert!(
+                worst >= cvd::MIN_SEPARATION,
+                "{}: a {name} stand-in is only {worst:.4} from a {name} body, {at}, under the \
+                 {:.4} bar",
+                theme.name,
+                cvd::MIN_SEPARATION,
+            );
+        }
+    }
+}
+
 /// **A committed profile is told from the preview drawn over it, by
 /// colour, in every palette and under every dichromacy the suite
 /// simulates.**
@@ -739,8 +771,17 @@ mod cvd {
         a: Option<Mark>,
         b: Option<Mark>,
     ) -> (f64, String) {
-        let under = |mark: Option<Mark>| {
-            let composited = mark.map_or(Some(theme.body), |mark| mark.over(theme.body));
+        worst_layered_separation(theme, a.as_slice(), b.as_slice())
+    }
+
+    /// The closest the body under the marks `a` comes to the body under
+    /// the marks `b`, each list mixed over the body in order (the
+    /// shader's order: a body mark first, a state mark over it).
+    pub(super) fn worst_layered_separation(theme: &Theme, a: &[Mark], b: &[Mark]) -> (f64, String) {
+        let under = |marks: &[Mark]| {
+            let composited = marks
+                .iter()
+                .try_fold(theme.body, |base, mark| mark.over(base));
             assert!(
                 composited.is_some(),
                 "{}: a body mark does not composite",

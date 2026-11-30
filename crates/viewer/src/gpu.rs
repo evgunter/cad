@@ -1792,11 +1792,11 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     var base = uniforms.base_color.xyz;
     // A stand-in or a body outside the product is tinted first: every
     // other mark is a state of material, drawn over what the material
-    // is. A stand-in is what the product would be built from, so its
-    // tint is the one it wears.
+    // is. The scene sets at most one of the two (`SceneMesh::build_parts`).
     if ((in.flag & {{FLAG_STAND_IN}}u) != 0u) {
         base = tint(base, uniforms.stand_in);
-    } else if ((in.flag & {{FLAG_OUTSIDE}}u) != 0u) {
+    }
+    if ((in.flag & {{FLAG_OUTSIDE}}u) != 0u) {
         base = tint(base, uniforms.outside);
     }
     if ((in.flag & {{FLAG_PROBE}}u) != 0u) {

@@ -382,7 +382,7 @@ fn every_gesture_on(
                          the way to the bracket: {:?}",
                         viewer::frame::placement_offers(
                             doc,
-                            &viewer::world::RunStanding::healthy(),
+                            &session.run_standing(),
                             made,
                             pncad::geom_core::Tol::witness()
                         )
@@ -399,7 +399,7 @@ fn every_gesture_on(
                 if viewer::world::built_on_copy(doc, made).is_some()
                     || !viewer::frame::placement_offers(
                         doc,
-                        &viewer::world::RunStanding::healthy(),
+                        &session.run_standing(),
                         made,
                         pncad::geom_core::Tol::witness(),
                     )
@@ -511,7 +511,7 @@ fn a_feature_on_a_body_picked_as_itself_offers_the_re_point() {
     );
     let offer = viewer::world::repoint_offer(
         &after,
-        &viewer::world::RunStanding::healthy(),
+        &session.run_standing(),
         fillet,
         pncad::geom_core::Tol::witness(),
     )
@@ -527,7 +527,7 @@ fn a_feature_on_a_body_picked_as_itself_offers_the_re_point() {
     );
     let offers = viewer::frame::placement_offers(
         &after,
-        &viewer::world::RunStanding::healthy(),
+        &session.run_standing(),
         fillet,
         pncad::geom_core::Tol::witness(),
     );
@@ -584,7 +584,7 @@ fn a_feature_on_a_body_picked_as_itself_offers_the_re_point() {
     assert_eq!(
         viewer::world::repoint_offer(
             doc,
-            &viewer::world::RunStanding::healthy(),
+            &session.run_standing(),
             fillet,
             pncad::geom_core::Tol::witness()
         ),
@@ -732,7 +732,7 @@ fn designer_as_worked_example() {
     );
     let offers = viewer::frame::placement_offers(
         doc,
-        &viewer::world::RunStanding::healthy(),
+        &session.run_standing(),
         on_c1,
         pncad::geom_core::Tol::witness(),
     );
@@ -1037,7 +1037,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         let doc = session.committed_doc().clone();
         let offer = viewer::world::repoint_offer(
             &doc,
-            &viewer::world::RunStanding::healthy(),
+            &session.run_standing(),
             u,
             pncad::geom_core::Tol::witness(),
         )
@@ -1053,7 +1053,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         );
         let offer = viewer::frame::placement_offers(
             &doc,
-            &viewer::world::RunStanding::healthy(),
+            &session.run_standing(),
             u,
             pncad::geom_core::Tol::witness(),
         )
@@ -1502,7 +1502,7 @@ fn on_this_copy_reaches_down_a_chain_and_to_the_body() {
         "{:?}",
         viewer::frame::placement_offers(
             doc,
-            &viewer::world::RunStanding::healthy(),
+            &session.run_standing(),
             k,
             pncad::geom_core::Tol::witness()
         )
@@ -1530,7 +1530,7 @@ fn on_this_copy_reaches_down_a_chain_and_to_the_body() {
         "{:?}",
         viewer::frame::placement_offers(
             doc,
-            &viewer::world::RunStanding::healthy(),
+            &session.run_standing(),
             member,
             pncad::geom_core::Tol::witness()
         )
@@ -1858,7 +1858,7 @@ fn on_this_copy_at_depth_and_through_member_copies() {
     for &n in &chain {
         let offers = viewer::frame::placement_offers(
             doc,
-            &viewer::world::RunStanding::healthy(),
+            &session.run_standing(),
             n,
             pncad::geom_core::Tol::witness(),
         );
@@ -1877,7 +1877,7 @@ fn on_this_copy_at_depth_and_through_member_copies() {
         if matches!(doc.node(id), Some(Node::Profile(_))) {
             let offers = viewer::frame::placement_offers(
                 doc,
-                &viewer::world::RunStanding::healthy(),
+                &session.run_standing(),
                 id,
                 pncad::geom_core::Tol::witness(),
             );
@@ -1964,7 +1964,7 @@ fn the_offer_leaves_out_a_placement_read_through_a_mate() {
     let doc = session.committed_doc().clone();
     let offer = viewer::world::repoint_offer(
         &doc,
-        &viewer::world::RunStanding::healthy(),
+        &session.run_standing(),
         u,
         pncad::geom_core::Tol::witness(),
     )
@@ -1978,7 +1978,7 @@ fn the_offer_leaves_out_a_placement_read_through_a_mate() {
     assert_eq!(offer.rows[0].placements, [c3]);
     let op = viewer::frame::placement_offers(
         &doc,
-        &viewer::world::RunStanding::healthy(),
+        &session.run_standing(),
         u,
         pncad::geom_core::Tol::witness(),
     )
@@ -2020,7 +2020,7 @@ fn a_split_of_a_body_only_placements_read_offers_the_re_point() {
         .expect("above ⊔ below");
     let offer = viewer::world::repoint_offer(
         doc,
-        &viewer::world::RunStanding::healthy(),
+        &session.run_standing(),
         both,
         pncad::geom_core::Tol::witness(),
     )

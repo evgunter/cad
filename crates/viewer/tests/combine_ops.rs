@@ -228,7 +228,7 @@ fn a_three_pick_union_commits_one_union_of_three_spelled_members() {
     assert_eq!(
         viewer::world::repoint_offer(
             doc,
-            &viewer::world::RunStanding::healthy(),
+            &session.run_standing(),
             union,
             pncad::geom_core::Tol::witness()
         )
@@ -274,7 +274,7 @@ fn a_combine_of_two_copies_is_their_union_and_writes_no_placement() {
     );
     let doc = session.committed_doc();
     assert_eq!(
-        viewer::world::drawn_nodes(doc, &viewer::world::RunStanding::healthy()),
+        viewer::world::drawn_nodes(doc, &session.run_standing()),
         [union],
         "the union is drawn, its operands read"
     );
@@ -377,7 +377,7 @@ fn a_combine_offers_the_re_point_of_the_operand_the_world_places() {
     assert_eq!(common::world(doc), [b], "the union writes no placement");
     let offer = viewer::world::repoint_offer(
         doc,
-        &viewer::world::RunStanding::healthy(),
+        &session.run_standing(),
         union,
         pncad::geom_core::Tol::witness(),
     )
@@ -458,7 +458,7 @@ fn a_pattern_of_a_body_picked_as_itself_re_points_no_placement() {
         assert_eq!(
             viewer::world::repoint_offer(
                 doc,
-                &viewer::world::RunStanding::healthy(),
+                &session.run_standing(),
                 family,
                 pncad::geom_core::Tol::witness()
             ),
@@ -3696,7 +3696,7 @@ fn a_pattern_takes_its_body_over_and_a_member_read_places_nothing() {
     let (mut session, body, pattern) = box_and_pattern(tol);
     let doc = session.committed_doc();
     assert_eq!(
-        viewer::world::drawn_nodes(doc, &viewer::world::RunStanding::healthy()),
+        viewer::world::drawn_nodes(doc, &session.run_standing()),
         [pattern],
         "the family is drawn and the body it replicates is not"
     );
@@ -3757,7 +3757,7 @@ fn a_pattern_takes_its_body_over_and_a_member_read_places_nothing() {
         "the family of the copy stands in the world"
     );
     assert_eq!(
-        viewer::world::drawn_nodes(doc, &viewer::world::RunStanding::healthy()),
+        viewer::world::drawn_nodes(doc, &session.run_standing()),
         [pattern],
         "the family is drawn in the world, the copy it repeats is not"
     );
@@ -4415,7 +4415,7 @@ fn a_combine_that_would_strand_a_pick_refuses_typed() {
     assert_eq!(
         viewer::world::repoint_offer(
             doc,
-            &viewer::world::RunStanding::healthy(),
+            &session.run_standing(),
             union,
             pncad::geom_core::Tol::witness()
         ),
@@ -4681,7 +4681,7 @@ fn a_member_picked_on_a_family_drawn_as_itself_reads_that_member() {
         "the world copy still places the body"
     );
     assert!(
-        viewer::world::is_drawn(doc, &viewer::world::RunStanding::healthy(), union),
+        viewer::world::is_drawn(doc, &session.run_standing(), union),
         "the union is drawn"
     );
 }

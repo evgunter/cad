@@ -994,8 +994,8 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
             .iter()
             .map(|copy| copy.node())
             .collect::<Vec<_>>(),
-        vec![broken, broken_copy],
-        "the failed body and its copy are held undrawn"
+        vec![broken, broken_copy, common::product_assemble(&session)],
+        "the failed body, its copy and the product's ⊔ poisoned through it are held undrawn"
     );
     assert!(
         !index.ids_of_node(healthy_copy).is_empty(),
@@ -1106,7 +1106,7 @@ fn a_mate_refusal_draws_every_copy_it_does_not_reach() {
         "post_b, which the refusal does not reach, is drawn and picked"
     );
     let (doc, _) = session.landed_pair().expect("landed");
-    for copy in viewer::world::drawn_nodes(doc, &viewer::world::RunStanding::healthy()) {
+    for copy in viewer::world::drawn_nodes(doc, index.run_standing()) {
         assert_eq!(
             index.ids_of_node(copy).is_empty(),
             undrawn.contains(&copy),

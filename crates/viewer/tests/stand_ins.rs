@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 
 use crate::common;
 use pncad::document::{
-    Bodies, BodyRead, Dimension, Doc, Formula, LoopProgram, Node, Operand, ProfileProgram,
+    Bodies, BodyRead, Dimension, Doc, Formula, Frame, LoopProgram, Node, Operand, ProfileProgram,
     RecipeNodeId, SlotId,
 };
 use pncad::geom_core::Tol;
@@ -228,6 +228,19 @@ fn a_failed_unions_operands_are_drawn_as_stand_ins() {
             .iter()
             .all(|flag| flag & SceneMesh::FLAG_STAND_IN != 0),
         "every corner drawn is a stand-in's, and carries its mark"
+    );
+    assert!(
+        [torus, block]
+            .iter()
+            .all(|&operand| index.is_outside(operand, 0)),
+        "the premise: the product reaches neither copy"
+    );
+    assert!(
+        scene
+            .flags()
+            .iter()
+            .all(|flag| flag & SceneMesh::FLAG_OUTSIDE == 0),
+        "a stand-in wears its own mark in place of the outside one"
     );
     for operand in [torus, block] {
         assert_eq!(
@@ -458,5 +471,303 @@ fn a_validly_empty_intersect_keeps_its_operands_hidden() {
     assert!(
         !picture.is_drawn(a) && !picture.is_drawn(b),
         "the operands stay hidden"
+    );
+}
+
+/// **A `⊔` with no value draws nothing of its own, so its operands are
+/// drawn once, as stand-ins, and its toggle hides none of them.** `E`
+/// is shelled by `A`, which fails; `U` assembles `A` with `D` and is
+/// poisoned. `D` is drawn by one drawing, its own, standing in for `U`;
+/// turning `U` off is accepted and leaves `D` drawn.
+///
+/// *Breaks if* a `⊔` with no value still draws its operands as its
+/// pieces, so that each is drawn twice and the `⊔`'s toggle reads off
+/// while its pieces stay on screen.
+#[test]
+fn a_poisoned_assembles_operands_are_drawn_once_and_its_toggle_hides_none() {
+    let tol = Tol::witness();
+    let doc = Doc::empty_derived("stand-ins-assemble", tol);
+    let (doc, e) = world_box(&doc, [0.0, 0.0], 0.01, tol);
+    let (doc, d) = world_box(&doc, [0.03, 0.0], 0.01, tol);
+    let e_source = source_of(&doc, e);
+    let (doc, a) = shelled(&doc, e, e_source, refused_thickness(), tol);
+    let (doc, u) = common::inserted(
+        &doc,
+        Node::Assemble {
+            members: reads(&[a, d]),
+        },
+        tol,
+    );
+    let mut session = landed(doc, tol);
+    assert!(!has_value(&session, u), "the premise: the ⊔ is poisoned");
+
+    let picture = picture(&session);
+    let of_d: Vec<_> = picture
+        .drawn
+        .iter()
+        .filter(|drawn| drawn.node == d)
+        .collect();
+    assert_eq!(of_d.len(), 1, "D is drawn by one drawing: {of_d:?}");
+    assert!(of_d[0].within.is_empty(), "its own, as no piece of the ⊔");
+    assert_eq!(picture.stands_in_for(d, 0), Some(u), "D stands in for U");
+
+    let off = session.perform(SessionOp::SetBodyOn { node: u, on: false });
+    assert!(off.refusal.is_none(), "{:?}", off.refusal);
+    assert!(
+        !session.display_view().hides(d, 0),
+        "turning U off hides nothing of D"
+    );
+    assert!(
+        drawn(&common::plate_index(&session)).contains(&d),
+        "and D is drawn"
+    );
+}
+
+/// **A frame on a space a stand-in alone shows is restored on reopen.**
+/// An extrude in a space of its own is placed into the world by a
+/// placement that fails (a slide of a length over zero), so the extrude
+/// is drawn as a stand-in and its space is shown by it alone. The space
+/// is free-moved and saved; reopened, the frame is restored, judged at
+/// the first landing under that run's standing.
+///
+/// *Breaks if* the saved layout is judged before the opened document's
+/// run lands, when every reader reads as having a value and the space
+/// as shown by nothing.
+#[test]
+fn a_frame_on_a_space_only_a_stand_in_shows_is_restored_on_reopen() {
+    let tol = Tol::witness();
+    let dir = std::env::temp_dir().join(format!("stand-ins-reopen-{}", std::process::id()));
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).expect("clear the fixture directory");
+    }
+    std::fs::create_dir_all(&dir).expect("create the fixture directory");
+    let path = dir.join("stand-in.pncad");
+
+    let doc = Doc::empty_derived("stand-ins-reopen", tol);
+    let (doc, e) = extrude_at(&doc, [0.0, 0.0], 0.01, tol);
+    let moves = vec![(
+        pncad::document::Coord::slide(pncad::document::TargetAxis::X),
+        refused_thickness(),
+    )];
+    let (doc, a) = common::inserted(
+        &doc,
+        Node::place(
+            BodyRead::plain(Operand::from(e)),
+            Operand::Var(pncad::document::VarId::WORLD),
+            pncad::document::Placed::unmated(moves).bundle(),
+        ),
+        tol,
+    );
+    let space = doc
+        .node_space(e)
+        .expect("the extrude is in a space of its own");
+    assert_ne!(
+        doc.node_space(a),
+        Some(space),
+        "the premise: the copy is elsewhere"
+    );
+    let mut session = landed(doc, tol);
+    assert!(!has_value(&session, a), "the premise: the placement fails");
+    assert_eq!(picture(&session).stands_in_for(e, 0), Some(a));
+    let frame = Frame::translation([0.0, 0.0, 0.05]);
+    for op in [
+        SessionOp::BeginFreeMove { node: e },
+        SessionOp::PreviewFreeMove { node: e, frame },
+        SessionOp::CommitFreeMove { node: e },
+        SessionOp::Save(path.clone()),
+    ] {
+        let outcome = session.perform(op.clone());
+        assert!(outcome.refusal.is_none(), "{op:?}: {:?}", outcome.refusal);
+    }
+    assert_eq!(session.display().free_move_of(space).copied(), Some(frame));
+
+    let mut reopened = DocSession::inline(Doc::empty_derived("stand-ins-boot", tol), tol);
+    let opened = reopened.perform(SessionOp::Open(path));
+    assert!(opened.refusal.is_none(), "{:?}", opened.refusal);
+    reopened.pump();
+    assert_eq!(
+        reopened.take_landed_layout(),
+        Vec::new(),
+        "the landing restores the frame and drops nothing"
+    );
+    assert_eq!(
+        reopened.display().free_move_of(space).copied(),
+        Some(frame),
+        "the frame is where it was saved"
+    );
+    std::fs::remove_dir_all(&dir).expect("clean the fixture directory");
+}
+
+/// A two-member row of a box in a space of its own: the session, the
+/// box and the pattern.
+fn row_of_two(tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId) {
+    let mut session = common::inline_without_door(Doc::empty_derived("stand-ins-row", tol), tol);
+    let body = common::xy_box_in(&mut session, [SIDE, SIDE, 0.01]);
+    let pattern = common::session_insert(
+        &mut session,
+        SessionOp::AddPattern {
+            input: body.into(),
+            count: 2,
+            rule: viewer::session::PatternRuleSpec::Linear {
+                direction: viewer::session::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: common::len(SIDE * 2.0),
+            },
+        },
+    );
+    session.pump();
+    (session, body, pattern)
+}
+
+/// A shell `thickness` thick of member `member` of `pattern`, a row of
+/// the box `body`, open at the member's start cap.
+fn shelled_member(
+    doc: &Doc<ProfileProgram>,
+    pattern: RecipeNodeId,
+    member: i64,
+    body: RecipeNodeId,
+    thickness: Formula,
+    tol: Tol,
+) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    let cap = pncad::prelude::StableName {
+        kind: pncad::prelude::EntityKind::Face,
+        node: body,
+        path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::Start)],
+    };
+    common::inserted(
+        doc,
+        Node::Shell {
+            thickness,
+            open: Operand::select(
+                BodyRead::indexed(Operand::Node(pattern), vec![Formula::count(member)]),
+                vec![cap],
+            ),
+        },
+        tol,
+    )
+}
+
+/// The members of `node` `index` draws a part of.
+fn members_drawn(index: &PickIndex, node: RecipeNodeId) -> BTreeSet<u32> {
+    index
+        .parts()
+        .iter()
+        .filter(|part| part.node() == node)
+        .map(|part| part.body())
+        .collect()
+}
+
+/// **A reader with no value gives back the one member it reads.** A row
+/// of two is fused by a union over the family, which takes the row whole; a shell
+/// of member 1 fails, so member 1 alone is drawn, standing in for it.
+/// Then the row's members are each shelled, which takes each alone, and
+/// a third shell of member 1 fails: member 1 alone is drawn again.
+///
+/// *Breaks if* a member read with no value gives back the whole family,
+/// or is not subtracted from what the members read alone take.
+#[test]
+fn a_reader_with_no_value_gives_back_the_one_member_it_reads() {
+    let tol = Tol::witness();
+    let (session, body, pattern) = row_of_two(tol);
+    let base = session.committed_doc().clone();
+
+    let (doc, fused) = common::inserted(
+        &base,
+        Node::Union {
+            members: Bodies::Family(BodyRead::plain(Operand::Node(pattern))),
+        },
+        tol,
+    );
+    let (doc, failed) = shelled_member(&doc, pattern, 1, body, refused_thickness(), tol);
+    let whole = landed(doc, tol);
+    assert!(
+        has_value(&whole, fused) && !has_value(&whole, failed),
+        "the premise: the union over the row builds, and the shell fails"
+    );
+    let picture = picture(&whole);
+    assert_eq!(picture.stands_in_for(pattern, 1), Some(failed));
+    assert_eq!(picture.stands_in_for(pattern, 0), None);
+    assert_eq!(
+        members_drawn(&common::plate_index(&whole), pattern),
+        BTreeSet::from([1]),
+        "taken whole by the union, the row draws only the member the failed shell reads"
+    );
+
+    let (doc, zero) = shelled_member(&base, pattern, 0, body, common::len(0.001), tol);
+    let (doc, one) = shelled_member(&doc, pattern, 1, body, common::len(0.001), tol);
+    let (doc, failed) = shelled_member(&doc, pattern, 1, body, refused_thickness(), tol);
+    let alone = landed(doc, tol);
+    assert!(
+        has_value(&alone, zero) && has_value(&alone, one) && !has_value(&alone, failed),
+        "the premise: two shells build, the third fails"
+    );
+    assert_eq!(
+        members_drawn(&common::plate_index(&alone), pattern),
+        BTreeSet::from([1]),
+        "taken member by member, the row draws only the member the failed shell gives back"
+    );
+}
+
+/// **A body two readers with no value read stands in for the first in
+/// document order**, and its hover names that one.
+///
+/// *Breaks if* the reader a stand-in names depends on anything but
+/// document order, or the hover names another.
+#[test]
+fn a_body_two_failed_readers_read_names_the_first() {
+    let tol = Tol::witness();
+    let doc = Doc::empty_derived("stand-ins-two", tol);
+    let (doc, e) = world_box(&doc, [0.0, 0.0], 0.01, tol);
+    let e_source = source_of(&doc, e);
+    let (doc, first) = shelled(&doc, e, e_source, refused_thickness(), tol);
+    let (doc, second) = shelled(&doc, e, e_source, refused_thickness(), tol);
+    let session = landed(doc, tol);
+    assert!(
+        !has_value(&session, first) && !has_value(&session, second),
+        "the premise: both shells fail"
+    );
+    assert_eq!(picture(&session).stands_in_for(e, 0), Some(first));
+    let index = common::plate_index(&session);
+    let doc = session.committed_doc();
+    assert_eq!(
+        viewer::marks::stand_in_said(&index, doc, Some(&hover_on(&index, e))),
+        Some(format!(
+            "standing in for {}, which has no value",
+            viewer::tree::spelled(&doc.spoken(first))
+        ))
+    );
+}
+
+/// **A reader added since the run counts as having a value**: the run
+/// says nothing of it, so what it reads is intermediate until a run
+/// says otherwise, and no stand-in flashes before its first landing.
+///
+/// *Breaks if* a node the landed run never ran over is taken to have no
+/// value.
+#[test]
+fn a_reader_added_since_the_run_takes_over_what_it_reads() {
+    let tol = Tol::witness();
+    let doc = Doc::empty_derived("stand-ins-added", tol);
+    let (doc, a) = world_box(&doc, [0.0, 0.0], 0.01, tol);
+    let (doc, b) = world_box(&doc, [0.01, 0.0], 0.01, tol);
+    let mut session = landed(doc, tol);
+    let added = session.perform(SessionOp::AddBoolean {
+        spec: viewer::session::BooleanSpec::Union(vec![
+            BodyRead::plain(Operand::from(a)),
+            BodyRead::plain(Operand::from(b)),
+        ]),
+    });
+    assert!(added.refusal.is_none(), "{:?}", added.refusal);
+    let union = *added.minted.first().expect("the union is minted");
+    assert!(
+        session
+            .evaluation()
+            .is_some_and(|run| !run.order.contains(&union)),
+        "the premise: the landed run has not run over the union"
+    );
+    let picture = picture(&session);
+    assert!(picture.stand_ins.is_empty(), "nothing stands in");
+    assert!(
+        !picture.is_drawn(a) && !picture.is_drawn(b),
+        "the union's operands are intermediate already"
     );
 }

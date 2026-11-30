@@ -654,7 +654,8 @@ pub fn drawn_deriving_from(
 /// A body with no value has no picture to move, so the test also asks
 /// an evaluation (DI3): `eval` answers `doc`, the session's
 /// [`crate::session::DocSession::space_evaluation`], or is `None` when
-/// none has landed that does ([`AdmissionFault::NotEvaluated`]).
+/// none has landed that does ([`AdmissionFault::NotEvaluated`]). What
+/// the picture draws is read under the landed run's `standing`.
 ///
 /// # Errors
 ///
@@ -665,12 +666,12 @@ pub fn drawn_deriving_from(
 /// [`AdmissionFault::NotShown`].
 pub fn free_move_check(
     doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
     eval: Option<&Evaluation<f64>>,
     node: RecipeNodeId,
 ) -> Result<VarId, AdmissionFault> {
     drawing_check(doc, node)?;
-    let standing = eval.map_or_else(RunStanding::healthy, RunStanding::of);
-    let picture = crate::world::Picture::of(doc, &standing);
+    let picture = crate::world::Picture::of(doc, standing);
     let outline = doc.node(node).is_some_and(crate::world::draws_an_outline);
     if !outline && !picture.is_drawn(node) {
         return Err(AdmissionFault::NotDrawn {
@@ -680,7 +681,7 @@ pub fn free_move_check(
     let eval = eval.ok_or_else(|| AdmissionFault::NotEvaluated {
         node: doc.spoken(node),
     })?;
-    match probe_space_of(doc, &standing, Some(eval), node) {
+    match probe_space_of(doc, standing, Some(eval), node) {
         // A space no picture shows has nothing to move.
         Ok(space) => shown_check(doc, &picture.shown_spaces(doc), space, node).map(|()| space),
         Err(Unplaced::Nowhere) => Err(AdmissionFault::InNoSpace {
@@ -1560,12 +1561,12 @@ impl DisplayState {
         self.free_move.held().map(|probe| probe.node)
     }
 
-    /// The snapshot the scene and pick paths consume, resolved onto
-    /// `doc`'s drawings ([`crate::world::Picture`]): a body's hide onto
-    /// the drawings it is — the body, or for a `⊔` its pieces — a
-    /// space's hide and frame onto every drawing in the space
-    /// ([`Doc::node_space`]). What is drawn is the recipe's under the
-    /// landed run's `standing`, and where is the recipe's.
+    /// The snapshot the scene and pick paths consume, resolved onto the
+    /// drawings of `doc`'s picture under `standing`
+    /// ([`crate::world::Picture`]): a body's hide onto the drawings it
+    /// is — the body, or for a `⊔` with a value its pieces — a space's
+    /// hide and frame onto every drawing in the space
+    /// ([`Doc::node_space`]).
     pub fn view(&self, doc: &Doc<ProfileProgram>, standing: &RunStanding) -> DisplayView {
         let mut moved: BTreeMap<VarId, Frame> = self
             .moves
@@ -1680,8 +1681,10 @@ impl DisplayState {
     /// that is asked here as the prune asks it. What a restore adds is
     /// not a second rule about belonging but the check that the space
     /// the id names is the one the frame was drawn for: its witness
-    /// still stands in it ([`Unheld::Replaced`]). The recipe answers
-    /// both, under the landed run's `standing`.
+    /// still stands in it ([`Unheld::Replaced`]). Whether the space is
+    /// shown is the picture's under `standing`, the run the session
+    /// restores at (the first landing that answers the opened document);
+    /// where the witness stands is the recipe's.
     pub fn restore(
         &mut self,
         doc: &Doc<ProfileProgram>,
@@ -1792,11 +1795,12 @@ impl DisplayState {
     pub fn begin_free_move(
         &mut self,
         doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
         eval: Option<&Evaluation<f64>>,
         node: RecipeNodeId,
     ) -> Result<(), DisplayFault> {
         self.free_move.begin(free_move_words(), || {
-            let space = free_move_check(doc, eval, node)?;
+            let space = free_move_check(doc, standing, eval, node)?;
             Ok(Probe { space, node })
         })
     }

@@ -443,7 +443,8 @@ pub struct ScenePart<'a> {
     /// every corner carries [`SceneMesh::FLAG_OUTSIDE`].
     pub outside: bool,
     /// Whether the part is a stand-in (`crate::world::Picture::stands_in_for`):
-    /// its every corner carries [`SceneMesh::FLAG_STAND_IN`].
+    /// its every corner carries [`SceneMesh::FLAG_STAND_IN`], and not
+    /// [`SceneMesh::FLAG_OUTSIDE`] whatever [`ScenePart::outside`] says.
     pub stand_in: bool,
 }
 
@@ -495,7 +496,7 @@ impl SceneMesh {
     pub const FLAG_FOCUS: u32 = 2;
 
     /// The per-corner flag marking a body outside the product: one the
-    /// product slot does not reach (`crate::world::product_pieces`),
+    /// product slot does not reach (`crate::world::Picture::product`),
     /// drawn tinted so the picture tells it from the product.
     pub const FLAG_OUTSIDE: u32 = 4;
 
@@ -633,12 +634,15 @@ impl SceneMesh {
                 Self::FLAG_PROBE
             } else {
                 0
-            } | if part.outside { Self::FLAG_OUTSIDE } else { 0 }
-                | if part.stand_in {
-                    Self::FLAG_STAND_IN
-                } else {
-                    0
-                };
+            } | if part.stand_in {
+                // A stand-in is what the product would be built from, so
+                // its mark is worn in place of the outside one.
+                Self::FLAG_STAND_IN
+            } else if part.outside {
+                Self::FLAG_OUTSIDE
+            } else {
+                0
+            };
             for (index, patch) in mesh.patches.iter().enumerate() {
                 // `IdMap::NOTHING` for a part that carries no ids —
                 // the constant, not the literal it happens to be.

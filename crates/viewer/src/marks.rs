@@ -24,16 +24,12 @@
 //!   with no value it stands in for. The stand-in's own tint is the
 //!   scene's (`SceneMesh::FLAG_STAND_IN`, read off
 //!   `PickIndex::stands_in_for`), not a lane here.
-//! - **The failure site's seam.** A failure's site — the input faces
-//!   and edges its refusal names, as stable names — is lit on the
-//!   stand-ins in a site lane of its own, while the failure stands
-//!   (`crates/viewer/README.md`, *What the picture shows*). That lane is
-//!   a door beside [`witness`], which already lights a list of names on
-//!   drawn bodies: it takes the failed node's site, resolves each name
-//!   on the stand-ins `PickIndex::stands_in_for` answers for that node
-//!   or the readers poisoned through it, and says each name it cannot
-//!   draw. It waits on the evaluator carrying the site
-//!   (`work/vgeom/a-node-failure-carries-its-site-as-stable-names.md`).
+//! - **What a failure's site is lit on.** Every drawn body a reader
+//!   with no value reads answers that reader by
+//!   `PickIndex::stands_in_for`, so the bodies a failure's site names
+//!   entities on (`crates/viewer/README.md`, *What the picture shows*)
+//!   are exactly the drawn ones that answer the failed node, or a reader
+//!   poisoned through it, and a name on any other body is not drawn.
 //! - [`focus`] — **not a cursor question at all**: which drawn
 //!   patches the side panel's selection is RESPONSIBLE for, which for
 //!   a variable means walking `doc.ids()` for the nodes it drives.

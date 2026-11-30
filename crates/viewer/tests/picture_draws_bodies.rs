@@ -80,11 +80,11 @@ fn a_construction_nothing_places_is_drawn_tinted_and_goes_once_placed() {
     let own = doc.node_space(body).expect("a construction has a space");
     assert_ne!(own, VarId::WORLD);
     assert_eq!(
-        world::drawn_nodes(&doc, &viewer::world::RunStanding::healthy()),
+        world::drawn_nodes(&doc, &session.run_standing()),
         vec![body]
     );
     assert_eq!(
-        world::shown_spaces(&doc, &viewer::world::RunStanding::healthy()),
+        world::shown_spaces(&doc, &session.run_standing()),
         BTreeSet::from([VarId::WORLD, own]),
         "the construction's own space is shown"
     );
@@ -110,13 +110,13 @@ fn a_construction_nothing_places_is_drawn_tinted_and_goes_once_placed() {
     let (doc, copy) = common::placed(&doc, body, tol);
     let session = landed(doc.clone(), tol);
     assert_eq!(
-        world::drawn_nodes(&doc, &viewer::world::RunStanding::healthy()),
+        world::drawn_nodes(&doc, &session.run_standing()),
         vec![sibling, copy],
         "the copy's source leaves the picture; the sibling stays"
     );
     let sibling_space = doc.node_space(sibling).expect("its own space");
     assert_eq!(
-        world::shown_spaces(&doc, &viewer::world::RunStanding::healthy()),
+        world::shown_spaces(&doc, &session.run_standing()),
         BTreeSet::from([VarId::WORLD, sibling_space]),
         "the placed body's own space is no longer shown"
     );
@@ -152,7 +152,7 @@ fn a_fillet_of_a_construction_draws_the_fillet_alone() {
     session.pump();
     let doc = session.committed_doc().clone();
     assert_eq!(
-        world::drawn_nodes(&doc, &viewer::world::RunStanding::healthy()),
+        world::drawn_nodes(&doc, &session.run_standing()),
         vec![fillet]
     );
     let index = common::plate_index(&session);
@@ -209,11 +209,11 @@ fn a_family_in_an_instances_space_draws_its_members_and_a_member_read_takes_one(
     let doc = session.committed_doc().clone();
     assert_eq!(doc.node_space(family), Some(space), "placed into the space");
     assert!(
-        world::shown_spaces(&doc, &viewer::world::RunStanding::healthy()).contains(&space),
+        world::shown_spaces(&doc, &session.run_standing()).contains(&space),
         "the instance's space is shown"
     );
     assert_eq!(
-        world::drawn_nodes(&doc, &viewer::world::RunStanding::healthy()),
+        world::drawn_nodes(&doc, &session.run_standing()),
         vec![family]
     );
     let index = asm::index_of(&session);
@@ -262,7 +262,7 @@ fn a_disjoint_union_is_drawn_as_its_pieces() {
         .expect("the product reads the world's copies");
     assert!(matches!(doc.node(assemble), Some(Node::Assemble { .. })));
     let mut session = landed(doc.clone(), tol);
-    let drawn = world::drawn_bodies(&doc, &viewer::world::RunStanding::healthy());
+    let drawn = world::drawn_bodies(&doc, &session.run_standing());
     assert_eq!(
         drawn
             .iter()

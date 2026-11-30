@@ -449,6 +449,15 @@ pub struct DocSession {
     /// taken yet ([`DocSession::take_landed_withdrawals`]). A landing is
     /// not an operation, so its withdrawals ride no [`OpOutcome`].
     landed_withdrawals: Vec<crate::display::PruneReport>,
+    /// **The frames an opened document's saved layout holds**, kept
+    /// until the first landing that answers that document: a frame
+    /// belongs to its space while the space is shown, which is the
+    /// landed run's to say ([`DocSession::run_standing`]), so they are
+    /// judged under that run's standing and not before it lands.
+    held_layout: Option<Vec<crate::layout::SavedFrame>>,
+    /// What restoring [`DocSession::held_layout`] at a landing dropped
+    /// and nobody has taken yet ([`DocSession::take_landed_layout`]).
+    landed_layout: Vec<LayoutReport>,
     /// **The frames "Add part…" gestures write**, by the history state
     /// each gesture's action made: measured once the evaluation answering
     /// the insert lands, taken back by that state's undo and written
@@ -1176,6 +1185,8 @@ impl DocSession {
             path: None,
             display: DisplayState::new(),
             landed_withdrawals: Vec::new(),
+            held_layout: None,
+            landed_layout: Vec::new(),
             inserts: std::collections::BTreeMap::new(),
             resolver: None,
             notation: Notation::DEFAULT,
@@ -2231,6 +2242,17 @@ impl DocSession {
             if !report.is_empty() {
                 self.landed_withdrawals.push(report);
             }
+            if *self.requested_doc == *self.history.doc()
+                && let Some(frames) = self.held_layout.take()
+            {
+                let dropped = self.display.restore(&self.requested_doc, standing, &frames);
+                if !dropped.is_empty() {
+                    self.landed_layout.push(LayoutReport {
+                        dropped,
+                        ..LayoutReport::default()
+                    });
+                }
+            }
             if *self.requested_doc == *self.history.doc() {
                 // Each insert on the path whose frame is not measured yet,
                 // in history order, clear of what is drawn and of the
@@ -2281,6 +2303,14 @@ impl DocSession {
     /// reports an operation's [`OpOutcome::withdrawn`].
     pub fn take_landed_withdrawals(&mut self) -> Vec<crate::display::PruneReport> {
         core::mem::take(&mut self.landed_withdrawals)
+    }
+
+    /// **The saved frames a landing could not restore**, and nobody has
+    /// taken yet: an opened document's layout is restored at the first
+    /// landing that answers it ([`DocSession::held_layout`]), which is
+    /// no operation, so its drops ride no [`OpOutcome`].
+    pub fn take_landed_layout(&mut self) -> Vec<LayoutReport> {
+        core::mem::take(&mut self.landed_layout)
     }
 
     /// Perform one operation.
@@ -2467,8 +2497,12 @@ impl DocSession {
             SessionOp::BeginFreeMove { node } => {
                 // `space_evaluation` over the two fields it reads: the
                 // display state beside them is borrowed mutably.
+                let standing = self.run_standing();
                 let eval = space_evaluation(&self.derived, &self.history);
-                match self.display.begin_free_move(self.history.doc(), eval, node) {
+                match self
+                    .display
+                    .begin_free_move(self.history.doc(), &standing, eval, node)
+                {
                     Ok(()) => OpOutcome::default(),
                     Err(fault) => OpOutcome::refused(Refusal::Display(fault)),
                 }
@@ -3483,11 +3517,13 @@ impl DocSession {
         }
     }
 
-    /// **Put back the frames the opened document's saved layout holds**
-    /// ([`layout::read`], [`DisplayState::restore`]), after
-    /// [`DocSession::clear_for_new_document`] dropped the outgoing
-    /// document's. A layout written for another document restores
-    /// nothing; no layout restores nothing and says nothing.
+    /// **Read the opened document's saved layout** ([`layout::read`]),
+    /// after [`DocSession::clear_for_new_document`] dropped the outgoing
+    /// document's: what it skipped or could not read is answered now, and
+    /// its frames are held for the first landing that answers the
+    /// document ([`DocSession::held_layout`], [`DisplayState::restore`]).
+    /// A layout written for another document restores nothing; no layout
+    /// restores nothing and says nothing.
     fn restore_layout(&mut self, path: &Path) -> LayoutReport {
         let document = self.history.doc().id();
         match layout::read(path) {
@@ -3501,15 +3537,13 @@ impl DocSession {
                 }),
                 ..LayoutReport::default()
             },
-            Ok(Some((saved, skipped))) => LayoutReport {
-                dropped: self.display.restore(
-                    self.history.doc(),
-                    &self.run_standing(),
-                    &saved.frames,
-                ),
-                skipped,
-                fault: None,
-            },
+            Ok(Some((saved, skipped))) => {
+                self.held_layout = Some(saved.frames);
+                LayoutReport {
+                    skipped,
+                    ..LayoutReport::default()
+                }
+            }
             Err(fault) => LayoutReport {
                 fault: Some(fault),
                 ..LayoutReport::default()
@@ -3668,6 +3702,8 @@ impl DocSession {
         // A landing's report names the outgoing document's nodes, which
         // the incoming one cannot speak (`DisplayState::clear`).
         self.landed_withdrawals.clear();
+        self.held_layout = None;
+        self.landed_layout.clear();
         // History ids are arena positions of the outgoing history.
         self.inserts.clear();
         self.forget_priced_delete();
@@ -6834,6 +6870,8 @@ impl core::fmt::Debug for DocSession {
             path,
             display: _,
             landed_withdrawals: _,
+            held_layout: _,
+            landed_layout: _,
             inserts: _,
             resolver,
             notation,

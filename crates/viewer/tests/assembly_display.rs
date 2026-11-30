@@ -307,7 +307,7 @@ fn a_fused_instance_is_drawn_through_the_body_that_reads_it() {
     let (mut session, a, b, place) = fused_pair("fused", tol);
     let doc = session.doc().clone();
     assert_eq!(
-        viewer::world::drawn_nodes(&doc, &viewer::world::RunStanding::healthy()),
+        viewer::world::drawn_nodes(&doc, &session.run_standing()),
         vec![place],
         "the copy of the union is the one drawn body"
     );
@@ -592,10 +592,20 @@ fn two_copies_in_one_space_free_move_as_one() {
         asm::seat_op(&bench, bench.post_b, asm::own_space_seat_values()),
     );
     session.pump();
-    let space = display::free_move_check(session.doc(), session.space_evaluation(), bench.post_b)
-        .expect("the mated post is in the shelf's space");
+    let space = display::free_move_check(
+        session.doc(),
+        &session.run_standing(),
+        session.space_evaluation(),
+        bench.post_b,
+    )
+    .expect("the mated post is in the shelf's space");
     assert_eq!(
-        display::free_move_check(session.doc(), session.space_evaluation(), bench.shelf_i),
+        display::free_move_check(
+            session.doc(),
+            &session.run_standing(),
+            session.space_evaluation(),
+            bench.shelf_i
+        ),
         Ok(space),
         "the shelf it is mated onto is in the same space"
     );
@@ -759,8 +769,13 @@ fn gesture_on_a_non_root_copy(name: &str, tol: Tol) -> (asm::Bench, DocSession, 
         asm::seat_op(&bench, bench.post_b, asm::own_space_seat_values()),
     );
     session.pump();
-    let space = display::free_move_check(session.doc(), session.space_evaluation(), bench.post_b)
-        .expect("the mated post is in the shelf's space");
+    let space = display::free_move_check(
+        session.doc(),
+        &session.run_standing(),
+        session.space_evaluation(),
+        bench.post_b,
+    )
+    .expect("the mated post is in the shelf's space");
     assert_eq!(Some(space), session.doc().node_space(bench.shelf_i));
     let outcome = session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -1107,7 +1122,12 @@ fn an_undo_that_moves_a_gestures_copy_kills_it_at_the_edit() {
     );
     session.pump();
     assert_eq!(
-        display::free_move_check(session.doc(), session.space_evaluation(), bench.post_b),
+        display::free_move_check(
+            session.doc(),
+            &session.run_standing(),
+            session.space_evaluation(),
+            bench.post_b
+        ),
         Ok(shelf_space),
         "post_b is placed into the second shelf's space"
     );
@@ -1572,8 +1592,13 @@ fn a_frame_whose_bodies_are_fused_goes_once_nothing_draws_them() {
         asm::seat_op(&bench, bench.post_b, asm::own_space_seat_values()),
     );
     session.pump();
-    let space = display::free_move_check(session.doc(), session.space_evaluation(), bench.post_b)
-        .expect("the mated post is in the shelf's space: the product draws it as its piece");
+    let space = display::free_move_check(
+        session.doc(),
+        &session.run_standing(),
+        session.space_evaluation(),
+        bench.post_b,
+    )
+    .expect("the mated post is in the shelf's space: the product draws it as its piece");
     commit_frame(&mut session, bench.post_b);
     assert!(session.display().free_move_of(space).is_some());
 

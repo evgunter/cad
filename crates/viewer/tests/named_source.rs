@@ -170,7 +170,7 @@ fn accepting_the_offer_redefines_the_source_once() {
     let before = session.committed_doc().clone();
     let offers = viewer::frame::placement_offers(
         &before,
-        &viewer::world::RunStanding::healthy(),
+        &session.run_standing(),
         fillet,
         pncad::geom_core::Tol::witness(),
     );
@@ -238,7 +238,7 @@ fn accepting_the_offer_redefines_the_source_once() {
     assert_eq!(
         viewer::world::repoint_offer(
             doc,
-            &viewer::world::RunStanding::healthy(),
+            &session.run_standing(),
             fillet,
             pncad::geom_core::Tol::witness()
         ),
@@ -703,7 +703,7 @@ fn a_feature_on_an_unpressed_fillet_offers_bracket() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     let doc = session.committed_doc().clone();
-    let picture = viewer::world::Picture::of(&doc, &viewer::world::RunStanding::healthy());
+    let picture = viewer::world::Picture::of(&doc, &session.run_standing());
     let drawn = |node| picture.drawn.iter().any(|d| d.of_node(node));
     assert_eq!([drawn(f), drawn(g)], [false, true], "G is drawn, F is not");
     assert_eq!(sources(&doc, f), None, "F, no longer drawn, offers nothing");
@@ -714,8 +714,7 @@ fn a_feature_on_an_unpressed_fillet_offers_bracket() {
     );
     let by = pncad::document::Speaker::of(&doc);
     let b = doc.output(body, 0).expect("B's body");
-    let offers =
-        viewer::frame::placement_offers(&doc, &viewer::world::RunStanding::healthy(), g, tol);
+    let offers = viewer::frame::placement_offers(&doc, &session.run_standing(), g, tol);
     assert_eq!(
         offers,
         [viewer::frame::PlacementOffer {
@@ -792,9 +791,8 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
     let doc = session.committed_doc().clone();
     let b = doc.output(body, 0).expect("B's body");
     let t = doc.output(tool, 0).expect("T's body");
-    let offer =
-        viewer::world::repoint_offer(&doc, &viewer::world::RunStanding::healthy(), cut, tol)
-            .expect("the cut offers");
+    let offer = viewer::world::repoint_offer(&doc, &session.run_standing(), cut, tol)
+        .expect("the cut offers");
     let mut want = vec![(bracket, b), (tool_source, t)];
     want.sort();
     assert_eq!(
@@ -806,8 +804,7 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
         want,
         "a row for bracket and one for T's source, in id order"
     );
-    let offers =
-        viewer::frame::placement_offers(&doc, &viewer::world::RunStanding::healthy(), cut, tol);
+    let offers = viewer::frame::placement_offers(&doc, &session.run_standing(), cut, tol);
     let by = pncad::document::Speaker::of(&doc);
     let tool_row = offers
         .iter()
@@ -892,7 +889,7 @@ fn a_mirror_whose_plane_is_on_b_offers_nothing_for_bracket() {
     // The gesture writes `X ∪ mirror(X)`; the union is what is drawn.
     let mirror = minted_union(doc, &out.minted);
     assert_eq!(
-        viewer::world::repoint_offer(doc, &viewer::world::RunStanding::healthy(), mirror, tol),
+        viewer::world::repoint_offer(doc, &session.run_standing(), mirror, tol),
         None,
         "a mirror reading B only as its plane offers nothing for bracket"
     );
@@ -904,7 +901,7 @@ fn a_mirror_whose_plane_is_on_b_offers_nothing_for_bracket() {
         "the union is on the post's copy"
     );
     assert_eq!(
-        viewer::frame::placement_offers(doc, &viewer::world::RunStanding::healthy(), mirror, tol)
+        viewer::frame::placement_offers(doc, &session.run_standing(), mirror, tol)
             .into_iter()
             .map(|offer| offer.op)
             .collect::<Vec<_>>(),
@@ -952,15 +949,14 @@ fn a_standalone_extrude_sketched_on_bs_face_offers_nothing_for_bracket() {
         "the profile is drawn on B's face"
     );
     assert!(
-        viewer::world::Picture::of(doc, &viewer::world::RunStanding::healthy())
+        viewer::world::Picture::of(doc, &session.run_standing())
             .drawn
             .iter()
             .any(|drawn| drawn.of_node(extrude)),
         "the extrude is drawn"
     );
-    let sources =
-        viewer::world::repoint_offer(doc, &viewer::world::RunStanding::healthy(), extrude, tol)
-            .map(|offer| offer.rows.iter().map(|row| row.source).collect::<Vec<_>>());
+    let sources = viewer::world::repoint_offer(doc, &session.run_standing(), extrude, tol)
+        .map(|offer| offer.rows.iter().map(|row| row.source).collect::<Vec<_>>());
     assert!(
         !sources.iter().flatten().any(|&source| source == bracket),
         "{sources:?}"
@@ -970,7 +966,7 @@ fn a_standalone_extrude_sketched_on_bs_face_offers_nothing_for_bracket() {
         "an extrude reading B only through its profile's frame offers nothing"
     );
     assert_eq!(
-        viewer::frame::placement_offers(doc, &viewer::world::RunStanding::healthy(), extrude, tol),
+        viewer::frame::placement_offers(doc, &session.run_standing(), extrude, tol),
         [],
         "and says nothing"
     );
@@ -1099,8 +1095,11 @@ fn a_body_reached_first_as_a_plane_then_as_a_body_offers() {
     let doc = session.committed_doc();
     let union = minted_union(doc, &out.minted);
     assert_eq!(
-        viewer::world::repoint_offer(doc, &viewer::world::RunStanding::healthy(), union, tol)
-            .map(|offer| offer.rows.iter().map(|row| row.source).collect::<Vec<_>>()),
+        viewer::world::repoint_offer(doc, &session.run_standing(), union, tol).map(|offer| offer
+            .rows
+            .iter()
+            .map(|row| row.source)
+            .collect::<Vec<_>>()),
         Some(vec![bracket]),
         "A ∪ mirror(A) reads B as a body, through A and X"
     );
@@ -1163,7 +1162,7 @@ fn a_split_half_does_not_offer_its_siblings_placements() {
     let one = fused(&mut session, 1);
     let doc = session.committed_doc();
     let sources = |node| {
-        viewer::world::repoint_offer(doc, &viewer::world::RunStanding::healthy(), node, tol)
+        viewer::world::repoint_offer(doc, &session.run_standing(), node, tol)
             .map(|offer| offer.rows.iter().map(|row| row.source).collect::<Vec<_>>())
     };
     assert_eq!(sources(zero), None, "body 0's union offers nothing");
@@ -1201,7 +1200,7 @@ fn a_body_reaching_a_copy_only_through_its_frame_is_not_on_that_copy() {
     );
     let doc = session.committed_doc();
     assert!(
-        viewer::world::Picture::of(doc, &viewer::world::RunStanding::healthy())
+        viewer::world::Picture::of(doc, &session.run_standing())
             .drawn
             .iter()
             .any(|drawn| drawn.of_node(extrude)),
@@ -1212,15 +1211,14 @@ fn a_body_reaching_a_copy_only_through_its_frame_is_not_on_that_copy() {
         None,
         "the extrude is on no placed copy"
     );
-    let sources =
-        viewer::world::repoint_offer(doc, &viewer::world::RunStanding::healthy(), extrude, tol)
-            .map(|offer| offer.rows.iter().map(|row| row.source).collect::<Vec<_>>());
+    let sources = viewer::world::repoint_offer(doc, &session.run_standing(), extrude, tol)
+        .map(|offer| offer.rows.iter().map(|row| row.source).collect::<Vec<_>>());
     assert!(
         !sources.iter().flatten().any(|&s| s == source),
         "nothing for C's source: {sources:?}"
     );
     assert_eq!(
-        viewer::frame::placement_offers(doc, &viewer::world::RunStanding::healthy(), extrude, tol),
+        viewer::frame::placement_offers(doc, &session.run_standing(), extrude, tol),
         [],
         "and the pane says nothing"
     );
@@ -1259,7 +1257,7 @@ fn a_mirror_whose_plane_is_on_a_copy_is_not_on_that_copy() {
         "on D, the copy it reads as a body, not on C"
     );
     assert_eq!(
-        viewer::frame::placement_offers(doc, &viewer::world::RunStanding::healthy(), union, tol)
+        viewer::frame::placement_offers(doc, &session.run_standing(), union, tol)
             .into_iter()
             .map(|offer| offer.op)
             .collect::<Vec<_>>(),

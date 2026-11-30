@@ -233,7 +233,7 @@ fn taken_over(
                 node,
                 viewer::world::repoint_offer(
                     doc,
-                    &viewer::world::RunStanding::healthy(),
+                    &session.run_standing(),
                     node,
                     pncad::geom_core::Tol::witness(),
                 )?,
@@ -1253,7 +1253,7 @@ fn a_split_of_a_body_a_union_operand_reads_re_points_the_operand() {
     };
     assert_reads_the_halves(doc, operand.read, split, "the operand");
     assert_eq!(
-        viewer::world::drawn_nodes(doc, &viewer::world::RunStanding::healthy()),
+        viewer::world::drawn_nodes(doc, &session.run_standing()),
         [copy],
         "the copy of the `⊔` is the one body drawn"
     );
