@@ -195,9 +195,12 @@ fn carve_and_check(body: &Body<f64>, arcs: &[EdgeKey], signed: f64, what: &str) 
 #[test]
 fn every_junction_of_every_walked_chain_touches_both_its_links() {
     // (name, (body, its rim of arcs, counted against its circle))
-    let mut closed: Vec<(String, (Body<f64>, Vec<EdgeKey>))> = Vec::new();
+    let mut closed = Vec::new();
     for n in 2..=5 {
-        closed.push((format!("{n}-arc disc"), n_arc_rims::disc_top(n, R, 1.0, tol())));
+        closed.push((
+            format!("{n}-arc disc"),
+            n_arc_rims::disc_top(n, R, 1.0, tol()),
+        ));
     }
     for n in 2..=4 {
         closed.push((

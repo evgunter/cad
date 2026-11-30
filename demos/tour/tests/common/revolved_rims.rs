@@ -68,7 +68,8 @@ impl Rims {
         let seed = self.rims[l][v].unwrap_or_else(|| {
             panic!("authored vertex {vertex} of loop {loop_} revolves to no rim")
         });
-        query::rim_of(body, seed)
-            .unwrap_or_else(|e| panic!("the rim at vertex {vertex} of loop {loop_} is one rim: {e}"))
+        query::rim_of(body, seed).unwrap_or_else(|e| {
+            panic!("the rim at vertex {vertex} of loop {loop_} is one rim: {e}")
+        })
     }
 }

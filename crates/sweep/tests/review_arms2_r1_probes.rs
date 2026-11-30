@@ -18,11 +18,9 @@ use geom::Surface;
 use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::pappus::{pappus_volume, sector, segment, triangle};
 use sweep::test_support::dome_rims::EQUATOR;
-use sweep::test_support::{
-    CircleAt, RevolvedBody, Within, keyed, rim_trim_on,
-};
+use sweep::test_support::pappus::{pappus_volume, sector, segment, triangle};
+use sweep::test_support::{CircleAt, RevolvedBody, Within, keyed, rim_trim_on};
 use topo::{Body, validate_geometric};
 
 fn tol() -> Tol {

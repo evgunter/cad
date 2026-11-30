@@ -901,7 +901,14 @@ fn seam_vertex_fires_only_where_rim_of_lists_the_rim() {
     // one rim, and the tag's recourse holds there too.
     let disc = keyed::disc_of_arcs(2, 1.0, 1.0, t);
     let arcs = disc.cap_edges(0, Cap::Top);
-    assert_z_rim_census(&disc, &arcs, Point3::new(0.0, 0.0, 1.0), 1.0, 2, "the disc's top");
+    assert_z_rim_census(
+        &disc,
+        &arcs,
+        Point3::new(0.0, 0.0, 1.0),
+        1.0,
+        2,
+        "the disc's top",
+    );
     let rim = topo::query::rim_of(&disc.body, arcs[0]).expect("rim_of lists a disc of arcs");
     assert!(
         arcs.iter().all(|a| rim.contains(a)),

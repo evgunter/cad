@@ -2642,14 +2642,15 @@ impl topo::test_support::Finishing for PocketOfArcs {
 /// with the rim the closed-chain suites carve. Each takes its fixture's
 /// own arguments.
 pub mod n_arc_rims {
-    use super::{Body, Cap, EdgeKey, Point2, Point3, Tol, assert_z_rim_census, keyed};
+    use super::{Body, Cap, EdgeKey, Point3, Tol, assert_z_rim_census, keyed};
 
     /// [`super::disc_of_arcs`] and its top rim, at `z = h`.
     #[must_use]
     pub fn disc_top(n: usize, r: f64, h: f64, tol: Tol) -> (Body<f64>, Vec<EdgeKey>) {
         let disc = keyed::disc_of_arcs(n, r, h, tol);
         let rim = disc.cap_rim(0, Cap::Top);
-        assert_z_rim_census(&disc, &rim, Point3::new(0.0, 0.0, h), r, n, "the disc's top");
+        let at = Point3::new(0.0, 0.0, h);
+        assert_z_rim_census(&disc, &rim, at, r, n, "the disc's top");
         (disc.into_body(), rim)
     }
 
@@ -2658,8 +2659,8 @@ pub mod n_arc_rims {
     pub fn bore_top(n: usize, l: f64, h: f64, r: f64, tol: Tol) -> (Body<f64>, Vec<EdgeKey>) {
         let bore = keyed::bored_block_of_arcs(n, l, h, r, tol);
         let rim = bore.cap_rim(1, Cap::Top);
-        let c = Point2::new(l / 2.0, l / 2.0);
-        assert_z_rim_census(&bore, &rim, Point3::new(c.x, c.y, h), r, n, "the bore's top");
+        let at = Point3::new(l / 2.0, l / 2.0, h);
+        assert_z_rim_census(&bore, &rim, at, r, n, "the bore's top");
         (bore.into_body(), rim)
     }
 

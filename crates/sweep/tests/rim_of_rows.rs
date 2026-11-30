@@ -22,8 +22,7 @@ use sweep::blend::build::fillet_edges;
 use sweep::test_support::keyed::{dome, lantern, sphere_zone, waisted};
 use sweep::test_support::sphere_zone_rims::BORE_LO;
 use sweep::test_support::{
-    CircleAt, Within, assert_circle_census, dome_rims, lantern_rims, sphere_zone_rims,
-    waisted_rims,
+    CircleAt, Within, assert_circle_census, dome_rims, lantern_rims, sphere_zone_rims, waisted_rims,
 };
 use topo::query::rim_of;
 use topo::{Body, EdgeKey, RimBreak, RimError, validate_geometric};
@@ -137,7 +136,10 @@ fn every_arc_of_every_rim_names_the_same_cycle_from_wherever_it_starts() {
             }
         }
     }
-    assert_eq!(rims, 14, "every authored rim of the four bodies is measured");
+    assert_eq!(
+        rims, 14,
+        "every authored rim of the four bodies is measured"
+    );
 }
 
 /// **The repaired pole body's plane-hosted rim is still its one edge.**

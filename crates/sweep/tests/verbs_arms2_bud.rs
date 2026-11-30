@@ -292,7 +292,11 @@ fn the_bud_band_is_a_ring_free_wall_with_two_closed_circles_and_a_slit() {
 fn the_bud_lip_and_bore_rims_fillet_through_their_own_arms() {
     for (rim_v, radius, which) in [
         (bud_rims::LIP, 0.03, "the lip (cone-plane)"),
-        (bud_rims::BORE_BASE, 0.03, "the bore's base (cylinder-plane)"),
+        (
+            bud_rims::BORE_BASE,
+            0.03,
+            "the bore's base (cylinder-plane)",
+        ),
     ] {
         let source = bud();
         let rim = source.one_edge_rim(0, rim_v);

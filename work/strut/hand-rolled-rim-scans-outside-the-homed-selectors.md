@@ -68,3 +68,22 @@ operation's own, read through `topo::query::{rim_of, edges_between}`.
 Where the pass's pattern stops: a scan spelled through
 `readback::edge_pose` or a vertex point rather than the circle frame is
 not matched, and was not searched for.
+
+## Into the gap: scans through a vertex point
+
+The lane that migrated the remaining suites read every file it touched
+for the gap named above, and found these choosing edges by where their
+vertices sit rather than by a record:
+
+- `crates/sweep/tests/review_closed_chain_junctions_r2_probes.rs`
+  `edges_at_station` — a prism's top rim, both ends at `z`; the record
+  is `keyed::prism`'s `cap_edges(0, Cap::Top)`.
+- `crates/sweep/tests/lamina_annulus.rs` `edges_where` — the squared
+  washer's twelve square edges, by a vertex's distance off the axis;
+  the record is the square operand's extrusion read through
+  `RealizedBody::b_edge`. `plane_chart_at_y` in the same file picks
+  faces by plane origin, which is the face-shaped twin.
+- `crates/sweep/tests/closed_chain_junctions.rs`
+  `three_top_edges_in_a_row` — three cube edges by vertex `z`; an open
+  chain rather than a rim, so it is this row's only if the decision is
+  read as covering every selected edge.

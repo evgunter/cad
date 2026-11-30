@@ -45,7 +45,7 @@ use sweep::blend::BlendError;
 use sweep::blend::battery::chain_g1;
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::dome_rims::EQUATOR;
-use sweep::test_support::{assert_naming_totality, keyed, revolved_about_y, RevolvedBody};
+use sweep::test_support::{RevolvedBody, assert_naming_totality, keyed, revolved_about_y};
 use topo::construction::FaceSurface;
 use topo::{Body, EdgeKey, ValidationError, validate_geometric};
 

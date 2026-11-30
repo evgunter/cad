@@ -143,9 +143,12 @@ fn edges_at_station(body: &Body<f64>, z: f64) -> Vec<EdgeKey> {
 #[test]
 fn r2_every_junction_pairs_the_links_the_body_says_meet_there() {
     // (name, (body, its rim of arcs, counted against its circle))
-    let mut cases: Vec<(String, (Body<f64>, Vec<EdgeKey>))> = Vec::new();
+    let mut cases = Vec::new();
     for n in 2..=6 {
-        cases.push((format!("{n}-arc disc"), n_arc_rims::disc_top(n, R, 1.0, tol())));
+        cases.push((
+            format!("{n}-arc disc"),
+            n_arc_rims::disc_top(n, R, 1.0, tol()),
+        ));
     }
     for n in 2..=5 {
         cases.push((
@@ -163,7 +166,7 @@ fn r2_every_junction_pairs_the_links_the_body_says_meet_there() {
     }
     for (name, (body, arcs)) in &cases {
         let n = arcs.len();
-        for order in scrambles(&arcs) {
+        for order in scrambles(arcs) {
             let chains = walked_chains(body, &order, RHO, band());
             assert_eq!(chains.len(), 1, "{name}: one closed chain");
             assert_eq!(chains[0].closure, ChainClosure::Closed, "{name}");
@@ -284,7 +287,7 @@ fn r2_rims_one_n_past_the_suite_carve_at_the_homed_oracle() {
     // the cap plane and the cylinder wall, a right angle either way.
     let inward = wedge_fill((R, 0.0), (-1.0, 0.0), (0.0, -1.0), RHO);
     let outward = wedge_fill((R, 0.0), (1.0, 0.0), (0.0, -1.0), RHO);
-    let cases: Vec<(String, (Body<f64>, Vec<EdgeKey>), f64)> = vec![
+    let cases: Vec<(String, _, f64)> = vec![
         (
             "6-arc disc".into(),
             n_arc_rims::disc_top(6, R, 1.0, tol()),
@@ -324,18 +327,13 @@ fn r2_rims_one_n_past_the_suite_carve_at_the_homed_oracle() {
             body.edges().count(),
             body.faces().count(),
         );
-        let out = fillet_edges(
-            &sweep::test_support::at_rest(body, tol()),
-            &arcs,
-            RHO,
-            tol(),
-        )
-        .unwrap_or_else(|e| {
-            panic!(
-                "{name}: the whole rim carves, got {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+        let out = fillet_edges(&sweep::test_support::at_rest(body, tol()), arcs, RHO, tol())
+            .unwrap_or_else(|e| {
+                panic!(
+                    "{name}: the whole rim carves, got {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
         assert_eq!(out.band_faces.len(), 1, "{name}: one band");
         validate_geometric(&out.body, tol())
             .unwrap_or_else(|e| panic!("{name}: tier-3 valid, got {e:?}"));

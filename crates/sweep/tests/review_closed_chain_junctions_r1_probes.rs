@@ -135,9 +135,11 @@ fn pocket_rim(n: usize) -> (Body<f64>, Vec<EdgeKey>) {
     n_arc_rims::pocket_floor(n, L, R, 1.5, tol())
 }
 
-/// The unit's closed fixtures, N = 2…6 on the disc and 2…5 elsewhere,
-/// each with its rim and its expected convexity and volume.
-fn fixtures() -> Vec<(String, Body<f64>, Vec<EdgeKey>, Convexity, f64)> {
+/// A closed fixture: its name, body, rim, expected convexity and volume.
+type Fixture = (String, Body<f64>, Vec<EdgeKey>, Convexity, f64);
+
+/// The unit's closed fixtures, N = 2…6 on the disc and 2…5 elsewhere.
+fn fixtures() -> Vec<Fixture> {
     let mut v = Vec::new();
     for n in 2..=6 {
         let (body, rim) = disc_rim(n);
