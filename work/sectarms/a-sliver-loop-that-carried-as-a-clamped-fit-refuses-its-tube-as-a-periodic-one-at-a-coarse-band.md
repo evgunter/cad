@@ -413,3 +413,26 @@ The rows pinned on this pose are unpinned and pass at ε = 1e-6:
 `one_loop_keeps_its_order_near_the_node`,
 `pair_section::wiring::close_rings_carry_counted`, and the three sweep
 and topo rows.
+
+## 2026-11-30 — after the PR's two reviews
+
+Both reviews approved with fixes and found no soundness defect. What
+moved in the fix pass:
+
+- **The winding reads the narrow chain** (ruled by the orchestrator on
+  both reviews' reading: the narrow chain carries the same one-arc
+  proof, and no ratified text says otherwise).
+- **The padding hold is the PR's question for Ev.** It narrows "a box
+  wider than its rung that is no graph is halved" by one case, and
+  README C2 now states it, as a stop rule and not a theorem.
+- **A lost rung halves nothing more.** Once some box is no graph and
+  not to be halved, the rung cannot prove, and the cover stops there.
+- **The narrow rung is asked by the carry and counted.** The
+  certificate records it with its own box count, `None` where no carry
+  asked, and a reader takes either chain only at its recorded count.
+- **An open arc's pad** is read over its tube's two end boxes as well as
+  its narrow chain, so every point of the arc the tube holds lies within
+  the pad by construction.
+- **The one-point reading stands alone.** Its meet with the two-point
+  enclosure changed no tube, count, narrow rung or pad on the sixteen
+  poses above at 1e-6 and 1e-9, and is gone.

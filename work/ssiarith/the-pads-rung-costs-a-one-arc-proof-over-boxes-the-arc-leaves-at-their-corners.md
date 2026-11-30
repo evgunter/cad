@@ -16,13 +16,14 @@ decision on PR 7056,
 
 ## Measured
 
-A marched branch's certificate records two rungs
+A carried branch's certificate records two rungs
 (`ssi::certify`'s `SsiTube::Spatial`): the tube, the widest that
-proves, and the narrowest that proves one arc, which the carry reads
-the pad and a loop's winding off (`narrowest_proving`). The second costs one more probe,
-its cover's graph margins and one `one_arc_r3` run. On every row
-measured the ladder's narrowest rung proves on that first probe, so it
-is exactly one run. It is not a cheap one.
+proves, and the narrowest that proves one arc, which the carry asks
+(`narrow_rung`, `narrowest_proving`) and reads the pad and a loop's
+winding off. The second costs one more probe, its cover's graph margins
+and one `one_arc_r3` run. On every row measured the ladder's narrowest
+rung proves on that first probe, so it is exactly one run. It is not a
+cheap one.
 
 Each probe timed alone, ε = 1e-6, debug build, the cone pairs of
 `cone_pair_section::a_carried_loop_winds_as_its_claim_on_both_carriers`:
@@ -55,8 +56,9 @@ At ε = 1e-6 the same carries are no slower than main's (4.1 s against
 7.4 s on the first), because main's tube rounds re-marched there and
 the branch does not. Cylinder × sphere carries were not timed on main.
 
-An edge certified at rest asks no second rung (its `narrow` is its
-tube's), so this cost is the march's alone.
+Only the carry asks the second rung (`pair_section`'s `narrow_asked`):
+an edge certified at rest and a search nobody carries (the public
+`*_ssi` doors) record none and pay nothing for it.
 
 ## Not measured
 
