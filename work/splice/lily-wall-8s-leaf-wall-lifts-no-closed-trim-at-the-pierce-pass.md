@@ -2,21 +2,13 @@
 id: lily-wall-8s-leaf-wall-lifts-no-closed-trim-at-the-pierce-pass
 kind: issue
 title: Lily wall 8's union refuses HeldPierceUnbuilt (placed: false): the leaf's other NURBS wall reads no closed lift of its loop, so its trim cannot say whether it holds the pierce point
-<<<<<<< HEAD
-status: dispatched
-=======
 status: closed
->>>>>>> origin/main
 opened: 2026-11-25
 priority: P0
 cost: M
 refs: [a-nurbs-face-against-a-torus-has-no-section-arm, the-chart-accounting-clears-a-thin-torus-only-in-sub-millimetre-cells, a-spline-wall-cannot-say-whether-it-holds-a-pierce-point]
-<<<<<<< HEAD
-branch: splice/leaf-wall-closed-lift
-=======
 closed: 2026-11-30
 pr: 7872
->>>>>>> origin/main
 ---
 
 Filed by SSIARITH (`ssiarith/thin-torus-exclusion`), which cleared the
