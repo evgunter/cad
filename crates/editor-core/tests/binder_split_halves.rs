@@ -309,3 +309,52 @@ fn one_nodes_reads_of_a_yielded_half_gather_it_once() {
     );
     assert_eq!(gathered, 1, "one family of halves, gathered once");
 }
+
+/// **One member's half answers its own table from outside the binder**:
+/// `member_table(below, [0])`, the lower half of member 0 of a split of
+/// each member, is that half's own names, as a selection of `below[0]`
+/// reads them.
+///
+/// *Breaks if* a member read of a yielded half finds no table because
+/// the family of splits is no one value, or reads the split's other
+/// half.
+#[test]
+fn one_members_yielded_half_answers_its_own_table() {
+    let (doc, [above, below]) = split_each();
+    let ev = fixture::run(&doc, &Default::default());
+    for (read, half) in [(above, "above"), (below, "below")] {
+        let (var, place, table) = editor_core::member_table(&ev, read, &[1])
+            .unwrap_or_else(|| panic!("the {half} half of member 1 has its own table"));
+        assert_eq!(var, read, "{half}: the yield read");
+        assert_eq!(place, 1, "{half}: member 1's place");
+        assert!(table.iter().count() > 0, "{half}: the half's names");
+    }
+}
+
+/// **`below[0]` reads member 0's lower half whatever another member's
+/// half is**: a row stacked along z above the plane a quarter up leaves
+/// the lower half of members 1 and 2 empty, and member 0's lower half,
+/// a quarter of a box, is read alone.
+///
+/// *Breaks if* a member read of a yielded half gathers every member's
+/// half and so refuses at another member's empty one.
+#[test]
+fn a_members_yielded_half_reads_whatever_another_members_half_is() {
+    let (doc, [_, below], _) = split_each_along(TargetAxis::Z);
+    let (doc, union) = insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(vec![BodyRead::indexed(
+                Operand::Var(below),
+                vec![editor_core::Formula::count(0)],
+            )]),
+        },
+    );
+    let ev = fixture::run(&doc, &Default::default());
+    let body = match ev.result(union) {
+        Some(NodeResult::Ok(v)) => v.payload.output_body(0).expect("one body").body().clone(),
+        other => panic!("member 0's lower half is read alone: {other:?}"),
+    };
+    let got = volume(&body);
+    assert!((got - 0.25).abs() < 1e-9, "a quarter of a box, got {got}");
+}
