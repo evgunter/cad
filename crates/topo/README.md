@@ -543,18 +543,21 @@ and κ_rel decides both signs round the rim, is an overlap beside the rim,
 not a contact, and refuses `RimOverlapArmUnbuilt`. A wedge-0 junction along a line
 locus builds through the ON-edge lane and passes tier 3 on its jet
 (κ_rel determinate); `BooleanError::RimCuspArmUnbuilt` remains where no
-locus arm exists. Two operands whose materials overlap beside a tangent
-locus (an overlapping tangency) leave a π junction under ∖, a wedge-0
-junction under ∩, and none under ∪, where the locus is interior. Two
-operands that touch only along a tangent line leave no junction: each
-keeps its own edge on the line, the membership decides every op, ∖
+locus arm exists. A tangent locus is a line, or a circle about an axis
+the two carriers share; what an op leaves on it is read off the result's
+material sectors there (D1 tier 3), the same for either. Two operands
+whose materials overlap beside a tangent locus (an overlapping tangency)
+leave on it the edges those sectors give: a π sector a face continuing,
+a creased one an edge, two material crescents two coincident cusp edges.
+Two operands that touch only along a tangent locus leave no junction:
+each keeps its own edge on the locus, the membership decides every op, ∖
 returns the operand, ∩ is empty, and ∪ is two solids (D1's pieces) whose
 touch is recorded as any pair whose interiors meet — an edge–edge record
 of the two edges on the line, citing the glue's tangency decision and
 confirmed by reconstruction from its bounding vertex records. Where the
-line runs through a face's interior the touch is a face–face curve
+locus runs through a face's interior the touch is a face–face curve
 touch, recorded the same way and bounded by the records of the cells
-its ends lie in; where the two sides are one piece (the operands also
+its ends lie in, or standing whole where the locus closes; where the two sides are one piece (the operands also
 overlap elsewhere, or a later op joins them), the result is one solid
 pinched along the line, carrying the same record. A pinch whose
 crescents are void is a record, never a junction; where they are
@@ -772,15 +775,18 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    tangent line) and a reflex edge lying in one of its own faces are
    two coincident distinct edges, each classifying separately; an edge
    touching a face from outside its wedge stays one edge, in contact
-   with that face. Where four sheets continue through a tangent line
-   and the crescents beside it are material, each cusp is a creased
-   sector of wedge 0, so the line carries two coincident cusp edges,
+   with that face. Where four sheets continue through a tangent locus
+   (a line, or a circle about an axis the two carriers share) and the
+   crescents beside it are material, each cusp is a creased
+   sector of wedge 0, so the locus carries two coincident cusp edges,
    one per cusp, each classifying separately; where the crescents are
    void, the wedges are a touch between faces, recorded like any touch,
-   and no op cuts edges to make a junction of it. Where the line ends
+   and no op cuts edges to make a junction of it. Where the locus ends
    inside a face, that face carries its edges as a zero-area ring,
    which bounds no hole and whose winding is exempt; where it reaches
-   the face's boundary, as a slit of that loop. The complement pairs
+   the face's boundary, as a slit of that loop; where it closes inside
+   a face (a circle), it cuts the face in two along it, with no ring
+   and no slit. The complement pairs
    the sheets differently, so a door that complements material across
    such a line re-pairs there.
    Tier 3′ reads every touch for sides, the coincident edges on one
