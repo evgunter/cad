@@ -2,11 +2,13 @@
 id: a-node-failure-carries-its-site-as-stable-names
 kind: issue
 title: a node's failure carries no site the picture can light: the evaluator wraps BooleanError bare and keeps Blend's edge as a one-off
-status: open
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: M
 parent: a-failed-boolean-hides-its-operands-and-marks-no-failure-site
+closed: 2026-11-30
+pr: 7944
 ---
 
 
@@ -39,3 +41,25 @@ as well as a face, edge or vertex); each needs a translation, or a
 said "not named". A subtract by a resting tool's material cites the
 material's keys on `B` until
 `a-cut-by-a-resting-tools-material-cites-the-materials-keys` lands.
+
+## Closed
+
+PR 7944. A node's refusal carries its site in its operands' names:
+`crates/editor-core/src/eval/site.rs` (`Site`, `SiteEntry`, `SiteName`,
+`NotNamed`, `NaryAt`). `NodeErrorKind::Boolean { error, site }` and
+`Blend { verb, error, site }` replace the bare boolean and Blend's
+`edge`, and `NodeErrorKind::site()` is the uniform reader. `nary_refused`
+keeps a judgement's and a box read's member places (`Site::at`). A fold
+step's accumulated keys read back through `acc_table` to member cells.
+A key that cannot be named is said (`NotHeld`, `Unnamed`, `Built`,
+`FoldName`). Tests are in
+`crates/editor-core/tests/a_node_failure_carries_its_site.rs` and
+`a_blend_refusal_names_its_edge.rs`.
+
+Residue, each filed:
+- `work/vgeom/disagreeing-verdicts-cross-as-a-naming-emission-and-lose-their-faces.md`
+- `work/vgeom/a-boolean-refusals-words-name-no-site-or-judged-pair.md`
+- `work/shell/shell-and-mirror-refusals-cite-keys-with-no-site-accessor.md`
+- `work/splitdoor/a-split-refusal-cites-keys-with-no-site-accessor.md`
+
+The viewer's site lane is the parent row's remaining piece.
