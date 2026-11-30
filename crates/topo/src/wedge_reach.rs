@@ -146,12 +146,9 @@ pub struct WedgeReach<'a, T: Decide> {
 /// carrier, its span, and how many times the face uses it.
 pub(crate) type Used<T> = (Curve3<T>, (T, T), usize);
 
-/// A face's boundary stations, and its whole boundary as the crossing
-/// count reads it: `None` where an edge of it holds no certified curve,
-/// so no count of it is whole.
+/// A face's boundary stations.
 struct Stations<T: Decide> {
     of: geom_brep::BoundaryStations<T>,
-    rim: Option<Vec<Used<T>>>,
 }
 
 impl<'a, T: Decide> WedgeReach<'a, T> {
@@ -166,15 +163,17 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
     }
 
     /// **How far `face` runs from the edge on `carrier` over `span`**,
-    /// measured across it and from below: the greater of what its
-    /// boundary stations read ([`geom_brep::BoundaryStations::run_from_edge`])
-    /// and, where the face spans the closed curve the edge lies on (a
-    /// disc on its rim, a cap, a tilted cut, whose stations all stand on
-    /// that curve and read a rounding), that curve's distance from its
-    /// own centre line ([`spanned`]). The extent the
-    /// embedding question levers a pair's parting at is the lesser of
-    /// the two faces' runs. Not the reach above, which is the farther
-    /// face's, from the edge's middle.
+    /// measured across it and from below, as its boundary stations read
+    /// it ([`geom_brep::BoundaryStations::run_from_edge`]). **A face that
+    /// spans the closed curve the edge lies on** (a disc on its rim, a
+    /// cap, a tilted cut) has every station on that curve and reads a
+    /// rounding here: the embedding question raises that run, where it
+    /// reads it (`injective::Facts::of`, by [`spanned`]), and that is
+    /// the one place the raise is made
+    /// (`work/embed/a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3.md`).
+    /// The extent the embedding question levers a pair's parting at is
+    /// the lesser of the two faces' runs. Not the reach above, which is
+    /// the farther face's, from the edge's middle.
     ///
     /// # Panics
     ///
@@ -186,13 +185,7 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         carrier: &Curve3<T>,
         span: (T, T),
     ) -> geom_core::Lever<T> {
-        let stations = self.face_stations(face);
-        let run = stations.of.run_from_edge(carrier, span);
-        stations
-            .rim
-            .as_deref()
-            .and_then(|rim| spanned(rim, carrier))
-            .map_or(run, |least| run.max(least))
+        self.face_stations(face).of.run_from_edge(carrier, span)
     }
 
     /// **How far `face` runs from `vertex`**, from below
@@ -225,13 +218,6 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
                 }
             }
         }
-        let rim: Option<Vec<Used<T>>> = edges
-            .values()
-            .map(|&(edge, uses)| {
-                let curve = edge.certified()?;
-                Some((curve.carrier().clone(), curve.params(), uses))
-            })
-            .collect();
         let stations = Rc::new(Stations {
             of: geom_brep::BoundaryStations::of_boundary(
                 edges.values().filter_map(|&(edge, _)| {
@@ -240,7 +226,6 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
                 }),
                 lone,
             ),
-            rim,
         });
         self.stations
             .borrow_mut()
@@ -457,7 +442,7 @@ pub(crate) fn crosses_oddly<T: Decide>(edges: &[Used<T>], line: &geom::Line<T>) 
 }
 
 /// **The least run of a face from an edge on `carrier`, where the face
-/// spans that curve** ([`WedgeReach::run_from_edge`]): where `carrier` is a closed curve with a centre
+/// spans that curve** (`injective::Facts::of`): where `carrier` is a closed curve with a centre
 /// and the face's boundary, `edges`, crosses a half-plane bounded by
 /// that curve's centre line an odd number of times, the face meets the
 /// line ([`crosses_oddly`]), and runs from the curve at least as far as

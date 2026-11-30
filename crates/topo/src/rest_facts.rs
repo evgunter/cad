@@ -147,8 +147,12 @@ impl<T: Copy> Tier3Facts<T> {
         self.classes.get(edge).copied()
     }
 
-    /// How far `face` runs from its `edge`; `None` for an edge off its
-    /// boundary.
+    /// How far `face` runs from its `edge` as its boundary STATIONS read
+    /// it; `None` for an edge off its boundary. For a face that spans
+    /// the closed curve the edge lies on (a disc on its rim) this is a
+    /// rounding: the embedding question raises it where it reads it
+    /// (`injective::Facts::of`), the one place the raise is made, and
+    /// no other reader should lever at this value for such a face.
     #[must_use]
     pub fn edge_run(&self, face: FaceKey, edge: EdgeKey) -> Option<Lever<T>> {
         self.edge_runs.get(face)?.get(&edge).copied()

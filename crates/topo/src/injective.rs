@@ -385,12 +385,23 @@ impl Facts {
     /// ([`Lever::certified`]; a length that does not cross is not kept,
     /// so its reading decides nothing), over the face's lifted `edges`
     /// and `vertices`.
+    ///
+    /// **A face that spans the curve one of its edges lies on** (a disc
+    /// on its rim, a cap, a tilted cut) has its stations on that curve,
+    /// so tier 3's run from them is a rounding; its run is then at least
+    /// the curve's distance from its own centre line
+    /// ([`crate::wedge_reach::spanned`]), and the greater of the two
+    /// lower bounds is kept. This is the one place that raise is made:
+    /// in tier 3 it would be decided at the body's scalar, where a
+    /// symbolic scalar's checks freeze
+    /// (`work/embed/a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3.md`).
     pub(crate) fn of<T: geom_core::CertifiedBounds>(
         kept: &crate::Tier3Facts<T>,
         face: FaceKey,
         edges: &[Rim],
         vertices: &BTreeMap<VertexKey, Point3<Interval>>,
     ) -> Self {
+        let rim = Boundary::rim(edges);
         let lever = |run: Lever<T>| -> Option<Lever<Interval>> {
             let run = run.certified();
             run.length().is_certified().then_some(run)
@@ -402,7 +413,14 @@ impl Facts {
                 .collect(),
             edge_runs: edges
                 .iter()
-                .filter_map(|e| Some((e.key, lever(kept.edge_run(face, e.key)?)?)))
+                .filter_map(|e| {
+                    let run = lever(kept.edge_run(face, e.key)?)?;
+                    let (carrier, _) = e.arc.as_ref()?;
+                    let spans = rim
+                        .as_deref()
+                        .and_then(|rim| crate::wedge_reach::spanned(rim, carrier));
+                    Some((e.key, spans.map_or(run, |least| run.max(least))))
+                })
                 .collect(),
             vertex_runs: vertices
                 .keys()
@@ -410,6 +428,21 @@ impl Facts {
                 .collect(),
             singular: kept.singular(face).iter().copied().collect(),
         }
+    }
+}
+
+impl Boundary {
+    /// A face's lifted edges as the crossing count reads its whole
+    /// boundary ([`crate::wedge_reach::crossings`]); `None` where one
+    /// holds no carrier.
+    pub(crate) fn rim(edges: &[Rim]) -> Option<Vec<crate::wedge_reach::Used<Interval>>> {
+        edges
+            .iter()
+            .map(|e| {
+                let (carrier, span) = e.arc.as_ref()?;
+                Some((carrier.clone(), *span, e.uses.len()))
+            })
+            .collect()
     }
 }
 
@@ -451,19 +484,6 @@ impl Boundary {
             singular: BTreeSet::new(),
         });
         self
-    }
-
-    /// The fixture's edges as the crossing count reads a face's whole
-    /// boundary ([`crate::wedge_reach::crossings`]); `None` where one
-    /// holds no carrier.
-    pub(crate) fn rim(edges: &[Rim]) -> Option<Vec<crate::wedge_reach::Used<Interval>>> {
-        edges
-            .iter()
-            .map(|e| {
-                let (carrier, span) = e.arc.as_ref()?;
-                Some((carrier.clone(), *span, e.uses.len()))
-            })
-            .collect()
     }
 
     /// This fixture with the face's run from each of `vertices` kept,
