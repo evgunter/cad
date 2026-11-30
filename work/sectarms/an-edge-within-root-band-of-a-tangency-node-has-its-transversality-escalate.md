@@ -96,9 +96,11 @@ called it typed. It is now
 `JoinError::SectionArcTangent` (`crates/topo/src/chord_join.rs`), a
 limit with a sentence and a move-or-turn recourse, raised where the
 certification refuses and naming the arc: the chord's face and two ends
-at the mint (`SegmentCurve::refusal`), the edge where an operator moves
-an end (`rebased_arc_tangent`, read by the join's and the Boolean's
-conversions of an operator's refusal). It names no node and no rim:
+at a carried chord's mint (`SegmentCurve::refusal`), the edge where an
+operator moves an end (`rebased_arc_tangent`, read by the Boolean's
+two conversions of an operator's refusal). The split verb's chords keep
+the certification's own refusal, with its lever
+(`a_plane_near_a_needle_cones_apex`). It names no node and no rim:
 U2c's rims reach the same arcs (a capped rod's seam a little way round
 its rim from a node), and an arc beside one node refuses as itself
 whatever stands at another
