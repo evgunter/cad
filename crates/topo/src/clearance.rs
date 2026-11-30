@@ -511,12 +511,12 @@ impl<T: CertifiedBounds> Windows<'_, T> {
     ///
     /// `kept` must be the facts of the body these windows were read off.
     /// Nothing in the types ties the two; what holds it is that this is
-    /// private and has two callers, each of which reads both from one
-    /// body: [`Side::windows_of`] builds its side from the
-    /// [`crate::Geometric`]'s own body, and the lane's battery
-    /// (`ClearanceLane::battery_of`) runs tier 3 over the body it is
-    /// handed beside the windows. A face the facts do not hold reads no
-    /// run and no class, and a pair on it is not certified.
+    /// private and has two callers: [`Side::windows_of`] builds its side
+    /// from the [`crate::Geometric`]'s own body, and the lane's
+    /// [`ClearanceLaneOf::reading`] takes the windows and the verdict
+    /// from a caller that read both off one body. A face the facts do
+    /// not hold reads no run and no class, and a pair on it is not
+    /// certified.
     fn reading(mut self, kept: &crate::Tier3Facts<T>) -> Self {
         for w in &mut self.of {
             w.boundary.facts = Some(injective::Facts::of(
@@ -5062,13 +5062,12 @@ pub struct ClearanceLane<T: geom_core::Certifies> {
     /// Windows with tier 3's facts crossed onto each face's boundary
     /// ([`Windows::reading`]).
     verdict_facts: for<'b> fn(Windows<'b, T>, &crate::Tier3Facts<T>) -> Windows<'b, T>,
-    /// Windows with the facts tier 3's local battery decides on their
-    /// body now ([`crate::geometric`]).
+    /// Tier 3's local battery, run over a bare body now
+    /// ([`crate::geometric`]).
     battery: for<'b> fn(
-        Windows<'b, T>,
         &'b Body<T>,
         geom_core::Tol,
-    ) -> Result<Windows<'b, T>, crate::NotFinished>,
+    ) -> Result<crate::Geometric<'b, T>, crate::NotFinished>,
 }
 
 impl<T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy> ClearanceLane<T> {
@@ -5085,14 +5084,11 @@ impl<T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy> Cle
         }
     }
 
-    fn battery_of<'b>(
-        windows: Windows<'b, T>,
-        body: &'b Body<T>,
+    fn battery_of(
+        body: &Body<T>,
         tol: geom_core::Tol,
-    ) -> Result<Windows<'b, T>, crate::NotFinished> {
-        crate::geometric(body, tol)
-            .map(|of| windows.reading(of.facts()))
-            .map_err(crate::NotFinished::new)
+    ) -> Result<crate::Geometric<'_, T>, crate::NotFinished> {
+        crate::geometric(body, tol).map_err(crate::NotFinished::new)
     }
 
     fn facts_of<'b>(windows: Windows<'b, T>, kept: &crate::Tier3Facts<T>) -> Windows<'b, T> {
@@ -5165,12 +5161,11 @@ impl<T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy> Cle
 ///     ) -> Result<Windows<'b, f64>, topo::NotFinished> {
 ///         unimplemented!()
 ///     }
-///     fn reading_unfinished<'b>(
+///     fn battery<'b>(
 ///         self,
-///         _windows: Windows<'b, f64>,
 ///         _body: &'b topo::Body<f64>,
 ///         _tol: geom_core::Tol,
-///     ) -> Result<Windows<'b, f64>, topo::NotFinished> {
+///     ) -> Result<topo::Geometric<'b, f64>, topo::NotFinished> {
 ///         unimplemented!()
 ///     }
 /// }
@@ -5213,19 +5208,20 @@ pub trait ClearanceLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + S
     /// touching pair of windows that carry none refuses typed.
     fn reading<'b>(self, bare: Windows<'b, T>, of: &crate::Geometric<'b, T>) -> Windows<'b, T>;
 
-    /// **[`Self::reading`] for a caller that holds `body` bare**: tier
-    /// 3's local battery is run over it now for the facts
-    /// ([`crate::geometric`]).
+    /// **The verdict [`Self::reading`] takes, for a caller that holds
+    /// `body` bare**: tier 3's local battery, run over it now
+    /// ([`crate::geometric`]). Each call runs the battery whole; a
+    /// caller with several sets of windows on one body runs it once and
+    /// hands each the one verdict.
     ///
     /// # Errors
     ///
     /// The battery's findings, where it refuses `body`.
-    fn reading_unfinished<'b>(
+    fn battery<'b>(
         self,
-        bare: Windows<'b, T>,
         body: &'b Body<T>,
         tol: geom_core::Tol,
-    ) -> Result<Windows<'b, T>, crate::NotFinished>;
+    ) -> Result<crate::Geometric<'b, T>, crate::NotFinished>;
 }
 
 impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
@@ -5297,13 +5293,12 @@ impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
         (self.verdict_facts)(bare, of.facts())
     }
 
-    fn reading_unfinished<'b>(
+    fn battery<'b>(
         self,
-        bare: Windows<'b, T>,
         body: &'b Body<T>,
         tol: geom_core::Tol,
-    ) -> Result<Windows<'b, T>, crate::NotFinished> {
-        (self.battery)(bare, body, tol)
+    ) -> Result<crate::Geometric<'b, T>, crate::NotFinished> {
+        (self.battery)(body, tol)
     }
 }
 
@@ -5348,12 +5343,11 @@ impl<T: Decide> ClearanceLaneOf<T> for geom_core::NoLane {
         match self {}
     }
 
-    fn reading_unfinished<'b>(
+    fn battery<'b>(
         self,
-        _windows: Windows<'b, T>,
         _body: &'b Body<T>,
         _tol: geom_core::Tol,
-    ) -> Result<Windows<'b, T>, crate::NotFinished> {
+    ) -> Result<crate::Geometric<'b, T>, crate::NotFinished> {
         match self {}
     }
 }
@@ -5425,12 +5419,15 @@ pub struct EmbeddingReport {
 /// upper end, decided at the strict site, where a separation in the band
 /// is a coincidence.
 ///
-/// **`band` beside a verdict decided at a tolerance.** `of`'s facts are
-/// classes, runs and keys: none is a reading against a band, and a body
-/// tier 3 passed at one tolerance holds the same ones at another it
-/// passes at. `band` is the question's own, the one its departures are
-/// held against; a caller that asks at a band other than the verdict's
-/// tolerance's asks a coarser or finer question of the same facts.
+/// **`band` beside a verdict decided at a tolerance.** Nothing ties the
+/// two: `of`'s facts carry no tolerance. Its runs are lengths, but an
+/// edge's class is check 4's reading against the verdict's band (a seam
+/// at one tolerance can read a crease at a tighter one the body also
+/// passes at), and a singular vertex is check 6's incidence at it. So a
+/// caller that asks at a band other than the verdict's tolerance's has
+/// its separators barred or admitted as that tolerance classed the
+/// edges; `band` is the question's own, the one every departure is held
+/// against.
 pub fn embedded<T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy>(
     of: &crate::Geometric<'_, T>,
     faces: Vec<FaceKey>,
@@ -5535,12 +5532,12 @@ mod wiring_rows {
             lane.battery,
             ClearanceLane::<T>::battery_of
                 as for<'b> fn(
-                    super::Windows<'b, T>,
                     &'b crate::Body<T>,
                     geom_core::Tol,
-                ) -> Result<super::Windows<'b, T>, crate::NotFinished>,
+                )
+                    -> Result<crate::Geometric<'b, T>, crate::NotFinished>,
         ) {
-            return Err("battery is not `geometric` then `Windows::reading`");
+            return Err("battery is not `geometric`");
         }
         Ok(())
     }

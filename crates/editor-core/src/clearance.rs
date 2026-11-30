@@ -1448,21 +1448,25 @@ impl crate::eval::AtLeaf for Replayed<'_> {
         let same_body = a.at == b.at && a.body == b.body;
         // The strict question over one body reads tier 3's facts on it
         // (`topo::Geometric`). The leaf here is read as a bare body, so
-        // tier 3's local battery is run over it for them, and both
-        // sides' windows read that one verdict; a body the battery
+        // tier 3's local battery is run over it for them, once, and both
+        // selections' windows read that one verdict; a body the battery
         // refuses is not asked.
         let strict_same = same_body && matches!(query.bound, ClearanceBound::StrictlyPositive);
-        let facts = |bare, body| engine.reading_unfinished(bare, body, query.tol);
-        let not_valid =
-            |findings| ClearanceReport::refused(ClearanceRefusal::NotValid { findings });
-        let windows_a = if strict_same {
-            match facts(windows_a, body_a.body()) {
-                Ok(w) => w,
-                Err(findings) => return not_valid(findings),
+        let verdict = if strict_same {
+            match engine.battery(body_a.body(), query.tol) {
+                Ok(of) => Some(of),
+                Err(findings) => {
+                    return ClearanceReport::refused(ClearanceRefusal::NotValid { findings });
+                }
             }
         } else {
-            windows_a
+            None
         };
+        let on_verdict = |bare| match &verdict {
+            Some(of) => engine.reading(bare, of),
+            None => bare,
+        };
+        let windows_a = on_verdict(windows_a);
         if same_body
             && matches!(query.bound, ClearanceBound::StrictlyPositive)
             && let Some((x, y)) = recorded_contact(ev, a, body_a.body(), &faces_a, &faces_b)
@@ -1480,11 +1484,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
                 Which::Second,
                 body_b.motion(),
             ) {
-                Ok(w) if strict_same => match facts(w, body_b.body()) {
-                    Ok(w) => w,
-                    Err(findings) => return not_valid(findings),
-                },
-                Ok(w) => w,
+                Ok(w) => on_verdict(w),
                 Err(r) => return ClearanceReport::refused(refused(r)),
             }
         };
