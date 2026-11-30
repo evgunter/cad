@@ -7,6 +7,8 @@ opened: 2026-11-30
 priority: P1
 cost: M
 design: true
+pr: 7891
+branch: strut/ev-support-identity
 ---
 
 
