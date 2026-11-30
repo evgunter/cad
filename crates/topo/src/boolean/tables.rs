@@ -36,16 +36,16 @@ use super::{BooleanOp, Operand, SameCarrier, SideCode};
 /// there**: their outward normals agree or oppose. It is a reading of
 /// the site alone, which [`posture_lump`] takes; that two faces are one
 /// carrier over the whole of both is [`SameCarrier`], which says its
-/// posture ([`Posture::of`]) and which a posture does not make.
+/// posture ([`LumpPosture::of`]) and which a posture does not make.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Posture {
+pub enum LumpPosture {
     /// The outward normals agree.
     Aligned,
     /// The outward normals oppose.
     Opposed,
 }
 
-impl Posture {
+impl LumpPosture {
     /// The posture of two faces decided one carrier.
     #[must_use]
     pub const fn of(verdict: SameCarrier) -> Self {
@@ -61,8 +61,8 @@ impl Posture {
 /// share under `posture`: where the two faces' materials lie on the side
 /// the op keeps one of, ∪ and ∩ on aligned faces and ∖ on opposed ones
 /// (B is reverted).
-const fn keeps_one(op: BooleanOp, posture: Posture) -> bool {
-    let aligned = matches!(posture, Posture::Aligned);
+const fn keeps_one(op: BooleanOp, posture: LumpPosture) -> bool {
+    let aligned = matches!(posture, LumpPosture::Aligned);
     match op {
         BooleanOp::Union | BooleanOp::Intersect => aligned,
         BooleanOp::Subtract => !aligned,
@@ -85,7 +85,7 @@ const fn keeps_one(op: BooleanOp, posture: Posture) -> bool {
 /// this is the book's table, cell for cell:
 /// ∪: AonB⁺→AoutB, AonB⁻→AinB; BonA±→BinA. ∩ and ∖ share a row
 /// (A∖B ≡ A∩revert(B)): AonB⁺→AinB, AonB⁻→AoutB; BonA±→BoutA.
-pub fn posture_lump(op: BooleanOp, on_side: Operand, posture: Posture) -> SideCode {
+pub fn posture_lump(op: BooleanOp, on_side: Operand, posture: LumpPosture) -> SideCode {
     let kept = super::finish::kept_side(op, on_side);
     if keeps_one(op, posture) && on_side == super::glue::FIRST_WRITTEN {
         kept
@@ -99,12 +99,12 @@ pub fn posture_lump(op: BooleanOp, on_side: Operand, posture: Posture) -> SideCo
 /// A corner's posture is not that verdict, so this does not compile:
 ///
 /// ```compile_fail,E0308
-/// use topo::boolean::tables::{Posture, eq15_3_lump};
+/// use topo::boolean::tables::{LumpPosture, eq15_3_lump};
 /// use topo::{BooleanOp, Operand};
-/// let _ = eq15_3_lump(BooleanOp::Union, Operand::A, Posture::Aligned);
+/// let _ = eq15_3_lump(BooleanOp::Union, Operand::A, LumpPosture::Aligned);
 /// ```
 pub fn eq15_3_lump(op: BooleanOp, on_side: Operand, verdict: SameCarrier) -> SideCode {
-    posture_lump(op, on_side, Posture::of(verdict))
+    posture_lump(op, on_side, LumpPosture::of(verdict))
 }
 
 /// Whether the Eq. 15.3 lump of a coincident sector pair keeps exactly
@@ -126,11 +126,11 @@ pub fn eq15_3_lump(op: BooleanOp, on_side: Operand, verdict: SameCarrier) -> Sid
 ///
 /// ```compile_fail,E0308
 /// use topo::BooleanOp;
-/// use topo::boolean::tables::{Posture, lump_keeps_one};
-/// let _ = lump_keeps_one(BooleanOp::Union, Posture::Aligned);
+/// use topo::boolean::tables::{LumpPosture, lump_keeps_one};
+/// let _ = lump_keeps_one(BooleanOp::Union, LumpPosture::Aligned);
 /// ```
 pub fn lump_keeps_one(op: BooleanOp, verdict: SameCarrier) -> bool {
-    keeps_one(op, Posture::of(verdict))
+    keeps_one(op, LumpPosture::of(verdict))
 }
 
 /// Which operand's copy of a coincident sector pair's region the Eq.
@@ -151,8 +151,8 @@ pub fn lump_keeps_one(op: BooleanOp, verdict: SameCarrier) -> bool {
 ///
 /// ```compile_fail,E0308
 /// use topo::BooleanOp;
-/// use topo::boolean::tables::{Posture, surviving_copy};
-/// let _ = surviving_copy(BooleanOp::Union, Posture::Aligned);
+/// use topo::boolean::tables::{LumpPosture, surviving_copy};
+/// let _ = surviving_copy(BooleanOp::Union, LumpPosture::Aligned);
 /// ```
 pub fn surviving_copy(op: BooleanOp, verdict: SameCarrier) -> Option<Operand> {
     lump_keeps_one(op, verdict).then_some(super::glue::FIRST_WRITTEN)

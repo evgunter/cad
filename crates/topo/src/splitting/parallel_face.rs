@@ -41,9 +41,9 @@ pub(super) const COPLANAR_STRADDLE: &str = "split_sector_coplanar_straddle";
 
 /// **How far a face reaches from one of its vertices, from both sides**:
 /// from above, its cover's far distance ([`face_extent`]); from below,
-/// the farthest of its boundary's points, each a point of the face
-/// (every edge's reach read from below, a lone vertex's own distance).
-/// Built only from the face.
+/// the farthest of its boundary edges' reaches, each read from below,
+/// every one a distance to a point of the face. Built only from the
+/// face.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct FaceReach<T: Real> {
     below: Lever<T>,
@@ -56,6 +56,11 @@ impl<T: Decide> FaceReach<T> {
     /// # Errors
     ///
     /// [`UncoveredFace`], as [`face_extent`].
+    ///
+    /// # Panics
+    ///
+    /// Where the face has a cover and no boundary edge with one: a face's
+    /// cover is read off its boundary edges' (`crate::cover::face_cover`).
     pub(super) fn from_vertex(
         body: &Body<T>,
         vertex: VertexKey,
@@ -64,21 +69,26 @@ impl<T: Decide> FaceReach<T> {
     ) -> Result<Self, UncoveredFace> {
         let above = face_extent(body, vertex, face, band)?;
         let pivot = body.resolve_vertex_point(vertex, Proven);
-        let none = geom_brep::points_lever_from(pivot, []);
         let below = body
             .proven_face(face)
             .boundary()
             .filter_map(|member| match member {
-                BoundaryMember::Isolated { point, .. } => {
-                    Some(geom_brep::points_lever_from(pivot, [point]))
-                }
+                // A lone vertex is a point of the face no edge reaches;
+                // leaving it out reads the reach from below still.
+                BoundaryMember::Isolated { .. } => None,
                 // Null scaffolding holds no point of the face to read.
                 BoundaryMember::Edge { edge, .. } => {
                     crate::cover::edge_reach_bounds(body, edge, pivot)
                         .map(geom_brep::LeverBounds::below)
                 }
             })
-            .fold(none, Lever::max);
+            .reduce(Lever::max)
+            .unwrap_or_else(|| {
+                unreachable!(
+                    "{face:?} has a cover, read off its boundary edges' covers, and no boundary \
+                     edge with one"
+                )
+            });
         Ok(Self { below, above })
     }
 

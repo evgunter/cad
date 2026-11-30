@@ -30,16 +30,24 @@ use crate::euler::EulerOpError;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DecidedBy(());
 
+/// **A verdict that faces are one carrier over the whole of them**,
+/// which a [`OneRecord`] is minted on ([`DecidedBy::verdict`]): the
+/// face-pair door's on two faces, and the wedge reading's across an edge
+/// whose two planes join in the π seam ([`SmoothAcross`]). A reading of
+/// a corner's neighbourhood is not one.
+pub(crate) trait OneCarrierVerdict {}
+
+impl OneCarrierVerdict for SmoothAcross {}
+
 impl DecidedBy {
-    /// The face-pair door's verdict on two faces.
-    pub(crate) const fn pair(_verdict: crate::boolean::SameCarrier) -> Self {
+    /// The witness that `_verdict` decided the faces one carrier.
+    pub(crate) fn verdict(_verdict: &impl OneCarrierVerdict) -> Self {
         Self(())
     }
 
-    /// The wedge reading across an edge that decided two planes' join
-    /// the π seam, consumed by the act it licenses
-    /// ([`Body::one_record_across`]).
-    const fn seam(_verdict: &SmoothAcross) -> Self {
+    /// A row's stated coincidence, with no reading behind it.
+    #[cfg(test)]
+    pub(crate) const fn stated() -> Self {
         Self(())
     }
 }
@@ -333,7 +341,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         first: FaceKey,
         tol: Tol,
     ) -> Result<Option<crate::Coincidence>, EulerOpError> {
-        let by = DecidedBy::seam(&verdict);
+        let by = DecidedBy::verdict(&verdict);
         let SmoothAcross {
             edge,
             faces,

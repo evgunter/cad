@@ -1679,7 +1679,7 @@ impl<T: Real> GluedPair<T> {
     /// under a one-carrier class, the deciding operation's, restated
     /// under the orientation the decision carries
     /// ([`SameCarrier::carried`]). None for a tangency or a junction.
-    pub(crate) fn verdict(&self) -> Option<SameCarrier> {
+    pub(in crate::boolean) fn verdict(&self) -> Option<SameCarrier> {
         match &self.origin {
             Origin::Decided(Glued::OneCarrier { verdict, .. }) => Some(*verdict),
             Origin::Given(GivenDecision::Rest) => Some(SameCarrier::carried(false)),

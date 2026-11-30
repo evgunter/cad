@@ -6485,7 +6485,7 @@ impl OneRecordTokens {
                         .filter(|&f| result.get_face(f).is_some_and(|g| g.surface == other))
                         .collect();
                     Some(crate::one_record::OneRecord::minted(
-                        crate::one_record::DecidedBy::pair(verdict),
+                        crate::one_record::DecidedBy::verdict(&verdict),
                         (kept, other),
                         charts_agree,
                         moved,

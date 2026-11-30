@@ -954,8 +954,8 @@ pub(super) fn tangent_lump<T: Decide>(
                 Margin::levered(sector_outward.vec().dot(n_ref), arm),
                 band,
             ) {
-                Ok(Sign::Positive) => super::tables::Posture::Aligned,
-                Ok(Sign::Negative) => super::tables::Posture::Opposed,
+                Ok(Sign::Positive) => super::tables::LumpPosture::Aligned,
+                Ok(Sign::Negative) => super::tables::LumpPosture::Opposed,
                 Ok(Sign::Zero) => {
                     return Err(BooleanError::ClassificationInvariant {
                         what: "a tangent sector pair's outward normals are perpendicular",
@@ -4978,12 +4978,12 @@ mod tests {
         let aligned = super::super::tables::posture_lump(
             super::super::BooleanOp::Union,
             Operand::A,
-            super::super::tables::Posture::Aligned,
+            super::super::tables::LumpPosture::Aligned,
         );
         let opposed = super::super::tables::posture_lump(
             super::super::BooleanOp::Union,
             Operand::A,
-            super::super::tables::Posture::Opposed,
+            super::super::tables::LumpPosture::Opposed,
         );
         assert_ne!(
             aligned, opposed,

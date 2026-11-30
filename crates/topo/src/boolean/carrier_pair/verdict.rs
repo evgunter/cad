@@ -39,6 +39,8 @@ pub struct SameCarrier {
     aligned: bool,
 }
 
+impl crate::one_record::OneCarrierVerdict for SameCarrier {}
+
 impl SameCarrier {
     /// Whether the two faces' outward normals agree (a continuation);
     /// opposed, they rest on each other.
@@ -73,7 +75,7 @@ impl SameCarrier {
     /// On `Distinct`, which is no one carrier.
     #[cfg(test)]
     #[allow(clippy::panic)]
-    pub(crate) fn fixture(relation: CarrierRelation) -> Self {
+    pub(in crate::boolean) fn fixture(relation: CarrierRelation) -> Self {
         match relation {
             CarrierRelation::SameOriented => Self { aligned: true },
             CarrierRelation::SameOpposite => Self { aligned: false },
