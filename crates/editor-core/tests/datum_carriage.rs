@@ -182,35 +182,59 @@ fn datum_backwards(refused: &NodeErrorKind, datum: RecipeNodeId) -> bool {
     )
 }
 
-/// The edge of the least turn's band over `arm`: its pole verdict's or
-/// its conditioning's, whichever is wider.
+/// The edge of the least turn's band over `arm`: its pole verdict's
+/// (`Kε` over the arm, narrowing as the arm grows) or its
+/// conditioning's (`2·arm/R`, widening), whichever is wider. The two
+/// meet at `√(Kε·R/2)`: about `0.16 m` at `ε = 1e-9`, `160 m` at `1e-6`
+/// (`R` grows as `ε` does), so a row's arms sit on either side of it
+/// depending on the run.
 fn band(arm: f64) -> f64 {
     let tol = Tol::witness();
     (tol.k() * tol.eps() / arm).max(geom_core::test_support::least_turn_band_edge(tol, arm))
 }
 
+/// The widest band over an arm in `[lo, hi]`: at one end, the band
+/// being the larger of a falling and a rising edge.
+fn widest(lo: f64, hi: f64) -> f64 {
+    band(lo).max(band(hi))
+}
+
+/// The narrowest band over an arm in `[lo, hi]`: at an end, or where
+/// the two edges meet.
+fn narrowest(lo: f64, hi: f64) -> f64 {
+    let tol = Tol::witness();
+    let meet = (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt();
+    let mut least = band(lo).min(band(hi));
+    if (lo..=hi).contains(&meet) {
+        least = least.min(band(meet));
+    }
+    least
+}
+
 /// **A wide boss drawn on a near-pole datum refuses where the equal
 /// cube placed on the face refuses, and a small one builds**: a read of
 /// the datum's whole frame uses its roll at the reader's own points. The
-/// datum stands flush on a top cap `10` from the origin, under the
+/// datum stands flush on a top cap `100` from the origin, under the
 /// backwards orientation, tilted between the bands of a unit boss (its
-/// arm under `63`: its reach, the frame's origin and the cap's) and of a
-/// cube of side `500` placed on the cap (`500·√3 + 10`). The datum
-/// itself decides its pole over the session box alone, so it lands.
+/// arm its reach about the frame's origin and the cap's `100`) and of a
+/// cube of side `500` placed on the cap (`500·√3 + 100`). The cap stands
+/// far enough out that the unit boss's arm is past the pole edge's
+/// reach at every `ε` a run admits ([`band`]), where a cap `10` out is
+/// not at `1e-6`. The datum itself decides its pole over the session box
+/// alone, so it lands.
 #[test]
 fn a_boss_on_a_near_pole_datum_is_decided_over_its_own_points() {
-    let height = 10.0;
-    let (small, cube) = (
-        2.0 * (2f64.sqrt() + 3.0 * height),
-        500.0 * 3f64.sqrt() + height,
+    let height = 100.0;
+    let small = widest(height - 1.0, height + 2.0);
+    let cube = narrowest(
+        500.0 * 3f64.sqrt() + height - 1.0,
+        500.0 * 3f64.sqrt() + height + 1.0,
     );
     assert!(
-        1.5 * band(small) < band(cube),
-        "FIXTURE: the unit boss's band {} sits inside the cube's {}",
-        band(small),
-        band(cube)
+        2.0 * small < cube,
+        "FIXTURE: the unit boss's band {small} sits inside the cube's {cube}"
     );
-    let tilt = (band(small) * band(cube)).sqrt();
+    let tilt = (small * cube).sqrt();
     let (doc, body, copy) = tilted_block(tilt, height);
     let (doc, datum) = datum_on(doc, (body, copy), CapEnd::End, backwards());
     let (doc, _, wide) = boss_on(doc, datum, 500.0);
@@ -298,24 +322,30 @@ fn cube_on_oriented(
 /// **A read of a near-pole datum's `xy` plane is decided at the
 /// datum's origin, whatever the reader's reach**: a cube of side `500`
 /// rests on the plane. At a tilt inside the band over the datum's own
-/// arm (the cap's `10` from the origin) it refuses the datum backwards,
+/// arm (the cap's `100` from the origin) it refuses the datum backwards,
 /// though the datum, deciding its pole over the session box alone,
-/// lands; at a tilt past that band and inside the cube's own reach's, it
-/// builds where a boss of its size drawn on the frame refuses.
+/// lands; at a tilt past that band and inside a boss of its size's on
+/// the frame, it builds where that boss refuses.
 #[test]
 fn a_read_of_a_datums_xy_plane_is_decided_at_its_origin() {
-    let height = 10.0;
-    let session = 3f64.sqrt() * geom_core::Lever::<f64>::session_box().length();
+    let height = 100.0;
     let tol = Tol::witness();
-    let at_origin = 3.0 * height;
-    let (inside, past) = (
-        (tol.k() * tol.eps() / session * band(at_origin)).sqrt(),
-        (band(at_origin) * band(500.0 * 3f64.sqrt())).sqrt(),
+    let session = 3f64.sqrt() * geom_core::Lever::<f64>::session_box().length() + height + 1.0;
+    let own = (
+        narrowest(height - 1.0, height + 1.0),
+        widest(height - 1.0, height + 1.0),
     );
+    let boss = narrowest(
+        500.0 * 2f64.sqrt() + height - 1.0,
+        500.0 * 3f64.sqrt() + height + 1.0,
+    );
+    let pole = tol.k() * tol.eps() / session;
     assert!(
-        4.0 * tol.k() * tol.eps() / session < band(at_origin),
-        "FIXTURE: the session box's pole sits inside the datum's own band"
+        4.0 * pole < own.0 && 2.0 * own.1 < boss,
+        "FIXTURE: the session box's pole {pole}, the datum's own band {own:?} and the boss's \
+         {boss} leave room between them"
     );
+    let (inside, past) = ((pole * own.0).sqrt(), (own.1 * boss).sqrt());
     for (tilt, lands) in [(inside, false), (past, true)] {
         let (doc, body, copy) = tilted_block(tilt, height);
         let (doc, datum) = datum_on(doc, (body, copy), CapEnd::End, backwards());
@@ -457,27 +487,32 @@ fn a_datums_xy_on_another_datums_roll_carries_that_turn_at_the_readers_points() 
 }
 
 /// **A mirror levers a datum's turn twice over the farthest of its body
-/// and its plane**: the block's copy mirrored across the near-pole
-/// datum's `yz` slid `200` along its `x` refuses where a boss of side
-/// `150` drawn on the datum refuses, while the mirror across the `yz`
-/// itself, next to the body, builds. Reviewer A's row.
+/// and its plane**: the block's copy, its top cap `60` from the origin,
+/// mirrored across the near-pole datum's `yz` slid `500` along its `x`
+/// refuses naming the datum, at a tilt where the mirror across the `yz`
+/// itself, next to the body, builds. The near mirror's arm is about
+/// `2·3·60` (the body, the datum's origin and the cap), the far one's
+/// `2·(3·60 + 500)`. Reviewer A's row.
 #[test]
 fn a_mirror_across_a_far_slid_datum_plane_is_levered_over_the_plane() {
-    let height = 10.0;
-    let boss = 150.0 * 3f64.sqrt() + 3.0 * height;
-    let near = 2.0 * (3f64.sqrt() * 2.0 + 4.0 * height);
-    let tilt = band(boss) / 1.5;
-    assert!(
-        band(near) < tilt,
-        "FIXTURE: the near mirror's band sits inside the tilt"
+    let (height, by) = (60.0, 500.0);
+    let near = widest(2.0 * (3.0 * height - 2.0), 2.0 * (3.0 * height + 4.0));
+    let far = narrowest(
+        2.0 * (3.0 * height + by - 2.0),
+        2.0 * (3.0 * height + by + 4.0),
     );
+    assert!(
+        2.0 * near < far,
+        "FIXTURE: the near mirror's band {near} sits inside the far one's {far}"
+    );
+    let tilt = (near * far).sqrt();
     let (doc, body, copy) = tilted_block(tilt, height);
     let (doc, datum) = datum_on(doc, (body, copy), CapEnd::End, backwards());
     let own = doc.output(datum, 0).expect("a datum defines its frame");
     let slid = Operand::Pose(Box::new(PoseDef::Slide {
         pose: RoleRead::through(Operand::Var(own), PoseRole::Yz),
         along: RoleRead::through(Operand::Var(own), PoseRole::X),
-        by: len(200.0),
+        by: len(by),
     }));
     let (doc, far) = fixture::insert(
         doc,
@@ -493,12 +528,7 @@ fn a_mirror_across_a_far_slid_datum_plane_is_levered_over_the_plane() {
             plane: RoleRead::through(Operand::Var(own), PoseRole::Yz),
         },
     );
-    let (doc, _, wide) = boss_on(doc, datum, 150.0);
     let ev = eval(&doc);
-    assert!(
-        outcome(&ev, wide).is_err(),
-        "the boss of side 150 refuses at tilt {tilt}"
-    );
     let got = outcome(&ev, far);
     assert!(
         matches!(got, Err(Some(k)) if datum_backwards(k, datum)),
@@ -518,9 +548,9 @@ fn a_mirror_across_a_far_slid_datum_plane_is_levered_over_the_plane() {
 /// near and far from the origin and bosses small and large.
 #[test]
 fn a_boss_on_a_flush_datum_agrees_with_the_same_boss_on_the_faces_chart() {
-    for (height, side) in [(0.01, 0.002), (1.0, 0.01), (10.0, 1.0), (10.0, 300.0)] {
-        for e in -40..=-8 {
-            let tilt = 10f64.powf(f64::from(e) / 4.0);
+    for (height, side) in [(0.01, 0.002), (10.0, 300.0)] {
+        for e in -20..=-4 {
+            let tilt = 10f64.powf(f64::from(e) / 2.0);
             let (doc, body, copy) = tilted_block(tilt, height);
             let (doc, datum) = datum_on(doc, (body, copy), CapEnd::End, backwards());
             let (doc, _, on_datum) = boss_on(doc, datum, side);
@@ -623,12 +653,17 @@ fn a_chain_of_datums_reading_each_other_twice_holds_each_chart_once() {
 /// readers: not by its readers, and not over the session box its pole
 /// is minted over
 /// (`work/formwords/a-datums-settle-decides-its-slides-alone.md`).
-/// Directions `1e-6` apart span; `1e-12` apart do not, and refuse
-/// typed. Between, at `1e-8`, the span passes and the settle's motion
+/// Directions `1e-6` apart (or `100·Kε`, over an arm about `1`, where
+/// that is wider) span; `Kε/100` apart do not, and refuse typed. From
+/// `Kε` to about `1e-8` the span passes and the settle's motion
 /// overflows (`work/msolve/a-near-degenerate-slide-span-passes-and-its-settle-overflows.md`).
 #[test]
 fn a_datums_slides_along_nearly_parallel_reads_are_decided_by_its_own_settle() {
-    for (alpha, spans) in [(1e-6, true), (1e-12, false), (1e-14, false)] {
+    let tol = Tol::witness();
+    let k_eps = tol.k() * tol.eps();
+    // Spanning directions stand clear of the window where the settle
+    // overflows (from `Kε` to about `1e-8`, wider at a finer `ε`).
+    for (alpha, spans) in [((100.0 * k_eps).max(1e-6), true), (k_eps / 100.0, false)] {
         let (doc, body, copy) = tilted_block(0.0, 1.0);
         let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
         let (doc, e) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));

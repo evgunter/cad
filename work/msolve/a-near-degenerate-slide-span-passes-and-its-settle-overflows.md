@@ -22,3 +22,9 @@ unchanged by 7922), so this is a settle defect, not the datum's. Run on origin/m
 
 Driven by a probe in `crates/editor-core/tests/datum_carriage.rs`. The row
 committed there pins only `1e-6` and `1e-12`.
+
+At `CAD_TOLERANCE_EPS=1e-12` the same probe overflows at `α = 1e-9`
+(`100·Kε`), where the span verdict passes by two orders. So the window runs
+from `Kε` up to about `1e-8`, whatever `ε` is. It reads like a conditioning of
+the settle's solve over two directions that close, which no verdict bounds,
+rather than a band edge.
