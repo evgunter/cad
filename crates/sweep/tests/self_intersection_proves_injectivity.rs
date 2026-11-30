@@ -8934,3 +8934,36 @@ fn tmp_trace_cap() {
     let i = pencil_cut::<Interval>((1.0, 0.4, 0.7), true).unwrap();
     eprintln!("[T] pencil Interval: {:?}", door(&i, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict);
 }
+
+#[test]
+fn tmp_probe_partial() {
+    use sweep::test_support::finished;
+    use topo::splitting::{SplitPart, SplitPlane, split};
+    for theta in [1.2, 2.5, 4.0, 5.5] {
+        for (cut, above) in [((0.43, 0.3, 0.7), true), ((0.43, 0.3, 0.7), false), ((0.43, 0.3, 0.0), true), ((0.86, 0.3, 0.7), false)] {
+            let p = |x: f64, y: f64| (Point2::new(x, y), 0.0);
+            let built = revolved_about_y_at::<f64>(
+                vec![p(0.0, 0.0), p(0.7, 0.0), p(0.31, 0.9), p(0.0, 0.9)],
+                Revolution::Partial(theta),
+                tol(),
+            );
+            let body = finished("the wedge", built, tol());
+            let plane = SplitPlane {
+                origin: Point3::new(0.0, cut.0, 0.0),
+                normal: geom_core::UnitVec3::new(cut_normal(cut), topo::POSE_UNIT_NORM, band()).unwrap(),
+            };
+            let name = format!("partial {theta} cut {cut:?} above {above}");
+            let part = match split(&body, &plane, tol()) {
+                Ok(r) => match if above { r.above } else { r.below } {
+                    SplitPart::Body(b) => b.into_body(),
+                    SplitPart::Empty => { eprintln!("[B] NOTPLACED {name} empty"); continue }
+                },
+                Err(e) => { eprintln!("[B] NOTPLACED {name} {}", format!("{e:?}").chars().take(90).collect::<String>()); continue }
+            };
+            eprintln!("[B] BODY {name}");
+            let r = door(&part, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+            let v = format!("{:?}", r.verdict);
+            eprintln!("[B] VERDICT {name} cones {} faces {} | {} | {:?}", cone_faces(&part).len(), part.faces().count(), v.chars().take(110).collect::<String>(), r.receipt);
+        }
+    }
+}
