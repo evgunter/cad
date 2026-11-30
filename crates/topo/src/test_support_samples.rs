@@ -2428,11 +2428,7 @@ fn session_box_uncovered_causes() -> Vec<(
     vec![
         ("not described", FaceUncovered::pending(), C::NotDescribed),
         ("poisoned net", net(), C::PoisonedNet),
-        (
-            "infinite net",
-            FaceUncovered::of_carrier(surface(K::Nurbs, Unknown::NonFinite)),
-            C::InfiniteNet,
-        ),
+        ("infinite net", net(), C::InfiniteNet),
         (
             "datum",
             FaceUncovered::of_carrier(surface(K::Torus, Unknown::NonFinite)),

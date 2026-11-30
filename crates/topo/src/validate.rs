@@ -3373,12 +3373,23 @@ impl UncoveredCause {
         let kind = surface.kind();
         let carrier = carrier.unknowns();
         if carrier.iter().any(|(_, u)| *u == Unknown::PoisonedNet) {
-            return Self::PoisonedNet;
+            // The cover reads NaN and `±∞` in a net alike; the cause
+            // tells them apart by the net itself.
+            let control = match surface {
+                Surface::Nurbs(patch) => patch.control(),
+                Surface::Approx(approx) => approx.fit().control(),
+                _ => &[],
+            };
+            let poisoned = control
+                .iter()
+                .any(|p| p.x.is_poison() || p.y.is_poison() || p.z.is_poison());
+            return if poisoned || control.is_empty() {
+                Self::PoisonedNet
+            } else {
+                Self::InfiniteNet
+            };
         }
         if carrier.iter().any(|(_, u)| *u == Unknown::NonFinite) {
-            if matches!(surface, Surface::Nurbs(_) | Surface::Approx(_)) {
-                return Self::InfiniteNet;
-            }
             return poisoned_datums(surface)
                 .first()
                 .map_or(Self::Unnamed(kind), |&datum| Self::Datum(kind, datum));
