@@ -508,7 +508,11 @@ pub(crate) fn built<T: Decide>(
 ) -> Result<SurfaceCurve<T>, Fault> {
     match curve {
         Ok(curve) => Ok(curve),
-        Err(FamilyRefusal::PointCircle { .. }) => Err(RayFault::Unread),
+        // A point circle, or one with no plane (a normal with no
+        // direction, a seam not finite): the path gives no ray.
+        Err(FamilyRefusal::PointCircle { .. } | FamilyRefusal::NoFrame { .. }) => {
+            Err(RayFault::Unread)
+        }
         Err(FamilyRefusal::Escalated { diag, .. }) => Err(in_band(diag)),
         Err(FamilyRefusal::NoSuchFamily(refused)) => {
             unreachable!("a region door builds only its surface's families: {refused:?}")

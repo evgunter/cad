@@ -1481,9 +1481,10 @@ mod tests {
     /// edge at 60 stations (480 queries). A query counts where any frame
     /// answers otherwise than the first. With the legs started at
     /// `surface.eval(uv)`, the chart's round trip of the foot, 142 did;
-    /// started at the foot, 33 on frames squared where they are stated,
-    /// each a frame that answers where another refuses: none answers
-    /// against another.
+    /// started at the foot, 35 on frames squared where they are stated,
+    /// and 33 since each leg's plane holds its curve's normal rather than
+    /// squaring it again ([`KEPT_TORUS`]), each a frame that answers where
+    /// another refuses: none answers against another.
     /// What is left is the frame a curve
     /// carries in its section and plane
     /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).

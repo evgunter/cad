@@ -8490,3 +8490,48 @@ mod foot_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod frame_route_rows {
+    use super::*;
+
+    /// **A carrier's frame escalation is the germ section's escalation**
+    /// ([`section_refusal`]): an ellipse's or a spiric's frame whose
+    /// length the band left open escalates as the section's coincidence,
+    /// carrying its own margin, as a size's escalation does; a frame
+    /// decided degenerate is a desync. Red against the route reading the
+    /// carrier's `Escalated` alone.
+    #[test]
+    fn a_carrier_frame_escalation_is_the_sections_escalation() {
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let diag =
+            geom_core::k_stats::decide("ellipse_frame", geom_core::Margin::of(5e-9_f64), band)
+                .unwrap_err();
+        let frame = |error| geom_core::OrthonormalizeError {
+            axis: geom_core::OrthoAxis::V,
+            error,
+        };
+        for escalated in [
+            geom_brep::SectionError::Carrier(geom::EllipseInvalid::Frame(frame(
+                geom_core::UnitVec3Error::Escalated(diag),
+            ))),
+            geom_brep::SectionError::Spiric(geom::SpiricInvalid::Frame(frame(
+                geom_core::UnitVec3Error::Escalated(diag),
+            ))),
+        ] {
+            match section_refusal(escalated) {
+                FrameError::Escalated { diag: got, .. } => {
+                    assert_eq!(got.predicate, Some("ellipse_frame"));
+                }
+                other => panic!("a frame escalation escalates: {other:?}"),
+            }
+        }
+        assert!(matches!(
+            section_refusal(geom_brep::SectionError::Carrier(
+                geom::EllipseInvalid::Frame(frame(geom_core::UnitVec3Error::Degenerate))
+            )),
+            FrameError::Desync(_)
+        ));
+    }
+}

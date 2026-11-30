@@ -437,9 +437,24 @@ impl EllipseInvalid {
         match diag.predicate {
             Some("ellipse_minor_positive") => "whether the curve's minor semi-axis is positive",
             Some("ellipse_frame") => "whether the ellipse's frame has a basis",
-            Some("spiric_frame") => "whether the spiric's frame has a basis",
+            Some("ellipse_frame_reference") => {
+                "whether the ellipse's reference stands off its normal past rounding"
+            }
             _ => geom_core::UNNAMED_DECISION,
         }
+    }
+}
+
+/// **The band a conic's reference sine is decided in**
+/// (`ellipse_frame_reference`): its zero the rounding a computed unit
+/// residual carries ([`geom_core::rounding_charge`] of one, sixteen
+/// half-ulps), its escalation twice that. A sine below it is a residual
+/// of rounding alone, whose direction names nothing.
+fn reference_band() -> Band {
+    let charge = geom_core::rounding_charge(1.0_f64);
+    match Band::new(charge, 2.0 * charge) {
+        Ok(band) => band,
+        Err(e) => unreachable!("a positive finite charge is a band: {e:?}"),
     }
 }
 
@@ -483,7 +498,17 @@ impl core::fmt::Display for EllipseInvalid {
                 diag.payload(),
                 geom_core::COINCIDENCE_RECOURSE
             ),
-            Self::Frame(e) => write!(f, "ellipse construction: the frame has no basis: {e}"),
+            // A frame's length undecided is an escalation, said as one.
+            Self::Frame(e) => match self.escalation() {
+                Some(diag) => write!(
+                    f,
+                    "ellipse construction: {} is undecided ({}) — {} (D4)",
+                    Self::escalated_subject(&diag),
+                    diag.payload(),
+                    geom_core::COINCIDENCE_RECOURSE
+                ),
+                None => write!(f, "ellipse construction: the frame has no basis: {e}"),
+            },
         }
     }
 }
@@ -583,6 +608,18 @@ pub enum SpiricInvalid {
 }
 
 impl SpiricInvalid {
+    /// What a frame escalation was deciding, in words
+    /// ([`EllipseInvalid::escalated_subject`]'s twin, for the spiric's own
+    /// predicates); [`geom_core::UNNAMED_DECISION`] for one it does not
+    /// name.
+    #[must_use]
+    pub fn escalated_subject(diag: &Indeterminate) -> &'static str {
+        match diag.predicate {
+            Some("spiric_frame") => "whether the spiric's frame has a basis",
+            _ => geom_core::UNNAMED_DECISION,
+        }
+    }
+
     /// **The undecided margin this refusal carries**: a constructor
     /// predicate's escalation, or the frame mint's (`spiric_frame`); `None`
     /// for a refusal decided ([`EllipseInvalid::escalation`]).
@@ -634,7 +671,17 @@ impl core::fmt::Display for SpiricInvalid {
                 diag.payload(),
                 geom_core::COINCIDENCE_RECOURSE
             ),
-            Self::Frame(e) => write!(f, "spiric construction: the frame has no basis: {e}"),
+            // A frame's length undecided is an escalation, said as one.
+            Self::Frame(e) => match self.escalation() {
+                Some(diag) => write!(
+                    f,
+                    "spiric construction: {} is undecided ({}) — {} (D4)",
+                    Self::escalated_subject(&diag),
+                    diag.payload(),
+                    geom_core::COINCIDENCE_RECOURSE
+                ),
+                None => write!(f, "spiric construction: the frame has no basis: {e}"),
+            },
         }
     }
 }
@@ -1525,14 +1572,46 @@ impl<T: Decide> Curve3<T> {
     /// a frame already unit and square keeps its bits; a degenerate one
     /// refuses typed ([`EllipseInvalid::Frame`]) where the undecided
     /// square poisoned it.
+    ///
+    /// **The reference's tilt off the normal is decided at its rounding**
+    /// (`ellipse_frame_reference`): the least band admits a reference
+    /// along the normal whose residual is rounding alone, and that
+    /// residual's direction, the ellipse's major direction, would be
+    /// noise. So the reference's sine off the normal, `|u − n(n·u)| / |u|`
+    /// (dimensionless, as the lengths are), is decided against the
+    /// rounding a computed residual carries ([`geom_core::rounding_charge`]
+    /// of one), and refuses as no basis ([`EllipseInvalid::Frame`] under
+    /// [`OrthoAxis::V`](geom_core::OrthoAxis::V), escalated in that band).
     fn conic_frame(
         origin: Point3<T>,
         axis: Vec3<T>,
         u_ref: Vec3<T>,
     ) -> Result<Frame<T>, EllipseInvalid> {
-        RigidMotion::from_axis_and_reference(origin, axis, u_ref, "ellipse_frame", Band::least())
-            .map(|m| Frame::of_motion(&m))
-            .map_err(EllipseInvalid::Frame)
+        let motion = RigidMotion::from_axis_and_reference(
+            origin,
+            axis,
+            u_ref,
+            "ellipse_frame",
+            Band::least(),
+        )
+        .map_err(EllipseInvalid::Frame)?;
+        let n = motion.w().get();
+        let sine = (u_ref - n * n.dot(u_ref)).norm() / u_ref.norm();
+        let refused = |error| {
+            EllipseInvalid::Frame(OrthonormalizeError {
+                axis: geom_core::OrthoAxis::V,
+                error,
+            })
+        };
+        match geom_core::k_stats::decide(
+            "ellipse_frame_reference",
+            Margin::of(sine),
+            reference_band(),
+        ) {
+            Ok(Sign::Positive) => Ok(Frame::of_motion(&motion)),
+            Ok(Sign::Zero | Sign::Negative) => Err(refused(geom_core::UnitVec3Error::Degenerate)),
+            Err(diag) => Err(refused(geom_core::UnitVec3Error::Escalated(diag))),
+        }
     }
 
     /// [`Curve3::ellipse`]'s two refusals, read off the sizes before
@@ -2977,6 +3056,41 @@ mod tests {
             panic!("a spiric on a square frame mints")
         };
         assert_eq!(bits(&frame), bits(&squared), "the spiric's frame");
+    }
+
+    /// **An ellipse's reference along its normal is no basis, decided at
+    /// rounding** (`ellipse_frame_reference`): about the normal
+    /// `(0.3, 0.4, 0.5)`, a reference `1.0000001` times it, or three times
+    /// it, leaves a residual of rounding alone, and the door refuses it
+    /// as no basis rather than minting a major direction of that noise
+    /// (it minted `(0.408, 0.408, 0.816)` and `(−1, 0, 0)` with the
+    /// lengths decided at the least band alone). A reference `1e-6` off
+    /// the normal mints, its major direction the residual's. Red with the
+    /// reference's sine undecided.
+    #[test]
+    fn an_ellipse_reference_along_its_normal_is_no_basis() {
+        let b = band();
+        let n = Vec3::new(0.3, 0.4, 0.5);
+        for u in [n * 1.0000001, n * 3.0] {
+            let got = Curve3::ellipse(Point3::origin(), n, 2.0, 1.0, u, b);
+            assert!(
+                matches!(
+                    got,
+                    Err(EllipseInvalid::Frame(OrthonormalizeError {
+                        axis: geom_core::OrthoAxis::V,
+                        error: geom_core::UnitVec3Error::Degenerate,
+                    }))
+                ),
+                "reference {u:?}: {got:?}"
+            );
+        }
+        let off = Vec3::new(1.0, 0.0, 0.0).cross(n).normalize();
+        let tilted = n.normalize() + off * 1e-6;
+        let Ok(Curve3::Ellipse(e)) = Curve3::ellipse(Point3::origin(), n, 2.0, 1.0, tilted, b)
+        else {
+            panic!("a reference 1e-6 off the normal mints")
+        };
+        assert!((e.u_ref() - off).norm() < 1e-9, "{:?}", e.u_ref());
     }
 
     /// **The conic doors decide their frames dimensionless**

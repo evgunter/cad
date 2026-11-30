@@ -1323,7 +1323,9 @@ impl<T: Real> RigidMotion<T> {
     /// choice**: where `w` and `u` are certified points at a plain
     /// enclosure ([`Real::stated_point`]), the frame minted at `f64` and
     /// read into the scalar by its enclosure, exactly as
-    /// [`RigidMotion::squared`] reads them; elsewhere `squared_about`,
+    /// [`RigidMotion::squared`] reads them, so `w` is then the `f64`
+    /// squaring's axis read by its enclosure, not `w`'s own bits;
+    /// elsewhere (at `f64`, and where either is a bracket) `squared_about`,
     /// `w` kept bit for bit. The door for a frame about an axis the
     /// caller holds and a reference square to it by the caller's
     /// construction (a seam, a radial, a ruling in the section plane):
@@ -1341,15 +1343,16 @@ impl<T: Real> RigidMotion<T> {
     /// reference square by its caller's construction
     /// ([`RigidMotion::squared_about_stated`]), for a debug assertion at
     /// the call. False only where the bracket of `w·u` lies wholly past
-    /// `2⁻³⁰·(|u| + 1)`, a defect no rounding of a construction reaches
-    /// and no reference decided square in a band is owed; true where
-    /// nothing is measured.
+    /// `2⁻³⁰·|u|`, a cosine of `2⁻³⁰` between `w` and `u` that no rounding
+    /// of a construction reaches and no reference decided square in a band
+    /// is owed; true where nothing is measured. Scaled by `|u|` alone, so
+    /// a short reference is held to the same cosine as a long one.
     #[must_use]
     pub fn square_to_rounding(w: UnitVec3<T>, u: Vec3<T>) -> bool {
         let d = w.get().dot(u);
         match (d.told_reading().ends(), u.dot(u).told_reading().ends()) {
             (Some((lo, hi)), Some((_, top))) => {
-                let charge = 2f64.powi(-30) * (top.abs().sqrt() + 1.0);
+                let charge = 2f64.powi(-30) * top.abs().sqrt();
                 !(lo > charge || hi < -charge)
             }
             _ => true,

@@ -767,6 +767,24 @@ impl JoinError {
     ) -> core::fmt::Result {
         use core::fmt::Display as _;
         use geom_brep::recourse::read_at;
+        // The join keeps the carrier constructor's subject and offers its
+        // own door's levers, for every escalation the carrier carries, a
+        // frame's undecided length among them
+        // ([`geom::EllipseInvalid::escalation`]).
+        if let Self::Section {
+            source: geom_brep::SectionError::Carrier(e),
+            ..
+        } = self
+            && let Some(diag) = e.escalation()
+        {
+            return write!(
+                f,
+                "{} is undecided for the section through a curved face: {}. Recourse: \
+                 {JOIN_RECOURSE}",
+                geom::EllipseInvalid::escalated_subject(&diag),
+                diag.payload()
+            );
+        }
         match self {
             Self::OrderEscalated { decision, diag } => write!(
                 f,
@@ -916,25 +934,6 @@ impl JoinError {
                     ),
                     None => Ok(()),
                 }
-            }
-            // The join keeps the carrier constructor's subject and
-            // offers its own door's levers.
-            // A frame's undecided length among them
-            // ([`geom::EllipseInvalid::escalation`]).
-            Self::Section {
-                source: geom_brep::SectionError::Carrier(e),
-                ..
-            } if e.escalation().is_some() => {
-                let Some(diag) = e.escalation() else {
-                    unreachable!("guarded on an escalation")
-                };
-                write!(
-                    f,
-                    "{} is undecided for the section through a curved face: {}. Recourse: \
-                     {JOIN_RECOURSE}",
-                    geom::EllipseInvalid::escalated_subject(&diag),
-                    diag.payload()
-                )
             }
             Self::Section { source, .. } => {
                 write!(

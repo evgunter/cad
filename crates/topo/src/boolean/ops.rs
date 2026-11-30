@@ -7587,6 +7587,9 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             Err(geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle { .. }) => {
                 return Err(refuse_at(cut.face, "the sphere's meridian is a point"));
             }
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoFrame { .. }) => {
+                return Err(refuse_at(cut.face, "the sphere's meridian has no plane"));
+            }
             Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoSuchFamily(refused)) => {
                 unreachable!("a sphere has meridians: {refused:?}")
             }

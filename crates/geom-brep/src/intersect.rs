@@ -832,10 +832,11 @@ impl SectionError {
     /// takes.
     #[must_use]
     pub const fn escalation(&self) -> Option<Indeterminate> {
-        match self {
-            Self::Escalated(diag) | Self::RadiusEscalated { diag, .. } => Some(*diag),
-            Self::Carrier(e) => e.escalation(),
-            Self::Spiric(e) => e.escalation(),
+        // Read off the ladder's standing ([`Self::refusal`]), the one
+        // place the escalation set is spelled: its margin, but a torus's.
+        match (self, self.refusal()) {
+            (Self::DegenerateTorus(_), _) => None,
+            (_, Ok(crate::ladder::Refusal::Margin(diag))) => Some(diag),
             _ => None,
         }
     }

@@ -412,9 +412,31 @@ pub enum FamilyRefusal {
     Escalated {
         /// The family asked for.
         family: &'static str,
-        /// The undecided seam's length.
+        /// The undecided length, the seam's or the plane's normal's.
         diag: Indeterminate,
     },
+    /// The circle has no plane to mint it in: its plane's normal has no
+    /// direction (a great circle's tangent along its radius), or the seam
+    /// is not a finite number. Decided, typed with the mint's refusal.
+    NoFrame {
+        /// The family asked for.
+        family: &'static str,
+        /// The frame mint's refusal.
+        error: geom_core::OrthonormalizeError,
+    },
+}
+
+/// **The band a dimensionless sine is decided in at its rounding**: its
+/// zero the rounding a computed unit cross product carries
+/// ([`geom_core::rounding_charge`] of one, sixteen half-ulps), its
+/// escalation twice that. A sine below it is rounding alone, whose
+/// direction names nothing.
+fn rounding_band() -> Band {
+    let charge = geom_core::rounding_charge(1.0_f64);
+    match Band::new(charge, 2.0 * charge) {
+        Ok(band) => band,
+        Err(e) => unreachable!("a positive finite charge is a band: {e:?}"),
+    }
 }
 
 impl From<NoSuchFamily> for FamilyRefusal {
@@ -446,12 +468,15 @@ impl<T: Decide> SurfaceCurve<T> {
     /// its seam toward `start`. Its frame is minted decided
     /// ([`RigidMotion::from_axis_and_reference`] at the least band, under
     /// `on_surface_circle_frame`), the seam read from `start − center`
-    /// itself, so a seam of any length the format holds decides: where
-    /// `start` stands on the axis through `center` (a cone's apex, a
-    /// sphere's pole on its own axis) the circle is a point and refuses
-    /// as one ([`FamilyRefusal::PointCircle`]), and where the band leaves
-    /// that open it escalates ([`FamilyRefusal::Escalated`]), never a
-    /// poisoned frame.
+    /// itself, so a seam whose squared length the format holds decides,
+    /// down to about `1e-154`: shorter, its square underflows and it reads
+    /// as a point. Where `start` stands on the axis through `center` (a
+    /// cone's apex, a sphere's pole on its own axis), or that close to it,
+    /// the circle is a point and refuses as one
+    /// ([`FamilyRefusal::PointCircle`]); where the band leaves the seam or
+    /// the normal open it escalates ([`FamilyRefusal::Escalated`]); and a
+    /// normal with no direction, or a seam not finite, refuses as no frame
+    /// ([`FamilyRefusal::NoFrame`]). Never a poisoned frame.
     #[allow(clippy::too_many_arguments)] // the chart, the family, the circle and its section
     fn circle(
         name: &'static str,
@@ -469,11 +494,20 @@ impl<T: Decide> SurfaceCurve<T> {
             "on_surface_circle_frame",
             Band::least(),
         )
-        .map_err(|refused| match refused.error {
-            geom_core::UnitVec3Error::Escalated(diag) => {
-                FamilyRefusal::Escalated { family: name, diag }
+        .map_err(|refused| {
+            use geom_core::{OrthoAxis, UnitVec3Error as E};
+            match (refused.axis, refused.error) {
+                (_, E::Escalated(diag)) => FamilyRefusal::Escalated { family: name, diag },
+                // The seam's length decided zero, or under the format: the
+                // start stands on the axis, a point circle.
+                (OrthoAxis::V, E::Degenerate | E::UnderflowedLength) => {
+                    FamilyRefusal::PointCircle { family: name }
+                }
+                _ => FamilyRefusal::NoFrame {
+                    family: name,
+                    error: refused,
+                },
             }
-            _ => FamilyRefusal::PointCircle { family: name },
         })?;
         Ok(Self {
             chart,
@@ -774,16 +808,37 @@ impl<T: Decide> SurfaceCurve<T> {
         let center = chart.frame().origin();
         let start = surface.eval(uv.x, uv.y);
         let w = start - center;
-        // Unit whatever `t`'s tilt off the tangent plane: the circle is
-        // the sphere's great circle in the plane of `w` and `t`.
+        // The circle is the sphere's great circle in the plane of `w` and
+        // `t`, whatever `t`'s tilt off the tangent plane. A `t` along the
+        // radius spans no plane: the tangent's sine off the radius,
+        // `|ŵ × t| / |t|`, is decided against the rounding a computed
+        // cross product carries (`on_surface_great_circle_plane`), so a
+        // normal of rounding alone refuses as no frame rather than naming
+        // a plane of noise.
         let normal = (w.normalize()).cross(t);
-        let normal = normal.normalize();
-        // `t` parallel to the radius spans no plane: the zero normal over
-        // its zero length is poison.
-        debug_assert!(
-            !normal.x.is_poison(),
-            "a great circle's direction runs through the sphere's centre"
-        );
+        let no_plane = |error| FamilyRefusal::NoFrame {
+            family: "great circle",
+            error: geom_core::OrthonormalizeError {
+                axis: geom_core::OrthoAxis::U,
+                error,
+            },
+        };
+        match geom_core::k_stats::decide(
+            "on_surface_great_circle_plane",
+            Margin::of(normal.norm() / t.norm()),
+            rounding_band(),
+        ) {
+            Ok(Sign::Positive) => {}
+            Ok(Sign::Zero | Sign::Negative) => {
+                return Err(no_plane(geom_core::UnitVec3Error::Degenerate));
+            }
+            Err(diag) => {
+                return Err(FamilyRefusal::Escalated {
+                    family: "great circle",
+                    diag,
+                });
+            }
+        }
         Self::circle(
             "great circle",
             chart,
@@ -1373,7 +1428,9 @@ mod tests {
     /// a frame of poison; at `Interval`, a height straddling the apex
     /// (`v ∈ [−1e-12, 1e-12]`) escalates under the circle's own predicate
     /// ([`FamilyRefusal::Escalated`]), kept apart from both a point and a
-    /// surface with no such family. A parallel off the apex mints its
+    /// surface with no such family. At `f64` a height whose seam squares
+    /// under the format (`v = 1e-300`) is the apex's point too. A
+    /// parallel off the apex mints its
     /// frame: the cone's axis, and its seam the unit radial toward its
     /// start, square to it. Red with the undecided square in the circle's
     /// mint (the apex parallel then answers `Ok`, its frame poisoned), and
@@ -1390,6 +1447,12 @@ mod tests {
             "the apex holds no parallel: {:?}",
             at_apex.as_ref().map(|c| c.carrier())
         );
+        // At `f64` a height whose seam's square underflows reads as the
+        // apex too: the seam is under what the format squares.
+        assert!(matches!(
+            SurfaceCurve::parallel(&on(&cone), Point2::new(0.3, 1e-300), true),
+            Err(FamilyRefusal::PointCircle { family: "parallel" })
+        ));
         let off = SurfaceCurve::parallel(&on(&cone), Point2::new(0.3, 1.0), true).unwrap();
         let geom::Curve3::Circle(c) = off.carrier() else {
             panic!("a parallel is a circle")
@@ -1551,6 +1614,25 @@ mod tests {
         );
         assert!(SurfaceCurve::meridian(&on(&sphere()), pole, true).is_ok());
         assert!(SurfaceCurve::great_circle(&on(&sphere()), pole, x()).is_ok());
+        // A great circle along its own radius spans no plane: its normal
+        // has no direction, and it refuses as no frame, not a point.
+        let uv = Point2::new(0.4, 0.3);
+        let radial = sphere().eval(uv.x, uv.y) - Point3::new(1.0, -2.0, 0.5);
+        let along = SurfaceCurve::great_circle(&on(&sphere()), uv, radial);
+        assert!(
+            matches!(
+                along,
+                Err(FamilyRefusal::NoFrame {
+                    family: "great circle",
+                    error: geom_core::OrthonormalizeError {
+                        axis: geom_core::OrthoAxis::U,
+                        ..
+                    },
+                })
+            ),
+            "a great circle along its radius: {:?}",
+            along.map(|c| c.family())
+        );
     }
 
     /// **A cone's generator reads its own half-generator of its plane**:
