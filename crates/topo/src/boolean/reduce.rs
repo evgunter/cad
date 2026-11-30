@@ -69,7 +69,7 @@ use crate::body::Body;
 use crate::boxes;
 use crate::coincidence::{Cited, Cites};
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment, contfp_decided};
-use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
+use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::offset_nappe::NappeRefusal;
 use crate::sector_shape::SlitTips;
 use crate::separating::Item;
@@ -743,110 +743,48 @@ fn vertex_refusal(
     }
 }
 
-/// F7: the maximal-faces precondition through the coincidence ladder —
-/// same surface key, or Same±-oriented planes its margins decide one
-/// ([`geom_brep::oriented_plane_eq`]), across any edge ⇒
-/// [`BooleanError::NonMaximalFaces`]; a near-coplanar dihedral surfaces
-/// as the predicate's own typed escalation instead. The ladder reads a
-/// ball about the shared edge's start that holds the edge, so the offset
-/// is the planes' at the edge and the tilt is levered at its reach. It runs
-/// on a finished operand, so every edge it reads holds a certified
-/// carrier.
+/// F7: the maximal-faces precondition — tier 3's check 12, read by the
+/// merge's own test ([`crate::merge_faces::unmerged_planar_pairs`]): a
+/// planar pair the merge would glue is
+/// [`BooleanError::NonMaximalFaces`], and one whose reading refuses
+/// surfaces as that reading's typed escalation. Asked of an operand
+/// whatever its tier, so a body built by hand meets it here too.
 pub(super) fn gate_maximal_faces<T: Decide>(
     body: &Body<T>,
     operand: Operand,
     band: Band,
 ) -> Result<(), BooleanError> {
-    for view in body.edge_views() {
-        let (edge_key, edge) = (view.key(), view.record());
-        let sides = crate::readback::edge_sides_of(body, edge_key, edge);
-        let (f1, f2) = sides.faces();
-        if f1 == f2 {
-            continue; // seam/strut inside one face: not a coplanar PAIR
+    use crate::merge_faces::PlanePairUnread;
+    let Some(pair) = crate::merge_faces::unmerged_planar_pairs(body, band).next() else {
+        return Ok(());
+    };
+    let [f1, f2] = pair.faces;
+    let sides = [(operand, f1), (operand, f2)];
+    Err(match pair.reading {
+        Ok(()) => BooleanError::NonMaximalFaces {
+            operand,
+            edge: pair.edge,
+        },
+        Err(PlanePairUnread::Carrier(geom_brep::CarrierEqError::Undecided {
+            coincidence, ..
+        })) => BooleanError::CoplanarNeighbours {
+            operand,
+            faces: pair.faces,
+            offset: super::readable_coincidence(coincidence, sides)?,
+        },
+        Err(PlanePairUnread::Carrier(geom_brep::CarrierEqError::Escalated { rung, diag })) => {
+            BooleanError::plane_identity(rung, diag)
         }
-        let (k1, k2) = sides.surfaces();
-        if k1 == k2 {
-            // Same-key CURVED adjacency is the CANONICAL maximal form
-            // (M5 PR 9, C12.5): a periodic wall cannot be one face
-            // without its parameterization cut, so two half-walls
-            // sharing one cylinder key across a meridian strut are
-            // exactly what a maximal-faced curved operand looks like
-            // (the cosurface merge itself KEEPS such a cut). Only the
-            // PLANAR same-key pair is the F7 defect.
-            let planar = matches!(
-                body.proven_face(f1).expect_described(),
-                geom::Surface::Plane { .. }
-            );
-            if planar {
-                return Err(BooleanError::NonMaximalFaces {
-                    operand,
-                    edge: edge_key,
-                });
-            }
-            continue;
+        Err(PlanePairUnread::Carrier(geom_brep::CarrierEqError::OffRing { torus, refusal })) => {
+            super::off_ring_torus(torus, refusal, sides)
         }
-        let (Some(p1), Some(p2)) = (
-            crate::face_normal::face_plane(body, f1),
-            crate::face_normal::face_plane(body, f2),
-        ) else {
-            continue;
-        };
-        let at = body.resolve_vertex_point(
-            crate::live::proven(&body.half_edges, edge.he_plus, EntityId::HalfEdge).start,
-            crate::live::Proven,
-        );
-        // The ball about the edge's start that holds all of it: out to
-        // its cover's farthest distance from there.
-        let cover = match crate::cover::edge_cover_linked(body, view) {
-            Ok(cover) => Some(cover),
-            Err(crate::cover::EdgeUncovered::Scaffold) => unreachable!(
-                "{operand:?}'s edge {edge_key:?}, read out of its arena, has no certified \
-                 carrier: the operand gate refuses a null edge as scaffolding"
-            ),
-            // A carrier whose own reading refuses (a spline net carrying
-            // poison, a datum or a computed point that is not a finite
-            // number), or an end vertex that is not a finite point: the
-            // edge bounds no region, and levers at poison, which the
-            // ladder escalates as its orientation rung's refusal.
-            Err(crate::cover::EdgeUncovered::Carrier(_) | crate::cover::EdgeUncovered::Ends) => {
-                None
-            }
-        };
-        let extent = geom_brep::ConsumedExtent::new(geom_brep::ExtentBall::of_cover_from(
-            cover.as_ref(),
-            at,
-        ));
-        // One plane, decided by its margin: a pair the producing op
-        // should have merged (the merge glues what this decides).
-        match geom_brep::oriented_plane_eq(&p1, &p2, &extent, band) {
-            Ok(geom_brep::CarrierRelation::Distinct) => {}
-            Ok(_) => {
-                return Err(BooleanError::NonMaximalFaces {
-                    operand,
-                    edge: edge_key,
-                });
-            }
-            Err(geom_brep::CarrierEqError::Undecided { coincidence, .. }) => {
-                let pair = [(operand, f1), (operand, f2)];
-                return Err(BooleanError::CoplanarNeighbours {
-                    operand,
-                    faces: [f1, f2],
-                    offset: super::readable_coincidence(coincidence, pair)?,
-                });
-            }
-            Err(geom_brep::CarrierEqError::Escalated { rung, diag }) => {
-                return Err(BooleanError::plane_identity(rung, diag));
-            }
-            Err(geom_brep::CarrierEqError::OffRing { torus, refusal }) => {
-                return Err(super::off_ring_torus(
-                    torus,
-                    refusal,
-                    [(operand, f1), (operand, f2)],
-                ));
-            }
-        }
-    }
-    Ok(())
+        Err(PlanePairUnread::Extent(_)) => BooleanError::InvalidInput {
+            operand,
+            what: "a face's consumed extent cannot be read (its box has no claim to make, or \
+                   its boundary cannot be walked), so whether it continues its neighbour's \
+                   plane is unread",
+        },
+    })
 }
 
 /// One sweep direction: every edge (fragment) of `x` against the faces
@@ -9085,7 +9023,7 @@ mod esc_tests {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod torn_hop_rows {
     use super::*;
-    use crate::entity::GeomRef;
+    use crate::entity::{EntityId, GeomRef};
     use crate::live::OPERATORS_KEEP_LINKS;
     use crate::review_d18::{ROW_FOUR, assert_torn_op_panics};
     use geom_core::{Tol, Vec3};

@@ -178,13 +178,13 @@
 //! check list, gate, and the honest not-yet-checked list live on
 //! [`validate_geometric`].
 //!
-//! **The tier is two functions.** Nine of its eleven checks are answerable
+//! **The tier is two functions.** Ten of its twelve checks are answerable
 //! by any deciding scalar; the +V global orientation invariant (check 7)
 //! reads a volume enclosure, and shell winding (check 10) reads each
 //! shell's role off the same kind of sign — deciding either through the
 //! certified quadrature is an act of certification rather than a
 //! measurement. So [`validate_geometric`] is a private structural phase
-//! (checks 1–6, 8, 9 and 11) followed by the certified checks 7 and 10,
+//! (checks 1–6, 8, 9, 11 and 12) followed by the certified checks 7 and 10,
 //! carrying the union of their bounds — a scalar without certification rights cannot
 //! write the composed call at all.
 //!
@@ -1542,6 +1542,29 @@ pub enum ValidationError {
     JoinUndecidedAtRest {
         /// The join's undecided reading at the vertex.
         undecided: crate::boolean::JoinUndecided,
+    },
+    /// Tier 3, check 12 (`docs/DESIGN.md`, maximal faces; Ev's PR 7891
+    /// ruling): a body at rest holds a **mergeable face pair** — two
+    /// planar faces either side of an edge are one plane facing one
+    /// way, read by the merge's own test
+    /// ([`crate::merge_faces::unmerged_planar_pairs`]). Every door that
+    /// can leave such a pair ends with a merge, so a finished body holds
+    /// none.
+    MergeableFacesAtRest {
+        /// The edge the merge would kill.
+        edge: EdgeKey,
+        /// The faces either side of it.
+        faces: [FaceKey; 2],
+    },
+    /// Tier 3, check 12's refusing arm: the merge's test does not read
+    /// whether the planar faces either side of an edge are one face,
+    /// carried as the merge's own refusal of the pair. Refused at rest
+    /// rather than exempt, as check 11's band arm is.
+    MergeUndecidedAtRest {
+        /// The edge the pair meets at.
+        edge: EdgeKey,
+        /// The merge's refusal of the pair.
+        refusal: crate::merge_faces::MergeCoplanarError,
     },
     /// Tier 3, the symmetric must-carry (OQ7's two-level shape, level
     /// (ii); M5 PR 9): a **jet-determinate tangency** — every interior
@@ -4591,13 +4614,18 @@ impl ValidationError {
             .unwrap_or_default()
     }
 
-    /// Whether this is one of tier 3's check-11 verdicts
-    /// ([`ValidationError::JoinableVertexAtRest`],
-    /// [`ValidationError::JoinUndecidedAtRest`]).
-    fn is_check_11(&self) -> bool {
+    /// Whether this is one of tier 3's maximal-form verdicts, checks 11
+    /// and 12 ([`ValidationError::JoinableVertexAtRest`],
+    /// [`ValidationError::JoinUndecidedAtRest`],
+    /// [`ValidationError::MergeableFacesAtRest`],
+    /// [`ValidationError::MergeUndecidedAtRest`]).
+    fn is_maximal_form(&self) -> bool {
         matches!(
             self,
-            Self::JoinableVertexAtRest { .. } | Self::JoinUndecidedAtRest { .. }
+            Self::JoinableVertexAtRest { .. }
+                | Self::JoinUndecidedAtRest { .. }
+                | Self::MergeableFacesAtRest { .. }
+                | Self::MergeUndecidedAtRest { .. }
         )
     }
 }
@@ -4873,6 +4901,15 @@ impl ValidationError {
                     )
                 ),
             },
+            Self::MergeableFacesAtRest { .. } => write!(
+                f,
+                "two flat faces either side of an edge lie on one plane facing one way and are \
+                 one face, so the operation that finished the body did not merge them. {DEFECT}"
+            ),
+            Self::MergeUndecidedAtRest { refusal, .. } => {
+                write!(f, "whether two flat faces either side of an edge are one face is unread: ")?;
+                refusal.write(f, at)
+            }
             Self::TangentNotIntrinsic { .. } => write!(
                 f,
                 "an edge where two faces meet tangentially is stored as a conventional \
@@ -6165,6 +6202,17 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///     recourse). Unlike checks 7 and 10 it gates nothing and is gated
 ///     by nothing past tiers 1–2: it reads the boundary's marks, not
 ///     the geometry the other checks interpret.
+/// 12. **No mergeable face pair** (edges, arena order; run whatever
+///     checks 1–11 found): no two planar faces either side of an edge
+///     are one plane facing one way, which a finished body has merged
+///     into one face ([`ValidationError::MergeableFacesAtRest`]), read
+///     by the merge's own test — one surface record and one sense, or
+///     two records the plane ladder decides one over a ball enclosing
+///     both faces; a pair that test cannot read refuses too
+///     ([`ValidationError::MergeUndecidedAtRest`], the merge's own
+///     refusal). Curved pairs are not read: a curved wall's period cut
+///     and a curved run the merge records as skipped stand at rest, and
+///     a face on a spline record is no plane. Gated like check 11.
 ///
 /// **Coarse gate** (the pass-11 philosophy): the geometric passes run
 /// only when tiers 1–2 are clean — structural defects void geometric
@@ -6292,20 +6340,20 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///
 /// A non-empty vector of every failure found: tiers 1–2 verbatim if
 /// any, else the tier-3 failures in the documented order — checks
-/// 1–10 by number, and check 11's verdicts last, after whatever else
-/// was found (behind a certified check 7 and 10 when check 11 is all
-/// that refused, after the structural failures otherwise).
+/// 1–10 by number, and checks 11 and 12's verdicts last, after whatever
+/// else was found (behind a certified check 7 and 10 when checks 11 and
+/// 12 are all that refused, after the structural failures otherwise).
 ///
 /// # The two halves, and why the entry carries both bounds
 ///
-/// Tier 3 is a battery of eleven checks, nine of which any deciding
+/// Tier 3 is a battery of twelve checks, ten of which any deciding
 /// scalar can answer and two of which — check 7, the +V invariant, and
 /// check 10, shell winding, which reads each shell's role off the same
 /// kind of sign — are, through the certified quadrature, acts of
 /// CERTIFICATION. So this
 /// entry is two private functions composed:
 ///
-/// - a structural phase running checks 1–6, 8, 9 and 11, at every
+/// - a structural phase running checks 1–6, 8, 9, 11 and 12, at every
 ///   [`crate::AtRestPolicy`] scalar;
 /// - `validate_geometric_certified`, check 7 and then check 10 through
 ///   [`crate::QuadLane::certified`], bounded on the quantity they
@@ -6313,13 +6361,13 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///
 /// The entry is structural then certified, so its bound is the UNION,
 /// and the sequencing is a fact about which failures stop the volume
-/// claim: a body that fails any structural check but check 11 never
-/// reaches it — checks 8 and 9 included, where the one-call battery the
-/// other doors run gates check 7 on checks 1–6 only. A body refused by
-/// check 11 alone still has check 7 (and check 10 behind it) made: a
-/// joinable vertex is a mark on the boundary, not a fault in the
-/// geometry the volume is read off, so this door reports what the
-/// one-pass doors report.
+/// claim: a body that fails any structural check but checks 11 and 12
+/// never reaches it — checks 8 and 9 included, where the one-call
+/// battery the other doors run gates check 7 on checks 1–6 only. A body
+/// refused by checks 11 and 12 alone still has check 7 (and check 10
+/// behind it) made: a joinable vertex or a mergeable face pair is a mark
+/// on the boundary, not a fault in the geometry the volume is read off,
+/// so this door reports what the one-pass doors report.
 ///
 /// **A scalar that may not certify cannot write this call**, which is
 /// the point rather than a side effect: it is not refused here, there
@@ -6431,15 +6479,16 @@ pub fn validate_geometric_certificate<
     // unchecked. The structural phase runs without check 7, so it makes
     // no certificate of its own to return.
     //
-    // Check 11 alone does not stop the certified half: a joinable vertex
-    // is a mark on the boundary, not a fault in the geometry the volume
-    // is read off, so a body refused for it alone still has check 7 made
+    // Checks 11 and 12 alone do not stop the certified half: a joinable
+    // vertex or a mergeable face pair is a mark on the boundary, not a
+    // fault in the geometry the volume is read off, so a body refused for
+    // it alone still has check 7 made
     // and reported first, as the structural doors' one pass reports it
     // (`cleave_mint_doors::split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64`
     // pins both: check 7's verdict, then check 11's).
     match structural_via(body, tol, StructuralPhase::BeforeCertifiedCheck7) {
         Ok(_) => validate_geometric_certified(body, tol),
-        Err(joinable) if joinable.iter().all(ValidationError::is_check_11) => {
+        Err(joinable) if joinable.iter().all(ValidationError::is_maximal_form) => {
             let mut errors = validate_geometric_certified(body, tol)
                 .err()
                 .unwrap_or_default();
@@ -6451,7 +6500,7 @@ pub fn validate_geometric_certificate<
 }
 
 /// **[`validate_geometric`] holding no certified lane** — the whole
-/// eleven-check battery at every [`crate::AtRestPolicy`] scalar with a
+/// twelve-check battery at every [`crate::AtRestPolicy`] scalar with a
 /// bracket, a [`Dual`](geom_core::Dual) included (the bound is the
 /// policy trait rather than bare `Decide` because check 1 reads the
 /// offset-fit seam off it and check 2's carrier lane rides as its
@@ -7200,7 +7249,7 @@ pub(crate) fn wedge_reading(
 ///
 /// **This pass makes every check in ONE call**, which is why it is not
 /// [`validate_geometric`] with a second return value: the whole
-/// eleven-check battery runs in one call, check 7 included through the
+/// twelve-check battery runs in one call, check 7 included through the
 /// certified quadrature ([`crate::QuadLane::certified`]), so its bound
 /// names the certification right. Its `Err` is the battery's vector and differs
 /// from the composed door's in one stated way: its check 7 is gated on
@@ -8942,7 +8991,38 @@ pub(crate) fn tier3_local_checks_marked<
     // ------------------------------------------------------------------
     errors.extend(joinable_at_rest_errors(body, band));
 
+    // ------------------------------------------------------------------
+    // Tier 3, check 12: no mergeable face pair at rest (`docs/DESIGN.md`,
+    // maximal faces; Ev's PR 7891 ruling). Read by the merge's own test,
+    // so the check and the merge cannot disagree on which pair is one
+    // face; the boolean's operand gate reads the same. A refused reading
+    // refuses too.
+    // ------------------------------------------------------------------
+    errors.extend(mergeable_at_rest_errors(body, band));
+
     (errors, certificate)
+}
+
+/// Tier 3's check 12 on its own: a [`ValidationError::MergeableFacesAtRest`]
+/// for every planar pair the merge's test glues, and a
+/// [`ValidationError::MergeUndecidedAtRest`] for every one it does not
+/// read, in edge-arena order.
+pub(crate) fn mergeable_at_rest_errors<T: geom_core::Decide>(
+    body: &Body<T>,
+    band: Band,
+) -> Vec<ValidationError> {
+    crate::merge_faces::unmerged_planar_pairs(body, band)
+        .map(|pair| match pair.reading {
+            Ok(()) => ValidationError::MergeableFacesAtRest {
+                edge: pair.edge,
+                faces: pair.faces,
+            },
+            Err(unread) => ValidationError::MergeUndecidedAtRest {
+                edge: pair.edge,
+                refusal: unread.merge_refusal(pair.faces),
+            },
+        })
+        .collect()
 }
 
 /// Tier 3's check 11 on its own: a [`ValidationError::JoinableVertexAtRest`]
@@ -10481,7 +10561,7 @@ fn vertex_point<T: Real>(body: &Body<T>, vertex: VertexKey) -> Option<geom_core:
 /// Structure (D1):
 /// 1. Coarse-gate on tiers 1–2 (as [`validate_geometric`]).
 /// 2. All of tier 3's local checks, shared verbatim
-///    ([`tier3_local_checks`]) — the whole eleven-check battery in one
+///    ([`tier3_local_checks`]) — the whole twelve-check battery in one
 ///    call, check 7 included through the certified quadrature, and its
 ///    check-7 gate is the battery-internal one (checks 1-6) rather than
 ///    [`validate_geometric`]'s composition.
@@ -10819,7 +10899,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     ///
     /// The tier-1/2 gate and the battery are already known clean:
     /// [`validate_geometric`] passed on these bits, and the battery
-    /// [`validate_pseudomanifold`] runs is the same eleven checks through
+    /// [`validate_pseudomanifold`] runs is the same twelve checks through
     /// the same lanes. The two gate check 7 differently (the door
     /// roster's difference), and a gate only decides which refusals a
     /// failing body reports: on a body every check passes, both run every

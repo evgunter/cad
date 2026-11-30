@@ -1709,6 +1709,8 @@ pub(crate) fn finding_solids<T: Decide>(
         | E::ScaffoldAtRest { .. }
         | E::JoinableVertexAtRest { .. }
         | E::JoinUndecidedAtRest { .. }
+        | E::MergeableFacesAtRest { .. }
+        | E::MergeUndecidedAtRest { .. }
         | E::TangentNotIntrinsic { .. }
         | E::LaminaWedge { .. }
         | E::NoDihedralArm { .. }

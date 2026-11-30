@@ -273,7 +273,11 @@ sub-arc joints, below.
 A station inside a run has no entity in the body: a cap carries the run as
 one rim edge, as the wall is one face (`docs/DESIGN.md`, maximal edges),
 and a partial revolve's run of on-axis segments is one axis edge. It
-stays in the profile, where `ProfileVertexRef` names it.
+stays in the profile, where `ProfileVertexRef` names it. A half turn's
+caps are one plane facing one way across each axis edge, so the revolve
+ends with the merge that makes them one cap (`docs/DESIGN.md`, maximal
+faces), reported on its key bundle: the axis edges lie inside that cap,
+and a meridian that meets its twin at a pole is joined to it.
 Loft builds one wall per corresponding segment pair: across sections
 nothing declares two walls one surface, and the station pins the ruling.
 The skin writes an arc wider than the sub-arc ceiling (about 95.6°) as

@@ -802,7 +802,13 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    vertex whose regularity reading lands in the sliver band, so that
    whether it is joinable is undecided, refuses too, with the
    tighten-the-tolerance recourse: a size the run's ε cannot tell from
-   a pole or apex), **chart singularities as vertices** (every sphere
+   a pole or apex), **maximal faces** (two planar faces either side of
+   an edge that the merge's own test reads as one plane facing one way
+   are `MergeableFacesAtRest`, and a pair that test cannot read is
+   `MergeUndecidedAtRest`; a curved wall's period cut and a curved run
+   the merge records as skipped stand, and a face on a spline record is
+   no plane; the boolean's operand gate is this check's reading),
+   **chart singularities as vertices** (every sphere
    pole and cone apex in a face's closure is a vertex of it, placed on
    the boundary by `geom_brep::chart_singularity::place_on_boundary`,
    the reading STEP import normalizes by, and in the interior by the
@@ -1143,8 +1149,10 @@ reparents only within one shell (`EulerOpError::CrossShell`).
   glued face keeps and which fold step a refusal names (DESIGN
   [operations.operators]), and the form is checked at rest on the
   result alone, with no history, by
-  the one predicate the join takes a vertex by: every door that
-  finishes a body, import included, ends with the join, and a vertex
+  the one predicate the join takes a vertex by, and the one test the
+  merge takes a face pair by: every door that can leave two faces one
+  plane, import and the half revolve included, ends with the merge, and
+  every door that finishes a body ends with the join, and a vertex
   whose regularity reading lands in the sliver band refuses at rest,
   naming the tolerance below which it would be decided.
   Load-bearing dependency: `merge_coplanar_faces` **never fuses two

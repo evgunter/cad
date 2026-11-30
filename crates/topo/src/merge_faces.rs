@@ -936,6 +936,103 @@ impl MergeCoplanarError {
     }
 }
 
+/// Why the merge test could not read two planar faces either side of
+/// an edge ([`planes_continue`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum PlanePairUnread {
+    /// The plane ladder's refusal of the pair.
+    Carrier(CarrierEqError),
+    /// The face whose consumed extent does not read, so the pair has
+    /// no reach to settle its margins over.
+    Extent(FaceKey),
+}
+
+impl PlanePairUnread {
+    /// The merge's refusal of the pair `faces`.
+    pub(crate) fn merge_refusal(self, faces: [FaceKey; 2]) -> MergeCoplanarError {
+        match self {
+            Self::Carrier(error) => carrier_refusal(error, faces),
+            Self::Extent(face) => MergeCoplanarError::PairExtentUnread { face },
+        }
+    }
+}
+
+/// **The merge test on two planar faces** `f1` and `f2` either side of
+/// an edge: `None` unless both are planes. They continue where they
+/// share one surface key and a `sense` (the one-key rung), or where the
+/// plane ladder decides their planes one, facing the same way, over a
+/// ball enclosing both faces (the margins). A slit (one plane, opposed)
+/// and two planes do not.
+///
+/// The one reading of a planar pair: [`Body::merge_coplanar_faces`]
+/// glues what it decides, and tier 3's check 12 and the boolean's
+/// operand gate refuse what it decides at rest ([`unmerged_planar_pairs`]).
+pub(crate) fn planes_continue<T: geom_core::Decide>(
+    body: &Body<T>,
+    f1: FaceKey,
+    f2: FaceKey,
+    band: Band,
+) -> Option<Result<bool, PlanePairUnread>> {
+    let (p1, p2) = (face_plane(body, f1)?, face_plane(body, f2)?);
+    let (r1, r2) = (body.proven_face(f1).record(), body.proven_face(f2).record());
+    if r1.surface == r2.surface {
+        return Some(Ok(r1.sense == r2.sense));
+    }
+    let extent = match crate::boolean::carrier_pair::pair_extent(body, f1, body, f2, band) {
+        Ok(extent) => extent.consumed(),
+        Err(side) => return Some(Err(PlanePairUnread::Extent(side.of([f1, f2])))),
+    };
+    Some(match oriented_plane_eq(&p1, &p2, &extent, band) {
+        Ok(CarrierRelation::SameOriented) => Ok(true),
+        Ok(CarrierRelation::SameOpposite | CarrierRelation::Distinct) => Ok(false),
+        Err(error) => Err(PlanePairUnread::Carrier(error)),
+    })
+}
+
+/// A planar pair the merge test does not leave standing at rest: the
+/// two faces either side of `edge` continue, or their reading refuses.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct UnmergedPair {
+    /// The shared edge.
+    pub(crate) edge: EdgeKey,
+    /// The faces either side of it, `he_plus`'s first.
+    pub(crate) faces: [FaceKey; 2],
+    /// `Ok` where they continue; the test's refusal otherwise.
+    pub(crate) reading: Result<(), PlanePairUnread>,
+}
+
+/// **Maximal faces at rest**: every planar pair, in edge-arena order,
+/// that [`Body::merge_coplanar_faces`] would glue or refuses to read
+/// ([`planes_continue`]), so the merge leaves none.
+///
+/// Curved pairs are not read: a curved wall's period cut and a curved
+/// run the merge records as skipped stand at rest, and a skip is a
+/// record of the run that made it, not of the body. A face on a spline
+/// record is not a plane, so no value reading decides two such faces
+/// one.
+pub(crate) fn unmerged_planar_pairs<T: geom_core::Decide>(
+    body: &Body<T>,
+    band: Band,
+) -> impl Iterator<Item = UnmergedPair> + '_ {
+    body.edge_views().filter_map(move |view| {
+        let edge = view.key();
+        let (f1, f2) = crate::readback::edge_sides_of(body, edge, view.record()).faces();
+        if f1 == f2 {
+            return None;
+        }
+        let reading = match planes_continue(body, f1, f2, band)? {
+            Ok(true) => Ok(()),
+            Ok(false) => return None,
+            Err(unread) => Err(unread),
+        };
+        Some(UnmergedPair {
+            edge,
+            faces: [f1, f2],
+            reading,
+        })
+    })
+}
+
 /// What the merge does with the ladder's `verdict` on the unglued
 /// pair `faces` meeting at a shared edge: it glues one carrier facing
 /// the same way, leaves two carriers and a slit (one carrier, opposed)
@@ -947,20 +1044,25 @@ fn unglued_pair_verdict(
     match verdict {
         Ok(CarrierRelation::SameOriented) => Ok(true),
         Ok(CarrierRelation::SameOpposite | CarrierRelation::Distinct) => Ok(false),
-        Err(CarrierEqError::Undecided { coincidence, .. }) => Err(MergeCoplanarError::Escalated {
+        Err(error) => Err(carrier_refusal(error, faces)),
+    }
+}
+
+/// The merge's refusal of the ladder's `error` on the pair `faces`.
+fn carrier_refusal(error: CarrierEqError, faces: [FaceKey; 2]) -> MergeCoplanarError {
+    match error {
+        CarrierEqError::Undecided { coincidence, .. } => MergeCoplanarError::Escalated {
             decision: MergeDecision::NeighbourCoincidence,
             diag: coincidence.reported(),
-        }),
-        Err(CarrierEqError::Escalated { rung, diag }) => Err(MergeCoplanarError::Escalated {
+        },
+        CarrierEqError::Escalated { rung, diag } => MergeCoplanarError::Escalated {
             decision: MergeDecision::Neighbours(rung),
             diag,
-        }),
-        Err(CarrierEqError::OffRing { torus, refusal }) => {
-            Err(MergeCoplanarError::DegenerateTorus {
-                face: torus.of(faces),
-                refusal,
-            })
-        }
+        },
+        CarrierEqError::OffRing { torus, refusal } => MergeCoplanarError::DegenerateTorus {
+            face: torus.of(faces),
+            refusal,
+        },
     }
 }
 
@@ -1054,7 +1156,7 @@ const LOOP_WINDING: SizedDecision = SizedDecision {
 };
 
 impl MergeCoplanarError {
-    fn write(
+    pub(crate) fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
         at: Option<geom_brep::recourse::ReadAt>,
@@ -2499,7 +2601,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// carriers decide neither one nor two may not stand either side of
     /// an edge unread.
     ///
-    /// Planes are read by `oriented_plane_eq`, every other kind the
+    /// Planes are read by [`planes_continue`], every other kind the
     /// ladder holds by the carrier ladder ([`crate::boolean::carrier_pair_relation`]);
     /// a kind outside it (NURBS, `Approx`) glues on one key only.
     ///
@@ -2544,40 +2646,16 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             entry
         };
         let (face1, face2) = (resolved(f1), resolved(f2));
-        let (k1, k2) = (face1.surface, face2.surface);
+        let band = ctx.band;
+        if let Some(read) = planes_continue(self, f1, f2, band) {
+            return read.map_err(|unread| unread.merge_refusal([f1, f2]));
+        }
         // The one-key rung, kind-agnostic: one surface continues where
         // its two faces share a sense, and is a slit where they do not.
-        if k1 == k2 {
+        if face1.surface == face2.surface {
             return Ok(face1.sense == face2.sense);
         }
-        let band = ctx.band;
-        // Outward normals, not chart normals (S10): `PlaneDesc`'s
-        // contract, and the reason the SameOpposite verdict stands as
-        // the shared-sense refusal — an opposite-sense pair on one
-        // plane lands there by construction.
-        let (Some(p1), Some(p2)) = (face_plane(self, f1), face_plane(self, f2)) else {
-            return self.carriers_continue(f1, f2, band);
-        };
-        // The pair is read over a ball enclosing both faces: the glue
-        // holds at every point of both. A face whose extent does not
-        // read has no reach to settle, which the reach decision names.
-        let extent = self.pair_reach(f1, f2, band)?;
-        unglued_pair_verdict(oriented_plane_eq(&p1, &p2, &extent, band), [f1, f2])
-    }
-
-    /// The consumed extent of the face pair `(f1, f2)`, or the face
-    /// whose extent does not read ([`MergeCoplanarError::PairExtentUnread`]).
-    fn pair_reach(
-        &self,
-        f1: FaceKey,
-        f2: FaceKey,
-        band: Band,
-    ) -> Result<geom_brep::ConsumedExtent<T>, MergeCoplanarError> {
-        crate::boolean::carrier_pair::pair_extent(self, f1, self, f2, band)
-            .map(|extent| extent.consumed())
-            .map_err(|side| MergeCoplanarError::PairExtentUnread {
-                face: side.of([f1, f2]),
-            })
+        self.carriers_continue(f1, f2, band)
     }
 
     /// [`Body::faces_continue`] for an unglued pair that is not two
@@ -4788,11 +4866,6 @@ mod tests {
         set(bad, sphere(f64::NAN));
         set(good, sphere(0.0));
         for (f1, f2) in [(bad, good), (good, bad)] {
-            assert_eq!(
-                body.pair_reach(f1, f2, band).err(),
-                Some(MergeCoplanarError::PairExtentUnread { face: bad }),
-                "the reach of ({f1:?}, {f2:?})"
-            );
             assert_eq!(
                 body.carriers_continue(f1, f2, band),
                 Err(MergeCoplanarError::PairExtentUnread { face: bad }),

@@ -305,13 +305,11 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
         walls_c.push(super::bands_of(&wc, &col.members));
         rims_c.push(rc);
         poles_c.push(pc);
-        // Meridian chains are total per segment (`Option` only bridges
-        // the fill loop above).
-        start_mer.push(sm.into_iter().flatten().collect());
-        end_mer.push(em.into_iter().flatten().collect());
+        start_mer.push(sm);
+        end_mer.push(em);
     }
 
-    Ok(Revolved {
+    let revolved = Revolved {
         body,
         solid: seed.solid,
         shell: seed.shell,
@@ -325,9 +323,144 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
             start_meridians: start_mer,
             end_meridians: end_mer,
             coplanar_caps,
+            caps_merge: None,
             joints: [frame.world(joint), far.point(joint)],
         },
         scalar: core::marker::PhantomData,
+    };
+    if coplanar_caps.is_some() {
+        one_cap(revolved, tol)
+    } else {
+        Ok(revolved)
+    }
+}
+
+/// **A half turn emits one cap** (`docs/DESIGN.md`, maximal faces; Ev's
+/// PR 7891 ruling): where an axis edge joins the caps smoothly, they are
+/// one plane facing one way on one record, so the build ends with the
+/// merge ([`topo::Body::merge_coplanar_faces`]), reported as
+/// [`RevolvedKind::Partial`]'s `caps_merge`. Every key the revolve names
+/// is read through the merge's lineage onto the cell that holds it now:
+/// both caps name the one cap, an axis edge the merge killed is no
+/// meridian, a meridian the join made one with its twin across a pole
+/// names the joined edge, and a pole the join took is no pole.
+///
+/// # Panics
+///
+/// Where the merge's lineage sends a face, a wall's rim or a meridian
+/// anywhere but a cell of its own dimension or the one cap: the merge
+/// glues faces, and the join it ends with joins edges across a vertex.
+fn one_cap<T: Decide + topo::AtRestPolicy>(
+    revolved: Revolved<T, Body<T>>,
+    tol: Tol,
+) -> Result<Revolved<T, Body<T>>, RevolveError> {
+    use topo::Cell;
+    let Revolved {
+        mut body,
+        solid,
+        shell,
+        cavities,
+        bands,
+        rims,
+        poles,
+        kind,
+        scalar,
+    } = revolved;
+    let RevolvedKind::Partial {
+        start_cap,
+        end_cap,
+        start_meridians,
+        end_meridians,
+        coplanar_caps,
+        caps_merge: None,
+        joints,
+    } = kind
+    else {
+        unreachable!("the partial build reports a partial revolve, its caps not yet merged")
+    };
+    let outcome = body
+        .merge_coplanar_faces(tol)
+        .map_err(|refusal| RevolveError::CapsNotMerged {
+            refusal: Box::new(refusal),
+        })?;
+    let lineage = outcome.lineage();
+    let one = |cell: Cell| match lineage.images(cell)[..] {
+        [image] => image,
+        ref images => unreachable!("the merge holds {cell:?} in one cell, not {images:?}"),
+    };
+    let face = |f: FaceKey| match one(Cell::Face(f)) {
+        Cell::Face(kept) => kept,
+        image => unreachable!("the merge holds face {f:?} in a face, not {image:?}"),
+    };
+    let edge = |e: EdgeKey| match one(Cell::Edge(e)) {
+        Cell::Edge(kept) => Some(kept),
+        Cell::Face(_) => None,
+        Cell::Vertex(_) => unreachable!("the merge holds edge {e:?} in an edge or a face"),
+    };
+    let rim = |e: EdgeKey| {
+        edge(e).unwrap_or_else(|| unreachable!("rim {e:?} bounds a wall, which no merge takes"))
+    };
+    let meridians = |chains: Vec<Vec<Option<EdgeKey>>>| -> Vec<Vec<Option<EdgeKey>>> {
+        chains
+            .into_iter()
+            .map(|chain| chain.into_iter().map(|m| m.and_then(edge)).collect())
+            .collect()
+    };
+    let coplanar_caps = coplanar_caps.map(|mut row| {
+        for cell in &mut row.cells {
+            if let topo::RowCell::Result { cell } = cell {
+                *cell = one(*cell);
+            }
+        }
+        row
+    });
+    let bands = bands
+        .into_iter()
+        .map(|walls| {
+            walls
+                .into_iter()
+                .map(|wall| super::BandWall {
+                    face: face(wall.face),
+                    ..wall
+                })
+                .collect()
+        })
+        .collect();
+    let rims = rims
+        .into_iter()
+        .map(|vs| vs.into_iter().map(|r| r.map(rim)).collect())
+        .collect();
+    let poles = poles
+        .into_iter()
+        .map(|vs| {
+            vs.into_iter()
+                .map(|p| {
+                    p.and_then(|v| match one(Cell::Vertex(v)) {
+                        Cell::Vertex(kept) => Some(kept),
+                        Cell::Edge(_) | Cell::Face(_) => None,
+                    })
+                })
+                .collect()
+        })
+        .collect();
+    Ok(Revolved {
+        body,
+        solid,
+        shell,
+        cavities,
+        bands,
+        rims,
+        poles,
+        kind: RevolvedKind::Partial {
+            start_cap: face(start_cap),
+            end_cap: face(end_cap),
+            start_meridians: meridians(start_meridians),
+            end_meridians: meridians(end_meridians),
+            coplanar_caps,
+            caps_merge: Some(outcome),
+            joints,
+        },
+        scalar,
     })
 }
 

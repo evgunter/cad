@@ -1527,6 +1527,7 @@ fn normalization_kind_is_readable(kind: &NormalizationKind) -> &'static str {
             "collapsed_side_made_one"
         }
         NormalizationKind::JoinedEdges => "joined_edges",
+        NormalizationKind::MergedFaces => "merged_faces",
         NormalizationKind::EdgeSplitAtC0Knot => "edge_split_at_c0_knot",
         NormalizationKind::FaceSplitAtC0Knot => "face_split_at_c0_knot",
         NormalizationKind::PlacementReMinted {
