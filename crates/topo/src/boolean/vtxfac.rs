@@ -2195,7 +2195,6 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         NewVertexSide::Below
     };
     let mut out = NodeOut {
-        rim: (rim(&stars.0).is_some() || rim(&stars.1).is_some()).then_some((lead, rimmed)),
         edges: Vec::new(),
         pairs: Vec::new(),
         ring: None,
@@ -2384,9 +2383,6 @@ impl NodeSide {
 /// of every edge of an operand's vertex there, by the half-edge leaving
 /// it.
 pub(super) struct NodeOut<T: geom_core::Real> {
-    /// Where a rim passes through the node: the node's faces, A's and
-    /// B's, and the first operand with a rim there.
-    pub rim: Option<((crate::entity::FaceKey, crate::entity::FaceKey), Operand)>,
     pub edges: Vec<BoolNullEdgeRecord<T>>,
     pub pairs: Vec<NullEdgePairRecord>,
     pub ring: Option<PierceRingRecord>,
@@ -2540,8 +2536,8 @@ impl Fan {
 /// - [`BooleanError::NodeUnbuilt`]: `EdgeAlongBranch` for an edge whose
 ///   direction lies on a ray's line, along a branch of the section;
 ///   `OnBoundary` for a corner that is neither (a curved face that is no
-///   face of the wall, a second cap, a cap whose edges do not leave into
-///   opposite sectors, or one the wall meets in a reflex or flat edge);
+///   face of the wall, a second plane face, or a cap the wall meets in a
+///   reflex or flat edge);
 /// - a direction's side, or the rim's wedge, in band escalates
 ///   [`Coincide::Sectors`];
 /// - the star walk's faults.
@@ -2617,8 +2613,10 @@ fn read_site<T: Decide + crate::props::AtRestPolicy>(
         let NodeCorner::Cap(_, normal) = corner else {
             continue;
         };
-        let (_, next, _) = reals[(k + 1) % reals.len()];
-        if next != (q + 2) % 4 || rim.is_some() {
+        // One cap's two edges are the halves of its rim, one conic of
+        // the wall, so they leave the vertex opposite; a second plane
+        // face at the vertex is a corner.
+        if rim.is_some() {
             return Err(on_boundary());
         }
         let gap = orbit_step(q, along);

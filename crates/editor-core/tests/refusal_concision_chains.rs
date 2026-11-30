@@ -985,7 +985,7 @@ mod kernel {
             SingularTurn, RunImageIncidence, RingIslandUnread,
             RunEdgeCarrierUnsupported,
             TangentChordEscalated, TangentChordBendEscalated, TangentChordRefuted,
-            SectionCrossings, SectionDepartureGrazes,
+            SectionCrossings, SectionDepartureGrazes, SectionArcTangent,
         ];
     }
 
@@ -2738,6 +2738,17 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 J::RunEdgeCarrierUnsupported {
                     face,
                     edge: topo::EdgeKey::default(),
+                },
+            ),
+            (
+                "SectionArcTangent",
+                J::SectionArcTangent {
+                    arc: topo::TangentArc::Edge(topo::EdgeKey::default()),
+                    error: geom_brep::CertifyError::Escalated {
+                        check: geom_brep::CertCheck::Transversality,
+                        sample: 1,
+                        cause: diag(),
+                    },
                 },
             ),
             (

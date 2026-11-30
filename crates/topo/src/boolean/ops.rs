@@ -1022,9 +1022,7 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
     let (a, b) = (one_solid(a)?, one_solid(b)?);
-    let mut rim = None;
-    boolean_pipeline(op, &a, &b, decls, strategy, Pass::First, &mut rim, tol)
-        .map_err(|refusal| super::rim_arc_refusal(rim, refusal))
+    boolean_pipeline(op, &a, &b, decls, strategy, Pass::First, tol)
 }
 
 /// **∖'s check on an operand part it reverts and nothing joins
@@ -1235,11 +1233,6 @@ fn cuts_in_result<T: crate::props::AtRestPolicy>(
 
 /// The pipeline behind the front door, on the caller's operands or on
 /// the ones the no-crossings sphere cut-in (M5 S13) made ([`Pass`]).
-/// `rim` is set to the operation's first node a rim passes through once
-/// the join has connected: a section arc from it that the finish cannot
-/// certify is the pose's limit, as it is at the join, and the caller
-/// reads the refusal through it ([`super::rim_arc_refusal`]).
-#[allow(clippy::too_many_arguments)]
 pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a: &Body<T>,
@@ -1247,7 +1240,6 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     decls: &Glue<T>,
     strategy: SweepStrategy,
     pass: Pass<'_>,
-    rim: &mut Option<super::RimNode>,
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
     let band = Band::linear(tol)?;
@@ -1261,7 +1253,6 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 decls,
             } => (*red, *connected, interior_loops, decls),
         };
-    *rim = red.rim_nodes.first().copied();
     let decls = &*glued;
     let reduction_contacts = red.contacts.clone();
     let edge_classes = red.edge_classes.clone();
@@ -1697,8 +1688,7 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
         Ok(c)
     });
     red.leave_join_surgery(connected.is_ok());
-    let connected = connected
-        .map_err(|refusal| super::rim_arc_refusal(red.rim_nodes.first().copied(), refusal))?;
+    let connected = connected?;
     if connected.completed.is_empty() {
         return Err(BooleanError::JoinDesync {
             what: "null pairs joined into no completed polygon",
@@ -1764,18 +1754,7 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     #[cfg(any(test, feature = "test-support"))]
     crate::note_cut_ins(cuts.each_ref().map(|m| m.edges.len()));
-    let mut rim = None;
-    let mut result = boolean_pipeline(
-        op,
-        a2,
-        b2,
-        decls,
-        strategy,
-        Pass::CutIn(cuts),
-        &mut rim,
-        tol,
-    )
-    .map_err(|refusal| super::rim_arc_refusal(rim, refusal))?;
+    let mut result = boolean_pipeline(op, a2, b2, decls, strategy, Pass::CutIn(cuts), tol)?;
     if let BooleanResult::Body(out) = &mut result {
         // A row names the cells of the op's inputs, not of the
         // cut operands ([`crate::coincidence`]), through the one

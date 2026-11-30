@@ -2791,56 +2791,6 @@ pub(crate) fn vertex_at<T: Decide>(
     Ok(None)
 }
 
-/// A node a rim passes through: its faces, A's and B's, and the first
-/// operand with a rim there.
-type RimNode = ((FaceKey, FaceKey), Operand);
-
-/// **The refusal of a section arc the walls do not certify, where a rim
-/// passes through a node** (`rim`, the operation's first such node). The
-/// two walls are tangent at a node and part like the distance from it,
-/// so an arc from the node to a crossing an edge makes just beside it (a
-/// rim's own vertex a little way round, a seam of either part) is
-/// described by two walls its certification reads tangent along it, and
-/// minting it, or moving an end of it, fails. That is the pose's limit
-/// and not the kernel's fault: an edge or a corner stands too near the
-/// node, and the refusal names the node and the part with the rim
-/// ([`NodeWhy::OnBoundary`]). Any other refusal stands as it is.
-fn rim_arc_refusal(rim: Option<RimNode>, refusal: BooleanError) -> BooleanError {
-    use crate::euler::EulerOpError;
-    use geom_brep::{CertCheck, CertifyError};
-    let Some(((a_face, b_face), operand)) = rim else {
-        return refusal;
-    };
-    let euler = match &refusal {
-        BooleanError::Join(join) => match join.error() {
-            JoinError::Euler(euler) => euler,
-            _ => return refusal,
-        },
-        BooleanError::Euler(euler) => euler,
-        _ => return refusal,
-    };
-    match euler {
-        EulerOpError::DescriptionUncertified { error, .. }
-        | EulerOpError::RebasedCarrier { error, .. }
-            if matches!(
-                error,
-                CertifyError::NotTransverse { .. }
-                    | CertifyError::Escalated {
-                        check: CertCheck::Transversality,
-                        ..
-                    }
-            ) =>
-        {
-            BooleanError::NodeUnbuilt {
-                a_face,
-                b_face,
-                why: NodeWhy::OnBoundary(operand),
-            }
-        }
-        _ => refusal,
-    }
-}
-
 /// The result of [`boolean_reduce`]: both operands' annotated clones
 /// plus every record the PR 5 joining step consumes.
 #[derive(Debug)]
@@ -2924,8 +2874,6 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// Each pair of pierces one ring serves, decided one point
     /// ([`RingTie`]).
     pub(crate) ring_ties: Vec<RingTie>,
-    /// Each node a rim passes through ([`rim_arc_refusal`]).
-    rim_nodes: Vec<RimNode>,
     /// The operation's section table, built at the glue door
     /// ([`section_table`]).
     pub(crate) sections: section_table::SectionTable<T>,
@@ -3265,10 +3213,8 @@ pub enum NodeWhy {
     /// neighbour, a reflex foot), a rim whose cap the other wall crosses
     /// (a bore's square mouth across a rod), two rims that leave the
     /// walls no ray in common, an edge of the wall's face the sweep
-    /// recorded no vertex of at the node, a claimed vertex whose
-    /// contacts reach past its node, or an edge of either operand so near
-    /// a node a rim passes through that the arc between them is not
-    /// certified.
+    /// recorded no vertex of at the node, or a claimed vertex whose
+    /// contacts reach past its node.
     OnBoundary(Operand),
     /// The operand's face trim gives the node no verdict.
     Unplaced(Operand),
@@ -5624,9 +5570,16 @@ impl From<BandError> for BooleanError {
     }
 }
 
+/// An operator's refusal, but for an edge whose end it would move that
+/// its two faces no longer certify as crossing along
+/// ([`JoinError::SectionArcTangent`]): the zip and the merge meet it as
+/// the join does.
 impl From<EulerOpError> for BooleanError {
     fn from(e: EulerOpError) -> Self {
-        Self::Euler(e.from_driver())
+        match crate::chord_join::rebased_arc_tangent(&e) {
+            Some(tangent) => tangent.into(),
+            None => Self::Euler(e.from_driver()),
+        }
     }
 }
 
@@ -7540,7 +7493,6 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     // both walls (`node::mint_nodes`), with the class of every edge of a
     // claimed vertex.
     let walls = glue::overlapping_pairs(WALL_PAIRS, a_operand, b_operand, node::is_wall, band)?;
-    let mut rim_nodes = Vec::new();
     for minted in node::mint_nodes(
         &declared.sections,
         (&mut a, &mut b),
@@ -7551,7 +7503,6 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         band,
         tol,
     )? {
-        rim_nodes.extend(minted.rim);
         null_edges.extend(minted.edges)?;
         null_pairs.extend(minted.pairs);
         pierce_rings.extend(minted.ring);
@@ -7922,7 +7873,6 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         copies,
         null_pairs,
         pierce_rings,
-        rim_nodes,
         ring_ties,
         covered: covered
             .into_iter()
