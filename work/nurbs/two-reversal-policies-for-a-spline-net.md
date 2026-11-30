@@ -8,6 +8,7 @@ priority: P3
 cost: E
 closed: 2026-11-30
 branch: strut/surface-reversal-through-zero
+pr: 7918
 ---
 
 (NURBS lane, from the delta review of PR 4479. Not a defect in either

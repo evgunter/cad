@@ -8,6 +8,7 @@ priority: P3
 cost: E
 closed: 2026-11-30
 branch: strut/surface-reversal-through-zero
+pr: 7918
 ---
 
 Found while landing whole-patch promotion (`exch/promote-torus-sphere-cone`).

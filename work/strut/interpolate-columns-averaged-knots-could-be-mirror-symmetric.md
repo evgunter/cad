@@ -6,7 +6,7 @@ status: closed
 opened: 2026-09-15
 priority: P1
 cost: H
-pr: 7902
+pr: 7918
 closed: 2026-11-30
 branch: strut/surface-reversal-through-zero
 ---
