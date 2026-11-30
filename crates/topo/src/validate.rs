@@ -14832,11 +14832,23 @@ mod tests {
             (0., 0., 90., false), (0., 0., 270., false),
         ];
         for (a, b, d, want) in rows {
-            let got = wedge_holds(n, lv(dir(a) * 2.0), lv(dir(b) * 3.0), lv(dir(d) * 0.5), band)
-                .unwrap();
+            let got = wedge_holds(
+                n,
+                lv(dir(a) * 2.0),
+                lv(dir(b) * 3.0),
+                lv(dir(d) * 0.5),
+                band,
+            )
+            .unwrap();
             assert_eq!(got, want, "a={a} b={b} d={d}");
-            let got = wedge_holds(-n, lv(dir(b) * 2.0), lv(dir(a) * 3.0), lv(dir(d) * 0.5), band)
-                .unwrap();
+            let got = wedge_holds(
+                -n,
+                lv(dir(b) * 2.0),
+                lv(dir(a) * 3.0),
+                lv(dir(d) * 0.5),
+                band,
+            )
+            .unwrap();
             assert_eq!(got, want, "mirrored a={a} b={b} d={d}");
         }
     }
@@ -14849,7 +14861,13 @@ mod tests {
     fn wedge_holds_escalates_in_band_only() {
         let band = Band::new(1e-6, 1e-3).unwrap();
         let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
-        let at = |lever: f64| lv(geom_core::Vec3::new((1.0 - lever * lever).sqrt(), lever, 0.0));
+        let at = |lever: f64| {
+            lv(geom_core::Vec3::new(
+                (1.0 - lever * lever).sqrt(),
+                lever,
+                0.0,
+            ))
+        };
         let (a, b) = (lv(dir(0.0)), lv(dir(90.0)));
         // after_a in band, before_b positive: undecidable.
         assert!(wedge_holds(n, a, b, at(1e-4), band).is_err());
@@ -14862,8 +14880,14 @@ mod tests {
         // the turn itself in band: escalates even for a side at 270.
         assert!(wedge_holds(n, a, at(1e-4), lv(dir(270.0)), band).is_err());
         // a certified straight wedge reads the leaving bound alone.
-        assert_eq!(wedge_holds(n, a, lv(dir(180.0)), lv(dir(90.0)), band), Ok(true));
-        assert_eq!(wedge_holds(n, a, lv(dir(180.0)), lv(dir(270.0)), band), Ok(false));
+        assert_eq!(
+            wedge_holds(n, a, lv(dir(180.0)), lv(dir(90.0)), band),
+            Ok(true)
+        );
+        assert_eq!(
+            wedge_holds(n, a, lv(dir(180.0)), lv(dir(270.0)), band),
+            Ok(false)
+        );
     }
 
     /// **A departure whose lever is known only from both sides refuses

@@ -2092,7 +2092,13 @@ mod tests {
         use geom_brep::LeverBounds;
         let band = Band::linear(Tol::witness()).unwrap();
         let (up, y) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0));
-        let edge = |dir, k: f64| Leaving::fixture(dir, LeverBounds::Exact(geom_core::test_support::fixture_lever(0.6)), Some(Vec3::new(-k, 0.0, 0.0)));
+        let edge = |dir, k: f64| {
+            Leaving::fixture(
+                dir,
+                LeverBounds::Exact(geom_core::test_support::fixture_lever(0.6)),
+                Some(Vec3::new(-k, 0.0, 0.0)),
+            )
+        };
         let at = |k: f64, ((out, back), (ko, kb)): ((Vec3<f64>, Vec3<f64>), (f64, f64))| {
             corner_holds(
                 edge(y, k).ray(),

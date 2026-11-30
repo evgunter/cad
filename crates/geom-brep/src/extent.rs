@@ -888,12 +888,13 @@ pub struct EdgeReach<T>(LeverBounds<T>);
 impl<T: Real> EdgeReach<T> {
     /// A line edge's reach from its vertex `base`: the distance to its
     /// far vertex `far`, exact, read through the chord's one prescale
-    /// ([`Vec3::direction_and_length`]), so a chord whose squares would
-    /// underflow keeps its length.
+    /// ([`UnitVec3::chord`]), so a chord whose squares would underflow
+    /// keeps its length, and one with no finite length is poison, which
+    /// no lesser reach beside it hides.
     #[must_use]
     pub fn of_chord(base: Point3<T>, far: Point3<T>) -> Self {
         Self(LeverBounds::Exact(Lever::of_consumed_extent(
-            (far - base).direction_and_length().1,
+            UnitVec3::chord(far - base).1,
         )))
     }
 

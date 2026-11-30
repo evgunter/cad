@@ -188,34 +188,60 @@ pub(crate) fn corner_holds<T: Decide, E>(
         .map_err(&refuse)
     };
     let (dd, od, bd) = (d.dir.get(), out.dir.get(), back.dir.get());
+    // Each side is read in full before the turn asks for it, and kept
+    // as read: a side the turn does not need (the other already decides
+    // the answer) refuses nothing.
     let at_out = pair_arm(out.reach, d.reach);
-    let mut s1 = sign(names.after_leaving(), n.dot(od.cross(dd)), at_out)?;
-    if s1 == Sign::Zero && sign(names.straight(), od.dot(dd), at_out)? == Sign::Positive {
-        match past(out, at_out, n.cross(od))? {
-            None => return Ok(Holds::Along),
-            Some(Sign::Zero) => return Ok(Holds::Tied { along_out: true }),
-            Some(s) => s1 = s,
+    let s1 = match sign(names.after_leaving(), n.dot(od.cross(dd)), at_out) {
+        Ok(Sign::Zero) if sign(names.straight(), od.dot(dd), at_out)? == Sign::Positive => {
+            match past(out, at_out, n.cross(od))? {
+                None => return Ok(Holds::Along),
+                Some(Sign::Zero) => return Ok(Holds::Tied { along_out: true }),
+                Some(s) => Ok(s),
+            }
         }
-    }
+        read => read,
+    };
     let at_back = pair_arm(back.reach, d.reach);
-    let mut s2 = sign(names.before_arriving(), n.dot(dd.cross(bd)), at_back)?;
-    if s2 == Sign::Zero && sign(names.straight(), bd.dot(dd), at_back)? == Sign::Positive {
-        match past(back, at_back, bd.cross(n))? {
-            None => {}
-            Some(Sign::Zero) => return Ok(Holds::Tied { along_out: false }),
-            Some(s) => s2 = s,
+    let s2 = match sign(names.before_arriving(), n.dot(dd.cross(bd)), at_back) {
+        Ok(Sign::Zero) if sign(names.straight(), bd.dot(dd), at_back)? == Sign::Positive => {
+            match past(back, at_back, bd.cross(n))? {
+                None => Ok(Sign::Zero),
+                Some(Sign::Zero) => return Ok(Holds::Tied { along_out: false }),
+                Some(s) => Ok(s),
+            }
         }
-    }
-    let either = s1 == Sign::Positive || s2 == Sign::Positive;
-    let both = s1 == Sign::Positive && s2 == Sign::Positive;
+        read => read,
+    };
+    let positive = |s: &Result<Sign, E>| matches!(s, Ok(Sign::Positive));
+    let decided = |s: &Result<Sign, E>| s.is_ok();
+    // Inside both sides; inside either. Either is answered where one
+    // side reads inside, or both read; both where one reads outside, or
+    // both read.
+    let both = |s1: Result<Sign, E>, s2: Result<Sign, E>| -> Result<bool, E> {
+        if (decided(&s1) && !positive(&s1)) || (decided(&s2) && !positive(&s2)) {
+            return Ok(false);
+        }
+        s1?;
+        s2?;
+        Ok(true)
+    };
+    let either = |s1: Result<Sign, E>, s2: Result<Sign, E>| -> Result<bool, E> {
+        if positive(&s1) || positive(&s2) {
+            return Ok(true);
+        }
+        s1?;
+        s2?;
+        Ok(false)
+    };
     let arm = CornerArm::of(out.reach, back.reach);
     let holds = match sign(names.turn(), n.dot(od.cross(bd)), arm)? {
-        Sign::Positive => both,
-        Sign::Negative => either,
+        Sign::Positive => both(s1, s2)?,
+        Sign::Negative => either(s1, s2)?,
         Sign::Zero if sign(names.straight(), od.dot(bd), arm)? == Sign::Positive => {
-            wraps()? || both
+            wraps()? || both(s1, s2)?
         }
-        Sign::Zero => either,
+        Sign::Zero => either(s1, s2)?,
     };
     Ok(if holds { Holds::In } else { Holds::Out })
 }
