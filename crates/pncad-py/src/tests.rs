@@ -4550,6 +4550,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "result_invalid",
             "revert",
             "rim_cusp_arm_unbuilt",
+            "rim_overlap_arm_unbuilt",
             "seam_orientation",
             "shared_vertex_crossings",
             "shell_witness_exhausted",
