@@ -1625,7 +1625,7 @@ fn a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent() {
 
 /// A rim of radius `r` about `(cx, 0)` with vertices at the azimuths
 /// `az`, ascending within one turn, its arcs running between them.
-fn arcs_at(cx: f64, r: f64, az: &[f64]) -> ProfileLoop<f64> {
+fn arc_loop(cx: f64, r: f64, az: &[f64]) -> ProfileLoop<f64> {
     rim_about((cx, 0.0), r, az)
 }
 
@@ -1833,8 +1833,8 @@ fn short_arcs_at_a_crescents_tip() {
         let [want_ab, want_ba] = by_eps[row_at];
         let cut = |az: [f64; 4]| az.into_iter().filter(|a| !a.is_nan()).collect::<Vec<_>>();
         let (boss_rim, hole_rim) = (
-            arcs_at(0.0, 0.3, &cut(boss_az)),
-            arcs_at(0.2, 0.1, &cut(hole_az)),
+            arc_loop(0.0, 0.3, &cut(boss_az)),
+            arc_loop(0.2, 0.1, &cut(hole_az)),
         );
         let profiles = [vec![boss_rim.clone()], vec![square(), hole_rim.clone()]];
         if profiles.into_iter().any(|loops| {
@@ -2595,8 +2595,8 @@ fn review3_a_meeting_off_the_carrier_says_so() {
     if tol().eps() != 1e-9 {
         return;
     }
-    let boss_rim = arcs_at(0.0, 0.3, &[-1e-5, 0.0, 1e-5, PI]);
-    let hole_rim = arcs_at(0.2, 0.1, &[0.0, PI]);
+    let boss_rim = arc_loop(0.0, 0.3, &[-1e-5, 0.0, 1e-5, PI]);
+    let hole_rim = arc_loop(0.2, 0.1, &[0.0, PI]);
     let boss = fin("the boss", extruded(vec![boss_rim], 0.0, 1.0));
     let holed = fin(
         "the holed plate",
