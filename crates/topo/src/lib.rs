@@ -1571,16 +1571,17 @@ pub use boolean::{
     HeldRefusal, Holdings, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided,
     JudgedRow, JunctionEndGap, LeverArm, LineUnread, LineWedgeFault, MemberFace, MemberInputs,
     NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun,
-    NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandKeys, OperandRecords,
-    OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread, PierceRingRecord, Placed,
-    PlacedBooleanError, ReductionContacts, RefusedRow, SectionUnbuilt, SectorRead, SectorRung,
-    SelfCheck, SettleError, Settler, Settling, SharedStarts, ShellOrientation, SideCode,
-    SlitFaceGap, SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces,
-    ToolFuseRefusal, TorusConvention, UncutFace, UnreadPartner, VfContact, VoidContainment,
-    VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung, boolean_op_with,
-    boolean_placed, boolean_reduce, decision_words, flush_pair_relation, insert_void, insert_voids,
-    intersect, is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge,
-    nary_boolean, nary_boolean_apart, nary_placed, overlap, subtract, tangent_pair_relation, union,
+    NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandKeys,
+    OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
+    PierceRingRecord, Placed, PlacedBooleanError, ReductionContacts, RefusedRow, SectionUnbuilt,
+    SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedStarts,
+    ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
+    SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TorusConvention, UncutFace,
+    UnreadPartner, VfContact, VoidContainment, VoidEvidence, VoidInsertError, VoidInserted,
+    VvContact, WallRung, boolean_op_with, boolean_placed, boolean_reduce, decision_words,
+    flush_pair_relation, insert_void, insert_voids, intersect, is_conventional_vertex, join_covers,
+    joinable_vertices, joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed,
+    overlap, subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -1718,7 +1719,7 @@ pub use provenance::{Provenance, SplitLineageCycle};
 pub use carve::{CarveError, NotOneSolid};
 pub use chord_join::{
     ApexSectionReading, ConicCrossingsCase, JoinError, OrderDecision, SectionEndReading,
-    SectionPinMiss,
+    SectionPinMiss, TangentArc,
 };
 pub use face_boxes::{FaceBox, FaceBoxes};
 #[cfg(debug_assertions)]

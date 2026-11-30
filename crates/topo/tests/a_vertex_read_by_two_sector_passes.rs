@@ -596,6 +596,45 @@ fn builds_where(
     held
 }
 
+/// A refusal's site as `(operand, key)`, its points checked absent.
+/// The site `VertexReadTwice` owes: the vertex, its two reads on the
+/// other solid, then the in-band edge on its own and the face that
+/// refused it on the other, each entity once.
+fn read_twice_site(
+    x_is: Operand,
+    vertex: topo::VertexKey,
+    reads: [SectorRead; 2],
+    in_band: Option<topo::EdgeInBand>,
+) -> Vec<(Operand, EntityId)> {
+    let other = x_is.other();
+    let read = |r| match r {
+        SectorRead::Pierce(f) => (other, EntityId::Face(f)),
+        SectorRead::Pair(v) => (other, EntityId::Vertex(v)),
+    };
+    let mut want = vec![(x_is, EntityId::Vertex(vertex))];
+    want.extend(reads.map(read));
+    if let Some(b) = in_band {
+        want.push((x_is, EntityId::HalfEdge(b.edge)));
+        want.extend(b.face.map(|f| (other, EntityId::Face(f))));
+    }
+    let mut once = Vec::new();
+    for e in want {
+        if !once.contains(&e) {
+            once.push(e);
+        }
+    }
+    once
+}
+
+fn site_of(err: &BooleanError) -> Vec<(Operand, EntityId)> {
+    let site = err.site();
+    assert!(
+        site.iter().all(|e| e.point.is_none()),
+        "no site point: {site:?}"
+    );
+    site.iter().map(|e| (e.side, e.key)).collect()
+}
+
 /// Every op on `(x, y)`, in both orders, refuses on a vertex of `x`'s
 /// operand that touches the top and pairs with a partner along it, its
 /// apex at [`MEET`] or one the sweep mints where `x`'s edge crosses the
@@ -624,14 +663,24 @@ fn refuses_beside_the_ray(
     ] {
         let crosses = crossing.contains(&what);
         let what = format!("{label}, {}, {what}", pose.label);
+        let site = r.as_ref().err().map(site_of).unwrap_or_default();
         match r {
             Err(BooleanError::PartnerAlongFace {
                 operand,
                 vertex,
+                face,
                 partner,
                 along,
-                ..
             }) => {
+                assert_eq!(
+                    site,
+                    [
+                        (x_is, EntityId::Vertex(vertex)),
+                        (x_is.other(), EntityId::Face(face)),
+                        (x_is.other(), EntityId::Vertex(partner)),
+                    ],
+                    "{what}: the site is the vertex, the face it touches and its partner"
+                );
                 assert!(
                     !crosses,
                     "{what}: refuses at the crossing pierce, got {along:?}"
@@ -646,9 +695,15 @@ fn refuses_beside_the_ray(
             Err(BooleanError::VertexReadTwice {
                 operand,
                 vertex,
-                reads: [SectorRead::Pierce(_), SectorRead::Pair(partner)],
-                ..
+                reads: reads @ [SectorRead::Pierce(_), SectorRead::Pair(partner)],
+                in_band,
             }) => {
+                assert_eq!(
+                    site,
+                    read_twice_site(x_is, vertex, reads, in_band),
+                    "{what}: the site is the vertex, the face it pierces, its partner and any \
+                     edge read in band"
+                );
                 assert!(crosses, "{what}: refuses {how:?}, got the crossing pierce");
                 assert_eq!(operand, x_is, "{what}: the touching operand");
                 assert!(
@@ -687,13 +742,19 @@ fn refuses(
         ("y ∩ x", Operand::B, intersect(y, x, t())),
     ] {
         let what = format!("{label}, {}, {what}", pose.label);
+        let site = r.as_ref().err().map(site_of).unwrap_or_default();
         match r {
             Err(BooleanError::VertexReadTwice {
                 operand,
                 vertex,
-                reads: [SectorRead::Pierce(first), next],
-                ..
+                reads: reads @ [SectorRead::Pierce(first), next],
+                in_band,
             }) => {
+                assert_eq!(
+                    site,
+                    read_twice_site(x_is, vertex, reads, in_band),
+                    "{what}: the site is the vertex, its two reads and any edge read in band"
+                );
                 assert_eq!(operand, x_is, "{what}: the operand read twice");
                 if minted {
                     assert!(
