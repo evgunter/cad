@@ -6,7 +6,6 @@ status: open
 opened: 2026-11-30
 priority: P1
 cost: M
-design: true
 pr: 7891
 branch: strut/ev-support-identity
 ---
@@ -95,3 +94,30 @@ Four linked rulings, on which the two designers who weighed this agree:
    whole closed rim. `JUNCTION_ON_ONE_PAIR` retires. The crate README's
    mixed-rim sentence "A run of two links on one support pair inside
    such a chain … refuse" changes with it.
+
+## Decided (Ev, PR 7891, 2026-11-30)
+
+1. **Tier 3 checks maximal faces**, defined as exactly what
+   `merge_coplanar_faces` leaves:
+   - Period cuts on curved records and the merge's recorded curved
+     skips are legal.
+   - Spline records are never decided equal by value, so the loft's
+     per-segment walls are not read.
+   - The boolean's `gate_maximal_faces` becomes tier 3's reading.
+   - Doors that leave such pairs end with a reported merge: STEP import
+     after `one_record`, which rules
+     `work/export/an-imported-union-ships-coplanar-same-record-neighbours-no-boolean-takes.md`
+     as "check at rest, merge at the door", and the half revolve, which
+     emits one cap.
+2. **A blend support is its stored surface record.** `same_supports` is
+   the one reading of one pair or two. Predicate 4, the open and closed
+   doors, predicate 2 and the reach meter read one junction verdict
+   derived from it.
+3. **The open-chain joint is deleted.** That covers `admit::Joint`,
+   `JointVerdict::Joint`, the joint fusion, predicate 2's joined runs and
+   `joined_blends`. A pinch vertex refuses typed.
+4. **A band crossing a curved support's period cut** inside a mixed or
+   open chain refuses as `Refusal::Unbuilt` (DESIGN `[failure.taxonomy]`
+   row 2), with the recourse to request the whole closed rim.
+   `JUNCTION_ON_ONE_PAIR` retires, and the crate README's mixed-rim
+   sentence changes with it.
