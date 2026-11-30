@@ -20,7 +20,7 @@ use core::f64::consts::PI;
 use crate::common::interval::iv;
 use geom_core::{Bounds, Interval, Tol};
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{rim_arcs_at, waist_fill, waisted_at};
+use sweep::test_support::{keyed, waist_fill, waisted_rims};
 use topo::validate_geometric;
 
 /// An enclosure must contain its truth AND be a claim: under a
@@ -41,9 +41,10 @@ fn assert_brackets(got: Interval, truth: f64, what: &str) {
 fn the_waist_carves_at_the_certified_scalar_and_brackets_the_pappus_fill() {
     let tol = Tol::witness();
     let r = 0.05;
-    let source = topo::test_support::finished("source", waisted_at::<Interval>(tol), tol);
-    let arcs = rim_arcs_at(&source, 0.5, 0.5);
-    assert_eq!(arcs.len(), 2, "the waist rim is seam-split into two arcs");
+    let made = keyed::waisted_at::<Interval>(tol);
+    let source = topo::test_support::finished("source", made.body.clone(), tol);
+    let arcs = made.rim_in(&source, 0, waisted_rims::WAIST);
+    assert_eq!(arcs.len(), 1, "the waist rim is one closed edge");
     let p0 = topo::mass_properties(&source, tol, topo::test_support::pinned_resolution(tol))
         .expect("interval props");
     let v0 = 7.0 * PI / 12.0;

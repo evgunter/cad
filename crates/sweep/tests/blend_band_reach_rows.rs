@@ -16,8 +16,8 @@
 use geom_core::{Band, Interval, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::blend::{BlendError, BlendRequest, fillet_edges};
-use sweep::test_support::{band_reach, corners, finished, revolved_about_y_at, rim_arcs_at};
-use topo::{AtRestBody, Body, EntityId, validate_geometric};
+use sweep::test_support::{RealizedBody, RevolvedBody, band_reach, corners, finished, keyed};
+use topo::{AtRestBody, Body, EdgeKey, EntityId, validate_geometric};
 
 use crate::common::cavity::{brick, cut, edges_with_corners, rod};
 use crate::common::interval::iv;
@@ -63,30 +63,37 @@ fn is_reach(e: &BlendError) -> bool {
     matches!(e, BlendError::FaceClearance { .. })
 }
 
+/// [`drum`]'s convex top rim, at its vertex `(1, 2)`.
+const DRUM_TOP: usize = 2;
+
 /// The solid drum `ρ ≤ 1`, `y ∈ [0, 2]` about `y`, at `T`.
-fn drum<T: geom_core::Decide + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>>() -> Body<T> {
-    revolved_about_y_at::<T>(
+fn drum<T: geom_core::Decide + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>>()
+-> RevolvedBody<T> {
+    keyed::revolved_about_y_at::<T>(
         corners(&[(0.0, 0.0), (1.0, 0.0), (1.0, 2.0), (0.0, 2.0)]),
         Revolution::Full,
         tol(),
     )
 }
 
+/// `drum` less `b`, with the drum's top rim as the cut keeps it.
 fn subtract<
     T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
 >(
-    a: Body<T>,
+    drum: RevolvedBody<T>,
     b: Body<T>,
-) -> AtRestBody<T> {
+) -> (AtRestBody<T>, Vec<EdgeKey>) {
     let t = tol();
-    let a = topo::test_support::finished("drum", a, t);
+    let top = drum.rim(0, DRUM_TOP);
+    let a = topo::test_support::finished("drum", drum.into_body(), t);
     let b = topo::test_support::finished("void", b, t);
-    topo::subtract(&a, &b, t)
-        .expect("the cut succeeds")
-        .body()
-        .expect("the cut leaves material")
-        .body
-        .clone()
+    let made = RealizedBody::of(topo::subtract(&a, &b, t).expect("the cut succeeds"))
+        .expect("the cut leaves material");
+    let rim = made.a_rim(&top);
+    (
+        topo::test_support::finished("the cut drum", made.into_body(), t),
+        rim,
+    )
 }
 
 /// The drum with a sealed `0.1` box void at `x ∈ [x0, x0 + 0.1]`,
@@ -97,7 +104,7 @@ fn drum_with_box_void<
 >(
     x0: f64,
     y0: f64,
-) -> AtRestBody<T> {
+) -> (AtRestBody<T>, Vec<EdgeKey>) {
     let void =
         sweep::test_support::brick::<T>((x0, x0 + 0.1), (y0, y0 + 0.1), (-0.05, 0.05), tol());
     subtract(drum::<T>(), void)
@@ -127,8 +134,7 @@ fn just_clear(gap: f64) -> (f64, f64) {
 #[test]
 fn a_convex_rim_refuses_a_void_in_its_material_and_builds_beside_one_just_clear() {
     let r = 0.3;
-    let body = drum_with_box_void::<f64>(0.85, 1.85);
-    let edges = rim_arcs_at(&body, 1.0, 2.0);
+    let (body, edges) = drum_with_box_void::<f64>(0.85, 1.85);
     let e = built("interfering", &body, &edges, r).expect_err("the band cuts the void");
     assert!(is_reach(&e), "interfering: refused by the reach: {e:?}");
     let want = 2.0 * std::f64::consts::PI - 1e-3 - rim_removed(1.0, r);
@@ -137,8 +143,7 @@ fn a_convex_rim_refuses_a_void_in_its_material_and_builds_beside_one_just_clear(
         ("1e-2 clear", just_clear(1e-2)),
         ("1e-4 clear", just_clear(1e-4)),
     ] {
-        let body = drum_with_box_void::<f64>(x0, y0);
-        let edges = rim_arcs_at(&body, 1.0, 2.0);
+        let (body, edges) = drum_with_box_void::<f64>(x0, y0);
         let v = built(what, &body, &edges, r).unwrap_or_else(|e| panic!("{what}: clear: {e:?}"));
         assert!((v - want).abs() < 1e-9, "{what}: V {v}, want {want}");
     }
@@ -147,16 +152,12 @@ fn a_convex_rim_refuses_a_void_in_its_material_and_builds_beside_one_just_clear(
 /// The meter's verdict on the rim at `f64` and at `Interval`, for one
 /// body built at both scalars.
 fn verdicts(
-    f: &Body<f64>,
-    i: &Body<Interval>,
+    (f, fe): &(AtRestBody<f64>, Vec<EdgeKey>),
+    (i, ie): &(AtRestBody<Interval>, Vec<EdgeKey>),
     r: f64,
 ) -> (Result<(), BlendError>, Result<(), BlendError>) {
-    let fe = rim_arcs_at(f, 1.0, 2.0);
-    let ie = rim_arcs_at(i, 1.0, 2.0);
-    assert!(
-        !fe.is_empty() && fe.len() == ie.len(),
-        "the rim at both scalars"
-    );
+    assert_eq!(fe.len(), ie.len(), "the rim at both scalars");
+    let (fe, ie) = (fe.clone(), ie.clone());
     let at_f64 = band_reach(
         &BlendRequest {
             body: f,
@@ -476,7 +477,7 @@ fn an_open_arc_link_s_reach_is_its_whole_turn() {
             panic!("{what}: a face refused uncertified, got {e:?}");
         };
         let surface = body.face_surface(f);
-        let Some(geom::Surface::Plane { frame, .. }) = surface else {
+        let Ok(geom::Surface::Plane { frame, .. }) = surface else {
             panic!("{what}: a plane face, got {surface:?}");
         };
         let (origin, normal) = (frame.origin(), frame.axis());

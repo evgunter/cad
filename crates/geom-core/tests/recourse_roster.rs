@@ -162,6 +162,7 @@ const INDIRECT: &[(&str, &str)] = &[
         CARRIER_CALL,
     ),
     ("running.rs: divisor: name", FORWARDS),
+    ("solved.rs: decide_admit: row", FORWARDS),
     (
         "sym.rs: register_equal: return SymRegistration::Witnessed;",
         NOT_A_NAME,

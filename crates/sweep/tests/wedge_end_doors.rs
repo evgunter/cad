@@ -1,20 +1,23 @@
 //! **The wedge-end doors that need a curved body** (D1 tier 3): the
-//! split's knife-edge refusal and its counter-rows, the curved
-//! boolean's refusals of an undeclared kiss, and the blend and shell
-//! consumers of a declared cusp body. A cusp or slit is legal at rest
-//! iff jet-determinate, so tier 3 no longer refuses one nobody
-//! declared: the op that could mint it owns that refusal. The audit
-//! that places every op's door, including those pinned elsewhere, is
-//! `work/gather/every-op-that-can-mint-a-wedge-end-refuses-an-undeclared-one.md`.
+//! split's and the boolean's refusals where a tangency would leave a
+//! material crescent, their counter-rows, and the consumers of a cusp
+//! body. A cusp or slit is legal at rest iff its tangency is
+//! jet-determinate; a tangency is constructed (the profile's cusp
+//! joint) or decided Zero where an op meets it. The refusals here are
+//! arms not yet built: the two coincident cusp edges a material
+//! crescent owes along its line
+//! (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`),
+//! and the kiss with no vertex on its line
+//! (`work/tang/a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce.md`).
 //!
 //! The split and boolean doors are `topo`'s; their rows live here
 //! because they need a real curved body, which `sweep` builds. The
 //! profile's doors are pinned in `profile`'s own suites
 //! (`declared_tangency.rs`, `path_property.rs`, `rejections.rs`).
 //!
-//! The consumer rows at the end hold a DECLARED cusp body — one that
-//! reaches a consumer legally — to the other half of the clause:
-//! a consumer with no wedge-0/2π answer refuses typed.
+//! The consumer rows at the end hold a cusp body the profile's
+//! `.cusp()` door builds to the other half of the clause: a consumer
+//! answers, or refuses typed.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -103,14 +106,14 @@ fn on_the_kiss(p: &Point3<f64>) -> bool {
 }
 
 // ---------------------------------------------------------------------
-// The split: no declaration channel, so every minted wedge end refuses.
+// The split: a cut that would leave a material crescent refuses.
 // ---------------------------------------------------------------------
 
 /// **A split plane tangent to a hole wall refuses at the split.** On
 /// the hole's side of `x = 1` the material near the tangent line is two
 /// crescents between the cut face and the wall, each vanishing to a
-/// knife edge (a doubled cusp): jet-determinate, so tier 3 would pass
-/// it, and nothing declared it. The reduction reads the graze and
+/// knife edge (a doubled cusp), which owes two coincident cusp edges
+/// the split does not build yet. The reduction reads the graze and
 /// refuses it there. Both orientations of the plane, since the side
 /// that carries the crescents is `below` in one and `above` in the
 /// other.
@@ -133,7 +136,7 @@ fn a_split_tangent_to_a_hole_wall_refuses_the_knife_edge_it_would_mint() {
         let wall = body.face_surface(knife.wall);
         assert_eq!(
             wall.map(geom::Surface::kind),
-            Some(geom::SurfaceKind::Cylinder),
+            Ok(geom::SurfaceKind::Cylinder),
             "normal {normal}: the hole's wall"
         );
         let KnifeEdgeSite::Edge(seam) = knife.at else {
@@ -560,7 +563,7 @@ fn cap_at(piece: &Body<f64>, height: f64) -> topo::FaceKey {
         .filter(|(fk, _)| {
             matches!(
                 piece.face_surface(*fk),
-                Some(geom::Surface::Plane { frame, .. })
+                Ok(geom::Surface::Plane { frame, .. })
                     if frame.axis().z.abs() > 0.5 && (frame.origin().z - height).abs() < tol().eps()
             )
         })
@@ -600,7 +603,7 @@ fn an_offset_cap_re_asks_the_shoulder_pair_over_its_new_length() {
             topo::replace_faces_offset(&mut body, &[cap_at(&wall, height)], d, tol())
                 .unwrap_or_else(|e| panic!("{label}: the offset builds, got {e:?}"));
             assert_eq!(
-                topo::validate_geometric(&body, tol()),
+                topo::test_support::validate_completed(&body, tol()),
                 Ok(()),
                 "{label}: the body is valid at rest"
             );
@@ -735,8 +738,8 @@ fn a_cut_turned_about_the_ruling_refuses_before_the_chord() {
 
 /// **The internal kiss the curved boolean could turn into a wedge end
 /// refuses typed at the op** (the crescent a subtract would leave): it
-/// stops at the crossing layer's frontier; the route is
-/// `work/tang/declared-cusps-second-order-wedge-arm.md` item 3.
+/// stops at the crossing layer's frontier, since no vertex of either
+/// rim lies on the kiss line.
 #[test]
 fn a_boolean_that_would_kiss_a_curved_face_refuses_typed_at_the_op() {
     let disc = |what: &str, c: ProfileLoop<f64>, z0: f64, z1: f64| {
@@ -838,7 +841,7 @@ fn two_discs_kissing_externally_touch_at_every_op() {
 }
 
 // ---------------------------------------------------------------------
-// The consumers: a declared cusp body refuses typed or comes out sane.
+// The consumers: a cusp body refuses typed or comes out sane.
 // ---------------------------------------------------------------------
 
 /// **The chamfer refuses the cusp strut typed, and the fillet builds
@@ -905,6 +908,139 @@ fn shell_refuses_a_cusp_or_slit_body_typed() {
             }
         }
     }
+}
+
+/// The lune's cusp and the lune-shaped hole's slit, each with the
+/// strut its cusp joint swept.
+fn cusp_and_slit() -> [(&'static str, Extruded<f64>, EdgeKey); 2] {
+    let cusp = extruded(vec![lune()], 0.0, 1.0);
+    let slit = extruded(vec![rect(-1.0, -1.0, 3.0, 5.0), lune()], 0.0, 1.0);
+    [("cusp", cusp, 0), ("slit", slit, 1)].map(|(name, built, loop_index)| {
+        let strut = built.strut_edges()[loop_index]
+            .iter()
+            .flatten()
+            .copied()
+            .find(|&e| tangent_edges(&built.body).iter().any(|(t, _)| *t == e))
+            .expect("the strut the cusp joint swept is marked Tangent");
+        (name, built, strut)
+    })
+}
+
+/// **Offsetting a wall at the cusp refuses typed at the strut.** Either
+/// wall moved by ±0.05 meets its held partner in a tangency, not a curve
+/// an edge can carry, and the section door names the strut.
+#[test]
+fn offsetting_a_cusp_wall_refuses_the_tangent_section_at_the_strut() {
+    for (name, built, strut) in cusp_and_slit() {
+        let edge = built.body.get_edge(strut).unwrap();
+        let face_of = |he| {
+            let l = built.body.get_half_edge(he).unwrap().parent_loop;
+            built.body.get_loop(l).unwrap().face
+        };
+        for face in [face_of(edge.he_plus), face_of(edge.he_minus)] {
+            for d in [0.05, -0.05] {
+                let mut body: topo::Body<f64> = (*built.body).clone();
+                match topo::replace_faces_offset(&mut body, &[face], d, tol()) {
+                    Err(topo::ReplaceFaceError::EdgeSection {
+                        edge,
+                        verdict: topo::SectionVerdict::Tangent,
+                        ..
+                    }) => assert_eq!(edge, strut, "{name} {face:?} by {d}: the strut"),
+                    other => {
+                        panic!("{name} {face:?} by {d}: want EdgeSection (Tangent), got {other:?}")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A cusp body meshes and measures.** The lune is 3π/2 and the plate
+/// round its lune-shaped hole 24 − 3π/2; both tessellate to a mesh
+/// `check_mesh` passes.
+#[test]
+fn a_cusp_body_meshes_and_measures_its_closed_form() {
+    let lune_area = 1.5 * std::f64::consts::PI;
+    for ((name, built, _), want) in cusp_and_slit()
+        .into_iter()
+        .zip([lune_area, 24.0 - lune_area])
+    {
+        let body = finished("the cusp body", built.body, tol());
+        let v = topo::test_support::pinned_volume("the cusp body", &body, tol()).volume;
+        assert!((v - want).abs() < 1e-9, "{name}: volume {v}, want {want}");
+        let m = mesh::tessellate(&body, 5e-3, tol()).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        mesh::validate::check_mesh(&m).unwrap_or_else(|e| panic!("{name}: mesh {e:?}"));
+    }
+}
+
+/// **A box over the cusp line answers every op.** The box
+/// `[−½, ½]² × [¼, ¾]` straddles the strut at mid-height. Each op is
+/// tier-3 valid, and the volumes close: ∪ + ∩ and ∖ + ∩ against the
+/// operands, and the cusp's and the slit's ∩ against the box, since the
+/// two bodies split the box between them. ∪ and ∖ keep the strut above
+/// and below the box, two `Tangent` edges on the kiss line; ∩ keeps the
+/// piece inside it, one.
+#[test]
+fn a_box_over_the_cusp_line_answers_every_op() {
+    let volume =
+        |what, b: &topo::AtRestBody<f64>| topo::test_support::pinned_volume(what, b, tol()).volume;
+    let boxed = finished(
+        "the box",
+        sweep::test_support::brick::<f64>((-0.5, 0.5), (-0.5, 0.5), (0.25, 0.75), tol()),
+        tol(),
+    );
+    let vb = volume("the box", &boxed);
+    let mut caps = 0.0;
+    for (name, built, _) in cusp_and_slit() {
+        let a = finished("the cusp body", built.body, tol());
+        let va = volume("the cusp body", &a);
+        let mut got = [0.0; 3];
+        for (i, (op, r, struts)) in [
+            ("∪", topo::union(&a, &boxed, tol()), 2),
+            ("∖", topo::subtract(&a, &boxed, tol()), 2),
+            ("∩", topo::intersect(&a, &boxed, tol()), 1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let body = match r {
+                Ok(topo::BooleanResult::Body(b)) => b.body,
+                other => panic!("{name} {op}: want a body, got {other:?}"),
+            };
+            assert_eq!(
+                topo::validate_geometric(&body, tol()),
+                Ok(()),
+                "{name} {op}: tier 3"
+            );
+            let on_line = tangent_edges(&body)
+                .iter()
+                .filter(|(_, ends)| ends.iter().all(on_the_kiss))
+                .count();
+            assert_eq!(
+                on_line, struts,
+                "{name} {op}: Tangent edges on the kiss line"
+            );
+            got[i] = volume("the result", &body);
+        }
+        let [vu, vd, vi] = got;
+        assert!(vi > 0.0, "{name}: the box meets the body, ∩ = {vi}");
+        assert!(
+            (vu + vi - (va + vb)).abs() < 1e-9,
+            "{name}: ∪ + ∩ = {} vs {}",
+            vu + vi,
+            va + vb
+        );
+        assert!(
+            (vd + vi - va).abs() < 1e-9,
+            "{name}: ∖ + ∩ = {} vs {va}",
+            vd + vi
+        );
+        caps += vi;
+    }
+    assert!(
+        (caps - vb).abs() < 1e-9,
+        "the two ∩ fill the box: {caps} vs {vb}"
+    );
 }
 
 /// **A nested aligned touch answers every op**: a unit disc about
@@ -1029,7 +1165,7 @@ fn a_conventional_form_stated_over_a_determinate_tangency_is_a_defect() {
     let plane = pair
         .keys()
         .into_iter()
-        .find(|&k| matches!(wall.get_surface(k), Some(geom::Surface::Plane { .. })))
+        .find(|&k| matches!(wall.get_surface(k), Ok(geom::Surface::Plane { .. })))
         .expect("the cut's plane is one side of the seam");
     assert!(!curve.authority().is_declared(), "the seam is derived");
     for (form, spec) in [
