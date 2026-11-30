@@ -1667,3 +1667,11 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - `one-end-rule-for-every-lane` (M), which lands first;
   - `a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door` (H), which also waits on the end rule.
 - 2026-11-30 07:15Z — **The seam row is re-parked** on the stretch unit: `a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band` is closed by that unit, not by PR 7876's interim.
+- 2026-11-30 08:05Z — **PR 7876 merged** (`d77a162c`, head `29c58983`, CI run 46375113660).
+  - The fix pass's rows turn mutants A, B and C red at all three ε; D–H are argued at their sites. That was the orchestrator's read.
+  - Klein walls 3/4 and the sweep rim-arc row were re-run locally and are at main's stop. The demos job was skipped by the filter.
+  - Every job is green except the inherited mesh-budget one.
+  - Lane `session_01VyvYnKgykLH6zZGRRE1rVA` is archived. No model-comparison row is recorded (rule 12).
+- 2026-11-30 08:06Z — **A new P1 arrived from main:** `the-curve-face-poses-lies-and-c2-limb-2-certify-one-claim-twice` (filed by TANG on SPLICE's `curve_face` ground). It is two instruments for one claim. TANG's two designers agree on the final state: `pose`'s general `Lies` reads C2 limb 2, and the closed-form rungs are kept only as fast paths where better conditioned. So it is an elaboration of an agreed design, not a fork, and it is dispatched.
+  - **Letter M; tier single FULL review.** The reason: it changes when `pose` certifies `Lies`, which every curve × surface consumer reads.
+  - Branch `splice/pose-lies-reads-limb2`.
