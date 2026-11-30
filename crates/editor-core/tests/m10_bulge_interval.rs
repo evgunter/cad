@@ -283,7 +283,12 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     ("arc_apex_identity", [0, 1]),
     ("arc_diameter_clearance", [0, 6]),
-    ("arc_span", [6, 4]),
+    // The bulge arc against the lines it meets: two `arc_span` and two
+    // `circle_side` decisions the registered rim used to carry are
+    // numeric at the nominal, the crossing found through the half
+    // chord's root
+    // (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
+    ("arc_span", [4, 6]),
     ("assert_bound", [0, 1]),
     ("carrier_circles_identity", [3, 0]),
     ("carrier_endpoint_end", [36, 0]),
@@ -293,7 +298,10 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     ("carrier_on_surface_2", [126, 18]),
     ("carrier_pose_axes_parallel", [1, 0]),
     ("chord_side", [2, 12]),
-    ("circle_side", [2, 2]),
+    // Two of the four were theorems through the registered rim; the
+    // rim is not registered, and the D-tab's bulge outruns the
+    // coefficient ring, so the gap reads them numerically.
+    ("circle_side", [0, 4]),
     ("contact_at_shared_vertex", [8, 4]),
     ("pose_unit_norm", [0, 2]),
     // The extrude reads each of its 16 edges by its whole wedge, the
@@ -323,10 +331,11 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     ("pcurve_line_chart_incident", [10, 4]),
     ("pcurve_loop_branch", [0, 25]),
     ("pcurve_map_residual", [18, 0]),
-    // Validation's mint reads each component of its three straight
-    // sides' chords exactly (audit row F43): of the six, three are the
-    // zero a theorem proves, and the bulge's sign signs its radials.
-    ("segment_direction_axis", [3, 3]),
+    // The direction mint asks each of its three straight sides' chords
+    // whether a component is zero as an expression (no decision) and
+    // reads the other's sign (audit row F43); the bulge's sign signs
+    // its radials.
+    ("segment_direction_axis", [0, 3]),
     ("segment_direction_sign", [0, 1]),
     ("segment_gap", [0, 2]),
     ("segment_straightness", [6, 6]),
@@ -542,16 +551,16 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // PCERT E1c (every mint reads incidence first, PR 5889):
             // one read per carrier, the twin re-read gone: [24, 6] -> [16, 4]
             // and [28, 6] -> [20, 4].
-            ("pcurve_cylinder_chart_incident", [8, 4]),
+            ("pcurve_cylinder_chart_incident", [12, 0]),
             ("pcurve_envelope", [12, 0]),
             ("pcurve_interval_forward", [0, 12]),
-            ("pcurve_line_chart_incident", [10, 4]),
+            ("pcurve_line_chart_incident", [14, 0]),
             ("pcurve_loop_branch", [0, 25]),
             ("pcurve_map_residual", [18, 0]),
-            // Validation's mint reads its one straight side's chord
-            // exactly (audit row F43), and the bulge's sign signs its
-            // radials.
-            ("segment_direction_axis", [1, 1]),
+            // The direction mint reads the sign of its one straight
+            // side's chord along its axis (audit row F43), and the
+            // bulge's sign signs its radials.
+            ("segment_direction_axis", [0, 1]),
             ("segment_direction_sign", [0, 1]),
             ("segment_straightness", [2, 6]),
             // The boss's placement asks the session box of where it

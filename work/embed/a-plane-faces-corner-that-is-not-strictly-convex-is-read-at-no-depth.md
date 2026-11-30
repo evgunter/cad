@@ -544,7 +544,7 @@ axis, mirrored by the mirror door across a generic plane, its mirror
 image built and turned, and with its profiles turned in their sketch
 plane; a flap through a run at its vertex stays `Violated`. One row is
 tied to an ε: at 1e-12 the `Interval` union at the wall does not build
-(`work/contacthold/a-flush-union-at-the-session-boxs-wall-does-not-build-at-interval-at-the-tightest-eps.md`),
+(`work/censusread/a-flush-union-at-the-session-boxs-wall-does-not-build-at-interval-at-the-tightest-eps.md`),
 and the row asserts the `f64` body there.
 
 **Cost, on the build** (the same two trees and 215 tests, the gate's
