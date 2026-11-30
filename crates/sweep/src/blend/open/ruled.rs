@@ -59,10 +59,10 @@
 //! The convex side has a boolean-built twin beside it — the rod with a
 //! flat, `rod ∖ box`, at
 //! `fillet_h7_transverse_cap::the_rod_with_a_flat_fillets_both_creases_at_the_prism_closed_form`.
-//! The boolean builds neither
-//! concave fixture — the parallel-cylinder union refuses at its
-//! curved-pierce door, the block ∪ cylinder at its join lane — which is
-//! the boolean's ground and not this walk's.
+//! The cylinder–cylinder arm carves on both sides of a parallel rod
+//! pair: the waist's concave creases and the lens's convex ones, each
+//! spelled as an extrude or as a boolean
+//! (`a_rod_pair_fillets_its_cylinder_cylinder_creases`).
 
 use geom::Surface;
 use geom_core::{Bounds, Decide, Real, Tol};
@@ -73,11 +73,11 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, VertexKey};
 use super::end_face::{CapSliver, CutRims, EndCut, cut_off, end_rims, fold_sliver};
 use crate::blend::BlendError;
 use crate::blend::admit::AdmittedOpen;
-use crate::blend::battery::EndSection;
+use crate::blend::band_end::EndSection;
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
-    ContactCarrier, Described, SourceFaces, chord_site, disagrees, face_of_half, halves_of, op,
-    open_trimline, point_of, unbuilt_chain, unbuilt_geometry, unresolved,
+    ContactCarrier, Described, SourceFaces, chord_site, disagrees, halves_of, op, open_trimline,
+    point_of, unbuilt_chain, unbuilt_geometry, unresolved,
 };
 use geom_brep::EdgeCurveSpec;
 
@@ -142,13 +142,13 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
             let fd = body
                 .get_face(face)
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a ruled link's support"))?;
-            if face_of_half(body, half) != Some(face) {
+            if body.face_of_half_edge(half) != Some(face) {
                 return Err(disagrees(
                     EntityId::Edge(edge),
                     "a ruled link's half-edges do not lie in the faces the verdict names",
                 ));
             }
-            let planar = matches!(body.face_surface(face), Some(Surface::Plane { .. }));
+            let planar = matches!(body.face_surface(face), Ok(Surface::Plane { .. }));
             if !planar && !fd.rings.is_empty() {
                 return Err(unbuilt_chain(
                     edge,
@@ -308,7 +308,7 @@ fn band_face<T: Decide>(
 ) -> Result<FaceKey, BlendError> {
     let (hp, hm) = halves_of(body, trim)
         .ok_or_else(|| unresolved(EntityId::Edge(trim), "a trimline this carve minted"))?;
-    match (face_of_half(body, hp), face_of_half(body, hm)) {
+    match (body.face_of_half_edge(hp), body.face_of_half_edge(hm)) {
         (Some(f1), Some(f2)) if f1 == support => Ok(f2),
         (Some(f1), Some(_)) => Ok(f1),
         _ => Err(unresolved(

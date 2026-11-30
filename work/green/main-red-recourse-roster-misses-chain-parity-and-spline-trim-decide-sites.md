@@ -74,3 +74,15 @@ That lane's branch prints the same lines and nothing else.
 **On `origin/main` at `ffb8d91ae5` (2026-11-23).** The two `Const(NEST)`/`Const(REACH)` lines are gone. Two new indirect sites are not listed: `boolean/join.rs: conic_section_frame_at: sa` and `boolean/section_cert.rs: cone_torus: f`. The other five lines stand. `oneround/lever-sites-topo` at its merge with that main prints the same seven lines.
 
 **On `origin/main` at `74feb4851c` (2026-11-23, `oneround/box-region`).** The row now stops at its first check: `` `junction_bound_rides_rim` is decided in the crate's src under no door's prefix — name it under a door's prefix, or list it in EXCEPTIONS with the door that decides it `` (`crates/topo/tests/recourse_roster.rs:1055`). The name is decided at `crates/topo/src/boolean/sectors.rs:1094`, added by `787b232c20` (heldrecords/elbow). The site lines above are not reached until it is listed.
+- 2026-11-24, seen by sectcone PR 7637 (run 45306553205, head `b0c05e10d7`, merged with main at `cf395d8365`): the panic prints nine lines, none in a file or function that PR touches:
+  - `source the reader does not walk: live.rs:2421: neither a #[path = …] mount nor an include! of a data file`;
+  - `an indirect site not listed: boolean/join.rs: conic_section_frame_at: sa`;
+  - `an indirect site not listed: boolean/section_cert.rs: cone_torus: f`;
+  - `an indirect site not listed: census.rs: meeting_point: a.p0 + a.dir.get() * s`;
+  - `an indirect site not listed: census.rs: meeting_point: e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along)`;
+  - `an indirect site not listed: pcurves/sheet_apex_rows.rs: joint: DescribedChart::of(surface).unwrap()`;
+  - `a listed indirect site the census no longer finds: census.rs: meeting_point: a.p0 + a.dir * s`;
+  - `a listed indirect site the census no longer finds: census.rs: meeting_point: e.p0 + e.dir * ((f.origin - e.p0).dot(f.normal) / along)`;
+  - `a listed indirect site the census no longer finds: ring_path.rs: spline_crossings:`.
+
+  New since this row's last note: the two `census.rs: meeting_point` pairs (`dir` became `dir.get()`), `pcurves/sheet_apex_rows.rs: joint`, and `ring_path.rs: spline_crossings`.

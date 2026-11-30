@@ -31,6 +31,29 @@ mod wall_probes_run_here {
         let (r, ev) = evaluated(Tol::witness());
         wall_probes(&ev, &r);
     }
+
+    #[test]
+    fn wall_3_stops_where_it_does_with_the_spout_first() {
+        wall3_reversed_probe(Tol::witness());
+    }
+
+    /// The spout's union, where it builds, holds what a union owes its
+    /// operands: no smaller than either, short of their sum by the root
+    /// set into the belly.
+    #[test]
+    fn the_spout_union_measures_between_its_operands() {
+        let Some([joined, cup, spout]) = spout_union_volumes(Tol::witness()) else {
+            return;
+        };
+        assert!(
+            joined > cup.max(spout),
+            "V(∪) = {joined} vs cup {cup}, spout {spout}"
+        );
+        assert!(
+            joined < cup + spout,
+            "V(∪) = {joined} vs cup {cup} + spout {spout}"
+        );
+    }
 }
 
 mod spout_belly_section_probe {

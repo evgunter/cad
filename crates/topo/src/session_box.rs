@@ -214,8 +214,11 @@ fn reach_of<T: Decide, E>(
         covers.insert(e, cover);
     }
     let cover = faces_reach(body, vertices, |f| {
-        let moved = surface_of(f.surface())?;
-        let surface = moved.as_ref().unwrap_or(f.surface());
+        let Ok(stored) = f.surface() else {
+            return Ok(Err(crate::cover::FaceUncovered::pending()));
+        };
+        let moved = surface_of(stored)?;
+        let surface = moved.as_ref().unwrap_or(stored);
         Ok(crate::cover::face_cover_unproven(
             surface,
             crate::cover::outer_bounds(f),
@@ -632,7 +635,7 @@ mod tests {
                 spec,
                 arc.eval(t0),
                 arc.eval(t1),
-                |_| None,
+                |_| Err(crate::SurfaceMiss::Stale),
                 geom_core::test_support::fixture_lever(1.0),
                 band,
                 geom_brep::NurbsLane::certified(),
@@ -794,9 +797,9 @@ mod tests {
     /// runs, at tier 3 and at tier 3′. One body per cause that reaches
     /// the gate:
     ///
-    /// - a cube whose six faces are the seed's placeholder NURBS: six
-    ///   findings, each "no surface described yet", ending in the
-    ///   placeholder's recourse;
+    /// - a cube whose six faces are still pending: six findings, each
+    ///   "no surface described yet", ending in the placeholder's
+    ///   recourse (describe the surface);
     /// - a brick with one face's surface a described bilinear net holding
     ///   a NaN: "its description holds invalid numbers", the defect
     ///   ending;
@@ -830,7 +833,7 @@ mod tests {
             let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
             let face = body.faces().next().unwrap().0;
             let key = body.get_face(face).unwrap().surface;
-            *body.surfaces.get_mut(key).unwrap() = surface;
+            *body.surfaces.get_mut(key).unwrap() = surface.into();
             body
         };
         let net = crate::test_support_fixtures::declined_cube::<f64>(tol).body;
@@ -844,7 +847,9 @@ mod tests {
         )));
         let (mut datum, cap) = crate::test_support_fixtures::sphere_cap(0.5, tol);
         let key = datum.get_face(cap).unwrap().surface;
-        let Some(Surface::Sphere { radius, .. }) = datum.surfaces.get_mut(key) else {
+        let Some(crate::SurfaceSlot::Described(Surface::Sphere { radius, .. })) =
+            datum.surfaces.get_mut(key)
+        else {
             panic!("the cap's carrier is a sphere");
         };
         *radius = f64::NAN;
@@ -874,10 +879,10 @@ mod tests {
         let records = Default::default();
         for (what, body, faces, says, ends) in [
             (
-                "the placeholder cube",
+                "the pending cube",
                 &net,
                 6,
-                "a face has no surface described yet, only the placeholder",
+                "a face has no surface described yet: it is still pending",
                 geom_brep::recourse::PLACEHOLDER_RECOURSE,
             ),
             (
