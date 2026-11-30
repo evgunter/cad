@@ -6,7 +6,8 @@ status: open
 opened: 2026-09-13
 priority: P1
 cost: H
-design: true
+pr: 7903
+parent: onpair-has-no-incidence-lane-on-a-spline-adjacent-pair
 ---
 
 
@@ -88,3 +89,24 @@ Sub-choices for Ev:
   which makes the answer independent of the plane's frame;
 - the oblique corner arcs on a sphere, an open lane that refuses typed
   until it exists.
+
+## Decided (Ev, PR 7903, 2026-11-30)
+
+The converged design is adopted:
+- `ContactCarrier` becomes geometry only.
+- The form is read by surface key.
+- Every blend contact curve takes a structural selector: the shared row,
+  or a per-wall closed-form chart image.
+- The certificate reads crossing vs touching.
+- Admission is three-way, and nothing falls back to a witness.
+
+Any closed-form image on a plane is admitted as structural.
+
+**Sequencing.** Corner arcs on a corner ball's sphere switch to
+structural only once the sphere-arc image lane exists. Until then they
+keep today's path. Every other contact edge switches as soon as its
+lane exists, so nothing regresses and no fallback is written into the
+rule.
+
+The build is SELECT unit 2's. This row moves to SELECT with it.
+`swept::rest_by_wedge` is documented as interim under the same unit.
