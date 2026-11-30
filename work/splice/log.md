@@ -1745,3 +1745,7 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Touch reading ruled by me:** a touch inside the span is the end's where its in-band arc reaches the end, up to ~√ε along. The reviewer suggested it might be Ev's. I keep it as the ruling's literal text ("whatever its chord") and C5's stretch rule, not a new fork. The PR body states it with the measured lengths.
   - **The same reviewer confirms after the fix pass.**
   - **Class (logged):** a value that changes how consumers must read a meeting, carried as an optional field, lets every old consumer compile unchanged and keep its old reading. A run-joined end was read as a chord end at five sites. Carry such a value in the type the consumers match on.
+- 2026-11-30 20:10Z — **Fable usage limit reached.** PR 7920's implementer (session_01VyvYnMJhcSCnTgGtp2dVfd, the Fable arm) stopped at 19:50Z on the account's Fable limit, which resets on 2026-12-07 at 00:00Z, five minutes into fix pass 1. It pushed nothing past `4bc729b8`.
+  - **Rule 12** (`docs/MODEL-COMPARE-PROTOCOL.md`) applies: I asked Ev in chat whether to proceed on Opus or pause until the reset, and I dispatch nothing in a Fable agent's place until Ev answers.
+  - **Still running:** the pose/limb-2 build (Opus arm, PR 7923), which is unaffected.
+  - **Draws waiting:** that unit's reviewer draw, when it reports, waits on the same answer.
