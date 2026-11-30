@@ -1713,7 +1713,7 @@ pub use provenance::{Provenance, SplitLineageCycle};
 pub use carve::{CarveError, NotOneSolid};
 pub use chord_join::{
     ApexSectionReading, ConicCrossingsCase, JoinError, OrderDecision, SectionEndReading,
-    SectionPinMiss,
+    SectionPinMiss, TangentArc,
 };
 pub use face_boxes::{FaceBox, FaceBoxes};
 #[cfg(debug_assertions)]
