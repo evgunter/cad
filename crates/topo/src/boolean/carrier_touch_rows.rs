@@ -1487,3 +1487,19 @@ fn designer_probe_grazing() {
         println!("DP graze alpha {alpha:e}: {}", pass_of(&body, face, &c, (0.0, 1.0)));
     }
 }
+
+#[test]
+fn designer_probe_split_vertex_and_short_stretch() {
+    let (body, face) = stepped_sheet(0.7, 0.0);
+    for up in [true, false] {
+        let c = spline_from_the_rim(0.7, up);
+        println!("DP split up={up}: {}", pass_of(&body, face, &c, (0.0, 1.0)));
+        println!("DP split up={up} stretch: {}", pass_of(&body, face, &c, (0.0, 1e-3)));
+    }
+    // a stretch only a few escalates long from the end, quarter sheet
+    let (body, face, _, _) = quarter();
+    let c = spline_from_the_rim(0.7, true);
+    for hi in [3e-9, 2e-8, 6e-8, 1e-6] {
+        println!("DP short hi={hi:e}: {}", pass_of(&body, face, &c, (0.0, hi)));
+    }
+}
