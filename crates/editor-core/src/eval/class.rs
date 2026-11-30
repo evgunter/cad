@@ -241,7 +241,7 @@ impl NodeErrorKind {
             Self::Split(_) => C::Split,
             Self::ContactCarry { .. } => C::ContactCarry,
             Self::Blend { verb, .. } => by_verb(*verb, C::Fillet, C::Chamfer),
-            Self::Boolean(_) => C::Boolean,
+            Self::Boolean { .. } => C::Boolean,
             Self::Transform(_) => C::Transform,
             Self::Mirror(_) => C::Mirror,
             Self::Motion(_) => C::Motion,

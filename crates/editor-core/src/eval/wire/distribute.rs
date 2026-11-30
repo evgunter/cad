@@ -222,8 +222,9 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
             ValuePayload::Body(body) => (body.clone(), topo::BooleanResultKind::OperandA),
             _ => unreachable!("a boolean of one piece makes a body or nothing"),
         };
+        // The piece is a body this node built, which no operand names.
         let keys = crate::eval::Framed::graft_into(&frame, &mut fused, &body, tol)
-            .map_err(NodeErrorKind::from)?;
+            .map_err(|e| e.refused(crate::eval::site::Side::<T>::Built))?;
         let base = coincidences.len();
         let inputs: Vec<u32> = out
             .carry

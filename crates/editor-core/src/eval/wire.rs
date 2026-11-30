@@ -1978,17 +1978,17 @@ fn wire_hollow_tube<T: Decide + topo::AtRestPolicy>(
 /// refusal shape breaks here.
 fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeErrorKind {
     match refusal {
-        verbs::VerbError::Blend(sweep::blend::BlendRefusal { verb, error }) => {
-            NodeErrorKind::Blend {
-                verb,
-                error,
-                edge: None,
-            }
+        // A blend's and a boolean's refusal stand at entities of their
+        // operands, which only the operation that read them can name:
+        // `wire_blend` and `subtract_from` raise them before they would
+        // reach here, as the one caller that places an operand
+        // (`subtract_from`) raises its `UnfinishedLeaf`.
+        verbs::VerbError::Blend(refusal) => {
+            unreachable!("a blend's refusal ({refusal:?}) is sited by the operation that ran it")
         }
-        verbs::VerbError::Boolean(error) => NodeErrorKind::Boolean(error),
-        // A placed operand's refusal names it, which only its operation
-        // knows: the one caller that places an operand (`subtract_from`)
-        // raises it as `UnfinishedLeaf` before it would reach here.
+        verbs::VerbError::Boolean(error) => {
+            unreachable!("a boolean's refusal ({error:?}) is sited by the operation that ran it")
+        }
         verbs::VerbError::Placed { operand, .. } => unreachable!(
             "a placed operand's refusal ({operand:?}) is raised by the operation that placed it"
         ),
@@ -2056,22 +2056,29 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     edges.sort_unstable();
     let out = (verb.build)(edges, size)
         .run(&body, tol)
-        .map_err(|refusal| match verb_refused(refusal) {
+        .map_err(|refusal| match refusal {
             // The kernel names its edge by key; the reader is told its
-            // name in the operand's table.
-            NodeErrorKind::Blend { verb, error, .. } => NodeErrorKind::Blend {
-                edge: error.edge().and_then(|e| {
-                    target_table
-                        .name_of(&names::EntityRef {
-                            body: 0,
-                            key: names::EntityKey::Edge(e),
+            // name in the operand's table, or that it has none.
+            verbs::VerbError::Blend(sweep::blend::BlendRefusal { verb, error }) => {
+                let site = super::site::read(
+                    error
+                        .edge()
+                        .map(|e| topo::SiteEntry {
+                            side: (),
+                            key: topo::EntityId::Edge(e),
+                            point: None,
                         })
-                        .map(|name| Box::new(name.clone()))
-                }),
-                verb,
-                error,
-            },
-            other => other,
+                        .into_iter()
+                        .collect(),
+                    |()| super::site::Side::operand(target_read, 0, &target_table, &body),
+                );
+                NodeErrorKind::Blend {
+                    verb,
+                    error,
+                    site: super::Site::of(site),
+                }
+            }
+            other => verb_refused(other),
         })?;
     // A blend's run produces the blend record by construction; another
     // family here is a kernel bug, refused typed.
@@ -4267,6 +4274,19 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 };
                 NodeErrorKind::unfinished_in(input, Some(into))(findings)
             }
+            // Its site in the two operands' names: the body kept is
+            // place 0, the tool place 1.
+            verbs::VerbError::Boolean(error) => {
+                use super::site::Side;
+                NodeErrorKind::Boolean {
+                    site: super::Site::of(super::site::of_pair(
+                        &error,
+                        Side::operand(from.read, 0, &from.table, &body_a),
+                        Side::operand(b.read, 1, &b.table, body_b),
+                    )),
+                    error: Box::new(error),
+                }
+            }
             refusal => verb_refused(refusal),
         })?;
     match out {
@@ -4802,8 +4822,20 @@ fn images_apart<T: topo::AtRestPolicy + Decide + geom_core::Bounds>(
                     .unwrap_or_else(geom_core::RigidMotion::identity))
             })
             .collect::<Result<Vec<geom_core::RigidMotion<T>>, NodeErrorKind>>()?;
-        let certificate =
-            topo::Separation::of(m.framed.body(), tol).map_err(NodeErrorKind::Boolean)?;
+        // The box builder reads one body: whichever operand its refusal
+        // tags, the key indexes member `i`'s.
+        let place =
+            names::narrow(i, names::Numbered::InputPosition).map_err(NodeErrorKind::Naming)?;
+        let certificate = topo::Separation::of(m.framed.body(), tol).map_err(|error| {
+            let side = || super::site::Side::operand(m.read, place, &m.table, m.framed.body());
+            NodeErrorKind::Boolean {
+                site: super::Site::at(
+                    super::site::of_pair(&error, side(), side()),
+                    super::NaryAt::Hull { member: place },
+                ),
+                error: Box::new(error),
+            }
+        })?;
         pairs.extend(
             certificate
                 .apart(&maps)
@@ -5189,15 +5221,18 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     match end {
         topo::NaryEnd::Built => {}
         topo::NaryEnd::Empty => return empty(),
-        topo::NaryEnd::Refused(topo::NaryRefusal::Step { member, error }) => {
-            return Err(NodeErrorKind::FoldStep {
-                member: names::narrow(member, names::Numbered::InputPosition)
-                    .map_err(NodeErrorKind::Naming)?,
-                read: members[member].read,
-                refusal: Box::new(NodeErrorKind::Boolean(*error)),
-            });
+        topo::NaryEnd::Refused(refusal) => {
+            return Err(nary_refused(
+                op,
+                refusal,
+                &Folded {
+                    id,
+                    members,
+                    table: &acc_table,
+                    body: acc_body,
+                },
+            )?);
         }
-        topo::NaryEnd::Refused(refusal) => return Err(nary_refused(op, refusal)),
     }
     // The members' own bodies and tables: where each member edge the
     // published table names pieces of is defined (`name_union`).
@@ -5359,14 +5394,75 @@ fn publishes_judged(op: BooleanOp, a: usize, b: usize) -> bool {
     }
 }
 
-/// **An n-ary refusal other than a fold step's**, which names no member
-/// ([`wire_combine`] names a step's): the pair boolean's or the box
-/// door's own, or two verdicts that disagree.
-fn nary_refused(op: BooleanOp, refusal: topo::NaryRefusal) -> NodeErrorKind {
-    match refusal {
-        topo::NaryRefusal::Hull { error, .. }
-        | topo::NaryRefusal::Judgement { error, .. }
-        | topo::NaryRefusal::Step { error, .. } => NodeErrorKind::Boolean(*error),
+/// **An n-ary refusal, in the node's terms**: the pair boolean's or the
+/// box door's, its site read in the members' names
+/// ([`super::site::read`]) and which run refused kept by its members'
+/// places; a fold step's names the member the step folds in
+/// ([`NodeErrorKind::FoldStep`]); two verdicts that disagree are a
+/// naming refusal.
+///
+/// # Errors
+///
+/// A member's place past the name vocabulary's width.
+fn nary_refused<T: Decide + topo::AtRestPolicy>(
+    op: BooleanOp,
+    refusal: topo::NaryRefusal,
+    folded: &Folded<'_, T>,
+) -> Result<NodeErrorKind, NodeErrorKind> {
+    let &Folded {
+        id,
+        members,
+        table,
+        body,
+    } = folded;
+    let place =
+        |i: usize| names::narrow(i, names::Numbered::InputPosition).map_err(NodeErrorKind::Naming);
+    let reads: Vec<crate::VarId> = members.iter().map(|m| m.read).collect();
+    let site = super::site::read(refusal.site(), |side| match side {
+        topo::NarySide::Member(i) => super::site::Side::Operand {
+            at: super::SiteOperand {
+                read: members[i].read,
+                member: u32::try_from(i).ok(),
+            },
+            table: &members[i].table,
+            output: 0,
+            body: &members[i].body,
+        },
+        topo::NarySide::Accumulated { .. } => super::site::Side::Accumulated {
+            node: id,
+            table,
+            body,
+            reads: &reads,
+        },
+    });
+    Ok(match refusal {
+        topo::NaryRefusal::Hull { member, error } => NodeErrorKind::Boolean {
+            error,
+            site: super::Site::at(
+                site,
+                super::NaryAt::Hull {
+                    member: place(member)?,
+                },
+            ),
+        },
+        topo::NaryRefusal::Judgement { a, b, error } => NodeErrorKind::Boolean {
+            error,
+            site: super::Site::at(
+                site,
+                super::NaryAt::Judgement {
+                    a: place(a)?,
+                    b: place(b)?,
+                },
+            ),
+        },
+        topo::NaryRefusal::Step { member, error } => NodeErrorKind::FoldStep {
+            member: place(member)?,
+            read: members[member].read,
+            refusal: Box::new(NodeErrorKind::Boolean {
+                error,
+                site: super::Site::of(site),
+            }),
+        },
         topo::NaryRefusal::VerdictsDisagree { .. } => {
             NodeErrorKind::Naming(names::NamingError::Emission {
                 what: verdicts_disagree(op),
@@ -5376,7 +5472,17 @@ fn nary_refused(op: BooleanOp, refusal: topo::NaryRefusal) -> NodeErrorKind {
             "the n-ary door refused {members} members, though the lowering runs it over two or \
              more"
         ),
-    }
+    })
+}
+
+/// **A fold as it stood when the kernel refused**: its members as the
+/// run read them, and the body it had folded before the refusing step
+/// with that body's table, in the fold's own space.
+struct Folded<'a, T: topo::AtRestPolicy + Decide> {
+    id: RecipeNodeId,
+    members: &'a [Member<T>],
+    table: &'a NameTable,
+    body: &'a Body<T>,
 }
 
 /// Two of a boolean's pairwise verdicts glue one accumulation face to
@@ -5496,17 +5602,33 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     let mut parts = 0;
     for (read, value, bodies, family) in operands {
         let table = read_table(value);
+        let input = names::narrow(citing.len(), names::Numbered::InputPosition)
+            .map_err(NodeErrorKind::Naming)?;
         let mut bridges = Vec::with_capacity(bodies.len());
-        for body in &bodies {
-            let keys = super::Framed::graft_into(&frame, &mut fused, body, tol)
-                .map_err(NodeErrorKind::from)?;
+        for (i, body) in bodies.iter().enumerate() {
+            // A family's rows answer each member by its index.
+            let output = match family {
+                true => {
+                    names::narrow(i, names::Numbered::OutputBody).map_err(NodeErrorKind::Naming)?
+                }
+                false => 0,
+            };
+            let keys = super::Framed::graft_into(&frame, &mut fused, body, tol).map_err(|e| {
+                e.refused(super::site::Side::Operand {
+                    at: super::SiteOperand {
+                        read,
+                        member: Some(input),
+                    },
+                    table: &table,
+                    output,
+                    body: body.body(),
+                })
+            })?;
             bridges.push(keys);
         }
         // A member's own records ride the piece it is, re-keyed through
         // its graft (each member's of a family), citing the member by its
         // read.
-        let input = names::narrow(citing.len(), names::Numbered::InputPosition)
-            .map_err(NodeErrorKind::Naming)?;
         for (i, keys) in bridges.iter().enumerate() {
             crate::product::carry_contacts(
                 &fused,

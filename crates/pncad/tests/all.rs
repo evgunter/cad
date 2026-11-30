@@ -195,7 +195,9 @@ fn fit_payload(e: &pncad::geom::FitError) {
 fn node_error_payload(e: &pncad::document::NodeErrorKind) {
     match e {
         pncad::document::NodeErrorKind::Blend { error, .. } => named::<&BlendError>(error),
-        pncad::document::NodeErrorKind::Boolean(inner) => named::<&BooleanError>(inner),
+        pncad::document::NodeErrorKind::Boolean { error: inner, .. } => {
+            named::<&BooleanError>(inner)
+        }
         pncad::document::NodeErrorKind::Transform(inner) => named::<&TransformError>(inner),
         _ => {}
     }

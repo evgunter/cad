@@ -478,13 +478,21 @@ pub(crate) enum GraftIn {
     Graft(Box<topo::BooleanError>),
 }
 
-impl From<GraftIn> for super::NodeErrorKind {
-    /// The refusal as an operation that grafts the copy raises it.
-    fn from(refusal: GraftIn) -> Self {
-        match refusal {
-            GraftIn::Motion(e) => Self::Motion(e),
-            GraftIn::Moved(findings) => Self::NotFinished { findings },
-            GraftIn::Graft(e) => Self::Boolean(*e),
+impl GraftIn {
+    /// **The refusal as an operation that grafts `copy` raises it**: a
+    /// graft's site is read with its operand A the aggregate being built
+    /// and its B the copy.
+    pub(crate) fn refused<T: geom_core::Real>(
+        self,
+        copy: super::site::Side<'_, T>,
+    ) -> super::NodeErrorKind {
+        match self {
+            Self::Motion(e) => super::NodeErrorKind::Motion(e),
+            Self::Moved(findings) => super::NodeErrorKind::NotFinished { findings },
+            Self::Graft(error) => super::NodeErrorKind::Boolean {
+                site: super::Site::of(super::site::of_pair(&error, super::site::Side::Built, copy)),
+                error,
+            },
         }
     }
 }

@@ -1289,7 +1289,7 @@ fn describe_join(ev: &Evaluation<f64>, node: RecipeNodeId) -> String {
 fn join_outcome(ev: &Evaluation<f64>, node: RecipeNodeId) -> Result<(), &BooleanError> {
     match ev.node_error(node).map(|e| &e.kind) {
         None => Ok(()),
-        Some(NodeErrorKind::Boolean(e)) => Err(e),
+        Some(NodeErrorKind::Boolean { error: e, .. }) => Err(e),
         Some(other) => panic!("the union refused, but not at the boolean door: {other:?}"),
     }
 }

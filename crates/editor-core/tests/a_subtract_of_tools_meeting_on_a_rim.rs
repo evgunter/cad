@@ -134,7 +134,9 @@ fn a_rod_and_its_elbow_cutting_one_block_refuse_typed() {
     }
     let refusal = ev.node_error(cut).expect("the cut refuses");
     match &refusal.kind {
-        editor_core::NodeErrorKind::Boolean(e @ topo::BooleanError::ResultInvalid { .. }) => {
+        editor_core::NodeErrorKind::Boolean { error: e, .. }
+            if matches!(**e, topo::BooleanError::ResultInvalid { .. }) =>
+        {
             assert!(
                 format!("{e:?}").contains("ScaffoldAtRest"),
                 "the finish's stand-in descriptions: {e:?}"
@@ -147,7 +149,8 @@ fn a_rod_and_its_elbow_cutting_one_block_refuse_typed() {
             assert!(
                 matches!(
                     refusal.as_ref(),
-                    editor_core::NodeErrorKind::Boolean(topo::BooleanError::TangencyUnsupported)
+                    editor_core::NodeErrorKind::Boolean { error, .. }
+                        if matches!(**error, topo::BooleanError::TangencyUnsupported)
                 ),
                 "the turned junction's refusal: {refusal:?}"
             );

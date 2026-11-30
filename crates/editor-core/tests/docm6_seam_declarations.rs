@@ -357,7 +357,7 @@ fn union_with_far_cube(
     let ev = run(&doc, &with_resolver(store.clone()));
     if let Some(e) = ev.node_error(union) {
         return Err((
-            matches!(e.kind, editor_core::NodeErrorKind::Boolean(_)),
+            matches!(e.kind, editor_core::NodeErrorKind::Boolean { .. }),
             format!("{:?}", e.kind),
         ));
     }

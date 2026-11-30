@@ -231,9 +231,12 @@ fn witness(class: C, tol: Tol) -> K {
                 BlendKind::Chamfer
             },
             error: sweep::blend::BlendError::NonpositiveSize { size: 0.0 },
-            edge: None,
+            site: Box::default(),
         },
-        C::Boolean => K::Boolean(topo::BooleanError::UnrepresentableResult),
+        C::Boolean => K::Boolean {
+            error: Box::new(topo::BooleanError::UnrepresentableResult),
+            site: Box::default(),
+        },
         C::Transform => K::Transform(topo::TransformError::Corrupt { found: "" }),
         C::Mirror => K::Mirror(topo::TransformError::Corrupt { found: "" }),
         C::Motion => K::Motion(geom_core::RigidMotionError::NonFinite(

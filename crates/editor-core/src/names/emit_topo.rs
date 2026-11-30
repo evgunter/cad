@@ -7085,15 +7085,16 @@ mod wavy_loft {
         }
         let refusal = ev.node_error(union).map(|e| &e.kind);
         let chord = match refusal {
-            Some(crate::eval::NodeErrorKind::Boolean(topo::BooleanError::Join(join))) => {
-                match join.error() {
+            Some(crate::eval::NodeErrorKind::Boolean { error, .. }) => match &**error {
+                topo::BooleanError::Join(join) => match join.error() {
                     topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
                         error,
                         ..
                     }) => Some(error),
                     _ => None,
-                }
-            }
+                },
+                _ => None,
+            },
             _ => None,
         };
         assert!(

@@ -429,7 +429,7 @@ fn piece_reads(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<VarId> {
 /// The boolean refusal `node` failed with, by its kind.
 fn refused(ev: &Evaluation<f64>, node: RecipeNodeId) -> Option<topo::BooleanErrorKind> {
     match ev.node_error(node).map(|e| &e.kind) {
-        Some(editor_core::NodeErrorKind::Boolean(e)) => Some(e.kind()),
+        Some(editor_core::NodeErrorKind::Boolean { error: e, .. }) => Some(e.kind()),
         _ => None,
     }
 }
