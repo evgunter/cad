@@ -1398,3 +1398,92 @@ fn probe_g_grazing_exit_in_the_plane() {
         );
     }
 }
+
+// ---- designer probe (evidence only) ----
+fn pass_of(
+    body: &Body<f64>,
+    face: crate::entity::FaceKey,
+    c: &Curve3<f64>,
+    span: (f64, f64),
+) -> String {
+    use geom_brep::curve_pair::Span;
+    let b = crate::face_boundary::face_boundary(body, face).unwrap().unwrap();
+    let s = Span::new(c, span);
+    let located = b.located(&s, band());
+    let pieces: Vec<String> = {
+        let mut cuts: Vec<f64> = [span.0, span.1].into_iter().chain(located.cuts()).collect();
+        cuts.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        cuts.windows(2)
+            .map(|w| {
+                let m = 0.5 * (w[0] + w[1]);
+                {
+                    let q = c.eval(m);
+                    let r = (q.x * q.x + q.y * q.y).sqrt();
+                    let on_cyl = body.proven_face(face).expect_described().kind() != geom::SurfaceKind::Plane;
+                    let foot = if on_cyl { Point3::new(q.x / r, q.y / r, q.z) } else { q };
+                    format!("[{:.3e},{:.3e}] mid dist {:.2e} foot placed {}", w[0], w[1], if on_cyl { r - 1.0 } else { 0.0 }, placed(body, face, foot))
+                }
+            })
+            .collect()
+    };
+    format!(
+        "read={:?}\n     cuts={:?} fault={:?}\n     pieces={pieces:?}",
+        b.read(&s, band()).map(|r| r.meetings.iter().map(|m| format!("{:?}@{:?}", m.on_span, m.on_boundary)).collect::<Vec<_>>()),
+        located.cuts(),
+        located.fault().is_some(),
+    )
+}
+
+#[test]
+fn designer_probe_boundary_pass() {
+    let (body, face, surface, frame) = quarter();
+    for up in [true, false] {
+        let c = spline_from_the_rim(0.7, up);
+        println!("DP rim up={up}: {}", pass_of(&body, face, &c, (0.0, 1.0)));
+        // only the in-band stretch near the start
+        println!("DP rim up={up} stretch: {}", pass_of(&body, face, &c, (0.0, 1e-3)));
+    }
+    let r = unit_reach(band());
+    let eps = Tol::witness().eps();
+    let p = frame.at::<f64>(0.7, 1.0);
+    for delta in [-0.5 * eps, 0.5 * eps, 5.0 * eps, 20.0 * eps] {
+        let z = frame.at::<f64>(0.7 + 0.1 * r, 1.0 + delta);
+        let (up_z, lift) = (Vec3::unit_z(), 0.3 * r);
+        let (from, to) = (p + (radial(p) + up_z) * lift, z + radial(z) * lift);
+        let mut points = vec![p];
+        points.extend((0..=3).map(|k| from + (to - from) * (f64::from(k) / 3.0)));
+        points.extend([z, z - radial(z) * lift]);
+        let last = (points.len() - 1) as f64;
+        let c = polyline(points);
+        println!("DP probeA delta {:+.1}eps placed(z)={}: {}", delta / eps, placed(&body, face, z), pass_of(&body, face, &c, (0.0, last)));
+        let _ = &surface;
+    }
+}
+
+#[test]
+fn designer_probe_grazing() {
+    use geom::NurbsCurve3;
+    use geom_core::spline::{KnotVector, Knots};
+    let theta = 0.5_f64;
+    let corners = [
+        Point3::new(1.0, -1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::origin(),
+        Point3::new(-1.0, theta.tan(), 0.0),
+        Point3::new(-1.0, -1.0, 0.0),
+    ];
+    let (body, face) = lamina(&corners);
+    let p = Point3::new(0.5, 0.0, 0.0);
+    for alpha in [1.0, 1e-2, 1e-4, 1e-6, 0.0, -1e-4] {
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let c = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(
+                Knots::from(knots),
+                vec![p, p + Vec3::new(0.2, 0.2 * alpha, 0.0), p + Vec3::new(0.4, 0.4 * alpha + 0.08, 0.0)],
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        ));
+        println!("DP graze alpha {alpha:e}: {}", pass_of(&body, face, &c, (0.0, 1.0)));
+    }
+}
