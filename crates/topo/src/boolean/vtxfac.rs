@@ -2049,6 +2049,12 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         fan(Operand::A, &stars.0, rim(&stars.1), a_along)?,
         fan(Operand::B, &stars.1, rim(&stars.0), b_along)?,
     );
+    // What two rims leave unbuilt names the first operand that has one.
+    let rimmed = if rim(&stars.0).is_some() {
+        Operand::A
+    } else {
+        Operand::B
+    };
     let rays = node.rays();
     let face_at = |fan: &Option<Fan>, lead, ray: usize| match fan {
         Some(fan) => fan.ray_face[ray],
@@ -2077,8 +2083,11 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                     what: "a cap cut at a node has no rim",
                 });
             };
-            // Walls of opposed senses keep each rim's cap out of the
-            // partner's wall, so neither cap is cut.
+            // With opposed senses a clear rim runs along the sectors
+            // that are not the runs', so two rims share that sector
+            // pair, where neither wall is inside the other's: both
+            // halves of each rim lie out of the partner, and neither cap
+            // is cut.
             if !normals_agree {
                 return Err(BooleanError::ClassificationInvariant {
                     what: "two caps cut each other at a node of walls with opposed senses",
@@ -2092,7 +2101,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
             ) {
                 Ok(Sign::Negative) => line,
                 Ok(Sign::Positive) => -line,
-                Ok(Sign::Zero) => return Err(unbuilt(Operand::A)),
+                Ok(Sign::Zero) => return Err(unbuilt(rimmed)),
                 Err(diag) => {
                     return Err(BooleanError::coincidence(
                         Coincide::Sectors,
@@ -2143,7 +2152,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
             (&[s], &[e], false) => vec![(NodeGerm::OnRay(s), NodeGerm::OnRay(e))],
             (&[s], &[], true) => vec![(NodeGerm::OnRay(s), NodeGerm::CapLine)],
             (&[], &[e], true) => vec![(NodeGerm::CapLine, NodeGerm::OnRay(e))],
-            _ => return Err(unbuilt(Operand::A)),
+            _ => return Err(unbuilt(rimmed)),
         }
     };
     let run_germs: Vec<(Germ<T>, Germ<T>)> = runs
@@ -2176,6 +2185,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         NewVertexSide::Below
     };
     let mut out = NodeOut {
+        rim: (rim(&stars.0).is_some() || rim(&stars.1).is_some()).then_some((lead, rimmed)),
         edges: Vec::new(),
         pairs: Vec::new(),
         ring: None,
@@ -2364,6 +2374,9 @@ impl NodeSide {
 /// of every edge of an operand's vertex there, by the half-edge leaving
 /// it.
 pub(super) struct NodeOut<T: geom_core::Real> {
+    /// Where a rim passes through the node: the node's faces, A's and
+    /// B's, and the first operand with a rim there.
+    pub rim: Option<((crate::entity::FaceKey, crate::entity::FaceKey), Operand)>,
     pub edges: Vec<BoolNullEdgeRecord<T>>,
     pub pairs: Vec<NullEdgePairRecord>,
     pub ring: Option<PierceRingRecord>,
@@ -2657,32 +2670,16 @@ fn site_fan<T: Decide>(
         b_face: lead.1,
         why: super::NodeWhy::OnBoundary(operand),
     };
-    let in_run = |q: usize| sectors.contains(&q);
-    // Whether this operand's wall is inside the partner's in sector `q`.
-    let in_wall = |q: usize| match operand {
-        Operand::A => in_run(q) != agree,
-        Operand::B => in_run(q),
-    };
-    let moved = |q: usize| -> Result<bool, BooleanError> {
-        let inside = in_wall(q)
-            && match partner_gap {
-                None => true,
-                Some(gap) if q == gap => false,
-                Some(gap) if q == (gap + 2) % 4 => true,
-                // Each rim runs along sectors where the partner's wall is
-                // out of its own ([`rim_clear`]), so the sectors where
-                // this wall is inside the partner's are the partner's gap
-                // and the one opposite.
-                Some(_) => {
-                    return Err(BooleanError::ClassificationInvariant {
-                        what: "a wall lies inside its partner's along the partner's rim",
-                    });
-                }
-            };
-        Ok(match operand {
+    // The partner's rim is clear ([`rim_clear`], the caller's reading):
+    // this wall is out of the partner's along it, so the sectors where
+    // it is inside are the partner's gap and the one opposite, and of
+    // those the gap alone lies beyond the partner's cap.
+    let moved = |q: usize| {
+        let inside = wall_inside(operand, q, sectors, agree) && partner_gap != Some(q);
+        match operand {
             Operand::A => inside != agree,
             Operand::B => inside,
-        })
+        }
     };
     let (mut entries, mut ray_face, mut ray_at) = (Vec::new(), [None; 4], [None; 4]);
     let mut cap_line = None;
@@ -2696,7 +2693,7 @@ fn site_fan<T: Decide>(
         if next == q {
             return Err(on_boundary());
         }
-        let here = moved(q)?;
+        let here = moved(q);
         entries.push(FanEntry {
             he,
             real: true,
@@ -2705,7 +2702,7 @@ fn site_fan<T: Decide>(
         let face = match corner {
             NodeCorner::Wall(face) => face,
             NodeCorner::Cap(cap, _) => {
-                if moved(next)? != here {
+                if moved(next) != here {
                     cap_line = Some((entries.len(), cap));
                 }
                 continue;
@@ -2730,7 +2727,7 @@ fn site_fan<T: Decide>(
             entries.push(FanEntry {
                 he,
                 real: false,
-                moved: moved(to)?,
+                moved: moved(to),
             });
             from = to;
         }
@@ -2761,10 +2758,19 @@ fn site_fan<T: Decide>(
 /// the runs' ([`node_run_sectors`]), where B's wall is inside A's
 /// material, and `agree` whether the walls' outward normals are one.
 fn rim_clear(operand: Operand, gap: usize, sectors: [usize; 2], agree: bool) -> bool {
-    let in_run = sectors.contains(&((gap + 1) % 4));
+    !wall_inside(operand.other(), (gap + 1) % 4, sectors, agree)
+}
+
+/// **Whether `operand`'s wall lies inside the partner's wall's material
+/// in sector `q` of a node.** `sectors` are the runs'
+/// ([`node_run_sectors`]), where B's wall is inside A's material; A's is
+/// inside B's in the other two where the walls' outward normals are one
+/// (`agree`), and in the runs' where they are opposed.
+fn wall_inside(operand: Operand, q: usize, sectors: [usize; 2], agree: bool) -> bool {
+    let in_run = sectors.contains(&q);
     match operand {
-        Operand::A => !in_run,
-        Operand::B => in_run == agree,
+        Operand::A => in_run != agree,
+        Operand::B => in_run,
     }
 }
 
