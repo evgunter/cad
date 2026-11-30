@@ -6,7 +6,7 @@ status: open
 opened: 2026-11-30
 priority: P1
 cost: H
-parent: a-sector-bound-is-a-departure-record-not-a-scaled-vector
+parent: unsourced-levers-await-a-source
 ---
 
 
