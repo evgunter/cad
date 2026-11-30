@@ -330,3 +330,86 @@ fn point_touches_off_the_doors_lanes_refuse_typed() {
         );
     }
 }
+
+/// The brick with a post standing on its top, `[0.3, 0.6]²` in plan and
+/// up to `y = −0.5`, which pierces the ball beside the touch: the two
+/// operands cross, so the touch is read on the crossings path.
+fn slab_with_a_post() -> AtRestBody<f64> {
+    let post = finished(
+        "the post",
+        brick::<f64>((0.3, 0.6), (-1.5, -0.5), (0.3, 0.6), tol()),
+        tol(),
+    );
+    match topo::union(&slab(), &post, tol()) {
+        Ok(BooleanResult::Body(base)) => base.body,
+        other => panic!("the brick and its post: {:?}", other.map(|_| "empty")),
+    }
+}
+
+/// The union of `ball` and the posted brick, in both orders: one solid,
+/// pinched at the touch, carrying the touch's one record.
+fn pinched(ball: &AtRestBody<f64>) -> Vec<topo::BooleanBody<f64>> {
+    let base = slab_with_a_post();
+    [(ball, &base), (&base, ball)]
+        .into_iter()
+        .map(|(x, y)| match topo::union(x, y, tol()) {
+            Ok(BooleanResult::Body(body)) => {
+                assert_eq!(body.body.solids().count(), 1, "one solid, pinched");
+                assert_eq!(
+                    body.contacts.len(),
+                    1,
+                    "the touch's record: {:?}",
+                    body.contacts
+                );
+                body
+            }
+            other => panic!("the pinched union: {:?}", other.map(|_| "empty")),
+        })
+        .collect()
+}
+
+/// A crossing beside a touch inside both faces: the union is one solid
+/// pinched at the point, its face–face record confirmed at rest.
+#[test]
+fn a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid() {
+    for body in pinched(&ball(Some(generic()))) {
+        let [cells] = [body.contacts.rows()[0].record.cells()];
+        assert!(
+            matches!(cells, [Cell::Face(_), Cell::Face(_)]),
+            "a face–face record: {cells:?}"
+        );
+        assert_eq!(
+            body.body.validate_pseudomanifold(&body.contacts, tol()),
+            Ok(()),
+            "the census over the pinch's record"
+        );
+    }
+}
+
+/// As inside the face, the touch at the ball's pole: the union builds
+/// with the pole's record on the brick's face. The at-rest census does
+/// not read one solid touching itself at a vertex its seam passes
+/// through
+/// (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`),
+/// and answers that it is undecided there, and nothing else.
+#[test]
+fn a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest() {
+    for body in pinched(&ball(None)) {
+        let cells = body.contacts.rows()[0].record.cells();
+        assert!(
+            matches!(cells, [Cell::Vertex(_), Cell::Face(_)]),
+            "the pole's record: {cells:?}"
+        );
+        let findings = body
+            .body
+            .validate_pseudomanifold(&body.contacts, tol())
+            .expect_err("the pinch at a seam's vertex is read at rest");
+        assert!(
+            matches!(
+                findings.as_slice(),
+                [topo::ValidationError::BoundaryCrossesItselfUndecided { .. }]
+            ),
+            "the one finding: {findings:?}"
+        );
+    }
+}
