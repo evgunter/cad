@@ -23,3 +23,4 @@ Order note: the byte was drawn a moment before the letter and tier were committe
 | 2026-11-30 | pinch-carrying-machinery-valence-4 U2b | M | dual (sequential) | second reviewer (review 1 raised a MAJOR; fix-pass head 05b5dc81b8) | — (the other model, rule 2) | Opus |
 | 2026-11-30 | pinch-carrying-machinery-valence-4 U2c (rims) | M | dual (sequential) | implementer | 127 | Fable |
 | 2026-11-30 | a-ball-resting-on-a-brick-at-its-pole-refuses-curved-boolean-unsupported | M | single FULL | implementer | 161 | Fable |
+| 2026-11-30 | a-ball-resting-on-a-brick-at-its-pole-refuses-curved-boolean-unsupported | M | single FULL | reviewer (head da6b5d8225) | 41 | Fable |
