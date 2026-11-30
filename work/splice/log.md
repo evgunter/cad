@@ -1631,3 +1631,13 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - B and C: the geom-brep README curve × face clause.
   - **All three changed the framing:** the band should not be asked to place those points. **All three propose ratified text**, so this goes to Ev as an `[ev]` PR.
   - **Round 1 sent** to all three, each shown the other two reports, with the three splits named.
+- 2026-11-30 05:05Z — **Fork "endgap" reconciled and sent to Ev: `[ev]` PR 7887.**
+  - Two rounds; all three designers agree. Each sees the face's boundary through the boundary pass and the placement door only, with no exit certificate.
+  - The boundary pass carries each end meeting's stretch. A piece in an end's stretch that holds no other meeting is the end's; every other piece is placed once at a point clear of the boundary.
+  - One end rule: a root joined to an end by an on-object run is the end's; a gap chord otherwise escalates.
+  - Ratified text: one passage in the geom-brep README's C5 curve × face clause. The row's recommendation half is committed on the PR (labels only), and I am subscribed to the PR.
+- 2026-11-30 05:05Z — **Orchestrator calls on the residual differences:**
+  - both point-3 tightenings taken;
+  - the end rule becomes its own unit, landing before the stretch reading (A's order);
+  - B's interim taken: PR 7876 lands with no exit at all (the in-walk ball settle and the filings), witnesses re-pinned to today's refusal. A band-decided exit clears nothing a witness needs, and point 1 deletes it.
+  - The PR 7876 lane was told at 04:57Z to stop the exit-mutant work, measure the boundary pass on both witnesses' seams, and reshape the PR to that interim.
