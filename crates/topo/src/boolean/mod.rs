@@ -1714,7 +1714,7 @@ impl<T: Real> GluedPair<T> {
         band: Band,
     ) -> Self
     where
-        T: Decide,
+        T: Decide + crate::props::AtRestPolicy,
     {
         if !class.is_one_carrier() {
             let glue = verify_distinct(a, fa, b, fb, DeclarationRead::Moot, band);
@@ -8564,7 +8564,7 @@ pub(crate) fn rest_line_in_both_faces<'b, T: Decide, E>(
 /// ([`RestLineInBothFaces`]) ([`contact_verify::tangent_locus_relation`]):
 /// the touch and the material sides, read as the glue door reads a
 /// tangency, whether a record cites the pair or the census discovers it.
-pub(crate) fn tangent_table_at_rest<T: Decide>(
+pub(crate) fn tangent_table_at_rest<T: Decide + crate::props::AtRestPolicy>(
     line: &RestLineInBothFaces<'_, T>,
     band: Band,
 ) -> crate::contact::TangentVerdict {
@@ -8658,7 +8658,7 @@ pub(in crate::boolean) struct GluedJunction<T: Real> {
 ///    [`BooleanError::RimOverlapArmUnbuilt`]: the faces cross beside it.
 ///
 /// Escalations carry `read`, what the caller holds of the pair.
-pub(in crate::boolean) fn verify_distinct<T: Decide>(
+pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -8791,10 +8791,18 @@ pub(in crate::boolean) fn verify_distinct<T: Decide>(
                 diag,
             )));
         }
-        // A pair in the lane whose span bound alone the finest schedule
-        // leaves past the band is the lane's to refuse, typed, rather
-        // than no tangency: it never meets a later stage unglued (C8).
-        TangentVerdict::NotCertifiable(Uncertified::SagUnreached) => {
+        // A pair in the lane whose bound between samples does not reach
+        // the band (the witness's limb 2, the touch, the drift on the
+        // finest schedule), whose drift has no argument, or whose scalar
+        // has no lane to read the witness through, is the lane's to
+        // refuse, typed, rather than no tangency: it never meets a later
+        // stage unglued (C8).
+        TangentVerdict::NotCertifiable(
+            Uncertified::SagUnreached
+            | Uncertified::WitnessUnbounded
+            | Uncertified::DriftUnargued(_)
+            | Uncertified::NoLane,
+        ) => {
             return Err(Refused(BooleanError::TangencyUnsupported));
         }
         TangentVerdict::NotCertifiable(Uncertified::OutsideLane | Uncertified::NoSpanBounds) => {
