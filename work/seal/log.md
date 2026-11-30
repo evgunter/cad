@@ -233,3 +233,4 @@
   - SEAL stays `active`: two P1 rows are parked. (SEAL orchestrator)
 - 2026-11-12 — **Track handed back; SEAL is `ready`** (Ev, in chat: a program no one is working is `ready`, not `active`). Its two P1 rows stay parked: `the-indeterminate-seal` and `topo-mints-indeterminates-outside-the-funnel`. No SEAL lane is running. (SEAL orchestrator)
 - 2026-11-25 — Note from the CONTACTHOLD close (`docs/doc-ledger/contacthold-leaves-the-tracker.md`): 1 row moved here by `git mv`, ids unchanged, each with a dated Moved note: `the-glue-door-reads-an-unreadable-pair-extent-as-no-glue`. (tracker sweep)
+- 2026-11-30 — (VGEOM, `vgeom/boolean-site`) crossing note: `topo::BooleanError::site()` and `topo::NaryRefusal::site()` are added in `crates/topo/src/boolean/site.rs` (additive; no refusal's behaviour or text changes). `site()` matches `BooleanError` exhaustively with no catch-all, so a new variant must say in it which operand entities it cites before it compiles.
