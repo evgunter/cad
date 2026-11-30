@@ -444,6 +444,36 @@ impl<T: Real> RealizedBody<T> {
         self.body.get_face(k).is_some().then_some(k)
     }
 
+    /// Operand A's edge `edge` as the result names it, as
+    /// [`Self::a_face`] reads A's faces.
+    #[must_use]
+    pub fn a_edge(&self, edge: EdgeKey) -> Option<EdgeKey> {
+        let k = match self.naming.a_keys {
+            OperandKeys::Direct => Some(edge),
+            OperandKeys::Grafted | OperandKeys::Absent => None,
+        }?;
+        self.body.get_edge(k).is_some().then_some(k)
+    }
+
+    /// **Operand A's rim through `edges`, as the result holds it,
+    /// whole**: [`Self::b_rim`] for operand A, through [`Self::a_edge`].
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::b_rim`].
+    #[must_use]
+    pub fn a_rim(&self, edges: &[EdgeKey]) -> Vec<EdgeKey> {
+        let kept: Vec<EdgeKey> = edges.iter().filter_map(|&e| self.a_edge(e)).collect();
+        let seed = *kept.first().expect("operand A's rim survives the boolean");
+        let rim = rim_whole(&self.body, seed, || "operand A's rim".to_owned());
+        assert_eq!(
+            sorted(&rim),
+            sorted(&kept),
+            "operand A's rim is the edges it kept"
+        );
+        rim
+    }
+
     /// Operand B's edge `edge` as the result names it: itself where the
     /// result is B's arena, its graft row where B was grafted. `None`
     /// where B's material is absent or the edge did not survive.
@@ -704,4 +734,72 @@ pub fn face_edges<T: Real>(body: &Body<T>, f: FaceKey) -> Vec<EdgeKey> {
         }
     }
     out
+}
+
+/// **The one rim trim of `out` that lies on the circle `at`**: of the
+/// trim circles a fillet's birth record names
+/// ([`crate::blend::naming::BlendNaming::rim_trims`]), the one on `at`,
+/// and every edge of the body on `at` ([`assert_circle_census`]) — so a
+/// stray circle there, or a trim that missed it, fails.
+///
+/// # Panics
+///
+/// Where `out` carries no birth record, where no or several trims lie
+/// on `at`, or where the census misses.
+#[track_caller]
+pub fn rim_trim_on(
+    out: &crate::blend::build::Blended<f64>,
+    at: CircleAt,
+    within: Within,
+    what: &str,
+) -> EdgeKey {
+    let on = circle_edges_on(&out.body, at, within);
+    let named: Vec<EdgeKey> = out
+        .naming
+        .as_ref()
+        .unwrap_or_else(|| panic!("{what}: the fillet wrote its birth records"))
+        .rim_trims
+        .iter()
+        .map(|&(trim, _, _)| trim)
+        .filter(|t| on.contains(t))
+        .collect();
+    assert_circle_census(&out.body, &named, at, within, what);
+    one_edge(&named, || format!("{what}: the rim trim on its circle"))
+}
+
+/// **The census of a `z`-poled rim of `n` arcs**: `rim`, which a
+/// record named, is `n` edges, and they are every edge of `body` on the
+/// circle of `radius` about `centre` in the plane `z = centre.z`
+/// ([`assert_circle_census`]) — the body-wide count beside the record,
+/// for the N-arc fixtures ([`super::disc_of_arcs`] and its kin), which
+/// state their circles analytically: `1e-9` is far inside the distance
+/// to every other circle they carry.
+///
+/// # Panics
+///
+/// Where the count or the census misses.
+#[track_caller]
+pub fn assert_z_rim_census(
+    body: &Body<f64>,
+    rim: &[EdgeKey],
+    centre: geom_core::Point3<f64>,
+    radius: f64,
+    n: usize,
+    what: &str,
+) {
+    assert_eq!(rim.len(), n, "{what}: the rim is the {n} arcs authored");
+    assert_circle_census(
+        body,
+        rim,
+        CircleAt {
+            centre,
+            axis: geom_core::Vec3::new(0.0, 0.0, 1.0),
+            radius,
+        },
+        Within {
+            length: 1e-9,
+            angle: 1e-9,
+        },
+        what,
+    );
 }

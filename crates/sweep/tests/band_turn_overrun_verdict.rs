@@ -208,7 +208,7 @@ fn outcome<T: Decide + Bounds>(body: &Body<T>, edges: [EdgeKey; 2], verb: Verb) 
                 TurnRunOut::Overrun(o) => Outcome::Overrun(
                     edges
                         .iter()
-                        .position(|x| *x == turn.meet.requested[o.far])
+                        .position(|x| *x == turn.meet.trihedron.edges[o.far])
                         .expect("the overrun's far band is a requested edge"),
                 ),
             }

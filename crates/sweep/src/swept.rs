@@ -1195,6 +1195,11 @@ where
 /// as the caller's typed error through `refuse`; what it demands is
 /// stored by [`store_demanded`].
 ///
+/// Interim under DESIGN `[edges]` (D2): a construction never classifies
+/// its own joins by measurement, and SELECT's unit 2 replaces this with
+/// structural selectors (`work/select/onpair-has-no-incidence-lane-on-a-spline-adjacent-pair.md`).
+/// New code does not copy it.
+///
 /// # Panics
 ///
 /// On a kernel bug: an edge this sweep minted with a certified carrier

@@ -8087,7 +8087,7 @@ fn escalated(errors: &[ValidationError]) -> Vec<&'static str> {
         })
         .collect()
 }
-mod point;
+pub(crate) mod point;
 #[cfg(test)]
 mod segment_fuzz;
 #[cfg(test)]

@@ -2,12 +2,13 @@
 id: seed-finder-home-reads-only-the-y-station
 kind: issue
 title: the homed seed finder reads center.y, so every z-poled fixture rolls its own scan
-status: review
+status: closed
+closed: 2026-11-30
 opened: 2026-09-08
 priority: P1
 cost: H
-pr: 7869
-branch: strut/rims-by-record
+pr: 7890
+branch: strut/rims-migration-rest
 ---
 
 
@@ -88,3 +89,15 @@ so a stray or misplaced seam edge fails. The coordinate selectors
 (`arcs_at`, `rim_arcs_at`, `one_edge_rim_at`, `z_rim`,
 `circle_arcs_at_z`, `circle_arcs_where`, the tour's `rim_select`) are
 deleted once their last caller has moved.
+
+## Closed (2026-11-30): every caller selects by record, and the selectors are gone
+
+PR 7869 homed the records and moved the first suites; PR 7889 moved
+the blend, band, fillet, ladder, ring-clearance and `m5_pr12` suites;
+PR 7890 moved the rest (the arms, rim-door, junction, lamina and
+bitdump suites, `verbs`' `param_flow`, the tour's `rim_select`) and
+deleted `arcs_at`, `rim_arcs_at`, `one_edge_rim_at`, `z_rim`,
+`circle_arcs_at_z` and `circle_arcs_where`, with their `bounds_census`
+rows. `rg '\b(arcs_at|rim_arcs_at|one_edge_rim_at|z_rim|circle_arcs_at_z|circle_arcs_where)\b' crates demos tools`
+is empty. The scans that never used those names are
+`hand-rolled-rim-scans-outside-the-homed-selectors`'.
