@@ -1343,13 +1343,13 @@ pub(crate) fn edge_reach_bounds<T: SpanLocate>(
     e: EdgeView<'_, T>,
     pivot: Point3<T>,
 ) -> Option<geom_brep::LeverBounds<T>> {
-    edge_reach(body, e, pivot).map(geom_brep::EdgeReach::bounds)
+    departure_reach(body, e, pivot).map(geom_brep::EdgeReach::bounds)
 }
 
 /// [`edge_reach_bounds`] as the reach a corner's arm is built from
 /// ([`geom_brep::EdgeReach`]): `e`'s reach from `pivot`, one of its
 /// vertices.
-pub(crate) fn edge_reach<T: SpanLocate>(
+pub(crate) fn departure_reach<T: SpanLocate>(
     body: &Body<T>,
     e: EdgeView<'_, T>,
     pivot: Point3<T>,

@@ -14,7 +14,7 @@ use super::Departure;
 
 /// **A direction leaving a vertex, as a corner reads it**: an edge's
 /// ([`Self::of_departure`]), a piece of an edge's or a secant's, its
-/// reach `R` known; or, as a [`Ray`], one with no edge behind it (a
+/// reach `R` known; or, as a [`Aim`], one with no edge behind it (a
 /// sector's divider), whose reach is `None`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Leaving<T: Real, R = EdgeReach<T>> {
@@ -33,7 +33,7 @@ pub(crate) struct Leaving<T: Real, R = EdgeReach<T>> {
 
 /// A direction read against a corner ([`corner_holds`]): an edge's
 /// [`Leaving`], or one with no edge behind it, which has no reach.
-pub(crate) type Ray<T> = Leaving<T, Option<EdgeReach<T>>>;
+pub(crate) type Aim<T> = Leaving<T, Option<EdgeReach<T>>>;
 
 impl<T: Real> Leaving<T> {
     /// How an edge leaves its vertex, as its departure record says.
@@ -46,7 +46,7 @@ impl<T: Real> Leaving<T> {
     }
 
     /// As a direction read against a corner, its reach its own.
-    pub(crate) fn ray(self) -> Ray<T> {
+    pub(crate) fn ray(self) -> Aim<T> {
         Leaving {
             dir: self.dir,
             reach: Some(self.reach),
@@ -85,7 +85,7 @@ impl<T: Real, R> Leaving<T, R> {
     }
 }
 
-impl<T: Real> Ray<T> {
+impl<T: Real> Aim<T> {
     /// A direction with no edge behind it.
     pub(crate) fn bare(d: UnitVec3<T>) -> Self {
         Leaving {
@@ -162,7 +162,7 @@ pub(crate) enum Holds {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn corner_holds<T: Decide, E>(
     names: &WedgeNames,
-    d: Ray<T>,
+    d: Aim<T>,
     (out, back): (Leaving<T>, Leaving<T>),
     wraps: impl FnOnce() -> Result<bool, E>,
     refuse: impl Fn(Indeterminate) -> E,

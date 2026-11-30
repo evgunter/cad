@@ -1933,15 +1933,12 @@ fn held_at_corners<T: Decide>(
         } else {
             e.ends[0]
         };
-        Ok(
-            matches!(certified(edge)?.carrier(), geom::Curve3::Line(_)).then(|| {
-                let (base, far) = (point(from), point(to));
-                (
-                    geom_core::UnitVec3::chord(far - base).0,
-                    geom_brep::EdgeReach::of_chord(base, far),
-                )
-            }),
-        )
+        let line = matches!(certified(edge)?.carrier(), geom::Curve3::Line(_));
+        let base = point(from);
+        Ok(line
+            .then(|| crate::cover::departure_reach(y, edge, base))
+            .flatten()
+            .map(|reach| (geom_core::UnitVec3::chord(point(to) - base).0, reach)))
     };
     let mut read = None;
     for (corner, at, to) in ends {

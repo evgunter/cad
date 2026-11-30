@@ -45,11 +45,12 @@ use geom_brep::ladder::{Answering, Climb, Evidence, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
 use super::BooleanError;
-use super::fate::{Holds, Leaving, corner_holds, departure};
+use super::fate::{corner_holds, departure};
 use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment, placement_on_carrier};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::face_normal::NormalAtError;
+use crate::star::corner::{Holds, Leaving};
 
 /// **Why [`overlap`] gave no answer.**
 #[derive(Clone, Debug)]

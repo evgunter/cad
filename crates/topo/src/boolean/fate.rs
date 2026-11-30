@@ -425,7 +425,7 @@ enum Place {
     Lone(LoopKey, VertexKey),
 }
 
-pub(super) use crate::star::corner::{Holds, Leaving, Ray};
+use crate::star::corner::{Aim, Holds, Leaving};
 
 /// How `he` leaves its start along its tangent ([`leaving`]); `None`
 /// for null scaffolding.
@@ -534,7 +534,7 @@ fn contained(e: super::ContainError, what: &'static str) -> BooleanError {
 /// [`crate::star::corner::corner_holds`] under the cut's names, an
 /// undecided sign the sectors' coincidence ([`corner_refused`]).
 pub(super) fn corner_holds<T: Decide>(
-    d: Ray<T>,
+    d: Aim<T>,
     bounds: (Leaving<T>, Leaving<T>),
     wraps: impl FnOnce() -> Result<bool, BooleanError>,
     n: Vec3<T>,
@@ -565,7 +565,7 @@ fn places<T: Decide>(
     at: &[VertexKey],
     root: FaceKey,
     divisions: &FaceDivisions,
-    (d, secant): (Ray<T>, bool),
+    (d, secant): (Aim<T>, bool),
     band: Band,
 ) -> Result<Option<(Vec<Place>, bool)>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
@@ -825,7 +825,7 @@ fn place<T: Decide>(
     (at, beyond): (&[VertexKey], &[VertexKey]),
     root: FaceKey,
     divisions: &FaceDivisions,
-    readings: [Ray<T>; 2],
+    readings: [Aim<T>; 2],
     band: Band,
 ) -> Result<Option<Place>, CutError> {
     let mut corners = Vec::new();
@@ -1099,7 +1099,7 @@ fn piece_holding<T: Decide>(
         (at, &[]),
         root,
         divisions,
-        [Ray::bare(geom_core::UnitVec3::squared(d)); 2],
+        [Aim::bare(geom_core::UnitVec3::squared(d)); 2],
         band,
     )? {
         Some(Place::Corner(h)) => Ok(face_of_he(body, h)?),
@@ -1176,7 +1176,7 @@ fn piece_beside<T: Decide>(
             let straight =
                 straight_corner(carrier, (at, (t0, t1)), h == plus, p, (start, end), run);
             if corner_holds(
-                Ray::bare(geom_core::UnitVec3::squared(d)),
+                Aim::bare(geom_core::UnitVec3::squared(d)),
                 straight,
                 || Ok(false),
                 normal,
@@ -1624,7 +1624,7 @@ fn sector_piece<T: Decide>(
         (&copies.of(v), &[]),
         divisions.root(face),
         divisions,
-        [Ray::bare(geom_core::UnitVec3::squared(d)); 2],
+        [Aim::bare(geom_core::UnitVec3::squared(d)); 2],
         band,
     );
     let piece: Result<FaceKey, BooleanError> = match placed? {
@@ -2156,7 +2156,7 @@ mod corner_bounds_rows {
     use geom_brep::LeverBounds;
     use geom_core::{Band, Point3, Vec3};
 
-    use super::{Holds, Leaving, Ray, corner_holds};
+    use super::{Aim, Holds, Leaving, corner_holds};
     use crate::boolean::{BooleanDecision, BooleanError};
 
     use geom_core::test_support::fixture_lever;
@@ -2230,7 +2230,7 @@ mod corner_bounds_rows {
         let at = |arm| {
             let bounds = (bound(bounds.0, arm), bound(bounds.1, arm));
             corner_holds(
-                Ray::bare(geom_core::UnitVec3::squared(d)),
+                Aim::bare(geom_core::UnitVec3::squared(d)),
                 bounds,
                 || Ok(false),
                 n,
@@ -2303,7 +2303,7 @@ mod corner_bounds_rows {
         let bounds = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let n = Vec3::new(0.0, 0.0, 1.0);
         let at = |reach: Option<LeverBounds<f64>>, (out, back)| {
-            let d = Ray {
+            let d = Aim {
                 dir: geom_core::UnitVec3::squared(d),
                 reach: reach.map(geom_brep::EdgeReach::fixture),
                 bend: None,
@@ -2344,7 +2344,7 @@ mod tie_rows {
     use geom_brep::LeverBounds;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{CutError, Limit, Place, Ray, place};
+    use super::{Aim, CutError, Limit, Place, place};
     use crate::boolean::Operand;
     use crate::lineage::{FaceDivisions, LineageRows};
 
@@ -2377,12 +2377,12 @@ mod tie_rows {
             let reach = Some(geom_brep::EdgeReach::fixture(LeverBounds::Exact(
                 fixture_lever(0.5),
             )));
-            let tangent = Ray {
+            let tangent = Aim {
                 dir: geom_core::UnitVec3::squared(dir),
                 reach,
                 bend: Some(bend),
             };
-            let secant = Ray {
+            let secant = Aim {
                 dir: geom_core::UnitVec3::squared(diagonal),
                 reach,
                 bend: None,

@@ -446,7 +446,7 @@ mod spline_departure_rows {
             "its reach from the vertex is 2: {reach:?}"
         );
         assert!(
-            matches!(departure.behind(), crate::star::Behind::Curve { .. }),
+            matches!(departure.behind(), crate::star::Behind::CurvedEdge { .. }),
             "a curved edge carries its bend"
         );
     }

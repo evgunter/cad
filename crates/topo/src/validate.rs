@@ -9234,7 +9234,7 @@ pub(crate) fn wedge_holds_named<T: Decide>(
     n: geom_core::Vec3<T>,
     a: Leaving<T>,
     b: Leaving<T>,
-    d: crate::star::corner::Ray<T>,
+    d: crate::star::corner::Aim<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
     Ok(

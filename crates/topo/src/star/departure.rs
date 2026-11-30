@@ -32,7 +32,7 @@ pub(crate) struct Departure<T: Real> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Behind<T: Real> {
     /// A line edge: its two vertices.
-    Chord {
+    LineEdge {
         /// The vertex the edge leaves.
         base: Point3<T>,
         /// The edge's other end.
@@ -40,7 +40,7 @@ pub(crate) enum Behind<T: Real> {
     },
     /// A curved edge: how it bends off its tangent, and, for a circle or
     /// an ellipse, its arc out of the vertex.
-    Curve {
+    CurvedEdge {
         /// The edge's bend at the vertex.
         bend: ConicBend<T>,
         /// The edge's arc out of the vertex; `None` for a spiric or a
@@ -56,8 +56,8 @@ pub(crate) enum Behind<T: Real> {
 impl<T: Decide> Departure<T> {
     /// **The one door**: how orbit half-edge `he` leaves `vertex`, its
     /// start. A line by its chord to its far vertex; a curved edge by its
-    /// walk tangent there, its bend and its arc, its reach read off its
-    /// cover from the vertex ([`crate::cover::edge_reach`]).
+    /// walk tangent there, its bend and its arc; either's reach read off
+    /// its cover from the vertex ([`crate::cover::departure_reach`]).
     ///
     /// # Errors
     ///
@@ -73,37 +73,26 @@ impl<T: Decide> Departure<T> {
         let he_data = proven(&body.half_edges, he, EntityId::HalfEdge);
         let edge = body.linked_edge(he_data.edge, EntityId::HalfEdge(he), "edge");
         let curve = edge.certified().ok_or(StarFault::NullEdge(he_data.edge))?;
-        Ok(match curve.carrier() {
-            geom::Curve3::Line(_) => Self {
-                dir: UnitVec3::chord(p_far - base).0,
-                reach: EdgeReach::of_chord(base, p_far),
-                behind: Behind::Chord { base, far: p_far },
-            },
-            geom::Curve3::Circle(..)
-            | geom::Curve3::Ellipse(..)
-            | geom::Curve3::Spiric { .. }
-            | geom::Curve3::Nurbs(_)
-            | geom::Curve3::Periodic(_) => {
-                let he_plus = he == edge.record().he_plus;
-                let geom_brep::ConicDeparture {
-                    tangent,
-                    extent,
-                    bend,
-                } = geom_brep::ConicDeparture::of(curve, he_plus);
-                let reach = crate::cover::edge_reach(body, edge, base).unwrap_or_else(|| {
-                    unreachable!("{he:?}'s edge is certified, so its reach is read")
-                });
-                Self {
-                    dir: tangent,
-                    reach,
-                    behind: Behind::Curve {
-                        bend,
-                        arc: ConicArc::of(curve, he_plus),
-                        extent,
-                    },
-                }
-            }
-        })
+        let reach = crate::cover::departure_reach(body, edge, base)
+            .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified, so its reach is read"));
+        let (dir, behind) = if curve.carrier().as_line().is_some() {
+            (
+                UnitVec3::chord(p_far - base).0,
+                Behind::LineEdge { base, far: p_far },
+            )
+        } else {
+            let he_plus = he == edge.record().he_plus;
+            let departure = geom_brep::ConicDeparture::of(curve, he_plus);
+            (
+                departure.tangent,
+                Behind::CurvedEdge {
+                    bend: departure.bend,
+                    arc: ConicArc::of(curve, he_plus),
+                    extent: departure.extent,
+                },
+            )
+        };
+        Ok(Self { dir, reach, behind })
     }
 }
 
@@ -129,8 +118,8 @@ impl<T: Real> Departure<T> {
     /// ([`geom_brep::BendBounds::Unbounded`]).
     pub(crate) fn bend(&self) -> Option<Vec3<T>> {
         match self.behind {
-            Behind::Chord { .. } => Some(Vec3::zero()),
-            Behind::Curve { bend, .. } => match bend.bounds {
+            Behind::LineEdge { .. } => Some(Vec3::zero()),
+            Behind::CurvedEdge { bend, .. } => match bend.bounds {
                 geom_brep::BendBounds::Planar { .. } => Some(bend.curvature),
                 geom_brep::BendBounds::Unbounded => None,
             },
@@ -145,8 +134,8 @@ impl<T: Real> Departure<T> {
     /// and its arc, as they read it before the record.
     pub(crate) fn support(&self) -> BoundSupport<T> {
         match self.behind {
-            Behind::Chord { base, far } => BoundSupport::Chord { base, far },
-            Behind::Curve { bend, arc, extent } => BoundSupport::Conic { extent, bend, arc },
+            Behind::LineEdge { base, far } => BoundSupport::Chord { base, far },
+            Behind::CurvedEdge { bend, arc, extent } => BoundSupport::Conic { extent, bend, arc },
         }
     }
 }

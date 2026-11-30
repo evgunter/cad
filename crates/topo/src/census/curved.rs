@@ -213,7 +213,7 @@ pub(super) fn tangent_on_interior<T: Decide>(
     errors: &mut Vec<ValidationError>,
 ) -> Option<Option<Leaving<T>>> {
     let tangent = edge_tangent_at(body, e, q, band, errors)?;
-    let reach = crate::cover::edge_reach(body, body.proven_edge(e), q)?;
+    let reach = crate::cover::departure_reach(body, body.proven_edge(e), q)?;
     Some(tangent.map(|tangent| Leaving {
         dir: geom_core::UnitVec3::squared(tangent.dir()),
         reach,

@@ -33,7 +33,7 @@
 
 boolean-names-splitting     1  boolean/carrier_touch.rs
 boolean-names-splitting     1  boolean/carrier_touch_rows.rs
-boolean-names-splitting    17  boolean/fate.rs
+boolean-names-splitting     2  boolean/fate.rs
 boolean-names-splitting    19  boolean/insert.rs
 boolean-names-splitting     6  boolean/join.rs
 boolean-names-splitting     1  boolean/join_walk_order_rows.rs

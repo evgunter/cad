@@ -1839,7 +1839,7 @@ impl<T: Decide> Corner<T> {
     fn holds(
         self,
         axis: Vec3<T>,
-        d: crate::star::corner::Ray<T>,
+        d: crate::star::corner::Aim<T>,
         band: Band,
         errors: &mut Vec<ValidationError>,
     ) -> Option<bool> {
@@ -1865,8 +1865,8 @@ impl<T: Decide> Corner<T> {
     /// turn under a whole turn: `axis × (from̂ − tô)` is the bisector
     /// of the counterclockwise sweep from `from` to `to`. It has no edge
     /// behind it, so each of its signs is read at the bound's reach.
-    fn middle(self, axis: Vec3<T>) -> crate::star::corner::Ray<T> {
-        crate::star::corner::Ray::bare(geom_core::UnitVec3::squared(
+    fn middle(self, axis: Vec3<T>) -> crate::star::corner::Aim<T> {
+        crate::star::corner::Aim::bare(geom_core::UnitVec3::squared(
             axis.cross(self.from.dir.get() - self.to.dir.get()),
         ))
     }
@@ -9938,8 +9938,8 @@ fn departure<T: Decide>(
         .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))?;
     let dir = departure.dir().get() * departure.support().lever().length();
     Ok(match departure.behind() {
-        crate::star::Behind::Curve { bend, .. } => (dir, false, bend.curvature),
-        crate::star::Behind::Chord { .. } => (dir, true, Vec3::zero()),
+        crate::star::Behind::CurvedEdge { bend, .. } => (dir, false, bend.curvature),
+        crate::star::Behind::LineEdge { .. } => (dir, true, Vec3::zero()),
     })
 }
 
