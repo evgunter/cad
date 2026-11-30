@@ -1652,3 +1652,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Klein (10v1 vs neck 4v1):** one end meeting on a vertex. No cut inside, but the run's middle foot lands `OnEdge(14v1)`, so the door needs a point decided clear of the boundary (designer B's tightening).
   - **`meet` exposes no stretch extent** for an end meeting (`Hit::End(SpanEnd)` carries no interval). That is the one piece of new plumbing, in geom-brep.
   - **Where the follow-up lands:** topo and geom-brep, not `curve_pair`'s walk. Posted on PR 7887 for Ev.
+- 2026-11-30 06:40Z — **PR 7887's body updated in place** with the boundary-pass measurement. **PR 7876's interim** (head `a2448b62`) sent to the same confirming reviewer, `session_01VyvYnLpCMjJbpcoTzaqHbw`, for a whole-unit FULL review, with six claims.
