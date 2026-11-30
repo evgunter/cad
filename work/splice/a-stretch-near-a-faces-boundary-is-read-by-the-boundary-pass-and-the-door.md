@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-30
 priority: P0
 cost: H
-blocked_on: [7887, one-end-rule-for-every-lane]
+blocked_on: [one-end-rule-for-every-lane]
 refs: [a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band, one-end-rule-for-every-lane]
 ---
 
