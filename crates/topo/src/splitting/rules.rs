@@ -24,7 +24,10 @@
 //! The coplanarity gate itself is the oriented-parallelism trilean
 //! `split_sector_coplanar`: margin `‖n_face × n_SP‖ · extent` (sin of
 //! the normal angle metered at the face's extent from the base vertex —
-//! D4 ¶1's named lever arm), never the book's raw `EPS²` dot test. The
+//! D4 ¶1's named lever arm), never the book's raw `EPS²` dot test. Its
+//! one door is `parallel_face::face_alignment`, which takes the face's
+//! reach and mints the verdict every act on a whole face takes
+//! (`ParallelFace`). The
 //! face's plane *offset* needs no second test: the sector's base vertex
 //! is already ON the plane, so parallel ⇒ coincident (documented
 //! consciously, as the ch. 14 notes demand).
@@ -150,17 +153,18 @@
 //! manifold results; `Below` is kept for both witnesses' agreement and
 //! for rule (a)'s Fig. 14.8 coplanar-edge-goes-below choice.
 
-use geom_brep::{EntersMaterial, NormalAlignment, ParallelSense, WallBend, enters_material};
+use geom_brep::{EntersMaterial, WallBend, enters_material};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Real, Sign};
 
+use super::parallel_face::{FaceAlignment, FaceReach, ParallelFace, face_alignment};
 use super::{
     KnifeEdge, KnifeEdgeSite, PlaneSide, SectorReading, SplitPlane, SplitReduceError,
     TangencyReadings,
 };
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
-use crate::face_reach::{UncoveredFace, face_extent};
+use crate::face_reach::UncoveredFace;
 use crate::live::{Proven, proven};
 use crate::sector_face::{ConeApex, SectorCarrier};
 use crate::star::{Bound, Star, StarFace};
@@ -208,7 +212,8 @@ pub(super) fn apply_rule_a<T: Decide>(
             reading,
         };
         let sliver = |diag| refuse(SectorReading::Escalated(diag));
-        let extent = face_extent(body, vertex, face, band)?;
+        let reach = FaceReach::from_vertex(body, vertex, face, band)?;
+        let extent = reach.above();
         // Distinct K name from the shared sector rungs' `sector_arm`
         // (the shorter-chord arm): this margin is the FACE extent.
         // Still lane-prefixed, and correctly so — the boolean lane has
@@ -241,7 +246,7 @@ pub(super) fn apply_rule_a<T: Decide>(
             StarFace::Tangent(n_face) => n_face,
             StarFace::Apex(apex) => {
                 let bounds = [&star.bounds[k], star.start(k)];
-                let reading = apex_reading(plane, &apex, bounds, band).map_err(sliver)?;
+                let reading = apex_reading(plane, &apex, bounds, &reach, band).map_err(sliver)?;
                 if let WallReading::Grazed(_) = reading
                     && !apex.material_inside()
                 {
@@ -261,17 +266,9 @@ pub(super) fn apply_rule_a<T: Decide>(
         // coplanar with the split plane, so a parallel local normal is
         // a **tangent contact** — C7 territory, refused typed (never
         // marched into); the arm for that pair moves at M5 PR 9.
-        let alignment = geom_brep::normal_alignment(
-            "split_sector_coplanar",
-            plane.normal.get(),
-            n_face,
-            extent,
-            band,
-        )
-        .map_err(sliver)?;
+        let alignment = face_alignment(&reach, plane.normal, n_face, band).map_err(sliver)?;
         let parallel = match alignment {
-            NormalAlignment::Parallel(parallel) => {
-                let parallel = ParallelFace(parallel);
+            FaceAlignment::Parallel(parallel) => {
                 if !is_plane {
                     // A plane-parallel LOCAL normal on a curved face
                     // is a tangent CONTACT, not a coplanar sector.
@@ -341,19 +338,32 @@ pub(super) fn apply_rule_a<T: Decide>(
                 parallel
             }
             // Definitely not coplanar: rule (a) is silent.
-            NormalAlignment::Oblique(sine) => {
+            FaceAlignment::Oblique(sine) => {
                 readings.push(WallReading::Clear(sine));
                 continue;
             }
         };
-        // Part 2, the material sense of the face part 1 decided
-        // parallel ([`Parallel::material_side`]).
-        let (class, _) = parallel.material_side().map_err(sliver)?;
+        goes_with_its_material(parallel, classes, k).map_err(sliver)?;
         readings.push(WallReading::InPlane);
-        classes[k] = class;
-        classes[(k + 1) % n] = class;
     }
     Ok(readings)
+}
+
+/// **A plane face lying in the split plane goes with the material it
+/// bounds** (module docs, rule (a)): both entries of its sector `k` take
+/// the side its material lies on, the sense of the face `parallel`
+/// decided in the plane. It takes that verdict, which is decided over the
+/// face, since the face survives whole as a wall of that side.
+fn goes_with_its_material<T: Decide>(
+    parallel: ParallelFace<T>,
+    classes: &mut [PlaneSide],
+    k: usize,
+) -> Result<(), Indeterminate> {
+    let (class, _) = parallel.material_side()?;
+    let n = classes.len();
+    classes[k] = class;
+    classes[(k + 1) % n] = class;
+    Ok(())
 }
 
 /// Rule (a) at a cone's apex, for the sub-sector between the star's
@@ -364,38 +374,36 @@ pub(super) fn apply_rule_a<T: Decide>(
 /// is extremal, and every such ruling is a bound. At an extremal ruling
 /// `g` the plane's normal has no component round the axis, so the sine
 /// between it and the outward normal along `g` is `|n·ĝ|`, the quantity
-/// the split read the bound's side by, levered at the same reach (the
-/// bound's). So the sub-sector is grazed where the outward
-/// normal along either bounding ray is parallel to the plane's at that
-/// ray's reach (`split_sector_coplanar`) — where the walk read that
-/// entry On — and otherwise clear. The two are not one predicate: the
-/// walk decides a signed side, and this decides a magnitude whose
-/// parallel verdict carries the sense rule (b) reads the material side
-/// by ([`geom_brep::ParallelNormal`]); they share the band, the lever
-/// and, at an extremal ruling, the quantity. The cone is straight along a
-/// ruling, so there is no bend to read: a graze's material side is the
-/// parallel normal's sense, and whether the cone bends into its material
-/// is its sense alone ([`ConeApex::material_inside`], the caller's).
+/// the split read the bound's side by. So the sub-sector is grazed where
+/// the outward normal along either bounding ray is parallel to the
+/// plane's over the face ([`face_alignment`]), and otherwise clear.
+///
+/// A graze is used along the ruling as far as the face runs: the section
+/// does not run along it, and a wall bending away from its material
+/// there refuses the split. A ruling's offset from a plane through the
+/// apex grows linearly along it, so the verdict is levered at the face's
+/// reach from the apex (`reach`), where the walk read the bound's own
+/// side at the bound's reach: the walk's On says nothing parts from the
+/// plane near the apex, and only this says the face does not.
+///
+/// The cone is straight along a ruling, so there is no bend to read: a
+/// graze's material side is the parallel normal's sense, and whether the
+/// cone bends into its material is its sense alone
+/// ([`ConeApex::material_inside`], the caller's).
 fn apex_reading<T: Decide>(
     plane: &SplitPlane<T>,
     apex: &ConeApex<T>,
     bounds: [&Bound<T>; 2],
+    reach: &FaceReach<T>,
     band: Band,
 ) -> Result<WallReading<T>, Indeterminate> {
-    let [first, second] = bounds.map(|bound| {
-        geom_brep::normal_alignment(
-            "split_sector_coplanar",
-            plane.normal.get(),
-            apex.normal_along(bound.dir),
-            bound.reach.lever(),
-            band,
-        )
-    });
+    let [first, second] =
+        bounds.map(|bound| face_alignment(reach, plane.normal, apex.normal_along(bound.dir), band));
     Ok(match (first?, second?) {
-        (NormalAlignment::Parallel(parallel), _) | (_, NormalAlignment::Parallel(parallel)) => {
-            WallReading::Grazed(ParallelFace(parallel))
+        (FaceAlignment::Parallel(parallel), _) | (_, FaceAlignment::Parallel(parallel)) => {
+            WallReading::Grazed(parallel)
         }
-        (NormalAlignment::Oblique(sine), NormalAlignment::Oblique(_)) => WallReading::Clear(sine),
+        (FaceAlignment::Oblique(sine), FaceAlignment::Oblique(_)) => WallReading::Clear(sine),
     })
 }
 
@@ -412,34 +420,6 @@ pub(super) enum WallReading<T: Real> {
     /// A plane face lying in the plane, both of whose sector's entries this
     /// rule reclassified, so neither reaches rule (b).
     InPlane,
-}
-
-/// A face whose outward normal rule (a) decided parallel to the split
-/// plane's over its face extent (`split_sector_coplanar` decided zero),
-/// carrying that verdict with the plane normal and band it was decided
-/// against ([`geom_brep::ParallelNormal`]).
-#[derive(Clone, Copy, Debug)]
-pub(super) struct ParallelFace<T: Real>(geom_brep::ParallelNormal<T>);
-
-impl<T: Decide> ParallelFace<T> {
-    /// Which side of the plane the face's material lies on, with the sense
-    /// margin it was decided on: the F3 sense of `dir = +n_SP` against the
-    /// face (module docs), `Exits` ⇒ Below.
-    ///
-    /// Exactly one of the two vectors carries an orientation (S10), and
-    /// the types say which. The face's normal is its outward normal,
-    /// minted from chart × sense in `crate::sector_face::resolve`, so the
-    /// verdict inverts on a reversed face. The split plane's normal
-    /// DEFINES the Above/Below convention and carries no sense to thread,
-    /// so it travels as a bare vector in the `dir` slot.
-    fn material_side(self) -> Result<(PlaneSide, MarginDiag), Indeterminate> {
-        let (sense, margin) = self.0.sense().map_err(|escalation| escalation.diag())?;
-        let side = match sense {
-            ParallelSense::Exits => PlaneSide::Below,
-            ParallelSense::Enters => PlaneSide::Above,
-        };
-        Ok((side, margin))
-    }
 }
 
 /// Whether `edge` is a straight line: the shape of the contact a plane
@@ -641,9 +621,9 @@ fn tangency_readings<T: Decide>(a: WallReading<T>, b: WallReading<T>) -> Tangenc
     match (a, b) {
         (WallReading::Grazed(wall), WallReading::Clear(clear))
         | (WallReading::Clear(clear), WallReading::Grazed(wall)) => TangencyReadings {
-            tangent: wall.0.margin(),
+            tangent: wall.margin(),
             clear,
-            band: wall.0.band(),
+            band: wall.band(),
         },
         (a, b) => unreachable!(
             "two faces' verdicts differ only where one is grazed and the other clear: {a:?}, {b:?}"
@@ -849,7 +829,7 @@ mod tests {
         };
         let plane = corner_plane((1.0, 2.0, 3.0));
         let readings: Vec<_> = (0..star.bounds.len())
-            .map(|_| reading(&plane, n_wall, 1.0, band))
+            .map(|_| reading((&body, vertex, wall), &plane, n_wall, band))
             .collect();
         assert!(
             matches!(readings[k], WallReading::Clear(_)),
@@ -954,20 +934,19 @@ mod tests {
             .expect("a face at the corner has that normal")
     }
 
-    /// What rule (a) reads of a face with outward normal `n` over `arm`
-    /// against `plane` at `band`: grazed where parallel, clear otherwise.
+    /// What rule (a) reads of `face` at its `vertex`, with outward normal
+    /// `n` there, against `plane` at `band`, through its door: grazed
+    /// where parallel over the face, clear otherwise.
     fn reading(
+        (body, vertex, face): (&Body<f64>, VertexKey, FaceKey),
         plane: &SplitPlane<f64>,
         n: geom_brep::OutwardNormal<f64>,
-        arm: f64,
         band: Band,
     ) -> WallReading<f64> {
-        let arm = geom_core::test_support::fixture_lever(arm);
-        match geom_brep::normal_alignment("split_sector_coplanar", plane.normal.get(), n, arm, band)
-            .unwrap()
-        {
-            NormalAlignment::Parallel(p) => WallReading::Grazed(ParallelFace(p)),
-            NormalAlignment::Oblique(sine) => WallReading::Clear(sine),
+        let reach = FaceReach::from_vertex(body, vertex, face, band).unwrap();
+        match face_alignment(&reach, plane.normal, n, band).unwrap() {
+            FaceAlignment::Parallel(p) => WallReading::Grazed(p),
+            FaceAlignment::Oblique(sine) => WallReading::Clear(sine),
         }
     }
 
@@ -1093,14 +1072,14 @@ mod tests {
     ///   `±√2`, under either normal;
     /// - two faces of which only one is grazed refuse as
     ///   [`SectorReading::SmoothEdgeDisagrees`] with both sine margins, in
-    ///   either order; two grazed faces (one over an arm of √2, the other
-    ///   of 3) and two clear ones answer.
+    ///   either order; two grazed faces and two clear ones answer.
     #[test]
     fn a_grazed_walls_reading_refuses_by_how_it_stands() {
         use geom_core::Vec3;
         let (body, vertex, orbit) = cube_corner();
         let (hx, nx) = face_he(&body, vertex, &orbit, Vec3::new(-1.0, 0.0, 0.0));
         let (hy, ny) = face_he(&body, vertex, &orbit, Vec3::new(0.0, -1.0, 0.0));
+        let [fx, fy] = [hx, hy].map(|he| crate::sector_face::face_of(&body, vertex, he));
         let root2 = 2.0f64.sqrt();
         let short = Band::new(1.1, 1.3).unwrap();
         for n in DIAGONALS.into_iter().filter(|n| n.0 != 0.0) {
@@ -1110,7 +1089,7 @@ mod tests {
                 let got = wall_graze(
                     &body,
                     vertex,
-                    &[(hx, reading(&plane, nx, root2, short))],
+                    &[(hx, reading((&body, vertex, fx), &plane, nx, short))],
                     side,
                 );
                 match got {
@@ -1130,10 +1109,9 @@ mod tests {
                     PlaneSide::Below
                 };
                 let label = format!("zero {zero:e}, normal {s}·x");
-                let (gx, gx3, cy) = (
-                    reading(&plane, nx, root2, band),
-                    reading(&plane, nx, 3.0, band),
-                    reading(&plane, ny, root2, band),
+                let (gx, cy) = (
+                    reading((&body, vertex, fx), &plane, nx, band),
+                    reading((&body, vertex, fy), &plane, ny, band),
                 );
                 assert!(matches!(gx, WallReading::Grazed(_)), "{label}");
                 assert!(matches!(cy, WallReading::Clear(_)), "{label}");
@@ -1178,11 +1156,11 @@ mod tests {
                     }
                 }
                 assert_eq!(
-                    wall_graze(&body, vertex, &[(hx, gx), (hy, gx3)], material).ok(),
+                    wall_graze(&body, vertex, &[(hx, gx), (hy, gx)], material).ok(),
                     Some(material),
                     "{label}: both grazed"
                 );
-                let cx = reading(&corner_plane((0.0, s, 0.0)), nx, root2, band);
+                let cx = reading((&body, vertex, fx), &corner_plane((0.0, s, 0.0)), nx, band);
                 assert_eq!(
                     wall_graze(&body, vertex, &[(hx, cx), (hy, cy)], material).ok(),
                     Some(material.opposite()),
