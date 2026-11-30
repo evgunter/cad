@@ -6968,8 +6968,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         (x_is, x, x_rows),
                         view.record().surface,
                         (y, y_row),
-                        evidence.events,
-                        evidence.touches,
+                        evidence,
                         band,
                         &mut section_charts,
                         &axes,
@@ -7394,7 +7393,7 @@ fn ball_may_reach<T: Decide>(
 /// **Whether every face on `x`'s sphere `surface` is certified apart
 /// from `y`'s face `y_row`**, whose carrier the sphere crosses or
 /// touches: the section certificate's walk ([`walk_pairs`]) over those
-/// pairs but the decided point touches `touches` (`point_touch`), with
+/// pairs but `evidence`'s decided point touches (`point_touch`), with
 /// the sweep's touches as its events. Each refusing pair's
 /// face of `x` and its refusal, in arena order: empty when every pair
 /// clears, and the first is the cause.
@@ -7406,13 +7405,13 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (x_is, x, x_rows): (Operand, &Body<T>, &[FaceRow<T>]),
     surface: SurfaceKey,
     (y, y_row): (&Body<T>, &FaceRow<T>),
-    events: &BTreeSet<(FaceKey, FaceKey)>,
-    touches: &[(FaceKey, FaceKey)],
+    evidence: &Evidence<'_>,
     band: Band,
     charts: &mut ChartCache,
     axes: &crate::separating::OperandAxes<T>,
 ) -> Result<Vec<(FaceKey, SectionRefusal)>, BooleanError> {
     let on_sphere = x_rows.iter().filter(|r| r.key == surface);
+    let (events, touches) = (evidence.events, evidence.touches);
     let admit = |fa: &FaceRow<T>, fb: &FaceRow<T>| !touches.contains(&(fa.face, fb.face));
     let pairs = match x_is {
         Operand::A => walk_pairs(
