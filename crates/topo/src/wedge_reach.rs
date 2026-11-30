@@ -637,3 +637,116 @@ pub(crate) fn spanned<T: Decide>(edges: &[Used<T>], carrier: &Curve3<T>) -> Opti
     }
     geom_brep::oval_clearance(carrier, line)
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rows {
+    use super::*;
+
+    fn edge(n: u64) -> EdgeKey {
+        EdgeKey::from(slotmap::KeyData::from_ffi(n | (1 << 32)))
+    }
+
+    fn vertex(n: u64) -> VertexKey {
+        VertexKey::from(slotmap::KeyData::from_ffi(n | (1 << 32)))
+    }
+
+    /// The unit circle's point at `k` quarter turns.
+    fn at(k: u64) -> Point3<f64> {
+        let t = core::f64::consts::FRAC_PI_2 * k as f64;
+        Point3::new(t.cos(), t.sin(), 0.0)
+    }
+
+    /// The unit circle's quarter arc from `k` quarter turns on, as the
+    /// edge `k + 1` between the vertices `k + 1` and `k + 2` (mod 4).
+    fn quarter(k: u64, uses: usize) -> (EdgeKey, Part<f64>) {
+        let circle = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            1.0,
+            Vec3::unit_x(),
+        );
+        let h = core::f64::consts::FRAC_PI_2;
+        let span = (h * k as f64, h * (k + 1) as f64);
+        let part = Part {
+            ends: [vertex(k + 1), vertex((k + 1) % 4 + 1)],
+            uses,
+            chords: Some(Rc::new(geom_brep::Chords::of(&circle, span))),
+        };
+        (edge(k + 1), part)
+    }
+
+    /// A face bounded by the quarter arcs `arcs` of the unit circle.
+    fn face(arcs: &[u64]) -> Keyed<f64> {
+        Keyed {
+            edges: arcs.iter().map(|&k| quarter(k, 1)).collect(),
+            vertices: arcs
+                .iter()
+                .flat_map(|&k| [(vertex(k + 1), at(k)), (vertex((k + 1) % 4 + 1), at(k + 1))])
+                .collect(),
+        }
+    }
+
+    /// **What two faces share is every cell on both, not one edge's own
+    /// ends.** A cap on a rim cut into four arcs:
+    /// - against a wall that holds the whole rim, no part of the cap's
+    ///   boundary fails to meet what they share, and the cap has no near
+    ///   run from any arc: it runs to its own far side;
+    /// - against a wall that holds the first arc alone (the wall cut in
+    ///   four too), the arc across the rim is a part that does not meet
+    ///   it, `√2` off: the chord from the first arc's end;
+    /// - read by the edge alone, as a fixture with no partner is, the
+    ///   same `√2`;
+    /// - across a seam, an edge the face uses twice is shared and one it
+    ///   uses once is not.
+    ///
+    /// Red if the first reads `√2` (what meets is then one edge's ends,
+    /// and a rim in sixty-four arcs would read a sixty-fourth of a turn).
+    #[test]
+    fn what_two_faces_share_is_every_cell_on_both() {
+        let cap = face(&[0, 1, 2, 3]);
+        let near = |beside: &Beside<'_, f64>| {
+            cap.near_from_edge(edge(1), beside)
+                .expect("the arc is on the cap")
+                .map(|run| run.length())
+        };
+        assert_eq!(near(&Beside::Face(&face(&[0, 1, 2, 3]))), None, "a whole wall");
+        let chord = 2.0_f64.sqrt();
+        for (what, got) in [
+            ("a quarter wall", near(&Beside::Face(&face(&[0])))),
+            ("the edge alone", near(&Beside::Alone)),
+        ] {
+            let got = got.unwrap_or_else(|| panic!("{what}: a near run"));
+            assert!(got <= chord + 1e-12 && got > chord * 0.99, "{what}: {got}");
+        }
+        let mut seamed = face(&[0, 1, 2, 3]);
+        for k in [0, 2] {
+            let (key, part) = quarter(k, 2);
+            seamed.edges.insert(key, part);
+        }
+        assert_eq!(
+            seamed
+                .near_from_edge(edge(1), &Beside::Itself)
+                .expect("the arc is on the face")
+                .map(|run| run.length()),
+            None,
+            "across a seam: the two edges used twice hold every vertex"
+        );
+        assert!(cap.near_from_edge(edge(9), &Beside::Alone).is_none(), "off the face");
+    }
+
+    /// **From a vertex the parts are those that do not hold it**: the
+    /// cap's first vertex stands `√2` from the two arcs that end
+    /// elsewhere and from its two neighbours, and 2 from the vertex
+    /// across; the near run is the least, the neighbours'.
+    #[test]
+    fn a_vertexs_strangers_are_the_parts_that_do_not_hold_it() {
+        let cap = face(&[0, 1, 2, 3]);
+        let got = cap
+            .near_from_vertex(vertex(1), at(0))
+            .expect("a near run")
+            .length();
+        let chord = 2.0_f64.sqrt();
+        assert!(got <= chord + 1e-12 && got > chord * 0.99, "{got}");
+    }
+}
