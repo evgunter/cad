@@ -434,7 +434,15 @@ pub fn min_radius_of_curvature_toward<T: Real>(
         // The rest bend toward their inside at their principal radius:
         // a sphere's or a cylinder's radius, a torus's tube, a cone's
         // parallel at `p`; a spline is poison.
-        (_, SurfaceSide::Inner) => crate::curvature_arm::principal_radius(s, p),
+        (
+            Surface::Sphere { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Torus { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_),
+            SurfaceSide::Inner,
+        ) => crate::curvature_arm::principal_radius(s, p),
         (Surface::Nurbs(_) | Surface::Approx(_), SurfaceSide::Outer) => poison(),
     }
 }
