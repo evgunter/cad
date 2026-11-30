@@ -4395,6 +4395,12 @@ impl Harmonic {
     }
 }
 
+/// REVIEW PROBE: an env-switched mutant (`CONE_MUT=<name>`).
+pub(crate) fn mutant(name: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("CONE_MUT").unwrap_or_default()) == name
+}
+
 impl Focal {
     /// **A focal image from its eight numbers**, or `None` where they do
     /// not make the azimuth monotone for every member: every number
@@ -4956,7 +4962,7 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// `a_cone_rectangle_holding_its_apex_is_read_by_no_curved_reading`).
 fn cone_regular(surface: &Surface<Interval>, x: (f64, f64), y: (f64, f64)) -> bool {
     match surface {
-        Surface::Cone { .. } => (y.0 > 0.0 || y.1 < 0.0) && x.1 - x.0 < TURN,
+        Surface::Cone { .. } => mutant("regular_off") || ((y.0 > 0.0 || y.1 < 0.0) && x.1 - x.0 < TURN),
         _ => true,
     }
 }
@@ -5892,7 +5898,11 @@ fn reading(piece: &Piece<'_>, c: Corner) -> Option<Reading> {
         };
         match (s, curve) {
             (Surface::Cylinder { .. }, Some(c @ ChartCurve::Harmonic(_)))
-            | (Surface::Cone { .. }, Some(c @ ChartCurve::Focal(_))) => Some(Reading::Line(c)),
+            | (Surface::Cone { .. }, Some(c @ ChartCurve::Focal(_)))
+                if !(mutant("no_line_arm") && matches!(s, Surface::Cone { .. })) =>
+            {
+                Some(Reading::Line(c))
+            }
             (Surface::Torus { .. }, Some(c @ ChartCurve::Wall(_))) if parallel(e) => {
                 Some(Reading::Line(c))
             }
@@ -6375,6 +6385,11 @@ fn present_line_corner<'a>(
     let (held, moving) = (iso.held, iso.held.other());
     let line = placed(surface, iso, sheet, held.of(cell)).ok_or(Unpresented::Structural)?;
     let sigma = face_side(ue, iso, b.orientation()).ok_or(Unpresented::Local)?;
+    let sigma = if matches!(surface, Surface::Cone { .. }) && mutant("side_flip_line") {
+        -sigma
+    } else {
+        sigma
+    };
     let [i0, i1] = ue.image.ok_or(Unpresented::Local)?;
     let (mlo, mhi) = moving.of(cell);
     let vm = iso.moving(if e.ends[0] == c.vertex { i0 } else { i1 });
@@ -6893,7 +6908,9 @@ fn leaves_line(
     // any rate — from being read as the run.
     for c in copies(periodic, reach, r).ok_or(Unpresented::Local)? {
         if c != k {
-            if copy_misses(h, (t0, t1), c, r) {
+            if copy_misses(h, (t0, t1), c, r)
+                || (mutant("copies_skip") && matches!(h, ChartCurve::Focal(_)))
+            {
                 continue;
             }
             return Err(Unpresented::Local);
@@ -6926,6 +6943,9 @@ fn leaves_line(
                 todo.push((near, depth + 1));
                 true
             };
+            if mutant("leaves_any") && matches!(h, ChartCurve::Focal(_)) {
+                continue;
+            }
             if gone {
                 if split(&mut todo) {
                     continue;

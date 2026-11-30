@@ -8756,3 +8756,24 @@ fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
         }
     }
 }
+
+/// REVIEW PROBE: each leg of the base-cut row, its class printed, so a
+/// mutant's effect is read leg by leg and not at the first assertion.
+#[test]
+fn review_probe_base_cut_legs() {
+    for cut in [
+        BASE_CUT_NEAR_FLAT,
+        BASE_CUT_NEAR_FLAT_OFF_GRID,
+        BASE_CUT_UPRIGHT,
+        BASE_CUT_UPRIGHT_OFF_GRID,
+    ] {
+        for pose in SPLIT_POSES {
+            let body = split_cone::<f64>(cut, pose);
+            println!(
+                "[rp] {cut:?} {pose:?}: f64 {} | Interval {:?}",
+                door_class(&body),
+                twin_class(cut, pose)
+            );
+        }
+    }
+}

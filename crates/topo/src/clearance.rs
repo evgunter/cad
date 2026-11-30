@@ -4424,7 +4424,11 @@ fn row_of<T: CertifiedBounds>(
 ) -> Option<Row> {
     if !monotone_line(pcurve, lift) {
         let t = Interval::from_bounds(t0.lo(), t1.hi());
-        return Some(Row::Bulging(curve_of(pcurve, lift)?.at(t)));
+        let curve = curve_of(pcurve, lift)?;
+        if matches!(curve, injective::ChartCurve::Focal(_)) && injective::mutant("extent_as_ends") {
+            return Some(Row::Ends(ends));
+        }
+        return Some(Row::Bulging(curve.at(t)));
     }
     Some(Row::Ends(ends))
 }
