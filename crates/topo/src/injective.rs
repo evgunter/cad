@@ -23477,6 +23477,103 @@ mod margin_reach_rows {
             band(),
         )
     }
+    fn rv_fold_oriented(
+        x_sense: bool,
+        y_sense: bool,
+        swap: bool,
+        phi: f64,
+        class: Option<crate::EdgeClass>,
+        folded_near: bool,
+        second: bool,
+    ) -> Outcome {
+        let o = [0.0; 3];
+        let classed = |b: Boundary| {
+            let b = match class {
+                Some(class) => b.with_class(key(1), class),
+                None => b,
+            };
+            if second {
+                b.with_class(
+                    key(2),
+                    crate::EdgeClass::Crease(geom_brep::Convexity::Convex),
+                )
+            } else {
+                b
+            }
+        };
+        let rims = |to: [f64; 3]| {
+            let mut rims = vec![line(1, [1, 2], o, [1.0, 0.0, 0.0])];
+            if second {
+                rims.push(line(2, [2, 9], [1.0, 0.0, 0.0], to));
+            }
+            rims
+        };
+        let x = classed(boundary(
+            rims([1.0, 1.0, 0.0]),
+            &[
+                (1, o),
+                (2, [1.0, 0.0, 0.0]),
+                (3, [1.0, 1.0, 0.0]),
+                (4, [0.0, 1.0, 0.0]),
+            ],
+        ));
+        let y = classed(boundary(
+            rims([0.5, phi.cos(), phi.sin()]),
+            &[
+                (1, o),
+                (2, [1.0, 0.0, 0.0]),
+                (5, [0.5, phi.cos(), phi.sin()]),
+            ],
+        ));
+        let (mut x, mut y) = (x, y);
+        x.sense = x_sense;
+        y.sense = y_sense;
+        let (sx, sy) = (floor(), folded(phi));
+        let here = Local {
+            edges: vec![0],
+            vertices: Vec::new(),
+        };
+        let near = Near {
+            edges: if second {
+                vec![(0, 0), (1, 1)]
+            } else {
+                vec![(0, 0)]
+            },
+            vertices: Vec::new(),
+        };
+        let cell = ((0.4, 0.6), (0.0, 0.1));
+        let away = Local::default();
+        let (a, b) = (
+            piece(1, &sx, &x, &here, cell),
+            piece(2, &sy, &y, if folded_near { &here } else { &away }, cell),
+        );
+        if swap {
+            certify_pair(&b, &a, &near, band())
+        } else {
+            certify_pair(&a, &b, &near, band())
+        }
+    }
+
+    /// REVIEW PROBE (embed/verdict-read-review-ed8dc0): `fold_read`'s
+    /// fold under each orientation of its two faces, in either order,
+    /// under each turn. A measurement, no assertion.
+    #[test]
+    fn rv_probe_fold_read_orientations() {
+        use geom_brep::Convexity as V;
+        for (xs, ys, what) in [
+            (true, true, "as the fixture (floor +z, fold (0,-s,c))"),
+            (false, true, "a sliver: floor -z, fold (0,-s,c)"),
+            (true, false, "its complement: floor +z, fold (0,s,-c)"),
+            (false, false, "floor -z, fold (0,s,-c)"),
+        ] {
+            for swap in [false, true] {
+                for turn in [V::Concave, V::Convex] {
+                    let got = rv_fold_oriented(xs, ys, swap, 0.5, Some(crate::EdgeClass::Crease(turn)), true, false);
+                    println!("[rv-fold] {what} swap={swap} {turn:?}: {got:?}");
+                }
+            }
+        }
+    }
 
     /// **A strip in band with an ear a metre off its edge's line reads
     /// the ear's run.** The ruling's flat strip (`1e-7` wide, leaving
