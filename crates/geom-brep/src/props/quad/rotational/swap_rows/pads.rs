@@ -27,7 +27,7 @@ fn pad_of(face: &RotationalFaceQ) -> f64 {
         .map(|edges| {
             edges
                 .iter()
-                .map(|e| edge_entry(e, face.chart).unwrap())
+                .map(|e| edge_entry(e, face.chart, None).unwrap())
                 .collect()
         })
         .collect();

@@ -20,9 +20,10 @@ use sweep::ExtrudeSide;
 use crate::common::approx::band;
 use geom_core::{Point2, Tol};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use sweep::blend::battery::{Chain, ChainClosure, Convexity};
+use sweep::blend::battery::Convexity;
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{BlendError, BlendRefusal};
+use sweep::blend::{Chain, ChainClosure};
 use sweep::test_support::{
     bored_block_of_arcs, boss_of_arcs, circle_arcs_at_z, disc_of_arcs, pocket_of_arcs,
     walked_chains, wedge_fill,
