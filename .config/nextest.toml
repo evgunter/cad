@@ -576,8 +576,12 @@ failure-output = "immediate-final"
 # carriers its closed forms are kept for (a local debug run):
 #    1.29 s  geom-brep within_band::rows::a_thin_rings_villarceau_circle_refuses_at_the_kernel_limit
 #    7.51 s  geom-brep within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
+# A thin torus's Villarceau arc read to limb 2's kernel limit, the
+# coaxial circle certified beside it (a local debug run):
+#    0.42 s  geom-brep::all closed_form_limb2::a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite
 default-filter = """
 not (
+  (binary_id(geom-brep::all) & test(=closed_form_limb2::a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite)) |
   (binary_id(geom-brep) & (test(=within_band::rows::a_thin_rings_villarceau_circle_refuses_at_the_kernel_limit) | test(=within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses))) |
   (binary_id(sweep::all) & (test(=lamina_annulus::a_second_ring_beside_a_ring_hosted_rim_is_metered_at_its_deepest_edge) | test(=lamina_annulus::each_flange_rim_carves_at_the_pappus_closed_form) | test(=lamina_annulus::a_two_annuli_laminas_outer_and_ring_hosted_rims_carve) | test(=lamina_annulus::each_washer_rim_and_rim_set_carves_at_the_pappus_closed_form) | test(=closed_chain_junctions::n_arc_bores_and_boss_feet_carve_the_ladder_at_their_closed_forms) | test(=lamina_annulus::a_notched_bore_ring_is_metered_edge_by_edge_against_the_outer_rims_trim) | test(=review_closed_chain_junctions_r2_probes::r2_rims_one_n_past_the_suite_carve_at_the_homed_oracle) | test(=review_closed_chain_junctions_r1_probes::r1_fixture_volumes_and_convexities_are_the_bodys) | test(=verbs_arms1_r1_probes::both_zone_rims_in_one_call_match_the_sequential_composition))) |
   (binary_id(sweep::all) & test(=band_planar_mitre::concave_mitres_beside_an_island_refuse_where_their_bands_reach_it)) |
