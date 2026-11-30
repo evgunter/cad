@@ -549,11 +549,14 @@ impl Settle {
     }
 
     /// **The question this predicate is asked as**, spending at most
-    /// `budget` readings of the measured surface to resolve it: a
-    /// measurement reads its surface once (that reading counted), then
-    /// refines where its enclosure is widest. There is no default. A
-    /// budget under one reading is refused (`measure_refusal`
-    /// `"budget"`).
+    /// `budget` readings of the measured surface to resolve it. A
+    /// reading is every face's first round, and every measurement door
+    /// here continues a quadrature the validity gate already ran
+    /// (`Body.mass_properties`, `Body.validate_geometric_measured`,
+    /// `StepImport.measure`), so the budget is spent past the rounds the
+    /// gate ran: `within(1.0)` already refines. It refines where the
+    /// enclosure is widest. There is no default. A budget under one
+    /// reading is refused (`measure_refusal` `"budget"`).
     fn within(&self, budget: f64) -> Question {
         Question {
             settle: self.0,
@@ -766,6 +769,11 @@ impl Body {
     /// `question`, is the measurement — one quadrature. A body the gate
     /// refuses raises the gate's `ValidationError` (door
     /// `validate_geometric`) rather than being measured.
+    ///
+    /// The question is a continuation: the gate already read the
+    /// surface, so `budget` readings are spent past the gate's rounds,
+    /// and `within(1.0)` already refines. A budget under one reading
+    /// raises before the gate runs.
     fn mass_properties(&self, py: Python<'_>, question: Question) -> PyResult<MassMeasurement> {
         self.validate_geometric_measured(py, question)
     }
@@ -829,35 +837,28 @@ impl Body {
     /// A resolution the quadrature cannot reach is no refusal: the
     /// `MassMeasurement`'s `stop` is `"floor"` or `"wall"`, and its enclosure
     /// is the bracket it reached.
+    ///
+    /// The question is a continuation: the gate already read the
+    /// surface, so `budget` readings are spent past the gate's rounds,
+    /// and `within(1.0)` already refines. A budget under one reading
+    /// raises before the gate runs.
     fn validate_geometric_measured(
         &self,
         py: Python<'_>,
         question: Question,
     ) -> PyResult<MassMeasurement> {
-        // The budget is refused before the gate reads anything.
-        question
-            .asked()
-            .budget
-            .checked()
-            .map_err(|err| measurement_err(py, &err))?;
-        let tol = Tol::witness();
-        let certificate = match topo::validate_geometric_certificate(&self.inner, tol) {
-            Ok(certificate) => certificate,
+        match crate::gated::gated_measurement(&self.inner, question.asked(), Tol::witness()) {
+            Ok(measured) => Ok(MassMeasurement::from(measured)),
             // The gate that spoke is `validate_geometric`, and that is
             // the tag its refusal carries: a caller reading `door`
             // learns which gate refused, not which door it called.
-            Err(failures) => {
-                return Err(Self::validator_err(
-                    py,
-                    ValidationRefusal::Geometric,
-                    &failures,
-                )?);
-            }
-        };
-        certificate
-            .measure(question.asked())
-            .map(MassMeasurement::from)
-            .map_err(|err| measurement_err(py, &err))
+            Err(crate::gated::GatedRefusal::Gate(failures)) => Err(Self::validator_err(
+                py,
+                ValidationRefusal::Geometric,
+                &failures,
+            )?),
+            Err(crate::gated::GatedRefusal::Measure(err)) => Err(measurement_err(py, &err)),
+        }
     }
 
     /// **Tier 3′** — the ladder's fourth rung: tier 3's whole local
@@ -2662,7 +2663,9 @@ pub(crate) struct ImportReport {
 #[pymethods]
 impl ImportReport {
     /// The body measured under `question` through the at-rest gate's own
-    /// certificate of it, continuing the rounds the gate took.
+    /// certificate of it, continuing the rounds the gate took: a
+    /// continuation, so `budget` readings are spent past the gate's
+    /// rounds, and `within(1.0)` already refines.
     ///
     /// # Errors
     ///

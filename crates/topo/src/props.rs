@@ -3617,6 +3617,93 @@ mod continuation_refusal_order_tests {
             .expect_err("the skeletal face refuses when resumed")
     }
 
+    /// **A refused window is charged exactly the rounds it ran**
+    /// ([`BatchRead::charge`]): a rational quarter cylinder, its lane's
+    /// round asked by the walk's window and its caller refusing after the
+    /// round ran, is charged that round's work — what the same window
+    /// spends where the caller does not refuse, and more than nothing.
+    #[test]
+    fn a_refused_window_is_charged_the_rounds_it_ran() {
+        use geom_brep::props::quad::{PatchNet, nurbs_patch_face_rounds};
+        use geom_core::spline::KnotVector;
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).expect("ku");
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
+        let p = |x: f64, y: f64, z: f64| [x, y, z].map(Interval::from_f64);
+        let control = vec![
+            p(1.0, 0.0, 0.0),
+            p(1.0, 0.0, 1.0),
+            p(1.0, 1.0, 0.0),
+            p(1.0, 1.0, 1.0),
+            p(0.0, 1.0, 0.0),
+            p(0.0, 1.0, 1.0),
+        ];
+        let w = core::f64::consts::FRAC_1_SQRT_2;
+        let weights = [1.0, 1.0, w, w, 1.0, 1.0];
+        let net = PatchNet::new(&ku, &kv, &control, &weights).expect("the net");
+        let band = Band::linear(Tol::witness()).expect("the band");
+        let lane = |window: RoundWindow, refuse: bool| {
+            nurbs_patch_face_rounds::<f64>(
+                &net,
+                (0.0, 1.0, 0.0, 1.0),
+                4.0,
+                0.0,
+                band,
+                window,
+                &mut |_, _| {
+                    if refuse {
+                        Err(PropsError::Unimplemented)
+                    } else {
+                        Ok(false)
+                    }
+                },
+            )
+        };
+        let mut body = Body::<f64>::new();
+        let face = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .expect("a face key")
+            .face;
+        let mut runs = vec![run_of(face, LaneStop::Refinable)];
+        let mut spend = Spend {
+            budget: 1 << 30,
+            spent: 0,
+        };
+        let asked = std::sync::Mutex::new(None);
+        let refined = refine_batch(&mut runs, &mut spend, |_, run, read| {
+            let FaceRead::Window(window) = read else {
+                panic!("a whole face reads over a window")
+            };
+            assert!(
+                asked.lock().expect("unpoisoned").replace(window).is_none(),
+                "one read"
+            );
+            match lane(window, true) {
+                Ok(answered) => panic!("the caller refuses every round: {answered:?}"),
+                Err(source) => Err(MassPropsError::Face {
+                    face: run.face,
+                    source,
+                }),
+            }
+        });
+        assert!(refined, "the face's next round fits");
+        assert!(
+            runs[0].refused().is_some(),
+            "the caller's refusal stops the face"
+        );
+        let window = asked
+            .into_inner()
+            .expect("unpoisoned")
+            .expect("the walk read the face");
+        let ran = lane(window, false)
+            .expect("unrefused, the window answers")
+            .spent;
+        assert!(ran > 0, "the window ran a round");
+        assert_eq!(
+            spend.spent, ran,
+            "a refused window is charged the rounds it ran, not its budget and not nothing"
+        );
+    }
+
     /// **A face a later round refuses outright stands at the enclosure it
     /// held, and the walk decides on it** (the set walk's rule, as
     /// `PastTarget::refine` had it): the skeletal face holds a round-0

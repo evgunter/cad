@@ -5212,11 +5212,14 @@ class Settle:
         "resolution_finer_than_eps"`)."""
     def within(self, budget: float) -> Question:
         """The question this predicate is asked as, spending at most
-        `budget` readings of the measured surface to resolve it: a
-        measurement reads its surface once (that reading counted), then
-        refines where its enclosure is widest. There is no default. A
-        budget under one reading raises (`measure_refusal ==
-        "budget"`)."""
+        `budget` readings of the measured surface to resolve it. A
+        reading is every face's first round, and every measurement
+        door here continues a quadrature the validity gate already ran
+        (`Body.mass_properties`, `Body.validate_geometric_measured`,
+        `StepImport.measure`), so the budget is spent past the rounds
+        the gate ran: `within(1.0)` already refines. It refines where
+        the enclosure is widest. There is no default. A budget under one
+        reading raises (`measure_refusal == "budget"`)."""
 
 class Question:
     """A measurement's question: its predicate and the budget its
@@ -5277,7 +5280,12 @@ class Body:
         as that door reports them) instead of being measured. A
         resolution the quadrature cannot reach is not a refusal: the
         `MassMeasurement`'s `stop` is `"floor"` or `"wall"`, and its
-        enclosure is the bracket it reached."""
+        enclosure is the bracket it reached.
+
+        The question is a continuation: the gate already read the
+        surface, so `budget` readings are spent past the gate's rounds,
+        and `within(1.0)` already refines. A budget under one reading
+        raises before the gate runs."""
     def validate(self) -> None: ...
     def validate_closed(self) -> None: ...
     def validate_geometric(self) -> None: ...
@@ -5290,6 +5298,11 @@ class Body:
         certificate the gate decided the sign on and continues that
         quadrature under `question`. `mass_properties(question)` is this
         door.
+
+        The question is a continuation: the gate already read the
+        surface, so `budget` readings are spent past the gate's rounds,
+        and `within(1.0)` already refines. A budget under one reading
+        raises before the gate runs.
 
         A measurement that cannot be made raises `ValidationError` with
         `reason == "mass_properties_failed"` and `measure_refusal`
@@ -5465,7 +5478,11 @@ class ImportReport:
     def measure(self, question: Question) -> MassMeasurement:
         """The body measured under `question` through the gate's
         certificate. Raises as `Body.validate_geometric_measured`'s
-        measurement does."""
+        measurement does.
+
+        The question is a continuation: the import's gate already read
+        the surface, so `budget` readings are spent past its rounds, and
+        `within(1.0)` already refines."""
     @property
     def eps_in(self) -> float: ...
     @property
