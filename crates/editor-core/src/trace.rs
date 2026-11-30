@@ -403,15 +403,12 @@ pub fn pen_fault(shapes: &[crate::StepShape], loop_: u32) -> Option<TraceRefusal
 ///
 /// [`ProgramResolveFault::Expr`] for an expression that does not resolve, and
 /// [`ProgramResolveFault::Trace`] for a step whose trace refuses.
-pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar>(
+pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar + geom_brep::ScalarLanes>(
     steps: &[ProgramStep],
     env: &VarEnv<T>,
     loop_: u32,
     traces: Option<&Traces<'_, T>>,
-) -> Result<Vec<Step<T>>, ProgramResolveFault>
-where
-    T: geom_brep::ScalarLanes,
-{
+) -> Result<Vec<Step<T>>, ProgramResolveFault> {
     let mut out: Vec<Step<T>> = Vec::with_capacity(steps.len());
     // The crossing the previous piece ran onto: its face, and the face's
     // outward gradient there, in the body's coordinates.

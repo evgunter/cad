@@ -676,15 +676,12 @@ pub(crate) fn read_directly_off<P>(
 ///
 /// [`read_off_body`]'s, where the cell has no such pose; the direction
 /// door's refusal of a carried direction.
-pub(crate) fn read_off_cell<T: crate::mate::SolveScalar>(
+pub(crate) fn read_off_cell<T: crate::mate::SolveScalar + geom_brep::ScalarLanes>(
     seat: crate::eval::Seat<'_, T>,
     ent: names::EntityRef,
     kind: VarKind,
     band: geom_core::Band,
-) -> Result<crate::eval::measure::Carrier<'static, T>, NodeErrorKind>
-where
-    T: geom_brep::ScalarLanes,
-{
+) -> Result<crate::eval::measure::Carrier<'static, T>, NodeErrorKind> {
     let body = seat.body();
     let own = read_off_body(body, ent.key, kind, band)?;
     let at = |value: &PoseValue<T>| {

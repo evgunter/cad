@@ -1972,14 +1972,11 @@ impl LoopProgram {
     /// # Errors
     ///
     /// [`ProgramResolveFault`].
-    pub fn resolve<T: profile::ArcCarrierScalar>(
+    pub fn resolve<T: profile::ArcCarrierScalar + geom_brep::ScalarLanes>(
         &self,
         env: &VarEnv<T>,
         loop_: u32,
-    ) -> Result<Vec<Step<T>>, ProgramResolveFault>
-    where
-        T: geom_brep::ScalarLanes,
-    {
+    ) -> Result<Vec<Step<T>>, ProgramResolveFault> {
         self.resolve_with(env, loop_, None)
     }
 
@@ -2016,15 +2013,12 @@ impl LoopProgram {
     ///
     /// [`ProgramResolveFault`]: the failing slot plus the evaluator's refusal,
     /// unaltered, or a trace step's refusal.
-    pub fn resolve_with<T: profile::ArcCarrierScalar>(
+    pub fn resolve_with<T: profile::ArcCarrierScalar + geom_brep::ScalarLanes>(
         &self,
         env: &VarEnv<T>,
         loop_: u32,
         traces: Option<&crate::trace::Traces<'_, T>>,
-    ) -> Result<Vec<Step<T>>, ProgramResolveFault>
-    where
-        T: geom_brep::ScalarLanes,
-    {
+    ) -> Result<Vec<Step<T>>, ProgramResolveFault> {
         match self {
             LoopProgram::Chain(steps) if self.runs_from_the_pen() => {
                 crate::trace::resolve_chain(steps, env, loop_, traces)
@@ -2090,13 +2084,10 @@ impl LoopProgram {
 /// # Errors
 ///
 /// [`LoopProgram::resolve`]'s.
-pub fn resolve_loops<T: profile::ArcCarrierScalar>(
+pub fn resolve_loops<T: profile::ArcCarrierScalar + geom_brep::ScalarLanes>(
     loops: &[LoopProgram],
     env: &VarEnv<T>,
-) -> Result<Vec<Vec<Step<T>>>, ProgramResolveFault>
-where
-    T: geom_brep::ScalarLanes,
-{
+) -> Result<Vec<Vec<Step<T>>>, ProgramResolveFault> {
     loops
         .iter()
         .enumerate()
@@ -2170,13 +2161,10 @@ impl ProfileProgram {
     /// # Errors
     ///
     /// [`LoopProgram::resolve`]'s.
-    pub fn resolve<T: profile::ArcCarrierScalar>(
+    pub fn resolve<T: profile::ArcCarrierScalar + geom_brep::ScalarLanes>(
         &self,
         env: &VarEnv<T>,
-    ) -> Result<Vec<Vec<Step<T>>>, ProgramResolveFault>
-    where
-        T: geom_brep::ScalarLanes,
-    {
+    ) -> Result<Vec<Vec<Step<T>>>, ProgramResolveFault> {
         resolve_loops(&self.loops, env)
     }
 
@@ -2186,14 +2174,11 @@ impl ProfileProgram {
     /// # Errors
     ///
     /// [`LoopProgram::resolve_with`]'s.
-    pub fn resolve_with<T: profile::ArcCarrierScalar>(
+    pub fn resolve_with<T: profile::ArcCarrierScalar + geom_brep::ScalarLanes>(
         &self,
         env: &VarEnv<T>,
         traces: Option<&crate::trace::Traces<'_, T>>,
-    ) -> Result<Vec<Vec<Step<T>>>, ProgramResolveFault>
-    where
-        T: geom_brep::ScalarLanes,
-    {
+    ) -> Result<Vec<Vec<Step<T>>>, ProgramResolveFault> {
         self.loops
             .iter()
             .enumerate()

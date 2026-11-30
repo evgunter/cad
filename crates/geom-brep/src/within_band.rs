@@ -8,7 +8,7 @@
 //! in order, and each stage proves only the side it answers:
 //!
 //! 1. **The closed-form shapes the kind pair can show**
-//!    ([`crate::curve_face::pose`]'s `closed_form_lies`): the coaxial
+//!    ([`crate::curve_face::pose::closed_form_lies`]): the coaxial
 //!    constant and the meridian deviation of a circle against a torus, the
 //!    first-harmonic constant of a conic against a quadric, and a conic's
 //!    offset from a plane it is parallel to. Each is the one function the

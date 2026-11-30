@@ -1,6 +1,8 @@
 //! Rows of the within-band reader ([`super::read`]) and of the pose's
 //! `Lies`, which is the reader's.
 
+#![allow(clippy::unwrap_used, clippy::print_stdout)]
+
 use geom::{Curve3, Surface};
 use geom_core::{Band, Dual64, Interval, Point3, Real, Sign, Tol, Vec3};
 
@@ -212,6 +214,10 @@ fn a_thin_rings_villarceau_circle_refuses_at_the_kernel_limit() {
 /// A labelled lying carrier, its surface and its span.
 type Lying = (&'static str, Curve3<f64>, Surface<f64>, (f64, f64));
 
+/// A placement (origin, radius, tube ratio), the carriers there whose
+/// closed form is needed at `f64`, and those needed at `Interval`.
+type Needed = ((Vec3<f64>, f64, f64), &'static [&'static str], &'static [&'static str]);
+
 /// **Where a closed form reads `Lies` and the enclosure alone refuses**,
 /// at `ε` 1e-12: the measured rows that keep each closed-form reading in
 /// the reader's first stage. A ring placed at `o` of radius `k` and tube
@@ -286,7 +292,7 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
     let edgeb = (Vec3::new(500.0, -500.0, 500.0), 450.0, 0.3);
     let edget = (Vec3::new(700.0, 700.0, -700.0), 200.0, 0.005);
     // (placement, the carriers needed at f64, those needed at Interval)
-    let rows: [((Vec3<f64>, f64, f64), &[&str], &[&str]); 5] = [
+    let rows: [Needed; 5] = [
         (
             thin,
             &["torus × coaxial", "torus × meridian"],
