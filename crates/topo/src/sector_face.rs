@@ -545,8 +545,10 @@ fn spline_normal<T: Decide>(
         sense,
         uv,
         [&arriving, &leaving],
-        (own.dir(), next.dir()),
-        geom_brep::sector_shape::CornerArm::of(own.reach(), next.reach()),
+        (
+            (own.dir(), next.dir()),
+            geom_brep::sector_shape::CornerArm::of(own.reach(), next.reach()),
+        ),
         reach,
         band,
     )

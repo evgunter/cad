@@ -660,8 +660,10 @@ pub fn chart_normal_beside<T: Decide>(
     sense: bool,
     (u, v): (T, T),
     bounds: [&crate::ChartWindow<T>; 2],
-    (own, next): (UnitVec3<T>, UnitVec3<T>),
-    arm: crate::sector_shape::CornerArm<T>,
+    ((own, next), arm): (
+        (UnitVec3<T>, UnitVec3<T>),
+        crate::sector_shape::CornerArm<T>,
+    ),
     reach: Lever<T>,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), CreaseReading> {
@@ -1277,8 +1279,7 @@ mod tests {
             true,
             (u, v),
             [&a, &b],
-            (own, next),
-            arm,
+            ((own, next), arm),
             reach,
             band(),
         )
