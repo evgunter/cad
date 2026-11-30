@@ -229,12 +229,13 @@ Branch `tang/pinch-u2c-rims`. A rim through a node builds.
 - **What still refuses, and the two reasons that do not retire.**
   - `NodeWhy::OnBoundary` stands. A bore's mouth through a node refuses
     it, naming the bore in either order
-    (`a_bores_mouth_through_the_nodes_refuses_typed`): along the mouth
+    (`a_bores_mouth_and_a_rods_foot_through_the_nodes_refuse_typed`): along the mouth
     the rod's wall lies inside the bore's material side, so it cuts the
     brick's face in a curve tangent to the mouth at the node, two more
-    germs tied with the rim's, which this design does not build. So do
-    a reflex or curved neighbour of the wall at the node, and the
-    untagged node on an edge along a branch
+    germs tied with the rim's, which this design does not build. So
+    does a rod's foot on a plate, a reflex rim (the same row), a curved
+    neighbour of the wall at the node, and the untagged node on an edge
+    along a branch
     (`an_edge_along_a_branch_through_a_node_refuses_typed`).
   - `NodeWhy::GermOnNode` stands, and no row reaches it, as before U2c
     (`work/sectarms/two-node-reading-arms-no-row-reaches.md`). Every

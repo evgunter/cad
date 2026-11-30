@@ -16,9 +16,10 @@
 //! too, each seam adding its two pieces to its node. A rod capped at the
 //! axes' meeting point has its rim through both nodes, and builds: the
 //! tee, and two rods both capped there, whose caps cross in a line from
-//! node to node. A bore's mouth through a node refuses typed, as does an
-//! edge along one of the section's ellipses, and a seam or a rim near a
-//! node answers alike in either operand order. Rods and bores build in every pairing: two crossing bores, a
+//! node to node. A bore's mouth and a rod's foot on a plate through a
+//! node refuse typed, as does an edge along one of the section's
+//! ellipses, and a seam or a rim near a node answers alike in either
+//! operand order. Rods and bores build in every pairing: two crossing bores, a
 //! slanted bore whose difference is one solid pinched to itself, and a
 //! rod against a bore, each in its row below. The last row turns the rod within a hair of the bore's
 //! axis, where the walls are glued and no node is read: there the
@@ -481,52 +482,74 @@ fn a_rim_through_the_nodes_builds_at_an_oblique_angle() {
     }
 }
 
-/// **A bore's mouth through the nodes refuses typed.** A bore opening in
-/// its brick's face at the axes' meeting point has its mouth circle
-/// through both nodes, as a rod's rim there is. Along the rim a rod's
-/// wall lies inside the other rod's, so its cap meets that wall at the
-/// node alone; along the mouth the bore's wall lies inside the rod's
-/// too, and its material is outside it, so the rod's wall cuts the
-/// brick's face in a curve tangent to the mouth at each node, which no
-/// lane builds: `NodeUnbuilt(OnBoundary)`, naming the bore in either
-/// operand order, the rod through or capped there itself. Every
-/// operation, both poses.
+/// **A bore's mouth and a rod's foot through the nodes refuse typed.**
+/// Two rims the one-sided fan does not build, each a circle through both
+/// nodes as a rod's capped end is:
+///
+/// - *a bore's mouth*, opening in its brick's face at the axes' meeting
+///   point. Along a rod's rim the rod's wall lies inside the other
+///   rod's, so its cap meets that wall at the node alone; along the
+///   mouth the bore's wall lies inside the rod's too, and its material
+///   is outside it, so the rod's wall cuts the brick's face in a curve
+///   tangent to the mouth at each node;
+/// - *a rod's foot*, where a rod stands on a plate whose top is at the
+///   meeting point: the wall meets the plate in a reflex edge, and the
+///   plate runs on under the node.
+///
+/// Each refuses `NodeUnbuilt(OnBoundary)`, naming the operand with the
+/// rim in either operand order, the other rod through or capped there
+/// itself. Every operation, both poses.
 #[test]
-fn a_bores_mouth_through_the_nodes_refuses_typed() {
+fn a_bores_mouth_and_a_rods_foot_through_the_nodes_refuse_typed() {
     let tol = Tol::witness();
     let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
     let bore = bored([(-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0)], rod(-1.0, 4.0));
+    let plate = finished(
+        "the plate",
+        sweep::test_support::brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-3.0, 0.0), tol),
+        tol,
+    );
+    let post = topo::union(&plate, &finished("the rod", rod(0.0, 3.0), tol), tol)
+        .expect("the post")
+        .body()
+        .expect("the post is a body")
+        .body
+        .clone()
+        .into_body();
     use topo::Operand::{A, B};
-    for (what, rod) in [
-        ("a rod through", across(&rod(-4.0, 4.0))),
-        ("a rod capped there", across(&rod(0.0, 4.0))),
-    ] {
-        for (pose, bore, rod) in [
-            ("direct", bore.clone(), rod.clone()),
-            ("re-posed", repose(&bore), repose(&rod)),
+    for (rim, rimmed) in [("the bore's mouth", bore), ("the rod's foot", post)] {
+        for (what, rod) in [
+            ("a rod through", across(&rod(-4.0, 4.0))),
+            ("a rod capped there", across(&rod(0.0, 4.0))),
         ] {
-            let (bore, rod) = (
-                finished("the bore", bore, tol),
-                finished("the rod", rod, tol),
-            );
-            for (op, r, named) in [
-                ("bore ∪ rod", topo::union(&bore, &rod, tol), A),
-                ("rod ∪ bore", topo::union(&rod, &bore, tol), B),
-                ("bore ∩ rod", topo::intersect(&bore, &rod, tol), A),
-                ("rod ∩ bore", topo::intersect(&rod, &bore, tol), B),
-                ("bore ∖ rod", topo::subtract(&bore, &rod, tol), A),
-                ("rod ∖ bore", topo::subtract(&rod, &bore, tol), B),
+            for (pose, x, rod) in [
+                ("direct", rimmed.clone(), rod.clone()),
+                ("re-posed", repose(&rimmed), repose(&rod)),
             ] {
-                assert!(
-                    matches!(
-                        r,
-                        Err(topo::BooleanError::NodeUnbuilt {
-                            why: topo::NodeWhy::OnBoundary(operand),
-                            ..
-                        }) if operand == named
-                    ),
-                    "{what}, {pose}, {op}: the mouth through the node, naming {named:?}, got {r:?}"
+                let (x, rod) = (
+                    finished("the rimmed", x, tol),
+                    finished("the rod", rod, tol),
                 );
+                for (op, r, named) in [
+                    ("x ∪ rod", topo::union(&x, &rod, tol), A),
+                    ("rod ∪ x", topo::union(&rod, &x, tol), B),
+                    ("x ∩ rod", topo::intersect(&x, &rod, tol), A),
+                    ("rod ∩ x", topo::intersect(&rod, &x, tol), B),
+                    ("x ∖ rod", topo::subtract(&x, &rod, tol), A),
+                    ("rod ∖ x", topo::subtract(&rod, &x, tol), B),
+                ] {
+                    assert!(
+                        matches!(
+                            r,
+                            Err(topo::BooleanError::NodeUnbuilt {
+                                why: topo::NodeWhy::OnBoundary(operand),
+                                ..
+                            }) if operand == named
+                        ),
+                        "{rim} (x), {what}, {pose}, {op}: the rim through the node, naming \
+                         {named:?}, got {r:?}"
+                    );
+                }
             }
         }
     }
