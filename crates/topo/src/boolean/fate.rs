@@ -438,12 +438,10 @@ pub(super) fn departure<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Le
 /// midpoint, which tells apart two curves leaving one point tangent to
 /// each other, with none. `None` for null scaffolding.
 ///
-/// The tangent and its bend are the star's one reading of where a
-/// half-edge leaves its vertex ([`crate::star::departure`]): a line's
-/// chord, a curved edge's departure tangent with its bend. What is the
-/// cut's own is the secant and the reach, a [`LeverBounds`] off the
-/// edge's cover ([`crate::cover::edge_reach_bounds`]) where the star
-/// levers at the edge's extent from below.
+/// The direction, its bend and its reach are the departure record's
+/// ([`crate::star::Departure::of`]): a line's chord, a curved edge's
+/// departure tangent with its bend, each with its reach off its cover
+/// from the vertex. What is the cut's own is the secant.
 fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey, secant: bool) -> Option<Leaving<T>> {
     let h = body.get_half_edge(he)?;
     let edge = body.linked_edge(h.edge, crate::entity::EntityId::HalfEdge(he), "edge");

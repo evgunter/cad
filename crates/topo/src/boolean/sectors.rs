@@ -3783,7 +3783,7 @@ mod tests {
 
     /// A unit-radius quarter arc at the origin, leaving along `+x` in
     /// the plane `z = 0` and bending toward `bend` (unit, normal to
-    /// `+x`): its tangent, and its reach as `star::departure` mints it.
+    /// `+x`): its tangent, and its reach as the departure record's door mints it.
     fn quarter_arc(bend: Vec3<f64>) -> (Vec3<f64>, BoundSupport<f64>) {
         let span = core::f64::consts::FRAC_PI_2;
         let carrier = geom::Curve3::circle(
