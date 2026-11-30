@@ -4,13 +4,17 @@
 //! [`partial_cone`]), a query refuses only where that ball could decide
 //! it, and answers past it.
 //!
-//! No door builds such a face here: a wall or cone edge that is not a
-//! line, a circle or an ellipse certifies only as an intersection with
-//! a surface of its other face, which a sheet on one carrier does not
-//! have (a spline ruling re-described on the wall's own chart is
-//! `Unimplemented`). So each row builds the record with the same doors
+//! A partial cone is live through the public verbs: a cone face bounded
+//! by a hyperbola or another spline edge reaches it, and the sweep rows
+//! `shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows` and
+//! `sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges`
+//! pin it through a door (`sweep/tests/bool2_cone_doors.rs` names a
+//! third route). No test in the suite builds a partial wall through a
+//! door: a spline ruling re-described on the wall's own chart is
+//! `Unimplemented`, and as a plane's intersection it is not adjacent to
+//! a sheet's faces. The rows here build each record with the functions
 //! `face_geo` builds it with, on a face whose region is readable, and
-//! reads it where `face_geo` would hand it on.
+//! read it where `face_geo` hands it on, on both lanes.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -92,8 +96,10 @@ fn a_partial_wall_refuses_only_inside_its_ball() {
 /// is blocked**: along `x` at `y = 0.5`, 50 m up, the ray meets the
 /// wall only outside the ball holding the face, and its crossings read;
 /// at `z = 0.5` it meets the face, which blocks it. At `f64` and on the
-/// `Interval` lane. Red against a ball that does not hold the face, and
-/// against the stand-off read Negative everywhere.
+/// `Interval` lane. Red against the stand-off read Negative everywhere
+/// (a ball that does not hold the face is red on the `face_holds` row,
+/// not here: this ray's root inside the face stays inside a halved
+/// ball).
 #[test]
 fn a_ray_past_a_partial_walls_ball_crosses_it() {
     fn at<T: Decide + crate::props::AtRestPolicy>() {
@@ -123,14 +129,15 @@ fn a_ray_past_a_partial_walls_ball_crosses_it() {
 /// The cone of half-angle π/4 about `z` from the origin, its face up to
 /// `z = 2` ([`crate::test_support_fixtures::cone_cap`]), as a partial
 /// cone: the ball about the apex, out to the rim's `2√2`.
-fn cone() -> (Body<f64>, FaceKey, FaceGeo<f64>) {
+fn cone<T: Decide + crate::props::AtRestPolicy>() -> (Body<T>, FaceKey, FaceGeo<T>) {
     let alpha = core::f64::consts::FRAC_PI_4;
-    let (body, face) = crate::test_support_fixtures::cone_cap(alpha, 2.0, Tol::witness());
+    let (body, face) = crate::test_support_fixtures::cone_cap_in::<T>(alpha, 2.0, Tol::witness());
     let axis = geom::Line {
         origin: Point3::origin(),
         dir: UnitVec3::exact_z(),
     };
-    let geo = partial_cone(&body, face, (axis, alpha), band()).expect("the partial cone");
+    let geo =
+        partial_cone(&body, face, (axis, T::from_f64(alpha)), band()).expect("the partial cone");
     (body, face, geo)
 }
 
@@ -139,47 +146,51 @@ fn cone() -> (Body<f64>, FaceKey, FaceGeo<f64>) {
 /// `(2, 0, 2)` and a point on the face refuse, a point 50 m up the cone
 /// is off the face; a ray along `x` 50 m up meets the cone only outside
 /// the ball and crosses, one at `z = 1` meets the face and is blocked.
-/// At `f64` only: the cone fixture is `f64`'s. Red against a ball that
-/// does not hold the face, and against the stand-off read Negative
-/// everywhere (the ray 50 m up then blocks).
+/// At `f64` and on the `Interval` lane. Red against a ball that does not
+/// hold the face (on the refusals), and against the stand-off read
+/// Negative everywhere (the ray 50 m up then blocks).
 #[test]
 fn a_partial_cone_refuses_only_inside_its_ball() {
-    let (body, face, geo) = cone();
-    for (what, q) in [
-        ("the rim", Point3::new(2.0, 0.0, 2.0)),
-        ("the face", Point3::new(0.0, 1.0, 1.0)),
-    ] {
+    fn at<T: Decide + crate::props::AtRestPolicy>() {
+        let (body, face, geo) = cone::<T>();
+        let f = T::from_f64;
+        let p = |x: f64, y: f64, z: f64| Point3::new(f(x), f(y), f(z));
+        for (what, q) in [
+            ("the rim", p(2.0, 0.0, 2.0)),
+            ("the face", p(0.0, 1.0, 1.0)),
+        ] {
+            assert!(
+                matches!(
+                    face_holds(&body, face, &geo, q, band()),
+                    Err(PointInSolidError::PartialConeFace { .. })
+                ),
+                "{what} refuses"
+            );
+        }
         assert!(
             matches!(
-                face_holds(&body, face, &geo, q, band()),
-                Err(PointInSolidError::PartialConeFace { .. })
+                face_holds(&body, face, &geo, p(0.0, 50.0, 50.0), band()),
+                Ok(false)
             ),
-            "{what} refuses"
+            "a point 50 m up is off the face"
+        );
+        let geos = [(face, geo)];
+        let ray = |z: f64| geom::Ray::new(p(-2.0 * z - 1.0, 0.3, z), UnitVec3::exact_x());
+        let arm = |z: f64| geom_core::test_support::fixture_lever(f(4.0 * z + 2.0));
+        assert!(
+            ray_crossings(&body, &geos, &ray(50.0), arm(50.0), band(), SCHEDULE_ROWS).is_ok(),
+            "a ray past the ball crosses"
+        );
+        assert!(
+            matches!(
+                ray_crossings(&body, &geos, &ray(1.0), arm(1.0), band(), SCHEDULE_ROWS),
+                Err(RayFault::Blocked(PointInSolidError::PartialConeFace { .. }))
+            ),
+            "a ray through the face is blocked"
         );
     }
-    assert!(
-        matches!(
-            face_holds(&body, face, &geo, Point3::new(0.0, 50.0, 50.0), band()),
-            Ok(false)
-        ),
-        "a point 50 m up is off the face"
-    );
-    let geos = [(face, geo)];
-    let ray = |z: f64| geom::Ray::new(Point3::new(-2.0 * z - 1.0, 0.3, z), UnitVec3::exact_x());
-    let arm = |z: f64| geom_core::test_support::fixture_lever(4.0 * z + 2.0);
-    assert!(
-        ray_crossings(&body, &geos, &ray(50.0), arm(50.0), band(), SCHEDULE_ROWS).is_ok(),
-        "a ray past the ball crosses"
-    );
-    let through = ray_crossings(&body, &geos, &ray(1.0), arm(1.0), band(), SCHEDULE_ROWS);
-    assert!(
-        matches!(
-            through,
-            Err(RayFault::Blocked(PointInSolidError::PartialConeFace { .. }))
-        ),
-        "a ray through the face is blocked: {:?}",
-        through.err()
-    );
+    at::<f64>();
+    at::<geom_core::Interval>();
 }
 
 /// **A trimmable cone's generator-parallel rung is levered over the run
