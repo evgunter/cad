@@ -41,7 +41,7 @@ Executed on `1e656c82` (binary carrying my env-gated switch and logs,
 | probes: non-finite coordinates at the five doors; ten span-and-cover mixes | as reported | `delta2_probes.rs` |
 | `ci.yml`'s clippy block, both lines, under `bash --noprofile --norc -eo pipefail` | clean; conic-centre census OK (203 reads, 58 files) | `--workspace --exclude viewer --all-targets --all-features` |
 | `scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit` | OK | |
-| `cargo clippy -p mesh --all-targets --features budget` and `cargo test -p mesh --features budget` | see the addendum | |
+| `cargo clippy -p mesh --all-targets --features budget` and `cargo test -p mesh --features budget` | clippy clean; 252 lib and 317 integration tests pass, 0 fail | the `budget` feature's own set |
 
 Only read: the diff of `session_box.rs`, `certify.rs`, `extent.rs`,
 `finish.rs`, `validate.rs`; the PR body; the hosted run's two test-job
@@ -154,7 +154,7 @@ is the lane's figure, unverified by me.
   not one built at a multiple of its operand. So I looked two more ways.
   (1) Every certified `f64` edge whose own points reach past 30 m, in the
   whole fast set at 1e-9, with its callers (6 664 logged, capped at 25 a
-  test, 320 tests): every one of the 104 tests with an edge past 300 m is a
+  test, 320 tests): every one of the 103 tests with an edge past 300 m is a
   far or large fixture by its own name and subject; none is an ordinary
   body with a far helper. (2) Bodies standing at 900 to 1000 m that go
   through production doors and build: a boolean on a ball at 999 m, unions
@@ -224,8 +224,8 @@ docs), Q6 (the forecast pins: a deviation disclosed, scheduled only by
 
 - **Idiom and structure: 4.** One core, one home each way for an edge's
   region, one statement of exactness; two same-named cause types.
-- **Test quality: 4.** Every mutant I planted across three reads now dies,
-  28 in all; two pins assert nothing.
+- **Test quality: 4.** Every mutant I planted on this head dies, and every
+  survivor of the two earlier reads has its row; two pins assert nothing.
 - **Doc and comment honesty: 4.** The body says what ran where; one doc
   line calls a forecast measured and one table is two rows short.
 
