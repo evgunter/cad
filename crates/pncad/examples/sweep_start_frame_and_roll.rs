@@ -60,7 +60,8 @@ fn main() {
                     &pncad::topo::finish(pncad::topo::Body::clone(&swept.body), tol)
                         .expect("the measured body passes tier 3"),
                     tol,
-                    pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6)),
+                    pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6))
+                        .within(pncad::topo::Budget::readings(65536.0)),
                 )
                 .expect("props")
                 .met()
@@ -157,7 +158,8 @@ fn main() {
         &pncad::topo::finish(pncad::topo::Body::clone(&loft.body), tol)
             .expect("the measured body passes tier 3"),
         tol,
-        pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6)),
+        pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6))
+            .within(pncad::topo::Budget::readings(65536.0)),
     )
     .expect("props")
     .met()

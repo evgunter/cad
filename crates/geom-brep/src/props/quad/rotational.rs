@@ -2177,7 +2177,8 @@ pub fn rotational_material_sign<T: Decide>(
     let rounds = held[0] == held[1];
     let entries = face_entries(
         face,
-        round_zero_reading(face, RoundWindow::SCHEDULE.first).filter(|_| rounds),
+        round_zero_reading(face, RoundWindow::schedule(KERNEL_QUESTION_WORK).first)
+            .filter(|_| rounds),
     )?;
     let (turns, counts) = loop_windings::<T>(face, &entries, band)?;
     // The poles' count: holding one, the azimuth turns say the side.

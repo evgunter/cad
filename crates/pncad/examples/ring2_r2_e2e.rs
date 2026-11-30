@@ -38,7 +38,8 @@ fn main() {
     let m = mass_properties(
         &body,
         tol,
-        pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6)),
+        pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6))
+            .within(pncad::topo::Budget::readings(65536.0)),
     )
     .expect("mass properties certify")
     .met()

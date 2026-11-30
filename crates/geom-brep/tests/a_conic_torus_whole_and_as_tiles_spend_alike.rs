@@ -200,8 +200,10 @@ fn walk(faces: &[Face<'_>], len: f64, budget: usize) -> Walked {
             .iter()
             .enumerate()
             .flat_map(|(f, face)| {
-                face.iter().enumerate().filter_map(move |(c, (_, last))| {
-                    (!last.at_floor()).then(|| {
+                face.iter()
+                    .enumerate()
+                    .filter(|(_, (_, last))| !last.at_floor())
+                    .map(move |(c, (_, last))| {
                         (
                             yield_rank(last.removable, last.next_cost),
                             last.next_cost,
@@ -209,7 +211,6 @@ fn walk(faces: &[Face<'_>], len: f64, budget: usize) -> Walked {
                             c,
                         )
                     })
-                })
             })
             .collect();
         open.sort_by(|a, b| b.0.total_cmp(&a.0));
