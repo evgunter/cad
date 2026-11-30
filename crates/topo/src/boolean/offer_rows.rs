@@ -2912,7 +2912,12 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::CONTAINMENT_UNNAMED",
         1,
     ),
-    ("reduce.rs", "landing_held", "BooleanDecision::Containment", 1),
+    (
+        "reduce.rs",
+        "landing_held",
+        "BooleanDecision::Containment",
+        1,
+    ),
     ("reduce.rs", "sheets_part", "Coincide::Sectors", 1),
     ("reduce.rs", "vertex_refusal", "Coincide::SectorSide", 1),
     ("reduce.rs", "vertex_refusal", "Coincide::VertexOnFace", 1),
