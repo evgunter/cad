@@ -21,3 +21,25 @@ Three pieces:
 3. The evaluator translates those to stable names as `Blend` does, and the viewer marks them with the held-pick mark lanes (`crates/viewer/src/marks.rs`).
 
 Pieces 2 and 3 need kernel rows filed by whoever specs this one. The words half is `a-failed-boolean-says-so-only-in-its-tree-row`.
+
+## Weighed (2026-11-25)
+
+Two designers agreed on the shape: the hiding rule reads the landed
+run (a body is intermediate only while every reader has a value), the
+bodies a no-value node reads are drawn as stand-ins with a mark of
+their own, and one uniform site (stable names, each with an optional
+point) is translated by the evaluator from a kernel accessor and lit in
+a site lane of its own. Scope is every body-consuming node, not only
+booleans. They split on whether the stand-in rule is stated in GQ2 or
+only in the viewer README. Put to Ev on the `vgeom/ev-failed-picture`
+PR. Kernel and evaluator rows are filed once Ev rules.
+
+## Ruled (2026-11-30)
+
+Ev approved PR 7761 as diffed ("looks good!"): the stand-in rule is
+stated both in GQ2 and in the viewer README. The row is now a build in
+three pieces: the picture (intermediacy reads the landed run; stand-ins
+drawn with their own mark; hover names the node), and the site, which
+needs `boolean-error-names-the-entities-it-cites` (kernel) and
+`a-node-failure-carries-its-site-as-stable-names` (evaluator) before the
+viewer's site lane can mark it.
