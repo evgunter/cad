@@ -59,6 +59,8 @@ mod seam_region_common;
 
 #[path = "a_ball_and_rod_boolean_reads_what_its_doors_keep.rs"]
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
+#[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
+mod a_ball_resting_at_a_point_builds_its_closed_forms;
 #[path = "a_blend_leaves_a_smooth_edge_as_it_is.rs"]
 mod a_blend_leaves_a_smooth_edge_as_it_is;
 #[path = "a_blend_reads_the_wedge_through_the_one_fold.rs"]
@@ -119,6 +121,8 @@ mod a_keel_ring_in_an_elliptic_section;
 mod a_keel_tree_in_the_plane;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
+#[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
+mod a_lofted_cylinder_less_a_ball_holds_its_volume;
 #[path = "a_lofted_lens_blade_certifies_its_sign.rs"]
 mod a_lofted_lens_blade_certifies_its_sign;
 #[path = "a_lofts_chart_ends_read_as_placed.rs"]

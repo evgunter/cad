@@ -70,6 +70,11 @@ impl<T: Real> Link<T> {
             .then(|| self.blend.trims(self.face_a == face).0)
     }
 
+    /// **This link's two supports**, `face_a` then `face_b`.
+    pub(crate) fn supports(&self) -> [FaceKey; 2] {
+        [self.face_a, self.face_b]
+    }
+
     /// **This link's support across from `face`**: the other of its two
     /// supports when `face` is one, `face_a` otherwise.
     pub(crate) fn across(&self, face: FaceKey) -> FaceKey {

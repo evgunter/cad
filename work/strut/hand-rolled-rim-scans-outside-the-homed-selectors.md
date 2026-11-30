@@ -42,6 +42,18 @@ station (and usually its radius) rather than by a record:
 - `crates/mesh/tests/common/mod.rs` — near `:590` (`center.z == 0.0`).
 - `crates/step-import/tests/lamina_annulus_round_trip.rs` — near `:50`.
 - `crates/topo/tests/sphere_twin_rows_interval.rs` — near `:234`.
+- `crates/sweep/tests/blend_band_reach_rows.rs` —
+  `an_open_arc_link_s_reach_is_its_whole_turn`'s `arc_of`: the boss's
+  open arcs by `edges_with_corners` at `z = 2`, `ρ = 1` and a `Circle`
+  carrier filter. A vertex-point scan, so the frame pattern above
+  misses it; found by the blend-suite lane's second pass over
+  `edges_with_corners` calls whose result is filtered to circles.
+
+The tipped-shaft scan in `band_annulus_host_boundary.rs`
+(`a_tilted_cut_clear_of_a_tipped_cylinder_hosts_trim_carves`, a
+`circle.frame().origin()` guard) moved onto the shaft's revolve record
+with the blend-suite migration, its placement kept as an
+`assert_circle`.
 
 Not this shape (assertions about where an operation put its output,
 which the decision keeps): `crates/geom-brep/tests/intersect_table.rs`
@@ -68,3 +80,22 @@ operation's own, read through `topo::query::{rim_of, edges_between}`.
 Where the pass's pattern stops: a scan spelled through
 `readback::edge_pose` or a vertex point rather than the circle frame is
 not matched, and was not searched for.
+
+## Into the gap: scans through a vertex point
+
+The lane that migrated the remaining suites read every file it touched
+for the gap named above, and found these choosing edges by where their
+vertices sit rather than by a record:
+
+- `crates/sweep/tests/review_closed_chain_junctions_r2_probes.rs`
+  `edges_at_station` — a prism's top rim, both ends at `z`; the record
+  is `keyed::prism`'s `cap_edges(0, Cap::Top)`.
+- `crates/sweep/tests/lamina_annulus.rs` `edges_where` — the squared
+  washer's twelve square edges, by a vertex's distance off the axis;
+  the record is the square operand's extrusion read through
+  `RealizedBody::b_edge`. `plane_chart_at_y` in the same file picks
+  faces by plane origin, which is the face-shaped twin.
+- `crates/sweep/tests/closed_chain_junctions.rs`
+  `three_top_edges_in_a_row` — three cube edges by vertex `z`; an open
+  chain rather than a rim, so it is this row's only if the decision is
+  read as covering every selected edge.
