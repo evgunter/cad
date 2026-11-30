@@ -3428,10 +3428,15 @@ mod pair_carrier {
     fn a_chord_between_two_records_of_one_plane_joins_back_at_f64() {
         for (label, body) in a_chord_between_two_records_of_one_plane_joins_back::<f64>("f64", true)
         {
-            assert_eq!(
-                crate::validate_geometric(&body, tol()),
-                Ok(()),
-                "{label}: the joined brick is valid at rest"
+            // The two records of one plane are the fixture's construction
+            // state: one face the merge would make, check 12's one finding.
+            let found = crate::validate_geometric(&body, tol());
+            assert!(
+                matches!(
+                    found.as_ref().map_err(Vec::as_slice),
+                    Err([crate::ValidationError::MergeableFacesAtRest { .. }])
+                ),
+                "{label}: the joined brick is valid at rest but for its split top: {found:?}"
             );
         }
     }

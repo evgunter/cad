@@ -9725,8 +9725,10 @@ mod shell_reference_rows {
                             e,
                             ValidationError::ScaffoldAtRest { .. }
                                 | ValidationError::LoopRoleInverted { .. }
+                                | ValidationError::MergeableFacesAtRest { .. }
                         )),
-                        "{name}: tier 3 refuses the body for more than its scaffolding: {errors:?}"
+                        "{name}: tier 3 refuses the body for more than its scaffolding and \
+                         its planted faces: {errors:?}"
                     );
                     // Raw door: a body still carrying construction scaffolding or a loop flipped against its role, which tier 3 refuses (ScaffoldAtRest, LoopRoleInverted), as the assert above admits.
                     crate::test_support::measure_unvalidated(

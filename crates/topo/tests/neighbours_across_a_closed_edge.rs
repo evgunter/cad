@@ -1,27 +1,23 @@
 //! **Two coplanar faces meeting along one closed circle**: the merge's
-//! declared-pair rung glues them, and the maximal-faces gate (F7,
-//! `boolean::reduce::gate_maximal_faces`) refuses them as coplanar
-//! neighbours, through the public union.
+//! declared-pair rung glues them, tier 3's check 12 refuses them at
+//! rest, and the maximal-faces gate (F7,
+//! `boolean::reduce::gate_maximal_faces`), which reads the merge's own
+//! test, refuses them as coplanar neighbours.
 //!
 //! A brick's top with a disc planted in it on a plane key of its own:
 //! the two faces meet along one closed circle, whose ends are one
-//! vertex, and along nothing else. Its chord is 0, so neither the merge
-//! nor the gate reads it: the merge levers its orientation rung at the
-//! pair's reach and the gate at the circle's extent, its diameter, and
-//! each decides which way the two faces face. A disc whose diameter lies within the band still leaves
-//! the orientation undecided, with the gate's lever; such a disc does
-//! not finish, so that row asks the gate itself. (An open edge that
-//! short does not certify, so no public door builds one; its row is
-//! the gate's own, `boolean::reduce`'s tests.)
+//! vertex, and along nothing else. Its chord is 0, so no reading levers
+//! at it: the merge, the check and the gate lever the pair's
+//! orientation rung at its reach, the ball enclosing both faces, and
+//! decide which way the two face, however small the disc.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
 use topo::construction::Construct;
 
-use geom_brep::PlaneRung;
 use geom_core::{Point3, Tol};
-use topo::{Body, BooleanDecision, BooleanError, LoopBoundary, MergeCoplanarError, Operand};
+use topo::{Body, BooleanError, LoopBoundary, MergeCoplanarError, Operand};
 
 /// The brick `[0, 4s]² × [0, s]`, its top face and the first half-edge
 /// of that face's outer loop.
@@ -153,73 +149,50 @@ fn circle_at_rest(
 
 /// **(b)**: the top and a disc on its plane meet along a circle whose
 /// chord is 0, at scales 1e-3, 1 and 50 (the disc's radius the
-/// brick's height), the body finished and united with a far brick
-/// through the public door. Levered at the circle's extent, the gate
-/// decides they face the same way and lie on one plane, and refuses
-/// the operand as not maximal across the circle (a pair the merge
-/// glues); levered at the chord, it would leave the orientation
-/// undecided at margin 0.
+/// brick's height). Levered at the pair's reach, tier 3 decides they
+/// face the same way and lie on one plane, and refuses the body as not
+/// maximal across the circle (a pair the merge glues); the operand
+/// gate refuses it the same way.
 #[test]
 fn a_disc_on_its_hosts_plane_refuses_as_not_maximal() {
     for s in [1e-3, 1.0, 5e1] {
         let (body, top, _) = disc_in_top(s, s);
         let (rested, circle) = circle_at_rest(&body, top, s, s);
-        let tol = Tol::witness();
-        let far = common::brick::<f64>((10.0 * s, 11.0 * s), (0.0, s), (0.0, s), tol);
-        let err = topo::union(
-            &common::finished("the disc in a top", rested, tol),
-            &common::finished("the far brick", far, tol),
-            tol,
-        )
-        .expect_err("the gate refuses the operand");
-        let BooleanError::NonMaximalFaces { operand, edge } = err else {
-            panic!(
-                "at scale {s}, the gate decides the pair coplanar: {err:?}\n{err_at}",
-                err_at = err.render(geom_brep::recourse::Reading::Build)
-            );
-        };
-        assert_eq!(
-            operand,
-            Operand::A,
-            "at scale {s}, the disc is the first operand's"
-        );
-        assert_eq!(edge, circle, "at scale {s}, the refusal names the circle");
+        assert_one_plane(&format!("at scale {s}"), rested, circle);
     }
 }
 
-/// **(c)**: a circle that spans less than the band still leaves the
-/// orientation undecided: a disc whose diameter lies in the middle of
-/// the run's ambiguity band. The refusal is the gate's orientation
-/// rung, with its lever and no tolerance, and the public door reaches
-/// it: the at-rest gate reads the circle's dihedral at its faces'
-/// extent, the 1 m top's, so the body finishes (asserted).
+/// **(c)**: a circle that spans less than the band reads the same: a
+/// disc whose diameter lies in the middle of the run's ambiguity band,
+/// in a 1 m top. The pair is read at the top's reach, so its
+/// orientation is decided and the disc is one face with the top.
 #[test]
-fn an_edge_spanning_less_than_the_band_still_refuses_undecided() {
+fn an_edge_spanning_less_than_the_band_reads_at_the_pairs_reach() {
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
     let diameter = (band.zero() + band.escalate()) / 2.0;
     let (body, top, _) = disc_in_top(1.0, diameter / 2.0);
-    let (rested, _) = circle_at_rest(&body, top, 1.0, diameter / 2.0);
-    let rested =
-        topo::finish(rested, tol).expect("the circle's dihedral reads smooth at the top's extent");
-    let far = common::brick::<f64>((10.0, 11.0), (0.0, 1.0), (0.0, 1.0), tol);
-    let err = topo::union(&rested, &common::finished("the far brick", far, tol), tol)
-        .expect_err("the gate refuses the pair");
-    let BooleanError::Escalated {
-        decision: BooleanDecision::Neighbours(PlaneRung::Orientation),
-        ..
-    } = err
-    else {
-        panic!(
-            "the gate's orientation rung is undecided: {err:?}\n{err_at}",
-            err_at = err.render(geom_brep::recourse::Reading::Build)
-        );
-    };
-    let text = err.render(geom_brep::recourse::Reading::Build);
+    let (rested, circle) = circle_at_rest(&body, top, 1.0, diameter / 2.0);
+    assert_one_plane("a disc inside the band", rested, circle);
+}
+
+/// `rested`, a disc in a top across `circle`, is refused at rest as one
+/// face the merge would make, and by the operand gate.
+fn assert_one_plane(what: &str, rested: Body<f64>, circle: topo::EdgeKey) {
+    let tol = Tol::witness();
+    let found = topo::finish(rested.clone(), tol).expect_err("the disc in a top is not finished");
     assert!(
-        text.contains("along an edge spanning clearly more than the tolerance")
-            && !text.contains("tighten"),
-        "the rung ends in the gate's lever alone: {text}"
+        matches!(
+            found.as_slice(),
+            [topo::ValidationError::MergeableFacesAtRest { edge, .. }] if *edge == circle
+        ),
+        "{what}: tier 3 reads the pair one plane across the circle: {found:?}"
+    );
+    let err = topo::test_support::maximal_faces_gate(&rested, Operand::A, tol)
+        .expect_err("the gate refuses the operand");
+    assert!(
+        matches!(err, BooleanError::NonMaximalFaces { operand: Operand::A, edge } if edge == circle),
+        "{what}: the gate decides the pair coplanar: {err:?}"
     );
 }
 

@@ -514,19 +514,24 @@ fn lamina() -> (
     (body, seed, split)
 }
 
-/// The lamina's one tier-3 finding once every other check passes: its two
+/// The lamina's tier-3 findings once every other check passes: its two
 /// faces are digons of zero area on one plane, so no face offers a ray
 /// to aim and its volume is zero, and check 7 refuses a solid whose
-/// orientation no reading decides.
+/// orientation no reading decides; both wear the plane facing one way,
+/// so check 12 reads them one face across each chord.
 fn assert_only_its_orientation_unread(body: &Body<f64>) {
     let found = validate_geometric(body, Tol::witness());
     assert!(
         matches!(
             found.as_ref().map_err(Vec::as_slice),
-            Err([ValidationError::OrientationUndecided {
-                reading: topo::OrientationUnread::Volume { .. },
-                ..
-            }])
+            Err([
+                ValidationError::OrientationUndecided {
+                    reading: topo::OrientationUnread::Volume { .. },
+                    ..
+                },
+                ValidationError::MergeableFacesAtRest { .. },
+                ValidationError::MergeableFacesAtRest { .. },
+            ])
         ),
         "the lamina's one finding is its unread orientation: {found:?}"
     );
@@ -605,9 +610,11 @@ fn survives_sliver_dihedral_isolated_at_rest() {
     let errs = validate_geometric(&body, Tol::witness()).unwrap_err();
     assert!(!errs.is_empty());
     assert!(
-        errs.iter()
-            .all(|e| matches!(e, ValidationError::SliverDihedral { .. })),
-        "only sliver reports expected: {errs:?}"
+        errs.iter().all(|e| matches!(
+            e,
+            ValidationError::SliverDihedral { .. } | ValidationError::MergeUndecidedAtRest { .. }
+        )),
+        "only sliver reports expected, the dihedral's and the merge's: {errs:?}"
     );
 
     // Coplanar variant through Shared (the ratified sharing story):
