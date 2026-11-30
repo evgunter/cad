@@ -163,6 +163,15 @@ jobs:
             --no-fail-fast || rc=$?
           scripts/nextest-failures.py "viewer app" "$rc"
           exit "$rc"
+      # full-suite-build's listing has no `app` feature and leaves viewer's
+      # slow-set entries to this one (`--elsewhere viewer`).
+      - name: the slow set's viewer entries name only tests that exist (the app-feature listing)
+        if: '!cancelled()'
+        run: |
+          set -o pipefail
+          members="$(cargo metadata --no-deps --format-version 1 | jq -r '[.packages[].name] | join(",")')"
+          cargo nextest list --ignore-default-filter -p viewer --features app --message-format json \
+            | python3 scripts/check-slow-set-names.py --members "$members"
       - name: failing tests (name, panic, seed)
         if: failure()
         run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"
@@ -379,6 +388,25 @@ jobs:
           done
           if [ -n "$red" ]; then
             echo "::error title=demo-tour certified::red at eps$red"
+            exit 1
+          fi
+      # `teapot::wall3_reversed_probe` is a nextest row, not a certified
+      # cell, so the step above never reaches it; the suite step runs it
+      # at the default ε only.
+      - name: teapot wall 3, the spout first, at the other ε rows
+        if: '!cancelled() && matrix.row == ''release-default'''
+        run: |
+          set -uo pipefail
+          cd demos/tour
+          red=""
+          for eps in 1e-6 1e-12; do
+            echo "== wall_3_stops_where_it_does_with_the_spout_first at eps = $eps"
+            CAD_TOLERANCE_EPS=$eps cargo nextest run --release --no-fail-fast \
+              -E 'test(=teapot::wall_probes_run_here::wall_3_stops_where_it_does_with_the_spout_first)' \
+              || red="$red $eps"
+          done
+          if [ -n "$red" ]; then
+            echo "::error title=teapot wall 3 reversed::red at eps$red"
             exit 1
           fi
       - name: the tour die corpus is regenerable byte-for-byte
@@ -639,7 +667,7 @@ jobs:
           set -o pipefail
           cargo nextest list --workspace --ignore-default-filter --message-format json \
             | tee "$RUNNER_TEMP/test-list.json" \
-            | python3 scripts/check-slow-set-names.py --complete
+            | python3 scripts/check-slow-set-names.py --complete --elsewhere viewer
       - name: upload the test listing for full-suite-coverage
         if: '!cancelled() && steps.build.outcome == ''success'''
         uses: actions/upload-artifact@v4

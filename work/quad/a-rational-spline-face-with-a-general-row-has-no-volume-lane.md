@@ -2,10 +2,13 @@
 id: a-rational-spline-face-with-a-general-row-has-no-volume-lane
 kind: issue
 title: A face on a rational spline chart bounded by a General row refuses its volume at the trimmed lane, which reads polynomial charts only
-status: open
+status: closed
 opened: 2026-11-04
-priority: P2
+priority: P0
 cost: H
+closed: 2026-11-30
+pr: 7881
+branch: quad/rational-trimmed-arm
 ---
 
 
@@ -45,3 +48,30 @@ A rational chart in the trimmed lane: the integrand
 `⟨S, S_u×S_v⟩` is a quotient, so either a rule with a certified
 remainder for it, or a polynomial reparameterization of the face's
 region.
+
+## A shipped body reaches it: teapot wall 3 (2026-11-25, INSIDE `inside/ray-spline-face-arm`)
+
+With point containment's ray test crossing spline faces, the spout ∪
+vessel union (`demos/tour/src/teapot.rs`, `wall3_pinned`) passes the
+join and the inside/outside test at ε 1e-6 and 1e-9 and stops here: the
+gate's one finding is `VolumeUncomputable { source: Face { face,
+source: QuadratureUnsupported { what: "a RATIONAL chart reached the
+trimmed lane — …" } } }`. The spout is lofted round sections, so its
+walls are rational. Which row the stopping face carries (`General`, or
+another) is not measured. Re-banded P0: it is now a blocker of the P0
+umbrella `splice/curved-demo-joins-build`, and a blocker carries the
+band of what waits on it (`work/README.md`, Priority).
+
+## Closed (2026-11-30, PR 7881)
+
+The trimmed lane takes a rational chart whose weights are constant along
+`v` (`props::quad::trimmed`, `Quotient`): the composite midpoint rule on
+`f = N/w³`, its inner rule exact on `N`, `N_u`, `N_uu` and the remainder's
+`f_uu`, `f_u`, `f_v` the quotient rule in `u` (`QuotientIntegrand`), the
+area pads the rational lane's quotient statement per block. The face it
+refused at teapot wall 3 is a (2, 3) spout wall, weights `1, √½, 1` along
+`u`, with three iso chords and one `General` row. The spout ∪ vessel union
+now builds at ε 1e-6 and 1e-9, and at 1e-12 it stops in the join. The witness is
+`sweep/tests/a_lofted_cylinder_less_a_ball_holds_its_volume.rs`. A chart
+whose weights vary along `v` is
+`a-rational-chart-whose-weights-vary-along-v-has-no-trimmed-lane`.

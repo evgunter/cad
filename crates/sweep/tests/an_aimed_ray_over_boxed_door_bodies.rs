@@ -10,10 +10,15 @@
 //! The plain prisms are the slab's kind; the others are curved bodies
 //! over a box: a filleted prism and a disc of boxed depth (cylinder
 //! walls under moving arc-edged caps), and a cylinder and a cone frustum
-//! of boxed radius (the curved carrier itself moves). The sweep doors
-//! refuse every one of the curved bodies over every box drawn here, so
-//! today these rows read the prisms alone and say so in what they
-//! print; a curved body is read the day its door admits it.
+//! of boxed radius (the curved carrier itself moves). One curved body
+//! is admitted over a box: the disc of boxed radius drawn by the circle
+//! verb, whose arcs store the radius the verb gated and whose walls and
+//! two-arc caps turn their frames onto the recorded radial
+//! ([`the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read`]).
+//! The doors refuse the other curved bodies over every box drawn here
+//! (their arcs come through the fixture table, which records no
+//! radial), and the rows say so in what they print; each is read the
+//! day its door admits it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -158,6 +163,31 @@ fn shapes() -> Vec<Shape> {
             },
         },
         Shape {
+            name: "disc of boxed radius, the circle verb's",
+            middle: 0.7,
+            build: |r, tol| {
+                let circle = profile::circle(Point2::new(c(0.0), c(0.0)), r, tol)
+                    .map_err(|e| format!("{e:?}"))?;
+                let profile = profile::ConstructedProfile::new(
+                    SketchPlane::<Boxed>::xy(),
+                    vec![circle.into()],
+                )
+                .validate(tol)
+                .map_err(|e| format!("{e:?}"))?;
+                let extrusion = Extrusion::Distance {
+                    depth: c(1.0),
+                    side: ExtrudeSide::Along,
+                };
+                extrude(&profile, extrusion, tol)
+                    .map(|built| built.body.into_body())
+                    .map_err(|e| format!("{e:?}"))
+            },
+            moving: |p, u| {
+                let a = u * TAU;
+                [p * a.cos(), p * a.sin(), (7.0 * u).fract()]
+            },
+        },
+        Shape {
             name: "cylinder of boxed radius",
             middle: 0.7,
             build: |r, tol| {
@@ -228,12 +258,23 @@ fn over<R>(
     hi: f64,
     read: impl FnOnce(&Body<Boxed>, Band) -> R,
 ) -> Result<R, String> {
-    let tol = Tol::witness();
-    let band = Band::linear(tol).unwrap();
     let budget = SymBudget {
         max_terms: 64,
         max_degree: 8,
     };
+    over_within(budget, shape, lo, hi, read)
+}
+
+/// [`over`] in a session of `budget`.
+fn over_within<R>(
+    budget: SymBudget,
+    shape: &Shape,
+    lo: f64,
+    hi: f64,
+    read: impl FnOnce(&Body<Boxed>, Band) -> R,
+) -> Result<R, String> {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
     geom_core::sym::with_session(budget, || {
         let p = Sym::param_over(
             ParamSymbol::new(test_utils::symbol_id("boxed_door_parameter")),
@@ -323,6 +364,203 @@ fn no_aim_of_a_boxed_door_body_reads_in() {
     }
 }
 
+/// How many of the slab's six aims read `Out` over depth `1 ± half`,
+/// and what the reader's own rays read ([`topo::test_support::aimed_rays`]).
+fn slab_reads(half: f64) -> (usize, Vec<String>) {
+    let slab = &shapes()[0];
+    assert_eq!(slab.name, "slab");
+    over(slab, 1.0 - half, 1.0 + half, |body, band| {
+        let each = topo::test_support::each_aim(body, band);
+        for r in &each {
+            assert!(kind(r) != "IN", "depth 1 ± {half}: a wrong side: {r}");
+        }
+        (
+            each.iter().filter(|r| kind(r) == "out").count(),
+            topo::test_support::aimed_rays(body, band),
+        )
+    })
+    .expect("the door builds a slab")
+}
+
+/// **The door's slab reads its side by its caps' rays over a box half
+/// its depth wide.** The extrude door's leaf at the symbolic box scalar,
+/// its plane normals and edge lines the door's own, depth `1 ± 0.25`
+/// and `1 ± 0.3`: both caps' rays read `Out`, the four walls' are set
+/// aside, and the reader's rays answer `Out` (no volume). Every member
+/// is a solid whose side at infinity is `Out` (three are read at `f64`).
+///
+/// **Red, each under one reading put back as it was** in `topo`:
+/// - the loops' turn read on all three components
+///   (`u.dot(w)` for the second reading of `solid_contain::planar_cross_dot`):
+///   no ray reads at either width;
+/// - the aim's step reading `solid_contain::edge_clearance` with no
+///   normal (`None` for `Some(normal)` in `loop_aim`): at `± 0.3`
+///   the top cap's ray is set aside on the turn of its own loop.
+///
+/// The walls' rays are not asked for: a wall's aim hangs a fixed step
+/// under its moving top edge
+/// (`work/boxfinish/a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-tenth-as-wide.md`).
+#[test]
+fn a_door_slab_reads_its_side_by_its_caps_rays_over_a_wide_box() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    for depth in [0.75, 1.0, 1.25] {
+        let member = prism::<f64>(
+            [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+                .iter()
+                .map(|&(x, y)| (Point2::new(x, y), 0.0))
+                .collect(),
+            depth,
+            tol,
+        );
+        assert_eq!(
+            topo::test_support::aimed_rays(&member, band),
+            ["Ok(Side(Out))"],
+            "the member of depth {depth}"
+        );
+    }
+    for half in [0.25, 0.3] {
+        let (out, rays) = slab_reads(half);
+        assert_eq!(
+            out, 2,
+            "depth 1 ± {half}: both caps' rays read, the walls' do not"
+        );
+        assert_eq!(
+            rays,
+            ["Ok(Side(Out))"],
+            "depth 1 ± {half}: the reader's rays"
+        );
+    }
+}
+
+/// **A ray whose own crossing is as wide as the box reads no pair.** At
+/// depth `1 ± 0.45` the top cap's ray reaches its count with its own
+/// crossing enclosed half a depth either side of its aim, across its
+/// exit through the bottom cap: how far apart the two lie along the ray
+/// is an enclosure from below zero to past the slab, which is no
+/// reading that the caps lie in band of each other. The ray is set
+/// aside; the bottom cap's reads `Out`. At `1 ± 0.5` no ray reads, and
+/// the reader's rays are unread, so the volume is asked: they do not
+/// refuse on a pair.
+///
+/// **Red where `side_reader::aimed_ray` takes a pair on any undecided
+/// gap** (the `in_band` test on the gap `RayHit::pair_as` hands back
+/// removed): the top cap's ray reads `Pair` at `± 0.45`, and at `± 0.5`
+/// the reader refuses `InBand` on caps half a depth apart.
+#[test]
+fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
+    let slab = &shapes()[0];
+    for (half, read) in [(0.45, "Ok(Side(Out))"), (0.5, "Ok(Unread {")] {
+        let (each, rays) = over(slab, 1.0 - half, 1.0 + half, |body, band| {
+            (
+                topo::test_support::each_aim(body, band),
+                topo::test_support::aimed_rays(body, band),
+            )
+        })
+        .expect("the door builds a slab");
+        for r in &each {
+            assert!(
+                kind(r) != "pair" && kind(r) != "IN",
+                "depth 1 ± {half}: a pair, or a wrong side: {r}"
+            );
+        }
+        assert!(
+            rays.len() == 1 && rays[0].starts_with(read),
+            "depth 1 ± {half}: the reader's rays read {rays:?}"
+        );
+    }
+}
+
+/// **A prism whose walls' normals sit on a frame's seam reads its side
+/// by its rays at `Interval`.** The unit square on the sketch plane
+/// spanned by `(2/3, 2/3, 1/3)` and `(1/3, −2/3, 2/3)`, each third an
+/// enclosure a rounding wide, extruded by `1`: two of its walls are
+/// square to `(2/3, 2/3, 1/3)`, where `Vec3::orthonormal_basis` chooses
+/// between its two frames on `|n_z| − max(|n_x|, |n_y|)/2`, which is
+/// zero there. An enclosure of that normal selects both frames, and a
+/// reading taken on that frame is as wide as the two are apart.
+///
+/// **Red where the loops' turn is read on the normal's frame** (the
+/// components of `u` and `w` along `normal.orthonormal_basis()` in
+/// `solid_contain::planar_cross_dot`): every ray is set aside on the turn of a
+/// seam wall, and the reader falls to the volume.
+#[test]
+fn a_prism_with_walls_on_the_frame_seam_reads_by_its_rays_at_interval() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let iv = Interval::from_f64;
+    let (third, two_thirds) = (iv(1.0) / iv(3.0), iv(2.0) / iv(3.0));
+    let u = Vec3::new(two_thirds, two_thirds, third);
+    let v = Vec3::new(third, iv(0.0) - two_thirds, two_thirds);
+    let plane =
+        sweep::test_support::sketch_from_axes(Point3::new(iv(0.25), iv(-0.5), iv(1.0)), u, v, tol);
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+        .iter()
+        .map(|&(x, y)| (Point2::new(iv(x), iv(y)), iv(0.0)))
+        .collect();
+    let profile = Profile::new(plane, vec![bulge_loop(square)])
+        .validate(tol)
+        .unwrap();
+    let extrusion = Extrusion::Distance {
+        depth: iv(1.0),
+        side: ExtrudeSide::Along,
+    };
+    let body = extrude(&profile, extrusion, tol).unwrap().body.into_body();
+    assert_eq!(
+        topo::test_support::aimed_rays(&body, band),
+        ["Ok(Side(Out))"],
+        "the reader's rays"
+    );
+}
+
+/// `rays` aims about `shape` over `[lo, hi]`, each with a normal: half
+/// in its bounding box grown by a fifth, half on the boundary that moves
+/// with the parameter at a member of the box; the normals are the axes
+/// and random unit vectors.
+fn draws_about(
+    rng: &mut test_utils::fuzz::Rng,
+    shape: &Shape,
+    lo: f64,
+    hi: f64,
+    rays: usize,
+) -> Vec<([f64; 3], [f64; 3])> {
+    (0..rays)
+        .map(|k| {
+            let aim = if k % 2 == 0 {
+                [
+                    rng.range(-1.3, 1.3),
+                    rng.range(-0.3, 1.4),
+                    rng.range(-1.3, 1.4),
+                ]
+            } else {
+                let member = match rng.below(4) {
+                    0 => lo,
+                    1 => hi,
+                    2 => shape.middle,
+                    _ => rng.range(lo, hi),
+                };
+                (shape.moving)(member, rng.unit())
+            };
+            let normal = match rng.below(8) {
+                0 => [1.0, 0.0, 0.0],
+                1 => [0.0, 1.0, 0.0],
+                2 => [0.0, 0.0, 1.0],
+                3 => [0.0, 0.0, -1.0],
+                _ => {
+                    let v = [
+                        rng.range(-1.0, 1.0),
+                        rng.range(-1.0, 1.0),
+                        rng.range(-1.0, 1.0),
+                    ];
+                    let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-3);
+                    [v[0] / n, v[1] / n, v[2] / n]
+                }
+            };
+            (aim, normal)
+        })
+        .collect()
+}
+
 /// **Rays aimed anywhere about a boxed body, from any normal, read no
 /// `In`** (counterexample search, shape 1). Half the aims are drawn in
 /// the body's bounding box grown by a fifth; the other half are points
@@ -353,41 +591,7 @@ fn no_ray_about_a_boxed_door_body_reads_in() {
         for _ in 0..boxes {
             let half = rng.log_uniform(1e-5, 0.08) * shape.middle;
             let (lo, hi) = (shape.middle - half, shape.middle + half);
-            let draws: Vec<([f64; 3], [f64; 3])> = (0..rays)
-                .map(|k| {
-                    let aim = if k % 2 == 0 {
-                        [
-                            rng.range(-1.3, 1.3),
-                            rng.range(-0.3, 1.4),
-                            rng.range(-1.3, 1.4),
-                        ]
-                    } else {
-                        let member = match rng.below(4) {
-                            0 => lo,
-                            1 => hi,
-                            2 => shape.middle,
-                            _ => rng.range(lo, hi),
-                        };
-                        (shape.moving)(member, rng.unit())
-                    };
-                    let normal = match rng.below(8) {
-                        0 => [1.0, 0.0, 0.0],
-                        1 => [0.0, 1.0, 0.0],
-                        2 => [0.0, 0.0, 1.0],
-                        3 => [0.0, 0.0, -1.0],
-                        _ => {
-                            let v = [
-                                rng.range(-1.0, 1.0),
-                                rng.range(-1.0, 1.0),
-                                rng.range(-1.0, 1.0),
-                            ];
-                            let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-3);
-                            [v[0] / n, v[1] / n, v[2] / n]
-                        }
-                    };
-                    (aim, normal)
-                })
-                .collect();
+            let draws = draws_about(&mut rng, &shape, lo, hi, rays);
             let read = over(&shape, lo, hi, |body, band| {
                 let face = body.faces().next().expect("a body has faces").0;
                 draws
@@ -639,4 +843,94 @@ fn a_ray_beside_a_door_slabs_moving_silhouette_edge_reads_no_wrong_side() {
         wrong.is_empty(),
         "a ray every member reads Out reads In over the box: {wrong:#?}"
     );
+}
+
+/// **The circle verb's disc of boxed radius is admitted, and read.** A
+/// disc whose radius is a box up to a tenth wide either way, drawn by
+/// `profile::circle` and extruded: the door builds it at every width
+/// here (cylinder walls under two-arc caps, all moving with the
+/// radius). Of each face's own aim none reads `In`; up to a box of
+/// `1e-4` some read `Out`, and from `1e-2` each is set aside as crossing
+/// the moving wall. Of the rays drawn about it as
+/// [`no_ray_about_a_boxed_door_body_reads_in`] draws them, half through
+/// the wall that moves with the radius, none reads `In`.
+///
+/// **What this can go red on:** the door refusing the disc (a circle
+/// verb that stores `radius.abs()`, or an arc frame turned onto the
+/// start vertex's normalized offset, refuses it from `1e-6` up), and a
+/// reading of the side no member has. It is evidence that these aims
+/// find no wrong side on the one curved body a sweep door admits over a
+/// box, not that the curved edge reading is sound: it stays green with
+/// `topo`'s `reaches_root_in_band` answering reached without deciding,
+/// and with `curved_edges::passes` reading an edge it could not place
+/// as cleared (three of the rays drawn at `1e-4` then read a side or a
+/// graze where they were set aside as crossing, none `In`).
+#[test]
+fn the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read() {
+    let shape = shapes()
+        .into_iter()
+        .find(|s| s.name.starts_with("disc of boxed radius"))
+        .expect("the disc");
+    let mut rng = test_utils::fuzz::start("boxed_disc_rays");
+    let replay = test_utils::fuzz::replay();
+    for half in [1e-6, 1e-4, 1e-2, 0.05, 0.1] {
+        let (lo, hi) = (shape.middle - half, shape.middle + half);
+        // The budget the sweeps' frame rows run in: the disc's
+        // mapped-source forms outgrow the 64 terms the prisms need.
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let readings = over_within(budget, &shape, lo, hi, |body, band| {
+            topo::test_support::each_aim(body, band)
+        })
+        .unwrap_or_else(|refusal| panic!("±{half:e}: the door refuses the disc: {refusal}"));
+        let kinds: Vec<&str> = readings.iter().map(|r| kind(r)).collect();
+        assert!(
+            !kinds.contains(&"IN"),
+            "±{half:e}: a wrong side: {readings:?}"
+        );
+        println!("±{half:e}: {}", tally(&readings));
+        // Up to `1e-4` some own aim reads a side. From `1e-2` every own
+        // aim crosses the wall that moves with the radius and is set
+        // aside, so no guard that one reads a side can hold there: what
+        // is pinned instead is that none does, either way.
+        if half < 1e-3 {
+            assert!(
+                kinds.contains(&"out"),
+                "±{half:e}: no aim reads a side: {}",
+                tally(&readings)
+            );
+        } else {
+            assert!(
+                !kinds.contains(&"out"),
+                "±{half:e}: an own aim reads a side through the moving wall: {}",
+                tally(&readings)
+            );
+        }
+        let draws = draws_about(&mut rng, &shape, lo, hi, test_utils::fuzz::scaled(40));
+        let drawn = over_within(budget, &shape, lo, hi, |body, band| {
+            let face = body.faces().next().expect("a body has faces").0;
+            draws
+                .iter()
+                .map(|&(a, n)| {
+                    topo::test_support::ray_at(
+                        body,
+                        face,
+                        Point3::new(c(a[0]), c(a[1]), c(a[2])),
+                        Vec3::new(c(n[0]), c(n[1]), c(n[2])),
+                        band,
+                    )
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_else(|refusal| panic!("±{half:e}: the door refuses the disc: {refusal}"));
+        println!("±{half:e} drawn: {}", tally(&drawn));
+        for (r, (aim, normal)) in drawn.iter().zip(&draws) {
+            assert!(
+                kind(r) != "IN",
+                "±{half:e}, aim {aim:?} normal {normal:?}: a wrong side: {r} ({replay})"
+            );
+        }
+    }
 }

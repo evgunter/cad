@@ -17,7 +17,7 @@ use pncad::prelude::{fillet_edges, mass_properties, subtract, validate_geometric
 use pncad::sweep::{Revolution, RevolveAxis, revolve};
 use pncad::topo::{AtRestBody, Body, EdgeKey, SolidContainment};
 
-use crate::common::rim_select::{Seeds, rim_at};
+use crate::common::revolved_rims::{Rims, revolved_about_y};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -27,7 +27,7 @@ fn tol() -> Tol {
 /// cylinder, top annulus, bore. FOUR closed latitude rims, and every
 /// consecutive pair shares the wall between them — a sharing chain one
 /// link longer than the PR's lantern triple.
-fn vase() -> Body<f64> {
+fn vase() -> (Body<f64>, Rims) {
     let t = tol();
     let meridian: ConstructedLoop<f64> = Open
         .at(Point2::new(0.25, 0.0))
@@ -44,24 +44,16 @@ fn vase() -> Body<f64> {
         .line_to(Start, t)
         .expect("the bore closes")
         .into();
-    let profile =
-        validated(SketchPlane::xy(), vec![meridian], t).expect("the vase's meridian validates");
-    revolve(
-        &profile,
-        RevolveAxis {
-            origin: p2(0.0, 0.0),
-            dir: Vec2::new(0.0, 1.0),
-        },
-        Revolution::Full,
-        t,
-    )
-    .expect("the meridian fully revolves")
-    .body
-    .into_body()
+    revolved_about_y(vec![meridian], t)
 }
 
+/// [`vase`]'s four rims bottom to top, by meridian vertex: base
+/// `(0.8, 0)`, flare `(1, 0.6)`, belly top `(1, 1.2)`, taper
+/// `(0.7, 1.8)`.
+const VASE_RIMS: [usize; 4] = [1, 2, 3, 4];
+
 /// A ball of radius `rad` centred at `(x, y, 0)`, authored as a
-/// pole-touching revolve (its equator is two half-walls), finished as a
+/// pole-touching revolve (one face, its equator one closed edge), finished as a
 /// boolean operand.
 fn ball(x: f64, y: f64, rad: f64) -> AtRestBody<f64> {
     let t = tol();
@@ -114,15 +106,15 @@ fn face_shapes(body: &Body<f64>) -> Vec<String> {
     let mut out: Vec<String> = body
         .faces()
         .map(|(fk, _)| match body.face_surface(fk) {
-            Some(Surface::Torus {
+            Ok(Surface::Torus {
                 major_radius,
                 minor_radius,
                 ..
             }) => format!("torus {major_radius:.17e} {minor_radius:.17e}"),
-            Some(Surface::Sphere { radius, .. }) => format!("sphere {radius:.17e}"),
-            Some(Surface::Cylinder { radius, .. }) => format!("cyl {radius:.17e}"),
-            Some(Surface::Cone { half_angle, .. }) => format!("cone {half_angle:.17e}"),
-            Some(Surface::Plane { .. }) => "plane".to_string(),
+            Ok(Surface::Sphere { radius, .. }) => format!("sphere {radius:.17e}"),
+            Ok(Surface::Cylinder { radius, .. }) => format!("cyl {radius:.17e}"),
+            Ok(Surface::Cone { half_angle, .. }) => format!("cone {half_angle:.17e}"),
+            Ok(Surface::Plane { .. }) => "plane".to_string(),
             other => format!("{:?}", other.map(Surface::kind)),
         })
         .collect();
@@ -141,12 +133,11 @@ const ROLL: f64 = 0.05;
 /// against a differently-carved body in each.
 #[test]
 fn p1_four_chained_rims_carve_in_one_call_through_the_facade() {
-    let src = vase();
-    let ys = [(0.0, 0.8), (0.6, 1.0), (1.2, 1.0), (1.8, 0.7)];
+    let (src, rims) = vase();
     let mut all: Vec<EdgeKey> = Vec::new();
-    for (y, rad) in ys {
-        let r = rim_at(&src, rad, y, Seeds::Closed);
-        assert_eq!(r.len(), 1, "one closed rim at y = {y}, got {}", r.len());
+    for v in VASE_RIMS {
+        let r = rims.rim_in(&src, 0, v);
+        assert_eq!(r.len(), 1, "one closed rim at vertex {v}, got {}", r.len());
         all.extend(r);
     }
     let one = fillet_edges(&finished("src", src.clone(), tol()), &all, ROLL, tol())
@@ -154,21 +145,21 @@ fn p1_four_chained_rims_carve_in_one_call_through_the_facade() {
     assert_eq!(one.band_faces.len(), 4, "one band per rim");
     validate_geometric(&one.body, tol()).unwrap_or_else(|e| panic!("tier 3, got {e:?}"));
 
-    let sequential = |order: &[(f64, f64)]| -> f64 {
-        let mut b = vase();
-        for &(y, rad) in order {
-            let r = rim_at(&b, rad, y, Seeds::Closed);
-            assert_eq!(r.len(), 1, "one rim at y = {y} before its carve");
+    let sequential = |order: &[usize]| -> f64 {
+        let (mut b, rims) = vase();
+        for &v in order {
+            let r = rims.rim_in(&b, 0, v);
+            assert_eq!(r.len(), 1, "one rim at vertex {v} before its carve");
             b = fillet_edges(&finished("b", b.clone(), tol()), &r, ROLL, tol())
-                .unwrap_or_else(|e| panic!("the y = {y} rim fillets sequentially, got {e:?}"))
+                .unwrap_or_else(|e| panic!("the vertex {v} rim fillets sequentially, got {e:?}"))
                 .body
                 .into_body();
         }
         validate_geometric(&b, tol()).expect("sequential tier 3");
         volume(&b)
     };
-    let up = sequential(&ys);
-    let mut down = ys;
+    let up = sequential(&VASE_RIMS);
+    let mut down = VASE_RIMS;
     down.reverse();
     let down = sequential(&down);
     let v1 = volume(&one.body);
@@ -184,19 +175,18 @@ fn p1_four_chained_rims_carve_in_one_call_through_the_facade() {
 /// the ulp has some other source.
 #[test]
 fn p2_one_call_and_sequential_carry_the_same_face_shapes() {
-    let src = vase();
-    let ys = [(0.0, 0.8), (0.6, 1.0), (1.2, 1.0), (1.8, 0.7)];
-    let all: Vec<EdgeKey> = ys
+    let (src, rims) = vase();
+    let all: Vec<EdgeKey> = VASE_RIMS
         .iter()
-        .flat_map(|&(y, r)| rim_at(&src, r, y, Seeds::Closed))
+        .flat_map(|&v| rims.rim_in(&src, 0, v))
         .collect();
     let one =
         fillet_edges(&finished("src", src.clone(), tol()), &all, ROLL, tol()).expect("one call");
-    let mut b = vase();
-    for &(y, rad) in &ys {
+    let (mut b, rims) = vase();
+    for &v in &VASE_RIMS {
         b = fillet_edges(
             &finished("b", b.clone(), tol()),
-            &rim_at(&b, rad, y, Seeds::Closed),
+            &rims.rim_in(&b, 0, v),
             ROLL,
             tol(),
         )
@@ -232,11 +222,10 @@ fn p2_one_call_and_sequential_carry_the_same_face_shapes() {
 /// sentence.
 #[test]
 fn p3_the_boundary_refusal_names_the_split_exactly_when_it_is_splittable() {
-    let src = vase();
-    let ys = [(0.0, 0.8), (0.6, 1.0), (1.2, 1.0), (1.8, 0.7)];
-    let all: Vec<EdgeKey> = ys
+    let (src, rims) = vase();
+    let all: Vec<EdgeKey> = VASE_RIMS
         .iter()
-        .flat_map(|&(y, r)| rim_at(&src, r, y, Seeds::Closed))
+        .flat_map(|&v| rims.rim_in(&src, 0, v))
         .collect();
     // Walk up until one call refuses.
     let mut found = None;
@@ -254,19 +243,19 @@ fn p3_the_boundary_refusal_names_the_split_exactly_when_it_is_splittable() {
         err_at = err.render(pncad::geom_brep::recourse::Reading::Build)
     );
     // The same radius, one rim at a time.
-    let mut b = vase();
+    let (mut b, rims) = vase();
     let mut sequential_ok = true;
-    for &(y, rad) in &ys {
+    for &v in &VASE_RIMS {
         match fillet_edges(
             &finished("b", b.clone(), tol()),
-            &rim_at(&b, rad, y, Seeds::Closed),
+            &rims.rim_in(&b, 0, v),
             r,
             tol(),
         ) {
             Ok(out) => b = out.body.into_body(),
             Err(e) => {
                 println!(
-                    "   [blend2-r1] sequential also refuses at y = {y}: {e_at}",
+                    "   [blend2-r1] sequential also refuses at vertex {v}: {e_at}",
                     e_at = e.render(pncad::geom_brep::recourse::Reading::Build)
                 );
                 sequential_ok = false;
@@ -308,7 +297,7 @@ fn p3_the_boundary_refusal_names_the_split_exactly_when_it_is_splittable() {
 /// dome-topped boss (`ring_clearance_forms`).
 #[test]
 fn p4_a_ball_subtracted_into_a_revolves_cap_builds_its_closed_form() {
-    let vase = pncad::topo::finish(vase(), tol()).expect("the vase is a finished body");
+    let vase = pncad::topo::finish(vase().0, tol()).expect("the vase is a finished body");
     let out = subtract(&vase, &ball(0.45, 1.8, 0.08), tol())
         .expect("a ball subtracted into the vase's top annulus builds");
     let body = &out.body().expect("material remains").body;
@@ -339,7 +328,7 @@ fn p4_a_ball_subtracted_into_a_revolves_cap_builds_its_closed_form() {
 /// A narrow-belly variant of the vase: the cylinder between the two
 /// middle rims is only 0.12 m tall, so two bands on it set back into
 /// each other well before either band is geometrically impossible.
-fn pinched_vase() -> Body<f64> {
+fn pinched_vase() -> (Body<f64>, Rims) {
     let t = tol();
     let meridian: ConstructedLoop<f64> = Open
         .at(Point2::new(0.25, 0.0))
@@ -352,20 +341,12 @@ fn pinched_vase() -> Body<f64> {
         .line_to(Start, t)
         .expect("the bore closes")
         .into();
-    let profile = validated(SketchPlane::xy(), vec![meridian], t).expect("pinched meridian");
-    revolve(
-        &profile,
-        RevolveAxis {
-            origin: p2(0.0, 0.0),
-            dir: Vec2::new(0.0, 1.0),
-        },
-        Revolution::Full,
-        t,
-    )
-    .expect("the pinched meridian revolves")
-    .body
-    .into_body()
+    revolved_about_y(vec![meridian], t)
 }
+
+/// [`pinched_vase`]'s two belly rims, by meridian vertex: `(1, 0)` and
+/// `(1, 1)`.
+const BELLY_RIMS: [usize; 2] = [1, 2];
 
 /// **P5 — the spool measurement that RECHARACTERIZED the zone's
 /// r = 0.749 gap.** On this plane×cylinder spool the screen's
@@ -381,11 +362,10 @@ fn pinched_vase() -> Body<f64> {
 /// lives in `blend_tworims`, where the split really builds).
 #[test]
 fn p5_the_spool_refuses_identically_both_ways_and_names_the_split() {
-    let src = pinched_vase();
-    let pair = [(0.0, 1.0), (1.0, 1.0)];
-    let both: Vec<EdgeKey> = pair
+    let (src, rims) = pinched_vase();
+    let both: Vec<EdgeKey> = BELLY_RIMS
         .iter()
-        .flat_map(|&(y, r)| rim_at(&src, r, y, Seeds::Closed))
+        .flat_map(|&v| rims.rim_in(&src, 0, v))
         .collect();
     assert_eq!(both.len(), 2, "the two belly rims");
     let mut gap = None;
@@ -394,12 +374,12 @@ fn p5_the_spool_refuses_identically_both_ways_and_names_the_split() {
     let mut r = 0.30f64;
     while r < 0.60 {
         let one = fillet_edges(&finished("src", src.clone(), tol()), &both, r, tol());
-        let mut b = pinched_vase();
+        let (mut b, rims) = pinched_vase();
         let mut seq_ok = true;
-        for &(y, rad) in &pair {
+        for &v in &BELLY_RIMS {
             match fillet_edges(
                 &finished("b", b.clone(), tol()),
-                &rim_at(&b, rad, y, Seeds::Closed),
+                &rims.rim_in(&b, 0, v),
                 r,
                 tol(),
             ) {
