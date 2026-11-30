@@ -26,7 +26,10 @@
 use geom::Curve3;
 use geom_core::{Point2, Tol};
 use sweep::Revolution;
-use sweep::test_support::{arcs_at, dome, one_edge_rim_at, revolved_about_y, rim_arcs_at};
+use sweep::test_support::{
+    CircleAt, Within, arcs_at, assert_closed_circle, dome, keyed, one_edge_rim_at,
+    revolved_about_y, rim_arcs_at,
+};
 use topo::{Body, EdgeKey};
 
 fn tol() -> Tol {
@@ -259,14 +262,19 @@ fn one_edge_rim_at_panics_on_an_empty_answer() {
     let _ = one_edge_rim_at(&body, 0.5, 0.3);
 }
 
-/// The scan reads the sketch's `y` station only: a body whose axis is
-/// not `y` cannot be selected through it. Said as a row so the axis
-/// premise is pinned where the door is.
+/// **A rim named by its vertex survives posing.** The dome's four
+/// rims, each named by the profile vertex that revolved to it, are the
+/// same edges after a quarter turn about `x` — the keys
+/// `transform_rigid` carries — and each sits where the turn puts it:
+/// the circle about `(0, 0, y)` on the `z` axis that it was about
+/// `(0, y, 0)` on `y`. A record-named rim has no station premise for a
+/// pose to break. `1e-12` is the turn's rounding at unit scale.
 #[test]
-fn arcs_at_reads_the_y_station_and_nothing_else() {
-    let body = dome(1.0, tol());
+fn a_domes_vertex_names_the_same_rim_after_posing() {
+    use sweep::test_support::dome_rims::{BORE_FOOT, BORE_MOUTH, EQUATOR, SHOULDER};
+    let d = keyed::dome(1.0, tol());
     let posed = topo::transform_rigid(
-        &body,
+        &d.body,
         &geom_core::test_support::rigid(
             &geom_core::Affine3::rotation_about_axis(
                 geom_core::Point3::new(0.0, 0.0, 0.0),
@@ -277,13 +285,39 @@ fn arcs_at_reads_the_y_station_and_nothing_else() {
         ),
     )
     .unwrap();
-    assert_eq!(arcs_at(&body, 1.0, 0.0).len(), 1, "the equator at y = 0");
-    assert!(
-        arcs_at(&posed, 1.0, 0.0).len() == 1,
-        "the equator's centre stays at the origin under a rotation about x"
-    );
-    assert!(
-        arcs_at(&posed, 0.5, core::f64::consts::FRAC_1_SQRT_2).is_empty(),
-        "the bore's top rim now sits on the z axis and the y-station scan cannot name it"
+    let h = core::f64::consts::FRAC_1_SQRT_2;
+    for (name, v, y, r) in [
+        ("bore foot", BORE_FOOT, 0.0, 0.5),
+        ("equator", EQUATOR, 0.0, 1.0),
+        ("shoulder", SHOULDER, h, h),
+        ("bore mouth", BORE_MOUTH, h, 0.5),
+    ] {
+        let rim = d.rim(0, v);
+        assert_eq!(
+            d.rim_in(&posed, 0, v),
+            rim,
+            "{name}: the posed body's rim through the vertex's edge is the same edges"
+        );
+        // 1e-12 (a length, a sine, a sum of turns): rounding of one
+        // quarter-turn pose at unit scale.
+        assert_closed_circle(
+            &posed,
+            &rim,
+            CircleAt {
+                centre: geom_core::Point3::new(0.0, 0.0, y),
+                axis: geom_core::Vec3::unit_z(),
+                radius: r,
+            },
+            Within {
+                length: 1e-12,
+                angle: 1e-12,
+            },
+            name,
+        );
+    }
+    assert_ne!(
+        d.one_edge_rim(0, BORE_FOOT),
+        d.one_edge_rim(0, BORE_MOUTH),
+        "the two bore rims of one radius are two edges"
     );
 }

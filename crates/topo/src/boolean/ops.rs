@@ -2541,6 +2541,21 @@ pub(crate) enum Exempt<'r> {
     /// continuation puts both materials on one side and is not such a
     /// pair.
     Rest(&'r [(FaceKey, FaceKey)]),
+    /// The no-crossings section pass: the `Rest` pairs ([`Self::Rest`]),
+    /// and the rim junctions the glue door glued whose section the value
+    /// reads as the one parallel the carriers are tangent along
+    /// ([`super::section_cert::lone_tangent_parallel`]). That parallel is
+    /// the rim both faces end on, which lies on both carriers, and the
+    /// junction's departures place every point of it the two faces share
+    /// on an edge of each, with the interiors leaving it on opposite
+    /// sides (`[topo]` README, C4's `Junction`): no point of it lies in
+    /// both interiors.
+    NoCrossings {
+        /// The `Rest` pairs.
+        rest: &'r [(FaceKey, FaceKey)],
+        /// The junctions on a lone tangent parallel.
+        junctions: &'r [(FaceKey, FaceKey)],
+    },
 }
 
 impl Exempt<'_> {
@@ -2551,6 +2566,9 @@ impl Exempt<'_> {
             Self::Nothing => false,
             Self::Glued(pairs) => pairs.contains(&(fa, fb)),
             Self::Rest(pairs) => pairs.contains(&(fa, fb)),
+            Self::NoCrossings { rest, junctions } => {
+                rest.contains(&(fa, fb)) || junctions.contains(&(fa, fb))
+            }
         }
     }
 }
@@ -2561,6 +2579,10 @@ struct Evidence<'r> {
     /// The verified `Rest` pairs ([`Exempt::Rest`]), answered without
     /// their section.
     rest: &'r [(FaceKey, FaceKey)],
+    /// The rim junctions the glue door glued, which the section pass
+    /// answers where the section is their lone tangent parallel
+    /// ([`Exempt::NoCrossings`]).
+    junctions: &'r [(FaceKey, FaceKey)],
     /// The pairs the reduction settled one carrier, whose refusals are
     /// held for the fallback's shell verdicts ([`OnDeferred`]).
     settled: &'r [super::SettledPair],
@@ -2578,6 +2600,7 @@ impl<'r> Evidence<'r> {
     ) -> Self {
         Self {
             rest: &red.rest_contacts,
+            junctions: &red.junction_contacts,
             settled: &red.coincident,
             events,
         }
@@ -2652,6 +2675,7 @@ impl Evidence<'static> {
     #[cfg(test)]
     const NONE: Self = Self {
         rest: &[],
+        junctions: &[],
         settled: &[],
         events: &BTreeSet::new(),
     };
@@ -2691,8 +2715,9 @@ fn section_extent_pass(
 }
 
 /// **The no-crossings path's section pairs, every one**, as
-/// [`section_extent_pass`] reads them: a verified `Rest` pair exempt,
-/// the sweep's touches as events.
+/// [`section_extent_pass`] reads them: a verified `Rest` pair, and a
+/// glued junction whose held section is its lone tangent parallel, exempt
+/// ([`Exempt::NoCrossings`]); the sweep's touches as events.
 fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
@@ -2700,13 +2725,26 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     evidence: &Evidence<'_>,
     band: Band,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
+    let junctions: Vec<(FaceKey, FaceKey)> = evidence
+        .junctions
+        .iter()
+        .copied()
+        .filter(|&(fa, fb)| {
+            sections
+                .held((a, fa), (b, fb))
+                .is_some_and(super::section_cert::lone_tangent_parallel)
+        })
+        .collect();
     section_pairs(
         a,
         b,
         sections,
         band,
         SectionPath::Fallback,
-        Exempt::Rest(evidence.rest),
+        Exempt::NoCrossings {
+            rest: evidence.rest,
+            junctions: &junctions,
+        },
         |fa, fb| evidence.events.contains(&(fa, fb)),
         false,
     )
@@ -5402,10 +5440,10 @@ fn cite_rows(
 }
 
 /// **The rows of the class Zeros the joins acted on**
-/// (`[coincidence.door]`): one [`crate::DecisionSite::IsoJoin`] row per
-/// join made on an iso-family reading, naming the two edges as the
-/// input edges they lie on ([`join_input_edge`]), `gone` first, decided
-/// one carrier continuing through the joined vertex
+/// (`[coincidence.door]`): one [`crate::DecisionSite::CarrierJoin`] row per
+/// join made on an iso-family or a carrier reading, naming the two
+/// edges as the input edges they lie on ([`join_input_edge`]), `gone`
+/// first, decided one carrier continuing through the joined vertex
 /// ([`crate::Relation::SameOriented`]). Two pieces of one input edge
 /// are one construction read twice, and an edge the op minted (a chord
 /// or a section edge) lies on no input edge, so neither is a row: the
@@ -5426,7 +5464,7 @@ fn join_rows<T: Real>(
                 cells: [gone, kept],
                 more: [None; 3],
                 relation: crate::Relation::SameOriented,
-                site: crate::DecisionSite::IsoJoin,
+                site: crate::DecisionSite::CarrierJoin,
                 margin: z.margin,
                 discharge: crate::Discharge::of(z.margin),
             })
@@ -11555,7 +11593,7 @@ mod spline_seam_rows {
 #[cfg(test)]
 mod join_row_rows {
     //! **[`join_rows`]**: a class Zero the join acted on between two
-    //! input edges is one [`crate::DecisionSite::IsoJoin`] row naming
+    //! input edges is one [`crate::DecisionSite::CarrierJoin`] row naming
     //! both, `gone` first, at its margin; one between two pieces of one
     //! input edge, or onto an edge the op minted, is none. The ledger is
     //! one brick's clone as operand A's, B absent from the result.
@@ -11612,7 +11650,7 @@ mod join_row_rows {
             (row.relation, row.site, row.margin),
             (
                 crate::Relation::SameOriented,
-                crate::DecisionSite::IsoJoin,
+                crate::DecisionSite::CarrierJoin,
                 margin
             ),
             "one carrier continuing, at the join's site and the readings' margin"
