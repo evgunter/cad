@@ -7,6 +7,7 @@ opened: 2026-11-30
 priority: P1
 cost: M
 closed: 2026-11-30
+pr: 7893
 branch: strut/one-trihedron-reading
 ---
 
@@ -44,7 +45,7 @@ is its own.
 
 ## Closed
 
-`blend/chain.rs` holds the one reading, `Trihedron { shared, others,
+PR 7893. `blend/chain.rs` holds the one reading, `Trihedron { shared, others,
 third }` and `Trihedron::read`: the one face both links share
 (`shared_face`), each link's other support (`Link::across`), the
 vertex's one other edge, and the check that its two faces are those two
