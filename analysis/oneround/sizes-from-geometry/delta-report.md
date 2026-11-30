@@ -255,3 +255,29 @@ Q4, Q5, Q7. Not Q8.
   not do, and its survivors are stated as survivors; against that, R2's
   claim contradicts the body's own reach paragraph and my first report,
   a total is two out, and a row's comment claims a red it lacks.
+
+## Addendum: the hosted run, and the first review's survivors
+
+A correction to the brief reached me after the report was sent: a hosted
+run has concluded on the frozen head (run 45306573317). I read its
+check-runs at the job level only
+(`gh api repos/evgunter/cad/commits/7bd212f895cf…/check-runs`):
+`gate ok`, `lint (fmt, clippy, gates)`, `test (kernel)`, `test (app)`,
+`mesh budget meter + certificate falsifier` and `corrupt input` are
+success; `demos (tour + wild)`, `tools`, `interval`, the viewer, the
+python suite and the STEP export fixtures were **skipped**. I did not read
+it at the step level and **took nothing from it**: every result in this
+report is from my own runs. Two things it bears on. Clippy, which I did
+not run, is green there at the job level. The demos were skipped there
+and not built here, so their state rests on my grep alone (no file under
+`demos/`, `benches/` or `tools/` names a changed item). The topo roster
+red (N1) is not contradicted by the green `test (kernel)`: the rosters
+are slow-set rows, which I ran with `--ignore-default-filter`.
+
+The first review's `mutant-summary.txt` lists eight survivors, not six:
+the wall ball halved, the cone ray forced Negative, the three slab
+mutants, the link ball × 2, the plane mate's extent halved, and M9 (the
+partial cone's ball about a boundary point). Seven are re-planted in D1's
+table. M9 I did not re-plant: it survives for the reason the author gave
+and I agreed with (any ball that holds the face is sound), and the fix
+pass does not touch it.
