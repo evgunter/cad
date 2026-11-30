@@ -466,7 +466,7 @@ const R: f64 = 0.25;
 /// vertices, which no blend door takes: the at-rest gate refuses both
 /// joints (check 11), so the prism is construction state. Joined, it is
 /// the plain cube, every one of whose twelve edges blends as its own
-/// band, with no joined band, at the plain cube's closed form for both
+/// band, at the plain cube's closed form for both
 /// verbs. (The extrusion builds one wall over the run, so both halves
 /// of each split rim already lie on the same two faces; no merge is
 /// needed first.)
@@ -506,11 +506,6 @@ fn a_split_rim_is_joined_before_it_blends() {
     assert_eq!(f.body.vertices().count(), 24, "fillet: vertices");
     assert_eq!(f.blend_faces.len(), 12, "one band per edge, as on the cube");
     assert_eq!(f.corner_faces.len(), 8);
-    let rec = f.naming.as_ref().expect("birth records");
-    assert!(
-        rec.joined_blends.is_empty(),
-        "no joint is left to carve across"
-    );
     sweep::test_support::assert_naming_totality(&operand, &f, &req, "joined fillet");
     // A filleted cube of side `a` is the shrunk cube swept by the ball.
     let want = oracles::rounded_box_volume(2.0 - 2.0 * R, R);
@@ -592,8 +587,6 @@ fn a_rim_band_is_cut_off_at_both_ends() {
             Ok(()),
             "{verb}: tier 3"
         );
-        let rec = out.naming.as_ref().expect("birth records");
-        assert!(rec.joined_blends.is_empty(), "{verb}: one edge, one band");
         sweep::test_support::assert_naming_totality(&body, &out, &req, verb);
         let removed = volume(&body, t) - volume(&out.body, t);
         assert!(
@@ -626,8 +619,6 @@ fn a_union_of_flush_cubes_is_a_box_that_fillets_edge_by_edge() {
         .expect("the union fillets");
     assert_eq!(topo::validate_geometric(&f.body, t), Ok(()), "tier 3");
     assert_eq!(f.blend_faces.len(), 12, "one band per box edge");
-    let rec = f.naming.as_ref().expect("birth records");
-    assert_eq!(rec.joined_blends.len(), 0, "no edge is split");
     sweep::test_support::assert_naming_totality(body, &f, &req, "union fillet");
     // The shrunk box `a × b × c` swept by the ball: core, six slabs,
     // twelve quarter-cylinders summing to `π r² (a + b + c)`, and one

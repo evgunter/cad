@@ -1580,6 +1580,7 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::NonpositiveSize { .. } => "nonpositive_size",
         BlendError::SizeBeyondRange { .. } => "size_beyond_range",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
+        BlendError::SeamCrossing { .. } => "seam_crossing",
         BlendError::UnsupportedGeometry { .. } => "unsupported_geometry",
         BlendError::BodyNotIntact { .. } => "body_not_intact",
         BlendError::NotFinished { .. } => "not_finished",

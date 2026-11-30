@@ -888,7 +888,7 @@ mod kernel {
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
             ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, NonpositiveSize,
-            SizeBeyondRange, UnsupportedChain, UnsupportedGeometry, BodyNotIntact,
+            SizeBeyondRange, UnsupportedChain, SeamCrossing, UnsupportedGeometry, BodyNotIntact,
             NotFinished, SurgeryInvariant,
             RingClearance, WhollyInside, Op, Join,
         ];
@@ -4066,6 +4066,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                          replacement needs",
             },
         ),
+        ("SeamCrossing", E::SeamCrossing { edge, vertex }),
         (
             "UnsupportedGeometry",
             E::UnsupportedGeometry {

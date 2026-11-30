@@ -1267,6 +1267,14 @@ pub const FILLET3_CAP_TILT_RECOURSE: &str = "square the end face to the edge, wh
 /// `blend_recourse_followability::the_corner_independence_recourse_is_followed_by_each_of_its_levers`.
 pub const FILLET3_CORNER_INDEPENDENCE_RECOURSE: &str = "tilt the faces meeting at the corner so the three are \
      clearly not all parallel to one line, or blend at a larger size, which the margin grows with";
+/// The recourse for a band that would cross the cut between two faces
+/// of one support surface inside a chain that is not that surface's
+/// whole closed rim ([`BlendError::SeamCrossing`]): the closed rim's
+/// carve crosses such cuts as one band, and the open and mixed carves
+/// cross none.
+pub const FILLET3_SEAM_CROSSING_RECOURSE: &str = "request the whole closed rim the cut lies on, \
+     every arc of it in one operation (the rim query, `rim_of`, lists them from any one arc): \
+     its carve crosses the cut as one band";
 /// The recourse for a chain that stops at a CHART SEAM on an otherwise
 /// smooth rim.
 ///
@@ -1310,10 +1318,8 @@ pub const FILLET3_SEAM_VERTEX_RECOURSE: &str = "request the rim whole, every arc
 /// whole circular rings between two coaxial surfaces of revolution.
 ///
 /// **Its open clause names the junctions the surgery carves through**:
-/// consecutive plane–plane links on the same two support faces, the
-/// joint a coplanar-face merge leaves where a wall was subdivided — the
-/// band is one surface the joint only splits — and links on other faces
-/// meeting tangentially, joined by a torus or frustum link.
+/// links on different supports meeting tangentially, joined by a torus
+/// or frustum link.
 ///
 /// **And it names BOTH terminations the surgery carves.** A
 /// plane\u{2013}plane link ends at a trivalent vertex between planes; a RULED link —
@@ -1513,6 +1519,7 @@ pub enum Breach {
 /// | a stored `Surface`, carrier or trimline | [`BlendError::UnsupportedGeometry`] |
 /// | a band end: its vertex's valence, normals or seam, how many of its edges the request names, the shape of its end face or feet | [`BlendError::UnbuiltEnd`] |
 /// | a corner whose edges round both ways, at the lean of the face the pair shares | [`BlendError::ObliqueMixedCorner`] |
+/// | a junction of a chain that is not a whole closed rim, whose two links lie on one support pair | [`BlendError::SeamCrossing`] |
 /// | any other property of the chain or how it sits on its supports | [`BlendError::UnsupportedChain`] |
 #[derive(Clone, Debug)]
 pub enum BlendError {
@@ -1845,9 +1852,9 @@ pub enum BlendError {
     /// CHAIN puts it outside the built door.
     ///
     /// Two families, and the second is not a shape of the chain in
-    /// isolation: (a) the chain's own form — multi-link open chains
-    /// whose links do not share both supports, or are not plane–plane
-    /// (junction carry-through), support pairs no arm covers, one-edge
+    /// isolation: (a) the chain's own form — an open chain's link that
+    /// neither open carve takes, a junction that is no host junction,
+    /// support pairs no arm covers, one-edge
     /// chains (a closed rim on EITHER material side is inside the door:
     /// the band adds material on a concave rim through the same carve);
     /// and (b) how the chain sits on its
@@ -1861,6 +1868,18 @@ pub enum BlendError {
         edge: EdgeKey,
         /// Which chain shape is not built.
         detail: &'static str,
+    },
+    /// **Frontier** (D2 addendum row 2): the band would cross the cut
+    /// between two faces of one support surface — a curved record's
+    /// period cut — at a junction of a chain that is not one whole closed
+    /// rim on that support pair: an open chain, or a closed one whose
+    /// other links lie on other supports. The band is one surface
+    /// through the cut, and only the closed rim's carve crosses one.
+    SeamCrossing {
+        /// An edge of the chain that names the site.
+        edge: EdgeKey,
+        /// The junction vertex on the cut.
+        vertex: VertexKey,
     },
     /// **Frontier** (D2 addendum row 2): a stored carrier, trimline or
     /// surface is not one of the shapes the surgery's closed forms
@@ -2085,6 +2104,7 @@ impl BlendError {
             | Self::WedgeUnsettled { edge, .. }
             | Self::RepeatedEdge { edge }
             | Self::UnsupportedChain { edge, .. }
+            | Self::SeamCrossing { edge, .. }
             | Self::ObliqueMixedCorner { odd: edge, .. }
             | Self::UnbuiltEnd(
                 UnbuiltEnd::FeetCross { edge }
@@ -2326,6 +2346,12 @@ impl BlendError {
             Self::UnsupportedChain { detail, .. } => {
                 write!(f, "{detail}. Recourse: {FILLET3_ASSEMBLY_RECOURSE}")
             }
+            Self::SeamCrossing { .. } => write!(
+                f,
+                "the band would cross the cut between two faces of one support surface inside \
+                 a chain that is not that surface's whole closed rim, and only a closed rim's \
+                 carve crosses one. Recourse: {FILLET3_SEAM_CROSSING_RECOURSE}"
+            ),
             Self::UnsupportedGeometry { detail, .. } => {
                 write!(f, "{detail}. Recourse: {FILLET3_GEOMETRY_RECOURSE}")
             }
@@ -2425,7 +2451,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 31] = [
+pub const ALL_RECOURSES: [(&str, &str); 32] = [
     ("radius", FILLET3_RADIUS_RECOURSE),
     ("contact", FILLET3_CONTACT_RECOURSE),
     ("contact-arm", FILLET3_CONTACT_ARM_RECOURSE),
@@ -2447,6 +2473,7 @@ pub const ALL_RECOURSES: [(&str, &str); 31] = [
     ("turn", FILLET3_TURN_RECOURSE),
     ("cap-tilt", FILLET3_CAP_TILT_RECOURSE),
     ("seam-vertex", FILLET3_SEAM_VERTEX_RECOURSE),
+    ("seam-crossing", FILLET3_SEAM_CROSSING_RECOURSE),
     ("mixed-corner", FILLET3_MIXED_CORNER_RECOURSE),
     ("assembly", FILLET3_ASSEMBLY_RECOURSE),
     ("geometry", FILLET3_GEOMETRY_RECOURSE),
@@ -2471,8 +2498,8 @@ mod recourse_tests {
         Convexity, FILLET3_ASSEMBLY_RECOURSE, FILLET3_CHAIN_RECOURSE, FILLET3_CLEARANCE_RECOURSE,
         FILLET3_CLEARANCE_SPLIT_RECOURSE, FILLET3_CONVEXITY_RECOURSE, FILLET3_GEOMETRY_RECOURSE,
         FILLET3_INSIDE_RECOURSE, FILLET3_MIXED_CORNER_RECOURSE, FILLET3_RADIUS_RECOURSE,
-        FILLET3_RING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE, OddEdge,
-        UnbuiltEnd,
+        FILLET3_RING_RECOURSE, FILLET3_SEAM_CROSSING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE,
+        FILLET3_SPINE_RECOURSE, OddEdge, UnbuiltEnd,
     };
     use super::{
         FILLET3_BALL_ROOM_RECOURSE, FILLET3_KNIFE_RECOURSE, FILLET3_LAMINA_RECOURSE, KnifeRefusal,
@@ -2612,6 +2639,7 @@ mod recourse_tests {
             BlendError::Escalated { decision, .. } => Recourse::Exactly(decision.lever()),
             // The surgery's own frontiers (D2 addendum row 2).
             BlendError::UnsupportedChain { .. } => Recourse::Exactly(FILLET3_ASSEMBLY_RECOURSE),
+            BlendError::SeamCrossing { .. } => Recourse::Exactly(FILLET3_SEAM_CROSSING_RECOURSE),
             BlendError::UnsupportedGeometry { .. } => Recourse::Exactly(FILLET3_GEOMETRY_RECOURSE),
             BlendError::RingClearance { .. } => Recourse::Exactly(FILLET3_RING_RECOURSE),
             BlendError::WhollyInside { .. } => Recourse::Exactly(FILLET3_INSIDE_RECOURSE),
@@ -2760,6 +2788,10 @@ mod recourse_tests {
             BlendError::UnsupportedChain {
                 edge: EdgeKey::default(),
                 detail: "a chain shape that is not built",
+            },
+            BlendError::SeamCrossing {
+                edge: EdgeKey::default(),
+                vertex: VertexKey::default(),
             },
             BlendError::UnsupportedGeometry {
                 at: EntityId::Face(FaceKey::default()),

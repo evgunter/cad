@@ -5,12 +5,13 @@
 //! mixed rim ([`super::surgery`]'s `rim_phase_mixed`) and the open band
 //! ([`super::open::planar`]'s `blank_phase`), and this module is the one
 //! home of that shape and of its moves. Where two links of a chain meet
-//! at all is the chain model's [`super::chain::Junction`]; whether an
-//! open chain's junction is a joint instead, its two links on one
-//! support pair, is [`super::battery::JointVerdict`]; the open band's
-//! admitted instance of this shape is [`super::admit::HostJunction`].
+//! at all is the chain model's [`super::chain::Junction`]; whether its
+//! two links lie on one support pair or two is the junction verdict
+//! ([`super::battery::SupportPairs`]); the open band's admitted instance
+//! of this shape is [`super::admit::HostJunction`].
 //!
-//! - the shape, read once for both admissions ([`shape`]);
+//! - the admission both carves share, which reads the verdict and, on
+//!   two support pairs, the shape ([`admit`], over [`shape`]);
 //! - where its feet are, and the section between them ([`read`]);
 //! - the split of the edge between its two mates at the mate foot
 //!   ([`split_mate`], over [`split_at`]);
@@ -50,7 +51,7 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
 use super::admit::{RequestedBoundary, StationKind};
 use super::arms::{BallSection, EdgeBlend, radial_about};
-use super::battery::same_supports;
+use super::battery::{SupportPairs, junction_pairs};
 use super::build::outward_of;
 use super::chain::Link;
 use super::naming::BlendNaming;
@@ -66,9 +67,9 @@ use super::{BlendError, UnbuiltEnd};
 /// A junction's link is none of the bands with a section.
 pub(super) const JUNCTION_UNSECTIONED: &str =
     "a chain's junction joins a link that is no plane–plane band, torus or frustum";
-/// Two consecutive links on one support pair among links on others.
-pub(super) const JUNCTION_ON_ONE_PAIR: &str =
-    "a chain of links on different supports has two consecutive links on one support pair";
+/// Two consecutive links on the same two faces: a pinch.
+pub(super) const JUNCTION_PINCH: &str =
+    "two consecutive links of a chain lie on the same two faces, and no carve fuses them";
 /// The two links share no one face.
 pub(super) const JUNCTION_NO_HOST: &str =
     "a chain's links meet at a junction on supports that share no one face";
@@ -82,8 +83,47 @@ pub(super) const JUNCTION_VALENCE: &str =
 pub(super) const JUNCTION_EDGE_ASTRAY: &str =
     "a chain's junction edge does not separate the junction's two other supports";
 
-/// **Read the junction at `vertex` between `arriving` and `leaving`**
-/// as the trihedron the two make there: its HOST the shared face, the
+/// **Admit the junction at `vertex` between `arriving` and `leaving`**
+/// inside a mixed or open chain, by the junction verdict
+/// ([`junction_pairs`]): on two support pairs, its [`shape`]. On one,
+/// the band would run on through the vertex as one surface, which no
+/// carve here builds: across the cut between two faces of one surface
+/// record it refuses [`BlendError::SeamCrossing`], and on the same two
+/// faces, a pinch, [`JUNCTION_PINCH`]. `named` is the edge a refusal
+/// names.
+///
+/// # Errors
+///
+/// Those above, and [`shape`]'s.
+pub(super) fn admit<T: Decide>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    arriving: &Link<T>,
+    leaving: &Link<T>,
+    named: EdgeKey,
+) -> Result<Trihedron, BlendError> {
+    match junction_pairs(body, arriving, leaving)? {
+        SupportPairs::Two => shape(body, vertex, arriving, leaving, named),
+        SupportPairs::One => {
+            let faces = |l: &Link<T>| {
+                let mut f = [l.face_a, l.face_b];
+                f.sort_unstable();
+                f
+            };
+            Err(if faces(arriving) == faces(leaving) {
+                unbuilt_chain(named, JUNCTION_PINCH)
+            } else {
+                BlendError::SeamCrossing {
+                    edge: named,
+                    vertex,
+                }
+            })
+        }
+    }
+}
+
+/// **Read the junction at `vertex` between `arriving` and `leaving`**,
+/// two links on different support pairs ([`admit`]), as the trihedron the two make there: its HOST the shared face, the
 /// MATES its others, the edge between them its third. The links are
 /// each a band with a section (a cylinder or a strip over two planes, or
 /// a torus or a frustum about its supports' axis); the two on different supports sharing exactly one face,
@@ -96,7 +136,7 @@ pub(super) const JUNCTION_EDGE_ASTRAY: &str =
 /// [`BlendError::UnsupportedChain`] with one of the `JUNCTION_*` details;
 /// [`BlendError::BodyNotIntact`] when the orbit or the edge does not
 /// resolve.
-pub(super) fn shape<T: Decide>(
+fn shape<T: Decide>(
     body: &Body<T>,
     vertex: VertexKey,
     arriving: &Link<T>,
@@ -106,9 +146,6 @@ pub(super) fn shape<T: Decide>(
     let sectioned = |l: &Link<T>| l.arm.is_plane_plane() || l.arm.is_coaxial();
     if !(sectioned(arriving) && sectioned(leaving)) {
         return Err(unbuilt_chain(named, JUNCTION_UNSECTIONED));
-    }
-    if same_supports(body, arriving, leaving)? {
-        return Err(unbuilt_chain(named, JUNCTION_ON_ONE_PAIR));
     }
     let host = shared_face(arriving.supports(), leaving.supports())
         .map_err(|_| unbuilt_chain(named, JUNCTION_NO_HOST))?;
@@ -667,7 +704,7 @@ pub(super) fn scaled<T: Real>(
 /// the ladder's struts at every vertex of its ring, the annulus's at a
 /// crossing whose host side has no seam to split
 /// (`surgery::HostFoot::Strut`), the mixed rim's at every junction, and
-/// the planar open band's at every corner, joint, mitre and junction.
+/// the planar open band's at every corner, mitre and junction.
 ///
 /// The foot `fp` is the SCALED rim carrier evaluated at the vertex's own
 /// parameter, so the azimuth is inherited from the rim exactly rather

@@ -102,7 +102,7 @@ use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, Ver
 use super::arms::{chamfer_corner_patch, corner_ball, line_meet};
 use super::band_end::{MixedVertex, Turn, TurnRunOut};
 use super::battery::{
-    Convexity, carrier_of, classified, face_clearance_margin, outward, same_supports,
+    Convexity, SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, outward,
 };
 use super::chain::{Chain, Link};
 use super::open::planar::{MixedGeometry, MixedLink, mixed_corner_geometry};
@@ -2996,13 +2996,13 @@ pub(crate) fn band_reach<T: Decide + Bounds>(
         .iter()
         .map(|c| c.links().flat_map(|l| [l.face_a, l.face_b]).collect())
         .collect();
-    // The junctions onto a link on other supports, where a band runs
-    // on into the next link's through their shared section.
+    // The junctions on two support pairs (the junction verdict), where a
+    // band runs on into the next link's through their shared section.
     let mut sections: Vec<VertexKey> = Vec::new();
     for c in chains {
         let links: Vec<&Link<T>> = c.links().collect();
         for j in &c.junctions {
-            if !same_supports(body, links[j.arriving], links[j.leaving])? {
+            if junction_pairs(body, links[j.arriving], links[j.leaving])? == SupportPairs::Two {
                 sections.push(j.vertex);
             }
         }
