@@ -898,13 +898,13 @@ fn an_extruded_box_and_an_euler_box_describe_every_edge_alike() {
 
 /// **A profile with no loops validates, and every sweep refuses it at
 /// its own door**: the empty region sweeps nothing. The extrude, the
-/// revolve and a path sweep refuse `EmptyProfile` in its words; a loft
-/// names the first empty section in the same words.
+/// revolve refuse `EmptyProfile` in its words; a loft names the first
+/// empty section in the same words, and a path sweep its one profile.
 #[test]
 fn a_profile_with_no_loops_refuses_at_every_sweep() {
-    use sweep::{LoftError, Revolution, RevolveAxis, RevolveError, SkinError};
+    use sweep::{LoftError, ProfileRefusal, Revolution, RevolveAxis, RevolveError, SkinError};
     const WORDS: &str =
-        "profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
+        "the profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
     let tol = Tol::witness();
     let at = |z: f64| SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
     let empty = Profile::<f64>::new(at(0.0), vec![])
@@ -937,10 +937,13 @@ fn a_profile_with_no_loops_refuses_at_every_sweep() {
         "revolve"
     );
 
-    let in_section_1 = SkinError::EmptyProfile { section: Some(1) };
+    let in_section_1 = SkinError::Section {
+        section: 1,
+        source: ProfileRefusal::Empty,
+    };
     assert_eq!(
         in_section_1.to_string(),
-        format!("section 1's {WORDS}"),
+        format!("in loft section 1, {WORDS}"),
         "a loft's section"
     );
     let square = Profile::new(at(1.0), vec![l_loop()])
@@ -961,16 +964,16 @@ fn a_profile_with_no_loops_refuses_at_every_sweep() {
     );
 
     // A path sweep's caller passed one profile: its words, no section.
-    let one_profile = SkinError::EmptyProfile { section: None };
-    assert_eq!(one_profile.to_string(), WORDS, "a path sweep");
-    let path = sweep::segment_curve(
-        0,
-        geom_brep::SketchSegment::Line {
-            a: Point2::new(0.0, 0.0),
-            b: Point2::new(1.0, 0.0),
-        },
-        geom_core::Affine3::identity(),
-    )
+    let one_profile = SkinError::Profile(ProfileRefusal::Empty);
+    assert_eq!(
+        one_profile.to_string(),
+        format!("in the path sweep, {WORDS}"),
+        "a path sweep"
+    );
+    let path = sweep::segment_curve(geom_brep::SketchSegment::Line {
+        a: Point2::new(0.0, 0.0),
+        b: Point2::new(1.0, 0.0),
+    })
     .expect("a straight path");
     let no_loops: Vec<ProfileLoop<f64>> = Vec::new();
     let swept = sweep::sweep_geometry(&no_loops, at(0.0), &path, 3, 1, tol);

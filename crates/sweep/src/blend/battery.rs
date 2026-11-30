@@ -22,8 +22,9 @@
 //!   [`BatteryVerdict`] it returns;
 //! - the predicates, with the arm dispatch each link resolves through
 //!   ([`resolve_link`]), the turn readings predicate 6 decides on
-//!   ([`TurnVerdict`], [`TurnReading`]) and the junction verdict the
-//!   open-chain door shares with predicate 2 ([`JointVerdict`]);
+//!   ([`TurnReading`], [`turn_verdict`]) and whether an open chain's
+//!   junction is a joint, which the open-chain door shares with
+//!   predicate 2 ([`JointVerdict`]);
 //! - the refusal-payload helpers every predicate writes its margin
 //!   through ([`measured`], [`classified`]);
 //! - the geometry readers the predicates share with the reach and the
@@ -73,7 +74,7 @@ use super::arms::{
     chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit, line_meet, offset_room,
     plane_plane_blend, plane_sphere_blend, plane_sphere_room,
 };
-use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnRunOut};
+use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut};
 use super::build::fan_at;
 use super::chain::{Chain, ChainClosure, Link, break_at_turns, walk_chains};
 use super::junction::JUNCTION_NO_HOST;
@@ -83,6 +84,7 @@ use super::surgery::{
     strip_frame, strip_reading, strip_ring, unbuilt_chain, unbuilt_end, unbuilt_geometry,
     unresolved, unwalked,
 };
+use super::trihedron::{Misread, Trihedron, VALENCE, shared_face};
 use super::{
     BlendDecision, BlendError, BlendKind, BlendSite, ClassifiedMargin, KnifeRefusal, OddEdge,
     UnbuiltEnd, UnsettledWedge, classify, classify_positive, classify_reported,
@@ -308,7 +310,7 @@ pub struct BatteryVerdict<T: Real> {
     /// links' edges, in walk order.
     pub joints: Vec<topo::Coincidence>,
     /// The open-chain ends predicate 6 classified a turn
-    /// ([`BandEnd::Mitre`], [`BandEnd::Overrun`]), each decided once though two
+    /// ([`BandEnd::Turn`]), each decided once though two
     /// chains end there, sorted by vertex. The planar band's plan reads
     /// each turn off this list rather than re-reading the trihedron.
     pub turns: Vec<Turn<T>>,
@@ -1698,17 +1700,8 @@ fn band_g1<T: Decide>(
 /// larger of the distance between their feet on the face they share and
 /// that between their feet on their two others ([`chamfer_setback_point`]).
 fn feet_apart<T: Real>(a: &Link<T>, b: &Link<T>, p: Point3<T>) -> Result<T, BlendError> {
-    let shared = [a.face_a, a.face_b]
-        .into_iter()
-        .find(|&f| f == b.face_a || f == b.face_b)
-        .ok_or_else(|| unbuilt_chain(a.edge, JUNCTION_NO_HOST))?;
-    let other = |l: &Link<T>| {
-        if l.face_a == shared {
-            l.face_b
-        } else {
-            l.face_a
-        }
-    };
+    let shared = shared_face(a.supports(), b.supports())
+        .map_err(|_| unbuilt_chain(a.edge, JUNCTION_NO_HOST))?;
     let foot = |l: &Link<T>, f: FaceKey| {
         l.trim_on(f)
             .and_then(|(c, _)| chamfer_setback_point(c, p))
@@ -1720,15 +1713,16 @@ fn feet_apart<T: Real>(a: &Link<T>, b: &Link<T>, p: Point3<T>) -> Result<T, Blen
             })
     };
     let host = foot(a, shared)?.distance(foot(b, shared)?);
-    let mate = foot(a, other(a))?.distance(foot(b, other(b))?);
+    let mate = foot(a, a.across(shared))?.distance(foot(b, b.across(shared))?);
     Ok(host.max(mate))
 }
 
-/// **The chains the verdict carries**: each walked chain classified at
-/// its junctions ([`chain_turns`]) and broken at every turn
+/// **Predicate 4 over every walked chain**, and the chains the verdict
+/// carries: each chain's junctions decided ([`chain_turns`]) and the
+/// chain broken at every turn
 /// ([`break_at_turns`]), so a multi-link chain spans only junctions one
 /// band runs through; with the rows of those junctions, in walk order.
-pub(crate) fn broken_at_turns<T: Decide + Bounds>(
+pub(crate) fn split_at_decided_turns<T: Decide + Bounds>(
     body: &Body<T>,
     chains: Vec<Chain<T>>,
     band: Band,
@@ -1846,7 +1840,7 @@ pub fn run_battery_for<T: Decide + Bounds>(
     // breaks there into two ends, which predicate 6 judges with every
     // other chain end; in band, it escalates. At a junction involving a
     // curved link a definite turn refuses.
-    let (chains, joints) = broken_at_turns(body, chains, band)?;
+    let (chains, joints) = split_at_decided_turns(body, chains, band)?;
 
     // --- 5. convexity-sign consistency along each chain (the
     // per-link sign was decided during resolution; here it must AGREE
@@ -1889,13 +1883,11 @@ pub fn run_battery_for<T: Decide + Bounds>(
                     Some(BandEnd::CutOff(section)) => end_faces.push((v, section)),
                     // Both chains a turn ends reach it; it is one turn,
                     // decided once.
-                    Some(BandEnd::Mitre(turn) | BandEnd::Overrun(turn))
-                        if !turns.iter().any(|t| t.vertex == v) =>
-                    {
+                    Some(BandEnd::Turn(turn)) if !turns.iter().any(|t| t.vertex == v) => {
                         turns.push(*turn);
                     }
                     Some(BandEnd::Patch(Some(m))) if !mixed.contains(&m) => mixed.push(m),
-                    Some(BandEnd::Mitre(_) | BandEnd::Overrun(_) | BandEnd::Patch(_)) | None => {}
+                    Some(BandEnd::Turn(_) | BandEnd::Patch(_)) | None => {}
                 }
             }
         }
@@ -2029,15 +2021,15 @@ fn is_seam_vertex<T: Decide>(
 }
 
 /// **A turn's two readings** — do the two bands' feet on the
-/// unrequested edge `third` coincide, or stand clearly apart?
+/// unrequested third edge coincide, or stand clearly apart?
 ///
-/// Each band's foot is where its trimline on its own face of `third`
+/// Each band's foot is where its trimline on its own face of the third edge
 /// crosses it. Two readings, both lengths and both signed positive
 /// where the first requested edge's foot is further from the vertex:
 /// - `fillet3_turn_feet_gap`, the distance between the feet;
 /// - `fillet3_turn_overrun_chord`, the chord of the overrun the band
 ///   reaching further, `k`, would build: from the mitre's end on the
-///   other band's trimline on its face of `third` to `k`'s foot. The
+///   other band's trimline on its face of the third edge to `k`'s foot. The
 ///   mitre lies in band `k`'s plane for a chamfer, and for a fillet in
 ///   the plane through the two axes' crossing whose normal is the
 ///   difference of the requested edges' directions. Where the gap
@@ -2045,7 +2037,7 @@ fn is_seam_vertex<T: Decide>(
 ///   bands' readings.
 ///
 /// A chamfer's chord is the gap times `sin φ_j / sin θ`, `φ_j` the near
-/// band's face angle and `θ` the angle on its face of `third` between
+/// band's face angle and `θ` the angle on its face of the third edge between
 /// its edge and band `k`'s plane: at least `sin φ_j`, unbounded toward
 /// a T, so neither reading alone decides (the turn clause in
 /// `crates/sweep/README.md`). Both Zero builds the mitre and records
@@ -2057,82 +2049,55 @@ fn is_seam_vertex<T: Decide>(
 ///
 /// [`BlendError::Escalated`] in band, or from [`cap_transverse`] at a
 /// fillet's overrun; [`BlendError::BodyNotIntact`] when the two links
-/// share no support or a vertex or a face does not read;
+/// share other than one support, the third edge does not bound their
+/// other two, or a vertex or a face does not read;
 /// [`BlendError::UnsupportedGeometry`] when a trimline is not a line or
 /// a band is neither a plane nor a cylinder.
 fn turn_at<T: Decide + Bounds>(
     body: &Body<T>,
     vertex: VertexKey,
     links: [&Link<T>; 2],
-    third: EdgeKey,
     radius: T,
     band: Band,
     kind: BlendKind,
 ) -> Result<Turn<T>, BlendError> {
-    let [l1, l2] = links;
     let TurnReading {
-        shared,
-        others,
-        out,
-        crossing,
+        meet,
         feet,
         gap,
         chords,
         ends,
-    } = turn_reading(body, vertex, links, third)?;
-    let requested = [l1.edge, l2.edge];
-    let (foot, run_out) = match turn_verdict(vertex, gap, chords, band)? {
-        TurnVerdict::Mitre(margin) => (
-            feet[0].mid(feet[1]),
-            TurnRunOut::Mitre(row(
-                requested.map(|e| topo::RowCell::edge(topo::Operand::A, e)),
-                topo::Relation::CommonFoot,
-                topo::DecisionSite::BatteryTurn,
-                margin,
-            )),
-        ),
-        TurnVerdict::Overrun { far } => {
-            // The far band's cut-off at the near band's face of `third`.
-            let near = others[1 - far];
-            let normal = outward(body, near, point_at(body, vertex)?).map_err(|miss| {
-                super::surgery::surface_missed(near, "an overrun's end face's stored plane", miss)
-            })?;
-            let section = cut_off_section(vertex, links[far], normal, radius, kind, band)?;
-            (
-                feet[far],
-                TurnRunOut::Overrun(Overrun {
-                    far,
-                    end: ends[far],
-                    section,
-                }),
-            )
-        }
+    } = turn_reading(body, vertex, links)?;
+    let run_out = turn_verdict(vertex, meet.trihedron.edges, gap, chords, band, |far| {
+        // The far band's cut-off at the near band's face of the third edge.
+        let near = meet.trihedron.others[1 - far];
+        let normal = outward(body, near, point_at(body, vertex)?).map_err(|miss| {
+            super::surgery::surface_missed(near, "an overrun's end face's stored plane", miss)
+        })?;
+        let section = cut_off_section(vertex, links[far], normal, radius, kind, band)?;
+        Ok(Overrun {
+            far,
+            end: ends[far],
+            section,
+        })
+    })?;
+    let foot = match &run_out {
+        TurnRunOut::Mitre(_) => feet[0].mid(feet[1]),
+        TurnRunOut::Overrun(o) => feet[o.far],
     };
     Ok(Turn {
         vertex,
-        requested,
-        edge: third,
-        shared,
-        others,
-        out,
-        crossing,
+        meet,
         foot,
         run_out,
     })
 }
 
-/// What a turn's two readings decide ([`turn_verdict`]).
-#[derive(Debug, PartialEq)]
-pub(crate) enum TurnVerdict {
-    /// Both Zero: the feet are one point, and the coincidence records
-    /// this margin.
-    Mitre(MarginDiag),
-    /// Both definite on one side: band `far`'s foot is further.
-    Overrun { far: usize },
-}
-
-/// **The turn's verdict on its two readings** ([`turn_at`]), escalating
-/// where they do not decide one outcome.
+/// **The turn's verdict on its two readings** ([`turn_at`]): the mitre,
+/// its coincidence between the `requested` edges recorded on the two
+/// readings' joint margin, where both decide Zero; the overrun `overrun`
+/// mints for the far band where both decide the feet apart on one side.
+/// Escalates where they do not decide one outcome.
 ///
 /// # Errors
 ///
@@ -2140,18 +2105,29 @@ pub(crate) enum TurnVerdict {
 /// decided on different sides of it (`fillet3_turn_feet`).
 pub(crate) fn turn_verdict<T: Decide>(
     vertex: VertexKey,
+    requested: [EdgeKey; 2],
     gap: T,
     chords: [T; 2],
     band: Band,
-) -> Result<TurnVerdict, BlendError> {
+    overrun: impl FnOnce(usize) -> Result<Overrun<T>, BlendError>,
+) -> Result<TurnRunOut<T>, BlendError> {
     let site = BlendSite::Joint { vertex };
     let feet = classify_reported(site, BlendDecision::TurnFeetGap, Margin::of(gap), band)?;
-    let reach = match feet.sign {
-        Sign::Positive => chords[0],
-        Sign::Negative => -chords[1],
-        Sign::Zero => chords[0].max(chords[1]),
+    // The gap is positive where band 0's foot is further: the one place
+    // its sign is read as a band.
+    let far = match feet.sign {
+        Sign::Zero => None,
+        Sign::Positive => Some(0),
+        Sign::Negative => Some(1),
     };
-    let overrun = classify_reported(
+    // The far band's chord, signed as the gap is, so the two readings
+    // answer the same question.
+    let reach = match far {
+        None => chords[0].max(chords[1]),
+        Some(0) => chords[0],
+        Some(k) => -chords[k],
+    };
+    let chord = classify_reported(
         site,
         BlendDecision::TurnOverrunChord,
         Margin::of(reach),
@@ -2159,11 +2135,11 @@ pub(crate) fn turn_verdict<T: Decide>(
     )?;
     // Two lengths on one scale, read for one fact (the feet one point or
     // apart): the straddle hulls their margins under the pair's name.
-    if feet.sign != overrun.sign {
-        let (lower, upper) = if feet.sign < overrun.sign {
-            (feet, overrun)
+    if feet.sign != chord.sign {
+        let (lower, upper) = if feet.sign < chord.sign {
+            (feet, chord)
         } else {
-            (overrun, feet)
+            (chord, feet)
         };
         return Err(super::straddle(
             site,
@@ -2173,21 +2149,25 @@ pub(crate) fn turn_verdict<T: Decide>(
             band,
         ));
     }
-    Ok(match feet.sign {
-        Sign::Zero => TurnVerdict::Mitre(feet.margin.jointly(overrun.margin)),
-        Sign::Positive => TurnVerdict::Overrun { far: 0 },
-        Sign::Negative => TurnVerdict::Overrun { far: 1 },
+    Ok(match far {
+        None => TurnRunOut::Mitre(row(
+            requested.map(|e| topo::RowCell::edge(topo::Operand::A, e)),
+            topo::Relation::CommonFoot,
+            topo::DecisionSite::BatteryTurn,
+            feet.margin.jointly(chord.margin),
+        )),
+        Some(far) => TurnRunOut::Overrun(overrun(far)?),
     })
 }
 
 /// A turn's geometry and its two readings ([`turn_reading`]).
 pub(crate) struct TurnReading<T: Real> {
-    pub(crate) shared: FaceKey,
-    pub(crate) others: [FaceKey; 2],
-    pub(crate) out: [Vec3<T>; 2],
-    pub(crate) crossing: Point3<T>,
+    /// Where the two bands meet, which the turn keeps.
+    pub(crate) meet: TurnMeet<T>,
+    /// Each band's foot on the third edge.
     pub(crate) feet: [Point3<T>; 2],
-    /// `fillet3_turn_feet_gap`'s reading.
+    /// `fillet3_turn_feet_gap`'s reading, positive where band 0's foot
+    /// is further from the vertex.
     pub(crate) gap: T,
     /// `fillet3_turn_overrun_chord`'s reading with band `k` the further.
     pub(crate) chords: [T; 2],
@@ -2196,12 +2176,12 @@ pub(crate) struct TurnReading<T: Real> {
     pub(crate) ends: [Point3<T>; 2],
 }
 
-/// **What a turn's verdict reads**, from the two links alone: the face
-/// they share and each one's other support, each requested edge's unit
-/// direction out of `vertex`, the trimlines' crossing on the shared
-/// face, each band's foot on `third`, the gap between the feet (signed
-/// positive where the first link's is further from `vertex`), and each
-/// band's overrun chord were it the further ([`turn_at`]).
+/// **What a turn's verdict reads**, from the two links and the
+/// trihedron they make at `vertex` ([`Trihedron::read`]): each
+/// requested edge's unit direction out of `vertex`, the trimlines'
+/// crossing on the shared face, each band's foot on the third edge, the
+/// gap between the feet, and each band's overrun chord were it the
+/// further ([`turn_at`]).
 ///
 /// # Errors
 ///
@@ -2210,18 +2190,26 @@ pub(crate) fn turn_reading<T: Decide>(
     body: &Body<T>,
     vertex: VertexKey,
     links: [&Link<T>; 2],
-    third: EdgeKey,
 ) -> Result<TurnReading<T>, BlendError> {
     let [l1, l2] = links;
-    let shared = [l1.face_a, l1.face_b]
-        .into_iter()
-        .find(|f| *f == l2.face_a || *f == l2.face_b)
-        .ok_or_else(|| {
-            disagrees(
-                EntityId::Vertex(vertex),
-                "a turn's two requested edges share no face",
-            )
-        })?;
+    let at = EntityId::Vertex(vertex);
+    let trihedron = Trihedron::read(body, vertex, links)?.map_err(|m| match m {
+        Misread::NoShared => disagrees(at, "a turn's two requested edges share no face"),
+        Misread::BothShared => {
+            disagrees(at, "a turn's two requested edges lie on one pair of faces")
+        }
+        Misread::Valence => disagrees(at, VALENCE),
+        Misread::Astray => disagrees(
+            at,
+            "a turn's third edge does not bound its two requested edges' other faces",
+        ),
+    })?;
+    let Trihedron {
+        shared,
+        others,
+        third,
+        ..
+    } = trihedron;
     let p = point_at(body, vertex)?;
     // Each edge's unit direction out of the vertex: its chord, squared.
     let out = |e: EdgeKey| {
@@ -2236,14 +2224,6 @@ pub(crate) fn turn_reading<T: Decide>(
     let along_unit = out(third)?;
     let along = along_unit.get();
     let dirs = [out(l1.edge)?.get(), out(l2.edge)?.get()];
-    let other = |l: &Link<T>| {
-        if l.face_a == shared {
-            l.face_b
-        } else {
-            l.face_a
-        }
-    };
-    let others = [other(l1), other(l2)];
     let trimline = |l: &Link<T>, f: FaceKey| match l.trim_on(f) {
         Some((Curve3::Line(line), _)) => Ok(*line),
         _ => Err(unbuilt_geometry(
@@ -2324,10 +2304,11 @@ pub(crate) fn turn_reading<T: Decide>(
     };
     let ends = [end(0)?, end(1)?];
     Ok(TurnReading {
-        shared,
-        others,
-        out: dirs,
-        crossing,
+        meet: TurnMeet {
+            trihedron,
+            out: dirs,
+            crossing,
+        },
         feet,
         gap: (y1 - y2).dot(along),
         chords: [(feet[0] - ends[0]).norm(), (feet[1] - ends[1]).norm()],
@@ -2413,7 +2394,9 @@ pub fn cap_transverse<T: Decide + Bounds>(
 /// carves by: at a trivalent vertex the two edges other than the
 /// crease each join one of the link's supports (`face_a`, `face_b`) to
 /// a third face, and that third face — one face, shared by both — is
-/// the cap. Returned as `(rim on face_a, rim on face_b, cap)`.
+/// the cap: the trihedron about the crease ([`Trihedron::about`]), its
+/// shared face the cap and its edges the rims. Returned as
+/// `(rim on face_a, rim on face_b, cap)`.
 ///
 /// `None` where the incidence does not have that shape. At a vertex
 /// of degree three the three face-corners are its three faces, so its
@@ -2435,33 +2418,11 @@ pub(super) fn cap_incidence<T: Decide>(
     face_a: FaceKey,
     face_b: FaceKey,
 ) -> Option<(EdgeKey, EdgeKey, FaceKey)> {
-    let incident = fan_at(body.edges_of_vertex(vertex))?;
-    let [_, _, _] = incident[..] else {
+    let Ok(Ok(t)) = Trihedron::about(body, vertex, (crease, [face_a, face_b])) else {
         return None;
     };
-    let mut rim_a: Option<(EdgeKey, FaceKey)> = None;
-    let mut rim_b: Option<(EdgeKey, FaceKey)> = None;
-    for e in incident.into_iter().filter(|e| *e != crease) {
-        let (f1, f2) = topo::readback::edge_sides(body, e).ok()?.faces();
-        let on = |f: FaceKey| f == face_a || f == face_b;
-        let (support, third) = match (on(f1), on(f2)) {
-            (true, false) => (f1, f2),
-            (false, true) => (f2, f1),
-            _ => return None,
-        };
-        let slot = if support == face_a {
-            &mut rim_a
-        } else {
-            &mut rim_b
-        };
-        if slot.replace((e, third)).is_some() {
-            return None;
-        }
-    }
-    let (Some((rim_a, cap)), Some((rim_b, cap_b))) = (rim_a, rim_b) else {
-        return None;
-    };
-    (cap == cap_b).then_some((rim_a, rim_b, cap))
+    let rim_on = |f: FaceKey| t.edges.into_iter().find(|e| t.other_of(*e) == Some(f));
+    Some((rim_on(face_a)?, rim_on(face_b)?, t.shared))
 }
 
 /// A chain end's vertex point, for the face normals read there.
@@ -2720,14 +2681,18 @@ fn corner_at<T: Decide + Bounds>(
                     && plane_plane
                     && !mixed_end_is_built(&resolved, requested, odd.edge)) =>
         {
-            let host = mixed_corner_square(vertex, odd, &resolved, &faces, normals, radius, band)?;
+            let pair = mixed_pair(body, vertex, odd, &resolved)?;
+            let e_normal = outward(body, pair.shared, p).map_err(|miss| {
+                super::surgery::surface_missed(
+                    pair.shared,
+                    "a mixed corner's face `E` or its stored surface, for its outward normal",
+                    miss,
+                )
+            })?;
+            mixed_corner_square(vertex, odd, &resolved, e_normal, radius, band)?;
             corner_independence(vertex, normals, radius, band)?;
             if named == 3 {
-                mixed = Some(MixedVertex {
-                    vertex,
-                    odd: odd.edge,
-                    host,
-                });
+                mixed = Some(MixedVertex { vertex, pair });
             }
         }
         // A curved link's end is judged as at a uniform vertex: its
@@ -2771,20 +2736,11 @@ fn corner_at<T: Decide + Bounds>(
                     "a turn's vertex does not resolve exactly the two requested links counted there",
                 ));
             };
-            let Some(third) = edges.iter().find(|e| !requested.contains(e)) else {
-                return Err(invariant_broken(
-                    EntityId::Vertex(vertex),
-                    "a turn's vertex has no unrequested edge though two of three are named",
-                ));
-            };
             let turn = match turns.iter().find(|t| t.vertex == vertex) {
                 Some(decided) => decided.clone(),
-                None => turn_at(body, vertex, [l1, l2], *third, radius, band, kind)?,
+                None => turn_at(body, vertex, [l1, l2], radius, band, kind)?,
             };
-            Ok(Some(match turn.run_out {
-                TurnRunOut::Mitre(_) => BandEnd::Mitre(Box::new(turn)),
-                TurnRunOut::Overrun(_) => BandEnd::Overrun(Box::new(turn)),
-            }))
+            Ok(Some(BandEnd::Turn(Box::new(turn))))
         }
         // A plane band's section by the end face is a chord at any
         // angle; a cylinder band's is the kind the picker decides.
@@ -2802,7 +2758,7 @@ fn corner_at<T: Decide + Bounds>(
 /// the odd edge does not lie in, and the pair runs on through a link
 /// resting on `E` and on the odd band. Built where every link is
 /// plane–plane and `E` is square to the odd edge ([`cap_transverse`]'s
-/// circle), and returns `E`. The chamfer of the odd edge with one other
+/// circle), `e_normal` being `E`'s outward normal. The chamfer of the odd edge with one other
 /// is admitted, and refused, by the same reading.
 ///
 /// # Errors
@@ -2816,11 +2772,10 @@ fn mixed_corner_square<T: Decide + Bounds>(
     vertex: VertexKey,
     odd: &Link<T>,
     links: &[Link<T>],
-    faces: &[FaceKey],
-    normals: [Vec3<T>; 3],
+    e_normal: Vec3<T>,
     radius: T,
     band: Band,
-) -> Result<FaceKey, BlendError> {
+) -> Result<(), BlendError> {
     if !links.iter().all(|l| l.arm.is_plane_plane()) {
         // A curved face bounds two of the corner's three edges, and at
         // most one of them lies on a ruling, so the door refuses one.
@@ -2833,35 +2788,54 @@ fn mixed_corner_square<T: Decide + Bounds>(
              each of its links",
         ));
     }
-    let Some(slot) = faces
-        .iter()
-        .position(|f| *f != odd.face_a && *f != odd.face_b)
-    else {
-        return Err(invariant_broken(
-            EntityId::Vertex(vertex),
-            "a mixed corner's three faces include none the odd edge does not lie in",
-        ));
-    };
     let Curve3::Line(spine) = &odd.blend.trim_a.0 else {
         return Err(invariant_broken(
             EntityId::Edge(odd.edge),
             "a plane–plane link's trimline is not a line",
         ));
     };
-    match cap_transverse(
-        vertex,
-        normals[slot],
-        spine.dir.get(),
-        radius,
-        odd.arm_len,
-        band,
-    )? {
-        EndSection::Circle => Ok(faces[slot]),
+    match cap_transverse(vertex, e_normal, spine.dir.get(), radius, odd.arm_len, band)? {
+        EndSection::Circle => Ok(()),
         _ => Err(BlendError::ObliqueMixedCorner {
             vertex,
             odd: odd.edge,
         }),
     }
+}
+
+/// **The trihedron of a mixed corner's PAIR**, the two of `links`
+/// other than `odd`: its shared face is `E`, the face the odd edge does
+/// not lie in, and its third edge the odd one.
+///
+/// # Errors
+///
+/// [`BlendError::BodyNotIntact`] where the corner's three distinct
+/// faces do not read as the pair's trihedron;
+/// [`BlendError::SurgeryInvariant`] where `links` are not `odd`'s and
+/// two others.
+fn mixed_pair<T: Real>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    odd: &Link<T>,
+    links: &[Link<T>],
+) -> Result<Trihedron, BlendError> {
+    let at = EntityId::Vertex(vertex);
+    let pair: Vec<&Link<T>> = links.iter().filter(|l| l.edge != odd.edge).collect();
+    let [a, b] = pair[..] else {
+        return Err(invariant_broken(
+            at,
+            "a mixed corner's links are not its odd edge's and two others",
+        ));
+    };
+    Trihedron::read(body, vertex, [a, b])?.map_err(|m| match m {
+        Misread::NoShared => disagrees(at, "a mixed corner's pair shares no face"),
+        Misread::BothShared => disagrees(at, "a mixed corner's pair lies on one pair of faces"),
+        Misread::Valence => disagrees(at, VALENCE),
+        Misread::Astray => disagrees(
+            at,
+            "a mixed corner's odd edge does not bound the faces its pair does not share",
+        ),
+    })
 }
 
 /// **Whether a plane–plane end at a vertex whose three edges mix
@@ -2917,11 +2891,12 @@ fn cut_off_section<T: Decide + Bounds>(
     }
 }
 
-/// **What a junction of an open chain is**, read once for every reader:
-/// the open-chain door (`admit::Joint::admit`) refuses each non-joint
-/// arm by name, and predicate 2 groups exactly the [`JointVerdict::Joint`]
-/// junctions into one feature — so the two cannot disagree on which
-/// junctions are joints.
+/// **Whether an open chain's junction is a joint**, and if not why not,
+/// read once for every reader: the open-chain door
+/// (`admit::Joint::admit`) refuses each non-joint arm by name, and
+/// predicate 2 groups exactly the [`JointVerdict::Joint`] junctions into
+/// one feature — so the two cannot disagree on which junctions are
+/// joints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum JointVerdict {
     /// Both links plane–plane, on the same two support faces, at a
@@ -3409,17 +3384,26 @@ mod turn_verdict_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let v = VertexKey::default();
         let (z, d) = (1e-10, 1e-6);
-        assert!(matches!(
-            turn_verdict(v, z, [z, 0.0], band),
-            Ok(TurnVerdict::Mitre(_))
-        ));
-        assert_eq!(
-            turn_verdict(v, d, [d, 1.0], band).unwrap(),
-            TurnVerdict::Overrun { far: 0 }
+        let verdict = |gap: f64, chords: [f64; 2]| {
+            turn_verdict(v, [EdgeKey::default(); 2], gap, chords, band, |far| {
+                Ok(Overrun {
+                    far,
+                    end: Point3::new(0.0, 0.0, 0.0),
+                    section: EndSection::Chord,
+                })
+            })
+        };
+        assert!(
+            matches!(verdict(z, [z, 0.0]), Ok(TurnRunOut::Mitre(_))),
+            "the mitre"
         );
-        assert_eq!(
-            turn_verdict(v, -d, [1.0, d], band).unwrap(),
-            TurnVerdict::Overrun { far: 1 }
+        assert!(
+            matches!(verdict(d, [d, 1.0]), Ok(TurnRunOut::Overrun(o)) if o.far == 0),
+            "the first band far"
+        );
+        assert!(
+            matches!(verdict(-d, [1.0, d]), Ok(TurnRunOut::Overrun(o)) if o.far == 1),
+            "the second band far"
         );
         for (gap, chords, decision) in [
             (5e-9, [d, d], BlendDecision::TurnFeetGap),
@@ -3428,7 +3412,7 @@ mod turn_verdict_rows {
             (z, [z, d], BlendDecision::TurnFeet),
             (-d, [d, z], BlendDecision::TurnFeet),
         ] {
-            match turn_verdict(v, gap, chords, band) {
+            match verdict(gap, chords) {
                 Err(BlendError::Escalated { decision: got, .. }) => {
                     assert_eq!(got, decision, "gap {gap:e}, chords {chords:?}");
                 }
@@ -3443,7 +3427,7 @@ mod turn_verdict_rows {
 mod coaxial_spine_rows {
     use super::*;
     use crate::blend::arms::{Branch, Meridian, sheet_center};
-    use crate::test_support::{corners, finished, revolved_about_y, rim_arcs_at};
+    use crate::test_support::{corners, finished, keyed};
     use geom_core::Tol;
 
     /// **A ball centre past the axis mints its spine at its distance from
@@ -3466,16 +3450,14 @@ mod coaxial_spine_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let t30 = (core::f64::consts::PI / 6.0).tan();
-        let body = finished(
-            "body",
-            revolved_about_y(
-                corners(&[(0.1, 0.0), (1.0, 0.0), (0.2, 0.8 * t30), (0.1, 0.8 * t30)]),
-                crate::Revolution::Full,
-                tol,
-            ),
+        let frustum = keyed::revolved_about_y(
+            corners(&[(0.1, 0.0), (1.0, 0.0), (0.2, 0.8 * t30), (0.1, 0.8 * t30)]),
+            crate::Revolution::Full,
             tol,
         );
-        let edges = rim_arcs_at(&body, 1.0, 0.0);
+        let body = finished("body", frustum.body.clone(), tol);
+        // The base rim: profile vertex `(1, 0)`.
+        let edges = frustum.rim_in(&body, 0, 1);
         assert!(!edges.is_empty(), "the base rim");
         for (r, swallowed) in [(0.3, true), (0.5, false)] {
             for &edge in &edges {
