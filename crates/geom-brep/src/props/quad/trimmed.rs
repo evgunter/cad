@@ -114,8 +114,14 @@ const fn w_trimmed_composite(p_u: usize, p_v: usize) -> usize {
 /// The same probe re-read the polynomial composite piece at
 /// 593–1 392 of [`w_trimmed_composite`]'s weight a millisecond, median
 /// 977, so a reading here is taken to that table's scale at 1 000
-/// weight a millisecond. The rational piece costs 2.2–2.5 times the
-/// polynomial one at every bidegree both read. A bidegree the table
+/// weight a millisecond. The rational piece cost 2.2–2.5 times the
+/// polynomial one IN THAT PROBE, at every bidegree both read; against
+/// [`w_trimmed_composite`]'s table the two weights stand 1.57 times apart
+/// at (1, 4) and 4.0 times at (5, 1), because that table's own readings
+/// spread over 593–1 392 weight a millisecond on this re-read. The two
+/// tables were measured in different probes, and re-measuring both in one
+/// is `quad/the-trimmed-lanes-composite-and-rational-weights-are-priced-in-two-probes`.
+/// A bidegree the table
 /// does not list takes `160·(p_u + 1)·(p_v + 1)²`, never below the
 /// dearest listed weight, as [`w_trimmed_composite`]'s fallback is
 /// stated.
@@ -494,12 +500,14 @@ fn lune_area(block: &[RPt2], a: (f64, f64), b: (f64, f64)) -> f64 {
 /// The typed refusal a piece that is not a graph over its chord earns,
 /// named once so the row and the site cannot drift apart.
 const TRIM_NOT_MONOTONE: &str = "a trim piece's monotonicity over its own chord is \
-                                 UNRESOLVED at this lane's resolution — the control \
-                                 polygon still advances backwards along the chord after \
-                                 the fixed bisection depth, which a cusp or a feature \
-                                 below the round's lever both produce and which the lune \
-                                 bound's |w| ≤ 1 premise does not cover; the lane refuses \
-                                 here rather than padding";
+                                 UNRESOLVED at this lane's resolution after the fixed \
+                                 bisection depth — its control polygon advances backwards \
+                                 along the chord (a cusp, or a feature below the round's \
+                                 lever), or the chart's tangent hull over the piece has \
+                                 lost the chord's direction (on a rational chart the \
+                                 quotient rule widens it), neither of which the lune \
+                                 bound's |w| ≤ 1 premise covers; the lane refuses here \
+                                 rather than padding";
 
 /// The typed refusal a caller's chord list that does not CLOSE earns.
 ///
@@ -3645,11 +3653,11 @@ mod tests {
         }
 
         impl Chart {
-            /// `f = ⟨S, S_u×S_v⟩` at an interior point of a knot cell.
-            fn f(&self, u: f64, v: f64) -> f64 {
+            /// `(S, S_u, S_v)` at an interior point of a knot cell: the
+            /// homogeneous sums `A`, `A_u`, `A_v` and `w`, `w_u`, `w_v`,
+            /// then `S = A/w` by the quotient rule.
+            pub(super) fn jet(&self, u: f64, v: f64) -> [[f64; 3]; 3] {
                 let (nu, nv) = (self.ku.len() - self.pu - 1, self.kv.len() - self.pv - 1);
-                // The homogeneous sums `A`, `A_u`, `A_v` and `w`, `w_u`,
-                // `w_v`, then `S = A/w` by the quotient rule.
                 let (mut s, mut su, mut sv) = ([0.0; 3], [0.0; 3], [0.0; 3]);
                 let (mut w, mut wu, mut wv) = (0.0, 0.0, 0.0);
                 for i in 0..nu {
@@ -3678,12 +3686,25 @@ mod tests {
                     su[k] = (su[k] - s[k] * wu) / w;
                     sv[k] = (sv[k] - s[k] * wv) / w;
                 }
+                [s, su, sv]
+            }
+
+            /// `(f, g) = (⟨S, S_u×S_v⟩, |S_u×S_v|)` at an interior point.
+            pub(super) fn fg(&self, u: f64, v: f64) -> (f64, f64) {
+                let [s, su, sv] = self.jet(u, v);
                 let n = [
                     su[1] * sv[2] - su[2] * sv[1],
                     su[2] * sv[0] - su[0] * sv[2],
                     su[0] * sv[1] - su[1] * sv[0],
                 ];
-                s[0] * n[0] + s[1] * n[1] + s[2] * n[2]
+                (
+                    s[0] * n[0] + s[1] * n[1] + s[2] * n[2],
+                    (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt(),
+                )
+            }
+
+            fn f(&self, u: f64, v: f64) -> f64 {
+                self.fg(u, v).0
             }
 
             /// The lane's net, bracketed.
@@ -3722,6 +3743,80 @@ mod tests {
                 out.push((0.5 * (x + 1.0), 0.5 * w));
             }
             out
+        }
+
+        /// `(∫∫ f, ∫∫ g)` over `{u ∈ [ua, ub], lo(u) ≤ v ≤ hi(u)}`:
+        /// iterated Gauss–Legendre, `u` cut at the chart's `u` knots and
+        /// where `lo` or `hi` crosses a `v` knot (scanned and bisected),
+        /// each piece in `sub` more, and `v` cut at the `v` knots, so every
+        /// rule sees one smooth piece.
+        pub(super) fn region(
+            chart: &Chart,
+            (ua, ub): (f64, f64),
+            lo: &dyn Fn(f64) -> f64,
+            hi: &dyn Fn(f64) -> f64,
+            sub: usize,
+        ) -> (f64, f64) {
+            let rule = gauss(16);
+            let distinct = |k: &[f64]| {
+                let mut b = k.to_vec();
+                b.dedup();
+                b
+            };
+            let (bu, bv) = (distinct(&chart.ku), distinct(&chart.kv));
+            let mut ucuts = vec![ua, ub];
+            ucuts.extend(bu.iter().copied().filter(|&k| ua < k && k < ub));
+            for side in [lo, hi] {
+                for &k in &bv {
+                    let scan = 4000;
+                    #[allow(clippy::cast_precision_loss)]
+                    let at = |i: usize| ua + (ub - ua) * i as f64 / scan as f64;
+                    for i in 0..scan {
+                        let (u0, u1) = (at(i), at(i + 1));
+                        let s0 = side(u0) - k;
+                        if s0 * (side(u1) - k) < 0.0 {
+                            let (mut a, mut b) = (u0, u1);
+                            for _ in 0..200 {
+                                let m = 0.5 * (a + b);
+                                if (side(m) - k) * s0 > 0.0 {
+                                    a = m;
+                                } else {
+                                    b = m;
+                                }
+                            }
+                            ucuts.push(0.5 * (a + b));
+                        }
+                    }
+                }
+            }
+            ucuts.sort_by(f64::total_cmp);
+            ucuts.dedup();
+            let (mut tf, mut tg) = (0.0, 0.0);
+            for w in ucuts.windows(2) {
+                for piece in 0..sub {
+                    #[allow(clippy::cast_precision_loss)]
+                    let (p, q) = (
+                        w[0] + (w[1] - w[0]) * piece as f64 / sub as f64,
+                        w[0] + (w[1] - w[0]) * (piece + 1) as f64 / sub as f64,
+                    );
+                    for &(x, wx) in &rule {
+                        let u = p + (q - p) * x;
+                        let (v0, v1) = (lo(u), hi(u));
+                        let mut vc = vec![v0];
+                        vc.extend(bv.iter().copied().filter(|&k| v0 < k && k < v1));
+                        vc.push(v1);
+                        for vw in vc.windows(2) {
+                            for &(y, wy) in &rule {
+                                let (f, g) = chart.fg(u, vw[0] + (vw[1] - vw[0]) * y);
+                                let jac = (q - p) * wx * (vw[1] - vw[0]) * wy;
+                                tf += jac * f;
+                                tg += jac * g;
+                            }
+                        }
+                    }
+                }
+            }
+            (tf, tg)
         }
 
         /// The convex polygon `poly` clipped to `[u0, u1] × [v0, v1]`.
@@ -4328,6 +4423,302 @@ mod tests {
             pv: 2,
             control,
             weights,
+        }
+    }
+
+    /// The curved net of `curved_chart` at bidegree `(pu, pv)` over the
+    /// interior knots `iu`, `iv`, as a reference chart whose weights are
+    /// `row_w(i)` along every `v` row `i`.
+    fn curved_rational(
+        (pu, pv): (usize, usize),
+        (iu, iv): (&[f64], &[f64]),
+        row_w: &dyn Fn(usize) -> f64,
+    ) -> reference::Chart {
+        let (ku, kv) = (clamped(pu, iu), clamped(pv, iv));
+        let (nu, nv) = (ku.len() - pu - 1, kv.len() - pv - 1);
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for i in 0..nu {
+            for j in 0..nv {
+                #[allow(clippy::cast_precision_loss)]
+                let (fi, fj) = (i as f64 / (nu - 1) as f64, j as f64 / (nv - 1) as f64);
+                let x = fi + 0.07 * (3.0 * fi + fj).sin();
+                let y = fj + 0.05 * (2.0 * fi - 5.0 * fj).cos();
+                let z = 0.4 + 0.3 * (4.0 * fi + 2.0 * fj).sin() * (fj * 3.0).cos();
+                control.push([x, y, z]);
+                weights.push(row_w(i));
+            }
+        }
+        reference::Chart {
+            ku,
+            kv,
+            pu,
+            pv,
+            control,
+            weights,
+        }
+    }
+
+    /// The lane's net of a reference chart.
+    fn net_of(chart: &reference::Chart) -> (KnotVector, KnotVector, Vec<RVec3>) {
+        (
+            KnotVector::clamped(chart.ku.clone(), chart.pu).unwrap(),
+            KnotVector::clamped(chart.kv.clone(), chart.pv).unwrap(),
+            chart.net(),
+        )
+    }
+
+    /// **The rational chart's box reads enclose the chart.** Over every
+    /// pair of eight ranges (whole, an end's hairline, across and on a
+    /// knot, a point), the quotient's point, tangents, normal and flux
+    /// integrand (`Chart::point`, `tangents`, `normal`, `flux`) hold the
+    /// reference chart's values at a 7×7 grid of samples in the box, on a
+    /// (2, 3) chart with weights from 0.05 to 25 along `u`. Measured
+    /// (PR 7881's review): dropping `S·w_u` from `S_u` reds the row.
+    #[test]
+    fn the_quotients_box_reads_enclose_the_chart() {
+        let chart = curved_rational((2, 3), (&[0.3, 0.7], &[0.2, 0.5]), &|i| {
+            [1.0, 25.0, 0.05, 8.0, 1.0][i]
+        });
+        let (ku, kvv, control) = net_of(&chart);
+        let net = patch(&ku, &kvv, &control, &chart.weights);
+        let whole = Interval::from_bounds(0.0, 1.0);
+        let lane = Chart::of(&net, whole, whole).unwrap();
+        let below_one = 1.0f64.next_down();
+        let ranges = [
+            (0.0, 1.0),
+            (0.0, 1e-9),
+            (below_one, 1.0),
+            (0.25, 0.35),
+            (0.3, 0.3),
+            (0.29, 0.71),
+            (0.7, 1.0),
+            (0.5, 0.5),
+        ];
+        let mut escapes = Vec::new();
+        for &(u0, u1) in &ranges {
+            for &(v0, v1) in &ranges {
+                let (cu, cv) = (
+                    Collapse::Over(ParamRange::new(u0, u1).unwrap()),
+                    Collapse::Over(ParamRange::new(v0, v1).unwrap()),
+                );
+                let (p, (tu, tv), n, f) = (
+                    lane.point(cu, cv),
+                    lane.tangents(cu, cv),
+                    lane.normal(cu, cv),
+                    lane.flux(cu, cv),
+                );
+                for a in 0..=6 {
+                    for b in 0..=6 {
+                        // The reference's basis is half-open: it reads the
+                        // domain's end an ulp inside.
+                        #[allow(clippy::cast_precision_loss)]
+                        let (u, v) = (
+                            (u0 + (u1 - u0) * f64::from(a) / 6.0).min(below_one),
+                            (v0 + (v1 - v0) * f64::from(b) / 6.0).min(below_one),
+                        );
+                        let [s, su, sv] = chart.jet(u, v);
+                        let nn = [
+                            su[1] * sv[2] - su[2] * sv[1],
+                            su[2] * sv[0] - su[0] * sv[2],
+                            su[0] * sv[1] - su[1] * sv[0],
+                        ];
+                        let ff = s[0] * nn[0] + s[1] * nn[1] + s[2] * nn[2];
+                        let holds = |i: Interval, x: f64| {
+                            let slack = 1e-9 * (1.0 + x.abs());
+                            i.lo() - slack <= x && x <= i.hi() + slack
+                        };
+                        for k in 0..3 {
+                            for (what, encl, x) in [
+                                ("S", p[k], s[k]),
+                                ("S_u", tu[k], su[k]),
+                                ("S_v", tv[k], sv[k]),
+                                ("S_u×S_v", n[k], nn[k]),
+                            ] {
+                                if !holds(encl, x) {
+                                    escapes
+                                        .push(format!("{what}[{k}] at ({u}, {v}): {x} ∉ {encl:?}"));
+                                }
+                            }
+                        }
+                        if !holds(f, ff) {
+                            escapes.push(format!("f at ({u}, {v}): {ff} ∉ {f:?}"));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            escapes.is_empty(),
+            "{} escapes, the first: {:?}",
+            escapes.len(),
+            &escapes[..escapes.len().min(5)]
+        );
+    }
+
+    /// **The rational arm holds an independent reference across charts and
+    /// regions** (PR 7881's two reviews, joined). Rounds 0–4 of five
+    /// rational charts — (2, 3) with weights `1, 6, 0.2, 4, 1`, (1, 1) at
+    /// ratio 10, (2, 1) the quarter arc's, and (2, 2) at `1 : 40 : 1` and
+    /// `1 : 10⁻⁶ : 1` — under four regions: a top chord steep across a
+    /// `u` knot, a hairline 2e-6 wide on that knot, a descending top, and
+    /// a band whose top reaches the chart's `v = 1`. Each round's flux and
+    /// area hold the module's Gauss–Legendre reference ([`reference::region`],
+    /// read at two subdivisions, their drift added to the slack). A run
+    /// that refuses refuses typed, and which runs refuse is pinned.
+    #[test]
+    fn the_rational_arm_holds_the_reference_across_charts_and_regions() {
+        let charts: [(&str, reference::Chart); 5] = [
+            (
+                "(2,3) 1:6:0.2:4:1",
+                curved_rational((2, 3), (&[0.3, 0.6], &[0.25, 0.5, 0.8]), &|i| {
+                    [1.0, 6.0, 0.2, 4.0, 1.0][i]
+                }),
+            ),
+            (
+                "(1,1) 1:10:1",
+                curved_rational((1, 1), (&[0.3], &[0.5]), &|i| [1.0, 10.0, 1.0][i]),
+            ),
+            (
+                "(2,1) quarter arc",
+                curved_rational((2, 1), (&[], &[0.4]), &|i| {
+                    [1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0][i]
+                }),
+            ),
+            (
+                "(2,2) 1:40:1",
+                curved_rational((2, 2), (&[], &[0.4]), &|i| [1.0, 40.0, 1.0][i]),
+            ),
+            (
+                "(2,2) 1:1e-6:1",
+                curved_rational((2, 2), (&[], &[0.4]), &|i| [1.0, 1e-6, 1.0][i]),
+            ),
+        ];
+        // `(u range, bottom (v at ua, v at ub), top (v at ua, v at ub))`.
+        type Quad = ((f64, f64), (f64, f64), (f64, f64));
+        let regions: [(&str, Quad); 4] = [
+            (
+                "steep over the knot",
+                ((0.29, 0.31), (0.0, 0.0), (0.02, 1.0)),
+            ),
+            (
+                "hairline on the knot",
+                ((0.3 - 1e-6, 0.3 + 1e-6), (0.0, 0.0), (0.6, 0.9)),
+            ),
+            ("descending", ((0.0, 1.0), (0.0, 0.0), (0.95, 0.1))),
+            ("near the top", ((0.0, 1.0), (0.5, 0.5), (0.97, 1.0))),
+        ];
+        let mut escapes = Vec::new();
+        let mut refused = Vec::new();
+        for (cn, chart) in &charts {
+            let (ku, kvv, control) = net_of(chart);
+            let net = patch(&ku, &kvv, &control, &chart.weights);
+            for (rn, (u, lo, hi)) in &regions {
+                let lin = |e: (f64, f64)| move |x: f64| e.0 + (e.1 - e.0) * (x - u.0) / (u.1 - u.0);
+                let (f8, g8) = reference::region(chart, *u, &lin(*lo), &lin(*hi), 8);
+                let (tf, tg) = reference::region(chart, *u, &lin(*lo), &lin(*hi), 16);
+                let drift = (tf - f8).abs().max((tg - g8).abs());
+                let verts = [(u.0, lo.0), (u.1, lo.1), (u.1, hi.1), (u.0, hi.0)];
+                let chords: Vec<TrimChord> = (0..4)
+                    .map(|k| {
+                        let (a, b) = (verts[k], verts[(k + 1) % 4]);
+                        if a.0 == b.0 || a.1 == b.1 {
+                            iso(a, b)
+                        } else {
+                            general(&[a, b], 0.0)
+                        }
+                    })
+                    .collect();
+                let mut rounds = Vec::new();
+                let run = trimmed_patch_face_rounds::<f64>(
+                    &net,
+                    &chords,
+                    Band::linear(Tol::witness()).unwrap(),
+                    RoundWindow { first: 0, last: 4 },
+                    &mut |b, _| {
+                        rounds.push((b.flux, b.area));
+                        Ok(false)
+                    },
+                );
+                let label = format!("{cn} / {rn}");
+                match run {
+                    Ok(_) => {}
+                    Err(PropsError::QuadratureUnsupported { what }) => {
+                        refused.push((label.clone(), what));
+                    }
+                    Err(e) => panic!("{label}: an untyped end {e:?}"),
+                }
+                for (r, (fl, ar)) in rounds.iter().enumerate() {
+                    let (sf, sg) = (
+                        1e-12 * tf.abs() + 4.0 * drift,
+                        1e-12 * tg.abs() + 4.0 * drift,
+                    );
+                    if !(fl.lo() - sf <= tf && tf <= fl.hi() + sf) {
+                        escapes.push(format!("{label} r{r}: flux {tf} ∉ {fl:?}"));
+                    }
+                    if !(ar.lo() - sg <= tg && tg <= ar.hi() + sg) {
+                        escapes.push(format!("{label} r{r}: area {tg} ∉ {ar:?}"));
+                    }
+                }
+            }
+        }
+        assert!(escapes.is_empty(), "{escapes:#?}");
+        // Both refuse at the monotone row, the quotient rule's tangent hull
+        // having lost the chord's direction
+        // (`quad/a-rational-charts-tangent-hull-refuses-monotone-pieces`).
+        let names: Vec<&str> = refused.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "(2,3) 1:6:0.2:4:1 / near the top",
+                "(2,2) 1:1e-6:1 / near the top"
+            ],
+            "the runs that refuse: {refused:?}"
+        );
+        for (name, what) in &refused {
+            assert_eq!(*what, TRIM_NOT_MONOTONE, "{name}");
+        }
+    }
+
+    /// **The rational arm's flux narrows at third order.** On
+    /// [`rational_trough`]'s sloped region (straight chords: no lune, so
+    /// the width is the remainder's), each of rounds 1–4 narrows the last
+    /// by more than six: the remainder `h³/24·φ''` has an enclosure whose
+    /// own width is `O(h⁴)` a piece because `φ''` is read at the piece's
+    /// brackets, eight a round in the limit. A `φ''` read over the whole
+    /// span, or `w` read over the whole domain, narrows by four, which is
+    /// what this row is for. Measured: reading `w` and `w_u` over the
+    /// whole domain leaves the width at 2.38, 1.39, 1.23, 1.20, 1.19 and
+    /// reds this row, where
+    /// [`the_rational_arms_remainder_holds_the_reference_at_every_round`]
+    /// stays green. Q14 states the same of the polynomial arm.
+    #[test]
+    fn the_rational_arms_flux_narrows_at_third_order() {
+        let chart = rational_trough();
+        let (ku, kvv, control) = net_of(&chart);
+        let net = patch(&ku, &kvv, &control, &chart.weights);
+        let poly = [(0.0, 0.0), (1.0, 0.0), (1.0, 0.9), (0.0, 0.1)];
+        let mut chords: Vec<TrimChord> = (0..4).map(|k| iso(poly[k], poly[(k + 1) % 4])).collect();
+        chords[2] = general(&[poly[2], poly[3]], 0.0);
+        let mut widths = Vec::new();
+        trimmed_patch_face_rounds::<f64>(
+            &net,
+            &chords,
+            Band::linear(Tol::witness()).unwrap(),
+            RoundWindow { first: 0, last: 4 },
+            &mut |b, _| {
+                widths.push(b.flux.width());
+                Ok(false)
+            },
+        )
+        .expect("the rational arm answers the trough");
+        assert_eq!(widths.len(), 5, "rounds 0–4 ran");
+        for r in 1..5 {
+            let ratio = widths[r - 1] / widths[r];
+            assert!(
+                ratio > 6.0,
+                "round {r} narrows round {}'s width by {ratio:.2}, not third order: {widths:?}",
+                r - 1
+            );
         }
     }
 
