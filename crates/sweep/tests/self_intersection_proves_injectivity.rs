@@ -8145,7 +8145,7 @@ fn a_splits_two_section_arcs_are_stated_a_half_turn_apart_through_the_wall_and_e
 /// seam circle between the two walls cuts the cylinder in an arc of one
 /// ellipse and the cone in an arc of another, and its cap is bounded by
 /// both, meeting at two vertices on the seam circle.
-fn pencil_cut<T: Scalar>(cut: Cut, above: bool) -> Result<Body<T>, String> {
+fn pencil_cut<T: Scalar>(cut: Cut, above: bool) -> Result<Body<T>, topo::splitting::SplitError> {
     use sweep::test_support::finished;
     use topo::splitting::{SplitPart, SplitPlane, split};
     let p = |x: f64, y: f64| (Point2::new(T::from_f64(x), T::from_f64(y)), T::zero());
@@ -8173,11 +8173,24 @@ fn pencil_cut<T: Scalar>(cut: Cut, above: bool) -> Result<Body<T>, String> {
         )
         .expect("a cut normal has a length"),
     };
-    let result = split(&pencil, &plane, tol()).map_err(|e| format!("{e:?}"))?;
+    let result = split(&pencil, &plane, tol())?;
     match if above { result.above } else { result.below } {
         SplitPart::Body(b) => Ok(b.into_body()),
         SplitPart::Empty => panic!("the side carries material"),
     }
+}
+
+/// What a pencil cut reads at `Interval`.
+#[derive(Clone, Copy, Debug)]
+enum Twin {
+    /// The split does not build: a minted edge's parameter span
+    /// escalates
+    /// (`work/select/an-interval-pencil-cut-toward-a-ruling-escalates-a-minted-edges-parameter-span.md`).
+    NoSplit,
+    /// Out of depth on a pair of the body's faces.
+    Depth,
+    /// A refusal of departure on a pair that holds a plane cap.
+    Cap,
 }
 
 /// **A cap whose corner joins arcs of two different ellipses is never
@@ -8191,7 +8204,13 @@ fn pencil_cut<T: Scalar>(cut: Cut, above: bool) -> Result<Body<T>, String> {
 /// the refusal is the missing reading of a corner of two curves
 /// (`work/embed/departure-reads-no-curved-corner-off-its-shared-edge.md`),
 /// and when that corner is read these bodies are embedded and the pin
-/// moves. At `Interval` none is embedded (one cut does not build there).
+/// moves.
+///
+/// **At `Interval` none is embedded, each cut pinned by what it reads**
+/// ([`Twin`]): the cut tilted toward a ruling does not split, a build
+/// limit matched by its variant, so the day it builds this row is red
+/// and takes its leg; two cuts run out of depth; one refuses departure
+/// on a pair that holds a plane cap.
 ///
 /// This is the admission's negative on two curves: red, `Embedded` in
 /// all eight, if the ellipse arm of `one_stated_conic` admits a pair of
@@ -8199,11 +8218,16 @@ fn pencil_cut<T: Scalar>(cut: Cut, above: bool) -> Result<Body<T>, String> {
 /// one conic run through the vertex.
 #[test]
 fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
-    for cut in [
-        (1.0, 0.4, 0.0),
-        (1.0, 0.4, 0.7),
-        (1.02, 0.5, 0.7),
-        (0.97, 0.3, 1.3),
+    use geom_brep::certify::{CertCheck, CertifyError};
+    use topo::EulerOpError;
+    use topo::JoinError;
+    use topo::clearance::{CellBudget, Embedding};
+    use topo::splitting::SplitError;
+    for (cut, at_interval) in [
+        ((1.0, 0.4, 0.0), Twin::NoSplit),
+        ((1.0, 0.4, 0.7), Twin::Depth),
+        ((1.02, 0.5, 0.7), Twin::Depth),
+        ((0.97, 0.3, 1.3), Twin::Cap),
     ] {
         for above in [true, false] {
             let what = format!("the pencil cut {cut:?}, above {above}");
@@ -8221,9 +8245,39 @@ fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
             );
             let verdict = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
             refuses_departure_on_a_cap(&what, &body, &verdict);
-            if let Ok(twin) = pencil_cut::<Interval>(cut, above) {
-                let class = door_class(&twin);
-                assert_ne!(class, "Embedded", "{what} at Interval");
+            let what = format!("{what} at Interval");
+            let twin = pencil_cut::<Interval>(cut, above);
+            let read = twin
+                .as_ref()
+                .map(|body| door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict);
+            match (at_interval, &twin, &read) {
+                (
+                    Twin::NoSplit,
+                    Err(SplitError::Join(JoinError::Euler(EulerOpError::DescriptionUncertified {
+                        error:
+                            CertifyError::Escalated {
+                                check: CertCheck::ParamSpan,
+                                ..
+                            },
+                        ..
+                    }))),
+                    _,
+                ) => {}
+                (
+                    Twin::Depth,
+                    Ok(_),
+                    Ok(Embedding::Refused(EngineRefusal::Budget {
+                        stop: CellBudget::Depth { .. },
+                        ..
+                    })),
+                ) => {}
+                (Twin::Cap, Ok(body), Ok(verdict)) => {
+                    refuses_departure_on_a_cap(&what, body, verdict);
+                }
+                _ => panic!(
+                    "{what} reads {at_interval:?}: split {:?}, verdict {read:?}",
+                    twin.as_ref().map(|_| ()).map_err(|e| format!("{e:?}"))
+                ),
             }
         }
     }
