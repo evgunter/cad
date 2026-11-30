@@ -709,7 +709,7 @@ impl ViewerBehavior<'_> {
                 });
             }
         } else if read.is_some()
-            && crate::world::is_drawn(doc, node)
+            && crate::world::is_drawn(doc, &self.session.run_standing(), node)
             && ui.button(ADD_TO_THE_PRODUCT).clicked()
         {
             self.ops.push(SessionOp::AddToProduct { node, body });

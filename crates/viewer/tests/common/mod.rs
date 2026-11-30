@@ -954,7 +954,7 @@ pub use crate::fixture::{head, head_at};
 /// the picture draws ([`viewer::world::drawn_nodes`]).
 pub fn drawn_copies(doc: &Doc<ProfileProgram>) -> Vec<RecipeNodeId> {
     let placements = doc.placements();
-    viewer::world::drawn_nodes(doc)
+    viewer::world::drawn_nodes(doc, &viewer::world::RunStanding::healthy())
         .into_iter()
         .filter(|node| placements.contains(node))
         .collect()

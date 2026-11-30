@@ -108,11 +108,8 @@ fn a_boss_drawn_extruded_and_combined_writes_no_placement() {
     assert_eq!(placed, [cube], "the box is placed once");
     assert_eq!(common::world(doc), placed, "no placement is written");
     assert_eq!(
-        viewer::world::repoint_offer(doc, union, tol).map(|offer| offer
-            .rows
-            .iter()
-            .map(|row| row.body)
-            .collect::<Vec<_>>()),
+        viewer::world::repoint_offer(doc, &viewer::world::RunStanding::healthy(), union, tol)
+            .map(|offer| offer.rows.iter().map(|row| row.body).collect::<Vec<_>>()),
         doc.output(cube, 0).map(|cube| vec![cube]),
         "the union offers to re-point the box's placement onto it"
     );

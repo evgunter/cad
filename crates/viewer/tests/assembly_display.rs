@@ -307,7 +307,7 @@ fn a_fused_instance_is_drawn_through_the_body_that_reads_it() {
     let (mut session, a, b, place) = fused_pair("fused", tol);
     let doc = session.doc().clone();
     assert_eq!(
-        viewer::world::drawn_nodes(&doc),
+        viewer::world::drawn_nodes(&doc, &viewer::world::RunStanding::healthy()),
         vec![place],
         "the copy of the union is the one drawn body"
     );
@@ -1143,7 +1143,12 @@ fn the_probe_gesture_previews_commits_and_draws_visibly_distinct() {
     let index = asm::index_of(&session);
     let baseline = index.scene_for(&session.display_view()).expect("a scene");
     assert_eq!(baseline.stats().probe_parts, 0);
-    assert!(baseline.flags().iter().all(|&f| f == 0));
+    assert!(
+        baseline
+            .flags()
+            .iter()
+            .all(|&f| f & SceneMesh::FLAG_PROBE == 0)
+    );
 
     // Begin, preview twice (previews replace), commit once.
     session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
@@ -1169,13 +1174,16 @@ fn the_probe_gesture_previews_commits_and_draws_visibly_distinct() {
     let probed = index.scene_for(&session.display_view()).expect("a scene");
     assert_eq!(probed.stats().probe_parts, 1);
     assert!(
-        probed.flags().contains(&SceneMesh::FLAG_PROBE),
+        probed
+            .flags()
+            .iter()
+            .any(|flag| flag & SceneMesh::FLAG_PROBE != 0),
         "the probe's corners carry the flag"
     );
     let marked = probed
         .flags()
         .iter()
-        .filter(|&&f| f == SceneMesh::FLAG_PROBE)
+        .filter(|&&f| f & SceneMesh::FLAG_PROBE != 0)
         .count();
     let probe_corners: usize = index
         .parts()
@@ -1573,7 +1581,7 @@ fn a_frame_whose_bodies_are_fused_goes_once_nothing_draws_them() {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     for instance in [bench.shelf_i, bench.post_b] {
         assert!(
-            !viewer::world::is_drawn(session.committed_doc(), instance),
+            !viewer::world::is_drawn(session.committed_doc(), &session.run_standing(), instance),
             "the union reads {instance:?} as a body and nothing else draws it"
         );
     }

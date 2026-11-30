@@ -5789,24 +5789,73 @@ mod properties_pane_tests {
         );
     }
 
-    /// [`two_instances`] with a copy of the first placed into the world,
-    /// which reads it as a body: the first instance is one the default
-    /// picture leaves out.
+    /// **Two instances of a part that resolves, the first placed into
+    /// the world by a placement that builds**, opened from a workspace:
+    /// the first instance is one the default picture leaves out. The part
+    /// has to resolve: an instance of one that does not has no value, so
+    /// its placement has none either, and the instance is a stand-in,
+    /// drawn.
     fn an_undrawn_instance() -> (crate::session::DocSession, RecipeNodeId) {
-        use pncad::document::{BodyRead, Node, Operand, VarId};
-        let (session, [a, _]) = two_instances();
-        let tol = session.tol();
-        let mut doc = session.committed_doc().clone();
+        use crate::test_support::{inserted, placed, square_profile};
+        use pncad::document::{DocRef, DocumentId, Node, Operand, ProfileDoc, VarId};
+        let tol = pncad::tolerance::witness();
+        let dir = std::env::temp_dir().join(format!(
+            "viewer-undrawn-instance-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).expect("clear the fixture directory");
+        }
+        std::fs::create_dir_all(&dir).expect("create the fixture directory");
+        let mut ws = pncad::workspace::Workspace::open(&dir).expect("the workspace opens");
+        let (part, profile) = square_profile(
+            &ProfileDoc::empty(DocumentId::derive("shown-part"), tol),
+            0.02,
+            tol,
+        );
+        let (part, body) = inserted(
+            &part,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: crate::test_support::len(0.01),
+            },
+            tol,
+        );
+        let (part, _) = placed(&part, body, tol);
+        ws.create(&part, tol).expect("the part stores");
+        let part = DocRef {
+            id: part.id(),
+            pin: ws.current_pin(part.id(), tol).expect("the part's pin"),
+        };
+        let mut doc = ProfileDoc::empty(DocumentId::derive("shown-asm"), tol);
+        let stand = || pncad::document::stand().bundle();
+        let a = crate::test_support::insert_into(
+            &mut doc,
+            Node::instantiate_part(part, Operand::Var(VarId::WORLD), stand()),
+            tol,
+        );
+        crate::test_support::insert_into(
+            &mut doc,
+            Node::instantiate_part(part, Operand::Var(VarId::WORLD), stand()),
+            tol,
+        );
         crate::test_support::insert_into(
             &mut doc,
             Node::place(
-                BodyRead::plain(Operand::from(a)),
+                pncad::document::BodyRead::plain(Operand::from(a)),
                 Operand::Var(VarId::WORLD),
-                pncad::document::stand().bundle(),
+                stand(),
             ),
             tol,
         );
-        let mut session = crate::session::DocSession::inline(doc, tol);
+        let path = ws.create(&doc, tol).expect("the assembly stores");
+        let mut session = crate::session::DocSession::inline(
+            pncad::document::Doc::empty_derived("shown-boot", tol),
+            tol,
+        );
+        let opened = session.perform(SessionOp::Open(path));
+        assert!(opened.refusal.is_none(), "{:?}", opened.refusal);
         session.pump();
         assert!(!session.toggles().body_on(a), "the premise: a reads off");
         (session, a)
@@ -8616,8 +8665,13 @@ mod properties_pane_tests {
         /// The re-point `onto` offers, accepted; `land` pumps.
         fn repoint_onto(&mut self, onto: RecipeNodeId, land: bool) {
             let doc = self.app.session.committed_doc();
-            let offer =
-                crate::world::repoint_offer(doc, onto, self.app.session.tol()).expect("an offer");
+            let offer = crate::world::repoint_offer(
+                doc,
+                &self.app.session.run_standing(),
+                onto,
+                self.app.session.tol(),
+            )
+            .expect("an offer");
             self.app.perform_batch(vec![SessionOp::RepointPlacements {
                 source: offer.rows[0].source,
                 onto: onto.into(),

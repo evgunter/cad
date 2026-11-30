@@ -142,10 +142,14 @@ fn two_inserted_parts_and_a_free_move_reopen_drawn_apart() {
         "the fork's own"
     );
     assert_eq!(
-        fork_session
-            .display()
-            .saved_frames(fork_session.committed_doc()),
-        reopened.display().saved_frames(reopened.committed_doc()),
+        fork_session.display().saved_frames(
+            fork_session.committed_doc(),
+            &viewer::world::RunStanding::healthy()
+        ),
+        reopened.display().saved_frames(
+            reopened.committed_doc(),
+            &viewer::world::RunStanding::healthy()
+        ),
         "the fork reopens drawn as the original"
     );
 }
@@ -162,7 +166,11 @@ fn a_document_saved_without_a_layout_opens_at_the_identity() {
     let bench = asm::bench("saved-layout-none", tol);
     let (api, opened) = open_fresh(&bench.asm_path, tol);
     assert_eq!(opened.layout, LayoutReport::default(), "nothing said");
-    assert!(api.display().saved_frames(api.committed_doc()).is_empty());
+    assert!(
+        api.display()
+            .saved_frames(api.committed_doc(), &viewer::world::RunStanding::healthy())
+            .is_empty()
+    );
 
     let (mut session, path) = authored(&bench, "cleared", tol);
     assert!(
@@ -182,7 +190,10 @@ fn a_document_saved_without_a_layout_opens_at_the_identity() {
     assert!(
         reopened
             .display()
-            .saved_frames(reopened.committed_doc())
+            .saved_frames(
+                reopened.committed_doc(),
+                &viewer::world::RunStanding::healthy()
+            )
             .is_empty()
     );
 }
@@ -479,7 +490,10 @@ fn a_layout_is_read_by_the_preferences_posture() {
         assert!(
             reopened
                 .display()
-                .saved_frames(reopened.committed_doc())
+                .saved_frames(
+                    reopened.committed_doc(),
+                    &viewer::world::RunStanding::healthy()
+                )
                 .is_empty(),
             "{why}: nothing restored"
         );

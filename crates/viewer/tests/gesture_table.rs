@@ -841,7 +841,7 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
     let mut session = common::asm::open_bench(&bench, tol);
     session.pump();
     assert!(
-        viewer::world::is_drawn(session.doc(), post),
+        viewer::world::is_drawn(session.doc(), &session.run_standing(), post),
         "the probed instance is drawn"
     );
 
@@ -904,8 +904,8 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
         // they show, which the probe's admission and the prune read,
         // are the graph's.
         assert_eq!(
-            viewer::world::shown_spaces(session.doc()),
-            viewer::world::shown_spaces(session.committed_doc()),
+            viewer::world::shown_spaces(session.doc(), &session.run_standing()),
+            viewer::world::shown_spaces(session.committed_doc(), &session.run_standing()),
             "{slot:?}: the two documents show the same spaces"
         );
 
