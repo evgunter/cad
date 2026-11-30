@@ -4254,7 +4254,7 @@ mod tests {
                         .deriv(geom::mid_param(half.span.0, half.span.1))
                         .normalize();
                     assert!(
-                        (half.e - own).norm() == 0.0 && (half.e - parent.e).norm() > 1e-6,
+                        half.e.equals_exactly(own) && (half.e - parent.e).norm() > 1e-6,
                         "depth {depth}, span {:?}: a half's axis is the carrier's tangent at \
                          its own middle, not its parent's",
                         half.span
