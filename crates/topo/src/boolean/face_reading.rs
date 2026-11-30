@@ -102,7 +102,7 @@ pub(super) enum FaceMeeting<T: Real> {
 ///
 /// [`BooleanError::ClassificationInvariant`] for a window whose why is a
 /// fault; a placement's or a ball's escalation; a stale face.
-pub(super) fn face_crossings<T: Decide + Bounds>(
+pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,
@@ -277,7 +277,7 @@ const CLUSTER_BUDGET: usize = 8;
 /// # Errors
 ///
 /// [`ball_off_face`]'s, for a cluster whose ball escalated.
-pub(super) fn window_off_face<T: Decide + Bounds>(
+pub(super) fn window_off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,
@@ -525,7 +525,7 @@ pub(super) fn distance<T: Real>(
 /// edge the placement could not tell from the foot lies inside it and
 /// answers `false`; the placement is asked only of a foot every member
 /// stands clear of.
-pub(super) fn ball_off_face<T: Decide + Bounds>(
+pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     foot: Point3<T>,

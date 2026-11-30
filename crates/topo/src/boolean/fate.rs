@@ -1181,7 +1181,7 @@ impl Unplaced {
 
 /// Where `p` lies among the faces divided from `root`: inside one, at
 /// vertices of their loops, or on edges of them.
-fn lies<T: Decide>(
+fn lies<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     root: FaceKey,
     divisions: &FaceDivisions,
@@ -1406,7 +1406,7 @@ fn loop_of<T: geom_core::Real>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKe
 /// ([`crate::loop_side::side_of_a_loop_the_division_does_not_cross`]:
 /// the division is the cut that made `new`); one no vertex of which is
 /// decided refuses, as the reading's escalation where one read in band.
-fn rehome<T: Decide>(
+fn rehome<T: geom_brep::ScalarLanes>(
     body: &mut Body<T>,
     (old, remainder): (FaceKey, LoopKey),
     new: FaceKey,

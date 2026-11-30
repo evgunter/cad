@@ -182,7 +182,7 @@ use crate::validate::decide;
 ///
 /// A wall's rows read its face extent off its cover, as the split's
 /// chords through the same wall do (`chord_join::section_reach`).
-pub(super) fn apply_rule_a<T: Decide>(
+pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     star: &Star<T>,

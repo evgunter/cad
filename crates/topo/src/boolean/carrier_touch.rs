@@ -96,7 +96,7 @@ const CLUSTER_BUDGET: usize = 8;
 ///
 /// The placement's escalation, a stale face, and an edge of the face
 /// with no certified carrier.
-pub(super) fn off_face<T: Decide + Bounds>(
+pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     surface: &geom::Surface<T>,

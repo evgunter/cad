@@ -216,6 +216,7 @@ fn window_reading(why: CrossWhy) -> CrossingReading {
         CrossWhy::Pose(PoseRefusal::Fault(what)) => CrossingReading::Fault(what),
         CrossWhy::Pose(
             PoseRefusal::Meter { .. }
+            | PoseRefusal::KernelLimit(_)
             | PoseRefusal::Enclosed
             | PoseRefusal::Unbuilt(_)
             | PoseRefusal::Torus(_),
@@ -1034,7 +1035,7 @@ where
 }
 
 /// [`vertex_sides`] behind the finished-body gate.
-pub(crate) fn carrier_gate_and_sides<T: geom_core::Decide>(
+pub(crate) fn carrier_gate_and_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     tol: Tol,

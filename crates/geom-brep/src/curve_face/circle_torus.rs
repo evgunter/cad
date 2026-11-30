@@ -186,7 +186,7 @@ const DESYNC: &str = "the circle × torus root door was handed a carrier that is
 /// before any pose; [`DoorRefusal::Escalated`] for a pose rung or a
 /// method sign in band.
 #[cfg(test)]
-pub fn circle_torus_roots<T: Decide>(
+pub fn circle_torus_roots<T: crate::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     t0: T,
     t1: T,
@@ -204,7 +204,7 @@ pub fn circle_torus_roots<T: Decide>(
 
 /// [`circle_torus_roots`]' and `ellipse_torus_roots`' one test reader.
 #[cfg(test)]
-pub(super) fn torus_wrapper<T: Decide>(
+pub(super) fn torus_wrapper<T: crate::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     torus: &geom::Surface<T>,
@@ -227,6 +227,9 @@ pub(super) fn torus_wrapper<T: Decide>(
         Err(PoseRefusal::Meter { row, .. }) => Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Torus(refusal)) => Err(DoorRefusal::Torus(refusal)),
         Err(PoseRefusal::Fault(what)) => Err(DoorRefusal::Invariant(what)),
+        // The reader's kernel limit: nothing decides whether the span
+        // lies on the surface.
+        Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::Degenerate)),
         Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => Err(DoorRefusal::Invariant(DESYNC)),
     }
 }
@@ -750,7 +753,7 @@ mod tests {
 
     /// The door on a circle given by its parts.
     #[allow(clippy::too_many_arguments)]
-    fn roots_of<T: Decide>(
+    fn roots_of<T: crate::ScalarLanes>(
         center: Point3<T>,
         axis: Vec3<T>,
         radius: T,
@@ -2047,7 +2050,7 @@ mod tests {
 
     /// The door on a [`SHALLOW_POSES`] row: its certified roots as
     /// `(lo, hi)` pairs (`pair` reads one), or what it answered instead.
-    fn shallow_door<T: Decide>(
+    fn shallow_door<T: crate::ScalarLanes>(
         v: &[f64; 20],
         band: Band,
         pair: fn(T) -> (f64, f64),

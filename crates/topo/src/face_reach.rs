@@ -4,7 +4,7 @@
 //! reaches along an axis and against a cone's axis are the cover's too
 //! ([`crate::cover::face_axial_range`], [`crate::cover::cone_face_reach`]).
 
-use geom_core::{Band, Decide, Lever};
+use geom_core::{Band, Lever};
 
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
@@ -26,7 +26,7 @@ use crate::live::Proven;
 /// with no cover (null scaffolding among them).
 ///
 /// [`Margin::levered`]: geom_core::Margin::levered
-pub(crate) fn face_extent<T: Decide>(
+pub(crate) fn face_extent<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     vertex: VertexKey,
     face: FaceKey,

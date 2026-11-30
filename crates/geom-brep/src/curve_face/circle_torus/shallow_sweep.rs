@@ -77,7 +77,7 @@ impl Pose {
 
     /// The door's certified roots as `(lo, hi)` parameter pairs (`pair`
     /// reads one), or what it answered instead.
-    fn door<T: Decide>(
+    fn door<T: crate::ScalarLanes>(
         &self,
         band: Band,
         pair: fn(T) -> (f64, f64),

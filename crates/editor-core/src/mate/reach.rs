@@ -142,7 +142,10 @@ pub use geom::SurfaceKind;
 ///
 /// [`ReachRefusal::FaceUnbounded`], [`ReachRefusal::MalformedBody`],
 /// [`ReachRefusal::NoExtent`].
-pub fn part_reach<T: Decide>(body: &Body<T>, band: Band) -> Result<T, ReachRefusal> {
+pub fn part_reach<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Result<T, ReachRefusal> {
     part_reach_from(body, Point3::origin(), band)
 }
 
@@ -153,7 +156,7 @@ pub fn part_reach<T: Decide>(body: &Body<T>, band: Band) -> Result<T, ReachRefus
 /// # Errors
 ///
 /// As [`part_reach`].
-pub fn part_reach_from<T: Decide>(
+pub fn part_reach_from<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     about: Point3<T>,
     band: Band,
@@ -176,12 +179,15 @@ pub fn part_reach_from<T: Decide>(
 /// deterministic; [`ReachRefusal::MalformedBody`] for a face whose
 /// surface key resolves to nothing, which is a fault of the body and
 /// not of this table.
-pub fn body_reach<T: Decide>(body: &Body<T>, band: Band) -> Result<Option<T>, ReachRefusal> {
+pub fn body_reach<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Result<Option<T>, ReachRefusal> {
     reach_from(body, Point3::origin(), band)
 }
 
 /// [`body_reach`] about `origin`.
-fn reach_from<T: Decide>(
+fn reach_from<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     origin: Point3<T>,
     band: Band,
@@ -195,7 +201,7 @@ fn reach_from<T: Decide>(
 /// # Errors
 ///
 /// As [`part_reach`], for the first of `faces` that refuses.
-pub(crate) fn faces_reach_from<T: Decide>(
+pub(crate) fn faces_reach_from<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: impl IntoIterator<Item = FaceKey>,
     origin: Point3<T>,

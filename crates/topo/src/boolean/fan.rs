@@ -231,7 +231,7 @@ impl<'s, T: geom_core::Real> Fan<'s, T> {
 ///
 /// [`BooleanError::coincidence`] on an escalation; the section table's
 /// refusals; [`BooleanError::CurvedBooleanUnsupported`] on a tangency.
-pub(super) fn meeting<T: Decide>(
+pub(super) fn meeting<T: geom_brep::ScalarLanes>(
     (a_op, a_site, a): Side<'_, T>,
     (b_op, b_site, b): Side<'_, T>,
     glued: Option<geom_brep::CarrierRelation>,
@@ -301,7 +301,7 @@ pub(super) fn unglued_parallel(zero: geom_core::Decided, band: Band) -> BooleanE
 /// # Errors
 ///
 /// As [`meeting`].
-pub(super) fn fan_meeting<T: Decide>(
+pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
     (a_op, a_site, a): Side<'_, T>,
     (b_op, b_site, b): Side<'_, T>,
     fan: Fan<'_, T>,
@@ -462,7 +462,7 @@ pub(super) fn conditioned<T: Decide>(
 
 /// [`meeting`]'s plane-and-fan arm: the plane through the apex with unit
 /// outward `normal`, against the fan's face, through the section table.
-fn plane_fan<T: Decide>(
+fn plane_fan<T: geom_brep::ScalarLanes>(
     ((operand, site, fan), apex): (Side<'_, T>, &ConeApex<T>),
     normal: Vec3<T>,
     band: Band,

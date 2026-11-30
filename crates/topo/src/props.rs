@@ -6256,7 +6256,7 @@ pub(crate) fn shell_role<T: AtRestPolicy>(
 }
 
 /// [`shell_role`], its volume read by `volume` where no aim reads.
-fn shell_role_reading<T: Decide>(
+fn shell_role_reading<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     shell: ShellKey,
     band: Band,
@@ -7219,7 +7219,11 @@ mod wiring_rows {
 /// hands out a bracket door is a bound the `Bounds` scope rule's gate
 /// cannot read at its use sites, so every door that reads a bracket
 /// spells `Bounds` where the reader can see it.
-pub trait AtRestPolicy: Decide {
+///
+/// The lanes geom-brep reads off the scalar ride along as a supertrait
+/// ([`geom_brep::ScalarLanes`]): the within-band reader the pose's `Lies`
+/// comes from, at the scalar's value channel.
+pub trait AtRestPolicy: Decide + geom_brep::ScalarLanes {
     /// What this scalar holds [`AtRestPolicy::offset_fit_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
     type OffsetFitLane: geom_brep::OffsetFitLaneOf<Self>;
@@ -8328,7 +8332,7 @@ where
 /// pairing obligation.
 impl<T> AtRestPolicy for geom_core::Dual<T>
 where
-    geom_core::Dual<T>: Decide + geom_core::TangentTransport,
+    geom_core::Dual<T>: Decide + geom_core::TangentTransport + geom_brep::ScalarLanes,
 {
     type OffsetFitLane = geom_core::NoLane;
 

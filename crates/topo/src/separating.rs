@@ -220,7 +220,7 @@ impl<T: Decide> OperandAxes<T> {
 ///
 /// As [`crate::cover::face_cover`]: each item is one the caller read
 /// out of its body, and a torn hop past it is a kernel bug.
-pub(crate) fn apart<T: Decide>(
+pub(crate) fn apart<T: geom_brep::ScalarLanes>(
     x: (&Body<T>, Item<T>),
     y: (&Body<T>, Item<T>),
     axes: &[UnitVec3<T>],
@@ -287,7 +287,7 @@ fn apart_along<T: Decide>(
 /// The span of `items` along `dir`: the least and greatest support any
 /// of their covers has there. `None` where an item has no cover, or
 /// there is no item.
-pub(crate) fn support_along<T: Decide>(
+pub(crate) fn support_along<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     items: impl IntoIterator<Item = Item<T>>,
     dir: UnitVec3<T>,

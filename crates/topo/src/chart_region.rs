@@ -731,7 +731,7 @@ pub struct RegionLane<T: geom_core::Certifies> {
     ) -> Result<ChartOverlap, ChartRegionError>,
 }
 
-impl<T: geom_core::Certifies + CertifiedBounds> RegionLane<T> {
+impl<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes> RegionLane<T> {
     /// The certified chart-region doors — the whole inventory of this
     /// value, and the only constructor there is.
     #[must_use]
@@ -881,7 +881,10 @@ mod wiring_rows {
     /// `Ok(())` when both fields hold their door; otherwise the name of
     /// the first field that does not, so a red says which pointer moved.
     fn holds_the_certified_region_doors<T: geom_core::Certifies + geom_core::CertifiedBounds>()
-    -> Result<(), &'static str> {
+    -> Result<(), &'static str>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let lane = RegionLane::<T>::certified();
         if !std::ptr::fn_addr_eq(
             lane.chart_overlap,
@@ -1094,7 +1097,7 @@ fn in_band_premise(band: Band) -> Band {
 ///
 /// [`ChartRegionError`], as [`chart_region_overlap`], plus
 /// [`ChartRegionError::CarrierTilt`].
-pub fn glued_pair_overlap<T: Decide + CertifiedBounds>(
+pub fn glued_pair_overlap<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -1361,7 +1364,7 @@ fn plane_frame<T: Decide>(
 /// extent its carrier gates read. A face with no cover refuses with its
 /// reason ([`ChartRegionError::FaceUncovered`]); a face that does not
 /// resolve is [`ChartRegionError::Corrupt`].
-fn pair_cover<T: Decide>(
+fn pair_cover<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
@@ -1457,7 +1460,7 @@ fn face_area<T: geom_core::Real>(
 ///
 /// [`ChartRegionError`] — the tilt refusal, an escalation, or
 /// unwalkable topology.
-fn carrier_agreement<T: Decide + Bounds>(
+fn carrier_agreement<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -1708,7 +1711,7 @@ fn cyl_frame<T: Decide>(
 /// [`ChartRegionError`] — the carrier-gate refusals and escalations,
 /// the fold decline, and everything the shared pipeline
 /// ([`overlap_of_uv`]) can refuse.
-fn cylinder_pair_overlap<T: Decide + Bounds>(
+fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -2190,7 +2193,7 @@ fn band_overlap<T: Decide + Bounds>(
 /// have sufficed even where the clip does run: a non-convex piece's
 /// centroid need not lie in the piece.
 #[allow(clippy::too_many_arguments)] // the rung's whole state, no less
-fn interior_witness<T: Decide + Bounds>(
+fn interior_witness<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,

@@ -298,7 +298,7 @@ fn refused(subject: CensusSubject, what: &'static str) -> ValidationError {
 /// on it, [`on_sphere`], [`sphere_sphere`]), on each to within the band,
 /// so it is held in band ([`crate::held::Held::in_band`]) and placed with
 /// no on-carrier decision ([`super::placed`]).
-fn in_face<T: Decide>(
+fn in_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -339,7 +339,7 @@ fn read<T: Real>(
 /// candidate, checked inside both cells; apart, crossings only, or a
 /// touch at an end of the span is stale; a span lying on the carrier or
 /// through a cone's apex, and a window, refuse typed.
-pub(super) fn edge_face<T: Decide>(
+pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     face: FaceKey,
@@ -425,7 +425,7 @@ pub(super) fn edge_face<T: Decide>(
 
 /// One face–face record read as a point touch, where its two carriers
 /// are a sphere and a plane or two spheres; `None` for other carriers.
-pub(super) fn face_face<T: Decide>(
+pub(super) fn face_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     a: FaceKey,
     b: FaceKey,

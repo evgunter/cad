@@ -278,7 +278,7 @@ fn section_chords<T: Decide>(
 /// refuses, or reads the section clear of the apex, or not exactly one of
 /// its rulings lies inside the sub-sector the walk read the plane
 /// crossing.
-fn apex_germ<T: Decide>(
+fn apex_germ<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     hood: &Neighborhood<'_, T>,
@@ -337,7 +337,7 @@ pub(super) struct Neighborhood<'a, T: Real> {
 ///
 /// [`section_chords`]'s refusals, [`SplitReduceError::SectionGermsUnordered`]
 /// where the corners cross as chords of the orbit, and the mint's own.
-pub(super) fn insert_null_edges<T: Decide>(
+pub(super) fn insert_null_edges<T: geom_brep::ScalarLanes>(
     body: &mut Body<T>,
     plane: &SplitPlane<T>,
     hood: &Neighborhood<'_, T>,

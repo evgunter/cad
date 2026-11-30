@@ -163,6 +163,9 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
         CrossWhy::Pose(PoseRefusal::Meter { row, .. }) => {
             TraceFault::Unsettled(Unsettled::Meter { row })
         }
+        // The within-band reader's kernel limit: nothing decides whether
+        // the piece lies on the carrier.
+        CrossWhy::Pose(PoseRefusal::KernelLimit(_)) => TraceFault::Unsettled(Unsettled::Degenerate),
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("the curve × face pose faulted: {what}")
         }
@@ -193,7 +196,7 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
 /// (`curve_face::OnChart`), which a trace may read the sense off once it
 /// reads a spline section at all; until then the trace refuses a spline
 /// as it did before the arm.
-fn meetings<T: Decide>(
+fn meetings<T: geom_brep::ScalarLanes>(
     span: &Span<'_, T>,
     surface: &Surface<T>,
     skip: &[SpanEnd],
@@ -254,7 +257,7 @@ fn sign_as(
 /// # Errors
 ///
 /// [`TraceFault`].
-pub fn ray_crossings<T: Decide>(
+pub fn ray_crossings<T: geom_brep::ScalarLanes>(
     surface: &Surface<T>,
     sense: bool,
     ray: &geom::Ray<T>,
@@ -354,7 +357,7 @@ fn taken_over<T: Decide>(
 /// # Errors
 ///
 /// [`TraceFault`], past no crossing the piece takes.
-pub fn ray_crossings_to<T: Decide>(
+pub fn ray_crossings_to<T: geom_brep::ScalarLanes>(
     surface: &Surface<T>,
     sense: bool,
     ray: &geom::Ray<T>,
@@ -433,7 +436,7 @@ fn circle_frame<T: Decide>(
     clippy::disallowed_methods,
     reason = "a conic restated on a frame the caller holds, or a point read about a centre an arc-held ellipse derives: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-pub fn circle_crossings_to<T: Decide>(
+pub fn circle_crossings_to<T: geom_brep::ScalarLanes>(
     surface: &Surface<T>,
     sense: bool,
     (center, axis, radius, u_ref): (Point3<T>, Vec3<T>, T, Vec3<T>),
@@ -476,7 +479,7 @@ pub fn circle_crossings_to<T: Decide>(
 /// # Errors
 ///
 /// [`TraceFault`].
-pub fn circle_crossings<T: Decide>(
+pub fn circle_crossings<T: geom_brep::ScalarLanes>(
     surface: &Surface<T>,
     sense: bool,
     (center, axis, radius, u_ref): (Point3<T>, Vec3<T>, T, Vec3<T>),

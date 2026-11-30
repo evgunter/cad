@@ -1013,7 +1013,7 @@ pub(super) fn closed_sphere_group<T: Decide>(
 /// is not read as [`PointInSolidError::PartialSplineFace`]. A face of the
 /// selection that
 /// does not resolve panics.
-pub(crate) fn face_geo<T: Decide>(
+pub(crate) fn face_geo<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     charts: &ChartGroups,
@@ -1032,7 +1032,7 @@ pub(crate) fn face_geo<T: Decide>(
 /// [`face_geo`]'s dispatch, past the predicate: an arm for each kind
 /// [`ray_crosses`] lists, and [`PointInSolidError::KindUnsupported`] for
 /// each it does not, named variant by variant.
-fn face_geo_arms<T: Decide>(
+fn face_geo_arms<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     charts: &ChartGroups,
@@ -1189,7 +1189,7 @@ pub(crate) const POINT_AXIS: &str = "bool_point_axis";
 /// padded by the sweep pad, as [`crate::separating`] pads each item it
 /// reads; `q` is exact and takes none. A face with no claim to make
 /// answers `false`.
-fn past_every_reach<T: Decide>(
+fn past_every_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: &[FaceKey],
     q: Point3<T>,
@@ -1263,7 +1263,7 @@ pub(crate) fn uncrossable<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Po
 /// # Panics
 ///
 /// Where `face`, a face of the selection, does not resolve.
-fn partial_reach<T: Decide>(
+fn partial_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     anchor: Point3<T>,
@@ -1857,7 +1857,7 @@ fn latitude_extremes<T: Decide>(
 /// Where a loop `face` lists does not resolve (D2 row 4): a torn outer
 /// loop is not an empty one. The links hold at rest and, on the
 /// reduction's working copies, by [`crate::live::OPERATORS_KEEP_LINKS`].
-pub(crate) fn point_in_face<T: Decide>(
+pub(crate) fn point_in_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -2521,7 +2521,7 @@ fn at_hit(e: PointInSolidError) -> RayFault<PointInSolidError> {
 /// # Panics
 ///
 /// For an empty selection: every caller asks it of one holding a face.
-pub(crate) fn selection_reach<T: Decide>(
+pub(crate) fn selection_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: &[FaceKey],
     q: Point3<T>,
@@ -2671,7 +2671,7 @@ const SCHEDULE_ROWS: RayRows = crate::rows::SCHEDULE_RAY;
 /// One ray of the sweep: the side its running count reads
 /// ([`Crossings::first_count_as`]), or `None` where it crosses nothing
 /// that counts.
-fn cast_ray<T: Decide>(
+fn cast_ray<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geos: &[(FaceKey, FaceGeo<T>)],
     ray: &geom::Ray<T>,
@@ -3597,7 +3597,7 @@ fn cone_door<T: Decide>(
 /// # Errors
 ///
 /// A graze, or a decision in band.
-fn carrier_roots<T: Decide>(
+fn carrier_roots<T: geom_brep::ScalarLanes>(
     geos: &[(FaceKey, FaceGeo<T>)],
     ray: &geom::Ray<T>,
     reach: T,
@@ -3750,7 +3750,7 @@ fn carrier_roots<T: Decide>(
 /// the band's gap, a graze otherwise (a tangency, a crease, two
 /// crossings or a crossing and the ray's start within the band of each
 /// other), so the walk casts its next ray.
-fn spline_crossings<T: Decide>(
+fn spline_crossings<T: geom_brep::ScalarLanes>(
     ray: &geom::Ray<T>,
     surface: &Surface<T>,
     reach: T,
@@ -4026,7 +4026,7 @@ fn spline_root_held<T: Decide>(
 /// # Errors
 ///
 /// A decision in band, a limit of the region's reader, or a broken face.
-fn root_held<T: Decide>(
+fn root_held<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     geo: &FaceGeo<T>,
     (p, side): (Point3<T>, RootSide),
@@ -4096,7 +4096,7 @@ fn root_held<T: Decide>(
 /// an image of its wall says ([`wall_crosses_by_turn`]). A ray within the band of a vertex,
 /// or a wedge, is marked there and reads nothing where its count reaches
 /// the mark ([`RayHit::mark`]).
-pub(crate) fn ray_crossings<T: Decide>(
+pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geos: &[(FaceKey, FaceGeo<T>)],
     ray: &geom::Ray<T>,

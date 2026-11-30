@@ -2029,7 +2029,7 @@ fn clears_plane<T: Decide>(
 /// clear of the surface or monotone across it, so no piece lies on it. A
 /// touch, or a piece within the band of the surface, refuses there, and
 /// is no reading that the carrier is on.
-fn spline_crosses<T: Decide>(
+fn spline_crosses<T: geom_brep::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     surface: &geom::Surface<T>,

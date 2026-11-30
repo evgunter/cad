@@ -381,7 +381,7 @@ impl From<Indeterminate> for RimUnread {
 /// [`RimUnread`]: the deciding predicate when a riding, crossing,
 /// containment or traversal margin lands in the band, or the face whose
 /// containment door has no verdict for a piece and reads no margin.
-pub(crate) fn departures<T: Decide>(
+pub(crate) fn departures<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -398,7 +398,7 @@ pub(crate) fn departures<T: Decide>(
 /// # Errors
 ///
 /// As [`departures`].
-pub(crate) fn touch<T: Decide>(
+pub(crate) fn touch<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
@@ -695,7 +695,10 @@ impl<T: Decide> FaceOnLocus<T> {
         s: T,
         scale: T,
         band: Band,
-    ) -> Result<Cover, RimUnread> {
+    ) -> Result<Cover, RimUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let tau = geom::conic_period::<T>().length();
         let wraps: &[f64] = match locus {
             Locus::Rim(_) => &[-1.0, 0.0, 1.0],
@@ -792,7 +795,7 @@ fn locus_param<T: Decide>(locus: Locus<T>, p: Point3<T>) -> T {
 /// where the run's `K` is under two, a cut within the band of the
 /// midpoint. Neither says the locus runs through the face's interior,
 /// nor that it misses the face.
-fn contains<T: Decide>(
+fn contains<T: geom_brep::ScalarLanes>(
     (body, face, side): (&Body<T>, FaceKey, PairSide),
     p: Point3<T>,
     band: Band,

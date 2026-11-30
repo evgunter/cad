@@ -408,7 +408,10 @@ pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar>(
     env: &VarEnv<T>,
     loop_: u32,
     traces: Option<&Traces<'_, T>>,
-) -> Result<Vec<Step<T>>, ProgramResolveFault> {
+) -> Result<Vec<Step<T>>, ProgramResolveFault>
+where
+    T: geom_brep::ScalarLanes,
+{
     let mut out: Vec<Step<T>> = Vec::with_capacity(steps.len());
     // The crossing the previous piece ran onto: its face, and the face's
     // outward gradient there, in the body's coordinates.
@@ -654,7 +657,7 @@ fn pick<T: geom_core::Real>(
 /// The written crossing along `heading` from `pen`: its length along the
 /// heading, and the face's outward gradient there, in the body's
 /// coordinates.
-fn ray_to<T: Decide>(
+fn ray_to<T: geom_brep::ScalarLanes>(
     face: &TracedFace<T>,
     pen: Point2<T>,
     heading: Vec2<T>,
@@ -678,7 +681,7 @@ fn ray_to<T: Decide>(
 
 /// The written crossing of the arc about `centre` from `pen`, in sketch
 /// coordinates, and the face's outward gradient there, in the body's.
-fn arc_to<T: Decide>(
+fn arc_to<T: geom_brep::ScalarLanes>(
     face: &TracedFace<T>,
     pen: Point2<T>,
     centre: Point2<T>,

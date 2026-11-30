@@ -152,7 +152,7 @@ pub(crate) enum VertexRefusal {
 /// # Errors
 ///
 /// [`VertexRefusal`].
-pub(crate) fn decide_vertex_on_plane<T: Decide>(
+pub(crate) fn decide_vertex_on_plane<T: geom_brep::ScalarLanes>(
     name: &'static str,
     (body, tips): (&Body<T>, &SlitTips),
     (vertex, at): (VertexKey, Point3<T>),
@@ -191,7 +191,7 @@ pub(crate) fn decide_vertex_on_plane<T: Decide>(
 /// # Errors
 ///
 /// [`VertexRefusal`].
-pub(crate) fn read_sections<T: Decide>(
+pub(crate) fn read_sections<T: geom_brep::ScalarLanes>(
     (body, tips): (&Body<T>, &SlitTips),
     (vertex, at): (VertexKey, Point3<T>),
     plane: impl FnOnce() -> Result<SectionPlane<T>, VertexRefusal>,
@@ -390,7 +390,7 @@ fn entered_faces<T: Decide>(
 /// rounding; `None` where the table reads the face's section in rulings,
 /// which are minted straight (module docs). A face the table cannot
 /// type is read as a curve, which its section is unless it is a ruling.
-fn section_sine<T: Decide>(
+fn section_sine<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (vertex, at): (VertexKey, Point3<T>),
     face: FaceKey,

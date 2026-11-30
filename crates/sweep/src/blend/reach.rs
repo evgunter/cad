@@ -2264,7 +2264,7 @@ fn inside_bound<T: Bounds>(
 /// range along the axis, the nearest it stands from the axis line
 /// ([`topo::face_nearest`]) and the farthest. `None` where the face has
 /// no cover.
-fn sheet_clip<T: Decide>(
+fn sheet_clip<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     meridian @ geom::Line { origin: o, dir: a }: geom::Line<T>,
@@ -2293,7 +2293,7 @@ fn misses<T: Decide + Bounds>([r0, r1, z0, z1]: Rect<T>, band: Band) -> bool {
 /// face's box met with its cover's image ([`sheet_clip`]). `None` where
 /// the surface has no sheet form or a bound of the reach is not a sheet
 /// bound.
-fn face_bound_in_sheet<T: Decide + Bounds>(
+fn face_bound_in_sheet<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     face: Option<FaceKey>,
     reach: &Stretch<T>,
@@ -2945,7 +2945,7 @@ impl<T: Bounds> Unclear<T> {
 /// and cycle read not clear lies wholly inside ([`Unclear`]);
 /// [`BlendError::Escalated`] for an in-band margin;
 /// [`BlendError::BodyNotIntact`] for a body the meter cannot read.
-pub(crate) fn band_reach<T: Decide + Bounds>(
+pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     (chains, mixed, turns): (&[Chain<T>], &[MixedVertex], &[Turn<T>]),
     size: T,
@@ -3373,7 +3373,7 @@ fn same_frame<T: Bounds>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
 /// and `extra_in_sheet` are further clearing reads (a lower bound that,
 /// positive, says the cell holds no point to meter).
 #[allow(clippy::too_many_arguments)]
-fn metered<T: Decide + Bounds>(
+fn metered<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     face: Option<FaceKey>,
     reach: &Stretch<T>,
@@ -3420,7 +3420,7 @@ fn metered<T: Decide + Bounds>(
 /// [`band_reach`]'s and the plan's, and whatever resolving a link or
 /// classifying a junction refuses.
 #[cfg(any(test, feature = "test-support"))]
-pub fn band_reach_for_tests<T: Decide + Bounds>(
+pub fn band_reach_for_tests<T: geom_brep::ScalarLanes + Bounds>(
     req: &super::BlendRequest<'_, T>,
     band: Band,
 ) -> Result<(), BlendError> {

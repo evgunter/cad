@@ -299,7 +299,7 @@ pub(crate) fn sweep_pad(band: Band) -> f64 {
 /// # Panics
 ///
 /// As [`face_cover`].
-pub(crate) fn face_box<T: Decide + Bounds>(
+pub(crate) fn face_box<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     face: FaceKey,
     pad: f64,

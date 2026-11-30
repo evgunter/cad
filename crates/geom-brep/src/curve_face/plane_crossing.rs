@@ -127,7 +127,7 @@ impl ConicRootFault {
 /// parameter), and the roots are ascending and decided apart. It is not
 /// a point certified on the plane: a caller that splits an edge at one
 /// decides that split's own interiority and certifies the pieces itself.
-pub fn plane_crossing_lane<T: Decide>(
+pub fn plane_crossing_lane<T: crate::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     t0: T,
     t1: T,
@@ -139,7 +139,7 @@ pub fn plane_crossing_lane<T: Decide>(
         (Some(conic), _) => PlaneCrossingLane::Conic(conic_plane_meet(
             &conic,
             &Span::new(carrier, (t0, t1)),
-            (plane_origin, plane_normal),
+            &plane(plane_origin, plane_normal),
             band,
         )),
         (None, geom::Curve3::Line(_)) => PlaneCrossingLane::Line,
@@ -147,11 +147,21 @@ pub fn plane_crossing_lane<T: Decide>(
     }
 }
 
+/// The plane through `origin` of normal `normal`, as the pose reads it:
+/// its frame's reference direction completes the normal with no decision
+/// ([`geom_core::Vec3::orthonormal_basis`]), and no reader of a plane
+/// reads it.
+fn plane<T: Decide>(origin: geom_core::Point3<T>, normal: geom_core::Vec3<T>) -> geom::Surface<T> {
+    geom::Surface::Plane {
+        frame: geom::Frame::new(origin, normal, normal.orthonormal_basis().0),
+    }
+}
+
 /// The conic arm of [`plane_crossing_lane`].
-fn conic_plane_meet<T: Decide>(
+fn conic_plane_meet<T: crate::ScalarLanes>(
     conic: &dyn geom::Conic<T>,
     span: &Span<'_, T>,
-    plane: (geom_core::Point3<T>, geom_core::Vec3<T>),
+    plane: &geom::Surface<T>,
     band: Band,
 ) -> ConicPlaneMeet<T> {
     use super::pose::{Formed, Pose, PoseRefusal, PoseRung};
@@ -170,6 +180,9 @@ fn conic_plane_meet<T: Decide>(
         Err(PoseRefusal::InBand { diag, .. }) => {
             return ConicPlaneMeet::Roots(Err(ConicRootFault::BellyGraze(diag)));
         }
+        // The arm asks the within-band reader only of an offset its own
+        // closed form read on the plane (`plane_conic_offset`), which the
+        // reader's first stage reads with that one function: within.
         Err(other) => unreachable!("the plane arm refuses in band only: {other:?}"),
     };
     let placed = super::cross::place(span, &roots, band);
@@ -325,7 +338,7 @@ mod tests {
     }
 
     /// The lane against a plane through `origin` square to `normal`.
-    fn on_plane<T: geom_core::Decide>(
+    fn on_plane<T: crate::ScalarLanes>(
         carrier: &Curve3<T>,
         t0: T,
         t1: T,

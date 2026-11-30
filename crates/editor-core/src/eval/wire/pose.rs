@@ -681,7 +681,10 @@ pub(crate) fn read_off_cell<T: crate::mate::SolveScalar>(
     ent: names::EntityRef,
     kind: VarKind,
     band: geom_core::Band,
-) -> Result<crate::eval::measure::Carrier<'static, T>, NodeErrorKind> {
+) -> Result<crate::eval::measure::Carrier<'static, T>, NodeErrorKind>
+where
+    T: geom_brep::ScalarLanes,
+{
     let body = seat.body();
     let own = read_off_body(body, ent.key, kind, band)?;
     let at = |value: &PoseValue<T>| {

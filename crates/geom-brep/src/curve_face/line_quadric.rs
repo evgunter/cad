@@ -68,7 +68,7 @@ impl LineQuadricRefusal {
 /// [`LineQuadricRefusal`], the arm with the pose's or the method's
 /// escalation.
 #[cfg(test)]
-pub fn line_quadric_roots<T: Decide>(
+pub fn line_quadric_roots<T: crate::ScalarLanes>(
     line: geom::Line<T>,
     (t0, t1): (T, T),
     surface: &geom::Surface<T>,
@@ -116,6 +116,9 @@ pub fn line_quadric_roots<T: Decide>(
         ) => return Ok(Some(Err(Unsettled::AtApex))),
         Err(PoseRefusal::InBand { rung, diag }) => return Err(arm(diag, rung)),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Some(Err(Unsettled::Meter { row }))),
+        // The reader's kernel limit: nothing decides whether the span
+        // lies on the surface.
+        Err(PoseRefusal::KernelLimit(_)) => return Ok(Some(Err(Unsettled::Degenerate))),
         // A kernel fault fails loud, never "not this door's".
         Err(PoseRefusal::Fault(what)) => {
             return Err(LineQuadricRefusal::Torus(DoorRefusal::Invariant(what)));
@@ -843,9 +846,12 @@ pub fn line_cone_roots<T: Decide>(
     band: Band,
 ) -> Result<Result<ConeRoots<T>, Unsettled>, Indeterminate> {
     use super::pose::{ConeRead, PoseRefusal, PoseRung};
-    match super::pose::line_cone_read(line, (cone, half_angle), (t0, t1), band) {
-        // A ruling, or a line parallel to one: the quadratic degenerates.
-        Ok(ConeRead::Lies | ConeRead::Parallel) => Ok(Err(Unsettled::Degenerate)),
+    match super::pose::line_cone_read(line, (cone, half_angle), (t0, t1), None, band) {
+        // A ruling, a line parallel to one, or one no rung parts from
+        // them: the quadratic degenerates.
+        Ok(ConeRead::Lies | ConeRead::Within | ConeRead::Parallel | ConeRead::Unexcluded) => {
+            Ok(Err(Unsettled::Degenerate))
+        }
         Ok(ConeRead::Through { at, .. }) => Ok(Ok(ConeRoots::Apex(at))),
         // The apex or its spread in band: refused as the rung refused it.
         Ok(ConeRead::ApexUndecided {

@@ -497,7 +497,10 @@ fn swept_reach<T: crate::mate::SolveScalar>(
     about: geom_core::Point3<T>,
     sweep: crate::RecipeNodeId,
     tol: geom_core::Tol,
-) -> Result<Result<f64, crate::mate::LeverRefusal>, super::NodeErrorKind> {
+) -> Result<Result<f64, crate::mate::LeverRefusal>, super::NodeErrorKind>
+where
+    T: geom_brep::ScalarLanes,
+{
     let band = super::wire::band(tol)?;
     Ok(
         crate::mate::reach::lever_reach(crate::mate::part_reach_from(body, about, band)).map_err(

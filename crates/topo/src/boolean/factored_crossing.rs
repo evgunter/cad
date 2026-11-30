@@ -263,7 +263,7 @@ struct PlaneReads<T> {
 /// [`BooleanError::Escalated`]: two crossings whose distance is in band
 /// (`VertexOnVertex`), or a planar lane's root in band; `on_face`'s.
 #[allow(clippy::type_complexity)]
-fn plane_reads<T: Decide>(
+fn plane_reads<T: geom_brep::ScalarLanes>(
     (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
     [pu, pv]: [Point3<T>; 2],
     planes: [node::Bisector<T>; 2],
@@ -399,7 +399,7 @@ enum Pass {
 /// [`plane_reads`]'s, among them `VertexOnVertex` for crossings in band
 /// of each other; `VertexOnVertex` for a node crossing, or an end on
 /// both planes, in band of `p`.
-fn passes<T: Decide>(
+fn passes<T: geom_brep::ScalarLanes>(
     y: &Body<T>,
     edge: crate::entity::EdgeKey,
     p: Point3<T>,
