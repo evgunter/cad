@@ -317,20 +317,37 @@ the knots of its clamped view over the span, the net its certificate
 reads; a closed form (a line, a conic, a spiric) has no knots and takes
 a fixed uniform chain. **A carrier's knot vector is
 the chain its certificate is built on.** The image takes a knot only where its
-measured miss of the foot path exceeds its share of the band (or of the
-carrier's own standoff from the wall, where that is the larger): at the
+measured miss of the foot path exceeds its share of the band: at the
 middle of the span that misses, or, where the path crosses a knot line
 of the wall there across which the wall is less smooth than the image,
 a break at the crossing (the knot at the image's degree, so its own
 control point stands on the line). Past a fixed number of rounds or
 knots it refuses, whatever the miss then reads, carrying the last
-round's sampled miss in limb 2's words: a reading, not a bound. The foot path follows the carrier
-continuously: its first foot is the wall's nearest point to the
-carrier's start, on the side of a closed wall's seam the path leaves
-into the rectangle from, and each next foot is Newton's from the last,
-never the wall's nearest point found afresh, so the path stays on the
-sheet of a folded wall it started on and reaches a seam from the side
-it came by. The trace's
+round's sampled miss in limb 2's words: a reading, not a bound. **Nothing is stored to pick the path and no caller passes a start.**
+The path is entered at the middle of the carrier's span, a function of
+the span alone: the wall's one chart point within the band of the
+carrier there, by an inversion that answers every such point
+(`geom::NurbsSurface::invert_within`: the wall is subdivided and a
+cell discarded only where its control hull is farther than the band).
+From there it is followed both ways, each foot Newton's from the last
+and never the wall's nearest point found afresh, and each within the
+band of the carrier, decided as limb 1 decides a foot, or the step
+halves. The miss is read against the path's own foot, continued from
+its neighbour, never against a foot searched for from the image. So
+the path stays on the sheet of a folded wall it was entered on and
+reaches a seam from the side it came by. A carrier with no point of
+the wall within the band refuses typed as off the wall there, with its
+distance; several points farther apart than the band refuse as an
+ambiguous branch. A carrier that crosses a side the wall closes across
+mid-span refuses typed as crossing a closed side: its path continues
+in the chart's cover, which the image does not follow yet, since the
+projection is clamped to the wall's rectangle and limb 3's boxes are
+cut to it
+(`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`);
+an arc that ends or starts on a seam is imaged from the side it runs
+on. The pcurve mint's rim arms place an edge's end through the same
+inversion and offer each chart point it answers to the iso
+certification. The trace's
 certificate, the pcurve mint and the edge certificate at rest all call
 this function, on one chart operand: limb 3 reads the wall's chart on
 its own cells, and where that refuses, on the certificate's grid
@@ -350,7 +367,10 @@ carrier on the wall's knot rectangle, and holds the image to the
 rectangle, since past it the composite reads the boundary cell's
 polynomial extension (`ssi::certify::chart_domain_limb`: an escape in
 the band is added to the bound, one past it refuses). A pcurve row's
-check 4 holds its fitted image the same way. The certificate records the tube
+check 4 holds its fitted image the same way. The image function's own
+images lie in the rectangle, since a control point its interpolation
+puts past a side is put on it and the cost is read with the image's
+miss, so the hold is read on images the function did not make. The certificate records the tube
 by kind, a radius in metres or the per-axis chart pad (`SsiTube`), and
 the exhaustiveness accounting banks exactly the region it records.
 A component outside the chain is C3's exhaustiveness obligation, a

@@ -3184,39 +3184,50 @@ impl crate::carrier_image::ImageLane for PlaneNurbsRefusal {
     }
 }
 
-/// **The certified foot of ONE point** on a NURBS wall, in the wall's
-/// own chart coordinates — [`chart_image`]'s single-sample sibling,
-/// with the same producer (`NurbsSurface::project`, D9-fixed) and the
-/// same `f64` structure lane.
+/// **The chart feet of ONE point** on a NURBS wall, in the wall's own
+/// chart coordinates: every chart point of the wall within the band of
+/// the point, by the all-answers inversion
+/// (`geom::NurbsSurface::invert_within`, the door the wall's image of a
+/// carrier is entered through, [`crate::carrier_image`]). A point on a
+/// seam the wall closes across has two; a point on a wall folded closer
+/// than the band has one a sheet; a point the wall does not hold within
+/// the band has none.
 ///
 /// Its consumer is the pcurve mint's rim arms, which need to know WHERE
-/// on the chart an edge's endpoint actually lands rather than assuming
-/// it lands on a knot-domain end. One foot rather than the image's [`PXN_FIT_SAMPLES`],
-/// because those arms already know the SHAPE of their image (a chart
-/// row or column) and are only missing its position.
+/// on the chart an edge's endpoint lands rather than assuming it lands
+/// on a knot-domain end: those arms know the SHAPE of their image (a
+/// chart row or column) and are only missing its position, so each foot
+/// is a candidate they offer to the iso certification.
 ///
-/// Certifies nothing by itself, exactly as [`chart_image`] does not:
-/// the caller offers the result to its own metre-valued check and the
-/// full iso certification follows.
+/// Certifies nothing by itself, exactly as [`chart_image`] does not.
 ///
 /// # Errors
 ///
-/// [`PlaneNurbsRefusal::FootPointInconclusive`] when the projection
-/// will not converge (never a best-effort foot).
+/// [`PlaneNurbsRefusal::FootPointInconclusive`] where the inversion
+/// leaves a cell unsettled or is refused (never a best-effort foot).
 pub(crate) fn chart_foot<T>(
     point: Point3<T>,
     wall: &NurbsSurface<T>,
-) -> Result<Point2<f64>, PlaneNurbsRefusal>
+    band: Band,
+) -> Result<Vec<Point2<f64>>, PlaneNurbsRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let proj = wall
-        .project(point)
-        .map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
-            sample: 0,
-            last_distance: e.last_distance,
-        })?;
-    Ok(Point2::new(proj.u, proj.v))
+    let unsettled = PlaneNurbsRefusal::FootPointInconclusive {
+        sample: 0,
+        last_distance: f64::NAN,
+    };
+    let Ok(found) = wall.invert_within(point, band.escalate()) else {
+        return Err(unsettled);
+    };
+    if !found.unsettled.is_empty() {
+        return Err(unsettled);
+    }
+    Ok(found
+        .feet
+        .iter()
+        .map(|foot| Point2::new(foot.u, foot.v))
+        .collect())
 }
 
 /// How many knot spans per direction the tube reads the wall's cells

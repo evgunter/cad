@@ -27,9 +27,7 @@ use geom::{Curve3, NurbsSurface};
 use geom_brep::Pcurve;
 use geom_brep::edge_nurbs::sub_arc_joint;
 use geom_brep::ssi::OneArcRefusal;
-use geom_brep::{
-    ArcRimRefusal, PcurveCheck, PlaneNurbsLimbs, PlaneNurbsRefusal, SsiLimb, nurbs_pair_limbs,
-};
+use geom_brep::{ArcRimRefusal, PlaneNurbsLimbs, PlaneNurbsRefusal, SsiLimb, nurbs_pair_limbs};
 use geom_core::spline::KnotVector;
 use geom_core::test_support::fixture_lever;
 use geom_core::{Bounds, Decide, Point3, Vec3};
@@ -117,15 +115,6 @@ fn tube_along_row(got: &Limbs, chart: u32) -> bool {
             ..
         }) if *c == chart
     )
-}
-
-/// The exact image's refusing check and the fitted limb, where `got`
-/// fell back to a chart's fitted image and refused there.
-fn fell_back(got: &Limbs) -> Option<(Option<PcurveCheck>, SsiLimb)> {
-    match got {
-        Err(PlaneNurbsRefusal::ArcRim(ArcRimRefusal { iso, limb, .. })) => Some((*iso, *limb)),
-        _ => None,
-    }
 }
 
 /// **The rim reads its exact image on both charts.** Each wall's `v = 0`
@@ -433,14 +422,11 @@ fn an_in_band_closed_form_gives_way_to_the_measured_row_at_interval() {
 /// The whole turn in four sub-arcs, the `u` boundaries one ruling. A rim
 /// clear of the seam reads its row over the branch the edge lies on, and
 /// clears limbs 1 and 2; one across the seam lies on no single arc of
-/// the row, so no image holds it, and the derived image's foot path
-/// stops at the seam it cannot cross. At ε 1e-9 and finer that image
-/// refuses on its own miss. At ε 1e-6 the stalled chain's miss falls
-/// within the share of the carrier's standoff the image is allowed, so
-/// the image is returned and limb 1 refuses the edge on the carrier's
-/// distance from it, 2.5e-2 m: the image should have been refused, which
-/// is the standoff share's open defect (it waits on the start-point
-/// decision, PR 7537's fix pass, item 2). The edge is refused either way.
+/// the row, so no exact image holds it, and its derived image refuses
+/// typed: the carrier crosses a side the wall closes across, and its
+/// path continues in the chart's cover, which the image does not follow
+/// yet
+/// (`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`).
 #[test]
 fn a_closed_ring_reads_the_arc_its_rim_lies_on() {
     let tau = core::f64::consts::TAU;
@@ -460,23 +446,9 @@ fn a_closed_ring_reads_the_arc_its_rim_lies_on() {
     assert!(
         matches!(
             across,
-            Err(PlaneNurbsRefusal::Limb {
-                limb: geom_brep::SsiLimb::ImageMiss,
-                ..
-            } | PlaneNurbsRefusal::Escalated {
-                limb: geom_brep::SsiLimb::ImageMiss,
-                ..
-            })
-        ) || (band().zero() >= 1e-6
-            && matches!(
-                across,
-                Err(PlaneNurbsRefusal::ArcRim(ArcRimRefusal {
-                    iso: None,
-                    limb: geom_brep::SsiLimb::OnLocus,
-                    ..
-                }))
-            )),
-        "a rim across the seam reads no single arc of the row: {across:?}"
+            Err(PlaneNurbsRefusal::Unsupported { what }) if what.contains("closes across")
+        ),
+        "a rim across the seam crosses a closed side of its chart: {across:?}"
     );
 }
 

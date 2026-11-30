@@ -126,7 +126,8 @@ pub struct FittedLane<T: geom_core::Certifies> {
         Band,
     ) -> Result<NurbsCurve2<T>, PcurveCertifyError>,
     /// [`FittedLane::chart_foot`]'s body.
-    chart_foot_lane: fn(Point3<T>, &NurbsSurface<T>) -> Result<Point2<f64>, PcurveCertifyError>,
+    chart_foot_lane:
+        fn(Point3<T>, &NurbsSurface<T>, Band) -> Result<Vec<Point2<f64>>, PcurveCertifyError>,
     /// [`FittedLane::projected_hull`]'s body.
     projected_lane: fn(
         &crate::ProjectedImage<T>,
@@ -219,14 +220,15 @@ impl<T: geom_core::Certifies> FittedLane<T> {
         (self.general_image_lane)(carrier, params, wall, band)
     }
 
-    /// **The chart foot of one point** on a NURBS wall —
-    /// [`FittedLane::general_image`]'s single-sample sibling, same
-    /// producer (`edge_nurbs::chart_foot`).
+    /// **The chart feet of one point** on a NURBS wall: every chart
+    /// point of the wall within the band of it, by the inversion the
+    /// wall's image is entered through (`edge_nurbs::chart_foot`). Two
+    /// at a seam, none off the wall.
     ///
     /// Its consumer is the pcurve mint's rim arms: they know the SHAPE
     /// of their image and are only missing its position, which on a
     /// chart wider than the face it trims is not a knot-domain end.
-    /// Evidence, not a certificate — the caller offers it to its own
+    /// Evidence, not a certificate — the caller offers each to its own
     /// metre-valued check.
     ///
     /// # Errors
@@ -237,8 +239,9 @@ impl<T: geom_core::Certifies> FittedLane<T> {
         self,
         point: Point3<T>,
         wall: &NurbsSurface<T>,
-    ) -> Result<Point2<f64>, PcurveCertifyError> {
-        (self.chart_foot_lane)(point, wall)
+        band: Band,
+    ) -> Result<Vec<Point2<f64>>, PcurveCertifyError> {
+        (self.chart_foot_lane)(point, wall, band)
     }
 }
 
@@ -313,7 +316,8 @@ pub trait FittedLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         self,
         point: Point3<T>,
         wall: &NurbsSurface<T>,
-    ) -> Result<Point2<f64>, PcurveCertifyError>;
+        band: Band,
+    ) -> Result<Vec<Point2<f64>>, PcurveCertifyError>;
 }
 
 impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
@@ -365,8 +369,9 @@ impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
         self,
         point: Point3<T>,
         wall: &NurbsSurface<T>,
-    ) -> Result<Point2<f64>, PcurveCertifyError> {
-        (self.chart_foot_lane)(point, wall)
+        band: Band,
+    ) -> Result<Vec<Point2<f64>>, PcurveCertifyError> {
+        (self.chart_foot_lane)(point, wall, band)
     }
 }
 
@@ -419,7 +424,8 @@ impl<T: Real> FittedLaneOf<T> for geom_core::NoLane {
         self,
         _point: Point3<T>,
         _wall: &NurbsSurface<T>,
-    ) -> Result<Point2<f64>, PcurveCertifyError> {
+        _band: Band,
+    ) -> Result<Vec<Point2<f64>>, PcurveCertifyError> {
         match self {}
     }
 }
@@ -444,7 +450,10 @@ mod wiring_rows {
         ) {
             return Err("general_image_lane is not `pcurve_cache::general_image_lane`");
         }
-        if !std::ptr::fn_addr_eq(lane.chart_foot_lane, chart_foot_lane::<T> as fn(_, _) -> _) {
+        if !std::ptr::fn_addr_eq(
+            lane.chart_foot_lane,
+            chart_foot_lane::<T> as fn(_, _, _) -> _,
+        ) {
             return Err("chart_foot_lane is not `pcurve_cache::chart_foot_lane`");
         }
         if !std::ptr::fn_addr_eq(

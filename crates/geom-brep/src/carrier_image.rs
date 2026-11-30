@@ -16,25 +16,41 @@
 //!   line, a conic, a spiric) has no knots, and its chain is
 //!   [`CLOSED_FORM_SPANS`] uniform spans of its interval.
 //! - **The feet.** One at each Greville abscissa of the chain, so the
-//!   interpolant is on the chain's knots exactly. They are found by
-//!   **continuation**: the first is the wall's nearest point to the
-//!   carrier's start, and each next one is the projection's from the
-//!   last ([`follow`], `NurbsSurface::project_from_seed`), through
-//!   halfway parameters where a whole step does not settle, never the
-//!   wall's nearest point found afresh. So the path stays on
-//!   the sheet of a folded wall it started on, and reaches a closed
-//!   wall's seam from the side it came by.
-//! - **The start on a seam.** A start whose nearest point lies on a side
-//!   of the wall's rectangle that the wall closes across has two chart
-//!   points; it takes the one the path leaves into the rectangle from
-//!   ([`start`]).
+//!   interpolant is on the chain's knots exactly. They are the points
+//!   of one path, and nothing is stored or passed in to pick it.
+//! - **The entry.** The path is entered at the middle of the carrier's
+//!   span ([`ENTRY`], a function of the span alone): the wall's one
+//!   chart point within the band of the carrier there, by `geom`'s
+//!   all-answers inversion (`NurbsSurface::invert_within`), which
+//!   discards a cell of the wall only where its control hull is farther
+//!   than the band. No point refuses as the carrier off the wall there
+//!   ([`ImageRefusal::OffWall`]); several farther apart than the band
+//!   refuse as an ambiguous branch ([`ImageRefusal::AmbiguousBranch`]).
+//! - **Continuation.** From the entry the path is followed both ways,
+//!   each foot the projection's from the last ([`follow`],
+//!   `NurbsSurface::project_from_seed`), never the wall's nearest point
+//!   found afresh. Every foot stands within the band of the carrier,
+//!   decided as limb 1 decides a foot
+//!   ([`crate::ssi::certify::off_wall`]), or the step halves; a path
+//!   that still leaves the band is the carrier off the wall there. So
+//!   the path stays on the sheet of a folded wall it was entered on,
+//!   and reaches a closed wall's seam from the side it came by.
+//! - **A seam.** A carrier that crosses a side the wall closes across,
+//!   mid-span, continues in the chart's cover. That is not built: the
+//!   projection is clamped to the wall's rectangle and limb 3's boxes
+//!   are cut to it, so the crossing refuses typed
+//!   ([`ImageRefusal::ClosedSide`]), told apart from a carrier leaving
+//!   the wall across an open side
+//!   (`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`).
+//!   An arc that ends on a seam, or starts on one, is imaged from the
+//!   side it runs on.
 //! - **The miss.** Midway between each pair of feet the image is read
 //!   against the path: the distance on the wall between the image's
-//!   point and the carrier's foot there, followed from the image's
-//!   ([`miss`]). The carrier's own standoff from the wall is no part of
-//!   it. A chain whose every reading is within
-//!   [`IMAGE_MISS`] of the band's zero, or [`IMAGE_STANDOFF_SHARE`] of
-//!   the carrier's standoff there where that is the larger, is the image. Otherwise each
+//!   point and the path's own foot there, continued from the foot
+//!   before it ([`miss`]), never a foot searched for from the image.
+//!   The carrier's own standoff from the wall is no part of it. A chain
+//!   whose every reading is within [`IMAGE_MISS`] of the band's zero is
+//!   the image. Otherwise each
 //!   knot span holding a larger one takes a knot at its middle, or,
 //!   where the path crosses a knot line of the wall there across which
 //!   the wall is less smooth than the image, a break at the crossing,
