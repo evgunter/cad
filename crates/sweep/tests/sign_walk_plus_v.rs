@@ -188,6 +188,7 @@ fn a_relation_run_out_at_the_wall_is_the_refusal_carrying_the_bracket() {
         name: "sign_walk_plus_v_undecided",
     }
     .within(topo::test_support::pinned_budget());
+    // Raw door: the relation's run-out is the measurement's own refusal, the subject.
     match topo::test_support::measure_unvalidated(&body, tol, asked) {
         Err(topo::MassPropsError::Undecided {
             volume: (lo, hi),
@@ -267,6 +268,8 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
                 .unwrap_or_else(|| panic!("{label}: the strip lofts at every ε row"));
             let asked = topo::test_support::gate_sign().within(topo::Budget::work(STRIP_SIGN_WORK));
             let truth = 2.0 * s * (rel * s) * s;
+            // Raw door: the sign is asked as a question within a budget tier 3
+            // does not use, and its run-out is the measurement's own refusal.
             match topo::test_support::measure_unvalidated(&body, tol, asked) {
                 Ok(measured) => assert!(
                     measured.enclosure.enclosure().volume_lo > 0.0,

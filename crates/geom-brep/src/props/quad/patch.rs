@@ -22,8 +22,8 @@ use super::net::{
 };
 use super::rational::rational_patch;
 use super::run::{
-    Accept, CellLane, CellRead, CellRounds, CellsRun, FaceCutBounds, KERNEL_QUESTION_WORK, LaneEnd,
-    LaneRun, LaneStop, RoundWindow, count_cell_rounds, drive_rounds, face_extent,
+    Accept, CellLane, CellRead, CellRounds, CellsRun, FaceCutBounds, LaneEnd, LaneRun, LaneStop,
+    RoundWindow, count_cell_rounds, drive_rounds, face_extent,
 };
 use crate::props::PropsError;
 use crate::props::bracket::pt;
@@ -101,7 +101,7 @@ pub(super) fn composite_round_cost(
 }
 
 /// [`nurbs_patch_face_rounds`] over the whole schedule, within
-/// [`KERNEL_QUESTION_WORK`]: the lane rows' spelling of one of the
+/// [`KERNEL_QUESTION_WORK`](super::run::KERNEL_QUESTION_WORK): the lane rows' spelling of one of the
 /// kernel's own questions on one face. No production walk reads a face
 /// whole; `topo`'s walk reads its cells ([`nurbs_patch_face_cells`]).
 ///
@@ -124,7 +124,7 @@ pub fn nurbs_patch_face<T: Decide>(
         perimeter,
         boundary_defect,
         band,
-        RoundWindow::schedule(KERNEL_QUESTION_WORK),
+        RoundWindow::schedule(super::run::KERNEL_QUESTION_WORK),
         accept,
     )
 }
