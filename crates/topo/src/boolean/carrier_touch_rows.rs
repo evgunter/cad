@@ -655,3 +655,149 @@ fn a_spline_leaving_the_face_across_its_rim_is_off_it_and_one_entering_is_not() 
         );
     }
 }
+
+// ===== REVIEW PROBE (PR 7876): an exit read at an end that is NOT on the edge =====
+
+/// The stepped sheet of the canonical unit cylinder: azimuths `[0, U]`,
+/// heights `[0, 1]` for `u < uc` and `[0, 1 + h]` for `u > uc`.
+fn stepped_sheet(uc: f64, h: f64) -> (Body<f64>, crate::entity::FaceKey) {
+    use crate::euler::MefSite;
+    use crate::euler::FaceSurface;
+    let tol = Tol::witness();
+    let frame = CylFrame::canonical(1.0);
+    let big_u = FRAC_PI_2;
+    let mut body = Body::<f64>::new();
+    let (a, b, c, d, e, f) = (
+        frame.at::<f64>(0.0, 0.0),
+        frame.at::<f64>(big_u, 0.0),
+        frame.at::<f64>(big_u, 1.0 + h),
+        frame.at::<f64>(uc, 1.0 + h),
+        frame.at::<f64>(uc, 1.0),
+        frame.at::<f64>(0.0, 1.0),
+    );
+    let seed = body.mvfs(a, true).unwrap();
+    let cyl = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: frame.surface(),
+                sense: true,
+            },
+        )
+        .unwrap();
+    let rim = |body: &mut Body<f64>, v: f64, (u0, u1): (f64, f64), ccw: bool| {
+        let centre = Point3::new(0.0, 0.0, v);
+        let plane = body.add_surface(Surface::Plane {
+            frame: geom::Frame::new(centre, frame.axis, frame.u_ref),
+        });
+        let (axis, seam, t0, t1) = if ccw {
+            (frame.axis, frame.u_ref, u0, u1)
+        } else {
+            (-frame.axis, frame.radial(u1), 0.0, u1 - u0)
+        };
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(cyl, plane),
+                selector: geom_brep::CurveSelector::Witness(frame.at((u0 + u1) * 0.5, v)),
+            },
+            carrier: Curve3::circle(centre, axis, frame.radius, seam),
+            param_start: t0,
+            param_end: t1,
+        }
+    };
+    let bottom = rim(&mut body, 0.0, (0.0, big_u), true);
+    let e1 = body
+        .mev(MevSite::Lone { r#loop: seed.r#loop }, b, bottom, tol)
+        .unwrap();
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let e2 = body.mev_line(fan(e1.he_minus), c, tol).unwrap();
+    let top_hi = rim(&mut body, 1.0 + h, (uc, big_u), false);
+    let e3 = body.mev(fan(e2.he_minus), d, top_hi, tol).unwrap();
+    let e4 = body.mev_line(fan(e3.he_minus), e, tol).unwrap();
+    let top_lo = rim(&mut body, 1.0, (0.0, uc), false);
+    let e5 = body.mev(fan(e4.he_minus), f, top_lo, tol).unwrap();
+    let he = body.find_half_edge(seed.face, e5.vertex, e4.vertex).unwrap();
+    let face = body
+        .mef(
+            MefSite::Chords {
+                he1: he,
+                he2: e1.he_plus,
+            },
+            EdgeCurveSpec::line_between(f, a),
+            FaceSurface::Shared {
+                key: cyl,
+                sense: true,
+            },
+            tol,
+        )
+        .unwrap()
+        .face;
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    (body, face)
+}
+
+#[test]
+fn review_probe_an_end_off_the_edge_reads_an_exit_and_a_real_crossing_is_called_off() {
+    use crate::contain::{CurvedPlacement, FaceContainment, placement_on_carrier};
+    use geom::NurbsCurve3;
+    use geom_core::spline::{KnotVector, Knots};
+    let band = band();
+    let frame = CylFrame::canonical(1.0);
+    let surface = frame.surface::<f64>();
+    let r = band.escalate().sqrt();
+    println!("zero {:e} escalate {:e} R {:e}", band.zero(), band.escalate(), r);
+    let (up, cx, h, py) = (0.7, 0.5 * r, 0.07 * r, 0.97 * r);
+    let (body, face) = stepped_sheet(up + cx, h);
+    let place = |q: Point3<f64>| {
+        let q = crate::held::Held::constructed(q, "probe");
+        placement_on_carrier(&body, face, q, band).map(|(at, _, _)| at)
+    };
+    // The end: on the carrier, in the notch above the low rim, 0.9 R from it.
+    let p = frame.at::<f64>(up, 1.0 + py);
+    // The crossing: on the face, on the step's high side.
+    let z = frame.at::<f64>(up + 0.53 * r, 1.0 + 0.035 * r);
+    println!("placement of p: {:?}", place(p));
+    println!("placement of z: {:?}", place(z));
+    assert!(
+        matches!(place(p), Ok(CurvedPlacement::Trim(Some(FaceContainment::Out)))),
+        "p is off the face"
+    );
+    assert!(
+        matches!(place(z), Ok(CurvedPlacement::Trim(Some(FaceContainment::In)))),
+        "z is in the face"
+    );
+    let n = |q: Point3<f64>| Vec3::new(q.x, q.y, 0.0).normalize();
+    let hgt = 1e-6;
+    let control = vec![p, p + n(p) * hgt, z + n(z) * hgt, z - n(z) * hgt];
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0], 1).unwrap();
+    let c = Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(Knots::from(knots), control, vec![1.0; 4]).unwrap(),
+    ));
+    // The span crosses the carrier transversally at z (t = 2.5), on the face.
+    let dz = super::distance(&surface, c.eval(2.5)).unwrap().0;
+    println!("dist at the crossing: {dz:e}; before {:e}, after {:e}",
+        super::distance(&surface, c.eval(2.2)).unwrap().0,
+        super::distance(&surface, c.eval(2.8)).unwrap().0);
+    assert!(!ball_off_face(&body, face, z, 10.0 * band.escalate(), MedialDistance::Bounded(1.0), band).unwrap(),
+        "a small ball at the crossing is not off the face");
+    let mut near = Vec::new();
+    for member in body.proven_face(face).boundary() {
+        if let crate::live::BoundaryMember::Edge { edge, .. } = member {
+            let clear = edge_clear_of_ball(&body, edge.key(), p, r, band).unwrap();
+            println!("edge {:?} clear of ball(p,R): {clear}", edge.key());
+            if !clear { near.push(edge.key()); }
+        }
+    }
+    let ex = super::exit(&body, face, &surface, (p, &near), (MedialDistance::Bounded(1.0), r), band).unwrap();
+    match &ex {
+        Some(e) => println!("exit: base {:?} inward {:?} curl {:e} slack {:e} reach {:e}; clears(z, 1e-8) = {}", e.base, e.inward, e.curl, e.slack, e.reach, e.clears(z, 1e-8, band.escalate())),
+        None => println!("exit: None"),
+    }
+    let got = off_face(&body, face, &surface, &c, (0.0, 3.0), band);
+    println!("off_face: {got:?}");
+    assert!(
+        matches!(got, Ok(false)),
+        "the span crosses the face at z, strictly inside the span: off_face said {got:?}"
+    );
+}
