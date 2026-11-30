@@ -1435,8 +1435,9 @@ fn ruling_arm<T: Real>(sa: &Surface<T>, sb: &Surface<T>) -> Option<BlendArm> {
 /// the extrude door —
 /// `review_fillet_h7_r1_probes::a_sunk_rod_has_concave_ruled_creases_that_add_material`
 /// pins its material-adding band at `ΔV = +2·A·L`), and the
-/// cylinder–cylinder row's concave side carves two rods fused along a
-/// common ruling (`a_fused_rod_pair_fillets_its_concave_creases`).
+/// cylinder–cylinder row carves a parallel rod pair on both sides, the
+/// waist's concave creases and the lens's convex ones
+/// (`a_rod_pair_fillets_its_cylinder_cylinder_creases`).
 #[allow(clippy::too_many_arguments)]
 #[expect(
     clippy::disallowed_methods,

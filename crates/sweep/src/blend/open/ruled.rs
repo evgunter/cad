@@ -59,9 +59,10 @@
 //! The convex side has a boolean-built twin beside it — the rod with a
 //! flat, `rod ∖ box`, at
 //! `fillet_h7_transverse_cap::the_rod_with_a_flat_fillets_both_creases_at_the_prism_closed_form`.
-//! The cylinder–cylinder arm's concave side carves on two rods fused
-//! along a common ruling, spelled as an extrude or as a union
-//! (`a_fused_rod_pair_fillets_its_concave_creases`).
+//! The cylinder–cylinder arm carves on both sides of a parallel rod
+//! pair: the waist's concave creases and the lens's convex ones, each
+//! spelled as an extrude or as a boolean
+//! (`a_rod_pair_fillets_its_cylinder_cylinder_creases`).
 
 use geom::Surface;
 use geom_core::{Bounds, Decide, Real, Tol};
