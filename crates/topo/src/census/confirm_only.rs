@@ -176,6 +176,9 @@ fn reading(finding: &ValidationError) -> Reading {
                 | Region::CarrierTilt
                 // The body's own state is wrong: a kernel defect.
                 | Region::Corrupt
+                // A face with no surface yet: a body mid-construction,
+                // which tier 3 has refused before any record is read.
+                | Region::PendingFace { .. }
                 // The region door's limits on a shape or a size. No
                 // recorded pair reaches one in any suite, so none is
                 // classed as a missing lane: each refuses until a body

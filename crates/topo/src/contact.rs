@@ -345,19 +345,38 @@ pub enum Uncertified {
     OutsideLane,
     /// The schedule's span bounds do not exist for the configuration.
     NoSpanBounds,
-    /// The pair is in the lane and every sample decided, and a span bound
-    /// between samples stands beyond the band on the finest schedule.
+    /// The pair is in the lane and every sample decided, and the
+    /// relative curvature's drift between samples keeps the second order
+    /// from deciding, beyond the band, on the finest schedule.
     SagUnreached,
+    /// Every sample decided, and C2's limb 2 reads no bound within the
+    /// band on the witness's distance from a surface between samples, or
+    /// on the touch, the pair's signed separation: the kernel's approximation
+    /// limit, or no certified bound for the carrier.
+    WitnessUnbounded,
+    /// The scalar has no certification lane (a dual), so limb 2 is not
+    /// read between samples.
+    NoLane,
+    /// The locus is a circle off the axis of this torus or cone, where the
+    /// relative curvature's drift bound has no soundness argument
+    /// (`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`).
+    DriftUnargued(geom::SurfaceKind),
 }
 
 impl Uncertified {
-    /// What stands behind it: the lane's own boundary reads nothing; a
-    /// span bound the schedule did not reach is a reading that ran.
+    /// What stands behind it: the lane's own boundary reads nothing,
+    /// and so do a scalar with no certification lane and a locus the
+    /// drift bound has no soundness argument for (nothing sound is
+    /// read of the pair); a bound the schedule ran to and did not reach
+    /// (the drift's, or the witness's between samples) is a reading
+    /// that ran.
     #[must_use]
     pub const fn reach(self) -> ContactReach {
         match self {
-            Self::OutsideLane | Self::NoSpanBounds => ContactReach::NoLane,
-            Self::SagUnreached => ContactReach::Unread,
+            Self::OutsideLane | Self::NoSpanBounds | Self::NoLane | Self::DriftUnargued(_) => {
+                ContactReach::NoLane
+            }
+            Self::SagUnreached | Self::WitnessUnbounded => ContactReach::Unread,
         }
     }
 
@@ -373,9 +392,21 @@ impl Uncertified {
                 "the jet schedule's span bounds are unavailable for this configuration"
             }
             Self::SagUnreached => {
-                "the jet schedule's span bounds do not reach: every sample is decided, and a \
-                 bound between them (the witness's or the touch's sag, or the drift of the \
-                 relative curvature) stands beyond the band on the finest schedule"
+                "the jet schedule's drift bound does not reach: every sample is decided, and \
+                 the relative curvature's drift between them stands beyond the band on the \
+                 finest schedule"
+            }
+            Self::WitnessUnbounded => {
+                "the witness's certified bound between samples (C2's limb 2 against a surface, \
+                 or the pair's signed separation for the touch) does not reach the band"
+            }
+            Self::NoLane => {
+                "the scalar has no certification lane, so the witness between samples is not \
+                 bounded"
+            }
+            Self::DriftUnargued(_) => {
+                "the locus is a circle off the axis of a torus or cone, where the relative \
+                 curvature's drift bound has no soundness argument"
             }
         }
     }

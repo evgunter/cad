@@ -68,4 +68,4 @@ lineage, unread, whatever `carried()` read of it
 reads and finds stale has two places to hold: fixing the divided-cell
 reading alone would not retire the record if the second placement
 lands it again
-(`work/contacthold/two-readers-of-a-vertex-on-a-faces-boundary-vertex-disagree.md`).
+(`work/censusread/two-readers-of-a-vertex-on-a-faces-boundary-vertex-disagree.md`).

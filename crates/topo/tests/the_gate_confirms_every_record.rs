@@ -39,7 +39,7 @@ fn face_at_x(body: &Body<f64>, at: f64, corner: f64) -> FaceKey {
                 .filter(|(he, _)| body.face_of_half_edge(*he) == Some(f))
                 .map(|(_, h)| points[&h.start])
                 .peekable();
-            body.face_surface(f).map(geom::Surface::kind) == Some(SurfaceKind::Plane)
+            body.face_surface(f).map(geom::Surface::kind) == Ok(SurfaceKind::Plane)
                 && starts.peek().is_some()
                 && starts.all(|p| p.x == at && p.y >= corner - 1e-6 && p.y <= corner + 1.0 + 1e-6)
         })

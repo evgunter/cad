@@ -87,7 +87,7 @@ lineage of the face they land on, so that a record there is read, and
 re-lands as the vertex pair or is retired. The ten cells stay pinned.
 
 The two readings' disagreement has its own row:
-`work/contacthold/two-readers-of-a-vertex-on-a-faces-boundary-vertex-disagree.md`.
+`work/censusread/two-readers-of-a-vertex-on-a-faces-boundary-vertex-disagree.md`.
 
 The pins name the finding since PR 7124's second fix pass: the ten
 cells refuse on `StaleContactDeclaration { VertexOnFace }` alone, so a
