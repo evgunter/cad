@@ -607,12 +607,12 @@ impl<'a> PickTarget<'a> {
     }
 
     /// A point of this target's mesh, where it is drawn.
-    fn to_seen(&self, point: Point3<f64>) -> Point3<f64> {
+    fn drawn_at(&self, point: Point3<f64>) -> Point3<f64> {
         self.map.map_or(point, |map| map.transform_point(point))
     }
 
     /// A point where it is drawn, in this target's mesh coordinates.
-    fn from_seen(&self, point: Point3<f64>) -> Point3<f64> {
+    fn in_mesh(&self, point: Point3<f64>) -> Point3<f64> {
         self.map
             .map_or(point, |map| map.inverse().transform_point(point))
     }
@@ -2046,12 +2046,12 @@ impl Walk {
         let mark = mark.map(|mark| {
             let ray = mark.on.map_or(posed, |on| on.ray_in_frame(&posed));
             let t = (mark.point - ray.origin).dot(ray.dir) / ray.dir.dot(ray.dir);
-            let seen = mark.on.map_or(mark.point, |on| on.to_seen(mark.point));
+            let seen = mark.on.map_or(mark.point, |on| on.drawn_at(mark.point));
             let in_target = targets
                 .iter()
                 .map(|target| match mark.on {
                     Some(on) if on.same_frame(target) => mark.point,
-                    _ => target.from_seen(seen),
+                    _ => target.in_mesh(seen),
                 })
                 .collect();
             MarkRead {
@@ -2209,16 +2209,19 @@ pub fn posed_in_box(ray: &Ray) -> (Ray, f64) {
         enter = enter.max(a.min(b));
         leave = leave.min(a.max(b));
     }
-    if !(enter <= leave) {
-        return (*ray, 0.0);
+    let enters = enter <= leave;
+    if enters {
+        let origin = ray.origin + ray.dir * enter;
+        (
+            Ray {
+                origin,
+                dir: ray.dir,
+            },
+            enter,
+        )
+    } else {
+        (*ray, 0.0)
     }
-    (
-        Ray {
-            origin: ray.origin + ray.dir * enter,
-            dir: ray.dir,
-        },
-        enter,
-    )
 }
 
 /// The point of `ray` at `t`.
@@ -2297,7 +2300,8 @@ fn meet(ray: &Ray, tri: &[Point3<f64>; 3], from: f64, apart: f64) -> Option<f64>
         return None;
     }
     let slope = n.dot(d);
-    if !(slope.abs() * diameter(tri) > apart * (nn * dd).sqrt()) {
+    let crosses_the_band = slope.abs() * diameter(tri) > apart * (nn * dd).sqrt();
+    if !crosses_the_band {
         return None;
     }
     let (pa, pb, pc) = (a - ray.origin, b - ray.origin, c - ray.origin);

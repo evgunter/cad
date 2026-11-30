@@ -2,10 +2,11 @@
 id: pick-refuses-a-crossing-within-rounding-of-a-plane
 kind: issue
 title: the certified determinant refuses a crossing whose ray lies within rounding of the triangle's plane
-status: open
+status: closed
 opened: 2026-09-16
 priority: P2
 cost: H
+closed: 2026-11-30
 ---
 
 
@@ -53,3 +54,17 @@ synthetic. That makes it an interval and error propagation question
 (P2), not a live wrong answer on normal geometry. The fix shape the
 row names, an exact fallback for uncertified candidates only, is
 unchanged.
+
+## Closed by `vgeom/pick-band` (2026-11-30)
+
+The certified determinant is gone. Ev's ruling on PR 7793 decides a
+grazing ray as a graze at the band first: a ray whose height above a
+triangle's plane changes by at most `K·ε` across the triangle lies in
+that plane to within the band and does not cross it, and only on the
+crossing arm does anything divide by the slope
+(`crates/editor-core/src/resolve/pick.rs`, `ray_triangle`; pinned by
+`a_ray_within_the_band_of_the_plane_is_a_graze`). The residue this row
+names — a ray within rounding of a plane crossing its open interior —
+is inside that band, so its miss is now the ruled answer rather than a
+cost of a certificate; `crates/viewer/tests/review_pick_r2.rs`, which
+measured the old refusal, is deleted.
