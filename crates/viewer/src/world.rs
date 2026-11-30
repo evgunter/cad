@@ -300,6 +300,17 @@ pub fn draws_an_outline(node: &Node<ProfileProgram>) -> bool {
     outline_kind(node).is_some()
 }
 
+/// **Whether `node` is a free profile**: a profile in no space
+/// ([`Doc::node_space`]) — drawn on no frame, whose numbers are read
+/// only against each other (DESIGN `[variables.kinds]`), each
+/// construction that reads it lifting it into coordinates of its own.
+/// Its picture is its own: IDENTITY DI5 keys a free-move frame by it
+/// ([`crate::display::FrameKey::Profile`]).
+pub fn is_free_profile(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
+    doc.node(node).and_then(outline_kind) == Some(OutlineKind::Profile)
+        && doc.node_space(node).is_none()
+}
+
 /// **Whether the picture draws anything of `node`**: a body
 /// ([`builds_a_body`]) or an outline ([`draws_an_outline`]) — what a
 /// display toggle and a free-move are admitted on

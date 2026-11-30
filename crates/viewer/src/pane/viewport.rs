@@ -317,7 +317,7 @@ pub(crate) fn push_committed(
                 origin + frame.w().get() * (2.0 * sketch::DATUM_HALF),
             ]);
         }
-        let Some(shown) = display.outline(profile.node, profile.space, profile.copy, &polylines)
+        let Some(shown) = display.outline(profile.node, profile.frame, profile.copy, &polylines)
         else {
             continue;
         };

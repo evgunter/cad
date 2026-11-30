@@ -842,9 +842,9 @@ impl Refusal {
                     | AdmissionFault::NotDrawn { .. }
                     | AdmissionFault::NotASpace { .. }
                     | AdmissionFault::InTheWorld { .. }
-                    | AdmissionFault::InNoSpace { .. }
                     | AdmissionFault::DrawnInSpaces(_)
                     | AdmissionFault::NoSpace { .. }
+                    | AdmissionFault::DrawnOnAFrame { .. }
                     | AdmissionFault::MovedSpace { .. }
                     | AdmissionFault::NoSuchSpace { .. }
                     | AdmissionFault::NotShown { .. } => 1,

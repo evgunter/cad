@@ -16,13 +16,14 @@
 //! ([`crate::layout`]; DI5's display metadata), which an open restores
 //! ([`DisplayState::restore`]). Hides and shows are not kept, and a
 //! reopened session starts with them empty. DI5
-//! (`crates/editor-core/IDENTITY.md`) states the rule over shown spaces:
-//! a free-move moves the picture of one shown space, its release writes
-//! nothing to the document, and the frame is keyed by the space — its
-//! `Space` variable — and dropped by [`DisplayState::prune`] once that
-//! variable stops naming a shown space
-//! ([`crate::world::shown_spaces`]). Keeping a position means stating
-//! it, as a placement's mates and typed values.
+//! (`crates/editor-core/IDENTITY.md`) states the rule over pictures:
+//! a free-move moves one picture — a shown space other than the world,
+//! or a free profile ([`crate::world::is_free_profile`]) — its release
+//! writes nothing to the document, and the frame is keyed by that
+//! picture ([`FrameKey`]: the space's `Space` variable, or the profile
+//! node) and dropped by [`DisplayState::prune`] once the key stops
+//! naming such a picture. Keeping a position means stating it, as a
+//! placement's mates and typed values.
 //!
 //! # A body's toggle overrides the default picture; a space's hides
 //!
@@ -52,29 +53,31 @@
 //! ([`drawing_check`], [`space_hide_check`]), and the View pane lists
 //! every toggle ([`DisplayState::toggles`]).
 //!
-//! # Free-move admits any shown space but the world's
+//! # Free-move admits any shown space but the world's, and a free profile
 //!
-//! Free-move is opened on a node the picture draws in a space, and
-//! moves that space, read off the recipe: a body's own
-//! ([`Doc::node_space`]), an outline's the one it is drawn in
-//! ([`crate::world::drawn_spaces`]). Every body and outline drawn in it
-//! moves with it, whatever kind of node drew it. A node in no space — a
-//! free profile — has no space to move and refuses
-//! ([`AdmissionFault::InNoSpace`]), and an outline drawn through copies
-//! in two spaces or more has no one space
-//! ([`AdmissionFault::DrawnInSpaces`]). A node
-//! in the world refuses ([`AdmissionFault::InTheWorld`]): the world is
-//! the frame the other spaces move against. The test also asks an
+//! Free-move is opened on a node the picture draws, and moves the
+//! picture it is drawn in, read off the recipe: a body's own space
+//! ([`Doc::node_space`]), an outline's the one space it is drawn in
+//! ([`crate::world::drawn_spaces`]). Every body and outline drawn in a
+//! space moves with it, whatever kind of node drew it. A free profile
+//! stands in no space, so it is a picture of its own, moved alone: a
+//! move of it moves no body, and a move of a space its readers are in
+//! leaves it. An outline drawn through copies in two spaces or more has
+//! no one space ([`AdmissionFault::DrawnInSpaces`]). A node in the
+//! world refuses ([`AdmissionFault::InTheWorld`]): the world is the
+//! frame the other pictures move against. The test also asks an
 //! evaluation that answers the document whether the body evaluated, and
 //! refuses typed while none has landed ([`AdmissionFault::NotEvaluated`])
 //! rather than waiting: a body with no value has no picture to move.
 //!
-//! # Supersession: the frame goes when its space stops being shown
+//! # Supersession: the frame goes when its key stops naming a picture
 //!
 //! When an edit empties a free-moved space of drawn bodies (an operation
 //! reads each as a body, or each is re-targeted out of it) or deletes the
 //! space, its frame is **discarded** — removed outright, not zeroed and
-//! kept — by [`DisplayState::prune`]. Discard rather than zero because
+//! kept — by [`DisplayState::prune`]; so is a free profile's when the
+//! node is deleted or undone past, or an edit draws it on a frame in a
+//! space, after which it moves with that space ([`frame_standing`]). Discard rather than zero because
 //! the value's LEGALITY is derived from the document and the evaluation
 //! that answers it: a frame for a space that no longer exists is
 //! unrepresentable state, not a transform that happens to be identity.
@@ -111,7 +114,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::layout::SavedFrame;
+use crate::layout::{SavedFrame, SavedKey};
 use pncad::document::{
     Doc, Evaluation, Frame, OperandSlot, ProfileProgram, RecipeNodeId, SpokenNode, SpokenSpace,
     VarId, VarKind,
@@ -242,25 +245,29 @@ pub enum AdmissionFault {
         /// The node, as the document held it.
         node: SpokenNode,
     },
-    /// The node is in no space ([`Doc::node_space`]): a profile drawn
-    /// on no frame, whose outline is drawn where its plane is. A
-    /// free-move moves a space (DI5), so it has nothing to move.
-    InNoSpace {
-        /// The node, as the document held it.
-        node: SpokenNode,
-    },
     /// The node is an outline in a space the picture shows only through
     /// copies, into more than one space
     /// ([`crate::world::drawn_spaces`]), so no one space is the one its
     /// drawing stands in. A free-move opened on one of the copies moves
     /// that copy's space.
     DrawnInSpaces(crate::world::InSpaces),
-    /// The node's body has no picture: its value did not evaluate (it
-    /// refused, or an input it reads failed), so there is nothing of it
+    /// The node has no picture: its value did not evaluate (it refused,
+    /// or an input it reads failed), or it builds a body whose reads
+    /// reach no space ([`Doc::node_space`]), so there is nothing of it
     /// to move.
     NoSpace {
         /// The node, as the document held it.
         node: SpokenNode,
+    },
+    /// A free profile's frame, or a gesture moving it, is held on a
+    /// profile an edit has since drawn on a frame in a space: it is no
+    /// picture of its own now, and moves with that space (DI5). Raised
+    /// by the prune's tests alone.
+    DrawnOnAFrame {
+        /// The profile, as the document held it.
+        node: SpokenNode,
+        /// The space it is drawn in now, as the document held it.
+        into: Box<SpokenSpace>,
     },
     /// The body a gesture was opened on is now in another space than the
     /// one the gesture moves: an edit re-targeted it. The gesture goes
@@ -340,17 +347,19 @@ impl core::fmt::Display for AdmissionFault {
                  landed",
                 node = crate::tree::spelled(node)
             ),
-            Self::InNoSpace { node } => write!(
-                f,
-                "{node} is in no space, so the free-move probe has no space to move",
-                node = crate::tree::spelled(node)
-            ),
             Self::DrawnInSpaces(in_spaces) => in_spaces.fmt(f),
             Self::NoSpace { node } => write!(
                 f,
                 "{node} has no picture: it did not evaluate, so there is nothing of it to \
                  move",
                 node = crate::tree::spelled(node)
+            ),
+            Self::DrawnOnAFrame { node, into } => write!(
+                f,
+                "{node} is now drawn on a frame in {into}, so its own free-move is gone. It \
+                 moves with {into} now",
+                node = crate::tree::spelled(node),
+                into = pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
             ),
             Self::MovedSpace { node, into } => write!(
                 f,
@@ -395,9 +404,12 @@ impl AdmissionFault {
             Self::NotDrawn { node } => Self::NotDrawn { node: again(node) },
             Self::InTheWorld { node } => Self::InTheWorld { node: again(node) },
             Self::NotEvaluated { node } => Self::NotEvaluated { node: again(node) },
-            Self::InNoSpace { node } => Self::InNoSpace { node: again(node) },
             Self::DrawnInSpaces(in_spaces) => Self::DrawnInSpaces(in_spaces.respoken(doc)),
             Self::NoSpace { node } => Self::NoSpace { node: again(node) },
+            Self::DrawnOnAFrame { node, into } => Self::DrawnOnAFrame {
+                node: again(node),
+                into: Box::new(doc.spoken_space(into.id())),
+            },
             Self::MovedSpace { node, into } => Self::MovedSpace {
                 node: again(node),
                 into: Box::new(doc.spoken_space(into.id())),
@@ -446,14 +458,14 @@ impl From<AdmissionFault> for DisplayFault {
 /// [`DisplayFault::Admission`] carries the faults that say a node
 /// cannot hold display state — the answers of the tests
 /// [`drawing_check`], [`space_hide_check`], [`free_move_check`] and
-/// [`space_check`], each
+/// [`frame_check`], each
 /// naming the id it is about. The four arms beside it are about a
 /// gesture or a frame and name no id at all.
 ///
 /// The families are apart because one of them is joined into a list
 /// and the other is not: [`DisplayState::prune`] fills every
 /// [`Withdrawn`] from [`drawing_check`], [`space_hide_check`],
-/// [`space_check`] and the
+/// [`frame_check`] and the
 /// gesture's own check, so a
 /// withdrawal's cause is an [`AdmissionFault`] by signature rather than
 /// by a property of those functions' error sets, and
@@ -632,25 +644,53 @@ pub fn drawn_deriving_from(
         .collect()
 }
 
-/// **The free-move admission test** (DI5): the space `node`'s body is
-/// in, its `Space` variable — any shown space but the world's.
+/// **What a free-move frame is keyed by**: the picture it was drawn for
+/// (DI5) — a shown space other than the world, by its `Space` variable,
+/// or a free profile ([`crate::world::is_free_profile`]), by its node.
 ///
-/// A free-move moves the picture of a shown space, so the test reads
-/// the space `node`'s body is in off the recipe ([`Doc::node_space`]):
-/// every body drawn in it moves as one, whatever kind of node drew it.
-/// A body in the world refuses ([`AdmissionFault::InTheWorld`]): the
-/// world is the frame the other spaces move against, drawn where the
-/// document puts it, and a frame on it would be the camera a second
-/// time.
+/// A free profile stands in no space: each construction that reads it
+/// lifts it into coordinates of its own, so it is one picture drawn on
+/// its own, and a frame of it moves that drawing and no body. Every
+/// held frame, a gesture in flight and a saved one are keyed by this,
+/// and asked whether they still stand by one rule ([`frame_standing`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FrameKey {
+    /// A shown space's picture.
+    Space(VarId),
+    /// A free profile's picture.
+    Profile(RecipeNodeId),
+}
+
+impl FrameKey {
+    /// **The key of a drawing of `node` in `space`**, the space a
+    /// showing puts it in ([`crate::world::Showing::space`]): that
+    /// space's, or, where it is drawn in no space — which only a free
+    /// profile is — `node`'s own.
+    pub fn drawn(space: Option<VarId>, node: RecipeNodeId) -> Self {
+        space.map_or(Self::Profile(node), Self::Space)
+    }
+}
+
+/// **The free-move admission test** (DI5): the picture `node` is drawn
+/// in, keyed as its frame is ([`FrameKey`]) — any shown space but the
+/// world's, or a free profile's own.
 ///
-/// The node is a handle on its space: a body the picture does not draw
-/// (one an operation reads as a body) is no handle on anything drawn,
-/// and refuses ([`AdmissionFault::NotDrawn`]) even where its space is
-/// shown by other bodies. An outline is drawn whatever reads it, so it
-/// is a handle on the space it is drawn in ([`handle_space`]); a free
-/// profile is in none and refuses ([`AdmissionFault::InNoSpace`]).
+/// A free-move moves one picture, so the test reads it off the recipe
+/// ([`handle_key`]): a body's own space ([`Doc::node_space`]), every
+/// body drawn in it moving as one whatever kind of node drew it; an
+/// outline's the one space it is drawn in; a free profile's its own,
+/// which moves it alone. A body in the world refuses
+/// ([`AdmissionFault::InTheWorld`]): the world is the frame the other
+/// pictures move against, drawn where the document puts it, and a frame
+/// on it would be the camera a second time.
 ///
-/// A body with no value has no picture to move, so the test also asks
+/// The node is a handle on its picture: a body the picture does not
+/// draw (one an operation reads as a body) is no handle on anything
+/// drawn, and refuses ([`AdmissionFault::NotDrawn`]) even where its
+/// space is shown by other bodies. An outline is drawn whatever reads
+/// it, so it is a handle on the picture it is drawn in.
+///
+/// What has no value has no picture to move, so the test also asks
 /// an evaluation (DI3): `eval` answers `doc`, the session's
 /// [`crate::session::DocSession::space_evaluation`], or is `None` when
 /// none has landed that does ([`AdmissionFault::NotEvaluated`]).
@@ -659,14 +699,13 @@ pub fn drawn_deriving_from(
 ///
 /// [`AdmissionFault::NoSuchNode`], [`AdmissionFault::DrawsNothing`],
 /// [`AdmissionFault::NotDrawn`], [`AdmissionFault::NotEvaluated`],
-/// [`AdmissionFault::InNoSpace`], [`AdmissionFault::DrawnInSpaces`],
-/// [`AdmissionFault::NoSpace`], [`AdmissionFault::InTheWorld`],
-/// [`AdmissionFault::NotShown`].
+/// [`AdmissionFault::DrawnInSpaces`], [`AdmissionFault::NoSpace`],
+/// [`AdmissionFault::InTheWorld`], [`AdmissionFault::NotShown`].
 pub fn free_move_check(
     doc: &Doc<ProfileProgram>,
     eval: Option<&Evaluation<f64>>,
     node: RecipeNodeId,
-) -> Result<VarId, AdmissionFault> {
+) -> Result<FrameKey, AdmissionFault> {
     drawing_check(doc, node)?;
     let picture = crate::world::Picture::of(doc);
     let outline = doc.node(node).is_some_and(crate::world::draws_an_outline);
@@ -678,14 +717,11 @@ pub fn free_move_check(
     let eval = eval.ok_or_else(|| AdmissionFault::NotEvaluated {
         node: doc.spoken(node),
     })?;
-    match probe_space_of(doc, Some(eval), node) {
+    match probe_key_of(doc, Some(eval), node) {
         // A space no picture shows has nothing to move.
-        Ok(space) => shown_check(doc, &picture.shown_spaces(doc), space, node).map(|()| space),
-        Err(Unplaced::Nowhere) => Err(AdmissionFault::InNoSpace {
-            node: doc.spoken(node),
-        }),
+        Ok(key) => held_check(doc, &picture.shown_spaces(doc), key, node).map(|()| key),
         Err(Unplaced::Copies(in_spaces)) => Err(AdmissionFault::DrawnInSpaces(in_spaces)),
-        Err(Unplaced::Refused) => Err(AdmissionFault::NoSpace {
+        Err(Unplaced::Refused | Unplaced::Nowhere) => Err(AdmissionFault::NoSpace {
             node: doc.spoken(node),
         }),
         Err(Unplaced::World) => Err(AdmissionFault::InTheWorld {
@@ -694,71 +730,95 @@ pub fn free_move_check(
     }
 }
 
-/// **Whether `space` still names a shown space** — the test a held
-/// frame is re-asked when the document moves ([`DisplayState::prune`]),
-/// `node` the one whose probe moves it. The answer is the recipe's
-/// ([`crate::world::shown_spaces`]), so no evaluation is asked.
+/// **Whether a frame keyed by `key` still names its picture** — the
+/// test a held frame is re-asked when the document moves
+/// ([`DisplayState::prune`]), `node` the one whose probe moves it. The
+/// answer is the recipe's ([`frame_standing`]), so no evaluation is
+/// asked.
 ///
 /// # Errors
 ///
-/// [`AdmissionFault::NoSuchSpace`], [`AdmissionFault::NotShown`].
-pub fn space_check(
+/// [`AdmissionFault::NoSuchSpace`], [`AdmissionFault::NotShown`],
+/// [`AdmissionFault::NoSuchNode`], [`AdmissionFault::DrawnOnAFrame`].
+pub fn frame_check(
     doc: &Doc<ProfileProgram>,
-    space: VarId,
+    key: FrameKey,
     node: RecipeNodeId,
 ) -> Result<(), AdmissionFault> {
-    shown_check(doc, &crate::world::shown_spaces(doc), space, node)
+    held_check(doc, &crate::world::shown_spaces(doc), key, node)
 }
 
-/// [`space_check`] against the shown spaces `shown`, read once by a
-/// caller asking it of several spaces.
-fn shown_check(
+/// [`frame_check`] against the shown spaces `shown`, read once by a
+/// caller asking it of several frames.
+fn held_check(
     doc: &Doc<ProfileProgram>,
     shown: &BTreeSet<VarId>,
-    space: VarId,
+    key: FrameKey,
     node: RecipeNodeId,
 ) -> Result<(), AdmissionFault> {
-    space_standing(doc, shown, space).map_err(|unstanding| {
-        let (node, space) = (doc.spoken(node), Box::new(doc.spoken_space(space)));
-        match unstanding {
-            Unstanding::Gone => AdmissionFault::NoSuchSpace { node, space },
-            Unstanding::NotShown => AdmissionFault::NotShown { node, space },
+    frame_standing(doc, shown, key).map_err(|unstanding| {
+        let node = doc.spoken(node);
+        match (unstanding, key) {
+            (Unstanding::Gone, FrameKey::Space(space)) => AdmissionFault::NoSuchSpace {
+                node,
+                space: Box::new(doc.spoken_space(space)),
+            },
+            (Unstanding::NotShown, FrameKey::Space(space)) => AdmissionFault::NotShown {
+                node,
+                space: Box::new(doc.spoken_space(space)),
+            },
+            // A profile's frame is held on the profile itself.
+            (Unstanding::Gone | Unstanding::NotShown, FrameKey::Profile(profile)) => {
+                AdmissionFault::NoSuchNode {
+                    node: doc.spoken(profile),
+                }
+            }
+            (Unstanding::Framed(into), _) => AdmissionFault::DrawnOnAFrame {
+                node,
+                into: Box::new(doc.spoken_space(into)),
+            },
         }
     })
 }
 
-/// **Whether a frame keyed by `space` still belongs to it** — the ONE
-/// rule a held frame is asked by, at a prune ([`shown_check`]), at a
-/// restore ([`DisplayState::restore`]) and of a gesture in flight
-/// ([`gesture_check`]): the space is in `doc` and among the spaces
-/// `shown` (DI5).
-fn space_standing(
+/// **Whether a frame keyed by `key` still belongs to its picture** —
+/// the ONE rule a held frame is asked by, at a prune ([`held_check`]),
+/// at a restore ([`DisplayState::restore`]) and of a gesture in flight
+/// ([`gesture_check`]) (DI5): a space's while it is in `doc` and among
+/// the spaces `shown`; a free profile's while the node is live and still
+/// in no space — an edit that draws it on a frame in a space makes it
+/// part of that space's picture.
+fn frame_standing(
     doc: &Doc<ProfileProgram>,
     shown: &BTreeSet<VarId>,
-    space: VarId,
+    key: FrameKey,
 ) -> Result<(), Unstanding> {
-    if doc.var(space).is_none() {
-        Err(Unstanding::Gone)
-    } else if shown.contains(&space) {
-        Ok(())
-    } else {
-        Err(Unstanding::NotShown)
+    match key {
+        FrameKey::Space(space) if doc.var(space).is_none() => Err(Unstanding::Gone),
+        FrameKey::Space(space) if shown.contains(&space) => Ok(()),
+        FrameKey::Space(_) => Err(Unstanding::NotShown),
+        FrameKey::Profile(node) if doc.node(node).is_none() => Err(Unstanding::Gone),
+        FrameKey::Profile(node) => doc.node_space(node).map_or(Ok(()), |into| {
+            Err(Unstanding::Framed(into))
+        }),
     }
 }
 
-/// Why a space no longer holds its frame ([`space_standing`]).
+/// Why a frame no longer stands for its picture ([`frame_standing`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Unstanding {
-    /// The space is not in the document.
+    /// The space, or the profile node, is not in the document.
     Gone,
     /// The space holds no body the picture draws.
     NotShown,
+    /// The profile is drawn on a frame in this space now.
+    Framed(VarId),
 }
 
 /// **Why a saved frame was not restored** ([`DisplayState::restore`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unheld {
-    /// The space is not in the opened document.
+    /// The space, or the profile, is not in the opened document.
     Gone,
     /// The space holds no body the opened document's picture draws.
     NotShown,
@@ -769,26 +829,40 @@ pub enum Unheld {
         /// The witness, as the saving document said it.
         witness: String,
     },
+    /// The profile is drawn on a frame in a space in the opened
+    /// document, so it moves with that space's picture.
+    Framed {
+        /// The space, as the opened document says it.
+        into: String,
+    },
+    /// The node is no profile of the opened document.
+    NotAProfile,
 }
 
-impl From<Unstanding> for Unheld {
-    fn from(unstanding: Unstanding) -> Self {
+impl Unheld {
+    /// `unstanding` said of the opened document `doc`.
+    fn of(doc: &Doc<ProfileProgram>, unstanding: Unstanding) -> Self {
         match unstanding {
             Unstanding::Gone => Self::Gone,
             Unstanding::NotShown => Self::NotShown,
+            Unstanding::Framed(into) => Self::Framed {
+                into: pncad::document::Said(&doc.spoken_space(into), pncad::document::Speaker::TAG)
+                    .sentence()
+                    .to_string(),
+            },
         }
     }
 }
 
-/// **A saved frame an open did not restore**: its space, said as the
+/// **A saved frame an open did not restore**: its key, said as the
 /// document that saved the layout said it — the last document known to
-/// hold it, so a space or a witness gone is still said by name — and
-/// why.
+/// hold it, so a space, a profile or a witness gone is still said by
+/// name — and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unrestored {
-    /// The space the frame was keyed by.
-    pub space: VarId,
-    /// The space as the saving document said it.
+    /// The key the frame was saved under.
+    pub key: FrameKey,
+    /// The space or the profile as the saving document said it.
     pub said: String,
     /// Why it was not restored.
     pub why: Unheld,
@@ -796,31 +870,48 @@ pub struct Unrestored {
 
 impl core::fmt::Display for Unrestored {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let Self { said, why, .. } = self;
+        let Self { key, said, why } = self;
+        let what = match key {
+            FrameKey::Space(_) => "space",
+            FrameKey::Profile(_) => "profile",
+        };
         match why {
             Unheld::Gone => write!(
                 f,
-                "the saved placement of {said} was not restored: the opened document has no                  such space"
+                "the saved placement of {said} was not restored: the opened document has no \
+                 such {what}"
             ),
             Unheld::NotShown => write!(
                 f,
-                "the saved placement of {said} was not restored: the opened document draws no                  body in it"
+                "the saved placement of {said} was not restored: the opened document draws no \
+                 body in it"
             ),
             Unheld::Replaced { witness } => write!(
                 f,
-                "the saved placement of {said} was not restored: {witness}, which stood in it                  when the layout was saved, does not stand in it now, so the space is another"
+                "the saved placement of {said} was not restored: {witness}, which stood in it \
+                 when the layout was saved, does not stand in it now, so the space is another"
+            ),
+            Unheld::Framed { into } => write!(
+                f,
+                "the saved placement of {said} was not restored: the opened document draws it \
+                 on a frame in {into}, so it moves with {into}"
+            ),
+            Unheld::NotAProfile => write!(
+                f,
+                "the saved placement of {said} was not restored: the opened document holds it \
+                 as no profile"
             ),
         }
     }
 }
 
-/// **Whether a held gesture still moves the space what its node draws
-/// is in** ([`handle_space`]) — the in-flight half of
+/// **Whether a held gesture still moves the picture what its node draws
+/// is in** ([`handle_key`]) — the in-flight half of
 /// [`DisplayState::prune`]. The gesture names its node and moves its
-/// space, so both are asked: the node is still in the document and its
-/// drawing still in that space, the space
-/// is still shown ([`space_check`]), and, with an evaluation, the body
-/// still evaluates.
+/// picture, so both are asked: the node is still in the document and
+/// its drawing still in that picture, the picture still stands
+/// ([`frame_check`]), and, with an evaluation, the node still
+/// evaluates.
 fn gesture_check(
     doc: &Doc<ProfileProgram>,
     eval: Option<&Evaluation<f64>>,
@@ -828,29 +919,30 @@ fn gesture_check(
     probe: Probe,
     answers: Answers,
 ) -> Result<(), AdmissionFault> {
-    let Probe { space, node } = probe;
+    let Probe { key, node } = probe;
     if doc.node(node).is_none() {
         return Err(AdmissionFault::NoSuchNode {
             node: doc.spoken(node),
         });
     }
-    shown_check(doc, shown, space, node)?;
-    match probe_space_of(doc, eval, node) {
-        Ok(found) if found == space => Ok(()),
-        Ok(found) => Err(AdmissionFault::MovedSpace {
+    held_check(doc, shown, key, node)?;
+    match probe_key_of(doc, eval, node) {
+        Ok(found) if found == key => Ok(()),
+        Ok(FrameKey::Space(found)) => Err(AdmissionFault::MovedSpace {
             node: doc.spoken(node),
             into: Box::new(doc.spoken_space(found)),
         }),
+        // A body's handle is its space, so a gesture on one never
+        // finds a profile's key; a profile's own key is the one
+        // `held_check` asked.
+        Ok(FrameKey::Profile(_)) => Ok(()),
         Err(Unplaced::World) => Err(AdmissionFault::MovedSpace {
             node: doc.spoken(node),
             into: Box::new(doc.spoken_space(VarId::WORLD)),
         }),
-        Err(Unplaced::Nowhere) => Err(AdmissionFault::InNoSpace {
-            node: doc.spoken(node),
-        }),
         Err(Unplaced::Copies(in_spaces)) => Err(AdmissionFault::DrawnInSpaces(in_spaces)),
         Err(Unplaced::Refused) if answers == Answers::Structural => Ok(()),
-        Err(Unplaced::Refused) => Err(AdmissionFault::NoSpace {
+        Err(Unplaced::Refused | Unplaced::Nowhere) => Err(AdmissionFault::NoSpace {
             node: doc.spoken(node),
         }),
     }
@@ -873,11 +965,12 @@ enum Answers {
     Structural,
 }
 
-/// Why what is drawn of a node is in no space a free-move moves.
+/// Why what is drawn of a node is in no picture a free-move moves.
 enum Unplaced {
     /// It is in the world's space.
     World,
-    /// It is in no space ([`Doc::node_space`]).
+    /// It builds a body in no space ([`Doc::node_space`]): its reads
+    /// reach no space, so there is no picture of it to move.
     Nowhere,
     /// It is an outline drawn through copies in two spaces or more.
     Copies(crate::world::InSpaces),
@@ -885,40 +978,47 @@ enum Unplaced {
     Refused,
 }
 
-/// **The space what is drawn of `node` stands in** — the space a
-/// free-move opened on it moves, read off the recipe: a body's own
+/// **The picture what is drawn of `node` stands in** — the one a
+/// free-move opened on it moves, read off the recipe: a body's own space
 /// ([`Doc::node_space`]; a copy is the handle on the space it shows a
 /// body in), an outline's the one space it is drawn in
 /// ([`crate::world::drawn_spaces`]), which is its own where the picture
-/// shows that.
-fn handle_space(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Result<VarId, Unplaced> {
+/// shows that, and a free profile's its own ([`FrameKey::Profile`]).
+fn handle_key(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Result<FrameKey, Unplaced> {
     if !doc.node(node).is_some_and(crate::world::draws_an_outline) {
-        return doc.node_space(node).ok_or(Unplaced::Nowhere);
+        return doc
+            .node_space(node)
+            .map(FrameKey::Space)
+            .ok_or(Unplaced::Nowhere);
     }
-    crate::world::drawn_space(doc, &crate::world::shown_spaces(doc), node).map_err(|fault| {
-        match fault {
-            crate::world::DrawnSpaceFault::NoSpace => Unplaced::Nowhere,
-            crate::world::DrawnSpaceFault::InSpaces(in_spaces) => Unplaced::Copies(in_spaces),
+    match crate::world::drawn_space(doc, &crate::world::shown_spaces(doc), node) {
+        Ok(space) => Ok(FrameKey::Space(space)),
+        Err(crate::world::DrawnSpaceFault::NoSpace) if crate::world::is_free_profile(doc, node) => {
+            Ok(FrameKey::Profile(node))
         }
-    })
+        Err(crate::world::DrawnSpaceFault::NoSpace) => Err(Unplaced::Nowhere),
+        Err(crate::world::DrawnSpaceFault::InSpaces(in_spaces)) => {
+            Err(Unplaced::Copies(in_spaces))
+        }
+    }
 }
 
-/// **The space a free-move opened on `node` moves**
-/// ([`handle_space`]), the world's refused, and, with `eval`, a node
-/// the evaluation gave no value refused.
-fn probe_space_of(
+/// **The picture a free-move opened on `node` moves**
+/// ([`handle_key`]), the world's refused, and, with `eval`, a node the
+/// evaluation gave no value refused.
+fn probe_key_of(
     doc: &Doc<ProfileProgram>,
     eval: Option<&Evaluation<f64>>,
     node: RecipeNodeId,
-) -> Result<VarId, Unplaced> {
-    let space = handle_space(doc, node)?;
+) -> Result<FrameKey, Unplaced> {
+    let key = handle_key(doc, node)?;
     if eval.is_some_and(|eval| eval.value(node).is_none()) {
         return Err(Unplaced::Refused);
     }
-    if space == VarId::WORLD {
+    if key == FrameKey::Space(VarId::WORLD) {
         Err(Unplaced::World)
     } else {
-        Ok(space)
+        Ok(key)
     }
 }
 
@@ -950,9 +1050,11 @@ fn free_move_words() -> g1::Refusals<DisplayFault> {
 /// a handful of entries.
 #[derive(Debug, Clone, Default)]
 pub struct DisplayView {
-    /// Space → the display frame composed over its drawn bodies. An
-    /// in-flight preview overrides that space's committed value.
-    pub moved: BTreeMap<VarId, Frame>,
+    /// Picture → the display frame composed over what is drawn in it: a
+    /// space's over its drawn bodies and outlines, a free profile's over
+    /// its outline. An in-flight preview overrides that picture's
+    /// committed value.
+    pub moved: BTreeMap<FrameKey, Frame>,
     /// The drawings a toggle turned off or a space's hide reaches.
     pub hidden_drawn: Vec<crate::world::Drawn>,
     /// The drawings nothing turned off reaches: a body one of them covers stays
@@ -1087,7 +1189,7 @@ impl DisplayView {
     /// it, else the node's own space's ([`DisplayView::moved_nodes`]).
     pub fn space_frame(&self, node: RecipeNodeId) -> Option<Frame> {
         match self.previewed(node) {
-            Some(copy) => self.moved.get(&copy.space).copied(),
+            Some(copy) => self.moved.get(&FrameKey::Space(copy.space)).copied(),
             None => self.moved_nodes.get(&node).copied(),
         }
     }
@@ -1114,41 +1216,26 @@ impl DisplayView {
 
     /// **A committed outline of `node` as the picture draws it**, from
     /// its world polylines: `None` where it is hidden — its toggle off,
-    /// or `space`, the space whose picture it is drawn in
-    /// ([`crate::sketch::CommittedProfile::space`]), hidden — else each
-    /// polyline under the display map its drawing is carried by. That is
-    /// the map `copy`'s body is carried by ([`DisplayView::display_map`]:
-    /// the placement editor's carry of the copy, then the frame of the
-    /// space it is drawn in) where a copy carries it
-    /// ([`crate::sketch::CommittedProfile::copy`]), else `space`'s
-    /// display frame. The one rule the outline lane draws by and the
-    /// pick index measures by, so an outline is picked where it is
-    /// drawn and nowhere it is not.
+    /// or the space whose picture it is drawn in hidden — else each
+    /// polyline under the display map its drawing is carried by
+    /// ([`DisplayView::outline_map`]). The one rule the outline lane
+    /// draws by and the pick index measures by, so an outline is picked
+    /// where it is drawn and nowhere it is not.
     pub fn outline<'a>(
         &self,
         node: RecipeNodeId,
-        space: Option<VarId>,
+        key: FrameKey,
         copy: Option<RecipeNodeId>,
         loops: &'a [Vec<pncad::geom_core::Point3<f64>>],
     ) -> Option<std::borrow::Cow<'a, [Vec<pncad::geom_core::Point3<f64>>]>> {
-        if self.hidden_outlines.contains(&node)
-            || space.is_some_and(|space| self.hidden_spaces.contains(&space))
-        {
+        let hidden_space = match key {
+            FrameKey::Space(space) => self.hidden_spaces.contains(&space),
+            FrameKey::Profile(_) => false,
+        };
+        if self.hidden_outlines.contains(&node) || hidden_space {
             return None;
         }
-        // The frame of the space the placement editor's draft stands
-        // the copy in where it previews the copy, as the copy's body
-        // reads it; else the drawn space's.
-        let previewed = copy.and_then(|copy| self.previewed(copy));
-        let frame = match previewed {
-            Some(previewed) => self.moved.get(&previewed.space),
-            None => space.and_then(|space| self.moved.get(&space)),
-        };
-        let map = crate::scene::composed(
-            frame.map(Frame::affine),
-            previewed.map(PreviewedCopy::carry),
-        );
-        Some(match map {
+        Some(match self.outline_map(key, copy) {
             None => std::borrow::Cow::Borrowed(loops),
             Some(map) => std::borrow::Cow::Owned(
                 loops
@@ -1157,6 +1244,31 @@ impl DisplayView {
                     .collect(),
             ),
         })
+    }
+
+    /// **The display map an outline drawn in the picture `key` is
+    /// carried by** — `key` a committed drawing's
+    /// ([`crate::sketch::CommittedProfile::frame`]) or an edit preview's
+    /// ([`crate::sketch::edited_frame`]): the map `copy`'s body is
+    /// carried by ([`DisplayView::display_map`]: the placement editor's
+    /// carry of the copy, then the frame of the space it is drawn in)
+    /// where a copy carries the drawing
+    /// ([`crate::sketch::CommittedProfile::copy`]), else `key`'s display
+    /// frame. `None` where it is under neither.
+    pub fn outline_map(
+        &self,
+        key: FrameKey,
+        copy: Option<RecipeNodeId>,
+    ) -> Option<Affine3<f64>> {
+        let previewed = copy.and_then(|copy| self.previewed(copy));
+        let frame = match previewed {
+            Some(previewed) => self.moved.get(&FrameKey::Space(previewed.space)),
+            None => self.moved.get(&key),
+        };
+        crate::scene::composed(
+            frame.map(Frame::affine),
+            previewed.map(PreviewedCopy::carry),
+        )
     }
 
     /// Whether the picture drops body `body` of `node`: a hidden
@@ -1251,14 +1363,14 @@ pub enum Held {
 pub struct Withdrawn {
     /// What the display fact was taken on: the body or the space
     /// hidden, the node a killed gesture was opened on, and, for a
-    /// discarded frame — which is keyed by its space — the node whose
+    /// discarded frame — which is keyed by its picture — the node whose
     /// gesture committed it last.
     pub held: Held,
     /// Why the document no longer admits it.
     ///
     /// **[`AdmissionFault`] and not [`DisplayFault`]**, because the
     /// causes a prune can withdraw on are exactly what its tests
-    /// ([`drawing_check`], [`space_hide_check`], [`space_check`] and the
+    /// ([`drawing_check`], [`space_hide_check`], [`frame_check`] and the
     /// gesture's, which asks its own body the same space question)
     /// answer — and because [`crate::frame::Withdrawal`] joins several
     /// of these into one sentence with
@@ -1298,9 +1410,10 @@ pub struct Withdrawn {
 /// chrome renders each one through its own `Display`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PruneReport {
-    /// Spaces whose COMMITTED free-move frame was discarded, each by
-    /// the node whose gesture committed it, with the [`space_check`] fault
-    /// that discarded it — the space no longer shown, or gone.
+    /// Pictures whose COMMITTED free-move frame was discarded, each by
+    /// the node whose gesture committed it, with the [`frame_check`]
+    /// fault that discarded it — the space no longer shown or gone, the
+    /// free profile gone or drawn on a frame in a space.
     ///
     /// **Only committed probes.** A gesture in flight when the
     /// transition lands dies too; it is `killed_gesture`, because it
@@ -1406,12 +1519,12 @@ fn on_in(
         .any(|drawn| drawn.of_node(node) && !drawing_off(toggled, drawn))
 }
 
-/// **What a free-move gesture holds**: the space it moves, and the
-/// node whose drawn body the gesture was opened on, which the preview
-/// and the commit name.
+/// **What a free-move gesture holds**: the picture it moves, and the
+/// node whose drawing the gesture was opened on, which the preview and
+/// the commit name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Probe {
-    space: VarId,
+    key: FrameKey,
     node: RecipeNodeId,
 }
 
@@ -1435,9 +1548,9 @@ pub struct DisplayState {
     toggled: Toggled,
     /// The spaces the author hid.
     hidden_spaces: BTreeSet<VarId>,
-    /// The committed free-move frames, keyed by the space each was
+    /// The committed free-move frames, keyed by the picture each was
     /// drawn for (DI5).
-    moves: BTreeMap<VarId, Moved>,
+    moves: BTreeMap<FrameKey, Moved>,
     /// The free-move gesture in flight, if any.
     ///
     /// **Not spelled `gesture`.** [`crate::session::DocSession`] holds
@@ -1538,11 +1651,11 @@ impl DisplayState {
         Toggles { groups }
     }
 
-    /// The committed free-move frame of `space`, if any. The in-flight
-    /// preview is NOT reported here — [`DisplayState::view`] is the door
-    /// that composes both.
-    pub fn free_move_of(&self, space: VarId) -> Option<&Frame> {
-        self.moves.get(&space).map(|moved| &moved.frame)
+    /// The committed free-move frame of the picture `key`, if any. The
+    /// in-flight preview is NOT reported here — [`DisplayState::view`]
+    /// is the door that composes both.
+    pub fn free_move_of(&self, key: FrameKey) -> Option<&Frame> {
+        self.moves.get(&key).map(|moved| &moved.frame)
     }
 
     /// The node a free-move gesture is currently probing, if one is in
@@ -1555,23 +1668,24 @@ impl DisplayState {
     /// `doc`'s drawings ([`crate::world::Picture`]): a body's hide onto
     /// the drawings it is — the body, or for a `⊔` its pieces — a
     /// space's hide and frame onto every drawing in the space
-    /// ([`Doc::node_space`]). What is drawn and where is the recipe's,
-    /// so the view reads no evaluation.
+    /// ([`Doc::node_space`]), and a free profile's frame onto its
+    /// outline ([`DisplayView::outline`]). What is drawn and where is
+    /// the recipe's, so the view reads no evaluation.
     pub fn view(&self, doc: &Doc<ProfileProgram>) -> DisplayView {
-        let mut moved: BTreeMap<VarId, Frame> = self
+        let mut moved: BTreeMap<FrameKey, Frame> = self
             .moves
             .iter()
-            .map(|(&space, held)| (space, held.frame))
+            .map(|(&key, held)| (key, held.frame))
             .collect();
         if let Some((probe, &frame)) = self.free_move.previewing() {
-            moved.insert(probe.space, frame);
+            moved.insert(probe.key, frame);
         }
         let mut hidden_drawn = Vec::new();
         let mut shown_drawn = Vec::new();
         let mut moved_nodes = BTreeMap::new();
         for drawn in crate::world::Picture::showing(doc, &self.shown()).drawn {
             let space = doc.node_space(drawn.node);
-            if let Some(&frame) = space.and_then(|space| moved.get(&space)) {
+            if let Some(&frame) = space.and_then(|space| moved.get(&FrameKey::Space(space))) {
                 moved_nodes.insert(drawn.node, frame);
             }
             let hidden = drawing_off(&self.toggled, &drawn)
@@ -1607,7 +1721,7 @@ impl DisplayState {
     /// (IDENTITY DI5), written by the session where its gesture's
     /// history step puts it ([`crate::session::DocSession`]).
     pub(crate) fn place_space(&mut self, space: VarId, node: RecipeNodeId, frame: Frame) {
-        self.moves.insert(space, Moved { frame, node });
+        self.moves.insert(FrameKey::Space(space), Moved { frame, node });
         self.revision += 1;
     }
 
@@ -1615,45 +1729,60 @@ impl DisplayState {
     /// it**: an undo of an insert takes the frame the insert wrote, which
     /// is no withdrawal — nobody's frame is lost.
     pub(crate) fn take_space_frame(&mut self, space: VarId, frame: Frame) {
-        if self
-            .moves
-            .get(&space)
-            .is_some_and(|held| held.frame == frame)
-        {
-            self.moves.remove(&space);
+        let key = FrameKey::Space(space);
+        if self.moves.get(&key).is_some_and(|held| held.frame == frame) {
+            self.moves.remove(&key);
             self.revision += 1;
         }
     }
 
     /// **The committed frames, as a save keeps them** beside the
-    /// document ([`crate::layout`]), in space order: each space's frame
-    /// with a witness — a node `doc` draws in the space now, the one
-    /// whose gesture wrote the frame where it still is one — and how
-    /// `doc` says the two. A frame is the space's (DI5) whichever node
-    /// wrote it, so a writer since deleted or moved away does not lose
-    /// it: the witness is whatever stands in the space at the save. A
+    /// document ([`crate::layout`]), in key order, each with how `doc`
+    /// says its space or profile. A space's frame carries a witness — a
+    /// node `doc` draws in the space now, the one whose gesture wrote
+    /// the frame where it still is one — and how `doc` says it. A frame
+    /// is the space's (DI5) whichever node wrote it, so a writer since
+    /// deleted or moved away does not lose it: the witness is whatever
+    /// stands in the space at the save. A free profile's frame needs
+    /// none: a node id names one authored node across history (DI1). A
     /// gesture in flight is not committed and is not among them.
     pub fn saved_frames(&self, doc: &Doc<ProfileProgram>) -> Vec<SavedFrame> {
         let drawn = crate::world::Picture::of(doc).nodes();
         self.moves
             .iter()
-            .map(|(&space, held)| {
-                let stands = |node: &RecipeNodeId| doc.node_space(*node) == Some(space);
-                let witness = Some(held.node)
-                    .filter(|node| drawn.contains(node) && stands(node))
-                    .or_else(|| drawn.iter().copied().find(stands))
-                    .unwrap_or(held.node);
+            .map(|(&key, held)| {
+                let (key, said) = match key {
+                    FrameKey::Space(space) => {
+                        let stands = |node: &RecipeNodeId| doc.node_space(*node) == Some(space);
+                        let witness = Some(held.node)
+                            .filter(|node| drawn.contains(node) && stands(node))
+                            .or_else(|| drawn.iter().copied().find(stands))
+                            .unwrap_or(held.node);
+                        let said = pncad::document::Said(
+                            &doc.spoken_space(space),
+                            pncad::document::Speaker::TAG,
+                        )
+                        .sentence()
+                        .to_string();
+                        let witness_said = crate::tree::spelled(&doc.spoken(witness));
+                        (
+                            SavedKey::Space {
+                                space,
+                                witness,
+                                witness_said,
+                            },
+                            said,
+                        )
+                    }
+                    FrameKey::Profile(node) => (
+                        SavedKey::Profile(node),
+                        crate::tree::spelled(&doc.spoken(node)),
+                    ),
+                };
                 SavedFrame {
-                    space,
-                    witness,
+                    key,
                     frame: held.frame,
-                    space_said: (pncad::document::Said(
-                        &doc.spoken_space(space),
-                        pncad::document::Speaker::TAG,
-                    )
-                    .sentence())
-                    .to_string(),
-                    witness_said: crate::tree::spelled(&doc.spoken(witness)),
+                    said,
                 }
             })
             .collect()
@@ -1662,42 +1791,59 @@ impl DisplayState {
     /// **Restore the frames a layout saved** over the document just
     /// opened, and answer the ones it cannot hold, each with why.
     ///
-    /// A frame belongs to its space while the space is shown — the one
-    /// rule every held frame is asked by ([`space_standing`]; DI5) — so
-    /// that is asked here as the prune asks it. What a restore adds is
-    /// not a second rule about belonging but the check that the space
-    /// the id names is the one the frame was drawn for: its witness
-    /// still stands in it ([`Unheld::Replaced`]). The recipe answers
-    /// both, so no evaluation is needed.
+    /// A frame belongs to its picture while its key still names one —
+    /// the one rule every held frame is asked by ([`frame_standing`];
+    /// DI5) — so that is asked here as the prune asks it. What a restore
+    /// adds is not a second rule about belonging but the check that the
+    /// key names the picture the frame was drawn for: a space's witness
+    /// still stands in it ([`Unheld::Replaced`]), and a profile's node is
+    /// a profile ([`Unheld::NotAProfile`]; its id needs no witness, DI1).
+    /// The recipe answers each, so no evaluation is needed.
     pub fn restore(&mut self, doc: &Doc<ProfileProgram>, frames: &[SavedFrame]) -> Vec<Unrestored> {
         let shown = crate::world::shown_spaces(doc);
         let mut dropped = Vec::new();
         for saved in frames {
-            let held = space_standing(doc, &shown, saved.space)
-                .map_err(Unheld::from)
-                .and_then(|()| {
-                    if doc.node_space(saved.witness) == Some(saved.space) {
-                        Ok(())
+            let key = saved.key.frame_key();
+            let is_profile = |node: RecipeNodeId| {
+                doc.node(node).is_none_or(|built| {
+                    crate::world::outline_kind(built) == Some(crate::world::OutlineKind::Profile)
+                })
+            };
+            let held = match &saved.key {
+                SavedKey::Profile(node) if !is_profile(*node) => Err(Unheld::NotAProfile),
+                _ => Ok(()),
+            }
+            .and_then(|()| frame_standing(doc, &shown, key).map_err(|why| Unheld::of(doc, why)))
+            .and_then(|()| match &saved.key {
+                SavedKey::Space {
+                    space,
+                    witness,
+                    witness_said,
+                } => {
+                    if doc.node_space(*witness) == Some(*space) {
+                        Ok(*witness)
                     } else {
                         Err(Unheld::Replaced {
-                            witness: saved.witness_said.clone(),
+                            witness: witness_said.clone(),
                         })
                     }
-                });
+                }
+                SavedKey::Profile(node) => Ok(*node),
+            });
             match held {
-                Ok(()) => {
+                Ok(node) => {
                     self.moves.insert(
-                        saved.space,
+                        key,
                         Moved {
                             frame: saved.frame,
-                            node: saved.witness,
+                            node,
                         },
                     );
                     self.revision += 1;
                 }
                 Err(why) => dropped.push(Unrestored {
-                    space: saved.space,
-                    said: saved.space_said.clone(),
+                    key,
+                    said: saved.said.clone(),
                     why,
                 }),
             }
@@ -1759,8 +1905,9 @@ impl DisplayState {
         Ok(())
     }
 
-    /// Open a free-move gesture on the space `node`'s body is in (DI5),
-    /// as [`free_move_check`] reads it.
+    /// Open a free-move gesture on the picture `node` is drawn in (DI5),
+    /// as [`free_move_check`] reads it: its space's, or a free profile's
+    /// own.
     ///
     /// The in-flight refusal and the order — admission checked only
     /// once the probe slot is known free — are [`g1::Slot::begin`]'s,
@@ -1777,8 +1924,8 @@ impl DisplayState {
         node: RecipeNodeId,
     ) -> Result<(), DisplayFault> {
         self.free_move.begin(free_move_words(), || {
-            let space = free_move_check(doc, eval, node)?;
-            Ok(Probe { space, node })
+            let key = free_move_check(doc, eval, node)?;
+            Ok(Probe { key, node })
         })
     }
 
@@ -1788,12 +1935,12 @@ impl DisplayState {
     /// [`g1::Slot::preview`]'s; what is this door's own is the
     /// rigid-motion check.
     ///
-    /// **It names a node, and the probe is its space's**: the name is
-    /// checked before the frame is, as the space what `node` draws is
-    /// in in `doc` ([`handle_space`]: a body's own, an outline's the one
-    /// it is drawn in), so a drag on any body or outline drawn in the
-    /// probed space drives the one probe, and a drag on one of another
-    /// space cannot compose its frame onto it. [`DisplayFault::WrongFreeMove`] carries the
+    /// **It names a node, and the probe is its picture's**: the name is
+    /// checked before the frame is, as the picture what `node` draws is
+    /// in in `doc` ([`handle_key`]: a body's own space, an outline's the
+    /// one it is drawn in, a free profile's own), so a drag on any body
+    /// or outline drawn in the probed space drives the one probe, and a
+    /// drag on one of another picture cannot compose its frame onto it. [`DisplayFault::WrongFreeMove`] carries the
     /// argument.
     ///
     /// # Errors
@@ -1806,10 +1953,10 @@ impl DisplayState {
         node: RecipeNodeId,
         frame: Frame,
     ) -> Result<(), DisplayFault> {
-        let space = handle_space(doc, node).ok();
+        let key = handle_key(doc, node).ok();
         self.free_move.preview(
             free_move_words(),
-            |probed| Some(probed.space) == space,
+            |probed| Some(probed.key) == key,
             |_| {
                 if frame.admission_fault().is_none() {
                     Ok((frame, ()))
@@ -1825,7 +1972,7 @@ impl DisplayState {
     }
 
     /// Land the gesture: its last previewed frame becomes the committed
-    /// frame of the space it moves, keyed by the space. It
+    /// frame of the picture it moves, keyed by it ([`FrameKey`]). It
     /// writes nothing to the document (DI5). The no-move rule — a gesture
     /// that never previewed lands nothing — and the name check that
     /// leaves a probe this commit does not name in flight are
@@ -1837,7 +1984,7 @@ impl DisplayState {
     /// "not probed", and the distinctness treatment must not mark a
     /// part that is not displaced.
     ///
-    /// Names its node, read as its space, for
+    /// Names its node, read as its picture, for
     /// [`DisplayState::preview_free_move`]'s reason.
     ///
     /// # Errors
@@ -1848,16 +1995,16 @@ impl DisplayState {
         doc: &Doc<ProfileProgram>,
         node: RecipeNodeId,
     ) -> Result<(), DisplayFault> {
-        let space = handle_space(doc, node).ok();
+        let key = handle_key(doc, node).ok();
         let landed = self
             .free_move
-            .commit(free_move_words(), |probed| Some(probed.space) == space)?;
+            .commit(free_move_words(), |probed| Some(probed.key) == key)?;
         if let Some((probed, frame)) = landed {
             if frame.is_identity_bits() {
-                self.moves.remove(&probed.space);
+                self.moves.remove(&probed.key);
             } else {
                 self.moves.insert(
-                    probed.space,
+                    probed.key,
                     Moved {
                         frame,
                         node: probed.node,
@@ -1885,15 +2032,16 @@ impl DisplayState {
     }
 
     /// Reconcile this state with a document: DISCARD every committed
-    /// frame whose space is no longer shown (it holds no drawn body, or
-    /// it is gone; DI5), drop hidden entries whose body or space is
-    /// gone, and kill an in-flight gesture whose node is gone or whose
-    /// body is no longer in the space it moves.
+    /// frame whose key no longer names its picture (a space no longer
+    /// shown or gone, a free profile gone or drawn on a frame in a space;
+    /// DI5), drop hidden entries whose body or space is gone, and kill
+    /// an in-flight gesture whose node is gone or whose drawing is no
+    /// longer in the picture it moves.
     ///
     /// `eval` is an evaluation of `doc` itself, or `None`. The session
     /// prunes twice: when the document changes, with no evaluation,
     /// which withdraws what the document alone says — every frame
-    /// ([`space_check`]), and a gesture whose copy is gone or placed
+    /// ([`frame_check`]), and a gesture whose copy is gone or placed
     /// elsewhere — and when the evaluation answering it lands, which
     /// withdraws a gesture whose copy no longer evaluates. A landing of
     /// a value gesture's scratch prunes through
@@ -1949,7 +2097,7 @@ impl DisplayState {
         let shown = crate::world::shown_spaces(doc);
         let mut superseded = Vec::new();
         self.moves.retain(
-            |&space, held| match shown_check(doc, &shown, space, held.node) {
+            |&key, held| match held_check(doc, &shown, key, held.node) {
                 Ok(()) => true,
                 Err(cause) => {
                     superseded.push(Withdrawn {
@@ -2053,7 +2201,7 @@ impl DisplayState {
     /// — where these ids mean something else. A [`RecipeNodeId`] is
     /// minted from a counter the `Doc` owns, so the outgoing
     /// document's id 3 and the incoming document's id 3 are unrelated
-    /// nodes. Asking [`space_check`] about them would answer `Ok(())`
+    /// nodes. Asking [`frame_check`] about them would answer `Ok(())`
     /// wherever the incoming document happens to show a space at that
     /// id — a report that says nothing was withdrawn
     /// while everything was — and [`AdmissionFault::NoSuchNode`]

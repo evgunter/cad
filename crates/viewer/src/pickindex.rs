@@ -1142,9 +1142,9 @@ struct Outline {
     /// Whether the outline is a datum's square ([`PickedKind::Datum`])
     /// rather than a profile's.
     datum: bool,
-    /// The space whose picture it is drawn in
-    /// ([`crate::sketch::CommittedProfile::space`]).
-    space: Option<VarId>,
+    /// The picture it is drawn in
+    /// ([`crate::sketch::CommittedProfile::frame`]).
+    frame: crate::display::FrameKey,
     /// The copy carrying it there
     /// ([`crate::sketch::CommittedProfile::copy`]).
     copy: Option<RecipeNodeId>,
@@ -1161,7 +1161,7 @@ impl Outline {
             node: profile.node,
             loops,
             datum: profile.datum,
-            space: profile.space,
+            frame: profile.frame,
             copy: profile.copy,
         }
     }
@@ -2734,7 +2734,7 @@ impl PickIndex {
                     }
                     _ => display.outline(
                         outline.node,
-                        outline.space,
+                        outline.frame,
                         outline.copy,
                         &outline.loops,
                     )?,
