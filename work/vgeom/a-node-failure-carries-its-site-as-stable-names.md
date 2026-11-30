@@ -36,6 +36,6 @@ The kernel accessor landed with `vgeom/boolean-site`:
 minted (see `cleavetail/a-refusal-citing-a-minted-vertex-names-nothing-its-input-holds`),
 and a key may be any `EntityId` (a shell, solid, loop or half-edge
 as well as a face, edge or vertex); each needs a translation, or a
-said "not named". A subtract by a resting tool's material cites the
-material's keys on `B` until
-`a-cut-by-a-resting-tools-material-cites-the-materials-keys` lands.
+said "not named". A subtract by a resting tool's material refuses in
+the tool's keys (`vgeom/resting-tool-site`); its seams and crossing
+vertices keep the material's key, which names nothing in the tool.
