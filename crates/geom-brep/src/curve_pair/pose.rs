@@ -2486,18 +2486,36 @@ pub(super) fn level_ceiling<T: Decide>(small: T) -> (T, T) {
     (four / small, small / four)
 }
 
-/// **A height's extremes `(lo, hi)` with the one nearer zero read as
-/// `belly`** ([`Conic::belly_along`]: its reach past the plane, `A − |D|`,
-/// read from the stored placement with no cancellation): `hi = belly`
-/// where the crest is the nearer (the conic below the plane), `lo =
-/// −belly` where the trough is. The farther extreme is the sum, which
-/// cancels nothing, and the selection chooses only which reading of it
-/// stands: both ends are one real whichever extreme is chosen nearer.
+/// **A height's extremes `(lo, hi)` with the one nearer zero read
+/// through `belly`** ([`Conic::belly_along`]: its reach past the plane,
+/// `A − |D|`, read from the stored placement with no cancellation):
+/// `hi = belly` where the crest is the nearer (the conic below the plane),
+/// `lo = −belly` where the trough is. The farther extreme is the sum,
+/// which cancels nothing, and the selection chooses only which reading of
+/// it stands: both ends are one real whichever extreme is chosen nearer.
+///
+/// **The belly is one real read two ways**: `belly_along` and the
+/// height's own reach `min(hi, −lo)` ([`Height::extremes`], formed about
+/// the stored point), equal in ℝ to `A − |D|` for the conic its frame
+/// states. They part by the stored seam's departure from square (about
+/// `u·a`): the height crosses the normal into the stated plane
+/// ([`Conic::along`]) and the belly reads the stored seam as it lies, so
+/// on an `f64` section skew to the world axes its far side stands `u·a`
+/// off the plane in the belly and not in the height. So it is their meet
+/// ([`geom_core::Real::meet_readings`]): at a point scalar the belly
+/// alone, the exact one there; at an enclosure the intersection, because
+/// a frame lifted from `f64` states its axis and seam as enclosures and
+/// the belly then reads the plain formula, wide by the conic's size
+/// (`work/germ/a-lifted-frames-interval-belly-reads-the-plain-enclosure.md`),
+/// where the height's extreme is formed about the stored point; that
+/// width, a rounding of terms of the conic's size, holds the `u·a` by which
+/// the two readings part, so the meet does not find them disjoint.
 pub(crate) fn nearer_by_belly<T: Decide>((lo, hi): (T, T), belly: T) -> (T, T) {
     let crest_nearer = hi.abs() - lo.abs();
+    let reach = T::meet_readings(belly, || hi.min(T::zero() - lo));
     (
-        crest_nearer.select_le_zero(lo, T::zero() - belly),
-        crest_nearer.select_le_zero(belly, hi),
+        crest_nearer.select_le_zero(lo, T::zero() - reach),
+        crest_nearer.select_le_zero(reach, hi),
     )
 }
 
