@@ -917,6 +917,30 @@ impl<T: Real> EdgeReach<T> {
         same_point(self.from, other.from)
     }
 
+    /// **This edge's reach read from another point `at`**: its far
+    /// distance from `at` lies within `|at − from|` of its far distance
+    /// from the point it was read from, either way (the triangle
+    /// inequality), so the bounds widen by that much, from below and
+    /// from above, and the reach is exact only where `at` is that point.
+    /// For a direction leaving one point placed against a corner at a
+    /// point the band does not tell apart from it (two bodies' coincident
+    /// vertices): the two are then read out of one point.
+    #[must_use]
+    pub fn read_from(self, at: Point3<T>) -> Self {
+        if same_point(self.from, at) {
+            return self;
+        }
+        let moved = points_lever_from(at, [self.from]);
+        let (below, above) = (self.bounds.below(), self.bounds.above());
+        Self {
+            bounds: LeverBounds::Between {
+                below: Lever::of_consumed_extent((below.length() - moved.length()).max(T::zero())),
+                above: Lever::of_consumed_extent(above.length() + moved.length()),
+            },
+            from: at,
+        }
+    }
+
     /// A line's reach from `base`, the distance to `far`, for a row with
     /// no edge to read.
     #[cfg(any(test, feature = "test-support"))]

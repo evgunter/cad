@@ -101,6 +101,19 @@ impl<T: Real, R> Leaving<T, R> {
 }
 
 impl<T: Real> Aim<T> {
+    /// This direction placed at `at`, a corner's point: an edge's reach
+    /// read from there ([`EdgeReach::read_from`]).
+    #[must_use]
+    pub(crate) fn placed_at(self, at: geom_core::Point3<T>) -> Self {
+        Leaving {
+            reach: match self.reach {
+                AimReach::Edge(r) => AimReach::Edge(r.read_from(at)),
+                other => other,
+            },
+            ..self
+        }
+    }
+
     /// A direction drawn inside a corner whose arm is `corner`.
     pub(crate) fn divider(d: UnitVec3<T>, corner: CornerArm<T>) -> Self {
         Leaving {

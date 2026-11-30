@@ -641,7 +641,7 @@ fn places<T: Decide>(
                 }
                 tip_wraps((body, operand), (f, h), band)
             };
-            match corner_holds(d, (out, back), wraps, normal, band)? {
+            match corner_holds(d.placed_at(at_point), (out, back), wraps, normal, band)? {
                 Holds::Along => found.push(Place::Along(h)),
                 Holds::Tied { along_out } => {
                     tied = true;
