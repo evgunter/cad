@@ -90,7 +90,7 @@ use crate::eval::{ContentKey, Evaluation, NamingKey, NodeStanding};
 use crate::ident::DocumentId;
 use crate::names::{EntityKey, EntityRef, StableName};
 use crate::node::RecipeNodeId;
-use crate::product::sources_of;
+use crate::product::node_sources;
 
 /// The pick's two ray queries: the patches, then each patch's triangles.
 const PICK_PATCHES: geom_core::k_stats::QuerySite =
@@ -1245,13 +1245,12 @@ impl NodePick {
         delta: f64,
         tol: Tol,
     ) -> Result<Self, NodePickError> {
-        let value = eval.usable(node)?;
         // The payload's body-denoting sources, tagged with the SAME
         // output-body indices the node's name table keys its rows by
-        // (`product::sources_of` — the one shipped enumeration; using
+        // (`product::node_sources` — the one shipped enumeration; using
         // anything else here would re-mint the pairing this door
         // exists to guarantee).
-        let Some(sources) = sources_of(value) else {
+        let Some(sources) = node_sources(eval, node)? else {
             return Err(NodePickError::NotABody { node });
         };
         let Some((_, body_arc, _, _)) = sources.into_iter().find(|(ix, _, _, _)| *ix == body)
@@ -1290,14 +1289,19 @@ impl NodePick {
         tol: Tol,
         memo: &mut PickMemo,
     ) -> Result<Self, NodePickError> {
-        let value = eval.usable(node)?;
-        let Some(sources) = sources_of(value) else {
+        let Some(sources) = node_sources(eval, node)? else {
             return Err(NodePickError::NotABody { node });
         };
         let Some((_, body_arc, _, _)) = sources.into_iter().find(|(ix, _, _, _)| *ix == body)
         else {
             return Err(NodePickError::NoSuchBody { node, body });
         };
+        // The node's keys, a value's or a family's: it has sources, so it
+        // evaluated.
+        let value = eval
+            .result(node)
+            .and_then(|result| Some(Keys { content_key: result.content_key()?, naming_key: result.naming_key()? }))
+            .unwrap_or_else(|| unreachable!("{node:?} has sources, so it evaluated"));
         memo.open();
         let tolerances = tolerance_bits(delta, tol);
         let picture = memo.picture;
@@ -1406,8 +1410,7 @@ impl NodePick {
         delta: f64,
         tol: Tol,
     ) -> Result<Vec<Self>, NodePickError> {
-        let value = eval.usable(node)?;
-        let Some(sources) = sources_of(value) else {
+        let Some(sources) = node_sources(eval, node)? else {
             return Err(NodePickError::NotABody { node });
         };
         sources
@@ -1432,8 +1435,7 @@ impl NodePick {
         tol: Tol,
         memo: &mut PickMemo,
     ) -> Result<Vec<Self>, NodePickError> {
-        let value = eval.usable(node)?;
-        let Some(sources) = sources_of(value) else {
+        let Some(sources) = node_sources(eval, node)? else {
             return Err(NodePickError::NotABody { node });
         };
         sources
@@ -1618,12 +1620,12 @@ impl NodePick {
         &self,
         eval: &Evaluation<f64>,
     ) -> Result<Vec<BoundaryRim>, NameLookupError> {
-        let value = self.admitted(eval)?;
+        let sources = self.admitted(eval)?;
         let edges = self.mesh.boundaries.iter().map(|boundary| boundary.edge);
         // The body this part was drawn from, read the way
         // [`NodePick::build`] reads it, so the two cannot disagree
         // about which body index means which body.
-        let drawn = sources_of(value)
+        let drawn = sources
             .and_then(|sources| sources.into_iter().find(|(ix, _, _, _)| *ix == self.body));
         let Some((_, body, _, _)) = drawn else {
             let fault = RimNameFault::NoBody {
@@ -1670,15 +1672,16 @@ impl NodePick {
     }
 
     /// **The preamble every name door runs**: the pairing (DI3, A2a),
-    /// then the node's standing, answering its value.
-    fn admitted<'e>(
+    /// then the node's standing, answering its body-denoting sources
+    /// ([`node_sources`]).
+    fn admitted(
         &self,
-        eval: &'e Evaluation<f64>,
-    ) -> Result<&'e crate::eval::NodeValue<f64>, NameLookupError> {
+        eval: &Evaluation<f64>,
+    ) -> Result<Option<Vec<crate::product::Source0<f64>>>, NameLookupError> {
         if let Some(m) = crate::ident::mispaired(self.document, eval.document) {
             return Err(m.into());
         }
-        Ok(eval.usable(self.node)?)
+        Ok(node_sources(eval, self.node)?)
     }
 
     /// One entity of this part's body, named through its node's table.
@@ -4061,4 +4064,11 @@ mod tests {
         let ends = [Point3::new(0.0, 0.0, 1.0), Point3::new(1.0, 0.0, 1.0)];
         assert_eq!(super::ray_segment_point(&ray, ends, 0.5), None);
     }
+}
+
+/// A node's two keys, a value's or a family's, as the pick memo keys a
+/// node's mesh by them.
+struct Keys {
+    content_key: crate::eval::ContentKey,
+    naming_key: crate::eval::NamingKey,
 }

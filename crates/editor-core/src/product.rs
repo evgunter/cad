@@ -520,6 +520,59 @@ impl ProductError {
     }
 }
 
+/// **The body-denoting sources of `node`**, as [`sources_of`] reads a
+/// value's: a value's own, or a family of bodies' — the bodies its read
+/// gathers at port 0 through the one door
+/// ([`crate::eval::FamilyResult::bodies`]), member `i` at output body
+/// `i` with its own carry, an empty member contributing nothing and
+/// shifting no other's index. `Ok(None)` for a value that denotes no
+/// body.
+///
+/// # Errors
+///
+/// The node's standing where it has no value and is no family of
+/// bodies (a family of splits, whose halves are two ports, or of
+/// measures, is no one value).
+pub(crate) fn node_sources<T: topo::AtRestPolicy + Decide>(
+    ev: &crate::Evaluation<T>,
+    node: RecipeNodeId,
+) -> Result<Option<Vec<Source0<T>>>, NodeStanding> {
+    let standing = match ev.usable(node) {
+        Ok(value) => return Ok(sources_of(value)),
+        Err(standing) => standing,
+    };
+    let Some(family) = ev
+        .result(node)
+        .and_then(crate::eval::NodeResult::family)
+        .filter(|family| family.of_bodies())
+    else {
+        return Err(standing);
+    };
+    let Ok(bodies) = family.bodies(0) else {
+        return Err(standing);
+    };
+    Ok(Some(
+        bodies
+            .places
+            .iter()
+            .enumerate()
+            .filter_map(|(i, place)| {
+                let body = place.body.as_ref()?;
+                let ix = crate::names::narrow(i, crate::names::Numbered::OutputBody)
+                    .unwrap_or_else(|e| {
+                        unreachable!("member {i} outlived its family's place refusal: {e}")
+                    });
+                Some((
+                    ix,
+                    body.clone(),
+                    Arc::clone(&place.carry.contacts),
+                    Arc::clone(&place.carry.findings),
+                ))
+            })
+            .collect(),
+    ))
+}
+
 /// The body-denoting sources one piece contributes, in gather order,
 /// each tagged with the OUTPUT-BODY INDEX it occupies in the piece's own
 /// value (module docs). That index is what a piece's name table keys its

@@ -3629,7 +3629,9 @@ fn reads_projected<T: topo::AtRestPolicy + Decide>(
 /// body at that port, alone at output 0, named as the family names it at
 /// its place ([`names::name_member`]), with the member's own carry; the
 /// empty value at a place that holds no body. The member alone is read:
-/// no other member's body is gathered.
+/// no other member's body is gathered. It keeps its family
+/// ([`super::NodeValue::whole`]), as an overlaid member does, so a
+/// selection read again in the projected results finds its member there.
 ///
 /// # Errors
 ///
@@ -3655,7 +3657,7 @@ fn member_projected<T: topo::AtRestPolicy + Decide>(
                 payload: empty.payload,
                 outputs: empty.outputs.into(),
                 carry: place.carry,
-                family: None,
+                family: Some(Arc::new(family.clone())),
                 ..member.clone()
             },
         ));
@@ -3675,7 +3677,7 @@ fn member_projected<T: topo::AtRestPolicy + Decide>(
             payload: ValuePayload::Body(body),
             outputs: Arc::new([names]),
             carry: place.carry,
-            family: None,
+            family: Some(Arc::new(family.clone())),
             ..member.clone()
         },
     ))

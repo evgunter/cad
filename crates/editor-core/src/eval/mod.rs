@@ -295,15 +295,14 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     }
 
     /// **The variables of `node` that carry names**, in port order: one
-    /// for a node with one body output, two for a split.
+    /// for a node with one body output, two for a split — a family's at
+    /// each port its members hold bodies at, the family of bodies its
+    /// read gathers there ([`FamilyResult::bodies`]).
     pub fn named_outputs(&self, node: RecipeNodeId) -> Vec<crate::VarId> {
-        let Some(value) = self.value(node) else {
-            return Vec::new();
-        };
         let mut ports: Vec<(u8, crate::VarId)> = self
             .reads
             .iter()
-            .filter(|(_, (at, port))| *at == node && value.output(*port).is_some())
+            .filter(|&(&var, &(at, _))| at == node && self.output_names(var).is_some())
             .map(|(&var, &(_, port))| (port, var))
             .collect();
         ports.sort_unstable();
@@ -893,6 +892,16 @@ impl<T: topo::AtRestPolicy + Decide> NodeResult<T> {
         match self {
             Self::Ok(v) => Some(v.content_key),
             Self::Members(family) => Some(family.content_key),
+            Self::Failed(_) | Self::Poisoned { .. } => None,
+        }
+    }
+
+    /// **The node's naming key**, if it evaluated: its value's, or a
+    /// family's.
+    pub fn naming_key(&self) -> Option<NamingKey> {
+        match self {
+            Self::Ok(v) => Some(v.naming_key),
+            Self::Members(family) => Some(family.naming_key),
             Self::Failed(_) | Self::Poisoned { .. } => None,
         }
     }
