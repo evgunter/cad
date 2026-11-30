@@ -33,15 +33,21 @@ the window: a wedge under about 1.4e-8 thick at unit reach. At a vertex
 shared alone the design's sentence holds (each piece's cone lies in
 its face's, and the parting plane is chosen for the piece pair).
 
-**Coarse cells.** A piece's reach along its edge is the cell's reach
+**Coarse cells: the piece's side span.** The read that refuses them is
+one named read, the second span read of `present_plane`'s `pieces`
+(`cone`: `(1 − x)·l` `Positive` at `SELF_INTERSECTION_SPAN`): a piece's
+side along its edge, `x`, is the cell's reach onto the edge's line
 measured parallel to the ray, about twice what the quadrant read along
 the edge at a right corner, and unbounded toward a slit (a piece's
-frame degenerates as `sin(θ/2)` falls). So a coarse cell at a convex
-corner is refused `Local` where the quadrant presented it, and the pair
-splits once more. The review's counts of `Local` readings on four suite
-rows: 0 to 8, 0 to 16, 310 to 1,412, 0 to 39; one receipt moved by two
-(the stepped ring's). The tour's walk moved 26 receipts, total splits
-down 1%.
+frame degenerates as `sin(θ/2)` falls). Where it runs past the edge's
+far end the piece is refused `Local`, where the quadrant presented the
+cell, and the pair splits once more. The review counted that read's
+refusals: 13,046 across the suite, and on four suite rows `Local`
+readings of 0 to 8, 0 to 16, 310 to 1,412 (the 1,412 on
+`a_body_that_does_not_pass…` are this read's 1,412 refusals) and 0 to
+39; one receipt moved by two (the stepped ring's). The tour's walk on
+the fix pass moved 20 receipts, total splits down 0.4% (the first
+pass's walk, before strip came in, moved 26).
 
 ## What is needed
 
@@ -54,3 +60,12 @@ quadrant cut on the ray, each piece a triangle's cone but with its
 second axis the other edge), or neither: the window holds no body
 found. Measure first on the census sets and the tour, cells refused and
 receipts, with and without.
+
+A third question, the reviewer's: since the fix pass the cell is asked
+short of each edge's far end, measured along the edge, before any
+piece is placed. With the cell bounded that way, must the side span
+still REFUSE, or could it bound the zero's range at the edge's end
+(the side read over `x ∈ [0, 1]`, the rectangle past it holding more
+of the plane and no more of the edge)? At a reflex corner it is today
+the only read that stops a `Side` zero running past its edge
+(`a_reflex_pieces_side_is_refused_past_its_edges_far_end`).
