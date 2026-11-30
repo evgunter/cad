@@ -512,6 +512,18 @@ mod tests {
             .map(|he| body.half_edges[he].edge)
             .find(|&e| super::edge_wedge_reach(&body, e, band()).is_some())
             .expect("the sheet has a certified edge");
+        // The sheet's other side is pending: describe it as the wall, so
+        // the edge's reach is bounded from above at rest.
+        let other = crate::edge_faces(&body, edge)
+            .into_iter()
+            .find(|&f| f != face)
+            .expect("an edge between two faces");
+        let wall = body.resolve_surface(cyl).expect("the wall is described");
+        let slot = body.faces[other].surface;
+        assert!(
+            body.describe_slot_for_tests(slot, wall),
+            "the other side's slot is live"
+        );
         let before = geom_brep::inverted_reaches();
         {
             let reach = super::edge_wedge_reach(&body, edge, band()).unwrap();
@@ -525,8 +537,10 @@ mod tests {
             before,
             "nothing inverted at rest"
         );
-        if let Some(geom::Surface::Cylinder { radius, .. }) = body.surface_mut(cyl) {
-            *radius *= 1e-3;
+        for key in [cyl, slot] {
+            if let Some(geom::Surface::Cylinder { radius, .. }) = body.surface_mut(key) {
+                *radius *= 1e-3;
+            }
         }
         let reach = super::edge_wedge_reach(&body, edge, band()).unwrap();
         assert!(
