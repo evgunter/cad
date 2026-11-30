@@ -192,7 +192,7 @@ pub fn members_of(doc: &Doc<ProfileProgram>, family: RecipeNodeId) -> Option<Vec
 /// two halves, a family's members ([`Doc::member_envs`]), one body
 /// otherwise. `None` where a count does not evaluate, which refuses the
 /// node at evaluation.
-fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<u32> {
+pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<u32> {
     if matches!(doc.node(node)?, Node::Split { .. }) {
         return Some(2);
     }

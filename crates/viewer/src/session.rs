@@ -2438,10 +2438,14 @@ impl DocSession {
                 }
             }
             SessionOp::PreviewFreeMove { node, frame } => {
-                match self
-                    .display
-                    .preview_free_move(self.history.doc(), node, frame)
-                {
+                let eval = space_evaluation(&self.derived, &self.history);
+                match self.display.preview_free_move(
+                    self.history.doc(),
+                    eval,
+                    node,
+                    frame,
+                    self.tol,
+                ) {
                     Ok(()) => OpOutcome::default(),
                     Err(fault) => OpOutcome::refused(Refusal::Display(fault)),
                 }

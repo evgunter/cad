@@ -185,6 +185,17 @@ pub(crate) fn in_session_box_at<T: Decide>(
         .map_err(|finding| crate::MoveError::NotFinished(crate::NotFinished::new(vec![finding])))
 }
 
+/// **`session_box_reach` of a reach the caller measured**, bounded from
+/// above: the one decision [`in_session_box`] makes, over geometry that
+/// is no body ([`crate::points_in_session_box`]).
+///
+/// # Errors
+///
+/// [`ValidationError::OutsideSessionBox`], with the margin.
+pub(crate) fn reach_in_session_box(reach: f64, band: Band) -> Result<(), ValidationError> {
+    box_decided(reach, band)
+}
+
 /// The box's decision on a reach: its margin the box's extent less it.
 fn box_decided<T: Decide>(reach: T, band: Band) -> Result<(), ValidationError> {
     let margin = Margin::of(Lever::<T>::session_box().length() - reach);

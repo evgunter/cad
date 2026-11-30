@@ -119,7 +119,7 @@ use pncad::document::{
     Doc, Evaluation, Frame, OperandSlot, ProfileProgram, RecipeNodeId, SpokenNode, SpokenSpace,
     VarId, VarKind,
 };
-use pncad::geom_core::Affine3;
+use pncad::geom_core::{Affine3, Tol};
 
 use crate::g1;
 use crate::world::{Drawn, Shown};
@@ -436,6 +436,7 @@ impl DisplayFault {
         match self {
             Self::Admission(fault) => Self::Admission(fault.respoken(doc)),
             unspoken @ (Self::NonRigidFrame { .. }
+            | Self::PastSessionBox { .. }
             | Self::NoFreeMove
             | Self::FreeMoveInFlight
             | Self::WrongFreeMove) => unspoken,
@@ -490,6 +491,16 @@ pub enum DisplayFault {
         /// The offending frame's determinant (NaN when non-finite).
         determinant: f64,
     },
+    /// The previewed frame would carry the picture past the session box
+    /// (IDENTITY DI5: nothing is free-moved outside it), so the picture
+    /// would stand where the run's rounding argument does not hold. The
+    /// box's own findings ([`pncad::topo::session_box_at`] of each body
+    /// drawn in it, [`pncad::topo::points_in_session_box`] of each
+    /// outline), refused rather than clamped.
+    PastSessionBox {
+        /// What the box found.
+        findings: pncad::topo::NotFinished,
+    },
     /// A free-move gesture operation arrived with no gesture in
     /// flight.
     NoFreeMove,
@@ -514,6 +525,11 @@ impl core::fmt::Display for DisplayFault {
                 f,
                 "the free-move frame is not a finite rigid motion (determinant {determinant}); \
                  the probe admits rotations and translations only"
+            ),
+            Self::PastSessionBox { findings } => write!(
+                f,
+                "the free-move would carry the picture past the session box, which nothing is \
+                 moved outside: {findings}"
             ),
             Self::NoFreeMove => write!(f, "no free-move is in progress"),
             Self::FreeMoveInFlight => write!(f, "finish the free-move first"),
@@ -661,6 +677,13 @@ pub enum FrameKey {
     Profile(RecipeNodeId),
 }
 
+/// A space's key: what every reader holding a space asks by.
+impl From<VarId> for FrameKey {
+    fn from(space: VarId) -> Self {
+        Self::Space(space)
+    }
+}
+
 impl FrameKey {
     /// **The key of a drawing of `node` in `space`**, the space a
     /// showing puts it in ([`crate::world::Showing::space`]): that
@@ -668,6 +691,15 @@ impl FrameKey {
     /// profile is — `node`'s own.
     pub fn drawn(space: Option<VarId>, node: RecipeNodeId) -> Self {
         space.map_or(Self::Profile(node), Self::Space)
+    }
+
+    /// The space this keys, `None` for a free profile's picture, which
+    /// is in none.
+    pub fn space(self) -> Option<VarId> {
+        match self {
+            Self::Space(space) => Some(space),
+            Self::Profile(_) => None,
+        }
     }
 }
 
@@ -798,9 +830,9 @@ fn frame_standing(
         FrameKey::Space(space) if shown.contains(&space) => Ok(()),
         FrameKey::Space(_) => Err(Unstanding::NotShown),
         FrameKey::Profile(node) if doc.node(node).is_none() => Err(Unstanding::Gone),
-        FrameKey::Profile(node) => doc.node_space(node).map_or(Ok(()), |into| {
-            Err(Unstanding::Framed(into))
-        }),
+        FrameKey::Profile(node) => doc
+            .node_space(node)
+            .map_or(Ok(()), |into| Err(Unstanding::Framed(into))),
     }
 }
 
@@ -997,9 +1029,7 @@ fn handle_key(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Result<FrameKey,
             Ok(FrameKey::Profile(node))
         }
         Err(crate::world::DrawnSpaceFault::NoSpace) => Err(Unplaced::Nowhere),
-        Err(crate::world::DrawnSpaceFault::InSpaces(in_spaces)) => {
-            Err(Unplaced::Copies(in_spaces))
-        }
+        Err(crate::world::DrawnSpaceFault::InSpaces(in_spaces)) => Err(Unplaced::Copies(in_spaces)),
     }
 }
 
@@ -1020,6 +1050,88 @@ fn probe_key_of(
     } else {
         Ok(key)
     }
+}
+
+/// **The chord an outline's arcs are flattened at for the session box**,
+/// metres, and the slack its reach is read with
+/// ([`pncad::topo::points_in_session_box`]): an arc stands past its
+/// chords by at most this, so the outline's reach is bounded from above.
+const BOX_CHORD: f64 = 1.0e-4;
+
+/// **The session box asked of the picture `key` under the display frame
+/// `frame`** (IDENTITY DI5: nothing is free-moved outside it): each
+/// body `shown` leaves drawn in a space's picture where it stands in its
+/// space ([`crate::pickindex::composed_map`]) and then under `frame`, by the
+/// door a move of a body asks ([`pncad::topo::session_box_at`]); and
+/// each outline drawn in the picture, a free profile's its only one,
+/// carried by `frame`, by the box's own decision over points
+/// ([`pncad::topo::points_in_session_box`]). `eval` answers `doc`.
+///
+/// # Errors
+///
+/// The box's findings.
+fn box_check(
+    doc: &Doc<ProfileProgram>,
+    eval: &Evaluation<f64>,
+    shown: &Shown,
+    key: FrameKey,
+    frame: &Frame,
+    tol: Tol,
+) -> Result<(), pncad::topo::NotFinished> {
+    let map = frame.affine();
+    if let FrameKey::Space(space) = key {
+        for drawn in crate::world::Picture::showing(doc, shown).drawn {
+            if doc.node_space(drawn.node) != Some(space) {
+                continue;
+            }
+            let Some(value) = eval.value(drawn.node) else {
+                continue;
+            };
+            let count = crate::world::body_count(doc, drawn.node).unwrap_or(0);
+            for index in (0..count).filter(|&index| drawn.covers.covers(index)) {
+                let Ok(framed) = value.payload.output_body(index) else {
+                    continue;
+                };
+                // Where the picture draws it: composed into its space
+                // ([`crate::pickindex::composed_map`]), then `frame`.
+                let drawn_at =
+                    crate::pickindex::composed_map(framed).map_or(map, |placed| map * placed);
+                if !Frame::from_affine(drawn_at).is_finite() {
+                    // A placement that overflows under the frame is past
+                    // every box.
+                    let past = pncad::geom_core::Point3::new(f64::INFINITY, 0.0, 0.0);
+                    return pncad::topo::points_in_session_box([past], 0.0, tol);
+                }
+                let motion = rigid_of(&drawn_at);
+                pncad::topo::session_box_at(framed.body(), &motion, tol)
+                    .map_err(pncad::topo::MoveError::under_a_motion)?;
+            }
+        }
+    }
+    let points: Vec<_> = crate::sketch::committed(doc, eval, BOX_CHORD, None)
+        .drawn
+        .iter()
+        .filter(|drawing| drawing.frame == key)
+        .flat_map(|drawing| {
+            drawing
+                .loops
+                .iter()
+                .flat_map(|lp| lp.drawn_on(&drawing.plane))
+                .map(|p| map.transform_point(p))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    pncad::topo::points_in_session_box(points, BOX_CHORD, tol)
+}
+
+/// A display frame's affine as the rigid motion it is
+/// ([`Frame::admission_fault`] admits no other).
+fn rigid_of(map: &Affine3<f64>) -> pncad::geom_core::RigidMotion<f64> {
+    pncad::geom_core::RigidMotion::squared(
+        map.transform_point(pncad::geom_core::Point3::origin()),
+        map.transform_vec(pncad::geom_core::Vec3::new(0.0, 0.0, 1.0)),
+        map.transform_vec(pncad::geom_core::Vec3::new(1.0, 0.0, 0.0)),
+    )
 }
 
 /// **The probe's words for the three G1 states**, declared once and
@@ -1255,11 +1367,7 @@ impl DisplayView {
     /// where a copy carries the drawing
     /// ([`crate::sketch::CommittedProfile::copy`]), else `key`'s display
     /// frame. `None` where it is under neither.
-    pub fn outline_map(
-        &self,
-        key: FrameKey,
-        copy: Option<RecipeNodeId>,
-    ) -> Option<Affine3<f64>> {
+    pub fn outline_map(&self, key: FrameKey, copy: Option<RecipeNodeId>) -> Option<Affine3<f64>> {
         let previewed = copy.and_then(|copy| self.previewed(copy));
         let frame = match previewed {
             Some(previewed) => self.moved.get(&FrameKey::Space(previewed.space)),
@@ -1654,8 +1762,8 @@ impl DisplayState {
     /// The committed free-move frame of the picture `key`, if any. The
     /// in-flight preview is NOT reported here — [`DisplayState::view`]
     /// is the door that composes both.
-    pub fn free_move_of(&self, key: FrameKey) -> Option<&Frame> {
-        self.moves.get(&key).map(|moved| &moved.frame)
+    pub fn free_move_of(&self, key: impl Into<FrameKey>) -> Option<&Frame> {
+        self.moves.get(&key.into()).map(|moved| &moved.frame)
     }
 
     /// The node a free-move gesture is currently probing, if one is in
@@ -1721,7 +1829,8 @@ impl DisplayState {
     /// (IDENTITY DI5), written by the session where its gesture's
     /// history step puts it ([`crate::session::DocSession`]).
     pub(crate) fn place_space(&mut self, space: VarId, node: RecipeNodeId, frame: Frame) {
-        self.moves.insert(FrameKey::Space(space), Moved { frame, node });
+        self.moves
+            .insert(FrameKey::Space(space), Moved { frame, node });
         self.revision += 1;
     }
 
@@ -1933,38 +2042,49 @@ impl DisplayState {
     /// the last: the composed display value is `frame`, never an
     /// accumulation of deltas. The replacement and the two refusals are
     /// [`g1::Slot::preview`]'s; what is this door's own is the
-    /// rigid-motion check.
+    /// rigid-motion check, and the session box asked of the picture
+    /// under `frame` ([`box_check`]; DI5: nothing is free-moved outside
+    /// it), which reads `eval`, an evaluation answering `doc`.
     ///
     /// **It names a node, and the probe is its picture's**: the name is
     /// checked before the frame is, as the picture what `node` draws is
     /// in in `doc` ([`handle_key`]: a body's own space, an outline's the
     /// one it is drawn in, a free profile's own), so a drag on any body
     /// or outline drawn in the probed space drives the one probe, and a
-    /// drag on one of another picture cannot compose its frame onto it. [`DisplayFault::WrongFreeMove`] carries the
-    /// argument.
+    /// drag on one of another picture cannot compose its frame onto it.
+    /// [`DisplayFault::WrongFreeMove`] carries the argument.
     ///
     /// # Errors
     ///
     /// [`DisplayFault::NoFreeMove`], [`DisplayFault::WrongFreeMove`],
-    /// [`DisplayFault::NonRigidFrame`].
+    /// [`DisplayFault::NonRigidFrame`], [`DisplayFault::PastSessionBox`],
+    /// and [`AdmissionFault::NotEvaluated`] with no evaluation to ask
+    /// the box of.
     pub fn preview_free_move(
         &mut self,
         doc: &Doc<ProfileProgram>,
+        eval: Option<&Evaluation<f64>>,
         node: RecipeNodeId,
         frame: Frame,
+        tol: Tol,
     ) -> Result<(), DisplayFault> {
         let key = handle_key(doc, node).ok();
+        let shown = self.shown();
         self.free_move.preview(
             free_move_words(),
             |probed| Some(probed.key) == key,
-            |_| {
-                if frame.admission_fault().is_none() {
-                    Ok((frame, ()))
-                } else {
-                    Err(DisplayFault::NonRigidFrame {
+            |probed| {
+                if frame.admission_fault().is_some() {
+                    return Err(DisplayFault::NonRigidFrame {
                         determinant: frame.determinant(),
-                    })
+                    });
                 }
+                let eval = eval.ok_or_else(|| AdmissionFault::NotEvaluated {
+                    node: doc.spoken(node),
+                })?;
+                box_check(doc, eval, &shown, probed.key, &frame, tol)
+                    .map_err(|findings| DisplayFault::PastSessionBox { findings })?;
+                Ok((frame, ()))
             },
         )?;
         self.revision += 1;
@@ -2096,8 +2216,8 @@ impl DisplayState {
     ) -> PruneReport {
         let shown = crate::world::shown_spaces(doc);
         let mut superseded = Vec::new();
-        self.moves.retain(
-            |&key, held| match held_check(doc, &shown, key, held.node) {
+        self.moves
+            .retain(|&key, held| match held_check(doc, &shown, key, held.node) {
                 Ok(()) => true,
                 Err(cause) => {
                     superseded.push(Withdrawn {
@@ -2106,8 +2226,7 @@ impl DisplayState {
                     });
                     false
                 }
-            },
-        );
+            });
         let dropped_toggle = |on: bool| {
             self.toggled
                 .iter()

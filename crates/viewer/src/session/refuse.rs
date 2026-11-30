@@ -834,7 +834,7 @@ impl Refusal {
                 DisplayFault::NoFreeMove
                 | DisplayFault::FreeMoveInFlight
                 | DisplayFault::WrongFreeMove => 2,
-                DisplayFault::NonRigidFrame { .. } => 1,
+                DisplayFault::NonRigidFrame { .. } | DisplayFault::PastSessionBox { .. } => 1,
                 DisplayFault::Admission(fault) => match fault {
                     AdmissionFault::NotEvaluated { .. } => 2,
                     AdmissionFault::NoSuchNode { .. }

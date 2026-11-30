@@ -359,7 +359,7 @@ fn cause_ordinal(cause: &AdmissionFault) -> usize {
         AdmissionFault::NotDrawn { .. } => 3,
         AdmissionFault::InTheWorld { .. } => 4,
         AdmissionFault::NotEvaluated { .. } => 5,
-        AdmissionFault::InNoSpace { .. } => 6,
+        AdmissionFault::DrawnOnAFrame { .. } => 6,
         AdmissionFault::DrawnInSpaces(_) => 7,
         AdmissionFault::NoSpace { .. } => 8,
         AdmissionFault::MovedSpace { .. } => 9,
@@ -398,8 +398,9 @@ fn every_cause() -> Vec<AdmissionFault> {
         AdmissionFault::NotEvaluated {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(7))),
         },
-        AdmissionFault::InNoSpace {
+        AdmissionFault::DrawnOnAFrame {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(21))),
+            into: Box::new(spoken_space(25)),
         },
         AdmissionFault::DrawnInSpaces(viewer::world::InSpaces {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(22))),

@@ -1720,7 +1720,7 @@ pub use face_boxes::{FaceBox, FaceBoxes};
 pub use finish::finishes_on_this_thread;
 pub use finish::{
     Completed, FindingFamily, FinishedBody, HeldKind, LeafBody, MoveError, NotFinished, Replay,
-    finish, session_box_at, take,
+    finish, points_in_session_box, session_box_at, take,
 };
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::curve_face::plane_crossing::ConicRootFault;

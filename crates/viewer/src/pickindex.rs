@@ -3157,7 +3157,9 @@ fn in_space_of(part: &NodePick) -> Option<Affine3<f64>> {
 /// where it is in them already. The parts drawn and the placement
 /// editor's preview of a copy both read a frame through it, so the
 /// carry between them compares like with like.
-fn composed_map<'a>(value: impl Into<pncad::document::Composing<'a, f64>>) -> Option<Affine3<f64>> {
+pub(crate) fn composed_map<'a>(
+    value: impl Into<pncad::document::Composing<'a, f64>>,
+) -> Option<Affine3<f64>> {
     pncad::document::in_space(value).map(|map| map.to_affine())
 }
 
