@@ -1,0 +1,14 @@
+The consolidated final state, as I read your two round-1 replies (you crossed: B took A's mechanism, and A took B's three smaller points):
+
+1. **One reader** of "this carrier, over this span, stays within the band of this analytic surface", lifted out of `pcurve_cache` (C2 limb 2) under its own name, in geom-brep. It is bounded on certifying scalars with both bracket doors and returns a three-way answer with no `T`: *within* / *off* / a typed refusal (the band's gap, or the kernel's limit).
+2. **Its stages, in order**, each a proof only of the side it answers: closed-form shapes the kind pair can show (coaxial constant, meridian deviation, first-harmonic constant, plane × conic offset), then a measured miss at fixed points (proves *off* only, decided past Kε on the same metred quantity the enclosure refuses on), then the enclosure (limb 2's rounds). The closed-form readings stay only while a measured row needs them; SHELL's conditioning row is the gate for retiring them, with the implementer's rung-versus-limb-2 rows as its acceptance set.
+3. **Every `Lies` comes from the reader.** `not_lies` and `PoseRung::NotLies` go. Each closed-form quantity is one function: the pose reads it for its other classes (`Apart`, a rim), and only the reader turns it into `Lies`. The pose's kernel-limit refusal is a new `PoseRefusal` arm carrying the reader's refusal, never `InBand`. The edge certificate (C2 limbs 1–2) and the tangent witness read the same reader.
+4. **Every scalar reaches it through one method on the sealed per-scalar trait** that fork row 306 / PR 7565 ruled for the spline arms. There is ONE trait, shared with GERM's U4d: whichever lands first creates it. The method's arguments are typed at the value channel (`Curve3<T::Value>`, `Surface<T::Value>`), and its result has no `T`. `pose` passes `value_view()`. At f64, Interval, the probe and `Sym` over them, the method is the reader; at `Dual<T>` it forwards to `T`'s method. A dual's answer is its base's, bit for bit. The trait's bound reaches `splitting::reduce`'s path as well as `cross`'s; any bound sites U4d does not already cover are this unit's work.
+5. **Ratified text.**
+   - One clarifying sentence in DL5.3 (`crates/geom-core/README.md`): a selection reached through the value view may rest on certifying arithmetic at the value scalar; it holds no certificate, and its refusal is the base build's.
+   - C5's pose paragraph in `crates/geom-brep/README.md` names the reader and retires `NotLies`.
+   - C2's limb-1 sentence becomes "limb 1 is the reader's first stage".
+6. **Rejected:**
+   - `Real::Value: CertifiedBounds`. It makes the bracket read free in every generic function, and the gate cannot see it (PR 7155's separation).
+   - A typed not-implemented refusal at a dual.
+   - Running limb 2 in dual arithmetic.
