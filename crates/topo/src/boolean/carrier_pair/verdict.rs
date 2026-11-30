@@ -64,6 +64,11 @@ impl SameCarrier {
     /// pair a fold step is given** (`GivenDecision`): the step reads
     /// nothing of the carriers, and acts on the deciding operation's
     /// verdict under the orientation its record carries.
+    ///
+    /// It is not a mint from the faces: nothing is read, and the step's
+    /// faces need not be the ones the deciding reading enclosed
+    /// (`work/oneround/a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over.md`).
+    /// Its one caller is `GluedPair::verdict`.
     pub(in crate::boolean) const fn carried(aligned: bool) -> Self {
         Self { aligned }
     }
