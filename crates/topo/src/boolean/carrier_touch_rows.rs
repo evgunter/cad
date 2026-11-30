@@ -655,3 +655,37 @@ fn a_spline_leaving_the_face_across_its_rim_is_off_it_and_one_entering_is_not() 
         );
     }
 }
+
+/// Review probe (PR 7876): an exit is built at an end that is NOT on the
+/// face's boundary, only within `R` of it.
+#[test]
+fn review_probe_an_exit_at_an_end_inside_the_face() {
+    use crate::live::BoundaryMember;
+    let tol = Tol::witness();
+    let b = band();
+    let mut body = Body::<f64>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
+    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    let surface = frame.surface::<f64>();
+    let rho = reach(&surface).unwrap();
+    let r = (parting(rho, 0.0) * b.escalate()).sqrt();
+    for depth in [0.0, 0.5, 0.8, 0.95] {
+        let (p, _, _) = on_unit_cylinder(0.7);
+        let p = Point3::new(p.x, p.y, 1.0 - depth * r);
+        let mut near = Vec::new();
+        for m in body.proven_face(face).boundary() {
+            if let BoundaryMember::Edge { edge, .. } = m {
+                if !edge_clear_of_ball(&body, edge.key(), p, r, b).unwrap() {
+                    near.push(edge.key());
+                }
+            }
+        }
+        let e = super::exit(&body, face, &surface, (p, &near), (rho, r), b).unwrap();
+        eprintln!(
+            "depth {depth}·R (R = {r:e}): near {} edge(s), exit {:?}",
+            near.len(),
+            e.map(|e| (e.base, e.inward, (p - e.base).norm() / r))
+        );
+    }
+}
