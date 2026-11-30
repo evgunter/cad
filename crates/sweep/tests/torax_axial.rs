@@ -1039,8 +1039,8 @@ fn torax_the_half_turn_lune_refuses_at_an_edge_of_its_one_cap() {
     );
     println!("[torax] the refused edge's gap: {gap}");
     assert!(
-        gap > 0.0 && gap <= t + 1e-12,
-        "the edge's curve stands off a moved surface, got {gap}"
+        gap >= t - 1e-12,
+        "the edge's curve stands at least the offset off a moved surface, got {gap}"
     );
 }
 
