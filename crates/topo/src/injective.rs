@@ -24058,6 +24058,49 @@ mod focal_rows {
         );
     }
 
+    /// **A section arc that comes back to the rim's line inside the
+    /// rectangle is read by none.** [`rim_corner`]'s arc run on from the
+    /// azimuth `-1.2`: it crosses the rim's line `v = c` again at the
+    /// azimuth `-1`, so in a cell that reaches there the arc leaves the
+    /// rectangle below the rim and comes back into it, and above the line
+    /// past the crossing. The line is no zero of that cell
+    /// ([`leaves_line`]); the cell that stops short of the crossing is
+    /// presented. Red, the wide cell presented by the rim, if the arc is
+    /// taken to leave without its pieces read.
+    #[test]
+    fn a_section_arc_that_comes_back_to_the_rims_line_is_read_by_none() {
+        let image = section(0.0, true);
+        let (ta, tb) = (anomaly_of(&image, -1.2), anomaly_of(&image, 1.0));
+        let (far, corner) = (stored(&image, ta), stored(&image, tb));
+        assert!(far.1 > corner.1, "the arc's far end is past the rim's line");
+        let end = (0.3, corner.1);
+        let b = Boundary {
+            sense: true,
+            edges: vec![
+                line_rim(10, [1, 2], Axis::V, corner, end),
+                section_rim(11, [3, 1], &image, (ta, tb)),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cone(corner.0, corner.1)),
+                (vertex(2), on_cone(end.0, end.1)),
+                (vertex(3), on_cone(far.0, far.1)),
+            ]),
+            extent: Some([(-1.2, corner.0), (image.v0 + image.va, far.1)]),
+            outer: None,
+        };
+        let v = (corner.1 - 0.01, corner.1 + 0.005);
+        assert_eq!(
+            on_wall(&b, &[0], true, (corner.0 - 0.03, corner.0 + 0.01), v),
+            Read::Of(Zeroed::Line(Side::YHi), true),
+            "short of the crossing the corner is presented by the rim"
+        );
+        assert_eq!(
+            on_wall(&b, &[0], true, (-1.1, corner.0 + 0.01), v),
+            Read::Local,
+            "the cell the arc comes back into is read by none"
+        );
+    }
+
     /// **A corner of a cone face where a rim's arc meets a section arc**:
     /// the rim `v = c` (edge 0) through the section's point of azimuth
     /// `1`, vertex 1, runs from it toward the section's near vertex, and

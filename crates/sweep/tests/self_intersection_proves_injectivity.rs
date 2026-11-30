@@ -8211,10 +8211,13 @@ fn pencil_cut<T: Scalar>(
 /// (`work/select/an-interval-pencil-cut-toward-a-ruling-escalates-a-minted-edges-parameter-span.md`),
 /// so the day it builds this row is red and takes its leg.
 ///
-/// This is the admission's negative on two curves: red, `Embedded`, if
-/// the ellipse arm of `one_stated_conic` admits a pair of ellipses that
-/// are not one restated, since the corner is then read as one conic run
-/// through the vertex.
+/// What it pins is the refusal. It does NOT pin `one_stated_conic`'s
+/// ellipse arm: with that arm admitting every pair of ellipses these
+/// bodies still refuse, since the cone's arc is presented as a curve by
+/// no reading
+/// (`work/embed/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`).
+/// The row is that arm's negative on two curves from the day the cone's
+/// arc is read.
 #[test]
 fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
     use geom_brep::certify::{CertCheck, CertifyError};
