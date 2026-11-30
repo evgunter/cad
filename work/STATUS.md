@@ -2919,7 +2919,7 @@ prefix `strut/`; tag `(STRUT orchestrator)`; ab_band `7900-7999`.
 
 | pri | item | kind | cost | status | title | blocked on | PR |
 |---|---|---|---|---|---|---|---|
-| P1 | `blend-tests-same-support-pair-by-face-in-one-place-and-by-surface-in-another` | issue | M +design | open | a joint is the same support FACES, a host junction's refusal the same SURFACES, so a seam-split pair is neither |  |  |
+| P1 | `blend-tests-same-support-pair-by-face-in-one-place-and-by-surface-in-another` | issue | M | open | a joint is the same support FACES, a host junction's refusal the same SURFACES, so a seam-split pair is neither |  | #7891 |
 | P1 | `interpolate-columns-averaged-knots-could-be-mirror-symmetric` | issue | H | open | interpolate_columns' averaged knots could be minted mirror-symmetric when the parameters are |  | #7902 |
 | P2 | `extrude-arc-walls-are-ruled-in-n-not-w` | issue | M | open | extrude rules an arc leg's wall cylinder in the sketch normal, not in w, so an admitted tilted Vector fails untyped |  |  |
 | P2 | `hand-rolled-rim-scans-outside-the-homed-selectors` | issue | M | open | suites that select a rim by a hand-rolled coordinate scan, outside the six homed selectors |  |  |
