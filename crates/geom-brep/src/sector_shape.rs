@@ -600,8 +600,9 @@ mod tests {
 
     /// **The arm at the interval scalar reads each chord's prescaled
     /// length** ([`EdgeReach::of_chord`]): `[0.1, 1]` is a positive arm;
-    /// `[1e-300, 1]` encloses lengths down to the band and escalates at
-    /// the arm rung, as a reach that may be nothing must.
+    /// `[1e-300, 1]` spans more magnitude than the prescale holds, so its
+    /// length's enclosure loses its upper end, `[1e-300, ∞]`, which is no
+    /// finite length: rung 0 refuses it.
     #[test]
     fn the_arm_of_an_interval_chord_is_its_prescaled_length() {
         use geom_core::{Interval, Point3};
@@ -613,15 +614,10 @@ mod tests {
             sector_arm(CornerArm::of(reach(0.1, 1.0), unit), band()).is_ok(),
             "[0.1, 1] is a positive arm"
         );
-        assert!(
-            matches!(
-                sector_arm(CornerArm::of(reach(1e-300, 1.0), unit), band()),
-                Err(SectorFault::Rung {
-                    rung: SectorRung::Arm,
-                    ..
-                })
-            ),
-            "[1e-300, 1] escalates at the arm"
+        assert_eq!(
+            sector_arm(CornerArm::of(reach(1e-300, 1.0), unit), band()),
+            Err(SectorFault::NonFiniteChord),
+            "[1e-300, 1] has no finite length"
         );
     }
 
@@ -805,7 +801,11 @@ mod tests {
     fn a_corners_arm_is_the_lesser_of_its_reaches() {
         let t = 5e-9_f64;
         let shape = shape(
-            Vec3::new(10.0 * (core::f64::consts::PI - t).cos(), 10.0 * (core::f64::consts::PI - t).sin(), 0.0),
+            Vec3::new(
+                10.0 * (core::f64::consts::PI - t).cos(),
+                10.0 * (core::f64::consts::PI - t).sin(),
+                0.0,
+            ),
             Vec3::new(0.1, 0.0, 0.0),
             false,
         )
@@ -830,12 +830,19 @@ mod tests {
             above: geom_core::test_support::fixture_lever(10.0),
         });
         let dirs = (
-            UnitVec3::squared(Vec3::new((core::f64::consts::PI - t).cos(), (core::f64::consts::PI - t).sin(), 0.0)),
+            UnitVec3::squared(Vec3::new(
+                (core::f64::consts::PI - t).cos(),
+                (core::f64::consts::PI - t).sin(),
+                0.0,
+            )),
             UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
         );
         let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
         let shape = sector_shape(dirs, arm, n, false, band).unwrap();
-        assert!(shape.bisector.is_some(), "a straddle is no convex verdict: {shape:?}");
+        assert!(
+            shape.bisector.is_some(),
+            "a straddle is no convex verdict: {shape:?}"
+        );
         assert_eq!(
             arm.decide_levered((SECTOR_REFLEX, SECTOR_REFLEX_STRADDLE), t, band)
                 .expect_err("Zero at 1, Positive at 10")

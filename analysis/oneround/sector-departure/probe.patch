@@ -1,0 +1,169 @@
+diff --git a/crates/geom-brep/src/extent.rs b/crates/geom-brep/src/extent.rs
+index f05c8e22f..1f286063c 100644
+--- a/crates/geom-brep/src/extent.rs
++++ b/crates/geom-brep/src/extent.rs
+@@ -883,7 +883,7 @@ impl<T: Real> LeverBounds<T> {
+ /// ([`crate::sector_shape::CornerArm::of`]); a reader that wants the
+ /// bounds themselves reads [`Self::bounds`].
+ #[derive(Clone, Copy, Debug)]
+-pub struct EdgeReach<T>(LeverBounds<T>);
++pub struct EdgeReach<T>(LeverBounds<T>, pub Option<(Lever<T>, u8)>);
+ 
+ impl<T: Real> EdgeReach<T> {
+     /// A line edge's reach from its vertex `base`: the distance to its
+@@ -893,9 +893,10 @@ impl<T: Real> EdgeReach<T> {
+     /// no lesser reach beside it hides.
+     #[must_use]
+     pub fn of_chord(base: Point3<T>, far: Point3<T>) -> Self {
+-        Self(LeverBounds::Exact(Lever::of_consumed_extent(
+-            UnitVec3::chord(far - base).1,
+-        )))
++        Self(
++            LeverBounds::Exact(Lever::of_consumed_extent(UnitVec3::chord(far - base).1)),
++            None,
++        )
+     }
+ 
+     /// The bounds on the reach.
+@@ -908,7 +909,13 @@ impl<T: Real> EdgeReach<T> {
+     #[cfg(any(test, feature = "test-support"))]
+     #[must_use]
+     pub fn fixture(bounds: LeverBounds<T>) -> Self {
+-        Self(bounds)
++        Self(bounds, None)
++    }
++
++    /// PROBE: the old lever and the carrier's kind bit.
++    #[must_use]
++    pub fn with_old(self, old: Lever<T>, kind: u8) -> Self {
++        Self(self.0, Some((old, kind)))
+     }
+ }
+ 
+@@ -918,7 +925,7 @@ impl<T: SpanLocate> EdgeReach<T> {
+     /// ([`edge_reach_bounds`]).
+     #[must_use]
+     pub fn of_edge(carrier: &Curve3<T>, span: (T, T), vertex: Point3<T>, above: Lever<T>) -> Self {
+-        Self(edge_reach_bounds(carrier, span, vertex, above))
++        Self(edge_reach_bounds(carrier, span, vertex, above), None)
+     }
+ }
+ 
+diff --git a/crates/geom-brep/src/sector_shape.rs b/crates/geom-brep/src/sector_shape.rs
+index 5e54f5657..c750ec538 100644
+--- a/crates/geom-brep/src/sector_shape.rs
++++ b/crates/geom-brep/src/sector_shape.rs
+@@ -174,21 +174,25 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
+ /// let _ = arm.0;
+ /// ```
+ #[derive(Clone, Copy, Debug)]
+-pub struct CornerArm<T>(LeverBounds<T>);
++pub struct CornerArm<T>(LeverBounds<T>, Option<(Lever<T>, u8)>);
+ 
+ impl<T: Real> CornerArm<T> {
+     /// The arm of the corner between two bounds with reaches `own` and
+     /// `next`: the lesser at each bound.
+     #[must_use]
+     pub fn of(own: EdgeReach<T>, next: EdgeReach<T>) -> Self {
+-        Self(own.bounds().min(next.bounds()))
++        let old = match (own.1, next.1) {
++            (Some((a, ka)), Some((b, kb))) => Some((a.min(b), ka | kb)),
++            _ => None,
++        };
++        Self(own.bounds().min(next.bounds()), old)
+     }
+ 
+     /// The arm stated outright, for a row with no corner to read.
+     #[cfg(any(test, feature = "test-support"))]
+     #[must_use]
+     pub fn fixture(bounds: LeverBounds<T>) -> Self {
+-        Self(bounds)
++        Self(bounds, None)
+     }
+ }
+ 
+@@ -207,6 +211,38 @@ impl<T: Decide> CornerArm<T> {
+         margin: impl Fn(Lever<T>) -> Margin<T>,
+         band: Band,
+     ) -> Result<Decided, Indeterminate> {
++        if let Ok(path) = std::env::var("SD_PROBE") {
++            use geom_core::k_stats::decide_reported;
++            let word = |r: Result<Decided, Indeterminate>| match r {
++                Ok(d) => format!("{:?}", d.sign),
++                Err(_) => "Esc".to_owned(),
++            };
++            let (old, kinds) = match self.1 {
++                Some((l, k)) => (word(decide_reported(names.0, margin(l), band)), k),
++                None => ("-".to_owned(), 0),
++            };
++            let below = word(decide_reported(names.0, margin(self.0.below()), band));
++            let above = word(decide_reported(names.0, margin(self.0.above()), band));
++            let kind = match self.0 {
++                LeverBounds::Exact(_) => "Exact",
++                LeverBounds::Between { .. } => "Between",
++            };
++            let got = match decide_at_lever(names, self.0, &margin, band) {
++                Ok(d) => format!("{:?}", d.sign),
++                Err(e) if e.predicate == Some(names.1) => "Straddle".to_owned(),
++                Err(_) => "Esc".to_owned(),
++            };
++            let lane = if std::any::type_name::<T>().contains("Interval") { "Interval" } else { "f64" };
++            let test = std::thread::current().name().unwrap_or("?").to_owned();
++            let line = format!(
++                "decide\t{lane}\t{}\t{kinds}\t{kind}\t{old}\t{below}\t{above}\t{got}\t{test}\n",
++                names.0
++            );
++            use std::io::Write;
++            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
++                let _ = f.write_all(line.as_bytes());
++            }
++        }
+         decide_at_lever(names, self.0, margin, band)
+     }
+ 
+diff --git a/crates/topo/src/star/departure.rs b/crates/topo/src/star/departure.rs
+index 7452b6650..61b38abc1 100644
+--- a/crates/topo/src/star/departure.rs
++++ b/crates/topo/src/star/departure.rs
+@@ -62,11 +62,41 @@ impl<T: Decide> Departure<T> {
+     /// # Errors
+     ///
+     /// [`StarFault::NullEdge`]: the edge has no certified curve.
++    #[track_caller]
+     pub(crate) fn of(
+         body: &Body<T>,
+         vertex: VertexKey,
+         he: HalfEdgeKey,
+     ) -> Result<Self, StarFault> {
++        let site = std::panic::Location::caller();
++        let d = Self::of_inner(body, vertex, he)?;
++        let kind: u8 = match d.behind {
++            Behind::Chord { .. } => 1,
++            Behind::Curve { arc, .. } => match (arc.and_then(|a| a.circle()), arc) {
++                (Some(_), _) => 2,
++                (None, Some(_)) => 4,
++                _ => 8,
++            },
++        };
++        let old = d.support().lever();
++        let d = Self { reach: d.reach.with_old(old, kind), ..d };
++        if let Ok(path) = std::env::var("SD_PROBE") {
++            let b = d.reach.bounds();
++            let lane = if std::any::type_name::<T>().contains("Interval") { "Interval" } else { "f64" };
++            let test = std::thread::current().name().unwrap_or("?").to_owned();
++            let line = format!(
++                "departure\t{lane}\t{}:{}\t{kind}\t{:?}\t{:?}\t{:?}\t{test}\n",
++                site.file(), site.line(), old.length(), b.below().length(), b.above().length()
++            );
++            use std::io::Write;
++            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
++                let _ = f.write_all(line.as_bytes());
++            }
++        }
++        Ok(d)
++    }
++
++    fn of_inner(body: &Body<T>, vertex: VertexKey, he: HalfEdgeKey) -> Result<Self, StarFault> {
+         let far = body.proven_half_edge_end(he);
+         let base = body.resolve_vertex_point(vertex, Proven);
+         let p_far = body.resolve_vertex_point(far, Proven);

@@ -151,7 +151,6 @@ impl<T: Real> Departure<T> {
     }
 }
 
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -191,7 +190,8 @@ mod tests {
             let b = d.reach().bounds();
             let far = 101_f64.sqrt();
             assert!(
-                (b.below().length() - far).abs() < 1e-9 && (far..11.5).contains(&b.above().length()),
+                (b.below().length() - far).abs() < 1e-9
+                    && (far..11.5).contains(&b.above().length()),
                 "the reach from the minor axis's end is √101: {b:?}"
             );
             assert!(

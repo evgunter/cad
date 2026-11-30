@@ -2241,7 +2241,7 @@ mod corner_bounds_rows {
         assert!(matches!(at(LeverBounds::Exact(above)), Ok(Holds::In)));
         assert!(matches!(at(LeverBounds::Exact(below)), Ok(Holds::Along)));
         // Read at both, the corner refuses with the straddle.
-        straddles(at(arm), "bool_fate_corner_straddle");
+        straddles(at(arm), "bool_fate_corner_side_straddle");
     }
 
     /// **A kept edge tangent to a bound is read one order down at both

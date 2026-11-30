@@ -535,21 +535,39 @@ mod tests {
         let ruling = |u: f64| UnitVec3::squared(Vec3::new(u.cos(), u.sin(), 1.0));
         // The chord `2·sin(w/2)·sin α ≈ w/√2`: 7e-10 at 1, 7e-9 at 10.
         let w = 1e-9;
-        let straddle = apex_corner_shape((ruling(w), ruling(0.0)), arm, &apex, CornerBounds::SlitTip, band)
-            .expect_err("a straddle is no whole turn");
+        let straddle = apex_corner_shape(
+            (ruling(w), ruling(0.0)),
+            arm,
+            &apex,
+            CornerBounds::SlitTip,
+            band,
+        )
+        .expect_err("a straddle is no whole turn");
         assert!(
             matches!(straddle, SectorFault::Rung { rung: SectorRung::Straight { .. }, diag } if diag.predicate == Some(SECTOR_APEX_WINDOW_STRADDLE)),
             "refused as the window's straddle: {straddle:?}"
         );
-        let turn = apex_corner_shape((ruling(0.0), ruling(0.0)), arm, &apex, CornerBounds::SlitTip, band)
-            .expect("an agreed Zero is the tip's whole turn");
+        let turn = apex_corner_shape(
+            (ruling(0.0), ruling(0.0)),
+            arm,
+            &apex,
+            CornerBounds::SlitTip,
+            band,
+        )
+        .expect("an agreed Zero is the tip's whole turn");
         assert!(turn.whole_turn);
         // A plane tilted `s` off square to the axis: `s·sin α` within the
         // band at 1 and past it at 10.
         let s = 1e-9;
         let across = Vec3::new(s, 0.0, 1.0);
-        let refused = apex_extrema_inside(&apex, (ruling(0.0).get(), core::f64::consts::PI), across, arm, band)
-            .expect_err("the tilt straddles");
+        let refused = apex_extrema_inside(
+            &apex,
+            (ruling(0.0).get(), core::f64::consts::PI),
+            across,
+            arm,
+            band,
+        )
+        .expect_err("the tilt straddles");
         assert!(
             matches!(refused, SectorFault::Rung { diag, .. } if diag.predicate == Some(SECTOR_APEX_TILT_STRADDLE)),
             "{refused:?}"

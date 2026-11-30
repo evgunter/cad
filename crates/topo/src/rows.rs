@@ -663,6 +663,17 @@ geom_core::row_registry! {
         bend_straddle: "pm_census_wedge_bend_straddle",
     };
 
+    /// The cut's fate corners (`boolean::fate`, `boolean::overlap`).
+    pub(crate) const FATE_CORNER: WedgeNames = WedgeNames {
+        after_leaving: "bool_fate_corner_after_leaving",
+        before_arriving: "bool_fate_corner_before_arriving",
+        turn: "bool_fate_corner_turn",
+        straight: "bool_fate_corner_straight",
+        straddle: "bool_fate_corner_side_straddle",
+        bend: "bool_fate_corner_bend",
+        bend_straddle: "bool_fate_corner_bend_straddle",
+    };
+
     /// Tier 3's pinch-corner reading (`validate::wedge_holds`).
     pub(crate) const PINCH_CORNER: WedgeNames = WedgeNames {
         after_leaving: "pinch_corner_after_leaving",
@@ -778,17 +789,3 @@ mod roster_rows {
         assert_eq!(geom_core::rows::first_shared_in(&all), None);
     }
 }
-
-/// The cut's fate corners (`boolean::fate`, `boolean::overlap`): one
-/// name for every first-order sign, as the cut's refusals quote it. Out
-/// of [`ROSTER`], whose bundles each spell a row once: the boolean's
-/// roster lists these names (`boolean::BooleanDecision`).
-pub(crate) const FATE_CORNER: WedgeNames = WedgeNames {
-    after_leaving: "bool_fate_corner",
-    before_arriving: "bool_fate_corner",
-    turn: "bool_fate_corner",
-    straight: "bool_fate_corner",
-    straddle: "bool_fate_corner_straddle",
-    bend: "bool_fate_corner_bend",
-    bend_straddle: "bool_fate_corner_bend_straddle",
-};
