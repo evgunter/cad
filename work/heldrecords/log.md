@@ -446,3 +446,4 @@
   **Lessons from this sitting, already in the log:**
   - A carry or records change merges only on a full default-profile per-test diff over topo, sweep **and editor-core** against its base. PR 7745 left four reds that a `ci`-only bar missed.
   - Main's slowdown and its wrong `point_in_solid` answer since INSIDE's PR 7801 are filed P0 on INSIDE. That slowdown makes sweep's slow set and the mesh-budget job impractical until it is fixed.
+- 2026-11-30 — (VGEOM, `vgeom/boolean-site`) crossing note: `topo::BooleanError::site()` and `topo::NaryRefusal::site()` are added in `crates/topo/src/boolean/site.rs` (additive; no refusal's behaviour or text changes). `site()` matches `BooleanError` exhaustively with no catch-all, so a new variant must say in it which operand entities it cites before it compiles.
