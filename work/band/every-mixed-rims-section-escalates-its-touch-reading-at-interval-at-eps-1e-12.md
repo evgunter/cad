@@ -42,3 +42,7 @@ Pinned both ways by `crates/sweep/tests/band_closed_mixed_chain_shapes.rs::tight
   the hexagon, the rectangle and the slot at 30°, filleted) now admit
   their sections and escalate `shared_row_touch` with every other rim,
   as that pin's F1X mutant predicted; the list is gone.
+
+**2026-11-30 — the turned L-plate's contact edges now certify (TANG, PR 7880).** The 2026-11-11 note above no longer holds. Limb 2 frames its twin by the operand's origin and axis alone (`pcurve_cache::limb2_twin`), and that removes the cylinder's `Stalled [0, 2.6e-12]` at the turned run's contact edge: the edge now certifies at Interval at eps 1e-12. The row stops at its section's shared row instead (`UnsupportedGeometry`, "a junction's section does not certify as the shared row of its two bands"). `band_open_mixed_chain_shapes::a_turned_l_plates_run_builds_at_interval` now pins that refusal (`assert_shared_row_unadmitted`); `assert_contact_escalation` is deleted.
+
+Separately, the teardrop's fillet (`band_open_mixed_chain::teardrop_row`) now stops at its arc band's contact edge, on the torus's limb 2 (Stalled, hi about 1.08e-12, pinned by `assert_torus_limb_stalls` to SHELL's `the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding`), ahead of this row's shared-row reading.

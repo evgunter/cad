@@ -21,10 +21,7 @@
 
 use geom_core::{Point2, Tol};
 use sweep::blend::build::{Filleted, fillet_edges};
-use sweep::test_support::{
-    assert_naming_totality, bored_block_of_arcs, circle_arcs_at_z, cube, cylinder_of_arcs_at,
-    realized, wedge_fill,
-};
+use sweep::test_support::{Cap, assert_naming_totality, cube, keyed, wedge_fill};
 use topo::boolean::BooleanOp;
 use topo::{Body, EdgeKey, validate_geometric};
 
@@ -54,40 +51,48 @@ fn bore_corner() -> f64 {
     wedge_fill((R, 0.0), (1.0, 0.0), (0.0, -1.0), RHO)
 }
 
-/// A bore through a block, with its two rims at stations `lo` and `hi`.
+/// A bore through a block, with its two rims as the builder recorded
+/// them.
 struct Bore {
     what: String,
     body: Body<f64>,
-    lo: f64,
-    hi: f64,
+    rims: [Vec<EdgeKey>; 2],
 }
 
 fn bores() -> Vec<Bore> {
     let mut v: Vec<Bore> = (2..=4)
-        .map(|n| Bore {
-            what: format!("the {n}-arc extruded bore"),
-            body: bored_block_of_arcs(n, L, 1.0, R, tol()),
-            lo: 0.0,
-            hi: 1.0,
+        .map(|n| {
+            let made = keyed::bored_block_of_arcs(n, L, 1.0, R, tol());
+            Bore {
+                what: format!("the {n}-arc extruded bore"),
+                rims: [made.cap_rim(1, Cap::Bottom), made.cap_rim(1, Cap::Top)],
+                body: made.into_body(),
+            }
         })
         .collect();
-    let drill = cylinder_of_arcs_at(2, R, Point2::new(L / 2.0, L / 2.0), -0.5, L + 1.0, tol());
+    let drill =
+        keyed::cylinder_of_arcs_at(2, R, Point2::new(L / 2.0, L / 2.0), -0.5, L + 1.0, tol());
+    let made = keyed::realized(BooleanOp::Subtract, &cube(L, tol()), &drill, tol());
+    // The drill leaves two seam rims, its mouth and its exit: the rim
+    // through the first seam edge, and the rest.
+    let seam = made.seam_edges();
+    let first = topo::query::rim_of(&made, seam[0]).expect("the seam's first rim");
+    let rest: Vec<EdgeKey> = seam.into_iter().filter(|e| !first.contains(e)).collect();
+    let mut second = topo::query::rim_of(&made, rest[0]).expect("the seam's second rim");
+    second.sort();
+    let mut want = rest.clone();
+    want.sort();
+    assert_eq!(second, want, "the drill's seam is two rims");
     v.push(Bore {
         what: "the box minus a cylinder".to_owned(),
-        body: realized(BooleanOp::Subtract, &cube(L, tol()), &drill, tol()),
-        lo: 0.0,
-        hi: L,
+        rims: [first, rest],
+        body: made.into_body(),
     });
     v
 }
 
 fn both_rims(b: &Bore) -> Vec<EdgeKey> {
-    let (lo, hi) = (
-        circle_arcs_at_z(&b.body, b.lo),
-        circle_arcs_at_z(&b.body, b.hi),
-    );
-    assert!(!lo.is_empty() && !hi.is_empty(), "{}: two rims", b.what);
-    [lo, hi].concat()
+    b.rims.concat()
 }
 
 fn one_call(b: &Bore) -> Filleted<f64> {
@@ -127,22 +132,24 @@ fn the_one_call_bore_is_the_sequential_composition_in_both_orders() {
     for b in bores() {
         let v_one = volume(&one_call(&b).body);
         let operand = sweep::test_support::at_rest(&b.body, tol());
-        for (first, second) in [(b.lo, b.hi), (b.hi, b.lo)] {
-            let mid = fillet_edges(&operand, &circle_arcs_at_z(&b.body, first), RHO, tol())
-                .unwrap_or_else(|e| panic!("{}: the z = {first} rim alone, got {e:?}", b.what))
+        for (first, second) in [(0, 1), (1, 0)] {
+            let mid = fillet_edges(&operand, &b.rims[first], RHO, tol())
+                .unwrap_or_else(|e| panic!("{}: rim {first} alone, got {e:?}", b.what))
                 .body;
-            let end = fillet_edges(
-                &sweep::test_support::at_rest(&mid, tol()),
-                &circle_arcs_at_z(&mid, second),
-                RHO,
-                tol(),
-            )
-            .unwrap_or_else(|e| panic!("{}: then the z = {second} rim, got {e:?}", b.what))
-            .body;
+            // The first band leaves the other rim's edges as they were.
+            let kept = &b.rims[second];
+            assert!(
+                kept.iter().all(|&e| mid.get_edge(e).is_some()),
+                "{}: rim {second} survives rim {first}'s band",
+                b.what
+            );
+            let end = fillet_edges(&sweep::test_support::at_rest(&mid, tol()), kept, RHO, tol())
+                .unwrap_or_else(|e| panic!("{}: then rim {second}, got {e:?}", b.what))
+                .body;
             let v_seq = volume(&end);
             assert!(
                 (v_one - v_seq).abs() < 1e-13,
-                "{}: one call {v_one} against z = {first} then z = {second} {v_seq}",
+                "{}: one call {v_one} against rim {first} then rim {second} {v_seq}",
                 b.what
             );
         }

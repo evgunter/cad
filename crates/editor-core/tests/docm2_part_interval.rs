@@ -45,7 +45,10 @@ fn bits<T: Decide + core::fmt::Debug>(b: &Body<T>) -> Vec<String> {
         b.edges().count(),
         b.vertices().count()
     )];
-    let mut s: Vec<String> = b.surfaces().map(|(_, s)| format!("S {s:?}")).collect();
+    let mut s: Vec<String> = b
+        .described_surfaces()
+        .map(|(_, s)| format!("S {s:?}"))
+        .collect();
     let mut c: Vec<String> = b.curves().map(|(_, c)| format!("C {c:?}")).collect();
     let mut p: Vec<String> = b.points().map(|(_, p)| format!("P {p:?}")).collect();
     s.sort();
@@ -165,42 +168,33 @@ enum Rung {
 /// (enclosures scale with ε, so the rungs are the same at each). A
 /// plain-`Interval` extrude of a widened height certifies at ε/4
 /// (DOCM-1's measurement of record); the UNION of the split's halves
-/// does not at ε/10 and ε/16: the glue door reads the cut faces' plane
-/// offset in band (`plane_eq_offset`, an enclosure across zero: ±2.4e-9
-/// at ε/10 at the default ε), so the pair is not glued, and the corner
-/// that reads it one carrier refuses with that reading, its own decision
-/// `bool_faces_parallel` (on main as here). The offset is read at the
-/// pair's extent's centre, which the faces' boundary covers bound, so
-/// the centre is as wide as the carriers read there and the enclosure
-/// halves with the width. ε/32 is the widest width that clears it, and
-/// every narrower rung certifies. The split itself certifies at every
-/// rung: its section edges escalated `carrier_matches_mapped_source` at
-/// ε/10 (an enclosure `[0, 1.0000050e-9]` against the band's zero) while
-/// the box's walls were planes fitted to their boxed corners. The union
-/// clears a rung sooner than on main, at ε/32 where main's cleared at
-/// ε/64 (which stored value narrows its offset is not traced). Each
-/// rung is asserted, so a floor that moves — up or down — reds this
-/// row naming the rung.
+/// certifies from ε/10 down and does not at ε/8, where an edge it mints
+/// reads its far end off its carrier in band (`carrier_endpoint_end`, an
+/// enclosure `[0, 1.0000026e-9]` against the band's zero at the default
+/// ε: the width itself). The glue door's reading of the cut faces' plane
+/// offset is not what stops it: the pair's extent's centre, as wide as
+/// the carriers read there, enters that offset only through the
+/// normals' cross product (read from the formula, not traced). The
+/// split itself certifies at every rung from ε/10: its section edges
+/// escalated `carrier_matches_mapped_source` at ε/10 (an enclosure
+/// `[0, 1.0000050e-9]` against the band's zero) while the box's walls
+/// were planes fitted to their boxed corners. Each rung is asserted, so
+/// a floor that moves, up or down, reds this row naming the rung.
 #[test]
 fn a7_the_width_ladder_of_the_split_of_a_widened_box() {
     let e = Tol::witness().eps();
     let doc = widened_document(e);
     let union = node_where(&doc, |n| matches!(n, Node::Union { .. }));
-    let ladder: [(u32, Rung); 8] = [
+    let ladder: [(u32, Rung); 9] = [
         (
-            10,
+            8,
             Rung::Escalates {
                 node: union,
-                predicate: "plane_eq_offset",
+                predicate: "carrier_endpoint_end",
             },
         ),
-        (
-            16,
-            Rung::Escalates {
-                node: union,
-                predicate: "plane_eq_offset",
-            },
-        ),
+        (10, Rung::Green),
+        (16, Rung::Green),
         (32, Rung::Green),
         (64, Rung::Green),
         (128, Rung::Green),
@@ -242,8 +236,8 @@ fn a7_the_width_ladder_of_the_split_of_a_widened_box() {
     }
 }
 
-/// The divisor of ε the assertion row is pinned at — two rungs under
-/// the floor the ladder measures at the default ε.
+/// The divisor of ε the assertion row is pinned at: well under the
+/// floor the ladder measures at the default ε (ε/10).
 const A7_DIVISOR: f64 = 128.0;
 
 /// **A7 — the corpus document at `Interval`, nominal and widened.** The
