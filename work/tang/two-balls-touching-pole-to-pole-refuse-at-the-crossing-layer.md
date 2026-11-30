@@ -25,3 +25,7 @@ The sweep's edge × face reading (`boolean::reduce`), on an edge whose END lies 
 ## What a fix owes
 
 An edge ending tangent on a face the point-touch door decides a touch with at that end is the vertex's touch, not a pierce: the crossing layer records the end vertex and reads no root along the edge there. Then ∪ is two solids with a vertex–vertex record (pole to pole) or a vertex–face record (the corner on the ball), ∖ returns the operand and ∩ is empty.
+
+## A third pose (the review of PR 7905, the reviewer's measurement)
+
+A ball whose pole is the touch, under a ball poled generically: every op refuses `CurvedPierceUnsupported`. One meridian ends tangent on the other sphere, inside its face.

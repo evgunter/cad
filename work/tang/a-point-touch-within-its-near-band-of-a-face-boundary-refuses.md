@@ -9,7 +9,7 @@ cost: M
 refs: [a-ball-resting-on-a-brick-at-its-pole-refuses-curved-boolean-unsupported]
 ---
 
-Found by the lane closing `a-ball-resting-on-a-brick-at-its-pole-refuses-curved-boolean-unsupported` (branch `tang/ball-on-brick-pole`). Not pinned: the refusals below are the crossing layer's in-band readings, and which one answers moves with ε.
+Found by the lane closing `a-ball-resting-on-a-brick-at-its-pole-refuses-curved-boolean-unsupported` (branch `tang/ball-on-brick-pole`). Pinned by kind in `crates/sweep/tests/a_ball_resting_at_a_point_builds_its_closed_forms.rs`: `a_touch_with_an_edge_in_the_band_of_the_ball_refuses_at_the_crossing_layer` (the edge the sweep reads) and `a_touch_whose_near_band_reaches_an_edge_is_not_glued` (the edge inside the near band that the sweep does not read, where the certificate refuses `Escalated { Sphere(AgainstPlane) }`).
 
 ## Measured
 

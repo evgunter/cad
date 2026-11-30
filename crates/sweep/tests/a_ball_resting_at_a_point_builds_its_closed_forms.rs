@@ -240,19 +240,36 @@ fn two_balls_touching_inside_their_faces_build_their_closed_forms() {
     );
 }
 
+/// The slab, `ball` and a unit brick far from both, united by the n-ary
+/// door: three solids, the touch's one record, the summed volume.
+fn folded(what: &str, ball: &AtRestBody<f64>) {
+    let run = nary_union(&[&slab(), ball, &far()]);
+    assert!(
+        matches!(run.end, topo::NaryEnd::Built),
+        "{what}: {:?}",
+        run.end
+    );
+    let built = run.result().expect("a built run holds its result");
+    assert_eq!(built.body.solids().count(), 3, "{what}: its solids");
+    assert_eq!(built.contacts.len(), 1, "{what}: {:?}", built.contacts);
+    let (v, want) = (volume(&built.body), BALL + BRICK + 1.0);
+    assert!(
+        (v - want).abs() <= 1e-5 * want,
+        "{what}: volume {v}, the members' sum {want}"
+    );
+}
+
 /// A fold step is given the touch its judgement decided at the pole,
 /// and places it against its own faces.
 #[test]
 fn a_third_member_folds_in_beside_a_touch_at_the_pole() {
-    let run = nary_union(&[&slab(), &ball(None), &far()]);
-    assert!(matches!(run.end, topo::NaryEnd::Built), "{:?}", run.end);
+    folded("the pole", &ball(None));
 }
 
 /// As at the pole, the touch inside the ball's face.
 #[test]
 fn a_third_member_folds_in_beside_a_touch_inside_the_face() {
-    let run = nary_union(&[&slab(), &ball(Some(generic())), &far()]);
-    assert!(matches!(run.end, topo::NaryEnd::Built), "{:?}", run.end);
+    folded("off the pole", &ball(Some(generic())));
 }
 
 /// A body revolved about `y`, turned `spin` about that axis and moved
@@ -346,6 +363,11 @@ fn slab_with_a_post() -> AtRestBody<f64> {
     }
 }
 
+/// The pinched union's volume, measured (the post's part inside the
+/// ball has no closed form here): the ball, the brick and the post less
+/// what the post and the ball share.
+const PINCHED: f64 = 36.210_574_6;
+
 /// The union of `ball` and the posted brick, in both orders: one solid,
 /// pinched at the touch, carrying the touch's one record.
 fn pinched(ball: &AtRestBody<f64>) -> Vec<topo::BooleanBody<f64>> {
@@ -355,6 +377,11 @@ fn pinched(ball: &AtRestBody<f64>) -> Vec<topo::BooleanBody<f64>> {
         .map(|(x, y)| match topo::union(x, y, tol()) {
             Ok(BooleanResult::Body(body)) => {
                 assert_eq!(body.body.solids().count(), 1, "one solid, pinched");
+                let v = volume(&body.body);
+                assert!(
+                    (v - PINCHED).abs() <= 1e-5 * PINCHED,
+                    "the pinched union's volume {v}, measured {PINCHED}"
+                );
                 assert_eq!(
                     body.contacts.len(),
                     1,
@@ -412,4 +439,96 @@ fn a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest(
             "the one finding: {findings:?}"
         );
     }
+}
+
+/// The reach the door places a touch's near band on, at the unit ball
+/// (`topo`'s `boolean/point_touch.rs`, `clearance`).
+fn near_band() -> f64 {
+    let m = 2.0 * tol().k() * tol().eps();
+    2.0 * (2.0 * m).sqrt() + m
+}
+
+/// The slab cut back so its top edge at `x = d` runs `d` from the touch.
+fn slab_ending(d: f64) -> AtRestBody<f64> {
+    finished(
+        "the brick",
+        brick::<f64>((-2.0, d), (-3.0, -1.0), (-2.0, 2.0), tol()),
+        tol(),
+    )
+}
+
+/// **The near band's guard.** A brick's edge inside the touch's near
+/// band and clear of the ball by more than the sweep reads: the door
+/// does not glue, the edge writes no event, and the certificate refuses
+/// the touch as it reads it. With the guard placed on the plain band the
+/// door glues here and every op builds. Twice the reach away it builds.
+#[test]
+fn a_touch_whose_near_band_reaches_an_edge_is_not_glued() {
+    let ball = ball(Some(generic()));
+    for e in refusals(&ball, &slab_ending(0.6 * near_band())) {
+        assert!(
+            matches!(
+                e,
+                BooleanError::Escalated {
+                    decision: topo::BooleanDecision::Sphere(topo::SphereQuestion::AgainstPlane),
+                    ..
+                }
+            ),
+            "inside the near band: {e:?}"
+        );
+    }
+    assert!(
+        matches!(
+            topo::union(&ball, &slab_ending(2.0 * near_band()), tol()),
+            Ok(BooleanResult::Body(_))
+        ),
+        "clear of the near band"
+    );
+}
+
+/// An edge within the band of the ball at the touch is the crossing
+/// layer's, which refuses it
+/// (`work/tang/a-point-touch-within-its-near-band-of-a-face-boundary-refuses.md`).
+#[test]
+fn a_touch_with_an_edge_in_the_band_of_the_ball_refuses_at_the_crossing_layer() {
+    // The edge stands `d²/2` over the ball: half the zero band.
+    let d = tol().eps().sqrt();
+    for e in refusals(&ball(Some(generic())), &slab_ending(d)) {
+        assert!(
+            matches!(
+                e,
+                BooleanError::CurvedPierceEscalated { .. }
+                    | BooleanError::CurvedPierceUnsupported { .. }
+            ),
+            "an edge in the band: {e:?}"
+        );
+    }
+}
+
+/// **A plane face a cut made**: the floor of a pocket cut into the slab,
+/// the tool's face turned. A ball of radius 0.4 rests on it, clear of
+/// the pocket's walls, at its closed forms.
+#[test]
+fn a_ball_on_a_pockets_floor_builds_its_closed_forms() {
+    let tool = finished(
+        "the pocket's tool",
+        brick::<f64>((-1.0, 1.0), (-1.5, 0.0), (-1.0, 1.0), tol()),
+        tol(),
+    );
+    let pocketed = match topo::subtract(&slab(), &tool, tol()) {
+        Ok(BooleanResult::Body(body)) => body.body,
+        other => panic!("the pocketed slab: {:?}", other.map(|_| "empty")),
+    };
+    let small = finished(
+        "the small ball",
+        ball_poled(0.4, Vec3::new(0.0, -1.1, 0.0), generic(), tol()),
+        tol(),
+    );
+    closed_forms(
+        "a pocket's floor",
+        &small,
+        &pocketed,
+        (BALL * 0.064, BRICK - 2.0),
+        Record::FaceFace,
+    );
 }

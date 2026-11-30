@@ -106,9 +106,9 @@ enum Form<T: geom_core::Real> {
 /// What a form reads of its touch.
 struct Read<T: geom_core::Real> {
     form: Form<T>,
-    /// The sphere's centre and the smaller radius, for the near band's
-    /// reach.
-    ball: (Point3<T>, T),
+    /// The sphere of the smaller radius, centre and radius, which sizes
+    /// the near band.
+    smaller: (Point3<T>, T),
     arm: geom_core::Lever<T>,
 }
 
@@ -131,7 +131,7 @@ fn read<T: Decide>(
                 height: if outward { s } else { -s },
                 sphere_is_a,
             },
-            ball: (center, radius),
+            smaller: (center, radius),
             arm,
         }
     };
@@ -173,7 +173,7 @@ fn read<T: Decide>(
             },
         ) if sense_a && sense_b => Some(Read {
             form: Form::Spheres(Outside::of((c1, r1), (c2, r2))),
-            ball: (c1, r1.min(r2)),
+            smaller: (c1, r1.min(r2)),
             arm: arm1.min(arm2),
         }),
         _ => None,
@@ -311,7 +311,7 @@ pub(super) fn touch_of<T: Decide>(
         (a, fa),
         (b, fb),
         point,
-        above(read.ball.0, read.ball.1),
+        above(read.smaller.0, read.smaller.1),
         band,
     )?;
     Ok(at.map(|at| PointTouch {
@@ -345,10 +345,69 @@ pub(super) fn given<T: Decide>(
                 (a, fa),
                 (b, fb),
                 point,
-                above(read.ball.0, read.ball.1),
+                above(read.smaller.0, read.smaller.1),
                 band,
             )
         }
         None => Ok(None),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use geom_core::Vec3;
+
+    /// The unit ball about `(0, 0, c)` and the plane `z = 0` stored with
+    /// normal `+z` and sense `outward`: the ball's height over the
+    /// plane's outward side, in either operand order.
+    fn heights(c: f64, outward: bool) -> [f64; 2] {
+        let frame = |at| geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+        let ball = geom::Surface::Sphere {
+            frame: frame(Point3::new(0.0, 0.0, c)),
+            radius: 1.0,
+        };
+        let plane = geom::Surface::Plane {
+            frame: frame(Point3::new(0.0, 0.0, 0.0)),
+        };
+        [
+            read((&ball, true), (&plane, outward)),
+            read((&plane, outward), (&ball, true)),
+        ]
+        .map(|read| match read.expect("a sphere and a plane").form {
+            Form::OnPlane { height, .. } => height,
+            Form::Spheres(_) => panic!("a sphere and a plane read as two spheres"),
+        })
+    }
+
+    /// No door of the kernel builds a plane face of sense false today
+    /// (a cut's floor is stored with its frame turned), and an imported
+    /// or mirrored face may carry one, so the branch is held here: a
+    /// ball on the stored normal's side stands outside a face of sense
+    /// true and inside the material of one of sense false, and the
+    /// reverse below the plane.
+    #[test]
+    fn a_plane_faces_sense_says_which_side_the_ball_stands_outside_on() {
+        assert_eq!(heights(1.0, true), [1.0, 1.0], "above, sense true");
+        assert_eq!(heights(1.0, false), [-1.0, -1.0], "above, sense false");
+        assert_eq!(heights(-1.0, false), [1.0, 1.0], "below, sense false");
+        assert_eq!(heights(-1.0, true), [-1.0, -1.0], "below, sense true");
+    }
+
+    /// A concave sphere face is off the door's lanes.
+    #[test]
+    fn a_concave_sphere_is_off_the_lanes() {
+        let frame = |at| geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+        let ball = |z| geom::Surface::Sphere {
+            frame: frame(Point3::new(0.0, 0.0, z)),
+            radius: 1.0,
+        };
+        let plane = geom::Surface::Plane {
+            frame: frame(Point3::new(0.0, 0.0, 0.0)),
+        };
+        assert!(read((&ball(1.0), false), (&plane, true)).is_none());
+        assert!(read((&ball(1.0), true), (&ball(3.0), false)).is_none());
+        assert!(read((&ball(1.0), true), (&ball(3.0), true)).is_some());
     }
 }

@@ -47,4 +47,6 @@ What stays refused, each typed and on its own row:
 - two balls pole to pole, a brick's corner on a ball: `two-balls-touching-pole-to-pole-refuse-at-the-crossing-layer`;
 - a touch within its near band of a face's boundary: `a-point-touch-within-its-near-band-of-a-face-boundary-refuses`;
 - a ball in a spherical bowl: `a-ball-resting-in-a-spherical-bowl-refuses-spheres-meet`;
+- a touch on the ball's seam meridian away from its poles: `a-point-touch-on-a-balls-seam-meridian-refuses`;
+- a ball clamped between a floor and a lid of one body reads undecidable at tier 3′: CENSUSREAD's `a-ball-clamped-between-a-floor-and-a-lid-of-one-body-reads-census-undecidable`;
 - one solid pinched at a ball's pole reads undecided at tier 3′: evidence added to CENSUSREAD's `a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable`.

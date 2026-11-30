@@ -8347,7 +8347,8 @@ fn given_verdicts<T: Decide>(
 }
 
 /// The row a glued tangency records: the tangency the witness lane
-/// decided along its locus, on the margin that decided it.
+/// decided along its locus, or the point-touch door at its point
+/// ([`point_touch`]), on the margin that decided it.
 fn tangent_row(fa: FaceKey, fb: FaceKey, margin: MarginDiag) -> crate::Coincidence {
     crate::Coincidence {
         cells: [

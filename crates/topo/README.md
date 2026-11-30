@@ -561,21 +561,6 @@ crescents are void is a record, never a junction; where they are
 material (a bore tangent to a face from inside), the line carries two
 coincident cusp edges, wedge 0, one per cusp, and no face–face record.
 
-Two operands that touch only at a point are read the same way, on the
-lanes the census confirms a point touch on (C3): a convex sphere on a
-plane it stands outside of, and two convex spheres outside one another
-(`boolean/point_touch.rs`). The declaration door decides the gap `Zero`
-and `κ_rel` definitely positive and records the decision; the touch is
-glued where its near band, the disc about the point over which the
-carriers stand within the band of one another, is placed inside both
-faces, or inside the plane's face with the point at a vertex of the
-sphere's. The membership decides every op: ∖ returns the operand, ∩ is
-empty, and ∪ is two solids whose touch is a face–face point record
-citing that decision, or, at a vertex, the vertex's own record on the
-face. An n-ary fold step is given the decision and places the point
-against its own faces. A point touch off these lanes, or nearer a
-boundary, refuses typed where the stage that meets it reads it.
-
 The same substrate is the at-rest door: `validate_pseudomanifold` with
 the records the census confirms (`record_at_rest`) in
 `ContactRecords`, no boolean, no zip.
