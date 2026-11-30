@@ -1982,10 +1982,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     let along = |operand, body: &Body<T>, face| -> Result<bool, BooleanError> {
         super::node::wall_sense(outward(operand, body, face)?, node.normal, arm, band)
     };
-    let (a_along, b_along) = (
-        along(Operand::A, a, lead.0)?,
-        along(Operand::B, b, lead.1)?,
-    );
+    let (a_along, b_along) = (along(Operand::A, a, lead.0)?, along(Operand::B, b, lead.1)?);
     let normals_agree = a_along == b_along;
     let sectors = node_run_sectors(node, a_along);
     // Each operand's vertex there, read before either wall is written.
@@ -2006,7 +2003,8 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         fan(Operand::B, b, &sides.1, b_along)?,
     );
     let rays = node.rays();
-    let face_at = |fan: &Option<Fan>, lead, ray: usize| fan.as_ref().map_or(lead, |f| f.ray_face[ray]);
+    let face_at =
+        |fan: &Option<Fan>, lead, ray: usize| fan.as_ref().map_or(lead, |f| f.ray_face[ray]);
     let mut germs = Vec::with_capacity(4);
     for (i, &ray) in rays.iter().enumerate() {
         let faces = (face_at(&fans.0, lead.0, i), face_at(&fans.1, lead.1, i));

@@ -334,7 +334,10 @@ impl ContactAcc {
         partner: Option<VertexKey>,
         (tag, other): NodeTagged,
     ) {
-        let sites = [Some((operand, vertex)), partner.map(|p| (operand.other(), p))];
+        let sites = [
+            Some((operand, vertex)),
+            partner.map(|p| (operand.other(), p)),
+        ];
         for site in sites.into_iter().flatten() {
             let at = self.nodes.entry(site).or_default();
             at.insert(tag);

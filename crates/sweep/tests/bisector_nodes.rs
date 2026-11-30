@@ -10,9 +10,11 @@
 //! - `A∖B` and `B∖A`, `V_A − V∩` and `V_B − V∩`: two solids touching at
 //!   both nodes, each with its own valence-2 vertex there.
 //!
-//! Each operand is turned about its own axis first, so neither wall's
-//! seam passes a node (U2's poses are not these). Rods and bores build
-//! in every pairing: two crossing bores, a slanted bore whose difference
+//! Each operand of those rows is turned about its own axis first, so
+//! neither wall's seam passes a node; the pipe cross's rows leave the
+//! seams where the extrusion puts them, through the nodes, and build
+//! too, each seam adding its two pieces to its node. A rim through a
+//! node refuses typed. Rods and bores build in every pairing: two crossing bores, a slanted bore whose difference
 //! is one solid pinched to itself, and a rod against a bore, each in its
 //! row below. The last row turns the rod within a hair of the bore's
 //! axis, where the walls are glued and no node is read: there the
@@ -158,6 +160,16 @@ fn equal_cylinders_with_meeting_axes_build_every_operation_at_the_closed_forms()
     }
 }
 
+/// The map [`repose`] moves a body by.
+fn repose_map() -> geom_core::Affine3<f64> {
+    let r = geom_core::Affine3::rotation_about_axis(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(1.0, 2.0, 3.0).normalize(),
+        0.7,
+    );
+    geom_core::Affine3::from_parts(r.linear, r.translation + Vec3::new(0.3, -0.45, 0.6))
+}
+
 /// **The same family re-posed**: the nodes move with the operands, and
 /// nothing else changes.
 #[test]
@@ -165,13 +177,7 @@ fn the_family_re_posed_builds_the_same() {
     let theta = 60.0_f64.to_radians();
     let (a, b) = pair(theta, 1.0);
     let (a, b) = (repose(&a), repose(&b));
-    let r = geom_core::Affine3::rotation_about_axis(
-        Point3::new(0.0, 0.0, 0.0),
-        Vec3::new(1.0, 2.0, 3.0).normalize(),
-        0.7,
-    );
-    let place =
-        geom_core::Affine3::from_parts(r.linear, r.translation + Vec3::new(0.3, -0.45, 0.6));
+    let place = repose_map();
     let nodes = [
         place.transform_point(Point3::new(1.0, 0.0, 0.0)),
         place.transform_point(Point3::new(-1.0, 0.0, 0.0)),
@@ -201,22 +207,20 @@ fn rod(z0: f64, z1: f64) -> Body<f64> {
     spin(&b, Vec3::new(0.0, 0.0, 1.0), PHI)
 }
 
-/// **A node on an operand's edge is not this lane's** (U2): where a cap
-/// stands at the axes' meeting point, its rim circle passes through
-/// both nodes, tangent there to the partner wall. With one operand
-/// capped there that touch reads in the band's gap and the circle ×
-/// wall roots escalate, at the rim and the wall; with both, the rims
-/// meet at the nodes, which lie on both
-/// walls' boundaries, and the node pass refuses them. Every operation,
-/// both poses.
+/// **A rim through a node refuses typed**: where a cap stands at the
+/// axes' meeting point, its rim circle passes through both nodes, tangent
+/// there to the partner wall. The sweep splits the rim at each node, and
+/// the node's vertex has the cap's face round it beside the wall's, which
+/// no lane builds yet: `NodeUnbuilt(OnBoundary)`, with one operand capped
+/// there or both. Every operation, both poses.
 #[test]
 fn a_rim_through_the_nodes_refuses_typed() {
     let tol = Tol::witness();
     let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
-    for (what, a, b, at_node) in [
-        ("B's cap", rod(-2.0, 2.0), across(&rod(0.0, 2.0)), false),
-        ("A's cap", rod(0.0, 2.0), across(&rod(-2.0, 2.0)), false),
-        ("both caps", rod(0.0, 2.0), across(&rod(0.0, 2.0)), true),
+    for (what, a, b) in [
+        ("B's cap", rod(-2.0, 2.0), across(&rod(0.0, 2.0))),
+        ("A's cap", rod(0.0, 2.0), across(&rod(-2.0, 2.0))),
+        ("both caps", rod(0.0, 2.0), across(&rod(0.0, 2.0))),
     ] {
         for (pose, a, b) in [
             ("direct", a.clone(), b.clone()),
@@ -229,29 +233,16 @@ fn a_rim_through_the_nodes_refuses_typed() {
                 ("A∖B", topo::subtract(&a, &b, tol)),
                 ("B∖A", topo::subtract(&b, &a, tol)),
             ] {
-                if at_node {
-                    assert!(
-                        matches!(
-                            r,
-                            Err(topo::BooleanError::NodeUnbuilt {
-                                why: topo::NodeWhy::OnBoundary(_),
-                                ..
-                            })
-                        ),
-                        "{what}, {pose}, {op}: the node on both rims, got {r:?}"
-                    );
-                } else {
-                    assert!(
-                        matches!(
-                            r,
-                            Err(topo::BooleanError::CurvedPierceEscalated {
-                                decision: topo::BooleanDecision::ArcCylinderRoots,
-                                ..
-                            })
-                        ),
-                        "{what}, {pose}, {op}: the rim's touch of the wall escalates, got {r:?}"
-                    );
-                }
+                assert!(
+                    matches!(
+                        r,
+                        Err(topo::BooleanError::NodeUnbuilt {
+                            why: topo::NodeWhy::OnBoundary(_),
+                            ..
+                        })
+                    ),
+                    "{what}, {pose}, {op}: a rim through the node, got {r:?}"
+                );
             }
         }
     }
@@ -273,9 +264,9 @@ fn rod_at(z0: f64, z1: f64, phi: f64) -> Body<f64> {
 /// planes:
 ///
 /// - `δ` in the zero band: the two crossings are one, a node on the
-///   edge, which keeps the quadric's door where the roots decide it a
-///   tangency, and escalates on their decision, at the edge and the
-///   wall, where they read it in the band's gap;
+///   edge. A seam is split there and the node minted at the split, every
+///   operation at its closed form; a cap's rim through the node refuses
+///   `NodeUnbuilt(OnBoundary)`;
 /// - `δ` a few bands: their distance in band escalates `VertexOnVertex`
 ///   (or, at a fragment's end, `VertexOnCurvedFace`);
 /// - `δ` beyond the band and short of `√band` (`30·escalate`): each
@@ -306,13 +297,13 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
         2.0 * (s.powi(3) / 3.0 - d * d.acos() + s)
     };
     enum Want {
-        Door,
+        AtTheNode,
         Escalates,
         PastThePierce,
         Builds,
     }
     for (delta, want) in [
-        (0.3 * zero, Want::Door),
+        (0.3 * zero, Want::AtTheNode),
         (4.0 * zero, Want::Escalates),
         (30.0 * escalate, Want::PastThePierce),
         (5.0 * escalate.sqrt(), Want::Builds),
@@ -352,18 +343,22 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
                     ] {
                         let cut = format!("{what} δ = {delta:e}, {pose} ({order}), {op}");
                         match want {
-                            Want::Door => assert!(
+                            Want::AtTheNode if capped => assert!(
                                 matches!(
                                     r,
-                                    Err(topo::BooleanError::CurvedPierceUnsupported { .. }
-                                        | topo::BooleanError::CurvedPierceEscalated {
-                                            decision: topo::BooleanDecision::ArcCylinderRoots,
-                                            ..
-                                        })
+                                    Err(topo::BooleanError::NodeUnbuilt {
+                                        why: topo::NodeWhy::OnBoundary(_),
+                                        ..
+                                    })
                                 ),
-                                "{cut}: one crossing, the quadric's door or a touch on its roots, \
-                                 got {r:?}"
+                                "{cut}: a rim through the node, got {r:?}"
                             ),
+                            Want::AtTheNode => {
+                                let Ok(BooleanResult::Body(out)) = r else {
+                                    panic!("{cut}: the seam through the node builds, got {r:?}");
+                                };
+                                assert_volume(&out.body, closed, &cut);
+                            }
                             Want::Escalates => assert!(
                                 matches!(
                                     r,
@@ -1798,5 +1793,138 @@ fn at_1e_12_the_slanted_bores_refuse_every_cell_and_the_glued_rod_escalates_in_b
                 "along y, 1e-8°, {op} ({order}): escalates its section straddle on an enclosure, got {text}"
             );
         }
+    }
+}
+
+/// A built pipe cross: every operation of `a` and `b`, two unit rods of
+/// length 4 at right angles through the origin, in both operand orders,
+/// against the closed forms (the bicylinder is `16/3`) and the nodes'
+/// shape. `seams` is whether each operand's seams pass through the
+/// nodes.
+fn assert_pipe_cross(
+    a: &Body<f64>,
+    b: &Body<f64>,
+    seams: (bool, bool),
+    nodes: [Point3<f64>; 2],
+    what: &str,
+) {
+    let tol = Tol::witness();
+    let (a, b) = (finished("A", a.clone(), tol), finished("B", b.clone(), tol));
+    let (v_rod, cap) = (4.0 * PI, 16.0 / 3.0);
+    for (x, y, (x_seam, y_seam), order) in [
+        (&a, &b, seams, "A, B"),
+        (&b, &a, (seams.1, seams.0), "B, A"),
+    ] {
+        let cut = |op| format!("{what} ({order}), {op}");
+        // A seam through a node adds its two pieces to the node's four
+        // arcs.
+        let through = usize::from(x_seam) + usize::from(y_seam);
+        let u = built(topo::union(x, y, tol), nodes, &cut("∪"));
+        assert_volume(&u.body, 2.0 * v_rod - cap, &cut("∪"));
+        assert_eq!(
+            u.at_nodes,
+            [vec![4 + 2 * through], vec![4 + 2 * through]],
+            "{}: each node is one vertex, its four arcs and each seam through it",
+            cut("∪")
+        );
+        let i = built(topo::intersect(x, y, tol), nodes, &cut("∩"));
+        assert_volume(&i.body, cap, &cut("∩"));
+        assert_eq!(
+            (
+                i.body.vertices().count(),
+                i.body.edges().count(),
+                i.body.faces().count(),
+                &i.at_nodes
+            ),
+            (2, 4, 4, &[vec![4], vec![4]]),
+            "{}: the bicylinder, V2 E4 F4, no seam piece inside it",
+            cut("∩")
+        );
+        for (got, op) in [(&u, "∪"), (&i, "∩")] {
+            assert_eq!(got.solids, 1, "{}: one solid", cut(op));
+            assert!(
+                got.three_prime.is_ok(),
+                "{}: tier 3′ on its own records: {:?}",
+                cut(op),
+                got.three_prime
+            );
+        }
+        let d = built(topo::subtract(x, y, tol), nodes, &cut("∖"));
+        assert_volume(&d.body, v_rod - cap, &cut("∖"));
+        assert_eq!(d.solids, 2, "{}: two solids", cut("∖"));
+        // Each solid keeps its two arcs at a node, and the minuend's
+        // seam where it passes: the subtrahend's lies outside the result.
+        let valence = 2 + usize::from(x_seam);
+        assert_eq!(
+            d.at_nodes,
+            [vec![valence; 2], vec![valence; 2]],
+            "{}: each node is a vertex of each solid, with the minuend's seam where it passes",
+            cut("∖")
+        );
+        // The two solids touch at the nodes along curved faces
+        // (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+        assert!(
+            d.three_prime
+                .as_ref()
+                .err()
+                .is_some_and(|errs| only_curved_within_reach(&d.body, errs)),
+            "{}: tier 3′ answers the census lane's frontier alone: {:?}",
+            cut("∖"),
+            d.three_prime
+        );
+    }
+}
+
+/// **The pipe cross builds with its seams through the nodes.** An
+/// extruded rod's wall is two half-cylinder faces, its two seam rulings
+/// half a turn apart, so two rods at right angles as extruded put both
+/// operands' seams through both nodes `±x̂`: each node is a vertex of
+/// both operands, in the middle of a seam of each, with two faces of
+/// each wall round it. Turning one rod about its own axis leaves the
+/// other's seams there alone. The sweep splits each seam once at the
+/// node, on the point the section value lists, and the node is minted at
+/// those vertices:
+///
+/// - `∪`: one vertex of valence 8 at each node as extruded (the four
+///   arcs and both seams), 6 with one rod turned;
+/// - `∩`: the bicylinder, V2 E4 F4, valence 4, no seam piece in it;
+/// - `∖`: two solids on one point at each node, each of valence 3 where
+///   the minuend's seam passes and 2 where it does not.
+///
+/// Every operation in both operand orders, each pose beside its
+/// re-posed twin, at the closed-form volumes.
+#[test]
+fn the_pipe_cross_builds_with_its_seams_through_the_nodes() {
+    let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
+    for (what, a, b, seams) in [
+        (
+            "as extruded",
+            rod_at(-2.0, 2.0, 0.0),
+            across(&rod_at(-2.0, 2.0, 0.0)),
+            (true, true),
+        ),
+        (
+            "A's seams",
+            rod_at(-2.0, 2.0, 0.0),
+            across(&rod(-2.0, 2.0)),
+            (true, false),
+        ),
+        (
+            "B's seams",
+            rod(-2.0, 2.0),
+            across(&rod_at(-2.0, 2.0, 0.0)),
+            (false, true),
+        ),
+    ] {
+        let nodes = [Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0)];
+        assert_pipe_cross(&a, &b, seams, nodes, what);
+        let place = repose_map();
+        assert_pipe_cross(
+            &repose(&a),
+            &repose(&b),
+            seams,
+            nodes.map(|n| place.transform_point(n)),
+            &format!("{what}, re-posed"),
+        );
     }
 }

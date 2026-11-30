@@ -21,19 +21,24 @@ use crate::entity::VertexKey;
 enum Placed {
     /// Definitely outside the face: no point of the pair's section.
     Out,
-    /// Strictly inside it.
+    /// Inside it.
     In,
-    /// On the face's boundary, or where its trim gives no verdict.
+    /// Where its trim gives no verdict.
     Unbuilt(super::NodeWhy),
 }
 
-/// [`Placed`] of `node` in `face` of the unmutated operand `body`, the
-/// held placement's read ([`crate::contain::placement_on_carrier`]). The
-/// section puts the node on both walls of the equal pair only to within
-/// the band (each wall's outward radial there is the node's normal to
-/// within `band.escalate()`, as `geom_brep`'s bisector pose asserts), so
-/// it is held in band ([`crate::held::Held::in_band`]). A reading off a
-/// wall is a desync.
+/// [`Placed`] of `node`, which the sweep recorded no vertex of the
+/// operand at, in `face` of the unmutated operand `body`: the side of the
+/// face's boundary it lies on, by the containment door's interior walk
+/// ([`crate::contain::interior_placement_on_carrier`]). Whether an edge
+/// of the wall passes through the node is the sweep's reading, the
+/// separation of the edge's two bisector-plane roots, so the door's own
+/// distance from the boundary is not read again. The section puts the
+/// node on both walls of the equal pair only to within the band (each
+/// wall's outward radial there is the node's normal to within
+/// `band.escalate()`, as `geom_brep`'s bisector pose asserts), so it is
+/// held in band ([`crate::held::Held::in_band`]). A reading off a wall is
+/// a desync.
 fn placed<T: Decide>(
     (operand, body): (Operand, &Body<T>),
     face: crate::entity::FaceKey,
@@ -41,16 +46,14 @@ fn placed<T: Decide>(
     band: Band,
 ) -> Result<Placed, BooleanError> {
     let held = crate::held::Held::in_band(node);
-    match crate::contain::placement_on_carrier(body, face, held, band)
-        .map(|(at, _, _)| at)
+    match crate::contain::interior_placement_on_carrier(body, face, held, band)
         .map_err(|e| super::reduce::esc(e, operand, face))?
     {
         CurvedPlacement::Trim(Some(FaceContainment::Out)) => Ok(Placed::Out),
         CurvedPlacement::Trim(Some(FaceContainment::In)) => Ok(Placed::In),
-        CurvedPlacement::Trim(Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_))) => {
-            Ok(Placed::Unbuilt(super::NodeWhy::OnBoundary(operand)))
-        }
-        CurvedPlacement::Trim(None) => Ok(Placed::Unbuilt(super::NodeWhy::Unplaced(operand))),
+        CurvedPlacement::Trim(
+            None | Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)),
+        ) => Ok(Placed::Unbuilt(super::NodeWhy::Unplaced(operand))),
         CurvedPlacement::OffCarrier => Err(BooleanError::JoinDesync {
             what: "a node of an equal cylinder pair reads off a wall it lies on",
         }),
@@ -142,7 +145,12 @@ pub(super) fn claims(
         claims.of.extend(sites.1.map(|v| ((Operand::B, v), k)));
         claims.groups.push(NodeGroup { tags, sites });
     }
-    let group = |operand, vertex| claims.of.get(&(operand, vertex)).map(|&k| (k, &claims.groups[k]));
+    let group = |operand, vertex| {
+        claims
+            .of
+            .get(&(operand, vertex))
+            .map(|&k| (k, &claims.groups[k]))
+    };
     for operand in Operand::BOTH {
         for c in contacts.on(operand) {
             let Some((_, at)) = group(operand, c.vertex) else {
@@ -226,10 +234,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
         _ => Err(desync("a node's face pair holds no section")),
     };
     for group in &claims.groups {
-        let lead = *group
-            .tags
-            .first()
-            .ok_or(desync("a node no contact tags"))?;
+        let lead = *group.tags.first().ok_or(desync("a node no contact tags"))?;
         let held = held_of(lead.a_face, lead.b_face)?;
         let (_, node) = listed_node(held, lead.up, band)?;
         let faces = |of: fn(&NodeTag) -> crate::entity::FaceKey| {
@@ -511,14 +516,17 @@ fn listed_node<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<(usize, &geom_brep::SectionNode<T>), BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
-    let planes =
-        planes_of(held).ok_or(desync("a node is read on a pair that is not the bisector pose"))?;
+    let planes = planes_of(held).ok_or(desync(
+        "a node is read on a pair that is not the bisector pose",
+    ))?;
     for (n, node) in held.nodes().iter().enumerate() {
         if node_side(planes, node.point, band)? == up {
             return Ok((n, node));
         }
     }
-    Err(desync("a crossing at a node the section's value does not list"))
+    Err(desync(
+        "a crossing at a node the section's value does not list",
+    ))
 }
 
 /// **The node of the pair `wall` of `x` makes with `face` of `y` that
@@ -544,8 +552,9 @@ pub(super) fn node_at<T: Decide + crate::props::AtRestPolicy>(
     let Some(Ok(held)) = sections.held(on_a, on_b) else {
         return Err(desync("a bisector pair's section is not held"));
     };
-    let planes =
-        planes_of(held).ok_or(desync("a node is read on a pair that is not the bisector pose"))?;
+    let planes = planes_of(held).ok_or(desync(
+        "a node is read on a pair that is not the bisector pose",
+    ))?;
     let up = node_side(planes, p, band)?;
     let (_, node) = listed_node(held, up, band)?;
     let tag = NodeTag {
