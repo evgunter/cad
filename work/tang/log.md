@@ -1090,3 +1090,4 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
 - 2026-11-30 — Strut-source fork: all three designers recommend retiring it (labels only until Ev decides). PR 7883 becomes the [ev] question once the lane pushes the agreed README line, the principle sentence and two guard rows.
 - 2026-11-30 — PR 7883 is now [ev]: retire the one-sided cover's structural source (three designers agree; fork-log row 7883 recorded, labels only). Subscribed for Ev's answer.
 - 2026-11-30 — Filed `strut/main-red-the-pncad-facade-neither-carries-nor-lists-profiles-reversed-joint` (P0), found as PR 7883's `test (app)` red after its main merge.
+- 2026-11-30 — U2b fix pass in (one owner per edge through `node_landing`; the panic made unreachable by `Fan::mint_order`). Second review dispatched to the other model on head 05b5dc81b8 (rule 2, M unit). Closed my STRUT reversed_joint row: f7ee1e73e5 fixed it on main.
