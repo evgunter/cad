@@ -190,6 +190,8 @@ mod surfaces_boxes;
 mod surfaces_decoration_certified_coords;
 #[path = "surfaces/m5_pr7_ders3.rs"]
 mod surfaces_m5_pr7_ders3;
+#[path = "surfaces/inversion.rs"]
+mod surfaces_inversion;
 #[path = "surfaces/m5_pr7_surface_projection.rs"]
 mod surfaces_m5_pr7_surface_projection;
 #[path = "surfaces/nurbs_surface.rs"]

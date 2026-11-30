@@ -57,6 +57,7 @@
 pub mod approx;
 pub mod boxes;
 pub mod nurbs;
+pub mod inversion;
 pub mod projection;
 
 use crate::rows::{RingReader, RingSites};
@@ -74,6 +75,9 @@ use crate::frame::Frame;
 use crate::azimuth;
 pub use approx::{ApproxSurface, ApproxWindow, OffsetCertificate, SurfaceDescription, SurfaceSpec};
 pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow};
+pub use inversion::{
+    INVERT_DEPTH, INVERT_MAX_CELLS, INVERT_SAME_FOOT, SurfaceInversion, SurfaceInversionRefusal,
+};
 pub use projection::{SurfaceProjection, SurfaceProjectionInconclusive};
 
 /// An analytic surface — a **complete locus**. Units, the
