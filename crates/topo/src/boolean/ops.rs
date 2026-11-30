@@ -6657,7 +6657,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     // unfilled face.
     let pad = crate::boxes::sweep_pad(band);
     let face_box = |body: &Body<T>, f| Some(crate::boxes::face_box(body, f, pad, band));
-    crate::finish::fed(&mut body, tol, |body| {
+    crate::finish::fed(&mut body, Some(held.contacts), tol, |body| {
         crate::pieces::sort_into_pieces(body, band, tol, T::quad_lane(), Some(&face_box))
     })
     .map_err(|fed| match fed {

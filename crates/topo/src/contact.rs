@@ -365,18 +365,23 @@ pub enum Uncertified {
 
 impl Uncertified {
     /// What stands behind it: the lane's own boundary reads nothing,
-    /// and so do a scalar with no certification lane and a locus the
-    /// drift bound has no soundness argument for (nothing sound is
-    /// read of the pair); a bound the schedule ran to and did not reach
-    /// (the drift's, or the witness's between samples) is a reading
-    /// that ran.
+    /// and neither does a scalar with no certification lane. A bound
+    /// the schedule ran to and did not reach (the drift's, or the
+    /// witness's between samples) is a reading that ran. So is the
+    /// drift gate: it is raised after the sample loop ran and after
+    /// both witnesses and the touch were read
+    /// (`boolean::contact_verify`), for the same drift bound
+    /// [`Self::SagUnreached`] is; and the Boolean refuses to decide such
+    /// a pair (`TangencyUnsupported`), so no door writes a record on
+    /// one and a gate holding one would hold what its deciding door
+    /// refuses to decide.
     #[must_use]
     pub const fn reach(self) -> ContactReach {
         match self {
-            Self::OutsideLane | Self::NoSpanBounds | Self::NoLane | Self::DriftUnargued(_) => {
-                ContactReach::NoLane
+            Self::OutsideLane | Self::NoSpanBounds | Self::NoLane => ContactReach::NoLane,
+            Self::SagUnreached | Self::WitnessUnbounded | Self::DriftUnargued(_) => {
+                ContactReach::Unread
             }
-            Self::SagUnreached | Self::WitnessUnbounded => ContactReach::Unread,
         }
     }
 

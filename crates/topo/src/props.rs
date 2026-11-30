@@ -7534,7 +7534,7 @@ pub trait AtRestPolicy: Decide {
     ///
     /// As [`AtRestPolicy::finish_assembled`], completion's aside.
     fn finish_assembled_completed(
-        assembled: crate::Assembled<Self>,
+        assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished>;
 
@@ -7642,7 +7642,7 @@ pub trait AtRestPolicy: Decide {
     ///
     /// As [`AtRestPolicy::leaf_assembled`], completion's aside.
     fn leaf_assembled_completed(
-        assembled: crate::Assembled<Self>,
+        assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished>;
 
@@ -7830,10 +7830,11 @@ impl AtRestPolicy for f64 {
     }
 
     fn finish_assembled_completed(
-        assembled: crate::Assembled<Self>,
+        assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        crate::AtRestBody::validate_assembled(assembled, tol).map_err(crate::NotFinished::new)
+        crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
+            .map_err(crate::NotFinished::new)
     }
     type Leaf = crate::AtRestBody<Self>;
     const TAKE_FINISHES: bool = false;
@@ -7861,7 +7862,7 @@ impl AtRestPolicy for f64 {
     }
 
     fn leaf_assembled_completed(
-        assembled: crate::Assembled<Self>,
+        assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
         let scope = geom_core::k_stats::Bracket::open();
@@ -8041,10 +8042,11 @@ impl AtRestPolicy for geom_core::Probe {
     }
 
     fn finish_assembled_completed(
-        assembled: crate::Assembled<Self>,
+        assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        crate::AtRestBody::validate_assembled(assembled, tol).map_err(crate::NotFinished::new)
+        crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
+            .map_err(crate::NotFinished::new)
     }
     type Leaf = crate::AtRestBody<Self>;
     const TAKE_FINISHES: bool = false;
@@ -8072,7 +8074,7 @@ impl AtRestPolicy for geom_core::Probe {
     }
 
     fn leaf_assembled_completed(
-        assembled: crate::Assembled<Self>,
+        assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
         let scope = geom_core::k_stats::Bracket::open();
@@ -8247,10 +8249,11 @@ impl AtRestPolicy for geom_core::interval::Interval {
     }
 
     fn finish_assembled_completed(
-        assembled: crate::Assembled<Self>,
+        assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        crate::AtRestBody::validate_assembled(assembled, tol).map_err(crate::NotFinished::new)
+        crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
+            .map_err(crate::NotFinished::new)
     }
     /// The switch's box-scalar arm ([`AtRestPolicy::leaf`]).
     type Leaf = crate::Replay<Self>;
@@ -8265,11 +8268,11 @@ impl AtRestPolicy for geom_core::interval::Interval {
     }
 
     fn leaf_assembled_completed(
-        assembled: crate::Assembled<Self>,
+        assembled: crate::CompletedAssembled<Self>,
         _tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
         Ok(crate::CensusedLeaf {
-            leaf: crate::Replay::of_assembled(assembled)?,
+            leaf: crate::Replay::of_assembled(assembled.into_assembled())?,
             rows: Vec::new(),
             findings: Vec::new(),
         })
@@ -8451,10 +8454,11 @@ where
     }
 
     fn finish_assembled_completed(
-        assembled: crate::Assembled<Self>,
+        assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        crate::AtRestBody::validate_assembled(assembled, tol).map_err(crate::NotFinished::new)
+        crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
+            .map_err(crate::NotFinished::new)
     }
     /// The switch's box-scalar arm ([`AtRestPolicy::leaf`]).
     type Leaf = crate::Replay<Self>;
@@ -8469,11 +8473,11 @@ where
     }
 
     fn leaf_assembled_completed(
-        assembled: crate::Assembled<Self>,
+        assembled: crate::CompletedAssembled<Self>,
         _tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
         Ok(crate::CensusedLeaf {
-            leaf: crate::Replay::of_assembled(assembled)?,
+            leaf: crate::Replay::of_assembled(assembled.into_assembled())?,
             rows: Vec::new(),
             findings: Vec::new(),
         })
@@ -8667,9 +8671,10 @@ where
     /// Tier 2 alone, holding the records the arrivals carried: a dual
     /// runs no census, so it records no touch between them.
     fn finish_assembled_completed(
-        assembled: crate::Assembled<Self>,
+        assembled: crate::CompletedAssembled<Self>,
         _tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
+        let assembled = assembled.into_assembled();
         let built = crate::Built::of(assembled.body).recording(assembled.carried);
         Ok(crate::Censused {
             body: crate::Replay::of(built)?,
@@ -8690,7 +8695,7 @@ where
     }
 
     fn leaf_assembled_completed(
-        assembled: crate::Assembled<Self>,
+        assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
         Self::finish_assembled_completed(assembled, tol).map(|censused| crate::CensusedLeaf {

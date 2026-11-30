@@ -1811,11 +1811,10 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // leaves short has no rows to read, and is the finish's to report:
     // the door answers with the cavity's finish finding set, the
     // refusals beside every other finding.
-    crate::finish::fed(
-        &mut cavity,
-        tol,
-        |_| Ok::<(), core::convert::Infallible>(()),
-    )
+    // The cavity is construction state and holds no record.
+    crate::finish::fed(&mut cavity, None, tol, |_| {
+        Ok::<(), core::convert::Infallible>(())
+    })
     .map_err(|fed| match fed {
         crate::finish::Fed::NotFinished(findings) => ShellError::NotValid { findings },
         crate::finish::Fed::Read(never) => match never {},

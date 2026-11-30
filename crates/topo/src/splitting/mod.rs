@@ -1361,7 +1361,11 @@ where
             // finding set, sorted where the sort reads it whole.
             let not_at_rest =
                 |findings| SplitError::from(SplitFinishError::ResultNotAtRest { side, findings });
-            crate::finish::fed(&mut body, tol, |body| {
+            // No record is handed: the operand's records are carried to
+            // the sides below, once both are sorted, so a side refused
+            // here answers without what its carry would have found
+            // (`work/embed/a-split-sides-refused-finding-set-leaves-out-its-carried-records.md`).
+            crate::finish::fed(&mut body, None, tol, |body| {
                 crate::pieces::sort_into_pieces(
                     body,
                     band,

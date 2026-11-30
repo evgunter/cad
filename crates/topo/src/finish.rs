@@ -119,6 +119,27 @@ pub struct Assembled<T: Real> {
     pub(crate) first_row: u32,
 }
 
+/// **A `⊔`'s graft whose pcurve rows are complete**: the argument of a
+/// scalar's verdict of a graft
+/// ([`AtRestPolicy::finish_assembled_completed`],
+/// [`AtRestPolicy::leaf_assembled_completed`]), as [`Completed`] is of a
+/// body's. It has no public constructor: only the completion
+/// [`AtRestPolicy::finish_assembled`] and [`AtRestPolicy::leaf_assembled`]
+/// run first makes one, so no caller hands a verdict a graft whose rows
+/// were not completed.
+#[derive(Debug)]
+pub struct CompletedAssembled<T: Real> {
+    assembled: Assembled<T>,
+}
+
+impl<T: Real> CompletedAssembled<T> {
+    /// The graft, its rows complete.
+    #[must_use]
+    pub fn into_assembled(self) -> Assembled<T> {
+        self.assembled
+    }
+}
+
 /// **Why an arrival did not join an [`Assembled`]**.
 #[derive(Debug)]
 pub enum AssembleError {
@@ -177,7 +198,8 @@ impl<T: Real> Assembled<T> {
 }
 
 impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
-    /// **This graft, its pcurve rows completed** ([`complete_in_place`]),
+    /// **This graft, its pcurve rows completed** ([`complete_in_place`],
+    /// as a [`CompletedAssembled`]),
     /// and completion's refusals for the door to report: what
     /// [`AtRestPolicy::finish_assembled`] and
     /// [`AtRestPolicy::leaf_assembled`] run first, as the finish of a
@@ -191,9 +213,9 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     pub(crate) fn completed(
         mut self,
         tol: Tol,
-    ) -> Result<(Self, Vec<ValidationError>), NotFinished> {
+    ) -> Result<(CompletedAssembled<T>, Vec<ValidationError>), NotFinished> {
         let refused = complete_in_place(&mut self.body, tol)?;
-        Ok((self, refused))
+        Ok((CompletedAssembled { assembled: self }, refused))
     }
 
     /// **A finished arrival grafted in** at `motion` (`None` where it
@@ -597,12 +619,15 @@ pub(crate) fn complete_in_place<T: AtRestPolicy>(
 /// polygon there, and its cavity questions no rows — is not asked it.
 pub(crate) fn refused_finding_set<T: AtRestPolicy>(
     body: Body<T>,
+    records: Option<&ContactRecords>,
     tol: Tol,
     refused: Vec<ValidationError>,
 ) -> NotFinished {
-    // No record is handed: this reads the findings of a body its door
-    // has already refused, and holds no result.
-    match with_refusals(T::finish(Built::of(body), tol).map(drop), refused.clone()) {
+    // The records the door holds for this body are handed with it, so
+    // the set is the one its finish would answer, record findings
+    // among them.
+    let built = Built::of(body).recording(records.cloned().unwrap_or_default());
+    match with_refusals(T::finish(built, tol).map(drop), refused.clone()) {
         Err(found) => found,
         Ok(()) => NotFinished::new(refused),
     }
@@ -629,12 +654,20 @@ pub(crate) enum Fed<E> {
 /// the set is read off the body `read` left where it read it whole, and
 /// off the body as completion left it where `read` refused.
 ///
+/// `records` is what the door holds for `body` where it feeds the
+/// reader: the finding set is the finish's of the body with them. A
+/// door that has not yet carried its records to this body, or whose
+/// body is construction state, hands `None`,
+/// and its set leaves out what they would find
+/// (`work/embed/a-split-sides-refused-finding-set-leaves-out-its-carried-records.md`).
+///
 /// # Errors
 ///
 /// [`Fed::NotFinished`] holding the finding set, or tiers 1 and 2's;
 /// [`Fed::Read`] holding `read`'s refusal of a completed body.
 pub(crate) fn fed<T: AtRestPolicy, E>(
     body: &mut Body<T>,
+    records: Option<&ContactRecords>,
     tol: Tol,
     read: impl FnOnce(&mut Body<T>) -> Result<(), E>,
 ) -> Result<(), Fed<E>> {
@@ -648,7 +681,7 @@ pub(crate) fn fed<T: AtRestPolicy, E>(
         Err(_) => unread,
     };
     Err(Fed::NotFinished(refused_finding_set(
-        answered, tol, refused,
+        answered, records, tol, refused,
     )))
 }
 
