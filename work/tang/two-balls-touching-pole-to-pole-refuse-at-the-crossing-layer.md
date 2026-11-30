@@ -1,0 +1,31 @@
+---
+id: two-balls-touching-pole-to-pole-refuse-at-the-crossing-layer
+kind: issue
+title: Two balls touching pole to pole, and a brick's corner on a ball, refuse CurvedPierceUnsupported: an edge ending tangent to the partner at the touch is refused before the point-touch door's decision is read
+status: open
+opened: 2026-11-30
+priority: P2
+cost: M
+refs: [a-ball-resting-on-a-brick-at-its-pole-refuses-curved-boolean-unsupported]
+---
+
+Found by the lane closing `a-ball-resting-on-a-brick-at-its-pole-refuses-curved-boolean-unsupported` (branch `tang/ball-on-brick-pole`).
+
+## Measured
+
+- The unit ball about the origin and the ball of radius ½ about `(0, −1.5, 0)`, both poled `+y`, so the two touch pole to pole at `(0, −1, 0)`. Every op in both orders refuses `CurvedPierceUnsupported { operand: A, face: <A's sphere face>, edge: <the seam meridian> }` at ε default, 1e-6 and 1e-12. Pinned by kind in `crates/sweep/tests/a_ball_resting_at_a_point_builds_its_closed_forms.rs`, `point_touches_off_the_doors_lanes_refuse_typed`.
+- The unit ball poled along `(1, 2, 3)` on the brick `[0, 2] × [−3, −1] × [0, 2]`, touching the brick's corner `(0, −1, 0)`: every op in both orders refuses `CurvedPierceUnsupported { face: <the ball's face>, edge: <a top edge of the brick> }` at the default ε (not pinned).
+
+In both an edge of one operand ends on the other's curved face and is tangent to it there: a meridian ending at a pole on the other sphere, a straight edge ending at the corner in the ball's tangent plane. The crossing layer refuses the edge's tangent touch before any vertex is read.
+
+## Where it starts
+
+The sweep's edge × face reading (`boolean::reduce`), on an edge whose END lies on the face with the edge tangent there. A ball's pole on a PLANE face does not meet it: the meridian's end on a plane is read as the vertex on the face, and `boolean::point_touch` decides the touch at that vertex (`Where::AtVertex`). The door's vertex arm admits a sphere's vertex on a plane's face only, because nothing reaches it on any other pair; widen it with the edge reading.
+
+## What a fix owes
+
+An edge ending tangent on a face the point-touch door decides a touch with at that end is the vertex's touch, not a pierce: the crossing layer records the end vertex and reads no root along the edge there. Then ∪ is two solids with a vertex–vertex record (pole to pole) or a vertex–face record (the corner on the ball), ∖ returns the operand and ∩ is empty.
+
+## A third pose (the review of PR 7905, the reviewer's measurement)
+
+A ball whose pole is the touch, under a ball poled generically: every op refuses `CurvedPierceUnsupported`. One meridian ends tangent on the other sphere, inside its face.

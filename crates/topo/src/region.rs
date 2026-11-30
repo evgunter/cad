@@ -8,9 +8,8 @@
 //! ([`landings`]), by the co-surface arm: the edge against the leg's
 //! plane, or the leg against the edge's, as the arm's direction table
 //! fixes, and the root then on both planes' section curves. A spline
-//! edge, which the arm reads by its enclosures alone, is crossed with
-//! the leg's plane by the curve × face table's ring composite, through
-//! the door's spline reader ([`Legs::splines`]).
+//! edge is crossed with the leg's plane by the curve × face table's ring
+//! composite, the table's own arm at the door's scalar.
 //!
 //! # Co-surface carriers
 //!
@@ -181,12 +180,16 @@ pub(crate) fn spline_edge_hit<T: Decide>(
     p: Point3<T>,
     band: Band,
 ) -> Result<bool, RegionRefusal> {
-    let spline_arc = UncrossableCarrier::Spline;
     match SplineArc::new(spline, (edge.t0, edge.t1)) {
-        Some(pieces) => pieced_edge_hit(&pieces, edge, (rows, spline_arc), p, band),
-        None => Err(edge.uncrossable(spline_arc)),
+        Some(pieces) => pieced_edge_hit(&pieces, edge, (rows, SPLINE_ARC), p, band),
+        None => Err(edge.uncrossable(SPLINE_ARC)),
     }
 }
+
+/// The carrier a spline edge's refusal names: a spline arc, at the pieced
+/// reader ([`spline_edge_hit`]) and the ring composite's limits
+/// ([`landings`]) alike.
+const SPLINE_ARC: UncrossableCarrier = UncrossableCarrier::Spline;
 
 /// A path's reason to be set aside.
 pub(crate) type Fault = RayFault<RegionRefusal>;
@@ -339,22 +342,35 @@ impl<T: Decide> QueryFoot<T> {
 /// however near the edge's end it lies (a first leg ends at its corner
 /// short of a vertex every edge's root lies in band of).
 ///
+/// A root past the leg's end, or at an open one, is dropped before its
+/// section is asked: an open end is where the leg stops on its surface's
+/// axis (a sheet's or a cone's apex), and there no curve of the plane is
+/// told from another, so asking first would graze a path its end already
+/// settles. A root the section cannot tell anywhere short of the end
+/// grazes.
+///
 /// # Errors
 ///
 /// A reading in band, a component in band, or a touch sets the path
-/// aside. No landing is read off a refusal.
+/// aside; a limit of the ring composite's blocks it on the edge
+/// ([`RayFault::Blocked`]). No landing is read off a refusal.
 pub(crate) fn landings<T: Decide, D: Legs<T>>(
     door: &D,
     edge: &RegionEdge<T>,
     leg: &Leg<T, D::Course>,
     band: Band,
 ) -> Result<Vec<Landing<T>>, Fault> {
-    use geom_brep::curve_face::{CrossWhy, OnSpan, PoseRefusal};
+    use geom_brep::curve_face::{CrossWhy, OnSpan};
     use geom_brep::curve_pair::MeetFault;
+    use geom_brep::roots::Unsettled;
     let curve = leg.course.curve();
     let on_leg = |y: Point3<T>| -> Result<bool, Fault> {
         on_section(curve.section_of(y, D::COMPONENT, band).map_err(in_band)?)
     };
+    // A point decided past the leg's end, or at an open one, before its
+    // section is asked: where the leg stops (a sheet's or a cone's apex)
+    // no curve of the plane is told from another.
+    let off_leg = |y: Point3<T>| matches!(leg.place(y, D::AT, band), Ok(None));
     // An edge in the leg's plane: run along where it lies on the leg's
     // own curve, read at its middle.
     let in_plane = || -> Result<Vec<Landing<T>>, Fault> {
@@ -369,18 +385,6 @@ pub(crate) fn landings<T: Decide, D: Legs<T>>(
         Ok(Met::InPlane) => return in_plane(),
         Ok(Met::Touch) => return Err(RayFault::Graze),
         Ok(Met::Meets(meetings)) => meetings,
-        // The arm reads a spline by its enclosures alone: the door's own
-        // spline reader crosses it.
-        Err(MeetRefusal::Windows {
-            read: Read::EdgeOverLeg,
-            windows,
-            ..
-        }) if windows
-            .iter()
-            .all(|w| matches!(w.why, CrossWhy::Pose(PoseRefusal::Enclosed))) =>
-        {
-            return spline_landings(door, edge, &curve, on_leg, band);
-        }
         Err(MeetRefusal::Windows {
             read,
             found,
@@ -398,14 +402,33 @@ pub(crate) fn landings<T: Decide, D: Legs<T>>(
                     },
                 ) => {
                     let y = edge.at(geom::mid_param(w.window.0, w.window.1));
-                    Ok(!on_leg(y)? || matches!(leg.place(y, D::AT, band), Ok(None)))
+                    Ok(off_leg(y) || !on_leg(y)?)
+                }
+                // The ring composite's limits (a piece at the floor, a
+                // budget run out, a located crossing off the surface, a
+                // form it cannot build or ends whose sides its count
+                // contradicts) block the path on the edge: no other path
+                // reads the edge better. A tangency or a crease grazes
+                // and a meeting in band sets the path aside on its margin,
+                // below.
+                (
+                    _,
+                    CrossWhy::Method {
+                        door: geom_brep::curve_face::Door::SplineComposite,
+                        fault: fault @ (MeetFault::Unsupported { .. } | MeetFault::Unsettled(_)),
+                    },
+                ) if !matches!(
+                    fault,
+                    MeetFault::Unsettled(Unsettled::Tangency | Unsettled::Crease)
+                ) =>
+                {
+                    Err(RayFault::Blocked(edge.uncrossable(SPLINE_ARC)))
                 }
                 _ => Ok(false),
             })?;
             found
         }
-        Err(MeetRefusal::Section(None)) => return Err(RayFault::Graze),
-        Err(MeetRefusal::Section(Some(diag)) | MeetRefusal::Place(diag)) => {
+        Err(MeetRefusal::Section(diag) | MeetRefusal::Place(diag)) => {
             return Err(in_band(diag));
         }
         Err(MeetRefusal::OffRecord { edge, curve }) => unreachable!(
@@ -413,114 +436,26 @@ pub(crate) fn landings<T: Decide, D: Legs<T>>(
              {edge:?}, the leg's {curve:?}"
         ),
     };
-    Ok(meetings
-        .into_iter()
-        .map(|m| {
-            let (t, sideless) = match m.on_edge {
-                OnSpan::Inside { t } => (t, false),
-                OnSpan::End(geom_brep::curve_pair::SpanEnd::Start) => (edge.t0, true),
-                OnSpan::End(geom_brep::curve_pair::SpanEnd::Stop) => (edge.t1, true),
-            };
-            (m.point, t, sideless)
-        })
-        .collect())
-}
-
-/// **Where a spline edge meets a leg**, which the co-surface arm reads
-/// by the spline's enclosures alone
-/// ([`PoseRefusal::Enclosed`](geom_brep::curve_face::PoseRefusal::Enclosed)):
-/// the ring composite's reading of the edge against the leg's plane, by
-/// the door's spline reader ([`Legs::splines`]). Its crossings strictly
-/// inside the span are landings that read a side. An end the composite
-/// reads near the plane
-/// ([`EndReading::Within`](geom_brep::curve_face::EndReading::Within))
-/// holds the end's meeting somewhere on its stretch to `until`, a
-/// decision the composite made once, on its own margin, and this reads
-/// no other. Where the stretch is the end itself (a crossing the
-/// composite decided at the end, within the band's zero of it in
-/// metres), the meeting is a landing at the end that reads no side, as
-/// the arm places a root within the band of an end. On any other
-/// stretch the meeting may lie anywhere up to `until`, so its place along
-/// the leg is not read, and the leg grazes. Each landing is kept where it lies on
-/// the leg's own section of its plane, as [`OnSurface::meet`] keeps a
-/// root.
-///
-/// Both ends past the band, the crossings' count has the parity of the
-/// ends' sides: an even count where they agree. A count that does not
-/// is a reading of this leg that came out wrong, and blocks it.
-///
-/// # Errors
-///
-/// A door with no spline reader, a reading that runs out of depth or
-/// budget or cannot form, or a parity that does not hold blocks the path
-/// on the edge ([`RayFault::Blocked`]); a tangency, a meeting at a crease
-/// or a near end's stretch past the end grazes; a reading in band sets
-/// the path aside on its margin.
-fn spline_landings<T: Decide, D: Legs<T>>(
-    door: &D,
-    edge: &RegionEdge<T>,
-    curve: &SurfaceCurve<T>,
-    on_leg: impl Fn(Point3<T>) -> Result<bool, Fault>,
-    band: Band,
-) -> Result<Vec<Landing<T>>, Fault> {
-    use geom_brep::curve_face::EndReading;
-    use geom_brep::curve_face::composite::CompositeRefusal;
-    use geom_brep::roots::Unsettled;
-    let blocked = || RayFault::Blocked(edge.uncrossable(UncrossableCarrier::Spline));
-    let (Some(crossings), geom::Curve3::Nurbs(net)) = (door.splines(), &edge.carrier) else {
-        return Err(blocked());
-    };
-    let found = match crossings(net, (edge.t0, edge.t1), &curve.plane_surface(), band) {
-        Ok(found) => found,
-        Err(CompositeRefusal::Escalated(diag)) => return Err(in_band(diag)),
-        Err(CompositeRefusal::Unsettled(Unsettled::Tangency | Unsettled::Crease)) => {
+    let mut out = Vec::with_capacity(meetings.len());
+    for m in meetings {
+        // A root the section could not tell from its plane's other curve
+        // (an axis point) is no meeting past the leg's own end, and grazes
+        // anywhere else.
+        if !m.sided {
+            if off_leg(m.point) {
+                continue;
+            }
             return Err(RayFault::Graze);
         }
-        Err(
-            CompositeRefusal::Unsettled(_)
-            | CompositeRefusal::FaceDegenerate(_)
-            | CompositeRefusal::Unread(_),
-        ) => return Err(blocked()),
-    };
-    if let [EndReading::Past(start), EndReading::Past(stop)] = found.ends
-        && (found.roots.len() % 2 == 1) != (start != stop)
-    {
-        return Err(blocked());
+        let (t, sideless) = match m.on_edge {
+            OnSpan::Inside { t } => (t, false),
+            OnSpan::End(geom_brep::curve_pair::SpanEnd::Start) => (edge.t0, true),
+            OnSpan::End(geom_brep::curve_pair::SpanEnd::Stop) => (edge.t1, true),
+        };
+        out.push((m.point, t, sideless));
     }
-    // A near end's meeting, a landing at the end where its stretch is the
-    // end alone.
-    let at_end = |t: T, reading: EndReading| -> Result<Option<Point3<T>>, Fault> {
-        match reading {
-            EndReading::Past(_) => Ok(None),
-            EndReading::Within { until } if t.point_value() == Some(until) => Ok(Some(edge.at(t))),
-            EndReading::Within { .. } => Err(RayFault::Graze),
-        }
-    };
-    let mut met = Vec::with_capacity(found.roots.len() + 2);
-    met.extend(at_end(edge.t0, found.ends[0])?.map(|y| (edge.t0, y, true)));
-    met.extend(found.roots.into_iter().map(|t| (t, edge.at(t), false)));
-    met.extend(at_end(edge.t1, found.ends[1])?.map(|y| (edge.t1, y, true)));
-    let mut landings = Vec::with_capacity(met.len());
-    for (t, y, sideless) in met {
-        if on_leg(y)? {
-            landings.push((y, t, sideless));
-        }
-    }
-    Ok(landings)
+    Ok(out)
 }
-
-/// **A spline edge's reading against an analytic face's carrier at the
-/// door's scalar**: the curve × face table's ring-composite arm, where the
-/// scalar reads it ([`crate::props::AtRestPolicy::spline_face_reader`]).
-pub(crate) type SplineCrossings<T> = fn(
-    &geom::NurbsCurve3<T>,
-    (T, T),
-    &geom::Surface<T>,
-    Band,
-) -> Result<
-    geom_brep::curve_face::SpanCrossings<T>,
-    geom_brep::curve_face::composite::CompositeRefusal,
->;
 
 /// **A crossing reading's windows, as a path's fault**: a fault among
 /// them is a kernel fault and panics, whatever else stands; otherwise
@@ -926,12 +861,6 @@ pub(crate) trait Legs<T: Decide>: Region<T> {
 
     /// The face's unit outward normal at `y`.
     fn outward(&self, y: Point3<T>) -> Vec3<T>;
-
-    /// The spline reader the door reads a spline edge against a leg by
-    /// ([`spline_landings`]): `None` for a door that admits no spline.
-    fn splines(&self) -> Option<SplineCrossings<T>> {
-        None
-    }
 }
 
 /// A path to read: a leg from `p`, or two through a corner.
@@ -1164,10 +1093,14 @@ impl<T: Decide> Course<T> for Round<T> {
         Ok(Some(self.arc(y)))
     }
 
-    /// Read without a decision. Only a first leg is bounded round a
-    /// circle, and it starts at the query, which the boundary pre-pass
-    /// placed off every edge; an unbounded leg runs along an edge on its
-    /// circle wherever the edge lies.
+    /// Read without a decision: a circle has no behind, so every point of
+    /// it is ahead of the start. A leg round its whole circle runs along an
+    /// edge on it wherever the edge lies. A bounded leg (a first leg to its
+    /// corner, a sheet's meridian to its apex) decides each end of such an
+    /// edge against its own end ([`Leg::short_of_end`]). An edge's end at
+    /// the leg's start reads `0`, short of the end, so the leg grazes, or
+    /// a whole turn, past it; both are true of an edge that ends at the
+    /// start.
     fn reach(&self, y: Point3<T>, _: &'static str, _: Band) -> Result<Option<T>, Fault> {
         Ok(Some(self.arc(y)))
     }

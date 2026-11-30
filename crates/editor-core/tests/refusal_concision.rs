@@ -518,6 +518,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "NodeUnbuilt (an edge along a branch)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::EdgeAlongBranch(topo::Operand::A),
+            },
+        ),
+        (
             "NonFiniteSectorChord",
             BooleanError::NonFiniteSectorChord {
                 vertex: VertexKey::default(),
@@ -696,6 +704,15 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             BooleanError::RimCuspArmUnbuilt {
                 pair: declaration,
                 wedge: WedgeEnd::Slit,
+            },
+        ),
+        (
+            "RimOverlapArmUnbuilt",
+            BooleanError::RimOverlapArmUnbuilt {
+                faces: [
+                    (topo::FaceKey::default(), SurfaceKind::Cylinder),
+                    (topo::FaceKey::default(), SurfaceKind::Torus),
+                ],
             },
         ),
         (
@@ -885,7 +902,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             "Containment(KindUnsupported)",
             PointInSolidError::KindUnsupported {
                 face,
-                kind: SurfaceKind::Nurbs,
+                kind: SurfaceKind::Spindle,
             },
         ),
         (
@@ -903,6 +920,10 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
         (
             "Containment(PartialTorusFace)",
             PointInSolidError::PartialTorusFace { face },
+        ),
+        (
+            "Containment(PartialSplineFace)",
+            PointInSolidError::PartialSplineFace { face },
         ),
         (
             "Containment(EdgeCarrierUnsupported)",
@@ -952,6 +973,7 @@ fn as_the_viewer_shows_it(e: topo::BooleanError) -> String {
         node: editor_core::RecipeNodeId::new(0, 5),
         kind: editor_core::NodeErrorKind::Boolean(e),
         escalations: std::sync::Arc::new(Vec::new()),
+        sym: std::sync::Arc::default(),
     }
     .to_string()
 }

@@ -184,7 +184,8 @@ struct Seat {
 
 /// The ring's side seats (its `SameOpposite` rows), member pair
 /// ordered, with the door's verdict on each, and the seconds the door
-/// took over all of them.
+/// took over all of them. Each seat is asked twice, its two cells
+/// exchanged the second time: red if the verdict follows the order.
 fn side_seats(doc: &ProfileDoc, members: &[RecipeNodeId]) -> (Vec<Seat>, f64) {
     let ev = fixture::run(doc, &Default::default());
     let product = editor_core::product_recorded(doc, &ev, Tol::witness()).expect("gathers");
@@ -202,19 +203,28 @@ fn side_seats(doc: &ProfileDoc, members: &[RecipeNodeId]) -> (Vec<Seat>, f64) {
         }
         let (a, b) = &r.copies;
         let node = doc.operation_of(a.var).expect("a copy's placement");
-        let rows = [r.row.clone()];
-        let proof = editor_core::coincide::prove(
-            doc,
-            &[(node, &rows[..])],
-            None,
-            Tol::witness(),
-            &editor_core::Stop::default(),
-        )
-        .expect("door");
+        // The row as recorded, then with its two cells exchanged.
+        let mut exchanged = r.row.clone();
+        exchanged.cells.reverse();
+        let [proven, proven_exchanged] = [r.row.clone(), exchanged].map(|row| {
+            let proof = editor_core::coincide::prove(
+                doc,
+                &[(node, &[row][..])],
+                None,
+                Tol::witness(),
+                &editor_core::Stop::default(),
+            )
+            .expect("door");
+            matches!(proof[0][0], editor_core::Proof::Structural(_))
+        });
         let (x, y) = (at(a.var), at(b.var));
+        assert_eq!(
+            proven, proven_exchanged,
+            "members {x} and {y}: the seat proves alike whichever cell is read first"
+        );
         seats.push(Seat {
             members: (x.min(y), x.max(y)),
-            proven: matches!(proof[0][0], editor_core::Proof::Structural(_)),
+            proven,
         });
     }
     seats.sort();
@@ -396,6 +406,234 @@ fn a_seat_between_two_constructions_of_one_carrier_proves() {
         (spun.as_slice(), control.as_slice()),
         (&proven[..], &proven[..])
     );
+}
+
+/// A rectangle verb's block on a table polygon's block, each placed
+/// unturned: the rectangle's lower wall and the polygon's upper wall
+/// lie on the plane `y = -h/2`, the rectangle's side spanning `w` and
+/// the polygon's `v`, two variables of one value. Their one side seat.
+fn a_rectangle_on_a_table_polygon() -> Vec<Seat> {
+    let mut doc = ProfileDoc::empty_derived("g-rect-on-table", Tol::witness());
+    let mut params = BTreeMap::new();
+    for (name, value) in [("w", 2.0), ("v", 2.0), ("h", 1.0), ("t", 1.0)] {
+        doc = declare(doc, name, Dimension::Length, value);
+        params.insert(VarName::new(name).unwrap(), Dimension::Length);
+    }
+    let f = |text: &str| editor_core::parse_formula(text, &params).unwrap();
+    let zero = || Formula::zero(Dimension::Length);
+    let loops = [
+        LoopProgram::Rectangle {
+            centre: [f("w / 2"), zero()],
+            width: f("w"),
+            height: f("h"),
+        },
+        LoopProgram::Chain(vec![
+            ProgramStep::At([zero(), f("0 * h - h / 2 - t")]),
+            ProgramStep::LineTo(ProgramTarget::Point([f("v"), f("0 * h - h / 2 - t")])),
+            ProgramStep::LineTo(ProgramTarget::Point([f("v"), f("0 * h - h / 2")])),
+            ProgramStep::LineTo(ProgramTarget::Point([zero(), f("0 * h - h / 2")])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]),
+    ];
+    let mut members = Vec::new();
+    for loop_ in loops {
+        let (d, profile) = insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![loop_],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        let (d, block) = insert(
+            d,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(1.0),
+            },
+        );
+        let body = d.output(block, 0).unwrap();
+        let placed = editor_core::Placed::of(
+            &d,
+            Vec::new(),
+            vec![(
+                Coord::Spin(Some(TargetAxis::Z)),
+                Formula::zero(Dimension::Angle),
+            )],
+        );
+        let node = fixture::place_node(
+            &d,
+            editor_core::BodyRead::plain(Operand::Var(body)),
+            placed.bundle(),
+        );
+        let (d, p) = insert(d, node);
+        doc = fixture::assemble_world_copies(d);
+        members.push(p);
+    }
+    side_seats(&doc, &members).0
+}
+
+/// **A rectangle verb's wall on a table polygon's wall is one plane by
+/// construction.** The two walls' normals are spelled through two
+/// different sides (`w` and `v`), so the seat proves only where the
+/// one-plane reading is zero whichever way each normal is spelled. Red
+/// if the reading multiplies a normal by the orientation it decided.
+#[test]
+fn a_rectangle_verbs_wall_on_a_table_polygons_wall_proves_its_seat() {
+    assert_eq!(
+        a_rectangle_on_a_table_polygon(),
+        [Seat {
+            members: (0, 1),
+            proven: true,
+        }]
+    );
+}
+
+/// Two table polygons side by side, unioned. Their tops (and bottoms)
+/// are flush on one plane and both top sides run the same way along ONE
+/// length `span`, a sum of `terms` variables, so both walls' normals
+/// carry one sign factor; `sloped`, the tops rise along one line and
+/// both carry one sloped chord's quotient normal. Every row of the union
+/// with the door's proof of it.
+fn flush_tops_on_one_long_span(terms: usize, sloped: bool) -> Vec<String> {
+    let mut doc = ProfileDoc::empty_derived("g-flush-tops", Tol::witness());
+    let mut params = BTreeMap::new();
+    let mut names = vec![("h".to_string(), 1.0), ("w".to_string(), 0.25)];
+    names.extend((0..terms).map(|i| (format!("s{i}"), 0.1 + 0.01 * i as f64)));
+    for (name, value) in &names {
+        doc = declare(doc, name, Dimension::Length, *value);
+        params.insert(VarName::new(name).unwrap(), Dimension::Length);
+    }
+    let span = (0..terms)
+        .map(|i| format!("s{i}"))
+        .collect::<Vec<_>>()
+        .join(" + ");
+    let twice = format!("{span} + {span}");
+    let f = |text: &str| editor_core::parse_formula(text, &params).unwrap();
+    let zero = || Formula::zero(Dimension::Length);
+    // The top runs from `(x0, y0)` up to `(x1, y1)`; level where `sloped`
+    // is off, else rising `w` over each span along one line.
+    let quad = |x0: Formula, x1: Formula, y0: &str, y1: &str| {
+        LoopProgram::Chain(vec![
+            ProgramStep::At([x0.clone(), zero()]),
+            ProgramStep::LineTo(ProgramTarget::Point([x1.clone(), zero()])),
+            ProgramStep::LineTo(ProgramTarget::Point([x1, f(y1)])),
+            ProgramStep::LineTo(ProgramTarget::Point([x0, f(y0)])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])
+    };
+    let loops = if sloped {
+        [
+            quad(zero(), f(&span), "h", "h + w"),
+            quad(f(&span), f(&twice), "h + w", "h + w + w"),
+        ]
+    } else {
+        [
+            quad(zero(), f(&span), "h", "h"),
+            quad(f(&span), f(&twice), "h", "h"),
+        ]
+    };
+    let mut blocks = Vec::new();
+    for loop_ in loops {
+        let (d, profile) = insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![loop_],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        let (d, block) = insert(
+            d,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(1.0),
+            },
+        );
+        let body = d.output(block, 0).unwrap();
+        let placed = editor_core::Placed::of(
+            &d,
+            Vec::new(),
+            vec![(
+                Coord::Spin(Some(TargetAxis::Z)),
+                Formula::zero(Dimension::Angle),
+            )],
+        );
+        let node = fixture::place_node(
+            &d,
+            editor_core::BodyRead::plain(Operand::Var(body)),
+            placed.bundle(),
+        );
+        let (d, p) = insert(d, node);
+        doc = d;
+        blocks.push(p);
+    }
+    let (doc, both) = insert(
+        doc,
+        Node::Union {
+            members: editor_core::Bodies::spelled(blocks.iter().map(|&c| c.into()).collect()),
+        },
+    );
+    let ev = fixture::run(&doc, &Default::default());
+    let Some(value) = ev.value(both) else {
+        return vec![format!(
+            "the union did not evaluate: {:?}",
+            ev.usable(both).err().map(|e| format!("{e:?}"))
+        )];
+    };
+    let rows = value.coincidences.to_vec();
+    let proofs = editor_core::coincide::prove(
+        &doc,
+        &[(both, &rows[..])],
+        None,
+        Tol::witness(),
+        &editor_core::Stop::default(),
+    )
+    .expect("door");
+    rows.iter()
+        .zip(&proofs[0])
+        .map(|(row, proof)| {
+            let proof = match proof {
+                editor_core::Proof::Structural(rung) => format!("{rung:?}"),
+                editor_core::Proof::Unproven { residual, recourse } => {
+                    format!("unproven/{:?}/{recourse:?}", residual.replay)
+                }
+            };
+            format!("{:?} {:?} {proof}", row.relation, row.site)
+        })
+        .collect()
+}
+
+/// **Two flush tops whose sides share one long span are one plane by
+/// construction, however long the span is written.** The union's four
+/// flush plane rows are proven by their stored carriers at spans of 1
+/// to 12 terms, the tops level and sloped, and the abutting pair stays
+/// the one unproven row. Red under a plane reading that asks a normal's
+/// square to fold: the shared factor's square passes the term budget
+/// from four terms, and the rows read `unproven/Numeric/Budget`.
+#[test]
+fn flush_tops_sharing_one_long_span_are_proven_at_every_length() {
+    for sloped in [false, true] {
+        for terms in [1, 2, 4, 6, 8, 10, 12] {
+            let rows = flush_tops_on_one_long_span(terms, sloped);
+            let planes: Vec<&str> = rows
+                .iter()
+                .filter(|r| r.contains("PlaneLadder"))
+                .map(|r| r.rsplit(' ').next().unwrap())
+                .collect();
+            assert_eq!(
+                planes,
+                [
+                    "unproven/Numeric/OneConstruction",
+                    "CarrierVerdict",
+                    "CarrierVerdict",
+                    "CarrierVerdict",
+                    "CarrierVerdict",
+                ],
+                "sloped {sloped}, a span of {terms} terms: {rows:?}"
+            );
+        }
+    }
 }
 
 /// **Unmeasured risk, measured**: a ring of 12 on a tilted axis — each

@@ -2,10 +2,14 @@
 id: a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band
 kind: issue
 title: A spline wall's seam ending exactly on another face's edge reads in band at about 1.5–3 ε (CurvedPierceEscalated, Crossing(OnEdge)); klein wall 3 and the bent-tube rim are its witnesses
-status: open
+status: parked
 opened: 2026-11-23
 priority: P0
 cost: M
+branch: splice/seam-on-edge
+design: true
+pr: 7876
+blocked_on: [a-stretch-near-a-faces-boundary-is-read-by-the-boundary-pass-and-the-door]
 ---
 
 

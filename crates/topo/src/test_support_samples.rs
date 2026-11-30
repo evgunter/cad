@@ -321,6 +321,7 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
         S::PartialSphereFace { face },
         S::PartialConeFace { face },
         S::PartialTorusFace { face },
+        S::PartialSplineFace { face },
         S::EdgeCarrierUnsupported {
             face,
             cause: uncrossable(),
@@ -702,6 +703,13 @@ fn certify_errors() -> Vec<CertifyError> {
             verdict: negative_verdict(-1e-7),
         },
         CertifyError::TangentCertificateUnsupported,
+        CertifyError::TangentDriftUnargued {
+            surface: geom::SurfaceKind::Torus,
+        },
+        CertifyError::TangentOrientationFlips {
+            sample: 3,
+            margin: MarginDiag::value(-0.5),
+        },
         CertifyError::Escalated {
             check: CertCheck::Transversality,
             sample: 4,
@@ -3069,6 +3077,7 @@ mod tests {
                     | CertifyError::IntersectionSameSurface { .. }
                     | CertifyError::WrapOnNonPeriodic
                     | CertifyError::TangentCertificateUnsupported
+                    | CertifyError::TangentDriftUnargued { .. }
                     | CertifyError::PeriodicView(_)
                     | CertifyError::Band(_)
                     | CertifyError::Row {

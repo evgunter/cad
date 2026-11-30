@@ -240,7 +240,7 @@ fn r1_the_coaxiality_predicate_is_the_first_to_speak_on_the_tilted_cap() {
 /// battery and carves through the public door, exactly as the same
 /// rim built from two semicircles does: `walk_chains` records each
 /// junction WITH the two links it found incident there
-/// (`battery::Junction`), so the G1 check reads the two tangents that
+/// (`blend::Junction`), so the G1 check reads the two tangents that
 /// actually meet at the vertex. A pairing by list position — the
 /// closing vertex listed first against links `[0, 1, 2]` — reads one
 /// FAR-end tangent per junction and refuses `ChainNotG1` at 120°
