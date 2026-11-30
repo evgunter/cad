@@ -23,14 +23,14 @@ use core::f64::consts::PI;
 use sweep::ExtrudeSide;
 use topo::construction::Construct;
 
-use crate::common::shell_operands::{tube, vessel};
+use crate::common::shell_operands::{TUBE_OUTER_TOP, disc_drum, tube, tube_keyed, vessel};
 use geom::Surface;
 use geom_brep::{EdgeDescription, EdgeDescriptionSpec, MappedCurve, MappedSource};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
 use sweep::blend::fillet_edges;
 use sweep::test_support::{
-    PRISM_V_DEGREE, PRISM_Z, arcs_at, finished, loft_prism_sections, stacked_at, tube_frame,
+    PRISM_V_DEGREE, PRISM_Z, finished, loft_prism_sections, stacked_at, tube_frame,
 };
 use sweep::{
     Extrusion, Revolution, RevolveAxis, TubeWindow, extrude, loft_body, revolve, tube_along_arc,
@@ -425,13 +425,15 @@ fn cylinder_face_at(body: &Body<f64>, radius: f64) -> topo::FaceKey {
 /// silently in either direction.
 #[test]
 fn offsets_preserve_the_authority_census() {
-    // Cap offset: rigid translation. The vessel's declared edge is its
-    // wall's angle-π meridian, which the cap's move re-anchors.
+    // Cap offset: rigid translation. The vessel declares nothing (its
+    // wall's one meridian is the chart's derived seam, and the planar
+    // door refuses to redraw a declared cap arc), so the row holds that
+    // no derived edge turns declared across the move.
     let mut body = vessel(0.5, 0.4);
     let before = authority_census(&body);
     assert!(
-        before.iter().any(|(_, d)| *d),
-        "the vessel must carry declared edges for this row to mean anything"
+        before.iter().all(|(_, d)| !*d),
+        "the vessel declares nothing"
     );
     let cap = plane_face_at(&body, 0.4);
     topo::replace_face_offset(&mut body, cap, 0.05, Tol::witness()).expect("the cap offsets");
@@ -512,16 +514,15 @@ fn rigid_transform_preserves_the_authority_census() {
 fn uncarriable_declarations_refuse_loudly_instead_of_flipping() {
     // (a) Re-describe the outer wall's top rim as a DECLARED image in
     // the wall's own chart, then offset the wall.
-    let mut body = tube(0.4, 0.8, 0.6);
+    let made = tube_keyed(0.4, 0.8, 0.6);
+    let rim = made.one_edge_rim(0, TUBE_OUTER_TOP);
+    let mut body = made.into_body();
     let wall = cylinder_face_at(&body, 0.8);
     let wall_key = body.get_face(wall).unwrap().surface;
-    // The wall's top rim: the fixture selector names the arc by the
-    // radius and station the tube is authored at, and the face-touch
-    // predicate says which side of the annulus this row means.
-    let rim = *arcs_at(&body, 0.8, 0.6)
-        .iter()
-        .find(|k| edge_touches_face(&body, **k, wall))
-        .expect("the outer wall's top rim");
+    assert!(
+        edge_touches_face(&body, rim, wall),
+        "the outer top rim bounds the outer wall"
+    );
     let curve = body
         .get_edge(rim)
         .and_then(|e| body.get_curve_geom(e.curve))
@@ -547,9 +548,9 @@ fn uncarriable_declarations_refuse_loudly_instead_of_flipping() {
         "(a) the meter names it, on a chart image over a cylinder: {err:?}"
     );
 
-    // (b) Give the vessel's declared meridian, a chart image on its
+    // (b) Give the disc drum's declared strut, a chart image on its
     // wall, a rotation-family declaration off its carrier.
-    let mut body = vessel(0.5, 0.4);
+    let mut body = disc_drum(0.5, 0.4);
     let seam = body
         .edges()
         .find(|(_, e)| {
@@ -560,7 +561,7 @@ fn uncarriable_declarations_refuse_loudly_instead_of_flipping() {
                 })
         })
         .map(|(k, _)| k)
-        .expect("the vessel's declared meridian");
+        .expect("the drum's declared strut");
     let curve = body
         .get_edge(seam)
         .and_then(|e| body.get_curve_geom(e.curve))

@@ -71,7 +71,8 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, ShellKey
 
 use super::admit::{CornerFaces, CornerLinks};
 use super::arms::corner_chart;
-use super::battery::{BlendRequest, Link, ball_side, run_battery, sided};
+use super::battery::{BlendRequest, ball_side, run_battery, sided};
+use super::chain::Link;
 use super::surgery::{CORNER_SUPPORT_NOT_PLANAR, disagrees, unbuilt_geometry};
 use super::{BlendError, BlendKind, BlendRefusal};
 use geom_core::Tol;
@@ -170,7 +171,8 @@ impl<T: topo::AtRestPolicy> Blended<T> {
 /// verb-neutral — around: [`BlendError::Band`] when the committed
 /// tolerance admits no ambiguity band;
 /// [`BlendError::NonpositiveSize`] when `radius` is not definitely
-/// positive; any refusal the battery produces;
+/// positive; [`BlendError::SizeBeyondRange`] when it has no finite
+/// upper end; any refusal the battery produces;
 /// [`BlendError::RepeatedEdge`] when the request names one edge
 /// twice; [`BlendError::UnsupportedChain`], [`BlendError::UnbuiltEnd`],
 /// [`BlendError::ObliqueMixedCorner`] or
@@ -263,9 +265,14 @@ fn repeated_edge_gate(edges: &[EdgeKey]) -> Result<(), BlendError> {
 /// INCOMPARABLE case is an arm and not an accident: a poisoned size is
 /// not definitely positive either, and it refuses here with the other
 /// two.
+///
+/// A positive size with no finite upper end refuses
+/// [`BlendError::SizeBeyondRange`]: no ball has an infinite radius, and
+/// the arms would read it as one.
 fn nonpositive_size_gate<T: Bounds>(size: T) -> Result<(), BlendError> {
     match size.lo().partial_cmp(&0.0) {
-        Some(core::cmp::Ordering::Greater) => Ok(()),
+        Some(core::cmp::Ordering::Greater) if size.hi().is_finite() => Ok(()),
+        Some(core::cmp::Ordering::Greater) => Err(BlendError::SizeBeyondRange { size: size.hi() }),
         _ => Err(BlendError::NonpositiveSize { size: size.lo() }),
     }
 }
@@ -446,7 +453,8 @@ pub type Chamfered<T> = Blended<T>;
 /// verb-neutral — around: [`BlendError::Band`] when the committed
 /// tolerance admits no ambiguity band;
 /// [`BlendError::NonpositiveSize`] when `distance` is not definitely
-/// positive; [`BlendError::RepeatedEdge`] when the request names one
+/// positive; [`BlendError::SizeBeyondRange`] when it has no finite
+/// upper end; [`BlendError::RepeatedEdge`] when the request names one
 /// edge twice; [`BlendError::ChamferArmUnsupported`] when a requested
 /// edge's supports are neither both planes nor a cylinder meeting a
 /// plane in a circle about its axis, or the latter's arc lies in a
@@ -506,7 +514,8 @@ mod tests {
 
     use super::super::BlendError;
     use super::super::admit::{AdmittedOpen, CornerFaces, CornerLinks, OpenBand};
-    use super::super::battery::{Chain, ChainClosure, Convexity, Link};
+    use super::super::battery::Convexity;
+    use super::super::chain::{Chain, ChainClosure, Link};
     use crate::test_support::{L, all_links, cube};
 
     /// An empty fan is the corruption refusal; a stale key's `None`

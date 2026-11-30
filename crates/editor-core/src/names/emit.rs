@@ -1549,36 +1549,23 @@ pub(crate) fn rim_between<T: geom_core::Real>(body: &Body<T>, f: FaceKey, g: Fac
 }
 
 /// EVERY edge face `f` and face `g` share, each once, in `f`'s
-/// half-edge order — the walk [`rim_between`] classifies, for a caller
-/// whose premise lets it choose among several by something else (the
-/// boolean pass's chord, [`crate::names::emit_topo`]). Structural
-/// corruption panics exactly as [`rim_between`] documents.
+/// boundary order — [`topo::query::edges_between`], the walk
+/// [`rim_between`] classifies, for a caller whose premise lets it
+/// choose among several by something else (the boolean pass's chord,
+/// [`crate::names::emit_topo`]). Structural corruption panics there.
+///
+/// # Panics
+///
+/// For a dead `f` ([`LIVE_ARGUMENT`]: `f` is the caller's key).
 #[track_caller]
 pub(crate) fn rims_between<T: geom_core::Real>(
     body: &Body<T>,
     f: FaceKey,
     g: FaceKey,
 ) -> Vec<EdgeKey> {
-    let mut found: Vec<EdgeKey> = Vec::new();
-    for he in face_half_edges(body, f) {
-        let Some(mate) = body.mate(he) else {
-            unreachable!("rim walk: unmated half-edge {he:?} of face {f:?}; {TIER1}")
-        };
-        let Some(mate_he) = body.get_half_edge(mate) else {
-            unreachable!(
-                "rim walk: dangling mate {mate:?} of half-edge {he:?} of face {f:?}; {TIER1}"
-            )
-        };
-        let Some(other) = body.get_loop(mate_he.parent_loop) else {
-            unreachable!(
-                "rim walk: dangling loop {:?} of mate {mate:?} of face {f:?}; {TIER1}",
-                mate_he.parent_loop
-            )
-        };
-        if other.face == g && !found.contains(&mate_he.edge) {
-            found.push(mate_he.edge);
-        }
-    }
+    let Some(found) = topo::query::edges_between(body, f, g) else {
+        unreachable!("rim walk: dangling face {f:?}; {LIVE_ARGUMENT}")
+    };
     found
 }
 
@@ -2662,7 +2649,8 @@ mod display_tests {
 /// (`chord_faces` panics instead, a torn body being a kernel bug, and is
 /// asserted by its panic's words).
 ///
-/// The walks: [`rim_between`] and `emit_topo`'s `chord_faces` (half-edge
+/// The walks: [`rim_between`] (through `topo::query::edges_between`)
+/// and `emit_topo`'s `chord_faces` (half-edge
 /// → mate → mate's loop → face), [`face_half_edges`] (face → loop →
 /// cycle) and [`edge_ends`] (edge → half-edge → end).
 /// `topo::Body::face_of_half_edge` answers the last two hops of the first
@@ -2779,7 +2767,7 @@ mod walk_tests {
 
     /// The mate is named but gone: the first hop.
     #[test]
-    #[should_panic(expected = "rim walk: dangling mate")]
+    #[should_panic(expected = "names half-edge")]
     fn the_rim_walk_panics_on_a_dangling_mate() {
         let r = rim1();
         rim_between(&r.without(EntityId::HalfEdge(r.mate)), r.top, r.wall);
@@ -2787,7 +2775,7 @@ mod walk_tests {
 
     /// The mate is live and its loop is gone: the second hop.
     #[test]
-    #[should_panic(expected = "rim walk: dangling loop")]
+    #[should_panic(expected = "'s parent_loop names loop")]
     fn the_rim_walk_panics_on_a_dangling_loop() {
         let r = rim1();
         rim_between(&r.without(r.wall_loop()), r.top, r.wall);

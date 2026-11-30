@@ -323,8 +323,8 @@ fn trio_spine_regularity() {
 fn trio_hostless_annulus_ring_containment() {
     let phi = 11.25f64.to_radians();
     let refuse = |d: f64| -> BlendError {
-        let body = sweep::test_support::bored_cylinder(0.16, d, phi, tol());
-        let arcs = sweep::test_support::z_rim(&body, 1.0, 1.0, false);
+        let body = sweep::test_support::keyed::bored_cylinder(0.16, d, phi, tol());
+        let arcs = body.cap_rim(0, sweep::test_support::Cap::Top);
         sweep::blend::build::fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
             &arcs,
@@ -380,10 +380,10 @@ fn trio_hostless_annulus_ring_containment() {
 #[test]
 fn trio_coaxial_ring_containment_is_answered_by_the_screen() {
     let refuse = |a: f64| -> BlendError {
-        let mut body = sweep::test_support::domed_boss(a, tol());
+        let mut body = sweep::test_support::keyed::domed_boss(a, tol());
         body.merge_coplanar_faces(tol())
             .expect("the pole-split caps repair");
-        let arcs = sweep::test_support::rim_arcs_at(&body, 1.0, 1.0);
+        let arcs = body.rim(0, sweep::test_support::boss_rims::TOP_OUTER);
         sweep::blend::build::fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
             &arcs,
