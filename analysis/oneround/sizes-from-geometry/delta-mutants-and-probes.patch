@@ -1,0 +1,349 @@
+diff --git a/crates/editor-core/src/mate/value.rs b/crates/editor-core/src/mate/value.rs
+index 133528bcf..75ddda038 100644
+--- a/crates/editor-core/src/mate/value.rs
++++ b/crates/editor-core/src/mate/value.rs
+@@ -1645,7 +1645,7 @@ impl<T: SolveScalar> FaceChart<T> {
+             + self.slides[1] * self.slides[1])
+             .sqrt()
+             .upper();
+-        let reach = geom_core::tolerance::session_box_reach_from(origin);
++        let reach = geom_core::sfg_probe::scaled("MATE_CALL", geom_core::tolerance::session_box_reach_from(origin), 0.5);
+         let arm =
+             super::solve::arm_of(reach, [(&on, &self.to)], &self.values()).map_err(unleverable)?;
+         let chart = match Chart::selected(&on, &self.to, self.orient, arm, band) {
+@@ -2160,3 +2160,52 @@ mod tests {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod sfg_mate_probe {
++    use super::*;
++    /// A face chart whose plane's normal stands `theta` off the copy's
++    /// pole: selects, or refuses Backwards.
++    fn selects(theta: f64, orient: Orientation, flip: f64) -> bool {
++        let band = Band::linear(geom_core::Tol::witness()).expect("a band");
++        let n = Vec3::new(theta.sin(), 0.0, flip * theta.cos());
++        let normal = UnitVec3::new(n, topo::query::POSE_UNIT_NORM, band).unwrap();
++        let chart = FaceChart::<f64>::new(
++            PoseValue::Plane { normal, offset: 0.0 },
++            orient,
++            (0.0, None),
++            [0.0, 0.0],
++        );
++        chart.select(band).is_ok()
++    }
++
++    #[test]
++    fn sfg_scan() {
++        let band = Band::linear(geom_core::Tol::witness()).expect("a band");
++        eprintln!("band zero {:e} escalate {:e}", band.zero(), band.escalate());
++        for flip in [1.0, -1.0] {
++            let mut line = String::new();
++            for k in 0..60 {
++                let theta = 1e-14 * 1.5f64.powi(k);
++                line.push(if selects(theta, Orientation::IDENTITY, flip) { 'Y' } else { 'n' });
++            }
++            eprintln!("flip {flip}: {line}");
++        }
++    }
++
++    /// The row the lane did not build: a plane whose normal stands
++    /// `1.5 * escalate / (sqrt(3) E)` off the pole selects; one a
++    /// quarter of that refuses.
++    #[test]
++    fn sfg_row() {
++        let band = Band::linear(geom_core::Tol::witness()).expect("a band");
++        let arm = 3f64.sqrt() * geom_core::tolerance::SESSION_BOX_EXTENT;
++        let theta = 1.5 * band.escalate() / arm;
++        let pole = [1.0, -1.0]
++            .into_iter()
++            .find(|&f| !selects(1e-15, Orientation::IDENTITY, f))
++            .expect("one sense is the pole");
++        assert!(selects(theta, Orientation::IDENTITY, pole), "selects just past the box's arm");
++        assert!(!selects(0.25 * band.zero() / arm, Orientation::IDENTITY, pole), "refuses inside it");
++    }
++}
+diff --git a/crates/geom-brep/src/extent.rs b/crates/geom-brep/src/extent.rs
+index c48d08074..988777122 100644
+--- a/crates/geom-brep/src/extent.rs
++++ b/crates/geom-brep/src/extent.rs
+@@ -258,6 +258,7 @@ impl<T: Real> ExtentBall<T> {
+     #[must_use]
+     pub fn range_along(self, pivot: Point3<T>, dir: Vec3<T>) -> (T, T) {
+         let (c, r) = ((self.center - pivot).dot(dir), self.radius * dir.norm());
++        let r = if geom_core::sfg_probe::mutant("RA") { r * T::from_f64(0.5) } else { r };
+         (c - r, c + r)
+     }
+ 
+diff --git a/crates/geom-core/src/lib.rs b/crates/geom-core/src/lib.rs
+index 93b3e2890..f62373502 100644
+--- a/crates/geom-core/src/lib.rs
++++ b/crates/geom-core/src/lib.rs
+@@ -35,6 +35,7 @@ pub mod real;
+ pub mod rows;
+ pub mod running;
+ pub mod spline;
++pub mod sfg_probe;
+ pub mod structure;
+ pub mod sym;
+ #[cfg(any(test, feature = "test-support"))]
+diff --git a/crates/geom-core/src/sfg_probe.rs b/crates/geom-core/src/sfg_probe.rs
+new file mode 100644
+index 000000000..b7b817023
+--- /dev/null
++++ b/crates/geom-core/src/sfg_probe.rs
+@@ -0,0 +1,13 @@
++//! REVIEW INSTRUMENT (not for merge): env-switched mutants.
++#![allow(missing_docs)]
++static MUTANT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
++
++/// Whether the planted mutant `name` is armed (`SFG_MUT=name`).
++pub fn mutant(name: &str) -> bool {
++    MUTANT.get_or_init(|| std::env::var("SFG_MUT").ok()).as_deref() == Some(name)
++}
++
++/// `x` scaled by `k` where `name` is armed.
++pub fn scaled(name: &str, x: f64, k: f64) -> f64 {
++    if mutant(name) { x * k } else { x }
++}
+diff --git a/crates/geom-core/src/tolerance.rs b/crates/geom-core/src/tolerance.rs
+index b783383c4..3f7defd24 100644
+--- a/crates/geom-core/src/tolerance.rs
++++ b/crates/geom-core/src/tolerance.rs
+@@ -101,7 +101,7 @@ pub const SESSION_BOX_EXTENT: f64 = 1e3;
+ /// no geometry nearer in hand.
+ #[must_use]
+ pub fn session_box_reach_from(distance: f64) -> f64 {
+-    3f64.sqrt() * SESSION_BOX_EXTENT + distance
++    3f64.sqrt() * crate::sfg_probe::scaled("MATE_DOOR", SESSION_BOX_EXTENT, 0.5) + distance
+ }
+ 
+ /// **The admission floor**: the rounding of a short, division-free
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index 308d4fd81..970b75093 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -9613,6 +9613,15 @@ fn tangent_sectors<T: Decide>(
+     let reach = || {
+         crate::cover::face_ball_about(body, f, p, band)
+             .map(geom_brep::ExtentBall::radius)
++            .map(|r| {
++                if geom_core::sfg_probe::mutant("FANC2") {
++                    r * T::from_f64(2.0)
++                } else if geom_core::sfg_probe::mutant("FANC05") {
++                    r * T::from_f64(0.5)
++                } else {
++                    r
++                }
++            })
+             .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))
+     };
+     let held_edge = |e: EdgeKey| holds.contains(&Held::Edge(e));
+diff --git a/crates/topo/src/link.rs b/crates/topo/src/link.rs
+index f4fcca728..be470ae7b 100644
+--- a/crates/topo/src/link.rs
++++ b/crates/topo/src/link.rs
+@@ -2584,6 +2584,13 @@ impl<T: Decide> Link<T> {
+             .iter()
+             .filter_map(|s| s.face.clear)
+             .fold(near, T::min);
++        let ball = if geom_core::sfg_probe::mutant("L2") {
++            ball * T::from_f64(2.0)
++        } else if geom_core::sfg_probe::mutant("L05") {
++            ball * T::from_f64(0.5)
++        } else {
++            ball
++        };
+         let (sectors, faces) = sectors.into_iter().map(|s| (s.sector, s.face)).unzip();
+         Ok(Self {
+             cone: Cone::of(p, sectors)?,
+@@ -2895,6 +2902,13 @@ impl<T: Decide> FaceSector<T> {
+         let far = crate::cover::face_ball_about(body, f, p, band)
+             .map_err(|_| TouchUnread::Corrupt)?
+             .radius();
++        let far = if geom_core::sfg_probe::mutant("FANL2") {
++            far * T::from_f64(2.0)
++        } else if geom_core::sfg_probe::mutant("FANL05") {
++            far * T::from_f64(0.5)
++        } else {
++            far
++        };
+         for length in [radius, far] {
+             if !geom_core::is_finite_length(length) || geom_core::is_zero_length(length, length) {
+                 return Err(TouchUnread::ChordScale);
+@@ -7538,3 +7552,37 @@ mod turn_unread_rows {
+         );
+     }
+ }
++
++#[cfg(test)]
++mod sfg_poison_probe {
++    use super::*;
++
++    /// REVIEW PROBE: a closed sector with no wedge and a poison clear.
++    #[test]
++    fn sfg_poison_clear() {
++        let p = Point3::new(0.0, 0.0, 0.0);
++        let plane = geom::Surface::Plane {
++            frame: geom::Frame::new(p, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
++        };
++        for clear in [Some(f64::NAN), Some(0.7), None] {
++            let sector = FaceSector {
++                sector: Sector {
++                    outward: Vec3::new(0.0, 0.0, 1.0),
++                    apex: p,
++                    wedges: Vec::new(),
++                    closed: true,
++                },
++                face: LinkFace {
++                    surface: plane.clone(),
++                    sense: true,
++                    clear,
++                    tangent: None,
++                },
++            };
++            match Link::of(p, vec![sector]) {
++                Ok(link) => eprintln!("POISON clear {clear:?} -> ball {:?}", link.ball),
++                Err(e) => eprintln!("POISON clear {clear:?} -> refused {e:?}"),
++            }
++        }
++    }
++}
+diff --git a/crates/topo/src/offset_derive.rs b/crates/topo/src/offset_derive.rs
+index 6970e8e03..f0cbf5470 100644
+--- a/crates/topo/src/offset_derive.rs
++++ b/crates/topo/src/offset_derive.rs
+@@ -1247,7 +1247,7 @@ fn plane_wall_section<'w, 's>(
+             };
+             let domain = SsiDomain {
+                 center: origin,
+-                half_extent,
++                half_extent: geom_core::sfg_probe::scaled("S1", half_extent, 1e-6),
+                 extent: extent.length(),
+                 floor_scale: 1.0,
+             };
+@@ -1354,7 +1354,7 @@ fn pair_section<'w, 's>(
+     };
+     let domain = SsiDomain {
+         center: mid,
+-        half_extent: near_a.min(near_b),
++        half_extent: if geom_core::sfg_probe::mutant("S3") { near_a.max(near_b) } else { geom_core::sfg_probe::scaled("S2", near_a.min(near_b), 1e-6) },
+         extent: extent.length(),
+         floor_scale: 1.0,
+     };
+diff --git a/crates/topo/src/ruled_region.rs b/crates/topo/src/ruled_region.rs
+index aa17344de..9e780cfb1 100644
+--- a/crates/topo/src/ruled_region.rs
++++ b/crates/topo/src/ruled_region.rs
+@@ -337,7 +337,12 @@ pub(crate) fn ruled_face_region<T: Decide>(
+                 .collect::<Result<Vec<_>, _>>()
+                 .ok()
+                 .and_then(|covers| covers.into_iter().reduce(geom::cover::Cover::hull));
+-            Some(geom_brep::ExtentBall::of_cover_from(hull.as_ref(), apex))
++            let ball = geom_brep::ExtentBall::of_cover_from(hull.as_ref(), apex);
++            Some(if geom_core::sfg_probe::mutant("APEX") {
++                geom_brep::ExtentBall::unsourced(ball.center(), ball.radius() * T::from_f64(0.5))
++            } else {
++                ball
++            })
+         }
+         Ruled::Cylinder { .. } => None,
+     };
+diff --git a/crates/topo/src/solid_contain.rs b/crates/topo/src/solid_contain.rs
+index 3905cd6ad..464b4d8ba 100644
+--- a/crates/topo/src/solid_contain.rs
++++ b/crates/topo/src/solid_contain.rs
+@@ -1156,7 +1156,7 @@ fn partial_wall<T: Decide>(
+     Ok(FaceGeo::PartialWall {
+         axis,
+         radius,
+-        ball: partial_ball(body, face, anchor, band)?,
++        ball: sfg_shrunk("W1", partial_ball(body, face, anchor, band)?),
+     })
+ }
+ 
+@@ -1176,7 +1176,7 @@ fn partial_cone<T: Decide>(
+     Ok(FaceGeo::PartialCone {
+         axis,
+         half_angle,
+-        ball: partial_ball(body, face, axis.origin, band)?,
++        ball: sfg_shrunk("W2", partial_ball(body, face, axis.origin, band)?),
+     })
+ }
+ 
+@@ -4223,7 +4223,7 @@ pub(crate) fn ray_crossings<T: Decide>(
+                     let p = q + d.get() * t;
+                     match decide(
+                         "bool_cone_partial_reach",
+-                        Margin::of(ball.stand_off(p)),
++                        Margin::of(sfg_neg("NEGC", ball.stand_off(p))),
+                         band,
+                     )
+                     .map_err(escalate)?
+@@ -4268,7 +4268,7 @@ pub(crate) fn ray_crossings<T: Decide>(
+                     }
+                     match decide(
+                         "bool_wall_outline_reach",
+-                        Margin::of(ball.stand_off(q + d.get() * t)),
++                        Margin::of(sfg_neg("NEGW", ball.stand_off(q + d.get() * t))),
+                         band,
+                     )
+                     .map_err(escalate)?
+@@ -5869,3 +5869,19 @@ mod cone_ray_rows {
+         }
+     }
+ }
++
++fn sfg_shrunk<T: Decide>(name: &str, ball: geom_brep::ExtentBall<T>) -> geom_brep::ExtentBall<T> {
++    if geom_core::sfg_probe::mutant(name) {
++        geom_brep::ExtentBall::unsourced(ball.center(), ball.radius() * T::from_f64(0.5))
++    } else {
++        ball
++    }
++}
++
++fn sfg_neg<T: Decide>(name: &str, x: T) -> T {
++    if geom_core::sfg_probe::mutant(name) {
++        -x.abs() - T::from_f64(1e9)
++    } else {
++        x
++    }
++}
+diff --git a/crates/topo/src/solid_contain/partial_rows.rs b/crates/topo/src/solid_contain/partial_rows.rs
+index 5a215f52f..e48951cef 100644
+--- a/crates/topo/src/solid_contain/partial_rows.rs
++++ b/crates/topo/src/solid_contain/partial_rows.rs
+@@ -181,3 +181,32 @@ fn a_partial_cone_refuses_only_inside_its_ball() {
+         through.err()
+     );
+ }
++
++/// REVIEW PROBE: a ray `delta` off a generator of the trimmable cone
++/// cap, read through `face_geo` and `ray_crossings`.
++fn sfg_generator_class(delta: f64) -> String {
++    let alpha = core::f64::consts::FRAC_PI_4;
++    let (body, face) = crate::test_support_fixtures::cone_cap(alpha, 2.0, Tol::witness());
++    let charts = ChartGroups::within(&body, [face]).expect("the face");
++    let geo = face_geo(&body, face, &charts, band()).expect("the cone face");
++    assert!(matches!(geo, FaceGeo::Cone { .. }), "a trimmable cone");
++    let geos = [(face, geo)];
++    let d = Vec3::new((alpha + delta).sin(), 0.0, (alpha + delta).cos());
++    let dir = UnitVec3::new(d, "sfg_probe_dir", band()).expect("a direction");
++    let origin = Point3::new(0.0, 0.3, 0.0) - d * 10.0;
++    let ray = geom::Ray::new(origin, dir);
++    let arm = geom_core::test_support::fixture_lever(30.0);
++    match ray_crossings(&body, &geos, &ray, arm, band(), SCHEDULE_ROWS) {
++        Ok(_) => "ok".to_owned(),
++        Err(RayFault::Graze) => "graze".to_owned(),
++        Err(e) => format!("{e:?}").chars().take(24).collect(),
++    }
++}
++
++#[test]
++fn sfg_generator_scan() {
++    for k in 0..50 {
++        let delta = 1e-13 * 1.6f64.powi(k);
++        eprintln!("GEN {delta:e} {}", sfg_generator_class(delta));
++    }
++}
