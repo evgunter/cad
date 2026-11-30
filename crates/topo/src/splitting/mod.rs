@@ -70,6 +70,9 @@ pub(crate) mod neighborhood;
 pub(crate) use neighborhood::{EntryFault, bound_side};
 mod order;
 pub mod parallel_face;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod parallel_face_rows;
 pub(crate) mod pieced_arc;
 #[cfg(test)]
 pub(crate) mod reassembly;
