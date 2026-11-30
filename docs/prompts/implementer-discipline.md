@@ -263,11 +263,16 @@ for a one-shot comparison artefact once its comparison has been taken.
 **No silent skips.** A bare `return` at some ε reports green having asserted
 nothing; use `test_utils::loud_skip_marker!` so the absence shows in the log.
 
-**A mutant is caught only when its tree built and a named test went red.** A
-mutant table says both for each mutant; a runner that counts a failed command
-as a kill reports a full disk, a killed build or a typo in the edit as a
-caught mutant. Diff the tree clean against
-the head when the run ends: a driver killed mid-run leaves its edit behind.
-Prune stale build directories before a chain of mutant builds, not during it,
-and run one release build at a time: each mutant build is kept until pruned,
-and a chain fills the disk allowance or draws an out-of-memory kill part way.
+**A mutant run counts only where the mutated code built and a named test
+failed.** A mutant is the code with one deliberate defect put in (a guard
+removed, a sign flipped, a bound loosened), run through the tests to show that
+some test notices it; a mutant every test passes names a rule no test pins.
+Lanes and reviewers report these as tables, and a table is taken as the
+evidence that a test can fail. So for each mutant the table says that the
+mutated tree built and which tests failed, by name: a runner that counts a
+failed command as a catch reports a full disk, a killed build or a typo in the
+edit as a defect the tests caught. Diff the tree clean against the head when
+the run ends: a runner killed part way leaves its defect in the tree. Prune
+stale build directories before a chain of mutant builds, not during it, and
+run one release build at a time: each build is kept until pruned, and a chain
+fills the disk allowance or draws an out-of-memory kill part way.
