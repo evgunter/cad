@@ -8,6 +8,7 @@ priority: P2
 cost: M
 closed: 2026-11-30
 branch: formwords/datum-carriage
+pr: 7922
 ---
 
 DESIGN `[placement.datums]` says a mate may read a datum at all-zero

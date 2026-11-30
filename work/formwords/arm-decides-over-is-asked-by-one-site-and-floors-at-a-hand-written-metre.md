@@ -5,6 +5,7 @@ title: Arm::decides_over claims every angle site asks it; one does, and that one
 status: open
 opened: 2026-11-30
 priority: P2
+refs: [7922]
 ---
 
 
