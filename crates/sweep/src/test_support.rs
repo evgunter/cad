@@ -128,7 +128,7 @@ use geom_core::{Affine3, Band, Bounds, Decide, Point2, Point3, Real, RigidMotion
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
 use std::sync::Arc;
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
-use topo::{Body, BooleanInputs, EdgeKey, FaceKey, LeafBody as _, LoopBoundary};
+use topo::{Body, BooleanInputs, EdgeKey, FaceKey, LoopBoundary};
 
 use crate::blend::BlendKind;
 use crate::blend::battery::{BlendRequest, Resolved, resolve_link, run_battery};
@@ -540,14 +540,7 @@ pub fn try_revolved_about_y_at<T: Decide + topo::AtRestPolicy>(
     rev: crate::Revolution<T>,
     tol: Tol,
 ) -> Result<Body<T>, crate::RevolveError> {
-    let profile = Profile::new(SketchPlane::<T>::xy(), vec![bulge_loop(verts)])
-        .validate(tol)
-        .unwrap();
-    let axis = crate::RevolveAxis {
-        origin: Point2::new(T::zero(), T::zero()),
-        dir: Vec2::new(T::zero(), T::one()),
-    };
-    crate::revolve(&profile, axis, rev, tol).map(|r| r.body.into_body())
+    keyed::try_revolved_about_y_at(verts, rev, tol).map(|r| r.body)
 }
 
 /// **A full revolve's one-face ball cut into its two lunes**, in place:
@@ -624,7 +617,21 @@ pub fn two_lunes(body: &mut Body<f64>, tol: Tol) {
 /// profile segment and CLOSED latitude rims. Its equator is the
 /// canonical one-edge closed plane–sphere rim.
 pub fn dome(r: f64, tol: Tol) -> Body<f64> {
-    revolved_about_y(dome_profile(r), crate::Revolution::Full, tol)
+    keyed::dome(r, tol).body
+}
+
+/// [`dome_profile`]'s vertices by the rim each revolves to, for
+/// [`RevolvedBody::rim`] on loop 0. The two BORE rims share radius
+/// `r/2`; the record tells them apart by the vertex that made them.
+pub mod dome_rims {
+    /// `(r/2, 0)`: the bore meets the base.
+    pub const BORE_FOOT: usize = 0;
+    /// `(r, 0)`: the base meets the sphere.
+    pub const EQUATOR: usize = 1;
+    /// `(r·√2/2, r·√2/2)`: the sphere meets the top.
+    pub const SHOULDER: usize = 2;
+    /// `(r/2, r·√2/2)`: the top meets the bore.
+    pub const BORE_MOUTH: usize = 3;
 }
 
 /// [`dome`]'s profile, so a suite can revolve it PARTIALLY for the
@@ -766,14 +773,13 @@ pub fn reflex_edge_and_floor_leg(body: &Body<f64>, (x, y): (f64, f64)) -> [EdgeK
 /// they are not one. Selecting them is a fixture's job; what the door
 /// says about them is the row's subject.
 ///
-/// **The station is `center.y` and nothing else**: this home names a
-/// latitude of a body poled along +y, which is the axis
-/// [`revolved_about_y`] mints and every fixture it builds. A body poled
-/// along z states its stations in `center.z`, so a z-poled fixture
-/// cannot ask this question here and rolls its own scan —
-/// `seed-finder-home-reads-only-the-y-station` carries the sites and
-/// the two shapes a fix could take. The premise is pinned by
-/// `review_blend4_r4_probes::arcs_at_reads_the_y_station_and_nothing_else`.
+/// **Retiring**: a rim is selected by the record its builder returns
+/// ([`RevolvedBody::rim`], [`ExtrudedBody::cap_rim`],
+/// [`RealizedBody`]), and this scan goes once its last caller has moved
+/// (`seed-finder-home-reads-only-the-y-station`). Its station is
+/// `center.y` and nothing else, the premise a posed body breaks and a
+/// record-named rim does not have
+/// (`review_blend4_r4_probes::a_domes_vertex_names_the_same_rim_after_posing`).
 ///
 /// The `1e-9` and the sole [`Bounds`] bound are [`rim_arcs_at`]'s, for
 /// its reasons.
@@ -819,11 +825,18 @@ pub fn waisted(tol: Tol) -> Body<f64> {
 /// exactly representable, so the fixture's enclosures are points at a
 /// certified scalar) through the same doors.
 pub fn waisted_at<T: Decide + topo::AtRestPolicy>(tol: Tol) -> Body<T> {
-    revolved_about_y_at(
-        corners(&[(0.0, 0.0), (1.0, 0.0), (0.5, 0.5), (1.0, 1.0), (0.0, 1.0)]),
-        crate::Revolution::Full,
-        tol,
-    )
+    keyed::waisted_at(tol).body
+}
+
+/// [`waisted`]'s profile vertices by the rim each revolves to, for
+/// [`RevolvedBody::rim`] on loop 0.
+pub mod waisted_rims {
+    /// `(1, 0)`: the base rim, convex.
+    pub const BASE: usize = 1;
+    /// `(0.5, 0.5)`: the waist, concave.
+    pub const WAIST: usize = 2;
+    /// `(1, 1)`: the top rim, convex.
+    pub const TOP: usize = 3;
 }
 
 /// **A flat-floored dome cavity with a bore** — the plane–sphere fold's
@@ -839,25 +852,22 @@ pub fn waisted_at<T: Decide + topo::AtRestPolicy>(tol: Tol) -> Body<T> {
 /// half-spaces, a wedge of 3π/2: CONCAVE. Boss and pip are the other
 /// two mixed quadrants; the dome is the fourth.
 pub fn domed_cavity(tol: Tol) -> Body<f64> {
-    let (big_r, bore, floor) = (0.5_f64, 0.2_f64, 0.3_f64);
-    let y_bore = floor + (big_r.powi(2) - bore.powi(2)).sqrt();
-    // The ceiling arc from the bore's edge down to the rim subtends
-    // `acos(bore / R)` at the centre and bulges AWAY from the centre —
-    // to the left of its downward-outward chord.
-    let theta = (bore / big_r).acos();
-    revolved_about_y(
-        vec![
-            (Point2::new(0.0, 0.0), 0.0),
-            (Point2::new(1.0, 0.0), 0.0),
-            (Point2::new(1.0, 1.0), 0.0),
-            (Point2::new(bore, 1.0), 0.0),
-            (Point2::new(bore, y_bore), -(theta / 4.0).tan()),
-            (Point2::new(big_r, floor), 0.0),
-            (Point2::new(0.0, floor), 0.0),
-        ],
-        crate::Revolution::Full,
-        tol,
-    )
+    keyed::domed_cavity(tol).body
+}
+
+/// [`domed_cavity`]'s profile vertices by the rim each revolves to,
+/// for [`RevolvedBody::rim`] on loop 0.
+pub mod domed_cavity_rims {
+    /// `(1, 0)`: the block's base rim.
+    pub const BASE: usize = 1;
+    /// `(1, 1)`: the block's top rim.
+    pub const TOP: usize = 2;
+    /// `(0.2, 1)`: the bore's mouth in the top.
+    pub const BORE_MOUTH: usize = 3;
+    /// Where the bore meets the ceiling.
+    pub const BORE_FOOT: usize = 4;
+    /// `(0.5, 0.3)`: the floor meets the ceiling — the concave rim.
+    pub const FLOOR: usize = 5;
 }
 
 /// A radius-`r` ball centred at `c` with its polar axis along `+y`:
@@ -1016,20 +1026,7 @@ pub fn extruded<T: Decide + topo::AtRestPolicy>(
     h: T,
     tol: Tol,
 ) -> Body<T> {
-    let pf = Profile::new(plane, loops)
-        .validate(tol)
-        .expect("the fixture's profile is a valid loop set");
-    extrude(
-        &pf,
-        Extrusion::Distance {
-            depth: h,
-            side: crate::ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .expect("the fixture's profile extrudes")
-    .body
-    .into_body()
+    keyed::extruded(plane, loops, h, tol).body
 }
 
 /// The K funnel name a FIXTURE's computed frame axes are decided
@@ -1151,23 +1148,20 @@ pub fn prism_at<T: Decide + topo::AtRestPolicy>(
 /// Its rims, for [`rim_arcs_at`]: sphere-lo `(√3.75, −0.5)`, sphere-hi
 /// `(√3, 1)`, bore-lo `(bore, −0.5)`, bore-hi `(bore, 1)`.
 pub fn sphere_zone(bore: f64, rev: crate::Revolution<f64>, tol: Tol) -> Body<f64> {
-    let big_r = 2.0f64;
-    let (y_lo, y_hi) = (-0.5f64, 1.0f64);
-    let x_lo = (big_r.powi(2) - y_lo.powi(2)).sqrt();
-    let x_hi = (big_r.powi(2) - y_hi.powi(2)).sqrt();
-    let th_lo = (y_lo / big_r).asin();
-    let th_hi = (y_hi / big_r).asin();
-    let bulge = ((th_hi - th_lo) / 4.0).tan();
-    revolved_about_y(
-        vec![
-            (Point2::new(bore, y_lo), 0.0),
-            (Point2::new(x_lo, y_lo), bulge),
-            (Point2::new(x_hi, y_hi), 0.0),
-            (Point2::new(bore, y_hi), 0.0),
-        ],
-        rev,
-        tol,
-    )
+    keyed::sphere_zone(bore, rev, tol).body
+}
+
+/// [`sphere_zone`]'s profile vertices by the rim each revolves to, for
+/// [`RevolvedBody::rim`] on loop 0.
+pub mod sphere_zone_rims {
+    /// `(bore, −0.5)`: the bore's lower rim.
+    pub const BORE_LO: usize = 0;
+    /// `(√3.75, −0.5)`: the sphere's lower rim.
+    pub const SPHERE_LO: usize = 1;
+    /// `(√3, 1)`: the sphere's upper rim.
+    pub const SPHERE_HI: usize = 2;
+    /// `(bore, 1)`: the bore's upper rim.
+    pub const BORE_HI: usize = 3;
 }
 
 /// **The BLEND-1 lantern**: a pole-touching solid of revolution —
@@ -1178,18 +1172,20 @@ pub fn sphere_zone(bore: f64, rev: crate::Revolution<f64>, tol: Tol) -> Body<f64
 /// Its rims, for [`rim_arcs_at`]: neck `(1, 0)`, shoulder
 /// `(0.8, 0.6)`, lip `(0.2, 1.2)`.
 pub fn lantern(tol: Tol) -> Body<f64> {
-    let bulge = (0.6f64.asin() / 4.0).tan();
-    revolved_about_y(
-        vec![
-            (Point2::new(0.0, 0.0), 0.0),
-            (Point2::new(1.0, 0.0), bulge),
-            (Point2::new(0.8, 0.6), 0.0),
-            (Point2::new(0.2, 1.2), 0.0),
-            (Point2::new(0.0, 1.2), 0.0),
-        ],
-        crate::Revolution::Full,
-        tol,
-    )
+    keyed::lantern(tol).body
+}
+
+/// [`lantern`]'s profile vertices by the rim each revolves to, for
+/// [`RevolvedBody::rim`] on loop 0.
+pub mod lantern_rims {
+    /// `(1, 0)`: the neck, where the base meets the belly.
+    pub const NECK: usize = 1;
+    /// `(0.8, 0.6)`: the shoulder, where the belly meets the cone.
+    pub const SHOULDER: usize = 2;
+    /// `(0.2, 1.2)`: the lip, where the cone meets the top.
+    pub const LIP: usize = 3;
+    /// The three, neck to lip.
+    pub const ALL: [usize; 3] = [NECK, SHOULDER, LIP];
 }
 
 // ---------------------------------------------------------------------
@@ -1787,6 +1783,15 @@ pub fn assert_promises_either_side(sentence: &str) {
 /// read it too.
 pub mod cut_trace;
 
+/// Rims named by the record their builder returns: [`RevolvedBody`],
+/// [`ExtrudedBody`], [`RealizedBody`].
+pub mod keyed;
+pub mod rims;
+pub use rims::{
+    Cap, CircleAt, ExtrudedBody, RealizedBody, RevolvedBody, Within, assert_circle,
+    assert_circle_census, assert_closed_circle, circle_edges_on, face_edges,
+};
+
 /// The volume a ball shares with a solid of revolution, by a 1-D
 /// integral of closed forms with its error stated: the lens a cut-in's
 /// rows check their volumes against, from the `sweep` and `mesh` suites.
@@ -1902,15 +1907,22 @@ pub fn bowl(tol: Tol) -> Body<f64> {
     bowl_at(tol)
 }
 
+/// [`bowl`]'s profile vertices by the rim each revolves to, for
+/// [`RevolvedBody::rim`] on loop 0.
+pub mod bowl_rims {
+    /// `(1.5, 0)`: the base meets the outside wall.
+    pub const BASE: usize = 1;
+    /// `(1.5, 1.5)`: the lip.
+    pub const LIP: usize = 2;
+    /// `(1, 1)`: the floor rim, concave and trivalent.
+    pub const FLOOR: usize = 3;
+}
+
 /// [`bowl`] at any scalar: the same five dyadic vertices through the
 /// same doors, so the interval twin differs in the scalar and nothing
 /// else.
 pub fn bowl_at<T: Decide + topo::AtRestPolicy>(tol: Tol) -> Body<T> {
-    revolved_about_y_at(
-        corners(&[(0.0, 0.0), (1.5, 0.0), (1.5, 1.5), (1.0, 1.0), (0.0, 1.0)]),
-        crate::Revolution::Full,
-        tol,
-    )
+    keyed::bowl_at(tol).body
 }
 
 /// **The rolling ball's fill at a wedge, by Pappus** — the general form
@@ -1961,20 +1973,17 @@ pub fn hemisphere_on_flat_base(r: f64, tol: Tol) -> Body<f64> {
     hemisphere_on_flat_base_at(r, tol)
 }
 
+/// [`hemisphere_on_flat_base`]'s profile vertex by the rim it revolves
+/// to, for [`RevolvedBody::rim`] on loop 0.
+pub mod hemisphere_on_flat_base_rims {
+    /// `(r, 0)`: the equator, where the base meets the sphere.
+    pub const EQUATOR: usize = 1;
+}
+
 /// [`hemisphere_on_flat_base`] at any scalar, so the interval twin
 /// differs in the scalar and nothing else.
 pub fn hemisphere_on_flat_base_at<T: Decide + topo::AtRestPolicy>(r: T, tol: Tol) -> Body<T> {
-    // A quarter turn: `tan(theta/4)` at `theta = pi/2`.
-    let bulge = T::from_f64((core::f64::consts::FRAC_PI_2 / 4.0).tan());
-    revolved_about_y_at(
-        vec![
-            (Point2::new(T::zero(), T::zero()), T::zero()),
-            (Point2::new(r, T::zero()), bulge),
-            (Point2::new(T::zero(), r), T::zero()),
-        ],
-        crate::Revolution::Full,
-        tol,
-    )
+    keyed::hemisphere_on_flat_base_at(r, tol).body
 }
 
 /// **The plane×sphere hostless carve's removed volume, by Pappus** — the
@@ -2056,19 +2065,19 @@ pub fn plane_sphere_external_cut(big_r: f64, r: f64) -> f64 {
 /// hostless annulus on a host that also carries a RING, and its DOME rim
 /// `(0.5, 1)` is that ring and so a LADDER. Census: `V=7 E=10 F=6`.
 pub fn boss(up: bool, tol: Tol) -> Body<f64> {
-    // A quarter turn: `tan(theta/4)` at `theta = pi/2`.
-    let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
-    revolved_about_y(
-        vec![
-            (Point2::new(0.0, 0.0), 0.0),
-            (Point2::new(1.0, 0.0), 0.0),
-            (Point2::new(1.0, 1.0), 0.0),
-            (Point2::new(0.5, 1.0), if up { q } else { -q }),
-            (Point2::new(0.0, if up { 1.5 } else { 0.5 }), 0.0),
-        ],
-        crate::Revolution::Full,
-        tol,
-    )
+    keyed::boss(up, tol).body
+}
+
+/// [`boss`]'s profile vertices by the rim each revolves to, for
+/// [`RevolvedBody::rim`] on loop 0 — and [`narrowed_boss`]'s and
+/// [`domed_boss`]'s, which move these vertices and keep their order.
+pub mod boss_rims {
+    /// `(1, 0)`: the base rim, a hostless annulus on a ring-free host.
+    pub const BASE: usize = 1;
+    /// `(1, 1)`: the top outer rim, on a host that also carries a ring.
+    pub const TOP_OUTER: usize = 2;
+    /// `(0.5, 1)`: the dome rim, that ring — a ladder.
+    pub const DOME: usize = 3;
 }
 
 /// **The boss with its flat top narrowed** to outer radius `rr`, so the
@@ -2078,18 +2087,7 @@ pub fn boss(up: bool, tol: Tol) -> Body<f64> {
 /// containment margin against that boundary is `rr − √((0.5 + r)² − r²)`
 /// and `rr` is the dial.
 pub fn narrowed_boss(rr: f64, tol: Tol) -> Body<f64> {
-    let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
-    revolved_about_y(
-        vec![
-            (Point2::new(0.0, 0.0), 0.0),
-            (Point2::new(rr, 0.0), 0.0),
-            (Point2::new(rr, 1.0), 0.0),
-            (Point2::new(0.5, 1.0), q),
-            (Point2::new(0.0, 1.5), 0.0),
-        ],
-        crate::Revolution::Full,
-        tol,
-    )
+    keyed::narrowed_boss(rr, tol).body
 }
 
 /// **The boss with its dome grown** to radius `a`, so the ring the flat
@@ -2098,18 +2096,7 @@ pub fn narrowed_boss(rr: f64, tol: Tol) -> Body<f64> {
 /// outer radius stays 1, so the hostless annulus rim's containment margin
 /// at fillet radius `r` is `(1 − r) − a` and `a` is the dial.
 pub fn domed_boss(a: f64, tol: Tol) -> Body<f64> {
-    let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
-    revolved_about_y(
-        vec![
-            (Point2::new(0.0, 0.0), 0.0),
-            (Point2::new(1.0, 0.0), 0.0),
-            (Point2::new(1.0, 1.0), 0.0),
-            (Point2::new(a, 1.0), q),
-            (Point2::new(0.0, 1.0 + a), 0.0),
-        ],
-        crate::Revolution::Full,
-        tol,
-    )
+    keyed::domed_boss(a, tol).body
 }
 
 /// **The bored cylinder** — one extrude, no boolean. The outer loop is
@@ -2128,13 +2115,7 @@ pub fn domed_boss(a: f64, tol: Tol) -> Body<f64> {
 /// misalignment is why this fixture reaches the closed-form backstop
 /// where every coaxial one is screened first.
 pub fn bored_cylinder(a: f64, d: f64, outer_phi: f64, tol: Tol) -> Body<f64> {
-    let v = |x: f64, y: f64, b: f64| (Point2::new(x, y), b);
-    let outer = bulge_loop(vec![
-        v(outer_phi.cos(), outer_phi.sin(), 1.0),
-        v(-outer_phi.cos(), -outer_phi.sin(), 1.0),
-    ]);
-    let inner = bulge_loop(vec![v(d + a, 0.0, -1.0), v(d - a, 0.0, -1.0)]);
-    extruded(SketchPlane::xy(), vec![outer, inner], 1.0, tol)
+    keyed::bored_cylinder(a, d, outer_phi, tol).body
 }
 
 /// The whole rim at radius `r` in the plane `z = z0` of a `z`-extruded
@@ -2427,7 +2408,7 @@ pub fn rod_section_cut(big_r: f64, flat: f64, r: f64) -> f64 {
 /// As [`cylinder_of_arcs_at`].
 #[must_use]
 pub fn disc_of_arcs(n: usize, r: f64, h: f64, tol: Tol) -> Body<f64> {
-    cylinder_of_arcs_at(n, r, Point2::new(0.0, 0.0), 0.0, h, tol)
+    keyed::disc_of_arcs(n, r, h, tol).body
 }
 
 /// **A cylinder of radius `r` about `(c.x, c.y)`, from station `z0`
@@ -2465,10 +2446,7 @@ pub fn cylinder_of_arcs_at(
 /// fixture bug too.
 #[must_use]
 pub fn bored_block_of_arcs(n: usize, l: f64, h: f64, r: f64, tol: Tol) -> Body<f64> {
-    assert!(2.0 * r < l, "the bore must clear the block's sides");
-    let outer = bulge_loop(square(l));
-    let hole = bulge_loop(arc_polygon(n, r, Point2::new(l / 2.0, l / 2.0)));
-    extruded(SketchPlane::xy(), vec![outer, hole], h, tol)
+    keyed::bored_block_of_arcs(n, l, h, r, tol).body
 }
 
 /// **A boss on a block**: the cube of side `l` at the origin, unioned
@@ -2484,12 +2462,74 @@ pub fn bored_block_of_arcs(n: usize, l: f64, h: f64, r: f64, tol: Tol) -> Body<f
 /// fixture bugs.
 #[must_use]
 pub fn boss_of_arcs(n: usize, l: f64, r: f64, z0: f64, h: f64, tol: Tol) -> Body<f64> {
-    assert!(
-        z0 < l && z0 + h > l,
-        "the boss must start inside the block and protrude"
-    );
-    let boss = cylinder_of_arcs_at(n, r, Point2::new(l / 2.0, l / 2.0), z0, h, tol);
-    realized(BooleanOp::Union, &cube(l, tol), &boss, tol)
+    keyed::boss_of_arcs(n, l, r, z0, h, tol).into_body()
+}
+
+/// [`boss_of_arcs`]'s body and the records its two rims are read from
+/// ([`keyed::boss_of_arcs`]): the FOOT is the union's seam, the TOP the
+/// boss's own top rim carried through the union. Each is read when it
+/// is asked for, so a caller that wants only the body asks nothing of
+/// either.
+#[derive(Debug)]
+pub struct BossOfArcs {
+    made: RealizedBody,
+    /// The boss operand's top-cap edges, as its extrusion recorded them.
+    boss_top: Vec<EdgeKey>,
+}
+
+impl BossOfArcs {
+    /// The boolean's record ([`RealizedBody`]).
+    #[must_use]
+    pub fn made(&self) -> &RealizedBody {
+        &self.made
+    }
+
+    /// The boss's foot rim, in the block's top face: the union's seam.
+    ///
+    /// # Panics
+    ///
+    /// Where the seam is not one rim ([`RealizedBody::seam_rim`]).
+    #[must_use]
+    pub fn foot(&self) -> Vec<EdgeKey> {
+        self.made.seam_rim()
+    }
+
+    /// The boss's top rim, carried through the union.
+    ///
+    /// # Panics
+    ///
+    /// As [`RealizedBody::b_rim`].
+    #[must_use]
+    pub fn top(&self) -> Vec<EdgeKey> {
+        self.made.b_rim(&self.boss_top)
+    }
+
+    /// The body, the records given up.
+    #[must_use]
+    pub fn into_body(self) -> Body<f64> {
+        self.made.into_body()
+    }
+}
+
+impl core::ops::Deref for BossOfArcs {
+    type Target = Body<f64>;
+    fn deref(&self) -> &Body<f64> {
+        &self.made
+    }
+}
+
+impl core::ops::DerefMut for BossOfArcs {
+    fn deref_mut(&mut self) -> &mut Body<f64> {
+        &mut self.made
+    }
+}
+
+impl topo::test_support::Finishing for BossOfArcs {
+    type Scalar = f64;
+    #[track_caller]
+    fn finished(self, what: &str, tol: Tol) -> <f64 as topo::AtRestPolicy>::Finished {
+        topo::test_support::Finishing::finished(self.made, what, tol)
+    }
 }
 
 /// **A pocket in a block**: the cube of side `l` at the origin, minus
@@ -2505,12 +2545,74 @@ pub fn boss_of_arcs(n: usize, l: f64, r: f64, z0: f64, h: f64, tol: Tol) -> Body
 /// fixture bugs.
 #[must_use]
 pub fn pocket_of_arcs(n: usize, l: f64, r: f64, floor: f64, tol: Tol) -> Body<f64> {
-    assert!(
-        floor < l,
-        "the pocket's floor must sit below the block's top"
-    );
-    let tool = cylinder_of_arcs_at(n, r, Point2::new(l / 2.0, l / 2.0), floor, l, tol);
-    realized(BooleanOp::Subtract, &cube(l, tol), &tool, tol)
+    keyed::pocket_of_arcs(n, l, r, floor, tol).into_body()
+}
+
+/// [`pocket_of_arcs`]'s body and the records its two rims are read
+/// from ([`keyed::pocket_of_arcs`]): the MOUTH is the subtract's seam,
+/// the FLOOR the tool's bottom rim carried through the subtract. Each
+/// is read when it is asked for.
+#[derive(Debug)]
+pub struct PocketOfArcs {
+    made: RealizedBody,
+    /// The tool operand's bottom-cap edges, as its extrusion recorded
+    /// them.
+    tool_bottom: Vec<EdgeKey>,
+}
+
+impl PocketOfArcs {
+    /// The boolean's record ([`RealizedBody`]).
+    #[must_use]
+    pub fn made(&self) -> &RealizedBody {
+        &self.made
+    }
+
+    /// The pocket's mouth rim, in the block's top face: the seam.
+    ///
+    /// # Panics
+    ///
+    /// Where the seam is not one rim ([`RealizedBody::seam_rim`]).
+    #[must_use]
+    pub fn mouth(&self) -> Vec<EdgeKey> {
+        self.made.seam_rim()
+    }
+
+    /// The pocket's floor rim: the tool's bottom rim, carried through.
+    ///
+    /// # Panics
+    ///
+    /// As [`RealizedBody::b_rim`].
+    #[must_use]
+    pub fn floor(&self) -> Vec<EdgeKey> {
+        self.made.b_rim(&self.tool_bottom)
+    }
+
+    /// The body, the records given up.
+    #[must_use]
+    pub fn into_body(self) -> Body<f64> {
+        self.made.into_body()
+    }
+}
+
+impl core::ops::Deref for PocketOfArcs {
+    type Target = Body<f64>;
+    fn deref(&self) -> &Body<f64> {
+        &self.made
+    }
+}
+
+impl core::ops::DerefMut for PocketOfArcs {
+    fn deref_mut(&mut self) -> &mut Body<f64> {
+        &mut self.made
+    }
+}
+
+impl topo::test_support::Finishing for PocketOfArcs {
+    type Scalar = f64;
+    #[track_caller]
+    fn finished(self, what: &str, tol: Tol) -> <f64 as topo::AtRestPolicy>::Finished {
+        topo::test_support::Finishing::finished(self.made, what, tol)
+    }
 }
 
 /// **The realized boolean of two fixtures, as a body** — each operand
@@ -2526,20 +2628,7 @@ pub fn pocket_of_arcs(n: usize, l: f64, r: f64, floor: f64, tol: Tol) -> Body<f6
 /// answer.
 #[must_use]
 pub fn realized(op: BooleanOp, a: &Body<f64>, b: &Body<f64>, tol: Tol) -> Body<f64> {
-    boolean_op_with(
-        op,
-        &finished("the fixture's operand A", a.clone(), tol),
-        &finished("the fixture's operand B", b.clone(), tol),
-        &BooleanInputs::default(),
-        SweepStrategy::Realized,
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("the fixture's {op:?} builds, got {e}"))
-    .body()
-    .expect("the fixture's boolean is a body")
-    .body
-    .clone()
-    .into_body()
+    keyed::realized(op, a, b, tol).body
 }
 
 /// The bulged vertices of an OPEN run of `k` equal arcs of the circle

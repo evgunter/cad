@@ -74,41 +74,14 @@
 //!   vec }` over a whole range; **bottom rims** minted as `MappedSource::PlacedSegment` at
 //!   the sketch placement; **top rims** minted as `PlacedSegment` at
 //!   the placement translated by `w` (PR 3's binding handoff).
-//! - **Profile-corner joins**: once both side faces of a join exist,
-//!   the join (strut) edge upgrades to `Intersection { pair,
-//!   witness }` through `topo`'s restatement door (`Body::restate_stored_edge`)
-//!   (mint-time `Intersection` is impossible — the surfaces don't exist
-//!   yet). The choice is `geom_brep::classify_dihedral` at the strut
-//!   midpoint with the strut chord as extent: Transverse ⇒ upgrade;
-//!   Smooth ⇒ one order down, through the must-carry rule over the
-//!   edge ([`geom_brep::must_carry_over_edge`]) — jet-determinate
-//!   ⇒ `TangentIntersection`, under-determined ⇒ an image at rest in
-//!   the previous wall's chart (the ratified no-face-merging split,
-//!   D2, which is a CONVENTIONAL description and no longer the
-//!   scaffolding `MappedCurve` the mint left); Indeterminate ⇒
-//!   [`ExtrudeError::SliverJoin`] (escalate-never-guess). The revolve's
-//!   latitude joins and the blend's CONTACT edges — a band's tangent
-//!   contact with its support, the corner ball's with its band — are
-//!   the rule's callers in the other two verbs, each refusing typed at
-//!   its own door; extrude's cap rims (below) are its second caller
-//!   here.
-//! - **Cap–wall rims upgrade too** (the ratified rim decision — Ev,
-//!   M2-LOG 2026-07-19): after both cap planes are set, every rim edge
-//!   (bottom and top, outer and ring loops) re-describes as
-//!   `Intersection { cap plane, side surface, witness }` through the
-//!   same `classify_dihedral` → `restate_stored_edge` pattern, with the
-//!   witness minted as the **carrier's mid-parameter point** (the S2
-//!   witness contract). At the shipped ambiguity multiplier K = 10
-//!   every rim of a normal extrusion is definitely transverse, so the
-//!   upgrade is the only arm reached — matching tier 3's
-//!   prefer-intrinsic enforcement, under which definitely-transverse
-//!   edges must carry `Intersection` at rest. It is a fact about the
-//!   run's K rather than a geometric identity, because the wedge's
-//!   lever is the rim CHORD: below `K = √φ ≈ 1.272` a chord the
-//!   profile door admits, times a tilt the direction gates admit,
-//!   reads under ε. What a definitely-smooth rim stores, and which
-//!   rims reach that arm, is `extrude`'s (its module docs, step 6);
-//!   such a body is refused at rest as `SliverDihedral`.
+//! - **Profile-corner joins** (struts) re-describe once both side
+//!   faces exist, by the strut's whole wedge: the rule is stated once,
+//!   at [`mod@extrude`]'s step 4.
+//! - **Cap–wall rims** re-describe by the same reading once both cap
+//!   planes are set, every rim (bottom and top, outer and ring loops)
+//!   as `Intersection { cap plane, side surface, witness }` on a crease
+//!   (the ratified rim decision — Ev, M2-LOG 2026-07-19):
+//!   [`mod@extrude`]'s step 6.
 //! - **Cosurface runs**: adjacent segments on the
 //!   identical-by-construction surface — collinear line segments (one
 //!   plane), same-turn arcs on one carrier circle (one cylinder) — are

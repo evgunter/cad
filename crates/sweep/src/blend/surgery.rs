@@ -43,7 +43,7 @@
 //! may run across joints (`admit::Joint`) — consecutive links on the
 //! same two support faces, which a coplanar-face merge leaves wherever
 //! a wall was subdivided — and is then carved as ONE face over all its
-//! links; or across junctions (`admit::Junction`) onto links on other
+//! links; or across junctions (`admit::HostJunction`) onto links on other
 //! supports, a torus or frustum link between two of them, and is then carved one
 //! face per link with the section between each two
 //! ([`super::junction`]).
@@ -792,7 +792,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         })
         .chain(cut_offs.iter().map(|c| cut_off(&c.end.sliver, &c.link)))
         .chain(turns.iter().filter_map(|t| {
-            let o = t.overrun.as_ref()?;
+            let o = t.overrun()?;
             Some(CapMeter {
                 sliver: &o.sliver,
                 convexity: t.links[o.of.far].convexity(),
