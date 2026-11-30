@@ -1597,3 +1597,16 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **The mutants:** the union of both reviewers' mutants is killed by named rows, except three that are argued by magnitude.
   - **The rest:** the pin is structural; the rows are filed or updated; klein walls 3/4 are unchanged; `off_face` costs 0.19 s across klein's test.
 - 2026-11-30 04:01Z — **PR 7876 confirming review dispatched**, on the fix head, reviewing the whole unit. Reviewer is Fable 5.2. No draw is taken and no row is recorded (rule 12). The tier reason is a soundness MAJOR fixed in certified logic.
+- 2026-11-30 04:30Z — **PR 7876 confirming review** (head `5f73d605`; reviewer `session_01VyvYnLpCMjJbpcoTzaqHbw`, Fable 5.2; evidence `splice/review-7876c-19cb` @ `d42180f8`): **NOT-MERGEABLE-AS-IS**.
+  - **First MAJOR: confirmed closed.** The reviewer probed risers at 0.5, 0.95 and 1.05 R, p at band distance, p near a corner, and off-span footing.
+  - **New MAJOR, DEMONSTRATED.** The exit's side is decided by `prove`, with no band, so a crossing 0.5ε above the rim reads `off_face = Ok(true)` while the placement door reads it `OnEdge`. That drops a meeting where main refused. Ruled MAJOR because the argument is dominant:
+    - the module's own ball rule clears nothing within escalate of an edge;
+    - `k_stats::prove`'s doc reserves an in-band question about a gap in metres for `decide`.
+  - **MINOR, DEMONSTRATED.** Twelve more mutants survive. The rows' `exit_at` re-implements `near`, which hides two of them.
+  - **Fix pass 2 sent:**
+    - decide the side past the band;
+    - a row per surviving mutant, or an argument at the code site;
+    - the rows call the real `near`;
+    - name the constants, read `holds` once, give the quarter sheet one builder, correct the corner filing.
+  - **The same reviewer confirms the delta.**
+  - **Class (logged):** a certificate that reads a band-sized geometric gap with a band-free `prove` clears inside the band, where every placement door reads on-edge. "Decided in ℝ" is not "decided past the band". A certified reading beside a placement door must clear by the same band, or the two answer differently about one point.
