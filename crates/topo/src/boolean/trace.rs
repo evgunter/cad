@@ -444,21 +444,38 @@ pub fn circle_crossings_to<T: Decide>(
     let tau = geom::conic_period::<T>().length();
     let carrier = Curve3::Circle(geom::Circle::new(frame, radius));
     let read = |run: T, _whole: bool| {
-        let ends = (carrier.eval(T::zero()), carrier.eval(run));
         let span = Span::new(&carrier, (T::zero(), run));
         meetings(&span, surface, &[SpanEnd::Start, SpanEnd::Stop], band)?
             .into_iter()
             .map(|(theta, point)| {
                 let (s, c) = theta.sin_cos();
                 let velocity = v_ref * c - u_ref * s;
-                let reach =
-                    crate::cover::piece_reach_bounds(&carrier, (T::zero(), run), ends, point)
-                        .below();
-                crossing(surface, sense, theta, point, velocity, reach, band)
+                crossing(
+                    surface,
+                    sense,
+                    theta,
+                    point,
+                    velocity,
+                    arc_reach(&span, point),
+                    band,
+                )
             })
             .collect()
     };
     taken_over(tau, read, taken)
+}
+
+/// **The lever a crossing on an arc is read at: the read arc's reach
+/// from the crossing**, from below ([`crate::cover::piece_reach_bounds`]).
+/// Never more: a lever past the reach (the circle's diameter, or the
+/// arc's reach from its start) would read a definite passage the arc's
+/// own run does not carry. The pose screens of a circle against an
+/// analytic surface refuse every pose found where that would move a
+/// verdict through the door, so this lever has its own row.
+fn arc_reach<T: Decide>(arc: &Span<'_, T>, point: Point3<T>) -> geom_core::Lever<T> {
+    let (t0, t1) = arc.params();
+    let ends = (arc.carrier().eval(t0), arc.carrier().eval(t1));
+    crate::cover::piece_reach_bounds(arc.carrier(), (t0, t1), ends, point).below()
 }
 
 /// One crossing at `point`, `along` the piece, its sense read off the
@@ -573,5 +590,47 @@ pub fn plane_misses<T: Decide>(
         }
         Surface::Cone { .. } => Ok(false),
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Err(unsupported()),
+    }
+}
+
+#[cfg(test)]
+mod arc_reach_rows {
+    use super::arc_reach;
+    use geom::Curve3;
+    use geom_core::{Point3, Vec3};
+
+    /// **An arc's lever is its reach from the crossing, not more.** A
+    /// circle of radius 10 read from `θ = −1` over `π/2 + 1`, to the top,
+    /// with a crossing at `θ = 0`: the arc reaches `10·√2` from the
+    /// crossing (its top), against `19.2` from its start and `20` across
+    /// the circle. The lever is read from below, so it stands at or under
+    /// the densely sampled reach, and on a circle within a part in 10⁶ of
+    /// it.
+    #[test]
+    fn an_arcs_lever_is_its_reach_from_the_crossing() {
+        let r = 10.0_f64;
+        let start = -1.0_f64;
+        let u = Vec3::new(start.cos(), start.sin(), 0.0);
+        let carrier = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), u),
+            r,
+        ));
+        let run = core::f64::consts::FRAC_PI_2 + 1.0;
+        let arc = geom_brep::curve_pair::Span::new(&carrier, (0.0, run));
+        let crossing = Point3::new(r, 0.0, 0.0);
+        assert!(carrier.eval(1.0).distance(crossing) < 1e-12);
+        let sampled = (0..=100_000)
+            .map(|k| {
+                carrier
+                    .eval(run * f64::from(k) / 100_000.0)
+                    .distance(crossing)
+            })
+            .fold(0.0, f64::max);
+        assert!((sampled - r * 2.0_f64.sqrt()).abs() < 1e-6, "{sampled}");
+        let lever = arc_reach(&arc, crossing).length();
+        assert!(
+            lever <= sampled + 1e-12 && lever > sampled * (1.0 - 1e-6),
+            "the lever {lever} is the reach from the crossing, {sampled}"
+        );
     }
 }
