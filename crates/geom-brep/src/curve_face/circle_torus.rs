@@ -315,7 +315,7 @@ fn torus_data<T: geom_core::Real>(
 /// axis times its radius (the amplitude of its height about the torus
 /// axis), its centre's height along that axis, and its centre's offset
 /// across it.
-pub(super) struct Axes<T: geom_core::Real> {
+pub(crate) struct Axes<T: geom_core::Real> {
     pub(super) tilt: T,
     pub(super) h0: T,
     pub(super) w_perp: Vec3<T>,

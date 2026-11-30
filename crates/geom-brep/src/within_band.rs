@@ -8,7 +8,7 @@
 //! in order, and each stage proves only the side it answers:
 //!
 //! 1. **The closed-form shapes the kind pair can show**
-//!    ([`crate::curve_face::pose::closed_form_lies`]): the coaxial
+//!    ([`closed_form_lies`]): the coaxial
 //!    constant and the meridian deviation of a circle against a torus, the
 //!    first-harmonic constant of a conic against a quadric, and a conic's
 //!    offset from a plane it is parallel to. Each is the one function the
@@ -32,6 +32,7 @@ use geom_core::{
 };
 
 use crate::AnalyticRung3Refusal;
+use crate::curve_face::pose;
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
 
@@ -88,7 +89,7 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
             what: "the within-band reader reads an analytic surface",
         }));
     }
-    if crate::curve_face::pose::closed_form_lies(&Span::new(carrier, params), surface, band) {
+    if closed_form_lies(&Span::new(carrier, params), surface, band) {
         return Ok(BandReading::Within);
     }
     if let Some(margin) = measured_miss(carrier, params, surface, band) {
@@ -134,6 +135,88 @@ pub(crate) fn as_limb(
             cause,
         }),
         Err(BandRefusal::Limit(limit)) => Err(limit),
+    }
+}
+
+/// **Stage 1: the closed-form shapes**:
+/// whether one of the closed-form shapes the kind pair can show reads
+/// the span on the surface — a circle coaxial with a ring torus at a
+/// constant residual, or one of its meridians ([`pose::circle_torus_shape_as`]);
+/// a conic's first harmonic against a quadric at a constant residual
+/// ([`pose::harmonic_constant_as`]); a conic's offset from a plane it is parallel
+/// to ([`pose::plane_conic_offset_as`]). Each is the function the pose reads for
+/// its other classes. `false` hands on, whatever the shape read: this
+/// stage proves only that the span lies within the band.
+fn closed_form_lies<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>, band: Band) -> bool {
+    let carrier = span.carrier();
+    let Some(conic) = carrier.conic() else {
+        return false;
+    };
+    match surface {
+        geom::Surface::Plane { frame, .. } => matches!(
+            pose::plane_conic_offset_as(
+                "within_band_plane_parallel",
+                "within_band_plane_offset",
+                &conic,
+                (frame.origin(), frame.axis()),
+                band,
+            ),
+            Ok(Some(pose::Constant::Lies))
+        ),
+        &geom::Surface::Torus {
+            major_radius,
+            minor_radius,
+            ..
+        } => {
+            let &geom::Curve3::Circle(circle) = carrier else {
+                return false;
+            };
+            crate::TorusRefusal::require(major_radius, minor_radius, band).is_ok()
+                && matches!(
+                    pose::circle_torus_shape_as(
+                        (
+                            "within_band_torus_tilt",
+                            "within_band_torus_offset",
+                            "within_band_torus_constant",
+                            "within_band_meridian",
+                        ),
+                        &circle,
+                        surface,
+                        band,
+                    ),
+                    Ok(pose::CircleTorus::Coaxial(pose::Constant::Lies)
+                        | pose::CircleTorus::Meridian)
+                )
+        }
+        geom::Surface::Sphere { .. }
+        | geom::Surface::Cylinder { .. }
+        | geom::Surface::Cone { .. } => {
+            let (first, cone) = match pose::quadric_harmonics(span, &conic, surface) {
+                Some(pose::QuadricHarmonics::First(first)) => (first, None),
+                Some(pose::QuadricHarmonics::Lane { h, noise, cone }) => {
+                    match pose::lane_first_as("within_band_second_harmonic", (&h, noise), band) {
+                        Ok(Some(first)) => (first, cone),
+                        Ok(None) | Err(_) => return false,
+                    }
+                }
+                None => return false,
+            };
+            matches!(
+                pose::harmonic_constant_as(
+                    (
+                        "within_band_noise",
+                        "within_band_coaxial",
+                        "within_band_constant",
+                        "within_band_cone_on_surface",
+                    ),
+                    &first,
+                    cone,
+                    band,
+                ),
+                Ok(Some(pose::Constant::Lies))
+            )
+        }
+        _ => false,
     }
 }
 

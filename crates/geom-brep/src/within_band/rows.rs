@@ -216,7 +216,11 @@ type Lying = (&'static str, Curve3<f64>, Surface<f64>, (f64, f64));
 
 /// A placement (origin, radius, tube ratio), the carriers there whose
 /// closed form is needed at `f64`, and those needed at `Interval`.
-type Needed = ((Vec3<f64>, f64, f64), &'static [&'static str], &'static [&'static str]);
+type Needed = (
+    (Vec3<f64>, f64, f64),
+    &'static [&'static str],
+    &'static [&'static str],
+);
 
 /// **Where a closed form reads `Lies` and the enclosure alone refuses**,
 /// at `ε` 1e-12: the measured rows that keep each closed-form reading in
