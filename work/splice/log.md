@@ -1552,3 +1552,11 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Taken whole, fix pass sent to the lane.** The one-home question is to be filed as an issue, not unified here.
   - **Re-band kept at P0.** The reviewer notes it was a choice; I keep it because lily wall 8 is a P0 umbrella stop at every ε row.
   - **Class (to be filed by the lane):** one rule, that a placeholder bounds nothing, is written at every region reader.
+- 2026-11-30 01:05Z — **PR 7876 (`splice/seam-on-edge`): the lane's report**, head `9dbe6e18`, CI run 46300487751.
+  - **The measurement:** on main the margin was the f64 composite walk's stopping place, not an ε-scaled term. The partings are quartic, against the quadratic that `tangency_floor` assumes, so the localization walk ran out of budget. The span's start also lies exactly on the rim, so no ball about it can clear.
+  - **The fix:** each piece settles by its own ball in the walk, and a new exit certificate covers a span end on a line or circle edge.
+  - **What moved:** klein walls 3/4 at 1e-9 now stop at `GermFrameUnsupported { Cone, Nurbs }`, which is SECTARMS' NURBS × cone/sphere arm. The sweep rim-arc row now stops at `TubeStraddles`.
+  - **The lane says four reds are inherited:** tess-lint baseline, python binding census, kernel 1e-12 prism corner, mesh budget. The mesh-budget hang is INSIDE's P0 `main-slow-since-7801-…`; the lane called it unfiled.
+- 2026-11-30 01:05Z — **PR 7876 dual review dispatched**, concurrent on frozen head `9dbe6e18`, identical briefs, ten claims.
+  - Tier reason: a new certified exit at a rim that every composite count reads.
+  - Reviewers: A `session_01VyvYnH741eeK3FnLt6SgjZ` (Opus 5.5) and B `session_01VyvYnMHonMpReXNYT9RQyZ` (Fable 5.2). These are dispatch labels, with no draw, and no row is recorded (rule 12; see 00:35Z).
