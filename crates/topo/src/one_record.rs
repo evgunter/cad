@@ -24,6 +24,26 @@ use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::euler::EulerOpError;
 
+/// **What decided the faces a [`OneRecord`] moves one carrier with the
+/// record they are left on**: a verdict read over those faces, which the
+/// token is minted from.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DecidedBy(());
+
+impl DecidedBy {
+    /// The face-pair door's verdict on two faces.
+    pub(crate) const fn pair(_verdict: crate::boolean::SameCarrier) -> Self {
+        Self(())
+    }
+
+    /// The wedge reading across an edge that decided two planes' join
+    /// the π seam, consumed by the act it licenses
+    /// ([`Body::one_record_across`]).
+    const fn seam(_verdict: &SmoothAcross) -> Self {
+        Self(())
+    }
+}
+
 /// **One value-decided coincidence verdict, ready to be acted on**: the
 /// faces it moves onto `kept` from its other records.
 /// Only a deciding reading mints one ([`Self::minted`]).
@@ -43,8 +63,10 @@ pub(crate) struct OneRecord {
 
 impl OneRecord {
     /// The token a deciding reading mints: `moved`, read over with the
-    /// decided faces, onto `kept` from `other`.
+    /// decided faces, onto `kept` from `other`, on the verdict `_by` that
+    /// they are one carrier.
     pub(crate) fn minted(
+        _by: DecidedBy,
         (kept, other): (SurfaceKey, SurfaceKey),
         charts_agree: bool,
         moved: BTreeSet<FaceKey>,
@@ -311,6 +333,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         first: FaceKey,
         tol: Tol,
     ) -> Result<Option<crate::Coincidence>, EulerOpError> {
+        let by = DecidedBy::seam(&verdict);
         let SmoothAcross {
             edge,
             faces,
@@ -365,6 +388,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
             ],
         );
         let token = OneRecord::minted(
+            by,
             (kept_key, other_key),
             charts_agree,
             moved_closure(self, &[moving]),

@@ -22,7 +22,13 @@ const BEND: f64 = 0.01;
 /// top face's corner at the vertex is wider than a half-turn, and cut at
 /// a divider. The body, that vertex and the face.
 fn deep_slab(tol: Tol) -> (Body<f64>, VertexKey, FaceKey) {
-    let profile = [(0.0, 0.0), (1.0, BEND), (2.0, 0.0), (2.0, 100.0), (0.0, 100.0)];
+    let profile = [
+        (0.0, 0.0),
+        (1.0, BEND),
+        (2.0, 0.0),
+        (2.0, 100.0),
+        (0.0, 100.0),
+    ];
     let fx = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol);
     (fx.body, fx.top[1], fx.top_face)
 }
@@ -112,9 +118,8 @@ fn stepped_cone_sector(tol: Tol) -> (Body<f64>, VertexKey) {
     use core::f64::consts::{FRAC_PI_3, FRAC_PI_4, FRAC_PI_6};
     use geom_brep::EdgeCurveSpec;
     let (sin, cos) = FRAC_PI_4.sin_cos();
-    let on = |slant: f64, u: f64| {
-        Point3::new(slant * sin * u.cos(), slant * sin * u.sin(), slant * cos)
-    };
+    let on =
+        |slant: f64, u: f64| Point3::new(slant * sin * u.cos(), slant * sin * u.sin(), slant * cos);
     let rim = |slant: f64| {
         geom::Curve3::circle(
             Point3::new(0.0, 0.0, slant * cos),

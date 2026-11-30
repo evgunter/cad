@@ -6453,7 +6453,7 @@ impl OneRecordTokens {
             .iter()
             .map(|pair| {
                 (|| {
-                    let relation = pair.class().carrier_relation()?;
+                    let verdict = pair.verdict()?;
                     let (fa, fb) = (a.get_face(pair.a)?, b.face(pair.b)?);
                     // A-clone surface keys ARE result keys (carve/clone
                     // preserve them); B bridges through the graft.
@@ -6473,7 +6473,7 @@ impl OneRecordTokens {
                         fb.sense()
                     };
                     let charts_agree = crate::one_record::charts_agree(
-                        (relation == geom_brep::CarrierRelation::SameOriented) != subtracts,
+                        verdict.aligned() != subtracts,
                         [fa.sense, b_sense],
                     );
                     let side = census.moving();
@@ -6485,6 +6485,7 @@ impl OneRecordTokens {
                         .filter(|&f| result.get_face(f).is_some_and(|g| g.surface == other))
                         .collect();
                     Some(crate::one_record::OneRecord::minted(
+                        crate::one_record::DecidedBy::pair(verdict),
                         (kept, other),
                         charts_agree,
                         moved,

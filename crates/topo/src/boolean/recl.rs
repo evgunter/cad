@@ -54,7 +54,6 @@ use super::{BooleanError, BooleanOp, Coincide, DeclarationRead, Operand, SideCod
 use crate::body::Body;
 use crate::entity::EntityId;
 use crate::live::{Proven, proven};
-use geom_brep::CarrierRelation;
 
 /// **The carrier identity of a sector on another's plane at an edge**,
 /// which is the glue door's alone: a pair it glued one carrier reads the
@@ -76,7 +75,7 @@ pub(super) fn require_same<T: crate::props::AtRestPolicy>(
     declared: &super::GluedPairs<T>,
     on: super::CornerOn,
     band: Band,
-) -> Result<CarrierRelation, BooleanError> {
+) -> Result<super::SameCarrier, BooleanError> {
     // A glued tangency or junction has no carrier-identity answer (its
     // carriers are distinct); every lane that meets one lumps it, a
     // tangency by its curving ([`super::sectors::tangent_lump`]), a
@@ -355,7 +354,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                         edge,
                         kept: own.face,
                         face: other.face,
-                        aligned: matches!(rel, geom_brep::CarrierRelation::SameOriented),
+                        aligned: rel.aligned(),
                     });
                 }
             }
@@ -4193,9 +4192,9 @@ mod tests {
     /// its ON one lumping In (BonA⁺ → BinA).
     #[test]
     fn tog_fig18_worked_example() {
-        use geom_brep::CarrierRelation::SameOriented;
+        let aligned = super::super::SameCarrier::fixture(geom_brep::CarrierRelation::SameOriented);
         let lumps = |side: Operand| {
-            move |_: Flank, _| Ok(eq15_3_lump(BooleanOp::Union, side, SameOriented) == In)
+            move |_: Flank, _| Ok(eq15_3_lump(BooleanOp::Union, side, aligned) == In)
         };
         assert_eq!(
             edge_sector_crossing(keyed([In, On]), lumps(Operand::A)).ok(),

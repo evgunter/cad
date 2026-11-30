@@ -67,7 +67,7 @@ fn a_glued_pairs_row_carries_the_doors_margin() {
         let rows = &out.body().expect("the union builds").coincidences;
         let mut read = 0;
         for pair in decls.pairs.iter().filter(|p| p.class().is_one_carrier()) {
-            let Ok(Ok(geom_brep::CarrierVerdict::One { margin, .. })) =
+            let Ok(Ok(super::PairVerdict::One { margin, .. })) =
                 super::carrier_pair::carrier_pair_decided(&a, pair.a, &b, pair.b, band())
             else {
                 panic!("{what}: the door glued {pair:?} on a margin");
@@ -532,7 +532,7 @@ fn a_glued_rest_pair_records_the_margin_the_door_decided() {
             && r.site == crate::DecisionSite::PlaneLadder),
         "the row carries the door's margin {margin:?}: {rows:?}"
     );
-    assert!(verified.one_carrier.contains(&(pair.a, pair.b)));
+    assert!(verified.one_carrier.contains_key(&(pair.a, pair.b)));
 }
 
 /// **The glue door's exits for a tangency along a line**: two faces

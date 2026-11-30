@@ -949,13 +949,13 @@ pub(super) fn tangent_lump<T: Decide>(
         // The exact-zero osculating residue (doc above): locally
         // conformal, so the pair's sense bit picks the Eq. 15.3 posture.
         Ok(Climb::Passed) => {
-            let relation = match crate::validate::decide(
+            let posture = match crate::validate::decide(
                 "tangent_lump_senses",
                 Margin::levered(sector_outward.vec().dot(n_ref), arm),
                 band,
             ) {
-                Ok(Sign::Positive) => geom_brep::CarrierRelation::SameOriented,
-                Ok(Sign::Negative) => geom_brep::CarrierRelation::SameOpposite,
+                Ok(Sign::Positive) => super::tables::Posture::Aligned,
+                Ok(Sign::Negative) => super::tables::Posture::Opposed,
                 Ok(Sign::Zero) => {
                     return Err(BooleanError::ClassificationInvariant {
                         what: "a tangent sector pair's outward normals are perpendicular",
@@ -965,7 +965,7 @@ pub(super) fn tangent_lump<T: Decide>(
                     return Err(BooleanError::coincidence(Coincide::TangentSide, read, diag));
                 }
             };
-            Ok(super::tables::eq15_3_lump(op, on_side, relation))
+            Ok(super::tables::posture_lump(op, on_side, posture))
         }
     }
 }
@@ -2629,7 +2629,7 @@ pub(super) fn pair_search<T: Decide>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
     contacts: &super::ReductionContacts,
-    glued: impl Fn(FaceKey, FaceKey) -> Option<geom_brep::CarrierRelation>,
+    glued: impl Fn(FaceKey, FaceKey) -> Option<super::SameCarrier>,
     band: Band,
 ) -> Result<Vec<PairRecord>, BooleanError> {
     let mut records = Vec::new();
@@ -3071,7 +3071,11 @@ mod tests {
             ([&body, &body], [vertex, vertex]),
             [a, b],
             &contacts,
-            |_, _| Some(geom_brep::CarrierRelation::SameOpposite),
+            |_, _| {
+                Some(super::super::SameCarrier::fixture(
+                    geom_brep::CarrierRelation::SameOpposite,
+                ))
+            },
             band,
         )
     }
@@ -4964,15 +4968,15 @@ mod tests {
             b,
         )
         .unwrap();
-        let aligned = super::super::tables::eq15_3_lump(
+        let aligned = super::super::tables::posture_lump(
             super::super::BooleanOp::Union,
             Operand::A,
-            geom_brep::CarrierRelation::SameOriented,
+            super::super::tables::Posture::Aligned,
         );
-        let opposed = super::super::tables::eq15_3_lump(
+        let opposed = super::super::tables::posture_lump(
             super::super::BooleanOp::Union,
             Operand::A,
-            geom_brep::CarrierRelation::SameOpposite,
+            super::super::tables::Posture::Opposed,
         );
         assert_ne!(
             aligned, opposed,
