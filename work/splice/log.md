@@ -1532,3 +1532,23 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - Under `docs/MODEL-COMPARE-PROTOCOL.md` rule 12, PRs 7872 and 7876 each had an agent dispatched during the outage, so **neither records a model-comparison row and neither takes a draw**. No draws were taken during the outage, so `analysis/model-compare/` needs no note.
   - PR 7876's review is still dual tier, because the off-face exit certificate is tricky certified logic, so it goes to one Opus and one Fable reviewer, concurrent, on one frozen head.
   - Draws resume with the first unit dispatched from here on.
+- 2026-11-30 00:37Z — **PR 7872 single FULL review** (frozen head `7850b53e`; reviewer `session_01VyvYnJaRKtKZbxhEFFxm5z`, Opus 5.5, now archived): **APPROVE-WITH-FIXES**, no MAJOR.
+  - **What held:**
+    - **Soundness:** every caller of `Trim::of` reaches it after a boundary pre-pass, or on a finished operand. A ring that lifts empty is a single point, by `is_placeholder`'s two ends on one point.
+    - **Scope:** only the empty-lift case is skipped.
+    - **The new row:** it goes red with the hunk reverted.
+    - **The pins:** `tour_runs_green_at_default_eps` passes locally in 506 s. That row is outside the per-PR `ci` profile, so the f64 wall 8 pin's first hosted run is the nightly.
+    - **The re-band:** lint requires it.
+  - **MINORs:**
+    - a lone-vertex ring (`LoopBoundary::Empty`) is skipped too, undisclosed, and `ring_decks`' "one lift" doc is now untrue for it;
+    - no row pins the outer-loop refusal: the `!role.is_outer()` mutant survives all 35 rows;
+    - `cover::face_window_steps` abandons a torus window on any placeholder loop; the sweep disclosed it but it was not filed.
+  - **Style findings:**
+    - "a placeholder bounds nothing" now has 5+ homes, and the trim's comment reconciling it with `region::boundary` is half true;
+    - the new row's name claims more than it tests;
+    - the module doc names two doors where there are three;
+    - lily wall 8's pin is loose;
+    - two lily comments may misname what they describe.
+  - **Taken whole, fix pass sent to the lane.** The one-home question is to be filed as an issue, not unified here.
+  - **Re-band kept at P0.** The reviewer notes it was a choice; I keep it because lily wall 8 is a P0 umbrella stop at every ε row.
+  - **Class (to be filed by the lane):** one rule, that a placeholder bounds nothing, is written at every region reader.
