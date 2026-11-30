@@ -79,6 +79,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("TANGENT_GAP_ORIENTATION"),
     NameCarrier::Const("GRADIENT_ALIGNMENT_LEVER"),
     NameCarrier::Const("DIHEDRAL_WEDGE"),
+    NameCarrier::Const("DIHEDRAL_WEDGE_STRADDLE"),
+    NameCarrier::Const("TANGENT_SECOND_ORDER_STRADDLE"),
+    NameCarrier::Const("TANGENT_TUBE_MARGIN_STRADDLE"),
     NameCarrier::Const("TANGENT_SECOND_ORDER"),
     NameCarrier::Const("MATERIAL_CUSP_SIDE"),
     NameCarrier::Const("TANGENT_TUBE_MARGIN"),
@@ -106,6 +109,7 @@ const CARRIERS: &[NameCarrier] = &[
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
     NameCarrier::Call("apart_in_order_as"),
+    NameCarrier::Call("normals_alignment_at"),
     NameCarrier::Call("stops"),
     NameCarrier::Call("probe_pick"),
     NameCarrier::Call("span_incidence_as"),

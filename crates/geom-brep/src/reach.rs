@@ -259,6 +259,7 @@ mod tests {
     use geom_core::{Band, Lever, Margin, Sign, Tol};
 
     use super::{ReachBounds, ReadAbove, checked_above, decide_at_reach, inverted_reaches};
+    use crate::dihedral::{DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -274,8 +275,6 @@ mod tests {
         }
     }
 
-    const NAMES: (&str, &str) = ("reach_door_row", "reach_door_row_straddle");
-
     fn levered(x: f64) -> impl Fn(Lever<f64>) -> Margin<f64> {
         move |arm| Margin::levered(x, arm)
     }
@@ -284,7 +283,13 @@ mod tests {
     fn a_definite_sign_below_stands_and_reads_nothing_above() {
         let above = Counted(fixture_lever(1e3), Cell::new(0));
         let reach = ReachBounds::lazy(fixture_lever(1.0), &above);
-        let decided = decide_at_reach(NAMES, reach, levered(1.0), band()).unwrap();
+        let decided = decide_at_reach(
+            (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
+            reach,
+            levered(1.0),
+            band(),
+        )
+        .unwrap();
         assert_eq!(
             decided.sign,
             Sign::Positive,
@@ -297,7 +302,13 @@ mod tests {
     fn a_zero_stands_only_where_the_bound_from_above_reads_zero_too() {
         let near = Counted(fixture_lever(2.0), Cell::new(0));
         let reach = ReachBounds::lazy(fixture_lever(1.0), &near);
-        let zero = decide_at_reach(NAMES, reach, levered(1e-10), band()).unwrap();
+        let zero = decide_at_reach(
+            (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
+            reach,
+            levered(1e-10),
+            band(),
+        )
+        .unwrap();
         assert_eq!(zero.sign, Sign::Zero, "zero at both bounds");
         assert_eq!(near.1.get(), 1, "a Zero reads the bound from above once");
         // Zero below, Positive above: the two straddle the band, on the
@@ -305,10 +316,16 @@ mod tests {
         // the Positive.
         let far = Counted(fixture_lever(1e3), Cell::new(0));
         let reach = ReachBounds::lazy(fixture_lever(1.0), &far);
-        let straddle = decide_at_reach(NAMES, reach, levered(1e-10), band()).unwrap_err();
+        let straddle = decide_at_reach(
+            (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
+            reach,
+            levered(1e-10),
+            band(),
+        )
+        .unwrap_err();
         assert_eq!(
             straddle.predicate,
-            Some(NAMES.1),
+            Some(DIHEDRAL_WEDGE_STRADDLE),
             "refused on the straddle row"
         );
     }
@@ -316,16 +333,28 @@ mod tests {
     #[test]
     fn with_no_bound_from_above_a_definite_sign_stands_and_a_zero_is_refused() {
         let reach = ReachBounds::below_only(fixture_lever(1.0));
-        let definite = decide_at_reach(NAMES, reach, levered(-1.0), band()).unwrap();
+        let definite = decide_at_reach(
+            (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
+            reach,
+            levered(-1.0),
+            band(),
+        )
+        .unwrap();
         assert_eq!(
             definite.sign,
             Sign::Negative,
             "a definite sign stands from below"
         );
-        let zero = decide_at_reach(NAMES, reach, levered(1e-10), band()).unwrap_err();
+        let zero = decide_at_reach(
+            (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
+            reach,
+            levered(1e-10),
+            band(),
+        )
+        .unwrap_err();
         assert_eq!(
             zero.predicate,
-            Some(NAMES.0),
+            Some(DIHEDRAL_WEDGE),
             "the Zero is refused on its own row"
         );
     }
@@ -333,7 +362,13 @@ mod tests {
     #[test]
     fn an_exact_reach_answers_from_one_reading() {
         let reach = ReachBounds::exact(fixture_lever(1.0));
-        let zero = decide_at_reach(NAMES, reach, levered(1e-10), band()).unwrap();
+        let zero = decide_at_reach(
+            (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
+            reach,
+            levered(1e-10),
+            band(),
+        )
+        .unwrap();
         assert_eq!(zero.sign, Sign::Zero, "a known length serves its Zero");
     }
 
