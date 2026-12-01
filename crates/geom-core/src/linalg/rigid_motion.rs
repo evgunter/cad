@@ -2035,8 +2035,13 @@ impl<T: Decide> RigidMotion<T> {
     /// rather than at the call site.
     ///
     /// Evaluation order (fixed, D9): the residual
-    /// `reference − aim·(reference·aim)`, then `u` its normalize,
-    /// then `v = aim × u`, with `w` the aim itself.
+    /// `reference − aim·(reference·aim)` decided, then the frame the
+    /// pair states ([`Self::squared_about_stated`]): `u` the residual's
+    /// normalize and `v = aim × u`, with `w` the aim itself; where the aim
+    /// and the reference are stated points at an enclosure scalar, the
+    /// `f64` frame read by its enclosure, as every frame door reads them.
+    /// The decision is this door's; the frame is the frame door's, so a
+    /// decided frame and a squared one are one frame wherever both stand.
     ///
     /// # Errors
     ///
@@ -2051,13 +2056,8 @@ impl<T: Decide> RigidMotion<T> {
         site: &'static str,
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
-        let u = Self::residual(aim, reference, site, band)?;
-        Ok(Self {
-            origin,
-            u,
-            v: UnitVec3::cross_of_orthonormal(aim, u),
-            w: aim,
-        })
+        Self::residual(aim, reference, site, band)?;
+        Ok(Self::squared_about_stated(origin, aim, reference))
     }
 
     /// **A raw axis and a raw reference**: the spine-and-radial
@@ -2069,8 +2069,15 @@ impl<T: Decide> RigidMotion<T> {
     /// that places a tube, a skin section or a ring has: a centre, an
     /// axis, and a reference radial the angles are measured from.
     ///
-    /// Evaluation order (fixed, D9): `w = normalize(axis_raw)`, then
-    /// [`Self::from_aim_and_reference`]'s order against it.
+    /// Evaluation order (fixed, D9): `axis_raw`'s length decided, then
+    /// the reference's residual square to it decided, then the frame the
+    /// pair states, built as [`Self::squared`] builds it: at `f64`, and
+    /// over directions that are not stated points, `w = normalize(axis_raw)`
+    /// and [`Self::from_aim_and_reference`]'s squaring against it; over
+    /// stated points at an enclosure scalar, the `f64` frame read by its
+    /// enclosure. The decisions are this door's; the frame is the frame
+    /// door's, so this mint and `Frame::new` state one frame bit for bit
+    /// wherever the mint decides.
     ///
     /// # Errors
     ///
@@ -2088,7 +2095,8 @@ impl<T: Decide> RigidMotion<T> {
             axis: OrthoAxis::U,
             error,
         })?;
-        Self::from_aim_and_reference(origin, aim, reference, site, band)
+        Self::residual(aim, reference, site, band)?;
+        Ok(Self::squared(origin, axis_raw, reference))
     }
 
     /// **The least turn carrying `a` onto `b`, about the axis through
@@ -2659,6 +2667,92 @@ mod tests {
             bits(&bracketed),
             bits(&schmidt),
             "brackets: Gram–Schmidt at the scalar"
+        );
+    }
+
+    /// **A decided mint states the frame door's frame**
+    /// ([`RigidMotion::from_axis_and_reference`],
+    /// [`RigidMotion::from_aim_and_reference`]): it decides, then builds as
+    /// [`RigidMotion::squared`] and [`RigidMotion::squared_about_stated`]
+    /// build. At `f64` the two are one frame bit for bit over the decided
+    /// corpus. At `Interval`, over the corpus's directions stated as
+    /// points, each is the `f64` frame read by its enclosure, entry for
+    /// entry as wide as the frame door's, and narrower than the squaring
+    /// at the scalar on some entry (so a mint that squares at the
+    /// interval is red); over brackets, the squaring at the scalar alike.
+    #[test]
+    fn a_decided_mint_states_the_frame_doors_frame() {
+        let ends = |m: &RigidMotion<Interval>| {
+            [m.origin.x, m.origin.y, m.origin.z]
+                .into_iter()
+                .chain(
+                    [m.u, m.v, m.w]
+                        .iter()
+                        .flat_map(|c| [c.get().x, c.get().y, c.get().z]),
+                )
+                .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+                .collect::<Vec<_>>()
+        };
+        let width = |m: &RigidMotion<Interval>| {
+            [m.u, m.v, m.w]
+                .iter()
+                .flat_map(|c| [c.get().x, c.get().y, c.get().z])
+                .map(|x| x.hi() - x.lo())
+                .collect::<Vec<_>>()
+        };
+        let lift = |v: Vec3<f64>| v.map(Interval::from_f64);
+        let wide = |v: Vec3<f64>| v.map(|x| Interval::from_bounds(x - 1e-9, x + 1e-9));
+        let mut narrower = 0_u32;
+        for (o, w, u) in decided_corpus() {
+            let decided = RigidMotion::from_axis_and_reference(o, w, u, SITE, band()).unwrap();
+            assert_eq!(
+                bits12(&decided.to_affine()),
+                bits12(&RigidMotion::squared(o, w, u).to_affine()),
+                "f64, the axis door, at {o:?}"
+            );
+            let aim = UnitVec3::new(w, SITE, band()).unwrap();
+            let decided = RigidMotion::from_aim_and_reference(o, aim, u, SITE, band()).unwrap();
+            assert_eq!(
+                bits12(&decided.to_affine()),
+                bits12(&RigidMotion::squared_about_stated(o, aim, u).to_affine()),
+                "f64, the aim door, at {o:?}"
+            );
+
+            let oi = o.map(Interval::from_f64);
+            let (wi, ui) = (lift(w), lift(u));
+            let decided =
+                RigidMotion::from_axis_and_reference(oi, wi, ui, SITE, band()).unwrap();
+            let door = RigidMotion::squared(oi, wi, ui);
+            assert_eq!(ends(&decided), ends(&door), "stated points, the axis door, at {o:?}");
+            let at_scalar = RigidMotion::squared_about(oi, UnitVec3::squared(wi), ui);
+            if width(&decided)
+                .iter()
+                .zip(width(&at_scalar))
+                .any(|(d, s)| *d < s)
+            {
+                narrower += 1;
+            }
+            let aim_i = UnitVec3::new(wi, SITE, band()).unwrap();
+            let decided =
+                RigidMotion::from_aim_and_reference(oi, aim_i, ui, SITE, band()).unwrap();
+            assert_eq!(
+                ends(&decided),
+                ends(&RigidMotion::squared_about_stated(oi, aim_i, ui)),
+                "stated points, the aim door, at {o:?}"
+            );
+
+            let (wb, ub) = (wide(w), wide(u));
+            let decided =
+                RigidMotion::from_axis_and_reference(oi, wb, ub, SITE, band()).unwrap();
+            assert_eq!(
+                ends(&decided),
+                ends(&RigidMotion::squared(oi, wb, ub)),
+                "brackets, the axis door, at {o:?}"
+            );
+        }
+        assert!(
+            narrower > 0,
+            "the stated read narrower than the squaring at the scalar nowhere: the row cannot tell them apart"
         );
     }
 
