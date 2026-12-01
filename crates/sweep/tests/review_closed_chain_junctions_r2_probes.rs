@@ -18,12 +18,11 @@
 use core::f64::consts::PI;
 
 use crate::common::approx::band;
-use geom_core::{Point2, Tol};
-use sweep::blend::battery::{Chain, ChainClosure};
+use geom_core::{Point2, Point3, Tol};
 use sweep::blend::build::fillet_edges;
+use sweep::blend::{Chain, ChainClosure};
 use sweep::test_support::{
-    bored_block_of_arcs, boss_of_arcs, circle_arcs_at_z, cube, disc_of_arcs, pocket_of_arcs, prism,
-    walked_chains, wedge_fill,
+    Cap, assert_z_rim_census, cube, keyed, n_arc_rims, prism, walked_chains, wedge_fill,
 };
 use topo::{Body, EdgeKey, VertexKey, validate_geometric};
 
@@ -143,31 +142,31 @@ fn edges_at_station(body: &Body<f64>, z: f64) -> Vec<EdgeKey> {
 /// rotations nor the reversal.
 #[test]
 fn r2_every_junction_pairs_the_links_the_body_says_meet_there() {
-    let mut cases: Vec<(String, Body<f64>, f64)> = Vec::new();
+    // (name, (body, its rim of arcs, counted against its circle))
+    let mut cases = Vec::new();
     for n in 2..=6 {
-        cases.push((format!("{n}-arc disc"), disc_of_arcs(n, R, 1.0, tol()), 1.0));
+        cases.push((
+            format!("{n}-arc disc"),
+            n_arc_rims::disc_top(n, R, 1.0, tol()),
+        ));
     }
     for n in 2..=5 {
         cases.push((
             format!("{n}-arc bore"),
-            bored_block_of_arcs(n, L, 1.0, R, tol()),
-            1.0,
+            n_arc_rims::bore_top(n, L, 1.0, R, tol()),
         ));
         cases.push((
             format!("{n}-arc boss"),
-            boss_of_arcs(n, L, R, 1.0, 2.0, tol()),
-            2.0,
+            n_arc_rims::boss_foot(n, L, R, 1.0, 2.0, tol()),
         ));
         cases.push((
             format!("{n}-arc pocket"),
-            pocket_of_arcs(n, L, R, 1.5, tol()),
-            1.5,
+            n_arc_rims::pocket_floor(n, L, R, 1.5, tol()),
         ));
     }
-    for (name, body, z) in &cases {
-        let arcs = circle_arcs_at_z(body, *z);
+    for (name, (body, arcs)) in &cases {
         let n = arcs.len();
-        for order in scrambles(&arcs) {
+        for order in scrambles(arcs) {
             let chains = walked_chains(body, &order, RHO, band());
             assert_eq!(chains.len(), 1, "{name}: one closed chain");
             assert_eq!(chains[0].closure, ChainClosure::Closed, "{name}");
@@ -189,10 +188,13 @@ fn r2_every_junction_pairs_the_links_the_body_says_meet_there() {
     // TWO closed chains in one request: both rims of one disc. The
     // walk's `used` set and the per-run position remap are shared
     // across them.
-    let disc = disc_of_arcs(3, R, 1.0, tol());
-    let mut both = circle_arcs_at_z(&disc, 1.0);
-    both.extend(circle_arcs_at_z(&disc, 0.0));
+    let disc = keyed::disc_of_arcs(3, R, 1.0, tol());
+    let mut both = disc.cap_rim(0, Cap::Top);
+    both.extend(disc.cap_rim(0, Cap::Bottom));
     assert_eq!(both.len(), 6, "two three-arc rims");
+    for (rim, z) in [(&both[..3], 1.0), (&both[3..], 0.0)] {
+        assert_z_rim_census(&disc, rim, Point3::new(0.0, 0.0, z), R, 3, "a cap rim");
+    }
     for order in scrambles(&both) {
         let chains = walked_chains(&disc, &order, RHO, band());
         assert_eq!(chains.len(), 2, "two closed chains");
@@ -285,34 +287,29 @@ fn r2_rims_one_n_past_the_suite_carve_at_the_homed_oracle() {
     // the cap plane and the cylinder wall, a right angle either way.
     let inward = wedge_fill((R, 0.0), (-1.0, 0.0), (0.0, -1.0), RHO);
     let outward = wedge_fill((R, 0.0), (1.0, 0.0), (0.0, -1.0), RHO);
-    let cases: Vec<(String, Body<f64>, f64, f64)> = vec![
+    let cases: Vec<(String, _, f64)> = vec![
         (
             "6-arc disc".into(),
-            disc_of_arcs(6, R, 1.0, tol()),
-            1.0,
+            n_arc_rims::disc_top(6, R, 1.0, tol()),
             -inward,
         ),
         (
             "5-arc bore".into(),
-            bored_block_of_arcs(5, L, 1.0, R, tol()),
-            1.0,
+            n_arc_rims::bore_top(5, L, 1.0, R, tol()),
             -outward,
         ),
         (
             "5-arc boss".into(),
-            boss_of_arcs(5, L, R, 1.0, 2.0, tol()),
-            2.0,
+            n_arc_rims::boss_foot(5, L, R, 1.0, 2.0, tol()),
             outward,
         ),
         (
             "5-arc pocket".into(),
-            pocket_of_arcs(5, L, R, 1.5, tol()),
-            1.5,
+            n_arc_rims::pocket_floor(5, L, R, 1.5, tol()),
             inward,
         ),
     ];
-    for (name, body, z, signed) in &cases {
-        let arcs = circle_arcs_at_z(body, *z);
+    for (name, (body, arcs), signed) in &cases {
         let n = arcs.len();
         let p0 = topo::mass_properties(
             &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
@@ -330,18 +327,13 @@ fn r2_rims_one_n_past_the_suite_carve_at_the_homed_oracle() {
             body.edges().count(),
             body.faces().count(),
         );
-        let out = fillet_edges(
-            &sweep::test_support::at_rest(body, tol()),
-            &arcs,
-            RHO,
-            tol(),
-        )
-        .unwrap_or_else(|e| {
-            panic!(
-                "{name}: the whole rim carves, got {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+        let out = fillet_edges(&sweep::test_support::at_rest(body, tol()), arcs, RHO, tol())
+            .unwrap_or_else(|e| {
+                panic!(
+                    "{name}: the whole rim carves, got {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
         assert_eq!(out.band_faces.len(), 1, "{name}: one band");
         validate_geometric(&out.body, tol())
             .unwrap_or_else(|e| panic!("{name}: tier-3 valid, got {e:?}"));

@@ -13,7 +13,7 @@ use geom_core::{Point3, Real};
 
 use geom_core::spline::SpanLocate;
 
-use super::{Cover, Covered, Entity, Lattice, ParamWindow, Uncovered, Unknown};
+use super::{Cover, Covered, Entity, Lattice, ParamWindow, Pieced, Uncovered, Unknown};
 use crate::{Conic, Curve3, Line, Surface};
 
 impl<T: Real> Surface<T> {
@@ -28,9 +28,10 @@ impl<T: Real> Surface<T> {
     /// # Errors
     ///
     /// [`Uncovered`] naming the kind: [`Unknown::Unbounded`] for a plane,
-    /// a cylinder or a cone, [`Unknown::PoisonedNet`] for a net carrying
-    /// poison anywhere (the placeholder among them), and
-    /// [`Unknown::NonFinite`] for data that is not a finite number.
+    /// a cylinder or a cone, [`Unknown::PoisonedNet`] for a net that is
+    /// not finite (NaN or `±∞` alike: a spline never reads
+    /// `NonFinite`), and [`Unknown::NonFinite`] for an analytic datum
+    /// that is not a finite number.
     pub fn cover(&self) -> Covered<T> {
         let entity = Entity::Surface(self.kind());
         let refuse = |what| Uncovered::new(entity, what);
@@ -125,6 +126,51 @@ impl<T: SpanLocate> Curve3<T> {
         }
     }
 
+    /// **The curve in pieces over `windows`, read for each piece's
+    /// nearest from a point** ([`Pieced`]): each piece as
+    /// [`Self::cover_over`] covers it, a piece it refuses left with no
+    /// cover.
+    pub fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
+        match self {
+            Curve3::Circle(circle) => circle.pieces_over(windows),
+            Curve3::Ellipse(ellipse) => ellipse.pieces_over(windows),
+            // A spiric's pieces are its tube met with each window's
+            // rectangle, and a spline's its whole net met with each
+            // window's pieces: the tube and the net are every piece's.
+            Curve3::Spiric {
+                frame,
+                major_radius,
+                minor_radius,
+                offset,
+            } => Pieced::met(
+                Cover::tube(frame, *major_radius, *minor_radius),
+                windows.iter().map(|&window| {
+                    crate::curves::spiric_rectangle(
+                        frame.origin(),
+                        frame.axis(),
+                        frame.u_ref(),
+                        (*major_radius, *minor_radius),
+                        *offset,
+                        window,
+                    )
+                    .map(Some)
+                }),
+            ),
+            Curve3::Nurbs(spline) => {
+                let entity = Entity::Curve(self.kind());
+                Pieced::met(
+                    net(entity, spline.control()).ok(),
+                    windows
+                        .iter()
+                        .map(|&window| Some(spline_pieces(spline, window, entity).ok())),
+                )
+            }
+            Curve3::Line(_) | Curve3::Periodic(_) => {
+                Pieced::covers(windows.iter().map(|&w| self.cover_over(w).ok()))
+            }
+        }
+    }
+
     /// **The region the curve occupies over `window`**: a line's segment
     /// between its points at the two ends, a circle's or an ellipse's arc
     /// over the span, a spiric's tube met with the window's rectangle
@@ -173,39 +219,7 @@ impl<T: SpanLocate> Curve3<T> {
             }
             Curve3::Nurbs(spline) => {
                 let whole = net(entity, spline.control())?;
-                // The window cut in `SPLINE_PIECES`, each piece's nets over
-                // it: a refusal here (an end the knots cannot locate, a net
-                // point that is not finite) leaves the whole net, which
-                // holds the curve already.
-                // The cuts are points the cover chooses: each interior one
-                // computed from the window's ends and entered as the
-                // constant it is, so the pieces meet end to end at every
-                // scalar. A window end that is no single point leaves the
-                // whole net.
-                let ends = window.lo.point_value().zip(window.hi.point_value());
-                let end = |k: u32| {
-                    let (lo, hi) = ends?;
-                    Some(match k {
-                        0 => (lo, window.lo),
-                        k if k == SPLINE_PIECES => (hi, window.hi),
-                        k => {
-                            let cut = lo + (hi - lo) * f64::from(k) / f64::from(SPLINE_PIECES);
-                            (cut, T::from_f64(cut))
-                        }
-                    })
-                };
-                let pieces = (0..SPLINE_PIECES)
-                    .map(|k| piece_nets(spline, (end(k)?, end(k + 1)?)))
-                    .collect::<Option<Vec<_>>>()
-                    .and_then(|nets| {
-                        nets.into_iter()
-                            .flatten()
-                            .map(Cover::net)
-                            .reduce(|a, b| Some(a?.hull(b?)))
-                            .flatten()
-                    })
-                    .ok_or_else(non_finite);
-                Ok(whole).meet(pieces)
+                Ok(whole).meet(spline_pieces(spline, window, entity))
             }
             // The whole loop's net, met with the clamped view's cover
             // over the window where the window has one.
@@ -225,6 +239,47 @@ impl<T: SpanLocate> Curve3<T> {
             }
         }
     }
+}
+
+/// **A spline's pieces over `window`, hulled**: what
+/// [`Curve3::cover_over`] meets a spline's whole net with. The window
+/// is cut in [`SPLINE_PIECES`], each piece's nets over it: a refusal
+/// here (an end the knots cannot locate, a net point that is not
+/// finite) leaves the whole net, which holds the curve already.
+///
+/// The cuts are points the cover chooses: each interior one computed
+/// from the window's ends and entered as the constant it is, so the
+/// pieces meet end to end at every scalar. A window end that is no
+/// single point leaves the whole net.
+fn spline_pieces<T: SpanLocate>(
+    spline: &crate::NurbsCurve3<T>,
+    window: ParamWindow<T>,
+    entity: Entity,
+) -> Covered<T> {
+    let non_finite = || Uncovered::new(entity, Unknown::NonFinite);
+    let ends = window.lo.point_value().zip(window.hi.point_value());
+    let end = |k: u32| {
+        let (lo, hi) = ends?;
+        Some(match k {
+            0 => (lo, window.lo),
+            k if k == SPLINE_PIECES => (hi, window.hi),
+            k => {
+                let cut = lo + (hi - lo) * f64::from(k) / f64::from(SPLINE_PIECES);
+                (cut, T::from_f64(cut))
+            }
+        })
+    };
+    (0..SPLINE_PIECES)
+        .map(|k| piece_nets(spline, (end(k)?, end(k + 1)?)))
+        .collect::<Option<Vec<_>>>()
+        .and_then(|nets| {
+            nets.into_iter()
+                .flatten()
+                .map(Cover::net)
+                .reduce(|a, b| Some(a?.hull(b?)))
+                .flatten()
+        })
+        .ok_or_else(non_finite)
 }
 
 /// **A spline's pieces over the window between `a` and `b`** (either
@@ -294,9 +349,8 @@ fn piece_nets<T: SpanLocate>(
 /// window's net's standoff.
 pub const SPLINE_PIECES: u32 = 4;
 
-/// A control net's hull, where it bounds a region: no point carries
-/// poison in any channel (`net::any_poison`, the question a box asks)
-/// and every coordinate is finite.
+/// A control net's hull, where it bounds a region: every coordinate is
+/// a finite number (`net::is_finite`, the question a box asks).
 ///
 /// # Panics
 ///
@@ -308,7 +362,7 @@ fn net<T: Real>(entity: Entity, control: &[Point3<T>]) -> Covered<T> {
         !control.is_empty(),
         "a spline carrier's net has a point: its knots name p + 1 control points"
     );
-    if crate::net::any_poison(control) {
+    if !crate::net::is_finite(control) {
         return Err(Uncovered::new(entity, Unknown::PoisonedNet));
     }
     Cover::net(control.to_vec()).ok_or_else(|| Uncovered::new(entity, Unknown::NonFinite))

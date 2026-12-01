@@ -100,12 +100,13 @@ use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
 
 use super::arms::{chamfer_corner_patch, corner_ball, line_meet};
+use super::band_end::{MixedVertex, Turn, TurnRunOut};
 use super::battery::{
-    Chain, Convexity, Link, MixedVertex, Turn, TurnRunOut, carrier_of, classified,
-    face_clearance_margin, outward, same_supports,
+    Convexity, carrier_of, classified, face_clearance_margin, outward, same_supports,
 };
+use super::chain::{Chain, Link};
 use super::open::planar::{MixedGeometry, MixedLink, mixed_corner_geometry};
-use super::surgery::{disagrees, loop_walk, unresolved, unwalked};
+use super::surgery::{disagrees, loop_walk, surface_missed, unresolved, unwalked};
 use super::{BlendDecision, BlendError, BlendKind, BlendSite, classify};
 
 /// How many cells one face may be cut into against one reach before it
@@ -897,14 +898,13 @@ fn normal_at<T: Decide>(
     face: FaceKey,
     p: Point3<T>,
 ) -> Result<Vec3<T>, BlendError> {
-    outward(body, face, p)
-        .ok_or_else(|| unresolved(EntityId::Face(face), "a face the band reach reads"))
+    outward(body, face, p).map_err(|miss| surface_missed(face, "a face the band reach reads", miss))
 }
 
 fn surface_of<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<Surface<T>, BlendError> {
     body.face_surface(face)
         .cloned()
-        .ok_or_else(|| unresolved(EntityId::Face(face), "a face's stored surface"))
+        .map_err(|miss| surface_missed(face, "a face's stored surface", miss))
 }
 
 fn surface_key<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<SurfaceKey, BlendError> {
@@ -1658,7 +1658,7 @@ fn canonical_axis<T: Bounds>(axis: geom::Line<T>) -> geom::Line<T> {
 
 /// **A mixed turn's near band, cut off in the far band's strip
 /// plane** (the odd edge with one pair edge: the pair strip ends in the
-/// odd strip's plane, `battery::Turn`), where a uniform turn's ends in
+/// odd strip's plane, `band_end::Turn`), where a uniform turn's ends in
 /// its third face's.
 struct MixedCut<T: Real> {
     vertex: VertexKey,
@@ -1686,7 +1686,10 @@ fn mixed_cuts<T: Real>(
                     )
                 })
         };
-        let pair = [link(t.requested[0])?, link(t.requested[1])?];
+        let pair = [
+            link(t.meet.trihedron.edges[0])?,
+            link(t.meet.trihedron.edges[1])?,
+        ];
         if pair[0].convexity == pair[1].convexity {
             continue;
         }
@@ -1973,7 +1976,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
                 // The section plane's unit normal ([`BallSection`]).
                 dir: axis,
             };
-            bounds.push((Role::Side(m.host), half_space(pv, n_e, q)));
+            bounds.push((Role::Side(m.pair.shared), half_space(pv, n_e, q)));
             bounds.push((Role::Other, half_space(q, n_e, p_e)));
             for (r, inside) in [(radius, false), (major, true)] {
                 bounds.push((
@@ -2004,7 +2007,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
                 },
             ));
             ends.push(PatchEnd {
-                edge: m.odd,
+                edge: m.pair.third,
                 window: vec![p_e, q],
                 core: vec![q],
             });
@@ -2040,7 +2043,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
             // The odd strip's plane holds both crossings and their feet on
             // `E`; the patch's both crossings and the host feet.
             let across = g.wall - f.wall;
-            bounds.push((Role::Side(m.host), half_space(pv, n_e, inside)));
+            bounds.push((Role::Side(m.pair.shared), half_space(pv, n_e, inside)));
             bounds.push((
                 Role::Other,
                 half_space(f.wall, across.cross(c - f.wall), inside),
@@ -2056,7 +2059,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
                 ));
             }
             ends.push(PatchEnd {
-                edge: m.odd,
+                edge: m.pair.third,
                 window: vec![pv, f.wall, g.wall],
                 core: vec![f.wall, g.wall],
             });
@@ -2102,7 +2105,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
             hi,
             chain,
             sheet: None,
-            sides: vec![surface_key(body, m.host)?],
+            sides: vec![surface_key(body, m.pair.shared)?],
             surface,
             replaces,
             confine: None,
@@ -3430,7 +3433,7 @@ pub fn band_reach_for_tests<T: Decide + Bounds>(
         }
     }
     let (chains, _) =
-        super::battery::broken_at_turns(req.body, super::battery::walk_chains(links), band)?;
+        super::battery::split_at_decided_turns(req.body, super::chain::walk_chains(links), band)?;
     band_reach(
         req.body,
         (&chains, &[], &[]),
@@ -3547,7 +3550,7 @@ mod tests {
         let (wall, stored) = faces
             .into_iter()
             .find_map(|f| {
-                let s = body.face_surface(f)?;
+                let s = body.face_surface(f).ok()?;
                 matches!(s, geom::Surface::Cylinder { .. }).then(|| (f, s.clone()))
             })
             .expect("the rod's wall");
@@ -3584,9 +3587,8 @@ mod tests {
         }
     }
 
-    /// The unit ball's cap above `y = ½`, revolved about `y`, and one of
-    /// its sphere faces, which holds the pole `+y`. The full revolve mints
-    /// the cap's sphere as two half-turn faces; this is the first.
+    /// The unit ball's cap above `y = ½`, revolved about `y`, and its one
+    /// sphere face, which holds the pole `+y` at its meridian's tip.
     #[allow(clippy::expect_used)]
     fn cap<T: topo::AtRestPolicy>() -> (topo::Body<T>, topo::FaceKey) {
         use geom_core::{Point2, Tol};
@@ -3608,7 +3610,7 @@ mod tests {
             .into_iter()
             .find(|&f| {
                 body.face_surface(f)
-                    .is_some_and(|s| matches!(s, geom::Surface::Sphere { .. }))
+                    .is_ok_and(|s| matches!(s, geom::Surface::Sphere { .. }))
             })
             .expect("the cap's sphere face");
         (body, face)
@@ -3636,7 +3638,7 @@ mod tests {
             .map(|(k, _)| k)
             .find(|&f| {
                 body.face_surface(f)
-                    .is_some_and(|s| matches!(s, geom::Surface::Sphere { .. }))
+                    .is_ok_and(|s| matches!(s, geom::Surface::Sphere { .. }))
             })
             .expect("the pip's bowl");
         let t = 0.2_f64;
@@ -3678,7 +3680,7 @@ mod tests {
                     .into_iter()
                     .filter(|&f| {
                         body.face_surface(f)
-                            .is_some_and(|s| matches!(s, geom::Surface::Plane { .. }))
+                            .is_ok_and(|s| matches!(s, geom::Surface::Plane { .. }))
                     })
                     .map(|f| {
                         sheet_clip(&body, f, axis, band).map(|[r0, r1, _, _]| (r0.lo(), r1.hi()))

@@ -20,12 +20,11 @@
 //! - **The classic Steinmetz pose puts both operands' seams ON the
 //!   pinch points.** An extruded circle's seam rulings sit at azimuth
 //!   0 and π of its own chart, which for the axis-aligned pair is
-//!   exactly `x = ±1` — the pinch. So the family's most familiar
-//!   fixture never reaches the join at all: its seams are TANGENT to
-//!   the partner wall and die two layers earlier, at the crossing
-//!   layer's tangency door. Turning each operand about its OWN axis
-//!   moves the seams off the pinch without moving either SURFACE, and
-//!   that pose does reach the join.
+//!   exactly `x = ±1` — the pinch. Each seam is TANGENT to the partner
+//!   wall there, where its two bisector-plane crossings are one: the
+//!   sweep splits it once at the node, and the node is minted at the
+//!   split vertices. Turning each operand about its OWN axis moves the
+//!   seams off the pinch without moving either SURFACE.
 //! - **The nodes are built, not refused.** Each germ rides one arc of
 //!   the section value, its component named where it is minted (a node's
 //!   germ from the arc end it leaves along), and the join's carried lane
@@ -58,28 +57,10 @@ use sweep::test_support::finished;
 use sweep::{Extrusion, extrude};
 use topo::{Body, BooleanError};
 
-fn union_err(a: &Body<f64>, b: &Body<f64>) -> BooleanError {
-    let tol = Tol::witness();
-    let (a, b) = (
-        finished("operand A", a.clone(), tol),
-        finished("operand B", b.clone(), tol),
-    );
-    topo::union(&a, &b, tol).expect_err("this pose refuses")
-}
-
-/// Asserts that the refusal of the direct pose and of its re-posed twin
-/// are one door ([`same_door`]).
-fn assert_same_door(direct: &BooleanError, reposed: &BooleanError, what: &str) {
-    assert!(
-        same_door(direct, reposed),
-        "{what}: direct {direct:?}, re-posed {reposed:?}"
-    );
-}
-
 /// The single cylinder surface of an operand built by [`cyl`].
 fn wall(b: &Body<f64>) -> (Point3<f64>, Vec3<f64>, f64) {
     let mut found = None;
-    for (_, s) in b.surfaces() {
+    for (_, s) in b.described_surfaces() {
         if let topo::Surface::Cylinder { frame, radius, .. } = s {
             let (origin, axis) = (frame.origin(), frame.axis());
             assert!(found.is_none(), "the fixture has one wall surface");
@@ -89,35 +70,16 @@ fn wall(b: &Body<f64>) -> (Point3<f64>, Vec3<f64>, f64) {
     found.expect("the fixture has a wall")
 }
 
-/// **The Steinmetz pair dies at its seams, and the seams die ON the
-/// pinch points.** The row asserts three things together, because
-/// separately none of them says what happened: the refusal is the
-/// crossing layer's, the edge it names is a straight seam ruling, and
-/// that ruling touches the partner wall exactly at `p − r·n̂`,
-/// `n̂ = unit(â₁ × â₂)` —
-/// one of the two points where the section crosses itself.
-///
-/// So the classic fixture is not a join question at all at this head.
-/// It is a tangency, and a tangency ties every first-order datum the
-/// pierce machinery reads.
+/// **The Steinmetz pair's seams pass through the section's pinch
+/// points, and the pair builds.** A seam ruling of A touches the partner
+/// wall exactly at `p ± r·n̂`, `n̂ = unit(â₁ × â₂)`, one of the two
+/// points where the section crosses itself: tangent there, not crossing.
+/// The union holds one vertex at each pinch point where the four arcs
+/// and both operands' seams meet, and every operation meets its closed
+/// form.
 #[test]
 fn the_steinmetz_seams_are_tangent_at_the_sections_pinch_points() {
     let (a, b) = steinmetz(2.0);
-    let err = union_err(&a, &b);
-    let BooleanError::CurvedPierceUnsupported { operand, edge, .. } = &err else {
-        panic!("expected the crossing layer's door, got {err:?}");
-    };
-    assert_eq!(*operand, topo::Operand::A, "A's seam is the raiser");
-
-    let Some(topo::CurveGeom::Certified(c)) =
-        a.get_edge(*edge).and_then(|e| a.get_curve_geom(e.curve))
-    else {
-        panic!("the named edge has no certified curve");
-    };
-    let topo::Curve3::Line(geom::Line { origin, dir }) = *c.carrier() else {
-        panic!("a seam ruling is a Line carrier; got {:?}", c.carrier());
-    };
-
     // The two pinch points, from the axes alone.
     let (_, a1, r) = wall(&a);
     let (o2, a2, r2) = wall(&b);
@@ -128,40 +90,94 @@ fn the_steinmetz_seams_are_tangent_at_the_sections_pinch_points() {
     let p = Point3::new(0.0, 0.0, 0.0);
     let pinches = [p + n * r, p - n * r];
 
-    // The seam's closest approach to B's axis, in closed form: the
-    // ruling is axis-parallel to A, so its residual against B's wall is
-    // a parabola in the span parameter and its vertex is the foot.
-    let w = origin - o2;
+    // Each seam ruling of A's: its closest approach to B's axis, in
+    // closed form. The ruling is axis-parallel to A, so its residual
+    // against B's wall is a parabola in the span parameter and its
+    // vertex is the foot.
+    let seams: Vec<_> = a
+        .edges()
+        .filter_map(|(_, e)| match a.get_curve_geom(e.curve) {
+            Some(topo::CurveGeom::Certified(c)) => match *c.carrier() {
+                topo::Curve3::Line(geom::Line { origin, dir }) => Some((origin, dir.get())),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(seams.len(), 2, "an extruded circle's wall has two seams");
     let perp = |v: Vec3<f64>| v - a2 * v.dot(a2);
-    let (wp, dp) = (perp(w), perp(dir.get()));
-    let t = -wp.dot(dp) / dp.norm_squared();
-    let touch = origin + dir.get() * t;
-    let gap = perp(touch - o2).norm() - r;
-    assert!(
-        gap.abs() < 1e-15,
-        "the seam is tangent to the partner wall, not crossing it: gap {gap}"
+    for (origin, dir) in seams {
+        let (wp, dp) = (perp(origin - o2), perp(dir));
+        let t = -wp.dot(dp) / dp.norm_squared();
+        let touch = origin + dir * t;
+        let gap = perp(touch - o2).norm() - r;
+        assert!(
+            gap.abs() < 1e-15,
+            "the seam is tangent to the partner wall, not crossing it: gap {gap}"
+        );
+        let d = pinches
+            .iter()
+            .map(|q| (touch - *q).norm())
+            .fold(f64::MAX, f64::min);
+        assert!(
+            d < 1e-15,
+            "the tangency sits at a pinch point p ± r·n̂, n̂ = unit(â₁ × â₂); it is {d} away"
+        );
+    }
+
+    let tol = Tol::witness();
+    let (fa, fb) = (
+        finished("operand A", a.clone(), tol),
+        finished("operand B", b.clone(), tol),
     );
-    let d = pinches
-        .iter()
-        .map(|q| (touch - *q).norm())
-        .fold(f64::MAX, f64::min);
-    assert!(
-        d < 1e-15,
-        "the tangency sits at a pinch point p ± r·n̂, n̂ = unit(â₁ × â₂); it is {d} away"
+    let union = match topo::union(&fa, &fb, tol) {
+        Ok(topo::BooleanResult::Body(out)) => out,
+        other => panic!("the Steinmetz union builds, got {other:?}"),
+    };
+    for q in pinches {
+        let at: Vec<usize> = union
+            .body
+            .vertex_points()
+            .filter(|(_, v)| (*v - q).norm() < 1e-9)
+            .map(|(v, _)| {
+                union
+                    .body
+                    .half_edges()
+                    .filter(|(_, h)| h.start == v)
+                    .count()
+            })
+            .collect();
+        assert_eq!(
+            at,
+            [8],
+            "one vertex at the pinch point {q:?}: four arcs and both operands' seams"
+        );
+    }
+    assert_bicylinder_forms(
+        four(&a, &b, "the Steinmetz pair"),
+        2.0,
+        "the Steinmetz pair",
     );
 }
 
-/// The same pair re-posed answers the same door, key for key. A green
-/// direct-extruded row beside a differing transformed row would be a
-/// defect by construction: `transform_rigid` moves no contact.
+/// The same pair re-posed builds the same bodies: `transform_rigid`
+/// moves no contact, so each operation's volume agrees with its direct
+/// twin's within their certified widths, at the closed forms.
 #[test]
 fn the_steinmetz_pair_answers_identically_under_a_rigid_re_pose() {
     let (a, b) = steinmetz(2.0);
-    assert_same_door(
-        &union_err(&a, &b),
-        &union_err(&repose(&a), &repose(&b)),
-        "the re-posed Steinmetz pair must answer exactly what the direct-extruded one does",
-    );
+    let direct = four(&a, &b, "the Steinmetz pair");
+    let reposed = four(&repose(&a), &repose(&b), "the re-posed Steinmetz pair");
+    assert_bicylinder_forms(reposed, 2.0, "the re-posed Steinmetz pair");
+    for (op, ((d, d_pad), (r, r_pad))) in ["∪", "∩", "A∖B", "B∖A"]
+        .into_iter()
+        .zip(direct.into_iter().zip(reposed))
+    {
+        assert!(
+            (d - r).abs() <= d_pad + r_pad + 1e-9,
+            "{op}: direct {d} ± {d_pad}, re-posed {r} ± {r_pad}"
+        );
+    }
 }
 
 /// The four operations of a seams-off pose, `[∪, ∩, A∖B, B∖A]`, each

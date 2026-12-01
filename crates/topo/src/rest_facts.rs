@@ -198,10 +198,16 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
     /// edge of its boundary and from each vertex more than three edges
     /// meet at, through the doors tier 3 keeps them by
     /// ([`crate::WedgeReach`], [`Tier3Facts::keep_fan_runs`]); no class
-    /// and no singular vertex. It states nothing a verdict could not. For a row that asks the question of construction state
-    /// tier 3 refuses (two open sheets, a lamina) to exercise a reading
-    /// on it: every separator then runs, as on an edge tier 3 read no
-    /// class for.
+    /// and no singular vertex. For a row that asks the question of
+    /// construction state tier 3 refuses (two open sheets, a lamina) to
+    /// exercise a reading on it.
+    ///
+    /// **"No class" is a state no verdict holds on an edge between two
+    /// analytic faces**: tier 3 classes every such edge or refuses the
+    /// body. On a fixture every separator therefore runs across such an
+    /// edge, the other face's carrier and the engine's own `cusp` reading
+    /// among them, where a verdict would have barred some by the edge's
+    /// class: a mitre's edge tier 3 refuses `MixedDihedral` is read so.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn fixture(body: &'b Body<T>) -> Self
@@ -210,15 +216,62 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
     {
         let wedges = crate::WedgeReach::new(body);
         let mut facts = Tier3Facts::default();
-        for (edge, _) in body.edges() {
-            for face in crate::edge_faces(body, edge) {
-                if let Some(run) = wedges.run_from_edge(face, edge) {
-                    facts.keep_edge_run(face, edge, run);
-                }
+        for (edge, record) in body.edges() {
+            let Some(curve) = body
+                .curves
+                .get(record.curve)
+                .and_then(crate::null::CurveGeom::certified)
+            else {
+                continue;
+            };
+            let faces = crate::edge_faces(body, edge);
+            let runs = wedges.runs_from_edge(faces, edge, curve.carrier(), curve.params());
+            for (face, run) in faces
+                .into_iter()
+                .zip(runs)
+                .filter_map(|(f, r)| Some((f, r?)))
+            {
+                facts.keep_edge_run(face, edge, run);
             }
         }
         facts.keep_fan_runs(body, &wedges);
         Self::new(body, Arc::new(facts))
+    }
+
+    /// **Every kept edge run beside its reference**: for each face
+    /// beside each certified edge, the edge's carrier's kind, the far
+    /// run tier 3 kept, and the far run read with every station against each
+    /// piece's whole cover
+    /// ([`crate::WedgeReach::run_from_edge_by_covers`]). A slot tier 3
+    /// kept no run on is not listed.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn edge_runs_beside_their_reference(
+        &self,
+    ) -> Vec<(geom::CurveKind, geom_core::Lever<T>, geom_core::Lever<T>)>
+    where
+        T: geom_core::Decide,
+    {
+        let body = self.body;
+        let wedges = crate::WedgeReach::new(body);
+        let mut runs = Vec::new();
+        for (edge, record) in body.edges() {
+            let Some(curve) = body
+                .curves
+                .get(record.curve)
+                .and_then(crate::null::CurveGeom::certified)
+            else {
+                continue;
+            };
+            for face in crate::edge_faces(body, edge) {
+                if let Some(kept) = self.facts.edge_run(face, edge) {
+                    let reference =
+                        wedges.run_from_edge_by_covers(face, curve.carrier(), curve.params());
+                    runs.push((curve.carrier().kind(), kept.far(), reference));
+                }
+            }
+        }
+        runs
     }
 
     /// The body.

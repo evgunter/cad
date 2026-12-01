@@ -156,7 +156,7 @@ fn a_same_surface_smooth_split_is_a_smooth_seam_left_as_it_is() {
             [e.he_plus, e.he_minus].iter().all(|he| {
                 body.get_half_edge(*he)
                     .and_then(|h| body.get_loop(h.parent_loop))
-                    .and_then(|l| body.face_surface(l.face))
+                    .and_then(|l| body.face_surface(l.face).ok())
                     .is_some_and(|s| matches!(s, geom::Surface::Cylinder { .. }))
             })
         })
@@ -212,7 +212,7 @@ fn a_planar_chain_ending_at_a_curved_neighbour_refuses_its_curved_end_face() {
             [e.he_plus, e.he_minus].iter().all(|he| {
                 body.get_half_edge(*he)
                     .and_then(|h| body.get_loop(h.parent_loop))
-                    .and_then(|l| body.face_surface(l.face))
+                    .and_then(|l| body.face_surface(l.face).ok())
                     .is_some_and(|s| matches!(s, geom::Surface::Plane { .. }))
             })
         })
@@ -247,7 +247,7 @@ fn spine_unsupported_names_the_canal_surface_unit() {
                 .filter_map(|he| {
                     let h = body.get_half_edge(*he)?;
                     Some(matches!(
-                        body.face_surface(body.get_loop(h.parent_loop)?.face)?,
+                        body.face_surface(body.get_loop(h.parent_loop)?.face).ok()?,
                         geom::Surface::Torus { .. }
                     ))
                 })
@@ -323,8 +323,8 @@ fn trio_spine_regularity() {
 fn trio_hostless_annulus_ring_containment() {
     let phi = 11.25f64.to_radians();
     let refuse = |d: f64| -> BlendError {
-        let body = sweep::test_support::bored_cylinder(0.16, d, phi, tol());
-        let arcs = sweep::test_support::z_rim(&body, 1.0, 1.0, false);
+        let body = sweep::test_support::keyed::bored_cylinder(0.16, d, phi, tol());
+        let arcs = body.cap_rim(0, sweep::test_support::Cap::Top);
         sweep::blend::build::fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
             &arcs,
@@ -380,10 +380,10 @@ fn trio_hostless_annulus_ring_containment() {
 #[test]
 fn trio_coaxial_ring_containment_is_answered_by_the_screen() {
     let refuse = |a: f64| -> BlendError {
-        let mut body = sweep::test_support::domed_boss(a, tol());
+        let mut body = sweep::test_support::keyed::domed_boss(a, tol());
         body.merge_coplanar_faces(tol())
             .expect("the pole-split caps repair");
-        let arcs = sweep::test_support::rim_arcs_at(&body, 1.0, 1.0);
+        let arcs = body.rim(0, sweep::test_support::boss_rims::TOP_OUTER);
         sweep::blend::build::fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
             &arcs,
@@ -683,7 +683,7 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
         .find_map(|he| {
             let h = body.get_half_edge(he)?;
             let f = body.get_loop(h.parent_loop)?.face;
-            matches!(body.face_surface(f)?, geom::Surface::Plane { .. }).then_some(f)
+            matches!(body.face_surface(f).ok()?, geom::Surface::Plane { .. }).then_some(f)
         })
         .expect("the cap side of the rim");
     let geom::Surface::Plane {

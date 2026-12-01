@@ -1272,7 +1272,7 @@ fn the_authoring_ladder_runs_on_one_dependency() {
 /// `kind` is the ratified case split. The two arms are two disjoint
 /// sets of handles rather than one shape with a label: a partial
 /// revolution has wedge CAPS and both meridian chains, a full one has
-/// no caps, one seam chain, and the wire case's second π-band. So
+/// no caps, one seam chain of wrap edges, and the wire flag. So
 /// "which faces did my revolve make" is answered by this branch and
 /// by no other, and every key type the arms carry is on the same
 /// list.
@@ -1330,18 +1330,9 @@ fn revolved_kind_is_matchable(kind: &RevolvedKind<f64>) -> &'static str {
             named::<&Vec<Vec<EdgeKey>>>(end_meridians);
             "partial"
         }
-        RevolvedKind::Full {
-            wire,
-            meridians,
-            pi_walls,
-            pi_meridians,
-            pi_rims,
-        } => {
+        RevolvedKind::Full { wire, meridians } => {
             named::<bool>(*wire);
             named::<&Vec<Vec<Option<EdgeKey>>>>(meridians);
-            named::<&Vec<Option<FaceKey>>>(pi_walls);
-            named::<&Vec<Option<EdgeKey>>>(pi_meridians);
-            named::<&Vec<Option<EdgeKey>>>(pi_rims);
             "full"
         }
     }
@@ -1529,7 +1520,6 @@ fn normalization_kind_is_readable(kind: &NormalizationKind) -> &'static str {
         NormalizationKind::ChartSingularityVertex { found } => match found {
             SingularityFound::Interior => "chart_singularity_vertex_interior",
             SingularityFound::InsideEdge => "chart_singularity_vertex_inside_edge",
-            SingularityFound::ValenceOneVertex => "chart_singularity_vertex_valence_one",
         },
         NormalizationKind::SeamlessPeriodicBand => "seamless_periodic_band",
         NormalizationKind::CollapsedSideMadeOne { moved_by } => {
@@ -5780,18 +5770,25 @@ fn the_root_readers_read_statements_not_lines() {
 ///   the document layer's trace resolution
 ///   (`editor_core::trace`) runs a traced step from it. A modeller
 ///   writes the traced step, and the document resolves it.
+/// - `reversed_joint`, where joint `j` of a chain lands when the chain
+///   is reversed: the document layer's loop anchor
+///   (`editor_core::eval::anchor`) maps a canonical vertex back to the
+///   program's with it, and `CanonicalStructure::canonical_vertex`
+///   reads it too. A modeller names vertices as authored, and the
+///   document maps them.
 ///
 /// The list is checked in both directions — a future interior root
 /// export is a finding, and a stale entry fails. It once held
 /// `RawLoop`, the minting tier, which left the shipped root surface
 /// behind that crate's `test-support` feature instead
 /// ([`code_without_cfg_gated`] is what makes the scan agree).
-const PROFILE_NOT_CARRIED: [&str; 5] = [
+const PROFILE_NOT_CARRIED: [&str; 6] = [
     "PINNED_UNDER_GUIDANCE",
     "Pen",
     "decision_subject",
     "is_full_turn",
     "pen",
+    "reversed_joint",
 ];
 
 /// **The document layer's guard, for the other layer curated the same
@@ -7168,7 +7165,12 @@ mod the_hollowed_box_through_the_facade {
 }
 
 /// The three consistency checks D1 puts on a stored arc.
-const CONSISTENCY: [&str; 3] = ["arc_start_on_carrier", "arc_landing", "arc_sweep_range"];
+const CONSISTENCY: [&str; 4] = [
+    "arc_radius",
+    "arc_start_on_carrier",
+    "arc_landing",
+    "arc_sweep_range",
+];
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
 fn consistency_asked(run: impl FnOnce()) -> Vec<&'static str> {

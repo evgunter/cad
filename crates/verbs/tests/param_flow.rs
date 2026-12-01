@@ -169,14 +169,14 @@ fn the_fillets_flow_names_families_the_record_mints() {
         &cube,
     );
 
-    let dome = sweep::test_support::dome(1.0, tol());
-    let rim = sweep::test_support::one_edge_rim_at(&dome, 1.0, 0.0);
+    let dome = sweep::test_support::keyed::dome(1.0, tol());
+    let rim = dome.one_edge_rim(0, sweep::test_support::dome_rims::EQUATOR);
     let closed = record(
         &Blend::Fillet {
             edges: vec![rim],
             radius: 0.05,
         },
-        &dome,
+        &dome.body,
     );
 
     let mut mints = minted(&open);

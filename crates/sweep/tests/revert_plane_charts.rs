@@ -6,10 +6,9 @@
 //! the reflection, and every certificate the source carried is a
 //! certificate of the result (`topo::revert` module docs). Measured on
 //! SHELL's drum: a cylinder whose top cap carries a latitude ring, so
-//! one plane holds three faces with the ring between them, and the
-//! ring's two half-circles are the plane images with a non-zero `v`
-//! channel (the two radial lines lie on the `u_ref` axis and were fixed
-//! by the mirror all along). The other image kinds a
+//! one plane holds two faces with the ring between them, and the ring
+//! is the plane image with a non-zero `v` channel. The other image
+//! kinds a
 //! plane can carry — an iso line, a fitted or general NURBS image —
 //! have no producer on a plane, so their body-level rows build the
 //! face by hand through the Euler door with the image given.
@@ -83,11 +82,10 @@ fn assert_mirrored(label: &str, stored: &Pcurve<f64>, mirrored: &Pcurve<f64>, ts
 
 /// **The red-first row.** Every plane chart image of the reverted
 /// cavity is the cavity's image with `v` negated, bit for bit, at all
-/// nine schedule samples — the ring's two half-circles included, whose
-/// `v` channel is where the unmirrored image used to miss by
-/// `2·r·sin(π/8)`. On the merge base every plane image travels
-/// verbatim: the radial lines pass (a zero is its own negation up to
-/// sign) and this row fails at the half-circles' first interior sample.
+/// nine schedule samples — the latitude ring, whose `v` channel is
+/// where the unmirrored image used to miss. A full revolve's plane wall
+/// is one face with no radial seam, so the ring is the cavity's one
+/// plane image.
 #[test]
 fn reverted_drum_cavity_mirrors_every_plane_chart_image_with_its_frame() {
     let cavity = door_cavity(&collinear_cap_drum(), T);
@@ -103,15 +101,8 @@ fn reverted_drum_cavity_mirrors_every_plane_chart_image_with_its_frame() {
         }
         assert_mirrored(&format!("{ek:?}"), before, after, &schedule(&cavity, *ek));
     }
-    assert_eq!(
-        circles, 2,
-        "the latitude ring's two half-circles are plane images"
-    );
-    assert!(
-        stored.len() > circles,
-        "the radial lines are plane images too: {} images",
-        stored.len()
-    );
+    assert_eq!(circles, 1, "the latitude ring is a plane image");
+    assert_eq!(stored.len(), circles, "and the plane's only one");
 }
 
 /// **The contract at `revert`'s module docs, metered.** Every edge of
@@ -322,23 +313,29 @@ fn image_of(c: &EdgeCurve<f64>) -> Pcurve<f64> {
 }
 
 /// **The other image kinds a plane can carry, at the body.** An
-/// `IsoLine`, a `Fitted` and a `General` image of one line carrier at
-/// 60° (so `v ≠ 0`) on a plane face: after `revert` the image keeps
+/// `IsoLine`, a `Fitted` and a `General` image on a plane face, each of
+/// a line carrier along which `v` moves: after `revert` the image keeps
 /// its kind and is the stored one with `v` negated at nine samples,
 /// the SOURCE curve re-certified on the reverted plane refuses
 /// `StatedImage` at sample 1 (the control), the mirrored curve's
 /// fresh certificate is the one it carries to rounding, and `revert ∘ revert`
-/// restores the body. `IsoArc` has no plane producer and no plane
-/// carrier — its parameter map is a rational-quadratic Bézier's,
-/// which no `Curve3` matches — so it is pinned at the `geom-brep`
-/// door only (`pcurve_mirror_v`).
+/// restores the body. The curves in UV are a line at 60°; the iso line
+/// holds a line of its chart, so it is the column `u = 0.3`, whose carrier
+/// runs along the plane's `v`. `IsoArc` has no plane producer and no
+/// plane carrier (its parameter map is a rational-quadratic Bézier's,
+/// which no `Curve3` matches), so it is pinned at the `geom-brep` door
+/// only (`pcurve_mirror_v`).
 #[test]
 fn a_plane_face_with_an_iso_line_or_nurbs_image_reverts_and_recertifies() {
     let (c, s) = (0.5f64, 3f64.sqrt() / 2.0);
     let len = 2.0;
-    let carrier = Curve3::line(
+    let slanted = Curve3::line(
         Point3::new(0.0, 0.0, 0.0),
         geom::stated_direction(Vec3::new(c, s, 0.0)),
+    );
+    let along_v = Curve3::line(
+        Point3::new(0.3, 0.0, 0.0),
+        geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
     );
     let lin = || {
         NurbsCurve2::new(
@@ -348,21 +345,18 @@ fn a_plane_face_with_an_iso_line_or_nurbs_image_reverts_and_recertifies() {
         )
         .unwrap()
     };
-    let kinds: Vec<(&str, Pcurve<f64>)> = vec![
+    let kinds: Vec<(&str, Pcurve<f64>, Curve3<f64>)> = vec![
         (
             "IsoLine",
-            Pcurve::IsoLine {
-                p0: Point2::new(0.0, 0.0),
-                pl: Vec2::new(c, s),
-                ends: None,
-            },
+            Pcurve::iso_column(0.3, (0.0, len), (0.0, len)),
+            along_v,
         ),
-        ("Fitted", Pcurve::Fitted(Arc::new(lin()))),
-        ("General", Pcurve::General(Arc::new(lin()))),
+        ("Fitted", Pcurve::Fitted(Arc::new(lin())), slanted.clone()),
+        ("General", Pcurve::General(Arc::new(lin())), slanted),
     ];
     let band = Band::linear(tol()).unwrap();
     let ts: Vec<f64> = (0..9u32).map(|i| len * f64::from(i) / 8.0).collect();
-    for (label, image) in kinds {
+    for (label, image, carrier) in kinds {
         let body = plane_face_with(image, carrier.clone(), 0.0, len);
         let source = only_curve(&body);
         let reverted = body.revert().unwrap();

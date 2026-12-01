@@ -212,10 +212,7 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
             tol(),
         )
     };
-    let ff = topo::OperandRecords {
-        ff: u.contacts.carried().ff,
-        ..topo::OperandRecords::default()
-    };
+    let ff = face_face(u.contacts.carried());
     match bridged(ff) {
         Ok(BooleanResult::Body(r)) => {
             assert_eq!(r.body.solids().count(), 1, "∪ bridge: one solid");
@@ -453,9 +450,10 @@ fn a_given_tangency_through_both_interiors_records_the_face_face_touch() {
 }
 
 /// **A carried edge–face or face–face row is validated at the door**,
-/// as its siblings are: a key that does not resolve, a face–face row
-/// naming one face twice, and an edge–face row whose edge bounds its
-/// face (no record: their interiors cannot meet) each refuse there.
+/// as its siblings are: a key that does not resolve and an edge–face
+/// row whose edge bounds its face (no record: their interiors cannot
+/// meet) each refuse there, and a face–face row naming one face twice
+/// is no record at all.
 #[test]
 fn a_carried_curve_touch_row_with_a_bad_key_refuses_at_the_door() {
     let plate = finished(
@@ -481,35 +479,40 @@ fn a_carried_curve_touch_row_with_a_bad_key_refuses_at_the_door() {
         .find(|&(he, _)| u.body.face_of_half_edge(he) == Some(face))
         .map(|(_, h)| h.edge)
         .unwrap();
-    let ef = |edge, face| topo::OperandRecords {
-        ef: vec![topo::CarriedRecord {
-            contact: topo::EfContact { edge, face },
+    // Each pair is built in an empty body, which holds no cell and so
+    // bounds none: what the door is handed is checked against `u`.
+    let one = |x, y| {
+        topo::OperandRecords::from_iter([topo::CarriedRecord {
+            contact: topo::Contact::new(&topo::Body::<f64>::new(), x, y).unwrap(),
             record: 0,
-        }],
-        ..topo::OperandRecords::default()
+        }])
     };
-    let ff = |a, b| topo::OperandRecords {
-        ff: vec![topo::CarriedRecord {
-            contact: topo::FfContact { a, b },
-            record: 0,
-        }],
-        ..topo::OperandRecords::default()
-    };
+    let (ef, ff) = (
+        |edge, face| one(topo::Cell::Edge(edge), topo::Cell::Face(face)),
+        |a, b| one(topo::Cell::Face(a), topo::Cell::Face(b)),
+    );
+    assert_eq!(
+        topo::Contact::new(&u.body, topo::Cell::Face(fa), topo::Cell::Face(fa)),
+        Err(topo::ContactPairError::OneCell(topo::Cell::Face(fa))),
+        "a pair naming one face twice is no record to carry"
+    );
     for (records_a, what) in [
         (
             ef(topo::EdgeKey::default(), face),
-            "carried e-f edge key does not resolve",
+            "a carried record's edge key does not resolve",
         ),
         (
             ef(edge, topo::FaceKey::default()),
-            "carried e-f face key does not resolve",
+            "a carried record's face key does not resolve",
         ),
-        (ef(rim, face), "carried e-f edge bounds its face"),
+        (
+            ef(rim, face),
+            "a carried record's one cell bounds the other",
+        ),
         (
             ff(fa, topo::FaceKey::default()),
-            "carried f-f face key does not resolve",
+            "a carried record's face key does not resolve",
         ),
-        (ff(fa, fa), "carried f-f pair names one face twice"),
     ] {
         let got = topo::boolean_op_with(
             topo::BooleanOp::Union,
@@ -901,10 +904,7 @@ fn bridged_rod_posed(
         tol(),
     );
     let records_a = if carry {
-        topo::OperandRecords {
-            ff: u.contacts.carried().ff,
-            ..topo::OperandRecords::default()
-        }
+        face_face(u.contacts.carried())
     } else {
         topo::OperandRecords::default()
     };
@@ -1280,7 +1280,7 @@ fn rod_along_x(x0: f64, len: f64, z: f64) -> AtRestBody<f64> {
 }
 
 /// **CONTACTHOLD's open m2, pinned as it stands**
-/// (`work/contacthold/a-fold-steps-restated-tangency-takes-one-of-several-verdicts-margins.md`):
+/// (`work/heldrecords/a-fold-steps-restated-tangency-takes-one-of-several-verdicts-margins.md`):
 /// two plates overlapping in z whose y = 2 faces are coplanar (the
 /// second raised ε/100 off it, inside the band) and merge, and a rod
 /// along x tangent to the merged face along z = 0.75, through both
@@ -1359,4 +1359,200 @@ fn contacthold_m2_a_restated_tangency_carries_the_first_of_two_verdicts_margins(
         step.body.coincidences[k].margin, m0,
         "m2 (open): the restated row carries the first verdict's margin alone"
     );
+}
+
+/// `records`' face–face records alone.
+fn face_face(records: topo::OperandRecords) -> topo::OperandRecords {
+    records.face_face().map(|(c, ..)| *c).collect()
+}
+
+/// The n-ary union of a full-height rod tangent to the plate's y = 2
+/// face along x = 0 (radius 0.5 about (0, 2.5), z 0..1, its cap circles
+/// on the face's top and bottom edges), a block flush on that face beside
+/// the line (x 1..1.8, y 2..2.6) over `z`, and the plate, in that order:
+/// the plate joins last, so the step reads the line against the plate's
+/// face, which the flush block's contact divides. Asserts the union
+/// builds, with the one face–face record of the rod's touch.
+fn rod_flush_plate(what: &str, z: (f64, f64)) {
+    let plate = finished(
+        "plate",
+        brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol()),
+        tol(),
+    );
+    let rod = ext("rod", vec![circle(0.0, 2.5, 0.5, 0.0)], 0.0, 1.0);
+    let flush = finished(
+        "flush",
+        brick::<f64>((1.0, 1.8), (2.0, 2.6), z, tol()),
+        tol(),
+    );
+    let built = nary_union(what, &[&rod, &flush, &plate]);
+    let last = &built.steps.last().expect("a step").body;
+    assert_eq!(
+        last.contacts.face_face().count(),
+        1,
+        "{what}: the rod's touch on the plate's face is one face–face record: {:?}",
+        last.contacts
+    );
+}
+
+/// **A section on the plate face's boundary is no cell of its
+/// division** (`rod_flush_plate`, the flush block taller than the
+/// plate): the cut's section along the face's top and bottom edges lies
+/// on the face's boundary, so the face's division names it nowhere
+/// among its minted cells, and the rod's record lands on the piece that
+/// holds the line. Red where the division names that section: the
+/// output stage merges it into the face beyond the plate's pieces, and
+/// the boolean refuses the division as minting a face
+/// (`JoinDesync`).
+#[test]
+fn a_tall_flush_block_leaves_the_rods_touch_on_the_plates_piece() {
+    rod_flush_plate("tall flush (z 0..1.5)", (0.0, 1.5));
+}
+
+/// **A division mints only cells in its cell's interior**
+/// (`topo::lineage::Division::minted`): the tall flush block's contact
+/// patch on the plate's y = 2 face runs from the face's bottom edge to
+/// its top, so the cut's section along z = 0 and z = 1 lies on the
+/// face's boundary, and the plate face's division names only the
+/// patch's two sides (x = 1, x = 1.8) between its pieces. Each division
+/// of a face on y = 2 (the plate's, x −2..2 by z 0..1, and the flush
+/// block's, x 1..1.8 by z 0..1.5, both rectangles) is read against its
+/// pieces' extent. Red where a division names a cell on its face's
+/// boundary: an edge along any of the four sides, or a vertex on one.
+#[test]
+fn a_tall_flush_blocks_division_names_no_edge_on_the_plate_faces_boundary() {
+    topo::arm_carried_minted();
+    rod_flush_plate("tall flush (z 0..1.5)", (0.0, 1.5));
+    let divisions = topo::take_carried_minted().expect("the row arms its thread");
+    let at = |c: &[String; 3]| c.clone().map(|x| x.parse::<f64>().expect("a coordinate"));
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    // Each division of a face on y = 2, its pieces' x and z extent beside
+    // its minted cells' points.
+    let faces: Vec<FaceDivision> = divisions
+        .iter()
+        .filter_map(|d| {
+            let pieces: Vec<[f64; 3]> = d.pieces.iter().map(at).collect();
+            let minted: Vec<Vec<[f64; 3]>> = d
+                .minted
+                .iter()
+                .map(|c| c.iter().map(at).collect())
+                .collect();
+            let on_plane = |ps: &[[f64; 3]]| ps.iter().all(|p| near(p[1], 2.0));
+            let ((x0, x1), (z0, z1)) = (lo_hi(&pieces, 0), lo_hi(&pieces, 2));
+            // A face's pieces span both x and z; an edge's span one.
+            let face = x1 - x0 > 1e-9 && z1 - z0 > 1e-9;
+            (face && on_plane(&pieces) && minted.iter().all(|c| on_plane(c)))
+                .then_some(([x0, x1, z0, z1], minted))
+        })
+        .collect();
+    let extents: Vec<[f64; 4]> = faces.iter().map(|(e, _)| *e).collect();
+    let plate = faces
+        .iter()
+        .find(|(e, _)| near(e[0], -2.0) && near(e[1], 2.0))
+        .unwrap_or_else(|| panic!("the plate's y = 2 face is divided: {extents:?}"));
+    assert!(
+        plate
+            .1
+            .iter()
+            .any(|c| c.len() == 2 && c.iter().all(|p| near(p[0], 1.0))),
+        "the plate face's division names the patch's side at x = 1: {:?}",
+        plate.1
+    );
+    for ([x0, x1, z0, z1], minted) in &faces {
+        let sides = [(0, *x0), (0, *x1), (2, *z0), (2, *z1)];
+        let on_boundary =
+            |c: &Vec<[f64; 3]>| sides.iter().any(|&(k, v)| c.iter().all(|p| near(p[k], v)));
+        assert!(
+            !minted.iter().any(on_boundary),
+            "the division of the y = 2 face over x {x0}..{x1}, z {z0}..{z1} names no cell on \
+             the face's boundary: {minted:?}"
+        );
+    }
+}
+
+/// A face division as the pin reads it: its pieces' x and z extent
+/// (`[x0, x1, z0, z1]`) and each minted cell's points.
+type FaceDivision = ([f64; 4], Vec<Vec<[f64; 3]>>);
+
+/// Each coordinate `k`'s least and greatest value over `points`.
+fn lo_hi(points: &[[f64; 3]], k: usize) -> (f64, f64) {
+    points
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+            (lo.min(p[k]), hi.max(p[k]))
+        })
+}
+
+/// **A notch that takes the whole run of a recorded face–face touch
+/// consumes the record on the plate face's removed member.** The rod
+/// (z 0.25..0.75) on the plate's y = 2 face, its touch along x = 0 one
+/// face–face record, and a notch x −0.3..0.3, y 1.5..2.6 through both
+/// subtracted with that record carried: the notch divides the plate's
+/// face, the strip under the line a removed member beside the two kept
+/// pieces, and cuts the rod's wall off the line, so the record lands on
+/// no kept pair, lands on the removed strip, and is consumed. Red where
+/// the boolean's removed members are not read (the record then refuses
+/// stale) or are read in the wrong operand's keys.
+#[test]
+fn a_notch_under_a_recorded_line_touch_consumes_it_on_the_removed_strip() {
+    let plate = finished(
+        "plate",
+        brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol()),
+        tol(),
+    );
+    let rod = ext("rod", vec![circle(0.0, 2.5, 0.5, 0.0)], 0.25, 0.5);
+    let u = match topo::union(&plate, &rod, tol()) {
+        Ok(BooleanResult::Body(u)) => u,
+        other => panic!("plate ∪ rod: {:?}", other.map(|_| ())),
+    };
+    assert_eq!(
+        face_pairs(&u),
+        [(SurfaceKind::Plane, SurfaceKind::Cylinder)],
+        "plate ∪ rod: the face–face record of the plate's face and the rod's wall"
+    );
+    let notch = finished(
+        "notch",
+        brick::<f64>((-0.3, 0.3), (1.5, 2.6), (-0.5, 1.5), tol()),
+        tol(),
+    );
+    let out = match topo::boolean_op_with(
+        topo::BooleanOp::Subtract,
+        &u.body,
+        &notch,
+        &topo::BooleanInputs {
+            records_a: face_face(u.contacts.carried()),
+            ..topo::BooleanInputs::default()
+        },
+        topo::SweepStrategy::Realized,
+        tol(),
+    ) {
+        Ok(BooleanResult::Body(out)) => out,
+        other => panic!("− notch: {:?}", other.map(|_| ())),
+    };
+    assert_eq!(
+        out.contacts.face_face().count(),
+        0,
+        "− notch: the record is consumed: {:?}",
+        out.contacts
+    );
+    assert_eq!(
+        topo::validate_pseudomanifold(&out.body, &out.contacts, tol()),
+        Ok(()),
+        "− notch: nothing of the touch is left"
+    );
+}
+
+/// As [`a_tall_flush_block_leaves_the_rods_touch_on_the_plates_piece`],
+/// the flush block standing below the plate, its top flush with the
+/// plate's (z −0.5..1).
+#[test]
+fn a_deep_flush_block_leaves_the_rods_touch_on_the_plates_piece() {
+    rod_flush_plate("deep flush (z −0.5..1)", (-0.5, 1.0));
+}
+
+/// As [`a_tall_flush_block_leaves_the_rods_touch_on_the_plates_piece`],
+/// the flush block shorter than the plate (z 0..0.5).
+#[test]
+fn a_short_flush_block_leaves_the_rods_touch_on_the_plates_piece() {
+    rod_flush_plate("short flush (z 0..0.5)", (0.0, 0.5));
 }

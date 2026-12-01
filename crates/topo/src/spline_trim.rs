@@ -2,11 +2,12 @@
 //! every loop's chain of rational Bézier pieces, each ring moved into its
 //! outer loop's cover by the ring rule, a query read against it by ray
 //! parity ([`crate::chain_parity`]), and the chart's Bézier cells that
-//! meter the reading. Two doors read it: the boolean's spline arm
-//! (`boolean::spline_region`), which places its feet and cells by
-//! [`Trim::place`] and walks the cells for the carrier, and the ring
-//! door ([`crate::Body::face_lift`]), which reads a spline face's ring
-//! decks through [`ring_decks`].
+//! meter the reading. Three doors read it: the containment door's spline
+//! arm ([`crate::spline_region`]), which places its feet and cells by
+//! [`Trim::place`] and walks the cells for the carrier; the ray test
+//! (`solid_contain`'s spline face geometry), which crosses the trim; and
+//! the ring door ([`crate::Body::face_lift`]), which reads a spline
+//! face's ring decks through [`ring_decks`].
 //!
 //! # The trim, in the chart
 //!
@@ -15,7 +16,10 @@
 //! ([`crate::pcurves::Lift::read_past_placeholders`]: mid-boolean, the
 //! sweep's null edges at the crossing vertices), each half-edge's image
 //! taken over its edge's span and in its walk's direction, and the
-//! chart-space gap at a joint closed by a segment. A loop that winds a
+//! chart-space gap at a joint closed by a segment. A ring that lifts to
+//! no row (a lone vertex, or placeholders alone) is a point, bounds no
+//! area and is left out; an outer loop that lifts to none is not read. A
+//! loop that winds a
 //! closed channel bounds no chart polygon and is not read. Each loop's
 //! lift starts on one of its own rows, so on a closed channel a ring is
 //! first moved the one whole number of periods that places it in its
@@ -874,15 +878,24 @@ impl TrimChart {
             return Err(SplineTrimGap::NoClosedLift);
         }
         let mut chain: Vec<Piece> = Vec::new();
-        for row in lift {
+        for (i, row) in lift.iter().enumerate() {
             if (row.lift.u != 0 && self.periods[0].is_none())
                 || (row.lift.v != 0 && self.periods[1].is_none())
                 || row.lift.twin
             {
                 return Err(SplineTrimGap::Moved);
             }
-            let mut run =
-                image_pieces(&row.pcurve, row.params, self.scale).ok_or(SplineTrimGap::NoPieces)?;
+            // An iso image's two ends, in its edge's forward order, as
+            // the lift reads its joints: a corner's meet where a row
+            // meets a column.
+            let (entry, exit) = (lift.joint_point(i), lift.exit_point(i));
+            let ends = if row.plus {
+                [entry, exit]
+            } else {
+                [exit, entry]
+            };
+            let mut run = image_pieces(&row.pcurve, row.params(), ends, self.scale)
+                .ok_or(SplineTrimGap::NoPieces)?;
             if !walks_forward(body, row.half_edge) {
                 run = run.into_iter().rev().map(Piece::reversed).collect();
             }
@@ -906,7 +919,10 @@ impl TrimChart {
 ///
 /// The door's lifts are [`Lift::read`]'s, the trim's own
 /// [`Lift::read_past_placeholders`]'s. At rest the two are one lift, so
-/// a ring's deck here is the one [`Trim::with_rings`] moves it by. A loop
+/// a ring with rows gets the deck here that [`Trim::with_rings`] moves it by. A ring
+/// with no row (a lone vertex) bounds no area: the trim leaves it out,
+/// and the door answers [`RingPlacementError::RingEmpty`] for it before
+/// this arm is reached, a point having no deck to be moved by. A loop
 /// through a placeholder has no `Lift::read`, so on such a face the door
 /// answers [`RingPlacementError::Gap`] before this arm is reached.
 ///
@@ -922,15 +938,14 @@ pub(crate) fn ring_decks<T: Decide>(
     rings: &[(LoopKey, &Lift<T>)],
     band: Band,
 ) -> Result<Vec<Deck>, RingPlacementError> {
-    let surface = body.proven_face(face).surface();
+    let unread =
+        |ring: Option<LoopKey>| move |cause| RingPlacementError::SplineTrimUnread { ring, cause };
+    let Ok(surface) = body.proven_face(face).surface() else {
+        return Err(unread(None)(SplineTrimGap::Placeholder));
+    };
     let Some(chart) = surface.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
-    let unread =
-        |ring: Option<LoopKey>| move |cause| RingPlacementError::SplineTrimUnread { ring, cause };
-    if surface.is_placeholder_chart() {
-        return Err(unread(None)(SplineTrimGap::Placeholder));
-    }
     let cells =
         bezier_cells(&chart.value_view()).ok_or_else(|| unread(None)(SplineTrimGap::NoCells))?;
     let sheet = TrimChart::of(surface, chart, band).map_err(unread(None))?;
@@ -956,8 +971,9 @@ pub(crate) fn ring_decks<T: Decide>(
 }
 
 impl Trim {
-    /// The trim of `face` on `chart` (`cells` its Bézier decomposition);
-    /// `None` where a loop's chain is not read past its placeholders
+    /// The trim of `face` on `chart` (`cells` its Bézier decomposition),
+    /// a ring that lifts to no row left out; `None` where a loop's
+    /// chain is not read past its placeholders
     /// ([`TrimChart::chain`]), the chart states no period or another one
     /// on a channel it is decided closed in, or a ring's place in the
     /// outer loop's cover is not decided.
@@ -970,10 +986,15 @@ impl Trim {
         band: Band,
     ) -> Option<Self> {
         let view = body.proven_face(face);
-        let sheet = TrimChart::of(view.surface(), chart, band).ok()?;
+        let sheet = TrimChart::of(view.surface().ok()?, chart, band).ok()?;
         let mut chains = Vec::new();
-        for (lk, _, _) in view.loops() {
+        for (lk, _, role) in view.loops() {
             let lift = Lift::read_past_placeholders(body, lk).ok()?;
+            // A ring with no row is a point and bounds no area. An outer
+            // loop with none bounds nothing to read, and `chain` refuses it.
+            if lift.is_empty() && !role.is_outer() {
+                continue;
+            }
             chains.push(sheet.chain(body, &lift).ok()?);
         }
         let mut chains = chains.into_iter();
@@ -1280,19 +1301,20 @@ fn walks_forward<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> bool {
 }
 
 /// **An image's pieces over its edge's span `[t0, t1]`**, forward: an
-/// iso line or an iso arc is the segment between its two ends (its image
-/// is that segment, whatever its parameterization; its ends as
-/// [`Pcurve::span_ends`] reads them), a fitted or general
+/// iso line or an iso arc is the segment between its two `ends` (its
+/// image is that segment, whatever its parameterization; `ends` are the
+/// joints the loop's lift reads at its edge's start and end,
+/// [`crate::pcurves::Lift::joint_point`]), a fitted or general
 /// image its Bézier pieces over the span. `None` for any other kind, or
 /// where the decomposition does not run. An end is held at its
 /// bracket's middle, off by the bracket's half-width and, at `f64`, by a
 /// short chain's rounding at `scale` past it (`p0 + d·g`).
 pub(crate) fn image_pieces<T: Decide>(
     pcurve: &Pcurve<T>,
-    span: geom_brep::StoredSpan<T>,
+    (t0, t1): (T, T),
+    [a, b]: [geom_core::Point2<T>; 2],
     scale: f64,
 ) -> Option<Vec<Piece>> {
-    let (t0, t1) = span.ends();
     let end = |p: geom_core::Point2<T>| {
         let [(x, ex), (y, ey)] = [p.x, p.y].map(|c| {
             let m = middle(c);
@@ -1306,7 +1328,6 @@ pub(crate) fn image_pieces<T: Decide>(
     };
     match pcurve {
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => {
-            let [a, b] = pcurve.span_ends(span);
             Some(vec![Piece::segment(end(a), end(b))])
         }
         Pcurve::Fitted(image) | Pcurve::General(image) => {

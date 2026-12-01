@@ -16,7 +16,9 @@
 use geom_core::{Point2, Tol, Vec3};
 use sweep::Revolution;
 use sweep::blend::build::{Filleted, fillet_edges};
-use sweep::test_support::{finished, one_edge_rim_at, revolved_about_y, rim_arcs_at};
+use sweep::test_support::lantern_rims::{LIP, NECK, SHOULDER};
+use sweep::test_support::sphere_zone_rims::{BORE_HI, BORE_LO, SPHERE_HI, SPHERE_LO};
+use sweep::test_support::{RevolvedBody, finished, revolved_about_y};
 use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> Tol {
@@ -30,21 +32,21 @@ fn v(x: f64, y: f64, bulge: f64) -> (Point2<f64>, f64) {
 /// The #935 zone at the issue bore — `test_support`'s fixture (homed
 /// there in the fix pass; this suite's independent authoring moved
 /// with it).
-fn zone() -> Body<f64> {
-    sweep::test_support::sphere_zone(0.6, Revolution::Full, tol())
+fn zone() -> RevolvedBody<f64> {
+    sweep::test_support::keyed::sphere_zone(0.6, Revolution::Full, tol())
 }
 
 /// The BLEND-1 lantern — `test_support`'s fixture.
-fn lantern() -> Body<f64> {
-    sweep::test_support::lantern(tol())
+fn lantern() -> RevolvedBody<f64> {
+    sweep::test_support::keyed::lantern(tol())
 }
 
-/// The zone's four closed rims as `(radius, latitude)` selectors:
-/// the two sphere rims and the two bore rims.
-const ZONE_SPHERE_LO: (f64, f64) = (1.936_491_673_103_708_5, -0.5); // sqrt(4-0.25)
-const ZONE_SPHERE_HI: (f64, f64) = (1.732_050_807_568_877_2, 1.0); // sqrt(3)
-const ZONE_BORE_LO: (f64, f64) = (0.6, -0.5);
-const ZONE_BORE_HI: (f64, f64) = (0.6, 1.0);
+/// The zone's four closed rims by the profile vertex each revolves
+/// from: the two sphere rims and the two bore rims.
+const ZONE_SPHERE_LO: usize = SPHERE_LO;
+const ZONE_SPHERE_HI: usize = SPHERE_HI;
+const ZONE_BORE_LO: usize = BORE_LO;
+const ZONE_BORE_HI: usize = BORE_HI;
 
 fn volume(body: &Body<f64>) -> f64 {
     let p = topo::mass_properties(
@@ -57,11 +59,13 @@ fn volume(body: &Body<f64>) -> f64 {
     p.enclosure.volume
 }
 
-/// Fillet rims one call per selector, in order, on the running result.
-fn sequential(src: &Body<f64>, order: &[(f64, f64)], r: f64) -> f64 {
+/// Fillet `rec`'s rims at the vertices `order` one call per rim, in
+/// order, on the running result from `src` — each rim read through its
+/// recorded edge, which every earlier carve keeps.
+fn sequential(src: &Body<f64>, rec: &RevolvedBody<f64>, order: &[usize], r: f64) -> f64 {
     let mut body = src.clone();
     for &sel in order {
-        let arcs = rim_arcs_at(&body, sel.0, sel.1);
+        let arcs = rec.rim_in(&body, 0, sel);
         assert!(!arcs.is_empty(), "rim {sel:?} still selectable");
         body = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &arcs, r, tol())
             .unwrap_or_else(|e| panic!("rim {sel:?} fillets sequentially at r = {r}, got {e:?}"))
@@ -84,18 +88,19 @@ fn sequential(src: &Body<f64>, order: &[(f64, f64)], r: f64) -> f64 {
 /// sequential order.
 #[test]
 fn r2_p1_zone_pair_equality_off_the_fixture_radius() {
-    let body = sweep::test_support::finished("body", zone(), tol());
+    let z = zone();
+    let body = sweep::test_support::finished("body", z.body.clone(), tol());
     let (lo, hi) = (
-        one_edge_rim_at(&body, ZONE_SPHERE_LO.0, ZONE_SPHERE_LO.1),
-        one_edge_rim_at(&body, ZONE_SPHERE_HI.0, ZONE_SPHERE_HI.1),
+        z.one_edge_rim(0, ZONE_SPHERE_LO),
+        z.one_edge_rim(0, ZONE_SPHERE_HI),
     );
     for (r, exact) in [(0.11, false), (0.3, false)] {
         let one = fillet_edges(&body, &[lo, hi], r, tol())
             .unwrap_or_else(|e| panic!("the pair builds at r = {r}, got {e:?}"));
         validate_geometric(&one.body, tol()).unwrap_or_else(|e| panic!("tier 3, got {e:?}"));
         let v1 = volume(&one.body);
-        let v_ab = sequential(&body, &[ZONE_SPHERE_LO, ZONE_SPHERE_HI], r);
-        let v_ba = sequential(&body, &[ZONE_SPHERE_HI, ZONE_SPHERE_LO], r);
+        let v_ab = sequential(&body, &z, &[ZONE_SPHERE_LO, ZONE_SPHERE_HI], r);
+        let v_ba = sequential(&body, &z, &[ZONE_SPHERE_HI, ZONE_SPHERE_LO], r);
         if exact {
             assert!(
                 v1 == v_ab && v1 == v_ba,
@@ -118,18 +123,19 @@ fn r2_p1_zone_pair_equality_off_the_fixture_radius() {
 /// **P2 — the lantern triple's equality holds off the fixture radius.**
 #[test]
 fn r2_p2_lantern_triple_equality_off_the_fixture_radius() {
-    let rims = [(1.0, 0.0), (0.8, 0.6), (0.2, 1.2)];
-    let body = lantern();
+    let rims = [NECK, SHOULDER, LIP];
+    let z = lantern();
+    let body = z.body.clone();
     let r = 0.04;
     let mut all: Vec<EdgeKey> = Vec::new();
     for sel in rims {
-        all.extend(rim_arcs_at(&body, sel.0, sel.1));
+        all.extend(z.rim(0, sel));
     }
     let one = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &all, r, tol())
         .unwrap_or_else(|e| panic!("the triple builds at r = {r}, got {e:?}"));
     validate_geometric(&one.body, tol()).unwrap_or_else(|e| panic!("tier 3, got {e:?}"));
     let v1 = volume(&one.body);
-    let v3 = sequential(&body, &rims, r);
+    let v3 = sequential(&body, &z, &rims, r);
     assert!(v1 == v3, "bit-equal at r = {r}: {v1:.17e} vs {v3:.17e}");
 }
 
@@ -142,11 +148,12 @@ fn r2_p2_lantern_triple_equality_off_the_fixture_radius() {
 /// P1's off-radius point.
 #[test]
 fn r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call() {
-    let body = zone();
+    let z = zone();
+    let body = z.body.clone();
     let r = 0.08;
     let (sph, bore) = (
-        one_edge_rim_at(&body, ZONE_SPHERE_HI.0, ZONE_SPHERE_HI.1),
-        one_edge_rim_at(&body, ZONE_BORE_HI.0, ZONE_BORE_HI.1),
+        z.one_edge_rim(0, ZONE_SPHERE_HI),
+        z.one_edge_rim(0, ZONE_BORE_HI),
     );
     let one = fillet_edges(
         &sweep::test_support::at_rest(&body, tol()),
@@ -158,8 +165,8 @@ fn r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call() {
     assert_eq!(one.band_faces.len(), 2, "one band per rim");
     validate_geometric(&one.body, tol()).unwrap_or_else(|e| panic!("tier 3, got {e:?}"));
     let v1 = volume(&one.body);
-    let v_ab = sequential(&body, &[ZONE_SPHERE_HI, ZONE_BORE_HI], r);
-    let v_ba = sequential(&body, &[ZONE_BORE_HI, ZONE_SPHERE_HI], r);
+    let v_ab = sequential(&body, &z, &[ZONE_SPHERE_HI, ZONE_BORE_HI], r);
+    let v_ba = sequential(&body, &z, &[ZONE_BORE_HI, ZONE_SPHERE_HI], r);
     let ulp = 2.0 * f64::EPSILON * v1;
     assert!(
         (v1 - v_ab).abs() <= ulp && (v1 - v_ba).abs() <= ulp,
@@ -179,11 +186,12 @@ fn r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call() {
 /// bands, on caps and walls both.
 #[test]
 fn r2_p4_four_rims_in_a_sharing_cycle_compose_in_one_call() {
-    let body = zone();
+    let z = zone();
+    let body = z.body.clone();
     let r = 0.08;
     let all: Vec<EdgeKey> = [ZONE_SPHERE_LO, ZONE_SPHERE_HI, ZONE_BORE_LO, ZONE_BORE_HI]
         .into_iter()
-        .map(|sel| one_edge_rim_at(&body, sel.0, sel.1))
+        .map(|sel| z.one_edge_rim(0, sel))
         .collect();
     let one = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &all, r, tol())
         .unwrap_or_else(|e| panic!("the four-rim cycle builds in one call, got {e:?}"));
@@ -192,11 +200,13 @@ fn r2_p4_four_rims_in_a_sharing_cycle_compose_in_one_call() {
     let v1 = volume(&one.body);
     let v_a = sequential(
         &body,
+        &z,
         &[ZONE_SPHERE_LO, ZONE_SPHERE_HI, ZONE_BORE_LO, ZONE_BORE_HI],
         r,
     );
     let v_b = sequential(
         &body,
+        &z,
         &[ZONE_BORE_HI, ZONE_SPHERE_LO, ZONE_BORE_LO, ZONE_SPHERE_HI],
         r,
     );
@@ -269,17 +279,18 @@ fn partition_check(src: &Body<f64>, out: &Filleted<f64>) {
 /// on a plane cap shared by two rims and on up to three earlier bands.
 #[test]
 fn r2_p34_cap_and_cycle_carves_keep_the_records_a_partition() {
-    let body = sweep::test_support::finished("body", zone(), tol());
+    let z = zone();
+    let body = sweep::test_support::finished("body", z.body.clone(), tol());
     let pair: Vec<EdgeKey> = [ZONE_SPHERE_HI, ZONE_BORE_HI]
         .into_iter()
-        .map(|sel| one_edge_rim_at(&body, sel.0, sel.1))
+        .map(|sel| z.one_edge_rim(0, sel))
         .collect();
     let out = fillet_edges(&body, &pair, 0.08, tol()).expect("the cap pair builds");
     partition_check(&body, &out);
 
     let all: Vec<EdgeKey> = [ZONE_SPHERE_LO, ZONE_SPHERE_HI, ZONE_BORE_LO, ZONE_BORE_HI]
         .into_iter()
-        .map(|sel| one_edge_rim_at(&body, sel.0, sel.1))
+        .map(|sel| z.one_edge_rim(0, sel))
         .collect();
     let out = fillet_edges(&body, &all, 0.08, tol()).expect("the four-rim cycle builds");
     partition_check(&body, &out);
@@ -291,13 +302,13 @@ fn r2_p34_cap_and_cycle_carves_keep_the_records_a_partition() {
 /// the crossing layer's circle × sphere lane now decides the ball's
 /// meridians against the zone's sphere face (wholly inside it — no
 /// crossing), so the subtract builds a cap face carrying a pip ring
-/// inside its revolution-wall outer cycle. The mixed ladder + annulus
-/// fence that face could feed is rowed by
-/// `ring_clearance_forms::the_bosss_two_rims_refuse_together_and_compose_sequentially`.
+/// inside its revolution-wall outer cycle. A face carrying both a ring
+/// rim and an outer-cycle rim is rowed by
+/// `ring_clearance_forms::the_bosss_two_rims_carve_together_and_compose_sequentially`.
 #[test]
 fn r2_p5_the_pip_on_a_revolve_cap_builds() {
     use topo::boolean::subtract;
-    let zone_body = finished("the zone", zone(), tol());
+    let zone_body = finished("the zone", zone().body, tol());
     // A pole-touching ball of radius 0.12, revolved at the origin then
     // translated onto the cap: center (1.15, 1.07, 0), so it dips
     // 0.05 below the cap plane y = 1 — a die pip's shape.

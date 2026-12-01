@@ -23,15 +23,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use demo_tour::booleans::at_rest;
-use pncad::authoring::{p2, validated};
+use pncad::authoring::p2;
 use pncad::geom::Curve3;
-use pncad::geom_core::{Tol, Vec2};
-use pncad::prelude::{BlendError, Open, Start, fillet_edges};
-use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane};
-use pncad::sweep::{Revolution, RevolveAxis, revolve};
+use pncad::geom_core::Tol;
+use pncad::prelude::{Open, Start, fillet_edges};
+use pncad::profile::{ArcSweep, Center, ConstructedLoop};
 use pncad::topo::{AtRestBody, Body, EdgeKey};
 
-use crate::common::rim_select::{Seeds, rim_at};
+use crate::common::revolved_rims::{Rims, revolved_about_y};
 
 const GLOBE: f64 = 0.44;
 const TOP: f64 = 0.40;
@@ -41,23 +40,26 @@ const LIP_DROP: f64 = 0.16;
 const NECK_R: f64 = 0.052;
 const NECK_HALF_ANGLE: f64 = 70.0 * core::f64::consts::PI / 180.0;
 
-/// The lantern, and its four transverse rims as `(radius, station)` —
-/// the throat, the shoulder, the mouth and the lip. The rims come back
-/// beside the body because they are the meridian's own vertices: a
-/// carrier radius and station are profile-intrinsic, so deriving them
-/// twice is two places for the fixture to say different things.
-fn lily_lantern(tol: Tol) -> (Body<f64>, [(f64, f64); 4]) {
+/// The lantern's four transverse rims, by the meridian vertex each
+/// revolves from.
+mod lily_rims {
+    /// `(NECK_R, 0)`: the throat disk meets the neck cone.
+    pub(super) const THROAT: usize = 1;
+    /// The neck cone meets the globe.
+    pub(super) const SHOULDER: usize = 2;
+    /// The globe meets the pucker cone.
+    pub(super) const MOUTH: usize = 3;
+    /// The pucker cone meets the lip disk.
+    pub(super) const LIP: usize = 4;
+}
+
+/// The lantern, and the rims its revolve recorded ([`lily_rims`]).
+fn lily_lantern(tol: Tol) -> (Body<f64>, Rims) {
     let r_top = (GLOBE.powi(2) - TOP.powi(2)).sqrt();
     let r_mouth = (GLOBE.powi(2) - MOUTH.powi(2)).sqrt();
     let shoulder = (r_top - NECK_R) / NECK_HALF_ANGLE.tan();
     let t_mouth = shoulder + TOP + MOUTH;
     let t_end = t_mouth + LIP_DROP;
-    let rims = [
-        (NECK_R, 0.0),
-        (r_top, shoulder),
-        (r_mouth, t_mouth),
-        (LIP_R, t_end),
-    ];
     let meridian: ConstructedLoop<f64> = Open
         .at(p2(0.0, 0.0))
         .line_to(p2(NECK_R, 0.0), tol)
@@ -80,19 +82,7 @@ fn lily_lantern(tol: Tol) -> (Body<f64>, [(f64, f64); 4]) {
         .line_to(Start, tol)
         .expect("axis seam")
         .into();
-    let profile = validated(SketchPlane::xy(), vec![meridian], tol).expect("meridian validates");
-    let lantern = revolve(
-        &profile,
-        RevolveAxis {
-            origin: p2(0.0, 0.0),
-            dir: Vec2::new(0.0, 1.0),
-        },
-        Revolution::Full,
-        tol,
-    )
-    .expect("the lantern revolves")
-    .body;
-    (lantern.into_body(), rims)
+    revolved_about_y(vec![meridian], tol)
 }
 
 /// The stored radius of an edge's carrier circle — a read-back off the
@@ -160,14 +150,14 @@ fn t1_wall_6_as_authored_leaves_the_seams_and_carves_the_rims() {
 #[test]
 fn t2_the_three_convex_rims_fillet_whole_at_the_named_radii() {
     let tol = Tol::witness();
-    let (lant, [throat, shoulder, _, lip]) = lily_lantern(tol);
-    for (name, (rim_r, rim_y)) in [
-        ("the lip rim", lip),           // ~0.090
-        ("the shoulder rim", shoulder), // ~0.183
-        ("the throat rim", throat),     // ~0.052
+    let (lant, rims) = lily_lantern(tol);
+    for (name, v) in [
+        ("the lip rim", lily_rims::LIP),           // ~0.090
+        ("the shoulder rim", lily_rims::SHOULDER), // ~0.183
+        ("the throat rim", lily_rims::THROAT),     // ~0.052
     ] {
-        let arcs = rim_at(&lant, rim_r, rim_y, Seeds::TwoSided);
-        assert_eq!(arcs.len(), 2, "{name} is seam-split into two arcs");
+        let arcs = rims.rim_in(&lant, 0, v);
+        assert_eq!(arcs.len(), 1, "{name} is one closed edge");
         let out = fillet_edges(&finished("lant", lant.clone(), tol), &arcs, 0.02, tol)
             .unwrap_or_else(|e| panic!("{name} fillets whole at r = 0.02, got {e:?}"));
         pncad::topo::validate_geometric(&out.body, tol)
@@ -186,11 +176,10 @@ fn t2_the_three_convex_rims_fillet_whole_at_the_named_radii() {
 fn t3_the_mouth_rim_carves_and_adds_material() {
     let tol = Tol::witness();
     let (lant, rims) = lily_lantern(tol);
-    let (r_mouth, y_mouth) = rims[2];
-    let arcs = rim_at(&lant, r_mouth, y_mouth, Seeds::TwoSided);
-    assert_eq!(arcs.len(), 2, "the mouth rim is seam-split too");
+    let arcs = rims.rim_in(&lant, 0, lily_rims::MOUTH);
+    assert_eq!(arcs.len(), 1, "the mouth rim is one closed edge too");
     // A separate claim, with its own window, and taken off the BODY: the
-    // arc the scan selected really carries the ~0.253 radius this row is
+    // arc the record named really carries the ~0.253 radius this row is
     // named for, to the three digits the name states. Red if the fixture
     // ever mints its mouth somewhere else.
     let stored = carrier_radius(&lant, arcs[0]);
@@ -214,46 +203,6 @@ fn t3_the_mouth_rim_carves_and_adds_material() {
         props.enclosure.volume > v0,
         "a concave band ADDS material: {} must exceed {v0}",
         props.enclosure.volume
-    );
-}
-
-/// **The recourse is true at a REACHABLE concave site.** One arc of the
-/// lily's own concave mouth rim refuses `SeamVertex` — the tag reads
-/// incidence and never convexity — and t3 above is the whole-rim request
-/// it names, which CARVES. This row was the r1 review's consumer-side
-/// witness while the sentence over-promised a carve the door then
-/// refused; the sentence now promises the carve on either material side
-/// and the door keeps the promise, so this row pins the two together on
-/// a body a real user holds rather than only on a synthetic fixture.
-#[test]
-fn t4_one_mouth_arc_gets_the_recourse_whose_request_carves() {
-    let tol = Tol::witness();
-    let (lant, rims) = lily_lantern(tol);
-    let (r_mouth, y_mouth) = rims[2];
-    let arcs = rim_at(&lant, r_mouth, y_mouth, Seeds::TwoSided);
-    assert_eq!(arcs.len(), 2);
-    match fillet_edges(&finished("lant", lant.clone(), tol), &arcs[..1], 0.02, tol)
-        .map_err(|r| r.error)
-    {
-        Err(BlendError::UnbuiltEnd(end)) => {
-            let shown = format!("{end}");
-            assert!(
-                shown.contains("seam"),
-                "one mouth arc stops at a seam vertex, got {shown}"
-            );
-        }
-        other => panic!("one mouth arc refuses SeamVertex, got {other:?}"),
-    }
-    // And the sentence it carries names the request t3 EXECUTES — the
-    // rim whole — and promises it on either material side. The
-    // hedge-shape pin has one home, `sweep::test_support::assert_promises_either_side`,
-    // which the tour (a consumer, outside the kernel's test-support
-    // door) does not reach; what the tour pins is that the sentence is
-    // followed here: t3 is the whole-rim request, and it carves.
-    let shown = pncad::sweep::blend::FILLET3_SEAM_VERTEX_RECOURSE;
-    assert!(
-        shown.contains("rim whole") && shown.contains("either material side"),
-        "the sentence names the whole-rim request t3 takes, on both sides: {shown}"
     );
 }
 

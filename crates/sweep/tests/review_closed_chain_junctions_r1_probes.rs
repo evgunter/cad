@@ -18,15 +18,14 @@ use core::f64::consts::PI;
 use sweep::ExtrudeSide;
 
 use crate::common::approx::band;
-use geom_core::{Point2, Tol};
+use geom_core::{Point2, Point3, Tol};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use sweep::blend::battery::{Chain, ChainClosure, Convexity};
+use sweep::blend::battery::Convexity;
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{BlendError, BlendRefusal};
-use sweep::test_support::{
-    bored_block_of_arcs, boss_of_arcs, circle_arcs_at_z, disc_of_arcs, pocket_of_arcs,
-    walked_chains, wedge_fill,
-};
+use sweep::blend::{Chain, ChainClosure};
+use sweep::test_support::keyed::disc_of_arcs;
+use sweep::test_support::{Cap, assert_z_rim_census, n_arc_rims, walked_chains, wedge_fill};
 use sweep::{Extrusion, extrude};
 use topo::{Body, EdgeKey, VertexKey, validate_geometric};
 
@@ -120,38 +119,60 @@ fn assert_pairing_is_the_bodys(
     );
 }
 
-/// The unit's closed fixtures, N = 2…6 on the disc and 2…5 elsewhere,
-/// each with its rim station and its expected convexity and volume.
-fn fixtures() -> Vec<(String, Body<f64>, f64, Convexity, f64)> {
+fn disc_rim(n: usize) -> (Body<f64>, Vec<EdgeKey>) {
+    n_arc_rims::disc_top(n, R, 1.0, tol())
+}
+
+fn bore_rim(n: usize) -> (Body<f64>, Vec<EdgeKey>) {
+    n_arc_rims::bore_top(n, L, 1.0, R, tol())
+}
+
+fn boss_rim(n: usize) -> (Body<f64>, Vec<EdgeKey>) {
+    n_arc_rims::boss_foot(n, L, R, 1.0, 2.0, tol())
+}
+
+fn pocket_rim(n: usize) -> (Body<f64>, Vec<EdgeKey>) {
+    n_arc_rims::pocket_floor(n, L, R, 1.5, tol())
+}
+
+/// A closed fixture: its name, body, rim, expected convexity and volume.
+type Fixture = (String, Body<f64>, Vec<EdgeKey>, Convexity, f64);
+
+/// The unit's closed fixtures, N = 2…6 on the disc and 2…5 elsewhere.
+fn fixtures() -> Vec<Fixture> {
     let mut v = Vec::new();
     for n in 2..=6 {
+        let (body, rim) = disc_rim(n);
         v.push((
             format!("{n}-arc disc"),
-            disc_of_arcs(n, R, 1.0, tol()),
-            1.0,
+            body,
+            rim,
             Convexity::Convex,
             PI * R * R,
         ));
     }
     for n in 2..=5 {
+        let (body, rim) = bore_rim(n);
         v.push((
             format!("{n}-arc bore"),
-            bored_block_of_arcs(n, L, 1.0, R, tol()),
-            1.0,
+            body,
+            rim,
             Convexity::Convex,
             L * L - PI * R * R,
         ));
+        let (body, rim) = boss_rim(n);
         v.push((
             format!("{n}-arc boss"),
-            boss_of_arcs(n, L, R, 1.0, 2.0, tol()),
-            L,
+            body,
+            rim,
             Convexity::Concave,
             L * L * L + PI * R * R * (1.0 + 2.0 - L),
         ));
+        let (body, rim) = pocket_rim(n);
         v.push((
             format!("{n}-arc pocket"),
-            pocket_of_arcs(n, L, R, 1.5, tol()),
-            1.5,
+            body,
+            rim,
             Convexity::Concave,
             L * L * L - PI * R * R * (L - 1.5),
         ));
@@ -183,8 +204,7 @@ fn orders(arcs: &[EdgeKey]) -> Vec<Vec<EdgeKey>> {
 /// order including the interleave.
 #[test]
 fn r1_every_junction_pairs_exactly_the_two_requested_edges_the_body_has_at_its_vertex() {
-    for (name, body, z, _, _) in fixtures() {
-        let arcs = circle_arcs_at_z(&body, z);
+    for (name, body, arcs, _, _) in fixtures() {
         for order in orders(&arcs) {
             let chains = walked_chains(&body, &order, RHO, band());
             assert_eq!(chains.len(), 1, "{name}: one chain");
@@ -199,7 +219,7 @@ fn r1_every_junction_pairs_exactly_the_two_requested_edges_the_body_has_at_its_v
 /// link's convexity verdict is the side the fixture claims.
 #[test]
 fn r1_fixture_volumes_and_convexities_are_the_bodys() {
-    for (name, body, z, side, v0) in fixtures() {
+    for (name, body, arcs, side, v0) in fixtures() {
         let props = topo::mass_properties(
             &topo::test_support::finished("the measured body", topo::Body::clone(&body), tol()),
             tol(),
@@ -212,7 +232,6 @@ fn r1_fixture_volumes_and_convexities_are_the_bodys() {
             "{name}: V₀ = {} against {v0}",
             props.enclosure.volume
         );
-        let arcs = circle_arcs_at_z(&body, z);
         let chains = walked_chains(&body, &arcs, RHO, band());
         for l in chains[0].links() {
             assert_eq!(l.convexity, side, "{name}: {:?}", l.edge);
@@ -257,31 +276,31 @@ fn carve(body: &Body<f64>, arcs: &[EdgeKey], signed: f64, what: &str) {
 #[test]
 fn r1_five_and_six_arc_rims_carve_on_both_doors_and_both_sides() {
     for n in [5, 6] {
-        let disc = disc_of_arcs(n, R, 1.0, tol());
+        let (disc, rim) = disc_rim(n);
         carve(
             &disc,
-            &circle_arcs_at_z(&disc, 1.0),
+            &rim,
             -corner_fill(R, RHO, true),
             &format!("{n}-arc disc"),
         );
-        let bore = bored_block_of_arcs(n, L, 1.0, R, tol());
+        let (bore, rim) = bore_rim(n);
         carve(
             &bore,
-            &circle_arcs_at_z(&bore, 1.0),
+            &rim,
             -corner_fill(R, RHO, false),
             &format!("{n}-arc bore"),
         );
-        let boss = boss_of_arcs(n, L, R, 1.0, 2.0, tol());
+        let (boss, rim) = boss_rim(n);
         carve(
             &boss,
-            &circle_arcs_at_z(&boss, L),
+            &rim,
             corner_fill(R, RHO, false),
             &format!("{n}-arc boss"),
         );
-        let pocket = pocket_of_arcs(n, L, R, 1.5, tol());
+        let (pocket, rim) = pocket_rim(n);
         carve(
             &pocket,
-            &circle_arcs_at_z(&pocket, 1.5),
+            &rim,
             corner_fill(R, RHO, true),
             &format!("{n}-arc pocket"),
         );
@@ -293,10 +312,14 @@ fn r1_five_and_six_arc_rims_carve_on_both_doors_and_both_sides() {
 /// and the carve removes two corner tori.
 #[test]
 fn r1_both_rims_of_a_three_arc_cylinder_walk_into_two_closed_chains_and_carve() {
-    let body = topo::test_support::finished("body", disc_of_arcs(3, R, 1.0, tol()), tol());
-    let mut all = circle_arcs_at_z(&body, 1.0);
-    all.extend(circle_arcs_at_z(&body, 0.0));
+    let disc = disc_of_arcs(3, R, 1.0, tol());
+    let body = topo::test_support::finished("body", disc.body.clone(), tol());
+    let mut all = disc.cap_rim_in(&body, 0, Cap::Top);
+    all.extend(disc.cap_rim_in(&body, 0, Cap::Bottom));
     assert_eq!(all.len(), 6);
+    for (rim, z) in [(&all[..3], 1.0), (&all[3..], 0.0)] {
+        assert_z_rim_census(&body, rim, Point3::new(0.0, 0.0, z), R, 3, "a cap rim");
+    }
     // Interleave the two rims' arcs so neither chain is contiguous in
     // the request.
     let inter: Vec<EdgeKey> = [0, 3, 1, 4, 2, 5].iter().map(|&i| all[i]).collect();

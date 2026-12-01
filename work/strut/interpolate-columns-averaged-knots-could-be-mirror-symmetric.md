@@ -5,7 +5,8 @@ title: interpolate_columns' averaged knots could be minted mirror-symmetric when
 status: open
 opened: 2026-09-15
 priority: P1
-cost: D
+cost: H
+pr: 7902
 ---
 
 
@@ -65,3 +66,58 @@ symmetric knots out, exactly.
 
 Filed by SCALAR's VREV fix pass (PR 2627), which met the `k = 7`
 refusal while writing the door's acceptance set down.
+
+## What the triage and designers found (2026-11-30)
+
+- **The parameters are not symmetric in floats.** A model of equally
+  spaced parameters as `fl(j/(k−1))` in exact Fractions gives exact
+  mirror symmetry only at k = 3, 5 and 9, the k where k−1 is a power
+  of two. They fail at k = 4, 6, 7, 8 and 10–16. "Symmetric parameters
+  in, symmetric knots out" would almost never fire.
+- **The k ≤ 6 cut is an accident of rounding.** At degree 2 the knots
+  pass at k = 3, 4, 5, 6 and 9. At degree 3 they fail from k = 6.
+- **The door refuses because it keeps the chart's domain.**
+  `reversed_v` maps `S′(u, v) = S(u, lo + hi − v)`, which needs every
+  `lo + hi − k` exact. `KnotVector::negated` (`t ↦ −t`) is exact for
+  every knot vector at every scalar. `geom_brep::reversed_column` has
+  used it since PR 4479, and so do topo's edge carriers.
+- **No production caller needs the domain kept.** The one production
+  caller, step-import's `column_carrier`, reverses a whole net only to
+  read one boundary column backwards. It turns the door's refusal into
+  `Ok(None)`, so a foreign wall with asymmetric knots silently falls to
+  later rungs.
+- **Two open rows ask one question.** This row and
+  `work/nurbs/two-reversal-policies-for-a-spline-net.md` describe the
+  same flaw from its two ends.
+
+## The question
+
+Should `NurbsSurface::reversed_u` / `reversed_v` reflect through 0
+(`KnotVector::negated`), so that they are total and exact on a chart on
+`[−hi, −lo]`? Under that change:
+- `KnotVector::mirror_symmetric` and `KnotMirrorError` are deleted.
+- step-import reads `reversed_column` with an exact negated running
+  coordinate.
+- The loft's knot construction is left as it is.
+- This row and the NURBS policy-split row close together.
+
+The sub-choice: once step-import no longer calls the surface doors,
+keep them (only tests call them) or delete them.
+
+## Decided (Ev, PR 7902, 2026-11-30)
+
+The surface doors `NurbsSurface::reversed_u` / `reversed_v` reflect
+through 0 (`t ↦ −t`, `KnotVector::negated`). They are total and exact
+at every scalar, on a chart over `[−hi, −lo]`, the policy
+`geom_brep::reversed_column` already follows. This retires:
+- `KnotVector::mirror_symmetric` and `KnotMirrorError`;
+- the loft acceptance-set rows that pinned the k ≤ 6 cut;
+- the `reversed_v` doc paragraphs about that cut and the rejected
+  reflecting door.
+
+The loft's knot construction is unchanged. step-import's
+`column_carrier` reads `reversed_column` with an exact negated running
+coordinate (`Running::Mirror` and its `held` clamp go). The surface
+doors are kept, because they are a total map with no refusal to
+maintain. This row and `work/nurbs/two-reversal-policies-for-a-spline-net.md`
+close together.

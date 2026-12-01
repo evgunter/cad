@@ -260,11 +260,13 @@ orchestrator.
   twin are unit rows on fixtures whose extent the real door reads.
 
 **Newly refusing valid-looking bodies.** None on the populations
-above; the mirrored build among them. One body refuses that looks
-valid, on the landing branch as here: the off-grid stepped drum
-mirrored across a generic plane, at `Interval`, between the two faces
-of one cylinder wall across their seam
+above; the mirrored build among them. One body refused that looks
+valid, on the landing branch as here, when this was written: the
+off-grid stepped drum mirrored across a generic plane, at `Interval`,
+between the two faces of one cylinder wall across their seam
 (`a-stepped-drum-mirrored-across-a-generic-plane-refuses-departure-at-interval`).
+With the landing tip `66370b338c` merged it holds, its wall being one
+face there (the last pass, below).
 Class (a), truly inside the band at the narrower face's far side: the
 two fixtures the ruling was weighed on, and no built body. Class (c),
 no bound available: one shape is known and filed, a face bounded by
@@ -302,10 +304,110 @@ is reachable without `embedded`, through `Sweep::run` and the lane's
 helpers in `sweep`, `topo`, `editor-core` and `demos/tour`. A touching
 pair whose windows carry no facts refuses typed. The document door
 runs tier 3's local battery for the facts
-(`ClearanceLaneOf::reading_unfinished`); hand-built construction state
+(`ClearanceLaneOf::battery`, once per body, both selections' windows
+reading the one verdict); hand-built construction state
 in tests, and a body tier 3's battery refuses (the uneven plate
 mirrored across a generic plane), are asked on fixture facts
 (`topo::Geometric::fixture`, test-support).
 
 - 2026-11-23 — **Two of PR 7329's rows are this unit's to turn** (both of its reviewers, delta re-reads): `injective::margin_reach_rows::the_arm_counts_a_strips_run_along_its_edge` pins today's over-read (the arm counts a strip's run along its edge), and `the_reach_alone_signs_an_edge_check_4_classes_smooth` pins the question signing an edge check 4 classes smooth. Each goes red when the lever is the narrower face's run across the edge and the class is read from the verdict; this unit re-pins them and lists them among its pins. (EMBED orchestrator)
 
+## The last pass (lane `embed/verdict-read`, 2026-11-30)
+
+After both reviewers' re-reads of `c2286e8e25`; the landing tip
+`66370b338c` (corner-pieces, clip-vertex, main `2f92f7ad7b`) merged at
+`560478f636`. What landed, and what was measured on the merged head.
+
+**Corrections to claims above, each also made at its site.**
+- "`singular_ends` then says which of the chart's two ends that vertex
+  is at" (the D disclosure): it re-decides the incidence at the
+  question's own band. Filed:
+  `work/embed/the-questions-band-is-tied-to-nothing-the-verdict-was-decided-at.md`.
+- "a curve read on past the shared cell counts as along its edge" (E):
+  no input reaches that arm, since the carrier arm signs no past side,
+  no side through a vertex and no past curve; `Zero::along` now says
+  so.
+- "Bodies built off the dyadic grid hold in every pose but one": on
+  the merged head the off-grid drum mirrored at `Interval` reads
+  `Embedded`; the row pins every pose holding
+  (`bodies_built_off_the_dyadic_grid_hold_in_every_pose`). Traced:
+  each wall of the drum is one cylinder face on this main, so the pair
+  that refused (a wall's two faces across their seam) is no longer in
+  the body; the four certified pairs are a plane against a cylinder
+  across their rim, by the carrier arm on a zero side.
+- "`a_revolved_cone_holds` (136/47, 152/54)": the cone is one face on
+  this tip and reads 3 discharged, 1 certified at both scalars, under
+  `one_sine` too; the receipt assertion is gone. `one_sine` is held by
+  two unit rows (`a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike`,
+  `a_wide_wedge_reads_its_chord_under_the_plane_arm`) and by no body
+  row.
+- The uneven plate's mirror image: tier 3's battery still refuses it
+  with its rows completed (`EdgeCertification`, `FidelityU`), across
+  `x = 0` and a generic plane; the pin stands. Filed on PCERT:
+  `work/pcert/tier-3-refuses-a-filleted-plates-mirror-image-with-its-rows-completed.md`.
+
+**The fold fixture is one body's** (a reflex fold: the folded face's
+sense and its use of the edge reversed), and each row on it asserts
+under both pair orders. The carrier arm reads `Concave` from either
+face. No engine line moved for it.
+
+**The turn check's remaining arms are pinned**: a second crease listed
+before the contradicted one or after it; a turn that does not read (a
+cone cell centred on its apex, where the chart's normal vanishes),
+refused `Uncertified { Departure }`.
+
+**The carrier arm over a two-piece corner** is new certifying logic,
+written where the merge met corner-pieces' `Presentation::Pair`: every
+piece signed, each by its own rate against the pair's extent, and
+every piece along a crease held to that crease's turn. Three rows pin
+it (`the_carrier_arm_reads_each_piece_of_a_two_piece_corner`,
+`a_two_piece_corner_with_one_piece_unsigned_is_not_certified`,
+`a_two_piece_corner_along_a_crease_whose_turn_does_not_read_refuses`);
+the PR body holds the two sides, the composition and its mutants.
+
+**The document door runs tier 3's battery once per body**
+(`ClearanceLaneOf::battery`), where two selections of one body ran it
+twice. Measured on `editor-core`'s 101 clearance rows: 9 strict
+same-body asks; summed test time 57.1 s and 54.4 s on two unmutated
+runs and 60.2 s with ten extra batteries per ask, so about 0.03 to
+0.07 s a battery on those bodies (prisms, a tube, a loft), inside the
+spread between the two unmutated runs. The door reads every body bare
+and runs the battery, though at `f64` and `Probe` both arms of the
+document's `Held` are finished bodies that carry the facts. Its
+`NotValid` refusal has no row: no document body was found that tier 3
+refuses with its node built
+(`work/clear/the-document-doors-not-valid-refusal-has-no-row.md`).
+
+**Pairs near a vertex with no kept run, re-taken.** The first count's
+instrument was not handed over; re-made (every extent asked near
+vertices alone, and each with no run, by test) and run over the
+`injective::` unit set, the suite and the shell's cavity rows on the
+merged head: 9,841 asks hold a run and 1 does not, a unit fixture
+(`presentation_rows::two_arcs_of_one_circle_at_a_vertex_alone_are_read_on_through_it`,
+hand-built with no vertex run). No body row asks one. The tour's walk
+was not instrumented this time.
+
+**Rows that pin the reading since superseded** say so in their docs
+(the eared strip, the wide wedge, the flat strip, the curling sliver,
+the extent row, the sector sliver): `[topology.tiers]` as ruled on main
+(`78a15afcd5`) reads the narrower face's run to where it first ends,
+times the sine of the angle between the faces, and unit
+`embed/near-run` turns them over. That ruling is not in this branch's
+tree: the landing tip's main predates it by eight minutes.
+
+**Unpinned, said plainly.** `Locus::distance_below` reading the near
+bound (`stations_upper` survives every row: a one-point cover has one
+enclosure at both ends; held by argument). `Zero::along`'s answers for
+a past side, a side through a vertex and a past curve (`along_not_past`
+and `past_along` survive by construction: nothing reaches them). The
+gradient ratio (`no_ratio`), the seam bar and the turn check are held
+by unit rows and by no body row, for the reason in the PR body.
+
+**At ε = 1e-6 and 1e-12 the unit rows were not run before this pass.**
+Run now, three were red on `c2286e8e25` too: the flat strip and the
+curling sliver, whose fixtures are the ruling's at the default ε in
+absolute metres (now a hundred and twenty ε, the same at the default),
+and at 1e-12 the fold under a seam class at 1.2 times the band, which
+the plane through the edge splits. That last is a refusal of a pair
+that parts, cause not isolated; pinned red at 1e-12 and filed
+(`work/embed/the-plane-arm-splits-a-seam-fold-at-1-2-times-the-band-at-1e-12.md`).

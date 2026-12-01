@@ -25,10 +25,6 @@ crates/topo/src/splitting/containment.rs 1
 # join: conic_pairs's first cut: WHICH, the cut rotates the pairing
 # (PR 6553's place_off ruling; the site says so).
 crates/topo/src/splitting/join.rs 1
-# edge_join: joinable's chart-class read over the two surfaces: WHICH,
-# the carrying surface is in the locus compared (place_off ruling; the
-# site says so).
-crates/topo/src/boolean/edge_join.rs 1
 #
 # NOT A SEARCH: every element is needed, so the first refusal is as good
 # as any, or the read is the premise every later one needs.

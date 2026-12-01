@@ -9,8 +9,8 @@
 //!   trace; the closed form is `quad − sector − segment` (the rod's has
 //!   `+ segment`: the support arc bulges the other way);
 //! - the CONCAVE ruled band — a rod sunk into a block, whose two creases
-//!   along the ruling add material: the fold the unit states and pins
-//!   nowhere. Both bodies come through the EXTRUDE door as one profile
+//!   along the ruling add material: the cylinder–plane arm's concave
+//!   side. Both bodies come through the EXTRUDE door as one profile
 //!   loop; the boolean builds the groove (`block ∖ cylinder`) and a
 //!   SHORTER sunk rod (`block ∪ cylinder`, the rod ending inside the
 //!   block's length), which are pinned beside them;
@@ -344,8 +344,7 @@ fn a_groove_lip_carves_with_the_cylinder_material_outside() {
 
 /// **A rod sunk into a block** (extrude door): the two creases along
 /// the ruling are CONCAVE, and the band ADDS material — the fold's
-/// other arm, which the unit states and pins nowhere because the
-/// parallel-cylinder union has no body. This body does.
+/// other arm.
 #[test]
 fn a_sunk_rod_has_concave_ruled_creases_that_add_material() {
     let source = block_with_section(true);
@@ -414,10 +413,7 @@ fn a_ringed_support_refuses_at_the_ruled_plan_when_curved_and_carves_past_it_whe
             panic!("{what}: exactly one face carries the pocket as a ring, got {ringed:?}")
         };
         assert_eq!(
-            !matches!(
-                source.get_surface(surface),
-                Some(geom::Surface::Plane { .. })
-            ),
+            !matches!(source.get_surface(surface), Ok(geom::Surface::Plane { .. })),
             curved,
             "{what}: the ring is on the support named"
         );

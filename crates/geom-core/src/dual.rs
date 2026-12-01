@@ -488,6 +488,12 @@ impl<T: KinkJacobian> Real for Dual<T> {
     /// carries no certificate (DL3).
     type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = crate::real::Uncertified;
 
+    type Expression = crate::real::NoExpression;
+
+    fn expression(self) -> Option<crate::real::NoExpression> {
+        None
+    }
+
     /// A constant embed: `(T::from_f64(x), 0)`. Exact because `T`'s
     /// embedding is; the derivative of a constant is exactly zero.
     fn from_f64(x: f64) -> Self {
@@ -570,6 +576,17 @@ impl<T: KinkJacobian> Real for Dual<T> {
             value: T::harmonic_belly(curve.map(|x| x.value), value(o), value(n)),
             deriv: plain.deriv,
         }
+    }
+
+    /// The value `T`'s ([`Real::quartic_sign_algebra`]); the derivative
+    /// the plain formulas' chain rule.
+    fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
+        let plain = crate::real::plain_quartic_sign_algebra(p, q_hat, s);
+        let value = T::quartic_sign_algebra(p.value, q_hat.value, s.value);
+        [0, 1].map(|i| Self {
+            value: value[i],
+            deriv: plain[i].deriv,
+        })
     }
 
     /// `(√a, a' / (r + r))` where `r = √a` — the value-channel root is
@@ -920,6 +937,11 @@ where
 {
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
         self.value.sign_within(band)
+    }
+
+    /// The value channel's: the sign is decided on it.
+    fn enclosure_probe(self) -> Option<(f64, f64)> {
+        self.value.enclosure_probe()
     }
 }
 

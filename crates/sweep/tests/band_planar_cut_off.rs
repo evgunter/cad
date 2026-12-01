@@ -685,7 +685,7 @@ fn a_closed_rim_with_one_turn_breaks_there_into_one_open_mixed_chain() {
         panic!("one chain, got {}", verdict.chains.len());
     };
     assert!(
-        matches!(chain.closure, sweep::blend::battery::ChainClosure::Open { head, tail }
+        matches!(chain.closure, sweep::blend::ChainClosure::Open { head, tail }
             if head == turn.vertex && tail == turn.vertex),
         "one open chain, both of whose ends are the turn"
     );

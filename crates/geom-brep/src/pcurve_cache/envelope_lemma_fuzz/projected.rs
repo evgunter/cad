@@ -726,7 +726,8 @@ fn a_spindle_toruss_floor_is_its_inner_sheets_distance() {
 
 /// A spindle torus's incidence lever `(ρ + R)² − r²` goes negative near
 /// its axis, where the bound it divides by would read as no distance at
-/// all: [`Meters::over`] asks it positive first, as the cone's.
+/// all: [`Meters::over`] asks its sign's length `ρ + R − r` positive
+/// first, as the cone's lever.
 ///
 /// [`Meters::over`]: super::super::projected::Meters::over
 #[test]
@@ -739,8 +740,8 @@ fn a_spindle_toruss_bound_asks_its_lever_positive() {
     };
     assert_eq!(
         spindle.over(1e-3, (0.5, 0.5), (0.0, 0.0), ask),
-        Err(-1.75),
-        "the lever (ρ + R)² − r² = −1.75 at ρ = ½ is refused"
+        Err(-0.5),
+        "the lever's length ρ + R − r = −½ at ρ = ½ is refused"
     );
     let ring = Meters::Torus {
         major: 2.0,
@@ -2077,6 +2078,7 @@ fn each_conversion_reads_its_stated_floors() {
             z,
             meters: f64::NAN,
             floors: (0.0, 0.0),
+            signed: (f64::NAN, f64::NAN),
         }],
     };
     let close = |got: f64, want: f64| (got - want).abs() <= 1e-12 * want.abs();
@@ -2955,4 +2957,168 @@ fn a_pole_ended_images_envelope_dominates_its_displacement() {
             fuzz::replay()
         );
     }
+}
+
+/// **The signed divisor is the factor `f = d·D`, per kind**: at points
+/// inside and outside each surface, the canonical form `f`, the surface's
+/// signed distance `d` (closed form) and `Meters::signed_divisor`'s `D`
+/// at the point agree, `D` positive. The torus is read at both equators,
+/// the cone on both nappes and near its apex with its foot on the nappe;
+/// past the apex (the foot across it) and on the double cone it reads
+/// none. A `D` off by any factor breaks the identity at every point.
+#[test]
+fn the_signed_divisor_is_the_factor_of_the_signed_distance() {
+    use super::super::projected::{Locus, Meters};
+    use crate::offset::Nappe;
+    let iv = Interval::from_f64;
+    let (big, small, alpha) = (1.0f64, 0.2f64, 0.5f64);
+    let (sin, cos) = alpha.sin_cos();
+    let cone = |nappe| Meters::Cone {
+        sin: iv(sin),
+        cos: iv(cos),
+        locus: Locus::Nappe(nappe),
+    };
+    type Row = (
+        &'static str,
+        Meters<Interval>,
+        Box<dyn Fn(f64, f64) -> (f64, f64)>,
+        Vec<(f64, f64)>,
+    );
+    let off = [-3e-3, -1e-6, 1e-6, 3e-3];
+    let rows: Vec<Row> = vec![
+        (
+            "plane",
+            Meters::Plane,
+            Box::new(|_, z| (z, z)),
+            off.iter().map(|&e| (0.7, e)).collect(),
+        ),
+        (
+            "cylinder",
+            Meters::Cylinder { radius: iv(1.0) },
+            Box::new(|rho, _| (rho * rho - 1.0, rho - 1.0)),
+            off.iter().map(|&e| (1.0 + e, 0.3)).collect(),
+        ),
+        (
+            "sphere",
+            Meters::Sphere { radius: iv(1.0) },
+            Box::new(|rho, z| {
+                let p = rho.hypot(z);
+                (p * p - 1.0, p - 1.0)
+            }),
+            off.iter()
+                .map(|&e| ((1.0 + e) * 0.8, (1.0 + e) * 0.6))
+                .collect(),
+        ),
+        (
+            "torus, both equators",
+            Meters::Torus {
+                major: iv(big),
+                minor: iv(small),
+            },
+            Box::new(move |rho, z| {
+                let near = (rho - big).powi(2) + z * z - small * small;
+                let far = (rho + big).powi(2) + z * z - small * small;
+                (near * far, (rho - big).hypot(z) - small)
+            }),
+            off.iter()
+                .flat_map(|&e| [(big + small + e, 0.0), (big - small - e, 0.0)])
+                .collect(),
+        ),
+        (
+            "cone, opening nappe and near its apex",
+            cone(Nappe::Opening),
+            Box::new(move |rho, z| {
+                (
+                    cos * cos * rho * rho - sin * sin * z * z,
+                    rho * cos - z * sin,
+                )
+            }),
+            off.iter()
+                .flat_map(|&e| {
+                    [
+                        (0.5 * alpha.tan() + e, 0.5),
+                        (1e-3 * alpha.tan() + 1e-5 * e, 1e-3),
+                    ]
+                })
+                .collect(),
+        ),
+        (
+            "cone, mirror nappe",
+            cone(Nappe::Mirror),
+            Box::new(move |rho, z| {
+                (
+                    cos * cos * rho * rho - sin * sin * z * z,
+                    rho * cos + z * sin,
+                )
+            }),
+            off.iter().map(|&e| (0.5 * alpha.tan() + e, -0.5)).collect(),
+        ),
+    ];
+    for (what, meters, truth, points) in rows {
+        for (rho, z) in points {
+            let (f, d) = truth(rho, z);
+            let divisor = meters
+                .signed_divisor(iv(rho), iv(z))
+                .unwrap_or_else(|| panic!("{what} at ({rho}, {z}): a divisor"));
+            assert!(divisor.lo() > 0.0, "{what} at ({rho}, {z}): positive");
+            // `d` against `f/D` absolutely: `f` cancels near the cone's
+            // apex, and a `D` off by any factor misses by a part of `d`.
+            let back = f / divisor.hi();
+            assert!(
+                (d - back).abs() <= 1e-14,
+                "{what} at ({rho}, {z}): d = {d:e} against f/D = {back:e}"
+            );
+        }
+    }
+    assert!(
+        cone(Nappe::Opening)
+            .signed_divisor(iv(1e-3), iv(-0.5))
+            .is_none(),
+        "a point past the opening nappe's apex reads no divisor"
+    );
+    assert!(
+        Meters::Cone {
+            sin: iv(sin),
+            cos: iv(cos),
+            locus: Locus::Carrier,
+        }
+        .signed_divisor(iv(0.3), iv(0.5))
+        .is_none(),
+        "the double cone reads no divisor"
+    );
+}
+
+/// **The touch pairs two operands' parts only where they share them**
+/// (`share_parts`): two hulls with one partition share it; a count or a
+/// range that differs does not.
+#[test]
+fn two_hulls_share_parts_only_over_one_partition() {
+    use super::super::projected::{ProjectedHull, SpanHull, share_parts};
+    let part = |range: (f64, f64)| SpanHull {
+        range,
+        f_sup: 0.0,
+        rho_lo: 1.0,
+        rho_hi: 1.0,
+        z: (0.0, 0.0),
+        meters: 0.0,
+        floors: (0.0, 0.0),
+        signed: (0.0, 0.0),
+    };
+    let hull = |ranges: &[(f64, f64)]| ProjectedHull {
+        pieces: Vec::new(),
+        spans: ranges.iter().map(|&r| part(r)).collect(),
+    };
+    let one = hull(&[(0.0, 0.5), (0.5, 1.0)]);
+    assert!(
+        share_parts(&one, &hull(&[(0.0, 0.5), (0.5, 1.0)])),
+        "one partition"
+    );
+    assert!(
+        !share_parts(&one, &hull(&[(0.0, 0.25), (0.25, 1.0)])),
+        "a range differs"
+    );
+    assert!(
+        !share_parts(&one, &hull(&[(0.0, 0.5), (0.5, 0.75), (0.75, 1.0)])),
+        "a count differs"
+    );
 }

@@ -142,7 +142,7 @@
 use geom_core::{Decide, Point3, Real, Rounded, StoredHarmonic, UnitVec3, Vec3};
 
 use crate::azimuth::{self, Azimuth};
-use crate::cover::{Cover, ParamWindow};
+use crate::cover::{Cover, ParamWindow, Pieced};
 use crate::curves::Curve3;
 use crate::curves::boxes::ArcWindow;
 use crate::frame::Frame;
@@ -331,6 +331,13 @@ pub trait Conic<T: Real>: core::fmt::Debug {
         Cover::arc(&self.frame(), self.semi_axes(), window)
     }
 
+    /// **The arc in pieces over `windows`, read for each piece's
+    /// nearest from a point**: each piece as [`Self::cover_over`]
+    /// covers it.
+    fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
+        Pieced::arcs(&self.frame(), self.semi_axes(), windows)
+    }
+
     /// **The vector `w` in the conic's unit coordinates**:
     /// `(w·u_ref/a, w·v_ref/b)`, [`Self::unit_in_plane`] for an offset
     /// rather than a point.
@@ -493,6 +500,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     fn cover_over(&self, window: ParamWindow<T>) -> Option<Cover<T>> {
         (**self).cover_over(window)
     }
+    fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
+        (**self).pieces_over(windows)
+    }
     fn along(&self, n: Vec3<T>) -> (T, T) {
         (**self).along(n)
     }
@@ -537,6 +547,25 @@ fn exact_point<T: Real>(p: Point3<T>) -> [Rounded<T>; 3] {
 
 /// A frame in running arithmetic: origin, `u_ref`, `v_ref`.
 type RunningFrame<T> = ([Rounded<T>; 3], [Rounded<T>; 3], [Rounded<T>; 3]);
+
+/// **A computed conic size as the row that decides it reads it**: `x`
+/// where [`Circle::new`] and [`Ellipse::new`] would store it bounded, and
+/// poison where they would panic on it as unbounded. The predicate is
+/// theirs, [`Real::is_bounded`], asked once here for every site that
+/// decides a computed size before it constructs: a site that read
+/// [`geom_core::is_finite_length`] instead would pass an enclosure
+/// with an infinite upper end at `Interval` (`[MAX, ∞]`), whose own
+/// width is not poison, into a constructor that refuses it. Its sign
+/// is the deciding row's question, not this one's: a bounded `x` reads
+/// as itself, so a row deciding the size decides it, and a poisoned
+/// read escalates that row.
+pub fn conic_size_read<T: Real>(x: T) -> T {
+    if x.is_bounded() {
+        x
+    } else {
+        T::from_f64(f64::NAN)
+    }
+}
 
 /// **A conic's size as it may be stored**: `x` itself, where it is a
 /// finite length that is not definitely negative.
@@ -1337,6 +1366,13 @@ impl<T: Real> Conic<T> for Ellipse<T> {
         match self.held {
             Held::Centre => Cover::arc(&self.at, self.semi_axes(), window),
             Held::Arc { .. } => Cover::arc_of(*self, window),
+        }
+    }
+
+    fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
+        match self.held {
+            Held::Centre => Pieced::arcs(&self.at, self.semi_axes(), windows),
+            Held::Arc { .. } => Pieced::covers(windows.iter().map(|&w| self.cover_over(w))),
         }
     }
 

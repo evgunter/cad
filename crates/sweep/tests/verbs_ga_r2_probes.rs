@@ -129,17 +129,17 @@ fn r2_the_steinmetz_fold_numbers_rederive_exactly() {
     );
 }
 
-/// **Claim 1's dynamic half: the ring lane resolves the crossings and
-/// the surviving refusal is the OTHER tangency.** Spin A 45 degrees
-/// about its own axis: A's two seams now definitely cross B's wall (the
-/// -0.25 bound above), so the A-side sweep no longer raises — but B's
-/// own seam rulings (x = +-1, z = 0 lines along y) are still TANGENT to
-/// A's wall at the section's singular points, so the pair still refuses
-/// at the pierce door, now naming an operand-B edge. Before this PR the
-/// refusal named operand A; the operand flip is the measurement that
-/// the A-side crossings were actually found and split.
+/// **Claim 1's dynamic half: the ring lane resolves the crossings, and
+/// the partner's tangent seams build.** Spin A 45 degrees about its own
+/// axis: A's two seams now definitely cross B's wall (the -0.25 bound
+/// above), and B's own seam rulings (x = +-1, z = 0 lines along y) are
+/// still TANGENT to A's wall at the section's singular points. Each is
+/// one crossing at a node there, split once, and the union builds at the
+/// two rods less the bicylinder, `8π − 16/3`, with B's seam through each
+/// node: one vertex of valence 6.
 #[test]
-fn r2_a_spun_steinmetz_moves_the_raiser_to_the_partner_seam() {
+fn r2_a_spun_steinmetz_builds_with_the_partner_seam_through_the_nodes() {
+    let tol = Tol::witness();
     let spun = topo::transform_rigid(
         &cyl(0.0, 0.0, 1.0, -2.0, 2.0),
         &geom_core::test_support::rigid(
@@ -148,49 +148,34 @@ fn r2_a_spun_steinmetz_moves_the_raiser_to_the_partner_seam() {
                 Vec3::new(0.0, 0.0, 1.0),
                 PI / 4.0,
             ),
-            Tol::witness(),
+            tol,
         ),
     )
     .unwrap();
-    let spun = finished("the spun cylinder", spun, Tol::witness());
-    let b = finished("B", turned(), Tol::witness());
-    let err =
-        topo::union(&spun, &b, Tol::witness()).expect_err("B's seam tangency still has no arm");
-    // MEASUREMENT (first run refuted the B prediction): print the whole
-    // payload plus the named edge's carrier and endpoints so the raiser
-    // is identifiable.
-    if let BooleanError::CurvedPierceUnsupported {
-        operand,
-        face,
-        edge,
-        ..
-    } = &err
-    {
-        let owner = match operand {
-            topo::Operand::A => &spun,
-            topo::Operand::B => &b,
-        };
-        let carrier = owner
-            .get_edge(*edge)
-            .and_then(|e| owner.get_curve_geom(e.curve));
-        let ends = owner.get_edge(*edge).map(|e| {
-            let pt = |he| {
-                owner
-                    .get_half_edge(he)
-                    .and_then(|h| owner.get_vertex(h.start))
-                    .and_then(|v| owner.get_point(v.point).copied())
-            };
-            (pt(e.he_plus), pt(e.he_minus))
-        });
-        eprintln!("spun steinmetz raiser: op={operand:?} face={face:?} edge={edge:?}");
-        eprintln!("  carrier: {carrier:?}");
-        eprintln!("  endpoints: {ends:?}");
-    }
-    eprintln!("spun steinmetz full error: {err:?}");
+    let spun = finished("the spun cylinder", spun, tol);
+    let b = finished("B", turned(), tol);
+    let out = match topo::union(&spun, &b, tol) {
+        Ok(topo::BooleanResult::Body(out)) => out,
+        other => panic!("the spun pair builds: {other:?}"),
+    };
+    let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
+        .expect("the union measures");
+    let want = 8.0 * PI - 16.0 / 3.0;
     assert!(
-        matches!(err, BooleanError::CurvedPierceUnsupported { .. }),
-        "{err:?}"
+        (m.enclosure.volume - want).abs() <= m.enclosure.volume_pad + 1e-9,
+        "the spun union: {} ± {} vs {want}",
+        m.enclosure.volume,
+        m.enclosure.volume_pad
     );
+    for x in [1.0, -1.0] {
+        let at: Vec<usize> = out
+            .body
+            .vertex_points()
+            .filter(|(_, p)| (*p - Point3::new(x, 0.0, 0.0)).norm() < 1e-9)
+            .map(|(v, _)| out.body.half_edges().filter(|(_, h)| h.start == v).count())
+            .collect();
+        assert_eq!(at, [6], "the node at x = {x}: four arcs and B's seam");
+    }
 }
 
 /// **Claim 2/(Zero,Zero): an edge exactly ON the wall is an ON event
@@ -291,7 +276,7 @@ fn r2_the_transient_chord_mev_certifies_on_a_wall() {
     // Find a cylinder wall face and its outer loop's anchor half-edge.
     let mut wall = None;
     for (fk, f) in body.faces() {
-        if matches!(body.face_surface(fk), Some(geom::Surface::Cylinder { .. })) {
+        if matches!(body.face_surface(fk), Ok(geom::Surface::Cylinder { .. })) {
             wall = Some((fk, f.outer));
         }
     }

@@ -23,7 +23,7 @@ use geom_core::{Point2, Tol, Vec3};
 use sweep::Revolution;
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{
-    assert_naming_totality, ball_poled_z, boss, cube, realized, revolved_about_y, rim_arcs_at,
+    RevolvedBody, assert_naming_totality, ball_poled_z, boss_rims, cube, keyed, realized,
 };
 use topo::boolean::BooleanOp;
 use topo::construction::Construct;
@@ -132,8 +132,8 @@ fn orientations(body: &Body<f64>, arcs: &[EdgeKey]) -> Vec<(bool, bool)> {
         .collect()
 }
 
-fn repaired_boss(up: bool) -> Body<f64> {
-    let mut b = boss(up, tol());
+fn repaired_boss(up: bool) -> RevolvedBody<f64> {
+    let mut b = keyed::boss(up, tol());
     b.merge_coplanar_faces(tol())
         .expect("the pole-split caps repair");
     b
@@ -160,9 +160,9 @@ fn carve_total(name: &str, source: &Body<f64>, arcs: &[EdgeKey], r: f64) {
 fn r2_the_split_rule_is_measured_by_splitting_not_read_off_prose() {
     for up in [true, false] {
         let b = repaired_boss(up);
-        let arcs = rim_arcs_at(&b, 0.5, 1.0);
+        let arcs = b.rim(0, boss_rims::DOME);
         let o = orientations(&b, &arcs);
-        assert_eq!(o.len(), 2, "the boss's dome rim has two rim vertices");
+        assert_eq!(o.len(), 1, "the boss's dome rim has one rim vertex");
         for (split, hp) in &o {
             assert_eq!(
                 split, hp,
@@ -174,7 +174,7 @@ fn r2_the_split_rule_is_measured_by_splitting_not_read_off_prose() {
     let pip = slab_with(BooleanOp::Subtract, SLAB + (BALL_R - CAP_H));
     let arcs = plane_sphere_rim(&pip);
     let o = orientations(&pip, &arcs);
-    assert_eq!(o.len(), 2);
+    assert_eq!(o.len(), 1);
     for (split, hp) in &o {
         assert_eq!(
             split, hp,
@@ -193,11 +193,7 @@ fn r2_the_split_rule_is_measured_by_splitting_not_read_off_prose() {
 fn r2_a_pip_cut_from_below_runs_pole_to_rim_through_the_boolean_door() {
     let pip = slab_with(BooleanOp::Subtract, -(BALL_R - CAP_H));
     let arcs = plane_sphere_rim(&pip);
-    assert_eq!(
-        arcs.len(),
-        2,
-        "the underside pip rim is two arcs across the seam"
-    );
+    assert_eq!(arcs.len(), 1, "the underside pip rim is one closed edge");
     let o = orientations(&pip, &arcs);
     assert_eq!(
         o,
@@ -216,11 +212,7 @@ fn r2_a_pip_cut_from_below_runs_pole_to_rim_through_the_boolean_door() {
 fn r2_a_boss_grown_downward_runs_rim_to_pole_on_a_concave_rim() {
     let b = slab_with(BooleanOp::Union, BALL_R - CAP_H);
     let arcs = plane_sphere_rim(&b);
-    assert_eq!(
-        arcs.len(),
-        2,
-        "the underside boss rim is two arcs across the seam"
-    );
+    assert_eq!(arcs.len(), 1, "the underside boss rim is one closed edge");
     let o = orientations(&b, &arcs);
     assert_eq!(
         o,
@@ -258,7 +250,7 @@ fn r2_a_profile_authored_in_reverse_mints_the_same_meridian_direction() {
     let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
     // The bulge rides the segment it starts: reversed, the dome arc is
     // the leg (0,1.5) -> (0.5,1.0) and its bulge sign flips.
-    let mut reversed2 = revolved_about_y(
+    let mut reversed2 = keyed::revolved_about_y(
         vec![
             (Point2::new(0.0, 1.5), -q),
             (Point2::new(0.5, 1.0), 0.0),
@@ -272,13 +264,17 @@ fn r2_a_profile_authored_in_reverse_mints_the_same_meridian_direction() {
     reversed2
         .merge_coplanar_faces(tol())
         .expect("the reversed boss repairs");
-    let arcs = rim_arcs_at(&reversed2, 0.5, 1.0);
-    assert_eq!(arcs.len(), 2, "the reversed boss's dome rim is two arcs");
-    let o = orientations(&reversed2, &arcs);
-    let forward = orientations(
-        &repaired_boss(true),
-        &rim_arcs_at(&repaired_boss(true), 0.5, 1.0),
+    /// The dome rim, `(0.5, 1)`, authored here as vertex 1.
+    const REVERSED_DOME: usize = 1;
+    let arcs = reversed2.rim(0, REVERSED_DOME);
+    assert_eq!(
+        arcs.len(),
+        1,
+        "the reversed boss's dome rim is one closed edge"
     );
+    let o = orientations(&reversed2, &arcs);
+    let boss = repaired_boss(true);
+    let forward = orientations(&boss, &boss.rim(0, boss_rims::DOME));
     assert_eq!(
         o, forward,
         "authoring order does not reach the other orientation: the profile canonicalizes"
@@ -293,28 +289,26 @@ fn r2_a_profile_authored_in_reverse_mints_the_same_meridian_direction() {
 /// the carve is naming-total on both material sides.
 #[test]
 fn r2_the_extruded_two_arc_ladders_are_naming_total_whichever_way_their_seams_run() {
-    use sweep::test_support::{
-        bored_block_of_arcs, boss_of_arcs, circle_arcs_at_z, disc_of_arcs, pocket_of_arcs,
-    };
-    for (name, body, z) in [
-        ("two_arc_disc", disc_of_arcs(2, 0.5, 1.0, tol()), 1.0),
+    use sweep::test_support::Cap;
+    let disc = keyed::disc_of_arcs(2, 0.5, 1.0, tol());
+    let bore = keyed::bored_block_of_arcs(2, 2.0, 1.0, 0.5, tol());
+    let boss = keyed::boss_of_arcs(2, 2.0, 0.5, 1.0, 2.0, tol());
+    let pocket = keyed::pocket_of_arcs(2, 2.0, 0.5, 1.5, tol());
+    for (name, (body, arcs)) in [
+        (
+            "two_arc_disc",
+            (disc.body.clone(), disc.cap_rim(0, Cap::Top)),
+        ),
         (
             "two_arc_bore",
-            bored_block_of_arcs(2, 2.0, 1.0, 0.5, tol()),
-            1.0,
+            (bore.body.clone(), bore.cap_rim(1, Cap::Top)),
         ),
-        (
-            "two_arc_boss",
-            boss_of_arcs(2, 2.0, 0.5, 1.0, 2.0, tol()),
-            2.0,
-        ),
+        ("two_arc_boss", (boss.made().body.clone(), boss.foot())),
         (
             "two_arc_pocket",
-            pocket_of_arcs(2, 2.0, 0.5, 1.5, tol()),
-            1.5,
+            (pocket.made().body.clone(), pocket.floor()),
         ),
     ] {
-        let arcs = circle_arcs_at_z(&body, z);
         assert_eq!(arcs.len(), 2, "{name}: two arcs by authoring");
         let o = orientations(&body, &arcs);
         for (split, hp) in &o {

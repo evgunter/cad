@@ -67,7 +67,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use pncad::authoring::polygon;
-use pncad::geom_core::{Affine3, Point2, Point3, RigidMotion, UnitVec3, Vec3};
+use pncad::geom_core::{Point2, Point3, RigidMotion, UnitVec3, Vec3};
 use pncad::prelude::{Bulge, Open, Start, Via};
 use pncad::profile::SketchPlane;
 use pncad::profile::{ConstructedLoop, Segment};
@@ -174,9 +174,11 @@ pub fn narration(tol: Tol) {
     );
 
     // ---- The sweep: the same profile carried along an arc path. ----
-    // The path is the arc from (0, 0) to (3, 3) with bulge 0.4, authored
-    // through the lattice like any other arc and read back as the
-    // canonical segment the lowering stores (its carrier and sweep).
+    // The path is the arc from (0, 0) to (3, 3) with bulge 0.4.
+    // GAP (work/pydoor/a-sweep-path-is-borrowed-from-a-closed-loop.md):
+    // the lattice authors no open chain to sweep along, so the path is
+    // borrowed from a closed arc-and-chord loop authored only to read
+    // its first segment back, and converted by hand (`segment_curve`).
     let (a, b) = (Point2::new(0.0, 0.0), Point2::new(3.0, 3.0));
     let lp: ConstructedLoop<f64> = Open
         .at(a)
@@ -187,8 +189,7 @@ pub fn narration(tol: Tol) {
     let Segment::Arc(arc) = lp.segments()[0] else {
         unreachable!("a bulge of 0.4 lowers to an arc");
     };
-    let path = segment_curve(0, SketchSegment::Arc { a, b, arc }, Affine3::identity())
-        .expect("the path converts");
+    let path = segment_curve(SketchSegment::Arc { a, b, arc }).expect("the path converts");
     // The starting placement is the world frame at the path's start,
     // turned onto its start tangent by the least turn.
     // `sweep_geometry` carries that frame along the path from there.

@@ -420,6 +420,17 @@ impl ClearanceVerdict {
             Self::Refused(_) => None,
         }
     }
+
+    /// **The parameter point the verdict stands at**, where it cites a
+    /// pair the `f64` rebuild verified: that rebuild's point. `None`
+    /// for a verdict that cites no pair, which says nothing of where
+    /// the rebuild stood.
+    pub fn point(&self) -> Option<&ParamWitness> {
+        match self {
+            Self::Within(witness) | Self::Violated(witness) => Some(&witness.param),
+            Self::Holds | Self::Exceeded | Self::Refused(_) => None,
+        }
+    }
 }
 
 /// A verified pair: where in the parameter box, and where on the two
@@ -1448,21 +1459,25 @@ impl crate::eval::AtLeaf for Replayed<'_> {
         let same_body = a.at == b.at && a.body == b.body;
         // The strict question over one body reads tier 3's facts on it
         // (`topo::Geometric`). The leaf here is read as a bare body, so
-        // tier 3's local battery is run over it for them, and both
-        // sides' windows read that one verdict; a body the battery
+        // tier 3's local battery is run over it for them, once, and both
+        // selections' windows read that one verdict; a body the battery
         // refuses is not asked.
         let strict_same = same_body && matches!(query.bound, ClearanceBound::StrictlyPositive);
-        let facts = |bare, body| engine.reading_unfinished(bare, body, query.tol);
-        let not_valid =
-            |findings| ClearanceReport::refused(ClearanceRefusal::NotValid { findings });
-        let windows_a = if strict_same {
-            match facts(windows_a, body_a.body()) {
-                Ok(w) => w,
-                Err(findings) => return not_valid(findings),
+        let verdict = if strict_same {
+            match engine.battery(body_a.body(), query.tol) {
+                Ok(of) => Some(of),
+                Err(findings) => {
+                    return ClearanceReport::refused(ClearanceRefusal::NotValid { findings });
+                }
             }
         } else {
-            windows_a
+            None
         };
+        let on_verdict = |bare| match &verdict {
+            Some(of) => engine.reading(bare, of),
+            None => bare,
+        };
+        let windows_a = on_verdict(windows_a);
         if same_body
             && matches!(query.bound, ClearanceBound::StrictlyPositive)
             && let Some((x, y)) = recorded_contact(ev, a, body_a.body(), &faces_a, &faces_b)
@@ -1480,11 +1495,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
                 Which::Second,
                 body_b.motion(),
             ) {
-                Ok(w) if strict_same => match facts(w, body_b.body()) {
-                    Ok(w) => w,
-                    Err(findings) => return not_valid(findings),
-                },
-                Ok(w) => w,
+                Ok(w) => on_verdict(w),
                 Err(r) => return ClearanceReport::refused(refused(r)),
             }
         };
@@ -2132,9 +2143,11 @@ pub(crate) fn closest_pair(
     (ask, band): (Ask, Band),
     over: &topo::clearance::Enclosure<'_>,
 ) -> Result<GeometryWitness, String> {
-    // Each face's carrier in the frame the pair is decided in.
+    // Each face's carrier in the frame the pair is decided in. Both
+    // bodies are at rest, which carries no pending face, so the miss
+    // `.ok()?` folds is a key that did not survive the rebuild.
     let surface_at = |seat: topo::Seat<'_, f64>, face: FaceKey| -> Option<Surface<f64>> {
-        seat.surface(seat.body().face_surface(face)?)
+        seat.surface(seat.body().face_surface(face).ok()?)
     };
     let (Some(sa), Some(sb)) = (surface_at(bx, face_a), surface_at(by, face_b)) else {
         return Err(
