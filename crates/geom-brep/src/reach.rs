@@ -508,6 +508,12 @@ mod tests {
         let zero =
             decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(small()), reach, band()).unwrap();
         assert_eq!(zero.sign, Sign::Zero, "a Zero at the arm stands");
+        let loose = ReachBounds::below_only(fixture_lever(1.0)).folded(fixture_lever(3.0));
+        assert_eq!(
+            loose.above(band()).map(Lever::length),
+            Some(3.0),
+            "an arm past the points bounds the reach from above, with no cover"
+        );
     }
 
     /// **Where the fold's arm is short of the points' reach the arm is the

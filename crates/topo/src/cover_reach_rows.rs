@@ -193,6 +193,22 @@ fn a_minted_plane_faces_cover_holds_its_interior() {
         near <= 1e-12,
         "the square's centre stands {near} off its cover"
     );
+    // A half disc, its chord first: its arc bulges past its two points,
+    // so a point inside it is held only by the hull of both arcs.
+    let (a, b) = (Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+    let half_disc = [
+        (geom::Curve3::line(a, UnitVec3::exact_x()), 0.0, 2.0),
+        (
+            geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+            0.0,
+            core::f64::consts::PI,
+        ),
+    ];
+    let near = minted_near(&plane, &half_disc, &[a, b], Point3::new(0.0, 0.5, 0.0));
+    assert!(
+        near <= 1e-12,
+        "the half disc's inside stands {near} off its cover"
+    );
 }
 
 /// **A minted cone face's cover holds the apex**: a face on a cone

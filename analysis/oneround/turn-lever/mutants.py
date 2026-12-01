@@ -91,7 +91,7 @@ M = [
         ("crates/topo/src/euler.rs", UNFINISHED,
          "// wedge_reach_unfinished(\n            let reach_read = crate::wedge_reach(")], [TW]),
     ("door_tier3", [("crates/topo/src/validate.rs", "let wedges = crate::WedgeReach::new(body, band);",
-                     "let wedges = crate::WedgeReach::unfinished(body, band);")], [SW]),
+                     "let wedges = crate::WedgeReach::unfinished(body, band);")], [SW, "-p topo --lib"]),
     ("plane_cover_miss_not_a_bug", [(W, PLANE_PANIC, "    assert!(\n        true,")], [TW]),
     ("curved_cover_miss_kept", [
         (W, "    if crate::cover::holds_points(&cover, points, band) {",
