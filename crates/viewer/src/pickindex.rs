@@ -1322,6 +1322,13 @@ pub struct PickIndex {
     /// ([`crate::world::Picture::product`]), by node and body: drawn
     /// tinted as outside the product.
     outside: BTreeSet<(RecipeNodeId, u32)>,
+    /// The drawn bodies that are stand-ins
+    /// ([`crate::world::Picture::stands_in_for`]), by node and body,
+    /// each with the reader with no value it stands in for.
+    stand_ins: BTreeMap<(RecipeNodeId, u32), RecipeNodeId>,
+    /// The standing of the run this index was built from, which its
+    /// picture reads.
+    run_standing: crate::world::RunStanding,
     /// The committed profiles' drawn outlines, in document order.
     outlines: Vec<Outline>,
 }
@@ -1412,8 +1419,10 @@ impl PickIndex {
         // built once, for the bodies some drawing of it covers — a family
         // less the members read alone, a `⊔`'s piece alone. A body two
         // drawings cover is one part.
-        let picture = crate::world::Picture::showing(doc, key.shown());
+        let run_standing = crate::world::RunStanding::of(eval);
+        let picture = crate::world::Picture::showing(doc, &run_standing, key.shown());
         let mut outside = BTreeSet::new();
+        let mut stand_ins = BTreeMap::new();
         for node in picture.nodes() {
             if let Some(space) = doc.node_space(node) {
                 spaces.insert(node, space);
@@ -1427,6 +1436,9 @@ impl PickIndex {
                         }
                         if picture.is_outside(node, body) {
                             outside.insert((node, body));
+                        }
+                        if let Some(reader) = picture.stands_in_for(node, body) {
+                            stand_ins.insert((node, body), reader);
                         }
                         parts.push(part);
                     }
@@ -1468,6 +1480,8 @@ impl PickIndex {
             vertices,
             spaces,
             outside,
+            stand_ins,
+            run_standing,
         })
     }
 
@@ -1537,6 +1551,18 @@ impl PickIndex {
     /// picture tints.
     pub fn is_outside(&self, node: RecipeNodeId, body: u32) -> bool {
         self.outside.contains(&(node, body))
+    }
+
+    /// **The reader with no value the drawn body `body` of `node`
+    /// stands in for**, if it is a stand-in, which the picture marks.
+    pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Option<RecipeNodeId> {
+        self.stand_ins.get(&(node, body)).copied()
+    }
+
+    /// **The standing of the run this index was built from**: the one
+    /// a reader asking what this picture draws reads it under.
+    pub fn run_standing(&self) -> &crate::world::RunStanding {
+        &self.run_standing
     }
 
     /// The drawn bodies this index holds without a picture, each with
@@ -1703,6 +1729,7 @@ impl PickIndex {
                     in_space_of(part),
                 ),
                 outside: self.is_outside(part.node(), part.body()),
+                stand_in: self.stands_in_for(part.node(), part.body()).is_some(),
             });
         }
         if parts.is_empty() {
