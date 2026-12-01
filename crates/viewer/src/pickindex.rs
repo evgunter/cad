@@ -1710,6 +1710,21 @@ impl PickIndex {
         display: &DisplayView,
         focus: &BTreeSet<u32>,
     ) -> Result<SceneMesh, SceneError> {
+        self.scene_marked(display, focus, &BTreeSet::new())
+    }
+
+    /// [`PickIndex::scene_focused`], marking the patches in `site` — a
+    /// failure's site on the bodies it reads (see [`crate::marks::site`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`PickIndex::scene_for`].
+    pub fn scene_marked(
+        &self,
+        display: &DisplayView,
+        focus: &BTreeSet<u32>,
+        site: &BTreeSet<u32>,
+    ) -> Result<SceneMesh, SceneError> {
         let mut parts: Vec<ScenePart<'_>> = Vec::with_capacity(self.parts.len());
         for part in &self.parts {
             // The part's own window, looked up rather than recounted:
@@ -1738,7 +1753,7 @@ impl PickIndex {
             // a body it no longer has.
             return Ok(SceneMesh::nothing(self.key.delta()));
         }
-        SceneMesh::build_parts_focused(&parts, self.key.delta(), focus)
+        SceneMesh::build_parts_marked(&parts, self.key.delta(), focus, site)
     }
 
     /// The nearest face a ray meets, as a stable name.

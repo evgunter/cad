@@ -105,8 +105,14 @@ impl<T: crate::mate::SolveScalar> DrawnFrame<T> {
             Self::Charted(chart) => chart.carries(reach, super::band(tol)?, tol)?,
             Self::Posed(map, charts) if !charts.is_empty() => {
                 let b = super::band(tol)?;
+                let at = map.origin();
                 for chart in charts.iter() {
-                    chart.carries(reach.clone(), map.origin(), b, tol)?;
+                    let about = |o| {
+                        reach
+                            .clone()
+                            .map(|r| crate::mate::value::reach_past(r, at, o))
+                    };
+                    chart.carries(about, b, tol)?;
                 }
             }
             Self::Posed(..) => {}
