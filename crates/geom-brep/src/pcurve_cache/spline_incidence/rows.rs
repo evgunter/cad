@@ -614,14 +614,14 @@ fn restriction_chart() -> (NurbsSurface<f64>, [f64; 3], [f64; 4]) {
 fn a_value_only_cut_is_the_tracked_cuts_values_bit_for_bit() {
     use super::{Carry, Cell, Cut, Fraction};
     use geom_core::{Decide, Rounded};
-    fn agree<T: Decide + Bounds>(chart: &NurbsSurface<T>, label: &str) {
+    fn agree<T: Decide>(chart: &NurbsSurface<T>, label: &str) {
         let centre = Vec3::new(T::from_f64(0.25), T::from_f64(-0.5), T::from_f64(0.125));
         let (Some(tracked), Some(plain)) =
             (Cut::<T>::of(chart, centre), Cut::<T, T>::of(chart, centre))
         else {
             panic!("{label}: a knotted chart cuts");
         };
-        let bits = |x: T| (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits());
+        let bits = |x: T| x.structure_bracket().map(|(lo, hi)| (lo.to_bits(), hi.to_bits()));
         let same = |a: &Cell<T>, b: &Cell<T, T>, what: &str| {
             assert_eq!(a.rect, b.rect, "{label}, {what}: the rectangle");
             for (x, y) in a.net.iter().zip(&b.net) {
