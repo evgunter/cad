@@ -1629,10 +1629,8 @@ pub(super) fn of_pair_section<T: Decide>(
         section.pose(),
         geom_brep::PairPose::CylinderCylinder(pose) if pose.pinched()
     );
-    let crossed = !section.nodes().is_empty()
-        && components
-            .iter()
-            .all(|c| c.carrier.unminted().is_none());
+    let crossed =
+        !section.nodes().is_empty() && components.iter().all(|c| c.carrier.unminted().is_none());
     let unbounded = section.nodes().is_empty()
         && !pinched
         && !components.is_empty()

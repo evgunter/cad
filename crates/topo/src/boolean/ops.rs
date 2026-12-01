@@ -1265,7 +1265,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     ];
     let ledger = ledger(&red, decls, ([&scaffold[0], &scaffold[1]], [a, b]))?;
     let substituted = connected.fates.substituted.clone();
-    let tangent_lines = red.tangent_lines.clone();
+    let tangent_loci = red.tangent_loci.clone();
     let point_touches = red.point_touches.clone();
     let fin = setopfinish(op, red, &connected, a, b, band, tol)?;
     let cut_roots = match &pass {
@@ -1415,7 +1415,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         body,
         kind: BooleanResultKind::Seamed,
         naming,
-        verdicts: GlueVerdict::of_rows(&coincidences, &tangent_lines, &point_touches),
+        verdicts: GlueVerdict::of_rows(&coincidences, &tangent_loci, &point_touches),
         coincidences,
     }))
 }
@@ -8583,7 +8583,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 naming,
                 verdicts: GlueVerdict::of_rows(
                     &coincidences,
-                    &red.tangent_lines,
+                    &red.tangent_loci,
                     &red.point_touches,
                 ),
                 coincidences,
@@ -8934,7 +8934,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         body,
         kind,
         naming,
-        verdicts: GlueVerdict::of_rows(&coincidences, &red.tangent_lines, &red.point_touches),
+        verdicts: GlueVerdict::of_rows(&coincidences, &red.tangent_loci, &red.point_touches),
         coincidences,
     }))
 }

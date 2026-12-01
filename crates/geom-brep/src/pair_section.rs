@@ -1817,21 +1817,21 @@ pub fn coaxial_tangent<T: Decide>(
             Some(pose) => {
                 let p = pose?;
                 Ok(of(p.tangent_circle(), p.tangent_margin()))
-            },
+            }
             None => Ok(None),
         },
         (Sphere, Torus) | (Torus, Sphere) => match SphereTorusPose::decide(a, b, band) {
             Some(pose) => {
                 let p = pose?;
                 Ok(of(p.tangent_parallel(), p.tangent_margin()))
-            },
+            }
             None => Ok(None),
         },
         (Cylinder, Torus) | (Torus, Cylinder) => match CylinderTorusPose::decide(a, b, band) {
             Some(pose) => {
                 let p = pose?;
                 Ok(of(p.tangent_parallel(), p.tangent_margin()))
-            },
+            }
             None => Ok(None),
         },
         (Plane, Torus) | (Torus, Plane) => {
