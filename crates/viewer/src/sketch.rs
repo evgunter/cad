@@ -2145,9 +2145,10 @@ fn datum_drawing(
     evaluation: &Evaluation<f64>,
     node: RecipeNodeId,
 ) -> Option<CommittedProfile> {
-    let pncad::document::ValuePayload::Datum(frame) = &evaluation.value(node)?.payload else {
+    let pncad::document::ValuePayload::Datum(datum) = &evaluation.value(node)?.payload else {
         return None;
     };
+    let frame = datum.frame();
     let h = DATUM_HALF;
     let open = |points: Vec<[f64; 2]>| PreviewLoop {
         vertices: (0..points.len()).collect(),
