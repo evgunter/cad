@@ -1,0 +1,14 @@
+PROBE gate k=0 (walls part by 0·eps at their far ends): gate=Err(NonMaximalFaces { operand: A, edge: EdgeKey(7v1) }) | door on the gate's pair / non-apart pairs: ["ONE(aligned=true)"] | NOT FINISHED NotFinished { findings: [ScaffoldAtRest { edge: EdgeKey(7v1) }] } | None
+PROBE gate k=0.05 (walls part by 5·eps at their far ends): gate=Err(NonMaximalFaces { operand: A, edge: EdgeKey(7v1) }) | door on the gate's pair / non-apart pairs: ["Ok(Err(Escalated { rung: Parallel, diag: Indeterminate { mar"] | NOT FINISHED NotFinished { findings: [ScaffoldAtRest { edge: EdgeKey(7v1) }, SliverDihedral { edge: EdgeKey(7v1), check: Dihedral, cause: Indeterminate { margin | None
+PROBE gate k=0.5 (walls part by 50·eps at their far ends): gate=Err(NonMaximalFaces { operand: A, edge: EdgeKey(7v1) }) | door on the gate's pair / non-apart pairs: ["APART(MarginDiag(Value(5.000124996875157e-8, None, ZeroWord(0))))"] | NOT FINISHED NotFinished { findings: [ScaffoldAtRest { edge: EdgeKey(7v1) }] } | None
+PROBE gate k=-0.5 (walls part by -50·eps at their far ends): gate=Err(NonMaximalFaces { operand: A, edge: EdgeKey(7v1) }) | door on the gate's pair / non-apart pairs: ["APART(MarginDiag(Value(5.000124996875157e-8, None, ZeroWord(0))))"] | NOT FINISHED NotFinished { findings: [ScaffoldAtRest { edge: EdgeKey(7v1) }] } | None
+PROBE gate k=0.9 (walls part by 90·eps at their far ends): gate=Err(NonMaximalFaces { operand: A, edge: EdgeKey(7v1) }) | door on the gate's pair / non-apart pairs: ["APART(MarginDiag(Value(9.000224994375282e-8, None, ZeroWord(0))))"] | NOT FINISHED NotFinished { findings: [ScaffoldAtRest { edge: EdgeKey(7v1) }] } | None
+thread 'boolean::review2_gate_probe::review2_two_walls_hinged_on_a_short_edge_at_the_operand_gate' (9224) panicked at crates/topo/src/test_support_fixtures.rs:915:82:
+   2: core::result::unwrap_failed
+PROBE gate k=5: the prism fixture panics
+thread 'boolean::review2_gate_probe::review2_two_walls_hinged_on_a_short_edge_at_the_operand_gate' (9224) panicked at crates/topo/src/test_support_fixtures.rs:915:82:
+   2: core::result::unwrap_failed
+PROBE gate k=-5: the prism fixture panics
+PROBE gate k=50 (walls part by 5000·eps at their far ends): gate=Ok(()) | door on the gate's pair / non-apart pairs: [] | finished | Some("union answers")
+PROBE gate k=5000 (walls part by 500000·eps at their far ends): gate=Ok(()) | door on the gate's pair / non-apart pairs: [] | finished | Some("union answers")
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 3522 filtered out; finished in 0.27s
