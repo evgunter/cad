@@ -68,29 +68,83 @@ fn face_pairs(r: &topo::BooleanBody<f64>) -> Vec<(SurfaceKind, SurfaceKind)> {
 
 /// A unit disc about (1, 0) inside a disc of radius 2 about the origin,
 /// tangent from inside along x = 2, y = 0, each circle's vertices off
-/// that line, caps coplanar or the inner disc run past both: every op
-/// refuses `CurvedPierceUnsupported`, the outer disc's cap circles
-/// touching the inner wall mid-arc. So `A ∖ B`, a solid pinched along
-/// the line, is not reached this way.
+/// that line, caps coplanar or the inner disc run past both. The outer
+/// disc's cap circles touch the inner wall mid-arc, on the line the glue
+/// decided, and the crossing layer reads them there: the union, the
+/// common part and the inner less the outer build at their closed forms,
+/// tier 3 and 3′ valid with no record, the sheets' material on one side
+/// of the line or the other. `A ∖ B` leaves the crescents between the
+/// walls material, which owes two coincident cusp edges no arm builds
+/// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`):
+/// with the inner disc run past both caps the carry refuses the walls'
+/// face–face record, and with the caps coplanar the result gate's
+/// record reading refuses it (`ContactContradicted`, the `Overlap` row).
 #[test]
-fn a_nested_disc_with_its_vertices_off_the_line_refuses_its_mid_arc_touch() {
+fn a_nested_disc_with_its_vertices_off_the_line_answers_but_its_crescent() {
+    use core::f64::consts::PI;
     let half_pi = core::f64::consts::FRAC_PI_2;
     let a = ext("fat", vec![circle(0.0, 0.0, 2.0, half_pi)], 0.0, 1.0);
     let b = ext("thin", vec![circle(1.0, 0.0, 1.0, half_pi)], 0.0, 1.0);
     let tall = ext("tall thin", vec![circle(1.0, 0.0, 1.0, half_pi)], -1.0, 3.0);
-    for (what, got) in [
-        ("A ∖ B", topo::subtract(&a, &b, tol())),
-        ("A ∪ B", topo::union(&a, &b, tol())),
-        ("B ∖ A", topo::subtract(&b, &a, tol())),
-        ("A ∩ B", topo::intersect(&a, &b, tol())),
-        ("A ∖ tall B", topo::subtract(&a, &tall, tol())),
+    for (what, got, want) in [
+        ("A ∪ B", topo::union(&a, &b, tol()), 4.0 * PI),
+        ("B ∪ A", topo::union(&b, &a, tol()), 4.0 * PI),
+        ("A ∩ B", topo::intersect(&a, &b, tol()), PI),
+        ("B ∩ A", topo::intersect(&b, &a, tol()), PI),
     ] {
+        let Ok(BooleanResult::Body(r)) = got else {
+            panic!("{what}: a body, got {got:?}");
+        };
+        let v = topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
         assert!(
-            matches!(got, Err(topo::BooleanError::CurvedPierceUnsupported { .. })),
-            "{what}: {:?}",
-            got.map(|_| ())
+            (v - want).abs() < 1e-9 * want,
+            "{what}: volume {v}, want {want}"
+        );
+        assert_eq!(
+            topo::validate_geometric(&r.body, tol()),
+            Ok(()),
+            "{what}: tier 3"
+        );
+        assert_eq!(
+            topo::validate_pseudomanifold(&r.body, r.contacts(), tol()),
+            Ok(()),
+            "{what}: tier 3′"
+        );
+        assert!(
+            r.contacts().is_empty(),
+            "{what}: no record, got {:?}",
+            r.contacts()
         );
     }
+    let got = topo::subtract(&b, &a, tol());
+    assert!(
+        matches!(got, Ok(BooleanResult::Empty)),
+        "B ∖ A: empty, got {got:?}"
+    );
+    let got = topo::subtract(&a, &tall, tol());
+    assert!(
+        matches!(got, Err(topo::BooleanError::CarryRefused { .. })),
+        "A ∖ tall B: the material crescent's refusal, got {got:?}"
+    );
+    let got = topo::subtract(&a, &b, tol());
+    assert!(
+        matches!(
+            &got,
+            Err(topo::BooleanError::ResultInvalid { findings })
+                if matches!(
+                    findings.as_slice(),
+                    [topo::ValidationError::ContactContradicted {
+                        verdict: topo::ContactVerdict::Tangent(topo::TangentRuling::Row {
+                            row: topo::TangentRow::Overlap,
+                            ..
+                        }),
+                        ..
+                    }]
+                )
+        ),
+        "A ∖ B: the result gate refuses the walls' record on its material crescent, got {:?}",
+        got.map(|_| ())
+    );
 }
 
 /// A rod resting on a plate's side face along a ruling through both
@@ -1044,15 +1098,29 @@ fn bore_refusal(
         Err(topo::BooleanError::ResultInvalid { findings }) => findings,
         other => panic!("{label}: refuses at its gate, got {:?}", other.map(|_| ())),
     };
+    // A face of the cut is the plate's under its own key; any other is
+    // grafted from the rod under a new key, and the one the rod can touch
+    // the plate's face with is its curved wall.
+    let wall = rod
+        .faces()
+        .filter_map(|(f, _)| rod.face_surface(f).ok().map(|s| s.kind()))
+        .find(|k| *k != SurfaceKind::Plane)
+        .unwrap_or_else(|| panic!("{label}: the rod has a curved wall"));
+    let kind = |f: topo::FaceKey| plate.face_surface(f).map_or(wall, |s| s.kind());
     findings
         .iter()
         .map(|finding| match finding {
-            topo::ValidationError::ContactContradicted { verdict, .. } => {
+            topo::ValidationError::ContactContradicted { record, verdict } => {
                 assert!(
                     matches!(verdict, topo::ContactVerdict::Tangent(_)),
                     "{label}: the tangent door's verdict: {verdict:?}"
                 );
-                (SurfaceKind::Plane, SurfaceKind::Cylinder)
+                let (p, q) = (kind(record.a), kind(record.b));
+                if p == SurfaceKind::Plane {
+                    (p, q)
+                } else {
+                    (q, p)
+                }
             }
             other => panic!("{label}: only its contradicted record refuses: {other:?}"),
         })
