@@ -905,14 +905,12 @@ fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
         .collect();
     let by_frame = cone_edge_queries(us, &[-1e-8, 1e-8])
         .into_iter()
-        .filter(|(name, p)| {
-            let p = *p;
-            let all: Vec<_> = cones.iter().map(|r| class(r.contains(p, b()))).collect();
-            let kept = all.iter().skip(1).any(|c| *c != all[0]);
-            if kept {
-                eprintln!("KEPT {name} :: {all:?}");
-            }
-            kept
+        .filter(|&(_, p)| {
+            let first = class(cones[0].contains(p, b()));
+            cones
+                .iter()
+                .skip(1)
+                .any(|r| class(r.contains(p, b())) != first)
         })
         .count();
     assert_eq!(

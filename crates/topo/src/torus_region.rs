@@ -1514,20 +1514,16 @@ mod tests {
         let class = crate::region::refusal_class;
         let by_frame = patch_edge_queries(&[-1e-8, 1e-8])
             .into_iter()
-            .filter(|(name, p)| {
-                let p = *p;
-                let all: Vec<_> = regions.iter().map(|r| class(r.contains(p, band))).collect();
-                let kept = all.iter().skip(1).any(|c| *c != all[0]);
-                if kept {
-                    eprintln!("KEPT {name} :: {all:?}");
-                }
-                kept
+            .filter(|&(_, p)| {
+                let first = class(regions[0].contains(p, band));
+                regions
+                    .iter()
+                    .skip(1)
+                    .any(|r| class(r.contains(p, band)) != first)
             })
             .count();
-        // TEMPORARY INSTRUMENT: fails on purpose so the hosted log carries the list.
         assert_eq!(
-            (by_frame, "instrument"),
-            (KEPT_TORUS, "forced failure"),
+            by_frame, KEPT_TORUS,
             "queries a frame answers at the escalation"
         );
     }
