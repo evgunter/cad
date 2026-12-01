@@ -13,11 +13,11 @@
 //! PR 4839) —
 //! and every tolerance is derived, not chosen:
 //!
-//! - **The pads** are bounded by the reporting target the wall
-//!   converged to: `width(flux) ≤ 3·1024ε·area`, so the volume's
-//!   half-width is at most `512ε·A_wall` and the area's at most
-//!   `1536ε·A_wall/r` (the flux is `r` times the area plus a position
-//!   term read at a point).
+//! - **The pads** are bounded by the reporting target the measurement
+//!   met over the whole surface: `width(flux) ≤ 3·1024ε·A`, so the
+//!   volume's half-width is at most `512ε·A` and the wall's area's at
+//!   most `1536ε·A/r` (the wall's flux is `r` times its area plus a
+//!   position term read at a point).
 //! - **At `Interval`** the analytic value, itself an enclosure, lies in
 //!   the reported enclosure widened by its pad, with no slack at all.
 //! - **At `f64`** only the closed-form terms round: the caps' fluxes and
@@ -371,13 +371,18 @@ fn measured<T: Decide + topo::CertifiedPolicy<Finished = topo::AtRestBody<T>> + 
         )
     });
     let eps = tol.eps();
+    // The resolution is read over the whole surface, caps included: a
+    // mean displacement of `1024·ε` is a volume half-width of `512·ε` per
+    // unit of the measured area.
+    let area = Bounds::hi(mp.enclosure.surface_area);
     let (vpad, apad) = (
-        512.0 * eps * pose.wall() * (1.0 + 1e-6),
-        1536.0 * eps * pose.wall() / pose.r * (1.0 + 1e-6),
+        512.0 * eps * area * (1.0 + 1e-6),
+        1536.0 * eps * area / pose.r * (1.0 + 1e-6),
     );
     assert!(
         mp.enclosure.volume_pad > 0.0 && mp.enclosure.volume_pad <= vpad,
-        "{at}: the wall's volume pad {:e} is positive and within the target's {vpad:e}",
+        "{at}: the volume pad {:e} is positive and within the target's {vpad:e} over the \
+         surface",
         mp.enclosure.volume_pad
     );
     assert!(

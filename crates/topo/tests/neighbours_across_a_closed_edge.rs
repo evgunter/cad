@@ -21,7 +21,9 @@ use topo::construction::Construct;
 
 use geom_brep::PlaneRung;
 use geom_core::{Point3, Tol};
-use topo::{Body, BooleanDecision, BooleanError, LoopBoundary, MergeCoplanarError, Operand};
+use topo::{
+    Body, BooleanDecision, BooleanError, EntityId, LoopBoundary, MergeCoplanarError, Operand,
+};
 
 /// The brick `[0, 4s]² × [0, s]`, its top face and the first half-edge
 /// of that face's outer loop.
@@ -126,7 +128,8 @@ fn circle_at_rest(
     let [edge] = circle[..] else {
         panic!("the plant leaves one scaffold, the circle: {circle:?}");
     };
-    let errors = topo::finish(a.clone(), tol).expect_err("the planted circle is a scaffold");
+    let errors = topo::finish(topo::Built::of(a.clone()), tol)
+        .expect_err("the planted circle is a scaffold");
     assert!(
         errors.contains(&topo::ValidationError::ScaffoldAtRest { edge }),
         "the at-rest gate names the circle's scaffold: {errors:?}"
@@ -187,6 +190,94 @@ fn a_disc_on_its_hosts_plane_refuses_as_not_maximal() {
     }
 }
 
+/// The site's entries as `(side, key)`, its points checked absent: no
+/// refusal here knows a point the circle does not already say.
+fn cited<S: Copy>(site: &[topo::SiteEntry<S>]) -> Vec<(S, EntityId)> {
+    assert!(
+        site.iter().all(|e| e.point.is_none()),
+        "no point rides beside the circle"
+    );
+    site.iter().map(|e| (e.side, e.key)).collect()
+}
+
+/// **The refusal's site is the circle, on the disc's operand**: the
+/// disc in a top refused as not maximal, first and second in a union
+/// with a far brick, cites the circle on whichever operand holds it.
+#[test]
+fn the_not_maximal_refusal_cites_the_circle_on_its_operand() {
+    let tol = Tol::witness();
+    let (body, top, _) = disc_in_top(1.0, 1.0);
+    let (rested, circle) = circle_at_rest(&body, top, 1.0, 1.0);
+    let disc = common::finished("the disc in a top", rested, tol);
+    let far = common::finished(
+        "the far brick",
+        common::brick::<f64>((10.0, 11.0), (0.0, 1.0), (0.0, 1.0), tol),
+        tol,
+    );
+    for (what, r, side) in [
+        ("disc ∪ far", topo::union(&disc, &far, tol), Operand::A),
+        ("far ∪ disc", topo::union(&far, &disc, tol), Operand::B),
+    ] {
+        let err = r.expect_err("the gate refuses the disc's operand");
+        assert_eq!(
+            cited(&err.site()),
+            [(side, EntityId::Edge(circle))],
+            "{what}: {err:?}"
+        );
+    }
+}
+
+/// **An n-ary refusal tags its site by member**: the disc listed second
+/// of two refuses in their one step, its circle cited on member 1; the
+/// disc listed first of three, apart from the other two, refuses at the
+/// step joining member 1, whose operand A is member 0 itself, not an
+/// accumulation.
+#[test]
+fn an_nary_refusal_cites_the_circle_on_the_discs_member() {
+    use topo::{MemberInputs, NaryEnd, NaryMember, NaryOp, NaryRefusal, NarySide};
+    let tol = Tol::witness();
+    let (body, top, _) = disc_in_top(1.0, 1.0);
+    let (rested, circle) = circle_at_rest(&body, top, 1.0, 1.0);
+    let disc = common::finished("the disc in a top", rested, tol);
+    let brick = |x: f64| {
+        common::finished(
+            "a far brick",
+            common::brick::<f64>((x, x + 1.0), (0.0, 1.0), (0.0, 1.0), tol),
+            tol,
+        )
+    };
+    let (near, far) = (brick(10.0), brick(20.0));
+    let inputs = MemberInputs::default();
+    for (what, bodies, member) in [
+        ("far, disc", vec![&near, &disc], 1),
+        ("disc, far, farther", vec![&disc, &near, &far], 0),
+    ] {
+        let members: Vec<NaryMember<'_, f64>> = bodies
+            .iter()
+            .map(|&body| NaryMember {
+                body,
+                inputs: &inputs,
+            })
+            .collect();
+        let run = topo::nary_boolean(NaryOp::Union, &members, topo::SweepStrategy::Realized, tol);
+        let NaryEnd::Refused(refusal) = &run.end else {
+            panic!("{what}: the disc's step refuses, got {:?}", run.end);
+        };
+        assert!(
+            matches!(
+                refusal,
+                NaryRefusal::Judgement { a: 0, b: 1, .. } | NaryRefusal::Step { member: 1, .. }
+            ),
+            "{what}: the step joining member 1 refuses: {refusal:?}"
+        );
+        assert_eq!(
+            cited(&refusal.site()),
+            [(NarySide::Member(member), EntityId::Edge(circle))],
+            "{what}: {refusal:?}"
+        );
+    }
+}
+
 /// **(c)**: a circle that spans less than the band still leaves the
 /// orientation undecided: a disc whose diameter lies in the middle of
 /// the run's ambiguity band. The refusal is the gate's orientation
@@ -200,8 +291,8 @@ fn an_edge_spanning_less_than_the_band_still_refuses_undecided() {
     let diameter = (band.zero() + band.escalate()) / 2.0;
     let (body, top, _) = disc_in_top(1.0, diameter / 2.0);
     let (rested, _) = circle_at_rest(&body, top, 1.0, diameter / 2.0);
-    let rested =
-        topo::finish(rested, tol).expect("the circle's dihedral reads smooth at the top's extent");
+    let rested = topo::finish(topo::Built::of(rested), tol)
+        .expect("the circle's dihedral reads smooth at the top's extent");
     let far = common::brick::<f64>((10.0, 11.0), (0.0, 1.0), (0.0, 1.0), tol);
     let err = topo::union(&rested, &common::finished("the far brick", far, tol), tol)
         .expect_err("the gate refuses the pair");

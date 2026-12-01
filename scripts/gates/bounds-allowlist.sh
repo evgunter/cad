@@ -740,7 +740,13 @@ BOUNDS_ALLOWLIST=(
   # retires with the policy's spline reader: the curve × face table reads
   # a spline span against an analytic face at every deciding scalar, so
   # no door hands a reader in (INSIDE, the face door's spline arm).
-  'crates/topo/src/props.rs 16 M5 PR 11, the certified-quadrature plumbing'
+  # props.rs 16 -> 20: the whole-surface resolution (`[tolerance.measure]`,
+  # `[ev]` PR 6102): `whole_width_len`, `resolution_stop`,
+  # `resolution_walk` and `measure_to` read the fold's area enclosure at
+  # the scalar's bounds, where the per-face meter read each lane's
+  # interval; every caller is a certified door's walk or test vocabulary,
+  # the same plumbing.
+  'crates/topo/src/props.rs 20 M5 PR 11, the certified-quadrature plumbing'
   # quad_lane.rs 14 -> 15: `closed_form` re-derives a closed-form
   # face's flux at the interval scalar, lifting the face's geometry
   # through `Interval::from_certified` (`Decide + CertifiedBounds`), and
@@ -791,7 +797,11 @@ BOUNDS_ALLOWLIST=(
   # reached only under `QuadLane::certified`'s fields (`cut_face_rounds`
   # and `material_sign`), so they are the same plumbing at the same
   # door and are never formed at a dual.
-  'crates/topo/src/props/quad_lane.rs 20 M5 PR 11, the certified-quadrature plumbing'
+  # quad_lane.rs 20 -> 26: the rectangle lane's per-cell door
+  # (`cut_face_cells`, `nurbs_face_cells`) and the setup it shares with
+  # `nurbs_face` (`rectangle_patch`) carry `nurbs_face`'s own bounds,
+  # reached only under `QuadLane::certified`'s `cut_face_cells` field.
+  'crates/topo/src/props/quad_lane.rs 26 M5 PR 11, the certified-quadrature plumbing'
   # The clearance engine's door, under the same seam and for the same
   # reason as `QuadLane::certified` (its own ledger paragraph in
   # `real.rs`, after the M5 PR 11 entry): it reads a `Body<T>` at any
@@ -1097,8 +1107,10 @@ BOUNDS_ALLOWLIST=(
   # pair's limbs for a carrier of every kind, at `analytic_rung3`'s bound.
   # The within-band reader (`[ev]` PR 7898, 2026-11-30): C2 limb 2's
   # reader under its own name, its measured miss, and its rows' limb 2
-  # alone, at the analytic limbs' bound.
-  'crates/geom-brep/src/within_band.rs 6 PR 7898 (2026-11-30), the within-band reader at limb 2s bound, bounded on certifying scalars with both bracket doors; necessity in geom-core real.rs'
+  # alone, at the analytic limbs' bound. 6 -> 8: `stages`, the reader's
+  # body run detached so that only its answer is logged, is `read`'s own
+  # bound split off it (one seam, no new reader).
+  'crates/geom-brep/src/within_band.rs 8 PR 7898 (2026-11-30), the within-band reader at limb 2s bound, bounded on certifying scalars with both bracket doors; necessity in geom-core real.rs'
   'crates/geom-brep/src/within_band/rows.rs 2 PR 7898 (2026-11-30), the within-band rows reading limb 2 alone at the readers bound'
   'crates/geom-brep/src/edge_nurbs.rs 24 M7-8, the declare-and-check edge lane; the rung-3 tube body at M6-2; its NURBS x NURBS twin (nurbs_pair_limbs) at the same bound; its incidence alone for OnPair (plane_nurbs_incidence) at the same bound; C2 2026-10-24 (PR 5652), the analytic limbs for every carrier kind at the same bound; the pcurve mint'"'"'s image of every carrier on a spline chart (general_chart_image) at chart_image'"'"'s bound, PR 6532 under the M7-8 / C2 precedent, retroactive Ev review; the lane'"'"'s curved-partner twin (curved_nurbs_limbs) and the body the two share (residual_nurbs_limbs) at plane_nurbs_limbs'"'"'s bound, 2026-11-12 under the M7-8 / C2 precedent, retroactive Ev review; the tangent witness limb 2 and touch (tangent_witness_limb, tangent_touch_limb) at the analytic limbs bound, 2026-11-29 under the C2 precedent (C7), retroactive Ev review; necessity in geom-core real.rs'
   # M7-8's 2026-09-02 amendment, the lane's split as a BOUND: the one

@@ -214,11 +214,32 @@ pub(crate) struct RuledFaceRegion<T: geom_core::Real> {
     /// The face's sense bit: `false` points its outward normal at the
     /// axis.
     sense: bool,
-    /// The lever of the crossing's sine: the cylinder's radius, or a
-    /// bound on the farthest a cone face's boundary reaches from the
-    /// apex, never under it.
-    scale: T,
+    /// The face's reach: the cylinder's radius, or the cone face's ball
+    /// about the apex. Its scale is the lever of the crossing's sine.
+    reach: RuledReach<T>,
     edges: Vec<Edge<T>>,
+}
+
+/// **A ruled face's reach** ([`RuledFaceRegion`]): the cylinder's
+/// radius, or the ball about the cone's apex holding the face, out to
+/// its boundary edges' covers' far distance from the apex, never under
+/// it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum RuledReach<T: geom_core::Real> {
+    /// A wall's radius.
+    Radius(T),
+    /// A cone face's ball about the apex.
+    Apex(geom_brep::ExtentBall<T>),
+}
+
+impl<T: geom_core::Real> RuledReach<T> {
+    /// The face's scale: the wall's radius, or the apex ball's radius.
+    pub(crate) fn scale(self) -> T {
+        match self {
+            Self::Radius(r) => r,
+            Self::Apex(ball) => ball.radius(),
+        }
+    }
 }
 
 /// One boundary edge: a line, a circle or an ellipse.
@@ -338,39 +359,39 @@ pub(crate) fn ruled_face_region<T: Decide>(
         .iter()
         .map(|e| crate::cover::edge_cover(body, e.edge))
         .collect();
-    let scale = reach_bound(&surface, &covers);
+    let reach = reach_bound(&surface, &covers);
     Ok(Some(RuledFaceRegion {
         charted: Charted::record(f.record().surface, stored),
         surface,
         sense: f.sense(),
-        scale,
+        reach,
         edges,
     }))
 }
 
-/// The lever of a face's crossings ([`RuledFaceRegion::reach`]): the
-/// cylinder's radius, or a bound on the farthest the cone face's
-/// boundary reaches from the apex, never under it: edge by edge, its
-/// edge cover's farthest distance from the apex
-/// ([`crate::cover::edge_cover`], one per edge in `covers`), poison for an edge with no cover (its
-/// carrier's reading refuses, or an end vertex is not a finite point),
-/// which the readings levered at it escalate. The boundary was read
-/// certified, so no edge of it is null scaffolding.
+/// **A ruled face's reach** ([`RuledReach`]): the cylinder's radius, or
+/// the ball about the cone's apex holding its boundary edges' covers
+/// ([`crate::cover::edge_cover`], one per edge in `covers`), their
+/// hull's far distance from the apex, never under the face's reach. An
+/// edge with no cover (its carrier's reading refuses, or an end vertex
+/// is not a finite point) makes it the poison ball, which the readings
+/// levered at its scale escalate. The boundary was read certified, so no
+/// edge of it is null scaffolding.
 fn reach_bound<T: Decide>(
     surface: &Ruled<T>,
     covers: &[Result<geom::cover::Cover<T>, crate::cover::EdgeUncovered>],
-) -> T {
+) -> RuledReach<T> {
     match *surface {
-        Ruled::Cylinder { radius, .. } => radius,
-        Ruled::Cone { apex, .. } => covers
-            .iter()
-            .map(|cover| {
-                cover.as_ref().map_or_else(
-                    |_| geom_core::poison(),
-                    |c| c.distance_range(&geom::cover::Site::Point(apex)).1,
-                )
-            })
-            .fold(T::zero(), T::max),
+        Ruled::Cylinder { radius, .. } => RuledReach::Radius(radius),
+        Ruled::Cone { apex, .. } => {
+            let hull = covers
+                .iter()
+                .cloned()
+                .collect::<Result<Vec<_>, _>>()
+                .ok()
+                .and_then(|covers| covers.into_iter().reduce(geom::cover::Cover::hull));
+            RuledReach::Apex(geom_brep::ExtentBall::of_cover_from(hull.as_ref(), apex))
+        }
     }
 }
 
@@ -429,11 +450,13 @@ impl<T: Decide> RuledFaceRegion<T> {
         region::walk(self, foot, band).map(Some)
     }
 
-    /// The face's scale: the cylinder's radius, or a bound on the
-    /// farthest its boundary reaches from the cone's apex, never under
-    /// it.
-    pub(crate) fn reach(&self) -> T {
-        self.scale
+    /// A cone face's ball about the apex, which holds the face; `None`
+    /// on a cylinder.
+    pub(crate) fn apex_ball(&self) -> Option<geom_brep::ExtentBall<T>> {
+        match self.reach {
+            RuledReach::Apex(ball) => Some(ball),
+            RuledReach::Radius(_) => None,
+        }
     }
 
     /// A point of the face's surface the side-at-infinity reader may aim
@@ -693,7 +716,7 @@ impl<T: Decide> Legs<T> for RuledFaceRegion<T> {
         ("bool_ruled_region_order", "bool_ruled_region_cross");
 
     fn lever(&self) -> T {
-        self.scale
+        self.reach.scale()
     }
 
     fn charted(&self) -> &Charted<T> {
