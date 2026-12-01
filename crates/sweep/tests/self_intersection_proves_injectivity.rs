@@ -50,13 +50,11 @@
 //! `f64`, whose verdict and receipt the row pins, and at `Interval`, the
 //! certifying scalar the shell gate and the document door ask at, which
 //! must read the same verdict class ([`same_class`]) — `Holds`,
-//! `Violated`, or the same refusal arm. The exception is a body the
-//! `Interval` build does not reach: the lune's hollow, whose shell
-//! refuses at `Interval`, so its rows read `f64` alone, and
-//! [`a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval`] pins
-//! the refusal. The body that reaches a sphere's pose at both scalars is
-//! the lens of two spheres
-//! ([`a_lens_of_two_spheres_holds_at_both_scalars_read_in_its_poses`]).
+//! `Violated`, or the same refusal arm. The bodies that reach a sphere's
+//! pose at both scalars are the lens of two spheres
+//! ([`a_lens_of_two_spheres_holds_at_both_scalars_read_in_its_poses`])
+//! and the lune's hollow
+//! ([`a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::TAU;
@@ -1820,13 +1818,32 @@ fn a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement() {
 /// cavity cap's circle, a parallel of that cap's pose alone, no chart
 /// reads the corner, and the cavity's two sphere halves refuse
 /// `Departure` across the seam. Measured: about 2,700 splits and 9 cells
-/// refused, 3 s, at either latitude. `f64` alone, as
-/// [`a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval`] says.
+/// refused, 3 s, at either latitude. At `Interval` the shell's own
+/// certificate refuses the cavity at the same arm, so the hollow is not
+/// built there.
 /// Red if the corner is read (the row then holds and is to be re-pinned)
 /// or the refusal moves to another arm or off the seam.
 #[test]
 fn a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam() {
     for phi in [0.4, -0.3] {
+        let twin = topo::shell(
+            &sweep::test_support::finished("the lune", two_arc_lune::<Interval>(phi, None), tol()),
+            Interval::from_f64(0.05),
+            tol(),
+        );
+        assert!(
+            matches!(
+                twin,
+                Err(topo::ShellError::CavityUncertified {
+                    refusal: EngineRefusal::Uncertified {
+                        arm: CertificateArm::Departure,
+                        ..
+                    }
+                })
+            ),
+            "split at {phi}: the Interval shell refuses at Departure: {:?}",
+            twin.err()
+        );
         let hollow = two_arc_lune::<f64>(phi, Some(0.05));
         let seams: Vec<topo::EdgeKey> = hollow
             .edges()
@@ -1858,19 +1875,17 @@ fn a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam() {
 /// along `dir`: a crossing where `depth` is positive, a gap where it is
 /// negative, a tangency at an interior point of the cavity's sphere face
 /// at zero.
-fn lune_with_a_ball(dir: [f64; 3], depth: f64) -> Body<f64> {
-    let mut body = two_arc_lune::<f64>(0.0, Some(0.05));
+fn lune_with_a_ball<T: Scalar>(dir: [f64; 3], depth: f64) -> Body<T> {
+    let mut body = two_arc_lune::<T>(0.0, Some(0.05));
     let n = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
     let rho = 0.02;
     let k = (0.25 + rho - depth) / n;
-    let p = |y: f64, bulge: f64| (Point2::new(0.0, y), bulge);
+    let p = |y: f64, bulge: f64| (Point2::new(T::zero(), T::from_f64(y)), T::from_f64(bulge));
     let ball = topo::transform_rigid(
-        &revolved_about_y_at::<f64>(vec![p(-rho, 1.0), p(rho, 0.0)], Revolution::Full, tol()),
-        &geom_core::RigidMotion::translation(geom_core::Vec3::new(
-            dir[0] * k,
-            dir[1] * k,
-            dir[2] * k,
-        ))
+        &revolved_about_y_at::<T>(vec![p(-rho, 1.0), p(rho, 0.0)], Revolution::Full, tol()),
+        &geom_core::RigidMotion::translation(
+            geom_core::Vec3::new(dir[0] * k, dir[1] * k, dir[2] * k).map(T::from_f64),
+        )
         .expect("a translation"),
     )
     .expect("the ball moves");
@@ -1896,9 +1911,16 @@ fn onto_the_cavity(x: f64, y: f64) -> [f64; 3] {
 /// shallower crossings, the straddle by 1e-4 and the touch run out of
 /// depth on the ball's face against the cavity's first. Red if a pose
 /// reads a crossing or a touch embedded, or if no placement is told the
-/// crossing, which would say no pose reads one.
+/// crossing, which would say no pose reads one. At both scalars.
 #[test]
 fn a_ball_crossing_or_touching_the_lunes_posed_cavity_sphere_reads_violated() {
+    never_embedded::<f64>("f64");
+    never_embedded::<Interval>("Interval");
+}
+
+/// [`a_ball_crossing_or_touching_the_lunes_posed_cavity_sphere_reads_violated`]
+/// at one scalar.
+fn never_embedded<T: Scalar>(scalar: &str) {
     let near = onto_the_cavity(0.06, 0.1);
     let on_circle = onto_the_cavity(0.05, 0.1);
     let mut told = 0;
@@ -1910,20 +1932,20 @@ fn a_ball_crossing_or_touching_the_lunes_posed_cavity_sphere_reads_violated() {
         (on_circle, 1e-4),
         (near, 0.0),
     ] {
-        let body = lune_with_a_ball(dir, depth);
+        let body = lune_with_a_ball::<T>(dir, depth);
         let report = injective(&body, None, BUDGET);
-        println!("{dir:?} by {depth:e}: {:?}", report.verdict);
+        println!("{scalar}: {dir:?} by {depth:e}: {:?}", report.verdict);
         assert!(
             matches!(
                 report.verdict,
                 BoundVerdict::Violated(_) | BoundVerdict::Refused(_)
             ),
-            "{dir:?} by {depth:e}: {:?}",
+            "{scalar}: {dir:?} by {depth:e}: {:?}",
             report.verdict
         );
         told += usize::from(matches!(report.verdict, BoundVerdict::Violated(_)));
     }
-    assert!(told > 0, "some placement is told the crossing");
+    assert!(told > 0, "{scalar}: some placement is told the crossing");
 }
 
 /// **A ball clear of the lune's posed cavity sphere holds**:
@@ -1933,9 +1955,12 @@ fn a_ball_crossing_or_touching_the_lunes_posed_cavity_sphere_reads_violated() {
 #[test]
 fn a_ball_clear_of_the_lunes_posed_cavity_sphere_holds() {
     for gap in [5e-3, 1e-4] {
-        let body = lune_with_a_ball(onto_the_cavity(0.06, 0.1), -gap);
-        let report = injective(&body, None, BUDGET);
-        assert_holds(&format!("a gap of {gap:e}"), &report, &body);
+        let dir = onto_the_cavity(0.06, 0.1);
+        holds_at_both(
+            &format!("a gap of {gap:e}"),
+            lune_with_a_ball(dir, -gap),
+            lune_with_a_ball(dir, -gap),
+        );
     }
 }
 
@@ -1987,16 +2012,27 @@ fn a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose() {
 /// whose caps cross. Red if the crossing reads embedded.
 #[test]
 fn a_lunes_cap_pushed_through_anothers_reads_violated() {
-    let hollow = two_arc_lune::<f64>(0.0, Some(0.05));
-    let mut body = Body::clone(&hollow);
-    let other = lune_moved(&hollow, [0.0, 1.0, 0.0], 0.0, [0.1, 0.0, 0.0]);
-    topo::graft_disjoint_all_keyed(&mut body, &other).expect("the lunes graft");
-    let report = injective(&body, None, BUDGET);
-    assert!(
-        matches!(report.verdict, BoundVerdict::Violated(_)),
-        "the caps cross: {:?}",
-        report.verdict
-    );
+    fn crossed<T: Scalar>(scalar: &str) {
+        let hollow = two_arc_lune::<T>(0.0, Some(0.05));
+        let mut body = Body::clone(&hollow);
+        let other = topo::transform_rigid(
+            &hollow,
+            &geom_core::RigidMotion::translation(
+                geom_core::Vec3::new(0.1, 0.0, 0.0).map(T::from_f64),
+            )
+            .expect("a translation"),
+        )
+        .expect("the lune moves");
+        topo::graft_disjoint_all_keyed(&mut body, &other).expect("the lunes graft");
+        let report = injective(&body, None, BUDGET);
+        assert!(
+            matches!(report.verdict, BoundVerdict::Violated(_)),
+            "{scalar}: the caps cross: {:?}",
+            report.verdict
+        );
+    }
+    crossed::<f64>("f64");
+    crossed::<Interval>("Interval");
 }
 
 /// **A sphere face's poses are built once per ask**: the walk over the
@@ -2217,7 +2253,28 @@ fn a_two_arc_lunes_hollow_holds_turned_six_ways() {
             "{what}: an extent is granted"
         );
         assert_holds(&what, &injective(&body, None, BUDGET), &body);
+        let twin = lune_twin_turned(two_arc_lune(0.0, Some(0.05)), axis, angle);
+        assert_holds(
+            &format!("{what} at Interval"),
+            &injective(&twin, None, BUDGET),
+            &twin,
+        );
     }
+}
+
+/// `body` at `Interval`, turned about `axis` through the origin by
+/// `angle`: the motion stated at `f64` and lifted ([`moved`]).
+fn lune_twin_turned(body: Body<Interval>, axis: [f64; 3], angle: f64) -> Body<Interval> {
+    let n = (axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]).sqrt();
+    moved(
+        &sweep::test_support::finished("the lune's twin", body, tol()),
+        &geom_core::Affine3::rotation_about_axis(
+            Point3::new(0.0, 0.0, 0.0),
+            geom_core::Vec3::new(axis[0] / n, axis[1] / n, axis[2] / n),
+            angle,
+        ),
+    )
+    .into_body()
 }
 
 /// **The two-arc lune hollowed after it is turned holds**: the solid
@@ -2225,7 +2282,8 @@ fn a_two_arc_lunes_hollow_holds_turned_six_ways() {
 /// caps and circles are built in the turned pose rather than carried
 /// into it; the certificate's analogue of re-posing the shell's input.
 /// Red if the cavity built off every axis plane refuses where the
-/// carried one holds.
+/// carried one holds. `f64`; the `Interval` twin's shell refuses before
+/// any certificate is asked, pinned at its exit below.
 #[test]
 fn a_two_arc_lune_turned_then_hollowed_holds() {
     let solid = lune_moved(
@@ -2249,13 +2307,35 @@ fn a_two_arc_lune_turned_then_hollowed_holds() {
         &injective(&hollow, None, BUDGET),
         &hollow,
     );
+    // At `Interval` the turned lune is not hollowed: the shell's offset
+    // of a face refuses, its axial pole's margin an enclosure through
+    // zero (`work/shell/a-turned-lunes-shell-refuses-at-interval-on-its-offsets-axial-pole.md`).
+    // Red the day it builds: the twin is then asked as the `f64` hollow.
+    let twin = topo::shell(
+        &sweep::test_support::finished(
+            "the turned lune's twin",
+            lune_twin_turned(two_arc_lune(0.0, None), [1.0, 1.0, 1.0], 1.0),
+            tol(),
+        ),
+        Interval::from_f64(0.05),
+        tol(),
+    );
+    assert!(
+        matches!(&twin, Err(topo::ShellError::Face { error, .. })
+            if format!("{error:?}").contains("offset_axial_pole")),
+        "the Interval shell refuses at its offset's axial pole: {:?}",
+        twin.err()
+    );
 }
 
 /// **The two-arc lune's hollow holds under a seeded sweep of rigid
 /// motions**: 24 draws of a turn about a uniform axis by a uniform angle
 /// and a move within 2 of the origin, each read for its poses' extents
 /// and certified. Pinned; `CAD_FUZZ_SEED` explores. Red on any draw that
-/// refuses or whose extent leaves out a face point.
+/// refuses or whose extent leaves out a face point. `f64` alone, for its
+/// cost: the hollow's `Interval` twin is asked in the fixed placements
+/// of [`a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement`]
+/// and [`a_two_arc_lunes_hollow_holds_turned_six_ways`].
 #[test]
 fn a_two_arc_lunes_hollow_holds_moved_at_random() {
     let hollow = two_arc_lune::<f64>(0.0, Some(0.05));

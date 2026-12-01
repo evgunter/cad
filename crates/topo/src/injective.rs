@@ -8667,28 +8667,6 @@ fn departure(
                     }
                 }
             }
-            if std::env::var_os("CAD_TRACE").is_some() {
-                let k = |p: &Piece<'_>| {
-                    format!("{:?}", p.surface)
-                        .chars()
-                        .take(5)
-                        .collect::<String>()
-                };
-                let zs: Vec<String> = pieces
-                    .iter()
-                    .map(|p| format!("{:?}", p.zero).chars().take(60).collect())
-                    .collect();
-                eprintln!(
-                    "TRACE carrier sep={} sep_stuck={:?} other={} zero={zs:?} corner={} near=e{}v{:?} extent={}",
-                    k(sep),
-                    stuck(sep, if core::ptr::eq(sep, x) { &px } else { &py }),
-                    k(if core::ptr::eq(sep, x) { y } else { x }),
-                    corner(&pieces),
-                    near.edges.len(),
-                    near.vertices,
-                    extent.is_some(),
-                ); // SCRATCH
-            }
             return Outcome::Certified {
                 corner: corner(&pieces),
             };
@@ -8972,9 +8950,6 @@ fn stuck_together(
     (y, at_y): (&Piece<'_>, &Stuck),
     near: &Near,
 ) -> bool {
-    if std::env::var_os("CAD_STUCK_OLD").is_some() {
-        return true; // SCRATCH
-    }
     let on_y = at_y.vertices(y);
     at_x.vertices(x).iter().any(|v| on_y.contains(v))
         || near
