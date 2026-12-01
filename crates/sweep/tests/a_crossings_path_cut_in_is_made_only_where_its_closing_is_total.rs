@@ -220,7 +220,7 @@ fn run(label: &str, op: BooleanOp, x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> 
             let v = topo::test_support::pinned_volume(label, &out.body, tol()).volume;
             Got::Body(
                 v,
-                topo::validate_pseudomanifold(&out.body, &out.contacts, tol()),
+                topo::validate_pseudomanifold(&out.body, out.contacts(), tol()),
             )
         }
         Err(BooleanError::CurvedPairUnsupported {

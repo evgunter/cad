@@ -122,7 +122,8 @@ fn circle_at_rest(
     let [edge] = circle[..] else {
         panic!("the plant leaves one scaffold, the circle: {circle:?}");
     };
-    let errors = topo::finish(a.clone(), tol).expect_err("the planted circle is a scaffold");
+    let errors = topo::finish(topo::Built::of(a.clone()), tol)
+        .expect_err("the planted circle is a scaffold");
     assert!(
         errors.contains(&topo::ValidationError::ScaffoldAtRest { edge }),
         "the at-rest gate names the circle's scaffold: {errors:?}"
@@ -260,7 +261,8 @@ fn an_edge_spanning_less_than_the_band_reads_at_the_pairs_reach() {
 /// face the merge would make, and by the operand gate.
 fn assert_one_plane(what: &str, rested: Body<f64>, circle: topo::EdgeKey) {
     let tol = Tol::witness();
-    let found = topo::finish(rested.clone(), tol).expect_err("the disc in a top is not finished");
+    let found = topo::finish(topo::Built::of(rested.clone()), tol)
+        .expect_err("the disc in a top is not finished");
     assert!(
         matches!(
             found.as_slice(),

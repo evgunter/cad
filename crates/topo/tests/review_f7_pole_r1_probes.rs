@@ -98,7 +98,8 @@ fn assert_refused_on_its_seams(b: Body<f64>, seams: usize, what: &str) -> Vec<to
                 })
             })
     };
-    let found = topo::finish(rested.clone(), tol).expect_err("a non-maximal body is not finished");
+    let found = topo::finish(topo::Built::of(rested.clone()), tol)
+        .expect_err("a non-maximal body is not finished");
     assert!(
         one_plane(&found),
         "{what}: rested, check 12 refuses it on every seam, and nothing else: {found:?}"
@@ -112,7 +113,7 @@ fn assert_refused_on_its_seams(b: Body<f64>, seams: usize, what: &str) -> Vec<to
         ),
         "{what}: the gate refuses on a seam: {err:?}"
     );
-    let errors = topo::finish(b, Tol::witness()).expect_err(&format!(
+    let errors = topo::finish(topo::Built::of(b), Tol::witness()).expect_err(&format!(
         "{what} is an ordinary non-maximal pair and does not finish as the split leaves it"
     ));
     let (scaffolds, rest) = errors.split_at(edges.len().min(errors.len()));

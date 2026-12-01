@@ -66,7 +66,7 @@ fn assert_refused_on_its_seams(b: &Body<f64>, seams: usize, what: &str) {
             faces: topo::edge_faces(b, edge),
         })
         .collect();
-    let errors = topo::finish(b.clone(), Tol::witness())
+    let errors = topo::finish(topo::Built::of(b.clone()), Tol::witness())
         .expect_err(&format!("{what}: a split body does not finish"));
     assert_eq!(
         errors,
@@ -87,7 +87,8 @@ fn assert_refused_on_its_seams(b: &Body<f64>, seams: usize, what: &str) {
             .unwrap_or_else(|e| panic!("{what}: the seam rests in its plane's chart: {e:?}"));
     }
     assert_eq!(
-        topo::finish(rested.clone(), tol).expect_err("a non-maximal body is not finished"),
+        topo::finish(topo::Built::of(rested.clone()), tol)
+            .expect_err("a non-maximal body is not finished"),
         one_plane,
         "{what}: rested, check 12 refuses it on every seam, and on nothing else"
     );
