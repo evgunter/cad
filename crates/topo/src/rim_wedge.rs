@@ -1463,9 +1463,14 @@ mod cover_rows {
             let (o, w, u) = (f.origin(), f.axis(), f.u_ref());
             [o.x, o.y, o.z, w.x, w.y, w.z, u.x, u.y, u.z].map(f64::to_bits)
         };
-        let re_squared =
-            geom::Curve3::circle(held.origin(), held.axis(), 1.3, held.u_ref()).frame().unwrap();
-        assert_ne!(bits(re_squared), bits(held), "the fixture re-squares to its own bits");
+        let re_squared = geom::Curve3::circle(held.origin(), held.axis(), 1.3, held.u_ref())
+            .frame()
+            .unwrap();
+        assert_ne!(
+            bits(re_squared),
+            bits(held),
+            "the fixture re-squares to its own bits"
+        );
         for rim in [
             Rim::on_frame(held, 1.3),
             Rim::about(held.origin(), held.axis_unit(), 1.3, held.u_ref()),
