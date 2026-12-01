@@ -1116,3 +1116,73 @@ mod tests {
         (pooled, retired)
     }
 }
+
+/// Review r1 probe (not for merging as is).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod review_r1_probes {
+    use super::*;
+    use geom::Curve3;
+    use geom_core::Point3;
+
+    /// **A lens: two circle arcs of radius 1000 from V to W bulging apart.**
+    /// Chord `L ≈ 1.265e-3`, sagitta `h = L²/8r = 0.2e-9` each side: the
+    /// tangents at V turn `2α ≈ L/r` apart, so `sin 2α` levered at the
+    /// corner's arm (each arc's reach from V, its chord, exact on a circle)
+    /// is `≈ 1.6e-9`, past the band's escalation (1.5e-9), and the head
+    /// decides the corner definitely convex. Every point of each arc lies
+    /// within `2h = 0.4e-9` of the other arc: the face is an in-band
+    /// sliver, the shape the spike rung refuses. The base, levered at
+    /// `edge_extent_inf` (the chord, for an arc under a half turn), reads
+    /// the same lever.
+    #[test]
+    fn r1_a_lens_thinner_than_the_band_reads_definitely_convex() {
+        let (r, h) = (1000.0_f64, 0.2e-9_f64);
+        let chord = (8.0 * r * h).sqrt();
+        let v = Point3::new(0.0, 0.0, 0.0);
+        let w = Point3::new(chord, 0.0, 0.0);
+        let arc = |s: f64| {
+            let c = Point3::new(chord / 2.0, s * (h - r), 0.0);
+            let axis = Vec3::new(0.0, 0.0, -s);
+            let half = (chord / 2.0 / r).asin();
+            let carrier = Curve3::circle(c, axis, r, (v - c).normalize());
+            let end = carrier.eval(2.0 * half);
+            assert!((end - w).norm() < 1e-12, "the arc ends at W: {end:?}");
+            assert!((carrier.eval(half) - c).norm() - r < 1e-9);
+            let reach = EdgeReach::of_edge(
+                &carrier,
+                (0.0, 2.0 * half),
+                v,
+                geom_core::test_support::fixture_lever(chord),
+            );
+            (UnitVec3::squared(axis.cross(v - c)), reach, carrier, half)
+        };
+        let ((a, ra, ca, ha), (b, rb, cb, _)) = (arc(1.0), arc(-1.0));
+        // Every point of A against B's carrier: within 2h.
+        let gap = (0..=200)
+            .map(|k| {
+                let p = ca.eval(2.0 * ha * f64::from(k) / 200.0);
+                let cb_centre = Point3::new(chord / 2.0, -(h - r), 0.0);
+                ((p - cb_centre).norm() - r).abs()
+            })
+            .fold(0.0_f64, f64::max);
+        assert!(
+            gap < 0.5e-9,
+            "every point of A within the band of B: {gap:e}"
+        );
+        let _ = cb;
+        let band = Band::new(1e-9, 1.5e-9).unwrap();
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let sin = b.get().cross(a.get()).dot(Vec3::new(0.0, 0.0, 1.0));
+        assert!(
+            sin * chord > 1.5e-9,
+            "the tangents' turn at the arm: {:e}",
+            sin * chord
+        );
+        let shape = sector_shape((a, b), CornerArm::of(ra, rb), n, false, band);
+        assert!(
+            matches!(shape, Ok(SectorShape { bisector: None, .. })),
+            "head: definitely convex: {shape:?}"
+        );
+    }
+}

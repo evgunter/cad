@@ -169,6 +169,8 @@ mod cut;
 mod departure;
 
 mod order;
+#[cfg(test)]
+mod review_r1_probes;
 mod walk;
 pub(crate) use cut::{Cut, CutEnd, GermLineFault, Leaned, apart, cuts, germ_line, span};
 pub(crate) use departure::{Behind, Departure};
