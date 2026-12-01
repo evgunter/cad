@@ -8918,14 +8918,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                             return Ok(DistinctGlue::Junction(junction));
                         }
                         let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
-                        (
-                            geom::Curve3::circle(rim.center, rim.axis.get(), rim.radius, rim.u_ref),
-                            t0,
-                            t1,
-                            Some((rim, routing)),
-                            identity,
-                            None,
-                        )
+                        (rim.circle(), t0, t1, Some((rim, routing)), identity, None)
                     }
                 }
             }
@@ -9243,7 +9236,7 @@ fn rim_routing<T: Decide>(
     rim: crate::rim_wedge::Rim<T>,
     band: Band,
 ) -> RimRead {
-    let circle = geom::Curve3::circle(rim.center, rim.axis.get(), rim.radius, rim.u_ref);
+    let circle = rim.circle();
     let whole = (T::zero(), geom::conic_period::<T>().length());
     let reach = crate::wedge_reach(a, [fa; 2], &circle, whole)
         .max(crate::wedge_reach(b, [fb; 2], &circle, whole));

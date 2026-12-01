@@ -1899,14 +1899,14 @@ pub fn coaxial_tangent_circle<T: Decide>(
 }
 
 impl<T: Decide> CylinderSpherePose<T> {
-    /// The cylinder's seam squared ([`geom::Frame::square`]): read off the
-    /// cylinder's own frame, whose axis and seam the pose holds, not off
-    /// the pair re-squared.
-    fn seam(&self) -> Vec3<T> {
+    /// **A circle about the shared axis at `center`**: on the cylinder's
+    /// own frame, whose axis and seam the pose holds, moved there, so
+    /// nothing is decided or re-squared.
+    fn circle_at(&self, center: Point3<T>, radius: T) -> Curve3<T> {
         let Surface::Cylinder { frame, .. } = self.cylinder else {
             unreachable!("a cylinder × sphere pose holds its cylinder")
         };
-        frame.square().u_ref
+        Curve3::Circle(geom::Circle::new(frame.with_origin(center), radius))
     }
 
     /// The margins that decided [`Self::tangent_circle`]: the
@@ -1925,7 +1925,7 @@ impl<T: Decide> CylinderSpherePose<T> {
     fn tangent_circle(&self) -> Option<Curve3<T>> {
         match self.stance {
             CsStance::Coaxial { wall, .. } if wall.sign == Sign::Zero => {
-                Some(Curve3::circle(self.center, self.axis, self.r, self.seam()))
+                Some(self.circle_at(self.center, self.r))
             }
             _ => None,
         }
@@ -1946,14 +1946,7 @@ fn cylinder_sphere<T: Decide>(
         }
     };
     let mut decided = Vec::new();
-    let circle = |station: T| {
-        Curve3::circle(
-            pose.center + pose.axis * station,
-            pose.axis,
-            pose.r,
-            pose.seam(),
-        )
-    };
+    let circle = |station: T| pose.circle_at(pose.center + pose.axis * station, pose.r);
     let ring = |carrier| {
         SectionComponent::closed_form(ComponentShape::Loop, order(true, false), None, carrier)
     };
