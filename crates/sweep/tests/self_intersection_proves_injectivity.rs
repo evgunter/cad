@@ -8880,3 +8880,14 @@ fn tmp_probe_stuck() {
         }
     }
 }
+
+#[test]
+fn tmp_probe_lune() {
+    let solid = two_arc_lune::<Interval>(0.0, None);
+    let got = topo::shell(&sweep::test_support::finished("the lune", solid, tol()), Interval::from_f64(0.05), tol());
+    eprintln!("[L] shell is_ok {} err {}", got.is_ok(), format!("{:?}", got.as_ref().err()).chars().take(400).collect::<String>());
+    let hollow = two_arc_lune::<Interval>(0.0, Some(0.05));
+    eprintln!("[L] hollow faces {} verdict {}", hollow.faces().count(), door_class(&hollow));
+    let f = two_arc_lune::<f64>(0.0, Some(0.05));
+    eprintln!("[L] f64 hollow faces {} verdict {}", f.faces().count(), door_class(&f));
+}

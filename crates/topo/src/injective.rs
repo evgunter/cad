@@ -1688,7 +1688,7 @@ fn present<'a: 'h, 'h>(
             }
             read => read,
         },
-        Surface::Approx(_) => Err(Unpresented::Structural),
+        Surface::Approx(_) => Err(st(line!())),
     }
 }
 
@@ -1720,7 +1720,7 @@ fn unplaced_line(piece: &Piece<'_>, band: Band) -> bool {
 /// edge is a shared one.
 fn unread(edge: usize, near_edges: &[usize]) -> Unpresented {
     if near_edges.contains(&edge) {
-        Unpresented::Structural
+        st(line!())
     } else {
         Unpresented::Local
     }
@@ -1855,11 +1855,11 @@ fn face_extent(
         }
     });
     if !(lines && on_nappe) {
-        return Err(Unpresented::Structural);
+        return Err(st(line!()));
     }
     reaching_its_singular_points(surface, b, band, extent)
         .map(Extent::Known)
-        .ok_or(Unpresented::Structural)
+        .ok_or_else(|| st(line!()))
 }
 
 /// **A cone face's nappe** ([`nappe`]) **and its cone's apex**; `None`
@@ -2105,7 +2105,7 @@ fn sheets(
         }
         let (k0, k1) = (((clo - hi) / TURN).floor(), ((chi - lo) / TURN).ceil());
         if !(k0.is_finite() && k1.is_finite()) {
-            return Err(Unpresented::Structural);
+            return Err(st(line!()));
         }
         let copies: Vec<(f64, f64)> = core::iter::successors(Some(k0), |k| Some(k + 1.0))
             .take_while(|&k| k <= k1)
@@ -2678,7 +2678,7 @@ fn present_chart_in<'a>(
             // A line on a periodic axis whose sheet is unknown has no
             // place, at any depth.
             let Some(line) = placed(piece.surface, iso, sheet, (lo, hi)) else {
-                return Err(Unpresented::Structural);
+                return Err(st(line!()));
             };
             // Every read below, and the merge's folds, see only a
             // certified line.
@@ -2776,7 +2776,7 @@ fn present_chart_in<'a>(
         // presented in any cell that holds that vertex; a cell away
         // from the apex reads it as any face.
         let Some(ends) = singular_ends(piece.surface, b, p, band) else {
-            return Err(Unpresented::Structural);
+            return Err(st(line!()));
         };
         for (low, end) in [false, true].into_iter().zip(ends) {
             let Some((line, point)) = end else {
@@ -3580,7 +3580,7 @@ fn present_posed<'h>(
         .set
         .get_or_init(|| poses_of(piece, near_edges, near_vertices, band, store.face));
     if set.unread_corner {
-        return Some(Err(Unpresented::Structural));
+        return Some(Err(st(line!())));
     }
     if set.poses.is_empty() && !set.unplaced {
         return None;
@@ -3897,7 +3897,7 @@ fn present_plane<'a>(
     // A line edge's chart image, in traversal order: its two ends read
     // into the plane's affine chart.
     let Surface::Plane { frame } = *piece.surface else {
-        return Err(Unpresented::Structural);
+        return Err(st(line!()));
     };
     let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let v_ref = normal.cross(u_ref);
@@ -4216,7 +4216,7 @@ fn present_plane<'a>(
         };
         if !(ray_inside(u1, a) && ray_inside(u2, bv)) {
             return Err(if piece.local.vertices.contains(&vtx) {
-                Unpresented::Structural
+                st(line!())
             } else {
                 Unpresented::Local
             });
@@ -4850,7 +4850,7 @@ fn beside_curve(
             && vertex_corner(piece, &at_v, near_edges, near_vertices).is_none()
     });
     if unread_corner {
-        return Unpresented::Structural;
+        return st(line!());
     }
     match curved.iter().find(|&&i| {
         b.edges.get(i).is_none_or(|e| {
@@ -5051,7 +5051,7 @@ fn present_curved<'a>(
     };
     let (t0, t1) = (span.0.lo(), span.1.hi());
     if !(t1 - t0).is_finite() || t1 <= t0 {
-        return Err(Unpresented::Structural);
+        return Err(st(line!()));
     }
     // The curve continues through the join where the edge is closed, its
     // span a whole period, and the period moves the image by whole
@@ -5082,7 +5082,7 @@ fn present_curved<'a>(
             Err(Unpresented::Local) => continue,
             // No graph over this axis at any depth: the other may be.
             Err(Unpresented::Structural) => {
-                unread = Unpresented::Structural;
+                unread = st(line!());
                 continue;
             }
             Err(e) => return Err(e),
@@ -5407,7 +5407,7 @@ fn present_wall<'a>(
     };
     let (t0, t1) = (span.0.lo(), span.1.hi());
     if !(t1 - t0).is_finite() || t1 <= t0 {
-        return Err(Unpresented::Structural);
+        return Err(st(line!()));
     }
     let shared = sharing(ei, near_edges, near_vertices)?;
     let closed = e.ends[0] == e.ends[1] && whole_turn(t0, t1);
@@ -6190,6 +6190,12 @@ fn near_slant(surface: &Surface<Interval>, y: (f64, f64)) -> (f64, f64) {
     }
 }
 
+thread_local! { static LAST_ST: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
+/// SCRATCH: a `Structural`, its site remembered.
+fn st(line: u32) -> Unpresented {
+    LAST_ST.with(|c| c.set(line));
+    Unpresented::Structural
+}
 /// SCRATCH.
 fn trace() -> bool {
     std::env::var_os("TMP_TRACE").is_some()
@@ -6377,7 +6383,7 @@ fn leaves_graph(
 ) -> Option<Result<(), Unpresented>> {
     match leaving(piece, th, column, tau, ts, rising, above, vertex, r, band)?.leaves {
         Leaves::Face => Some(Ok(())),
-        Leaves::Reflex => Some(Err(Unpresented::Structural)),
+        Leaves::Reflex => Some(Err(st(line!()))),
         Leaves::Undecided => None,
     }
 }
@@ -6414,7 +6420,7 @@ fn line_onward(
     };
     let advance = step * at(l.speed[column.index()]);
     if interval_sign_as(advance, SELF_INTERSECTION_COLUMN, band) != Some(wanted) {
-        return Err(Unpresented::Structural);
+        return Err(st(line!()));
     }
     // An edge that ends inside the columns ends at a vertex in `R`, which
     // [`alone`] refuses: this states the run's premise, and is not
@@ -6467,7 +6473,7 @@ fn present_line_corner<'a>(
     }
     let cell = (piece.u, piece.v);
     let (held, moving) = (iso.held, iso.held.other());
-    let line = placed(surface, iso, sheet, held.of(cell)).ok_or(Unpresented::Structural)?;
+    let line = placed(surface, iso, sheet, held.of(cell)).ok_or(st(line!()))?;
     let sigma = face_side(ue, iso, b.orientation()).ok_or(Unpresented::Local)?;
     let sigma = if matches!(surface, Surface::Cone { .. }) && mutant("side_flip_line") {
         -sigma
@@ -6808,7 +6814,7 @@ fn present_vertex_corner<'a>(
     let lean = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
     match interval_sign_as(lean, SELF_INTERSECTION_CORNER, band) {
         Some(Sign::Positive) => {}
-        Some(Sign::Negative) => return Err(Unpresented::Structural),
+        Some(Sign::Negative) => return Err(st(line!())),
         _ => return Err(Unpresented::Local),
     }
     let det = a[0] * bv[1] - a[1] * bv[0];
@@ -7062,7 +7068,7 @@ fn leaves_line(
             match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band) {
                 Ok(Sign::Positive) => {}
                 Ok(Sign::Negative) if (if from_start { a } else { z }) == t_v => {
-                    return Err(Unpresented::Structural);
+                    return Err(st(line!()));
                 }
                 // Off the vertex a decided `Negative` is refused outright.
                 // It is not reached otherwise — the rate is continuous, so
@@ -8506,8 +8512,11 @@ fn departure(
         });
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
+    LAST_ST.with(|c| c.set(0));
     let px = present(x, &ex, &near.vertices, band, &sx);
+    let lx = LAST_ST.with(|c| c.replace(0));
     let py = present(y, &ey, &near.vertices, band, &sy);
+    let ly = LAST_ST.with(|c| c.get());
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -8548,8 +8557,8 @@ fn departure(
             }
         }
     }
-    if tr && stuck(x, &px) && stuck(y, &py) {
-        eprintln!("[T]   REFUSED: both stuck");
+    if trace() && stuck(x, &px) && stuck(y, &py) {
+        eprintln!("[B] both stuck {}({:?}) {} @{lx} depthcell u{:?} v{:?} || {}({:?}) {} @{ly} u{:?} v{:?} verts {}", kind(x.surface), x.face, pk(&px).chars().take(40).collect::<String>(), x.u, x.v, kind(y.surface), y.face, pk(&py).chars().take(40).collect::<String>(), y.u, y.v, near.vertices.len());
     }
     if stuck(x, &px) && stuck(y, &py) && std::env::var_os("TMP_SPLIT_STUCK").is_some() {
         return split;
@@ -8769,7 +8778,7 @@ fn arm_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval>> 
 
 /// **Whether a face's part of a cell pair is refused as unreadable**:
 /// it is not presented for a reason no smaller cell changes
-/// ([`Unpresented::Structural`]), or it is presented by a curve run on
+/// ([`st(line!())`]), or it is presented by a curve run on
 /// past the shared cell through a vertex in its reach. Every smaller
 /// cell holding that vertex reaches both its arcs, so it is read past
 /// the shared cell again or not at all, and a past curve is read only
