@@ -682,6 +682,13 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
              is committed into states its own refusal on its row",
         ),
         (
+            "world.rs",
+            ".usable(",
+            "`RunStanding::of` asks only whether a node has a value; the tree's re-read moves a \
+             standing between failed and poisoned, never to or from a value, and the hover on a \
+             stand-in names its reader as the document says it",
+        ),
+        (
             "features.rs",
             ".usable(",
             "a unit test's premise: reads the measure's payload to name the reason it expects, \

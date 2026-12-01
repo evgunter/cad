@@ -235,6 +235,8 @@ mod screen_view;
 mod select_pick;
 #[path = "split_of_a_family.rs"]
 mod split_of_a_family;
+#[path = "stand_ins.rs"]
+mod stand_ins;
 #[path = "story_assembly.rs"]
 mod story_assembly;
 #[path = "story_authoring.rs"]
