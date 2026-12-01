@@ -1205,8 +1205,20 @@ pub(super) fn member_port<T: topo::AtRestPolicy + Decide>(
             carry: member.carry.clone(),
             names: names(),
         }),
+        // A port past a one-body member's one is a split's.
+        (_, Some(_)) => Err(wrong_operand(member, family, super::family::SPLIT)),
         _ => Err(wrong_operand(member, family, super::family::BODY)),
     }
+}
+
+/// **The refusal of a family that is not of bodies**, read by place
+/// alone ([`super::FamilyResult::bodies_of_family`]): a family of splits,
+/// of measures or of anything else, which no `(node, index)` address
+/// reads, in the family's own word.
+pub(super) fn not_of_bodies<T: topo::AtRestPolicy + Decide>(
+    family: &super::FamilyResult<T>,
+) -> NodeErrorKind {
+    operand_refusal(family.node, super::family::BODY, family.kind_name())
 }
 
 /// **The family of bodies `family`'s port `port` yields, gathered**
@@ -1286,7 +1298,7 @@ pub(super) fn read_body<T: topo::AtRestPolicy + Decide>(
 /// (the one door, [`super::FamilyResult::bodies`]): `at`'s family, as it
 /// stands or in a member's view; a read of one value is no family, and
 /// refuses as the family it is not.
-fn family_bodies<T: topo::AtRestPolicy + Decide>(
+fn family_read<T: topo::AtRestPolicy + Decide>(
     results: &Results<T>,
     at: RecipeNodeId,
     port: u8,
@@ -2472,10 +2484,8 @@ pub(crate) fn reference_body<'r, P: crate::ProfilePayload, T: topo::AtRestPolicy
     // bodies its read gathers (`FamilyResult::bodies`).
     if let Some(super::NodeResult::Members(family)) = results.get(&at) {
         let bodies = family.bodies(port_of(doc, var, at))?;
-        return usize::try_from(ent.body)
-            .ok()
-            .and_then(|k| bodies.places.get(k))
-            .and_then(|place| place.body.as_ref())
+        return bodies
+            .body_at(ent.body)
             .ok_or(NodeErrorKind::MeasureRefUnreadable {
                 slot,
                 var,
@@ -4471,7 +4481,7 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
     // family names it at its place, that member alone
     // ([`names::name_member`]).
     let whole = |read: crate::VarId, at: RecipeNodeId, results: &Results<T>| {
-        let bodies = family_bodies(results, at, port_of(doc, read, at))?;
+        let bodies = family_read(results, at, port_of(doc, read, at))?;
         let held = spliced_bodies(bodies, at)?;
         held.into_iter()
             .zip(&bodies.places)
@@ -5301,7 +5311,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         .iter()
         .map(|&(of, read, results, yielded)| {
             if let Some(port) = yielded {
-                let bodies = family_bodies(results, of, port)?;
+                let bodies = family_read(results, of, port)?;
                 let held = spliced_bodies(bodies, of)?;
                 return Ok((
                     read,

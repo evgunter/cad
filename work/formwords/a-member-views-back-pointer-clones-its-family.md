@@ -31,3 +31,15 @@ the same change.
 
 **Done when** a member view's back-pointer is an `Arc` shared with the
 result it was read from, and the overlay clones no `FamilyResult`.
+
+**The same class, at the projection** (found by 7938's review): a member
+read projected for its reader (`wire::member_projected`, `xs[i]`) keeps
+the family it was read out of as `projected_from:
+Some(Arc::new(family.clone()))` at each of its two returns, so every
+projected read clones the `FamilyResult` again. Both back-pointers
+(`NodeValue::family` for a member's view, `NodeValue::projected_from`
+for a projected member) are `pub` fields, and the gather memo's
+coherence rests on every clone sharing `gathered`; one shared
+`Arc<FamilyResult>` would make both pointers one `Arc` clone and take
+the reliance on the fields off the memo. **Done when** neither the
+overlay nor the projection clones a `FamilyResult`.

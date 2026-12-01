@@ -86,6 +86,74 @@ fn bodies(ev: &Evaluation<f64>, id: RecipeNodeId) -> usize {
     }
 }
 
+/// **A family's gather is made once per port and shared**: two reads of
+/// `bodies(0)` answer the one gather, so does a clone of the family (a
+/// member's view of it is one), and so does a reader of the family's
+/// variable in the same run (`Evaluation::family_bodies`). Red if a read,
+/// a clone or another reader gathers the family again.
+#[test]
+fn a_familys_gather_is_made_once_and_shared_by_its_clones_and_readers() {
+    let (doc, _, ring) = ring(4);
+    let ev = run(&doc);
+    let Some(editor_core::NodeResult::Members(family)) = ev.result(ring) else {
+        panic!("the ring is a family: {:?}", ev.result(ring));
+    };
+    let first = family.bodies(0).expect("the ring gathers");
+    let again = family.bodies(0).expect("the ring gathers");
+    assert!(std::ptr::eq(first, again), "a second read is the first gather");
+    let clone = family.clone();
+    assert!(
+        std::ptr::eq(first, clone.bodies(0).expect("the clone gathers")),
+        "a clone shares the gather"
+    );
+    let var = doc.output(ring, 0).expect("the ring's read");
+    let read = ev
+        .family_bodies(var)
+        .expect("the ring's variable reads a family")
+        .expect("the ring gathers");
+    assert!(std::ptr::eq(first, read), "a reader of the variable reads the one gather");
+}
+
+/// **A member's names are the family's at the member's place**: for
+/// each member `i` of a ring, each name of the member's own table
+/// (`member_table`, what `xs[i]` reads in its own spelling), wrapped
+/// `Member { (k, i), of }`, is in the family's one table at body `i`,
+/// on the same entity. `xs[i]` and the family are named by one rule
+/// (`names::name_member`, `names::name_family`, over one `member_rows`).
+/// Red if a member's own names and the family's rows for it disagree.
+#[test]
+fn a_members_names_are_the_familys_rows_at_its_place() {
+    let (doc, _, ring) = ring(3);
+    let ev = run(&doc);
+    let k = doc.var_named("k").expect("the ring's index");
+    let family = fixture::table(&ev, ring);
+    for i in 0..3_u32 {
+        let (_, place, own) =
+            editor_core::member_table(&ev, ring, &[i]).expect("each member's own table");
+        assert_eq!(place, i, "member {i} stands at place {i}");
+        for (name, entry) in own.iter() {
+            let wrapped = editor_core::StableName {
+                kind: name.kind,
+                node: ring,
+                path: vec![RoleSeg::Member {
+                    at: vec![(k, i)],
+                    of: editor_core::NameRef::new(name.clone()),
+                }],
+            };
+            let (editor_core::Entry::Unique(mine), Some(editor_core::Entry::Unique(theirs))) =
+                (entry, family.lookup(&wrapped))
+            else {
+                panic!("member {i}: {name:?} is unique in both tables");
+            };
+            assert_eq!(
+                (theirs.body, theirs.key),
+                (i, mine.key),
+                "member {i}: {name:?} is the family's row at body {i}"
+            );
+        }
+    }
+}
+
 /// **A ring is one placement whose spin reads the index**: twelve
 /// copies, each one `Arc` with the block's (built once and mapped,
 /// §10 row 16), each member's names `Member { (k), of }`, and member

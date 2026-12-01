@@ -201,8 +201,8 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
             d.u64(3);
             d.u64(18);
             let bodies = family
-                .bodies(0)
-                .expect("a family of bodies gathers at port 0");
+                .bodies_of_family()
+                .expect("a family of bodies gathers");
             d.u64(bodies.places.len() as u64);
             for place in &bodies.places {
                 match &place.body {
@@ -398,7 +398,7 @@ pub fn placed_body_digest(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<(u64
         // A family of bodies: each member's body, in member order, and a
         // word of its own at an empty member.
         Some(NodeResult::Members(family)) if family.of_bodies() => {
-            let bodies = family.bodies(0).ok()?;
+            let bodies = family.bodies_of_family().ok()?;
             d.u64(15);
             d.u64(bodies.places.len() as u64);
             for place in &bodies.places {

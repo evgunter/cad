@@ -541,16 +541,18 @@ pub(crate) fn node_sources<T: topo::AtRestPolicy + Decide>(
         Ok(value) => return Ok(sources_of(value)),
         Err(standing) => standing,
     };
-    let Some(family) = ev
+    let Some(Ok(bodies)) = ev
         .result(node)
         .and_then(crate::eval::NodeResult::family)
-        .filter(|family| family.of_bodies())
+        .map(crate::eval::FamilyResult::bodies_of_family)
     else {
         return Err(standing);
     };
-    let Ok(bodies) = family.bodies(0) else {
-        return Err(standing);
-    };
+    // The bodies a family holds, each at its place: an empty place holds
+    // none and shifts no later one, as [`sources_of`] lists an empty
+    // boolean or an empty half. This is a listing of what there is, not
+    // the product's gather, whose empty place refuses
+    // (`product_empty_place_rule`).
     Ok(Some(
         bodies
             .places
@@ -1238,25 +1240,37 @@ fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     }
     // A family evaluated once per member is read as the family of bodies
     // its port yields, through the one door (D10 `[repetition]`).
-    if let Some(family) = evaluation
+    let mut product = match evaluation
         .result(node)
         .and_then(crate::eval::NodeResult::family)
     {
-        let mut product = gather_family(doc, tol, (node, var, port), family)?;
-        product.document = doc.id();
-        product.gap_assertions = crate::checks::at_rest::gap_assertions(
-            doc,
-            evaluation,
-            &product.body,
-            &product.names,
-            &product.copies,
-            tol,
-        );
-        return Ok(product);
-    }
+        Some(family) => gather_family(doc, tol, (node, var, port), family)?,
+        None => gather_value(doc, evaluation, tol, (node, var, port))?,
+    };
+    product.document = doc.id();
+    product.gap_assertions = crate::checks::at_rest::gap_assertions(
+        doc,
+        evaluation,
+        &product.body,
+        &product.names,
+        &product.copies,
+        tol,
+    );
+    Ok(product)
+}
+
+/// **The product of one value's variable**: a door's own census where it
+/// assembled pieces, else its bodies at the read's port — a split's port
+/// its own half — each with what its carry holds.
+fn gather_value<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+    doc: &Doc<P>,
+    evaluation: &Evaluation<T>,
+    tol: Tol,
+    (node, var, port): (RecipeNodeId, crate::VarId, u8),
+) -> Result<Product<T>, ProductError> {
     let value = evaluation.usable(node).map_err(ProductError::Read)?;
     let carry = &value.carry;
-    let mut product = match carry.census.as_ref().filter(|census| census.node == node) {
+    Ok(match carry.census.as_ref().filter(|census| census.node == node) {
         // A door that assembled pieces: its own census, as it kept it.
         Some(census) => census.verdict(doc, tol)?.fresh(),
         None => {
@@ -1271,9 +1285,8 @@ fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             let table = evaluation
                 .shared_table_at(var)
                 .unwrap_or_else(crate::names::empty);
-            // A family's member brings the records its own door kept,
-            // and each body's carry is at its place: an empty member or
-            // half holds one, and shifts no later body onto it.
+            // A split's half brings its own carry, at its port: an empty
+            // half holds none and shifts no other body onto it.
             let sources = bodies
                 .into_iter()
                 .filter(|(ix, ..)| half.is_none_or(|h| h == *ix))
@@ -1290,21 +1303,22 @@ fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                     }
                 })
                 .collect();
-            let mut product = gather_sources(doc, tol, sources, None)?;
-            product.pieces = carry.pieces.clone();
-            product.parts = carry.parts;
-            product
+            sourced(doc, tol, sources, carry)?
         }
-    };
-    product.document = doc.id();
-    product.gap_assertions = crate::checks::at_rest::gap_assertions(
-        doc,
-        evaluation,
-        &product.body,
-        &product.names,
-        &product.copies,
-        tol,
-    );
+    })
+}
+
+/// **A product gathered from its sources**, carrying the pieces and the
+/// part count of what it was read from.
+fn sourced<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+    doc: &Doc<P>,
+    tol: Tol,
+    sources: Vec<Source<T>>,
+    carry: &crate::Carry<T>,
+) -> Result<Product<T>, ProductError> {
+    let mut product = gather_sources(doc, tol, sources, None)?;
+    product.pieces = carry.pieces.clone();
+    product.parts = carry.parts;
     Ok(product)
 }
 
@@ -1326,7 +1340,7 @@ fn gather_family<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             kind: Box::new(kind),
         })?;
     product_empty_place_rule(node, bodies)?;
-    let table = Arc::new(bodies.table().clone());
+    let table = bodies.names.shared_table();
     let sources = bodies
         .places
         .iter()
@@ -1346,10 +1360,7 @@ fn gather_family<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             }
         })
         .collect();
-    let mut product = gather_sources(doc, tol, sources, None)?;
-    product.pieces = bodies.carry.pieces.clone();
-    product.parts = bodies.carry.parts;
-    Ok(product)
+    sourced(doc, tol, sources, &bodies.carry)
 }
 
 /// **The one rule for an empty place of a family the product reads**

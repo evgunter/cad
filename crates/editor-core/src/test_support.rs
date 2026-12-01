@@ -112,12 +112,32 @@ pub fn gathered<T: geom_core::Decide + topo::AtRestPolicy>(
         .and_then(crate::NodeResult::family)
         .unwrap_or_else(|| panic!("{node:?} is a family"));
     family
-        .bodies(0)
-        .unwrap_or_else(|refusal| panic!("{node:?}'s family gathers its bodies: {refusal:?}"))
+        .bodies_of_family()
+        .unwrap_or_else(|refusal| panic!("{node:?} is a family of bodies: {refusal:?}"))
         .places
         .iter()
         .map(|place| place.body.clone())
         .collect()
+}
+
+/// **The per-node content keys a numeric leaf replay reads**
+/// (`eval::replay_leaf` asked for its keys), in evaluation order: what a
+/// stack-up records of a leaf, and what the drive's certified leaf keys
+/// (`drive::LeafResults::node_keys`) are read alongside.
+pub fn leaf_keys(doc: &ProfileDoc, tol: geom_core::Tol) -> Vec<(RecipeNodeId, crate::ContentKey)> {
+    crate::eval::replay_leaf(
+        doc,
+        &crate::EvalOptions::default(),
+        crate::eval::LeafLane::Numeric,
+        &crate::eval::LeafPrior::None,
+        &crate::CancelToken::new(),
+        crate::eval::LeafRequest {
+            keys: true,
+            ..Default::default()
+        },
+        tol,
+    )
+    .keys
 }
 
 /// **A document to lower into and throw away**, for a row that asks a

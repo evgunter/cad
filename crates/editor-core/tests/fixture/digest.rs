@@ -441,12 +441,12 @@ pub fn name_shapes(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<S
 /// cells moves the row
 /// (`work/refs/a-split-values-name-table-names-faces-its-output-body-does-not-hold.md`).
 pub fn name_rows(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<String> {
-    // A value's output bodies, or a family's: the bodies its read gathers
-    // at port 0, member `i` at index `i` (`FamilyResult::bodies`).
+    // A value's output bodies, or a family of bodies': the bodies its read
+    // gathers, member `i` at index `i` (`FamilyResult::bodies_of_family`).
     let gathered = ev
         .result(id)
         .and_then(NodeResult::family)
-        .and_then(|family| family.bodies(0).ok());
+        .and_then(|family| family.bodies_of_family().ok());
     let value = ev.value(id);
     if value.is_none() && gathered.is_none() {
         return Vec::new();
@@ -454,11 +454,7 @@ pub fn name_rows(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<Str
     let output_body = |i: u32| -> Option<Body<f64>> {
         match (value, gathered) {
             (Some(value), _) => value.payload.output_body(i).ok().map(|b| b.body().clone()),
-            (None, Some(bodies)) => usize::try_from(i)
-                .ok()
-                .and_then(|k| bodies.places.get(k))
-                .and_then(|place| place.body.as_ref())
-                .map(|b| b.body().clone()),
+            (None, Some(bodies)) => bodies.body_at(i).map(|b| b.body().clone()),
             (None, None) => None,
         }
     };

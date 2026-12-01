@@ -601,14 +601,14 @@ fn a_seat_re_pointed_to_a_source_of_the_same_body_is_named_through_it() {
 /// the three readers over it (`family_of`, the family a read of a node
 /// reaches whole, standing or in a member's view; `family_holding`, the
 /// family a member read takes its member out of, a projected member's
-/// among them; `family_bodies`, the family of bodies a whole read
+/// among them; `family_read`, the family of bodies a whole read
 /// gathers at a port, through `FamilyResult::bodies`): `member_place`,
 /// `selection_table`, `reads_projected` and `project_selection` (a
 /// member read, `family_holding`); `member_reads` and `wire_assemble` (a
-/// splice, or a yield, `family_bodies`); and `Seen::of` twice (the keys'
+/// splice, or a yield, `family_read`); and `Seen::of` twice (the keys'
 /// own, over `Stand::whole`). Beside them the readers' own reads:
 /// `family_of` reads `whole()` once, `family_holding` and
-/// `family_bodies` read `family_of` once each, and `Stand::whole` in
+/// `family_read` read `family_of` once each, and `Stand::whole` in
 /// `eval/mod.rs` reads `whole()`.
 ///
 /// Blind spot: a read of `NodeValue::family` or
@@ -626,7 +626,7 @@ fn every_read_past_the_value_that_stands_is_counted() {
             ".whole()",
             "family_of(",
             "family_holding(",
-            "family_bodies(",
+            "family_read(",
         ]
         .iter()
         .map(|door| code.matches(door).count() - code.matches(&format!("fn {door}")).count())

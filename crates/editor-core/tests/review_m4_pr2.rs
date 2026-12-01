@@ -459,7 +459,7 @@ fn eval_digest(ev: &Evaluation<f64>) -> String {
             // them, as its `Instances` value was fingerprinted.
             NodeResult::Members(f) if f.of_bodies() => {
                 let _ = write!(s, "{id:?} Ok key={:?} ", f.content_key);
-                for place in &f.bodies(0).expect("a family of bodies gathers").places {
+                for place in &f.bodies_of_family().expect("a family of bodies gathers").places {
                     let _ = match &place.body {
                         Some(b) => writeln!(s, "inst\n{}", fingerprint(b.body())),
                         None => writeln!(s, "inst empty"),

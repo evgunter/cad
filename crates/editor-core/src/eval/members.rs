@@ -399,10 +399,12 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         over: chain.into(),
         members,
     };
-    Ok(NodeStep {
-        result: family_value(id, members),
-        reused,
-    })
+    // A family whose names do not gather refuses as one value's would.
+    let result = match family_value(id, members) {
+        Ok(result) => result,
+        Err(kind) => return Ok(fail(kind)),
+    };
+    Ok(NodeStep { result, reused })
 }
 
 /// **A member's content key**: its operation's at the member's values,
@@ -438,12 +440,18 @@ pub(super) fn at_words(at: &[(VarId, i64)]) -> impl Iterator<Item = u64> + '_ {
 /// **The family's result** ([`NodeResult::Members`]): its members, and
 /// what they carry together; no whole value, a family of bodies among
 /// them, which a read of one of its ports gathers
-/// ([`super::FamilyResult::bodies`]). Its keys are its members', in
-/// order.
+/// ([`super::FamilyResult::bodies`]), gathered here at each port its
+/// members hold bodies at ([`super::FamilyResult::ports`]). Its keys are
+/// its members', in order.
+///
+/// # Errors
+///
+/// The gather's refusal, a family whose names do not gather
+/// ([`crate::names::name_family`]), as one value's naming refuses it.
 pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
     id: RecipeNodeId,
     members: Members<T>,
-) -> NodeResult<T> {
+) -> Result<NodeResult<T>, NodeErrorKind> {
     let mut content = KeyHasher::new();
     let mut naming = KeyHasher::new();
     content.write_tag(tag::member::FAMILY);
@@ -480,7 +488,7 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
             marks: value.marks.to_vec(),
         });
     }
-    NodeResult::Members(super::FamilyResult {
+    let family = super::FamilyResult {
         node: id,
         members: Arc::new(members),
         carry,
@@ -492,7 +500,11 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
         naming_key: NamingKey(naming.finish().0),
         sym: Arc::default(),
         gathered: super::Gathered::default(),
-    })
+    };
+    for &port in family.ports() {
+        family.bodies(port)?;
+    }
+    Ok(NodeResult::Members(family))
 }
 
 #[cfg(test)]

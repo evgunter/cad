@@ -374,12 +374,10 @@ type Gathered = (usize, usize, Vec<topo::ValidationError>);
 /// A product's refusal, with the placement and the row's index.
 type Refused = (editor_core::ProductError, RecipeNodeId, editor_core::VarId);
 
-/// **The product of a row of three copies of `p ⊔ q`** (two blocks
-/// touching at x = 0.25), each less a fixed tool that empties the member
-/// at `empty` (none past the row) and misses the others, placed in the
-/// world: its solid count, its contact records, and its census; or its
-/// refusal, with the placement and the row's index.
-fn product_with_an_empty_member(empty: usize) -> Result<Gathered, Refused> {
+/// **A row of three copies of `p ⊔ q`, each less a tool that empties
+/// member `empty` (none past the row), each placed**: the document, its
+/// evaluation and the per-member placement.
+fn pairs_with_an_empty_member(empty: usize) -> (ProfileDoc, Evaluation<f64>, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("g-family-product-carries", Tol::witness());
     let (doc, p) = block(doc, (0.0, 0.25), (0.0, 1.0), 1.0);
     let (doc, q) = block_on(doc, p, (0.25, 0.5), (0.0, 1.0), 0.0, 1.0);
@@ -412,6 +410,16 @@ fn product_with_an_empty_member(empty: usize) -> Result<Gathered, Refused> {
         (0..3).map(|k| k != empty).collect::<Vec<_>>(),
         "the tool empties member {empty} alone"
     );
+    (doc, ev, placed)
+}
+
+/// **The product of a row of three copies of `p ⊔ q`** (two blocks
+/// touching at x = 0.25), each less a fixed tool that empties the member
+/// at `empty` (none past the row) and misses the others, placed in the
+/// world: its solid count, its contact records, and its census; or its
+/// refusal, with the placement and the row's index.
+fn product_with_an_empty_member(empty: usize) -> Result<Gathered, Refused> {
+    let (doc, ev, placed) = pairs_with_an_empty_member(empty);
     let k = doc.var_named("k").unwrap();
     editor_core::product_recorded(&doc, &ev, Tol::witness())
         .map(|product| {
@@ -448,6 +456,24 @@ fn an_empty_member_refuses_the_product_and_each_member_keeps_its_carry() {
     assert_eq!(solids, 6, "two solids per member");
     assert_eq!(contacts, 3, "each member's touch is recorded");
     assert!(census.is_empty(), "no census finding: {census:?}");
+}
+
+/// **A family's bodies keep their places and their carries where a
+/// middle member is empty**: read by place, as the checks and the pick
+/// read a placement's bodies (`subject_body`, `product::node_sources`),
+/// member 0 and member 2 are each at their own index with their own
+/// recorded touch, and the empty member 1 holds nothing at its place.
+/// Red if a body past the empty member slides onto its place, or reads
+/// the carry of a place other than its own.
+#[test]
+fn an_empty_middle_member_shifts_no_place_and_no_carry_in_a_placements_bodies() {
+    let (_, ev, placed) = pairs_with_an_empty_member(1);
+    let touches = |i: u32| {
+        editor_core::subject_body(&ev, placed, i).map(|(_, records)| records.rows().len())
+    };
+    assert_eq!(touches(0), Some(1), "member 0 at place 0, its touch recorded");
+    assert_eq!(touches(1), None, "the empty member holds nothing at its place");
+    assert_eq!(touches(2), Some(1), "member 2 at place 2, its own touch recorded");
 }
 
 /// **A family every member of which is empty** (`F[k] − F[k]`) is still

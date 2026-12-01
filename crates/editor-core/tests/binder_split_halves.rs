@@ -299,3 +299,26 @@ fn a_members_yielded_half_reads_whatever_another_members_half_is() {
     let got = volume(&body);
     assert!((got - 0.25).abs() < 1e-9, "a quarter of a box, got {got}");
 }
+
+/// **A leaf's keys read every node that evaluated, a family of splits
+/// among them**: a numeric leaf replay (`eval::replay_leaf`) keys each
+/// node whose result has a content key, a value's or a family's, as the
+/// drive's certified leaf does (`drive::LeafResults::node_keys`) — the
+/// split of each member included, though it is no one value. Red if the
+/// replay keys only nodes with one value.
+#[test]
+fn a_leafs_keys_read_a_family_of_splits() {
+    let (doc, [above, _]) = split_each();
+    let split = doc.operation_of(above).expect("the halves are the split's");
+    let keys = editor_core::test_support::leaf_keys(&doc, Tol::witness());
+    let keyed: Vec<RecipeNodeId> = keys.iter().map(|&(id, _)| id).collect();
+    assert!(keyed.contains(&split), "the family of splits is keyed: {keyed:?}");
+    let ev = fixture::run(&doc, &Default::default());
+    let evaluated: Vec<RecipeNodeId> = ev
+        .order
+        .iter()
+        .copied()
+        .filter(|&id| ev.result(id).and_then(NodeResult::content_key).is_some())
+        .collect();
+    assert_eq!(keyed, evaluated, "every node that evaluated, in order");
+}

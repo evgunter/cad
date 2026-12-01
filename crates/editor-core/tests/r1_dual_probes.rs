@@ -183,7 +183,7 @@ where
             Some(NodeResult::Members(family)) if family.of_bodies() => {
                 d.u64(3);
                 d.u64(18);
-                let bodies = family.bodies(0).expect("a family of bodies gathers");
+                let bodies = family.bodies_of_family().expect("a family of bodies gathers");
                 d.u64(bodies.places.len() as u64);
                 for place in &bodies.places {
                     match &place.body {

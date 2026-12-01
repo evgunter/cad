@@ -1298,11 +1298,8 @@ impl Value {
     /// members are not each one body — a split's, whose two halves are
     /// two ports, or a measure's — which is no one value.
     pub(crate) fn family(family: &d::FamilyResult<f64>, node: NodeId) -> Option<Self> {
-        if !family.of_bodies() {
-            return None;
-        }
+        let bodies = family.bodies_of_family().ok()?;
         let members = &family.members.members;
-        let bodies = family.bodies(0).ok()?;
         Some(Self {
             held: Held::Family {
                 kind: family.kind_name(),

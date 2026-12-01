@@ -443,6 +443,38 @@ fn the_all_edges_door_loads_the_set_twelve_clicks_would_have() {
     );
 }
 
+/// **The all-edges door loads a pattern member's edges**: a pattern of
+/// a box built, as its members did, so a blend on one of its members
+/// reads that member's twelve edges rather than refusing the target as
+/// having no value. Red if the door asks for one value
+/// (`Evaluation::usable`), which a family evaluated once per member is
+/// not.
+#[test]
+fn the_all_edges_door_loads_a_pattern_members_edges() {
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let body = common::xy_box_in(&mut session, [SIDE; 3]);
+    let pattern = session_insert(
+        &mut session,
+        SessionOp::AddPattern {
+            input: body.into(),
+            count: 2,
+            rule: viewer::session::PatternRuleSpec::Linear {
+                direction: viewer::session::PatternDirection::Axis(
+                    pncad::document::TargetAxis::X,
+                ),
+                spacing: len(SIDE * 2.0),
+            },
+        },
+    );
+    session.pump();
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Blend);
+    let loaded = load_all(&mut tools, &session, DrawnBody::new(pattern, 1));
+    assert!(loaded.is_none(), "the member has edges to load: {loaded:?}");
+    assert_eq!(blend(&tools).count(), BOX_EDGES, "one member's twelve edges");
+}
+
 /// **A body with no edges loads nothing and says so**, rather than
 /// emptying the held set on the way to a refusal.
 #[test]

@@ -771,3 +771,33 @@ fn a_reader_added_since_the_run_takes_over_what_it_reads() {
         "the union's operands are intermediate already"
     );
 }
+
+/// **A pattern that builds has a value to the picture**, so the body it
+/// places is intermediate and no stand-in: the row of two builds, its
+/// run standing does not count it a node left without a value, nothing
+/// stands in for its source, and the source is not drawn. Red if the run
+/// standing asks only for one value (`Evaluation::usable`), which a
+/// family evaluated once per member is not.
+#[test]
+fn a_built_patterns_source_is_no_stand_in() {
+    let tol = Tol::witness();
+    let (session, body, pattern) = row_of_two(tol);
+    let eval = session.evaluation().expect("landed");
+    assert!(eval.built(pattern).is_ok(), "the premise: the pattern builds");
+    let picture = picture(&session);
+    assert_eq!(
+        picture.stands_in_for(body, 0),
+        None,
+        "a built pattern's source stands in for nothing"
+    );
+    assert!(
+        !session.run_standing().lacks(pattern),
+        "a built pattern is not a node the run leaves without a value"
+    );
+    let index = common::plate_index(&session);
+    assert!(
+        !drawn(&index).contains(&body),
+        "the source a built pattern takes is intermediate: drawn {:?}",
+        drawn(&index)
+    );
+}

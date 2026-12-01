@@ -759,17 +759,16 @@ pub(crate) fn family_output_body<T: topo::AtRestPolicy + Decide>(
     family: &crate::eval::FamilyResult<T>,
     index: u32,
 ) -> Result<&crate::eval::Framed<T>, InterrogateError> {
-    let none = || InterrogateError::NoBodies {
-        payload: crate::eval::family::FAMILY,
-    };
-    if !family.of_bodies() {
-        return Err(none());
-    }
-    let bodies = family.bodies(0).map_err(|_| none())?;
-    usize::try_from(index)
-        .ok()
-        .and_then(|k| bodies.places.get(k))
-        .and_then(|place| place.body.as_ref())
+    // Not a family of bodies: a family of splits' halves are two ports,
+    // which one `(node, index)` address does not tell apart, and a
+    // measure's family holds no body.
+    let bodies = family
+        .bodies_of_family()
+        .map_err(|_| InterrogateError::NoBodies {
+            payload: family.kind_name(),
+        })?;
+    bodies
+        .body_at(index)
         .ok_or(InterrogateError::NoSuchBody { index })
 }
 
