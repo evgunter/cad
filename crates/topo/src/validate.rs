@@ -18711,20 +18711,23 @@ mod tests {
         /// **First order (C7).** `E` is an arc of the circle of radius 2
         /// about `(0, −2)`, bending DOWN from `P` (curvature 0.5); the
         /// other circle (radius 1, curvature 1, also bending down) leaves
-        /// `P` tilted `θ = 1e-6` ABOVE `E`'s tangent on the `+x` side. It
-        /// stands above `E` (inside corner A) only for `s < 2θ/Δκ = 4e-6`,
-        /// by at most `θ²/(2Δκ) = 1e-12`; past that it is below `E`, by
-        /// 0.19 at `x = 1`.
+        /// `P` tilted `θ = 1e-6` (at ε = 1e-9) ABOVE `E`'s tangent on the
+        /// `+x` side. It stands above `E` (inside corner A) only for
+        /// `s < 2θ/Δκ = 4e-6`, by at most `θ²/(2Δκ) = 1e-12`; past that it
+        /// is below `E`, by 0.19 at `x = 1`.
         ///
         /// A row at today's outcome, which is false: read crossed on the
         /// merge base and here alike, the first-order tilt between the two
         /// tangents levered at the side's reach definite, though the arcs
-        /// part the other way past `4e-6`
+        /// part the other way past `4θ`
         /// (`work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
         #[test]
         fn a_tilt_between_two_curved_sides_reads_crossed() {
             let tol = Tol::witness();
-            let theta = 1e-6_f64;
+            // `1e-6` at ε = 1e-9, scaled as `ε^(2/3)`, so at every ε the
+            // tilt over the reach stays past the band and the stand-off
+            // inside the corner, `θ²`, inside it.
+            let theta = 1e-6_f64 * (tol.eps() / 1e-9).powf(2.0 / 3.0);
             // E: y = −2 + √(4 − x²). The other circle: centre
             // (sin θ, −cos θ), radius 1, through P with tangent (cos θ, sin θ).
             let c = Point3::new(theta.sin(), -theta.cos(), 0.0);
@@ -18734,7 +18737,7 @@ mod tests {
             for k in 1..=20_000 {
                 let x = 0.9 * f64::from(k) / 20_000.0;
                 worst = worst.max(h_c(x) - h_e(x));
-                let x = 1e-5 * f64::from(k) / 20_000.0;
+                let x = 10.0 * theta * f64::from(k) / 20_000.0;
                 worst = worst.max(h_c(x) - h_e(x));
             }
             let body = pinched(
@@ -18747,7 +18750,7 @@ mod tests {
             );
             let words = pinch_words(&body, tol);
             assert!(
-                worst < 2e-12,
+                worst < tol.eps(),
                 "the circle never stands a band inside the corner"
             );
             assert_eq!(
