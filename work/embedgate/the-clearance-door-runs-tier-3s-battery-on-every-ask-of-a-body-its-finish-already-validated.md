@@ -5,6 +5,9 @@ title: the clearance door runs tier 3's local battery on every ask of a body alr
 status: open
 opened: 2026-12-01
 priority: P2
+cost: M
+design: true
+refs: [a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3, a-finish-carries-the-embedding-facts-of-unchanged-face-pairs]
 ---
 
 
