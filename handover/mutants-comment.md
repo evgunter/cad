@@ -1,0 +1,41 @@
+Mutant table, on the frozen head `c2286e8e25` (the batch promised in the description).
+
+Each mutant is one source edit, run over `injective::`, `rest_facts::`, `extent::`, the suite file and the shell's cavity rows in one command (`cargo nextest run -p topo -p sweep -p geom-brep --features sweep/test-support --no-fail-fast -E 'test(/^injective::/) | test(/rest_facts::/) | test(/extent::/) | test(/^self_intersection_proves_injectivity::/) | test(/shell_cavity_embedded/)'`); the last also over `editor-core`'s clearance rows. One build at a time. "Built" is read from the run itself (tests started, nothing failed to compile), so a build failure is not counted as a catch. The two rows red on the landing tip (the notched rod, the ring and block mirrored) are left out of every count.
+
+Unmutated tree: built, [  72.957s] 377 tests run: 375 passed, 2 failed, 11438 skipped; editor rows 98 of 98.
+
+| mutant | built | rows red | which (first five) |
+|---|---|---|---|
+| M1 greater_run: the extent is the farther face's run | yes | 4 | `a_curling_sliver_inside_the_band_of_its_plate_refuses`, `a_flat_strip_inside_the_band_of_its_plate_refuses`, `an_eared_strip_in_band_reads_its_ears_run`, `the_extent_is_the_narrower_faces_run_the_least_over_what_the_pair_is_near` |
+| M1b const_run: every extent is a metre | yes | 7 | `a_curling_sliver_inside_the_band_of_its_plate_refuses`, `a_flat_strip_inside_the_band_of_its_plate_refuses`, `a_fold_certifies_by_its_sine_at_the_narrower_faces_run`, `a_zero_arm_and_an_uncertified_arm_decide_nothing`, `an_eared_strip_in_band_reads_its_ears_run` and 2 more |
+| M2 one_sine: one sine where two are owed | yes | 3 | `a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike`, `a_wide_wedge_reads_its_chord_under_the_plane_arm`, `a_revolved_cone_holds` |
+| M3 a straddling sine is given a side | yes | 3 | `the_pairs_sines_are_summed_and_each_side_is_its_enclosures_sign`, `a_revolved_cone_holds`, `bodies_built_off_the_dyadic_grid_hold_in_every_pose_but_one` |
+| M4 an end is not refused | yes | 2 | `the_class_decides_which_separators_run`, `a_declared_wedge_0_kiss_refuses_naming_the_second_order_arm` |
+| M5 seam_as_crease: the carrier arm runs across a seam | yes | 1 | `the_carrier_arm_is_barred_across_a_seam` |
+| M6 turn_off: the turn is not checked | yes | 1 | `the_class_decides_which_separators_run` |
+| M23 turn_every_cell: the turn is read off a cell not along the edge | yes | 2 | `the_class_decides_which_separators_run`, `a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex` |
+| M7 the spanned bound is dropped | yes | 27 | `a_ball_clear_of_the_lunes_posed_cavity_sphere_holds`, `a_ball_crossing_or_touching_the_lunes_posed_cavity_sphere_reads_violated`, `a_cone_frustum_and_its_cavity_hold_at_both_scalars`, `a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_its_ellipse_meet`, `a_drum_cavitys_cap_disc_on_two_half_circles_holds` and 22 more |
+| M8 the crossing count is ignored | yes | 1 | `a_face_spans_its_rim_by_an_odd_crossing_of_its_axis_half_plane` |
+| M24 an even crossing count spans | yes | 30 | `a_face_spans_its_rim_by_an_odd_crossing_of_its_axis_half_plane`, `a_torus_folded_back_across_its_caps_plane_is_not_certified`, `a_wall_is_read_on_its_faces_side_for_each_sign_of_its_image`, `a_ball_clear_of_the_lunes_posed_cavity_sphere_holds`, `a_ball_crossing_or_touching_the_lunes_posed_cavity_sphere_reads_violated` and 25 more |
+| M9 both halves of the plane are counted | yes | 32 | `a_crossing_no_enclosure_decides_is_no_count`, `a_face_spans_its_rim_by_an_odd_crossing_of_its_axis_half_plane`, `every_half_plane_on_the_line_counts_one_parity`, `a_torus_folded_back_across_its_caps_plane_is_not_certified`, `a_wall_is_read_on_its_faces_side_for_each_sign_of_its_image` and 27 more |
+| M21 a seam's two uses are counted as one | yes | 1 | `a_face_spans_its_rim_by_an_odd_crossing_of_its_axis_half_plane` |
+| M22 an enclosure holding zero is read as a side | yes | 1 | `a_crossing_no_enclosure_decides_is_no_count` |
+| M10 stations are the ends alone | yes | 17 | `a_half_discs_run_from_its_arc_is_read_at_its_diameters_middle`, `a_ball_clear_of_the_lunes_posed_cavity_sphere_holds`, `a_ball_crossing_or_touching_the_lunes_posed_cavity_sphere_reads_violated`, `a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose`, `a_cone_cut_through_its_axis_holds_at_its_apex_in_every_pose` and 12 more |
+| M11 a pole is read at any vertex | yes | 1 | `a_spheres_pole_is_a_collapsed_side_of_its_chart` |
+| M12 no_ratio: the graph is banded as a distance | yes | 1 | `a_graphs_sum_is_scaled_by_its_gradients_range` |
+| M13 a fact-less pair is not refused | yes | 1 | `a_pair_lifted_with_no_verdict_refuses_naming_it` |
+| M14 tier 3 keeps a crease as a seam | yes | 43 | `tier_3_keeps_a_bricks_classes_and_runs`, `a_ball_clear_of_the_lunes_posed_cavity_sphere_holds`, `a_ball_crossing_or_touching_the_lunes_posed_cavity_sphere_reads_violated`, `a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose`, `a_bevel_inside_the_band_is_not_built_and_one_past_it_holds` and 38 more |
+| M15 the clearance reads the far distance | yes | 2 | `a_closed_curve_stands_off_its_centre_line`, `a_face_spans_its_rim_by_an_odd_crossing_of_its_axis_half_plane` |
+| M16 a circle is read at twice its radius | yes | 2 | `a_closed_curve_stands_off_its_centre_line`, `a_half_discs_run_from_its_arc_is_read_at_its_diameters_middle` |
+| M17 tier 3 keeps the plus face's run for both | yes | 18 | `a_cone_frustum_and_its_cavity_hold_at_both_scalars`, `a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_its_ellipse_meet`, `a_drum_cavitys_cap_disc_on_two_half_circles_holds`, `a_filleted_drum_certifies_across_its_fillet`, `a_kernel_built_oblique_cut_holds_across_its_curved_corners` and 13 more |
+| M18 the sum counts one sine twice | yes | 5 | `a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike`, `a_fold_certifies_by_its_sine_at_the_narrower_faces_run`, `a_graphs_sum_is_scaled_by_its_gradients_range`, `the_pairs_sines_are_summed_and_each_side_is_its_enclosures_sign`, `a_departure_is_levered_at_its_arm_never_at_its_rectangle` |
+| M19 the verdict door attaches no facts | yes | 33 | `a_bevel_inside_the_band_is_not_built_and_one_past_it_holds`, `a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds`, `a_budget_refusal_names_its_two_faces_and_ends_the_ask`, `a_cone_cut_through_its_axis_holds_at_its_apex_in_every_pose`, `a_cone_frustum_and_its_cavity_hold_at_both_scalars` and 28 more |
+| M25 facts_not_carried: a moved body carries no facts | yes | 3 | `a_cone_cut_through_its_axis_holds_at_its_apex_in_every_pose`, `a_stepped_ring_holds_in_every_pose_on_its_carried_facts`, `bodies_built_off_the_dyadic_grid_hold_in_every_pose_but_one` |
+| M20 the second selection of one body is read bare (editor rows) | yes | 1 | `two_selections_of_one_body_are_asked_on_its_one_verdict` |
+
+All 26 built; all 26 are caught. The mutants a body row catches (not only a hand-built unit boundary): one sine where two are owed and a straddling sine given a side (`a_revolved_cone_holds`' pinned receipts; the off-grid body row), the turn read off a cell not along the edge (`a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex`), the spanned bound dropped, an even count spanning, both halves counted, stations at the ends alone, tier 3 keeping a crease as a seam, the plus face's run for both, the door attaching no facts, a moved body carrying none. Caught by unit rows alone: the farther face's run, a constant run, the seam bar, the turn check off, the gradient ratio, an end not refused, the crossing count ignored, a seam's uses counted once, an enclosure holding zero read as a side, the far distance, twice the radius, a pole read at any vertex, a fact-less pair not refused, the sum counting one sine twice. For the lever that is the measured state of things: the body that would feel it is refused at the profile door (`a_bevel_inside_the_band_is_not_built_and_one_past_it_holds`), and the built bevel's receipt did not move under either lever mutant.
+
+The full list of red rows per mutant, the runner and its definitions are on `embed/verdict-read-state` (`handover/`).
+
+---
+_Generated by [Claude Code](https://claude.ai/code)_
