@@ -19,9 +19,9 @@ chord fattened by its bulge, the piece's cover's far distance from the
 chord's line (`Chord::curved`). An arc of a circle is also read about
 the whole circle, exactly. An ellipse, a spiric oval and a spline are
 not, so their pieces under-read by the bulge:
-- an ellipse's arc in 64 pieces: within a percent on a metre scale
+- an ellipse's arc in 32 pieces: within a percent on a metre scale
   (`extent::tests::the_near_run_is_from_below_and_within_its_stated_under_read`:
-  0.9928 for a true metre);
+  a true metre, read within `1e-2`);
 - a spline piece's bulge is its control net's, which is fat. Measured on
   the unit's first probe: a strip 0.035 wide between two spline edges
   reads a near run of ZERO (8 face-edge slots in the tour's walk, one

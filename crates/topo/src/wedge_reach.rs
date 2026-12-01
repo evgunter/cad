@@ -700,7 +700,7 @@ mod rows {
     ///   uses once is not.
     ///
     /// Red if the first reads `√2` (what meets is then one edge's ends,
-    /// and a rim in sixty-four arcs would read a sixty-fourth of a turn).
+    /// and a rim in many arcs would read one arc's length).
     #[test]
     fn what_two_faces_share_is_every_cell_on_both() {
         let cap = face(&[0, 1, 2, 3]);

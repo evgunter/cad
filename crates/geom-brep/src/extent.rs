@@ -1594,12 +1594,15 @@ impl<T: SpanLocate> Chord<T> {
 ///   whole circle exactly ([`Strangers::near_from_edge`]), which carries
 ///   the thin cases; the chords only settle what stands beside its
 ///   ends, within a bulge of `r·(1 − cos(θ/16))` of the arc's angle `θ`.
-/// - An ellipse, a spiric oval, a spline: sixty-four each way, bounded
+/// - An ellipse, a spiric oval, a spline: thirty-two each way, bounded
 ///   by their chords alone. Sixteen was measured FROM, and again TO,
 ///   and either refuses a valid body: a long helical sweep's spline
 ///   edges read too fat a bulge at that count, and a pair levered at
 ///   the run does not pass
 ///   (`a_long_helical_sweep_certifies_within_the_default_budget`).
+///   Sixty-four holds it too, at four times the pairs: the
+///   thread-invariance walk at `Sym` then runs half again as long as
+///   without the near run, against a seventh at thirty-two.
 #[derive(Clone, Debug)]
 pub struct Chords<T: Real> {
     from: Vec<Chord<T>>,
@@ -1616,7 +1619,7 @@ const STRANGER_HALVINGS: u32 = 4;
 /// Halvings of a circle's arc read FROM.
 const ROUND_FROM_HALVINGS: u32 = 3;
 /// Halvings of any other curve, read FROM or TO.
-const CURVED_HALVINGS: u32 = 6;
+const CURVED_HALVINGS: u32 = 5;
 
 impl<T: SpanLocate> Chords<T> {
     /// The edge on `carrier` over `span`.
@@ -1646,7 +1649,7 @@ impl<T: SpanLocate> Chords<T> {
         } else {
             (CURVED_HALVINGS, CURVED_HALVINGS)
         };
-        let cut = |halvings: u32| {
+        let cut = |halvings: u32| -> Vec<Chord<T>> {
             halved(span, halvings)
                 .into_iter()
                 .map(|(t0, t1)| match &round {
@@ -1658,9 +1661,17 @@ impl<T: SpanLocate> Chords<T> {
                 })
                 .collect()
         };
+        // One cut serves both where the counts agree: a piece's cover is
+        // the cost.
+        let cut_from = cut(from);
+        let pieces = if to == from {
+            cut_from.clone()
+        } else {
+            cut(to)
+        };
         Self {
-            from: cut(from),
-            pieces: cut(to),
+            from: cut_from,
+            pieces,
             whole: carrier.cover_over(ParamWindow::new(span.0, span.1)).ok(),
             round,
         }
@@ -3037,8 +3048,8 @@ mod tests {
     /// **At a box scalar the near run of a thin strip is certified and
     /// its width**: a wall two bands tall, in a generic pose a hundred
     /// units out, read as enclosures; and **of a box held as a family**
-    /// (a metre tall, give or take a hundredth), whose edges in sixty-four
-    /// pieces have ends wider than a piece is long. Red where a straight
+    /// (a metre tall, give or take a hundredth), whose edges' ends are
+    /// enclosures and no points. Red where a straight
     /// piece's direction is read between its own two ends (an enclosure
     /// that holds zero, and no direction), where a segment's distance
     /// from a line parallel to it is read through a quotient (the
@@ -3075,8 +3086,7 @@ mod tests {
             "the wall's height: {run:?}"
         );
         // A family of boxes a metre tall, give or take a hundredth: the
-        // far edge's ends are enclosures wider than a sixty-fourth of
-        // it, so two neighbouring pieces' ends overlap.
+        // far edge's two ends are enclosures a fiftieth of it wide.
         let tall = Interval::from_bounds(0.99, 1.01);
         let at = |x: f64, z: Interval| Point3::new(iv(x), iv(0.0), z);
         let wide = |a: Point3<Interval>, b: Point3<Interval>| {

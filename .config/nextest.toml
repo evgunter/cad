@@ -366,9 +366,9 @@ failure-output = "immediate-final"
 # of every face beside every edge (`embed/near-run`): each finish reads
 # it once per face and edge, a fifth again of what the far run already
 # cost these rows. Alone, twice each, base then branch (a local run,
-# opt-level 1):
-#    0.79 s  0.82 s  ->  1.07 s  1.03 s  sweep::all band_planar_cut_off_shapes::end_faces_leaning_along_the_support_cut_both_verbs_at_the_centroid_length
-#    0.69 s  0.74 s  ->  1.02 s  0.96 s  sweep::all m5_pr11_quad_interval::interval_lane_quadrature_brackets_the_closed_form
+# opt-level 1); the second read 1.07 s among the others:
+#    0.70 s  0.75 s  ->  1.00 s  0.95 s  sweep::all band_planar_cut_off_shapes::end_faces_leaning_along_the_support_cut_both_verbs_at_the_centroid_length
+#    0.70 s  0.72 s  ->  0.92 s  0.87 s  sweep::all m5_pr11_quad_interval::interval_lane_quadrature_brackets_the_closed_form
 default-filter = """
 not (
   (binary_id(sweep::all) & (test(=band_planar_cut_off_shapes::end_faces_leaning_along_the_support_cut_both_verbs_at_the_centroid_length) | test(=m5_pr11_quad_interval::interval_lane_quadrature_brackets_the_closed_form))) |
