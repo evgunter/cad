@@ -2445,9 +2445,11 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// **The locus the (operand-tagged) pair was glued `Tangent` along**,
     /// as a carrier: every point where the two faces' carriers meet, each
     /// carrier in one closed side of the other ([`Self::cover`]), so an
-    /// edge on one meets the other exactly where it meets this curve. A
-    /// line today (a plane and a cylinder, or two parallel cylinders,
-    /// meet along their tangent ruling alone). Exactly, not within the
+    /// edge on one meets the other exactly where it meets this curve: a
+    /// line (a plane and a cylinder, or two parallel cylinders, meet along
+    /// their tangent ruling alone) or a circle (coaxial surfaces of
+    /// revolution meet where their meridian profiles touch, once, swept
+    /// about the axis, [`geom_brep::coaxial_tangent`]). Exactly, not within the
     /// band: the carriers part to second order beside the curve, so a
     /// residual the band reads zero holds over a strip about it, which a
     /// reader of this curve leaves to the band's own readings. `None`
