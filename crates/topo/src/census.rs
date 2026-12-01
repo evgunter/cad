@@ -6739,38 +6739,40 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             if sa == sb {
                 continue;
             }
-            let (relation, margin) =
-                match crate::boolean::carrier_pair_decided(body, fa.key, body, fb.key, band)
-                    .map(|reading| reading.map(|verdict| verdict.one()))
-                {
-                    Ok(Ok(Some(one))) => one,
-                    Ok(Err(err)) => {
-                        let unread = |reason| UnreadPair {
+            let (relation, margin) = match crate::boolean::carrier_pair_decided(
+                body, fa.key, body, fb.key, band,
+            )
+            .map(|reading| {
+                reading.map(|verdict| verdict.one().map(|(one, margin)| (one.relation(), margin)))
+            }) {
+                Ok(Ok(Some(one))) => one,
+                Ok(Err(err)) => {
+                    let unread = |reason| UnreadPair {
+                        a: fa.key,
+                        b: fb.key,
+                        reason,
+                    };
+                    match in_band_reading(
+                        body,
+                        geo,
+                        |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
+                            lane.declared_overlap(body, x.key, body, y.key, premise, band)
+                        },
+                        (fa, fb),
+                        err,
+                        band,
+                    ) {
+                        InBand::Overlap(margin) => found.same_side.push(FoundPair {
                             a: fa.key,
                             b: fb.key,
-                            reason,
-                        };
-                        match in_band_reading(
-                            body,
-                            geo,
-                            |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
-                                lane.declared_overlap(body, x.key, body, y.key, premise, band)
-                            },
-                            (fa, fb),
-                            err,
-                            band,
-                        ) {
-                            InBand::Overlap(margin) => found.same_side.push(FoundPair {
-                                a: fa.key,
-                                b: fb.key,
-                                margin,
-                            }),
-                            InBand::Unread(reason) => found.unread.push(unread(reason)),
-                        }
-                        continue;
+                            margin,
+                        }),
+                        InBand::Unread(reason) => found.unread.push(unread(reason)),
                     }
-                    _ => continue,
-                };
+                    continue;
+                }
+                _ => continue,
+            };
             match relation {
                 geom_brep::CarrierRelation::SameOpposite => {
                     let area = |x, y| {
@@ -6914,8 +6916,10 @@ fn curved_same_side_pairs<T: Decide>(
                 Some(Err(_)) => continue,
             };
             let Ok(Ok(Some((geom_brep::CarrierRelation::SameOriented, margin)))) =
-                crate::boolean::carrier_pair_decided(body, fa, body, fb, band)
-                    .map(|reading| reading.map(|verdict| verdict.one()))
+                crate::boolean::carrier_pair_decided(body, fa, body, fb, band).map(|reading| {
+                    reading
+                        .map(|verdict| verdict.one().map(|(one, margin)| (one.relation(), margin)))
+                })
             else {
                 continue;
             };
@@ -12383,9 +12387,12 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
             if ga == gb {
                 continue;
             }
-            let margin = match crate::boolean::carrier_pair_decided(body, fa, body, fb, band)
-                .map(|reading| reading.map(|verdict| verdict.one()))
-            {
+            let margin = match crate::boolean::carrier_pair_decided(body, fa, body, fb, band).map(
+                |reading| {
+                    reading
+                        .map(|verdict| verdict.one().map(|(one, margin)| (one.relation(), margin)))
+                },
+            ) {
                 Ok(Ok(Some((geom_brep::CarrierRelation::SameOriented, margin)))) => margin,
                 _ => continue,
             };

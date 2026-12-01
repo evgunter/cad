@@ -69,6 +69,10 @@ pub(crate) mod join;
 pub(crate) mod neighborhood;
 pub(crate) use neighborhood::{EntryFault, bound_side};
 mod order;
+pub mod parallel_face;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod parallel_face_rows;
 pub(crate) mod pieced_arc;
 #[cfg(test)]
 pub(crate) mod reassembly;
@@ -649,6 +653,16 @@ pub enum SplitReduceError {
         /// The vertex with no verdict.
         vertex: VertexKey,
     },
+    /// A face whose boundary gives no reach from below
+    /// (`cover::boundary_reach_below_past_scaffolding`), so nothing levers
+    /// a definite tilt of the split plane against it: a loop of it is a
+    /// lone vertex, or no edge of it holds a curve.
+    FaceReachUnread {
+        /// The face.
+        face: FaceKey,
+        /// Why its boundary gives no reach.
+        why: crate::cover::BoundaryReachUnread,
+    },
     /// A face with no cover (`topo::face_cover`), so no finite lever arm
     /// meters a predicate across it: a ruled face whose outer loop is a
     /// lone vertex, a carrier with no region, or a boundary edge with no
@@ -971,6 +985,12 @@ impl SplitReduceError {
                 f,
                 "the side map holds no verdict for vertex {vertex:?}, which the neighborhood \
                  reaches"
+            ),
+            Self::FaceReachUnread { face, why } => write!(
+                f,
+                "face {face:?}'s boundary gives no reach from below ({why:?}), so no extent to \
+                 meter a definite tilt of the split plane across. {}",
+                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
             Self::UncoveredFace { face, why } => write!(
                 f,
