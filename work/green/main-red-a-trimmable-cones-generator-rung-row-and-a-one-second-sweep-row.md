@@ -25,3 +25,9 @@ touches only `crates/sweep/src/blend/{arms,surgery}.rs` and a gate table.
    locally it costs the same on `origin/main` (5.8 s at the `ci` profile)
    and on the branch (5.6 s). Owed: make it faster, or give it a slow-set
    entry.
+
+**Item 1 is fixed on main (ONEROUND orchestrator, 2026-12-01).** PR 7968
+(`875bd2f827`, 05:06Z) re-posed the row over the lever main has; cause and fix
+are on the closed row
+`main-red-the-trimmable-cones-generator-rung-row-reads-a-lead-main-re-levered`.
+Item 2 stands.
