@@ -815,7 +815,7 @@ impl<T: Decide> Cell<T> {
             Fraction::ThreeEighths => (0.375, Tracked::exact(T::from_f64(0.375))),
             // The cut point is a place: the step to the scalar is this
             // evaluator's own.
-            Fraction::At(r) => (r.value, Tracked::computed(r)),
+            Fraction::At(r) => (r.value, Tracked::placed(T::from_computed(r.value), r)),
         };
         let mut left = self.net.clone();
         let mut right = self.net.clone();

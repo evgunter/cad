@@ -426,12 +426,14 @@ impl<T: SpanLocate> Tracked<T> {
         Self::of(value, || Rounded::ratio(Self::middle(value)))
     }
 
-    /// **An `f64` with its rounding, entered into the scalar** as a
-    /// computed place ([`Real::from_computed`]): a fraction the caller
-    /// formed in `f64` and hands with what it owes, [`Rounded::exact`] for
-    /// one exact by construction, [`Rounded::ratio`] for a ratio.
-    pub fn computed(r: Rounded<f64>) -> Self {
-        Self::of(T::from_computed(r.value), || r)
+    /// **A value the caller placed at `T` from an `f64` it formed**,
+    /// beside what that `f64` owes: `rounding`'s bound becomes the shadow's
+    /// where the scalar measures ([`Rounded::exact`] for a fraction exact by
+    /// construction, [`Rounded::ratio`] for a ratio). The caller's place
+    /// step makes `value`; the shadow's value is `value`'s middle, as
+    /// every door's is.
+    pub fn placed(value: T, rounding: Rounded<f64>) -> Self {
+        Self::of(value, || rounding)
     }
 
     /// The value.
