@@ -579,16 +579,12 @@ const QUAD_CORNERS: [u32; 6] = [0, 2, 1, 1, 2, 3];
 /// tune it.
 ///
 /// The CPU pick lane answers the same coincident-edge-over-its-own-face
-/// question with no margin at all: its occlusion probe
-/// (`crate::pickindex::PickIndex::edge_at_for`) orders the chord's own
-/// certified crossing against the surface in front, and that crossing
-/// contains the probe ray's crossings of the triangles the chord point
-/// lies on (the vertex fan near an end), so where the face in front IS
-/// one of those triangles the edge overlaps it by construction — a
-/// moved or posed copy's too, whose chord is read on the same ray
-/// carried into its frame as its faces are (`crate::pickindex::own_crossing`).
-/// A depth buffer holds no interval to order, which is why this lane
-/// needs a lift and that one does not.
+/// question with no margin of its own: its occlusion probe
+/// (`crate::pickindex::PickIndex::edge_at_for`) offers the chord point
+/// to the kernel's band order beside the faces, and the point lies on
+/// its own faces' triangles, so they never hide it. A depth buffer
+/// holds no band to order by, which is why this lane needs a lift and
+/// that one does not.
 ///
 /// **A quad, unlike a line, reaches ONTO the facets its edge
 /// divides** — which is what sets the magnitude. On a concave edge

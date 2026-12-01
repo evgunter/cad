@@ -691,7 +691,7 @@ fn picking_refusal_tags_are_stable() {
         "evaluation_of_another_document"
     );
 
-    // The certified tie between faces, under the word the name-level
+    // The tie between faces, under the word the name-level
     // interrogation already answers with for "this denotes more than
     // one thing".
     assert_eq!(
