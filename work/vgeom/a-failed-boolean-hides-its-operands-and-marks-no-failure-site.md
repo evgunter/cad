@@ -77,16 +77,22 @@ are now in:
 - the viewer's mark, PR 7997.
 
 What the viewer's mark does:
-- `marks::site` lights each named `SiteOn::Operand` entry on the drawn
-  stand-in that answers the failed node, or a reader poisoned through
-  it:
+- `marks::site` walks every failed node and lights each named
+  `SiteOn::Operand` entry on every drawn, unhidden part carrying that
+  operand's read (`Evaluation::body_read_of`), whichever reader the
+  part answers as a stand-in:
   - faces through `FLAG_SITE`;
   - edges, and vertices as crosses, in `EdgeLane::Site`;
   - each in the theme's `site` tint, which holds apart in all three
-    palettes.
-- Hover names the failure (`marks::site_said`).
-- The failed row says every entry, with why for those that light
-  nothing (`tree::site_lines`).
+    palettes, under the probe and the focus too.
+- The mark is taken once a frame (`ViewerApp::sync_scene`); its legs
+  are drawn under the frame's display, so a free-move preview moves
+  them.
+- Hover names every failure a lit entity is the site of
+  (`marks::site_said`).
+- The failed row says every entry (`tree::site_lines`), and why a named
+  one lights nothing: hidden, not drawn, the whole body, or not on the
+  drawn body (`marks::Unlit`, `marks::say_unlit`).
 
 Two rows carry what is left:
 - `a-blend-refusal-citing-a-face-has-an-empty-site`;
