@@ -431,16 +431,6 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// is the band's (a far-centred conic grazing the plane).
     fn belly_along(&self, o: Point3<T>, n: Vec3<T>) -> T;
 
-    /// **This conic's belly across the plane `other` lies in**
-    /// ([`Self::belly_along`]): the plane stated at the point `other` is
-    /// placed by and its stored axis, read here so no reader outside this
-    /// module takes `other`'s placement. Held at its centre, that point is
-    /// the stored centre, which lies in the plane exactly; held on its
-    /// arc, the derived centre (`work/oneround/an-arc-held-ellipses-readers-decide-apart-from-its-derived-centre.md`).
-    fn belly_across(&self, other: &dyn Conic<T>) -> T {
-        self.belly_along(other.frame().origin(), other.axis())
-    }
-
     /// **The parameter of `p` within half a turn of `span`'s middle**:
     /// its [direction](Self::azimuth) read [near](Azimuth::near) the
     /// middle.
@@ -1206,6 +1196,26 @@ impl<T: Decide> Height<T> {
         match self.held {
             Held::Centre => centred_roots(h, self.p, self.q),
             Held::Arc { phase } => anchored_roots(h, self.p, self.q, phase),
+        }
+    }
+
+    /// **[`Self::roots`] with the extremes as the caller read them**:
+    /// `(lo, hi)`, the height's least and greatest less `level`, the one
+    /// nearer zero read to its own digits (`geom-brep`'s
+    /// `nearer_by_belly`, through [`Conic::belly_along`]). About the centre
+    /// the half-chord is read from the extreme that has crossed the less,
+    /// as a fraction of the swing ([`crest_roots`]), so a shallow crossing
+    /// of a far-centred conic reads its roots to the belly's precision,
+    /// where `c₀ ∓ A` formed here would cancel; about the anchor the
+    /// roots are [`Self::roots`]', which cancel nothing.
+    #[must_use]
+    pub fn roots_from(&self, level: T, (lo, hi): (T, T)) -> [T; 2] {
+        match self.held {
+            Held::Centre => {
+                let two = self.swing() + self.swing();
+                crest_roots(self.crest(), ((T::zero() - lo) / two, hi / two))
+            }
+            Held::Arc { phase } => anchored_roots(self.at - level, self.p, self.q, phase),
         }
     }
 }

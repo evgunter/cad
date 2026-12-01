@@ -1898,6 +1898,9 @@ struct Over<T: geom_core::Real> {
     level: T,
     lo: T,
     hi: T,
+    /// The height's own extremes over the plane ([`own_extremes`]), for
+    /// the screen and the slant of a pair in one plane.
+    own: (T, T),
 }
 
 impl<T: Decide> Over<T> {
@@ -1905,12 +1908,18 @@ impl<T: Decide> Over<T> {
         let n = plane.axis();
         let h = k.height_along(o, n);
         let level = T::zero() - plane.height_of(o);
-        let (lo, hi) = h.extremes();
+        let own = own_extremes(&h, level);
         // The extreme nearer the plane through its own belly
         // ([`Conic::belly_along`]), the plane stated at `o`'s foot on it.
         let belly = k.belly_along(o + n * level, n);
-        let (lo, hi) = nearer_by_belly((lo - level, hi - level), belly);
-        Self { h, level, lo, hi }
+        let (lo, hi) = nearer_by_belly(own, belly);
+        Self {
+            h,
+            level,
+            lo,
+            hi,
+            own,
+        }
     }
 
     fn swing(&self) -> T {
@@ -1952,12 +1961,22 @@ fn conic_conic<T: Decide>(
     // they place is read on both spans, the slant included. Only where
     // neither reads zero does a swing in the gap escalate.
     let swings = sides.map(|h| decide(row::SWING, Margin::of(h.swing()), band));
+    // A conic whose swing reads zero is screened again on its height's own
+    // extremes, as the plane door's parallel gate is ([`own_extremes`]):
+    // the screen above read them through the belly, whose selection of the
+    // nearer extreme is undecided where both stand alike.
+    for (read, h) in swings.iter().zip(sides) {
+        if *read == Ok(Sign::Zero) && matches!(extremes_as(row::PARALLEL, h.own, band), Ok(true)) {
+            return Ok(Pose::Apart);
+        }
+    }
     let mut slant: Option<T> = None;
     for (read, h) in swings.iter().zip(sides) {
         if *read != Ok(Sign::Zero) {
             continue;
         }
-        let level = h.lo.abs().max(h.hi.abs());
+        let (lo, hi) = h.own;
+        let level = lo.abs().max(hi.abs());
         slant = Some(slant.map_or(level, |other| other.max(level)));
     }
     let Some(slant) = slant else {
@@ -2191,23 +2210,51 @@ fn constant_as<T: Decide>(
 }
 
 /// [`constant_as`] for a quantity whose least and greatest are read
-/// apart, `(lo, hi)`, each decided under `row`.
+/// apart, `(lo, hi)`: [`ends_as`], a straddle escalating.
 ///
 /// # Errors
 ///
 /// An end in the band's gap, or ends that straddle the band.
-fn extremes_as<T: Decide>(
+fn extremes_as<T: Decide>(row: &'static str, ends: (T, T), band: Band) -> Result<bool, MeetFault> {
+    match ends_as(row, ends, band)? {
+        TwoEnds::Apart => Ok(true),
+        TwoEnds::Lies => Ok(false),
+        TwoEnds::Straddle(diag) => Err(MeetFault::Escalated(diag)),
+    }
+}
+
+/// **Two extremes `(lo, hi)` of one quantity, read together**: each
+/// decided under `row`; both past zero on one side is apart, both in the
+/// zero band lies, and any other pair a straddle with its diagnostics.
+/// The one home of that reading for `curve_pair`'s screens and the face
+/// door's constant residuals.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum TwoEnds {
+    /// Definitely one-signed.
+    Apart,
+    /// In the zero band at both ends.
+    Lies,
+    /// Any other reading, with its diagnostics.
+    Straddle(geom_core::Indeterminate),
+}
+
+/// [`TwoEnds`] read off `(lo, hi)` under `row`.
+///
+/// # Errors
+///
+/// Either end in the band's gap.
+pub(crate) fn ends_as<T: Decide>(
     row: &'static str,
     (lo, hi): (T, T),
     band: Band,
-) -> Result<bool, MeetFault> {
+) -> Result<TwoEnds, geom_core::Indeterminate> {
     let read = |x: T| geom_core::k_stats::decide_reported(row, Margin::of(x), band);
     let (below, above) = (read(lo)?, read(hi)?);
-    match (below.sign, above.sign) {
-        (Sign::Positive, _) | (_, Sign::Negative) => Ok(true),
-        (Sign::Zero, Sign::Zero) => Ok(false),
-        _ => Err(MeetFault::Escalated(straddle(row, below, above, band))),
-    }
+    Ok(match (below.sign, above.sign) {
+        (Sign::Positive, _) | (_, Sign::Negative) => TwoEnds::Apart,
+        (Sign::Zero, Sign::Zero) => TwoEnds::Lies,
+        _ => TwoEnds::Straddle(straddle(row, below, above, band)),
+    })
 }
 
 /// Two circles in one plane (module docs): `slant` how far they lie from
@@ -2494,29 +2541,55 @@ pub(super) fn level_ceiling<T: Decide>(small: T) -> (T, T) {
 /// which cancels nothing, and the selection chooses only which reading of
 /// it stands: both ends are one real whichever extreme is chosen nearer.
 ///
-/// **The belly is one real read two ways**: `belly_along` and the
-/// height's own reach `min(hi, −lo)` ([`Height::extremes`], formed about
-/// the stored point), equal in ℝ to `A − |D|` for the conic its frame
-/// states. They part by the stored seam's departure from square (about
-/// `u·a`): the height crosses the normal into the stated plane
-/// ([`Conic::along`]) and the belly reads the stored seam as it lies, so
-/// on an `f64` section skew to the world axes its far side stands `u·a`
-/// off the plane in the belly and not in the height. So it is their meet
-/// ([`geom_core::Real::meet_readings`]): at a point scalar the belly
-/// alone, the exact one there; at an enclosure the intersection, because
-/// a frame lifted from `f64` states its axis and seam as enclosures and
-/// the belly then reads the plain formula, wide by the conic's size
-/// (`work/germ/a-lifted-frames-interval-belly-reads-the-plain-enclosure.md`),
-/// where the height's extreme is formed about the stored point; that
-/// width, a rounding of terms of the conic's size, holds the `u·a` by which
-/// the two readings part, so the meet does not find them disjoint.
+/// **At an enclosure the belly is one real read two ways**, and the
+/// result is their meet ([`geom_core::Real::meet_readings`]). A frame at
+/// an enclosure scalar holds a rotation: one lifted from `f64`
+/// ([`geom_core::RigidMotion::map_scalar`]) encloses the polar factor of
+/// its stored axes, and so does `RigidMotion::squared` (through
+/// `squared_as_stated`); `squared_about` squares at the scalar; the exact
+/// axis mints state orthonormal points. Both `belly_along` and the
+/// height's own reach `min(hi, −lo)` ([`Height::extremes`]) are evaluated
+/// over that one box of frames, where they are one formula in ℝ, `A − |D|`
+/// of the conic the rotation states, so the two ranges share that value
+/// whatever their widths, and the meet holds it. That rests on every mint
+/// handing an enclosure scalar a box that holds a rotation, which no type
+/// states (`work/onehome/an-enclosure-frame-holds-a-rotation-by-its-mints-and-no-type-states-it.md`).
+/// The plane the belly reads is the one the height is measured from: the
+/// same real only for a unit normal, which every caller passes (a conic's
+/// stored axis; `Over::of` stands the plane at `o + n·level`).
+///
+/// **Each end is met with its own reading in turn.** Where the side is
+/// decided the pick is a reading of that end, one real with it at an
+/// enclosure; where it is not (a conic parallel to the plane, its crest
+/// and trough alike), the selection hulls both readings, which straddles
+/// the plane, and the meet gives back the end's own. So at an enclosure
+/// an end is never wider than the height's own.
+///
+/// **At a point scalar the meet is the belly alone**, and there the two
+/// readings are two models: the height crosses the normal into the stated
+/// plane ([`Conic::along`]) and the belly reads the stored seam as it lies,
+/// whose departure from square puts the stored conic's far side about
+/// `u·a` off its stated plane. So a gate that compares the two extremes
+/// reads the height's own ([`own_extremes`]), not these.
 pub(crate) fn nearer_by_belly<T: Decide>((lo, hi): (T, T), belly: T) -> (T, T) {
     let crest_nearer = hi.abs() - lo.abs();
     let reach = T::meet_readings(belly, || hi.min(T::zero() - lo));
     (
-        crest_nearer.select_le_zero(lo, T::zero() - reach),
-        crest_nearer.select_le_zero(reach, hi),
+        T::meet_readings(crest_nearer.select_le_zero(lo, T::zero() - reach), || lo),
+        T::meet_readings(crest_nearer.select_le_zero(reach, hi), || hi),
     )
+}
+
+/// **A height's own extremes less `level`**, for a gate that compares the
+/// two extremes (`R` in the zero band, a conic parallel to the plane): the
+/// plane door's parallel gate and `conic_conic`'s slant for a pair in one
+/// plane. There both are `D` to within the band and nothing cancels, so
+/// the belly buys no digits, and at a point scalar it reads another model
+/// ([`nearer_by_belly`]'s docs): a plane `30ε` off a section's own reads
+/// missed through the height and crossed far round through the belly.
+pub(crate) fn own_extremes<T: Decide>(h: &Height<T>, level: T) -> (T, T) {
+    let (lo, hi) = h.extremes();
+    (lo - level, hi - level)
 }
 
 /// A first harmonic's range along a conic, in metres, and where its roots
@@ -2544,8 +2617,7 @@ impl<T: Decide> Range<T> {
     /// extreme nearer zero read as `belly` ([`Conic::belly_along`] across
     /// the plane at `level`), its crest at [`Height::crest`].
     fn along(h: Height<T>, level: T, belly: T) -> Self {
-        let (lo, hi) = h.extremes();
-        let (lo, hi) = nearer_by_belly((lo - level, hi - level), belly);
+        let (lo, hi) = nearer_by_belly(own_extremes(&h, level), belly);
         Self {
             lo,
             hi,
@@ -2583,13 +2655,15 @@ impl<T: Decide> Range<T> {
     }
 
     /// **Its two roots**, `[θ_hi + ψ, θ_hi − ψ]` about its crest: the
-    /// conic's own posing for a height along it, and for a harmonic solved
+    /// conic's own posing for a height along it, from the extremes as read
+    /// here, the nearer through the belly ([`Height::roots_from`]: main's
+    /// posing from the belly, kept), and for a harmonic solved
     /// in itself read from the extreme that has crossed the less, to its
     /// own relative precision. Where it does not cross, the extreme
     /// nearer zero, twice.
     fn roots(&self) -> [T; 2] {
         match self.roots {
-            RootsFrom::Along { h, level } => h.roots(level),
+            RootsFrom::Along { h, level } => h.roots_from(level, (self.lo, self.hi)),
             RootsFrom::Crossings { cross_lo, cross_hi } => {
                 geom::crest_roots(self.at_hi, (cross_lo, cross_hi))
             }
@@ -2877,6 +2951,73 @@ mod held_bound_rows {
             worst > 1e-9,
             "no pose here tells the derived centre from the true one ({worst:e})"
         );
+    }
+
+    /// **A shallow crossing of a far-centred conic reads its roots to the
+    /// belly's digits**, on both doors that pose them: `Range::along`
+    /// (`curve_pair`) and the plane door. A centre-held ellipse with its
+    /// centre `a` metres off, crossed `1e-9` and `1e-8` m deep at its seam
+    /// vertex by a plane tilted `0.3` and `1.2` rad, `a` from 1e3 to 1e6:
+    /// the half-chord must be `2·asin √(belly/2A)`, the belly read exactly
+    /// ([`Conic::belly_along`]), to `1e-14` of itself (the plane door's
+    /// depths stand 2 and 20 escalations deep, which it decides). Read by
+    /// [`Height::roots`] from `c₀ ∓ A` it stood off by 3.8e-9 m at 1e3 and
+    /// 5.4e-4 m at 1e6 (the review's `probe_far_roots`, m2), red here.
+    #[test]
+    fn a_shallow_crossing_of_a_far_centred_conic_reads_its_roots_from_the_belly() {
+        use crate::curve_face::plane_crossing::{
+            ConicPlaneMeet, PlaneCrossingLane, plane_crossing_lane,
+        };
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        for far in [1e3_f64, 1e4, 1e5, 1e6] {
+            let e = geom::Ellipse::new(
+                geom::Frame::new(
+                    Point3::new(-far, 0.3, 0.2),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                far,
+                0.5 * far,
+            );
+            let speed = 0.5 * far;
+            let vertex = e.point_at(0.0);
+            for tilt in [0.3_f64, 1.2] {
+                let n = Vec3::new(tilt.cos(), 0.0, tilt.sin());
+                let truth = |o: Point3<f64>| {
+                    let h = e.height_along(o, n);
+                    let belly = e.belly_along(o, n);
+                    (h, belly, 2.0 * (belly / (2.0 * h.swing())).sqrt().asin())
+                };
+                for depth in [1e-9, 1e-8] {
+                    let (h, belly, want) = truth(vertex - n * depth);
+                    let [f, g] = Range::along(h, 0.0, belly).roots();
+                    let along = 0.5 * geom::separation(f, g);
+                    assert!(
+                        (along - want).abs() <= 1e-14 * want,
+                        "a = {far:e}, tilt {tilt}, depth {depth:e}: Range::along's half-chord \
+                         stands {:.3e} m off the belly's",
+                        (along - want).abs() * speed
+                    );
+                }
+                for depth in [2.0 * band.escalate(), 20.0 * band.escalate()] {
+                    let o = vertex - n * depth;
+                    let (_, _, want) = truth(o);
+                    let door = match plane_crossing_lane(&Curve3::Ellipse(e), -0.1, 0.1, o, n, band)
+                    {
+                        PlaneCrossingLane::Conic(ConicPlaneMeet::Roots(Ok(r))) if r.len() == 2 => {
+                            0.5 * (r[1] - r[0])
+                        }
+                        other => panic!("a = {far:e}, depth {depth:e}: {other:?}"),
+                    };
+                    assert!(
+                        (door - want).abs() <= 1e-14 * want,
+                        "a = {far:e}, tilt {tilt}, depth {depth:e}: the plane door's half-chord \
+                         stands {:.3e} m off the belly's",
+                        (door - want).abs() * speed
+                    );
+                }
+            }
+        }
     }
 }
 

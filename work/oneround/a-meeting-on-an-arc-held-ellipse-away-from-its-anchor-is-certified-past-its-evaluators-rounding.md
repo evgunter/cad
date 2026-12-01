@@ -49,3 +49,16 @@ Of the fourteen, the base read four rightly, refused three and read seven wrongl
 3. **The stored seam out of square with the axis.** The doors take the frame as square (`conic.rs`, "A unit frame, by its type"). A frame minted square to its rounding (6.8e-17) departs from its plane by `a·|u·axis|·(1 − cos θ)` at θ from the anchor, which passes the band far from it (`work/onecopy/a-conics-harmonic-takes-its-stored-seam-as-square-to-its-axis.md`).
 
 None of the three is a reader of where the conic is; each is the box's question asked of nothing. A meter of the evaluator's running bound (`Conic::running_point`, `Height::running_at`) would answer the first cause only. It takes the frame as exact and meters no foreign point. Whatever this row decides, it decides for the four doors at once.
+
+## The plane door answers `Miss` where the exact belly says the stored curve crosses (2026-12-01, PR 7543's second delta read, N1)
+
+The probe is `review3/probe_miss.rs` (`analysis/oneround/conic-pair-readers/` on `oneround/conic-pair-readers-review` at `4dc4409c1`; output in `review3/out/miss.txt`). It takes an arc-held section minted from a skew axis and seam (`a` = 1e3, 1e6, 1e9; `b = 0.3a`) and a plane `30ε` off the section's own plane, on either side. It reads the plane door over a span of 10 m of arc either side of the anchor, the belly (`Conic::belly_along`, the stored seam as it lies, exact at `f64`) and the height's own extremes.
+
+On the side the far arc leans toward, the belly is positive: by the stored numbers the conic crosses that plane, far round from the anchor.
+- ε 1e-9, `a` = 1e9: belly +8.6e-9.
+- ε 1e-12, `a` = 1e6: belly +8.6e-12.
+- ε 1e-12, `a` = 1e9: belly +3.0e-11, which is `|D|`, a swing of about `u·a` that is all of the stored conic's departure.
+
+The height's own extremes stand at `−30ε` all round, because they take the frame as square. The door answers `ConicPlaneMeet::Miss` in every case, and main at `812374b83` answers the same. `Miss` is documented "the carrier definitely never meets the plane".
+
+So the door states a fact about the whole carrier, read on one model (the stated, squared conic), while it holds an exact reading on the other (the stored seam) that says the opposite. The span beside the anchor does miss. The crossing is megametres from the anchor, past the session box. This is cause 3 above, met by a parallel plane: the gate (`curve_face::pose::plane_conic`, the parallel arm, through `curve_pair::pose::own_extremes`) chooses the stated model and the span. What `Miss` promises past the box is this row's question.

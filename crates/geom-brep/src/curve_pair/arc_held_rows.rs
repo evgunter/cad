@@ -276,318 +276,6 @@ const REFUSING: &[(Listed, &str)] = &[
     (
         (
             1e-12,
-            "in-plane circle",
-            1e6,
-            false,
-            0.3,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "in-plane circle",
-            1e6,
-            false,
-            5.0,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "in-plane circle",
-            1e6,
-            true,
-            0.3,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "in-plane circle",
-            1e6,
-            true,
-            5.0,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "in-plane circle",
-            1e9,
-            false,
-            0.3,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "in-plane circle",
-            1e9,
-            false,
-            5.0,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "in-plane circle",
-            1e9,
-            true,
-            0.3,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "in-plane circle",
-            1e9,
-            true,
-            5.0,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e6,
-            false,
-            0.3,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e6,
-            false,
-            5.0,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e6,
-            true,
-            0.3,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e9,
-            false,
-            0.3,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e9,
-            false,
-            5.0,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e9,
-            true,
-            0.3,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e9,
-            true,
-            5.0,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-6,
-            "in-plane circle",
-            1e9,
-            false,
-            0.3,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-6,
-            "in-plane circle",
-            1e9,
-            false,
-            5.0,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-6,
-            "small ellipse",
-            1e9,
-            true,
-            0.3,
-            "Interval",
-            true,
-            "Tangency",
-        ),
-        UNREAD,
-    ),
-    (
-        (
-            1e-6,
-            "small ellipse",
-            1e9,
-            true,
-            5.0,
-            "Interval",
-            true,
-            "Tangency",
-        ),
-        UNREAD,
-    ),
-    (
-        (
-            1e-9,
-            "two in one plane",
-            1e6,
-            false,
-            0.3,
-            "Interval",
-            true,
-            "curve_pair_pose_swing",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-9,
-            "two in one plane",
-            1e6,
-            false,
-            5.0,
-            "Interval",
-            true,
-            "curve_pair_pose_swing",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-9,
-            "two in one plane",
-            1e6,
-            true,
-            5.0,
-            "Interval",
-            true,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-6,
-            "two in one plane",
-            1e9,
-            false,
-            0.3,
-            "Interval",
-            true,
-            "curve_pair_pose_swing",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-6,
-            "two in one plane",
-            1e9,
-            false,
-            5.0,
-            "Interval",
-            true,
-            "curve_pair_pose_swing",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
             "circle across",
             1e6,
             true,
@@ -3283,6 +2971,47 @@ fn two_arc_held(slow: bool) {
     };
     for family in families {
         all_listed_met(family, &met);
+    }
+}
+
+/// **PROBE** two arc-held ellipses in one plane, the suspects' family G.
+#[test]
+fn zz_probe_g_coplanar() {
+    use geom_core::Affine3;
+    for a in [1e6_f64, 1e7, 1e8, 1e9] {
+        let b = 0.3 * a;
+        let e = section(a, b);
+        let ce = Curve3::Ellipse(e);
+        let n = e.axis();
+        for s in [0.0, 0.3, -3.0] {
+            let theta = s / b;
+            let p = e.point_at(theta);
+            let half = 10.0 / b;
+            let span = (theta - half, theta + half);
+            let m = Affine3::rotation_about_axis(p, n, 0.7);
+            let other = Curve3::Ellipse(Ellipse::anchored(
+                m.transform_point(Point3::new(ANCHOR.0, ANCHOR.1, ANCHOR.2)),
+                m.transform_vec(v(AXIS)),
+                m.transform_vec(v(TOWARD)),
+                a,
+                b,
+            ));
+            let (at, at_i) = read(&ce, span, &other, span);
+            let show = |r: &Read| match r {
+                Ok(v) => format!(
+                    "{} pts, off {:?}",
+                    v.len(),
+                    v.iter().map(|q| (*q - p).norm()).collect::<Vec<_>>()
+                ),
+                Err(f) => brief(f),
+            };
+            eprintln!(
+                "PROBEG eps {:e} a {a:e} s {s}: f64 {} | iv {}",
+                band().zero(),
+                show(&at),
+                show(&at_i)
+            );
+        }
     }
 }
 

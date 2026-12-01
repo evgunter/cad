@@ -508,16 +508,9 @@ fn axis_offset<T: Decide>(at_mid: T, half_drift: T, band: Band) -> Result<Pose<T
 }
 
 /// **A residual read as one value** on `name`: `value` to within `spread`
-/// everywhere on the span ([`crate::roots::spread_readings`]).
-#[derive(Clone, Copy, Debug)]
-enum Constant {
-    /// Definitely one-signed: the span and the surface do not meet.
-    Apart,
-    /// In the zero band all round: the span lies on the surface.
-    Lies,
-    /// Any other reading, a straddle, with its diagnostics.
-    Straddle(Indeterminate),
-}
+/// everywhere on the span ([`crate::roots::spread_readings`]), decided as
+/// `curve_pair`'s two extremes are ([`crate::curve_pair::pose::TwoEnds`]).
+use crate::curve_pair::pose::TwoEnds as Constant;
 
 /// The one reading of a constant residual ([`Constant`]) decided as
 /// `name`, the spread's gap refusing on `rung`.
@@ -531,7 +524,8 @@ fn constant_residual_as<T: Decide>(
 }
 
 /// [`constant_residual_as`] for a residual whose least and greatest are
-/// read apart, `(lo, hi)`: each decided under `name`.
+/// read apart, `(lo, hi)`: the one reading of two extremes
+/// ([`crate::curve_pair::pose::ends_as`]), a gap refusing on `rung`.
 ///
 /// # Errors
 ///
@@ -539,19 +533,10 @@ fn constant_residual_as<T: Decide>(
 fn extremes_residual_as<T: Decide>(
     name: &'static str,
     rung: PoseRung,
-    (lo, hi): (T, T),
+    ends: (T, T),
     band: Band,
 ) -> Result<Constant, PoseRefusal> {
-    let read = |x: T| {
-        geom_core::k_stats::decide_reported(name, Margin::of(x), band)
-            .map_err(PoseRefusal::in_band(rung))
-    };
-    let (below, above) = (read(lo)?, read(hi)?);
-    Ok(match (below.sign, above.sign) {
-        (Sign::Positive, _) | (_, Sign::Negative) => Constant::Apart,
-        (Sign::Zero, Sign::Zero) => Constant::Lies,
-        _ => Constant::Straddle(straddle(name, below, above, band)),
-    })
+    crate::curve_pair::pose::ends_as(name, ends, band).map_err(PoseRefusal::in_band(rung))
 }
 
 impl Constant {
@@ -896,16 +881,13 @@ pub(super) fn plane_conic<T: Decide>(
     match decide("curve_face_pose_plane_parallel", Margin::of(r), band)
         .map_err(PoseRefusal::in_band(PoseRung::PlaneParallel))?
     {
-        // Parallel, the extremes are `d₀` within the zero band and cancel
-        // nothing, so the height's own are read, not the belly: the belly
-        // reads the stored seam as it lies, which leaves the stated plane
-        // by its departure from square (about `u·a`), and past `30ε` that
-        // swing crosses a plane the span misses, far round the conic.
+        // Parallel: a gate that compares the two extremes reads the
+        // height's own ([`crate::curve_pair::pose::own_extremes`]).
         Sign::Zero => {
             return Ok(extremes_residual_as(
                 "curve_face_pose_plane_offset",
                 PoseRung::PlaneParallel,
-                height.extremes(),
+                crate::curve_pair::pose::own_extremes(&height, T::zero()),
                 band,
             )?
             .pose(PoseRung::PlaneParallel)?);
@@ -918,7 +900,12 @@ pub(super) fn plane_conic<T: Decide>(
     // trough where farther. Its side is the sign of the far extreme, the
     // trough's `lo` below the plane or the crest's `hi` above it, a
     // reading of the height at its own magnitude (about the diameter's
-    // reach, `2R`).
+    // reach, `2R`). At a point scalar it is at least `R` past the plane,
+    // which the parallel gate decided past the band, so it never refuses
+    // there; at an enclosure it is the constant's enclosure plus the
+    // swing's, and the constant's width (about `u` of the plane's offset
+    // from the stored point, `1e-10` m at a megametre) is not bounded by
+    // `R`'s margin, so the refusal stays.
     let extreme = || -> Result<T, PoseRefusal> {
         let crest = height.crest();
         let at = match decide_nonzero(
@@ -948,7 +935,10 @@ pub(super) fn plane_conic<T: Decide>(
     match belly {
         Ok(Sign::Negative) => Ok(Pose::Apart),
         Ok(Sign::Positive) => {
-            let [falling, rising] = height.roots(T::zero());
+            // Posed from the extremes as read, the nearer through the
+            // belly, so a shallow crossing of a far-centred conic reads its
+            // half-chord to the belly's digits ([`geom::Height::roots_from`]).
+            let [falling, rising] = height.roots_from(T::zero(), (lo, hi));
             Ok(Pose::Isolated(Form(Formed::PlaneConic {
                 roots: [turn.near(falling, near), turn.near(rising, near)],
             })))
