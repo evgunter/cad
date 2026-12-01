@@ -25,8 +25,18 @@ use crate::rows::{RadiusMint, RadiusSite};
 
 /// **A radius decided positive on a band** (the module docs). The field
 /// is private; [`Radius::of`] mints it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Radius<T>(Size<T>);
+
+/// A radius renders as its number: the witness is the same value, so a
+/// reading of a surface by its `Debug` (a digest, a memo key, a
+/// refusal's payload) is the one it was when the field was a bare
+/// scalar.
+impl<T: Real> core::fmt::Debug for Radius<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.get().fmt(f)
+    }
+}
 
 /// **A number that is not a surface's radius**.
 #[derive(Clone, Debug, PartialEq)]
