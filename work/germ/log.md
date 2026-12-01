@@ -2259,3 +2259,10 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - the `Ruling::blend` NaN centre (R2).
   - **Fix pass sent to the lane:** F1–F8. Rows to file: `EdgeBlend` double storage; Q8's corner ring decided twice; P3's margin spelled in two crates; `corner_at`'s folding.
   - Record: `germ-s2-review/adjudication.md`. Both reviewers confirm on the fix head (H tier).
+- 2026-12-01 10:30 — **S2 fix pass frozen** at `40742f38c0`.
+  - F1–F8 are in `6fae1b96b0`. Main was merged twice.
+  - The mutants C1, M5, X1, O4, E1 and F1m are red.
+  - Two rows filed: `EdgeBlend` double storage, and the corner ring decided twice.
+  - Hosted reds are main's: the tess-lint baseline pin, the 1e-12 prism-corner and true-ruling rows, and the topo cone frame census (30 vs 29, already tracked on main).
+  - Two of main's rows exceed the fast-set bar. They are left to main.
+  - **Confirmations dispatched** to R1 (Fable) and R2 (Opus), both resumed with their context.
