@@ -143,6 +143,7 @@ mod swept;
 // module whose docs say it is not one.
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
+#[allow(clippy::disallowed_methods, reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)")]
 pub mod test_support;
 
 /// What every sweep refuses a profile with no loops in: the empty
