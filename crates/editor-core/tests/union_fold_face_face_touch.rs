@@ -467,9 +467,13 @@ fn assert_far_off_refuses_as_the_frame_cost(
     let (doc, u) = union_over(doc.clone(), members);
     let ev = run(&doc);
     let got = failure(&ev, u);
+    let error = match got {
+        Some(editor_core::NodeErrorKind::Boolean { error, .. }) => Some(&**error),
+        _ => None,
+    };
     let pinned = matches!(
-        got,
-        Some(editor_core::NodeErrorKind::Boolean(topo::BooleanError::ResultInvalid { findings }))
+        error,
+        Some(topo::BooleanError::ResultInvalid { findings })
             if !findings.as_slice().is_empty()
                 && findings.as_slice().iter().all(|f| matches!(
                     f,

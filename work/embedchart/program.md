@@ -21,12 +21,10 @@ through a vertex (`through_read`), and the iso circles (`iso_circle`,
 `iso_is_circle`). Cones and apexes are not this track's: they stay on
 EMBED until its cone unit (PR 7605) is decided.
 
-It builds on EMBED's unit
-`a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero`
-(PR 7464, `embed/clip-vertex`), which reads a side through a vertex
-and is in `origin/embed/wave3-land` (tip `711248214a`). This track
-stacks on that branch rather than wait for it to merge. Slate and
-order: `plan.md`.
+It builds on EMBED's clip-vertex unit (PR 7464), which reads a side
+through a vertex and is on main; what that unit left is this track's
+row `a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero`.
+Slate and order: `plan.md`.
 
 The measure is EMBED's: the per-solid census through the gate on
 `origin/embed/gate-measure`, and the tour walk (`cargo run --example
@@ -38,7 +36,7 @@ exit.
 Two cautions learned this week. Main's `topo::mirror_body` carries no
 pcurve rows, so a mirrored fixture completes its image's rows
 (`topo::test_support::completed`, or the suite file's `mirrored_across`
-helper once EMBED's landing is in), or every pair refuses. The
+helper), or every pair refuses. The
 conic-centre census (`scripts/conic_centre_census.py --check`, fed the
 gate's clippy JSON as `ci.yml` does) is not run by
 `scripts/run-gates.sh`, so it goes on every merge list.

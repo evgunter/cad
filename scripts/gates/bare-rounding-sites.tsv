@@ -7,9 +7,6 @@ crates/editor-core/src/mate/value.rs	prod	1	pose
 crates/editor-core/src/mate/value.rs	test	2	oracle
 crates/editor-core/src/placement.rs	test	1	oracle
 crates/editor-core/src/range.rs	test	1	oracle
-crates/editor-core/src/resolve/pick.rs	prod	6	re-pose
-crates/editor-core/src/resolve/pick.rs	test	4	oracle
-crates/editor-core/src/test_support.rs	prod	1	fixture
 crates/editor-core/tests/asm2a_instantiate.rs	test	2	oracle
 crates/editor-core/tests/intent_s2_c_world.rs	test	1	oracle
 crates/editor-core/tests/intent_s3_a_poses.rs	test	3	oracle
@@ -17,7 +14,6 @@ crates/editor-core/tests/m10_1_r2_probes.rs	test	1	oracle
 crates/editor-core/tests/m10_3_r1_probes_interval.rs	test	1	oracle
 crates/editor-core/tests/m4_pr2_eval.rs	test	1	oracle
 crates/editor-core/tests/msolve6_part_extent.rs	test	1	oracle
-crates/editor-core/tests/pick3_early_out.rs	test	2	oracle
 crates/editor-core/tests/review_gui1_r1.rs	test	1	oracle
 crates/editor-core/tests/review_m4_pr2.rs	test	2	oracle
 crates/geom-brep/src/carrier_net.rs	test	1	oracle
@@ -95,7 +91,7 @@ crates/geom-brep/tests/edge_extent_bounds.rs	test	1	oracle
 crates/geom-brep/tests/flat_cone_harmonic_images.rs	test	1	oracle
 crates/geom-brep/tests/flat_cone_tilted_ellipse.rs	test	1	oracle
 crates/geom-brep/tests/interior_iso_review.rs	test	1	oracle
-crates/geom-brep/tests/intersect_table.rs	test	2	oracle
+crates/geom-brep/tests/intersect_table.rs	test	1	oracle
 crates/geom-brep/tests/m5_pr7_ssi.rs	test	4	oracle
 crates/geom-brep/tests/mesh12_saturated_span.rs	test	1	oracle
 crates/geom-brep/tests/offa_r1_probes.rs	test	2	oracle

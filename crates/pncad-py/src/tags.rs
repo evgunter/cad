@@ -1147,7 +1147,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::Split(inner) => Some(split_op_error_tag(inner)),
         NodeErrorKind::ContactCarry { .. } => None,
         NodeErrorKind::Blend { error, .. } => Some(blend_error_tag(error)),
-        NodeErrorKind::Boolean(inner) => Some(boolean_error_tag(inner.kind())),
+        NodeErrorKind::Boolean { error: inner, .. } => Some(boolean_error_tag(inner.kind())),
         NodeErrorKind::Transform(inner) | NodeErrorKind::Mirror(inner) => {
             Some(transform_error_tag(inner))
         }
@@ -1581,6 +1581,8 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::RepeatedEdge { .. } => "repeated_edge",
         BlendError::NonpositiveSize { .. } => "nonpositive_size",
         BlendError::SizeBeyondRange { .. } => "size_beyond_range",
+        BlendError::ComputedSize { .. } => "computed_size",
+        BlendError::CornerRing { .. } => "corner_ring",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
         BlendError::UnsupportedGeometry { .. } => "unsupported_geometry",
         BlendError::BodyNotIntact { .. } => "body_not_intact",
@@ -2901,9 +2903,9 @@ pub fn eval_reason_tag(reason: EvalReason) -> &'static str {
 /// four projected fields do not carry and the message states, the
 /// `product` door's convention.
 ///
-/// `ambiguous` is the certified tie BETWEEN FACES: the survivors of
-/// the interval order name more than one face and nothing orders
-/// them, so the door names them all and chooses none. The word is the
+/// `ambiguous` is the tie BETWEEN FACES: the front the run's band
+/// leaves unordered names more than one face, so the door names them
+/// all and chooses none. The word is the
 /// one [`interrogate_error_tag`] already answers with for "this
 /// denotes more than one thing" — one fact, one tag, whichever door a
 /// caller meets it at — and its payload, the tied hits, crosses as

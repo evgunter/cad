@@ -850,16 +850,17 @@ class HitTestError(PncadError):
     before reading anything. It names two documents, which the fields
     below cannot carry and the message states.
 
-    `ambiguous` is the certified tie BETWEEN FACES, and it is the one
-    to read twice. The ray met several faces whose `t` intervals
-    overlap — a cube's shared edge, a corner, a face met edge-on in
-    front of a transversal one — so the arithmetic does not say which
-    is in front and nothing else is allowed to: neither the width of a
-    claim, nor where the model sits, nor the order the targets were
-    offered in. The door names them all, on `hits`, one `PickHit` per
-    tied face; each is TRUE, and the list is complete. Several
-    triangles of ONE face are not this — they are one answer, with the
-    hull of their intervals.
+    `ambiguous` is the tie BETWEEN FACES, and it is the one to read
+    twice. The ray met several faces the run's band does not order —
+    each crossing within K·ε of another's face, as at a cube's shared
+    edge, a corner, or two coincident faces — so nothing says which is
+    in front and nothing else is allowed to: neither where the model
+    sits nor the order the targets were offered in. The door names
+    them all, on `hits`, one `PickHit` per tied face; each is TRUE, and
+    the list is complete. Several triangles of ONE face are not this —
+    they are one answer, at the least `t` among them. A face is met at
+    any slope; a ray lying exactly in a face's plane crosses nothing
+    there, and the face's edges and neighbours answer.
 
     `unnamed` is a KERNEL BUG report — the node evaluated and the
     entity has no name in its table — and it carries the entity's
@@ -5811,35 +5812,11 @@ class PickHit:
     def t(self) -> float:
         """The ray parameter of the hit, in units of the ray's own
         `|direction|` — a bare float, not a distance, unless the ray
-        was given a unit direction. `point` is the dimensioned answer."""
+        was given a unit direction. `point` is the dimensioned answer.
 
-    @property
-    def t_lo(self) -> float:
-        """The lower end of the hit parameter's certified interval, in
-        the same units as `t`, and `t_lo <= t <= t_hi` always.
-
-        The kernel orders two candidates only when one interval lies
-        wholly below the other. Where the intervals OVERLAP the
-        geometry has not said which surface is in front, and the
-        NARROWER interval wins — the better-certified claim — before
-        position is looked at at all. So this and `t_hi` say how wide
-        a claim the hit is, not a second answer, and they are what
-        decided it against its neighbours.
-
-        The enclosure is conditional: `[t_lo, t_hi]` contains the
-        parameter of the true crossing when that crossing is a point
-        of the closed triangle. The interval is always centred on the
-        point the kernel answers, which is always on the triangle.
-
-        The parameter is the parameter of the ray you passed. An
-        affine map carries a ray's parameter with it: a ray mapped
-        into another frame is at `t` where the ray it came from is at
-        `t`, mapped, so a hit found on the mapped ray is at the same
-        `t`, `t_lo` and `t_hi` on the original."""
-
-    @property
-    def t_hi(self) -> float:
-        """The upper end of that interval. See `t_lo`."""
+        The parameter is of the ray you passed: an affine map carries a
+        ray's parameter with it, so a hit found on a ray mapped into
+        another frame is at the same `t` on the original."""
 
     @property
     def point(self) -> tuple[Length, Length, Length]:
@@ -6180,9 +6157,9 @@ class Evaluation:
 
         A MISS is `None`, and it is typed: the ray hitting no offered
         triangle is not a failure, and a failure is never flattened
-        into it. Ties are broken totally — the winner minimizes
-        `(t, position in targets, triangle position)` — so a ray down a
-        shared edge answers the same face every time.
+        into it. A tie is not broken: faces the run's band does not
+        order (a ray down a cube's shared edge) raise `ambiguous` naming
+        every one of them.
 
         Raises `HitTestError`, typed: the pairing refusal
         (`evaluation_of_another_document`) for a target built from an
