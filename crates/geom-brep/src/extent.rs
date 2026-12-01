@@ -1014,27 +1014,64 @@ pub fn decide_at_lever<T: geom_core::Decide>(
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    use geom_core::k_stats::{decide_reported, straddle};
     match lever {
-        LeverBounds::Exact(arm) => decide_reported(names.0, margin(arm), band),
-        LeverBounds::Between { below, above } => {
-            let lower = decide_reported(names.0, margin(below), band)?;
-            let upper = decide_reported(names.0, margin(above), band)?;
-            if lower.sign == upper.sign {
-                return Ok(if lower.sign == geom_core::Sign::Zero {
-                    upper
-                } else {
-                    lower
-                });
-            }
-            let (lo, hi) = if lower.sign < upper.sign {
-                (lower, upper)
-            } else {
-                (upper, lower)
-            };
-            Err(straddle(names.1, lo, hi, band))
-        }
+        LeverBounds::Exact(arm) => geom_core::k_stats::decide_reported(names.0, margin(arm), band),
+        LeverBounds::Between { below, above } => agreed(names, margin(below), margin(above), band),
     }
+}
+
+/// [`decide_at_lever`] of a reading set by two lengths at once, each
+/// known exactly or from both sides: read once where both are exact,
+/// else at the two bounds from below together and at the two from
+/// above together, a verdict only where they agree.
+///
+/// # Errors
+///
+/// As [`decide_at_lever`].
+pub fn decide_at_levers<T: geom_core::Decide>(
+    names: (&'static str, &'static str),
+    (a, b): (LeverBounds<T>, LeverBounds<T>),
+    margin: impl Fn(Lever<T>, Lever<T>) -> geom_core::Margin<T>,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+    match (a, b) {
+        (LeverBounds::Exact(a), LeverBounds::Exact(b)) => {
+            geom_core::k_stats::decide_reported(names.0, margin(a, b), band)
+        }
+        _ => agreed(
+            names,
+            margin(a.below(), b.below()),
+            margin(a.above(), b.above()),
+            band,
+        ),
+    }
+}
+
+/// One reading taken at a length's bound from below (`lower`) and from
+/// above (`upper`): the agreed verdict, a definite sign's reading the one
+/// from below and a Zero's the one from above, or their straddle.
+fn agreed<T: geom_core::Decide>(
+    names: (&'static str, &'static str),
+    lower: geom_core::Margin<T>,
+    upper: geom_core::Margin<T>,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+    use geom_core::k_stats::{decide_reported, straddle};
+    let lower = decide_reported(names.0, lower, band)?;
+    let upper = decide_reported(names.0, upper, band)?;
+    if lower.sign == upper.sign {
+        return Ok(if lower.sign == geom_core::Sign::Zero {
+            upper
+        } else {
+            lower
+        });
+    }
+    let (lo, hi) = if lower.sign < upper.sign {
+        (lower, upper)
+    } else {
+        (upper, lower)
+    };
+    Err(straddle(names.1, lo, hi, band))
 }
 
 /// A length known exactly.

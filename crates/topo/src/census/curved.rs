@@ -29,7 +29,7 @@ use super::{CensusSubject, CensusUnsupportedCause, ValidationError};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId};
 use crate::geometry::PointKey;
-use crate::star::corner::Leaving;
+use crate::validate::WedgeSide;
 
 /// An edge's certified curve as these lanes read it.
 struct Read<T: Real> {
@@ -211,14 +211,12 @@ pub(super) fn tangent_on_interior<T: Decide>(
     q: Point3<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
-) -> Option<Option<Leaving<T>>> {
+) -> Option<Option<WedgeSide<T>>> {
     let tangent = edge_tangent_at(body, e, q, band, errors)?;
-    let reach = crate::cover::departure_reach(body, body.proven_edge(e), q)?;
-    Some(tangent.map(|tangent| Leaving {
-        dir: geom_core::UnitVec3::squared(tangent.dir()),
-        reach,
-        bend: None,
-    }))
+    let reach = crate::cover::edge_reach_bounds(body, body.proven_edge(e), q)?;
+    Some(
+        tangent.map(|tangent| WedgeSide::along(geom_core::UnitVec3::squared(tangent.dir()), reach)),
+    )
 }
 
 /// An edge's unit tangent at a point, along its plus half

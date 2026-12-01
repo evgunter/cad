@@ -178,8 +178,6 @@ pub struct CornerArm<T: Real> {
     bounds: LeverBounds<T>,
     /// Both reaches it was built from are finite lengths.
     finite: bool,
-    /// The point both reaches were read from.
-    from: EdgeReach<T>,
 }
 
 impl<T: Real> CornerArm<T> {
@@ -203,35 +201,6 @@ impl<T: Real> CornerArm<T> {
         Self {
             bounds: a.min(b),
             finite: a.is_finite() && b.is_finite(),
-            from: own,
-        }
-    }
-
-    /// **The arm of a bound against a divider**: the turn between an edge
-    /// with reach `bound` and a direction drawn inside a corner whose arm
-    /// is `divider`. The divider has no extent of its own and reads the
-    /// part it is used over: where the bound is one of that corner's two,
-    /// the corner's arm, which the lesser of the two already is (the
-    /// corner's arm is no longer than either of its reaches); otherwise
-    /// the lesser of the bound's reach and the corner's arm.
-    ///
-    /// # Panics
-    ///
-    /// As [`Self::of`], where the bound and the corner were read from
-    /// different points.
-    #[must_use]
-    pub fn beside_divider(bound: EdgeReach<T>, divider: Self) -> Self {
-        assert!(
-            bound.read_from_one_point(divider.from),
-            "a divider's arm against a bound read from another point: {:?} and {:?}",
-            bound.from(),
-            divider.from.from()
-        );
-        let b = bound.bounds();
-        Self {
-            bounds: b.min(divider.bounds),
-            finite: b.is_finite() && divider.finite,
-            from: bound,
         }
     }
 
@@ -242,7 +211,6 @@ impl<T: Real> CornerArm<T> {
         Self {
             bounds,
             finite: bounds.is_finite(),
-            from: EdgeReach::fixture(bounds),
         }
     }
 }

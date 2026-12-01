@@ -40,9 +40,6 @@ pub(crate) type Aim<T> = Leaving<T, AimReach<T>>;
 pub(crate) enum AimReach<T: Real> {
     /// An edge's reach from the vertex.
     Edge(EdgeReach<T>),
-    /// A direction drawn inside a corner, with that corner's arm: it has
-    /// no extent of its own ([`CornerArm::beside_divider`]).
-    Divider(CornerArm<T>),
     /// A direction with neither: a divider of a sector that does not yet
     /// carry its corner's arm (the boolean's, until
     /// `work/oneround/the-bound-side-reading-takes-the-departure-record.md`),
@@ -87,19 +84,6 @@ impl<T: Real> Leaving<T> {
     }
 }
 
-impl<T: Real, R> Leaving<T, R> {
-    /// The same edge's direction the other way along it, from a point
-    /// inside it: its reach and its curvature vector are the edge's.
-    #[must_use]
-    pub(crate) fn reversed(self) -> Self {
-        Leaving {
-            dir: self.dir.reversed(),
-            reach: self.reach,
-            bend: self.bend,
-        }
-    }
-}
-
 impl<T: Real> Aim<T> {
     /// This direction placed at `at`, a corner's point: an edge's reach
     /// read from there ([`EdgeReach::read_from`]).
@@ -114,15 +98,6 @@ impl<T: Real> Aim<T> {
         }
     }
 
-    /// A direction drawn inside a corner whose arm is `corner`.
-    pub(crate) fn divider(d: UnitVec3<T>, corner: CornerArm<T>) -> Self {
-        Leaving {
-            dir: d,
-            reach: AimReach::Divider(corner),
-            bend: None,
-        }
-    }
-
     /// A direction with no edge behind it.
     pub(crate) fn bare(d: UnitVec3<T>) -> Self {
         Leaving {
@@ -134,14 +109,11 @@ impl<T: Real> Aim<T> {
 }
 
 /// **The arm a direction's side of a bound is read at**: the corner the
-/// two make, the lesser of their reaches ([`CornerArm::of`]); against a
-/// divider, the divider's corner's arm, no longer than the bound's reach
-/// ([`CornerArm::beside_divider`]); the bound's own reach where the
-/// direction carries neither.
+/// two make, the lesser of their reaches ([`CornerArm::of`]); the
+/// bound's own reach where the direction has none.
 fn pair_arm<T: Real>(bound: EdgeReach<T>, own: AimReach<T>) -> CornerArm<T> {
     match own {
         AimReach::Edge(own) => CornerArm::of(bound, own),
-        AimReach::Divider(corner) => CornerArm::beside_divider(bound, corner),
         AimReach::Bare => CornerArm::of(bound, bound),
     }
 }
@@ -230,60 +202,34 @@ pub(crate) fn corner_holds<T: Decide, E>(
         .map_err(&refuse)
     };
     let (dd, od, bd) = (d.dir.get(), out.dir.get(), back.dir.get());
-    // Each side is read in full before the turn asks for it, and kept
-    // as read: a side the turn does not need (the other already decides
-    // the answer) refuses nothing.
     let at_out = pair_arm(out.reach, d.reach);
-    let s1 = match sign(names.after_leaving(), n.dot(od.cross(dd)), at_out) {
-        Ok(Sign::Zero) if sign(names.straight(), od.dot(dd), at_out)? == Sign::Positive => {
-            match past(out, at_out, n.cross(od))? {
-                None => return Ok(Holds::Along),
-                Some(Sign::Zero) => return Ok(Holds::Tied { along_out: true }),
-                Some(s) => Ok(s),
-            }
+    let mut s1 = sign(names.after_leaving(), n.dot(od.cross(dd)), at_out)?;
+    if s1 == Sign::Zero && sign(names.straight(), od.dot(dd), at_out)? == Sign::Positive {
+        match past(out, at_out, n.cross(od))? {
+            None => return Ok(Holds::Along),
+            Some(Sign::Zero) => return Ok(Holds::Tied { along_out: true }),
+            Some(s) => s1 = s,
         }
-        read => read,
-    };
+    }
     let at_back = pair_arm(back.reach, d.reach);
-    let s2 = match sign(names.before_arriving(), n.dot(dd.cross(bd)), at_back) {
-        Ok(Sign::Zero) if sign(names.straight(), bd.dot(dd), at_back)? == Sign::Positive => {
-            match past(back, at_back, bd.cross(n))? {
-                None => Ok(Sign::Zero),
-                Some(Sign::Zero) => return Ok(Holds::Tied { along_out: false }),
-                Some(s) => Ok(s),
-            }
+    let mut s2 = sign(names.before_arriving(), n.dot(dd.cross(bd)), at_back)?;
+    if s2 == Sign::Zero && sign(names.straight(), bd.dot(dd), at_back)? == Sign::Positive {
+        match past(back, at_back, bd.cross(n))? {
+            None => {}
+            Some(Sign::Zero) => return Ok(Holds::Tied { along_out: false }),
+            Some(s) => s2 = s,
         }
-        read => read,
-    };
-    let positive = |s: &Result<Sign, E>| matches!(s, Ok(Sign::Positive));
-    let decided = |s: &Result<Sign, E>| s.is_ok();
-    // Inside both sides; inside either. Either is answered where one
-    // side reads inside, or both read; both where one reads outside, or
-    // both read.
-    let both = |s1: Result<Sign, E>, s2: Result<Sign, E>| -> Result<bool, E> {
-        if (decided(&s1) && !positive(&s1)) || (decided(&s2) && !positive(&s2)) {
-            return Ok(false);
-        }
-        s1?;
-        s2?;
-        Ok(true)
-    };
-    let either = |s1: Result<Sign, E>, s2: Result<Sign, E>| -> Result<bool, E> {
-        if positive(&s1) || positive(&s2) {
-            return Ok(true);
-        }
-        s1?;
-        s2?;
-        Ok(false)
-    };
+    }
+    let either = s1 == Sign::Positive || s2 == Sign::Positive;
+    let both = s1 == Sign::Positive && s2 == Sign::Positive;
     let arm = CornerArm::of(out.reach, back.reach);
     let holds = match sign(names.turn(), n.dot(od.cross(bd)), arm)? {
-        Sign::Positive => both(s1, s2)?,
-        Sign::Negative => either(s1, s2)?,
+        Sign::Positive => both,
+        Sign::Negative => either,
         Sign::Zero if sign(names.straight(), od.dot(bd), arm)? == Sign::Positive => {
-            wraps()? || both(s1, s2)?
+            wraps()? || both
         }
-        Sign::Zero => either(s1, s2)?,
+        Sign::Zero => either,
     };
     Ok(if holds { Holds::In } else { Holds::Out })
 }
