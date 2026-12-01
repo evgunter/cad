@@ -558,8 +558,9 @@ pub fn triple_product(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> Expansion {
 /// value clears the a-priori bound `(7 + 56u)·u` times the permanent
 /// (the sum of the absolute values of its six products), `u = 2⁻⁵³`
 /// (Shewchuk 1997, `o3derrboundA`). The direction's row is not a
-/// difference here, which only removes error. Otherwise the sign is the
-/// exact expansion's, `[dir, p, q] − [dir, p, o] − [dir, o, q]`
+/// difference here, which only removes error. Where every term of the
+/// determinant has a zero factor the value is zero exactly. Otherwise
+/// the sign is the exact expansion's, `[dir, p, q] − [dir, p, o] − [dir, o, q]`
 /// ([`triple_product`]).
 ///
 /// Swapping `p` and `q` negates the value exactly, so the answer is
@@ -592,6 +593,16 @@ pub fn line_side(
         if det < -bound {
             return Some(Ordering::Less);
         }
+    }
+    // Exactly zero where every term has a zero factor: a difference
+    // rounds to zero only where it is zero, so this reads the real
+    // terms, and it is the common case of a ray along an axis or in an
+    // axis plane, which would otherwise escalate every time.
+    let zero = [(0, 1, 2), (1, 2, 0), (2, 0, 1)].iter().all(|&(i, j, k)| {
+        dir[i] == 0.0 || ((u[j] == 0.0 || v[k] == 0.0) && (u[k] == 0.0 || v[j] == 0.0))
+    });
+    if zero {
+        return Some(Ordering::Equal);
     }
     let mut exact = triple_product(dir, p, q);
     exact.add_expansion(&triple_product(dir, p, o).negated());
@@ -691,6 +702,33 @@ mod tests {
             off_the_line[usize::from(want.is_eq())] += 1;
         }
         assert!(off_the_line[0] > 0, "every draw was on the line");
+        // Small integers, many of them zero: the exact-zero reading
+        // agrees with the expansion, a third of them at a far scale.
+        let mut small = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            #[allow(clippy::cast_precision_loss)]
+            let x = ((seed >> 40) % 4) as f64;
+            x - 1.0
+        };
+        for k in 0..4000 {
+            let scale = if k % 3 == 0 { 1e17 } else { 1.0 };
+            let [dir, o, p, q] = [0; 4].map(|_| [small(), small(), small()]);
+            let o = o.map(|x| x * scale);
+            let mut exact = triple_product(dir, p, q);
+            exact.add_expansion(&triple_product(dir, p, o).negated());
+            exact.add_expansion(&triple_product(dir, o, q).negated());
+            let want = exact
+                .components()
+                .last()
+                .map_or(core::cmp::Ordering::Equal, |top| top.total_cmp(&0.0));
+            assert_eq!(
+                line_side(dir, o, p, q),
+                Some(want),
+                "{dir:?} {o:?} {p:?} {q:?}"
+            );
+        }
     }
 
     /// **The estimate sums from the smallest component**
