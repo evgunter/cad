@@ -162,11 +162,9 @@ for eps in ["1e-9", "1e-12"]:
 import subprocess, sys, os
 R='/home/user/cad/'
 M = {
- 'M1-diameter-or-packed-norm': ('crates/topo/src/star/departure.rs',
-   '''                let reach = crate::cover::edge_reach(body, edge, base).unwrap_or_else(|| {
-                    unreachable!("{he:?}'s edge is certified, so its reach is read")
-                });''',
-   '''                let reach = EdgeReach::of_chord(base, base + tangent.get() * extent.length());'''),
+ 'M1-diameter-or-packed-norm': ('crates/geom-brep/src/extent.rs',
+   '''            bounds: edge_reach_bounds(carrier, span, vertex, above),''',
+   '''            bounds: if cover_is_exact(carrier) { edge_reach_bounds(carrier, span, vertex, above) } else { LeverBounds::Exact(edge_extent_inf(carrier, span.0, span.1)) },'''),
  'M2a-below-alone': ('crates/geom-brep/src/extent.rs',
    '''            let lower = decide_reported(names.0, margin(below), band)?;
             let upper = decide_reported(names.0, margin(above), band)?;''',
@@ -178,16 +176,16 @@ M = {
    '''            let upper = decide_reported(names.0, margin(above), band)?;
             let lower = upper;'''),
  'M3-greater-reach': ('crates/geom-brep/src/sector_shape.rs',
-   '''        Self(own.bounds().min(next.bounds()))''',
-   '''        Self(LeverBounds::Between {
-            below: own.bounds().below().max(next.bounds().below()),
-            above: own.bounds().above().max(next.bounds().above()),
-        })'''),
+   '''            bounds: a.min(b),''',
+   '''            bounds: LeverBounds::Between { below: a.below().max(b.below()), above: a.above().max(b.above()) },'''),
  'M4-straddle-as-zero-at-tip': ('crates/geom-brep/src/sector_shape.rs',
    '''            } if diag.margin.rejected_sign() == Some(along)''',
    '''            } if diag.margin.rejected_sign() == Some(along) || diag.predicate.is_some_and(|p| p.ends_with("_straddle"))'''),
 }
-FILTER = "test(sector_shape) | test(departure) | test(wedge) | test(corner) | test(fate) | test(lesser) | test(reach)"
+M['M5-no-pivot-check'] = ('crates/geom-brep/src/sector_shape.rs', '''        assert!(
+            own.read_from_one_point(next),''', '''        assert!(
+            own.read_from_one_point(next) || true,''')
+FILTER = "test(two_points) | test(another_point) | test(sector_shape) | test(departure) | test(wedge) | test(corner) | test(fate) | test(lesser) | test(reach)"
 env = dict(os.environ, CARGO_TARGET_DIR='/home/user/sd-target', CARGO_INCREMENTAL='0', CARGO_BUILD_JOBS='3')
 for name in sys.argv[1:] or M:
     f, old, new = M[name]
@@ -377,3 +375,7 @@ index 7452b6650..61b38abc1 100644
          let base = body.resolve_vertex_point(vertex, Proven);
          let p_far = body.resolve_vertex_point(far, Proven);
 ```
+
+## The re-measurement on the merged head
+
+After merging the moved base (`d141a178a`, level with main) and building the arm's three conditions, base `d141a178a` against head, the same five crates' `ci` profile (`remeasure.sh`: each tree's `.rs` files touched so the shared target dir rebuilds them, the compile lines counted in its progress file). 1e-9: 13,643 base, 13,648 head, the only differences the rows added and renamed. 1e-12: the same, and `sweep`'s `a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta` red on both. 1e-6 (head): 13,648 passed. The per-decision probe was taken on the head before the merge and the three conditions (`probe-1e-9.md`, `probe-1e-12.md`).
