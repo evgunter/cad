@@ -1118,3 +1118,7 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - M2, route (a): the result gate reads each same-solid FF record through the census's tangent reading (`CuspEdgesMissing`). Every material crescent this PR reaches refuses typed, and plate ∖ rod does too, for free. The crescent row's op half is advanced.
   - Minors taken. NOTE 7 filed P3. A GREEN P1 is filed: two editor-core slab rows are red on bare main.
   - Hosted CI is backlogged; the lane's local sets are green. Second review dispatched on Opus (Fable out); it attacks the new gate read for false refusals.
+- 2026-12-01 — PR 7936 review 2 (Opus, head 3caed127a): APPROVE-WITH-FIXES. No wrong body in ~1,300 calls against base; nothing base built is refused.
+  - MAJOR-1: an unselected slow row (`a_rod_in_a_bore_refuses_at_the_crossing_layer`) goes red because 14 poses now build correctly. Its refusals depend on half-face order: re-pin it and file the order dependence P2.
+  - MINOR-1: the M2 gate (`Held::cusps`) is a second reader; main's record-reading finish already refuses every crescent as `ContactContradicted`. Ruled: remove the gate and re-pin to the finish.
+  - Strip row strengthened; a stale premise fixed; a moved pin's 3′ given the union's records; style. Last fix pass dispatched, then a delta check and merge.
