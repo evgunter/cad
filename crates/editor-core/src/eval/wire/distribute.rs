@@ -226,8 +226,9 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
             ValuePayload::Body(body) => (body.clone(), topo::BooleanResultKind::OperandA),
             _ => unreachable!("a boolean of one piece makes a body or nothing"),
         };
+        // The piece is a body this node built, which no operand names.
         let keys = crate::eval::Framed::graft_into(&frame, &mut fused, &body, tol)
-            .map_err(NodeErrorKind::from)?;
+            .map_err(|e| e.refused(crate::eval::site::Side::<T>::Built))?;
         // What each of the piece's records cites, in this value's terms:
         // its own inputs at their places in the assembled list, its own
         // rows after the rows of the pieces before it.

@@ -1541,9 +1541,9 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                 // The image is the aggregate's data: past the box, it is
                 // the aggregate that stands there.
                 crate::eval::GraftIn::Moved(findings) => ProductError::ProductInvalid { findings },
-                read @ crate::eval::GraftIn::Motion(_) => ProductError::Frame {
+                crate::eval::GraftIn::Motion(e) => ProductError::Frame {
                     node: *node,
-                    kind: Box::new(read.into()),
+                    kind: Box::new(crate::eval::NodeErrorKind::Motion(e)),
                 },
                 crate::eval::GraftIn::Carry(refusal) => ProductError::ContactLineage {
                     node: *node,
