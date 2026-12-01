@@ -2294,9 +2294,10 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// without reading which side an off-carrier certificate holds.
     fn index(decls: &Glue<T>, verified: VerifiedGlue<T>) -> Self {
         // Both directions for a verified one-carrier pair (one carrier:
-        // each lies ON the other) and for a tangency along a line (the
-        // witness lane's kinds, plane × cylinder along a ruling and
-        // parallel cylinders, each lie in one closed side of the other —
+        // each lies ON the other) and for a tangency along a line or a
+        // coaxial circle (the witness lane's kinds, plane × cylinder along
+        // a ruling and parallel cylinders, and a coaxial pair tangent
+        // along a parallel, each lie in one closed side of the other —
         // the lane's own contract in `geom_brep::tangent_locus`). A
         // tangency along a rim gives each direction its kinds certify
         // ([`tangency_certifies_side`]). Which side an off-carrier
@@ -8814,8 +8815,11 @@ pub(in crate::boolean) struct GluedJunction<T: Real> {
 ///    derives ([`geom_brep::tangent_locus`]: plane×cylinder along a
 ///    ruling, parallel cylinders); a definitely-apart or crossing pair
 ///    is not tangent. Elsewhere, the rim circle the two faces both end
-///    on ([`crate::rim_wedge::shared_rim`]); with neither the pair is
-///    [`TangencyFailure::Unsupported`].
+///    on ([`crate::rim_wedge::shared_rim`]); where there is none, the
+///    circle a coaxial pair's pose reading certifies
+///    ([`geom_brep::coaxial_tangent`]), read over its whole turn and
+///    routed by no wedge, since the op reads what it leaves there; with
+///    none of the three the pair is [`TangencyFailure::Unsupported`].
 /// 2. **A rim's junction** ([`junction_of`]), tried first on a rim: the
 ///    routing's wedge π with the faces leaving on opposite sides, each
 ///    operand's own rim edge a convex crease. It reads the routing's

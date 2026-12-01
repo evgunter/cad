@@ -349,14 +349,14 @@ across operands.
 
 *Sources.* That certificate comes from exactly these glues of the
 parent with the target: a verified `Rest` (residual ≡ 0), a verified
-continuation, a glued `Tangent` (along a line from the witness lane, a
-global side by the lane's own contract; along a rim, as below), or a
-rim junction. Where a face across an operand's own edge described
-`TangentIntersection` touches the other operand along a line, the glue
-door glues that touch. The one-profile capsule's joint
-circle is the case measured without one: the door glues no tangency
-between its half ball and the wall of a coaxial rod reaching past the
-joint, so that crossing keeps its typed door.
+continuation, a glued `Tangent` (along a line from the witness lane, or
+along a circle a coaxial pair's pose reading certifies
+(`geom_brep::coaxial_tangent`), each a global side by its own contract;
+along a rim, as below), or a rim junction. Where a face across an
+operand's own edge described `TangentIntersection` touches the other
+operand along a line or a coaxial circle, the glue door glues that
+touch: the one-profile capsule's half ball and the wall of a coaxial rod
+reaching past its joint are glued tangent along the joint circle.
 
 *Which tangencies count.* A `Tangent` or a junction along a rim is a
 tangency along a curve, and the condition asks for a certified side,
@@ -368,7 +368,9 @@ The exclusion is conservative because the condition is read per pair of
 KINDS: a cylinder coaxial with a torus (radius `R ± r`, tangent along an
 equator) does lie on one side of it, but a straight tube leaving a
 torus's end meridian G1 crosses its continuation, and the kinds cannot
-tell the two apart.
+tell the two apart. A tangency glued along a coaxial circle is not read
+by kind: the pose that certified it is the coaxial one, so it counts, a
+cylinder with a torus included.
 
 *Reading the side.* Which side the certificate holds is read off the
 parent face, and an endpoint off the carrier is eventless only on that
