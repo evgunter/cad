@@ -559,7 +559,8 @@ fn a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side() {
 /// pocket of radius 0.5 about (0, 1.5), half the plate's height, tangent
 /// to the plate's y = 2 face from inside: the cut records the crescent
 /// between the pocket's wall and that face as a tangency, the gate reads
-/// the pair as an overlap, and the node refuses on that one record
+/// the pair as an overlap, and the node refuses on that one record,
+/// naming the cusp edges the crescent owes
 /// (`work/heldrecords/a-cut-by-a-rod-tangent-from-inside-records-its-material-crescent-as-a-tangent-contact.md`).
 /// Red where a gate takes the records it is handed on their word: the
 /// cut evaluates, holding the record.
@@ -598,8 +599,8 @@ fn a_cut_whose_record_its_gate_contradicts_refuses_at_the_node() {
     let refused = failure(&ev, cut).expect("the cut refuses");
     let text = format!("{refused:?}");
     assert!(
-        text.contains("ResultInvalid") && text.matches("ContactContradicted").count() == 1,
-        "the cut refuses on its one contradicted record: {text}"
+        text.contains("ResultInvalid") && text.matches("CuspEdgesMissing").count() == 1,
+        "the cut refuses on its one record, naming its missing cusp edges: {text}"
     );
 }
 
