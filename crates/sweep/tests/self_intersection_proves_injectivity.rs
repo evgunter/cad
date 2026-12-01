@@ -8628,6 +8628,49 @@ fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
     }
 }
 
+/// The upright cone of [`BASE_CUT_UPRIGHT`] under that census row's cut
+/// through `y = 0.75` at tilt 0.7 and azimuth `8 × 0.53`, the side
+/// BELOW: the wall, the cut cap and the base, the section one arc.
+const STEEP_CUT_BELOW: SplitCone = ((1.0, 0.0, 1.0), (0.75, 0.7, 8.0 * 0.53), false);
+
+/// **The side of a cone below a steep cut is embedded by its line
+/// corner, whatever the walk does with a pair of two stuck parts.**
+/// [`STEEP_CUT_BELOW`] as built, turned, a hundred units out and
+/// mirrored, at `f64` and at `Interval`: eight bodies `Embedded`.
+///
+/// **This is the unit's one body pin that does not depend on the
+/// both-stuck return**
+/// (`work/embed/an-unread-corner-is-typed-structural-in-a-cell-that-a-split-would-decide.md`).
+/// The base cuts of
+/// [`a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim`]
+/// hold without the cone's line corner once that return splits, by the
+/// wall's carrier over the base's own corner; the day it is fixed they
+/// hold without the unit. This body does not: with no line corner it
+/// runs out of depth as built at `f64`, the return in or switched to a
+/// split (measured, with its census solid in
+/// `reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces`,
+/// where it is one of the two of 1,243 that need the corner so). Red
+/// with no line arm on a cone.
+///
+/// Finer than `1e-11` the `Interval` legs are held to what they read at
+/// `1e-12` ([`Fine`]): as built and far out refused `Departure`, turned
+/// and mirrored not built, skipped and printed.
+#[test]
+fn a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone() {
+    use Fine::{Departure, Unbuilt};
+    let fine = [Departure, Unbuilt, Departure, Unbuilt];
+    for (pose, fine) in SPLIT_POSES.into_iter().zip(fine) {
+        let what = format!("{STEEP_CUT_BELOW:?}, {pose:?}");
+        let body = split_cone::<f64>(STEEP_CUT_BELOW, pose);
+        assert_eq!(body.faces().count(), 3, "{what}");
+        assert_eq!(section_arcs(&body).len(), 1, "{what}: one section arc");
+        assert_eq!(door_class(&body), "Embedded", "{what} at f64");
+        if let Some(class) = twin_class(STEEP_CUT_BELOW, pose, fine) {
+            assert_eq!(class, "Embedded", "{what} at Interval");
+        }
+    }
+}
+
 /// `body` with a ball of radius `rho` about `at` grafted in as a second
 /// solid.
 fn with_ball_at<T: Scalar>(mut body: Body<T>, at: geom_core::Vec3<f64>, rho: f64) -> Body<T> {
