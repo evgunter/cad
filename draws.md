@@ -49,3 +49,4 @@ Opus also hit its weekly limit from 2026-11-27 01:14 to 2026-11-29 14:00 UTC; in
 | 2026-12-01 | S3a cylinder-sphere-radius-witness | L | dual | implementer | 149 | Fable |
 | 2026-12-01 | S6 fillet-headroom-pass | M | single FULL | implementer | 113 | Fable |
 | 2026-12-01 | S6 fillet-headroom-pass (PR 7999) | M | single FULL | reviewer (head 9d2dc73c63) | 54 | Opus |
+| 2026-12-01 | S3a cylinder-sphere-radius-witness (PR 7998) | L | dual | slot order (head 32d8091df9) | 204 | Opus=R1 Fable=R2 |
