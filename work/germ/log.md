@@ -2368,3 +2368,7 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - **Not self-merged.** Ev merged the `[sizes]` spec (PR 7819), and S6 rewrites §S6 (drops the split) and extends §S7: text that binds later stages. Under CLAUDE.md that waits for Ev.
   - PR 7999 retitled `[ev]`, with the question at the top of the body. Subscribed for Ev's answer.
   - My earlier log line ("not Ev's call") was wrong on that point: DESIGN.md does not name the pass, but the ratified spec does.
+- 2026-12-01 19:50 — **S3a fix pass frozen** at `af0caea217`. F1–F8 are in the ledger, and every mutant in it is red.
+  - Still open by the lane's account: the bands of the extrude wall, revolve sphere and blend balls, which it argues an upstream gate makes equivalent; and the refusal table, still written in three test homes.
+  - The matrix ran one clean merge before the frozen head.
+  - **Confirmations dispatched** to R1 (Opus) and R2 (Fable), both resumed with their context.
