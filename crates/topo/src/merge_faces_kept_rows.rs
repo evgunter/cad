@@ -228,7 +228,7 @@ pub(crate) fn wall_beside_a_leaning_neighbour(tol: Tol) -> (Body<f64>, FaceKey, 
             &surfaces.0,
             &surfaces.1,
             witness,
-            geom_brep::ExtentBall::point(p0).lever_from(p1).into(),
+            geom_brep::ReachBounds::exact(geom_brep::ExtentBall::point(p0).lever_from(p1)),
             band,
         ) {
             let mut spec = geom_brep::EdgeCurveSpec::line_between(p0, p1);

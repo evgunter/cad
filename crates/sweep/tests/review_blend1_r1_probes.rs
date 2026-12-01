@@ -350,7 +350,7 @@ fn r1_in_band_convexity_sign_renders_the_tangential_sentence() {
     let walk = geom_brep::WedgeWalk::along_edge(side(&x), side(&tilted), &axis, 0.0, 1.0);
     let geom_brep::WedgeVerdict::InBand(escalation) = geom_brep::edge_wedge_over(
         &walk,
-        geom_core::test_support::fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
     ) else {
         panic!("a 5ε wedge escalates");

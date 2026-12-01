@@ -1232,9 +1232,9 @@ fn stands_on<T: crate::props::AtRestPolicy>(
         let reach = crate::wedge_reach(x, [face, face], curve.carrier(), curve.params(), band);
         let cosine = if flips { -n.dot(n_f) } else { n.dot(n_f) };
         let opposed = geom_brep::decide_at_reach(
-            ("bool_rim_face_opposed", "bool_rim_face_opposed_straddle"),
+            RIM_FACE_OPPOSED,
+            geom_brep::Levered::first(cosine),
             reach.bounds(),
-            |arm| Margin::levered(cosine, arm),
             band,
         )
         .map_err(|diag| {
@@ -1244,6 +1244,15 @@ fn stands_on<T: crate::props::AtRestPolicy>(
     }
     Ok(false)
 }
+
+/// A rim face's opposition at its reach ([`geom_brep::decide_at_reach`]):
+/// only a Negative cosine is opposed, so a Zero is acted on as a
+/// Positive is, and a Zero over a Positive is no straddle.
+const RIM_FACE_OPPOSED: geom_brep::ReachRows = geom_brep::ReachRows {
+    name: "bool_rim_face_opposed",
+    straddle: "bool_rim_face_opposed_straddle",
+    acts: geom_brep::Acts::ZeroAs(Sign::Positive),
+};
 
 /// What a null half's site is in its germ's cell on one operand
 /// ([`site_cell`]).

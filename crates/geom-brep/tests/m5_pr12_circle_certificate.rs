@@ -135,7 +135,7 @@ fn the_corner_ball_cylinder_circle_certifies_as_a_tangent_intersection() {
                 .cloned()
                 .ok_or(geom_brep::SurfaceMiss::Stale)
         },
-        fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -249,7 +249,7 @@ fn certify_cap_quarter<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 .cloned()
                 .ok_or(geom_brep::SurfaceMiss::Stale)
         },
-        fixture_lever(geom_core::Real::from_f64(1.0)).into(),
+        geom_brep::ReachBounds::exact(fixture_lever(geom_core::Real::from_f64(1.0))),
         band(),
         geom_brep::NurbsLane::certified(),
     )

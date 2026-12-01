@@ -698,13 +698,12 @@ fn a_tight_cylinder_face_on_a_plate_reads_by_its_sector() {
             m.dot(-Z) > 0.99,
             "the cylinder's outward normal at {p:?}: {m:?}"
         );
-        let folded = geom_brep::folded_lever_arm(
+        let folded = geom_brep::folded_lever(
             &cylinder,
             &plane(-y, p),
             p,
-            geom_core::test_support::fixture_lever(2.0).into(),
-        )
-        .below();
+            geom_core::test_support::fixture_lever(2.0),
+        );
         assert!(
             geom_core::k_stats::decide("t", geom_core::Margin::levered(-1.0, folded), band)
                 .is_err(),

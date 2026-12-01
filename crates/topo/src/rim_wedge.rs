@@ -1669,7 +1669,7 @@ mod redfirst {
             &cylinder,
             true,
             equator,
-            rim_diameter(equator).into(),
+            geom_brep::ReachBounds::exact(rim_diameter(equator)),
             band(),
         )
         .expect("the equator tangency routes");
@@ -1679,7 +1679,7 @@ mod redfirst {
             &cylinder,
             false,
             equator,
-            rim_diameter(equator).into(),
+            geom_brep::ReachBounds::exact(rim_diameter(equator)),
             band(),
         )
         .expect("and so does its reversed reading");
@@ -1727,7 +1727,15 @@ mod redfirst {
             )),
             0.8,
         );
-        let got = classify_shared_rim(&sphere, true, &plane, true, rim, rim_diameter(rim).into(), band());
+        let got = classify_shared_rim(
+            &sphere,
+            true,
+            &plane,
+            true,
+            rim,
+            geom_brep::ReachBounds::exact(rim_diameter(rim)),
+            band(),
+        );
         println!("transverse rim answers {got:?}");
         assert!(
             !matches!(got, Ok(RimRouting::Seam)),
@@ -1739,7 +1747,7 @@ mod redfirst {
             &plane,
             false,
             rim,
-            rim_diameter(rim).into(),
+            geom_brep::ReachBounds::exact(rim_diameter(rim)),
             band(),
         );
         println!("transverse rim, reversed sense, answers {flipped:?}");
@@ -1819,7 +1827,7 @@ mod r2_probes {
             &cut_plane(1.0),
             true,
             cut_rim(),
-            rim_diameter(cut_rim()).into(),
+            geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );
         println!("[r2] transverse sphere/plane rim routes to {got:?}");
@@ -1849,7 +1857,7 @@ mod r2_probes {
             &cut_plane(1.0),
             true,
             cut_rim(),
-            rim_diameter(cut_rim()).into(),
+            geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );
         let down = classify_shared_rim(
@@ -1858,7 +1866,7 @@ mod r2_probes {
             &cut_plane(-1.0),
             true,
             cut_rim(),
-            rim_diameter(cut_rim()).into(),
+            geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );
         println!("[r2] normal up routes to {up:?}; normal down routes to {down:?}");

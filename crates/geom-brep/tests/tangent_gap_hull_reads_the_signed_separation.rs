@@ -71,7 +71,7 @@ fn certify_pair(
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )

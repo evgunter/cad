@@ -686,7 +686,7 @@ mod tests {
                 [(kp, a), (kc, b)],
                 &carrier,
                 (0.0, 1.0),
-                reach.into(),
+                geom_brep::ReachBounds::exact(reach),
                 None,
                 band,
                 topo::EdgeKey::default(),

@@ -68,7 +68,7 @@ fn a_cone_edge_inside_the_band_certifies_at_its_perpendicular_drift() {
         p0,
         p1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -149,7 +149,7 @@ fn the_collapsed_meter_never_understates_the_distance_to_the_surface() {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified(),
         )
@@ -194,7 +194,7 @@ fn a_carrier_with_no_chart_image_names_the_pair_it_could_not_state() {
         p0,
         p1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0).into(),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -264,7 +264,7 @@ mod at_intervals {
             p0,
             p1,
             &lookup,
-            fixture_lever(geom_core::Real::from_f64(1.0)).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(geom_core::Real::from_f64(1.0))),
             band(),
             geom_brep::NurbsLane::certified(),
         )
@@ -320,7 +320,7 @@ mod at_intervals {
             p0,
             p1,
             &lookup,
-            fixture_lever(geom_core::Real::from_f64(1.0)).into(),
+            geom_brep::ReachBounds::exact(fixture_lever(geom_core::Real::from_f64(1.0))),
             band(),
             geom_brep::NurbsLane::certified(),
         )

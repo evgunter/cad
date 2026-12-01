@@ -13960,9 +13960,14 @@ mod tests {
         ];
         for (row, s1, s2, extent, want) in rows {
             let extent = geom_core::test_support::fixture_lever(extent);
-            let escalation =
-                geom_brep::classify_dihedral(s1, s2, Point3::origin(), extent.into(), band)
-                    .expect_err("each pose escalates");
+            let escalation = geom_brep::classify_dihedral(
+                s1,
+                s2,
+                Point3::origin(),
+                geom_brep::ReachBounds::exact(extent),
+                band,
+            )
+            .expect_err("each pose escalates");
             let finding = dihedral_finding(EdgeKey::default(), escalation);
             let text = finding.render(geom_brep::recourse::Reading::AtRest);
             let got = match finding {
@@ -15410,7 +15415,7 @@ mod tests {
             s,
             t,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )
@@ -15443,7 +15448,7 @@ mod tests {
             s,
             t,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )
@@ -16198,7 +16203,7 @@ mod tests {
             start,
             end,
             surfaces,
-            geom_core::test_support::fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )
@@ -16794,7 +16799,7 @@ mod tests {
             start,
             end,
             |_| Err(crate::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0).into(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             Band::linear(tol).unwrap(),
             geom_brep::NurbsLane::certified(),
         )

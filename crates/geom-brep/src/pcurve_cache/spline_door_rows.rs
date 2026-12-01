@@ -222,7 +222,9 @@ macro_rules! edge_at {
                 start,
                 end,
                 |k| table.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
-                geom_core::test_support::fixture_lever(<$t as geom_core::Real>::one()).into(),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(
+                    <$t as geom_core::Real>::one(),
+                )),
                 band(),
                 NurbsLane::certified(),
             )

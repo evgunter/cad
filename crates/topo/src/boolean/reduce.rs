@@ -4672,14 +4672,24 @@ fn sheets_part<T: crate::props::AtRestPolicy>(
     let farther = crate::wedge_reach::Farther(&rx, &ry);
     let parting = into_x.dot(into_y);
     let decided = geom_brep::decide_at_reach(
-        ("bool_touch_sheets_part", "bool_touch_sheets_part_straddle"),
+        TOUCH_SHEETS_PART,
+        geom_brep::Levered::first(parting),
         farther.bounds(),
-        |arm| Margin::levered(parting, arm),
         band,
     )
     .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))?;
     Ok(decided.sign == Sign::Negative)
 }
+
+/// Two touching sheets' parting at the farther of their reaches
+/// ([`geom_brep::decide_at_reach`]): only a Negative parts them, so a
+/// Zero is acted on as a Positive is, and a Zero over a Positive is no
+/// straddle.
+const TOUCH_SHEETS_PART: geom_brep::ReachRows = geom_brep::ReachRows {
+    name: "bool_touch_sheets_part",
+    straddle: "bool_touch_sheets_part_straddle",
+    acts: geom_brep::Acts::ZeroAs(Sign::Positive),
+};
 
 /// An arc of `x` lying on `face`'s carrier, as [`lying_on`] reads it.
 struct ArcOnCarrier<'a, T: geom_core::Real> {
@@ -9120,7 +9130,7 @@ mod neighbour_extent_rows {
                 p0,
                 p1,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_brep::ExtentBall::point(p0).lever_from(p1).into(),
+                geom_brep::ReachBounds::exact(geom_brep::ExtentBall::point(p0).lever_from(p1)),
                 fine,
                 geom_brep::NurbsLane::certified(),
             )

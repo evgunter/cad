@@ -177,7 +177,7 @@ fn contact_readings(body: &Body<f64>) -> Vec<ContactReading> {
                     s2,
                     carrier.eval(t),
                     carrier.deriv(t),
-                    extent.into(),
+                    geom_brep::ReachBounds::exact(extent),
                     band,
                 );
                 let margin = Margin::sagitta(reading.jet.kappa_rel.abs(), reading.arm).value();
@@ -190,7 +190,15 @@ fn contact_readings(body: &Body<f64>) -> Vec<ContactReading> {
                 (margin, tag)
             })
             .collect();
-        let verdict = must_carry_over_edge(s1, s2, carrier, t0, t1, extent.into(), band);
+        let verdict = must_carry_over_edge(
+            s1,
+            s2,
+            carrier,
+            t0,
+            t1,
+            geom_brep::ReachBounds::exact(extent),
+            band,
+        );
         out.push(ContactReading {
             kinds: kinds_of(s1.kind(), s2.kind()),
             in_lane,
@@ -813,8 +821,24 @@ fn the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval() {
                 edge_extent_inf(c.carrier(), t0, t1).length(),
             ));
             let (t0, t1) = (Interval::from_f64(t0), Interval::from_f64(t1));
-            let ab = must_carry_over_edge(&a, &b, &carrier, t0, t1, extent.into(), band);
-            let ba = must_carry_over_edge(&b, &a, &carrier, t0, t1, extent.into(), band);
+            let ab = must_carry_over_edge(
+                &a,
+                &b,
+                &carrier,
+                t0,
+                t1,
+                geom_brep::ReachBounds::exact(extent),
+                band,
+            );
+            let ba = must_carry_over_edge(
+                &b,
+                &a,
+                &carrier,
+                t0,
+                t1,
+                geom_brep::ReachBounds::exact(extent),
+                band,
+            );
             assert_eq!(
                 ab,
                 MustCarryVerdict::JetDeterminate,

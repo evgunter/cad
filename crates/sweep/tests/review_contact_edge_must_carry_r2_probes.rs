@@ -98,7 +98,7 @@ fn contacts(body: &Body<f64>) -> Vec<Contact> {
                     s2,
                     carrier.eval(t),
                     carrier.deriv(t),
-                    extent.into(),
+                    geom_brep::ReachBounds::exact(extent),
                     band,
                 );
                 Margin::sagitta(reading.jet.kappa_rel.abs(), reading.arm).value()
@@ -107,7 +107,15 @@ fn contacts(body: &Body<f64>) -> Vec<Contact> {
         out.push(Contact {
             kinds: kinds_of(s1.kind(), s2.kind()),
             in_lane: tangent_certificate_lane(carrier, s1, s2),
-            verdict: must_carry_over_edge(s1, s2, carrier, t0, t1, extent.into(), band),
+            verdict: must_carry_over_edge(
+                s1,
+                s2,
+                carrier,
+                t0,
+                t1,
+                geom_brep::ReachBounds::exact(extent),
+                band,
+            ),
             min_margin,
         });
     }

@@ -2594,7 +2594,6 @@ mod smooth_arm_rows {
             let fx = section_edge();
             crate::edge_wedge_reach(&fx.body, fx.edge, band)
                 .unwrap()
-                .bounds()
                 .below()
                 .length()
         };

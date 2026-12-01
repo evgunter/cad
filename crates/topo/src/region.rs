@@ -1250,7 +1250,7 @@ macro_rules! fixture_turns {
                 start,
                 end,
                 |_| Err(crate::SurfaceMiss::Stale),
-                geom_brep::ExtentBall::of_covered(circle.cover().as_ref().ok()).lever().into(),
+                geom_brep::ReachBounds::exact(geom_brep::ExtentBall::of_covered(circle.cover().as_ref().ok()).lever()),
                 band,
                 geom_brep::NurbsLane::certified(),
             )

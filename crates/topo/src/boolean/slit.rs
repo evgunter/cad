@@ -2532,11 +2532,11 @@ fn walls_inside<T: Decide>(
         let coplanar = || coplanar_wall_inside(normal, floor, arm, band, refused);
         // The two sheets' bends across the line, apart by `bend`, read at
         // the wall's reach ([`RIDER_WALL_BEND_ACROSS`]).
-        let bend_side = |bend| {
+        let bend_side = |bend: geom_core::Vec3<T>| {
             geom_brep::decide_at_reach(
-                (RIDER_WALL_BEND_ACROSS, RIDER_WALL_BEND_ACROSS_STRADDLE),
+                RIDER_WALL_BEND_ACROSS_ROWS,
+                geom_brep::Levered::second(bend.dot(floor)),
                 arm,
-                |arm| geom_brep::parting(bend, floor, arm),
                 band,
             )
             .map_err(sectors)
@@ -2544,9 +2544,9 @@ fn walls_inside<T: Decide>(
         let surface = |face: FaceKey| body.proven_face(face).expect_described();
         let side = into.dot(floor);
         inside[k] = match geom_brep::decide_at_reach(
-            ("bool_rider_wall_side", "bool_rider_wall_side_straddle"),
+            RIDER_WALL_SIDE_ROWS,
+            geom_brep::Levered::first(side),
             arm,
-            |arm| Margin::levered(side, arm),
             band,
         )
         .map_err(sectors)?
@@ -2692,6 +2692,23 @@ pub(super) const RIDER_WALL_BEND_ACROSS: &str = "bool_rider_wall_bend_across";
 /// [`RIDER_WALL_BEND_ACROSS`]'s straddle row ([`geom_brep::decide_at_reach`]).
 pub(super) const RIDER_WALL_BEND_ACROSS_STRADDLE: &str = "bool_rider_wall_bend_across_straddle";
 
+/// The bend across's rows at the wall's reach
+/// ([`geom_brep::decide_at_reach`]): outside, inside on a flat floor, and
+/// the coplanar reading are three actions.
+const RIDER_WALL_BEND_ACROSS_ROWS: geom_brep::ReachRows = geom_brep::ReachRows {
+    name: RIDER_WALL_BEND_ACROSS,
+    straddle: RIDER_WALL_BEND_ACROSS_STRADDLE,
+    acts: geom_brep::Acts::EverySign,
+};
+
+/// The wall's side at its reach ([`geom_brep::decide_at_reach`]): inside,
+/// outside, and the bend across are three actions.
+const RIDER_WALL_SIDE_ROWS: geom_brep::ReachRows = geom_brep::ReachRows {
+    name: "bool_rider_wall_side",
+    straddle: "bool_rider_wall_side_straddle",
+    acts: geom_brep::Acts::EverySign,
+};
+
 /// **Whether a wall lying on the floor's own sheet along the line goes
 /// into the floor's material** (`bool_rider_wall_coplanar`): never.
 /// Glued to the floor from outside (outward normals opposed), its
@@ -2708,13 +2725,15 @@ fn coplanar_wall_inside<T: Decide>(
     band: Band,
     refused: impl Fn(EdgeInFaceGap) -> BooleanError,
 ) -> Result<bool, BooleanError> {
-    match crate::validate::decide_nonzero(
-        "bool_rider_wall_coplanar",
-        // A nonzero gate: the bound from below decides it
-        // (`geom_brep::ReachBounds::below`).
-        Margin::levered(normal.dot(floor), arm.below()),
-        band,
-    )
+    // A nonzero gate: a Zero is refused whichever bound reads it, so the
+    // bound from below decides it ([`geom_brep::gate_at_reach`]).
+    match geom_brep::gate_at_reach(arm, |lo| {
+        crate::validate::decide_nonzero(
+            "bool_rider_wall_coplanar",
+            Margin::levered(normal.dot(floor), lo),
+            band,
+        )
+    })
     .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))?
     {
         geom_core::NonzeroSign::Negative => Ok(false),
