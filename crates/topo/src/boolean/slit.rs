@@ -1867,7 +1867,9 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
 /// pair): `Lies` is on, every other class off; a rung in band is the
 /// `coincide` question, escalated; a torus outside the ring convention
 /// escalates where the band leaves it undecided and is unread where it is
-/// decided outside; a pose with no closed form is unread.
+/// decided outside; a meter's refusal is off where one point reads off
+/// ([`off_by_a_point`]) and unread otherwise; a pose with no closed form
+/// is unread.
 ///
 /// # Errors
 ///
@@ -1895,10 +1897,54 @@ fn carrier_pose<T: Decide>(
                 Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))
             }
         },
-        Err(PoseRefusal::Meter { .. } | PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => {
+        Err(PoseRefusal::Meter { .. }) => Ok(off_by_a_point(carrier, (t0, t1), surface, band)),
+        Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => {
             Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))
         }
         Err(PoseRefusal::Fault(what)) => Err(BooleanError::ClassificationInvariant { what }),
+    }
+}
+
+/// **A carrier the pose's meter refused, read off by one point**
+/// ([`carrier_pose`]'s second reading of a `Meter` refusal): a line's two
+/// span ends, or five points of a conic's whole turn ([`even_points`],
+/// nine on a torus), read on the surface's variety ([`RIDER_ON_CURVED`]).
+/// One point decided off proves the carrier does not lie on the surface
+/// along any piece (a line or a conic lies on a quadric or a torus along
+/// a piece only where its whole carrier does), so it is off. Any other
+/// reading leaves the meter's refusal standing: unread, never on and
+/// never escalated, since the representation could not resolve the
+/// pose's own reading. Kept from the sampled reading these pairs had
+/// before the pose read them, as the interim of
+/// `work/germ/the-curve-face-poses-noise-meter-refuses-a-circle-on-a-cylinder-stored-far.md`
+/// (the pose read in a frame local to the carrier), and retired when
+/// that lands.
+fn off_by_a_point<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Placed {
+    let unread = Placed::Unread(EdgeInFaceGap::CarrierUnread);
+    let Ok(Some(variety)) = Variety::of(surface, RIDER_RING_TORUS, band) else {
+        return unread;
+    };
+    let points = match carrier {
+        geom::Curve3::Line(_) => vec![carrier.eval(t0), carrier.eval(t1)],
+        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => even_points(
+            carrier,
+            t0,
+            if matches!(surface, geom::Surface::Torus { .. }) {
+                9
+            } else {
+                5
+            },
+        ),
+        _ => return unread,
+    };
+    match variety.read_piece(&points, RIDER_ON_CURVED, band) {
+        Ok(Piece::Off) => Placed::Off,
+        Ok(Piece::Sampled) | Err(_) => unread,
     }
 }
 
@@ -1977,7 +2023,7 @@ const LEBESGUE_NINE: f64 = 2.37;
 /// `n` points of conic `carrier` equispaced over its whole turn from
 /// parameter `t0`, distinct: the `k`th at `t0 + k · 2π / n`. The turn is
 /// a conic's period ([`geom::conic_period`]): read on a circle or an
-/// ellipse only ([`villarceau_certificate`]).
+/// ellipse only ([`villarceau_certificate`], [`off_by_a_point`]).
 fn even_points<T: Decide>(carrier: &geom::Curve3<T>, t0: T, n: u32) -> Vec<Point3<T>> {
     let count = |m: u32| (0..m).fold(T::zero(), |c, _| c + T::one());
     let step = geom::conic_period::<T>().length() / count(n);
@@ -4057,6 +4103,65 @@ mod curved_carrier_rows {
             minor_radius: 1.0,
             offset,
         }
+    }
+
+    /// A rod's wall of radius `0.5` about the `z` axis, its origin stored
+    /// `far` down the axis, and a circle in a plane tipped `tip` about `x`
+    /// through `centre`: the far-stored rod of
+    /// `crates/sweep/tests/parallel_cylinder_join.rs`
+    /// (`a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings`).
+    fn far_wall_and_rim(
+        far: f64,
+        centre: Point3<f64>,
+        radius: f64,
+        tip: f64,
+    ) -> (geom::Surface<f64>, geom::Curve3<f64>) {
+        let wall = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -far), Vec3::unit_z(), Vec3::unit_x()),
+            radius: 0.5,
+        };
+        let axis = Vec3::new(0.0, -tip.sin(), tip.cos());
+        let rim = geom::Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(centre, axis, Vec3::unit_x()),
+            radius,
+        ));
+        (wall, rim)
+    }
+
+    /// Whether the pose refuses `rim` on `wall` by its meter: the arm
+    /// [`super::off_by_a_point`] reads.
+    fn meter_refused(rim: &geom::Curve3<f64>, wall: &geom::Surface<f64>) -> bool {
+        let span = geom_brep::curve_pair::Span::new(rim, (0.0, core::f64::consts::TAU));
+        matches!(
+            geom_brep::curve_face::pose(&span, wall, band()).map_err(|u| u.why),
+            Err(geom_brep::curve_face::PoseRefusal::Meter { .. })
+        )
+    }
+
+    /// **A rim the pose's meter refuses on a far-stored wall reads off by
+    /// one point**: the cut rod's rim, radius `0.2` about `(0.5, 0)`,
+    /// crosses the wall at two points, so a sampled point is decided off
+    /// it. Red where [`super::off_by_a_point`] is withdrawn (the rim then
+    /// unread, as the far-rod row's three refusals were).
+    #[test]
+    fn a_rim_the_meter_refuses_on_a_far_stored_wall_reads_off_by_a_point() {
+        let tip = 0.2 * band().zero();
+        let (wall, rim) = far_wall_and_rim(1000.0, Point3::new(0.5, 0.0, 0.3), 0.2, tip);
+        assert!(meter_refused(&rim, &wall), "the pose reads this pair");
+        let read = conic_or_line_on(&rim, (0.0, core::f64::consts::TAU), &wall, band()).unwrap();
+        assert!(matches!(read, Placed::Off), "{read:?}");
+    }
+
+    /// **A rim the meter refuses with no point decided off stays unread**:
+    /// the wall's own circle at `z = 0.3`, every sampled point on it. The
+    /// reading answers off only, never on.
+    #[test]
+    fn a_rim_the_meter_refuses_with_every_point_on_stays_unread() {
+        let tip = 0.2 * band().zero();
+        let (wall, rim) = far_wall_and_rim(1000.0, Point3::new(0.0, 0.0, 0.3), 0.5, tip);
+        assert!(meter_refused(&rim, &wall), "the pose reads this pair");
+        let read = conic_or_line_on(&rim, (0.0, core::f64::consts::TAU), &wall, band()).unwrap();
+        assert!(matches!(read, UNREAD), "{read:?}");
     }
 
     /// **The tilted rod's β 0.7 cap chord against the rod's wall reads
