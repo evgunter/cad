@@ -258,12 +258,12 @@ pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 PoseDef::Carried { copy, .. } => {
                     let placement = super::super::read_at(doc, OperandSlot::Frame, *copy)
                         .unwrap_or_else(|_| unreachable!("{evaluated}"));
-                    // A family of placements placed its members, each by
-                    // its own motion: no one motion carries the chart. In
-                    // a member's view the placement is that member's.
-                    match results.get(&placement) {
-                        Some(super::super::NodeResult::Members(_)) => None,
-                        _ => {
+                    // A family of placements carries no one motion
+                    // (`placed_family`); in a member's view the placement
+                    // is that member's, with its motion.
+                    match super::placed_family(results, placement) {
+                        true => None,
+                        false => {
                             value_as(results, placement, super::super::family::BODY)
                                 .unwrap_or_else(|_| unreachable!("{evaluated}"))
                                 .motion

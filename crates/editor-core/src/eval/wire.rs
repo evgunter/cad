@@ -1253,6 +1253,14 @@ fn family_of<T: topo::AtRestPolicy + Decide>(
     }
 }
 
+/// **Whether `at` stands as a family** outside its binder
+/// ([`super::NodeResult::Members`]): a family of placements placed its
+/// members, each by its own motion, so it carries no one motion. In a
+/// member's view `at` is that member's value, and this is `false`.
+fn placed_family<T: topo::AtRestPolicy + Decide>(results: &Results<T>, at: RecipeNodeId) -> bool {
+    matches!(results.get(&at), Some(super::NodeResult::Members(_)))
+}
+
 /// **The family a member read of `at` takes its member out of**:
 /// [`family_of`], or, where a read of the same results already
 /// projected a member of it (`xs[i]`), the family that member was read
