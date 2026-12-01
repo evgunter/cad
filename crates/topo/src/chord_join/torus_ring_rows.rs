@@ -269,7 +269,7 @@ fn scaled_frames() -> Vec<Frame> {
 /// the run the reading missed would show on the paths that cross it.
 #[test]
 fn a_torus_ring_run_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(islands, 10_061);
+    winds_as_the_oracle(islands, 10_701);
 }
 
 /// The winding rows over the islands `islands` names in each frame.
@@ -347,8 +347,10 @@ fn winds_as_the_oracle(
         "each reference stops at its first deciding path: {verdicts:?}"
     );
     // A plane crossing records its pose's and its placement's verdicts,
-    // which differ by pose, so the record per run is a mean, read in
-    // twentieths of a verdict; every scale records the same.
+    // and a root read about a harmonic's centre the cut side of its
+    // crest's angle (`conic_harmonic_crest`), which differ by pose, so the
+    // record per run is a mean, read in twentieths of a verdict; every
+    // scale records the same.
     assert_eq!(
         20 * verdicts[0],
         twentieths_per_run * runs,
@@ -456,7 +458,7 @@ fn re_homes_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
 /// into the island exactly when it lies inside.
 #[test]
 fn a_run_on_a_spiric_oval_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(spiric_islands, 10_259);
+    winds_as_the_oracle(spiric_islands, 10_919);
     re_homes_as_the_oracle(spiric_islands);
 }
 
@@ -509,6 +511,6 @@ fn a_ring_on_the_runs_planes_off_its_arcs_stays() {
 /// it lies inside.
 #[test]
 fn a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(crest_islands, 9_775);
+    winds_as_the_oracle(crest_islands, 10_415);
     re_homes_as_the_oracle(crest_islands);
 }
