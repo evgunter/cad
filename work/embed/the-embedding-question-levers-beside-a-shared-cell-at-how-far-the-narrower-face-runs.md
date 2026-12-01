@@ -140,3 +140,48 @@ multiplies it by the two faces' sines off the separator, SUMMED
 Letter H. Tier: dual, because it changes what a certifying reading
 accepts beside every shared edge of every body and the lever's lower
 bound is the kind of logic that is easy to get subtly wrong.
+
+## 2026-12-01: built on `embed/near-run`
+
+What the Spec expected and what was measured, where they differ:
+
+- **The near run's door** is `geom_brep::Strangers` in `extent.rs`:
+  every edge in pieces, each a chord with a bulge, read differences
+  first; an arc of a circle also about its whole circle. It is
+  `T: SpanLocate` and cannot `decide`, and the Sym floor holds (4 of 4).
+  Each stranger edge's whole cover is NOT what is read, as the Spec
+  said: a cover's near distance from a line reads zero for an arc in
+  its own plane and does not certify for a parallel segment at a box
+  scalar (the PR body's three dropped readings).
+- **Piece counts carry verdicts**: a line 1 as the shared edge and 16
+  as a stranger, a circle's arc 8 and 16, an ellipse or spiric 32, a
+  spline 64. A spline at 32 refused the tour's spring; at 16 a long
+  helical sweep. Filed P1:
+  `a-curved-edge-that-is-no-circle-is-read-through-its-pieces-bulge-so-a-strip-narrower-than-it-has-no-near-run`.
+- **"What they share" is pair-wide** (every edge and vertex on both
+  faces), not the shared edge's own two ends.
+- **The slot holds `Run { near, far }`**, not one number: the spanned
+  raise is the question's, and `min(near, max(far, spanned))` is no
+  function of `min(near, far)`.
+- **The carrier arm past a right angle** reads `sin θ`, not one: the
+  1.5·K·ε strip at 2.6 rad is certified by the plane arm alone. Filed:
+  `a-pair-only-the-carrier-arm-reads-at-an-obtuse-wedge-is-read-at-its-sine`.
+- **A vertex shared alone** composes the two faces' sines as across an
+  edge. The text does not state that angle. Filed for Ev:
+  `the-angle-between-two-faces-at-a-vertex-shared-alone-is-not-stated`.
+- **The 20ε sector sliver does not certify**, against both designers'
+  expectation: it runs out of depth (`Budget { Depth }`), pinned as read
+  by `the_sector_sliver_twenty_epsilon_apart_at_its_far_end_runs_out_of_depth`.
+  `a-pair-past-the-band-beside-a-shallow-wedge-refuses-on-its-budget`
+  therefore stands (the unit's base does not hold that file).
+- **The run-probe bodies** are `crates/topo/src/near_run_bodies/`: the
+  L, the notch, the taper and the notch revolved, each never
+  `Embedded` in band by the pair holding the shared edge, in five
+  poses at `f64` and `Interval`. Their whole-body controls that the
+  base refuses stay refused (the taper in every pose, the L and the
+  notch turned or mirrored: `work/embedwalk/a-plate-against-a-step-wall-runs-out-of-depth-turned-or-mirrored.md`).
+- **Newly refused valid bodies: none on the head reported.** The suite
+  set at ε 1e-9, 1e-6 and 1e-12 fails only the rows the base fails, by
+  name; the tour walk's 87 lines are the base's. Topo's and sweep's
+  slow sets were not run whole (orchestrator's ruling): the suite
+  file's slow rows were.
