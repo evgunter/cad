@@ -241,7 +241,7 @@ crates/topo/src/ring_path/graze_rows.rs	test	4	oracle
 crates/topo/src/separating.rs	test	1	oracle
 crates/topo/src/separation.rs	prod	1	re-pose
 crates/topo/src/solid_contain.rs	prod	5	re-pose
-crates/topo/src/spline_region_rows.rs	test	37	oracle
+crates/topo/src/spline_region_rows.rs	test	45	oracle
 crates/topo/src/spline_trim.rs	prod	35	re-pose
 crates/topo/src/test_support_samples.rs	test	1	oracle
 crates/topo/src/transform.rs	test	1	oracle

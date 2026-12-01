@@ -2073,6 +2073,46 @@ fn a_query_on_a_wide_interval_trim_image_is_given_no_side() {
     );
 }
 
+/// **A piece's box holds each point's bound, its sides rounded
+/// outward** ([`super::Piece::bbox`]): a segment from `(0.75, 0)` to
+/// `(0.8, 0)` whose first point's `u` carries `2⁻⁵⁴`, so its bound out of
+/// homogeneous form, `2⁻⁵⁴ + 0.75u = 1.25·2⁻⁵³`, is the piece's worst and
+/// `0.75` less it lies between two `f64`s, nearer the one above. Read
+/// exactly, the box's lower `u` side is at or below `0.75` less the bound;
+/// a side rounded to nearest lands inside it.
+#[test]
+fn a_pieces_box_sides_round_outward() {
+    use super::Piece;
+    use geom_core::exact::Expansion;
+    let first = [
+        Rounded::exact(0.75).with_charge(2f64.powi(-54)),
+        Rounded::exact(0.0),
+        Rounded::exact(1.0),
+    ];
+    let piece = Piece {
+        net: vec![
+            first,
+            [
+                Rounded::exact(0.8),
+                Rounded::exact(0.0),
+                Rounded::exact(1.0),
+            ],
+        ],
+    };
+    let b = piece.bbox().expect("a box");
+    let bound = dehomogenized(first, crate::spline_trim::SPLINE_TRIM_WEIGHT).unwrap()[0].error;
+    // `side + bound ≤ 0.75`, read exactly.
+    let mut gap = Expansion::product(b.u.0, 1.0);
+    gap.add(bound);
+    gap.add(-0.75);
+    let gap: f64 = gap.components().iter().sum();
+    assert!(
+        gap <= 0.0,
+        "the box's lower side {:e} lies {gap:e} inside 0.75 less the bound {bound:e}",
+        b.u.0
+    );
+}
+
 /// **A piece with a weight not positive has no box**
 /// ([`super::Piece::bbox`]): the control box holds a rational piece only
 /// where every weight is positive, and the point out of homogeneous form
