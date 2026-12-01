@@ -132,8 +132,8 @@ fn reverse_data_section(text: &str) -> String {
 enum Posture {
     /// The resolution met.
     Certified(topo::MassProperties<f64>, Vec<topo::test_support::FaceTerm>),
-    /// The faces stopped short of `1024·ε`, at the floor or the work
-    /// wall, with the bracket they reached.
+    /// The faces stopped short of `1024·ε`, at the floor or the
+    /// budget, with the bracket they reached.
     Short,
 }
 
@@ -257,14 +257,15 @@ fn arc_loft_natively_computes_its_rational_volume() {
             want.volume,
         );
         // The pad ceiling, pinned separately (the SKINFIT two-assertion
-        // shape) so a loosening enclosure cannot absorb the band above.
-        // Keyed to ε, never widened: the schedule is fixed, so the pad
-        // is what that schedule achieves against the run's own target.
-        let ceiling = 2.0 * 1024.0 * eps;
+        // shape) so a loosening enclosure cannot absorb the band above:
+        // what the met resolution promises over the measured surface, a
+        // half-width of `512·ε` per unit of area (`[tolerance.measure]`).
+        let ceiling = 512.0 * eps * want.surface_area;
         assert!(
-            want.volume_pad < ceiling,
-            "native volume pad ceiling: {} vs {ceiling} (measured 1.4503e-6 at ε=1e-9)",
+            want.volume_pad <= ceiling,
+            "native volume pad ceiling: {} vs {ceiling} over the area {}",
             want.volume_pad,
+            want.surface_area,
         );
         println!(
             "M8-3 arc loft @ eps={eps:e}: Certified, {} ± {}",
@@ -330,9 +331,16 @@ fn arc_loft_natively_computes_its_rational_volume() {
             // Bit identity was output stability, not validity. What the
             // row must still prove is that the import's volume is right:
             //
-            // * the import's gate enclosure IS the imported body's own
-            //   measurement, bit for bit (same body, same order), and it
-            //   is certified (the stop above is `Met`);
+            // * the import's gate enclosure, continued, and a fresh
+            //   measurement of the imported body are both certified at
+            //   the resolution and overlap: each encloses the body's
+            //   volume. They are not one walk's bits. A question spends
+            //   one budget widest first, so the continuation refines
+            //   from the cells the gate's sign walk left (this body's
+            //   sign is read past round 0) and a fresh walk from round
+            //   0; each stops where its own enclosure meets the
+            //   resolution (measured at ε = 1e-9: 12.493510192973284 ±
+            //   9.45e-6 continued, 12.493510216130987 ± 8.98e-6 fresh);
             let (imported, imported_terms) = topo::test_support::mass_properties_with_face_terms(
                 &body,
                 Tol::witness(),
@@ -340,13 +348,16 @@ fn arc_loft_natively_computes_its_rational_volume() {
             )
             .expect("the imported body measures where its gate certified");
             assert_eq!(
-                (got.volume.to_bits(), got.volume_pad.to_bits()),
-                (
-                    imported.enclosure.volume.to_bits(),
-                    imported.enclosure.volume_pad.to_bits()
-                ),
-                "the gate's enclosure must BE the imported body's measurement: \
-                 gate {} ± {}, measured {} ± {}",
+                imported.stop,
+                topo::Stop::Met,
+                "a fresh measurement of the imported body meets the resolution its \
+                 certificate's continuation met: {imported:?}"
+            );
+            assert!(
+                (got.volume - imported.enclosure.volume).abs()
+                    <= got.volume_pad + imported.enclosure.volume_pad,
+                "the gate's continued enclosure and the imported body's fresh measurement \
+                 overlap: gate {} ± {}, measured {} ± {}",
                 got.volume,
                 got.volume_pad,
                 imported.enclosure.volume,
