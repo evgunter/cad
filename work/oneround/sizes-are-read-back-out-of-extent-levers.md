@@ -2,12 +2,13 @@
 id: sizes-are-read-back-out-of-extent-levers
 kind: unit
 title: Ten sites read a size back out of a lever and use it as geometry
-status: review
+status: closed
 opened: 2026-11-20
 priority: P1
 cost: M
 branch: oneround/sizes-from-geometry
 pr: 7628
+closed: 2026-12-01
 ---
 
 
@@ -40,3 +41,13 @@ pr: 7628
 - `cone_cylinder_section` takes `impl Into<LeverBounds>`, and its station check reads `below`.
 - `vtxfac::held_reads` labels itself "Unsourced lever".
 - Siblings the row did not name, which the unit converted: `FaceGeo::PartialWall`, `offset_derive::pair_section`'s slab, `session_box::box_decided`, the plane mate's reach (`editor-core` `mate/value.rs`), `solid_contain`'s trimmable cone arm (`RuledFaceRegion::scale` read as a radius), and the face's far side read back out of a lever by `link`'s cleared fan and `census`'s edge fan.
+
+## Closed (2026-12-01, PR 7628)
+
+The sites that read a size back out of a lever and used it as geometry read the geometry instead: a ball's range along a ray, a wall's reach from a point as its control net's hull, a ruled face's reach as one field (a wall's radius or a cone's ball about its apex), the curvature radii in one home, the session box's reach from a point (rounded outward), and the trimmable cone's ball about its apex. A wall net with a point that is not finite refuses by that point, as the SSI door refuses its operand.
+
+What is left, each on its own row or listed in the sections above:
+
+- the sites named and not converted, one line each above, with the rows they were filed on;
+- `Lever::session_box()` is the box's half-side where its far corner stands √3 times that from the centre: `the-session-box-lever-is-the-boxs-half-side-where-its-far-corner-stands-root-three-times-that`;
+- the gesture read-back's lever (ONEHOME's row).
