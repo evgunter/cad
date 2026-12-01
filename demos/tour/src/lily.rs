@@ -2389,8 +2389,10 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    (`work/ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero.md`),
     //    though at 1e-6 wall 2 stops the probes before this one.
     //
-    //    At 1e-12 the lower stem's declared frontier stands the lily
-    //    walls down before this one.
+    //    At 1e-12 the torus × spline section's march spends its budget
+    //    with the fitted carrier's limb 2 against the thin stem torus in
+    //    band, the torus composite's conditioning
+    //    (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
     crate::walls::join_wall(
         "lily",
         8,
@@ -2445,6 +2447,20 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
                     gap: pncad::topo::EdgeInFaceGap::SplineFace,
                     ..
                 } => marches,
+                // At 1e-12, the march's budget on the fitted carrier's
+                // limb 2 in band against the thin stem torus.
+                BooleanError::GermSectionUnbuilt {
+                    a_kind: SurfaceKind::Torus,
+                    b_kind: SurfaceKind::Nurbs,
+                    why:
+                        SectionUnbuilt::Refused(pncad::geom_brep::SectionError::Unaccounted { cause }),
+                    ..
+                } => {
+                    marches
+                        && tol.eps() <= 1e-12
+                        && cause.contains("limb 2")
+                        && cause.contains("budget")
+                }
                 // PINNED, not wanted: a scalar handed no march lane (the
                 // K sweep's) reads the ridge wall's section one refusal
                 // short of the tour, and the refusal names that scalar.
