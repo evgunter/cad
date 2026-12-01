@@ -2127,10 +2127,9 @@ impl Evaluation {
     ///
     /// **A miss is `None`, and it is typed.** The ray hitting no
     /// offered triangle is not a failure, and a failure is never
-    /// flattened into it. Ties are broken totally and documented
-    /// kernel-side: the winner minimizes `(t, position in targets,
-    /// triangle position)`, so a ray down a shared edge answers the
-    /// same face every time.
+    /// flattened into it. A tie is not broken: faces the run's band does
+    /// not order (a ray down a cube's shared edge) raise `ambiguous`
+    /// naming every one of them.
     ///
     /// Raises `HitTestError`, typed: the pairing refusal
     /// (`evaluation_of_another_document`) for a target built from an

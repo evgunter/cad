@@ -1286,6 +1286,10 @@ impl<T: Real> Ellipse<T> {
     /// centre, `semi_u` back from it, is derived. Unchecked;
     /// [`Curve3::ellipse_anchored`] is the deciding door.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the raw door squares its own frame; it is itself disallowed in production (clippy.toml)"
+    )]
     pub fn anchored(
         anchor: Point3<T>,
         axis: Vec3<T>,
@@ -1812,6 +1816,10 @@ impl<T: Real> Curve3<T> {
     /// The circle of `radius` at `center` with normal `axis` and seam
     /// `u_ref`.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the raw door squares its own frame; it is itself disallowed in production (clippy.toml)"
+    )]
     pub fn circle(center: Point3<T>, axis: Vec3<T>, radius: T, u_ref: Vec3<T>) -> Self {
         Self::Circle(Circle::new(Frame::new(center, axis, u_ref), radius))
     }

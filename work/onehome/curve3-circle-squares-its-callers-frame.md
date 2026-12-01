@@ -82,26 +82,22 @@ tie-break kept.
 
 ## The narrowing
 
-Once the production sites are gone:
+**First half, done** (`onehome/narrow-frame-mints`): `Frame::new`, `Curve3::circle` and `Ellipse::anchored` are in `clippy.toml`'s `disallowed-methods`, each with the door to use. Each library root's `#![cfg_attr(not(test), deny(clippy::disallowed_methods))]` makes a production use an error. Tests and `test-support` fixtures keep the raw constructors, under an `allow` on each fixture module and an `#[expect]` on the two fixtures in production files. One production use stands, under an `#[expect]` on its row: `geom_brep::newell_plane` (`work/onehome/newell-plane-squares-its-normal-and-reference-undecided.md`).
 
-- `Frame::new` and `Curve3::circle` are added to `clippy.toml`
-  `disallowed-methods`, which today names only the conic-centre doors.
-  The anchored ellipse constructor
-  (`at: Frame::new(anchor, axis, toward)`) goes with them.
-- Each library root's
-  `#![cfg_attr(not(test), deny(clippy::disallowed_methods))]` then
-  makes a production use an error.
-- Tests and `test-support` fixtures keep the raw constructor.
-- The inline spelling `Circle::new(Frame::of_motion(&RigidMotion::squared(..)), r)`
-  is `Frame::new` under another name, and a ban on `Curve3::circle`
-  does not see it. The final narrowing step takes it up. Five such
-  sites stand:
-  - `geom/src/pole_form.rs` `sphere_meridian`;
-  - `step-import/src/build.rs` `meridian`;
-  - `step-import/src/recognize_curve.rs`, the recognized circle;
-  - `topo/src/boolean/ops.rs` `meridian_arc`;
-  - `geom-brep/src/intersect.rs` `section_circle`, one helper for three
-    call sites (plane × sphere, sphere × sphere, plane × torus's meridians).
+**Second half, open:** the inline spelling `Frame::of_motion(&RigidMotion::squared(..))` is `Frame::new` under another name, and the ban does not see it. Each site carries or decides its directions. The census of production sites:
+
+- `geom/src/pole_form.rs` `sphere_meridian`;
+- `geom-brep/src/intersect.rs` `section_circle` (plane × sphere, sphere × sphere, plane × torus's meridians);
+- `step-import/src/build.rs` `meridian`;
+- `step-import/src/recognize_curve.rs`, the recognized circle;
+- `topo/src/boolean/ops.rs`, two: `meridian_arc` and the frame below it;
+- `topo/src/boolean/trace.rs`, one;
+- `topo/src/splitting/containment.rs`, one;
+- `topo/src/splitting/mod.rs`, one;
+- `topo/src/ring_path.rs`, three: `great_circle`, `parallel` and the crest meet's plane;
+- `topo/src/injective.rs` `pose_frame`.
+
+It waits on the walk lane's decided-mint door, which states a frame from directions it decided.
 
 The held door is `Circle::new(frame, radius)` on a frame the caller
 holds, moves or decides.

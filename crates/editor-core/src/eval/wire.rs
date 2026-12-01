@@ -2877,21 +2877,32 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     let b = band(tol)?;
-    // A datum's chart a pose reference reads is decided over the farthest
-    // either reference reaches from the datum's origin: a measure reads
-    // the turn where it reads the other reference.
+    // A datum's chart a pose reference reads is decided where the measure
+    // reads the turn: at a point (a cell, bounded by its body's reach, or
+    // a point pose), and at that point's foot on an axis or a plane pose.
+    // The foot of `p` stands within `|p − o| + dist(o, pose)` of the
+    // datum's origin `o` (projection onto a line or plane moves no two
+    // points apart), so the reach is the farthest point and the farthest
+    // such pose added.
     let at_rest = poses
         .iter()
         .map(|(_, _, posed)| posed.clone().in_its_space(b))
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     let reach = |about| {
-        let cells = cells
+        let (points, extents): (Vec<_>, Vec<_>) = at_rest
             .iter()
-            .map(|&(index, at, ..)| copy_reach(results_at(index), at, about, b));
-        let poses = at_rest.iter().map(|pose| Ok(distance_from(pose, about)));
-        cells
-            .chain(poses)
-            .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r)))
+            .partition(|pose| matches!(pose, PoseValue::Point { .. }));
+        let farthest = |poses: Vec<&PoseValue<T>>| {
+            poses
+                .into_iter()
+                .map(|pose| distance_from(pose, about))
+                .fold(0.0_f64, f64::max)
+        };
+        let point = cells
+            .iter()
+            .map(|&(index, at, ..)| copy_reach(results_at(index), at, about, b))
+            .try_fold(farthest(points), |held, r| r.map(|r| held.max(r)))?;
+        Ok(point + farthest(extents))
     };
     for (index, var, _) in &poses {
         carries_datums(
