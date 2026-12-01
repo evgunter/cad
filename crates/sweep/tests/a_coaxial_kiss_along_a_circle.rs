@@ -527,6 +527,11 @@ fn a_torus_edge_on_the_circle_refuses_its_parting_typed() {
 /// block first, the ruling's touch on the torus refuses at the crossing
 /// layer, or escalates on the line × torus roots (turned, at 1e-12).
 /// Every op refuses, at rest and turned.
+///
+/// The pin is confounded: this torus's profile puts its outer equator,
+/// the circle, on an edge, which lies in the bore's wall, so the slit
+/// lane's `EdgeInFace` would meet it too. The guard's isolating pin is
+/// `torus_touch_off_faces::a_parallel_touch_off_its_exact_pose_refuses`.
 #[test]
 fn a_torus_in_a_bore_refuses_typed() {
     for turned in [false, true] {
@@ -582,6 +587,133 @@ fn a_ball_with_its_poles_on_the_circle_refuses_typed() {
                     matches!(got, Err(topo::BooleanError::CoincidentShell { .. }))
                 };
                 assert!(refused, "{label}: refuses typed, got {got:?}");
+            }
+        }
+    }
+}
+
+/// The n-ary union of `bodies`, each its own rank in list order.
+fn nary_union(bodies: &[AtRestBody<f64>]) -> topo::NaryRun<f64> {
+    let inputs: Vec<topo::MemberInputs> = (0..bodies.len())
+        .map(|rank| topo::MemberInputs {
+            rank: u32::try_from(rank).expect("a small rank"),
+            ..topo::MemberInputs::default()
+        })
+        .collect();
+    let members: Vec<topo::NaryMember<'_, f64>> = bodies
+        .iter()
+        .zip(&inputs)
+        .map(|(body, inputs)| topo::NaryMember { body, inputs })
+        .collect();
+    topo::nary_boolean(
+        topo::NaryOp::Union,
+        &members,
+        topo::SweepStrategy::Realized,
+        tol(),
+    )
+}
+
+/// **A touch along the circle unions through the n-ary fold**, a far
+/// unit cube the third member, in three member orders: the fold step
+/// is handed the pairwise judgement's tangency and builds the three
+/// solids at the summed volume, carrying the touch's records. A ball
+/// resting on a torus refuses at its fold step in every order
+/// (`FallbackExtentUnsupported` on the torus's lower face): the
+/// judgement glues the ball tangent to both torus faces, but keeps the
+/// row only of the face the circle lies in, so the step meets the other
+/// pair unglued
+/// (`work/tang/a-circle-tangency-whose-faces-do-not-meet-is-not-handed-to-an-n-ary-fold-step.md`).
+#[test]
+fn a_touch_along_the_circle_unions_through_the_nary_fold() {
+    let cube = || at_rest("the cube", extruded(vec![square(0.5)], 10.0, 11.0), false);
+    for (name, a, b, (va, vb), records) in [
+        (
+            "a ball in an equal bore",
+            ball(1.0, 0.0),
+            extruded(vec![square(2.0), circle(1.0)], -2.0, 2.0),
+            (4.0 * PI / 3.0, 64.0 - 4.0 * PI),
+            Some(4),
+        ),
+        (
+            "a torus on a plate",
+            torus(2.0, 0.5, 0.5),
+            extruded(vec![square(3.0)], -1.0, 0.0),
+            (PI * PI, 36.0),
+            Some(2),
+        ),
+        (
+            "a ball resting on a torus",
+            ball(2.0, 1.5),
+            torus(2.0, 0.5, 0.0),
+            (32.0 * PI / 3.0, PI * PI),
+            None,
+        ),
+    ] {
+        let (a, b) = (at_rest("A", a, false), at_rest("B", b, false));
+        for (order, bodies) in [
+            ("A, B, cube", vec![a.clone(), b.clone(), cube()]),
+            ("cube, A, B", vec![cube(), a.clone(), b.clone()]),
+            ("A, cube, B", vec![a.clone(), cube(), b.clone()]),
+        ] {
+            let label = format!("{name}, {order}");
+            let run = nary_union(&bodies);
+            match records {
+                Some(records) => {
+                    let r = run
+                        .result()
+                        .unwrap_or_else(|| panic!("{label}: builds, got {:?}", run.end));
+                    let want = va + vb + 1.0;
+                    let v = topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
+                    assert!(
+                        (v - want).abs() < 1e-9 * want,
+                        "{label}: volume {v}, want {want}"
+                    );
+                    assert_eq!(r.body.solids().count(), 3, "{label}: three solids");
+                    assert_eq!(
+                        r.contacts().kinds().count(),
+                        records,
+                        "{label}: the touch's records"
+                    );
+                }
+                None => assert!(
+                    matches!(
+                        &run.end,
+                        topo::NaryEnd::Refused(topo::NaryRefusal::Step { error, .. })
+                            if matches!(**error, topo::BooleanError::FallbackExtentUnsupported { .. })
+                    ),
+                    "{label}: refuses at its fold step, got {:?}",
+                    run.end
+                ),
+            }
+        }
+    }
+}
+
+/// **A coaxial cylinder and torus refuse typed**: the torus `R = 2,
+/// r = 0.5` round a rod of radius `R − r`, touching its inner equator,
+/// and inside a rod of radius `R + r`, touching its outer one, each rod
+/// `z ∈ [−1, 1]`. The rod's seam ruling crosses the circle, a straight
+/// edge within reach of the torus, so the no-crossings pass keeps the
+/// pair's section refusal (`FallbackExtentUnsupported`, the torus first);
+/// with the rod first the ruling's touch refuses at the crossing layer.
+/// Every op, both orders, at rest and turned
+/// (`work/tang/the-line-torus-guard-refuses-buildable-coaxial-cylinder-torus-poses.md`).
+#[test]
+fn a_coaxial_cylinder_and_torus_refuse_typed() {
+    for turned in [false, true] {
+        for (name, rod) in [("round a rod", 1.5), ("inside a rod", 2.5)] {
+            let a = at_rest("the torus", torus(2.0, 0.5, 0.0), turned);
+            let b = at_rest("the rod", extruded(vec![circle(rod)], -1.0, 1.0), turned);
+            for (op, got, _) in every_op_both_orders(&a, &b, (0.0, 0.0, 0.0), tol()) {
+                assert!(
+                    matches!(
+                        got,
+                        Err(topo::BooleanError::FallbackExtentUnsupported { .. }
+                            | topo::BooleanError::CurvedPierceUnsupported { .. }
+                            | topo::BooleanError::CurvedPierceEscalated { .. })
+                    ),
+                    "{name}, turned {turned}, {op}: refuses typed, got {got:?}"
+                );
             }
         }
     }

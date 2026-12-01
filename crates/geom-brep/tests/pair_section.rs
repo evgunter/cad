@@ -1384,3 +1384,53 @@ fn the_count_is_the_morse_count_at_every_pose_near_every_critical_height() {
     }
     assert!(checked >= 500, "{checked} transverse poses counted of 594");
 }
+
+/// **A coaxial tangency's margin is proved only where its coaxiality is**
+/// (`geom_brep::coaxial_tangent`): the circle stands on two Zeros, the
+/// pose's coaxiality and its wall row, and its margin joins both. At the
+/// symbolic scalar a cylinder and a sphere of one radius, exactly
+/// coaxial, read a proved margin; with the cylinder's axis moved a tenth
+/// of the zero band off, the coaxiality is decided Zero by its value
+/// alone while the radii still meet exactly, and the margin is not
+/// proved. The torus arms' tube and wall rows are read across the
+/// coaxiality's offset and a rounding charge, so they are never proved
+/// and their joint cannot be read this way.
+#[test]
+fn a_coaxial_tangencys_margin_is_proved_only_where_its_coaxiality_is() {
+    use geom_core::sym::with_session;
+    use geom_core::{Real, Sym, SymBudget};
+    type S = Sym<f64>;
+    let frame = |x: f64| geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    for (x, proved) in [(0.0, true), (0.1 * band().zero(), false)] {
+        let (margin, _) = with_session(budget, || {
+            let cylinder = Surface::Cylinder {
+                frame: frame(x),
+                radius: 1.0,
+            }
+            .map_scalar(S::from_f64);
+            let sphere = Surface::Sphere {
+                frame: frame(0.0),
+                radius: 1.0,
+            }
+            .map_scalar(S::from_f64);
+            geom_brep::coaxial_tangent(
+                &cylinder,
+                &sphere,
+                geom_core::test_support::fixture_lever(S::from_f64(10.0)),
+                band(),
+            )
+            .expect("the pose reads")
+            .expect("a tangent circle")
+            .margin
+        });
+        assert_eq!(
+            margin.proven(),
+            proved,
+            "the axis {x:e} off: the margin is proved where both Zeros are, {margin:?}"
+        );
+    }
+}

@@ -89,11 +89,10 @@ impl<T: Real> Rim<T> {
         )
     }
 
-    /// **The rim a circle is**, read through the circle's own readings:
-    /// its axis, seam and radius, and for its centre the seam's point less
-    /// the seam times the radius. The rim's circle ([`Locus::curve`]) is
-    /// therefore another circle, the same up to the rounding of that
-    /// difference (`work/conic/a-conic-made-from-a-conic-is-rebuilt-from-its-centre-and-frame.md`).
+    /// **The rim a circle is**, read through the circle's readings, not
+    /// its centre frame: the rim's circle ([`Locus::curve`]) is another
+    /// circle, the same up to the rounding of its centre
+    /// (`work/conic/a-conic-made-from-a-conic-is-rebuilt-from-its-centre-and-frame.md`).
     pub(crate) fn of_circle(circle: &geom::Circle<T>) -> Self {
         let (axis, u_ref, radius) = (circle.axis_unit(), circle.u_ref(), circle.radius());
         let center = geom::Conic::point_at(circle, T::zero()) - u_ref * radius;
@@ -306,7 +305,8 @@ fn same_circle<T: Decide>(
 /// the glue's `tangent_locus`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Locus<T: Real> {
-    /// A circle.
+    /// A circle: a rim both faces end on, which the glue keeps no locus
+    /// of, or a glued coaxial pair's circle ([`Rim::of_circle`]).
     Rim(Rim<T>),
     /// A tangent line, its direction unit.
     Line(geom::Line<T>),

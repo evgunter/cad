@@ -1806,41 +1806,73 @@ pub fn coaxial_tangent<T: Decide>(
     extent: geom_core::Lever<T>,
     band: Band,
 ) -> Result<Option<CoaxialTangent<T>>, SectionError> {
-    use SurfaceKind::{Cylinder, Plane, Sphere, Torus};
     let of = |circle: Option<Curve3<T>>, margin: Option<MarginDiag>| {
         circle
             .zip(margin)
             .map(|(circle, margin)| CoaxialTangent { circle, margin })
     };
-    match (a.kind(), b.kind()) {
-        (Cylinder, Sphere) | (Sphere, Cylinder) => match CylinderSpherePose::decide(a, b, band) {
+    match coaxial_arm(a.kind(), b.kind()) {
+        Some(CoaxialArm::CylinderSphere) => match CylinderSpherePose::decide(a, b, band) {
             Some(pose) => {
                 let p = pose?;
                 Ok(of(p.tangent_circle(), p.tangent_margin()))
             }
             None => Ok(None),
         },
-        (Sphere, Torus) | (Torus, Sphere) => match SphereTorusPose::decide(a, b, band) {
+        Some(CoaxialArm::SphereTorus) => match SphereTorusPose::decide(a, b, band) {
             Some(pose) => {
                 let p = pose?;
                 Ok(of(p.tangent_parallel(), p.tangent_margin()))
             }
             None => Ok(None),
         },
-        (Cylinder, Torus) | (Torus, Cylinder) => match CylinderTorusPose::decide(a, b, band) {
+        Some(CoaxialArm::CylinderTorus) => match CylinderTorusPose::decide(a, b, band) {
             Some(pose) => {
                 let p = pose?;
                 Ok(of(p.tangent_parallel(), p.tangent_margin()))
             }
             None => Ok(None),
         },
-        (Plane, Torus) | (Torus, Plane) => {
-            let (plane, torus) = if a.kind() == Plane { (a, b) } else { (b, a) };
+        Some(CoaxialArm::PlaneTorus) => {
+            let (plane, torus) = if a.kind() == SurfaceKind::Plane {
+                (a, b)
+            } else {
+                (b, a)
+            };
             crate::intersect::plane_torus_tangent_circle(plane, torus, extent, band)
                 .map(|t| t.map(|(circle, margin)| CoaxialTangent { circle, margin }))
         }
-        _ => Ok(None),
+        None => Ok(None),
     }
+}
+
+/// The pose arm [`coaxial_tangent`] reads a pair of kinds by.
+enum CoaxialArm {
+    CylinderSphere,
+    SphereTorus,
+    CylinderTorus,
+    PlaneTorus,
+}
+
+/// The arm [`coaxial_tangent`] reads carriers of kinds `a` and `b` by,
+/// either order; `None` for a pair it gives no circle.
+fn coaxial_arm(a: SurfaceKind, b: SurfaceKind) -> Option<CoaxialArm> {
+    use SurfaceKind::{Cylinder, Plane, Sphere, Torus};
+    match (a, b) {
+        (Cylinder, Sphere) | (Sphere, Cylinder) => Some(CoaxialArm::CylinderSphere),
+        (Sphere, Torus) | (Torus, Sphere) => Some(CoaxialArm::SphereTorus),
+        (Cylinder, Torus) | (Torus, Cylinder) => Some(CoaxialArm::CylinderTorus),
+        (Plane, Torus) | (Torus, Plane) => Some(CoaxialArm::PlaneTorus),
+        _ => None,
+    }
+}
+
+/// Whether carriers of kinds `a` and `b` are a pair [`coaxial_tangent`]
+/// can read a tangent circle of: every other pair is `Ok(None)` before
+/// any pose is read, so a caller can leave it unasked.
+#[must_use]
+pub fn coaxial_tangent_kinds(a: SurfaceKind, b: SurfaceKind) -> bool {
+    coaxial_arm(a, b).is_some()
 }
 
 /// **A coaxial pair's tangency** ([`coaxial_tangent`]).

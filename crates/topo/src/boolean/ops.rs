@@ -2565,9 +2565,10 @@ pub(crate) enum Exempt<'r> {
     NoCrossings {
         /// The `Rest` pairs.
         rest: &'r [(FaceKey, FaceKey)],
-        /// The junctions on a lone tangent parallel, and the tangencies
-        /// glued along a coaxial circle.
-        junctions: &'r [(FaceKey, FaceKey)],
+        /// The pairs glued along one parallel: a rim junction whose held
+        /// section is that lone parallel, and a tangency glued along a
+        /// coaxial circle the guard admits.
+        parallels: &'r [(FaceKey, FaceKey)],
         /// The point touches the declaration door decided
         /// (`point_touch`), held by both faces or at a vertex of one:
         /// the touch is all of where the pair meets, glued on its
@@ -2586,11 +2587,11 @@ impl Exempt<'_> {
             Self::Rest(pairs) => pairs.contains(&(fa, fb)),
             Self::NoCrossings {
                 rest,
-                junctions,
+                parallels,
                 touches,
             } => {
                 rest.contains(&(fa, fb))
-                    || junctions.contains(&(fa, fb))
+                    || parallels.contains(&(fa, fb))
                     || touches.contains(&(fa, fb))
             }
         }
@@ -2803,7 +2804,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 }
             })
     };
-    let junctions: Vec<(FaceKey, FaceKey)> = evidence
+    let parallels: Vec<(FaceKey, FaceKey)> = evidence
         .junctions
         .iter()
         .copied()
@@ -2828,7 +2829,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         SectionPath::Fallback,
         Exempt::NoCrossings {
             rest: evidence.rest,
-            junctions: &junctions,
+            parallels: &parallels,
             touches: evidence.touches,
         },
         |fa, fb| evidence.events.contains(&(fa, fb)),

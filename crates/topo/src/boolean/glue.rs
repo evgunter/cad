@@ -246,7 +246,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// plane and a cylinder or two cylinders, tangent along a line the
 /// witness lane certifies through both faces' interiors (`Tangent`), a
 /// coaxial pair tangent along the circle its pose reading certifies
-/// (`Tangent`, [`coaxial`]), or two faces that both end on one circle. The second is a `Junction`
+/// (`Tangent`, [`geom_brep::coaxial_tangent_kinds`]), or two faces that both end on one circle. The second is a `Junction`
 /// where the routing reads the π seam with the faces leaving on opposite
 /// sides and each operand's own rim edge is convex: the rim's identity
 /// and its wedge, the smooth seam the zip builds, with no touch claimed
@@ -280,7 +280,7 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
     let read = DeclarationRead::Moot;
     let kinds = (kind(a, fa), kind(b, fb));
     if !ruled(kinds)
-        && !coaxial(kinds)
+        && !geom_brep::coaxial_tangent_kinds(kinds.0, kinds.1)
         && !crate::rim_wedge::rim_exists(a, fa, b, fb, band)
             .map_err(|diag| BooleanError::coincidence(super::Coincide::Rim, read, diag))?
     {
@@ -302,20 +302,6 @@ fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
     matches!(
         kinds,
         (Plane, Cylinder) | (Cylinder, Plane) | (Cylinder, Cylinder)
-    )
-}
-
-/// Whether two carriers' kinds are the pairs a coaxial tangency's circle
-/// is read for ([`geom_brep::coaxial_tangent`]): a cylinder and a sphere,
-/// and a torus against a sphere, a cylinder or a plane.
-fn coaxial(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
-    use geom::SurfaceKind::{Cylinder, Plane, Sphere, Torus};
-    matches!(
-        kinds,
-        (Cylinder, Sphere)
-            | (Sphere, Cylinder)
-            | (Sphere | Cylinder | Plane, Torus)
-            | (Torus, Sphere | Cylinder | Plane)
     )
 }
 

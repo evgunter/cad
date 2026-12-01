@@ -8894,7 +8894,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                         // No rim both faces end on: the pair's section reading
                         // certifies a coaxial tangency's circle, read over its
                         // whole turn.
-                        let tangent = coaxial_tangent((a, fa, &sa), (b, fb, &sb), read, band)
+                        let tangent = coaxial_circle_typed((a, fa, &sa), (b, fb, &sb), read, band)
                             .map_err(Refused)?
                             .ok_or(Unsupported)?;
                         let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
@@ -8917,12 +8917,11 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                         {
                             return Ok(DistinctGlue::Junction(junction));
                         }
+                        let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
                         (
                             geom::Curve3::circle(rim.center, rim.axis.get(), rim.radius, rim.u_ref),
-                            T::zero(),
-                            // The rim's whole turn, its circle's period, read where
-                            // rim_wedge reads it.
-                            geom::conic_period::<T>().length(),
+                            t0,
+                            t1,
                             Some((rim, routing)),
                             identity,
                             None,
@@ -9073,7 +9072,7 @@ fn coaxial_circle<T: Decide>(
 /// # Errors
 ///
 /// That refusal, typed.
-fn coaxial_tangent<T: Decide>(
+fn coaxial_circle_typed<T: Decide>(
     a: (&Body<T>, FaceKey, &geom::Surface<T>),
     b: (&Body<T>, FaceKey, &geom::Surface<T>),
     read: DeclarationRead,

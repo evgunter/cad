@@ -369,8 +369,8 @@ KINDS: a cylinder coaxial with a torus (radius `R ± r`, tangent along an
 equator) does lie on one side of it, but a straight tube leaving a
 torus's end meridian G1 crosses its continuation, and the kinds cannot
 tell the two apart. A tangency glued along a coaxial circle is not read
-by kind: the pose that certified it is the coaxial one, so it counts, a
-cylinder with a torus included.
+by kind: the pose that certified it is the coaxial one, so it counts in
+both directions.
 
 *Reading the side.* Which side the certificate holds is read off the
 parent face, and an endpoint off the carrier is eventless only on that

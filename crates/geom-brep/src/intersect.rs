@@ -3325,6 +3325,8 @@ fn axis_normal_reported<T: Decide>(
             Sign::Zero => PlaneTorusSection::TangentCircle(Curve3::circle(center, a, big_r, tor_u)),
             Sign::Negative => PlaneTorusSection::Empty,
         },
+        // The circle's margin is the cap gap's alone: the axis-normal
+        // tilt enters it only as the slack the gap is decided across.
         (cap == Sign::Zero).then_some(margin),
     )))
 }
