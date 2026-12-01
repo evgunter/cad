@@ -11207,3 +11207,46 @@ mod junction_end_rows {
 #[cfg(test)]
 #[path = "curved_posture_rows.rs"]
 mod curved_posture_rows;
+
+/// **Two touching sheets' parting acts on a Zero as on a Positive**: [`TOUCH_SHEETS_PART`] at a reach whose bound from below reads its
+/// reading in band and whose bound from above reads it Positive serves
+/// the Zero, the action a Positive takes too. A Zero over a Negative,
+/// two actions, is a straddle.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod touch_sheets_part_rows {
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Band, Lever, Sign, Tol};
+
+    struct Far;
+
+    impl geom_brep::ReadAbove<f64> for Far {
+        fn above(&self) -> Option<Lever<f64>> {
+            Some(fixture_lever(1e3))
+        }
+    }
+
+    #[test]
+    fn touching_sheets_zero_over_a_positive_do_not_part_and_are_served() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let small = Tol::witness().eps() / 10.0;
+        let read = |x: f64| {
+            geom_brep::decide_at_reach(
+                super::TOUCH_SHEETS_PART,
+                geom_brep::Levered::first(x),
+                geom_brep::ReachBounds::lazy(fixture_lever(1.0), &Far),
+                band,
+            )
+        };
+        assert_eq!(
+            read(small).unwrap().sign,
+            Sign::Zero,
+            "a Zero over a Positive is served"
+        );
+        assert_eq!(
+            read(-small).unwrap_err().predicate,
+            Some(super::TOUCH_SHEETS_PART.straddle),
+            "a Zero over a Negative straddles"
+        );
+    }
+}

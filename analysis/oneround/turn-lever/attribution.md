@@ -68,6 +68,13 @@ The only mismatch is these 304 nested rim calls.
 
 ## 4. Must-carry verdicts with a poison bound from above: whose faces?
 
+**Retracted (2026-12-01).** The 12 reads of the first row were not a
+placeholder seed's. The instrument keyed two readings together, and the
+corpus's edges are on finished faces whose covers read. On the final head
+every one of those reads is decided at both bounds and served; making every
+reach unbounded from above fails 13 of the corpus's tests. The row below is
+kept as it was measured, and is wrong.
+
 Each read records the surfaces the must-carry verdict reads against the
 door's own faces' tags.
 
