@@ -3,14 +3,18 @@
 //!
 //! The picture draws bodies, not placements (`crates/viewer/README.md`,
 //! *The picture draws bodies*). **A body is drawn unless an operation
-//! reads it as a body** ([`drawn_bodies`]): as an operator's operand
-//! (`∪ − ∩ ⊔`), as a one-input operation's input (through the selection
-//! a fillet, a chamfer or a shell reads, or the body a split or a mirror
-//! reads), or as a placement's source, wherever the copy lands. A read of
-//! one member of a family, or of one half of a split, takes over that
-//! body alone. A mate, a selection, a measure and an assertion read no
-//! body as a body, so none of them hides one. A `⊔` is drawn as its
-//! pieces: each operand it reads is drawn as itself, where it stands.
+//! that has a value reads it as a body** ([`Picture::of`]): as an
+//! operator's operand (`∪ − ∩ ⊔`), as a one-input operation's input
+//! (through the selection a fillet, a chamfer or a shell reads, or the
+//! body a split or a mirror reads), or as a placement's source,
+//! wherever the copy lands. A read of one member of a family, or of one
+//! half of a split, takes over that body alone. A mate, a selection, a
+//! measure and an assertion read no body as a body, so none of them
+//! hides one. A `⊔` is drawn as its pieces: each operand it reads is
+//! drawn as itself, where it stands. Which readers have a value is the
+//! landed run's ([`RunStanding`]): a body some reader with no value reads
+//! is drawn, and is a **stand-in** for that reader
+//! ([`Picture::stands_in_for`]).
 //! What this derives is the picture only: the product stays the slot the
 //! document writes, and nothing here re-enters the model.
 //!
@@ -28,8 +32,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    Doc, Node, Operand, OperandSlot, PortKind, ProfileProgram, RecipeNodeId, VarDef, VarId,
-    VarKind, eval_var_count,
+    Doc, Evaluation, Node, Operand, OperandSlot, PortKind, ProfileProgram, RecipeNodeId, VarDef,
+    VarId, VarKind, eval_var_count,
 };
 
 /// **Which of a node's bodies a read takes, or a drawing covers**, by
@@ -192,7 +196,7 @@ pub fn members_of(doc: &Doc<ProfileProgram>, family: RecipeNodeId) -> Option<Vec
 /// two halves, a family's members ([`Doc::member_envs`]), one body
 /// otherwise. `None` where a count does not evaluate, which refuses the
 /// node at evaluation.
-fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<u32> {
+pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<u32> {
     if matches!(doc.node(node)?, Node::Split { .. }) {
         return Some(2);
     }
@@ -300,6 +304,19 @@ pub fn draws_an_outline(node: &Node<ProfileProgram>) -> bool {
     outline_kind(node).is_some()
 }
 
+/// **Whether `node` is a free profile**: a profile drawn on no frame
+/// (its [`ProfileProgram::on`] is `None`; IDENTITY DI5's letter), whose
+/// numbers are read only against each other (DESIGN
+/// `[variables.kinds]`), each construction that reads it lifting it into
+/// coordinates of its own, so it stands in no space. Its picture is its
+/// own: DI5 keys a free-move frame by it
+/// ([`crate::display::FrameKey::Profile`]). A profile drawn on a frame is
+/// not one, even where its frame reaches no space (its read stranded):
+/// that profile is in no picture a free-move moves.
+pub fn is_free_profile(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
+    matches!(doc.node(node), Some(Node::Profile(program)) if program.on.is_none())
+}
+
 /// **Whether the picture draws anything of `node`**: a body
 /// ([`builds_a_body`]) or an outline ([`draws_an_outline`]) — what a
 /// display toggle and a free-move are admitted on
@@ -332,33 +349,99 @@ impl Shown {
     }
 }
 
+/// **The landed run's standing, as the picture reads it**: the nodes
+/// in that run's order it leaves without a value — failed, poisoned
+/// through a failure, or never reached. A node added since the run is
+/// in no run's order, so it is no such node: the run says nothing of
+/// it.
+///
+/// A function of the run alone, so the picture's key, which names the
+/// run's generation ([`crate::pickindex::PictureKey`]), names it too.
+/// Shared, so a session hands it to every reader of the picture
+/// cheaply.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunStanding(std::sync::Arc<BTreeSet<RecipeNodeId>>);
+
+impl RunStanding {
+    /// No node without a value: what the picture reads before any run
+    /// has landed.
+    pub fn healthy() -> Self {
+        Self::default()
+    }
+
+    /// The standing `run` reports.
+    pub fn of(run: &Evaluation<f64>) -> Self {
+        Self(std::sync::Arc::new(
+            run.order
+                .iter()
+                .copied()
+                .filter(|&node| run.usable(node).is_err())
+                .collect(),
+        ))
+    }
+
+    /// Whether the run leaves `node` without a value.
+    pub fn lacks(&self, node: RecipeNodeId) -> bool {
+        self.0.contains(&node)
+    }
+}
+
+/// **A stand-in** (module docs): body `covers` of `node`, drawn because
+/// `reader`, which has no value, reads it as a body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StandIn {
+    /// The node whose value is drawn.
+    pub node: RecipeNodeId,
+    /// Which of its bodies the reader reads.
+    pub covers: Covers,
+    /// The reader with no value it stands in for.
+    pub reader: RecipeNodeId,
+}
+
 /// **The picture a document draws**, computed once (module docs): every
-/// drawing of a body, and the product's pieces among them.
+/// drawing of a body, the product's pieces among them, and which are
+/// stand-ins.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Picture {
-    /// Every drawing: in document order, each body no operation reads
-    /// as a body (a family less the members read alone), a `⊔` as its
-    /// pieces; then the product's pieces no such drawing is, since the
-    /// product slot's body is always drawn.
+    /// Every drawing: in document order, each body no operation with a
+    /// value reads as a body (a family less the members such a read
+    /// takes alone), a `⊔` as its pieces; then the product's pieces no
+    /// such drawing is, since the product slot's body is always drawn.
     pub drawn: Vec<Drawn>,
     /// What the product slot reaches, a `⊔` as its pieces: a drawn
     /// body none of these covers is outside the product, and the
     /// picture tints it so.
     pub product: Vec<Drawn>,
+    /// Every read as a body by a reader with no value, in document
+    /// order: a drawn body one covers is a stand-in, and the picture
+    /// marks it so.
+    pub stand_ins: Vec<StandIn>,
 }
 
 impl Picture {
-    /// The picture `doc` draws.
-    pub fn of(doc: &Doc<ProfileProgram>) -> Self {
-        // Per node: `None` where some read takes it whole, else the
-        // bodies read alone.
+    /// The picture `doc` draws, its readers' values `standing`'s.
+    pub fn of(doc: &Doc<ProfileProgram>, standing: &RunStanding) -> Self {
+        // Per node: `None` where some read with a value takes it whole,
+        // else the bodies such reads take alone; and the same of the
+        // reads with no value, which give back what they read.
         let mut taken: BTreeMap<RecipeNodeId, Option<BTreeSet<u32>>> = BTreeMap::new();
+        let mut freed: BTreeMap<RecipeNodeId, Option<BTreeSet<u32>>> = BTreeMap::new();
+        let mut stand_ins = Vec::new();
         for id in doc.ids() {
+            let valued = !standing.lacks(id);
             for (at, covers) in takes(doc, id) {
-                let entry = taken.entry(at).or_insert_with(|| Some(BTreeSet::new()));
-                match (covers, entry.as_mut()) {
+                let into = if valued { &mut taken } else { &mut freed };
+                let entry = into.entry(at).or_insert_with(|| Some(BTreeSet::new()));
+                match (&covers, entry.as_mut()) {
                     (Covers::Only(bodies), Some(held)) => held.extend(bodies),
                     _ => *entry = None,
+                }
+                if !valued {
+                    stand_ins.push(StandIn {
+                        node: at,
+                        covers,
+                        reader: id,
+                    });
                 }
             }
         }
@@ -367,29 +450,33 @@ impl Picture {
             if !doc.node(id).is_some_and(builds_a_body) {
                 continue;
             }
-            let covers = match taken.get(&id) {
-                None => Covers::all(),
-                Some(None) => continue,
-                // Every body read alone is the node read whole.
-                Some(Some(bodies))
+            let kept = match (taken.get(&id), freed.get(&id)) {
+                (Some(_), Some(None)) => Covers::all(),
+                (None, _) => Covers::all(),
+                (Some(None), None) => continue,
+                (Some(None), Some(Some(freed))) if freed.is_empty() => continue,
+                (Some(None), Some(Some(freed))) => Covers::Only(freed.clone()),
+                (Some(Some(bodies)), freed) => {
+                    let bodies: BTreeSet<u32> = bodies
+                        .difference(freed.and_then(Option::as_ref).unwrap_or(&BTreeSet::new()))
+                        .copied()
+                        .collect();
+                    // Every body read alone is the node read whole.
                     if body_count(doc, id)
-                        .is_some_and(|count| (0..count).all(|body| bodies.contains(&body))) =>
-                {
-                    continue;
+                        .is_some_and(|count| (0..count).all(|body| bodies.contains(&body)))
+                    {
+                        continue;
+                    }
+                    Covers::AllBut(bodies)
                 }
-                Some(Some(bodies)) => Covers::AllBut(bodies.clone()),
             };
-            pieces(doc, id, covers, &mut Vec::new(), &mut drawn);
+            pieces(doc, standing, id, kept, &mut Vec::new(), &mut drawn);
         }
-        let mut product = Vec::new();
-        if let Some(var) = doc.product()
-            && let Some((node, covers)) = taken_by(doc, RecipeNodeId::WORLD, var, &[])
-        {
-            pieces(doc, node, covers, &mut Vec::new(), &mut product);
-        }
+        let product = product_of(doc, standing);
         let mut picture = Self {
             drawn,
             product: Vec::new(),
+            stand_ins,
         };
         // The product slot's body is in the picture whatever reads it.
         picture.draw(product.iter().cloned());
@@ -402,14 +489,21 @@ impl Picture {
     /// stands, a `⊔` as its pieces — an operand a boolean took over, a
     /// fillet's input, a piece of a hidden `⊔` drawn on its own. What a
     /// show adds is the picture's only: the product is the document's.
-    pub fn showing(doc: &Doc<ProfileProgram>, shown: &Shown) -> Self {
-        let mut picture = Self::of(doc);
+    pub fn showing(doc: &Doc<ProfileProgram>, standing: &RunStanding, shown: &Shown) -> Self {
+        let mut picture = Self::of(doc, standing);
         for &node in shown.nodes() {
             if !doc.node(node).is_some_and(builds_a_body) {
                 continue;
             }
             let mut added = Vec::new();
-            pieces(doc, node, Covers::all(), &mut Vec::new(), &mut added);
+            pieces(
+                doc,
+                standing,
+                node,
+                Covers::all(),
+                &mut Vec::new(),
+                &mut added,
+            );
             picture.draw(added);
         }
         picture
@@ -464,6 +558,16 @@ impl Picture {
         !self.product.iter().any(|piece| piece.draws(node, body))
     }
 
+    /// **The reader with no value body `body` of `node` stands in for**,
+    /// the first in document order where several read it; `None` for
+    /// a body no such reader reads.
+    pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Option<RecipeNodeId> {
+        self.stand_ins
+            .iter()
+            .find(|stand_in| stand_in.node == node && stand_in.covers.covers(body))
+            .map(|stand_in| stand_in.reader)
+    }
+
     /// **Which bodies of `node` the drawings cover**, by body index, or
     /// `None` for every body of its value: a node drawn whole, or one
     /// whose bodies the recipe does not count ([`body_count`]), which
@@ -489,24 +593,42 @@ impl Picture {
 }
 
 /// **The bodies the picture draws** ([`Picture::of`]'s drawings).
-pub fn drawn_bodies(doc: &Doc<ProfileProgram>) -> Vec<Drawn> {
-    Picture::of(doc).drawn
+pub fn drawn_bodies(doc: &Doc<ProfileProgram>, standing: &RunStanding) -> Vec<Drawn> {
+    Picture::of(doc, standing).drawn
 }
 
-/// **`node`'s `covers`, drawn**: as itself, or for a `⊔` as each operand
-/// it reads, taken as the read takes it, `within` naming the `⊔`s
-/// around it.
+/// **What the product slot reaches**, a `⊔` that has a value as its
+/// pieces ([`pieces`]).
+fn product_of(doc: &Doc<ProfileProgram>, standing: &RunStanding) -> Vec<Drawn> {
+    let mut product = Vec::new();
+    if let Some(var) = doc.product()
+        && let Some((node, covers)) = taken_by(doc, RecipeNodeId::WORLD, var, &[])
+    {
+        pieces(doc, standing, node, covers, &mut Vec::new(), &mut product);
+    }
+    product
+}
+
+/// **`node`'s `covers`, drawn**: as itself, or for a `⊔` that has a
+/// value as each operand it reads, taken as the read takes it, `within`
+/// naming the `⊔`s around it. A `⊔` with no value is drawn as itself,
+/// which draws nothing: its operands are drawn on their own, as the
+/// stand-ins of a reader with no value.
 fn pieces(
     doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
     node: RecipeNodeId,
     covers: Covers,
     within: &mut Vec<RecipeNodeId>,
     out: &mut Vec<Drawn>,
 ) {
-    if matches!(doc.node(node), Some(Node::Assemble { .. })) && !within.contains(&node) {
+    if matches!(doc.node(node), Some(Node::Assemble { .. }))
+        && !standing.lacks(node)
+        && !within.contains(&node)
+    {
         within.push(node);
         for (operand, taken) in takes(doc, node) {
-            pieces(doc, operand, taken, within, out);
+            pieces(doc, standing, operand, taken, within, out);
         }
         within.pop();
     } else {
@@ -519,18 +641,18 @@ fn pieces(
 }
 
 /// **The spaces the picture shows** ([`Picture::shown_spaces`]).
-pub fn shown_spaces(doc: &Doc<ProfileProgram>) -> BTreeSet<VarId> {
-    Picture::of(doc).shown_spaces(doc)
+pub fn shown_spaces(doc: &Doc<ProfileProgram>, standing: &RunStanding) -> BTreeSet<VarId> {
+    Picture::of(doc, standing).shown_spaces(doc)
 }
 
 /// **The nodes the picture draws some body of** ([`Picture::nodes`]).
-pub fn drawn_nodes(doc: &Doc<ProfileProgram>) -> Vec<RecipeNodeId> {
-    Picture::of(doc).nodes()
+pub fn drawn_nodes(doc: &Doc<ProfileProgram>, standing: &RunStanding) -> Vec<RecipeNodeId> {
+    Picture::of(doc, standing).nodes()
 }
 
 /// **Whether the picture draws some body of `node`** ([`Picture::is_drawn`]).
-pub fn is_drawn(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
-    Picture::of(doc).is_drawn(node)
+pub fn is_drawn(doc: &Doc<ProfileProgram>, standing: &RunStanding, node: RecipeNodeId) -> bool {
+    Picture::of(doc, standing).is_drawn(node)
 }
 
 /// **What a copy's body copies**: the source the placement reads
@@ -733,6 +855,7 @@ pub enum PlacementReading {
 /// [`PlacementReading`] of `node`; `None` where it says nothing.
 pub fn placement_reading(
     doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
     node: RecipeNodeId,
     tol: pncad::geom_core::Tol,
 ) -> Option<PlacementReading> {
@@ -742,14 +865,15 @@ pub fn placement_reading(
     }
     match doc.node(node)? {
         placement if placement.bundle().is_some() => None,
-        Node::Profile(_) => copy_downstream_of(doc, node)
-            .map(on_copy)
-            .or_else(|| repoint_offer_on(doc, node, None, tol).map(PlacementReading::Offer)),
+        Node::Profile(_) => copy_downstream_of(doc, node).map(on_copy).or_else(|| {
+            repoint_offer_on(doc, standing, node, None, tol).map(PlacementReading::Offer)
+        }),
         _ => {
             let built = built_on(doc, node);
             match copy_of_walk(doc, &built) {
                 Some(copy) => Some(on_copy(copy)),
-                None => repoint_offer_on(doc, node, Some(built), tol).map(PlacementReading::Offer),
+                None => repoint_offer_on(doc, standing, node, Some(built), tol)
+                    .map(PlacementReading::Offer),
             }
         }
     }
@@ -927,21 +1051,23 @@ pub struct RepointOffer {
 /// [`RepointOffer`] for `node`.
 pub fn repoint_offer(
     doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
     node: RecipeNodeId,
     tol: pncad::geom_core::Tol,
 ) -> Option<RepointOffer> {
-    repoint_offer_on(doc, node, None, tol)
+    repoint_offer_on(doc, standing, node, None, tol)
 }
 
 /// [`repoint_offer`], with `node`'s walk where it is already taken.
 fn repoint_offer_on(
     doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
     node: RecipeNodeId,
     built: Option<BuiltOn>,
     tol: pncad::geom_core::Tol,
 ) -> Option<RepointOffer> {
     if doc.node(node)?.bundle().is_some()
-        || !Picture::of(doc)
+        || !Picture::of(doc, standing)
             .drawn
             .iter()
             .any(|drawn| drawn.of_node(node))
@@ -1114,12 +1240,6 @@ pub fn product_reads(doc: &Doc<ProfileProgram>) -> Vec<VarId> {
             .collect(),
         Some(_) => vec![var],
     }
-}
-
-/// **What the product slot reaches**, as the picture draws it
-/// ([`Picture::product`]).
-pub fn product_pieces(doc: &Doc<ProfileProgram>) -> Vec<Drawn> {
-    Picture::of(doc).product
 }
 
 /// **The read of the body `node` draws**: its one output holding a
@@ -1443,9 +1563,10 @@ impl core::fmt::Display for InSpaces {
 /// or more through copies.
 pub fn datum_space(
     doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
     node: RecipeNodeId,
 ) -> Result<VarId, DatumSpaceFault> {
-    drawn_space(doc, &shown_spaces(doc), node).map_err(|fault| match fault {
+    drawn_space(doc, &shown_spaces(doc, standing), node).map_err(|fault| match fault {
         DrawnSpaceFault::NoSpace => DatumSpaceFault::NoSpace {
             node: crate::tree::spelled(&doc.spoken(node)),
         },

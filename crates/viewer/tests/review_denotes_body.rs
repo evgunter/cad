@@ -63,7 +63,7 @@ fn cap_end(body: RecipeNodeId) -> FaceSelection {
 
 fn vol(body: &pncad::document::Framed<f64>, tol: Tol) -> f64 {
     pncad::topo::mass_properties(
-        &pncad::topo::finish(body.body().clone(), tol).expect("tier 3"),
+        &pncad::topo::finish(pncad::topo::Built::of(body.body().clone()), tol).expect("tier 3"),
         tol,
         pncad::topo::test_support::pinned_resolution(tol),
     )
@@ -79,6 +79,9 @@ fn described(session: &DocSession, node: RecipeNodeId, tol: Tol) -> String {
     let eval = session.evaluation().expect("landed");
     if let Some(err) = eval.node_error(node) {
         return format!("ERROR {:?}", err.kind);
+    }
+    if let Some(editor_core::NodeResult::Members(_)) = eval.result(node) {
+        return "Family".into();
     }
     let Some(value) = eval.value(node) else {
         return "no value".into();
@@ -100,7 +103,6 @@ fn described(session: &DocSession, node: RecipeNodeId, tol: Tol) -> String {
                 .join(", ")
         ),
         ValuePayload::Split { .. } => "Split".into(),
-        ValuePayload::Family => "Family".into(),
         ValuePayload::Assertion(v) => format!("Assertion {v:?}").chars().take(80).collect(),
         other => format!("{:?}", std::mem::discriminant(other)),
     }

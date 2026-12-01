@@ -3211,6 +3211,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
         BlendDecision::TurnOverrunChord,
         BlendDecision::TurnFeet,
         BlendDecision::MitreSection,
+        BlendDecision::CarrierFrame,
     ] {
         let refused = BlendError::Escalated {
             site: BlendSite::Link {
@@ -3772,8 +3773,8 @@ fn the_census_findings_read_as_prose_by_this_crate_s_own_rule() {
 fn every_validation_finding_carries_every_word_its_arm_has() {
     use crate::validation::{Finding, project};
     use pncad::topo::{
-        CensusContact, CensusSubject, CensusUnsupportedCause, ContactRefusal, EntityId,
-        ValidationError,
+        CensusContact, CensusSubject, CensusUnsupportedCause, ContactReach, ContactRefusal,
+        EntityId, ValidationError,
     };
 
     // The arm whose subject is ONE entity: the recourse is that
@@ -3788,6 +3789,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
                 what: "a glued face's surface kind is outside the Rest ladder's \
                        inventory (plane, sphere, cylinder, torus, cone)",
+                reach: ContactReach::NoLane,
             }),
         }),
         Finding {
@@ -4456,6 +4458,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "ball_does_not_fit",
             "band",
             "body_not_intact",
+            "carry",
             "chain_not_connected",
             "chain_not_g1",
             "chamfer_arm_unsupported",
@@ -4950,6 +4953,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "empty_boolean",
             "node_failed",
             "not_a_body",
+            "not_a_body",
             "poisoned",
             "step_refused",
             "unknown_node",
@@ -5176,6 +5180,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "mass_props_error_tag",
         values: &[
             "band",
+            "budget",
             "corrupt",
             "empty_contains",
             "face",
@@ -5408,7 +5413,12 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "node_standing_tag",
-        values: &["node_failed", "node_not_evaluated", "node_poisoned"],
+        values: &[
+            "node_failed",
+            "node_members",
+            "node_not_evaluated",
+            "node_poisoned",
+        ],
         delegates: &[],
     },
     TagEntry {
@@ -5596,6 +5606,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "product_outside_world",
             "read_failed",
             "read_poisoned",
+            "read_refused",
             "stranded_product",
             "unknown_node",
         ],
@@ -5755,7 +5766,12 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "resolve_indeterminate_tag",
-        values: &["target_failed", "target_not_evaluated", "target_poisoned"],
+        values: &[
+            "target_failed",
+            "target_members",
+            "target_not_evaluated",
+            "target_poisoned",
+        ],
         delegates: &[],
     },
     TagEntry {
@@ -5921,6 +5937,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "shell_error_tag",
         values: &[
             "band",
+            "carry",
             "cavity_crosses",
             "cavity_uncertified",
             "chart_sense_mixed",
@@ -6094,7 +6111,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "split_op_error_tag",
-        values: &["finish", "join", "pieces", "reduce"],
+        values: &["carry", "finish", "join", "pieces", "reduce"],
         delegates: &["join_refusal_tag"],
     },
     TagEntry {
@@ -6503,6 +6520,14 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     ("anonymous_var_unread", 2),
     ("assertion_dimension", 2),
     ("band", 17),
+    // A coincidence: an analysis refinement that ran out of its budget
+    // (`refusal_reason_tag`), and a measurement whose stated budget the
+    // door refuses as no budget, under one reading or not finite
+    // (`mass_props_error_tag`).
+    ("budget", 2),
+    // One fact: an operand's contact record a door's carry refuses, at
+    // the split's, the shell's and the blend's door.
+    ("carry", 3),
     // One fact: a ring meeting its outer loop and a ring meeting
     // another ring name the same shape (`ring_pair_contact_tag`);
     // `ring_pair_words_are_the_outer_contact_words` pins them.

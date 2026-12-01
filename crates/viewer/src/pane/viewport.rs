@@ -317,7 +317,7 @@ pub(crate) fn push_committed(
                 origin + frame.w().get() * (2.0 * sketch::DATUM_HALF),
             ]);
         }
-        let Some(shown) = display.outline(profile.node, profile.space, profile.copy, &polylines)
+        let Some(shown) = display.outline(profile.node, profile.frame, profile.copy, &polylines)
         else {
             continue;
         };
@@ -1304,6 +1304,13 @@ impl ViewerBehavior<'_> {
             self.row_was_hovered,
         );
         let landed = self.session.landed_pair().map(|(doc, _)| doc);
+        // A hover on a stand-in names the node it stands in for.
+        if let Some(said) = on_screen
+            .zip(landed)
+            .and_then(|(index, doc)| marks::stand_in_said(index, doc, self.session.hover()))
+        {
+            response.clone().on_hover_text(said);
+        }
         // Held names are mapped onto the drawn picture; while they are
         // judged by a newer run (`DocSession::name_run`), one that
         // followed a takeover is not drawn yet, and is not refused.
@@ -4268,7 +4275,7 @@ mod tests {
     mod outline_display {
         use super::{DisplayView, DocSession, FaceSelection, PickIndex, PictureKey, SessionOp};
         use super::{a_delta, push_committed};
-        use crate::display::{AdmissionFault, DisplayFault};
+        use crate::display::{AdmissionFault, DisplayFault, FrameKey, Withdrawn};
         use crate::input::ViewportSize;
         use crate::pickindex::PickKinds;
         use crate::session::{Hovered, Refusal};
@@ -4290,6 +4297,7 @@ mod tests {
         /// free profile off to the side (in no space).
         struct Bench {
             session: DocSession,
+            base: RecipeNodeId,
             cube: RecipeNodeId,
             drawn: RecipeNodeId,
             lone: RecipeNodeId,
@@ -4352,6 +4360,7 @@ mod tests {
             session.pump();
             Bench {
                 session,
+                base,
                 cube,
                 drawn,
                 lone,
@@ -4606,20 +4615,315 @@ mod tests {
                 Some(Hovered::Profile(bench.drawn)),
                 "and not where it is no longer drawn"
             );
+        }
 
-            // A profile in no space has no space to move.
-            let refused = bench
+        /// Every op of a free-move of the picture `node` is drawn in to
+        /// `frame`, each accepted.
+        fn free_move(session: &mut DocSession, node: RecipeNodeId, frame: Frame) {
+            for op in [
+                SessionOp::BeginFreeMove { node },
+                SessionOp::PreviewFreeMove { node, frame },
+                SessionOp::CommitFreeMove { node },
+            ] {
+                let outcome = session.perform(op.clone());
+                assert!(outcome.refusal.is_none(), "{op:?}: {:?}", outcome.refusal);
+            }
+        }
+
+        /// **A free profile under its extrude is a picture of its own**
+        /// (IDENTITY DI5): the square the box is extruded from, at the
+        /// origin under the box, is free-moved `SHIFT` along `+x`, drawn
+        /// and picked there and not where it stood; the move moves no
+        /// body, and a move of the extrude's space leaves it where it
+        /// was moved to.
+        #[test]
+        fn a_free_profile_under_its_extrude_is_free_moved_alone() {
+            let mut bench = bench();
+            let index = index(&bench.session);
+            let doc = bench.session.committed_doc();
+            assert!(
+                crate::world::is_free_profile(doc, bench.base),
+                "the premise: the base is drawn on no frame"
+            );
+            let cube_space = doc.node_space(bench.cube).expect("the extrude's own space");
+            let here = outline_of(&bench.session, bench.base);
+            let there = shifted(&here, SHIFT);
+
+            free_move(
+                &mut bench.session,
+                bench.base,
+                Frame::translation([SHIFT, 0.0, 0.0]),
+            );
+            let display = bench.session.display();
+            assert!(
+                display
+                    .free_move_of(FrameKey::Profile(bench.base))
+                    .is_some(),
+                "the profile holds a frame of its own"
+            );
+            assert!(
+                display.free_move_of(cube_space).is_none(),
+                "and its extrude's space none"
+            );
+            let moved = bench.session.display_view();
+            assert!(moved.moved_nodes.is_empty(), "no body moved");
+            let legs = lane(&bench.session, &moved);
+            assert!(draws_all(&legs, &there), "drawn where the move put it");
+            assert!(!draws_any(&legs, &here), "and not where it was");
+            assert_eq!(
+                hovered_at(&bench.session, &index, &moved, &there),
+                Some(Hovered::Profile(bench.base)),
+                "picked where it is drawn"
+            );
+            assert_ne!(
+                hovered_at(&bench.session, &index, &moved, &here),
+                Some(Hovered::Profile(bench.base)),
+                "and not where it is no longer drawn"
+            );
+
+            // The extrude's edit preview of it is carried by the same
+            // map, so opening its edit leaves it where it is drawn.
+            let (doc, eval) = bench.session.landed_pair().expect("landed");
+            let committed = crate::sketch::committed(doc, eval, chord(), None)
+                .drawn
+                .into_iter()
+                .find(|drawing| drawing.node == bench.base)
+                .expect("drawn");
+            let edited = crate::sketch::carried_plane(
+                crate::sketch::profile_plane(),
+                moved.outline_map(crate::sketch::edited_frame(doc, bench.base), None),
+            );
+            let previewed = committed.loops[0].drawn_on(&edited);
+            assert!(
+                previewed
+                    .iter()
+                    .zip(&there)
+                    .all(|(p, q)| (*p - *q).norm() < 1e-12),
+                "the edit preview stands where the outline is drawn: {previewed:?}"
+            );
+
+            // The extrude's space moved along `+y`: the profile stays.
+            free_move(
+                &mut bench.session,
+                bench.cube,
+                Frame::translation([0.0, SHIFT, 0.0]),
+            );
+            let both = bench.session.display_view();
+            assert!(
+                both.moved_nodes.contains_key(&bench.cube),
+                "the premise: the box is moved"
+            );
+            let legs = lane(&bench.session, &both);
+            assert!(
+                draws_all(&legs, &there),
+                "the profile is where its own move put it"
+            );
+        }
+
+        /// **A free profile's frame is dropped, and said, when its key
+        /// stops naming a free profile** (DI5; `DisplayState::prune`):
+        /// the node deleted, or undone past.
+        #[test]
+        fn a_free_profiles_frame_goes_with_the_profile() {
+            let mut bench = bench();
+            let key = FrameKey::Profile(bench.lone);
+            free_move(
+                &mut bench.session,
+                bench.lone,
+                Frame::translation([0.0, SHIFT, 0.0]),
+            );
+            let deleted = bench
                 .session
-                .perform(SessionOp::BeginFreeMove { node: bench.lone });
+                .perform(SessionOp::DeleteNode { node: bench.lone });
+            assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
+            assert!(bench.session.display().free_move_of(key).is_none());
+            assert!(
+                matches!(
+                    &deleted.withdrawn.superseded[..],
+                    [Withdrawn { cause: AdmissionFault::NoSuchNode { node }, .. }]
+                        if node.id() == bench.lone
+                ),
+                "deleted, said: {:?}",
+                deleted.withdrawn
+            );
+
+            let undone = bench.session.perform(SessionOp::Undo);
+            assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+            bench.session.pump();
+            assert!(
+                bench.session.display().free_move_of(key).is_none(),
+                "an undo of the delete brings back no frame: frames are outside history"
+            );
+            free_move(
+                &mut bench.session,
+                bench.lone,
+                Frame::translation([0.0, SHIFT, 0.0]),
+            );
+            let undone = bench.session.perform(SessionOp::Undo);
+            assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+            assert!(
+                bench.session.committed_doc().node(bench.lone).is_none(),
+                "the premise: undone past the profile's insert"
+            );
+            assert!(bench.session.display().free_move_of(key).is_none());
+            assert!(
+                matches!(
+                    &undone.withdrawn.superseded[..],
+                    [Withdrawn { cause: AdmissionFault::NoSuchNode { node }, .. }]
+                        if node.id() == bench.lone
+                ),
+                "undone past, said: {:?}",
+                undone.withdrawn
+            );
+        }
+
+        /// **A profile drawn on a frame stands in its frame's space**, so
+        /// a frame keyed by it as a free profile no longer stands: the
+        /// rule the prune and a restore ask (`display::frame_check`)
+        /// drops it saying where it moves with now.
+        #[test]
+        fn a_profile_drawn_on_a_frame_holds_no_frame_of_its_own() {
+            let bench = bench();
+            let standing = bench.session.run_standing();
+            let doc = bench.session.committed_doc();
+            let cube_space = doc.node_space(bench.cube).expect("the extrude's space");
+            assert!(
+                matches!(
+                    crate::display::frame_check(
+                        doc,
+                        &standing,
+                        FrameKey::Profile(bench.drawn),
+                        bench.drawn
+                    ),
+                    Err(AdmissionFault::DrawnOnAFrame { node, into })
+                        if node.id() == bench.drawn
+                            && into.as_ref().map(|into| into.id()) == Some(cube_space)
+                ),
+                "a profile drawn on the box's cap is the box's space's"
+            );
+            assert_eq!(
+                crate::display::frame_check(
+                    doc,
+                    &standing,
+                    FrameKey::Profile(bench.lone),
+                    bench.lone
+                ),
+                Ok(()),
+                "a free one stands"
+            );
+
+            // A saved layout is asked the same rule at an open.
+            let saved = |node: RecipeNodeId| crate::layout::SavedFrame {
+                key: crate::layout::SavedKey::Profile(node),
+                frame: Frame::translation([0.0, SHIFT, 0.0]),
+                said: format!("{node:?}"),
+            };
+            let mut display = crate::display::DisplayState::new();
+            let dropped = display.restore(
+                doc,
+                &standing,
+                &[saved(bench.lone), saved(bench.drawn), saved(bench.cube)],
+            );
+            let why: Vec<_> = dropped.iter().map(|d| (d.key, d.why.clone())).collect();
+            assert!(
+                matches!(
+                    &why[..],
+                    [
+                        (FrameKey::Profile(drawn), crate::display::Unheld::Framed { .. }),
+                        (FrameKey::Profile(cube), crate::display::Unheld::NotAProfile),
+                    ] if *drawn == bench.drawn && *cube == bench.cube
+                ),
+                "{why:?}"
+            );
+            assert!(
+                display
+                    .free_move_of(FrameKey::Profile(bench.lone))
+                    .is_some(),
+                "the free one is restored"
+            );
+        }
+
+        /// **Nothing is free-moved outside the session box** (IDENTITY
+        /// DI5, Ev on PR 7793): a preview that would carry a picture past
+        /// it is refused, typed, for a free profile's picture and a
+        /// space's alike, and the picture stays where it was.
+        #[test]
+        fn a_free_move_past_the_session_box_is_refused() {
+            let mut bench = bench();
+            let past = Frame::translation([pncad::tolerance::SESSION_BOX_EXTENT, 0.0, 0.0]);
+            for node in [bench.base, bench.cube] {
+                let begun = bench.session.perform(SessionOp::BeginFreeMove { node });
+                assert!(begun.refusal.is_none(), "{:?}", begun.refusal);
+                let refused = bench
+                    .session
+                    .perform(SessionOp::PreviewFreeMove { node, frame: past });
+                assert!(
+                    matches!(
+                        &refused.refusal,
+                        Some(Refusal::Display(DisplayFault::PastSessionBox { .. }))
+                    ),
+                    "{node:?}: {:?}",
+                    refused.refusal
+                );
+                assert!(
+                    bench.session.display_view().moved.is_empty(),
+                    "{node:?}: nothing is drawn past the box"
+                );
+                let within = bench.session.perform(SessionOp::PreviewFreeMove {
+                    node,
+                    frame: Frame::translation([SHIFT, 0.0, 0.0]),
+                });
+                assert!(within.refusal.is_none(), "{:?}", within.refusal);
+                let cancelled = bench.session.perform(SessionOp::CancelFreeMove);
+                assert!(cancelled.refusal.is_none(), "{:?}", cancelled.refusal);
+            }
+        }
+
+        /// **A commit asks the session box again** of the document it
+        /// lands over: the box's space is previewed to just under the
+        /// box, an edit mid-gesture grows the box past it, and the
+        /// commit refuses rather than land the stale preview.
+        #[test]
+        fn a_commit_after_an_edit_grows_the_picture_past_the_box_is_refused() {
+            let mut bench = bench();
+            let node = bench.cube;
+            let space = bench
+                .session
+                .committed_doc()
+                .node_space(node)
+                .expect("a space");
+            let near = Frame::translation([0.0, 0.0, pncad::tolerance::SESSION_BOX_EXTENT - 0.015]);
+            for op in [
+                SessionOp::BeginFreeMove { node },
+                SessionOp::PreviewFreeMove { node, frame: near },
+            ] {
+                let outcome = bench.session.perform(op);
+                assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+            }
+            let grown = bench.session.perform(SessionOp::SetSlot {
+                node,
+                slot: pncad::document::SlotId::Distance,
+                value: crate::props::SlotValue::Continuous(0.05),
+            });
+            assert!(grown.refusal.is_none(), "{:?}", grown.refusal);
+            bench.session.pump();
+            let refused = bench.session.perform(SessionOp::CommitFreeMove { node });
             assert!(
                 matches!(
                     &refused.refusal,
-                    Some(Refusal::Display(DisplayFault::Admission(
-                        AdmissionFault::InNoSpace { node }
-                    ))) if node.id() == bench.lone
+                    Some(Refusal::Display(DisplayFault::PastSessionBox { .. }))
                 ),
-                "{:?}",
+                "the grown box stands 35 mm past the box: {:?}",
                 refused.refusal
+            );
+            assert!(
+                bench.session.display().free_move_of(space).is_none(),
+                "no frame is held past the box"
+            );
+            assert_eq!(
+                bench.session.display().probing(),
+                Some(node),
+                "the gesture is still in flight, to be previewed again or cancelled"
             );
         }
 
@@ -4670,8 +4974,8 @@ mod tests {
                 .find(|profile| profile.node == bench.drawn)
                 .expect("the drawn-on profile is drawn");
             assert_eq!(
-                (through.space, through.copy),
-                (Some(there_space), Some(copy)),
+                (through.frame, through.copy),
+                (FrameKey::Space(there_space), Some(copy)),
                 "the premise: drawn through the copy, in the second space"
             );
             let here = outline_of(&bench.session, bench.drawn);

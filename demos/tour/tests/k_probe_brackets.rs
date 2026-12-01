@@ -5,7 +5,7 @@
 //! are exactly the ones listed per ε.
 //!
 //! A body comes back as a bracket when its gate certified the sign and
-//! a face's quadrature lane stops (its floor or its work wall) short of
+//! a face's quadrature lane stops (its floor or its budget) short of
 //! the reporting target `1024·ε`. At 1e-9 and 1e-6 no body is
 //! bracketed: the long lofted leaf `lily_leaf_a` was until PR 6092
 //! (QUAD's round-zero schedules per knot span), whose per-span cells

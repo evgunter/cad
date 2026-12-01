@@ -270,7 +270,7 @@ fn random_display(
             let what = format!("drafted to {stands:?} under the space frame {space:?}");
             (
                 DisplayView {
-                    moved: BTreeMap::from([(VarId::WORLD, space)]),
+                    moved: BTreeMap::from([(VarId::WORLD.into(), space)]),
                     ..DisplayView::none()
                 }
                 .placing(Some(PreviewedPlacement {
