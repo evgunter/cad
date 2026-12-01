@@ -75,8 +75,8 @@ M = [
          "        cover(self.above).map(|read| read.min(cap))")], [GB]),
     ("binding_fold_reads_the_cover", [(R, "            return Some(cap);", "            let _ = cap;")], [GB]),
     ("enters_material_below_only", [
-        (EN, "crate::decide_at_reach(ENTERS_MATERIAL_ROWS, crate::Levered::first(rise), reach, band)",
-         "crate::decide_at_reach(ENTERS_MATERIAL_ROWS, crate::Levered::first(rise), crate::ReachBounds::exact(reach.below()), band)")],
+        (EN, "        crate::Levered::first(rise),\n        reach,\n        band,",
+         "        crate::Levered::first(rise),\n        crate::ReachBounds::exact(reach.below()),\n        band,")],
      [GB]),
     ("fold_put_back", [(W, "            Some(above)\n        })", "            Some(above.max(self.below))\n        })")], [TW]),
     ("r1_exact_from_below", [(W, "ReachBounds::lazy(self.below, self)", "ReachBounds::exact(self.below)")],
