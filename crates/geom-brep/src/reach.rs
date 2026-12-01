@@ -276,6 +276,12 @@ mod tests {
         }
     }
 
+    /// A tenth of ε: in band levered at an arm up to ten, past it at a
+    /// thousand, at every ε.
+    fn small() -> f64 {
+        Tol::witness().eps() / 10.0
+    }
+
     fn levered(x: f64) -> impl Fn(Lever<f64>) -> Margin<f64> {
         move |arm| Margin::levered(x, arm)
     }
@@ -306,7 +312,7 @@ mod tests {
         let zero = decide_at_reach(
             (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
             reach,
-            levered(1e-10),
+            levered(small()),
             band(),
         )
         .unwrap();
@@ -320,7 +326,7 @@ mod tests {
         let straddle = decide_at_reach(
             (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
             reach,
-            levered(1e-10),
+            levered(small()),
             band(),
         )
         .unwrap_err();
@@ -349,7 +355,7 @@ mod tests {
         let zero = decide_at_reach(
             (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
             reach,
-            levered(1e-10),
+            levered(small()),
             band(),
         )
         .unwrap_err();
@@ -366,7 +372,7 @@ mod tests {
         let zero = decide_at_reach(
             (DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_STRADDLE),
             reach,
-            levered(1e-10),
+            levered(small()),
             band(),
         )
         .unwrap();
@@ -379,7 +385,7 @@ mod tests {
         let short = checked_above(fixture_lever(1.0), fixture_lever(0.5), band());
         assert!(short.is_none(), "a cover short of the points is no bound");
         assert_eq!(inverted_reaches(), before + 1, "and it is counted");
-        let rounding = checked_above(fixture_lever(1.0), fixture_lever(1.0 - 1e-13), band());
+        let rounding = checked_above(fixture_lever(1.0), fixture_lever(1.0 - small()), band());
         assert!(rounding.is_some(), "a shortfall inside the band stands");
         assert_eq!(inverted_reaches(), before + 1, "and is not counted");
     }
