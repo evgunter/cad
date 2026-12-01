@@ -2274,3 +2274,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - **S6 `fillet-headroom-pass`:** letter M, tier single FULL. Depends only on S2, so it runs alongside S3a.
   - S4 shares files with S3a and is stacked after it.
   - Fable is back, so model-compare draws resume with these units.
+- 2026-12-01 11:40 — **Implementers dispatched** (draws on the analysis branch):
+  - **S3a:** Fable, byte 149. Session `session_01BJC3B2FmYJ1tqGnirmuNfE`, branch `germ/sizes-s3a`.
+  - **S6:** Fable, byte 113. Session `session_01BJC3B1o2hvpXMJnpRgLefW`, branch `germ/sizes-s6`.
+    - S6 is told to re-scope against S2's landed code first, because S2's fix pass already put arm size refusals behind the predicates and the lantern at 1.5e308 already refuses `RadiusHeadroom`. It reports the reduced scope before building.
+  - Briefs are under `germ-s3a/` and `germ-s6/`.
