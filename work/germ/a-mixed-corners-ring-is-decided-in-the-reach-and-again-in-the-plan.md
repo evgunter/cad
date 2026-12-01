@@ -43,6 +43,9 @@ radius witness (`geom::Radius::of_size`, `surface_radius_positive`)
 where each of the two callers states the sphere: `reach::corner_reach`
 and `open::planar::corner_plan`, through `arms::ball_radius`. One
 corner's radius is so decided twice on the same band, as its ring is.
-`BlendError::BallRadius` is likewise reached by no request: predicate 1
-escalates a radius in the band first. The same fix serves both: the
-plan reading the geometry the reach minted.
+The mint's refusal is likewise reached by no request: predicate 1
+escalates a radius in the band first, so S3a's fix pass types it as the
+surgery's invariant (`BlendError::SurgeryInvariant`, its detail
+`sweep::blend::arms::BALL_PAST_THE_BAND`), and a mutant minting the
+ball on `Band::least()` stays green through the door. The same fix
+serves both: the plan reading the geometry the reach minted.

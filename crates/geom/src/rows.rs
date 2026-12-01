@@ -272,8 +272,9 @@ impl RadiusMint {
 
 const RADII: &[RadiusMint] = RadiusMint::VARIANTS;
 
-/// Every radius producer's row.
-const RADIUS_ROWS: [&str; RADII.len()] = {
+/// Every radius producer's row ([`RadiusMint::site`], over every
+/// variant).
+pub const RADIUS_ROWS: [&str; RADII.len()] = {
     let mut out = [""; RADII.len()];
     let mut i = 0;
     while i < RADII.len() {

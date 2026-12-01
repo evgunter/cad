@@ -107,10 +107,11 @@ of these still reads that radius's sign, and none is a
 `Margin::of(radius)` row on the band, so S7's re-grep by that shape
 does not find them:
 
-- `geom_brep::ssi::exhaust`'s implicit enclosure, which refuses a
-  cylinder or a sphere of zero radius typed ("zero radius … cannot be
-  proved exhausted"): no witness holds one, so the arm is reached only
-  by a torus;
+- `geom_brep::ssi::exhaust`'s implicit enclosure, whose typed refusal
+  ("zero radius … cannot be proved exhausted") now names the torus
+  alone and has its row on a zero-tube torus
+  (`a_zero_tube_operand_refuses_the_enclosure_typed`): the torus's
+  witness retires it;
 - `geom_brep::ssi::residual::ImplicitForm::of`'s exact
   `is_finite() && > 0` read, which S3a dropped for the cylinder and the
   sphere and left on the torus's tube;

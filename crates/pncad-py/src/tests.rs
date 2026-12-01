@@ -4456,7 +4456,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "blend_error_tag",
         values: &[
             "ball_does_not_fit",
-            "ball_radius",
             "band",
             "body_not_intact",
             "carry",
@@ -4997,7 +4996,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "sliver_join",
             "sliver_rim",
             "smooth_join_refuted",
-            "wall_radius",
+            "wall_invariant",
         ],
         delegates: &[],
     },
@@ -5812,6 +5811,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "underflowed_axis",
             "vertex_crosses_axis",
             "void_insertion",
+            "wall_invariant",
             "wall_radius",
         ],
         delegates: &[],
@@ -6796,9 +6796,9 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // One fact, as `circle_circle`.
     ("vertex_on_ring_edge", 2),
     ("vertex_vertex", 4),
-    // One fact at the two sweeps: a wall whose radius its surface's
-    // witness refuses.
-    ("wall_radius", 2),
+    // One fact at the two sweeps: a wall whose mint contradicted the
+    // profile's validation.
+    ("wall_invariant", 2),
     ("wrong_kind", 2),
 ];
 

@@ -511,6 +511,13 @@ pub(super) struct LoopClasses<T: Real> {
     pub(super) walls: Vec<WallClass<T>>,
 }
 
+/// **The premise a vertex's radius stands on**, as the revolve names it
+/// where the radius witness finds the distance no finite length: a
+/// validated profile's coordinates square without leaving the format,
+/// and the axis is finite, so a vertex's distance from it is finite.
+const VERTEX_RADIUS_IS_A_LENGTH: &str = "a profile vertex's distance from the axis, decided \
+     positive, was no finite length where its wall's radius is minted";
+
 /// Classifies one swept loop: per-vertex radial classes, per-segment
 /// wall classes, and the arc-interior half-plane checks (file docs).
 /// Error indices are canonical (carried by the swept segments).
@@ -554,11 +561,14 @@ pub(super) fn classify_loop<T: Decide>(
                     Ok(decided) => Err(decided),
                 }
             }
-            Err(geom::NotARadius::Unbounded(refusal)) => {
-                return Err(RevolveError::WallRadius {
+            // A validated profile's coordinates square without leaving
+            // the format (its length gates), and the axis is finite, so
+            // a distance between them is a finite length.
+            Err(geom::NotARadius::Unbounded(_)) => {
+                return Err(RevolveError::WallInvariant {
                     loop_index,
                     segment_index: s.canonical_segment,
-                    refusal: geom::RadiusRefusal::Size(refusal),
+                    detail: VERTEX_RADIUS_IS_A_LENGTH,
                 });
             }
         };
@@ -736,10 +746,10 @@ pub(super) fn classify_segment<T: Decide>(
                     return Err(crosses());
                 }
                 let radius =
-                    geom::Radius::new(radius, band).map_err(|not| RevolveError::WallRadius {
+                    geom::Radius::new(radius, band).map_err(|_| RevolveError::WallInvariant {
                         loop_index,
                         segment_index: s.canonical_segment,
-                        refusal: not.refusal(band),
+                        detail: profile::ARC_RADIUS_PAST_THE_BAND,
                     })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Sphere {

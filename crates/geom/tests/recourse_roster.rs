@@ -68,7 +68,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("curves.rs: ahead: site", CALLERS_CRATE),
     ("curves.rs: spiric_regime: sites.off_axis()", ROW_FIELD),
     ("curves.rs: spiric_regime: sites.two_ovals()", ROW_FIELD),
-    ("surfaces/radius.rs: of: site", ROW_FIELD),
+    ("surfaces/radius.rs: decided_positive: site", ROW_FIELD),
     ("surfaces.rs: of_at: sites.ring()", CARRIER_CALL),
     ("surfaces.rs: of_at: sites.tube()", ROW_FIELD),
     ("surfaces.rs: regular_as: site", FORWARDS),

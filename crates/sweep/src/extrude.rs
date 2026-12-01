@@ -433,17 +433,21 @@ pub enum ExtrudeError {
         /// The rim's wedge's escalation, whole.
         escalation: geom_brep::WedgeEscalation,
     },
-    /// **An arc's wall has no radius a cylinder can hold**: the arc's
-    /// radius refused at the cylinder's radius witness
-    /// ([`geom::Radius::new`]) on the run's band, which is a profile
-    /// validated at another tolerance, or an arc of no finite radius.
-    WallRadius {
+    /// **A wall's premise did not hold**: a step read something of the
+    /// validated profile that its validation had decided otherwise. An
+    /// arc's wall is a cylinder whose radius witness
+    /// ([`geom::Radius::new`]) is minted on the run's band, the band the
+    /// profile's own gate decided that radius positive on
+    /// (`arc_radius`), so the mint refusing is a kernel defect and not a
+    /// limit of the input. Carries no recourse: there is nothing the
+    /// caller can change.
+    WallInvariant {
         /// Canonical index of the loop.
         loop_index: usize,
-        /// Canonical index of the arc's segment.
+        /// Canonical index of the wall's segment.
         segment_index: usize,
-        /// The mint's refusal.
-        refusal: geom::RadiusRefusal,
+        /// The premise that did not hold.
+        detail: &'static str,
     },
     /// Two neighbouring stations of a strut's or a cap rim's whole wedge
     /// disagree ([`geom_brep::WedgeVerdict::Mixed`]): a corner beside a
@@ -547,13 +551,16 @@ impl ExtrudeError {
                 );
                 swept::sliver_text(f, &rim, *escalation)
             }
-            Self::WallRadius {
+            Self::WallInvariant {
                 loop_index,
                 segment_index,
-                refusal,
-            } => f.write_str(&refusal.told(format_args!(
-                "the wall of the arc at profile loop {loop_index} segment {segment_index}"
-            ))),
+                detail,
+            } => write!(
+                f,
+                "{detail} (profile loop {loop_index}, segment {segment_index}): the extrude \
+                 contradicted the profile's validation (a kernel bug); nothing about the \
+                 profile needs changing"
+            ),
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
                 "along the join {edge:?}, {mixed}. {}",
@@ -1429,12 +1436,12 @@ fn side_surface<T: Decide>(
                 turned
             };
             // The wall comes to exist here: its radius is the arc's,
-            // decided positive on the run's band.
-            let radius = geom::Radius::new(arc.radius, ctx.band).map_err(|not| {
-                ExtrudeError::WallRadius {
+            // which the profile's gate decided positive on this band.
+            let radius = geom::Radius::new(arc.radius, ctx.band).map_err(|_| {
+                ExtrudeError::WallInvariant {
                     loop_index,
                     segment_index: segs[j].chord.canonical_segment,
-                    refusal: not.refusal(ctx.band),
+                    detail: profile::ARC_RADIUS_PAST_THE_BAND,
                 }
             })?;
             Surface::Cylinder {

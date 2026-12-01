@@ -158,16 +158,22 @@ impl<T: Decide> Radius<T> {
     /// but `Positive`; [`NotARadius::Unbounded`] where a radius decided
     /// positive is no finite length.
     pub fn of(radius: T, role: SizeRole, site: RadiusSite, band: Band) -> Result<Self, NotARadius> {
+        Self::decided_positive(radius, site, band).map_err(NotARadius::NotPositive)?;
+        Size::of(radius, role)
+            .map(Self)
+            .map_err(NotARadius::Unbounded)
+    }
+
+    /// The mint's decision: `radius > 0` on `band`, logged once under
+    /// `site`'s row.
+    fn decided_positive(radius: T, site: RadiusSite, band: Band) -> Result<(), RadiusNotPositive> {
         let site = site.row();
-        let verdict = geom_core::k_stats::decide_reported(site, Margin::of(radius), band);
-        match verdict {
+        match geom_core::k_stats::decide_reported(site, Margin::of(radius), band) {
             Ok(Decided {
                 sign: Sign::Positive,
                 ..
-            }) => Size::of(radius, role)
-                .map(Self)
-                .map_err(NotARadius::Unbounded),
-            verdict => Err(NotARadius::NotPositive(RadiusNotPositive { site, verdict })),
+            }) => Ok(()),
+            verdict => Err(RadiusNotPositive { site, verdict }),
         }
     }
 
@@ -179,13 +185,7 @@ impl<T: Decide> Radius<T> {
     /// [`RadiusNotPositive`] with the verdict where it is anything but
     /// `Positive`.
     pub fn of_size(size: Size<T>, site: RadiusSite, band: Band) -> Result<Self, RadiusNotPositive> {
-        match Self::of(size.get(), SizeRole::Computed, site, band) {
-            Ok(radius) => Ok(radius),
-            Err(NotARadius::NotPositive(not)) => Err(not),
-            Err(NotARadius::Unbounded(_)) => {
-                unreachable!("a size is bounded, and the mint refuses only an unbounded one")
-            }
-        }
+        Self::decided_positive(size.get(), site, band).map(|()| Self(size))
     }
 
     /// **The mint at a number the kernel derived**, under the

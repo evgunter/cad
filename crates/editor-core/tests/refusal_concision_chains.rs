@@ -299,6 +299,9 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Split/Reduce/NullEdgeAtVertex",
     "Split/Reduce/UnrecordedSide",
     "Split/Reduce/UncoveredFace",
+    // work/germ/a-swept-arcs-radius-is-decided-at-the-profile-and-again-at-its-walls-witness.md
+    "Extrude/WallInvariant",
+    "Revolve/WallInvariant",
     // work/lathe/carve-refusals-short-of-the-shape-guard.md
     "Blend/SurgeryInvariant",
     "Loft/SectionStructure",
@@ -822,7 +825,7 @@ mod kernel {
         /// `ExtrudeError`'s arms, for the `Extrude/` rows.
         pub(super) const EXTRUDE_ERROR: ExtrudeError = [
             Band, EmptyProfile, DegenerateExtrusion, NegativeDepth, ObliqueExtrusion,
-            ExtrusionEscalated, CosurfaceEscalated, SliverJoin, SliverRim, WallRadius,
+            ExtrusionEscalated, CosurfaceEscalated, SliverJoin, SliverRim, WallInvariant,
             SmoothJoinRefuted, Op, NotFinished,
         ];
     }
@@ -832,7 +835,7 @@ mod kernel {
         pub(super) const REVOLVE_ERROR: RevolveError = [
             Band, EmptyProfile, NonFiniteAxis, UnderflowedAxis, DegenerateAxis, AxisEscalated, Turn,
             DegenerateAngle, FullRangeAngle, AngleEscalated, VertexCrossesAxis,
-            SliverRadius, WallRadius, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
+            SliverRadius, WallRadius, WallInvariant, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
             NonManifoldAxisContact, AxisGapEscalated, HoleTouchesAxis, VoidInsertion,
             CosurfaceEscalated, SliverJoin, SliverRim, SmoothJoinRefuted,
             PinnedRunStation, Op, NotFinished,
@@ -888,7 +891,7 @@ mod kernel {
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
             ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, NonpositiveSize,
-        SizeBeyondRange, ComputedSize, CornerRing, BallRadius, UnsupportedChain,
+        SizeBeyondRange, ComputedSize, CornerRing, UnsupportedChain,
         UnsupportedGeometry,
         BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
             RingClearance, WhollyInside, Op, Join,
@@ -2099,11 +2102,11 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "WallRadius",
-            E::WallRadius {
+            "WallInvariant",
+            E::WallInvariant {
                 loop_index: 0,
                 segment_index: 3,
-                refusal: geom::RadiusRefusal::Band(named("surface_radius_positive")),
+                detail: profile::ARC_RADIUS_PAST_THE_BAND,
             },
         ),
         (
@@ -2178,6 +2181,14 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 loop_index: 0,
                 segment_index: 3,
                 refusal: geom::RadiusRefusal::Band(diag()),
+            },
+        ),
+        (
+            "WallInvariant",
+            E::WallInvariant {
+                loop_index: 0,
+                segment_index: 3,
+                detail: profile::ARC_RADIUS_PAST_THE_BAND,
             },
         ),
         (
@@ -4101,13 +4112,6 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::CornerRing {
                 vertex,
                 source: escalated("torus_tube_positive"),
-            },
-        ),
-        (
-            "BallRadius",
-            E::BallRadius {
-                at: EntityId::Vertex(vertex),
-                source: escalated("surface_radius_positive"),
             },
         ),
         (

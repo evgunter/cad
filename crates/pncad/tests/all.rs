@@ -3978,19 +3978,19 @@ fn asm2a_row5b_stale_pin_refuses_through_the_real_store() {
 /// process's, the only band there is, so a document recorded at another
 /// ε is never built here. The part is a disc's extrusion, whose wall is
 /// a cylinder: at the process's ε its evaluation mints the wall's
-/// radius, and recorded at another the instance refuses `EpsilonSeam`
-/// with no radius decided.
+/// radius (the control, read from the extrude's own decision log), and
+/// recorded at another every door refuses before the extrude runs: the
+/// evaluator fails the node `ToleranceConflict`, the load door returns
+/// no document, and the instance is `EpsilonSeam`. A failed node holds
+/// no value and so no log; the refusals are the evidence that nothing
+/// was built.
 #[test]
 fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_minted() {
     use pncad::document::{
         DocEdit, LoopProgram, Node, NodeErrorKind, NodeResult, PartFault, ProfileProgram,
         ResolveFault,
     };
-    const RADIUS_ROWS: [&str; 3] = [
-        "surface_radius_positive",
-        "offset_radius_floor",
-        "axis_vertex_radius",
-    ];
+    const RADIUS_ROWS: &[&str] = &pncad::geom::rows::RADIUS_ROWS;
     // The radius mints a node's own decision log holds.
     let mints = |result: Option<&NodeResult<f64>>| match result {
         Some(NodeResult::Ok(value)) => value
@@ -4062,7 +4062,6 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
         ),
         "the evaluator refuses a document recorded at another ε"
     );
-    assert_eq!(mints(refused.result(body)), 0);
 
     // Through the store the load refuses first: no document, so nothing
     // of the part is evaluated, and the instance is the ε seam.
@@ -4105,11 +4104,6 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
         ),
         other => panic!("a part recorded at another ε refuses, got {other:?}"),
     }
-    assert_eq!(
-        mints(ev.result(instance)),
-        0,
-        "no radius is decided for a document recorded at another ε"
-    );
 }
 
 /// **A part whose file refuses to load names the part's nodes in the

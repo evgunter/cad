@@ -745,8 +745,7 @@ pub(crate) const SPHERE_SEAM_UNIT: &str = "cover_sphere_seam_unit";
 /// These faces read no window: one whose side is unencoded, refused or
 /// in disagreement; one whose outer loop is a lone vertex or carries
 /// null scaffolding; one outside the trim's class; one whose trim
-/// escalates; one whose axis is not decided unit; and one whose radius
-/// is not positive (the patch's premise). A face that wraps the azimuth
+/// escalates; and one whose axis is not decided unit. A face that wraps the azimuth
 /// alone, or whose seam direction is not decided a unit normal of the
 /// axis, reads its latitude zone.
 ///
@@ -769,9 +768,6 @@ fn sphere_window<T: Decide>(
         unreachable!("a sphere's window is read of a sphere")
     };
     let (center, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
-    if !radius.get().structure_positive() {
-        return None;
-    }
     let Ok(area) = f.area_loops() else {
         return None;
     };

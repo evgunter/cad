@@ -19,9 +19,9 @@ exist. Two sweep producers mint it from a profile arc's radius:
 
 - `sweep::extrude`'s `side_surface`, the arc's cylinder wall
   (`geom::Radius::new(arc.radius, ctx.band)`,
-  `ExtrudeError::WallRadius`);
+  `ExtrudeError::WallInvariant`);
 - `sweep::revolve`'s `classify_segment`, the sphere an arc centred on
-  the axis sweeps (`RevolveError::WallRadius`).
+  the axis sweeps (`RevolveError::WallInvariant`).
 
 The profile's validation has already decided that radius positive on
 the same band: `profile`'s gate `ArcRadius` (`arc_radius`) escalates an
@@ -32,9 +32,14 @@ sagitta and chord, refuse there
 half-disc of radius `9ε` refuses at `segment_straightness` before it.
 So the sweep's mint is a second decision of the profile's fact, in the
 decision trail of every extruded arc and revolved sphere, and
-`WallRadius`'s band arm is reached by no profile validated at the run's
-tolerance. It has no row but its rendering's
-(`editor-core`'s `refusal_concision_chains`).
+the mint's refusal is reached by no profile validated at the run's
+tolerance. S3a's fix pass types it as what that makes it, a kernel
+invariant (`WallInvariant`, its detail `profile::ARC_RADIUS_PAST_THE_BAND`),
+with no row but its rendering's (`editor-core`'s
+`refusal_concision_chains`, where it is admitted as stating no recourse
+under this file). A mutant that mints either wall on `Band::least()`
+stays green for the same reason: the two bands differ only on radii the
+profile's gate has already refused.
 
 A revolved cylinder is not in this class: its radius is its vertex's
 radial coordinate, decided once under `axis_vertex_radius`, and that
@@ -45,5 +50,5 @@ decision is the witness's mint
 
 One decision per arc: the validated profile's arc carrying the radius
 its `arc_radius` gate decided, as a witness the sweep reads, so the
-wall's mint decides nothing and `WallRadius` goes. `[sizes]`' conic
+wall's mint decides nothing and `WallInvariant` goes. `[sizes]`' conic
 stage (S5) changes what an `Arc2` stores, and is where this lands.

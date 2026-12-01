@@ -628,6 +628,9 @@ pub fn resolution_headroom<T: Real>(scale: T, ulps: f64, band: Band) -> T {
 /// `‖w‖ + radius` is not zero at a point of the carrier. The shape
 /// readings ahead of it (the arc's length and straightness) take the
 /// radius as a factor and no gap.
+///
+/// A sweep that mints a wall's radius from a validated arc's on the same
+/// band stands on this decision ([`ARC_RADIUS_PAST_THE_BAND`]).
 fn radius_positive<T: Decide>(arc: Arc2<T>, band: Band) -> Result<(), SegIssue<T>> {
     let radius = decide_reported(Gate::ArcRadius, Margin::of(arc.radius), band)
         .map_err(SegIssue::escalated)?;
@@ -638,6 +641,13 @@ fn radius_positive<T: Decide>(arc: Arc2<T>, band: Band) -> Result<(), SegIssue<T
         }),
     }
 }
+
+/// **The premise a swept arc's wall stands on**, as a sweep names it
+/// where the wall's radius witness refuses: [`radius_positive`] decided
+/// the arc's radius positive on the run's band, so the same radius read
+/// on the same band is positive.
+pub const ARC_RADIUS_PAST_THE_BAND: &str = "a validated arc's radius, which the profile's \
+     arc_radius gate decided past the band, was not decided positive where its wall is minted";
 
 /// Validation's two difference checks of a stored arc against its
 /// endpoints `a → b`, `arc_start_on_carrier` then `arc_landing`,

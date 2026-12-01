@@ -333,20 +333,27 @@ impl<T: Real> TrimShape<T> {
 ///
 /// # Errors
 ///
-/// [`super::BlendError::BallRadius`] where the band does not decide it
-/// positive.
+/// [`super::BlendError::SurgeryInvariant`] where the band does not
+/// decide it positive: [`BALL_PAST_THE_BAND`].
 pub(crate) fn ball_radius<T: geom_core::Decide>(
     radius: geom_core::Size<T>,
     at: topo::EntityId,
     band: geom_core::Band,
 ) -> Result<geom::Radius<T>, super::BlendError> {
-    geom::Radius::of_size(radius, geom::RadiusMint::Convention.site(), band).map_err(|not| {
-        super::BlendError::BallRadius {
+    geom::Radius::of_size(radius, geom::RadiusMint::Convention.site(), band).map_err(|_| {
+        super::BlendError::SurgeryInvariant {
             at,
-            source: not.escalation(band),
+            detail: BALL_PAST_THE_BAND,
         }
     })
 }
+
+/// **The premise every ball's mint stands on**: predicate 1 decides the
+/// request's size past the run's band before any arm is built, so the
+/// same size read on the same band where its surface comes to exist is
+/// positive. A mint that refuses contradicts that step.
+pub(crate) const BALL_PAST_THE_BAND: &str = "a ball's radius, which the request's size gate \
+     decided past the band, was not decided positive where its surface is minted";
 
 /// A pair in support order: the FIRST support's first when
 /// `first_is_a`, else the second's. The one home of that selection,
@@ -389,7 +396,9 @@ pub enum Unminted {
     /// the float range, or exactly zero.
     Size(ArmRefusal),
     /// A band cylinder's radius, the ball's, is not decided positive on
-    /// the run's band ([`geom::Radius::of_size`]).
+    /// the run's band ([`geom::Radius::of_size`]). Only a caller that
+    /// skipped predicate 1 hands the mint such a size: a kernel defect
+    /// ([`BALL_PAST_THE_BAND`]).
     Ball(geom_core::Indeterminate),
     /// A torus band handed no spine-regularity token, or one that does
     /// not certify the record's own spine, tube and band; or a band with

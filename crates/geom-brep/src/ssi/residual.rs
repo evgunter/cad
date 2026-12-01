@@ -153,8 +153,9 @@ impl ImplicitForm {
 
     /// The partner `surface`, or why it is none: a surface of no partner
     /// kind ([`Self::kind`]) is none; a frame that does not certify, a
-    /// radius not certified positive, or a torus not certified a ring
-    /// torus (`R > r`) refuses.
+    /// torus's tube not certified positive, or a torus not certified a
+    /// ring torus (`R > r`) refuses. A cylinder's or a sphere's radius
+    /// is its witness ([`geom::Radius`]) and is not read again.
     pub(crate) fn of(surface: &Surface<f64>) -> Result<Self, &'static str> {
         if Self::kind(surface).is_none() {
             return Err(NOT_A_PARTNER);

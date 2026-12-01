@@ -1034,16 +1034,17 @@ fn sweep_r3(
         let e2 = implicit_sign_enclosure(s2, cell);
         if !e1.is_certified() || !e2.is_certified() {
             // Both kinds are in the roster (above), so a refused
-            // enclosure is a degenerate operand, behind the doors' own
-            // radius and ring-convention decisions. A cone with
-            // certified data is never one: off its gate the sign
-            // enclosure is its quadric, which divides by nothing.
+            // enclosure is a degenerate torus, behind the doors' own
+            // ring-convention decisions. A cylinder or a sphere is never
+            // one, its radius being a witness ([`geom::Radius`]); nor is
+            // a cone with certified data, whose sign enclosure off its
+            // gate is its quadric, which divides by nothing.
             return Err(SsiError::UnsupportedCertificate {
-                what: "a degenerate operand — a sphere, cylinder or torus tube of \
-                       zero radius, or a torus whose |q|² + R² − r² reaches zero (a \
-                       spindle or horn torus near its axis), each of which its \
-                       implicit form divides by — has no ring-computable implicit \
-                       enclosure, so its domain cannot be proved exhausted",
+                what: "a degenerate operand — a torus tube of zero radius, or a \
+                       torus whose |q|² + R² − r² reaches zero (a spindle or horn \
+                       torus near its axis), each of which its implicit form \
+                       divides by — has no ring-computable implicit enclosure, so \
+                       its domain cannot be proved exhausted",
             });
         }
         Ok(excludes_zero(e1) || excludes_zero(e2))
@@ -1428,6 +1429,46 @@ mod tests {
         SweepFloor, UvRect, sweep,
     };
     use crate::ssi::SsiError;
+
+    /// **The ℝ³ sweep's refusal arm**, below the pose that guards every
+    /// door to it: a torus whose tube has zero radius has no
+    /// ring-computable implicit enclosure (its form divides by the tube),
+    /// so the first cell's enclosure is refused and the sweep says so
+    /// typed, naming the cause, rather than refining to its cell budget.
+    #[test]
+    fn a_zero_tube_operand_refuses_the_enclosure_typed() {
+        use geom::Surface;
+        use geom_core::{Point3, Vec3};
+        let frame = |x: f64| {
+            geom::Frame::new(
+                Point3::new(x, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+        };
+        let ring = Surface::Torus {
+            frame: frame(0.0),
+            major_radius: 0.5,
+            minor_radius: 0.0,
+        };
+        let wall = Surface::Cylinder {
+            frame: frame(0.03),
+            radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
+        };
+        let floor = SweepFloor::r3(
+            Box3::around(Point3::new(0.0, 0.0, 0.0), 1.5),
+            1e-3,
+            FloorKind::Seeding,
+        )
+        .unwrap();
+        match super::seed_r3(&wall, &ring, floor) {
+            Err(SsiError::UnsupportedCertificate { what }) => {
+                assert!(what.contains("zero radius"), "{what}");
+                assert!(what.contains("cannot be proved exhausted"), "{what}");
+            }
+            other => panic!("expected the enclosure refusal, got {other:?}"),
+        }
+    }
 
     /// **Exhaustion over a cone terminates across the apex's plane, and
     /// excludes no cell that holds the section.** Two planes against the

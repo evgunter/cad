@@ -299,7 +299,7 @@ impl<T: Decide> Link<T, ArmRecord<T>> {
         let at = EntityId::Edge(self.edge);
         let blend = self.blend.mint(regular, band).map_err(|miss| match miss {
             Unminted::Size(refusal) => refused_at(at)(refusal),
-            Unminted::Ball(source) => BlendError::BallRadius { at, source },
+            Unminted::Ball(_) => invariant_broken(at, super::arms::BALL_PAST_THE_BAND),
             Unminted::Unregulated => invariant_broken(
                 at,
                 "a band reached the mint with no spine-regularity token for its own spine, \

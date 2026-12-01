@@ -193,6 +193,7 @@ pub use path::{
     ShapeFaultKind, Start, StepForm, Sweep, TangentArcTarget, TurnLever, Via, chain_shape,
     chain_states, circle, circle_split, rectangle,
 };
+pub use seg::ARC_RADIUS_PAST_THE_BAND;
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude
 /// headroom (`seg::read_back_arc`), for the suites that hold a scene's
