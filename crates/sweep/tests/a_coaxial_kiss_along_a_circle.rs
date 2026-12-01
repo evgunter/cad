@@ -126,6 +126,16 @@ fn square(h: f64) -> ProfileLoop<f64> {
     ])
 }
 
+/// The rectangle `[x0, x1] × [y0, y1]`.
+fn rectangle((x0, x1): (f64, f64), (y0, y1): (f64, f64)) -> ProfileLoop<f64> {
+    bulge_loop(vec![
+        (Point2::new(x0, y0), 0.0),
+        (Point2::new(x1, y0), 0.0),
+        (Point2::new(x1, y1), 0.0),
+        (Point2::new(x0, y1), 0.0),
+    ])
+}
+
 /// The circle of radius `r` about the origin.
 fn circle(r: f64) -> ProfileLoop<f64> {
     profile::circle(Point2::new(0.0, 0.0), r, tol())
@@ -807,50 +817,94 @@ fn bore_under_a_tilted_top(d: f64) -> Body<f64> {
     less(block, extruded(vec![circle(1.0)], -3.0, 12.0))
 }
 
-/// **An edge beside the circle that is not a circle answers typed or at
-/// its closed form, and never faults**: an elliptic rim standing `d`
-/// from a glued circle, at `d` ∈ {0, 1e−6, 1e−5, 1e−4, 1e−2}, every op,
-/// both orders. The poses:
+/// **An edge beside or across the circle answers typed or at its closed
+/// form, and never faults**: an edge that is not the glued faces' own
+/// standing `d` from a glued circle, or crossing it, every op, both
+/// orders, at rest and turned. The poses:
 ///
 /// - the torus `R = 2, r = 0.5` at `z = 0.5` on its plate holed by a rod
-///   tilted 30°, the hole's rim an ellipse `d` inside the touch circle,
-///   at its major vertex (the major axis radial) and at its minor vertex
-///   (the major axis along the circle's tangent);
+///   tilted 30°, the hole's rim an ellipse `d` inside the touch circle
+///   (across it where `d < 0`), at its major vertex (the major axis
+///   radial) and at its minor vertex (the major axis along the circle's
+///   tangent);
 /// - the unit ball in its equal bore through a block whose top is tilted
 ///   15°, the bore's rim in it an ellipse whose lowest point stands `d`
-///   above the ball's equator.
+///   above the ball's equator (below it where `d < 0`);
+/// - the ball in its bore, the block notched `[−3, −0.95] × [−w, w]`
+///   through, `w` 0.2 and 0.5: the notch's rulings cross the equator;
+/// - the torus on its plate holed upright, radius 0.3, the hole's centre
+///   0.15 inside and outside the touch circle, so its rim crosses it.
 ///
-/// Beside a torus the glue door glues no circle whose torus face has an
-/// edge of the other operand that is not a circle within reach, so the
-/// pair is met as on main: a refusal there is the curved lane's, typed.
-/// Each refusal is a refusal, never a kernel fault
-/// ([`topo::BooleanError::refusal`] is not `Aborts`). Each body is at
-/// its closed form (`every_op_both_orders`' oracle, and the pose's
-/// volumes here), tier 3 and 3′ valid on its records: a union the two
-/// solids, its every record across them; a difference its operand, a
+/// `d` ∈ {0, ±1e−6, 1e−5, ±1e−4, −1e−3, ±1e−2, −0.3}. The glue door
+/// glues no circle such an edge reaches (`glue::decided_glue`), so the
+/// pair is met as on main. Each refusal is a refusal, never a kernel
+/// fault ([`topo::BooleanError::refusal`] is not `Aborts`). Each body is
+/// at its closed form (`every_op_both_orders`' oracle, against the
+/// operands' volumes), tier 3 and 3′ valid on its records: a union the
+/// two solids, its every record across them; a difference its operand, a
 /// common part empty, with no record
 /// (`work/tang/an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant.md`).
 fn beside_the_circle(pose: usize) {
-    let torus_v = PI * PI;
-    let hole = PI * 0.25 / (PI / 6.0).cos();
-    for d in [0.0, 1e-6, 1e-5, 1e-4, 1e-2] {
-        let (name, a, b, (va, vb)) = match pose {
-            0 | 1 => {
+    let ds = [
+        0.0, 1e-6, -1e-6, 1e-5, 1e-4, -1e-4, -1e-3, 1e-2, -1e-2, -0.3,
+    ];
+    let variants: Vec<(String, Body<f64>, Body<f64>)> = match pose {
+        0 | 1 => ds
+            .iter()
+            .map(|&d| {
                 let (name, plate) = elliptic_rims(d).into_iter().nth(pose).expect("two poses");
-                (name, torus(2.0, 0.5, 0.5), plate, (torus_v, 36.0 - hole))
-            }
-            _ => (
-                "the ball under a tilted top",
-                ball(1.0, 0.0),
-                bore_under_a_tilted_top(d),
-                (4.0 * PI / 3.0, (16.0 - PI) * (2.0 + d + (PI / 12.0).tan())),
-            ),
-        };
-        {
-            let a = at_rest("A", a, false);
-            let b = at_rest("B", b, false);
+                (format!("{name}, d {d:e}"), torus(2.0, 0.5, 0.5), plate)
+            })
+            .collect(),
+        2 => ds
+            .iter()
+            .map(|&d| {
+                (
+                    format!("the ball under a tilted top, d {d:e}"),
+                    ball(1.0, 0.0),
+                    bore_under_a_tilted_top(d),
+                )
+            })
+            .collect(),
+        3 => [0.2, 0.5]
+            .into_iter()
+            .map(|w| {
+                (
+                    format!("the ball in a notched bore, w {w}"),
+                    ball(1.0, 0.0),
+                    less(
+                        extruded(vec![square(2.0), circle(1.0)], -2.0, 2.0),
+                        extruded(vec![rectangle((-3.0, -0.95), (-w, w))], -3.0, 3.0),
+                    ),
+                )
+            })
+            .collect(),
+        _ => [-0.15, 0.15]
+            .into_iter()
+            .map(|off| {
+                let rod = moved(
+                    extruded(vec![circle(0.3)], -2.0, 1.0),
+                    &Affine3::translation(Vec3::new(2.0 + off, 0.0, 0.0)),
+                );
+                (
+                    format!(
+                        "the torus on a plate holed upright, the hole's centre {off} off the circle"
+                    ),
+                    torus(2.0, 0.5, 0.5),
+                    less(extruded(vec![square(3.0)], -1.0, 0.0), rod),
+                )
+            })
+            .collect(),
+    };
+    for turned in [false, true] {
+        for (name, a, b) in &variants {
+            let name = format!("{name}{}", if turned { ", turned" } else { "" });
+            let a = at_rest("A", a.clone(), turned);
+            let b = at_rest("B", b.clone(), turned);
+            let va = topo::test_support::pinned_volume("A", &a, tol()).volume;
+            let vb = topo::test_support::pinned_volume("B", &b, tol()).volume;
             for (op, got, want) in every_op_both_orders(&a, &b, (va, vb, 0.0), tol()) {
-                let label = format!("{name}, d {d:e}, {op}");
+                let label = format!("{name}, {op}");
                 let r = match got {
                     Err(e) => {
                         assert!(
@@ -942,4 +996,16 @@ fn an_ellipse_at_its_minor_vertex_beside_the_torus_circle_answers_typed_or_at_it
 #[test]
 fn an_ellipse_beside_the_balls_equator_answers_typed_or_at_its_closed_form() {
     beside_the_circle(2);
+}
+
+/// [`beside_the_circle`] with the bore notched across the ball's equator.
+#[test]
+fn a_notch_across_the_balls_equator_answers_typed_or_at_its_closed_form() {
+    beside_the_circle(3);
+}
+
+/// [`beside_the_circle`] with an upright hole across the torus's circle.
+#[test]
+fn an_upright_hole_across_the_torus_circle_answers_typed_or_at_its_closed_form() {
+    beside_the_circle(4);
 }

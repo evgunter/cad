@@ -8893,7 +8893,8 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                     None => {
                         // No rim both faces end on: the pair's section reading
                         // certifies a coaxial tangency's circle, read over its
-                        // whole turn.
+                        // whole turn. Whether the door glues it also reads the
+                        // edges that reach it (`glue::decided_glue`).
                         let tangent = coaxial_circle_typed((a, fa, &sa), (b, fb, &sb), read, band)
                             .map_err(Refused)?
                             .ok_or(Unsupported)?;

@@ -121,10 +121,15 @@ Steps 2–4 for the coaxial circle (`tang/circle-locus-arm`):
   table, and glues `Tangent`; `GluedPairs::tangent_locus` answers the
   circle, the cover reads it both ways, the tangent lump descends along
   it, the at-rest reader confirms a face–face record along it, and the
-  no-crossings pass answers the pair. A circle whose torus face has an
-  edge of the other operand that is not a circle within reach is not
-  glued (`glue::decided_glue`): GERM's line × torus door misses within
-  the band, and the crossing layer faults on an ellipse there.
+  no-crossings pass answers the pair. The glue door (`glue::decided_glue`)
+  does not glue the circle in two cases. One is an edge of either operand
+  within the sweep's pad of the circle that is neither a rim riding it
+  nor a seam of the glued carrier: an edge of a third face cutting the
+  glued face's trim across the circle leaves a touch record ending on
+  it, which the census escalates (PR 7987's review 2). The other is a
+  torus face with an edge of the other operand that is not a circle
+  within reach of its core: GERM's line × torus door misses within the
+  band, and the crossing layer faults on an ellipse there.
 - **The sector reading.** Each op leaves what the material sectors
   give, through the readers the line already had: a touch's union is the
   two solids carrying the face–face records along the circle bounded by

@@ -2557,11 +2557,12 @@ pub(crate) enum Exempt<'r> {
     /// coaxial circle ([`geom_brep::coaxial_tangent`]): the circle is every
     /// point the two carriers share, each carrier in one closed side of
     /// the other, so the faces touch there and cross nowhere, and no
-    /// interior point of either lies past the other's carrier. That
-    /// leans on the sweep having recorded or refused every edge within
-    /// the band of the other carrier beside the circle, so a pair whose
-    /// torus face has an edge of the other operand that is not a circle
-    /// within reach is not glued (`glue::decided_glue`).
+    /// interior point of either lies past the other's carrier. The glue
+    /// door glues such a circle only where every edge of either operand
+    /// within the sweep's pad of the circle is a rim riding it or a seam
+    /// of the glued carrier, and no edge of the other operand that is not
+    /// a circle lies within a torus face's reach of its core
+    /// (`glue::decided_glue`).
     NoCrossings {
         /// The `Rest` pairs.
         rest: &'r [(FaceKey, FaceKey)],

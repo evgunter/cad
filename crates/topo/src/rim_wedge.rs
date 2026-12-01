@@ -314,7 +314,9 @@ fn same_circle<T: Decide>(
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Locus<T: Real> {
     /// A circle: a rim both faces end on, which the glue keeps no locus
-    /// of, or a glued coaxial pair's circle ([`Rim::of_circle`]).
+    /// of, or a glued coaxial pair's circle ([`Rim::of_circle`]). A
+    /// reader of `Rim` meets both; a glued tangency's kept locus
+    /// (`VerifiedGlue::loci`) is only ever the second.
     Rim(Rim<T>),
     /// A tangent line, its direction unit.
     Line(geom::Line<T>),
@@ -1244,7 +1246,7 @@ fn crossings<T: Decide>(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-fn rides<T: Decide>(
+pub(crate) fn rides<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
     locus: Locus<T>,
     band: Band,
