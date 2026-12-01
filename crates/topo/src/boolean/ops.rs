@@ -169,32 +169,20 @@ pub enum BooleanResultKind {
 ///
 /// # Validity-class carriage (D2 — the F1 contract)
 ///
-/// The validity class rides THIS wrapper, never a mutable field on
+/// The validity class rides the finished type, never a mutable field on
 /// [`Body`]: `body` is the scalar's finished body
 /// ([`AtRestPolicy::Finished`]), which the door's finish made of these
-/// bits ([`AtRestPolicy::finish`]: an [`AtRestBody`](crate::AtRestBody) carrying the tier-3
-/// verdict at a certifying scalar, a [`crate::Replay`] that passed tier 2
-/// alone and carries no verdict at a dual). `contacts` are the machine-checkable record of every
-/// intentional touching the pipeline propagated (F2's explicit-intent
-/// condition), and `body.validate_pseudomanifold(&contacts, tol)` is
-/// the tier-3′ pass over them, empty or not. The door does not run
-/// that census: a curved solid within reach of another solid is
-/// beyond its cross-solid lane, which would refuse valid disjoint
-/// unions (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+/// bits ([`AtRestPolicy::finish`]) and which holds the result's contact
+/// records ([`Self::contacts`]): at a certifying scalar an
+/// [`AtRestBody`](crate::AtRestBody) whose gate confirmed each, at a dual
+/// a [`crate::Replay`] that passed tier 2 alone and carries no verdict.
 #[derive(Debug)]
 pub struct BooleanBody<T: AtRestPolicy> {
     /// The result body: one solid per piece of material
-    /// ([`crate::pieces`]), gated at tier 3 by the door that built it —
-    /// tier 3, not tier 3′: the census over [`Self::contacts`] is not run
-    /// here (type-level docs).
+    /// ([`crate::pieces`]), finished by the door that built it.
     pub body: T::Finished,
     /// How it was produced.
     pub kind: BooleanResultKind,
-    /// Contacts, declared or glued on a decided Zero, surviving into the
-    /// result, in result keys
-    /// (module docs) — what a tier-3′ pass over the result reads
-    /// (type-level docs); the door has not checked them.
-    pub contacts: ContactRecords,
     /// Naming emission (M4 PR 3, NAMING-DESIGN N4): the mint-time
     /// wiring facts the naming layer consumes — recorded as the
     /// pipeline runs, never reconstructed by post-hoc inspection.
@@ -210,6 +198,17 @@ pub struct BooleanBody<T: AtRestPolicy> {
     /// operand A at place 0 and B at place 1, read from the naming's
     /// records ([`Holdings::of_records`]).
     pub holdings: Holdings,
+}
+
+impl<T: AtRestPolicy> BooleanBody<T> {
+    /// **The result's contact records**, as its finished body holds
+    /// them ([`crate::FinishedBody::records`]): each touch, declared or
+    /// glued on a decided Zero, that survives into the result, in result
+    /// keys (module docs).
+    #[must_use]
+    pub fn contacts(&self) -> &ContactRecords {
+        crate::FinishedBody::records(&self.body)
+    }
 }
 
 /// How one operand's keys relate to the result body's keys.
@@ -664,7 +663,7 @@ where
         BooleanOp::Union,
         a,
         b,
-        &BooleanInputs::default(),
+        &BooleanInputs::of(a, b),
         SweepStrategy::Realized,
         tol,
     )
@@ -693,7 +692,7 @@ where
         BooleanOp::Intersect,
         a,
         b,
-        &BooleanInputs::default(),
+        &BooleanInputs::of(a, b),
         SweepStrategy::Realized,
         tol,
     )
@@ -722,7 +721,7 @@ where
         BooleanOp::Subtract,
         a,
         b,
-        &BooleanInputs::default(),
+        &BooleanInputs::of(a, b),
         SweepStrategy::Realized,
         tol,
     )
@@ -1267,6 +1266,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let ledger = ledger(&red, decls, ([&scaffold[0], &scaffold[1]], [a, b]))?;
     let substituted = connected.fates.substituted.clone();
     let tangent_lines = red.tangent_lines.clone();
+    let point_touches = red.point_touches.clone();
     let fin = setopfinish(op, red, &connected, a, b, band, tol)?;
     let cut_roots = match &pass {
         Pass::First => super::slit::CutRoots::default(),
@@ -1414,9 +1414,8 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         holdings: Holdings::unread(),
         body,
         kind: BooleanResultKind::Seamed,
-        contacts,
         naming,
-        verdicts: GlueVerdict::of_rows(&coincidences, &tangent_lines),
+        verdicts: GlueVerdict::of_rows(&coincidences, &tangent_lines, &point_touches),
         coincidences,
     }))
 }
@@ -1815,7 +1814,12 @@ fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
     let events = event_pairs(red);
-    let glued: Vec<(FaceKey, FaceKey)> = decls.pairs.iter().map(|d| (d.a, d.b)).collect();
+    let glued: Vec<(FaceKey, FaceKey)> = decls
+        .pairs
+        .iter()
+        .map(|d| (d.a, d.b))
+        .chain(red.point_touches.iter().copied())
+        .collect();
     section_pairs(
         a,
         b,
@@ -2555,6 +2559,11 @@ pub(crate) enum Exempt<'r> {
         rest: &'r [(FaceKey, FaceKey)],
         /// The junctions on a lone tangent parallel.
         junctions: &'r [(FaceKey, FaceKey)],
+        /// The point touches the declaration door decided
+        /// (`point_touch`), held by both faces or at a vertex of one:
+        /// the touch is all of where the pair meets, glued on its
+        /// decision.
+        touches: &'r [(FaceKey, FaceKey)],
     },
 }
 
@@ -2566,8 +2575,14 @@ impl Exempt<'_> {
             Self::Nothing => false,
             Self::Glued(pairs) => pairs.contains(&(fa, fb)),
             Self::Rest(pairs) => pairs.contains(&(fa, fb)),
-            Self::NoCrossings { rest, junctions } => {
-                rest.contains(&(fa, fb)) || junctions.contains(&(fa, fb))
+            Self::NoCrossings {
+                rest,
+                junctions,
+                touches,
+            } => {
+                rest.contains(&(fa, fb))
+                    || junctions.contains(&(fa, fb))
+                    || touches.contains(&(fa, fb))
             }
         }
     }
@@ -2583,6 +2598,10 @@ struct Evidence<'r> {
     /// answers where the section is their lone tangent parallel
     /// ([`Exempt::NoCrossings`]).
     junctions: &'r [(FaceKey, FaceKey)],
+    /// The point touches the declaration door decided (`point_touch`),
+    /// held by both faces or at a vertex of one, answered without their
+    /// section.
+    touches: &'r [(FaceKey, FaceKey)],
     /// The pairs the reduction settled one carrier, whose refusals are
     /// held for the fallback's shell verdicts ([`OnDeferred`]).
     settled: &'r [super::SettledPair],
@@ -2601,6 +2620,7 @@ impl<'r> Evidence<'r> {
         Self {
             rest: &red.rest_contacts,
             junctions: &red.junction_contacts,
+            touches: &red.point_touches,
             settled: &red.coincident,
             events,
         }
@@ -2676,6 +2696,7 @@ impl Evidence<'static> {
     const NONE: Self = Self {
         rest: &[],
         junctions: &[],
+        touches: &[],
         settled: &[],
         events: &BTreeSet::new(),
     };
@@ -2744,6 +2765,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         Exempt::NoCrossings {
             rest: evidence.rest,
             junctions: &junctions,
+            touches: evidence.touches,
         },
         |fa, fb| evidence.events.contains(&(fa, fb)),
         false,
@@ -6606,12 +6628,14 @@ impl<'a> Held<'a> {
 /// **The result gate every [`BooleanBody`] passes**, at the site that
 /// built it: the body is sorted one solid per piece of material
 /// ([`crate::pieces`]), and no shell holds both faces of a face–face
-/// record an operand carried in ([`Held::apart`]), then finished ([`AtRestPolicy::finish`]), so the
-/// finish rides the result and is taken on the bits the caller
-/// receives. A solid whose only shell check 7 certified in band passes:
-/// how thin a result is gets judged by its pairs alone (D10, Booleans).
-/// Last, the edges on every line where two or more lie are read for
-/// disjoint material ([`coincident_wedges_disjoint`]), at every scalar.
+/// record an operand carried in ([`Held::apart`]), then finished
+/// ([`AtRestPolicy::finish`]) holding the records the op decided, each
+/// confirmed there, so the finish rides the result and is taken on the
+/// bits the caller receives. A solid whose only shell check 7 certified
+/// in band passes: how thin a result is gets judged by its pairs alone
+/// (D10, Booleans). Last, the edges on every line where two or more lie
+/// are read for disjoint material ([`coincident_wedges_disjoint`]), at
+/// every scalar.
 ///
 /// # Errors
 ///
@@ -6633,7 +6657,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     // unfilled face.
     let pad = crate::boxes::sweep_pad(band);
     let face_box = |body: &Body<T>, f| Some(crate::boxes::face_box(body, f, pad, band));
-    crate::finish::fed(&mut body, tol, |body| {
+    crate::finish::fed(&mut body, Some(held.contacts), tol, |body| {
         crate::pieces::sort_into_pieces(body, band, tol, T::quad_lane(), Some(&face_box))
     })
     .map_err(|fed| match fed {
@@ -6645,7 +6669,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
     let kinds = refused_faces::kinds(&body);
-    let finished = T::finish(body, tol);
+    let finished = T::finish(crate::Built::of(body).recording(held.contacts.clone()), tol);
     #[cfg(any(test, feature = "test-support"))]
     if let Err(findings) = &finished {
         refused_faces::note(&kinds, findings.as_slice());
@@ -6947,7 +6971,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         (x_is, x, x_rows),
                         view.record().surface,
                         (y, y_row),
-                        evidence.events,
+                        evidence,
                         band,
                         &mut section_charts,
                         &axes,
@@ -7372,7 +7396,8 @@ fn ball_may_reach<T: Decide>(
 /// **Whether every face on `x`'s sphere `surface` is certified apart
 /// from `y`'s face `y_row`**, whose carrier the sphere crosses or
 /// touches: the section certificate's walk ([`walk_pairs`]) over those
-/// pairs, with the sweep's touches as its events. Each refusing pair's
+/// pairs but `evidence`'s decided point touches (`point_touch`), with
+/// the sweep's touches as its events. Each refusing pair's
 /// face of `x` and its refusal, in arena order: empty when every pair
 /// clears, and the first is the cause.
 ///
@@ -7383,12 +7408,14 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (x_is, x, x_rows): (Operand, &Body<T>, &[FaceRow<T>]),
     surface: SurfaceKey,
     (y, y_row): (&Body<T>, &FaceRow<T>),
-    events: &BTreeSet<(FaceKey, FaceKey)>,
+    evidence: &Evidence<'_>,
     band: Band,
     charts: &mut ChartCache,
     axes: &crate::separating::OperandAxes<T>,
 ) -> Result<Vec<(FaceKey, SectionRefusal)>, BooleanError> {
     let on_sphere = x_rows.iter().filter(|r| r.key == surface);
+    let (events, touches) = (evidence.events, evidence.touches);
+    let admit = |fa: &FaceRow<T>, fb: &FaceRow<T>| !touches.contains(&(fa.face, fb.face));
     let pairs = match x_is {
         Operand::A => walk_pairs(
             (x, on_sphere),
@@ -7396,7 +7423,7 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
             &super::section_table::SectionTable::default(),
             band,
             charts,
-            |_, _| true,
+            admit,
             |fa, fb| events.contains(&(fa, fb)),
             |_| true,
             false,
@@ -7408,7 +7435,7 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
             &super::section_table::SectionTable::default(),
             band,
             charts,
-            |_, _| true,
+            admit,
             |fa, fb| events.contains(&(fa, fb)),
             |_| true,
             false,
@@ -8493,9 +8520,12 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 holdings: Holdings::unread(),
                 body,
                 kind,
-                contacts,
                 naming,
-                verdicts: GlueVerdict::of_rows(&coincidences, &red.tangent_lines),
+                verdicts: GlueVerdict::of_rows(
+                    &coincidences,
+                    &red.tangent_lines,
+                    &red.point_touches,
+                ),
                 coincidences,
             }))
         }
@@ -8843,9 +8873,8 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         holdings: Holdings::unread(),
         body,
         kind,
-        contacts,
         naming,
-        verdicts: GlueVerdict::of_rows(&coincidences, &red.tangent_lines),
+        verdicts: GlueVerdict::of_rows(&coincidences, &red.tangent_lines, &red.point_touches),
         coincidences,
     }))
 }
@@ -9352,8 +9381,8 @@ mod tests {
         let tol = Tol::witness();
         let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
         let raw = quad_prism(&square, 1.0, tol);
-        let errors =
-            crate::finish(raw.clone(), tol).expect_err("the box's chords are scaffolds at rest");
+        let errors = crate::finish(crate::Built::of(raw.clone()), tol)
+            .expect_err("the box's chords are scaffolds at rest");
         let mut named: Vec<_> = errors
             .iter()
             .filter_map(|e| match e {
@@ -9423,7 +9452,7 @@ mod tests {
         // at-rest gate that would hand it to the boolean refuses each of
         // its faces as uncertifiable, so no pending face reaches a pair.
         for (what, body) in [("the declined cube", &a), ("the far declined cube", &b)] {
-            let errors = crate::finish(body.clone(), Tol::witness())
+            let errors = crate::finish(crate::Built::of(body.clone()), Tol::witness())
                 .expect_err("a body with pending faces is not a finished body");
             let mut uncertifiable: Vec<_> = errors
                 .iter()

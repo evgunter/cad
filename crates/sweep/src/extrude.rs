@@ -1111,7 +1111,8 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     body.close_already_checked();
 
     Ok(Extruded {
-        body: T::leaf(built, ctx.tol).map_err(|findings| ExtrudeError::NotFinished { findings })?,
+        body: T::leaf(topo::Built::of(built), ctx.tol)
+            .map_err(|findings| ExtrudeError::NotFinished { findings })?,
         solid: seed.solid,
         shell: seed.shell,
         top: top_face,

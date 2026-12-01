@@ -42,3 +42,22 @@ the at-rest gate either way; only the record-side check finds it.
 
 Done when: the union passes tier 3′ in the pinned row, or the boolean
 refuses it typed, and the row is re-pinned.
+
+## A second pose (2026-11-30, branch `tang/ball-on-brick-pole`)
+
+The unit ball about the origin, poled `+y`, united with the brick
+`[−2, 2] × [−3, −1] × [−2, 2]` carrying a post `[0.3, 0.6] × [−1.5, −0.5]
+× [0.3, 0.6]` that pierces the ball: one solid, touching itself where
+the ball's pole `(0, −1, 0)`, the end of its seam meridian, rests on the
+brick's top face. The union builds in both orders with the pole's
+vertex–face record, and `validate_pseudomanifold` answers exactly
+
+```text
+BoundaryCrossesItselfUndecided { witness: "(0.0, -1.0, 0.0)", why: Curved(Unreadable) }
+```
+
+With the ball poled along `(1, 2, 3)`, the touch inside its face, the
+same union passes tier 3′ on a face–face record. Without the post the
+ball and the brick are two solids and the pole's record passes. Pinned
+at `sweep/tests/a_ball_resting_at_a_point_builds_its_closed_forms.rs`,
+`a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest`.

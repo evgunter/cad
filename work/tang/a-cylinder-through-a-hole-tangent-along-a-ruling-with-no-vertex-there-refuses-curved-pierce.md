@@ -4,7 +4,7 @@ kind: issue
 title: A cylinder through a plate, a hole tangent to its wall along a ruling with no vertex of either rim there, refuses CurvedPierceUnsupported in every op
 status: open
 opened: 2026-10-31
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -52,3 +52,7 @@ refuses `EdgeInFace` with the `CurvedFace` gap; both there, every op).
 - 2026-11-10 — Evidence from BAND's kiss-of-two-solids designers: two external cylinders tangent along a ruling, with their chart seams off the kiss (discs about (0,0) and (2,0) split at π/2 or 0.7), refuse `topo::union` with `CurvedPierceUnsupported`. The same pair with both seams on the kiss unions to two solids. Likely the same root as this row, for an external pair rather than a cylinder through a hole.
 
 Moved from TANGRIM to TANG on 2026-11-20, by `git mv`, when TANGRIM merged into TANG: TANGRIM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TANG carries.
+
+## 2026-11-30: re-banded P1, as step 1 of the circle build (TANG orchestrator)
+
+Ev approved PR 7882: the general tangent-locus text, with the coaxial circle built (`dev1-cylinder-sphere-circle-locus-arm`). Every full-turn face's seam meridian or ruling crosses a kiss circle, touching the partner at a double root that lands in band. So this row's reading gates every circle pose, and it inherits P1 by the blocker rule (`work/README.md`, Priority). Widened scope: the crossing layer reads an edge that touches the partner only at a point on a GLUED tangent locus (a line now; the circle once the glue carries it) as the touch the glue already decided, rather than root-finding it. The edge is split there only where the junction reading cuts the locus into edges. This serves the vertex-free line kiss as well.

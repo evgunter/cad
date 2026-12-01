@@ -59,6 +59,8 @@ mod seam_region_common;
 
 #[path = "a_ball_and_rod_boolean_reads_what_its_doors_keep.rs"]
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
+#[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
+mod a_ball_resting_at_a_point_builds_its_closed_forms;
 #[path = "a_blend_leaves_a_smooth_edge_as_it_is.rs"]
 mod a_blend_leaves_a_smooth_edge_as_it_is;
 #[path = "a_blend_reads_the_wedge_through_the_one_fold.rs"]
@@ -510,6 +512,8 @@ mod verbs_offd;
 #[path = "verbs_shell.rs"]
 mod verbs_shell;
 
+#[path = "a_record_no_lane_reads.rs"]
+mod a_record_no_lane_reads;
 #[path = "a_thin_wall_bounds_the_band.rs"]
 mod a_thin_wall_bounds_the_band;
 #[path = "a_tiny_lune_on_a_wide_sphere_reads_its_own_extent.rs"]
@@ -606,6 +610,8 @@ mod blend_seam_split_rim;
 mod blend_tworims;
 #[path = "blend_value_decided_rows.rs"]
 mod blend_value_decided_rows;
+#[path = "bodies_that_touch_nowhere_hold_no_record.rs"]
+mod bodies_that_touch_nowhere_hold_no_record;
 #[path = "bool5r1_probes.rs"]
 mod bool5r1_probes;
 #[path = "census_reads_conic_records.rs"]
@@ -910,8 +916,8 @@ mod seam_vertex_sites;
 mod shell_cavity_embedded;
 #[path = "shell_general_door.rs"]
 mod shell_general_door;
-#[path = "strut_cover_on_cylinder_pairs.rs"]
-mod strut_cover_on_cylinder_pairs;
+#[path = "tangent_cover_on_cylinder_pairs.rs"]
+mod tangent_cover_on_cylinder_pairs;
 
 #[path = "run_walls_built.rs"]
 mod run_walls_built;
