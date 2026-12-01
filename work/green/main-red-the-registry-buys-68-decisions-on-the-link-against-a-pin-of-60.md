@@ -41,3 +41,40 @@ moved it named, or the move shown to be a defect and held by its own
 row.
 
 Signed: (BOXFINISH one-plane lane)
+
+## On main `82e3e4aff6`, and what PR 7262 moves
+
+**Main.** Measured on main `82e3e4aff6` at the default ε by the
+turn-lever lane (`oneround/turn-lever`, PR 7262). The link now reads its
+pin. The red is the bracket:
+
+> r2_filleted_bracket: the door discharges Some(49) decisions, measured
+> 50: SymCounts { symbolic: 1304, numeric: 1565, frozen: 373 } vs
+> SymCounts { symbolic: 1255, numeric: 1614, frozen: 373 }
+
+**PR 7262.** With the PR applied the bracket reads **56**:
+
+> SymCounts { symbolic: 1318, numeric: 1567, frozen: 686 } vs
+> SymCounts { symbolic: 1262, numeric: 1623, frozen: 686 }
+
+A reading levered at a wedge's reach is decided at both bounds of the
+reach (`geom_brep::decide_at_reach`). A Zero at the bound from below is
+asked again at the bound from above, and that cover is checked against
+the points (`geom_brep::checked_above`, `"reach_inversion"`).
+
+On the bracket the PR adds 16 decisions to each replay. Both replays
+still certify, and decide the same number of decisions as each other.
+How the 16 split:
+
+| replay | symbolic | numeric |
+|---|---|---|
+| shipped, door open | 14 | 2 |
+| door shut | 7 | 9 |
+
+So the door discharges 7 of the 16. The door's count of the bracket's
+other decisions is the 49 it was. The 16 are read from the columns'
+differences, not traced decision by decision.
+
+**When the PR lands, 49 becomes 56.** Re-cut the pin at 56, with the
+1-decision fall from 50 to 49 that main carries before it still owed
+here.
