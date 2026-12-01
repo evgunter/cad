@@ -77,8 +77,8 @@ fn face_pairs(r: &topo::BooleanBody<f64>) -> Vec<(SurfaceKind, SurfaceKind)> {
 /// walls material, which owes two coincident cusp edges no arm builds
 /// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`):
 /// with the inner disc run past both caps the carry refuses the walls'
-/// face–face record, and with the caps coplanar the solid is built at its
-/// closed form carrying that record, which tier 3′ contradicts.
+/// face–face record, and with the caps coplanar the result gate refuses
+/// it, naming the cusp edges the record stands in for.
 #[test]
 fn a_nested_disc_with_its_vertices_off_the_line_answers_but_its_crescent() {
     use core::f64::consts::PI;
@@ -106,14 +106,14 @@ fn a_nested_disc_with_its_vertices_off_the_line_answers_but_its_crescent() {
             "{what}: tier 3"
         );
         assert_eq!(
-            topo::validate_pseudomanifold(&r.body, &r.contacts, tol()),
+            topo::validate_pseudomanifold(&r.body, r.contacts(), tol()),
             Ok(()),
             "{what}: tier 3′"
         );
         assert!(
-            r.contacts.is_empty(),
+            r.contacts().is_empty(),
             "{what}: no record, got {:?}",
-            r.contacts
+            r.contacts()
         );
     }
     let got = topo::subtract(&b, &a, tol());
@@ -126,20 +126,15 @@ fn a_nested_disc_with_its_vertices_off_the_line_answers_but_its_crescent() {
         matches!(got, Err(topo::BooleanError::CarryRefused { .. })),
         "A ∖ tall B: the material crescent's refusal, got {got:?}"
     );
-    let Ok(BooleanResult::Body(r)) = topo::subtract(&a, &b, tol()) else {
-        panic!("A ∖ B: a body");
-    };
-    let v = topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
-    assert!((v - 3.0 * PI).abs() < 1e-9 * 3.0 * PI, "A ∖ B: volume {v}");
-    assert_eq!(
-        topo::validate_geometric(&r.body, tol()),
-        Ok(()),
-        "A ∖ B: tier 3"
-    );
-    let found = topo::validate_pseudomanifold(&r.body, &r.contacts, tol());
+    let got = topo::subtract(&a, &b, tol());
     assert!(
-        matches!(&found, Err(e) if matches!(e[..], [topo::ValidationError::ContactContradicted { .. }])),
-        "A ∖ B: tier 3′ contradicts the walls' face–face record, got {found:?}"
+        matches!(
+            &got,
+            Err(topo::BooleanError::ResultInvalid { findings })
+                if matches!(findings.as_slice(), [topo::ValidationError::CuspEdgesMissing { .. }])
+        ),
+        "A ∖ B: refuses naming the cusp edges its crescent owes, got {:?}",
+        got.map(|_| ())
     );
 }
 
@@ -1058,10 +1053,10 @@ fn a_bridged_rod_standing_off_the_plate_discovers_nothing() {
 /// The plate minus a rod tangent to its y = 2 face from inside: one
 /// solid pinched along x = 0 with its material in the crescent beside
 /// the line, which owes two cusp edges (D1 tier 3). The cut records the
-/// plate's face and the bore's wall as a tangent contact, the gate's
-/// census reads their material overlapping there, and the cut refuses
-/// on the record it wrote: a material crescent is no contact. Red where
-/// the gate takes the record on its word.
+/// plate's face and the bore's wall as a tangent contact, the gate reads
+/// their material overlapping there, and the cut refuses naming the cusp
+/// edges the record stands in for: a material crescent is no contact.
+/// Red where the gate takes the record on its word.
 #[test]
 fn a_bore_tangent_from_inside_refuses_on_the_tangent_record_its_cut_wrote() {
     let plate = finished(
@@ -1077,14 +1072,14 @@ fn a_bore_tangent_from_inside_refuses_on_the_tangent_record_its_cut_wrote() {
     );
 }
 
-/// The surface kinds of each record `plate ∖ rod` refuses as
-/// contradicted, the cut built on the plate's keys so its faces are
-/// read off the plate and the rod.
+/// The surface kinds of each face pair `plate ∖ rod` refuses as
+/// missing its cusp edges, the cut built on the plate's keys so its
+/// faces are read off the plate and the rod.
 ///
 /// # Panics
 ///
-/// Where the cut builds, or refuses on anything but a contradicted
-/// record.
+/// Where the cut builds, or refuses on anything but the missing cusp
+/// edges of a face–face record's material crescent.
 fn bore_refusal(
     plate: &AtRestBody<f64>,
     rod: &AtRestBody<f64>,
@@ -1097,14 +1092,10 @@ fn bore_refusal(
     findings
         .iter()
         .map(|finding| match finding {
-            topo::ValidationError::ContactContradicted { verdict, .. } => {
-                assert!(
-                    matches!(verdict, topo::ContactVerdict::Tangent(_)),
-                    "{label}: the tangent door's verdict: {verdict:?}"
-                );
+            topo::ValidationError::CuspEdgesMissing { .. } => {
                 (SurfaceKind::Plane, SurfaceKind::Cylinder)
             }
-            other => panic!("{label}: only its contradicted record refuses: {other:?}"),
+            other => panic!("{label}: only its missing cusp edges refuse: {other:?}"),
         })
         .collect()
 }
@@ -1419,7 +1410,7 @@ fn a_cut_reads_the_records_its_tools_solids_hold() {
         Err(topo::BooleanError::ResultInvalid { findings }) => assert!(
             matches!(
                 findings.as_slice(),
-                [topo::ValidationError::ContactContradicted { .. }]
+                [topo::ValidationError::CuspEdgesMissing { .. }]
             ),
             "big ∖ tool refuses on the rod's tangent record alone: {findings:?}"
         ),

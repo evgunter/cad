@@ -81,3 +81,25 @@ finding. Inside one solid, along a line it is a missing edge (the op's
 defect), and at a point touch it is legal (C4).
 
 Moved from `work/contacthold/` to `work/tang/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## 2026-12-01 — the op half, at the result gate (tang/glued-locus-touch, PR 7936)
+
+The result gate (`boolean/ops.rs` `gate`, `Held::cusps`) now reads every
+face–face record whose two faces lie in one solid through the census's
+same-solid tangent reading (`census::cusp_edges_missing`). Where that
+reading finds the crescent material, the op refuses
+`ResultInvalid { CuspEdgesMissing }`, naming the missing edges, ahead of
+the confirm's `ContactContradicted`. That covers plate ∖ an internally
+tangent rod (re-pinned in `face_face_touch`), the carried rod record of
+`a_cut_reads_the_records_its_tools_solids_hold`, and every
+material-crescent difference the vertex-free line reading now reaches
+(`a_material_crescent_the_reading_reaches_refuses_typed`, the nested
+discs).
+
+Still owed:
+- the carry's own refusal where it lands such a record;
+- the census's at-rest confirm (`validate_pseudomanifold` with the
+  record) answering `CuspEdgesMissing` rather than `ContactContradicted`;
+- the material crescent across a divided wall, which still refuses
+  `CarryRefused { Unread }` first (the plate's hole outside or inside,
+  the disc round a rod).

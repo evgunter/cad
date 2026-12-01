@@ -504,8 +504,8 @@ fn comb() -> AtRestBody<f64> {
 ///   fragment, whichever way the edge runs.
 ///
 /// The operands touch without overlapping, so each union holds both
-/// volumes, each difference its first operand's, each common part none,
-/// in both orders, tier 3 valid.
+/// volumes and the touch's record, each difference its first operand's
+/// and no record, each common part none, in both orders, tier 3 valid.
 #[test]
 fn a_covered_touch_no_vertex_splits_answers_in_both_orders() {
     let p = plate(rounded(R), 0.0);
@@ -548,6 +548,31 @@ fn a_covered_touch_no_vertex_splits_answers_in_both_orders() {
                         (v - want).abs() < 1e-9 * want,
                         "{label}: volume {v}, want {want}"
                     );
+                    // A difference returns its operand, holding no record;
+                    // a union is the two solids touching along the glued
+                    // line, the walls' face–face record among its records,
+                    // 3′ ending at the census's curved cross-solid backstop.
+                    let verdict = topo::validate_pseudomanifold(&r.body, r.contacts(), tol());
+                    if op.contains('∖') {
+                        assert!(
+                            r.contacts().is_empty(),
+                            "{label}: no record, got {:?}",
+                            r.contacts()
+                        );
+                        assert_eq!(verdict, Ok(()), "{label}: tier 3′");
+                    } else {
+                        assert!(
+                            r.contacts().face_face().count() >= 1,
+                            "{label}: the touch's face–face record, got {:?}",
+                            r.contacts()
+                        );
+                        assert!(
+                            verdict.as_ref().err().is_none_or(|errs| {
+                                crate::common::touch_union::only_the_census_frontier(&r.body, errs)
+                            }),
+                            "{label}: 3′ on its records: {verdict:?}"
+                        );
+                    }
                 }
                 other => panic!("{label}: {:?}", other.map(|_| ())),
             }

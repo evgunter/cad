@@ -7471,6 +7471,25 @@ fn line_unread(
     }
 }
 
+/// **The cusp edges a recorded same-solid tangent pair is missing**:
+/// [`same_solid_tangent_pair`]'s reading of `a` and `b`, two faces of one
+/// solid a face–face record names, kept only where it reads the crescent
+/// between them material ([`ValidationError::CuspEdgesMissing`]). A touch
+/// with void crescents is the record's, and its other findings are the
+/// census's own to report.
+pub(crate) fn cusp_edges_missing<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    a: FaceKey,
+    b: FaceKey,
+    band: Band,
+) -> Option<ValidationError> {
+    let mut errors = Vec::new();
+    same_solid_tangent_pair(body, a, b, band, &mut errors);
+    errors
+        .into_iter()
+        .find(|e| matches!(e, ValidationError::CuspEdgesMissing { .. }))
+}
+
 /// One candidate of [`sweep_same_solid_tangent_lines`]. No record backs
 /// the pair, so a ruling contradicts nothing: a pair the line shows apart
 /// or crossing is no touch. A touch along the line whose sides are wrong

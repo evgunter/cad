@@ -2448,8 +2448,12 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// carrier in one closed side of the other ([`Self::cover`]), so an
     /// edge on one meets the other exactly where it meets this curve. A
     /// line today (a plane and a cylinder, or two parallel cylinders,
-    /// meet along their tangent ruling alone). `None` where the pair was
-    /// not glued tangent along a curve the glue certified.
+    /// meet along their tangent ruling alone). Exactly, not within the
+    /// band: the carriers part to second order beside the curve, so a
+    /// residual the band reads zero holds over a strip about it, which a
+    /// reader of this curve leaves to the band's own readings. `None`
+    /// where the pair was not glued tangent along a curve the glue
+    /// certified.
     pub(in crate::boolean) fn tangent_locus(
         &self,
         o1: Operand,

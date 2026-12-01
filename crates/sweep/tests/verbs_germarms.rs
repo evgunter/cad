@@ -631,10 +631,27 @@ fn a_bar_tangent_to_the_wall_answers_at_its_closed_forms() {
             (v - want).abs() < 1e-9 * want,
             "{what}: volume {v} vs {want}"
         );
+        // One sheet bounds the result along each ruling and the other runs
+        // through it, so nothing is recorded there (C7).
+        assert_eq!(
+            topo::validate_pseudomanifold(&out.body, out.contacts(), tol),
+            Ok(()),
+            "{what}: tier 3′"
+        );
+        assert!(
+            out.contacts().is_empty(),
+            "{what}: no record, got {:?}",
+            out.contacts()
+        );
     }
     let got = topo::subtract(&bar, &pipe, tol);
     assert!(
-        matches!(got, Err(BooleanError::CarryRefused { .. })),
+        matches!(&got, Err(BooleanError::CarryRefused { .. }))
+            || matches!(
+                &got,
+                Err(BooleanError::ResultInvalid { findings })
+                    if matches!(findings.as_slice(), [topo::ValidationError::CuspEdgesMissing { .. }])
+            ),
         "bar ∖ pipe: the material crescent's refusal, got {got:?}"
     );
 }
