@@ -2246,3 +2246,16 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - (4) No row pins `ComputedSize` at the request's edge (X3 survives).
   - NOTEs 5–8 and 12 style points.
   - Report saved to `germ-s2-review/r1.output`. Holding adjudication for R2.
+- 2026-12-01 — **S2 R2 (Opus) in; adjudicated.** Neither review found a MAJOR.
+  - **Agreed by both:**
+    - an arm refusal pre-empts predicate 1 (`narrowed_boss(0.7)`; the domed rims at r=1);
+    - a cross-link token mints another link's torus;
+    - no row pins the refusal's edge;
+    - the frustum row tests the other foot;
+    - the recourse wording is wrong.
+  - **Unilateral:**
+    - X1, "ring not taken from the token" (R1);
+    - the ball's Given role is unpinned, O4 (R2);
+    - the `Ruling::blend` NaN centre (R2).
+  - **Fix pass sent to the lane:** F1–F8. Rows to file: `EdgeBlend` double storage; Q8's corner ring decided twice; P3's margin spelled in two crates; `corner_at`'s folding.
+  - Record: `germ-s2-review/adjudication.md`. Both reviewers confirm on the fix head (H tier).
