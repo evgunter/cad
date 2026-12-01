@@ -4288,3 +4288,44 @@ mod section_error_standing_rows {
         }
     }
 }
+
+/// **A sphere section's seam selection** ([`frame_seam`]): the chart's
+/// seam crossed with the section axis where that sine is past one half,
+/// the chart's axis crossed with it where it is not (a tie-break both
+/// arms of which are placements), and an escalation where the band
+/// cannot read the sine at all. Mutants: an escalation folded into the
+/// tie-break (the fallback this replaced) reds the poisoned row with a
+/// non-finite seam; the selection dropped (always `n × û`) reds the
+/// tie-break row, whose `n × û` has no direction.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod frame_seam_rows {
+    use super::frame_seam;
+    use geom_core::{Band, Lever, Tol, Vec3};
+
+    fn read(n: Vec3<f64>) -> Result<Vec3<f64>, geom_core::Indeterminate> {
+        let (axis, seam) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+        frame_seam(
+            "ss_frame_seam",
+            (n, axis, seam),
+            Lever::curvature_radius(1.0),
+            Band::linear(Tol::witness()).unwrap(),
+        )
+    }
+
+    #[test]
+    fn a_sphere_sections_seam_is_selected_or_escalates() {
+        let Ok(clear) = read(Vec3::new(0.0, 0.0, 1.0)) else {
+            panic!("a section axis along the chart's axis reads its seam");
+        };
+        assert_eq!([clear.x, clear.y, clear.z], [0.0, 1.0, 0.0], "n × û");
+        let Ok(tie) = read(Vec3::new(1.0, 0.0, 0.0)) else {
+            panic!("a section axis along the chart's seam takes the tie-break");
+        };
+        assert_eq!([tie.x, tie.y, tie.z], [0.0, -1.0, 0.0], "n × â");
+        assert!(
+            read(Vec3::new(f64::NAN, 0.0, 1.0)).is_err(),
+            "a poisoned sine is no tie: it escalates"
+        );
+    }
+}
