@@ -729,6 +729,42 @@ fn a_collapsed_spline_meter_refuses_as_the_meter_decision() {
     );
 }
 
+/// (c) SURVIVES: huge edges on tight features — the curvature arm caps
+/// the chord, so a long edge on a tight cylinder still escalates through
+/// the honest small arm rather than classifying off the huge chord.
+#[test]
+fn survives_curvature_arm_caps_huge_chord() {
+    // A cylinder of radius three times the band's escalation edge (a
+    // radius its witness holds) against a plane tilted from tangency by
+    // an angle whose sine puts `sin θ · r` at the band's middle: in the
+    // band over the curvature arm `r`, and far past it over the
+    // kilometre chord, which would be a false definite.
+    let b = band();
+    let r = 3.0 * b.escalate();
+    let sin = f64::midpoint(b.zero(), b.escalate()) / r;
+    let cyl = Surface::Cylinder {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, r), Vec3::unit_y(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+    };
+    let tilted = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(sin, 0.0, (1.0 - sin * sin).sqrt()),
+            Vec3::unit_y(),
+        ),
+    };
+    assert!(
+        sin * 1000.0 > b.escalate(),
+        "the control: the wedge over the chord alone is past the band"
+    );
+    assert!(
+        classify_dihedral(&tilted, &cyl, Point3::origin(), fixture_lever(1000.0), b)
+            .map(|d| d.class())
+            .is_err(),
+        "tight curvature arm must dominate a huge chord"
+    );
+}
+
 // =====================================================================
 // Target 4 — stored-interval reconciliation.
 // =====================================================================

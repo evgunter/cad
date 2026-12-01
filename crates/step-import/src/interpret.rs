@@ -201,7 +201,10 @@ impl FileBand {
     }
 
     /// No budget, read as an exact comparison would: the unit pass's
-    /// resolver, which reads no coordinate.
+    /// resolver, which reads enumerations and one uncertainty literal.
+    /// It reads no coordinate and resolves no surface, so no radius is
+    /// minted on this band ([`Self::radius`]), which would decide one
+    /// against no tolerance.
     pub(crate) fn unread() -> Self {
         Self {
             eps_in: 0.0,

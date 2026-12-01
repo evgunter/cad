@@ -550,6 +550,50 @@ fn the_bracket_without_its_bore_chamfers_all_round_at_its_closed_form() {
     assert_corner_rows(&out, 4, "the bore-less bracket");
 }
 
+/// **A blend's bands and corner balls mint their radii under the
+/// convention's row**, through the door: the bracket filleted all round
+/// states cylinder bands and octant corner spheres, each of the
+/// request's radius, and the blend's log shows every radius witness
+/// decided as a stated radius (`surface_radius_positive`), none under
+/// another producer's row.
+///
+/// Mutant: `arms::ball_radius` or `ArmRecord::mint` minting under the
+/// offset's row (`RadiusMint::Offset`) logs `offset_radius_floor`.
+#[test]
+fn a_blends_bands_and_corners_mint_their_radii_under_the_conventions_row() {
+    let body = bracket(true);
+    let r: f64 = 0.05;
+    let log = geom_core::k_stats::Bracket::open();
+    let out = Verb::Fillet
+        .run(&body, &every_edge(&body), r)
+        .expect("the bracket fillets all round");
+    let recorded = log.finish();
+    let stated = |sphere: bool| {
+        out.body
+            .described_surfaces()
+            .filter(|(_, s)| match s {
+                Surface::Sphere { radius, .. } => sphere && radius.get() == r,
+                Surface::Cylinder { radius, .. } => !sphere && radius.get() == r,
+                _ => false,
+            })
+            .count()
+    };
+    assert!(
+        stated(true) > 0 && stated(false) > 0,
+        "the blend states corner spheres and band cylinders at the request's radius"
+    );
+    let radius_rows: Vec<&str> = recorded
+        .verdicts
+        .iter()
+        .map(|v| v.predicate)
+        .filter(|p| geom::rows::RADIUS_ROWS.contains(p))
+        .collect();
+    assert!(
+        !radius_rows.is_empty() && radius_rows.iter().all(|&p| p == "surface_radius_positive"),
+        "every ball's radius is minted as a stated one: {radius_rows:?}"
+    );
+}
+
 /// The edges with an end at `p`.
 pub(crate) fn at<T: Scalar>(body: &Body<T>, p: P) -> Vec<EdgeKey> {
     let near = |q: P| (p.0 - q.0).hypot(p.1 - q.1).hypot(p.2 - q.2) < 1e-9;

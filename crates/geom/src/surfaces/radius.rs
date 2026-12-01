@@ -435,6 +435,41 @@ mod tests {
         );
     }
 
+    /// **A refused mint tells whose radius, its lever and the tolerance
+    /// the radius gives, once**: a radius in the band is the question the
+    /// band left open, about the surface the producer names; its recourse
+    /// is the radius or the tolerance, the offered tolerance the radius
+    /// over K; and it names no stage and offers no declaration, since no
+    /// face pair names a surface's own size. (The rendering the section
+    /// arms' radius guards gave, at the mint that replaced them.)
+    #[test]
+    fn a_refused_mint_tells_its_radius_its_lever_and_its_tolerance() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let refusal = Radius::given(mid, b)
+            .expect_err("a radius in the band refuses")
+            .refusal(b);
+        let text = refusal.told("a cylinder");
+        assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
+        assert!(
+            test_utils::refusal::subjectless_escalations(&text).is_empty()
+                && test_utils::refusal::stage_prefixes(&text, &[]).is_empty(),
+            "{text}"
+        );
+        let k = b.escalate() / b.zero();
+        assert!(
+            text.starts_with("whether a cylinder has a positive radius is undecided: ")
+                && text.contains(
+                    "Recourse: make the radius clearly larger than the tolerance, or, if this \
+                     size is intended, tighten the tolerance below "
+                )
+                && geom_core::test_support::offered_tolerance(&text).is_some_and(|offered| {
+                    geom_core::test_support::is_told_offer_of(offered, mid / k)
+                }),
+            "{text}"
+        );
+    }
+
     /// **A sealed lift carries the witness**: the same number at the
     /// other scalar, with no decision taken, and a surface's lift keeps
     /// its radius. A fallible lift answers where the value has one
