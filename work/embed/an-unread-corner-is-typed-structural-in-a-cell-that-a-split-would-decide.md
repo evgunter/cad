@@ -254,9 +254,10 @@ stands at main's PR 7120.
   `Embedded`, 3 `Crosses`).
 - At ε = 1e-12 the base cut's `Interval` twin, refused at the return
   after one split on the base, now refuses at its depth floor after
-  13,536 to 34,096 splits in six of its eight legs
+  13,536 to 34,096 splits in six of its eight legs, on ANOTHER pair:
+  the wall stuck along the section edge against the cut cap presented
   (`a-cut-cones-cap-arcs-are-enclosures-at-interval-so-it-refuses-where-f64-holds`,
-  its section of this date).
+  its section of this date, with the trace).
 
 **The switch on this population** was not finished (stopped at 39 of
 110 tests for time); the cone lane's figures above stand for it.
