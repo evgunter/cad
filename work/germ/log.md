@@ -2301,3 +2301,9 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - it is its own commit and a deviation, and the far-rod row and the mutant pin it.
   - The root cause (the pose is not translation-invariant) is filed as its own issue, and the fallback retires with it.
   - Two more rows differ from main. The EMBED pin now reads `Embedded`, an improvement to be explained. The bitwise walked-vs-lifted row is an invariant: fix it, don't re-pin, unless it is main's.
+- 2026-12-01 14:15 — **S6 frozen:** PR 7999 @ `9d2dc73c63`, option A.
+  - Contents: the run comment, §S6 rewritten, §S7 gains the arm-refusal ordering, the new row, and a filed box-graze timing issue.
+  - The refusal-variant diff is the new row's 6 calls only.
+  - Hosted test (kernel) is red only on main's cone-legs census, which is filed.
+  - Deviation 4: fork-log row 307 lists "headroom before the arm" among the designers' agreed points. The ratified `[sizes]` text says only that a builder below the battery hands back numbers and mints after it passes, which S2 delivered. So it is not an Ev question.
+  - **Review:** single FULL, drawn Opus (byte 54), dispatched with the rule-6 rubric asked for.
