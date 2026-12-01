@@ -521,17 +521,25 @@ mod tests {
     const R: f64 = 2.0;
     const MINOR: f64 = 0.5;
 
+    /// A torus fixture's sine and cosine, from the workspace's pure-Rust
+    /// `libm` ([`geom_core::Real`]): the same bits on every platform,
+    /// where std's are the system's.
+    fn sin_cos(x: f64) -> (f64, f64) {
+        geom_core::Real::sin_cos(x)
+    }
+
     /// The parallel at minor angle `v` of the torus `(R, r)` about `z`,
     /// run with the major angle (`forward`) or against it.
     fn parallel(v: f64, forward: bool, key: u64) -> Edge<f64> {
+        let (s, c) = sin_cos(v);
         RegionEdge {
             edge: EdgeKey::from(KeyData::from_ffi(key)),
             r#loop: LoopKey::default(),
             cycle: 0,
             carrier: geom::Curve3::circle(
-                Point3::new(0.0, 0.0, MINOR * v.sin()),
+                Point3::new(0.0, 0.0, MINOR * s),
                 Vec3::new(0.0, 0.0, 1.0),
-                R + MINOR * v.cos(),
+                R + MINOR * c,
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             t0: 0.0,
@@ -817,8 +825,9 @@ mod tests {
 
     /// The point at chart `(u, v)`.
     fn at(u: f64, v: f64) -> Point3<f64> {
-        let rho = R + MINOR * v.cos();
-        Point3::new(rho * u.cos(), rho * u.sin(), MINOR * v.sin())
+        let ((su, cu), (sv, cv)) = (sin_cos(u), sin_cos(v));
+        let rho = R + MINOR * cv;
+        Point3::new(rho * cu, rho * su, MINOR * sv)
     }
 
     /// **A point off the torus reads as its foot**: ten times the band's
@@ -1131,7 +1140,8 @@ mod tests {
 
     /// The meridian at major angle `u`, minor angle over `vs`.
     fn meridian_arc(u: f64, vs: (f64, f64)) -> Edge<f64> {
-        let radial = Vec3::new(u.cos(), u.sin(), 0.0);
+        let (s, c) = sin_cos(u);
+        let radial = Vec3::new(c, s, 0.0);
         arc(
             Point3::origin() + radial * R,
             radial.cross(Vec3::new(0.0, 0.0, 1.0)),
@@ -1439,10 +1449,11 @@ mod tests {
 
     /// The parallel at minor angle `v` over the major angles `us`.
     fn parallel_arc(v: f64, us: (f64, f64), forward: bool, key: u64) -> Edge<f64> {
+        let (s, c) = sin_cos(v);
         let mut e = arc(
-            Point3::new(0.0, 0.0, MINOR * v.sin()),
+            Point3::new(0.0, 0.0, MINOR * s),
             Vec3::new(0.0, 0.0, 1.0),
-            R + MINOR * v.cos(),
+            R + MINOR * c,
             Vec3::new(1.0, 0.0, 0.0),
             us,
         );
@@ -1488,7 +1499,11 @@ mod tests {
     /// belly ([`geom::Height::roots_from`]), 19; and with each leg's plane
     /// holding its curve's normal rather than squaring it again
     /// ([`KEPT_TORUS`]) beside that, 20, still none answering against
-    /// another.
+    /// another. The patch's points and frames are built on the
+    /// workspace's pure-Rust `libm` ([`sin_cos`]), the same bits on every
+    /// platform, which std's sines are not: 54 of the 480 queries enter
+    /// or leave the count on one ulp of one coordinate of their point,
+    /// so the count holds only on fixed bits.
     /// What is left is the frame a curve
     /// carries in its section and plane
     /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
@@ -1570,7 +1585,7 @@ mod tests {
         for i in 0..60 {
             let t = f64::from(i) / 60.0 + 0.004;
             let (u, v) = (us.0 + t * (us.1 - us.0), vs.0 + t * (vs.1 - vs.0));
-            let rho = R + MINOR * v.cos();
+            let rho = R + MINOR * sin_cos(v).1;
             for &o in offsets {
                 for (what, p) in [
                     ("parallel v0", at(u, vs.0 + o / MINOR)),
