@@ -9,7 +9,7 @@ instruments and raw results are on `oneround/turn-lever-review-r1`, under
 
 ## Verdict
 
-**APPROVE-WITH-FIXES.** No MAJOR, eleven MINOR, eight NOTE.
+**APPROVE-WITH-FIXES.** No MAJOR, twelve MINOR, eight NOTE.
 
 **The unit serves no verdict the merge base refused, and serves no definite
 sign at a different length.** A definite sign is decided at the same number the
@@ -46,6 +46,8 @@ What needs fixing is what the PR says of itself and what its tests hold:
   production code reads.
 - **M11.** The row filed for the unfinished doors asks for a test that cannot
   exist.
+- **M12.** `minted_face_cover` returns a set that does not hold the face. The
+  lever read off it is right all the same.
 
 ## The nine decisions
 
@@ -238,6 +240,10 @@ Two consequences.
 - Where the arm is already at or below the bound from below, the cover is read
   to learn nothing. The unit's own `attribution.md` (§2) measured that a
   curvature arm sets the fold on 96 to 97% of must-carry and `joinable` calls.
+  On the filleted blocks of C9, every tangent edge's fold is set by the
+  fillet's radius (0.3, under the points' reach), so each cover read there
+  returns the arm it already had (`likely`: read from the geometry, not
+  counted). Those reads are the 10 to 19% that C9 measures.
 
 **M5. `stands_on` and `sheets_part` refuse a straddle between two signs they
 act on alike.** BY-INSPECTION, `sure` of the code, `likely` reachable.
@@ -361,6 +367,26 @@ served a Zero that is false": none exists at these doors.
 
 The second half of the row has a case, against its "no turn on the mark in
 the corpus reads a stored edge's reach". See C13.
+
+**M12. `minted_face_cover` does not cover the face it is named for.**
+BY-INSPECTION, `sure`.
+
+`crates/topo/src/cover.rs` (`minted_face_cover`) builds a plane, cylinder or
+cone face's cover as `a.hull(b)` over its boundary arcs' covers. `Cover::hull`
+is "what lies in either": a union (`crates/geom/src/cover.rs:947`). The
+operation that holds a ruled face is `Cover::convex`, whose doc says so in as
+many words: "A face of a ruled carrier lies in its boundary's [convex hull],
+which `Cover::hull` of the boundary's pieces does not hold." `face_cover`
+itself applies it (`boundary_cover(body, f).map(Cover::convex)`, `cover.rs:381`
+and on). The minted cover does not. A square face's centre is in none of its
+four edges' covers.
+
+The unit's one reader is not wrong by it. It reads the cover's far distance
+from a point, and the farthest point of a convex hull from anywhere is a point
+of the set hulled, so the union reads the same lever. But the function's doc
+("the hull of its boundary holds it"), its name, and its line in
+`cover-kind-match.readers` all present a set that holds the face. The next
+reader that asks it anything but a far distance gets a wrong answer.
 
 ### NOTE
 
@@ -504,12 +530,15 @@ decision. Where the fact goes is wrong for the defect.
 
 **C7, the pole cap.**
 
-- **The set holds the face.** `sure`, by reading. A compact face on a plane, a
-  cylinder or a cone is a union of ruling segments that leave it through its
-  boundary, or end at a cone's apex, which is hulled in. `Cover::hull` is
-  convex. `every_half()` walks every loop of the minted face
+- **The set does not hold the face; its far distance bounds the face's.**
+  `sure`, by reading. A compact face on a plane, a cylinder or a cone is a
+  union of ruling segments that leave it through its boundary, or end at a
+  cone's apex. So the face lies in the **convex hull** of its boundary and the
+  apex. The code builds their **union** (M12). The union's far distance from a
+  point is the convex hull's, so the bound from above is still a bound from
+  above. `every_half()` walks every loop of the minted face
   (`pcurves/site.rs:923`), so a holed plane face and a cylinder face between
-  two rims are both held.
+  two rims are both bounded.
 - **Cones.** A turn is asked only at a joint on the singular set, which on a
   cone is the apex, so the face asked about does reach it.
 - **Spheres and tori.** The whole surface: sound, and the far distance is the

@@ -1552,3 +1552,6 @@ mod separation_reads_turned_directions;
 
 #[path = "review_turn_lever_r1_probes.rs"]
 mod review_turn_lever_r1_probes;
+
+#[path = "review_turn_lever_r1_shim.rs"]
+mod review_turn_lever_r1_shim;

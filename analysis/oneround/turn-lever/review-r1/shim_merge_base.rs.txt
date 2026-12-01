@@ -1,0 +1,9 @@
+//! The merge base's shim (`82e3e4aff6`): copy over `crates/sweep/tests/review_turn_lever_r1_shim.rs` to run
+//! `review_turn_lever_r1_probes.rs` there. One lever, no bounds.
+pub(crate) fn lever(
+    body: &topo::Body<f64>,
+    edge: topo::EdgeKey,
+    _band: geom_core::Band,
+) -> (f64, Option<f64>) {
+    (topo::edge_wedge_reach(body, edge).unwrap().length(), None)
+}

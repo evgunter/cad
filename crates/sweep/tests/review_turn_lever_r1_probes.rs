@@ -10,8 +10,7 @@
 use geom_core::{Band, Point2, Point3, Tol};
 use topo::Body;
 
-#[path = "review_turn_lever_r1_shim.rs"]
-mod shim;
+use crate::review_turn_lever_r1_shim as shim;
 
 fn dump(body: &Body<f64>) {
     for (k, _) in body.edges() {
