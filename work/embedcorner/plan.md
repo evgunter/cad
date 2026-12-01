@@ -1,14 +1,13 @@
 # EMBEDCORNER — plan
 
-**First: re-measure every P0 row on `origin/embed/wave3-land` once PR
-7627 is in it.** EMBED's orchestrator notes on this track's log when it
-is. Several of these rows were filed before a plane face's corner was
-read as two pieces, so some may already hold and others may now exit
-elsewhere. Stack on that branch rather than wait for it to merge.
-EMBEDWALK's parked row `a-failed-local-certificate-answers-split-with-no-ground`
-waits on the same PR: its measurement puts almost every split of a
-refusing ask in `present_plane`'s corner reading, so what lands here
-moves it.
+**First: re-measure every P0 row on main.** A plane face's corner is
+read as two pieces there since EMBED's third landing (PR 7627's unit).
+Several of these rows were filed before that, so some may already hold
+and others may now exit elsewhere. EMBEDWALK's row
+`a-failed-local-certificate-answers-split-with-no-ground` was parked on
+the same unit and is open again: its measurement puts almost every
+split of a refusing ask in `present_plane`'s corner reading, so what
+lands here moves it.
 
 **The P0 and P1 slate**, in the order to dispatch it:
 

@@ -20,14 +20,13 @@ outside a plane face (`vacuous` there; beside a curved chart's corner it
 is EMBEDCHART's), the quadrant at a vertex shared alone,
 and the plane that parts two wedges (`planes_through`).
 
-It builds on two of EMBED's units.
+It builds on two of EMBED's units, both on main. The corner unit
+(PR 7627; its closed row
 `a-plane-faces-corner-that-is-not-strictly-convex-is-read-at-no-depth`
-(PR 7627, `embed/corner-pieces`) reads a plane face's corner as two
-pieces about the ray between its edges; it is reviewed twice and goes
-into EMBED's landing branch `embed/wave3-land`, and this track stacks
-on that branch rather than wait for it to merge.
+is on this slate) reads a plane face's corner as two pieces about the
+ray between its edges.
 `a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth`
-(the lune unit) has landed. Slate and order: `plan.md`.
+is the lune unit. Slate and order: `plan.md`.
 
 The measure is EMBED's: the per-solid census through the gate on
 `origin/embed/gate-measure`, and the tour walk (`cargo run --example
@@ -39,7 +38,7 @@ exit.
 Two cautions learned this week. Main's `topo::mirror_body` carries no
 pcurve rows, so a mirrored fixture completes its image's rows
 (`topo::test_support::completed`, or the suite file's `mirrored_across`
-helper once EMBED's landing is in), or every pair refuses. The
+helper), or every pair refuses. The
 conic-centre census (`scripts/conic_centre_census.py --check`, fed the
 gate's clippy JSON as `ci.yml` does) is not run by
 `scripts/run-gates.sh`, so it goes on every merge list.
