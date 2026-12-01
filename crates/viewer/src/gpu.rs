@@ -192,6 +192,8 @@ struct Uniforms {
     /// The mark of a body outside the product; see
     /// [`Uniforms::selected`].
     outside: [f32; 4],
+    /// The mark of a stand-in; see [`Uniforms::selected`].
+    stand_in: [f32; 4],
     /// The held mark (`Theme::held`); see [`Uniforms::selected`]. Read
     /// by the shaded pass's held stripes and the edge pass's held
     /// lane, so the two cannot come out different colours.
@@ -911,6 +913,7 @@ impl ViewportRenderer {
                 probe: [0.0; 4],
                 focus: [0.0; 4],
                 outside: [0.0; 4],
+                stand_in: [0.0; 4],
                 held: [0.0; 4],
                 profile: [0.0; 4],
                 construction: [0.0; 4],
@@ -1514,6 +1517,7 @@ impl ViewportCallback {
             probe: mark_lane(self.theme.probe),
             focus: mark_lane(self.theme.focus),
             outside: mark_lane(self.theme.outside),
+            stand_in: mark_lane(self.theme.stand_in),
             held: mark_lane(self.theme.held()),
             profile: {
                 let [r, g, b] = crate::theme::linear(self.theme.profile);
@@ -1664,6 +1668,10 @@ fn shader_source(target_format: wgpu::TextureFormat) -> String {
             "{{FLAG_OUTSIDE}}",
             &crate::scene::SceneMesh::FLAG_OUTSIDE.to_string(),
         )
+        .replace(
+            "{{FLAG_STAND_IN}}",
+            &crate::scene::SceneMesh::FLAG_STAND_IN.to_string(),
+        )
         .replace("{{EDGE_LANE_MASK}}", &EDGE_LANE_MASK.to_string())
         .replace("{{EDGE_FLAG_PROBE}}", &EDGE_FLAG_PROBE.to_string())
         .replace("{{EDGE_LANES}}", &EdgeLane::DRAW_ORDER.len().to_string())
@@ -1686,6 +1694,7 @@ struct Uniforms {
     probe: vec4<f32>,
     focus: vec4<f32>,
     outside: vec4<f32>,
+    stand_in: vec4<f32>,
     held: vec4<f32>,
     // A committed profile's colour, in xyz; w is padding.
     profile: vec4<f32>,
@@ -1781,8 +1790,12 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let lambert = max(dot(n, to_light), 0.0);
     let ambient = uniforms.base_color.w;
     var base = uniforms.base_color.xyz;
-    // A body outside the product is tinted first: every other mark is
-    // a state of material, drawn over what the material is.
+    // A stand-in or a body outside the product is tinted first: every
+    // other mark is a state of material, drawn over what the material
+    // is. The scene sets at most one of the two (`SceneMesh::build_parts`).
+    if ((in.flag & {{FLAG_STAND_IN}}u) != 0u) {
+        base = tint(base, uniforms.stand_in);
+    }
     if ((in.flag & {{FLAG_OUTSIDE}}u) != 0u) {
         base = tint(base, uniforms.outside);
     }
@@ -2044,6 +2057,7 @@ mod tests {
             "{{FLAG_PROBE}}",
             "{{FLAG_FOCUS}}",
             "{{FLAG_OUTSIDE}}",
+            "{{FLAG_STAND_IN}}",
             "{{EDGE_LANE_MASK}}",
             "{{EDGE_FLAG_PROBE}}",
             "{{EDGE_LANES}}",
@@ -2307,6 +2321,7 @@ mod tests {
                 ("probe", block.probe[3], theme.probe.strength.get()),
                 ("focus", block.focus[3], theme.focus.strength.get()),
                 ("outside", block.outside[3], theme.outside.strength.get()),
+                ("stand-in", block.stand_in[3], theme.stand_in.strength.get()),
                 ("held", block.held[3], theme.held().strength.get()),
             ];
             for (which, lane, stated) in weights {

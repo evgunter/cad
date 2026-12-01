@@ -1350,7 +1350,7 @@ impl ViewerBehavior<'_> {
         let doc = self.session.committed_doc();
         let space = match self.session.selection().seat_node() {
             None => Ok(pncad::document::VarId::WORLD),
-            Some(node) => crate::world::datum_space(doc, node),
+            Some(node) => crate::world::datum_space(doc, &self.session.run_standing(), node),
         };
         let into = space.as_ref().map(|&space| {
             format!(

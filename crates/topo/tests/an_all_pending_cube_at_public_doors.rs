@@ -302,7 +302,7 @@ fn no_public_door_panics_on_an_all_pending_cube() {
     run(
         "finish",
         panicked(|| {
-            topo::finish(body.clone(), tol)
+            topo::finish(topo::Built::of(body.clone()), tol)
                 .map(|_| ())
                 .map_err(|e| format!("{e:?}").chars().take(200).collect::<String>())
         }),
@@ -406,7 +406,8 @@ fn every_refusal_on_an_all_pending_cube_names_pending() {
             "{door} names the pending face: {got:?}"
         );
     }
-    let not_finished = topo::finish(body.clone(), tol).expect_err("pending at rest");
+    let not_finished =
+        topo::finish(topo::Built::of(body.clone()), tol).expect_err("pending at rest");
     assert!(
         format!("{not_finished:?}").contains("NotDescribed"),
         "finish names the pending faces, by the session box's refusal: {not_finished:?}"
