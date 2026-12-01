@@ -2,10 +2,11 @@
 id: main-red-two-kernel-tests-broken-by-the-records-merge
 kind: issue
 title: Main red: two topo kernel tests broken by the embed/records merge (boolean_reduce doctests call finish on a Body; a rows file reads the public surface door)
-status: open
+status: closed
 opened: 2026-12-01
 priority: P1
 cost: E
+closed: 2026-12-01
 ---
 
 
