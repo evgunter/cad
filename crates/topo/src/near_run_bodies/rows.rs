@@ -8,9 +8,9 @@
 //! In each body `S` leaves the plate `P` about their shared edge at a
 //! sine of `5e-5` and is cut back to the width `a` over part of that
 //! edge, so `S`'s boundary first ends `a` from the edge while its far
-//! side stands a metre off. At `a = 1e-7` that first end is `5e-12`
+//! side stands a metre off. At `a = 2e-7` that first end is `1e-11`
 //! above `P`, inside the band; at `a = 1e-3` it is `5e-8` above, five
-//! bands (sizes at `ε = 1e-9`, [`scale`]). The pair `S`, `P` holds the shared edge and has to answer for
+//! bands (sizes at `ε = 1e-9`; [`in_band`] and [`clear`] at any). The pair `S`, `P` holds the shared edge and has to answer for
 //! that end (`docs/DESIGN.md` `[topology.tiers]`): it is never
 //! `Embedded` on the first and is `Embedded` on the second.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -269,26 +269,28 @@ fn polyhedron(corners: &[(&'static str, P)], faces: &Faces, pose: Pose) -> Built
     built
 }
 
-/// The bodies' sizes are stated at `ε = 1e-9` and scaled to the run's
-/// ε: the sine and the narrow width each by the root of the ratio, so
-/// the first end's height over the plate keeps its count of bands.
-fn scale() -> f64 {
-    (tol().eps() / 1e-9).sqrt()
+/// The band the run decides with, `K·ε`.
+fn band() -> f64 {
+    Band::linear(tol()).unwrap().escalate()
 }
 
-/// The sine at which `S` leaves `P`: `5e-5` at `ε = 1e-9`.
+/// The sine at which `S` leaves `P`: `5e-5`, and more at an ε past
+/// `1e-9`, by the root of the ratio, so that the control's narrow arm
+/// stays narrow.
 fn sine() -> f64 {
-    5e-5 * scale()
+    5e-5 * (tol().eps() / 1e-9).sqrt().max(1.0)
 }
 
-/// The narrow arm's width in band: its end `5e-4` of the band over `P`.
+/// The narrow arm's width in band: twenty bands, the least a door
+/// builds comfortably, so its end stands a thousandth of the band over
+/// `P` at `ε = 1e-9`.
 fn in_band() -> f64 {
-    1e-7 * scale()
+    20.0 * band()
 }
 
 /// The control's: its end five bands over `P`.
 fn clear() -> f64 {
-    1e-3 * scale()
+    5.0 * band() / sine()
 }
 
 /// `S`'s slope, its width `a` laid flat, and the height of the wall
@@ -645,7 +647,7 @@ fn a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair()
 /// where the run is the wall's far side.
 #[test]
 fn a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certified() {
-    let band = Band::linear(tol()).unwrap().escalate();
+    let band = band();
     // The hang is the narrow arm's width times `S`'s slope.
     let width = |hang: f64| hang / slope(0.0).0;
     for pose in POSES {
