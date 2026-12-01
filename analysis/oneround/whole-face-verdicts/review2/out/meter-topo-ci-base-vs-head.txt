@@ -1,0 +1,26 @@
+PAIR: base 33553 readings (12577 distinct); head 33819 readings (12744 distinct)
+  distinct readings only on the base: 0
+  distinct readings only on the head: 167
+ALIGN: base 6801 readings (1411 distinct); head 13311 readings (1471 distinct)
+  distinct readings only on the base: 7
+  distinct readings only on the head: 67
+split_sector_coplanar, by verdict:
+  meter-base.tsv:    6501 Oblique     300 Parallel 
+  meter-head.tsv:   12985 Oblique     324 Parallel       2 Refused 
+head-only distinct split_sector_coplanar readings that are not Oblique (a lower-reach reading in the band or Zero, or a new row's):
+      1   arm=1.0 Parallel
+      2   arm=1.0000499987500624 Parallel
+      2   arm=100.00499987500625 Parallel
+      2   arm=100.00499987500625 Refused
+      1   arm=100.0199980003999 Parallel
+      1   arm=2.0 Parallel
+      6   arm=3.1622776601683795 Parallel
+      6   arm=3.605551275463989 Parallel
+      1   arm=50.00980003959224 Parallel
+      1   arm=99.99500037501875 Parallel
+base-only distinct readings (first 5):
+ALIGN	split_sector_coplanar	f64	1e-12	Vec3 { x: -1.0, y: 0.0, z: 0.0 }	Vec3 { x: -1.0, y: 0.0, z: 0.0 }	3.0	Parallel
+ALIGN	split_sector_coplanar	f64	1e-12	Vec3 { x: 1.0, y: 0.0, z: 0.0 }	Vec3 { x: -1.0, y: 0.0, z: 0.0 }	3.0	Parallel
+ALIGN	split_sector_coplanar	f64	1e-6	Vec3 { x: -1.0, y: 0.0, z: 0.0 }	Vec3 { x: -1.0, y: 0.0, z: 0.0 }	3.0	Parallel
+ALIGN	split_sector_coplanar	f64	1e-6	Vec3 { x: 1.0, y: 0.0, z: 0.0 }	Vec3 { x: -1.0, y: 0.0, z: 0.0 }	3.0	Parallel
+ALIGN	split_sector_coplanar	f64	1e-9	Vec3 { x: -1.0, y: 0.0, z: 0.0 }	Vec3 { x: -1.0, y: 0.0, z: 0.0 }	3.0	Parallel

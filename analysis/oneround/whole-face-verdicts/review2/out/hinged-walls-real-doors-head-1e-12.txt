@@ -3,8 +3,8 @@ PROBE walls h=1 k=0.05 (far ends 5·eps apart): profile refuses: Escalated { sit
 PROBE walls h=1 k=0.5 (far ends 50·eps apart): 7 faces, finished | door, pairs not apart: [] | UNION REFUSES NonMaximalFaces { operand: A, edge: EdgeKey(7v1) }
 PROBE walls h=1 k=-0.5 (far ends -50·eps apart): 7 faces, finished | door, pairs not apart: [] | UNION REFUSES NonMaximalFaces { operand: A, edge: EdgeKey(7v1) }
 PROBE walls h=1 k=0.9 (far ends 90·eps apart): 7 faces, finished | door, pairs not apart: [] | UNION REFUSES NonMaximalFaces { operand: A, edge: EdgeKey(7v1) }
-PROBE walls h=1 k=2 (far ends 200·eps apart): 7 faces, finished | door, pairs not apart: [] | UNION REFUSES Escalated { decision: Neighbours(Parallel), diag: Indeterminate { margin: MarginDiag(Value(
-PROBE walls h=1 k=5 (far ends 500·eps apart): 7 faces, finished | door, pairs not apart: [] | UNION REFUSES Escalated { decision: Neighbours(Parallel), diag: Indeterminate { margin: MarginDiag(Value(
+PROBE walls h=1 k=2 (far ends 200·eps apart): 7 faces, finished | door, pairs not apart: [] | UNION REFUSES Escalated { decision: Neighbours(Parallel), diag: Indeterminate { margin: MarginDiag(Value(2e-12, None, Ze
+PROBE walls h=1 k=5 (far ends 500·eps apart): 7 faces, finished | door, pairs not apart: [] | UNION REFUSES Escalated { decision: Neighbours(Parallel), diag: Indeterminate { margin: MarginDiag(Value(4.9999999999999
 PROBE walls h=1 k=50 (far ends 5000·eps apart): 7 faces, finished | door, pairs not apart: [] | union answers
 PROBE walls h=100 k=0 (far ends 0·eps apart): 6 faces, finished | door, pairs not apart: [] | union answers
 PROBE walls h=100 k=0.05 (far ends 5·eps apart): profile refuses: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index:

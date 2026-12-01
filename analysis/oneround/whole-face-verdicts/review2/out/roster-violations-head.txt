@@ -1,0 +1,29 @@
+PROBE roster: source the reader does not walk: live.rs:2470: neither a `#[path = …]` mount nor an `include!` of a data file: let Some(rest) = l.trim().strip_prefix("#[path = \"") else {
+PROBE roster: a site names the const `GAP`, not declared a carrier: boolean/point_touch.rs: GAP
+PROBE roster: a site names the const `KAPPA`, not declared a carrier: boolean/point_touch.rs: KAPPA
+PROBE roster: a site names the const `SIDE`, not declared a carrier: boolean/point_touch.rs: SIDE
+PROBE roster: a site names the const `MOVED_RADIUS`, not declared a carrier: replace_face.rs: MOVED_RADIUS
+PROBE roster: a site names the const `COPLANAR_STRADDLE`, not declared a carrier: splitting/parallel_face.rs: COPLANAR_STRADDLE
+PROBE roster: a site names the const `FRAME_RADIUS`, not declared a carrier: torus_region.rs: FRAME_RADIUS
+PROBE roster: an indirect site not listed: boolean/join.rs: conic_section_frame_at: sa
+PROBE roster: an indirect site not listed: boolean/join.rs: plane_torus_frame: sa
+PROBE roster: an indirect site not listed: boolean/ops/interior_cuts.rs: closing_meridians: name
+PROBE roster: an indirect site not listed: boolean/ops/interior_cuts.rs: read_loop_tube: name
+PROBE roster: an indirect site not listed: boolean/section_cert.rs: cone_torus: f
+PROBE roster: an indirect site not listed: boolean/torus_frame_rows.rs: the_frame_takes_the_section_tables_answer_through_the_production_path: &sp
+PROBE roster: an indirect site not listed: census.rs: meeting_point: a.p0 + a.dir.get() * s
+PROBE roster: an indirect site not listed: census.rs: meeting_point: e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along)
+PROBE roster: an indirect site not listed: contain.rs: face_placement_charted: on_plane
+PROBE roster: an indirect site not listed: pcurves/sheet_apex_rows.rs: joint: DescribedChart::of(surface)
+PROBE roster: an indirect site not listed: props.rs: drum_runs: &faces
+PROBE roster: an indirect site not listed: torus_region.rs: on_the_sheet: row
+PROBE roster: a listed indirect site the census no longer finds: boolean/ops.rs: carried: pending
+PROBE roster: a listed indirect site the census no longer finds: census.rs: meeting_point: a.p0 + a.dir * s
+PROBE roster: a listed indirect site the census no longer finds: census.rs: meeting_point: e.p0 + e.dir * ((f.origin - e.p0).dot(f.normal) / along)
+PROBE roster: a listed indirect site the census no longer finds: contain.rs: face_placement: on_plane
+PROBE roster: a listed indirect site the census no longer finds: pcurves/collapsed_side_rows.rs: joint: DescribedChart::of(surface).unwrap()
+PROBE roster: a listed indirect site the census no longer finds: pcurves/collapsed_side_rows.rs: joint_at: DescribedChart::of(surface).unwrap()
+PROBE roster: a listed indirect site the census no longer finds: pcurves/mint.rs: net_closes_as: name
+PROBE roster: a listed indirect site the census no longer finds: ring_path.rs: spline_crossings: 
+PROBE roster: 27 violations
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1316 filtered out; finished in 17.00s
