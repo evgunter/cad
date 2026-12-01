@@ -1149,3 +1149,8 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - Ruled: extend the torus guard to every non-circle edge so these refuse typed. Pin both poses across d, ops, orders and ε. Check ellipse edges beside other glued circles.
   - Also: body honesty (two inherited ε reds, one unfiled), carry the certified circle via `Rim::on_frame`, and tighter n-ary and cyl×torus pins.
   - The merge resolution and the M2 row held. A second Opus review follows the fix.
+- 2026-12-01 — PR 7987 fix pass after the delta check (head 8c402132b). The MAJOR's cause was the glue's one-sided cover vouching for every edge of a face.
+  - The guard now sits at the glue door: a coaxial circle whose torus face has a non-circle edge of the other operand within reach is not glued.
+  - A germ on a glued circle refuses typed. New `beside_the_circle` rows (two ellipse vertices, a ball under a tilted top; five offsets, every op, both orders, three ε) are green.
+  - Pins tightened. The near_misses 1e-6 red is filed on GREEN. The rounding-close circle (Q2) is filed P3 rather than built.
+  - Second review dispatched on Opus. It attacks whether the cover's vouching is sound edge by edge on non-torus pairs too.
