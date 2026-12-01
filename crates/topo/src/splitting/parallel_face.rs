@@ -33,8 +33,10 @@ use crate::entity::{FaceKey, VertexKey};
 use crate::face_reach::{UncoveredFace, face_extent};
 use crate::live::Proven;
 
-/// The row the face's parallelism to the split plane is decided on: the
-/// sine between the two normals, levered at the face's reach.
+/// The row a parallelism to the split plane is decided on: the sine
+/// between the two normals. [`face_alignment`] levers it at a face's
+/// reach; `rules::apex_reading` at a bound's, for a cone's ruling out of
+/// its apex.
 pub(super) const COPLANAR: &str = "split_sector_coplanar";
 
 /// The row a tilt in the band at the face's reach from below and past it
@@ -111,9 +113,11 @@ impl From<FaceUnreached> for super::SplitReduceError {
 /// the face ([`face_alignment`]).
 #[derive(Clone, Copy, Debug)]
 pub(super) enum FaceAlignment<T: Real> {
-    /// Definitely not parallel: the sine between them, levered at the
+    /// The two normals read apart: the sine between them, levered at the
     /// face's reach from below, decided past the band. Carries that
-    /// reading.
+    /// reading. Not shown of the face (module docs): a face long along
+    /// the turn's axis reads so with every point within the band of the
+    /// plane.
     Oblique(MarginDiag),
     /// Parallel over the face.
     Parallel(ParallelFace<T>),

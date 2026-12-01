@@ -485,7 +485,10 @@ fn reach_below<T: Decide>(
     reaches.try_fold(first, |far, reach| Ok(far.max(reach?)))
 }
 
-/// Why [`boundary_reach_below`] read no reach.
+/// Why a face's boundary gave no reach from below
+/// ([`boundary_reach_below`], [`boundary_reach_below_past_scaffolding`]).
+/// Public as the reason [`crate::splitting::SplitReduceError::FaceReachUnread`]
+/// carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoundaryReachUnread {
     /// The face does not resolve.

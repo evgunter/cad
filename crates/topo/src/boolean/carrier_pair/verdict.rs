@@ -102,7 +102,9 @@ pub enum PairVerdict {
         /// The margin the coincidence was decided on.
         margin: MarginDiag,
     },
-    /// Two carriers of one kind: the reading that decided them apart.
+    /// Two carriers of one kind read apart at the ball's lever, with that
+    /// reading. A definite sign, not shown of the two faces (module
+    /// docs).
     Apart(Decided),
     /// Two carriers of two kinds, which no reading compares.
     TwoKinds,
@@ -110,7 +112,8 @@ pub enum PairVerdict {
 
 impl PairVerdict {
     /// The relation, as the carrier ladder spells it: `Distinct` for
-    /// two carriers.
+    /// two carriers, which for [`Self::Apart`] is that reading and no
+    /// more (module docs).
     #[must_use]
     pub const fn relation(self) -> CarrierRelation {
         match self {

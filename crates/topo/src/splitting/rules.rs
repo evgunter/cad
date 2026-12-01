@@ -24,10 +24,11 @@
 //! The coplanarity gate itself is the oriented-parallelism trilean
 //! `split_sector_coplanar`: margin `‖n_face × n_SP‖ · extent` (sin of
 //! the normal angle metered at the face's extent from the base vertex —
-//! D4 ¶1's named lever arm), never the book's raw `EPS²` dot test. Its
-//! one door is `parallel_face::face_alignment`, which takes the face's
-//! reach and mints the verdict every act on a whole face takes
-//! (`ParallelFace`). The
+//! D4 ¶1's named lever arm), never the book's raw `EPS²` dot test. Over
+//! a face its one door is `parallel_face::face_alignment`, which takes
+//! the face's reach and mints the verdict every act on a whole face
+//! takes (`ParallelFace`); at a cone's apex the row is read along a
+//! bound instead (`apex_reading`, `RulingGraze`). The
 //! face's plane *offset* needs no second test: the sector's base vertex
 //! is already ON the plane, so parallel ⇒ coincident (documented
 //! consciously, as the ch. 14 notes demand).
@@ -337,7 +338,8 @@ pub(super) fn apply_rule_a<T: Decide>(
                 }
                 parallel
             }
-            // Definitely not coplanar: rule (a) is silent.
+            // The normals read apart at the face's reach from below:
+            // rule (a) is silent.
             FaceAlignment::Oblique(sine) => {
                 readings.push(WallReading::Clear(sine));
                 continue;
@@ -407,11 +409,27 @@ fn apex_reading<T: Decide>(
     })
 }
 
-/// **A cone's outward normal along a ruling out of its apex, parallel to
-/// the split plane's at that ruling's reach**: the plane grazes the cone
-/// along the ruling. A verdict over the ruling, which only
-/// [`apex_reading`] makes; it says nothing of the face beyond it, and is
-/// no [`ParallelFace`].
+/// **A cone's outward normal along a bound out of its apex, parallel to
+/// the split plane's at that bound's reach**: the plane grazes the cone
+/// along the bound's ray, as far as the bound reaches. Only
+/// [`apex_reading`] makes one; it says nothing of the face beyond that
+/// reach, and is no [`ParallelFace`]. What the reach is turns on the
+/// bound (`Bound::real`), which the type does not hold:
+///
+/// - **an edge** (a ruling of the cone that is an edge of the face): the
+///   edge's reach, so the graze is read over the whole of that ruling;
+/// - **a ruling the star cut the corner at** (a halving or quarter of the
+///   sub-sector, or an extremal ruling of the plane, `Star::refine`): the
+///   corner's arm, the lesser of its two edges' reaches. The ruling runs
+///   on in the face past that arm, so the graze is a Zero of the
+///   corner's neighbourhood, not of the ruling.
+///
+/// Its consumers take either alike and act along the ray: rule (a)'s
+/// knife-edge refusal (`SplitReduceError::KnifeEdge`), [`wall_graze`]
+/// (which sends the On entry to the material's side, or refuses
+/// `GrazeAgainstNeighbours`), and [`tangency_readings`]. On a cut
+/// ruling each so acts on the corner's arm along a ruling longer than
+/// it.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RulingGraze<T: Real>(geom_brep::ParallelNormal<T>);
 
@@ -453,8 +471,9 @@ pub(super) enum WallReading<T: Real> {
     /// A curved wall the plane grazes from outside: parallel to it at the
     /// vertex, and bending into its material.
     Grazed(Graze<T>),
-    /// A face read definitely not parallel to the plane, with the sine
-    /// margin it was read on.
+    /// A face whose normal read apart from the plane's at the lever the
+    /// reading was made at (`FaceAlignment::Oblique`, or both bounds at
+    /// an apex), with the sine margin it was read on.
     Clear(MarginDiag),
     /// A plane face lying in the plane, both of whose sector's entries this
     /// rule reclassified, so neither reaches rule (b).
@@ -659,11 +678,14 @@ fn wall_graze<T: Decide>(
 fn tangency_readings<T: Decide>(a: WallReading<T>, b: WallReading<T>) -> TangencyReadings {
     match (a, b) {
         (WallReading::Grazed(wall), WallReading::Clear(clear))
-        | (WallReading::Clear(clear), WallReading::Grazed(wall)) => TangencyReadings {
-            tangent: wall.margin_and_band().0,
-            clear,
-            band: wall.margin_and_band().1,
-        },
+        | (WallReading::Clear(clear), WallReading::Grazed(wall)) => {
+            let (tangent, band) = wall.margin_and_band();
+            TangencyReadings {
+                tangent,
+                clear,
+                band,
+            }
+        }
         (a, b) => unreachable!(
             "two faces' verdicts differ only where one is grazed and the other clear: {a:?}, {b:?}"
         ),

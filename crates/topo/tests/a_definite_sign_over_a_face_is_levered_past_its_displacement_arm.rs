@@ -22,7 +22,11 @@ use topo::splitting::{SplitError, SplitPart, SplitReduceError, split};
 use topo::test_support::{face_facing, finished, mapped_cube, prism, split_plane};
 use topo::{AtRestBody, BooleanDecision, BooleanError, Coincide, DeclarationRead};
 
-/// How far the slab's side is bent in at its middle vertex.
+/// How far the slab's side is bent in at its middle vertex. The same
+/// bent slab stands in three files, each a row on a different door:
+/// `splitting/parallel_face_rows.rs` (the split's mint),
+/// `tests/a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs`
+/// (the face-pair door) and this one (the split through its door).
 const BEND: f64 = 0.01;
 
 /// A slab whose top (`z = 1`) is `len` along a side bent in by [`BEND`]

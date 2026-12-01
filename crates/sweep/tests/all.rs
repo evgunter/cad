@@ -129,6 +129,8 @@ mod a_lofted_lens_blade_certifies_its_sign;
 mod a_lofts_chart_ends_read_as_placed;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
 mod a_long_bound_beside_a_short_arm;
+#[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]
+mod a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant;
 #[path = "a_minted_vertex_on_a_curved_face.rs"]
 mod a_minted_vertex_on_a_curved_face;
 #[path = "a_mirrored_loft_placement_is_no_sketch_plane.rs"]
@@ -503,6 +505,8 @@ mod tube_rim_touch_rows;
 mod two_rims_review_probes;
 #[path = "two_tubes_in_the_zero_band.rs"]
 mod two_tubes_in_the_zero_band;
+#[path = "two_walls_hinged_on_a_short_edge_refuse_as_an_operand_by_the_edges_length.rs"]
+mod two_walls_hinged_on_a_short_edge_refuse_as_an_operand_by_the_edges_length;
 #[path = "two_wedge_ends_on_one_line.rs"]
 mod two_wedge_ends_on_one_line;
 #[path = "verbs_offc_consumer.rs"]

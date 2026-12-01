@@ -4,7 +4,9 @@
 use geom_brep::NormalAlignment;
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::parallel_face::{COPLANAR, COPLANAR_STRADDLE, FaceAlignment, FaceReach, face_alignment};
+use super::parallel_face::{
+    COPLANAR, COPLANAR_STRADDLE, FaceAlignment, FaceReach, FaceUnreached, face_alignment,
+};
 use super::rules::{Graze, WallReading, apply_rule_a};
 use super::{PlaneSide, SplitPlane};
 use crate::body::Body;
@@ -12,7 +14,13 @@ use crate::entity::{FaceKey, VertexKey};
 use crate::sector_shape::SlitTips;
 use crate::star::{Star, StarFace};
 
-/// How far the slab's side is bent in at its middle vertex.
+/// How far the slab's side is bent in at its middle vertex. The same
+/// bent slab stands in three files, each a row on a different door:
+/// `splitting/parallel_face_rows.rs` (the split's mint),
+/// `tests/a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs`
+/// (the face-pair door) and
+/// `tests/a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs`
+/// (the split through its door).
 const BEND: f64 = 0.01;
 
 /// A slab whose top face (`z = 1`, outward `+z`) is 2 wide and 100 deep,
@@ -104,6 +112,14 @@ fn a_face_a_hundred_deep_is_not_read_parallel_where_its_mid_side_corner_reads_fl
 ///
 /// Red where the reaches are swapped, where the straddle is served as its
 /// Zero, and where the definite sign is read at the reach from above.
+///
+/// The cap is a fixture no door finishes: its apex is a chart singularity
+/// inside the face (`ChartSingularityNotAVertex`), which is what puts its
+/// boundary's reach a fiftieth of its cover's. A finished face holds its
+/// apex as a vertex, and the least ratio measured on one is 0.906 (an
+/// oblique cone's elliptic cap), against the 1/K = 0.1 the straddle
+/// needs: the refusal is pinned here on the door, and no finished body
+/// found reaches it.
 #[test]
 fn a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses() {
     let tol = Tol::witness();
@@ -145,6 +161,84 @@ fn a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses() {
         matches!(&between, Err(diag) if diag.predicate == Some(COPLANAR_STRADDLE)),
         "0.4ε at the reach from below and 20ε at the reach from above straddle the band: \
          {between:?}"
+    );
+}
+
+/// **A face whose boundary holds a lone vertex has no reach from below,
+/// through either boundary door.** A box whose top face holds a ring that
+/// is one vertex, read from a corner of that face: the lone vertex is a
+/// point of the face no edge reaches, so the fold over the edges is not
+/// shown to be the boundary's reach, and both doors refuse typed.
+///
+/// Red where the fold passes a lone-vertex loop over.
+#[test]
+fn a_face_holding_a_lone_vertex_has_no_reach_from_below() {
+    use crate::cover::{
+        BoundaryReachUnread, boundary_reach_below, boundary_reach_below_past_scaffolding,
+    };
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let (body, top, lone) = crate::test_support_fixtures::box_with_a_lone_ring(tol);
+    let corner = body
+        .face(top)
+        .unwrap()
+        .boundary()
+        .map(|member| member.vertex())
+        .find(|&v| v != lone)
+        .expect("the top face has a corner");
+    let pivot = body.resolve_vertex_point(corner, crate::live::Proven);
+    assert_eq!(
+        boundary_reach_below(&body, top, pivot).map(|_| ()),
+        Err(BoundaryReachUnread::LoneVertex)
+    );
+    assert_eq!(
+        boundary_reach_below_past_scaffolding(&body, top, pivot).map(|_| ()),
+        Err(BoundaryReachUnread::LoneVertex)
+    );
+    let reach = FaceReach::from_vertex(&body, corner, top, band).map(|_| ());
+    assert_eq!(
+        reach,
+        Err(FaceUnreached::Boundary {
+            face: top,
+            why: BoundaryReachUnread::LoneVertex
+        }),
+        "the split's reach refuses as the door does"
+    );
+}
+
+/// **Null scaffolding on a face's boundary refuses the plain boundary
+/// door, and is passed over by the door for a face read mid-operation.**
+/// A brick's face with a null edge fanned out of a corner: the plain door
+/// ([`crate::cover::boundary_reach_below`]) refuses it as uncertified;
+/// the split's ([`crate::cover::boundary_reach_below_past_scaffolding`])
+/// reads the reach the face had before the null edge, since a null edge
+/// holds no point of the face.
+///
+/// Red where the plain door passes scaffolding over, and where the
+/// split's door refuses it.
+#[test]
+fn null_scaffolding_refuses_the_plain_boundary_door_and_not_the_splits() {
+    use crate::cover::{
+        BoundaryReachUnread, boundary_reach_below, boundary_reach_below_past_scaffolding,
+    };
+    let tol = Tol::witness();
+    let mut body =
+        crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 2.0), (0.0, 3.0), tol);
+    let face = body.faces().next().map(|(k, _)| k).unwrap();
+    let corner = body.face(face).unwrap().boundary().next().unwrap().vertex();
+    let pivot = body.resolve_vertex_point(corner, crate::live::Proven);
+    let whole = boundary_reach_below(&body, face, pivot).unwrap();
+    crate::region::with_null_edge(&mut body, face);
+    assert_eq!(
+        boundary_reach_below(&body, face, pivot).map(|_| ()),
+        Err(BoundaryReachUnread::Uncertified),
+        "the plain door refuses a boundary holding null scaffolding"
+    );
+    let past = boundary_reach_below_past_scaffolding(&body, face, pivot).unwrap();
+    assert_eq!(
+        format!("{past:?}"),
+        format!("{whole:?}"),
+        "the split's door reads the reach of the edges that hold a curve"
     );
 }
 

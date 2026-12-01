@@ -11,16 +11,21 @@
 //! At the corner the two faces' tilt reads `0.5ε` over the corner's arm,
 //! a Zero: nothing parts near the vertex. Over the two faces, the slab's
 //! far side stands `50ε` off the tool's plane, and the face-pair door
-//! reads them apart. So the glue door glues nothing, and every op meets
-//! the pair at the corner, flat there and unglued, and refuses on the
-//! corner's own reading: a bound's tie with the other face's plane
-//! (`Coincidence(CornerBound)`) or the two faces' tilt at the arm
-//! (`Coincidence(CornerCrossing)`). No op keeps one of the two faces for
-//! both.
+//! reads them apart: that verdict is what this row is about.
 //!
 //! Red where the face-pair door reads the pair over the corner's arm:
-//! the pair then glues as a rest, and the ops lump the slab's top with
-//! the tool's bottom.
+//! the pair then reads one carrier, glues as a rest, and the ops lump the
+//! slab's top with the tool's bottom.
+//!
+//! **What the ops return is pinned beside it, not its merit.** The
+//! tool's bottom lies within `0.25ε` of the slab's top over its whole
+//! footprint, so the pose has an answer: the tool rests on the slab.
+//! With the pair unglued, every op meets it at the corner, flat there,
+//! and refuses on the corner's own reading: a bound's tie with the other
+//! face's plane (`Coincidence(CornerBound)`) or the two faces' tilt at
+//! the arm (`Coincidence(CornerCrossing)`)
+//! (`work/splitdoor/a-tool-resting-within-the-band-on-a-deep-face-refuses-every-op.md`).
+//! A repair turns those five assertions red, and they go.
 
 #![allow(clippy::expect_used, clippy::panic)]
 
@@ -29,7 +34,13 @@ use topo::boolean::{PairVerdict, carrier_pair_decided};
 use topo::test_support::{face_facing, finished, mapped_cube, prism};
 use topo::{AtRestBody, BooleanDecision, BooleanError, Coincide, DeclarationRead};
 
-/// How far the slab's side is bent in at its middle vertex.
+/// How far the slab's side is bent in at its middle vertex. The same
+/// bent slab stands in three files, each a row on a different door:
+/// `splitting/parallel_face_rows.rs` (the split's mint),
+/// `tests/a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs`
+/// (the face-pair door) and
+/// `tests/a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs`
+/// (the split through its door).
 const BEND: f64 = 0.01;
 
 /// The slab and the tool cornered on its mid-side vertex, the tool's
@@ -64,6 +75,18 @@ fn a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat()
     for k in [0.5, -0.5] {
         let [slab, tool] = slab_and_tool(k * band.zero(), tol);
         let label = format!("tilt {k}·ε per unit");
+        let door = carrier_pair_decided(
+            &slab,
+            face_facing(&slab, 1.0),
+            &tool,
+            face_facing(&tool, -1.0),
+            band,
+        );
+        assert!(
+            matches!(door, Ok(Ok(PairVerdict::Apart(_)))),
+            "{label}: over the two faces the door reads them apart: {door:?}"
+        );
+        // Today's outcome of a pose with an answer (module docs).
         for (op, out) in [
             ("slab ∪ tool", topo::union(&slab, &tool, tol)),
             ("tool ∪ slab", topo::union(&tool, &slab, tol)),
@@ -72,7 +95,7 @@ fn a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat()
             ("tool ∖ slab", topo::subtract(&tool, &slab, tol)),
         ] {
             let Err(BooleanError::Escalated { decision, diag }) = &out else {
-                panic!("{label}, {op}: refuses on an escalation: {out:?}");
+                panic!("{label}, {op}: today refuses on an escalation: {out:?}");
             };
             assert!(
                 matches!(
@@ -86,16 +109,5 @@ fn a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat()
                  {diag:?}"
             );
         }
-        let door = carrier_pair_decided(
-            &slab,
-            face_facing(&slab, 1.0),
-            &tool,
-            face_facing(&tool, -1.0),
-            band,
-        );
-        assert!(
-            matches!(door, Ok(Ok(PairVerdict::Apart(_)))),
-            "{label}: over the two faces the door reads them apart: {door:?}"
-        );
     }
 }
