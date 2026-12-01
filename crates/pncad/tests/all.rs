@@ -59,7 +59,7 @@ use test_utils::source::{ItemBody, balanced_end, code_and_literals, code_only, i
 /// The resolution these rows read a number at: `1024 ε`, read from its
 /// one home, `topo::test_support::pinned_resolution`, through the
 /// façade (this crate's self dev-dependency turns `test-support` on).
-fn pinned_resolution(tol: Tol) -> Settle<f64> {
+fn pinned_resolution(tol: Tol) -> pncad::topo::Question<f64> {
     pncad::topo::test_support::pinned_resolution(tol)
 }
 
@@ -414,6 +414,7 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::TurnOverrunChord => "turn_overrun_chord",
         BlendDecision::TurnFeet => "turn_feet",
         BlendDecision::MitreSection => "mitre_section",
+        BlendDecision::CarrierFrame => "carrier_frame",
     }
 }
 
@@ -847,8 +848,11 @@ fn a_tube_is_minted_and_built_from_prelude_names_alone() {
     let built =
         tube_along_arc(frame, major, TubeWindow::Full, minor, tol).expect("the tube builds");
     let props = mass_properties(
-        &pncad::topo::finish(pncad::topo::Body::clone(&built.body), tol)
-            .expect("the measured body passes tier 3"),
+        &pncad::topo::finish(
+            pncad::topo::Built::of(pncad::topo::Body::clone(&built.body)),
+            tol,
+        )
+        .expect("the measured body passes tier 3"),
         tol,
         pinned_resolution(tol),
     )
@@ -1023,6 +1027,7 @@ fn the_resolution_payloads_are_matchable_through_the_select_list() {
         match cause.standing {
             NodeStanding::Failed { node } => ("target_failed", node),
             NodeStanding::Poisoned { through, .. } => ("target_poisoned", through),
+            NodeStanding::Members { node } => ("target_members", node),
             NodeStanding::NotEvaluated { node } | NodeStanding::NotInDocument { node } => {
                 ("target_not_evaluated", node)
             }
@@ -1244,8 +1249,11 @@ fn the_authoring_ladder_runs_on_one_dependency() {
     // A primitive body: no declared contacts, so the tier-3 arm.
     ladder(&built.body, None);
 
-    let finished = pncad::topo::finish(pncad::topo::Body::clone(&built.body), Tol::witness())
-        .expect("the measured body passes tier 3");
+    let finished = pncad::topo::finish(
+        pncad::topo::Built::of(pncad::topo::Body::clone(&built.body)),
+        Tol::witness(),
+    )
+    .expect("the measured body passes tier 3");
     let props = mass_properties(&finished, Tol::witness(), pinned_resolution(Tol::witness()))
         .expect("mass properties");
     assert!(
@@ -1272,7 +1280,7 @@ fn the_authoring_ladder_runs_on_one_dependency() {
 /// `kind` is the ratified case split. The two arms are two disjoint
 /// sets of handles rather than one shape with a label: a partial
 /// revolution has wedge CAPS and both meridian chains, a full one has
-/// no caps, one seam chain, and the wire case's second π-band. So
+/// no caps, one seam chain of wrap edges, and the wire flag. So
 /// "which faces did my revolve make" is answered by this branch and
 /// by no other, and every key type the arms carry is on the same
 /// list.
@@ -1330,18 +1338,9 @@ fn revolved_kind_is_matchable(kind: &RevolvedKind<f64>) -> &'static str {
             named::<&Vec<Vec<EdgeKey>>>(end_meridians);
             "partial"
         }
-        RevolvedKind::Full {
-            wire,
-            meridians,
-            pi_walls,
-            pi_meridians,
-            pi_rims,
-        } => {
+        RevolvedKind::Full { wire, meridians } => {
             named::<bool>(*wire);
             named::<&Vec<Vec<Option<EdgeKey>>>>(meridians);
-            named::<&Vec<Option<FaceKey>>>(pi_walls);
-            named::<&Vec<Option<EdgeKey>>>(pi_meridians);
-            named::<&Vec<Option<EdgeKey>>>(pi_rims);
             "full"
         }
     }
@@ -1441,7 +1440,6 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         eps_in,
         normalizations,
         instances,
-        contacts,
         coincidences,
     } = imported
     else {
@@ -1460,6 +1458,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
     named::<Vec<PlacedInstance>>(instances.clone());
     // The touches between instances the gate recorded, and the rows
     // they cite: none, since one box touches nothing.
+    let contacts = body.records();
     named::<ContactRecords>(contacts.clone());
     named::<Vec<pncad::document::coincidence::Coincidence>>(coincidences.clone());
     assert!(
@@ -1529,7 +1528,6 @@ fn normalization_kind_is_readable(kind: &NormalizationKind) -> &'static str {
         NormalizationKind::ChartSingularityVertex { found } => match found {
             SingularityFound::Interior => "chart_singularity_vertex_interior",
             SingularityFound::InsideEdge => "chart_singularity_vertex_inside_edge",
-            SingularityFound::ValenceOneVertex => "chart_singularity_vertex_valence_one",
         },
         NormalizationKind::SeamlessPeriodicBand => "seamless_periodic_band",
         NormalizationKind::CollapsedSideMadeOne { moved_by } => {
@@ -1639,7 +1637,7 @@ fn a_boolean_result_validates_at_tier_3_prime() {
 
     // The tier-3′ arm, with the operation's OWN contacts — not an
     // empty set. This is what makes 3′ meaningful.
-    ladder(&result.body, Some(&result.contacts));
+    ladder(&result.body, Some(result.contacts()));
 
     let props = mass_properties(
         &result.body,
@@ -2506,12 +2504,12 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
     let evaluated = doors_evaluate(&doc);
     let volume = mass_properties(
         &pncad::topo::finish(
-            pncad::topo::Body::clone(
+            pncad::topo::Built::of(pncad::topo::Body::clone(
                 match &evaluated.value(body).expect("the plate evaluated").payload {
                     ValuePayload::Body(b) => b.body(),
                     other => panic!("expected a body, got {other:?}"),
                 },
-            ),
+            )),
             Tol::witness(),
         )
         .expect("the measured body passes tier 3"),
@@ -2546,12 +2544,12 @@ fn the_persist_doors_round_trip_through_the_facade() {
     let before = doors_evaluate(&doc);
     let volume = mass_properties(
         &pncad::topo::finish(
-            pncad::topo::Body::clone(
+            pncad::topo::Built::of(pncad::topo::Body::clone(
                 match &before.value(body_node).expect("the box evaluated").payload {
                     pncad::document::ValuePayload::Body(b) => b.body(),
                     other => panic!("expected a body, got {}", other.kind_name()),
                 },
-            ),
+            )),
             Tol::witness(),
         )
         .expect("the measured body passes tier 3"),
@@ -2577,7 +2575,7 @@ fn the_persist_doors_round_trip_through_the_facade() {
     let after = doors_evaluate(&loaded);
     let replayed = mass_properties(
         &pncad::topo::finish(
-            pncad::topo::Body::clone(
+            pncad::topo::Built::of(pncad::topo::Body::clone(
                 match &after
                     .value(body_node)
                     .expect("the box re-evaluated")
@@ -2586,7 +2584,7 @@ fn the_persist_doors_round_trip_through_the_facade() {
                     pncad::document::ValuePayload::Body(b) => b.body(),
                     other => panic!("expected a body, got {}", other.kind_name()),
                 },
-            ),
+            )),
             Tol::witness(),
         )
         .expect("the measured body passes tier 3"),
@@ -3041,8 +3039,11 @@ fn plate_param_authors_facade_only_and_its_saved_text_is_pinned() {
         panic!("a union yields a body");
     };
     let volume = mass_properties(
-        &pncad::topo::finish(pncad::topo::Body::clone(body.body()), Tol::witness())
-            .expect("the measured body passes tier 3"),
+        &pncad::topo::finish(
+            pncad::topo::Built::of(pncad::topo::Body::clone(body.body())),
+            Tol::witness(),
+        )
+        .expect("the measured body passes tier 3"),
         Tol::witness(),
         pinned_resolution(Tol::witness()),
     )
@@ -3839,8 +3840,11 @@ fn asm2a_row1_two_instances_through_a_real_workspace() {
         pncad::document::product(&part_doc, &part_ev, Tol::witness()).expect("the part's product");
     let vol = |b: &pncad::topo::Body<f64>| {
         pncad::topo::mass_properties(
-            &pncad::topo::finish(pncad::topo::Body::clone(b), Tol::witness())
-                .expect("the measured body passes tier 3"),
+            &pncad::topo::finish(
+                pncad::topo::Built::of(pncad::topo::Body::clone(b)),
+                Tol::witness(),
+            )
+            .expect("the measured body passes tier 3"),
             Tol::witness(),
             pinned_resolution(Tol::witness()),
         )
@@ -4088,8 +4092,11 @@ fn asm2a_child_product_probe() {
     let ev = asm2a_eval(&doc, &ws);
     let body = pncad::document::product(&doc, &ev, Tol::witness()).expect("gathers");
     let v = pncad::topo::mass_properties(
-        &pncad::topo::finish(pncad::topo::Body::clone(&body), Tol::witness())
-            .expect("the measured body passes tier 3"),
+        &pncad::topo::finish(
+            pncad::topo::Built::of(pncad::topo::Body::clone(&body)),
+            Tol::witness(),
+        )
+        .expect("the measured body passes tier 3"),
         Tol::witness(),
         pinned_resolution(Tol::witness()),
     )
@@ -4238,8 +4245,11 @@ fn asm_r2a_child_mated_probe() {
     let ev = asm2a_eval(&doc, &ws);
     let body = pncad::document::product(&doc, &ev, Tol::witness()).expect("gathers");
     let v = pncad::topo::mass_properties(
-        &pncad::topo::finish(pncad::topo::Body::clone(&body), Tol::witness())
-            .expect("the measured body passes tier 3"),
+        &pncad::topo::finish(
+            pncad::topo::Built::of(pncad::topo::Body::clone(&body)),
+            Tol::witness(),
+        )
+        .expect("the measured body passes tier 3"),
         Tol::witness(),
         pinned_resolution(Tol::witness()),
     )
@@ -4347,8 +4357,11 @@ fn asm_r2b_child_crossing_probe() {
     let ev = asm2a_eval(&doc, &ws);
     let assembled = pncad::document::product(&doc, &ev, Tol::witness()).expect("gathers");
     let v = pncad::topo::mass_properties(
-        &pncad::topo::finish(pncad::topo::Body::clone(&assembled), Tol::witness())
-            .expect("the measured body passes tier 3"),
+        &pncad::topo::finish(
+            pncad::topo::Built::of(pncad::topo::Body::clone(&assembled)),
+            Tol::witness(),
+        )
+        .expect("the measured body passes tier 3"),
         Tol::witness(),
         pinned_resolution(Tol::witness()),
     )
@@ -4475,8 +4488,11 @@ fn asm2b_row2_sub_assembly_through_a_real_workspace() {
 
     let vol = |b: &pncad::topo::Body<f64>| {
         pncad::topo::mass_properties(
-            &pncad::topo::finish(pncad::topo::Body::clone(b), Tol::witness())
-                .expect("the measured body passes tier 3"),
+            &pncad::topo::finish(
+                pncad::topo::Built::of(pncad::topo::Body::clone(b)),
+                Tol::witness(),
+            )
+            .expect("the measured body passes tier 3"),
             Tol::witness(),
             pinned_resolution(Tol::witness()),
         )
@@ -4549,8 +4565,11 @@ fn asm2b_child_product_probe() {
     let ev = asm2a_eval(&doc, &ws);
     let body = pncad::document::product(&doc, &ev, Tol::witness()).expect("gathers");
     let v = pncad::topo::mass_properties(
-        &pncad::topo::finish(pncad::topo::Body::clone(&body), Tol::witness())
-            .expect("the measured body passes tier 3"),
+        &pncad::topo::finish(
+            pncad::topo::Built::of(pncad::topo::Body::clone(&body)),
+            Tol::witness(),
+        )
+        .expect("the measured body passes tier 3"),
         Tol::witness(),
         pinned_resolution(Tol::witness()),
     )
@@ -4662,8 +4681,11 @@ fn asm4_split_and_inline_through_the_real_store() {
     let body1 = d::product(&doc, &ev1, Tol::witness()).expect("gathers");
     let vol = |b: &pncad::topo::Body<f64>| {
         pncad::topo::mass_properties(
-            &pncad::topo::finish(pncad::topo::Body::clone(b), Tol::witness())
-                .expect("the measured body passes tier 3"),
+            &pncad::topo::finish(
+                pncad::topo::Built::of(pncad::topo::Body::clone(b)),
+                Tol::witness(),
+            )
+            .expect("the measured body passes tier 3"),
             Tol::witness(),
             pinned_resolution(Tol::witness()),
         )
@@ -4829,8 +4851,11 @@ fn asm_upd_row3_update_to_store_picks_up_the_resaved_part() {
 
     let vol = |b: &pncad::topo::Body<f64>| {
         pncad::topo::mass_properties(
-            &pncad::topo::finish(pncad::topo::Body::clone(b), Tol::witness())
-                .expect("the measured body passes tier 3"),
+            &pncad::topo::finish(
+                pncad::topo::Built::of(pncad::topo::Body::clone(b)),
+                Tol::witness(),
+            )
+            .expect("the measured body passes tier 3"),
             Tol::witness(),
             pinned_resolution(Tol::witness()),
         )
@@ -4967,7 +4992,9 @@ fn asm_upd_child_update_probe() {
     let ev = asm2a_eval(&updated, &ws);
     let volume = pncad::topo::mass_properties(
         &pncad::topo::finish(
-            pncad::topo::Body::clone(&d::product(&updated, &ev, Tol::witness()).expect("gathers")),
+            pncad::topo::Built::of(pncad::topo::Body::clone(
+                &d::product(&updated, &ev, Tol::witness()).expect("gathers"),
+            )),
             Tol::witness(),
         )
         .expect("the measured body passes tier 3"),
@@ -5780,18 +5807,25 @@ fn the_root_readers_read_statements_not_lines() {
 ///   the document layer's trace resolution
 ///   (`editor_core::trace`) runs a traced step from it. A modeller
 ///   writes the traced step, and the document resolves it.
+/// - `reversed_joint`, where joint `j` of a chain lands when the chain
+///   is reversed: the document layer's loop anchor
+///   (`editor_core::eval::anchor`) maps a canonical vertex back to the
+///   program's with it, and `CanonicalStructure::canonical_vertex`
+///   reads it too. A modeller names vertices as authored, and the
+///   document maps them.
 ///
 /// The list is checked in both directions — a future interior root
 /// export is a finding, and a stale entry fails. It once held
 /// `RawLoop`, the minting tier, which left the shipped root surface
 /// behind that crate's `test-support` feature instead
 /// ([`code_without_cfg_gated`] is what makes the scan agree).
-const PROFILE_NOT_CARRIED: [&str; 5] = [
+const PROFILE_NOT_CARRIED: [&str; 6] = [
     "PINNED_UNDER_GUIDANCE",
     "Pen",
     "decision_subject",
     "is_full_turn",
     "pen",
+    "reversed_joint",
 ];
 
 /// **The document layer's guard, for the other layer curated the same
@@ -7083,8 +7117,11 @@ mod the_hollowed_box_through_the_facade {
             panic!("the shell's payload is not a body");
         };
         let props = pncad::topo::mass_properties(
-            &pncad::topo::finish(pncad::topo::Body::clone(body.body()), Tol::witness())
-                .expect("the measured body passes tier 3"),
+            &pncad::topo::finish(
+                pncad::topo::Built::of(pncad::topo::Body::clone(body.body())),
+                Tol::witness(),
+            )
+            .expect("the measured body passes tier 3"),
             Tol::witness(),
             crate::pinned_resolution(Tol::witness()),
         )
@@ -7168,7 +7205,12 @@ mod the_hollowed_box_through_the_facade {
 }
 
 /// The three consistency checks D1 puts on a stored arc.
-const CONSISTENCY: [&str; 3] = ["arc_start_on_carrier", "arc_landing", "arc_sweep_range"];
+const CONSISTENCY: [&str; 4] = [
+    "arc_radius",
+    "arc_start_on_carrier",
+    "arc_landing",
+    "arc_sweep_range",
+];
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
 fn consistency_asked(run: impl FnOnce()) -> Vec<&'static str> {

@@ -32,7 +32,7 @@ const TURNED_PAD_GUARD: f64 = 9.1e-6;
 
 /// **The turned pose's stopped-short ceiling, a regression guard**: four
 /// times the widest volume half-width its six runs measured at ε `1e-12`
-/// (`4.02e-8`; every run stops at the work wall there, short of the
+/// (`4.02e-8`; every run stops at the budget there, short of the
 /// pinned resolution,
 /// `work/quad/chorded-walls-reach-the-work-wall-short-of-the-pinned-resolution-at-1e-12.md`).
 /// The resolution's ceiling (`1.6e-8` at 1e-12) does not bound a
@@ -262,7 +262,7 @@ fn the_walls_join_along_their_carried_rulings() {
                 let cylinders = pair
                     .keys()
                     .iter()
-                    .all(|&k| matches!(body.get_surface(k), Some(geom::Surface::Cylinder { .. })));
+                    .all(|&k| matches!(body.get_surface(k), Ok(geom::Surface::Cylinder { .. })));
                 if !cylinders {
                     continue;
                 }
@@ -333,7 +333,7 @@ fn the_rim_crossing_rods_build_in_every_op() {
                         .unwrap_or_else(|| panic!("{label}: a body is owed"));
                     assert!(topo::validate_closed(&bb.body).is_ok(), "{label}: tier 2");
                     assert!(
-                        topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol).is_ok(),
+                        topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol).is_ok(),
                         "{label}: tier 3′"
                     );
                     assert!(
@@ -440,7 +440,9 @@ fn try_tipped(r: f64, c: f64, half: f64, theta: f64) -> Result<Pose, topo::NotFi
     let m = Affine3::rotation_about_axis(Point3::new(c, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), theta);
     let rod_b = rod(r, (c, 0.0), (-half, half));
     let b = topo::finish(
-        topo::transform_rigid(&rod_b, &geom_core::test_support::rigid(&m, tol)).unwrap(),
+        topo::Built::of(
+            topo::transform_rigid(&rod_b, &geom_core::test_support::rigid(&m, tol)).unwrap(),
+        ),
         tol,
     )?;
     Ok(Pose {
@@ -568,7 +570,14 @@ fn a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew() {
                     );
                 }
                 None => assert!(
-                    matches!(&res, Err(e) if !matches!(e, BooleanError::Pcurves { .. })),
+                    matches!(&res, Err(e) if !matches!(
+                        e,
+                        BooleanError::ResultInvalid { findings }
+                            if findings
+                                .as_slice()
+                                .iter()
+                                .any(|f| matches!(f, topo::ValidationError::Pcurve { .. }))
+                    )),
                     "{} | {op}: {:?}",
                     pose.label,
                     res.map(|_| "a body")
@@ -599,7 +608,14 @@ fn a_tipped_rod_on_the_drums_seam_escalates_its_census_in_band() {
     for (op, res, want) in pose.runs() {
         if tol.eps() != 1e-6 {
             assert!(
-                matches!(&res, Err(e) if !matches!(e, BooleanError::Pcurves { .. })),
+                matches!(&res, Err(e) if !matches!(
+                    e,
+                    BooleanError::ResultInvalid { findings }
+                        if findings
+                            .as_slice()
+                            .iter()
+                            .any(|f| matches!(f, topo::ValidationError::Pcurve { .. }))
+                )),
                 "{} | {op}: {:?}",
                 pose.label,
                 res.map(|_| "a body")
@@ -613,7 +629,7 @@ fn a_tipped_rod_on_the_drums_seam_escalates_its_census_in_band() {
                 res.map(|_| ())
             );
         };
-        let escalated = topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol)
+        let escalated = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol)
             .expect_err("tier 3′ escalates on the seam");
         assert!(
             escalated.iter().all(|e| {
@@ -823,7 +839,7 @@ fn seams_on_the_walls(axis: Vec3<f64>, theta: f64) -> Pose {
 /// against the crossed cylinders' sliced volume
 /// (`common::crossed_cylinders`), its spline-chorded walls measured by
 /// the rotational lane (off the witness band UNMET where the measurement
-/// stops at the work wall, every run at 1e-12, under
+/// stops at the budget, every run at 1e-12, under
 /// [`TURNED_WALL_GUARD`]), and about `y` an edge pierces a curved face the
 /// Boolean cannot yet read (`CurvedPierceUnsupported`).
 ///
@@ -835,7 +851,7 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
     // Pinned red at 1e-6: six of the runs tipped `1.5·zero / 3.2` build a
     // body 2.0e-7 to 2.8e-7 under the closed form, where the row wants every
     // one SOUND
-    // (`work/onedoor/main-red-four-sweep-rows-hold-volumes-the-one-surface-record-moves-at-1e-6.md`).
+    // (`work/onedoor/a-planar-faces-volume-term-reads-its-unweighted-mean-vertex-so-in-band-vertices-lever-over-the-face.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[1e-6],
@@ -938,7 +954,7 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region_row() {
                         read.line
                     };
                     // Off the witness band the chorded walls may reach the
-                    // work wall short of the pinned resolution (at 1e-12,
+                    // budget short of the pinned resolution (at 1e-12,
                     // all six runs), as an escalation may come first: the
                     // enclosure still holds the closed form, under
                     // `TURNED_WALL_GUARD`.
@@ -1024,7 +1040,7 @@ fn one_face_walls(az: f64, theta: f64) -> Pose {
 fn one_face_walls_read_their_axes_as_an_angle() {
     // Pinned red at 1e-6: four of the runs tipped `0.2·zero` build a body
     // 1.2e-7 under the closed form, where the row wants every one SOUND
-    // (`work/onedoor/main-red-four-sweep-rows-hold-volumes-the-one-surface-record-moves-at-1e-6.md`).
+    // (`work/onedoor/a-planar-faces-volume-term-reads-its-unweighted-mean-vertex-so-in-band-vertices-lever-over-the-face.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[1e-6],

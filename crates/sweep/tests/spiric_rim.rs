@@ -350,7 +350,7 @@ fn the_minted_rim_survives_a_rigid_re_pose() {
 #[test]
 fn the_census_refusals_through_public_doors() {
     let (_, cavity) = vessel_cavity(1.0 / 128.0);
-    let cavity = topo::finish(cavity, tol())
+    let cavity = topo::finish(topo::Built::of(cavity), tol())
         .unwrap_or_else(|e| panic!("the cavity passes the at-rest gate, check 7 included: {e:?}"));
     let delta = 1e-3;
     let mesh = mesh::tessellate(&cavity, delta, tol())
@@ -445,7 +445,7 @@ fn the_torus_walls_closed_form_parse_names_its_spiric_rim() {
     };
     let torus_face = [face_of(e.he_plus), face_of(e.he_minus)]
         .into_iter()
-        .find(|f| matches!(cavity.face_surface(*f), Some(Surface::Torus { .. })))
+        .find(|f| matches!(cavity.face_surface(*f), Ok(Surface::Torus { .. })))
         .expect("a spiric rim bounds a torus face");
     let face = cavity.get_face(torus_face).expect("face");
     let surface = cavity.face_surface(torus_face).expect("surface");
@@ -644,7 +644,7 @@ fn the_cavity_pcurves_certify_on_both_charts() {
     // harmonic caches too.
     let torus_face = cavity
         .faces()
-        .find(|(fk, _)| matches!(cavity.face_surface(*fk), Some(Surface::Torus { .. })))
+        .find(|(fk, _)| matches!(cavity.face_surface(*fk), Ok(Surface::Torus { .. })))
         .expect("the cavity carries a torus wall");
     let lp = cavity.get_loop(torus_face.1.outer).expect("loop");
     let topo::LoopBoundary::Cycle { first } = lp.boundary else {
@@ -986,7 +986,7 @@ mod interval_rows {
     /// interval and f64 twins are built by one spelling.
     /// NOT `common::torus_walls::vessel_quarter`: the scalar-generic twin,
     /// its band an exact bulge rather than an arc about its centre.
-    fn vessel_loop<T: geom_core::Real>(iv: &impl Fn(f64) -> T) -> ProfileLoop<T> {
+    fn vessel_loop<T: geom_core::Decide>(iv: &impl Fn(f64) -> T) -> ProfileLoop<T> {
         let p = |x: f64, y: f64| Point2::new(iv(x), iv(y));
         bulge_loop(vec![
             (p(0.0, 0.0), iv(0.0)),
@@ -1043,8 +1043,10 @@ mod interval_rows {
                 );
                 return;
             }
-            Err(e) => panic!("the vessel's rims mint at the certified scalar: {e:?}"),
+            Err(e) => panic!("the vessel's corners solve at the certified scalar: {e:?}"),
         }
+        let cavity = topo::test_support::completed(cavity, tol)
+            .unwrap_or_else(|e| panic!("the vessel's rims mint at the certified scalar: {e:?}"));
         let f64_body = vessel_at(&|x| x);
         let mut f64_cavity = f64_body.clone();
         topo::offset_charts_together(
@@ -1126,7 +1128,7 @@ mod interval_rows {
                     .get_loop(cavity.get_half_edge(he).expect("he").parent_loop)
                     .expect("loop")
                     .face;
-                if !matches!(cavity.face_surface(face), Some(Surface::Torus { .. })) {
+                if !matches!(cavity.face_surface(face), Ok(Surface::Torus { .. })) {
                     continue;
                 }
                 walls += 1;

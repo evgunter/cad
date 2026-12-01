@@ -238,7 +238,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
     /// # Errors
     ///
     /// [`SectionError::RadiusEscalated`] or
-    /// [`SectionError::DegenerateOperand`] for a radius not definitely
+    /// [`SectionError::RadiusNotPositive`] for a radius not definitely
     /// positive; [`SectionError::CoincidentSurfaces`] for one surface;
     /// [`SectionError::Escalated`] for a question in the band.
     pub fn decide(
@@ -305,8 +305,8 @@ impl<T: Decide> CylinderCylinderPose<T> {
                     ..
                 }) => {}
                 Ok(_) => {
-                    return Err(SectionError::DegenerateOperand {
-                        what: "a cylinder's radius is not definitely positive",
+                    return Err(SectionError::RadiusNotPositive {
+                        radius: SectionRadius::Cylinder,
                     });
                 }
                 Err(diag) => {
@@ -470,7 +470,20 @@ impl<T: Decide> CylinderCylinderPose<T> {
             pick(foot.z, other.z),
         );
         let (axis, partner) = (pick3(a1.get(), a2.get()), pick3(a2.get(), a1.get()));
-        let frame = geom::Frame::new(foot, axis, normal);
+        // The picked axis and the common perpendicular, square to both
+        // axes by its construction: squared about the axis, nothing
+        // decided.
+        // The picked axis is one of the two the cylinders' frames hold (a
+        // hull of both where the pick is open, which holds each): taken as
+        // held, not squared again.
+        let held = geom_core::UnitVec3::checked(axis);
+        debug_assert!(
+            geom_core::RigidMotion::square_to_rounding(held, normal),
+            "the common perpendicular is square to the picked axis"
+        );
+        let frame = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            foot, held, normal,
+        ));
         let v = frame.v_ref();
         Some(RuledCylinders {
             frame,

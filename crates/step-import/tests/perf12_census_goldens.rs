@@ -48,11 +48,9 @@ fn row(label: &str, text: &str, options: &ImportOptions, out: &mut String) {
     out.push_str(&format!("## {label}\n"));
     match import_step(text, options, Tol::witness()) {
         Ok(StepImport::Solid {
-            body,
-            contacts,
-            coincidences,
-            ..
+            body, coincidences, ..
         }) => {
+            let contacts = body.records();
             let (solids, shells, faces, edges, vertices) = arena_census(&body);
             out.push_str(&format!(
                 "import: Ok(Solid) solids={solids} shells={shells} faces={faces} edges={edges} vertices={vertices}\n"
@@ -64,7 +62,7 @@ fn row(label: &str, text: &str, options: &ImportOptions, out: &mut String) {
             }
         }
         Ok(StepImport::Wireframe { .. }) => out.push_str("import: Ok(Wireframe)\n"),
-        Err(step_import::StepImportError::TierInvalid { solid, errors }) => {
+        Err(step_import::StepImportError::TierInvalid { solid, errors, .. }) => {
             out.push_str(&format!(
                 "import: Err(TierInvalid) solid={solid:?} {} findings\n",
                 errors.len()

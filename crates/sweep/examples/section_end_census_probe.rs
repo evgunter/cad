@@ -73,7 +73,6 @@ fn outcome(r: Result<topo::SplitResult<f64>, SplitError>) -> String {
                 SplitError::Reduce(_) => "reduce",
                 SplitError::Join(_) => "join",
                 SplitError::Finish(_) => "finish",
-                SplitError::Pcurves(_) => "pcurves",
                 SplitError::Pieces(_) => "pieces",
             };
             let variant = format!("{e:?}");
@@ -153,7 +152,7 @@ fn rotated(body: &AtRestBody<f64>, about: [f64; 3], angle: f64) -> AtRestBody<f6
 }
 
 fn finished(body: Body<f64>) -> AtRestBody<f64> {
-    topo::finish(body, tol()).expect("a valid operand")
+    topo::finish(topo::Built::of(body), tol()).expect("a valid operand")
 }
 
 fn offsets(e: f64) -> Vec<f64> {

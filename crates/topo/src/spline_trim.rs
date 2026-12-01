@@ -2,11 +2,12 @@
 //! every loop's chain of rational Bézier pieces, each ring moved into its
 //! outer loop's cover by the ring rule, a query read against it by ray
 //! parity ([`crate::chain_parity`]), and the chart's Bézier cells that
-//! meter the reading. Two doors read it: the boolean's spline arm
-//! (`boolean::spline_region`), which places its feet and cells by
-//! [`Trim::place`] and walks the cells for the carrier, and the ring
-//! door ([`crate::Body::face_lift`]), which reads a spline face's ring
-//! decks through [`ring_decks`].
+//! meter the reading. Three doors read it: the containment door's spline
+//! arm ([`crate::spline_region`]), which places its feet and cells by
+//! [`Trim::place`] and walks the cells for the carrier; the ray test
+//! (`solid_contain`'s spline face geometry), which crosses the trim; and
+//! the ring door ([`crate::Body::face_lift`]), which reads a spline
+//! face's ring decks through [`ring_decks`].
 //!
 //! # The trim, in the chart
 //!
@@ -15,7 +16,10 @@
 //! ([`crate::pcurves::Lift::read_past_placeholders`]: mid-boolean, the
 //! sweep's null edges at the crossing vertices), each half-edge's image
 //! taken over its edge's span and in its walk's direction, and the
-//! chart-space gap at a joint closed by a segment. A loop that winds a
+//! chart-space gap at a joint closed by a segment. A ring that lifts to
+//! no row (a lone vertex, or placeholders alone) is a point, bounds no
+//! area and is left out; an outer loop that lifts to none is not read. A
+//! loop that winds a
 //! closed channel bounds no chart polygon and is not read. Each loop's
 //! lift starts on one of its own rows, so on a closed channel a ring is
 //! first moved the one whole number of periods that places it in its
@@ -289,8 +293,10 @@ impl<T: Decide<Value = T>> Patch<T> {
     }
 
     /// The cell split at the fraction `s` of its `u` range (`along_u`)
-    /// or its `v` range, by de Casteljau on each row.
-    pub(crate) fn split(&self, along_u: bool, s: f64) -> (Self, Self) {
+    /// or its `v` range, by de Casteljau on each row. The caller hands the
+    /// fraction with what it owes: a halving's exact `½`, or a ratio of the
+    /// window's differences with its rounding ([`Patch::restricted`]).
+    pub(crate) fn split(&self, along_u: bool, s: Rounded<f64>) -> (Self, Self) {
         let (n, m) = if along_u {
             (self.pu, self.pv)
         } else {
@@ -300,15 +306,7 @@ impl<T: Decide<Value = T>> Patch<T> {
         let mut right = self.clone();
         // The split point is a place: the step to the scalar is this
         // evaluator's own.
-        let st = T::from_computed(s);
-        // The exact half is a halving's; any other fraction is a ratio of
-        // the window's differences ([`Patch::restricted`]).
-        #[allow(clippy::float_cmp)]
-        let st = if s == 0.5 {
-            Tracked::exact(st)
-        } else {
-            Tracked::ratio(st)
-        };
+        let st = Tracked::placed(T::from_computed(s.value), s);
         for k in 0..=m {
             let mut row: Vec<Control<T, 4>> = (0..=n)
                 .map(|i| {
@@ -340,7 +338,7 @@ impl<T: Decide<Value = T>> Patch<T> {
             }
         }
         let (r0, r1) = if along_u { self.rect.u } else { self.rect.v };
-        let cut = r0 + (r1 - r0) * s;
+        let cut = r0 + (r1 - r0) * s.value;
         if along_u {
             left.rect.u = (r0, cut);
             right.rect.u = (cut, r1);
@@ -353,8 +351,9 @@ impl<T: Decide<Value = T>> Patch<T> {
 
     /// The four quarters, `((u-lo v-lo, u-lo v-hi), (u-hi v-lo, u-hi v-hi))`.
     pub(crate) fn quartered(&self) -> ((Self, Self), (Self, Self)) {
-        let (a, b) = self.split(true, 0.5);
-        (a.split(false, 0.5), b.split(false, 0.5))
+        let half = Rounded::exact(0.5);
+        let (a, b) = self.split(true, half);
+        (a.split(false, half), b.split(false, half))
     }
 
     /// The cell restricted to `rect`, a rectangle inside its own.
@@ -367,11 +366,11 @@ impl<T: Decide<Value = T>> Patch<T> {
                 (cell.rect.v, rect.v)
             };
             if w0 > r0 {
-                cell = cell.split(along_u, (w0 - r0) / (r1 - r0)).1;
+                cell = cell.split(along_u, Rounded::ratio((w0 - r0) / (r1 - r0))).1;
             }
             let (r0, r1) = if along_u { cell.rect.u } else { cell.rect.v };
             if w1 < r1 {
-                cell = cell.split(along_u, (w1 - r0) / (r1 - r0)).0;
+                cell = cell.split(along_u, Rounded::ratio((w1 - r0) / (r1 - r0))).0;
             }
         }
         cell
@@ -681,9 +680,16 @@ impl Piece {
         if mutant("spline-trim-u-unwidened") {
             worst[0] = 0.0;
         }
+        // Each side moved out by its bound, rounded outward.
+        let side = |(lo, hi): (f64, f64), e: f64| {
+            (
+                Rounded::exact(lo).with_charge(e).outward_ends().0,
+                Rounded::exact(hi).with_charge(e).outward_ends().1,
+            )
+        };
         Some(Rect {
-            u: (r.u.0 - worst[0], r.u.1 + worst[0]),
-            v: (r.v.0 - worst[1], r.v.1 + worst[1]),
+            u: side(r.u, worst[0]),
+            v: side(r.v, worst[1]),
         })
     }
 
@@ -832,15 +838,24 @@ impl TrimChart {
             return Err(SplineTrimGap::NoClosedLift);
         }
         let mut chain: Vec<Piece> = Vec::new();
-        for row in lift {
+        for (i, row) in lift.iter().enumerate() {
             if (row.lift.u != 0 && self.periods[0].is_none())
                 || (row.lift.v != 0 && self.periods[1].is_none())
                 || row.lift.twin
             {
                 return Err(SplineTrimGap::Moved);
             }
-            let mut run =
-                image_pieces(&row.pcurve, row.params, self.scale).ok_or(SplineTrimGap::NoPieces)?;
+            // An iso image's two ends, in its edge's forward order, as
+            // the lift reads its joints: a corner's meet where a row
+            // meets a column.
+            let (entry, exit) = (lift.joint_point(i), lift.exit_point(i));
+            let ends = if row.plus {
+                [entry, exit]
+            } else {
+                [exit, entry]
+            };
+            let mut run = image_pieces(&row.pcurve, row.params(), ends, self.scale)
+                .ok_or(SplineTrimGap::NoPieces)?;
             if !walks_forward(body, row.half_edge) {
                 run = run.into_iter().rev().map(Piece::reversed).collect();
             }
@@ -864,7 +879,10 @@ impl TrimChart {
 ///
 /// The door's lifts are [`Lift::read`]'s, the trim's own
 /// [`Lift::read_past_placeholders`]'s. At rest the two are one lift, so
-/// a ring's deck here is the one [`Trim::with_rings`] moves it by. A loop
+/// a ring with rows gets the deck here that [`Trim::with_rings`] moves it by. A ring
+/// with no row (a lone vertex) bounds no area: the trim leaves it out,
+/// and the door answers [`RingPlacementError::RingEmpty`] for it before
+/// this arm is reached, a point having no deck to be moved by. A loop
 /// through a placeholder has no `Lift::read`, so on such a face the door
 /// answers [`RingPlacementError::Gap`] before this arm is reached.
 ///
@@ -880,15 +898,14 @@ pub(crate) fn ring_decks<T: Decide>(
     rings: &[(LoopKey, &Lift<T>)],
     band: Band,
 ) -> Result<Vec<Deck>, RingPlacementError> {
-    let surface = body.proven_face(face).surface();
+    let unread =
+        |ring: Option<LoopKey>| move |cause| RingPlacementError::SplineTrimUnread { ring, cause };
+    let Ok(surface) = body.proven_face(face).surface() else {
+        return Err(unread(None)(SplineTrimGap::Placeholder));
+    };
     let Some(chart) = surface.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
-    let unread =
-        |ring: Option<LoopKey>| move |cause| RingPlacementError::SplineTrimUnread { ring, cause };
-    if surface.is_placeholder_chart() {
-        return Err(unread(None)(SplineTrimGap::Placeholder));
-    }
     let cells =
         bezier_cells(&chart.value_view()).ok_or_else(|| unread(None)(SplineTrimGap::NoCells))?;
     let sheet = TrimChart::of(surface, chart, band).map_err(unread(None))?;
@@ -914,8 +931,9 @@ pub(crate) fn ring_decks<T: Decide>(
 }
 
 impl Trim {
-    /// The trim of `face` on `chart` (`cells` its Bézier decomposition);
-    /// `None` where a loop's chain is not read past its placeholders
+    /// The trim of `face` on `chart` (`cells` its Bézier decomposition),
+    /// a ring that lifts to no row left out; `None` where a loop's
+    /// chain is not read past its placeholders
     /// ([`TrimChart::chain`]), the chart states no period or another one
     /// on a channel it is decided closed in, or a ring's place in the
     /// outer loop's cover is not decided.
@@ -928,10 +946,15 @@ impl Trim {
         band: Band,
     ) -> Option<Self> {
         let view = body.proven_face(face);
-        let sheet = TrimChart::of(view.surface(), chart, band).ok()?;
+        let sheet = TrimChart::of(view.surface().ok()?, chart, band).ok()?;
         let mut chains = Vec::new();
-        for (lk, _, _) in view.loops() {
+        for (lk, _, role) in view.loops() {
             let lift = Lift::read_past_placeholders(body, lk).ok()?;
+            // A ring with no row is a point and bounds no area. An outer
+            // loop with none bounds nothing to read, and `chain` refuses it.
+            if lift.is_empty() && !role.is_outer() {
+                continue;
+            }
             chains.push(sheet.chain(body, &lift).ok()?);
         }
         let mut chains = chains.into_iter();
@@ -1238,19 +1261,20 @@ fn walks_forward<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> bool {
 }
 
 /// **An image's pieces over its edge's span `[t0, t1]`**, forward: an
-/// iso line or an iso arc is the segment between its two ends (its image
-/// is that segment, whatever its parameterization; its ends as
-/// [`Pcurve::span_ends`] reads them), a fitted or general
+/// iso line or an iso arc is the segment between its two `ends` (its
+/// image is that segment, whatever its parameterization; `ends` are the
+/// joints the loop's lift reads at its edge's start and end,
+/// [`crate::pcurves::Lift::joint_point`]), a fitted or general
 /// image its Bézier pieces over the span. `None` for any other kind, or
 /// where the decomposition does not run. An end is held at its
 /// bracket's middle, off by the bracket's half-width and, at `f64`, by a
 /// short chain's rounding at `scale` past it (`p0 + d·g`).
 pub(crate) fn image_pieces<T: Decide>(
     pcurve: &Pcurve<T>,
-    span: geom_brep::StoredSpan<T>,
+    (t0, t1): (T, T),
+    [a, b]: [geom_core::Point2<T>; 2],
     scale: f64,
 ) -> Option<Vec<Piece>> {
-    let (t0, t1) = span.ends();
     let end = |p: geom_core::Point2<T>| {
         let [x, y] = [p.x, p.y].map(|c| {
             let r = Tracked::exact(c).at_middle();
@@ -1264,7 +1288,6 @@ pub(crate) fn image_pieces<T: Decide>(
     };
     match pcurve {
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => {
-            let [a, b] = pcurve.span_ends(span);
             Some(vec![Piece::segment(end(a), end(b))])
         }
         Pcurve::Fitted(image) | Pcurve::General(image) => {
@@ -1276,9 +1299,14 @@ pub(crate) fn image_pieces<T: Decide>(
                 // bracket, its enclosure's middle and half-width.
                 let reach = |h: &mut Node, at: geom_core::Point2<T>| {
                     for (c, x) in [at.x, at.y].into_iter().enumerate() {
+                        // The end's distance from the run's end point, both
+                        // read in `f64` with their roundings, scaled back
+                        // into homogeneous form.
                         let x = Tracked::exact(x).at_middle();
-                        let off = (x.value - h[c].value / h[2].value).abs() + x.error;
-                        h[c] = h[c].with_charge(h[2].value.abs() * off);
+                        let q = Rounded::exact(h[c].value).div_exact(h[2].value);
+                        let off = Rounded::exact((x - q).magnitude());
+                        let w = Rounded::exact(h[2].value.abs());
+                        h[c] = h[c].with_charge((off * w).magnitude());
                     }
                 };
                 reach(run.first_mut()?.net.first_mut()?, image.eval(t0));

@@ -1316,14 +1316,14 @@ vocabulary! {
         /// picture keeps the part.
         ///
         /// [`crate::display::PruneReport::superseded`] names, by the
-        /// node whose gesture committed each, the spaces whose COMMITTED
+        /// node whose gesture committed each, the pictures whose COMMITTED
         /// free-move frame a prune discarded — the G3 supersession,
         /// reported by the session rather than inferred. A frame is asked
         /// of the document alone, so it arrives on
         /// [`crate::session::OpOutcome::withdrawn`] with the edit;
         /// [`crate::display::DisplayState::prune`] is where it happens
         /// ([`crate::display::DisplayState::prune_structural`] for a value
-        /// gesture's scratch), and [`crate::display::space_check`] is the
+        /// gesture's scratch), and [`crate::display::frame_check`] is the
         /// condition. A killed
         /// in-flight gesture is NOT in that list, so
         /// it is not this channel's to report; the next gesture op refuses
@@ -2669,11 +2669,12 @@ pub struct PlacementOffer {
 /// Both read off one walk ([`crate::world::placement_reading`]).
 pub fn placement_offers(
     doc: &Doc<ProfileProgram>,
+    standing: &crate::world::RunStanding,
     node: RecipeNodeId,
     tol: pncad::geom_core::Tol,
 ) -> Vec<PlacementOffer> {
     let by = Speaker::of(doc);
-    let offer = match crate::world::placement_reading(doc, node, tol) {
+    let offer = match crate::world::placement_reading(doc, standing, node, tol) {
         None => return Vec::new(),
         Some(crate::world::PlacementReading::Offer(offer)) => offer,
         Some(crate::world::PlacementReading::OnCopy { copy, original }) => {
@@ -2929,6 +2930,10 @@ fn badge_site(kind: ProductErrorKind) -> BadgeSite {
         | ProductErrorKind::EmptyProduct
         | ProductErrorKind::StrandedProduct
         | ProductErrorKind::ProductOutsideWorld
+        // The node the slot reads evaluated (a split whose yielded half
+        // holds an empty member's half, or a family that is no one
+        // value); the read alone refuses, so the tree has no row to badge.
+        | ProductErrorKind::ReadRefused
         | ProductErrorKind::Frame
         | ProductErrorKind::Graft
         | ProductErrorKind::ProductInvalid

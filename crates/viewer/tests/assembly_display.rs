@@ -307,7 +307,7 @@ fn a_fused_instance_is_drawn_through_the_body_that_reads_it() {
     let (mut session, a, b, place) = fused_pair("fused", tol);
     let doc = session.doc().clone();
     assert_eq!(
-        viewer::world::drawn_nodes(&doc),
+        viewer::world::drawn_nodes(&doc, &session.run_standing()),
         vec![place],
         "the copy of the union is the one drawn body"
     );
@@ -405,56 +405,83 @@ fn hide_refuses_an_id_the_document_does_not_hold() {
     );
 }
 
-/// **The body admission answers the two states apart**: an absent id
-/// and a node that builds no body are different news, and a door that
-/// answered `bool` could not say which it had met. Asserted at
-/// `body_check` itself rather than only through the ops above, because
-/// the door is `pub` and the next caller is the one that will need them
-/// apart.
+/// **The drawing admission answers the two states apart**: an absent
+/// id and a node the picture draws nothing of are different news, and
+/// a door that answered `bool` could not say which it had met. Asserted
+/// at `drawing_check` itself rather than only through the ops above,
+/// because the door is `pub` and the next caller is the one that will
+/// need them apart. A profile builds no body and is admitted: the
+/// picture draws its outline.
 #[test]
-fn body_check_tells_an_absent_node_from_one_that_builds_no_body() {
+fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
     let tol = Tol::witness();
     let bench = asm::bench("instcheck", tol);
     let mut session = asm::open_bench(&bench, tol);
-    // A node that builds no body, authored through the ordinary door so
-    // the arm is driven by a node a user can really select.
+    // A profile, authored through the ordinary door so the arm is
+    // driven by a node a user can really select.
     let profile = common::rectangle_in(&mut session, 0.01, 0.01);
     session.pump();
     let doc = session.doc();
 
     assert_eq!(
-        display::body_check(doc, bench.post_b),
+        display::drawing_check(doc, bench.post_b),
         Ok(()),
         "an instance builds a body"
     );
     assert_eq!(
-        display::body_check(doc, profile),
-        Err(AdmissionFault::NotABody {
-            node: doc.spoken(profile)
+        display::drawing_check(doc, profile),
+        Ok(()),
+        "a profile builds no body and is drawn as an outline"
+    );
+    // A measure is a node of a document the picture draws nothing of:
+    // it builds a value, neither a body nor an outline.
+    let (mut measured, _, plate) = common::parametric_plate(tol);
+    let cap = |end| {
+        pncad::document::SitedRef::new(
+            plate,
+            pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: plate,
+                path: vec![pncad::prelude::RoleSeg::Cap(end)],
+            },
+        )
+    };
+    let measure = common::insert_into(
+        &mut measured,
+        pncad::document::Node::measure(&pncad::document::MeasurePrimitive::Distance {
+            a: cap(pncad::prelude::CapEnd::Start),
+            b: cap(pncad::prelude::CapEnd::End),
         }),
-        "a node that IS in the document and builds no body names itself"
+        tol,
+    );
+    assert_eq!(
+        display::drawing_check(&measured, measure),
+        Err(AdmissionFault::DrawsNothing {
+            node: measured.spoken(measure)
+        }),
+        "a node that IS in the document and draws nothing names itself"
     );
     let absent = RecipeNodeId::new(0, test_utils::refusal::tagged(9_999));
     assert_eq!(
-        display::body_check(doc, absent),
+        display::drawing_check(doc, absent),
         Err(AdmissionFault::NoSuchNode {
             node: doc.spoken(absent)
         }),
         "an id the document does not hold is the ABSENT refusal"
     );
     assert_eq!(
-        display::body_check(doc, absent)
+        display::drawing_check(doc, absent)
             .expect_err("absent refuses")
             .to_string(),
         "node 00000000270f is not in the document",
     );
     assert_eq!(
-        display::body_check(doc, profile)
-            .expect_err("a profile builds no body")
+        display::drawing_check(&measured, measure)
+            .expect_err("a measure draws nothing")
             .to_string(),
         format!(
-            "{} builds no body, so the picture draws nothing of it",
-            viewer::tree::spelled(&doc.spoken(profile))
+            "{} builds no body and is no outline, so the picture draws nothing of it",
+            viewer::tree::spelled(&measured.spoken(measure))
         ),
     );
 }
@@ -523,7 +550,7 @@ fn free_move_accepts_only_a_space_other_than_the_world() {
         matches!(
             outcome.refusal,
             Some(Refusal::Display(DisplayFault::Admission(
-                AdmissionFault::NotABody { .. }
+                AdmissionFault::DrawsNothing { .. }
             )))
         ),
         "{:?}",
@@ -565,10 +592,20 @@ fn two_copies_in_one_space_free_move_as_one() {
         asm::seat_op(&bench, bench.post_b, asm::own_space_seat_values()),
     );
     session.pump();
-    let space = display::free_move_check(session.doc(), session.space_evaluation(), bench.post_b)
-        .expect("the mated post is in the shelf's space");
+    let space = display::free_move_check(
+        session.doc(),
+        &session.run_standing(),
+        session.space_evaluation(),
+        bench.post_b,
+    )
+    .expect("the mated post is in the shelf's space");
     assert_eq!(
-        display::free_move_check(session.doc(), session.space_evaluation(), bench.shelf_i),
+        display::free_move_check(
+            session.doc(),
+            &session.run_standing(),
+            session.space_evaluation(),
+            bench.shelf_i
+        ),
         Ok(space),
         "the shelf it is mated onto is in the same space"
     );
@@ -654,7 +691,8 @@ fn two_copies_in_one_space_free_move_as_one() {
     assert!(
         matches!(
             &withdrawn.cause,
-            AdmissionFault::NotShown { space: said, .. } if said.id() == space
+            AdmissionFault::NotShown { space: said, .. }
+                if display::FrameKey::Space(said.id()) == space
         ),
         "{}",
         withdrawn.cause
@@ -732,9 +770,16 @@ fn gesture_on_a_non_root_copy(name: &str, tol: Tol) -> (asm::Bench, DocSession, 
         asm::seat_op(&bench, bench.post_b, asm::own_space_seat_values()),
     );
     session.pump();
-    let space = display::free_move_check(session.doc(), session.space_evaluation(), bench.post_b)
-        .expect("the mated post is in the shelf's space");
-    assert_eq!(Some(space), session.doc().node_space(bench.shelf_i));
+    let space = display::free_move_check(
+        session.doc(),
+        &session.run_standing(),
+        session.space_evaluation(),
+        bench.post_b,
+    )
+    .expect("the mated post is in the shelf's space")
+    .space();
+    assert_eq!(space, session.doc().node_space(bench.shelf_i));
+    let space = space.expect("a space");
     let outcome = session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     (bench, session, space)
@@ -1080,8 +1125,13 @@ fn an_undo_that_moves_a_gestures_copy_kills_it_at_the_edit() {
     );
     session.pump();
     assert_eq!(
-        display::free_move_check(session.doc(), session.space_evaluation(), bench.post_b),
-        Ok(shelf_space),
+        display::free_move_check(
+            session.doc(),
+            &session.run_standing(),
+            session.space_evaluation(),
+            bench.post_b
+        ),
+        Ok(display::FrameKey::Space(shelf_space)),
         "post_b is placed into the second shelf's space"
     );
     let outcome = session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
@@ -1116,7 +1166,12 @@ fn the_probe_gesture_previews_commits_and_draws_visibly_distinct() {
     let index = asm::index_of(&session);
     let baseline = index.scene_for(&session.display_view()).expect("a scene");
     assert_eq!(baseline.stats().probe_parts, 0);
-    assert!(baseline.flags().iter().all(|&f| f == 0));
+    assert!(
+        baseline
+            .flags()
+            .iter()
+            .all(|&f| f & SceneMesh::FLAG_PROBE == 0)
+    );
 
     // Begin, preview twice (previews replace), commit once.
     session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
@@ -1142,13 +1197,16 @@ fn the_probe_gesture_previews_commits_and_draws_visibly_distinct() {
     let probed = index.scene_for(&session.display_view()).expect("a scene");
     assert_eq!(probed.stats().probe_parts, 1);
     assert!(
-        probed.flags().contains(&SceneMesh::FLAG_PROBE),
+        probed
+            .flags()
+            .iter()
+            .any(|flag| flag & SceneMesh::FLAG_PROBE != 0),
         "the probe's corners carry the flag"
     );
     let marked = probed
         .flags()
         .iter()
-        .filter(|&&f| f == SceneMesh::FLAG_PROBE)
+        .filter(|&&f| f & SceneMesh::FLAG_PROBE != 0)
         .count();
     let probe_corners: usize = index
         .parts()
@@ -1537,8 +1595,13 @@ fn a_frame_whose_bodies_are_fused_goes_once_nothing_draws_them() {
         asm::seat_op(&bench, bench.post_b, asm::own_space_seat_values()),
     );
     session.pump();
-    let space = display::free_move_check(session.doc(), session.space_evaluation(), bench.post_b)
-        .expect("the mated post is in the shelf's space: the product draws it as its piece");
+    let space = display::free_move_check(
+        session.doc(),
+        &session.run_standing(),
+        session.space_evaluation(),
+        bench.post_b,
+    )
+    .expect("the mated post is in the shelf's space: the product draws it as its piece");
     commit_frame(&mut session, bench.post_b);
     assert!(session.display().free_move_of(space).is_some());
 
@@ -1546,7 +1609,7 @@ fn a_frame_whose_bodies_are_fused_goes_once_nothing_draws_them() {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     for instance in [bench.shelf_i, bench.post_b] {
         assert!(
-            !viewer::world::is_drawn(session.committed_doc(), instance),
+            !viewer::world::is_drawn(session.committed_doc(), &session.run_standing(), instance),
             "the union reads {instance:?} as a body and nothing else draws it"
         );
     }
@@ -1560,7 +1623,8 @@ fn a_frame_whose_bodies_are_fused_goes_once_nothing_draws_them() {
     assert!(
         matches!(
             &withdrawn.cause,
-            AdmissionFault::NotShown { space: left, .. } if left.id() == space
+            AdmissionFault::NotShown { space: left, .. }
+                if display::FrameKey::Space(left.id()) == space
         ),
         "the cause names the space the union reads: {}",
         withdrawn.cause

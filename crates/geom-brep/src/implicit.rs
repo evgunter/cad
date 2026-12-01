@@ -41,13 +41,13 @@
 //! The cone's `|h|` makes the residual vanish on **both** nappes (the
 //! complete locus, per `geom`'s surface conventions); its residual is
 //! the exact perpendicular distance to the generator line in the
-//! meridian half-plane through the point. The `Nurbs` placeholder
-//! yields poison throughout (representable ≠ implemented — the poison
-//! fails certification loudly, D4 ¶2).
+//! meridian half-plane through the point. A `Nurbs` surface has no
+//! implicit form and yields poison throughout (the poison fails
+//! certification loudly, D4 ¶2).
 //!
 //! # Curvature lever arms
 //!
-//! [`curvature_lever_arm`] is the local "feature scale" an angular
+//! [`crate::curvature_lever_arm`] is the local "feature scale" an angular
 //! comparison at a point turns on (D4 ¶1: an angle means displacement
 //! only through a lever arm): the smallest local radius of curvature of
 //! the surface at the point. A plane has none — it contributes `+∞`,
@@ -84,7 +84,6 @@ use geom::{Conic, Surface};
 use geom_core::rounding_charge;
 use geom_core::{Mat3, Point3, Real, Rounded, Vec3};
 
-use crate::curvature_arm::curvature_lever_arm;
 use crate::enters::OutwardNormal;
 use crate::harmonic::harmonic_sup_scalar;
 
@@ -355,6 +354,27 @@ pub fn min_radius_of_curvature<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
     toward(SurfaceSide::Inner).min(toward(SurfaceSide::Outer))
 }
 
+/// **The radius within which `surface` is one graph over its tangent
+/// plane at `p`, out to `spread`**: its least radius of curvature
+/// ([`min_radius_of_curvature`], global for a plane, cylinder,
+/// sphere or torus, whose other sheets lie at least twice that away). A
+/// cone's is its parallel's radius at `p` less `spread`, the least within
+/// the reach, and no more than `p`'s distance from its other nappe, at
+/// least `|p − apex|·sin 2α`.
+#[must_use]
+pub fn one_sheet_radius<T: Real>(surface: &Surface<T>, p: Point3<T>, spread: T) -> T {
+    let radius = min_radius_of_curvature(surface, p);
+    match *surface {
+        Surface::Cone {
+            frame, half_angle, ..
+        } => {
+            let nappe = (p - frame.origin()).norm() * (T::from_f64(2.0) * half_angle).sin();
+            (radius - spread).min(nappe)
+        }
+        _ => radius,
+    }
+}
+
 /// **A side of a surface, named against its chart normal** (the
 /// implicit gradient).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -411,7 +431,19 @@ pub fn min_radius_of_curvature_toward<T: Real>(
         // the apple's outward where `ρ < R`. Zero on both sides is the
         // bound that holds on either sheet.
         (Surface::Spindle { .. }, _) => T::zero(),
-        _ => curvature_lever_arm(s, p).length(),
+        // The rest bend toward their inside at their principal radius:
+        // a sphere's or a cylinder's radius, a torus's tube, a cone's
+        // parallel at `p`; a spline is poison.
+        (
+            Surface::Sphere { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Torus { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_),
+            SurfaceSide::Inner,
+        ) => crate::curvature_arm::principal_radius(s, p),
+        (Surface::Nurbs(_) | Surface::Approx(_), SurfaceSide::Outer) => poison(),
     }
 }
 
@@ -2131,6 +2163,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::curvature_arm::curvature_lever_arm;
 
     /// An exact dyadic `m·2^k`, for the oracle rows: every `f64` is
     /// one, and sums and products of them are exact.
@@ -2635,7 +2668,7 @@ mod tests {
             curvature_lever_arm(&plane, Point3::origin()).length(),
             f64::MAX
         );
-        let n: Surface<f64> = Surface::nurbs_placeholder();
+        let n: Surface<f64> = geom::test_support::unit_patch();
         assert!(implicit_residual(&n, Point3::origin()).is_nan());
         assert!(implicit_gradient(&n, Point3::origin()).x.is_nan());
         assert!(curvature_lever_arm(&n, Point3::origin()).length().is_nan());

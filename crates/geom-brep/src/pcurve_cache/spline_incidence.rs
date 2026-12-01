@@ -94,7 +94,7 @@
 
 use geom::{Curve3, NurbsSurface};
 use geom_core::k_stats::{decide, decide_reported, straddle};
-use geom_core::running::Tracked;
+use geom_core::running::{Rounded, Tracked};
 use geom_core::spline::{Knots, SpanLocate};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Vec3, rounding_charge,
@@ -324,15 +324,15 @@ struct Net<'a, T: Real> {
 
 /// A homogeneous control point, `[w·x, w·y, w·z, w]` about the centre,
 /// each channel with its rounding (module docs, *Rounding*).
-type Control<T> = [Tracked<T>; 4];
+pub(crate) type Control<T> = [Tracked<T>; 4];
 
 /// One Bézier cell: its parameter rectangle `[u0, u1] × [v0, v1]`, its
 /// control net row-major in `u`, and how many times it was halved.
 #[derive(Clone)]
-struct Cell<T> {
-    rect: [f64; 4],
-    net: Vec<Control<T>>,
-    depth: usize,
+pub(crate) struct Cell<T> {
+    pub(crate) rect: [f64; 4],
+    pub(crate) net: Vec<Control<T>>,
+    pub(crate) depth: usize,
 }
 
 /// A cell in the walk's queue, the nearest box (read on the brackets'
@@ -381,59 +381,16 @@ fn blend<T: SpanLocate>(x: Control<T>, y: Control<T>, t: Tracked<T>) -> Control<
 
 impl<'a, T: Decide<Value = T>> Net<'a, T> {
     fn of(chart: &'a NurbsSurface<T>, band: Band) -> Option<Self> {
-        let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
-        let (pu, pv) = (ku.degree(), kv.degree());
-        let (nu, nv) = chart.control_counts();
-        if pu == 0 || pv == 0 || nu == 0 || nv == 0 {
-            return None;
-        }
-        let (control, weights) = (chart.control(), chart.weights());
-        let (lo, hi) = shadow_box(control);
+        let (lo, hi) = shadow_box(chart.control());
         let centre = Vec3::new(
             T::from_computed(geom_core::bracket_mid((lo[0], hi[0]))),
             T::from_computed(geom_core::bracket_mid((lo[1], hi[1]))),
             T::from_computed(geom_core::bracket_mid((lo[2], hi[2]))),
         );
-        // Moved about the centre and out to homogeneous form.
-        let homogeneous = |k: usize| -> Control<T> {
-            let (p, w) = (control[k], Tracked::exact(weights[k]));
-            let at = |x: T, c: T| (Tracked::exact(x) - Tracked::exact(c)) * w;
-            [at(p.x, centre.x), at(p.y, centre.y), at(p.z, centre.z), w]
-        };
-        // Along `v` first, one row per `u` index; then along `u`, one
-        // row per refined `v` index.
-        let rows: Vec<Vec<Control<T>>> = (0..nu)
-            .map(|i| {
-                let row = (0..nv).map(|j| homogeneous(i * nv + j)).collect();
-                refined(kv, row)
-            })
-            .collect::<Option<_>>()?;
-        let nv = rows.first()?.len();
-        let columns: Vec<Vec<Control<T>>> = (0..nv)
-            .map(|j| refined(ku, rows.iter().map(|r| r[j]).collect()))
-            .collect::<Option<_>>()?;
-        let nu = columns.first()?.len();
+        let Cut { cells, pu, pv } = Cut::of(chart, centre)?;
+        let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
         let (bu, bv) = (ku.breakpoint_values()?, kv.breakpoint_values()?);
         let (cu, cv) = (bu.len() - 1, bv.len() - 1);
-        if nu != cu * pu + 1 || nv != cv * pv + 1 {
-            return None;
-        }
-        let mut cells = Vec::with_capacity(cu * cv);
-        for i in 0..cu {
-            for j in 0..cv {
-                let mut net = Vec::with_capacity((pu + 1) * (pv + 1));
-                for a in 0..=pu {
-                    for b in 0..=pv {
-                        net.push(columns[j * pv + b][i * pu + a]);
-                    }
-                }
-                cells.push(Cell {
-                    rect: [bu[i], bu[i + 1], bv[j], bv[j + 1]],
-                    net,
-                    depth: 0,
-                });
-            }
-        }
         Some(Self {
             chart,
             centre,
@@ -726,6 +683,84 @@ fn cut_rounding<T: SpanLocate>(cell: &Cell<T>) -> f64 {
     worst.iter().map(|x| x.powi(2)).sum::<f64>().sqrt()
 }
 
+/// Where [`Cell::split_at`] cuts a cell's range: a literal fraction.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Fraction {
+    /// At its middle.
+    Half,
+    /// Three eighths along it: off every dyadic cut a halving makes.
+    ThreeEighths,
+    /// At this fraction of it, strictly between 0 and 1, with what it
+    /// owes: a ratio of the range's differences carries its rounding
+    /// ([`Rounded::ratio`]).
+    At(Rounded<f64>),
+}
+
+/// **A chart's Bézier cut** ([`Cut::of`]): its cells, ascending in `u`
+/// then `v`, and its degrees.
+pub(crate) struct Cut<T> {
+    pub(crate) cells: Vec<Cell<T>>,
+    pub(crate) pu: usize,
+    pub(crate) pv: usize,
+}
+
+impl<T: Decide> Cut<T> {
+    /// **The chart's net cut to its Bézier cells**, each held about
+    /// `centre` in homogeneous form and refined to full multiplicity at
+    /// every break ([`refined`]: along `v`, one row per `u` index, then
+    /// along `u`, one row per refined `v` index), each channel with its
+    /// rounding ([`Tracked`]). `None` where the decomposition does not
+    /// run.
+    pub(crate) fn of(chart: &NurbsSurface<T>, centre: Vec3<T>) -> Option<Self> {
+        let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
+        let (pu, pv) = (ku.degree(), kv.degree());
+        let (nu, nv) = chart.control_counts();
+        if pu == 0 || pv == 0 || nu == 0 || nv == 0 {
+            return None;
+        }
+        let (control, weights) = (chart.control(), chart.weights());
+        // Moved about the centre and out to homogeneous form.
+        let homogeneous = |k: usize| -> Control<T> {
+            let (p, w) = (control[k], Tracked::exact(weights[k]));
+            let at = |x: T, c: T| (Tracked::exact(x) - Tracked::exact(c)) * w;
+            [at(p.x, centre.x), at(p.y, centre.y), at(p.z, centre.z), w]
+        };
+        let rows: Vec<Vec<Control<T>>> = (0..nu)
+            .map(|i| {
+                let row = (0..nv).map(|j| homogeneous(i * nv + j)).collect();
+                refined(kv, row)
+            })
+            .collect::<Option<_>>()?;
+        let nv = rows.first()?.len();
+        let columns: Vec<Vec<Control<T>>> = (0..nv)
+            .map(|j| refined(ku, rows.iter().map(|r| r[j]).collect()))
+            .collect::<Option<_>>()?;
+        let nu = columns.first()?.len();
+        let (bu, bv) = (ku.breakpoint_values()?, kv.breakpoint_values()?);
+        let (cu, cv) = (bu.len() - 1, bv.len() - 1);
+        if nu != cu * pu + 1 || nv != cv * pv + 1 {
+            return None;
+        }
+        let mut cells = Vec::with_capacity(cu * cv);
+        for i in 0..cu {
+            for j in 0..cv {
+                let mut net = Vec::with_capacity((pu + 1) * (pv + 1));
+                for a in 0..=pu {
+                    for b in 0..=pv {
+                        net.push(columns[j * pv + b][i * pu + a]);
+                    }
+                }
+                cells.push(Cell {
+                    rect: [bu[i], bu[i + 1], bv[j], bv[j + 1]],
+                    net,
+                    depth: 0,
+                });
+            }
+        }
+        Some(Self { cells, pu, pv })
+    }
+}
+
 impl<T: Decide> Cell<T> {
     /// Whether the cell is longer along `u` than along `v`: each way, the
     /// longest polyline of control points or chord between corners (points
@@ -733,7 +768,7 @@ impl<T: Decide> Cell<T> {
     /// weights moves), on the brackets' middles. A cell is halved across
     /// its longer way, so a way along which it does not move (a degree-one
     /// span between equal rows of equal weights) is never cut.
-    fn longer_along_u(&self, pu: usize, pv: usize) -> bool {
+    pub(crate) fn longer_along_u(&self, pu: usize, pv: usize) -> bool {
         let at = |i: usize, j: usize| {
             let h = self.net[i * (pv + 1) + j].map(|c| c.value());
             let w = middle(h[3]);
@@ -754,34 +789,56 @@ impl<T: Decide> Cell<T> {
 
     /// The cell split at the middle of its `u` range (`along_u`) or its
     /// `v` range, by de Casteljau on each row.
-    fn split(&self, pu: usize, pv: usize, along_u: bool) -> (Self, Self) {
+    pub(crate) fn split(&self, pu: usize, pv: usize, along_u: bool) -> (Self, Self) {
+        self.split_at(pu, pv, along_u, Fraction::Half)
+    }
+
+    /// The cell split at `at` of its `u` range (`along_u`) or its `v`
+    /// range, by de Casteljau on each row.
+    pub(crate) fn split_at(
+        &self,
+        pu: usize,
+        pv: usize,
+        along_u: bool,
+        fraction: Fraction,
+    ) -> (Self, Self) {
         let (n, m) = if along_u { (pu, pv) } else { (pv, pu) };
-        let at = |i: usize, k: usize| {
+        let at_index = |i: usize, k: usize| {
             if along_u {
                 i * (pv + 1) + k
             } else {
                 k * (pv + 1) + i
             }
         };
-        let half = Tracked::exact(T::from_f64(0.5));
+        let (s, t) = match fraction {
+            Fraction::Half => (0.5, Tracked::exact(T::from_f64(0.5))),
+            Fraction::ThreeEighths => (0.375, Tracked::exact(T::from_f64(0.375))),
+            // The cut point is a place: the step to the scalar is this
+            // evaluator's own.
+            Fraction::At(r) => (r.value, Tracked::placed(T::from_computed(r.value), r)),
+        };
         let mut left = self.net.clone();
         let mut right = self.net.clone();
         for k in 0..=m {
-            let mut row: Vec<Control<T>> = (0..=n).map(|i| self.net[at(i, k)]).collect();
+            let mut row: Vec<Control<T>> = (0..=n).map(|i| self.net[at_index(i, k)]).collect();
             for level in 0..=n {
-                left[at(level, k)] = row[0];
-                right[at(n - level, k)] = row[n - level];
+                left[at_index(level, k)] = row[0];
+                right[at_index(n - level, k)] = row[n - level];
                 for i in 0..n - level {
-                    row[i] = blend(row[i], row[i + 1], half);
+                    row[i] = blend(row[i], row[i + 1], t);
                 }
             }
         }
         let [u0, u1, v0, v1] = self.rect;
+        let cut = |(a, b): (f64, f64)| match fraction {
+            Fraction::Half => geom::bracket_mid((a, b)),
+            Fraction::ThreeEighths | Fraction::At(_) => a + (b - a) * s,
+        };
         let (rect_left, rect_right) = if along_u {
-            let mid = geom::bracket_mid((u0, u1));
+            let mid = cut((u0, u1));
             ([u0, mid, v0, v1], [mid, u1, v0, v1])
         } else {
-            let mid = geom::bracket_mid((v0, v1));
+            let mid = cut((v0, v1));
             ([u0, u1, v0, mid], [u0, u1, mid, v1])
         };
         let depth = self.depth + 1;
@@ -797,6 +854,48 @@ impl<T: Decide> Cell<T> {
                 depth,
             },
         )
+    }
+}
+
+impl<T: Decide> Cell<T> {
+    /// **The cell restricted to `rect`**, a rectangle inside its own:
+    /// each side cut where it falls short of the cell's.
+    ///
+    /// Not `geom_core::spline::blossom::split_restrict`, which restricts
+    /// one row of `Interval` coefficients and is that crate's own: this
+    /// restricts a homogeneous tensor net at the scalar `T`, by the same
+    /// de Casteljau splits the walk halves with ([`Self::split_at`]).
+    pub(crate) fn restricted(&self, pu: usize, pv: usize, rect: [f64; 4]) -> Self {
+        let mut cell = self.clone();
+        for along_u in [true, false] {
+            let at = if along_u { 0 } else { 2 };
+            let (r0, r1) = (cell.rect[at], cell.rect[at + 1]);
+            let (w0, w1) = (rect[at], rect[at + 1]);
+            if w0 > r0 {
+                cell = cell
+                    .split_at(
+                        pu,
+                        pv,
+                        along_u,
+                        Fraction::At(Rounded::ratio((w0 - r0) / (r1 - r0))),
+                    )
+                    .1;
+            }
+            let (r0, r1) = (cell.rect[at], cell.rect[at + 1]);
+            if w1 < r1 {
+                cell = cell
+                    .split_at(
+                        pu,
+                        pv,
+                        along_u,
+                        Fraction::At(Rounded::ratio((w1 - r0) / (r1 - r0))),
+                    )
+                    .0;
+            }
+        }
+        cell.rect = rect;
+        cell.depth = self.depth;
+        cell
     }
 }
 
@@ -873,7 +972,10 @@ fn box_key<T: SpanLocate>(cell: &Cell<T>, q: [f64; 3], pu: usize, pv: usize) -> 
 /// `Interval` channel ([`geom_core::spline::CurvePlan::apply_certified`]),
 /// and this cut runs at every scalar, carrying the `f64` bound beside each
 /// point. `None` where a knot has no value or a plan refuses.
-fn refined<T: Decide>(knots: &Knots<T>, row: Vec<Control<T>>) -> Option<Vec<Control<T>>> {
+pub(crate) fn refined<T: Decide>(
+    knots: &Knots<T>,
+    row: Vec<Control<T>>,
+) -> Option<Vec<Control<T>>> {
     let p = knots.degree();
     let runs: Vec<(T, usize)> = knots.runs().collect();
     let mut add = Vec::new();
