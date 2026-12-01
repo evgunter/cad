@@ -820,3 +820,9 @@ The one review of PR 7974 at `cd33db2942` approves with fixes: one MAJOR, four M
 **Experiment rows:** `docs/model-compare-log/rows/PR-7464.md`, `PR-7627.md`, `PR-7605.md`, the last commit of the PR. None of the three pairs or the single review yields a tally entry except one candidate on PR 7605, recorded there.
 
 **For the next landing's list** (added to the standing items): a change to a piece count or any other tuning number re-runs the tour walk, not only the suite (near-run's 32-piece splines refused the tour's spring at the budget); and a negative beside a certifying arm is checked under a mutant that certifies too much (stuck-typing's review).
+
+## 2026-12-01 11:06Z: the third landing is on main (EMBED orchestrator)
+
+PR 7983 merged at 11:06Z, main `c0481a7a44`, on local runs (its body lists them per head). The last of them, by a second merge lane on main `b43f7f4660`: gates 0 with nothing re-taken, the 410 embedding rows green with no verdict or receipt moved, topo's and sweep's fast sets 7,437 of 7,437. Not in hand at the merge and read after it: the tour's tests, the tour walk against bare main's, the per-row timing against bare main, and the hosted run on main. A red in any of them that is the landing's is fixed first.
+
+PRs 7666 (verdict-read) and 7974 (stuck-typing) are retargeted to main. EMBED's slate after the landing and the cone cut: verdict-read with its cost fix (code-final at `a60dc87b17`, mutants running), near-run (merging that head), stuck-typing (fix pass after its review), and four open P1 rows on levers and margins.
