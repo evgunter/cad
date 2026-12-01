@@ -2,7 +2,8 @@
 id: dev1-cylinder-sphere-circle-locus-arm
 kind: issue
 title: A coaxial kiss along a circle refuses at every op; the locus the section reading decides is a line or a circle, and the material-sector rule reads both
-status: open
+status: closed
+closed: 2026-12-01
 opened: 2026-08-23
 refs: [971, 967]
 priority: P1
@@ -104,3 +105,46 @@ Ev approved the generalized text: C7 and tier 3 state the material-sector rule f
 ## 2026-11-30 — step 1 landed on its branch; unparked
 
 `tang/glued-locus-touch` closes `a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce`: the crossing layer reads a covered edge's touch off the glue's locus, a `Curve3` (`GluedPairs::tangent_locus`, `reduce.rs` `touch_on_glued_locus`), with a closed carrier's whole period as its window. Step 2's circle reaches it by having the glue answer `tangent_locus` with the circle. The reading needs the locus to be every point where the two carriers meet (the cover's one-sided certificate alone allows other touch curves), which a coaxial pair whose profiles touch once holds.
+
+## Closed (2026-12-01)
+
+Steps 2–4 for the coaxial circle (`tang/circle-locus-arm`):
+
+- **The section's tangent component carries its curve.** The coaxial
+  cylinder × sphere, sphere × torus and cylinder × torus arms list their
+  `Zero` tangency as `ClassCarrier::Tangent(circle)`;
+  `geom_brep::coaxial_tangent` returns the circle with the margins that
+  decided it, plane × torus through its cap gap.
+- **The glue door glues every such pair.** Where no line derives and no
+  rim both faces end on exists, `verify_distinct` reads the coaxial
+  circle, certifies the touch along its whole turn on the tangency
+  table, and glues `Tangent`; `GluedPairs::tangent_locus` answers the
+  circle, the cover reads it both ways, the tangent lump descends along
+  it, the at-rest reader confirms a face–face record along it, and the
+  no-crossings pass answers the pair, save where a torus face of it has
+  a straight edge within reach (GERM's line × torus door).
+- **The sector reading.** Each op leaves what the material sectors
+  give, through the readers the line already had: a touch's union is the
+  two solids carrying the face–face records along the circle bounded by
+  the seams' edge records; a nested pair's outer less inner refuses at
+  the finish on its material crescent; a rod with the ball on its end
+  leaves its seam or knife rim. κ_rel is constant along a coaxial circle,
+  so it is one piece; no neutral point arises.
+
+All six poses answer every op in both orders, at rest and turned, at ε
+default, 1e-6 and 1e-12, at their closed forms
+(`crates/sweep/tests/a_coaxial_kiss_along_a_circle.rs`), with the strip
+beside the circle and a hair off it pinned.
+
+What stays refused, each typed and on its own row:
+
+- the material crescent's two cusp edges along the circle:
+  `a-material-crescent-tangent-line-builds-two-coincident-cusp-edges`
+  (evidence added);
+- a torus whose own parallel edge lies on the touch circle:
+  `a-torus-parallel-edge-on-a-coaxial-touch-circle-refuses-its-parting`;
+- a rod starting from a capsule's joint:
+  `a-rod-reaching-past-a-capsules-joint-has-no-circle-cover` (narrowed);
+- a glued circle whose torus face has a straight edge within reach keeps
+  R-tan until GERM's `the-line-torus-door-misses-silently-within-the-band`
+  lands (evidence added).

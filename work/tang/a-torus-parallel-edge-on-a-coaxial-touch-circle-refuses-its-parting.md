@@ -1,0 +1,45 @@
+---
+id: a-torus-parallel-edge-on-a-coaxial-touch-circle-refuses-its-parting
+kind: issue
+title: A torus whose own parallel edge lies on the circle it touches a plate along refuses EdgeInFace Tangent at the union and the nested crescent
+status: open
+opened: 2026-12-01
+priority: P3
+cost: M
+---
+
+
+## What
+
+A torus revolved from a profile whose vertices sit at the tube's top
+and bottom carries those two parallels as edges. Set on a plate (or
+sunk in a slab) along the top or bottom parallel, the circle the glue
+door glues the pair tangent along (`geom_brep::coaxial_tangent`) is
+that edge, lying in the plate's face with both its walls tangent to the
+face.
+
+- The touch's union, in both orders, refuses `EdgeInFace { gap:
+  Tangent }` at the slit lane (`boolean/slit.rs`, `part_riders`): the
+  reader finds the edge in the face and refuses the parting a tangent
+  wall leaves. C7 owes the touch's edge–face record of that edge and
+  the plate's face, and no parting at all: the materials lie on opposite
+  sides, so the plate's material does not cross the edge's wedge.
+- The nested pair's outer less inner (the material crescent) refuses
+  the same way, ahead of the finish that refuses it on the face–face
+  record where the circle runs through the torus's face.
+
+Every other op builds at its closed form, at rest and turned.
+
+Pinned by `crates/sweep/tests/a_coaxial_kiss_along_a_circle.rs`
+`a_torus_edge_on_the_circle_refuses_its_parting_typed`, and by
+`crates/sweep/tests/germ_plane_torus_frame.rs`
+`a_plane_on_the_tubes_top_touches_along_its_parallel` (the donut under
+the half-space `y ≥ 0.5`, the TANG pose P3).
+
+## The work
+
+Read the edge's walls against the face's material before refusing a
+tangent parting: where both walls leave on the face's empty side the
+edge lies against the face, a touch the records carry, and there is
+nothing to part. The line form of the same reading, a rim on a glued
+line, is `a-rim-on-a-glued-line-records-no-edge-face-and-an-off-height-seam-no-strut-record`.
