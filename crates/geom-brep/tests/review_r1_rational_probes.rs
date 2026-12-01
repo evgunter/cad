@@ -8,7 +8,7 @@
 //!
 //! **The non-answers are held to a contract too** — they are not merely
 //! printed. A lane that stops short of the target must stop at its own
-//! floor or work wall, still contain the truth, carry a FINITE width
+//! floor or budget, still contain the truth, carry a FINITE width
 //! that really missed the run's own `1024·ε` target, and land on the
 //! carrier's PINNED width (neither stop moves with ε, only the target
 //! does); a refusal must be a typed outcome this lane is allowed to
@@ -61,7 +61,7 @@ const CORPUS_EPS: f64 = 1e-9;
 //
 // Each is the mean boundary displacement (m) of the narrowest
 // enclosure the lane reaches for that carrier before it stops, at its
-// floor or its work wall — the width it hands back when the run's
+// floor or its budget — the width it hands back when the run's
 // `1024·ε` target sits below it. Neither stop moves with ε, only the
 // target does, so these are ε-independent. A carrier whose floor is
 // under the run's target certifies instead, and the pin stands down
@@ -75,21 +75,21 @@ const CORPUS_EPS: f64 = 1e-9;
 // Every width below is set by the flux's Taylor remainder, whose
 // `f_uu`/`f_vv` hulls are the quotient statement's
 // (`geom_core::spline::cell_measure_quotients`), at the round the
-// lane's work wall stops it: the composite arm's round 7, the exact-v
-// arm's round 11 (`props::quad`'s `FACE_WORK_WALL`).
+// kernel's budget stops a lane at (`props::quad`'s
+// `KERNEL_QUESTION_WORK`) where no floor stops it first.
 
 /// Möbius-reparameterized quarter cylinder (weight ratio 100), exact-v.
 const MOEBIUS_FLOOR: f64 = 1.451_877_376_029e-8;
-/// Warped bilinear with 1e-1/1e1 weights. Round 7's own width, read
+/// Warped bilinear with 1e-1/1e1 weights. Round 8's own width, read
 /// against the area pass's 32 cells a span: the meter divides the flux
 /// width by the area's midpoint, which that pass sets.
-const HYPAR_FLOOR: f64 = 9.881_588_124_901e-6;
+const HYPAR_FLOOR: f64 = 2.470_462_025_577e-6;
 /// Quarter torus, R = 2 m, r = 0.5 m. Round 7's own width.
 const QUARTER_TORUS_FLOOR: f64 = 9.301_184_424_390e-8;
 /// Bilinear unit square with a 1e-3/1e3 weight spread: the enclosure
 /// is uselessly wide, but it is a WIDTH rather than a degeneracy (see
-/// the row for why). Round 7's own width.
-const SQUARE_FLOOR: f64 = 6.357_819_244_047e5;
+/// the row for why). Round 8's own width.
+const SQUARE_FLOOR: f64 = 1.589_454_812_150e5;
 /// Unit sphere octant (degenerate pole row). Round 7's own width.
 const SPHERE_OCTANT_FLOOR: f64 = 5.794_444_984_153e-8;
 /// Quarter cylinder at r = 1 km: the floor is a LENGTH, so it scales
@@ -100,7 +100,7 @@ const HUGE_CYLINDER_FLOOR: f64 = 3.298_068_401_329e-8;
 /// but is a capability gap and so is pinned per carrier.
 ///
 /// This is `props/quad/rational.rs`'s own `eps_posture` contract, ported: the target
-/// is `1024·ε` while the lane's floor and work wall do not move with
+/// is `1024·ε` while the lane's floor and budget do not move with
 /// ε, so the same patch that certifies at ε = 1e-6 genuinely cannot at
 /// ε = 1e-12. A probe that merely PRINTS its non-answer asserts
 /// nothing about it — that is how an `inf` width and a mis-typed
@@ -110,7 +110,7 @@ enum Posture {
     /// The enclosure certified — and contains every truth in hand
     /// (checked in the `Ok` arm of [`probe`]).
     Certified,
-    /// The lane stopped (its floor or its work wall) with its
+    /// The lane stopped (its floor or its budget) with its
     /// narrowest enclosure DEFINITELY wider than the run's target.
     /// Carries that enclosure's width.
     Stopped(f64),
@@ -125,7 +125,7 @@ enum Posture {
 
 /// Pin one carrier's measured refusal floor.
 ///
-/// The lane's floor and work wall do not move with ε, only the target
+/// The lane's floor and budget do not move with ε, only the target
 /// does, so a carrier that stops short of the target stops with the
 /// SAME width on every ε row; the pinned number is that width, as
 /// measured by this suite. A carrier whose floor sits under the run's
@@ -138,7 +138,7 @@ fn pin_floor(name: &str, posture: Posture, floor: f64) {
         Posture::Stopped(width_len) => assert!(
             (width_len - floor).abs() <= 1e-3 * floor,
             "{name}: the stopping width MOVED: {width_len:e} against the pinned \
-             {floor:e}. The floor and the work wall are fixed, so a moved width is a \
+             {floor:e}. The floor and the budget are fixed, so a moved width is a \
              changed enclosure — re-measure and re-pin deliberately, never widen this bound"
         ),
         Posture::Certified => {}
@@ -826,7 +826,7 @@ fn probe_half_cylinder_interior_knot() {
         Some(2.0 * PI),
         Some(2.0 * PI),
     );
-    // Its exact-v arm reaches 4.27e-10 m at the work wall, under the
+    // Its exact-v arm reaches 4.27e-10 m at the budget, under the
     // tightest row's 1.024e-9 m target, so it certifies on every row.
     assert_eq!(posture, Posture::Certified, "half-cylinder-2span");
 }
@@ -1151,16 +1151,16 @@ fn quarter_torus_closed(rr: f64, r: f64) -> (f64, f64) {
     (flux, area)
 }
 
-/// **The 9×9 conic torus meets its target at the round before its
-/// wall.** The quarter torus at 12× (R = 24 m, r = 6 m) on 9×9 conic
-/// spans (PR 5589's first reviewer's witness) stopped at the work wall
-/// after round 6 while its schedule was laid over the face, each span
-/// getting about a ninth of the cells a one-span patch gets. Laid per
-/// span, its round 3 meets the reporting target, and round 4 would take
-/// it past the one per-face wall; that round's bracket holds the
-/// closed-form flux and area. The flux is read about
-/// the origin with the patch's normal inward, so its value is
-/// `−∫ S·n dA`.
+/// **The 9×9 conic torus meets its target at round 3.** The quarter
+/// torus at 12× (R = 24 m, r = 6 m) on 9×9 conic spans (PR 5589's first
+/// reviewer's witness) stopped at the budget after round 6 while its
+/// schedule was laid over the face, each span getting about a ninth of the
+/// cells a one-span patch gets. Laid per span, its round 3 meets the
+/// reporting target, with round 4 inside the kernel's budget
+/// (`KERNEL_QUESTION_WORK`); that round's bracket holds the closed-form
+/// flux and area. The flux is read about the origin with the patch's
+/// normal inward, so its value is `−∫ S·n dA`. Whole against its tiles,
+/// under one budget: `topo`'s `a_conic_torus_whole_and_as_tiles_spend_alike`.
 #[test]
 fn a_conic_torus_on_nine_spans_a_direction_meets_its_target_holding_its_closed_form() {
     use geom_core::interval::certification::Certification;
@@ -1178,7 +1178,7 @@ fn a_conic_torus_on_nine_spans_a_direction_meets_its_target_holding_its_closed_f
     .expect("the conic torus has an enclosure");
     assert_eq!(
         (run.end, run.rounds),
-        (LaneEnd::Accepted(LaneStop::Wall), 4),
+        (LaneEnd::Accepted(LaneStop::Refinable), 4),
         "{run:?}"
     );
     assert!(
