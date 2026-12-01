@@ -1154,3 +1154,8 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - A germ on a glued circle refuses typed. New `beside_the_circle` rows (two ellipse vertices, a ball under a tilted top; five offsets, every op, both orders, three ε) are green.
   - Pins tightened. The near_misses 1e-6 red is filed on GREEN. The rounding-close circle (Q2) is filed P3 rather than built.
   - Second review dispatched on Opus. It attacks whether the cover's vouching is sound edge by edge on non-torus pairs too.
+- 2026-12-01 — PR 7987 review 2 (Opus, head f3a63e209): NOT-MERGEABLE-AS-IS, one DEMONSTRATED MAJOR.
+  - When an edge crosses the glued circle, so that a glued face holds only an arc of it, the union's finish census escalates (Aborts) where main refused typed. Seen with: a tilted block top cutting a ball's equator, a notch through a bore, an off-axis hole crossing a torus's touch circle.
+  - The delta-check fix holds: the re-run probe shows no fault anywhere.
+  - Ruled: one glue-door rule for all four pair kinds, telling crossings the census confirms (seams, the headline poses) from those it cannot. Decline to glue the latter, so main's path holds. Crossing offsets join the rows. If no clean rule exists, the lane stops and reports.
+  - A third review follows.
