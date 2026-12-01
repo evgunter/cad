@@ -135,6 +135,35 @@ fn probe_every_pose() {
                     Err(e) => format!("ERR {e:?}").chars().take(300).collect(),
                 };
                 eprintln!("PROBE turned={turned} {name} {s}: {got}");
+                if let Ok(topo::BooleanResult::Body(bb)) = &r {
+                    for k in bb.contacts().kinds() {
+                        let desc = |id: topo::EntityId| match id {
+                            topo::EntityId::Face(f) => format!(
+                                "F{:?}/{:?}/s{:?}",
+                                f,
+                                bb.body.face(f).and_then(|x| x.surface().ok()).map(|s| s.kind()),
+                                bb.body.solid_of_face(f)
+                            ),
+                            topo::EntityId::Edge(e) => {
+                                let ed = bb.body.get_edge(e).unwrap();
+                                let f = bb.body.face_of_half_edge(ed.he_plus);
+                                format!("E{e:?}/s{:?}", f.and_then(|f| bb.body.solid_of_face(f)))
+                            }
+                            other => format!("{other:?}"),
+                        };
+                        use topo::ContactKind as K;
+                        use topo::EntityId as E;
+                        let (a, b) = match k {
+                            K::EdgeEdge(x, y) => (E::Edge(x), E::Edge(y)),
+                            K::EdgeFace(x, y) => (E::Edge(x), E::Face(y)),
+                            K::FaceFace(x, y) => (E::Face(x), E::Face(y)),
+                            K::VertexVertex(x, y) => (E::Vertex(x), E::Vertex(y)),
+                            K::VertexEdge(x, y) => (E::Vertex(x), E::Edge(y)),
+                            K::VertexFace(x, y) => (E::Vertex(x), E::Face(y)),
+                        };
+                        eprintln!("   REC {} -- {}", desc(a), desc(b));
+                    }
+                }
             }
         }
     }
