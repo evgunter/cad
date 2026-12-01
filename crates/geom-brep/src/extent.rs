@@ -895,6 +895,13 @@ impl<T: Real> LeverBounds<T> {
 pub struct EdgeReach<T: Real> {
     bounds: LeverBounds<T>,
     from: Point3<T>,
+    /// How far `from` stands off the point the reach was minted at, its
+    /// edge's own vertex or foot: `None` at the mint, the distance once
+    /// placed at another point ([`Self::placed_at`]). A ray out of the
+    /// mint read at `from` stands off it by up to this much at every
+    /// length, so every reading through the reach carries it into the
+    /// decision ([`decide_at_lever_off`]).
+    gap: Option<T>,
 }
 
 impl<T: Real> EdgeReach<T> {
@@ -917,28 +924,59 @@ impl<T: Real> EdgeReach<T> {
         same_point(self.from, other.from)
     }
 
-    /// **This edge's reach read from another point `at`**: its far
-    /// distance from `at` lies within `|at − from|` of its far distance
-    /// from the point it was read from, either way (the triangle
-    /// inequality), so the bounds widen by that much, from below and
-    /// from above, and the reach is exact only where `at` is that point.
-    /// For a direction leaving one point placed against a corner at a
-    /// point the band does not tell apart from it (two bodies' coincident
-    /// vertices): the two are then read out of one point.
+    /// **This edge's reach read for a ray placed at another point `at`**:
+    /// its far distance from `at` lies within `g = |at − from|` of its far
+    /// distance from the point it was read from, either way (the triangle
+    /// inequality), so the bounds widen by `g`, from below and from above,
+    /// and the reach is exact only where `at` is that point. The ray
+    /// itself stays one out of the mint, so a reading of it at `at` is off
+    /// by up to `g` at every length: the gap rides with the reach, summed
+    /// over placements, and every decision through it carries it
+    /// ([`decide_at_lever_off`]): a definite sign only past the band by more than
+    /// the gap, a Zero only within it by more, the rest in band. For a
+    /// direction leaving one point read against a corner at another (two
+    /// bodies' coincident vertices, a census point beside an edge's foot).
     #[must_use]
-    pub fn read_from(self, at: Point3<T>) -> Self {
+    pub fn placed_at(self, at: Point3<T>) -> Self {
         if same_point(self.from, at) {
             return self;
         }
-        let moved = points_lever_from(at, [self.from]);
+        let moved = points_lever_from(at, [self.from]).length();
         let (below, above) = (self.bounds.below(), self.bounds.above());
         Self {
             bounds: LeverBounds::Between {
-                below: Lever::of_consumed_extent((below.length() - moved.length()).max(T::zero())),
-                above: Lever::of_consumed_extent(above.length() + moved.length()),
+                below: Lever::of_consumed_extent((below.length() - moved).max(T::zero())),
+                above: Lever::of_consumed_extent(above.length() + moved),
             },
             from: at,
+            gap: Some(self.gap.map_or(moved, |g| g + moved)),
         }
+    }
+
+    /// The gap the reach carries ([`Self::placed_at`]): what a reading
+    /// through it is decided against with [`decide_at_lever_off`].
+    #[must_use]
+    pub fn gap(self) -> Option<T> {
+        self.gap
+    }
+
+    /// **A reading at this reach, through the both-bounds door, its gap
+    /// carried** ([`decide_at_lever_off`]): for a side read at a direction's own
+    /// reach where no corner's arm is built.
+    ///
+    /// # Errors
+    ///
+    /// As [`decide_at_lever`].
+    pub fn decide(
+        self,
+        names: (&'static str, &'static str),
+        margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
+        band: geom_core::Band,
+    ) -> Result<geom_core::Decided, geom_core::Indeterminate>
+    where
+        T: geom_core::Decide,
+    {
+        decide_at_lever_off(names, self.bounds, self.gap, margin, band)
     }
 
     /// A line's reach from `base`, the distance to `far`, for a row with
@@ -949,6 +987,7 @@ impl<T: Real> EdgeReach<T> {
         Self {
             bounds: LeverBounds::Exact(Lever::of_consumed_extent(UnitVec3::chord(far - base).1)),
             from: base,
+            gap: None,
         }
     }
 
@@ -964,7 +1003,11 @@ impl<T: Real> EdgeReach<T> {
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn fixture_at(bounds: LeverBounds<T>, from: Point3<T>) -> Self {
-        Self { bounds, from }
+        Self {
+            bounds,
+            from,
+            gap: None,
+        }
     }
 }
 
@@ -986,6 +1029,7 @@ impl<T: SpanLocate> EdgeReach<T> {
         Self {
             bounds: edge_reach_bounds(carrier, span, vertex, above),
             from: vertex,
+            gap: None,
         }
     }
 }
@@ -1014,16 +1058,66 @@ pub fn decide_at_lever<T: geom_core::Decide>(
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+    decide_at_lever_off(names, lever, None, margin, band)
+}
+
+/// **[`decide_at_lever`] of a reading taken off the point it stands
+/// for** by up to `gap` ([`EdgeReach::placed_at`]): each reading `m` at
+/// a bound of the lever is decided as `m − gap` and as `m + gap`, the
+/// two ends of what the datum reads, and stands only where the two
+/// agree: a definite sign past the band by more than the gap, a Zero
+/// within it by more; else their straddle under `names.1`. With no gap
+/// it is [`decide_at_lever`].
+///
+/// # Errors
+///
+/// As [`decide_at_lever`].
+pub fn decide_at_lever_off<T: geom_core::Decide>(
+    names: (&'static str, &'static str),
+    lever: LeverBounds<T>,
+    gap: Option<T>,
+    margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+    let read = |m| read_off(names, m, gap, band);
     match lever {
-        LeverBounds::Exact(arm) => geom_core::k_stats::decide_reported(names.0, margin(arm), band),
-        LeverBounds::Between { below, above } => agreed(names, margin(below), margin(above), band),
+        LeverBounds::Exact(arm) => read(margin(arm)),
+        LeverBounds::Between { below, above } => {
+            agreed(names.1, read(margin(below))?, read(margin(above))?, band)
+        }
+    }
+}
+
+/// One reading `m` taken off the point it stands for by up to `gap`:
+/// `m − gap` and `m + gap` agreed ([`decide_at_lever_off`]), `m` alone
+/// with no gap.
+fn read_off<T: geom_core::Decide>(
+    names: (&'static str, &'static str),
+    m: geom_core::Margin<T>,
+    gap: Option<T>,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+    use geom_core::Margin;
+    use geom_core::k_stats::decide_reported;
+    match gap {
+        None => decide_reported(names.0, m, band),
+        Some(g) => {
+            let m = m.value();
+            agreed(
+                names.1,
+                decide_reported(names.0, Margin::of(m - g), band)?,
+                decide_reported(names.0, Margin::of(m + g), band)?,
+                band,
+            )
+        }
     }
 }
 
 /// [`decide_at_lever`] of a reading set by two lengths at once, each
 /// known exactly or from both sides: read once where both are exact,
 /// else at the two bounds from below together and at the two from
-/// above together, a verdict only where they agree.
+/// above together, a verdict only where they agree; a `gap` carried as
+/// [`decide_at_lever_off`] carries it.
 ///
 /// # Errors
 ///
@@ -1031,34 +1125,33 @@ pub fn decide_at_lever<T: geom_core::Decide>(
 pub fn decide_at_levers<T: geom_core::Decide>(
     names: (&'static str, &'static str),
     (a, b): (LeverBounds<T>, LeverBounds<T>),
+    gap: Option<T>,
     margin: impl Fn(Lever<T>, Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+    let read = |m| read_off(names, m, gap, band);
     match (a, b) {
-        (LeverBounds::Exact(a), LeverBounds::Exact(b)) => {
-            geom_core::k_stats::decide_reported(names.0, margin(a, b), band)
-        }
+        (LeverBounds::Exact(a), LeverBounds::Exact(b)) => read(margin(a, b)),
         _ => agreed(
-            names,
-            margin(a.below(), b.below()),
-            margin(a.above(), b.above()),
+            names.1,
+            read(margin(a.below(), b.below()))?,
+            read(margin(a.above(), b.above()))?,
             band,
         ),
     }
 }
 
-/// One reading taken at a length's bound from below (`lower`) and from
-/// above (`upper`): the agreed verdict, a definite sign's reading the one
-/// from below and a Zero's the one from above, or their straddle.
-fn agreed<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
-    lower: geom_core::Margin<T>,
-    upper: geom_core::Margin<T>,
+/// Two readings of one datum, `lower` at the lesser end of what it may
+/// be (a length's bound from below, or the datum less its gap) and
+/// `upper` at the greater: the agreed verdict, a definite sign's reading
+/// the one from below and a Zero's the one from above, or their
+/// straddle under `straddle_name`.
+fn agreed(
+    straddle_name: &'static str,
+    lower: geom_core::Decided,
+    upper: geom_core::Decided,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    use geom_core::k_stats::{decide_reported, straddle};
-    let lower = decide_reported(names.0, lower, band)?;
-    let upper = decide_reported(names.0, upper, band)?;
     if lower.sign == upper.sign {
         return Ok(if lower.sign == geom_core::Sign::Zero {
             upper
@@ -1071,7 +1164,7 @@ fn agreed<T: geom_core::Decide>(
     } else {
         (upper, lower)
     };
-    Err(straddle(names.1, lo, hi, band))
+    Err(geom_core::k_stats::straddle(straddle_name, lo, hi, band))
 }
 
 /// A length known exactly.

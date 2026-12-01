@@ -86,12 +86,13 @@ impl<T: Real> Leaving<T> {
 
 impl<T: Real> Aim<T> {
     /// This direction placed at `at`, a corner's point: an edge's reach
-    /// read from there ([`EdgeReach::read_from`]).
+    /// read for a ray placed there, its gap carried
+    /// ([`EdgeReach::placed_at`]).
     #[must_use]
     pub(crate) fn placed_at(self, at: geom_core::Point3<T>) -> Self {
         Leaving {
             reach: match self.reach {
-                AimReach::Edge(r) => AimReach::Edge(r.read_from(at)),
+                AimReach::Edge(r) => AimReach::Edge(r.placed_at(at)),
                 other => other,
             },
             ..self
@@ -232,4 +233,59 @@ pub(crate) fn corner_holds<T: Decide, E>(
         Sign::Zero => either,
     };
     Ok(if holds { Holds::In } else { Holds::Out })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use geom_brep::{EdgeReach, LeverBounds};
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Band, Indeterminate, Point3, UnitVec3, Vec3};
+
+    use super::{Holds, Leaving, corner_holds};
+
+    fn exact(l: f64) -> LeverBounds<f64> {
+        LeverBounds::Exact(fixture_lever(l))
+    }
+
+    /// **A direction placed at another point is read with the gap
+    /// between the two carried** (the review's probe of the departure
+    /// unit). A corner at `O` (+x, +y, reaching 1); a line `d` leaving
+    /// `A` at `sin t = 1.6e-9` below +x, reaching 1, placed at `O`. From
+    /// `O` itself it stands `1.6e-9` outside at its reach, past the
+    /// band's escalation: Out. From `A = O + 1e-9·ŷ` every point of it
+    /// stands within `1e-9` of the +x bound (`1e-9 − 1.6e-9·x` over
+    /// `[0, 1]`), so the reading at `O` is off by up to the gap, `1e-9`,
+    /// and stands neither past the band by more than the gap nor within
+    /// it by more: in band, refused.
+    #[test]
+    fn a_placed_direction_is_read_with_its_gap() {
+        let band = Band::new(1e-9, 1.5e-9).unwrap();
+        let s = 1.6e-9_f64;
+        let t = s.asin();
+        let out = Leaving::fixture(Vec3::new(1.0, 0.0, 0.0), exact(1.0), Some(Vec3::zero()));
+        let back = Leaving::fixture(Vec3::new(0.0, 1.0, 0.0), exact(1.0), Some(Vec3::zero()));
+        let read = |origin: Point3<f64>| {
+            let d = Leaving {
+                dir: UnitVec3::squared(Vec3::new(t.cos(), -t.sin(), 0.0)),
+                reach: EdgeReach::fixture_at(exact(1.0), origin),
+                bend: Some(Vec3::zero()),
+            };
+            corner_holds(
+                &crate::rows::FATE_CORNER,
+                d.ray().placed_at(Point3::origin()),
+                (out, back),
+                || Ok::<bool, Indeterminate>(false),
+                |e| e,
+                Vec3::new(0.0, 0.0, 1.0),
+                band,
+            )
+        };
+        assert_eq!(read(Point3::origin()), Ok(Holds::Out));
+        assert!(
+            read(Point3::new(0.0, 1e-9, 0.0)).is_err(),
+            "in band: the gap is in the decision"
+        );
+    }
 }

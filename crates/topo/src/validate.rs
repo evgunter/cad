@@ -9224,6 +9224,19 @@ pub(crate) fn side<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<CornerS
 pub(crate) struct WedgeSide<T: Real> {
     dir: UnitVec3<T>,
     length: WedgeLength<T>,
+    /// How far the side's ray stands off the wedge's point, where its
+    /// reach was read for it there from another
+    /// ([`geom_brep::EdgeReach::placed_at`]): `None` for a ray out of the
+    /// point itself.
+    gap: Option<T>,
+}
+
+/// Two gaps summed, `None` where neither side has one.
+fn gaps<T: Real>(a: Option<T>, b: Option<T>) -> Option<T> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a + b),
+        (a, b) => a.or(b),
+    }
 }
 
 /// The length a [`WedgeSide`] is levered at.
@@ -9253,6 +9266,18 @@ impl<T: Real> WedgeSide<T> {
         Self {
             dir,
             length: WedgeLength::Reach(length),
+            gap: None,
+        }
+    }
+
+    /// The unit direction `dir` of a ray out of another point, levered at
+    /// its edge's reach placed at the wedge's point, its gap carried
+    /// ([`geom_brep::EdgeReach::placed_at`]).
+    pub(crate) fn placed(dir: UnitVec3<T>, reach: geom_brep::EdgeReach<T>) -> Self {
+        Self {
+            dir,
+            length: WedgeLength::Reach(reach.bounds()),
+            gap: reach.gap(),
         }
     }
 
@@ -9287,24 +9312,30 @@ impl<T: Decide> WedgeSide<T> {
         Some(Self {
             dir,
             length: WedgeLength::Middle { a, b, chord },
+            gap: gaps(from.gap, to.gap),
         })
     }
 
-    /// `x` levered at this side's length, through the both-bounds door.
+    /// `x`, a reading between `other` and this side, levered at this
+    /// side's length through the both-bounds door, the gaps of the two
+    /// carried ([`geom_brep::decide_at_lever_off`]).
     fn decide(
         self,
+        other: Self,
         names: (&'static str, &'static str),
         x: T,
         band: Band,
     ) -> Result<Sign, Indeterminate> {
+        let gap = gaps(self.gap, other.gap);
         match self.length {
             WedgeLength::Reach(l) => {
-                geom_brep::decide_at_lever(names, l, |arm| Margin::levered(x, arm), band)
+                geom_brep::decide_at_lever_off(names, l, gap, |arm| Margin::levered(x, arm), band)
                     .map(|d| d.sign)
             }
             WedgeLength::Middle { a, b, chord } => geom_brep::decide_at_levers(
                 names,
                 (a, b),
+                gap,
                 |la, lb| {
                     let (a, b) = (la.length(), lb.length());
                     Margin::levered(x * chord * b / (a + b), la)
@@ -9367,7 +9398,7 @@ pub(crate) fn wedge_holds_named<T: Decide>(
 ) -> Result<bool, Indeterminate> {
     let off = |x: WedgeSide<T>| move |y: WedgeSide<T>| n.dot(x.dir.get().cross(y.dir.get()));
     let read = |name, x: WedgeSide<T>, y: WedgeSide<T>| {
-        y.decide((name, names.straddle()), off(x)(y), band)
+        y.decide(x, (name, names.straddle()), off(x)(y), band)
     };
     let left_as = |name, x, y| read(name, x, y).map(|s| s == Sign::Positive);
     let (after_a, before_b) = (
@@ -9388,6 +9419,7 @@ pub(crate) fn wedge_holds_named<T: Decide>(
             (Err(e), _) | (_, Err(e)) => Err(e),
         },
         Sign::Zero => match b.decide(
+            a,
             (names.straight(), names.straddle()),
             a.dir.get().dot(b.dir.get()),
             band,

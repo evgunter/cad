@@ -114,7 +114,7 @@
 //! below). The ruling that pooled the per-reader names into these three,
 //! and its evidence, is `docs/K-REPORT.md`'s census note (2026-08-19).
 
-use crate::{EdgeReach, LeverBounds, OutwardNormal, decide_at_lever};
+use crate::{EdgeReach, LeverBounds, OutwardNormal};
 use geom_core::k_stats::gate_rejection;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass, UnitVec3, Vec3,
@@ -134,7 +134,7 @@ const SECTOR_REFLEX: &str = "sector_reflex";
 const SECTOR_STRAIGHT: &str = "sector_straight";
 
 /// Each rung's straddle: its two readings, at the arm's bound from below
-/// and from above, decided different signs ([`decide_at_lever`]).
+/// and from above, decided different signs ([`decide_at_lever`](crate::decide_at_lever)).
 const SECTOR_ARM_STRADDLE: &str = "sector_arm_straddle";
 const SECTOR_REFLEX_STRADDLE: &str = "sector_reflex_straddle";
 const SECTOR_STRAIGHT_STRADDLE: &str = "sector_straight_straddle";
@@ -178,6 +178,9 @@ pub struct CornerArm<T: Real> {
     bounds: LeverBounds<T>,
     /// Both reaches it was built from are finite lengths.
     finite: bool,
+    /// The gap a reach placed at the corner carries in
+    /// ([`EdgeReach::placed_at`]), summed over the two.
+    gap: Option<T>,
 }
 
 impl<T: Real> CornerArm<T> {
@@ -201,6 +204,10 @@ impl<T: Real> CornerArm<T> {
         Self {
             bounds: a.min(b),
             finite: a.is_finite() && b.is_finite(),
+            gap: match (own.gap(), next.gap()) {
+                (Some(g), Some(h)) => Some(g + h),
+                (g, h) => g.or(h),
+            },
         }
     }
 
@@ -211,33 +218,35 @@ impl<T: Real> CornerArm<T> {
         Self {
             bounds,
             finite: bounds.is_finite(),
+            gap: None,
         }
     }
 }
 
 impl<T: Decide> CornerArm<T> {
     /// **A reading at the arm, through the both-bounds door**
-    /// ([`decide_at_lever`]): `margin` at the arm where it is exact, else
+    /// ([`decide_at_lever`](crate::decide_at_lever)): `margin` at the arm where it is exact, else
     /// at both bounds, a verdict only where they agree, their straddle
-    /// under `names.1`.
+    /// under `names.1`; where a reach was placed at the corner from
+    /// another point, its gap carried ([`EdgeReach::placed_at`]).
     ///
     /// # Errors
     ///
-    /// As [`decide_at_lever`].
+    /// As [`decide_at_lever`](crate::decide_at_lever).
     pub fn decide(
         self,
         names: (&'static str, &'static str),
         margin: impl Fn(Lever<T>) -> Margin<T>,
         band: Band,
     ) -> Result<Decided, Indeterminate> {
-        decide_at_lever(names, self.bounds, margin, band)
+        crate::decide_at_lever_off(names, self.bounds, self.gap, margin, band)
     }
 
     /// The dimensionless `x` levered at the arm ([`Self::decide`]).
     ///
     /// # Errors
     ///
-    /// As [`decide_at_lever`].
+    /// As [`decide_at_lever`](crate::decide_at_lever).
     pub fn decide_levered(
         self,
         names: (&'static str, &'static str),
@@ -882,18 +891,38 @@ mod tests {
     fn a_reach_read_from_another_point_widens_by_their_distance() {
         let o = geom_core::Point3::origin();
         let at = geom_core::Point3::new(0.0, 0.5, 0.0);
-        let r = EdgeReach::of_chord(o, o + Vec3::new(2.0, 0.0, 0.0)).read_from(at);
+        let r = EdgeReach::of_chord(o, o + Vec3::new(2.0, 0.0, 0.0)).placed_at(at);
         let (b, a) = (r.bounds().below().length(), r.bounds().above().length());
         assert!(
             (b - 1.5).abs() < 1e-12 && (a - 2.5).abs() < 1e-12,
             "{b}, {a}"
         );
-        let same = EdgeReach::of_chord(o, o + Vec3::new(2.0, 0.0, 0.0)).read_from(o);
+        let same = EdgeReach::of_chord(o, o + Vec3::new(2.0, 0.0, 0.0)).placed_at(o);
         assert!(
             matches!(same.bounds(), LeverBounds::Exact(_)),
             "exact at its own point"
         );
         let _ = CornerArm::of(r, EdgeReach::of_chord(at, at + Vec3::new(0.0, 1.0, 0.0)));
+    }
+
+    /// **A reach placed at another point carries the gap into the arm's
+    /// decision**: a side of `2e-9` at an arm of 1, past the band
+    /// `(1e-9, 1.5e-9)`, reads Positive from the reach's own point, and in
+    /// band from a point `1e-9` off it (`2e-9 − 1e-9` is not past the
+    /// escalation); `3e-9` stands past it by more than the gap.
+    #[test]
+    fn an_arm_placed_from_another_point_decides_past_its_gap() {
+        let band = Band::new(1e-9, 1.5e-9).unwrap();
+        let o = geom_core::Point3::origin();
+        let a = geom_core::Point3::new(0.0, 1e-9, 0.0);
+        let bound = EdgeReach::of_chord(o, o + Vec3::new(1.0, 0.0, 0.0));
+        let at_o = CornerArm::of(bound, bound);
+        let side = EdgeReach::of_chord(a, a + Vec3::new(1.0, 0.0, 0.0)).placed_at(o);
+        let off = CornerArm::of(bound, side);
+        let names = ("sector_gap_row", "sector_gap_row_straddle");
+        assert_eq!(at_o.decide_levered(names, 2e-9, band), Ok(Sign::Positive));
+        assert!(off.decide_levered(names, 2e-9, band).is_err(), "in band");
+        assert_eq!(off.decide_levered(names, 3e-9, band), Ok(Sign::Positive));
     }
 
     /// The SAME reading on a one-edge orbit is the legitimate strut

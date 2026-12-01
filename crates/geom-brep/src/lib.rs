@@ -200,7 +200,7 @@ pub use enters::{
 };
 pub use extent::{
     EdgeReach, ExtentBall, Forgets, LeverBounds, Reach, anchored_at, cover_diameter,
-    decide_at_lever, decide_at_levers, edge_coordinate_reach_below, edge_extent_inf,
+    decide_at_lever, decide_at_lever_off, decide_at_levers, edge_coordinate_reach_below, edge_extent_inf,
     edge_extent_sup, edge_reach_bounds, edges_extent_inf, points_diameter, points_lever_from,
     surface_anchored_at,
 };
