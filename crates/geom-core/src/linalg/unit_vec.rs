@@ -1318,16 +1318,14 @@ mod interval_tests {
             if UnitVec3::checked(point).get().x.is_poison() {
                 checked_poisons += 1;
             }
-            assert_eq!(
-                UnitVec3::held(unit).get().to_array().map(f64::to_bits),
-                unit.to_array().map(f64::to_bits),
-                "f64, unit to rounding: its bits"
+            assert!(
+                UnitVec3::held(unit).get().same_bits(unit),
+                "f64, unit to rounding: its bits, at {unit:?}"
             );
             let long = w * 3.0;
-            assert_eq!(
-                UnitVec3::held(long).get().to_array().map(f64::to_bits),
-                long.normalize().to_array().map(f64::to_bits),
-                "f64, past the squaring's reach: squared"
+            assert!(
+                UnitVec3::held(long).get().same_bits(long.normalize()),
+                "f64, past the squaring's reach: squared, at {long:?}"
             );
         }
         assert!(
