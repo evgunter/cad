@@ -2969,6 +2969,10 @@ mod tests {
     /// - an ellipse's arc against a circle's arc bulging toward it, a
     ///   metre apart at their vertices: a metre less the pieces' bulges
     ///   as their covers read them, within a percent;
+    /// - a straight edge `0.05` off the convex side of an ellipse's arc
+    ///   at its end of greatest curvature: `0.05`, within `5e-3`. Red
+    ///   where a piece's bulge is its cover's near side off the chord
+    ///   and not its far side (the chords then read past the truth);
     /// - a rim passing `5e-5` under the end of a ruling: `5e-5`, the
     ///   ruling read about the rim's whole circle;
     /// - an edge passing `5e-8` under the end of a slanted one and
@@ -3059,13 +3063,24 @@ mod tests {
         let half = core::f64::consts::FRAC_PI_2;
         below(
             near(
-                &(ellipse, (-half, half)),
+                &(ellipse.clone(), (-half, half)),
                 &[(facing, (half, 3.0 * half))],
                 &[],
             ),
             1.0,
             1e-2,
             "an arc against an arc",
+        );
+        // A straight edge on the ellipse's convex side, `0.05` off its
+        // end of greatest curvature: the arc's chords stand farther from
+        // it than the arc does, by their sagittas, so the bulge has to
+        // come off.
+        let beside = segment(p(1.05, -1.0, 0.0), p(1.05, 1.0, 0.0));
+        below(
+            near(&(ellipse, (-half, half)), &[beside], &[]),
+            0.05,
+            5e-3,
+            "a line beside an ellipse's bulge",
         );
         // A rim passing `5e-5` under the low end of a ruling of its own
         // cylinder, nearer than its pieces' bulge.
