@@ -1,0 +1,12 @@
+== eps 1e-9
+eps 1e-9 zero 1e-9 escalate 1e-8; H 100 theta 8e-10; theta*1 8e-10 (true stand-off of the strip), theta*H/2 4e-8
+hinge edge EdgeKey(7v1): Point3 { x: 1.0, y: 0.0, z: 0.0 } -> Point3 { x: 1.0, y: 0.0, z: 100.0 }
+  reach (merge base, one lever): 5.000999900019995e1
+  edge_wedge verdict: Some(Crease { convexity: Convex, margin: MarginDiag(Value(4.000799920015996e-8, None, ZeroWord(0))) })
+finish: passes
+== eps 1e-12
+eps 1e-12 zero 1e-12 escalate 1e-11; H 100 theta 7.999999999999999e-13; theta*1 7.999999999999999e-13 (true stand-off of the strip), theta*H/2 4e-11
+hinge edge EdgeKey(7v1): Point3 { x: 1.0, y: 0.0, z: 0.0 } -> Point3 { x: 1.0, y: 0.0, z: 100.0 }
+  reach (merge base, one lever): 5.000999900019995e1
+  edge_wedge verdict: Some(Crease { convexity: Convex, margin: MarginDiag(Value(4.000799920015996e-11, None, ZeroWord(0))) })
+finish: passes

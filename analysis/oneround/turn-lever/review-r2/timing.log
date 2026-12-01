@@ -1,0 +1,4 @@
+head: timing circle polygon n=2048 round 0: 0.719 s, passes
+head: timing circle polygon n=2048 round 1: 0.717 s, passes
+mb: timing circle polygon n=2048 round 0: 0.719 s, passes
+mb: timing circle polygon n=2048 round 1: 0.645 s, passes
