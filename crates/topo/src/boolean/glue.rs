@@ -169,11 +169,12 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     //
     // - an edge of either operand stands within the sweep's pad of the
     //   circle (by its cover's lower bound) and is neither a rim riding
-    //   the circle ([`crate::rim_wedge::rides`]) nor a seam of the glued
-    //   carrier, every face beside it on the glued face's carrier. An
-    //   edge of a third face that cuts the glued face's trim across the
-    //   circle leaves a touch record ending on it, which the census
-    //   escalates;
+    //   the circle ([`crate::rim_wedge::rides`]) nor an edge whose every
+    //   face the circle does not cut: a face on the glued face's carrier
+    //   (a seam of the glued carrier), or one ending on the circle (a
+    //   boundary edge riding it). An edge of a face that cuts the glued
+    //   face's trim across the circle leaves a touch record ending on it,
+    //   which the census escalates;
     // - a torus face of the pair has an edge of the other operand that is
     //   not a circle within the face's reach of its core, padded: the
     //   line × torus root door misses silently there
@@ -181,28 +182,31 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     //   and the crossing layer faults on an ellipse
     //   (`work/tang/an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant.md`).
     let pad = boxes::sweep_pad(band);
-    let on_carrier = |body: &Body<T>, face: FaceKey, glued: FaceKey| {
+    let riding = |curve: &geom_brep::EdgeCurve<T>, rim: crate::rim_wedge::Rim<T>| {
+        crate::rim_wedge::rides(curve, crate::rim_wedge::Locus::Rim(rim), band) == Ok(true)
+    };
+    // A face the circle does not cut: on the glued face's carrier, or
+    // ending on the circle (a boundary edge riding it).
+    let uncut = |body: &Body<T>, face: FaceKey, glued: FaceKey, rim| {
         face == glued
             || matches!(
                 carrier_pair_decided(body, face, body, glued, band),
                 Ok(Ok(CarrierVerdict::One { .. }))
             )
+            || crate::rim_wedge::face_boundary_arcs(body, face)
+                .into_iter()
+                .any(|(_, curve)| riding(curve, rim))
     };
-    let seam_of = |body: &Body<T>, e, glued: FaceKey| {
+    let own = |body: &Body<T>, e, glued: FaceKey, rim| {
         body.edge(e).is_some_and(|edge| {
-            let record = edge.record();
-            [record.he_plus, record.he_minus].into_iter().all(|h| {
-                body.face_of_half_edge(h)
-                    .is_some_and(|face| on_carrier(body, face, glued))
-            })
+            edge.certified().is_some_and(|curve| riding(curve, rim)) || {
+                let record = edge.record();
+                [record.he_plus, record.he_minus].into_iter().all(|h| {
+                    body.face_of_half_edge(h)
+                        .is_some_and(|face| uncut(body, face, glued, rim))
+                })
+            }
         })
-    };
-    let rides = |body: &Body<T>, e, rim: crate::rim_wedge::Rim<T>| {
-        body.edge(e)
-            .and_then(|edge| edge.certified())
-            .is_some_and(|curve| {
-                crate::rim_wedge::rides(curve, crate::rim_wedge::Locus::Rim(rim), band) == Ok(true)
-            })
     };
     let crossed = |fa: FaceKey, fb: FaceKey, rim: crate::rim_wedge::Rim<T>| {
         let circle = geom::cover::Around::Circle(geom::cover::Core {
@@ -217,8 +221,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 crate::cover::edge_cover(body, e)
                     .ok()
                     .is_none_or(|cover| cover.range_about(&circle).0.lo() <= pad)
-                    && !rides(body, e, rim)
-                    && !seam_of(body, e, glued)
+                    && !own(body, e, glued, rim)
             })
         })
     };

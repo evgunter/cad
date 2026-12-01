@@ -124,9 +124,10 @@ Steps 2–4 for the coaxial circle (`tang/circle-locus-arm`):
   no-crossings pass answers the pair. The glue door (`glue::decided_glue`)
   does not glue the circle in two cases. One is an edge of either operand
   within the sweep's pad of the circle that is neither a rim riding it
-  nor a seam of the glued carrier: an edge of a third face cutting the
-  glued face's trim across the circle leaves a touch record ending on
-  it, which the census escalates (PR 7987's review 2). The other is a
+  nor between faces the circle does not cut (on the glued carrier, or
+  ending on the circle): an edge of a face cutting the glued face's trim
+  across the circle leaves a touch record ending on it, which the census
+  escalates (PR 7987's review 2). The other is a
   torus face with an edge of the other operand that is not a circle
   within reach of its core: GERM's line × torus door misses within the
   band, and the crossing layer faults on an ellipse there.
