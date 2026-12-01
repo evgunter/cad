@@ -1,0 +1,110 @@
+//! **A scalar lift that keeps what a witness holds** (DESIGN `[sizes]`):
+//! the same real number at another scalar, so a [`Size`](crate::Size)
+//! lifted is a size, and a sign decided on a band is decided the same
+//! on the lifted value.
+//!
+//! [`Lift`] is sealed: its implementations are the lifts below and no
+//! closure, so a holder of a size or of a decided witness can cross
+//! scalars through one without minting or deciding again. Each
+//! implementation says why it keeps both facts.
+//!
+//! A closure is no lift:
+//!
+//! ```compile_fail,E0277
+//! fn takes(_: impl geom_core::lift::Lift<f64, f64>) {}
+//! takes(|x: f64| -x);
+//! ```
+
+use crate::real::CertifiedBounds;
+use crate::{Dual, Interval, Real};
+
+mod sealed {
+    pub trait Sealed {}
+}
+
+/// **A lift from scalar `T` to scalar `U` that keeps a size a size and a
+/// decided sign decided** (the module docs). Sealed.
+pub trait Lift<T, U>: sealed::Sealed {
+    /// `x` at `U`.
+    fn of(&self, x: T) -> U;
+}
+
+impl<L: sealed::Sealed + ?Sized> sealed::Sealed for &L {}
+
+impl<T, U, L: Lift<T, U> + ?Sized> Lift<T, U> for &L {
+    fn of(&self, x: T) -> U {
+        (**self).of(x)
+    }
+}
+
+/// **A point value embedded** ([`Real::from_f64`]): the scalar's exact
+/// image of one `f64`, a point enclosure, a constant jet or a literal
+/// leaf. It carries the same one number, so every read of it agrees
+/// with the `f64`'s.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Embed;
+
+impl sealed::Sealed for Embed {}
+
+impl<U: Real> Lift<f64, U> for Embed {
+    fn of(&self, x: f64) -> U {
+        U::from_f64(x)
+    }
+}
+
+/// **A value as a constant jet** ([`Dual::constant`]): the value channel
+/// is the value itself, and a decision reads that channel alone.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Constant;
+
+impl sealed::Sealed for Constant {}
+
+impl<T: Real> Lift<T, Dual<T>> for Constant {
+    fn of(&self, x: T) -> Dual<T> {
+        Dual::constant(x)
+    }
+}
+
+/// **A value's certified enclosure** ([`Interval::from_certified`]): the
+/// scalar's own bracket, end for end, so a sign decided past the band
+/// on the bracket is decided the same on the enclosure.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Certified;
+
+impl sealed::Sealed for Certified {}
+
+impl<T: CertifiedBounds> Lift<T, Interval> for Certified {
+    fn of(&self, x: T) -> Interval {
+        Interval::from_certified(x)
+    }
+}
+
+/// **A value without its tangent** ([`Real::view`]): the value channel
+/// a decision at the scalar reads, which this crate's scalars state for
+/// themselves.
+pub(crate) struct Tangentless<F>(pub(crate) F);
+
+impl<F> sealed::Sealed for Tangentless<F> {}
+
+impl<T, U, F: Fn(T) -> U> Lift<T, U> for Tangentless<F> {
+    fn of(&self, x: T) -> U {
+        (self.0)(x)
+    }
+}
+
+/// **A test's own map as a lift**: the row states the map and answers
+/// for what it keeps. A size it does not take to a size panics where it
+/// is lifted ([`Size::lifted`](crate::Size::lifted)).
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Copy, Debug)]
+pub struct Stated<F>(pub F);
+
+#[cfg(any(test, feature = "test-support"))]
+impl<F> sealed::Sealed for Stated<F> {}
+
+#[cfg(any(test, feature = "test-support"))]
+impl<T, U, F: Fn(T) -> U> Lift<T, U> for Stated<F> {
+    fn of(&self, x: T) -> U {
+        (self.0)(x)
+    }
+}

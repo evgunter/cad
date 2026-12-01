@@ -221,6 +221,13 @@ impl SpiricRegimeSites {
     }
 }
 
+/// **The row a cylinder's or a sphere's radius is decided positive
+/// under**, where the surface comes to exist
+/// ([`Radius::of`](crate::surfaces::Radius::of)): the margin is the
+/// radius, meters. One row for every producer, since the witness it
+/// mints is one fact whichever surface holds it.
+pub const RADIUS_POSITIVE: &str = "surface_radius_positive";
+
 const RINGS: &[RingReader] = RingReader::VARIANTS;
 const SPIRICS: &[SpiricReader] = SpiricReader::VARIANTS;
 
@@ -253,12 +260,12 @@ const ROWS: [&str; COUNT] = {
 };
 
 /// **Every reader's rows, as the roster every crate's registry gives**:
-/// one entry, read off the reader enums.
-pub const ROSTER: &[&[&str]] = &[&ROWS];
+/// the reader enums' rows, then the radius witness's.
+pub const ROSTER: &[&[&str]] = &[&ROWS, &[RADIUS_POSITIVE]];
 
 const _: () = assert!(
     geom_core::rows::first_shared_in(ROSTER).is_none(),
-    "two readers of the ring convention or the spiric regime share a row name"
+    "two rows of the ring convention, the spiric regime or the radius witness share a name"
 );
 
 #[cfg(test)]

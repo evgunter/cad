@@ -56,6 +56,7 @@ use core::fmt;
 use quantity::Notation;
 
 use crate::Real;
+use crate::lift::Lift;
 use crate::told::{Dimension, Tell, Told};
 
 /// **A finite, strictly positive length**: bounded, and not at or below
@@ -134,6 +135,20 @@ impl<T: Real> Size<T> {
     #[must_use]
     pub fn get(self) -> T {
         self.0
+    }
+
+    /// **This size at another scalar**, through a sealed lift
+    /// ([`Lift`]), minted there by the one mint.
+    ///
+    /// # Panics
+    ///
+    /// Where the lifted value is no size: a lift takes a size to a
+    /// size, so a refusal is a defect in the lift (or in a test's
+    /// stated map).
+    #[must_use]
+    pub fn lifted<U: Real>(self, lift: &impl Lift<T, U>) -> Size<U> {
+        #[allow(clippy::expect_used)]
+        Size::new(lift.of(self.0)).expect("a lift takes a size to a size")
     }
 }
 

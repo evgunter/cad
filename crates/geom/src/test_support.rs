@@ -63,7 +63,7 @@ pub fn analytic_surfaces() -> Vec<AnalyticKind<Surface<f64>>> {
                 SurfaceKind::Cylinder => AnalyticKind {
                     build: |x| Surface::Cylinder {
                         frame: crate::Frame::new(pt(&x[0..3]), dir(&x[3..6]), dir(&x[7..10])),
-                        radius: x[6],
+                        radius: crate::Radius::fixture(x[6]),
                     },
                     scalars: 10,
                 },
@@ -77,7 +77,7 @@ pub fn analytic_surfaces() -> Vec<AnalyticKind<Surface<f64>>> {
                 SurfaceKind::Sphere => AnalyticKind {
                     build: |x| Surface::Sphere {
                         frame: crate::Frame::new(pt(&x[0..3]), dir(&x[4..7]), dir(&x[7..10])),
-                        radius: x[3],
+                        radius: crate::Radius::fixture(x[3]),
                     },
                     scalars: 10,
                 },
