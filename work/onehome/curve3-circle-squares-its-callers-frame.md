@@ -39,12 +39,12 @@ gives 43 library uses:
 |---|---|---|---|
 | geom | `pole_form::sphere_meridian` | carry, then square | done (PR 7935); `half_turn_curve` left main with the two-half pole form |
 | geom-brep | `curve_face/conic_oracle.rs` `graze` | none | already under `cfg(any(test, feature = "test-support"))`, counted only because of `--all-features` |
-| geom-brep | `intersect.rs` (10), `pair_section.rs` and `pair_section/torus.rs` (3) | 10 A, 2 B | open, after `onehome/mints-g3` (PR 7631) |
+| geom-brep | `intersect.rs` (10), `pair_section.rs` and `pair_section/torus.rs` (3) | 10 A, 2 B | done (`onehome/circle-held-frames-geom-brep`); the two fallbacks decided through `frame_seam` |
 | step-import | `build.rs`: 2 meridians, 2 parallels, `column_circle`; `normalize.rs` torus seam; `recognize_curve.rs` | B carried, A, A, A, B carried | done (PR 7935) |
 | sweep | `blend/arms.rs` and `blend/surgery.rs` (5) | 4 A, 1 B | the sweep lane's (`onehome/circle-held-frames-sweep`); `blend/open/end_face.rs:205` already decided by PR 7625 |
 | topo | `offset_axial.rs` `latitude_circle` | A | done (PR 7935) |
 | topo | `boolean/ops.rs`, the sphere cut's meridian arc | B, decided | done (PR 7935): `meridian_arc`, `bool_sphere_cut_arc_seam` |
-| topo | `boolean/mod.rs:8788` and `:9040`, `rim_wedge.rs:1392` | A, once `Rim` holds its frame | open, after PR 7631 |
+| topo | `boolean/mod.rs` (2), `rim_wedge.rs` `classify_shared_rim` | A | done (`onehome/circle-held-frames-geom-brep`): `Rim::circle` |
 
 **Class A** is a frame a carrier already holds, kept or moved rigidly
 (`with_origin`, `placed(Frame::reversed)`, `rolled`). **Class B** is
@@ -73,8 +73,9 @@ from a held circle frame (`rim_of`) and rebuilt through
 after it, these sites are class A. (`rim_wedge.rs:1415` is under
 `cfg(test)`.)
 
-**`intersect.rs`'s two silent fallbacks** (about lines 1515 and 1701 in
-the census) are to be decided, not proved.
+**`intersect.rs`'s two silent fallbacks** are decided: one `frame_seam`
+helper whose escalation routes to `SectionError::Escalated`, its in-band
+tie-break kept.
 
 ## The narrowing
 
@@ -90,12 +91,14 @@ Once the production sites are gone:
 - Tests and `test-support` fixtures keep the raw constructor.
 - The inline spelling `Circle::new(Frame::of_motion(&RigidMotion::squared(..)), r)`
   is `Frame::new` under another name, and a ban on `Curve3::circle`
-  does not see it. The final narrowing step takes it up. PR 7935 left
-  four such sites:
+  does not see it. The final narrowing step takes it up. Five such
+  sites stand:
   - `geom/src/pole_form.rs` `sphere_meridian`;
   - `step-import/src/build.rs` `meridian`;
   - `step-import/src/recognize_curve.rs`, the recognized circle;
   - `topo/src/boolean/ops.rs` `meridian_arc`.
+  - `geom-brep/src/intersect.rs` `section_circle`, one helper for three
+    call sites (plane × sphere, sphere × sphere, plane × torus's meridians).
 
 The held door is `Circle::new(frame, radius)` on a frame the caller
 holds, moves or decides.
