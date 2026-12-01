@@ -2288,3 +2288,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Pins M7 by asserting `as_given() == None` on the frustum trim row.
   - Read by the orchestrator: one test assertion plus one issue file. Merged over a running CI as low-risk.
   - The S2 lane is done and can be archived.
+- 2026-12-01 — **Model-compare rows for U4a (PR-7577) and 7658 (PR-7658) merged:** PR 8001.
+  - U4a: the first-round pair is recorded as drawn. R1's Opus stand-in confirmation is excluded from R1's arm.
+  - 7658: the implementer's implementation half is recorded, and its Opus fix-pass half is excluded. The reviewer arm is excluded as substituted.
+  - Not recovered: U4a implementer tokens per phase (the lane went on to U4b and U4c) and the rubric ratings (no brief asked for them). U4a's blind coding was not done.
+  - **Lesson:** ask reviewers for the rule-6 rubric (1–5 for idiom, tests, docs) in future briefs.
