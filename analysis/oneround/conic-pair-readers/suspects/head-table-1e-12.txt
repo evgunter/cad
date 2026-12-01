@@ -49,7 +49,7 @@ meet  F clear-30         fat  truth MEETS        | RRR RRR RRR RRR RRR RRR RRR R
 meet  F clear-30-rev     fat  truth MEETS        | RRR RRR RRR RRR RRR RRR RRR RRR
 meet  F clear30          fat  truth APART        | RRR RRR RRR RRR RRR RRR RRR RRR
 meet  F clear30-rev      fat  truth APART        | RRR RRR RRR RRR RRR RRR RRR RRR
-meet  G coplanar         fat  truth MEETS        | rrr rrr rrR RRR RRR RRR RRR rrr
+meet  G coplanar         fat  truth MEETS        | rrr rrr rrR RRR RRR RRR rrr rrr
 meet  G across           fat  truth MEETS        | rrr rrr rrr rrr rrr rrr rrr rrr
 meet  B out-300          fat  truth MEETS        | r   r   r   r   r   r   r   r  
 meet  B out-30           fat  truth MEETS        | r   r   r   r   r   r   r   r  

@@ -40,3 +40,19 @@ The delta read of PR 7543 (`analysis/oneround/conic-pair-readers/delta-report.md
 - `plane_cone_section` mints these sections at any size.
 
 Validation's census reads two faces' edge pairs through `curve_pair::meet` (`topo/src/census.rs`'s `shared_run` and the witness pairs, through `census/curved.rs`'s `interiors_meeting`). It does so at `f64` on every validate, and at `Interval` in the editor's interval replay (`editor-core/src/eval/mod.rs`). A body with such an edge beside another edge standing as the twin does would have its validation refused where the base certified it. No construction found today builds such a pair as edges of one body; that is not shown either way. Reported to the orchestrator for Ev under PR 7140's standing condition.
+
+## Right on main, refused on the head, in the box, at three ε (2026-12-01, PR 7543's delta2 pass)
+
+Re-taken on PR 7543 at its delta2 pass (`Over` on the height's own extremes, roots posed from the belly, 27 refusals answered), against main at `812374b83` with the rows copied in. The harnesses are the unit's ladder, the wall ladder and the suspects', at 1e-6, 1e-9 and 1e-12. In the box with the seam at the anchor: 0 wrong and 0 right→wrong at every ε. What main reads rightly and the head refuses, one line per group, with the rung that refuses:
+
+- **1e-6: none.** The arc-held rows' two small-ellipse twins (`a` = 1e9 thin, 0.3 m and 5 m, `Interval`, listed `UNREAD` on `Tangency` at the delta2 read's head) now answer, and are off the list.
+- **1e-9, suspects' family F (a small ellipse `30ε` clear of the arc, both orders), `f64`, 13 readings, `Unsettled(Tangency)`:** fat `a` = 1e8 and 1e9, thin 1e9, at 0, 0.3 and −3 m.
+- **1e-12, suspects' family F, `f64`, 51 readings, `Unsettled(Tangency)`:** fat from `a` = 1e5, thin from 1e6, to 1e9, at 0, 0.3 and −3 m.
+- **1e-12, suspects' family G across planes, `f64`, 1 reading, `curve_pair_pose_basin`:** thin `a` = 1e5, 0.3 m.
+- **1e-12, the wall ladder's circle door, `Interval`, 22 readings, `curve_pair_pose_basin`:** fat `a` = 1e3 (1), 1e5 (6), 1e6 (3), 1e7 (3), 1e8 (6), 1e9 (3), the 20ε twin. Main's `Interval` lane reads each twin apart at 0 as well, where the pose meets.
+
+**Reach through a public door: the count inside the limit is 0 in every group.** An edge certifies only where limb 2's bound clears the band (`KernelLimit`). The largest cone section any door built is about 1e6 m at 1e-9 and 1e3 m at 1e-12 (`analysis/oneround/conic-suspects/task3.md` on `oneround/conic-suspects-probe`).
+- F at 1e-9 starts at `a` = 1e8, and F and G at 1e-12 start at 1e5: two decades past the limit at each ε.
+- The wall ladder's one `a` = 1e3 reading lies on a section `analytic_edge_limbs` refuses at that pose (above).
+
+So no body through a public door reaches any of them.

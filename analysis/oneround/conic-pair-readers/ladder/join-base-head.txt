@@ -1,3 +1,33 @@
+===== eps 1e-6: 1908 readings
+--- ACCEPTANCE: in the box, seam at the anchor: 864 readings
+  f64: head wrong 0, right->wrong 0, base wrong 0
+    base refused  -> head refused  24
+    base right    -> head right    408
+  interval: head wrong 0, right->wrong 0, base wrong 0
+    base refused  -> head refused  26
+    base refused  -> head right    18
+    base right    -> head right    388
+  every head refusal, by (lane, row):
+     f64 refused:curve_pair_pose_basin 24
+     interval refused:curve_pair_pose_basin 24
+     interval refused:curve_pair_pose_level_arc 2
+--- past the box (no claim): 1044 readings
+  f64: head wrong 0, right->wrong 0, base wrong 0
+    base right    -> head right    522
+  interval: head wrong 0, right->wrong 0, base wrong 1
+    base WRONG    -> head refused  1
+    base refused  -> head refused  21
+    base refused  -> head right    9
+    base right    -> head refused  4
+    base right    -> head right    487
+  right on base, refused on head, by (lane, door, refusing row):
+     interval circle refused:curve_pair_pose_basin 3
+     interval line refused:curve_pair_walk_pair_gap 1
+  every head refusal, by (lane, row):
+     interval refused:curve_pair_pose_basin 10
+     interval refused:curve_pair_pose_level_arc 6
+     interval refused:curve_pair_walk_pair_gap 10
+--- in the box, seam off the anchor: 0 readings
 ===== eps 1e-9: 2016 readings
 --- ACCEPTANCE: in the box, seam at the anchor: 864 readings
   f64: head wrong 0, right->wrong 0, base wrong 30

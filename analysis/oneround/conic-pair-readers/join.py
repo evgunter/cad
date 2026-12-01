@@ -3,7 +3,7 @@
 
 Usage: join.py <base-dir> <head-dir> [name]   (name: `ladder-eps`, the default)
 
-Each directory holds `<name><eps>.judged.json` for eps 1e-9 and 1e-12, written
+Each directory holds `<name><eps>.judged.json` for eps 1e-6, 1e-9 and 1e-12, written
 by `oracle.py`. A pose is (door, lane, fat, target, case, shift); a reading's
 state is `right`, `WRONG` or `refused:<row>` (the row the refusal names).
 
@@ -37,7 +37,7 @@ def coarse(s):
     return "refused" if s.startswith("refused") else s
 
 
-for eps in ("1e-9", "1e-12"):
+for eps in ("1e-6", "1e-9", "1e-12"):
     B = {key(j): j for j in json.load(open(f"{base_dir}/{name}{eps}.judged.json"))}
     H = {key(j): j for j in json.load(open(f"{head_dir}/{name}{eps}.judged.json"))}
     assert set(B) == set(H), "the two ladders read different poses"
