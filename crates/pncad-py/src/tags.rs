@@ -2901,9 +2901,9 @@ pub fn eval_reason_tag(reason: EvalReason) -> &'static str {
 /// four projected fields do not carry and the message states, the
 /// `product` door's convention.
 ///
-/// `ambiguous` is the certified tie BETWEEN FACES: the survivors of
-/// the interval order name more than one face and nothing orders
-/// them, so the door names them all and chooses none. The word is the
+/// `ambiguous` is the tie BETWEEN FACES: the front the run's band
+/// leaves unordered names more than one face, so the door names them
+/// all and chooses none. The word is the
 /// one [`interrogate_error_tag`] already answers with for "this
 /// denotes more than one thing" — one fact, one tag, whichever door a
 /// caller meets it at — and its payload, the tied hits, crosses as

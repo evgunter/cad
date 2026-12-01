@@ -96,12 +96,15 @@ fn mesh_of(ev: &Evaluation<f64>, node: RecipeNodeId) -> Mesh {
 /// Möller–Trumbore (no shared subexpression, no `1/det` scaling of
 /// the barycentrics), same closed-boundary semantics.
 ///
-/// `Some(t)` for a hit at `t ≥ 0`; `None` for a miss, a parallel ray,
-/// a degenerate triangle, or any NaN.
+/// `Some(t)` for a hit at `t ≥ 0`; `None` for a miss, a graze, a
+/// degenerate triangle, or any NaN.
 fn brute_ray_triangle(r: &Ray, a: Point3<f64>, b: Point3<f64>, c: Point3<f64>) -> Option<f64> {
     let n = (b - a).cross(c - a);
     let denom = n.dot(r.dir);
-    if denom == 0.0 {
+    // The ruled pose: a ray nearer the plane than the graze's sine
+    // (`SESSION_BOX_EXTENT / R`) grazes it, and a graze is a miss.
+    let graze = geom_core::tolerance::SESSION_BOX_EXTENT / Tol::witness().rounding_reach();
+    if denom.abs() < graze * n.norm() * r.dir.norm() {
         return None;
     }
     let t = n.dot(a - r.origin) / denom;
@@ -326,7 +329,7 @@ fn pick_face_agrees_with_an_independent_brute_force_nearest_hit() {
 /// **The seam question**: a ray aimed exactly at a box CORNER — the
 /// point three faces share — must be ANSWERED FOR, not fall between
 /// them. Closed triangle boundaries are what makes that true; the
-/// three incident faces are one certified tie, so the door refuses
+/// three incident faces are one tie, so the door refuses
 /// with all three, each placing the hit at the corner itself, and it
 /// refuses the same way every time.
 #[test]

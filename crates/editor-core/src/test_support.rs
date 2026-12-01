@@ -995,34 +995,13 @@ pub fn aimed(target: Point3<f64>, dir: Vec3<f64>, reach: f64) -> Ray {
     }
 }
 
-/// **The near-tangent candidate**: a crossing whose determinant is
-/// certified at `k / 6` of its own bound, over a triangle of area `0.5`
-/// that is not degenerate: `ζ = 2⁻²⁰` and `ξ = k` ULP of it,
-/// `e1 = (1, 0, ζ + ξ)`, `e2 = (0, 1, 0)`, `d = (1, 1, ζ)`, so
-/// `p = (−ζ, 0, 1)` and `det = ξ` exactly. The origin is placed a unit
-/// away and one unit off-axis, which makes `u = v = 0.5` and `u + v = 1`
-/// exactly at every `k` — all three INSIDE the closed range, so what
-/// happens to the candidate is INFORM's doing alone, at `t = 1.5`. The
-/// bounds are `9/(k − 6)`, `15/(k − 6)` and their sum, so `k` is the
-/// dial that moves the intervals without moving the values.
-pub fn near_tangent(k: f64) -> (Ray, [Point3<f64>; 3]) {
-    let zeta = 2f64.powi(-20);
-    let xi = k * zeta * f64::EPSILON;
-    let tri = [
-        Point3::new(0.0, 0.0, 0.0),
-        Point3::new(1.0, 0.0, zeta + xi),
-        Point3::new(0.0, 1.0, 0.0),
-    ];
-    (ray([-1.0, -1.0, 0.5 * xi - zeta], [1.0, 1.0, zeta]), tri)
-}
-
 /// **A pick door's whole answer as a list**: the one hit, the empty
 /// miss, or the tied faces of a refusal. No oracle: it reads the door
 /// and decides nothing about what it answered.
 ///
-/// A certified tie between faces is an ANSWER about the ray — every hit
-/// in it is true — so a row that reads the door reads it this way rather
-/// than unwrapping past it.
+/// A tie between faces is an ANSWER about the ray — every hit in it is
+/// true — so a row that reads the door reads it this way rather than
+/// unwrapping past it.
 ///
 /// # Panics
 ///
@@ -1036,17 +1015,13 @@ pub fn listed(answer: Result<Option<PickHit>, HitTestError>) -> Vec<PickHit> {
     }
 }
 
-/// **Möller–Trumbore's determinant, uncertified, and its
-/// conditioning** `|det| / (|e1|·|e2|·|d|)` — up to a constant the sine
-/// of the angle between the ray and the plane.
+/// **Möller–Trumbore's determinant and its conditioning**
+/// `|det| / (|e1|·|e2|·|d|)` — up to a constant the sine of the angle
+/// between the ray and the plane.
 ///
-/// This one DOES carry an oracle: it is the reference a row reads
-/// `crossing`'s refusals against (a refused candidate whose conditioning
-/// is far above the certification's own bound is a genuine crossing the
-/// door failed to certify), and a row that picks its well-conditioned
-/// cases by it. It is computed here in plain `f64`, sharing no code with
-/// the door, so a row reading it compares two computations rather than
-/// one with itself.
+/// An oracle: the rows that pick their well-conditioned crossings by it
+/// read it in plain `f64`, sharing no code with the door, so they
+/// choose their cases by a computation of their own.
 pub fn det_and_conditioning(ray: &Ray, tri: &[Point3<f64>; 3]) -> (f64, f64) {
     let e1: Vec3<f64> = tri[1] - tri[0];
     let e2: Vec3<f64> = tri[2] - tri[0];

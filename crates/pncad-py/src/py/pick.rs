@@ -663,9 +663,9 @@ fn slot_name(
 /// no other spelling, and that is the point (module docs).
 ///
 /// Raises `HitTestError` with variant `ambiguous` where the ray meets
-/// several faces the arithmetic cannot order — the shared edge, the
-/// corner, the edge-on face in front of a transversal one — with
-/// every tied face's own hit on the exception's `hits`.
+/// several faces the run's band does not order — the shared edge, the
+/// corner, two coincident faces — with every tied face's own hit on
+/// the exception's `hits`.
 pub(crate) fn pick_face(
     py: Python<'_>,
     evaluation: &Evaluation,

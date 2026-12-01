@@ -66,9 +66,9 @@ fn eval_of(session: &DocSession) -> &Evaluation<f64> {
 /// a miss.
 ///
 /// The door answers one face, nothing, or a TIE between
-/// several — and a tie is still a surface: the tied answers pairwise
-/// overlap, so the smallest of their parameters is what "is anything
-/// in front" reads.
+/// several — and a tie is still a surface: the tied answers lie within
+/// the band of one another, so the smallest of their parameters is
+/// what "is anything in front" reads.
 fn nearest_surface(
     index: &PickIndex,
     eval: &Evaluation<f64>,
@@ -1379,7 +1379,7 @@ fn a_visible_concave_edge_at_grazing_incidence_is_picked() {
 /// The plate, framed from a hundred kilometres with a lens narrow
 /// enough to fill the pane: every hidden edge then sits behind its
 /// occluder by a gap of millimetres, which is below `1e-6` of its
-/// depth, and the depth is still certified to far better than that.
+/// depth, and still far above the band the pick orders crossings by.
 /// The subjects are classified by this row's own oracle — a gap above a
 /// micrometre that is under `1e-6` of the depth — and every one is
 /// refused.

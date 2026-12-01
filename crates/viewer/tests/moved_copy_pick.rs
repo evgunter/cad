@@ -55,10 +55,17 @@ fn farthest_pose() -> f64 {
     0.9 * pncad::geom_core::tolerance::SESSION_BOX_EXTENT
 }
 
-/// Whether a drawn point is inside the session box.
-fn in_the_box(point: &Point3<f64>) -> bool {
-    let reach = pncad::geom_core::tolerance::SESSION_BOX_EXTENT;
-    point.to_array().iter().all(|c| c.abs() <= reach)
+/// Whether the session box admits a picture drawing `edges`, by the
+/// door a free move asks it through (IDENTITY DI5).
+fn in_the_box(edges: &[DrawnEdge], tol: Tol) -> bool {
+    let points = edges.iter().flat_map(|edge| edge.points.iter().copied());
+    pncad::topo::points_in_session_box(points, 0.0, tol).is_ok()
+}
+
+/// The graze's sine at the run's tolerance (`SESSION_BOX_EXTENT / R`):
+/// a ray nearer a face's plane than this does not cross it.
+fn graze() -> f64 {
+    pncad::geom_core::tolerance::SESSION_BOX_EXTENT / Tol::witness().rounding_reach()
 }
 
 fn pane() -> ViewportSize {
@@ -354,8 +361,9 @@ fn hover(
     let camera = Camera::new(at + off, distance, yaw, pitch, 0.8, 1.0).expect("a camera");
     let to_eye = unit(camera.eye() - at);
     let facing = [n1.dot(to_eye), n2.dot(to_eye)];
-    if facing[0].max(facing[1]) <= 1.0e-6 {
-        // Both faces turned away: the box hides this edge.
+    if facing[0].max(facing[1]) <= (2.0 * graze()).max(1.0e-6) {
+        // Both faces turned away, or the one in view seen within reach
+        // of the graze: no face is crossed to seed the edge search.
         return Hover::Unasked;
     }
     let Some(on_edge) = pixel_of(&camera, at) else {
@@ -419,7 +427,7 @@ fn hover(
 fn a_moved_copys_edge_is_not_hidden_by_its_own_face() {
     let tol = Tol::witness();
     let mut rng = fuzz::start("moved-copy edge self-occlusion");
-    let (mut asked, mut crowded, mut outside) = (0usize, 0usize, 0usize);
+    let (mut asked, mut crowded, mut outside, mut drawn) = (0usize, 0usize, 0usize, 0usize);
     let mut failures: Vec<String> = Vec::new();
     // One copy at the identity, and one posed: a posed copy is carried
     // by its body frame even when nothing moves it.
@@ -436,13 +444,14 @@ fn a_moved_copys_edge_is_not_hidden_by_its_own_face() {
             let scale = rng.log_uniform(1.0e-3, farthest_pose());
             let (display, moved) = random_display(&mut rng, copy, &pose, scale);
             let edges = drawn_edges(&index, copy, &display);
-            if !edges.iter().all(|edge| edge.points.iter().all(in_the_box)) {
+            if !in_the_box(&edges, tol) {
                 // Nothing is free-moved outside the session box (DI5,
                 // `crates/editor-core/IDENTITY.md`): the gesture that
-                // would draw it there is refused.
+                // would draw it there is refused, by this same door.
                 outside += 1;
                 continue;
             }
+            drawn += 1;
             let edge = &edges[rng.below(edges.len())];
             let [n1, n2] = edge.normals;
             let along = unit(edge.points[edge.points.len() - 1] - edge.points[0]);
@@ -477,6 +486,12 @@ fn a_moved_copys_edge_is_not_hidden_by_its_own_face() {
         "[moved-copy] edges asked: {asked}, crowded: {crowded}, drawn past the box: {outside}, \
          wrong: {}",
         failures.len()
+    );
+    assert!(
+        outside * 10 <= drawn,
+        "{outside} draws past the session box against {drawn} drawn ({}): the moves are \
+         scaled to the box, so the refused ones stay a small share",
+        fuzz::replay()
     );
     assert!(
         failures.is_empty(),
@@ -674,7 +689,8 @@ fn a_moved_copy_drawn_on_its_twin_ties_with_it() {
             let normal = Vec3::new(normal[0], normal[1], normal[2]);
             let u = loop {
                 let u = random_unit(&mut rng);
-                if u.dot(normal) > 0.05 {
+                // Steeper than the graze, where the face is crossed.
+                if u.dot(normal) > 0.05_f64.max(2.0 * graze()) {
                     break u;
                 }
             };

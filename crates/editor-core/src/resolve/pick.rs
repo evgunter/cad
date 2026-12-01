@@ -4,14 +4,22 @@
 //!
 //! The chain: [`bvh::Bvh::ray`] over the patches' boxes, then over
 //! the candidate patches' per-triangle boxes, merged into one
-//! candidate sequence ([`MeshPick`]) → each target's ray carried once
-//! into its mesh's coordinates, and each crossing computed there at
-//! `f64` as if exact, the graze decided at the band first
-//! ([`ray_triangle`]) → the crossings ordered by the band: one is in
-//! front of another only where each one's point lies farther than
-//! `K·ε` from the other's closed triangle, and crossings the band does
-//! not order are a tie, answered as one face where they name one and
-//! REFUSED with all of them where they name several
+//! candidate sequence ([`MeshPick`]) → the ray posed inside the session
+//! box and carried once into each target's mesh coordinates → each
+//! triangle POSED first, a graze or a crossing, and the crossing then
+//! computed at `f64` as if exact ([`ray_triangle`]). **The pose is the
+//! quotient's lever against the run's rounding reach**: the crossing's
+//! parameter is the point's height above the plane over the sine of the
+//! ray's slope to it, a rounding of that height on in-box coordinates
+//! moves the crossing by the rounding over the sine, so the lever is
+//! `SESSION_BOX_EXTENT / sin`, and a ray whose lever passes `R`
+//! (`Tolerance::rounding_reach`) — `sin < box / R` — grazes the plane
+//! and misses it (`crates/geom-core/README.md`, "Re-posing, never
+//! charging") → the crossings ordered by the band: two are unordered
+//! where either one's point lies within `K·ε` of the other's closed
+//! triangle, and the front — the least crossings and everything joined
+//! to them through unordered pairs — is answered as one face where it
+//! names one and REFUSED with all of them where it names several
 //! ([`pick_front`], [`HitTestError::Ambiguous`]) → the answered patch's
 //! [`mesh::FacePatch::face`] back-reference →
 //! [`super::hit::entity_name`] → [`StableName`]. **No arena key crosses the layer-2/3 boundary as
@@ -615,13 +623,6 @@ impl<'a> PickTarget<'a> {
     fn in_mesh(&self, point: Point3<f64>) -> Point3<f64> {
         self.map
             .map_or(point, |map| map.inverse().transform_point(point))
-    }
-
-    /// Whether `other`'s mesh is in this target's coordinates: the same
-    /// map, bit for bit, or neither under one.
-    fn same_frame(&self, other: &Self) -> bool {
-        let bits = |map: Option<Affine3<f64>>| map.map(|map| map.components().map(f64::to_bits));
-        bits(self.map) == bits(other.map)
     }
 
     /// A target assembled BY HAND from a mesh index the caller built —
@@ -1853,21 +1854,25 @@ pub fn pick_face<T: topo::AtRestPolicy + Decide>(
 /// - targets not [drawn](PickTarget::drawn) are read in their space's
 ///   coordinates, so two of different spaces answer
 ///   [`HitTestError::AcrossSpaces`]: a ray is in one set of coordinates
-///   (A9, A11 (2)). A drawn target is in the picture's;
+///   (A9, A11 (2)). A drawn target is in the picture's coordinates, and
+///   the undrawn targets' one space is taken to be drawn where the ray
+///   is: a caller mixing the two says so by handing them together;
 /// - every face in front inverts through [`entity_name`]; an
 ///   evaluated-but-unnamed face is the loud [`HitTestError::Unnamed`]
 ///   bug report, propagated verbatim.
 ///
 /// **The rule** (DESIGN, "Picking back-references";
 /// `[simple.conditioned]`). The ray is posed from inside the session
-/// box and carried into each target's own coordinates once
-/// ([`PickTarget::drawn`]); each triangle's crossing is computed there
-/// at `f64` as if exact ([`ray_triangle`]). Two crossings are ordered
-/// only where the band orders them: where each crossing's point lies
-/// farther than `K·ε` from the other's closed triangle, each read in
+/// box ([`posed_in_box`]) and carried into each target's own
+/// coordinates once ([`PickTarget::ray_in_frame`]); each triangle's
+/// crossing is posed and computed there at `f64` as if exact
+/// ([`ray_triangle`]). Two crossings are UNORDERED where either one's
+/// point lies within `K·ε` of the other's closed triangle, each read in
 /// that triangle's own coordinates on its own carried ray. The front is
-/// the least-`t` crossings and every crossing the band does not order
-/// against one of them, grouped by face ([`answer_of`]'s grouping):
+/// the least-`t` crossings and every crossing joined to them through a
+/// chain of unordered pairs — the closure, so whether a crossing is in
+/// it does not turn on which of two unordered crossings rounded nearer
+/// — grouped by face:
 ///
 /// - a front naming ONE face — the same `(node, body, face)` met on
 ///   several of its triangles, which is every ray across a triangle
@@ -1878,13 +1883,14 @@ pub fn pick_face<T: topo::AtRestPolicy + Decide>(
 ///   decides nothing: neither where the model sits nor the order the
 ///   targets were offered in can reach which faces it names.
 ///
-/// **The box cull prunes nothing the rule keeps.** A candidate is
-/// skipped, its crossing never computed, when its box is entered
-/// beyond the least `t` by more than the larger of its triangle's
-/// diameter and the least crossing's, plus the band, over `|dir|`: a
-/// crossing that ties with a least one lies within that reach of it,
-/// and once one candidate is skipped every later one is entered later
-/// still, so the least `t` is final.
+/// **The box cull prunes nothing the rule keeps.** A crossing joins the
+/// front only through a member it is unordered with, and two unordered
+/// crossings lie within the larger of their triangles' diameters plus
+/// `K·ε` of each other, and a crossing is never before its own box's
+/// entry. So a candidate whose box is entered beyond every member's
+/// parameter plus that reach (over `|dir|`) is set aside uncomputed;
+/// the set-aside candidates are asked again whenever the front grows,
+/// until a pass computes none of them.
 ///
 /// A poisoned/NaN ray is legal input: every crossing is refused and
 /// the answer is the typed miss.
@@ -1939,12 +1945,9 @@ pub fn pick_front<T: topo::AtRestPolicy + Decide>(
 
 /// **Whether `mark` is in front along `ray`**: offered to the band
 /// order beside every crossing of `targets` ([`pick_front`]'s rule),
-/// whether it is one of the front — the least `t`, or a point the band
-/// does not order against a least crossing. A mark and a crossing are
-/// ordered where the mark lies farther than `K·ε` from the crossing's
-/// closed triangle and the crossing's point farther than `K·ε` from the
-/// mark; a point of a drawn edge lies on its own faces, so they never
-/// hide it.
+/// whether it is one of the front. A mark and a crossing are unordered
+/// where the mark lies within `K·ε` of the crossing's closed triangle;
+/// a point of a drawn edge lies on its own faces, so they never hide it.
 ///
 /// # Errors
 ///
@@ -1974,14 +1977,12 @@ struct Crossed {
     t: f64,
     /// The triangle, in its target's coordinates.
     tri: [Point3<f64>; 3],
+    /// The triangle's diameter.
+    reach: f64,
 }
 
 /// The mark of a [`mark_in_front`] walk, read once.
 struct MarkRead {
-    /// The posed ray in the mark's coordinates.
-    ray: Ray,
-    /// The mark's point there.
-    point: Point3<f64>,
     /// The mark's parameter along the posed ray.
     t: f64,
     /// The mark's point read into each target's coordinates.
@@ -2034,7 +2035,7 @@ impl Walk {
         }
 
         let tolerance = eval.tolerance();
-        let apart = tolerance.k * tolerance.eps;
+        let shallowest = least_sine(tolerance);
         let (posed, t0) = posed_in_box(ray);
         let from = -t0;
         let rays: Vec<Ray> = targets
@@ -2047,28 +2048,17 @@ impl Walk {
             let ray = mark.on.map_or(posed, |on| on.ray_in_frame(&posed));
             let t = (mark.point - ray.origin).dot(ray.dir) / ray.dir.dot(ray.dir);
             let seen = mark.on.map_or(mark.point, |on| on.drawn_at(mark.point));
-            let in_target = targets
-                .iter()
-                .map(|target| match mark.on {
-                    Some(on) if on.same_frame(target) => mark.point,
-                    _ => target.in_mesh(seen),
-                })
-                .collect();
-            MarkRead {
-                ray,
-                point: mark.point,
-                t,
-                in_target,
-            }
+            let in_target = targets.iter().map(|target| target.in_mesh(seen)).collect();
+            MarkRead { t, in_target }
         });
 
         // Every target's candidates, one sequence in entry order: the
         // cull below argues over one parameter, and the targets' rays
         // share it.
-        let mut candidates: Vec<(usize, Candidate)> = Vec::new();
+        let mut waiting: Vec<(usize, Candidate)> = Vec::new();
         for (position, target) in targets.iter().enumerate() {
             let ray = &rays[position];
-            candidates.extend(
+            waiting.extend(
                 target
                     .pick
                     .candidates(ray)
@@ -2076,55 +2066,77 @@ impl Walk {
                     .map(|c| (position, c)),
             );
         }
-        candidates.sort_unstable_by(|(ta, a), (tb, b)| {
+        waiting.sort_unstable_by(|(ta, a), (tb, b)| {
             a.t_enter
                 .total_cmp(&b.t_enter)
                 .then(ta.cmp(tb))
                 .then(a.flat.cmp(&b.flat))
         });
 
-        // The least `t` met so far, and the largest diameter among the
-        // crossings met there.
-        let mut least: Option<(f64, f64)> = mark.as_ref().map(|mark| (mark.t, 0.0));
-        let mut met = Vec::new();
-        for (position, cand) in candidates {
-            let Some((tri, face)) = targets[position].pick.triangle(&cand) else {
-                // Unreachable: the trees were built over exactly the
-                // patches' triangles.
-                continue;
-            };
-            let reach = diameter(&tri.corners);
-            if let Some((t, wide)) = least
-                && cand.t_enter > t + (reach.max(wide) + 2.0 * apart) / length
-            {
-                // No crossing of this triangle ties with a least one or
-                // comes before it (docs): skipping it changes no answer.
-                continue;
-            }
-            let Some(t) = meet(&rays[position], &tri.corners, from, apart) else {
-                continue;
-            };
-            least = Some(match least {
-                Some((least_t, wide)) if least_t < t => (least_t, wide),
-                Some((least_t, wide)) if least_t == t => (t, wide.max(reach)),
-                _ => (t, reach),
-            });
-            met.push(Crossed {
-                target: position,
-                flat: cand.flat,
-                face,
-                t,
-                tri: tri.corners,
-            });
-        }
-        Ok(Self {
+        let mut walk = Self {
             posed,
             t0,
             rays,
-            apart,
-            met,
+            apart: tolerance.k * tolerance.eps,
+            met: Vec::new(),
             mark,
-        })
+        };
+        // The front's reach: its members' greatest parameter, and their
+        // greatest parameter plus their own triangle's diameter.
+        let mut reach = walk.reach(length);
+        loop {
+            let asked = waiting.len();
+            let mut aside = Vec::new();
+            for (position, cand) in waiting {
+                let Some((tri, face)) = targets[position].pick.triangle(&cand) else {
+                    // Unreachable: the trees were built over exactly the
+                    // patches' triangles.
+                    continue;
+                };
+                let across = diameter(&tri.corners);
+                if let Some((last, farthest)) = reach
+                    && cand.t_enter > (last + across / length).max(farthest) + walk.apart / length
+                {
+                    // No crossing of this triangle is unordered with a
+                    // member of the front as it stands (docs).
+                    aside.push((position, cand));
+                    continue;
+                }
+                if let Some(t) = meet(&walk.rays[position], &tri.corners, from, shallowest) {
+                    walk.met.push(Crossed {
+                        target: position,
+                        flat: cand.flat,
+                        face,
+                        t,
+                        tri: tri.corners,
+                        reach: across,
+                    });
+                    reach = walk.reach(length);
+                }
+            }
+            if aside.len() == asked || aside.is_empty() {
+                break;
+            }
+            waiting = aside;
+        }
+        Ok(walk)
+    }
+
+    /// The front's reach along the posed ray, `None` before anything is
+    /// met: the members' greatest parameter, and their greatest
+    /// parameter plus their own triangle's diameter over `length`.
+    fn reach(&self, length: f64) -> Option<(f64, f64)> {
+        let front = self.front();
+        if front.is_empty() {
+            return None;
+        }
+        let (mut last, mut farthest) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+        for i in front {
+            let across = self.met.get(i).map_or(0.0, |met| met.reach);
+            last = last.max(self.t(i));
+            farthest = farthest.max(self.t(i) + across / length);
+        }
+        Some((last, farthest))
     }
 
     /// The parameter of entry `i`: a crossing, or the mark at
@@ -2136,11 +2148,11 @@ impl Walk {
         }
     }
 
-    /// **Whether the band leaves entries `i` and `j` unordered**: each
-    /// one's point within `K·ε` of the other's closed triangle (or of
-    /// the mark's point), read in the other's own coordinates.
+    /// **Whether the band leaves entries `i` and `j` unordered**: two
+    /// crossings by [`unordered`]; the mark and a crossing where the
+    /// mark lies within `K·ε` of the crossing's closed triangle, read in
+    /// that triangle's coordinates.
     fn tied(&self, i: usize, j: usize) -> bool {
-        let near = |d: f64| d <= self.apart;
         match (self.met.get(i), self.met.get(j)) {
             (Some(a), Some(b)) => unordered(
                 &self.rays,
@@ -2148,17 +2160,16 @@ impl Walk {
                 (a.target, a.t, &a.tri),
                 (b.target, b.t, &b.tri),
             ),
-            (Some(a), None) | (None, Some(a)) => self.mark.as_ref().is_some_and(|mark| {
-                near(distance_to(mark.in_target[a.target], &a.tri))
-                    || near((at(&mark.ray, a.t) - mark.point).norm())
-            }),
+            (Some(a), None) | (None, Some(a)) => self
+                .mark
+                .as_ref()
+                .is_some_and(|mark| distance_to(mark.in_target[a.target], &a.tri) <= self.apart),
             (None, None) => true,
         }
     }
 
-    /// **The front**: the entries at the least `t`, and every entry the
-    /// band does not order against one of them ([`pick_front`]'s rule),
-    /// as positions — crossings, and the mark at `met.len()`.
+    /// **The front** ([`front_of`]) as positions — crossings, and the
+    /// mark at `met.len()`.
     fn front(&self) -> Vec<usize> {
         let entries = self.met.len() + usize::from(self.mark.is_some());
         let ts: Vec<f64> = (0..entries).map(|i| self.t(i)).collect();
@@ -2167,14 +2178,24 @@ impl Walk {
 }
 
 /// **The front of a set of crossings**: the positions at the least `t`,
-/// and every position `tied` to one of them, ascending. A function of
-/// the set: no position's place in the slice reaches it.
+/// and every position joined to one of them through a chain of `tied`
+/// pairs, ascending. A function of the set: no position's place in the
+/// slice reaches it, and a position joins it through any member, not
+/// only through the least.
 fn front_of(ts: &[f64], tied: impl Fn(usize, usize) -> bool) -> Vec<usize> {
     let least = ts.iter().copied().fold(f64::INFINITY, f64::min);
-    let firsts: Vec<usize> = (0..ts.len()).filter(|&i| ts[i] == least).collect();
-    (0..ts.len())
-        .filter(|&j| firsts.contains(&j) || firsts.iter().any(|&i| tied(i, j)))
-        .collect()
+    let mut inside: Vec<bool> = ts.iter().map(|&t| t == least).collect();
+    let mut open: Vec<usize> = (0..ts.len()).filter(|&i| inside[i]).collect();
+    while let Some(i) = open.pop() {
+        let joined: Vec<usize> = (0..ts.len())
+            .filter(|&j| !inside[j] && tied(i, j))
+            .collect();
+        for j in joined {
+            inside[j] = true;
+            open.push(j);
+        }
+    }
+    (0..ts.len()).filter(|&i| inside[i]).collect()
 }
 
 /// **The posed ray**: the caller's, with its origin moved forward to
@@ -2188,7 +2209,12 @@ fn front_of(ts: &[f64], tied: impl Fn(usize, usize) -> bool) -> Vec<usize> {
 /// rounding the run's admission rule fits inside the band's headroom
 /// (`crates/geom-core/README.md`, "Float rounding"); carried from a far
 /// eye it would round by the eye's distance. A ray that never enters
-/// the box meets nothing drawn, and is left as handed.
+/// the box meets nothing drawn, and is left as handed. That rests on
+/// everything drawn being inside the box: IDENTITY DI5 refuses a
+/// gesture that would carry a picture past it, and the frames written
+/// without a gesture are
+/// `work/vgeom/a-frame-written-without-a-gesture-is-not-asked-the-session-box.md`.
+#[doc(hidden)]
 #[must_use]
 pub fn posed_in_box(ray: &Ray) -> (Ray, f64) {
     let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
@@ -2234,20 +2260,34 @@ fn diameter(&[a, b, c]: &[Point3<f64>; 3]) -> f64 {
     (b - a).norm().max((c - b).norm()).max((a - c).norm())
 }
 
+/// **A triangle's corners in one order whatever order they came in**:
+/// ascending by `x`, then `y`, then `z` ([`f64::total_cmp`]), so every
+/// labelling of one triangle reads one normal, bit for bit.
+fn canonical(tri: &[Point3<f64>; 3]) -> [Point3<f64>; 3] {
+    let mut corners = *tri;
+    corners.sort_unstable_by(|p, q| {
+        p.x.total_cmp(&q.x)
+            .then(p.y.total_cmp(&q.y))
+            .then(p.z.total_cmp(&q.z))
+    });
+    corners
+}
+
 /// **How far `p` lies from the closed triangle**: from its plane where
 /// it projects inside, else from the nearest edge — a length, and
 /// continuous across the two arms. A triangle with no area is its three
 /// segments.
-fn distance_to(p: Point3<f64>, [a, b, c]: &[Point3<f64>; 3]) -> f64 {
-    let n = (*b - *a).cross(*c - *a);
+fn distance_to(p: Point3<f64>, tri: &[Point3<f64>; 3]) -> f64 {
+    let [a, b, c] = canonical(tri);
+    let n = (b - a).cross(c - a);
     let nn = n.dot(n);
-    let edges = [(*a, *b), (*b, *c), (*c, *a)];
+    let edges = [(a, b), (b, c), (c, a)];
     if nn > 0.0
         && edges
             .iter()
             .all(|&(x, y)| n.dot((y - x).cross(p - x)) >= 0.0)
     {
-        return n.dot(p - *a).abs() / nn.sqrt();
+        return n.dot(p - a).abs() / nn.sqrt();
     }
     edges
         .iter()
@@ -2264,15 +2304,29 @@ fn distance_to(p: Point3<f64>, [a, b, c]: &[Point3<f64>; 3]) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
-/// **The ray/triangle crossing**, at `f64` as if exact
-/// (`[simple.conditioned]`): the parameter at which `ray` crosses the
-/// CLOSED triangle at `t ≥ 0`, or `None`.
+/// **The least sine at which a ray crosses a plane** at `tolerance`:
+/// `SESSION_BOX_EXTENT / R`, with `R` the run's rounding reach
+/// ([`Tolerance::rounding_reach`], the one door it is read through).
 ///
-/// **The graze is decided first, at the band.** A ray whose height above
-/// the triangle's plane changes by at most `K·ε` across the triangle
-/// lies in that plane to within the band there, and does not cross it:
-/// that is a miss, and the faces the ray goes into answer. Only on the
-/// crossing arm does anything divide by the ray's slope to the plane.
+/// The lever this is the bound of is stated once, in the module docs.
+fn least_sine(tolerance: Tolerance) -> f64 {
+    geom_core::tolerance::SESSION_BOX_EXTENT / tolerance.rounding_reach()
+}
+
+/// **The ray/triangle crossing**, posed first and then computed at
+/// `f64` as if exact (`[simple.conditioned]`): the parameter at which
+/// `ray` crosses the CLOSED triangle at `t ≥ 0`, or `None`.
+///
+/// **The pose: a graze or a crossing.** The ray grazes the triangle's
+/// plane where the sine of its slope to the plane is below
+/// `SESSION_BOX_EXTENT / R` (the module docs) — where the crossing's quotient has a lever past the
+/// run's rounding reach — and a graze is a miss: the faces the ray goes
+/// into answer. The pose reads the plane's normal and the ray alone,
+/// so every triangle of one plane takes one pose at one ray, and the
+/// normal is read off the corners in one order (ascending by
+/// coordinate), so
+/// every labelling of a triangle takes one pose too. Only on the
+/// crossing arm does anything divide by the slope.
 ///
 /// **Then the ray's side of each edge**, the orientation
 /// `dir · ((p − o) × (q − o))` of the ray's line about the edge `p → q`:
@@ -2287,12 +2341,27 @@ fn distance_to(p: Point3<f64>, [a, b, c]: &[Point3<f64>; 3]) -> f64 {
 /// misses; so is a crossing whose parameter is not finite.
 #[must_use]
 pub fn ray_triangle(ray: &Ray, tri: &[Point3<f64>; 3], tolerance: Tolerance) -> Option<f64> {
-    meet(ray, tri, 0.0, tolerance.k * tolerance.eps)
+    meet(ray, tri, 0.0, least_sine(tolerance))
 }
 
-/// [`ray_triangle`] at parameters from `from` on, with `apart = K·ε`.
-fn meet(ray: &Ray, tri: &[Point3<f64>; 3], from: f64, apart: f64) -> Option<f64> {
-    let [a, b, c] = *tri;
+/// [`ray_triangle`] at parameters from `from` on — what [`pick_front`]
+/// asks of the posed ray, whose `from` is the caller's origin. **Test
+/// support**: the door a reference loop reads the posed ray with.
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn ray_triangle_from(
+    ray: &Ray,
+    tri: &[Point3<f64>; 3],
+    from: f64,
+    tolerance: Tolerance,
+) -> Option<f64> {
+    meet(ray, tri, from, least_sine(tolerance))
+}
+
+/// [`ray_triangle`] at parameters from `from` on, with the least sine
+/// a crossing is posed at.
+fn meet(ray: &Ray, tri: &[Point3<f64>; 3], from: f64, shallowest: f64) -> Option<f64> {
+    let [a, b, c] = canonical(tri);
     let d = ray.dir;
     let n = (b - a).cross(c - a);
     let (nn, dd) = (n.dot(n), d.dot(d));
@@ -2300,8 +2369,8 @@ fn meet(ray: &Ray, tri: &[Point3<f64>; 3], from: f64, apart: f64) -> Option<f64>
         return None;
     }
     let slope = n.dot(d);
-    let crosses_the_band = slope.abs() * diameter(tri) > apart * (nn * dd).sqrt();
-    if !crosses_the_band {
+    let crosses_the_plane = slope.abs() >= shallowest * (nn * dd).sqrt();
+    if !crosses_the_plane {
         return None;
     }
     let (pa, pb, pc) = (a - ray.origin, b - ray.origin, c - ray.origin);
@@ -2318,6 +2387,7 @@ fn meet(ray: &Ray, tri: &[Point3<f64>; 3], from: f64, apart: f64) -> Option<f64>
 /// **One face's share of an answer**: the face its members name, the
 /// least parameter among them, and where in the offered slice those
 /// readings come from.
+#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FaceAnswer<K> {
     /// The key every member of this group carries.
@@ -2335,7 +2405,9 @@ pub struct FaceAnswer<K> {
     pub members: usize,
 }
 
-/// **What the front says**, once [`answer_of`] has grouped it by face.
+/// **What the front says**, once `answer_of` has grouped it by face.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer<K> {
     /// Nothing crossed: the typed miss.
@@ -2346,6 +2418,7 @@ pub enum Answer<K> {
     Ambiguous(Vec<FaceAnswer<K>>),
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl<K> Answer<K> {
     /// The faces this answer names, in the order it lists them: none
     /// for the miss, one for a hit, the whole tie for a refusal.
@@ -2358,12 +2431,14 @@ impl<K> Answer<K> {
     }
 }
 
-/// **Whether the band leaves two crossings unordered**: each one's
+/// **Whether the band leaves two crossings unordered**: either one's
 /// point within `K·ε` (`apart`) of the other's closed triangle, the
 /// point read off the other's own ray at its own parameter — so a
 /// crossing is read in the coordinates of the triangle it is held
 /// against. Each crossing is `(its ray in rays, its parameter, its
-/// triangle)`.
+/// triangle)`. Both halves are needed: a steep crossing's point can lie
+/// within the band of a grazing face's triangle while that face's
+/// crossing, far along the ray, lies nowhere near the steep one's.
 fn unordered(
     rays: &[Ray],
     apart: f64,
@@ -2374,10 +2449,12 @@ fn unordered(
         || distance_to(at(&rays[ray_a], t_b), tri_a) <= apart
 }
 
-/// **One admitted crossing offered to [`answer_of`]**: which of the
+/// **One admitted crossing offered to `answer_of`**: which of the
 /// rays it was met on, its parameter there ([`ray_triangle`]), its
 /// triangle in that ray's coordinates, and the key saying which face
 /// it belongs to.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct Met<K> {
     /// Its ray's position in the rays offered.
@@ -2390,16 +2467,18 @@ pub struct Met<K> {
     pub face: K,
 }
 
-/// **THE rule, once**: the front of `met` ([`pick_front`]'s rule)
-/// grouped by the face each crossing names.
+/// **The door's rule for a reference loop** — test support: the front
+/// of `met` (`front_of` over `unordered`, [`pick_front`]'s rule)
+/// grouped by the face each crossing names (`grouped`), the same
+/// three functions the door runs.
 ///
 /// `rays` is one ray read into each set of coordinates a crossing was
 /// met in — every one the same ray, carried, so they share one
 /// parameter — and `met` every admitted crossing, in the order the
 /// caller wants the answer LISTED in. A reference loop keeps its own
-/// candidate ENUMERATION, which is what makes it a reference, and calls
-/// this for the rest, so the door and the reference run one rule.
+/// candidate ENUMERATION, which is what makes it a reference.
 /// Positions in the returned [`FaceAnswer`]s index `met`.
+#[cfg(any(test, feature = "test-support"))]
 pub fn answer_of<K: Clone + PartialEq>(
     rays: &[Ray],
     met: &[Met<K>],
@@ -2466,7 +2545,8 @@ mod tests {
     use crate::test_support::{aimed, det_and_conditioning, down_from};
 
     use super::{
-        Answer, MeshPick, MeshPickError, Met, PickMemo, PickTable, answer_of, ray_triangle,
+        Answer, MeshPick, MeshPickError, Met, PickMemo, PickTable, answer_of, least_sine,
+        ray_triangle,
     };
 
     fn band() -> Tolerance {
@@ -2548,17 +2628,13 @@ mod tests {
 
     // ---------------- the exact test's own rows ----------------
     //
-    /// Whether the ray's height above the triangle's plane changes by
-    /// less than twice `K·ε` across the triangle: within reach of the
-    /// band's graze, which these rows are not about.
+    /// Whether the ray is within twice the graze's sine of the
+    /// triangle's plane: within reach of the pose, which these rows are
+    /// not about.
     fn grazes(ray: &Ray, tri: &[Point3<f64>; 3]) -> bool {
         let n = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
-        let diameter = (tri[1] - tri[0])
-            .norm()
-            .max((tri[2] - tri[1]).norm())
-            .max((tri[0] - tri[2]).norm());
-        let rise = n.dot(ray.dir).abs() / (n.norm() * ray.dir.norm()) * diameter;
-        rise < 2.0 * band().k * band().eps
+        let sine = n.dot(ray.dir).abs() / (n.norm() * ray.dir.norm());
+        sine < 2.0 * least_sine(band())
     }
 
     /// The hit a well-conditioned interior crossing owes: met, at
@@ -2693,7 +2769,7 @@ mod tests {
     /// service's own candidate loop over [`MeshPick`]: the unit prism
     /// tessellated at δ = 0.01 and moved to a non-dyadic place, a
     /// target in the interior of its top cap, a ray descending onto it
-    /// at a slope from 1e-5 (or four bands over a unit, if steeper) to
+    /// at a slope from 1e-5 (or four times the graze's, if steeper) to
     /// 1e-1.5 — above the cap until it lands,
     /// so the cap is the first and only face on the way. The nearest
     /// accepted candidate is the cap at `reach`.
@@ -2716,10 +2792,9 @@ mod tests {
                 rng.range(0.15, 0.85) + off.y,
                 1.0 + off.z,
             );
-            // Down to a slope the band still reads as a crossing of a
-            // triangle a unit across.
-            let shallowest = (4.0 * band().k * band().eps).log10().max(-5.0);
-            let slope = 10f64.powf(rng.range(shallowest, -1.5));
+            // Down to a slope four times the graze's.
+            let shallowest = (4.0 * least_sine(band())).log10().max(-5.0);
+            let slope = 10f64.powf(rng.range(shallowest, shallowest.max(-1.5)));
             let theta = rng.range(0.0, std::f64::consts::TAU);
             let dir = Vec3::new(theta.cos(), theta.sin(), -slope);
             let reach = rng.range(0.5, 3.0);
@@ -2792,9 +2867,10 @@ mod tests {
 
     /// **The verdict does not read the corners' labelling.** Random
     /// triangles and rays aimed at a corner, a point of an edge, or a
-    /// point inside or just outside, transverse to the plane: all six
-    /// labellings of the corners give one verdict. Shape: counterexample
-    /// search.
+    /// point inside or just outside — transverse to the plane, or at a
+    /// slope within a few ulps of the graze's sine, where the pose turns
+    /// on the normal's last bits: all six labellings of the corners give
+    /// one verdict. Shape: counterexample search.
     #[test]
     fn every_labelling_of_a_triangle_gets_one_verdict() {
         let mut rng = fuzz::start("pick: a relabelled triangle");
@@ -2810,7 +2886,17 @@ mod tests {
                 2 => a + e1 * rng.range(0.0, 0.5) + e2 * rng.range(0.0, 0.5),
                 _ => a + e1 * rng.range(-0.1, 1.1) + e2 * rng.range(-0.1, 1.1),
             };
-            let dir = e1.cross(e2) + e1 * rng.range(-1.0, 1.0) + e2 * rng.range(-1.0, 1.0);
+            let normal = e1.cross(e2);
+            let normal = normal * (1.0 / normal.norm());
+            let dir = if rng.below(2) == 0 {
+                normal + e1 * rng.range(-1.0, 1.0) + e2 * rng.range(-1.0, 1.0)
+            } else {
+                // A slope at the graze's sine, to a few ulps of it, where
+                // the pose turns on the normal's rounding.
+                let along = e1 * (1.0 / e1.norm());
+                let sine = least_sine(band()) * rng.range(1.0 - 1e-14, 1.0 + 1e-14);
+                along * (1.0 - sine * sine).sqrt() + normal * sine
+            };
             let ray = aimed(target, dir, rng.range(0.5, 4.0));
             let verdicts: Vec<bool> = [
                 [a, b, c],
@@ -2835,7 +2921,8 @@ mod tests {
     /// **A ray down a shared edge is never lost between its two
     /// triangles**: the edge's orientation is computed as exact
     /// negatives from either side, so a ray onto a rounded point of the
-    /// edge is met by one triangle or both. Shape: counterexample search.
+    /// edge is met by one triangle or both (where the ray crosses their
+    /// planes, rather than grazing them). Shape: counterexample search.
     #[test]
     fn a_ray_onto_a_shared_edge_meets_one_of_its_triangles() {
         let mut rng = fuzz::start("pick: a ray onto a shared edge");
@@ -2853,6 +2940,9 @@ mod tests {
             let s = p + e * rng.unit() - across * rng.range(0.2, 1.0);
             let along = p + e * rng.unit();
             let ray = aimed(along, dir, rng.range(0.5, 4.0));
+            if grazes(&ray, &[p, q, r]) || grazes(&ray, &[q, p, s]) {
+                continue;
+            }
             let met = [[p, q, r], [q, p, s]].map(|tri| ray_triangle(&ray, &tri, band()));
             assert!(
                 met.iter().any(Option::is_some),
@@ -2862,72 +2952,263 @@ mod tests {
         }
     }
 
-    /// **The graze is decided at the band, and is a miss**: a ray whose
-    /// height above the triangle's plane changes by at most `K·ε` across
-    /// the triangle lies in it to within the band; one whose height
-    /// changes by more crosses it.
-    #[test]
-    fn a_ray_within_the_band_of_the_plane_is_a_graze() {
-        let tri = [
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(1.0, 0.0, 0.0),
-            Point3::new(0.0, 1.0, 0.0),
-        ];
-        let apart = band().k * band().eps;
-        let diameter = 2.0_f64.sqrt();
-        let target = Point3::new(0.25, 0.25, 0.0);
-        let at_slope = |h: f64| aimed(target, Vec3::new(1.0, 0.0, -h), 1.0);
-        assert_eq!(
-            ray_triangle(&at_slope(0.5 * apart / diameter), &tri, band()),
-            None,
-            "a graze inside the band"
-        );
-        let t = ray_triangle(&at_slope(4.0 * apart / diameter), &tri, band())
-            .expect("a ray beyond the band crosses");
-        assert!((t - 1.0).abs() < 1e-6, "met at its reach: {t}");
+    /// A ray through `target` from `reach` back, along the plane
+    /// `z = target.z` in `x`, descending at the slope whose sine is
+    /// `sine`.
+    fn sloped(target: Point3<f64>, sine: f64, reach: f64) -> Ray {
+        aimed(
+            target,
+            Vec3::new((1.0 - sine * sine).sqrt(), 0.0, -sine),
+            reach,
+        )
     }
 
-    /// **Two crossings within `K·ε` of each other's triangles are a tie,
-    /// and beyond it are ordered**, whatever order they are offered in:
-    /// two parallel triangles of two faces a ray crosses square on.
+    /// **A plane's pose is its slope, whatever its triangles' size**: a
+    /// triangle a seventh of a micrometre across and one a metre across,
+    /// in one plane, take one verdict at every slope — a crossing at and
+    /// above the graze's sine, a miss below it — at the run's ε, and
+    /// across the angles a small triangle inside a planar face is seen
+    /// at (1.6°, 0.55°, 0.0055°). The slopes bracket the bound at 0.7 and
+    /// 1.4 of it, so a bound off by a factor of two either way reds the
+    /// row.
     #[test]
-    fn the_band_orders_two_faces_beyond_k_eps_and_ties_them_within() {
+    fn a_planes_pose_is_its_slope_whatever_its_triangles_size() {
+        let at = Point3::new(0.25, 0.25, 0.5);
+        let big = [
+            Point3::new(0.0, 0.0, 0.5),
+            Point3::new(1.0, 0.0, 0.5),
+            Point3::new(0.0, 1.0, 0.5),
+        ];
+        let leg = 1.0e-7;
+        let small = [
+            Point3::new(at.x - leg / 3.0, at.y - leg / 3.0, 0.5),
+            Point3::new(at.x + 2.0 * leg / 3.0, at.y - leg / 3.0, 0.5),
+            Point3::new(at.x - leg / 3.0, at.y + 2.0 * leg / 3.0, 0.5),
+        ];
+        let bound = least_sine(band());
+        let degrees = |d: f64| d.to_radians().sin();
+        let slopes = [
+            0.7 * bound,
+            1.4 * bound,
+            degrees(1.6),
+            degrees(0.55),
+            degrees(0.0055),
+        ];
+        for sine in slopes {
+            let ray = sloped(at, sine, 1.0);
+            let crosses = sine >= bound;
+            for (tri, what) in [(&big, "a metre"), (&small, "a seventh of a micrometre")] {
+                let met = ray_triangle(&ray, tri, band());
+                assert_eq!(
+                    met.is_some(),
+                    crosses,
+                    "a triangle {what} across at sine {sine:e} (the graze's {bound:e}): {met:?}"
+                );
+                if let Some(t) = met {
+                    assert!((t - 1.0).abs() < 1e-6, "met at its reach: {t}");
+                }
+            }
+        }
+    }
+
+    /// **A floor grazed before its far edge does not answer for the
+    /// wall past it.** A floor a hundred metres across, crossed a little
+    /// before its far edge, and a small wall square on to the ray past
+    /// that edge, both some hundreds of metres from the origin.
+    ///
+    /// - Below the graze's sine the floor's crossing has a lever past
+    ///   the rounding reach, it is a graze, and the wall answers.
+    /// - From four times the graze's sine (at most half; and steep
+    ///   enough that the gap below fits the floor) the floor is crossed,
+    ///   and the wall is set far enough past it — ten bands of height
+    ///   above the floor — that the band orders them: the floor answers.
+    ///
+    /// Each expectation is the construction's, at a margin no rounding
+    /// of the scene reaches. Shape: counterexample search.
+    #[test]
+    fn a_floor_grazed_before_its_far_edge_does_not_answer_for_the_wall_past_it() {
+        let mut rng = fuzz::start("pick: a grazed floor and a wall");
         let apart = band().k * band().eps;
-        let ray = down_from(0.25, 0.25, 2.0);
-        let at = |z: f64| {
-            [
-                Point3::new(0.0, 0.0, z),
-                Point3::new(1.0, 0.0, z),
-                Point3::new(0.0, 1.0, z),
-            ]
-        };
-        for (gap, tied) in [(0.5 * apart, true), (0.0, true), (2.0 * apart, false)] {
-            let near = at(1.0);
-            let far = at(1.0 - gap);
-            let met = |tri: &[Point3<f64>; 3]| ray_triangle(&ray, tri, band()).expect("crossed");
-            for order in [
-                [(near, "near"), (far, "far")],
-                [(far, "far"), (near, "near")],
-            ] {
-                let offered: Vec<Met<&str>> = order
-                    .iter()
-                    .map(|&(tri, face)| Met {
+        let bound = least_sine(band());
+        for _ in 0..fuzz::scaled(400) {
+            let centre = Point3::new(
+                rng.range(-400.0, 400.0),
+                rng.range(-400.0, 400.0),
+                rng.range(-400.0, 400.0),
+            );
+            let size = 100.0;
+            // The floor in z = centre.z, its far edge the line x = centre.x.
+            let floor = [
+                centre + Vec3::new(-size, -size, 0.0),
+                centre + Vec3::new(0.0, size, 0.0),
+                centre + Vec3::new(0.0, -size, 0.0),
+            ];
+            let grazed = rng.below(2) == 0;
+            let sine = if grazed {
+                bound * rng.range(0.05, 0.5)
+            } else {
+                (bound * rng.range(4.0, 50.0))
+                    .max(20.0 * apart / size)
+                    .min(0.5)
+            };
+            let dir = Vec3::new((1.0 - sine * sine).sqrt(), 0.0, -sine);
+            // Where the ray reaches the floor's plane, short of its edge,
+            // and how far past that the wall stands.
+            let gap = (10.0 * apart / sine).min(0.5 * size);
+            let before = gap * rng.range(0.1, 0.9);
+            let crossing = centre + Vec3::new(-before, rng.range(-0.5, 0.5), 0.0);
+            let wall_at = crossing + dir * gap;
+            let across = Vec3::new(0.0, 1.0, 0.0) * 0.01;
+            let up = Vec3::new(sine, 0.0, (1.0 - sine * sine).sqrt()) * 0.01;
+            let wall = [wall_at - across - up, wall_at + across - up, wall_at + up];
+            let ray = aimed(crossing, dir, 3.0);
+            let offered: Vec<Met<&str>> = [(floor, "floor"), (wall, "wall")]
+                .into_iter()
+                .filter_map(|(tri, face)| {
+                    let t = ray_triangle(&ray, &tri, band())?;
+                    Some(Met {
                         ray: 0,
-                        t: met(&tri),
+                        t,
                         tri,
                         face,
                     })
-                    .collect();
-                match answer_of(&[ray], &offered, band()) {
-                    Answer::Ambiguous(faces) if tied => {
-                        assert_eq!(faces.len(), 2, "both faces at a gap of {gap:e}");
+                })
+                .collect();
+            let want = if grazed { "wall" } else { "floor" };
+            match answer_of(&[ray], &offered, band()) {
+                Answer::One(face) => assert_eq!(
+                    face.face,
+                    want,
+                    "sine {sine:e} (the graze's {bound:e}) at {centre:?}; {}",
+                    fuzz::replay()
+                ),
+                other => panic!(
+                    "one face is in front at sine {sine:e} (the graze's {bound:e}) at \
+                     {centre:?}: {other:?}; {}",
+                    fuzz::replay()
+                ),
+            }
+        }
+    }
+
+    /// Three crossings square on to a ray down `z`, of `faces`, at the
+    /// heights `zs`.
+    fn stacked(zs: [f64; 3], faces: [&'static str; 3]) -> (Ray, Vec<Met<&'static str>>) {
+        let ray = down_from(0.25, 0.25, 2.0);
+        let met = zs
+            .into_iter()
+            .zip(faces)
+            .map(|(z, face)| {
+                let tri = [
+                    Point3::new(0.0, 0.0, z),
+                    Point3::new(1.0, 0.0, z),
+                    Point3::new(0.0, 1.0, z),
+                ];
+                Met {
+                    ray: 0,
+                    t: ray_triangle(&ray, &tri, band()).expect("square on"),
+                    tri,
+                    face,
+                }
+            })
+            .collect();
+        (ray, met)
+    }
+
+    /// **The front is closed under unordered pairs**: crossings A, B, C
+    /// a little over half a band apart in turn, so A and B are
+    /// unordered, B and C are, and A and C are not. Whichever of the
+    /// three is least, the front holds all three, so the answer does not
+    /// turn on which of two unordered crossings rounded nearer: A and B
+    /// of one face and C of another refuse, whatever order they are
+    /// offered in.
+    #[test]
+    fn the_front_is_closed_under_unordered_pairs() {
+        let apart = band().k * band().eps;
+        let step = 0.7 * apart;
+        for zs in [
+            [1.0, 1.0 - step, 1.0 - 2.0 * step],
+            [1.0 - step, 1.0, 1.0 + step],
+        ] {
+            let (ray, mut met) = stacked(zs, ["F", "F", "G"]);
+            for _ in 0..3 {
+                met.rotate_left(1);
+                match answer_of(&[ray], &met, band()) {
+                    Answer::Ambiguous(faces) => {
+                        let mut named: Vec<&str> = faces.iter().map(|f| f.face).collect();
+                        named.sort_unstable();
+                        assert_eq!(named, ["F", "G"], "heights {zs:?}");
                     }
-                    Answer::One(face) if !tied => {
-                        assert_eq!(face.face, "near", "the nearer face at a gap of {gap:e}");
-                    }
-                    other => panic!("a gap of {gap:e} answered {other:?}"),
+                    other => panic!("heights {zs:?}: the chain is one front: {other:?}"),
                 }
             }
+        }
+    }
+
+    /// A steep small triangle square on to `x` at the origin, and a wide
+    /// floor in `z = 0`, for the two unordered-pair rows below.
+    fn steep_and_floor(h: f64) -> ([Point3<f64>; 3], [Point3<f64>; 3]) {
+        let steep = [
+            Point3::new(0.0, -0.01, h - 0.01),
+            Point3::new(0.0, 0.01, h - 0.01),
+            Point3::new(0.0, 0.0, h + 0.01),
+        ];
+        let floor = [
+            Point3::new(-1.0, -1.0, 0.0),
+            Point3::new(1.0, -1.0, 0.0),
+            Point3::new(0.0, 1.0, 0.0),
+        ];
+        (steep, floor)
+    }
+
+    /// The answer over a steep crossing and a floor crossing on `ray`.
+    fn steep_against_floor(ray: &Ray, h: f64) -> Answer<&'static str> {
+        let (steep, floor) = steep_and_floor(h);
+        let offered: Vec<Met<&str>> = [(steep, "steep"), (floor, "floor")]
+            .into_iter()
+            .map(|(tri, face)| Met {
+                ray: 0,
+                t: ray_triangle(ray, &tri, band()).expect("both are crossed"),
+                tri,
+                face,
+            })
+            .collect();
+        answer_of(&[*ray], &offered, band())
+    }
+
+    /// **A steep crossing within the band of a floor met later is
+    /// unordered with it.** The ray passes the steep triangle half a
+    /// band above the floor, then sinks to the floor at four times the
+    /// graze's slope (a thousandth at least), so far along that the floor's crossing is nowhere
+    /// near the steep triangle: only the steep point read against the
+    /// floor's triangle sees the tie.
+    #[test]
+    fn a_steep_crossing_within_the_band_of_a_floor_met_later_ties_with_it() {
+        let apart = band().k * band().eps;
+        let h = 0.5 * apart;
+        let sine = (4.0 * least_sine(band())).max(1e-3);
+        let ray = sloped(Point3::new(0.0, 0.0, h), sine, 0.5);
+        match steep_against_floor(&ray, h) {
+            Answer::Ambiguous(faces) => assert_eq!(faces.len(), 2),
+            other => panic!("the steep crossing lies on the floor's band: {other:?}"),
+        }
+    }
+
+    /// **A floor crossing met before a steep one within its band is
+    /// unordered with it** — the row above mirrored: the ray rises from
+    /// the floor at four times the graze's slope and passes the steep
+    /// triangle half a band above it, so only the LATER point read
+    /// against the EARLIER triangle sees the tie.
+    #[test]
+    fn a_floor_crossing_met_before_a_steep_one_in_its_band_ties_with_it() {
+        let apart = band().k * band().eps;
+        let h = 0.5 * apart;
+        let sine = (4.0 * least_sine(band())).max(1e-3);
+        let rising = Vec3::new((1.0 - sine * sine).sqrt(), 0.0, sine);
+        let ray = aimed(Point3::new(0.0, 0.0, h), rising, 0.5);
+        match steep_against_floor(&ray, h) {
+            Answer::Ambiguous(faces) => assert_eq!(faces.len(), 2),
+            other => panic!("the steep crossing lies on the floor's band: {other:?}"),
         }
     }
 

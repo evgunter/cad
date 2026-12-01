@@ -55,16 +55,29 @@ synthetic. That makes it an interval and error propagation question
 row names, an exact fallback for uncertified candidates only, is
 unchanged.
 
-## Closed by `vgeom/pick-band` (2026-11-30)
+## Closed by `vgeom/pick-band` (PR 7928, 2026-12-01)
 
 The certified determinant is gone. Ev's ruling on PR 7793 decides a
-grazing ray as a graze at the band first: a ray whose height above a
-triangle's plane changes by at most `K·ε` across the triangle lies in
-that plane to within the band and does not cross it, and only on the
-crossing arm does anything divide by the slope
-(`crates/editor-core/src/resolve/pick.rs`, `ray_triangle`; pinned by
-`a_ray_within_the_band_of_the_plane_is_a_graze`). The residue this row
-names — a ray within rounding of a plane crossing its open interior —
-is inside that band, so its miss is now the ruled answer rather than a
-cost of a certificate; `crates/viewer/tests/review_pick_r2.rs`, which
-measured the old refusal, is deleted.
+grazing ray as a graze first, and the review of PR 7928 settled what
+decides it: the README's "Re-posing, never charging". A crossing's
+parameter is the point's height above the plane over the sine of the
+ray's slope to it, so a rounding of that height on in-box coordinates
+moves the crossing by the rounding over the sine; the quotient's lever
+is `SESSION_BOX_EXTENT / sin`, and a ray whose lever passes the run's
+rounding reach `R` — `sin < box / R` — grazes the plane
+(`crates/editor-core/src/resolve/pick.rs`, `ray_triangle`).
+
+**What the graze arm answers: a miss.** The triangle is not crossed,
+and the faces the ray goes into answer, or nothing. The pose reads the
+plane's normal and the ray alone, so every triangle of one plane takes
+one pose at one ray, whatever its size, and every labelling of a
+triangle takes one pose. The residue this row names — a ray within
+rounding of a plane crossing its open interior — is inside that pose,
+so its miss is the ruled answer rather than a cost of a certificate.
+At the default ε the graze is the slopes below about 0.0113°; at ε =
+1e-6, below about 1.1e-5°; at ε = 1e-12, near the run's admission
+floor, below about 11.4°. Pinned by
+`a_planes_pose_is_its_slope_whatever_its_triangles_size` and
+`a_floor_grazed_before_its_far_edge_does_not_answer_for_the_wall_past_it`;
+`crates/viewer/tests/review_pick_r2.rs`, which measured the old
+refusal, is deleted.

@@ -2141,9 +2141,8 @@ fn the_agreement_check_compares_faces_and_ignores_answers_nobody_asked_for() {
     assert_eq!(report.from_ray, vec![face.clone()]);
     assert!(report.to_string().contains("disagree"));
 
-    // **A certified tie the id pass chose inside is NOT a
-    // disagreement.** The kernel said these two faces cannot be
-    // ordered; the rasterizer picking one of them is depth rounding,
+    // **A tie the id pass chose inside is NOT a disagreement.** The
+    // kernel said the band does not order these two faces; the rasterizer picking one of them is depth rounding,
     // not a contradiction. A name from OUTSIDE the tie still is one,
     // and the sentence says the ray path was tied.
     let others: Vec<_> = index

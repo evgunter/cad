@@ -7,7 +7,7 @@
 //!   picture's parts — answers what an EXHAUSTIVE walk of every
 //!   candidate box the ray meets answers: the one hit, the miss, or the
 //!   whole LIST of a refusal, face for face, at the same parameter and
-//!   point. The exhaustive walk calls `ray_triangle` and `answer_of`,
+//!   point. The exhaustive walk calls `ray_triangle_from` and `answer_of`,
 //!   the door's own leaves, so it restates neither the crossing nor the
 //!   band order: what it does not have is the box cull, which is
 //!   exactly what is under test. A culled candidate is a face the front
@@ -30,7 +30,7 @@ use editor_core::test_support::listed;
 
 // ---------------------------------------------------------------
 // The exhaustive walk is `common::corpus_pick`'s `FlatReference`: every
-// candidate box the ray meets, through `ray_triangle` and the door's
+// candidate box the ray meets, through `ray_triangle_from` and the door's
 // own `answer_of`. No cull, no order of its own.
 // ---------------------------------------------------------------
 

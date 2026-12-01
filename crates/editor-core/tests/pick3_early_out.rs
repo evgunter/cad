@@ -23,7 +23,7 @@ test_utils::gated_to![
 use crate::fixture;
 
 use bvh::Ray;
-use editor_core::resolve::ray_triangle;
+use editor_core::resolve::{Mark, mark_in_front, ray_triangle};
 use editor_core::test_support::down_from;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, HitTestError, MeshPick, Node, PickHit, PickTarget,
@@ -175,6 +175,31 @@ impl Door {
             .collect();
         pick_face(&self.ev, &targets, ray)
     }
+
+    /// Whether `point`, in the ray's coordinates, is in front along
+    /// `ray` beside one target per group (`mark_in_front`).
+    fn shows(
+        &self,
+        groups: &[&[[Point3<f64>; 3]]],
+        first_patch: &[usize],
+        ray: &Ray,
+        point: Point3<f64>,
+    ) -> bool {
+        let meshes: Vec<Mesh> = groups
+            .iter()
+            .zip(first_patch)
+            .map(|(g, &p)| mesh_over(&self.base, g, p))
+            .collect();
+        let picks: Vec<MeshPick> = meshes
+            .iter()
+            .map(|m| MeshPick::build(m).expect("the triangles index"))
+            .collect();
+        let targets: Vec<PickTarget<'_>> = picks
+            .iter()
+            .map(|p| PickTarget::new(&self.ev, self.node, 0, p))
+            .collect();
+        mark_in_front(&self.ev, &targets, ray, &Mark { on: None, point }).expect("no error")
+    }
 }
 
 /// The names the refusal lists, in its own order.
@@ -189,6 +214,11 @@ fn band() -> Tolerance {
 /// `K·ε`, beyond which the band orders two points.
 fn apart() -> f64 {
     band().k * band().eps
+}
+
+/// The graze's sine: `SESSION_BOX_EXTENT / R`.
+fn graze() -> f64 {
+    geom_core::tolerance::SESSION_BOX_EXTENT / band().rounding_reach()
 }
 
 fn met(ray: &Ray, tri: &[Point3<f64>; 3], what: &str) -> f64 {
@@ -245,33 +275,35 @@ fn the_band_orders_two_faces_beyond_k_eps_and_ties_them_within() {
 }
 
 /// **The box cull keeps a crossing the band ties with the least one,
-/// far along the ray.** A wide face crossed at a slope just steep enough
-/// not to be a graze, and a small steep face a quarter of the wide one's
-/// diameter further along — where the ray is still within half the band
-/// of the wide face's plane, over its triangle. The band does not order
+/// far along the ray.** A wide face crossed at four times the graze's
+/// slope, and a small steep face past the crossing where the ray is
+/// still within half a band of the wide face's plane — further along
+/// than ten of the small face's own diameters. The band does not order
 /// the two, so the door refuses with both; a cull that read only the
 /// small triangle's own extent would skip it and answer the wide face.
 #[test]
 fn the_cull_keeps_a_crossing_the_band_ties_far_along_the_ray() {
     let door = Door::new("pick_band_far_tie");
     let wide = flat(-10.0, -10.0, 0.0, 20.0);
-    let reach = 20.0 * 2.0_f64.sqrt();
-    let slope = 2.0 * apart() / reach;
-    let along = reach / 4.0;
+    let slope = (4.0 * graze()).min(0.5);
+    let along = 0.5 * apart() / slope;
+    let side = 0.05 * along;
     let ray = Ray {
         origin: Point3::new(1.0, 0.0, slope),
         dir: Vec3::new(-1.0, 0.0, -slope),
     };
+    // Centred where the ray passes, half a band under the wide face.
+    let low = -slope * along;
     let small = [
-        Point3::new(-along, -0.5, -1.0),
-        Point3::new(-along, 0.5, -1.0),
-        Point3::new(-along, 0.0, 1.0),
+        Point3::new(-along, -side, low - side),
+        Point3::new(-along, side, low - side),
+        Point3::new(-along, 0.0, low + side),
     ];
     let t_wide = met(&ray, &wide, "the wide face");
     let t_small = met(&ray, &small, "the small face");
     assert!(
-        t_small - t_wide > 4.0,
-        "the premise: the small face is far along the ray ({t_wide}, {t_small})"
+        t_small - t_wide > 8.0 * side,
+        "the premise: the small face is further along than its own size ({t_wide}, {t_small})"
     );
     let hits = door.tied(&[&[wide], &[small]], &[0, 1], &ray);
     assert_eq!(hits.len(), 2, "both faces: {:?}", named(&hits));
@@ -438,6 +470,89 @@ fn a_target_drawn_back_onto_its_twin_ties_with_it() {
     match answer {
         Err(HitTestError::Ambiguous { hits }) => {
             assert_eq!(hits.len(), 2, "both faces: {:?}", named(&hits));
+        }
+        other => panic!("the twins are one place: {other:?}"),
+    }
+}
+
+/// **The cull keeps a crossing half a band behind a tiny one.** Two
+/// triangles a hundredth of a band across, of two faces, square on to
+/// the ray half a band apart: the band does not order them, so the door
+/// refuses with both. A cull that read their diameters without the band
+/// would set the second aside and answer the first.
+#[test]
+fn the_cull_keeps_a_crossing_half_a_band_behind_a_tiny_one() {
+    let door = Door::new("pick_band_tiny_pair");
+    let leg = 0.01 * apart();
+    let near = flat(0.25 - leg / 3.0, 0.25 - leg / 3.0, 1.0, leg);
+    let far = flat(0.25 - leg / 3.0, 0.25 - leg / 3.0, 1.0 - 0.5 * apart(), leg);
+    let ray = down_from(0.25, 0.25, 2.0);
+    let hits = door.tied(&[&[near], &[far]], &[0, 1], &ray);
+    assert_eq!(hits.len(), 2, "both faces: {:?}", named(&hits));
+}
+
+/// **A point on a face, off the ray, is not hidden by that face**, and a
+/// point a millimetre behind it is. The face is tilted, so the ray
+/// crosses it before it reaches the point's own parameter; what keeps
+/// the point in front is that it lies on the face's triangle.
+#[test]
+fn a_point_on_a_face_off_the_ray_is_not_hidden_by_it() {
+    let door = Door::new("pick_band_mark_on_face");
+    // The plane z = 1 + x/2, over the origin.
+    let tilted = [
+        Point3::new(-1.0, -1.0, 0.5),
+        Point3::new(1.0, -1.0, 1.5),
+        Point3::new(0.0, 1.0, 1.0),
+    ];
+    let ray = down_from(0.0, 0.0, 2.0);
+    let on = Point3::new(-0.001, 0.0, 1.0 - 0.0005);
+    assert!(
+        door.shows(&[&[tilted]], &[0], &ray, on),
+        "the point lies on the face"
+    );
+    let behind = Point3::new(-0.001, 0.0, 1.0 - 0.0005 - 0.001);
+    assert!(
+        !door.shows(&[&[tilted]], &[0], &ray, behind),
+        "a point behind the face is hidden"
+    );
+}
+
+/// **A far eye reads a drawn twin as its twin.** One target is drawn
+/// under a turned pose and its inverse, composed, and the eye is a
+/// trillion metres back along the ray: the ray is posed where it enters
+/// the session box before it is carried, so the carry rounds as an
+/// in-box one does and the twins tie. Carried from the eye, the
+/// composition's rounding times the eye's distance sets the twins
+/// apart.
+#[test]
+fn a_far_eye_reads_a_drawn_twin_as_its_twin() {
+    let door = Door::new("pick_band_far_eye_twin");
+    let tri = flat(0.0, 0.0, 0.5, 1.0);
+    let dir = Vec3::new(0.0109177547684072, 0.0136332019389465, -0.6497715990543889);
+    let on = Point3::new(0.1937163044692767, 0.2994268491213239, 0.5);
+    let ray = Ray {
+        origin: on - dir * 1.0e12,
+        dir,
+    };
+    let away = Vec3::new(-423.0, 395.375, 177.0);
+    let axis = Vec3::new(0.3, -0.5, 0.8);
+    let turn = |angle: f64| Affine3::rotation_about_axis(Point3::origin(), axis, angle);
+    let composed = turn(-0.7)
+        * Affine3::translation(Vec3::new(-away.x, -away.y, -away.z))
+        * Affine3::translation(away)
+        * turn(0.7);
+    let groups: [&[[Point3<f64>; 3]]; 2] = [&[tri], &[tri]];
+    match door.drawn(&groups, &[0, 1], &[None, Some(composed)], &ray) {
+        Err(HitTestError::Ambiguous { hits }) => {
+            assert_eq!(hits.len(), 2, "both faces: {:?}", named(&hits));
+            for hit in &hits {
+                // The handed ray passes `on` only to its origin's own
+                // rounding, a trillion metres out: a few micrometres.
+                assert!(
+                    (hit.point - on).norm() < 1e-4,
+                    "at the twins' point, on the ray as handed: {hit:?}"
+                );
+            }
         }
         other => panic!("the twins are one place: {other:?}"),
     }

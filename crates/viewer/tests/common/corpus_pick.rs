@@ -14,7 +14,7 @@
 //! - [`FlatReference`] **does.** It is the second implementation
 //!   `index_memo` and `pick3_acceptance` compare `PickIndex::pick`
 //!   against, and it shares nothing with the door but the door's two
-//!   leaf callables and its carry (`ray_triangle` for the crossing,
+//!   leaf callables and its carry (`ray_triangle_from` for the crossing,
 //!   `answer_of` for the band order and the face grouping, and the
 //!   posed ray each target reads, `posed_in_box` and
 //!   `PickTarget::ray_in_frame`): it reads the index's MESHES and none
@@ -29,7 +29,7 @@
 //!   answer.
 
 use bvh::{Aabb, Bvh, Ray};
-use editor_core::resolve::{Met, answer_of, posed_in_box, ray_triangle};
+use editor_core::resolve::{Met, answer_of, posed_in_box, ray_triangle_from};
 use editor_core::{DocEdit, Evaluation, Formula, PickTarget, ProfileDoc, RecipeNodeId, SlotId};
 use pncad::geom_core::{Point3, Tol, Tolerance, Vec3};
 use viewer::pickindex::PickIndex;
@@ -146,7 +146,7 @@ impl<'a> FlatReference<'a> {
     /// ray: EVERY candidate box the ray meets is tested, part by part
     /// and, within a part, in flat triangle order — the order `pick_face`
     /// lists a refusal's faces in.
-    fn met(&self, rays: &[Ray]) -> Vec<(FlatHit, Met<(usize, usize)>)> {
+    fn met(&self, rays: &[Ray], from: f64) -> Vec<(FlatHit, Met<(usize, usize)>)> {
         let mut met = Vec::new();
         for (part, flat) in self.parts.iter().enumerate() {
             let ray = &rays[part];
@@ -159,7 +159,7 @@ impl<'a> FlatReference<'a> {
             items.sort_unstable();
             for item in items {
                 let tri = flat.corners[item];
-                let Some(t) = ray_triangle(ray, &tri, self.tolerance) else {
+                let Some(t) = ray_triangle_from(ray, &tri, from, self.tolerance) else {
                     continue;
                 };
                 let (patch, _) = flat.owner[item];
@@ -188,7 +188,7 @@ impl<'a> FlatReference<'a> {
     /// points of the ray as handed.
     pub fn every(&self, ray: &Ray) -> Vec<FlatHit> {
         let (posed, t0, rays) = self.read(ray);
-        self.met(&rays)
+        self.met(&rays, -t0)
             .into_iter()
             .map(|(hit, _)| FlatHit {
                 t: t0 + hit.t,
@@ -209,7 +209,7 @@ impl<'a> FlatReference<'a> {
     /// What is this reference's own is the enumeration.
     pub fn pick(&self, ray: &Ray) -> (Vec<FlatHit>, usize) {
         let (posed, t0, rays) = self.read(ray);
-        let met = self.met(&rays);
+        let met = self.met(&rays, -t0);
         let offered: Vec<Met<(usize, usize)>> = met.iter().map(|(_, m)| *m).collect();
         let faces = answer_of(&rays, &offered, self.tolerance).faces();
         let tied = faces.iter().map(|face| face.members).sum();
