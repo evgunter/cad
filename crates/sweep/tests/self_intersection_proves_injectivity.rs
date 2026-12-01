@@ -9005,7 +9005,7 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
                 let [f, g] = topo::edge_faces(&body, ek);
                 let (level_f, level_g) = (plane(f)?, plane(g)?);
                 (on_the_floor(e.he_plus) && on_the_floor(e.he_minus) && (level_f != level_g))
-                    .then(|| (if level_f { f } else { g }, ek))
+                    .then_some((if level_f { f } else { g }, ek))
             })
             .expect("the chord between the base and the cut cap");
         tipped_about(&body, base, chord, angle)
