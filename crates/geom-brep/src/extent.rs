@@ -1605,6 +1605,10 @@ impl<T: SpanLocate> Chord<T> {
 ///   read no run at all and the body runs out of its pair budget (the
 ///   tour's spring, `demos/tour/tests/projectbox.rs`); at sixty-four
 ///   they read `0.003` to `0.028`, and it holds.
+///   That row (`the_spring_is_embedded_where_its_spline_strips_read_no_near_run`)
+///   is this count's guard: the count stands in for a bound on a spline
+///   piece's bulge tighter than its net's
+///   (`work/embed/a-curved-edge-that-is-no-circle-is-read-through-its-pieces-bulge-so-a-strip-narrower-than-it-has-no-near-run.md`).
 ///
 /// Sixty-four for every curve that is no circle holds the same bodies
 /// at four times the pairs on the conics: the thread-invariance walk
