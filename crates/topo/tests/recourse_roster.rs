@@ -269,6 +269,9 @@ const CARRIERS: &[NameCarrier] = &[
     // `offset_axial::classify`'s two `(name, straddle)` pairs, handed to
     // its sine closure and on to `validate::decide_levered`.
     NameCarrier::Const("ALIGNMENT"),
+    // The row `parallel_face::face_alignment` refuses on where a face's
+    // two reaches straddle the band.
+    NameCarrier::Const("COPLANAR_STRADDLE"),
     NameCarrier::Const("AXIS_PARALLEL"),
     // The forwarders a `FORWARDS` line names, declared so their callers'
     // names are read (`roster_violations` holds each line to one).
