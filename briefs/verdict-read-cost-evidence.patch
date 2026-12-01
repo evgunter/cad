@@ -1,0 +1,67 @@
+# The cost pass's value evidence, as its lane sent it (PR 7666, on 70cad02f45)
+
+This is the lane's own text: a recipe of six edits, not a unified diff
+(the lane's session may push only its unit branch, so it sent the text
+and the orchestrator placed it here). Apply the edits by hand to a
+checkout of 70cad02f45 on your probe branch. `vrc_note` writes one
+letter per comparison to a count file: change its path to one under
+your own scratch directory. Every `assert!` is the evidence: the new
+reading against the old at every call.
+
+verdict-read-cost: the evidence patch (applies on 70cad02f45; `git apply`; not pushed, see report). Correction to the report: M17 is red on 16 rows, not "9+". The second run compares every scalar by Debug form; the first run's version skipped the comparison unless the scalar was f64 or Interval. The count file path is this box's; change it. It makes each crossing count's decides run twice, which moved no verdict in 10550 + 416 tests.
+
+--- crates/geom-brep/src/extent.rs
+(1) delete the line `    #[cfg(any(test, feature = "test-support"))]` above `pub fn run_from_edge_by_covers(`
+(2) append at the end of the file:
+pub fn oval_clearance_by_covers<T: SpanLocate>(carrier: &Curve3<T>, line: Line<T>) -> Option<Lever<T>> {
+    if !is_centred_oval(carrier) {
+        return None;
+    }
+    span_pieces(carrier, (T::zero(), T::tau()))
+        .into_iter()
+        .map(|(_, cover)| Some(cover?.range_about(&Around::Line(line)).0))
+        .reduce(|a, b| Some(a?.min(b?)))?
+        .map(Lever::of_consumed_extent)
+}
+
+--- crates/geom-brep/src/lib.rs
+add `oval_clearance_by_covers,` to the `pub use extent::{…}` list.
+
+--- crates/topo/src/wedge_reach.rs
+(3) in `WedgeReach::runs_from_edge`, replace `faces.map(|face| self.face_stations(face).of.run_from(&locus))` with:
+        let out = faces.map(|face| self.face_stations(face).of.run_from(&locus));
+        let name = std::any::type_name::<T>();
+        let tag = if name == "f64" { "R" } else if name == "geom_core::interval::Interval" { "I" } else if name.contains("Sym") { "S" } else { "X" };
+        for (face, run) in faces.into_iter().zip(out) {
+            let reference = self.face_stations(face).of.run_from_edge_by_covers(carrier, span);
+            vrc_note(tag);
+            assert!(
+                format!("{run:?}") == format!("{reference:?}"),
+                "VRC-DIFF run {run:?} against {reference:?} on {carrier:?}"
+            );
+        }
+        out
+(4) in `spanned`, replace the body after `let line = geom_brep::centre_line(carrier)?;` with:
+    let odd = rim.crosses_oddly(&line);
+    let reference = old_crossings(rim.edges, &line, world_off());
+    vrc_note("C");
+    assert!(odd == reference, "VRC-DIFF crossings {odd:?} against {reference:?}");
+    if !odd? {
+        return None;
+    }
+    let clear = geom_brep::oval_clearance(carrier, line);
+    let reference = geom_brep::oval_clearance_by_covers(carrier, line);
+    vrc_note("O");
+    assert!(
+        format!("{clear:?}") == format!("{reference:?}"),
+        "VRC-DIFF clearance {clear:?} against {reference:?}"
+    );
+    clear
+(5) add:
+fn vrc_note(what: &str) {
+    use std::io::Write as _;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("/root/.local/share/cad-work/verdict-read-cost/diff-count.log") {
+        let _ = f.write_all(what.as_bytes());
+    }
+}
+(6) add `fn old_crossings<T: Decide>(edges: &[Used<T>], line: &geom::Line<T>, off: Vec3<T>) -> Option<bool>` with the body of `pub(crate) fn crossings` exactly as it stands in `git show 330642ad20:crates/topo/src/wedge_reach.rs` (38 lines, unchanged).
