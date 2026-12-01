@@ -141,7 +141,7 @@ fn a_revolve_lands_unplaced_whatever_its_axis_reads() {
     let doc = session.committed_doc();
     assert!(doc.placements().is_empty(), "nothing is placed");
     assert!(
-        viewer::world::is_drawn(doc, revolve),
+        viewer::world::is_drawn(doc, &session.run_standing(), revolve),
         "the ring is drawn in its own space"
     );
 }
@@ -227,7 +227,7 @@ fn a_fresh_extrude_lands_unplaced_and_raises_only_unused() {
     assert!(matches!(doc.node(extrude), Some(Node::Extrude { .. })));
     assert!(doc.placements().is_empty(), "nothing is placed");
     assert_eq!(
-        viewer::world::drawn_nodes(doc),
+        viewer::world::drawn_nodes(doc, &session.run_standing()),
         [extrude],
         "the extrude is drawn, in its own space"
     );

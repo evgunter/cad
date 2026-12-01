@@ -38,6 +38,7 @@ pub mod errors;
 // the margin's own fork written once, Python-independent so both
 // doors reach it under every feature.
 pub mod escalation;
+mod gated;
 pub mod identity;
 // One mate refusal's payload as Python reads its attributes off it:
 // exhaustive over the kernel enum, Python-independent so the default
