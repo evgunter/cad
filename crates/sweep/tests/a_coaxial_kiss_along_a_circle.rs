@@ -341,19 +341,18 @@ fn a_coaxial_kiss_along_a_circle_answers_every_op_in_both_orders() {
     }
 }
 
+/// One op's label, its outcome and its closed-form volume.
+type Run = (
+    &'static str,
+    Result<BooleanResult<f64>, topo::BooleanError>,
+    f64,
+);
+
 /// The ball `r = 1` about the origin against the block `[−2, 2]² × [z0,
 /// 2]` bored by `r = 1 + δ` about `z`, at rest or turned, every op in
 /// both orders: the block's volume and the common part's are `0` and its
 /// own.
-fn ball_and_bore(
-    z0: f64,
-    delta: f64,
-    turned: bool,
-) -> Vec<(
-    &'static str,
-    Result<BooleanResult<f64>, topo::BooleanError>,
-    f64,
-)> {
+fn ball_and_bore(z0: f64, delta: f64, turned: bool) -> Vec<Run> {
     let a = at_rest("the ball", ball(1.0, 0.0), turned);
     let b = at_rest(
         "the block",
