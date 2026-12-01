@@ -1759,3 +1759,9 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Local sweep:** every red outside the lane's own fixes reproduced at merge base `3f97b223`.
 - 2026-12-01 06:30Z — **Friction: the hosted runner queue.** PR 7923's run 46583717671 has been queued since 05:32Z, with 24 runs queued and 9 in progress repo-wide. Queue time counts against neither CI bar and is a finding of its own (`memories/orchestration-model.md`). The lane's earlier heads' runs were also queued and then superseded.
 - 2026-12-01 06:30Z — **PR 7923's reviewer draw held** on Ev's rule-12 answer: Fable is out until 2026-12-07, and the question was asked in chat 11-30 20:10Z. Under "proceed", the review is dispatched on Opus with no draw and no row; under "pause", it waits.
+- 2026-12-01 11:25Z — **PR 7923 green bar main's reds** (head `eb082e16`, CI run 46624789303).
+  - **The 1e-12 ruling row:** main's. It fails the same on main's tip, and `pcurve_cache` is main's byte for byte. Filed on GREEN.
+  - **The closed-forms acceptance row:** red because main now certifies the old 500 m plane placement by the enclosure alone. The placement moved to 3 km, where the closed form is still needed, and the PR body measures why.
+  - **The merge with main:** main's new plane gate (`extremes_residual_as`) is shared by the pose and stage (a).
+  - **The other reds:** all main's and filed on GREEN (cone frame census, torus ring rows, prism corner, `recourse_roster`, `offer_rows`, `square_search`, the tools baseline census).
+  - **The review** waits on Ev's rule-12 answer.
