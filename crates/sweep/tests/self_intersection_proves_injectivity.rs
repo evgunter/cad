@@ -1753,33 +1753,64 @@ fn a_two_arc_lune_holds_at_both_scalars() {
     }
 }
 
-/// **The two-arc lune's hollow is built at `f64` only: at `Interval`
-/// its shell refuses**, at its own certificate, `CavityUncertified` at
-/// `Departure`. That is why the hollow's rows read `f64` alone, against
-/// the module's rule (`work/embed/a-lunes-cavity-refuses-its-shell-at-interval.md`).
-/// Red the day the hollow is built at `Interval`: its rows then read
-/// both scalars.
+/// **The two-arc lune's hollow holds at both scalars, in every
+/// placement**: as built, turned about a generic axis, a hundred units
+/// out, and mirrored across a generic plane. At `Interval` the shell's
+/// own certificate once refused the cavity at `Departure`: a cap, stuck
+/// at one pole of its lens, against a cavity sphere half stuck at the
+/// other, each in a cell holding both. The two are stuck at different
+/// vertices, so the pair is split, and a cell pair at either pole is
+/// certified by the stuck face's carrier over the other face presented
+/// there (the sphere's over the cap read through its corner, its zero
+/// the shared circle; the cap's plane over the sphere half presented
+/// along the shared circle).
+///
+/// Red if two parts stuck at different vertices are refused without a
+/// split: the `Interval` shell then refuses `CavityUncertified`.
 #[test]
-fn a_two_arc_lunes_hollow_is_refused_by_its_shell_at_interval() {
-    let solid = two_arc_lune::<Interval>(0.0, None);
-    let got = topo::shell(
-        &sweep::test_support::finished("the lune", solid, tol()),
-        Interval::from_f64(0.05),
-        tol(),
-    );
-    assert!(
-        matches!(
-            got,
-            Err(topo::ShellError::CavityUncertified {
-                refusal: EngineRefusal::Uncertified {
-                    arm: CertificateArm::Departure,
-                    ..
-                }
-            })
-        ),
-        "the Interval shell refuses at Departure: {:?}",
-        got.err()
-    );
+fn a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement() {
+    use geom_core::{Affine3, Vec3};
+    use sweep::test_support::finished;
+    use topo::clearance::Embedding;
+    fn placed<T: Scalar + geom_core::Certifies>(scalar: &str) {
+        let hollow = two_arc_lune::<T>(0.0, Some(0.05));
+        let at_rest = finished("the hollow", hollow.clone(), tol());
+        let turned = moved(
+            &at_rest,
+            &Affine3::rotation_about_axis(
+                Point3::new(0.3, -0.2, 0.1),
+                Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                0.7,
+            ),
+        )
+        .into_body();
+        let out = moved(
+            &at_rest,
+            &Affine3::translation(Vec3::new(60.0, -70.0, 40.0)),
+        )
+        .into_body();
+        let mirrored = mirrored_across(
+            &hollow,
+            [0.2, 0.1, -0.3],
+            [3.0 / 7.0, -6.0 / 7.0, 2.0 / 7.0],
+        );
+        for (pose, body) in [
+            ("as built", hollow),
+            ("turned", turned),
+            ("a hundred units out", out),
+            ("mirrored", mirrored),
+        ] {
+            let report = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+            assert!(
+                matches!(report.verdict, Embedding::Embedded),
+                "the hollow {pose} at {scalar}: embedded: {:?} {:?}",
+                report.verdict,
+                report.receipt
+            );
+        }
+    }
+    placed::<f64>("f64");
+    placed::<Interval>("Interval");
 }
 
 /// **The lune's hollow with its seam off the equator refuses across the
@@ -8583,11 +8614,28 @@ fn a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quar
 /// and the verdict door refuses `Departure` on the wall against the cut
 /// cap across one of them, at both scalars. The row that reads that
 /// corner re-pins the cap cut.
+///
+/// **The cap cut is refused at once**: the wall and the cut cap are both
+/// stuck at the vertex where the two arcs meet, a point both cells hold
+/// at every depth, so no split reaches a certificate and the pair is
+/// refused where it is first asked. The walk's splits are pinned under
+/// [`STUCK_AT_ONCE`], a cost guard: red if a pair stuck at a common
+/// vertex is split to the depth floor before it is refused (955 splits
+/// measured with the refusal taken out).
 #[test]
 fn a_split_cone_refuses_on_a_pair_holding_its_wall() {
     use topo::clearance::Embedding;
+    /// More splits than the walk makes before it first asks the stuck
+    /// pair (3 measured), far fewer than a walk to the depth floor.
+    const STUCK_AT_ONCE: usize = 16;
     fn refuses<T: Scalar + geom_core::Certifies>(what: &str, body: &Body<T>) {
-        let verdict = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict;
+        let report = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+        assert!(
+            report.receipt.splits <= STUCK_AT_ONCE,
+            "{what}: refused at once: {:?}",
+            report.receipt
+        );
+        let verdict = report.verdict;
         let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
             panic!("{what}: refuses uncertified: {verdict:?}")
         };
@@ -8669,6 +8717,60 @@ fn a_split_cone_refuses_on_a_pair_holding_its_wall() {
             if let Some(twin) = placed::<Interval>(what, cut, wall, pose, true) {
                 reads(wall, &format!("{what} {pose:?} at Interval"), &twin);
             }
+        }
+    }
+}
+
+/// Cut out through the base, the side above: the section's arc ends on
+/// the base rim at two vertices, and the wall is cut by its wrap edge.
+const THROUGH_BASE: SplitCone = ((0.7, 0.31, 0.9), (0.1, 0.6, 0.7), true);
+/// The same on dyadic sizes.
+const THROUGH_BASE_ON_GRID: SplitCone = ((1.0, 0.5, 1.0), (0.1, 0.6, 0.7), true);
+
+/// **A cone cut out through its base holds, at both scalars, in every
+/// placement.** Where the section meets the base rim the wall's corner
+/// of two curves has no reading, so the wall is stuck at each of those
+/// two vertices; the base piece and the cut cap are each stuck at a
+/// vertex of their own, where their boundary holds more than a cell
+/// about it reads. No two of them are stuck at one vertex. A cell pair
+/// holding the wall's vertex is certified by the wall's carrier over the
+/// plane face presented at its corner there, its zero the shared arc,
+/// and a pair holding the plane's vertex by the plane's carrier over the
+/// wall presented along the shared edges.
+///
+/// Red if a pair of parts stuck at different vertices is refused
+/// without a split: the wall against the base piece is then refused
+/// `Departure` where it is first asked, each stuck in a cell that holds
+/// the other's vertex too.
+#[test]
+fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
+    use topo::clearance::Embedding;
+    fn holds<T: Scalar + geom_core::Certifies>(what: &str, cut: SplitCone, pose: SplitPose) {
+        let body = split_cone::<T>(cut, pose);
+        let cones = body
+            .faces()
+            .filter(|&(f, _)| matches!(surface(&body, f), Surface::Cone { .. }))
+            .count();
+        assert!(cones >= 1, "{what}: the cut leaves a cone face");
+        let report = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+        assert!(
+            matches!(report.verdict, Embedding::Embedded),
+            "{what}: embedded: {:?} {:?}",
+            report.verdict,
+            report.receipt
+        );
+    }
+    for pose in SPLIT_POSES {
+        for (what, cut) in [
+            ("off the grid", THROUGH_BASE),
+            ("on the grid", THROUGH_BASE_ON_GRID),
+        ] {
+            holds::<f64>(&format!("the base cut {what} {pose:?} at f64"), cut, pose);
+            holds::<Interval>(
+                &format!("the base cut {what} {pose:?} at Interval"),
+                cut,
+                pose,
+            );
         }
     }
 }

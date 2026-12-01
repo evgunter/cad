@@ -8667,6 +8667,28 @@ fn departure(
                     }
                 }
             }
+            if std::env::var_os("CAD_TRACE").is_some() {
+                let k = |p: &Piece<'_>| {
+                    format!("{:?}", p.surface)
+                        .chars()
+                        .take(5)
+                        .collect::<String>()
+                };
+                let zs: Vec<String> = pieces
+                    .iter()
+                    .map(|p| format!("{:?}", p.zero).chars().take(60).collect())
+                    .collect();
+                eprintln!(
+                    "TRACE carrier sep={} sep_stuck={:?} other={} zero={zs:?} corner={} near=e{}v{:?} extent={}",
+                    k(sep),
+                    stuck(sep, if core::ptr::eq(sep, x) { &px } else { &py }),
+                    k(if core::ptr::eq(sep, x) { y } else { x }),
+                    corner(&pieces),
+                    near.edges.len(),
+                    near.vertices,
+                    extent.is_some(),
+                ); // SCRATCH
+            }
             return Outcome::Certified {
                 corner: corner(&pieces),
             };
@@ -8950,6 +8972,9 @@ fn stuck_together(
     (y, at_y): (&Piece<'_>, &Stuck),
     near: &Near,
 ) -> bool {
+    if std::env::var_os("CAD_STUCK_OLD").is_some() {
+        return true; // SCRATCH
+    }
     let on_y = at_y.vertices(y);
     at_x.vertices(x).iter().any(|v| on_y.contains(v))
         || near
@@ -12980,6 +13005,109 @@ mod presentation_rows {
                 })
             ),
             "{got:?}"
+        );
+    }
+
+    /// **Two stuck parts are refused without a split only where they are
+    /// stuck at a common point both cells hold** ([`stuck_together`]).
+    /// `F` and `G` corner at vertex 1; `F`'s rim 1 runs to vertex 101,
+    /// `G`'s rims to 105 and 106, and the pair shares `F`'s rim 1 as
+    /// `G`'s rim 0 where `near` says so.
+    ///
+    /// - The same vertex, in both cells: refused.
+    /// - A vertex that ends the edge the other is stuck along, in both
+    ///   cells: refused; not where the edge's part has shed the vertex.
+    /// - The same near edge: refused; two edges the pair is not near
+    ///   along, with no vertex in common, are not.
+    /// - A face stuck whole against a vertex in both cells, against the
+    ///   near edge, against another whole face: refused; not against a
+    ///   vertex its own cell does not hold.
+    /// - Different vertices: not refused, though each cell holds the
+    ///   other's vertex or an edge between them is near.
+    ///
+    /// Red if the condition refuses two parts a split parts (every pair
+    /// of stuck parts, as it once did), or lets through two no split
+    /// parts.
+    #[test]
+    fn stuck_parts_are_refused_together_only_at_a_common_point() {
+        let f = sector_of_reach(PZ, PX, PY, (1, 2), 1.0);
+        let g = sector_of_reach(MY, PZ, PX, (5, 6), 1.0);
+        let local = |vertices: &[u64]| Local {
+            edges: vec![0, 1],
+            vertices: vertices.iter().map(|&k| vertex(k)).collect(),
+        };
+        let near = |edges: &[(usize, usize)]| Near {
+            edges: edges.to_vec(),
+            vertices: vec![],
+        };
+        let at = |ks: &[u64]| Stuck::Vertices(ks.iter().map(|&k| vertex(k)).collect());
+        let c = (-0.1, 0.1);
+        let together = |(lx, sx): (&[u64], Stuck), (ly, sy): (&[u64], Stuck), n: &Near| {
+            let (lx, ly) = (local(lx), local(ly));
+            let (x, y) = (cell_keyed(1, &f, &lx, c, c), cell_keyed(2, &g, &ly, c, c));
+            let got = stuck_together((&x, &sx), (&y, &sy), n);
+            assert_eq!(
+                got,
+                stuck_together(
+                    (&y, &sy),
+                    (&x, &sx),
+                    &Near {
+                        edges: n.edges.iter().map(|&(i, j)| (j, i)).collect(),
+                        vertices: vec![],
+                    }
+                ),
+                "asked either way"
+            );
+            got
+        };
+        let (none, shared) = (near(&[]), near(&[(1, 0)]));
+        assert!(
+            together((&[1], at(&[1])), (&[1], at(&[1])), &none),
+            "the same vertex"
+        );
+        assert!(
+            together((&[1], Stuck::Edge(1)), (&[1], at(&[1])), &none),
+            "a vertex that ends the other's edge"
+        );
+        assert!(
+            !together((&[], Stuck::Edge(1)), (&[1], at(&[1])), &shared),
+            "the edge's part has shed the vertex"
+        );
+        assert!(
+            together((&[], Stuck::Edge(1)), (&[], Stuck::Edge(0)), &shared),
+            "the same near edge"
+        );
+        assert!(
+            !together((&[], Stuck::Edge(1)), (&[], Stuck::Edge(0)), &none),
+            "two edges the pair is not near along"
+        );
+        assert!(
+            !together((&[], Stuck::Edge(0)), (&[], Stuck::Edge(0)), &shared),
+            "an edge off the shared one"
+        );
+        assert!(
+            together((&[1], Stuck::Face), (&[1], at(&[1])), &none),
+            "a whole face against a vertex its cell holds"
+        );
+        assert!(
+            !together((&[], Stuck::Face), (&[1], at(&[1])), &none),
+            "a whole face against a vertex its cell does not hold"
+        );
+        assert!(
+            together((&[], Stuck::Face), (&[], Stuck::Edge(0)), &shared),
+            "a whole face against the near edge"
+        );
+        assert!(
+            together((&[], Stuck::Face), (&[], Stuck::Face), &shared),
+            "two whole faces"
+        );
+        assert!(
+            !together((&[1, 101], at(&[101])), (&[1, 106], at(&[106])), &shared),
+            "different vertices along a near edge"
+        );
+        assert!(
+            !together((&[1, 101], at(&[1])), (&[1, 106], at(&[106])), &none),
+            "different vertices, each cell holding the other's"
         );
     }
 
