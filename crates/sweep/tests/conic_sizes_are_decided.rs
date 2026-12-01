@@ -81,6 +81,11 @@ fn a_blend_past_half_the_float_range_refuses_typed() {
     let made = keyed::lantern(t);
     let body = finished("the lantern", made.body.clone(), t);
     let lip = made.rim_in(&body, 0, lantern_rims::LIP);
+    let f = fillet_edges(&body, &lip, 1e200, t).expect_err("no ball this large is built");
+    assert!(
+        matches!(f.error, BlendError::RadiusHeadroom { radius, .. } if radius == 1e200),
+        "1e200: predicate 1 answers: {f:?}"
+    );
     for size in [1.5e308, f64::MAX] {
         let f = fillet_edges(&body, &lip, size, t).expect_err("no ball this large is built");
         assert!(
@@ -93,69 +98,6 @@ fn a_blend_past_half_the_float_range_refuses_typed() {
             "{size:e}: the chamfer has no cone × cap arm: {c:?}"
         );
     }
-}
-
-/// **Every requested edge is classified before predicate 1 reads any of
-/// them.** A barrel with a torus wall under a rod of radius `0.5`:
-/// `(0,0) (1,0)[wall] (1,1) (0.5,1) (0.5,1.5) (0,1.5)` revolved fully.
-/// The rod's top rim at `r = 0.5` is headroom-short (its cylinder curves
-/// at `1/r`), and the barrel's base rim is torus × plane, a pair no arm
-/// covers. Asked together, the rod's rim first, the base rim's
-/// `SpineUnsupported` answers; each alone answers for itself.
-///
-/// Mutant: predicate 1 run on each link as it resolves refuses
-/// `RadiusHeadroom` on the rod's rim before the base rim is classified.
-#[test]
-fn an_uncovered_pair_refuses_before_an_earlier_links_headroom() {
-    const BASE: usize = 1;
-    const ROD_TOP: usize = 4;
-    let t = Tol::witness();
-    // The wall's arc, centred off the axis at `(0.8, 0.5)`, the short
-    // way round from `(1, 0)` to `(1, 1)`.
-    let (cx, cy) = (0.8f64, 0.5f64);
-    let sweep = 2.0 * ((1.0 - cy) / (1.0 - cx)).atan();
-    let wall = (sweep / 4.0).tan();
-    let made = keyed::revolved_about_y(
-        vec![
-            (Point2::new(0.0, 0.0), 0.0),
-            (Point2::new(1.0, 0.0), wall),
-            (Point2::new(1.0, 1.0), 0.0),
-            (Point2::new(0.5, 1.0), 0.0),
-            (Point2::new(0.5, 1.5), 0.0),
-            (Point2::new(0.0, 1.5), 0.0),
-        ],
-        Revolution::Full,
-        t,
-    );
-    let body = finished("the rodded barrel", made.body.clone(), t);
-    assert!(
-        body.faces()
-            .any(|(f, _)| matches!(body.face_surface(f), Ok(Surface::Torus { .. }))),
-        "the barrel's wall is a torus"
-    );
-    let rod = made.rim_in(&body, 0, ROD_TOP);
-    let base = made.rim_in(&body, 0, BASE);
-    let refusal = |edges: &[topo::EdgeKey]| {
-        fillet_edges(&body, edges, 0.5, t)
-            .map(|_| ())
-            .expect_err("no request here builds")
-            .error
-    };
-    let alone = refusal(&rod);
-    assert!(
-        matches!(alone, BlendError::RadiusHeadroom { .. }),
-        "the rod's rim alone is headroom-short: {alone:?}"
-    );
-    let alone = refusal(&base);
-    assert!(
-        matches!(alone, BlendError::SpineUnsupported { edge, .. } if base.contains(&edge)),
-        "the base rim alone has no arm: {alone:?}"
-    );
-    let both = refusal(&[rod.as_slice(), base.as_slice()].concat());
-    assert!(
-        matches!(both, BlendError::SpineUnsupported { edge, .. } if base.contains(&edge)),
-        "the base rim's classification answers before the rod's headroom: {both:?}"
-    );
 }
 
 /// **A ball whose centre lands on the axis meets predicate 1 first, as

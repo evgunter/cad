@@ -729,10 +729,19 @@ section). S5 closes each by type:
 ### S6 — `fillet-headroom-pass` (M, single FULL)
 
 **Scope.** The rows and the run comment. No pass is split.
-- **The order.** `run_battery_for` resolves every requested edge in
-  request order (`resolve_link`: the wedge, the pair's row in the arm
-  table, the ball's room, the arm), then runs P1 (`radius_headroom`)
-  over every link.
+- **The order.** `run_battery_for` resolves every requested edge
+  whole, in request order, then runs P1 (`radius_headroom`) over every
+  link. A link's resolution (`resolve_link`) is:
+  - its wedge, which is P5's per-link sign;
+  - its pair's row in the arm table;
+  - a fillet's ball room, or a chamfer frustum's plane-trim clearance
+    (P2's `fillet3_face_clearance`); a chamfer has no ball room;
+  - its arm, with the band's frame.
+
+  P6's `corner_at` resolves a corner's unrequested neighbours after P1
+  to P5.
+- **Nothing retires here.** With no split there is no second place to
+  delete.
 - **Why P1 is not moved between a classify pass and a compute pass.**
   The split's one purpose was to put P1 ahead of an arm that overflows.
   No arm does:
@@ -744,7 +753,10 @@ section). S5 closes each by type:
   neither is an overflow:
   - the ball's `Size::given` (`ArmMiss::Size`), which only a caller of
     the bare `run_battery` reaches, since the doors gate the size first;
-  - `frame_about`'s CarrierFrame decision (`ArmMiss::Frame`).
+  - the band's frame mint under CarrierFrame: `frame_about`
+    (`ArmMiss::Frame`) in the fillet's plane–plane, plane–sphere and
+    ruled arms, and `frame_along` in `chamfer_strip`, which adds a
+    refusal of its own where the axis has no decided direction.
 
   A split would put P1, and every later link's classification, ahead of
   both. That reorders refusals with nothing gained. S7 names what is
@@ -761,11 +773,15 @@ section). S5 closes each by type:
 3. A chamfer (no P1 or P3) is unchanged.
 
 **Rows.**
-- The lantern at `1.5e308`, refusing `RadiusHeadroom`:
+- The lantern at `1e200`, `1.5e308` and `MAX`, refusing
+  `RadiusHeadroom`:
   `conic_sizes_are_decided::a_blend_past_half_the_float_range_refuses_typed`.
 - A two-link request whose link 2 is out of scope and whose link 1 is
   headroom-short. It refuses link 2's classification first:
-  `conic_sizes_are_decided::an_uncovered_pair_refuses_before_an_earlier_links_headroom`.
+  `m5_pr12_battery::an_uncovered_pair_refuses_before_an_earlier_links_headroom`.
+- A two-link chamfer whose link 1 refuses in its own resolution and
+  whose link 2 is out of scope. Whichever is named first answers:
+  `m5_pr12_battery::an_earlier_links_resolution_refuses_before_a_later_links_uncovered_pair`.
 
 ### S7 — `retire-rechecks` (H, dual)
 
@@ -798,14 +814,15 @@ silently, so it is H.
     (`crates/topo/src/shell.rs:1587`, and its Display read at `:666`):
     here (ruled Q1). It has the `Interval` blind spot that PR 7658's M1
     named: `[MAX, ∞]` passes `x − x`.
-- **The order of an arm's refusals against P1.** An arm's two
-  refusals, the ball's `Size::given` and `frame_about`'s CarrierFrame
-  decision, answer before P1 on any link and before a later link's
-  classification; every link's classification answers before P1 (S6).
+- **The order of an arm's refusals against P1.** An arm refuses two
+  things in resolution: the ball's `Size::given`, and its band's frame
+  (`frame_about`; `frame_along` for the chamfer strip). Both answer
+  before P1 on any link and before a later link's classification; every
+  link's classification answers before P1 (S6).
   - With the request's size minted once at the door (ruled Q1), the
     arm's ball mint goes, and its place in the order with it.
-  - The frame decision's place is then the only one left. It belongs to
-    the frame's owner, not to this build.
+  - The frame mint's place is then the only one left. It is BAND's:
+    `work/band/an-arms-frame-mint-answers-before-predicate-1-and-before-a-later-links-classification.md`.
 - **Docs.** The at-rest prose is re-worded:
   - `crates/geom/src/lib.rs:79`–`84`;
   - the `Cone` and `Cylinder` field docs ("positive by convention", and

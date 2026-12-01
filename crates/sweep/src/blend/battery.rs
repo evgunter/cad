@@ -1986,11 +1986,14 @@ pub fn run_battery_for<T: Decide + Bounds>(
     let body = req.body;
     let r = req.size;
     let rolling_ball = matches!(kind, BlendKind::Fillet);
-    // Resolve first, in request order: each link's wedge, its pair's
-    // row in the arm table, its ball's room and its arm, before the
-    // next link is read. So a pair no arm covers refuses before any
-    // predicate below is asked of any link, and after whatever an
-    // earlier link's own resolution refuses.
+    // Resolve first, in request order, each link whole before the next
+    // is read: its wedge (predicate 5's per-link sign), its pair's row
+    // in the arm table, then a fillet's ball room or a chamfer
+    // frustum's plane-trim clearance (predicate 2's), and its arm with
+    // the band's frame. So a pair no arm covers refuses before
+    // predicate 1, 3 or 4 is asked of any link, and after whatever an
+    // earlier link's own resolution refuses. Predicate 6 resolves a
+    // corner's unrequested neighbours later (`corner_at`).
     // A smooth seam is left as it is: it joins no chain, and every
     // later predicate reads the request without it.
     let mut links = Vec::with_capacity(req.edges.len());
