@@ -158,7 +158,7 @@ pub(crate) enum Side<'a, T: geom_core::Real> {
 
 impl<'a, T: geom_core::Real> Side<'a, T> {
     /// An operand that is one body of its read's table.
-    pub(crate) fn operand(
+    pub(crate) fn of_input(
         read: crate::VarId,
         member: u32,
         table: &'a NameTable,

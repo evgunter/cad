@@ -2070,7 +2070,7 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                         })
                         .into_iter()
                         .collect(),
-                    |()| super::site::Side::operand(target_read, 0, &target_table, &body),
+                    |()| super::site::Side::of_input(target_read, 0, &target_table, &body),
                 );
                 NodeErrorKind::Blend {
                     verb,
@@ -4281,8 +4281,8 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 NodeErrorKind::Boolean {
                     site: super::Site::of(super::site::of_pair(
                         &error,
-                        Side::operand(from.read, 0, &from.table, &body_a),
-                        Side::operand(b.read, 1, &b.table, body_b),
+                        Side::of_input(from.read, 0, &from.table, &body_a),
+                        Side::of_input(b.read, 1, &b.table, body_b),
                     )),
                     error: Box::new(error),
                 }
@@ -4827,7 +4827,7 @@ fn images_apart<T: topo::AtRestPolicy + Decide + geom_core::Bounds>(
         let place =
             names::narrow(i, names::Numbered::InputPosition).map_err(NodeErrorKind::Naming)?;
         let certificate = topo::Separation::of(m.framed.body(), tol).map_err(|error| {
-            let side = || super::site::Side::operand(m.read, place, &m.table, m.framed.body());
+            let side = || super::site::Side::of_input(m.read, place, &m.table, m.framed.body());
             NodeErrorKind::Boolean {
                 site: super::Site::at(
                     super::site::of_pair(&error, side(), side()),
