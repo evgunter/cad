@@ -15621,8 +15621,9 @@ mod presentation_rows {
     /// circle, a decided reflex corner, and no run with the arc over `v`
     /// at any depth.
     ///
-    /// - In a cell 0.3 about the vertex the arc is not graphed over `u`
-    ///   either, yet: `Local`. A cell 0.1 about the same vertex is
+    /// - In the cell 0.3 about the vertex and 0.09 above it the arc is
+    ///   not graphed over `u` either, yet: `Local`. A cell 0.1 about the
+    ///   same vertex is
     ///   PRESENTED, the arc and the line one run over `u`. So "no run
     ///   over this column" is a fact of the axis, at a reflex corner as
     ///   at any other, and a part typed stuck on one axis's word would be
@@ -15655,7 +15656,8 @@ mod presentation_rows {
                 .insert(vertex(2), Point3::new(iv0(-c), iv0(sn), iv0(0.0)));
             b.with_runs()
         };
-        let about = |b: &Boundary, h: f64| {
+        // The cell reaching `h` from the vertex, `up` above it on `v`.
+        let about = |b: &Boundary, h: f64, up: f64| {
             let s = floor();
             let local = Local {
                 edges: vec![0, 1],
@@ -15667,7 +15669,7 @@ mod presentation_rows {
                 whole: false,
                 boundary: b,
                 u: (c - h, c + h),
-                v: (sn - h, sn + h),
+                v: (sn - h, sn + up),
                 local: &local,
                 ball: Ball::holding(origin(), origin()),
             };
@@ -15676,19 +15678,19 @@ mod presentation_rows {
         };
         let reflex = corner(45.0);
         assert_eq!(
-            about(&reflex, 0.3).err(),
+            about(&reflex, 0.3, 0.09).err(),
             Some(Unpresented::Local),
             "out over v, not graphed over u in this cell"
         );
         assert_eq!(
-            about(&reflex, 0.1),
+            about(&reflex, 0.1, 0.1),
             Ok(true),
             "a smaller cell about the same vertex is presented"
         );
         let back = corner(100.0);
         for h in [0.1, 0.01] {
             assert_eq!(
-                about(&back, h).err(),
+                about(&back, h, h).err(),
                 Some(Unpresented::Structural(Stuck::at(vertex(1)))),
                 "out over both axes, a cell {h} about the vertex"
             );
