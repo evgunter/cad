@@ -1,0 +1,49 @@
+---
+id: a-swept-arcs-radius-is-decided-at-the-profile-and-again-at-its-walls-witness
+kind: issue
+title: A swept arc's radius is decided at the profile's arc_radius gate and again at its wall's radius witness, whose refusal no validated profile reaches
+status: open
+opened: 2026-12-01
+priority: P3
+cost: M
+---
+
+
+Filed by GERM's S3a lane (`germ/sizes-s3a`).
+
+## Measured
+
+S3a (`docs/GERM-SIZES-BUILD-SPEC.md` §S3a) mints a cylinder's and a
+sphere's radius witness (`geom::Radius`) where the surface comes to
+exist. Two sweep producers mint it from a profile arc's radius:
+
+- `sweep::extrude`'s `side_surface`, the arc's cylinder wall
+  (`geom::Radius::new(arc.radius, ctx.band)`,
+  `ExtrudeError::WallRadius`);
+- `sweep::revolve`'s `classify_segment`, the sphere an arc centred on
+  the axis sweeps (`RevolveError::WallRadius`).
+
+The profile's validation has already decided that radius positive on
+the same band: `profile`'s gate `ArcRadius` (`arc_radius`) escalates an
+arc whose radius lies in the band. A three-quarter arc of radius
+`0.9·K·ε` and its closing chord, which pass the sliver gates on their
+sagitta and chord, refuse there
+(`Escalated { gate: ArcRadius, predicate: Some("arc_radius") }`), and a
+half-disc of radius `9ε` refuses at `segment_straightness` before it.
+So the sweep's mint is a second decision of the profile's fact, in the
+decision trail of every extruded arc and revolved sphere, and
+`WallRadius`'s band arm is reached by no profile validated at the run's
+tolerance. It has no row but its rendering's
+(`editor-core`'s `refusal_concision_chains`).
+
+A revolved cylinder is not in this class: its radius is its vertex's
+radial coordinate, decided once under `axis_vertex_radius`, and that
+decision is the witness's mint
+(`sweep`'s `a_revolved_cylinders_radius_is_decided_once_at_its_vertex`).
+
+## What a fix has to supply
+
+One decision per arc: the validated profile's arc carrying the radius
+its `arc_radius` gate decided, as a witness the sweep reads, so the
+wall's mint decides nothing and `WallRadius` goes. `[sizes]`' conic
+stage (S5) changes what an `Arc2` stores, and is where this lands.
