@@ -1,10 +1,10 @@
 ---
 id: main-red-a-cones-frame-census-reads-30-against-its-pin-of-29
 kind: issue
-title: NOT a main red (the id is kept): on PR 7634's branch topo's cone frame census reads 30 against KEPT_CONE's 29, where PR 7931's code meets PR 7543's readers
+title: Main red on the hosted runner only: topo's cone frame census reads 30 there and 29 on a lane's box (KEPT_CONE), its fixture's points built with the system libm
 status: open
 opened: 2026-12-01
-priority: P1
+priority: P0
 cost: E
 ---
 
@@ -20,3 +20,9 @@ Filed by the ONEROUND orchestrator on 2026-12-01.
 **Corrected at 09:47Z on 2026-12-01: main is green.** A fresh lane ran both rows on main's tip (`ee0a6b2d6c`, which holds `ca6b6414cf`): the cone row passes at 29 and the torus twin at 20. PR 7659 changes nothing a cone's frame census reads (`surface_anchored_at` for plane and cylinder datums; `chosen_point`). So the "likely cause" above was wrong, and this row is moved from GREEN to ONEROUND, whose branch it is: the tree that reads 30 is `oneround/ev-sector-bound` (`a2e13d2940`), where PR 7931 (`whole-face-verdicts`, landed in that branch at 07:00Z) meets PR 7543's readers, brought in by a level with main that the orchestrator pushed untested (`c507f96ce8`). PR 7931's own run had the pin at main's older 25 and passed, so its code moves the census by one only on top of PR 7543's readers.
 
 **With** the same lane (`oneround/kept-cone-count`, now cut from that branch): name the thirtieth query and what in PR 7931's diff moves it; re-pin at 30 with its account only if the query answers against a sound refusal; a query that answers against another frame is a wrong answer and goes back to PR 7931's lane. It blocks PR 7634's branch from landing, not main.
+
+**Corrected again at 10:13Z on 2026-12-01: both causes above are wrong, and the row is back on GREEN.** The lane measured it: the tree of the red job (`a2e13d2940`) reads 29 on its box, in the default build and in the hosted job's own build settings, and its 29 kept queries are line for line main's, each frame's refusal class included. So neither ONEHOME's PR 7659 nor ONEROUND's PR 7931 moves the count. The hosted runner (image `ubuntu-26.04`) reads 30; a lane's container (glibc 2.39) reads 29. No hosted `test (kernel)` job that held the pin at 29 ever concluded before this one (PR 7543's runs were cancelled, the last by its own merge; main's push runs do not test), so 29 was a local measurement only and main is red wherever the hosted kernel job runs topo.
+
+**Cause, by reading and to be shown by measurement:** the fixture is platform-dependent. `ruled_region_rows.rs`'s `on_cone` and `cone_rim` build the census's points with std's `sin`, `cos` and `sin_cos`, which are the system libm's, where the kernel's own transcendentals go through the pure-Rust `libm` crate for exactly this reason (D9; `Cargo.toml`: "system libms differ"). One query sits at the band's escalation within an ulp of its point and reads an answer on one libm and a refusal on the other. All 29 kept queries on the box answer against a refusal only; none answers against another frame.
+
+**The fix, with the lane (`oneround/kept-cone-count`, a PR against main):** show the query that flips on an ulp; build both censuses' fixtures with the workspace's `libm`; re-take both pins on that fixture; the PR's hosted kernel job reading the same count as the box is the proof. A hit list of other pinned counts fed by std transcendentals goes on a row of its own.
