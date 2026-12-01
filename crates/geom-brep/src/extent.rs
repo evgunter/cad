@@ -2634,9 +2634,12 @@ mod tests {
         assert_eq!(span_pieces(&circle(1.0), (0.0, TAU)).len(), 64);
     }
 
+    /// A carrier over a span.
+    type Spanned = (Curve3<f64>, (f64, f64));
+
     /// The pieced carriers a run is read from, each over a span, and
     /// stations standing off them at several scales.
-    fn pieced() -> (Vec<(Curve3<f64>, (f64, f64))>, Vec<Point3<f64>>) {
+    fn pieced() -> (Vec<Spanned>, Vec<Point3<f64>>) {
         use core::f64::consts::{PI, TAU};
         let ellipse = |a: f64, b: f64| {
             Curve3::ellipse(
