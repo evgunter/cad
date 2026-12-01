@@ -1787,7 +1787,12 @@ allow. The written slides are admitted only where they are
 independent and span what the mates leave: for carried axes decided
 once from the source's geometry, for a read direction decided at
 evaluation, since it moves with its body, refusing typed as the least
-turn's pole does. A slide along the mated direction refuses beside a
+turn's pole does. Each is decided at the placement, never at what reads
+it, over the session box, since the freedom ranges wherever the copy
+may stand. A slide along a read direction runs along that direction's
+part in what the mates leave, and is admitted only where that
+direction lies in it, decided over the session box, so a bundle that
+names a direction off its mates refuses at every value. A slide along the mated direction refuses beside a
 plane mate, which fixes it, and where no mate fixes a direction, as
 the axisless spin does. Where the mated direction is opposite to where the
 orientation puts it (the orientation written backwards) the least
@@ -1835,12 +1840,15 @@ from a face is the mate's far side slid along its normal, as for a
 body ([placement.mates]); a datum has no number of its own beyond its
 values. A datum is a recipe object the author places, like a body:
 its output is shared unnamed, and a face read in place needs none.
-A datum decides nothing alone, as a face's frame does not
+A datum's turn decides nothing alone, as a face's frame does not
 ([placement]): it mints its turn, deciding only the pole over the
 session box, and each reader decides the turn where it uses it, a
 read through the datum's roll (its x or y axis, its whole frame) at
 the reader's own points, a read of its z axis or xy plane at the
 datum's origin. A reader that carries nothing passes the decision on.
+Its slides are no part of its turn: a slide moves every point it
+carries alike, so no reader's reach bears on it, and a datum decides
+its slides as any placement does ([placement.values]).
 
 **The world** `[placement.world]` is a space like any other, the one
 every document holds and cannot delete: it sets the coordinates. Its
