@@ -7538,24 +7538,6 @@ mod sphere_region_cover_rows {
         );
     }
 
-    /// A sphere of radius `1e-13` (`2πR ≈ 6.3e-13`) at ε = 1e-12 refuses
-    /// at its loops' span reads, typed, before the census
-    /// ([`sphere_region_cover`]'s slack), which check 6 leaves to the
-    /// flux lane's same refusal; at ε = 1e-15 the same sphere reads.
-    #[test]
-    fn a_sphere_below_the_bands_slack_refuses_at_its_loops() {
-        let r = 1e-13;
-        let c = circles(r);
-        let two = [(true, &[NORTH][..]), (true, &[SOUTH][..])];
-        assert_eq!(
-            census(r, 1e-12, &c, &[], &two),
-            Err(PropsError::SphereLoop {
-                what: "props_sphere_arc_span_forward"
-            })
-        );
-        assert_eq!(census(r, 1e-15, &c, &[], &two), Ok(SeamCover::Once));
-    }
-
     /// A census on a half-sphere threshold refuses rather than read: one
     /// hemisphere with no boundary claims half the sphere, `−½` of a
     /// cover, which no seam region of a body reads.

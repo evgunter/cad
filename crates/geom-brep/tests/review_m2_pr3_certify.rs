@@ -729,41 +729,6 @@ fn a_collapsed_spline_meter_refuses_as_the_meter_decision() {
     );
 }
 
-/// (c) SURVIVES: huge edges on tiny features — the curvature arm caps
-/// the chord, so a long edge on a tiny cylinder still escalates/
-/// classifies through the honest small arm rather than the huge chord.
-#[test]
-fn survives_curvature_arm_caps_huge_chord() {
-    // Tiny cylinder (r = 3·eps) against a plane tilted well clear of
-    // tangency: margin = sin(theta)·r stays in/below the band despite a
-    // kilometer-scale chord — never a false definite from the chord.
-    let r = 3.0 * eps();
-    let cyl = Surface::Cylinder {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, r), Vec3::unit_y(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(r),
-    };
-    let tilted = Surface::Plane {
-        frame: geom::Frame::new(
-            Point3::origin(),
-            Vec3::new(FRAC_PI_2.sin(), 0.0, FRAC_PI_2.cos()),
-            Vec3::unit_y(),
-        ),
-    };
-    // sin(theta) = 1, arm = min(r, 1000.0) = r = 3 eps -> in band.
-    assert!(
-        classify_dihedral(
-            &tilted,
-            &cyl,
-            Point3::origin(),
-            fixture_lever(1000.0),
-            band()
-        )
-        .map(|d| d.class())
-        .is_err(),
-        "tiny curvature arm must dominate a huge chord"
-    );
-}
-
 // =====================================================================
 // Target 4 — stored-interval reconciliation.
 // =====================================================================

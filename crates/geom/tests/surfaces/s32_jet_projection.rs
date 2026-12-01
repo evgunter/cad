@@ -148,13 +148,6 @@ fn corpus() -> Vec<(&'static str, Surface<f64>)> {
                 frame: geom::Frame::new(origin(), axis(), Vec3::zero()),
             },
         ),
-        (
-            "sphere_r0",
-            Surface::Sphere {
-                frame: geom::Frame::new(origin(), axis(), u_ref()),
-                radius: geom::Radius::fixture(0.0),
-            },
-        ),
     ]
 }
 

@@ -229,6 +229,13 @@ impl SpiricRegimeSites {
 pub struct RadiusSite(&'static str);
 
 impl RadiusSite {
+    /// The row named `name`. Private to this module: a producer names
+    /// its row at [`RadiusMint::site`], and no code mints a site
+    /// elsewhere, this crate's included.
+    const fn rows_as(name: &'static str) -> Self {
+        Self(name)
+    }
+
     /// The row.
     #[must_use]
     pub const fn row(self) -> &'static str {
@@ -255,11 +262,11 @@ impl RadiusMint {
     /// The producer's row.
     #[must_use]
     pub const fn site(self) -> RadiusSite {
-        RadiusSite(match self {
-            Self::Convention => "surface_radius_positive",
-            Self::Offset => "offset_radius_floor",
-            Self::RevolveVertex => "axis_vertex_radius",
-        })
+        match self {
+            Self::Convention => RadiusSite::rows_as("surface_radius_positive"),
+            Self::Offset => RadiusSite::rows_as("offset_radius_floor"),
+            Self::RevolveVertex => RadiusSite::rows_as("axis_vertex_radius"),
+        }
     }
 }
 

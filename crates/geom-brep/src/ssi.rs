@@ -4523,7 +4523,7 @@ mod ending_tests {
     /// On a plane, a sphere or a cylinder the carrier's own length scale
     /// is its curvature radius, so `E / max(1, κE)` and the fold
     /// `min(r, E)` are one number to rounding: flat (`κ = 0`), on either
-    /// side of `κE = 1` and at it, and at a collapsed radius (`κ = ∞`).
+    /// side of `κE = 1` and at it.
     /// Poison in either input stays poison in both. A NURBS carrier is
     /// where they part: the fold has no length scale to read there.
     #[test]
@@ -4545,7 +4545,7 @@ mod ending_tests {
         };
         let e = 0.3;
         let mut rows = vec![("plane", plane.clone(), 0.0)];
-        for r in [0.0, 0.1, e * (1.0 - 1e-15), e, e * (1.0 + 1e-15), 2.0] {
+        for r in [0.1, e * (1.0 - 1e-15), e, e * (1.0 + 1e-15), 2.0] {
             rows.push(("sphere", sphere(r), 1.0 / r));
             rows.push(("cylinder", cylinder(r), 1.0 / r));
         }
@@ -5183,7 +5183,7 @@ mod ending_tests {
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
-    const ARMS: usize = 50;
+    const ARMS: usize = 49;
 
     /// Each arm's number. No wildcard: a new arm does not compile until
     /// it is numbered, and [`each_ssi_ending_is_its_decisions`] then

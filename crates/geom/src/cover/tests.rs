@@ -405,7 +405,7 @@ fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
         let r = scale * rng.range(0.3, 1.0);
         let sphere = Surface::Sphere {
             frame: crate::Frame::new(center, axis, u_ref),
-            radius: crate::Radius::fixture(sign * r),
+            radius: crate::Radius::fixture(r),
         };
         check(&Case {
             name: format!("sphere #{case}"),
@@ -1316,8 +1316,8 @@ fn a_non_finite_datum_builds_no_cover() {
         "an infinite window"
     );
     let sphere = Surface::Sphere {
-        frame: crate::Frame::new(o, z, x),
-        radius: crate::Radius::fixture(f64::INFINITY),
+        frame: crate::Frame::new(Point3::new(f64::INFINITY, 0.0, 0.0), z, x),
+        radius: crate::Radius::fixture(1.0),
     };
     assert_eq!(
         sphere.cover().err(),
@@ -1325,7 +1325,7 @@ fn a_non_finite_datum_builds_no_cover() {
             Entity::Surface(SurfaceKind::Sphere),
             Unknown::NonFinite
         )),
-        "an infinite sphere"
+        "a sphere about an infinite centre"
     );
     let line = Curve3::Line(Line {
         origin: o,

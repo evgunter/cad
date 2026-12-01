@@ -213,12 +213,16 @@ impl<T: Decide> Radius<T> {
         Self::of(radius, SizeRole::Given, RadiusMint::Convention.site(), band)
     }
 
-    /// **A fixture's radius**, minted on the run's linear band.
+    /// **A fixture's radius**: a size the run's linear band reads
+    /// positive, as the mint decides it. A fixture is no kernel
+    /// decision, so its reading is taken outside the recorder and the
+    /// verdict log, and a row that counts a door's decisions counts the
+    /// kernel's.
     ///
     /// # Panics
     ///
-    /// Where the mint refuses `radius`, or the run's tolerance has no
-    /// band.
+    /// Where `radius` is no size or the band does not read it positive,
+    /// or the run's tolerance has no band.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     #[allow(clippy::panic)]
@@ -227,9 +231,19 @@ impl<T: Decide> Radius<T> {
             Ok(band) => band,
             Err(e) => panic!("the run's tolerance has no linear band: {e:?}"),
         };
-        match Self::given(radius, band) {
-            Ok(radius) => radius,
-            Err(e) => panic!("a fixture's radius is refused: {e}"),
+        let size = match Size::given(radius) {
+            Ok(size) => size,
+            Err(e) => panic!("a fixture's radius is no size: {e}"),
+        };
+        // NO-DECISION: a fixture states its surface; no reader decides on this reading.
+        match radius.sign_within(band) {
+            Ok(Decided {
+                sign: Sign::Positive,
+                ..
+            }) => Self(size),
+            verdict => {
+                panic!("a fixture's radius is not decided positive on the run's band: {verdict:?}")
+            }
         }
     }
 }

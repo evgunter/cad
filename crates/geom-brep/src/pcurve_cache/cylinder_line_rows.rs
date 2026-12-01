@@ -388,38 +388,3 @@ fn the_line_incidence_sup_covers_the_segments_distance() {
         }
     }
 }
-
-/// A ruling in band on a band-scale cylinder (`R` under the escalation
-/// threshold): the projected lane's sector reaches the axis or reads in
-/// band there, so the pair ends "not yet" (`NoGeneralLane` at a pose, or
-/// the general lane's own escalation), never as a kernel defect, at
-/// `f64` and at `Interval`.
-#[test]
-fn a_ruling_in_band_on_a_band_scale_cylinder_ends_not_yet() {
-    let not_yet = |e: &PcurveCertifyError| {
-        matches!(
-            e,
-            PcurveCertifyError::NoGeneralLane {
-                gap: LaneGap::Pose { .. },
-                ..
-            } | PcurveCertifyError::Escalated {
-                check: PcurveCheck::GeneralLane,
-                ..
-            }
-        ) && !e
-            .render(crate::recourse::Reading::Build)
-            .contains(geom_core::KERNEL_DEFECT_ENDING)
-    };
-    for k in [0.3, 0.9] {
-        let surface = cylinder(k * band().escalate());
-        for phi in [0.3, 2.0] {
-            let carrier = line_at(&surface, phi, 0.0, in_band());
-            let (at_f64, at_interval) = derived(&carrier, (-0.5, 0.5), &surface);
-            assert!(
-                at_f64.as_ref().err().is_some_and(not_yet)
-                    && at_interval.as_ref().err().is_some_and(not_yet),
-                "R {k}·escalate, φ {phi}: ends not yet: {at_f64:?} / {at_interval:?}"
-            );
-        }
-    }
-}

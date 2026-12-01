@@ -1146,38 +1146,17 @@ fn an_off_axis_centre_takes_the_general_rung_and_an_in_band_one_escalates() {
     }
 }
 
-/// **The degeneracy guard covers the FULL convention, and each clause
-/// is load-bearing on its own.** A guard that decided only `R − r`
-/// would let all three of these poses through, and each would mint a
-/// WRONG answer rather than a conservative one:
-///
-/// - `r = 0`: `R − r` is Positive ⇒ two circles of radius ZERO — a
-///   pair of points wearing a locus's name.
-/// - `r = R = 0`: `R − r` is Zero ⇒ a radius-zero "tangent circle".
-/// - `R = −r`: `R − r` is Negative ⇒ `Empty`, a FALSE NEGATIVE. A
-///   `Surface::Sphere` whose stored radius is negative denotes the same
-///   point set as its absolute value (`implicit_residual` squares it),
-///   so the true section of that pose is the tangent circle.
+/// **A cylinder's and a sphere's radius is the full convention where the
+/// surface is minted**, so the pose decides `R − r` on two radii each
+/// decided positive: the witness's mint refuses `0` and `−1`, the radii
+/// with which a pose that decided only `R − r` would mint two circles of
+/// radius zero (`r = 0`), a radius-zero tangent circle (`r = R = 0`), or
+/// a false `Empty` (`R = −r`).
 #[test]
-fn the_degeneracy_guard_covers_the_full_convention() {
-    for (row, r, big_r, clause) in [
-        ("r = 0, R > 0", 0.0, 1.5, "cylinder"),
-        ("r = R = 0", 0.0, 0.0, "cylinder"),
-        ("R = 0, r > 0", 1.0, 0.0, "sphere"),
-        ("R = -r", 1.0, -1.0, "sphere"),
-    ] {
-        let (cyl, sph) = coaxial_pair(r, big_r, 0.0);
-        for (label, c, s) in [
-            ("direct", cyl.clone(), sph.clone()),
-            ("re-posed twin", posed(&cyl), posed(&sph)),
-        ] {
-            let err = cs_section(&c, &s).unwrap_err();
-            let SectionError::DegenerateOperand { what } = err else {
-                panic!("{row} / {label}: expected the degeneracy refusal, got {err:?}");
-            };
-            assert!(what.contains(clause), "{row} / {label}: {what}");
-        }
-    }
+fn the_radius_witness_covers_the_full_convention() {
+    use geom_core::Sign;
+    assert_eq!(surf::unminted(0.0), Ok(Sign::Zero), "r = 0");
+    assert_eq!(surf::unminted(-1.0), Ok(Sign::Negative), "R = -r");
 }
 
 /// The reach trilean's in-band row: an ill-conditioned coaxial pair
@@ -1241,25 +1220,6 @@ fn the_cylinder_sphere_route_note_names_the_coaxial_arm() {
         assert!(note.contains("ruling sweep"), "{note}");
         assert!(note.contains("marched in ℝ³"), "{note}");
     }
-}
-
-/// **The pose question gates on the radius too**: `route_pose` reads
-/// the pair's pose, so a radius not definitely positive is not served.
-#[test]
-fn route_pose_reads_the_cylinder_sphere_pose() {
-    let reach = Reach::fixture(Point3::origin(), 1.0);
-    let (cyl, bad) = coaxial_pair(-1.0, 1.5, 0.0);
-    let got = geom_brep::route_pose(&cyl, &bad, &reach, band()).unwrap();
-    assert!(
-        !got.implemented,
-        "a negative cylinder radius is not served: {got:?}"
-    );
-    let (cyl, sph) = coaxial_pair(1.0, 1.5, 0.0);
-    assert!(
-        geom_brep::route_pose(&sph, &cyl, &reach, band())
-            .unwrap()
-            .implemented
-    );
 }
 
 // ---------------------------------------------------------------------

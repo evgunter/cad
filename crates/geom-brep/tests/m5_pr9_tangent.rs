@@ -816,12 +816,6 @@ fn plane_through_line(x: f64, tilt: f64) -> Surface<f64> {
 ///   definite than the second-order one, which stands.
 /// - `sin θ · L` far past the band: the refusal is the parallelism
 ///   defect.
-/// - A cylinder of radius `R = ε` through the line, against a plane
-///   tilted by 0.1 rad: `κ_rel = 1/R`, the folded arm is `R` (not the
-///   extent `L`), the sagitta `R/2` is on the zero side, and
-///   `sin θ · R = 0.1·ε` is too — so the second-order refusal stands,
-///   where levering at the extent (`0.1` m) would read a definite
-///   defect.
 #[test]
 fn a_second_order_refusal_is_renamed_only_by_a_definite_defect_at_the_folded_arm() {
     let (zero, escalate) = (band().zero(), band().escalate());
@@ -858,25 +852,6 @@ fn a_second_order_refusal_is_renamed_only_by_a_definite_defect_at_the_folded_arm
             }
         ),
         "a definite first-order defect names the refusal: {refusal:?}"
-    );
-
-    let radius = zero;
-    let tiny = Surface::Cylinder {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: geom::Radius::fixture(radius),
-    };
-    let tilt: f64 = 0.1;
-    assert!(
-        tilt.sin() * length >= escalate && tilt.sin() * radius <= zero,
-        "the cell separates the folded arm from the extent"
-    );
-    assert!(
-        osculating(certify_line_at(radius, tiny, plane_through_line(radius, tilt)).unwrap_err()),
-        "the defect is levered at the folded arm R, not the extent L"
     );
 }
 
