@@ -46,20 +46,28 @@ which names nothing: say it, as any key that does not resolve.
 ## Closed
 
 PR 7944. A node's refusal carries its site in its operands' names:
-`crates/editor-core/src/eval/site.rs` (`Site`, `SiteEntry`, `SiteName`,
-`NotNamed`, `NaryAt`). `NodeErrorKind::Boolean { error, site }` and
-`Blend { verb, error, site }` replace the bare boolean and Blend's
-`edge`, and `NodeErrorKind::site()` is the uniform reader. `nary_refused`
-keeps a judgement's and a box read's member places (`Site::at`). A fold
-step's accumulated keys read back through `acc_table` to member cells.
-A key that cannot be named is said (`NotHeld`, `Unnamed`, `Built`,
-`FoldName`); the resting tool's null key reads as `NotHeld`. Tests are in
-`crates/editor-core/tests/a_node_failure_carries_its_site.rs` and
-`a_blend_refusal_names_its_edge.rs`.
+`crates/editor-core/src/eval/site.rs` (`Site`, `SiteEntry`, `SiteOn`,
+`SiteOperand`, `SiteName`, `NotNamed`, `NaryAt`).
+`NodeErrorKind::Boolean { error, site }` and `Blend { verb, error, site }`
+replace the bare boolean and Blend's `edge`; `NodeErrorKind::site()` is
+the uniform reader. `nary_refused` keeps a judgement's and a box read's
+member places (`Site::at`).
+
+A fold step's accumulated keys read back through `acc_table` to member
+cells by `names::try_member_cells`, which reads a closed seam's
+conventional vertex as its seam. That path never panics: a name no walk
+reads is said `FoldName` on `SiteOn::Accumulated { before }`. A key that
+cannot be named is said: `Minted`, `NullKey` (the resting tool's
+several-or-none cell), `Unwalked`, `Unnamed`, `Built` or `FoldName`.
+
+Tests: `crates/editor-core/tests/a_node_failure_carries_its_site.rs`,
+`a_blend_refusal_names_its_edge.rs`, and unit rows in `eval/site.rs`,
+`eval/wire.rs` (`refused_at`) and `names/emit_union.rs`.
 
 Residue, each filed:
 - `work/vgeom/disagreeing-verdicts-cross-as-a-naming-emission-and-lose-their-faces.md`
-- `work/vgeom/a-boolean-refusals-words-name-no-site-or-judged-pair.md`
+- `work/vgeom/a-boolean-refusals-words-name-no-site-or-judged-pair.md` (the words, held as a fork)
+- `work/vgeom/python-binds-no-node-failure-site.md` (the Python binding, B-SITE)
 - `work/shell/shell-and-mirror-refusals-cite-keys-with-no-site-accessor.md`
 - `work/splitdoor/a-split-refusal-cites-keys-with-no-site-accessor.md`
 

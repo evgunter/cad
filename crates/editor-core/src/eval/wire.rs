@@ -2177,11 +2177,12 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
         | verbs::VerbError::Split(topo::SplitError::Finish(topo::SplitFinishError::Carry {
             refusal,
         })) => NodeErrorKind::ContactCarry { refusal },
-        // Any other blend's and a boolean's refusal stand at entities of
-        // their operands, which only the operation that read them can name:
-        // `wire_blend` and `subtract_from` raise them before they would
-        // reach here, as the one caller that places an operand
-        // (`subtract_from`) raises its `UnfinishedLeaf`.
+        // Every other blend refusal, and every boolean refusal, cites
+        // entities of its operands, and only the operation that read
+        // them holds their tables. So `wire_blend` and `subtract_from`
+        // translate those refusals themselves and never pass them here,
+        // as `subtract_from` already does for a placed operand's
+        // `UnfinishedLeaf`.
         verbs::VerbError::Blend(refusal) => {
             unreachable!("a blend's refusal ({refusal:?}) is sited by the operation that ran it")
         }
@@ -5584,48 +5585,43 @@ fn nary_refused<T: Decide + topo::AtRestPolicy>(
         table,
         body,
     } = folded;
-    let place =
-        |i: usize| names::narrow(i, names::Numbered::InputPosition).map_err(NodeErrorKind::Naming);
-    let reads: Vec<crate::VarId> = members.iter().map(|m| m.read).collect();
+    // Every member's place, narrowed once: a place the name vocabulary
+    // cannot hold refuses typed before any is read.
+    let places: Vec<(crate::VarId, u32)> = members
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            names::narrow(i, names::Numbered::InputPosition)
+                .map(|place| (m.read, place))
+                .map_err(NodeErrorKind::Naming)
+        })
+        .collect::<Result<_, _>>()?;
+    let place = |i: usize| places[i].1;
     let site = super::site::read(refusal.site(), |side| match side {
-        topo::NarySide::Member(i) => super::site::Side::Operand {
-            at: super::SiteOperand {
-                read: members[i].read,
-                member: u32::try_from(i).ok(),
-            },
-            table: &members[i].table,
-            output: 0,
-            body: &members[i].body,
-        },
-        topo::NarySide::Accumulated { .. } => super::site::Side::Accumulated {
+        topo::NarySide::Member(i) => super::site::Side::of_input(
+            members[i].read,
+            place(i),
+            &members[i].table,
+            &members[i].body,
+        ),
+        topo::NarySide::Accumulated { before } => super::site::Side::Accumulated {
             node: id,
+            before: place(before),
             table,
             body,
-            reads: &reads,
+            members: &places,
         },
     });
+    let at = refused_at(&refusal, place);
     Ok(match refusal {
-        topo::NaryRefusal::Hull { member, error } => NodeErrorKind::Boolean {
-            error,
-            site: super::Site::at(
-                site,
-                super::NaryAt::Hull {
-                    member: place(member)?,
-                },
-            ),
-        },
-        topo::NaryRefusal::Judgement { a, b, error } => NodeErrorKind::Boolean {
-            error,
-            site: super::Site::at(
-                site,
-                super::NaryAt::Judgement {
-                    a: place(a)?,
-                    b: place(b)?,
-                },
-            ),
-        },
+        topo::NaryRefusal::Hull { error, .. } | topo::NaryRefusal::Judgement { error, .. } => {
+            NodeErrorKind::Boolean {
+                error,
+                site: Box::new(super::Site { entries: site, at }),
+            }
+        }
         topo::NaryRefusal::Step { member, error } => NodeErrorKind::FoldStep {
-            member: place(member)?,
+            member: place(member),
             read: members[member].read,
             refusal: Box::new(NodeErrorKind::Boolean {
                 error,
@@ -5642,6 +5638,25 @@ fn nary_refused<T: Decide + topo::AtRestPolicy>(
              more"
         ),
     })
+}
+
+/// **Which of a combine's runs an n-ary refusal names**, by its
+/// members' places (`place`): a judgement's pair and a box read's
+/// member; `None` for a refusal a fold step raised, which
+/// [`NodeErrorKind::FoldStep`] names, and for one no run raised.
+fn refused_at(refusal: &topo::NaryRefusal, place: impl Fn(usize) -> u32) -> Option<super::NaryAt> {
+    match *refusal {
+        topo::NaryRefusal::Hull { member, .. } => Some(super::NaryAt::Hull {
+            member: place(member),
+        }),
+        topo::NaryRefusal::Judgement { a, b, .. } => Some(super::NaryAt::Judgement {
+            a: place(a),
+            b: place(b),
+        }),
+        topo::NaryRefusal::Step { .. }
+        | topo::NaryRefusal::VerdictsDisagree { .. }
+        | topo::NaryRefusal::Arity { .. } => None,
+    }
 }
 
 /// **A fold as it stood when the kernel refused**: its members as the
@@ -6074,7 +6089,7 @@ mod loop_coordinates_tests {
 mod union_row_tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{in_member_space, judged_at, member_ranks};
+    use super::{in_member_space, judged_at, member_ranks, refused_at};
     use crate::coincide::{NamedCell, NamedCoincidence, RowOrigin};
     use crate::names::{CapEnd, EntityKind, RoleSeg, Sense, StableName};
     use crate::{RecipeNodeId, VarId};
@@ -6314,6 +6329,48 @@ mod union_row_tests {
             publish(&[at(0.0, [0, 2]), at(1e-9, [1, 2])]),
             [0, 1],
             "two pairs at two margins are two rows"
+        );
+    }
+
+    /// **An n-ary refusal keeps the members it names**: a box read its
+    /// member and a judgement its pair, each at the member's place, and a
+    /// fold step none (its `FoldStep` names the member).
+    #[test]
+    fn a_refusal_keeps_the_members_its_run_names() {
+        let error = || Box::new(topo::BooleanError::UnrepresentableResult);
+        // Places offset from the indices, so a place read where an index
+        // belongs shows.
+        let place = |i: usize| u32::try_from(i).unwrap() + 10;
+        assert_eq!(
+            refused_at(
+                &topo::NaryRefusal::Hull {
+                    member: 2,
+                    error: error()
+                },
+                place
+            ),
+            Some(crate::eval::NaryAt::Hull { member: 12 })
+        );
+        assert_eq!(
+            refused_at(
+                &topo::NaryRefusal::Judgement {
+                    a: 3,
+                    b: 1,
+                    error: error()
+                },
+                place
+            ),
+            Some(crate::eval::NaryAt::Judgement { a: 13, b: 11 })
+        );
+        assert_eq!(
+            refused_at(
+                &topo::NaryRefusal::Step {
+                    member: 2,
+                    error: error()
+                },
+                place
+            ),
+            None
         );
     }
 

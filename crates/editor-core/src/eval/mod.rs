@@ -50,7 +50,7 @@ pub use counters::EvalCounters;
 pub(crate) use framed::{Frame, GraftIn};
 pub use framed::{Framed, Held};
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
-pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOperand};
+pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 pub(crate) use topo::Seat;
 pub use wire::DirectionRefusal;
 #[cfg(debug_assertions)]
@@ -1879,9 +1879,10 @@ pub enum NodeErrorKind {
         verb: sweep::blend::BlendKind,
         /// The kernel's own refusal.
         error: sweep::blend::BlendError,
-        /// Where it stands: the edge it is about
-        /// ([`sweep::blend::BlendError::edge`]) in the operand's names,
-        /// or said unnamed; empty where it names no edge.
+        /// Where it stands: at most one entry, the edge it is about
+        /// ([`sweep::blend::BlendError::edge`], one key, which reads as
+        /// one edge) in the operand's names, or said unnamed; empty
+        /// where it names no edge.
         site: Box<Site>,
     },
     /// The boolean op refused.
@@ -2612,6 +2613,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::ContactCarry { refusal } => refusal.write_at_a_door(f),
+            // A blend's site is its one edge, or nothing.
             Self::Blend { verb, error, site } => match site.entries.first().map(|e| &e.cited) {
                 Some(SiteName::Named(edge)) => say!(
                     f,

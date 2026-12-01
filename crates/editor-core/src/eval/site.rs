@@ -9,8 +9,10 @@
 //! faces and a solid its shells' faces. A key of the fold's body before
 //! a step is the member entities its name is made of
 //! ([`names::member_cells`]): a seam edge its two member faces, a
-//! crossing vertex its member edge and face. A key that cannot be read
-//! so is said, with why ([`NotNamed`]), never dropped.
+//! crossing vertex its member edge and face, a closed edge's
+//! conventional vertex that edge's. A key that cannot be read so is
+//! said, with why ([`NotNamed`]), never dropped, and nothing on this
+//! path panics on the name it reads.
 
 use geom_core::Point3;
 use topo::{Body, EntityId};
@@ -48,19 +50,35 @@ impl Site {
     }
 }
 
-/// **One place a node's refusal cites**: the entity, the operand whose
-/// body it lies in, and a point on it in the operands' computing frame
-/// where the entity alone does not say where.
+/// **One place a node's refusal cites**: the entity, the body it lies
+/// in, and a point on it in the operands' computing frame where the
+/// entity alone does not say where.
 #[derive(Clone, Debug)]
 pub struct SiteEntry {
-    /// The operand the entity lies in; `None` for a body the node was
-    /// building rather than one it read ([`NotNamed::Built`]).
-    pub operand: Option<SiteOperand>,
-    /// The entity by its name in that operand's table, or why it has
-    /// none.
+    /// The body the entity lies in.
+    pub on: SiteOn,
+    /// The entity by its name in that body's table, or why it has none.
     pub cited: SiteName,
     /// A point on the entity, in the operands' computing frame.
     pub point: Option<Point3<f64>>,
+}
+
+/// **The body a site entry lies in.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SiteOn {
+    /// An operand the node read, or a member a fold's name reads back to.
+    Operand(SiteOperand),
+    /// The fold's body before it joined member `before`, for a key of
+    /// it whose name does not read back to member entities: its
+    /// [`SiteName::NotNamed`] says why.
+    Accumulated {
+        /// The member the refusing step joins.
+        before: u32,
+    },
+    /// A body the node was building rather than one it read: an
+    /// aggregate a copy was grafted into, or a piece of the node's own
+    /// result. Its entries are [`NotNamed::Built`].
+    Built,
 }
 
 /// **The operand a site entry lies in.**
@@ -79,9 +97,9 @@ pub struct SiteOperand {
 /// **A cited entity**, by name or said unnamed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SiteName {
-    /// Its name in the operand's table.
+    /// Its name in the table of the body it lies in.
     Named(StableName),
-    /// It has no name the operand's table holds.
+    /// It has no name that table holds.
     NotNamed {
         /// The key, as the kernel cited it or as it was read through
         /// (a half-edge's edge, a shell's face).
@@ -94,14 +112,19 @@ pub enum SiteName {
 /// **Why a cited entity has no name.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotNamed {
-    /// The operand holds no entity at the key: the run minted it (a
-    /// vertex the sweep put on an edge, a null edge).
-    NotHeld,
-    /// The operand holds the entity and its table names it not.
+    /// The body holds no entity at the key: the run minted it (a vertex
+    /// the sweep put on an edge, a null edge).
+    Minted,
+    /// The key is the null key, which names no entity: a cell of a
+    /// subtract's fused tool material that is several of the tool's
+    /// cells, or none.
+    NullKey,
+    /// The body holds the loop or solid, and its walk to the edges or
+    /// faces that name it did not close.
+    Unwalked,
+    /// The body holds the entity and its table names it not.
     Unnamed,
-    /// The key indexes a body the node was building, which no operand
-    /// table names: an aggregate a copy was grafted into, or a piece of
-    /// the node's own result.
+    /// The key indexes a body the node was building ([`SiteOn::Built`]).
     Built,
     /// The fold's body before the step names the entity, and that name
     /// does not read back to the member entities it is made of.
@@ -140,21 +163,31 @@ pub(crate) enum Side<'a, T: geom_core::Real> {
         /// Its body.
         body: &'a Body<T>,
     },
-    /// The fold's body before a step, its table in the fold's own
-    /// space.
+    /// The fold's body before the step joining member `before`, its
+    /// table in the fold's own space.
     Accumulated {
         /// The combine node.
         node: RecipeNodeId,
+        /// The member the step joins.
+        before: u32,
         /// The fold's table.
         table: &'a NameTable,
         /// The fold's body.
         body: &'a Body<T>,
-        /// Every member's read, in list order.
-        reads: &'a [crate::VarId],
+        /// Every member's read and place, in list order.
+        members: &'a [(crate::VarId, u32)],
     },
     /// A body the node was building.
     Built,
 }
+
+impl<T: geom_core::Real> Clone for Side<'_, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: geom_core::Real> Copy for Side<'_, T> {}
 
 impl<'a, T: geom_core::Real> Side<'a, T> {
     /// An operand that is one body of its read's table.
@@ -183,7 +216,7 @@ pub(crate) fn read<'a, S, T: geom_core::Real>(
     side: impl Fn(S) -> Side<'a, T>,
 ) -> Vec<SiteEntry> {
     site.into_iter()
-        .flat_map(|e| entries(&side(e.side), e.key, e.point))
+        .flat_map(|e| entries(side(e.side), e.key, e.point))
         .collect()
 }
 
@@ -193,85 +226,87 @@ pub(crate) fn of_pair<T: geom_core::Real>(
     a: Side<'_, T>,
     b: Side<'_, T>,
 ) -> Vec<SiteEntry> {
-    let site = error.site();
-    let (a, b) = (&a, &b);
-    site.into_iter()
-        .flat_map(|e| {
-            let side = match e.side {
-                topo::Operand::A => a,
-                topo::Operand::B => b,
-            };
-            entries(side, e.key, e.point)
-        })
-        .collect()
+    read(error.site(), |operand| match operand {
+        topo::Operand::A => a,
+        topo::Operand::B => b,
+    })
 }
 
 fn entries<T: geom_core::Real>(
-    side: &Side<'_, T>,
+    side: Side<'_, T>,
     key: EntityId,
     point: Option<Point3<f64>>,
 ) -> Vec<SiteEntry> {
-    let said = |operand, key, why| SiteEntry {
-        operand,
+    let said = |on, key, why| SiteEntry {
+        on,
         cited: SiteName::NotNamed { key, why },
         point,
     };
     match side {
-        Side::Built => vec![said(None, key, NotNamed::Built)],
+        Side::Built => vec![said(SiteOn::Built, key, NotNamed::Built)],
         Side::Operand {
             at,
             table,
             output,
             body,
-        } => match named_keys(body, key) {
-            None => vec![said(Some(*at), key, NotNamed::NotHeld)],
-            Some(keys) => keys
-                .into_iter()
-                .map(|k| {
-                    match table.name_of(&EntityRef {
-                        body: *output,
-                        key: k,
-                    }) {
-                        Some(name) => SiteEntry {
-                            operand: Some(*at),
-                            cited: SiteName::Named(name.clone()),
-                            point,
-                        },
-                        None => said(Some(*at), of_key(k), NotNamed::Unnamed),
-                    }
-                })
-                .collect(),
-        },
+        } => {
+            let on = SiteOn::Operand(at);
+            match named_keys(body, key) {
+                Err(why) => vec![said(on, key, why)],
+                Ok(keys) => keys
+                    .into_iter()
+                    .map(|k| {
+                        match table.name_of(&EntityRef {
+                            body: output,
+                            key: k,
+                        }) {
+                            Some(name) => SiteEntry {
+                                on,
+                                cited: SiteName::Named(name.clone()),
+                                point,
+                            },
+                            None => said(on, of_key(k), NotNamed::Unnamed),
+                        }
+                    })
+                    .collect(),
+            }
+        }
         Side::Accumulated {
             node,
+            before,
             table,
             body,
-            reads,
+            members,
         } => {
+            let on = SiteOn::Accumulated { before };
             // A fold name's member cells carry their reads; a read one
             // member alone is read through is that member's place.
             let place = |read: crate::VarId| {
-                let mut at = reads.iter().enumerate().filter(|(_, r)| **r == read);
+                let mut at = members.iter().filter(|(r, _)| *r == read);
                 match (at.next(), at.next()) {
-                    (Some((i, _)), None) => u32::try_from(i).ok(),
+                    (Some(&(_, place)), None) => Some(place),
                     _ => None,
                 }
             };
-            let Some(keys) = named_keys(body, key) else {
-                return vec![said(None, key, NotNamed::NotHeld)];
+            let keys = match named_keys(body, key) {
+                Ok(keys) => keys,
+                Err(why) => return vec![said(on, key, why)],
             };
             keys.into_iter()
                 .flat_map(|k| {
                     let Some(name) = table.name_of(&EntityRef { body: 0, key: k }) else {
-                        return vec![said(None, of_key(k), NotNamed::Unnamed)];
+                        return vec![said(on, of_key(k), NotNamed::Unnamed)];
                     };
-                    let Ok(collapsed) = names::collapse_name(*node, name) else {
-                        return vec![said(None, of_key(k), NotNamed::FoldName)];
+                    let cells = names::collapse_name(node, name)
+                        .ok()
+                        .and_then(|collapsed| names::try_member_cells(&collapsed).ok());
+                    let Some(cells) = cells else {
+                        return vec![said(on, of_key(k), NotNamed::FoldName)];
                     };
-                    names::member_cells(&collapsed)
+                    cells
                         .into_iter()
                         .map(|(read, name)| SiteEntry {
-                            operand: Some(SiteOperand {
+                            on: SiteOn::Operand(SiteOperand {
                                 read,
                                 member: place(read),
                             }),
@@ -285,9 +320,18 @@ fn entries<T: geom_core::Real>(
     }
 }
 
-/// The named entities `key` is in `body`, or `None` where `body` holds
-/// no entity at it.
-fn named_keys<T: geom_core::Real>(body: &Body<T>, key: EntityId) -> Option<Vec<EntityKey>> {
+/// The named entities `key` is in `body`, or why there are none.
+fn named_keys<T: geom_core::Real>(
+    body: &Body<T>,
+    key: EntityId,
+) -> Result<Vec<EntityKey>, NotNamed> {
+    let absent = || {
+        if is_null(key) {
+            NotNamed::NullKey
+        } else {
+            NotNamed::Minted
+        }
+    };
     let faces = |faces: &[topo::FaceKey]| faces.iter().map(|&f| EntityKey::Face(f)).collect();
     match key {
         EntityId::Face(f) => body.get_face(f).map(|_| vec![EntityKey::Face(f)]),
@@ -296,33 +340,51 @@ fn named_keys<T: geom_core::Real>(body: &Body<T>, key: EntityId) -> Option<Vec<E
         EntityId::HalfEdge(h) => body
             .get_half_edge(h)
             .map(|he| vec![EntityKey::Edge(he.edge)]),
-        EntityId::Loop(l) => match body.get_loop(l)?.boundary {
-            topo::LoopBoundary::Empty { vertex } => Some(vec![EntityKey::Vertex(vertex)]),
-            topo::LoopBoundary::Cycle { first } => {
-                let mut edges = Vec::new();
-                for he in body.loop_cycle(first)? {
-                    let edge = EntityKey::Edge(body.get_half_edge(he)?.edge);
-                    if !edges.contains(&edge) {
-                        edges.push(edge);
+        EntityId::Loop(l) => {
+            let Some(lp) = body.get_loop(l) else {
+                return Err(absent());
+            };
+            return match lp.boundary {
+                topo::LoopBoundary::Empty { vertex } => Ok(vec![EntityKey::Vertex(vertex)]),
+                topo::LoopBoundary::Cycle { first } => {
+                    let cycle = body.loop_cycle(first).ok_or(NotNamed::Unwalked)?;
+                    let mut edges = Vec::new();
+                    for he in cycle {
+                        let edge = body.get_half_edge(he).ok_or(NotNamed::Unwalked)?.edge;
+                        if !edges.contains(&EntityKey::Edge(edge)) {
+                            edges.push(EntityKey::Edge(edge));
+                        }
                     }
+                    Ok(edges)
                 }
-                Some(edges)
-            }
-        },
+            };
+        }
         EntityId::Shell(s) => body.get_shell(s).map(|sh| faces(&sh.faces)),
         EntityId::Solid(s) => {
-            let solid = body.get_solid(s)?;
+            let Some(solid) = body.get_solid(s) else {
+                return Err(absent());
+            };
             let mut out = Vec::new();
             for &shell in &solid.shells {
-                out.extend(
-                    body.get_shell(shell)?
-                        .faces
-                        .iter()
-                        .map(|&f| EntityKey::Face(f)),
-                );
+                let shell = body.get_shell(shell).ok_or(NotNamed::Unwalked)?;
+                out.extend(shell.faces.iter().map(|&f| EntityKey::Face(f)));
             }
-            Some(out)
+            return Ok(out);
         }
+    }
+    .ok_or_else(absent)
+}
+
+/// Whether `key` is its kind's null key, which names no entity.
+fn is_null(key: EntityId) -> bool {
+    match key {
+        EntityId::Solid(k) => k == topo::SolidKey::default(),
+        EntityId::Shell(k) => k == topo::ShellKey::default(),
+        EntityId::Face(k) => k == topo::FaceKey::default(),
+        EntityId::Loop(k) => k == topo::LoopKey::default(),
+        EntityId::HalfEdge(k) => k == topo::HalfEdgeKey::default(),
+        EntityId::Edge(k) => k == topo::EdgeKey::default(),
+        EntityId::Vertex(k) => k == topo::VertexKey::default(),
     }
 }
 
@@ -332,5 +394,272 @@ fn of_key(key: EntityKey) -> EntityId {
         EntityKey::Edge(e) => EntityId::Edge(e),
         EntityKey::Vertex(v) => EntityId::Vertex(v),
         EntityKey::Body => unreachable!("a cited key reads as a face, an edge or a vertex"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Each way a cited key is read, on a real body: by name, said on
+    //! the side it lies in, and through the fold's names to member cells.
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::*;
+    use crate::names::{CapEnd, EntityKind, FOLD_A, FOLD_B, RoleSeg};
+    use geom_core::Tol;
+
+    fn brick() -> Body<f64> {
+        topo::test_support::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness())
+    }
+
+    fn name(kind: EntityKind, node: RecipeNodeId, path: Vec<RoleSeg>) -> StableName {
+        StableName { kind, node, path }
+    }
+
+    fn cited(e: &SiteEntry) -> (SiteOn, SiteName) {
+        (e.on, e.cited.clone())
+    }
+
+    /// Member `m`'s start cap, as the fold keys it under `union` on side
+    /// `fold`.
+    fn folded_cap(union: RecipeNodeId, fold: crate::VarId, m: u64) -> StableName {
+        let member = name(
+            EntityKind::Face,
+            union,
+            vec![RoleSeg::From {
+                read: crate::VarId::new(1, m),
+                of: name(
+                    EntityKind::Face,
+                    RecipeNodeId::new(0, m),
+                    vec![RoleSeg::Cap(CapEnd::Start)],
+                )
+                .into(),
+            }],
+        );
+        name(
+            EntityKind::Face,
+            union,
+            vec![RoleSeg::From {
+                read: fold,
+                of: member.into(),
+            }],
+        )
+    }
+
+    /// **An operand's key is its name, or said on the operand**: a
+    /// named face by its name; a held face its table does not name
+    /// `Unnamed`; the null key `NullKey`; a key the body does not hold
+    /// `Minted`; and any key of a body the node was building `Built`.
+    #[test]
+    fn an_operands_key_is_its_name_or_said_with_why() {
+        let body = brick();
+        let read = crate::VarId::new(1, 7);
+        let mut faces = body.faces().map(|(f, _)| f);
+        let (named, unnamed) = (faces.next().unwrap(), faces.next().unwrap());
+        let top = name(
+            EntityKind::Face,
+            RecipeNodeId::new(0, 7),
+            vec![RoleSeg::Cap(CapEnd::End)],
+        );
+        let mut table = NameTable::new();
+        table
+            .insert(
+                top.clone(),
+                EntityRef {
+                    body: 0,
+                    key: EntityKey::Face(named),
+                },
+            )
+            .unwrap();
+        // A vertex of a brick built at later slot versions: a key this
+        // brick does not hold.
+        let past = topo::test_support::brick_with_fresh_keys::<f64>(
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            Tol::witness(),
+        )
+        .vertices()
+        .map(|(v, _)| v)
+        .next()
+        .unwrap();
+        assert!(
+            body.get_vertex(past).is_none(),
+            "the brick holds no such vertex"
+        );
+        let on = SiteOn::Operand(SiteOperand {
+            read,
+            member: Some(1),
+        });
+        let side = Side::of_input(read, 1, &table, &body);
+        let one = |key| {
+            let got = entries(side, key, None);
+            assert_eq!(got.len(), 1, "{key:?}: one entry");
+            cited(&got[0])
+        };
+        assert_eq!(
+            one(EntityId::Face(named)),
+            (on, SiteName::Named(top)),
+            "a named face"
+        );
+        let said = |key, why| (on, SiteName::NotNamed { key, why });
+        assert_eq!(
+            one(EntityId::Face(unnamed)),
+            said(EntityId::Face(unnamed), NotNamed::Unnamed)
+        );
+        let null = EntityId::Face(topo::FaceKey::default());
+        assert_eq!(one(null), said(null, NotNamed::NullKey));
+        assert_eq!(
+            one(EntityId::Vertex(past)),
+            said(EntityId::Vertex(past), NotNamed::Minted)
+        );
+        let built = entries(Side::<f64>::Built, EntityId::Face(named), None);
+        assert_eq!(
+            built.iter().map(cited).collect::<Vec<_>>(),
+            [(
+                SiteOn::Built,
+                SiteName::NotNamed {
+                    key: EntityId::Face(named),
+                    why: NotNamed::Built
+                }
+            )],
+            "a built body's key"
+        );
+    }
+
+    /// **The fold's body reads back to member cells, or is said on the
+    /// step**: the conventional vertex of a closed seam the fold minted
+    /// is the seam's two member faces, each at its member's place (where
+    /// `member_cells` used to panic); a fold name no walk reads is said
+    /// `FoldName` on the accumulation before the refusing step.
+    #[test]
+    fn the_folds_key_reads_back_to_member_cells_or_is_said_on_its_step() {
+        let union = RecipeNodeId::new(0, 9);
+        let body = brick();
+        let mut vertices = body.vertices().map(|(v, _)| v);
+        let (conventional, unread) = (vertices.next().unwrap(), vertices.next().unwrap());
+        let seam = name(
+            EntityKind::Edge,
+            union,
+            vec![RoleSeg::Seam {
+                a: folded_cap(union, FOLD_A, 1).into(),
+                b: folded_cap(union, FOLD_B, 2).into(),
+            }],
+        );
+        let mut table = NameTable::new();
+        for (path, v) in [
+            (vec![RoleSeg::ConventionalVertex(seam.into())], conventional),
+            (vec![RoleSeg::OutputBody], unread),
+        ] {
+            table
+                .insert(
+                    name(EntityKind::Vertex, union, path),
+                    EntityRef {
+                        body: 0,
+                        key: EntityKey::Vertex(v),
+                    },
+                )
+                .unwrap();
+        }
+        let members = [
+            (crate::VarId::new(1, 1), 0),
+            (crate::VarId::new(1, 2), 1),
+            (crate::VarId::new(1, 3), 2),
+        ];
+        let side = Side::Accumulated {
+            node: union,
+            before: 2,
+            table: &table,
+            body: &body,
+            members: &members,
+        };
+        let read_back = entries(side, EntityId::Vertex(conventional), None);
+        let places: Vec<(SiteOn, EntityKind)> = read_back
+            .iter()
+            .map(|e| match &e.cited {
+                SiteName::Named(n) => (e.on, n.kind),
+                other => panic!("the seam's faces are named: {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            places,
+            [0, 1].map(|i| (
+                SiteOn::Operand(SiteOperand {
+                    read: members[i].0,
+                    member: Some(members[i].1)
+                }),
+                EntityKind::Face
+            )),
+            "member 1's and member 2's faces, at their places"
+        );
+        let said = entries(side, EntityId::Vertex(unread), None);
+        assert_eq!(
+            said.iter().map(cited).collect::<Vec<_>>(),
+            [(
+                SiteOn::Accumulated { before: 2 },
+                SiteName::NotNamed {
+                    key: EntityId::Vertex(unread),
+                    why: NotNamed::FoldName
+                }
+            )],
+            "a fold name no walk reads"
+        );
+    }
+    /// **A graft's refusal is read with its aggregate built and its copy
+    /// an operand**: a key the refusal cites on `A` is said `Built`, one
+    /// on `B` is the copy's name.
+    #[test]
+    fn a_grafts_refusal_reads_the_aggregate_as_built_and_the_copy_by_name() {
+        let body = brick();
+        let read = crate::VarId::new(1, 4);
+        let face = body.faces().map(|(f, _)| f).next().unwrap();
+        let cap = name(
+            EntityKind::Face,
+            RecipeNodeId::new(0, 4),
+            vec![RoleSeg::Cap(CapEnd::Start)],
+        );
+        let mut table = NameTable::new();
+        table
+            .insert(
+                cap.clone(),
+                EntityRef {
+                    body: 0,
+                    key: EntityKey::Face(face),
+                },
+            )
+            .unwrap();
+        let refused = |operand| {
+            let error = topo::BooleanError::NurbsExtentUnsupported { operand, face };
+            match super::super::GraftIn::Graft(Box::new(error))
+                .refused(Side::of_input(read, 3, &table, &body))
+            {
+                crate::eval::NodeErrorKind::Boolean { site, .. } => {
+                    assert_eq!(site.at, None, "a graft is no combine's run");
+                    site.entries.iter().map(cited).collect::<Vec<_>>()
+                }
+                other => panic!("a graft's refusal is a boolean's: {other:?}"),
+            }
+        };
+        assert_eq!(
+            refused(topo::Operand::A),
+            [(
+                SiteOn::Built,
+                SiteName::NotNamed {
+                    key: EntityId::Face(face),
+                    why: NotNamed::Built
+                }
+            )],
+            "the aggregate the copy grafts into"
+        );
+        assert_eq!(
+            refused(topo::Operand::B),
+            [(
+                SiteOn::Operand(SiteOperand {
+                    read,
+                    member: Some(3)
+                }),
+                SiteName::Named(cap)
+            )],
+            "the copy, at its place"
+        );
     }
 }

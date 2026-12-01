@@ -15,7 +15,7 @@ use crate::blocks::{block, block_on, failure, run};
 use crate::fixture::insert;
 use editor_core::{
     Bodies, Evaluation, NaryAt, Node, NodeErrorKind, NotNamed, ProfileDoc, RecipeNodeId, SiteEntry,
-    SiteName, SiteOperand, StableName, VarId, all_edges, all_faces,
+    SiteName, SiteOn, SiteOperand, StableName, VarId, all_edges, all_faces,
 };
 use geom_core::Tol;
 
@@ -25,7 +25,7 @@ fn named(site: &[SiteEntry]) -> Vec<(SiteOperand, StableName)> {
     site.iter()
         .map(|e| match e {
             SiteEntry {
-                operand: Some(at),
+                on: SiteOn::Operand(at),
                 cited: SiteName::Named(name),
                 point: None,
             } => (*at, name.clone()),
@@ -305,11 +305,11 @@ fn a_folded_crossing_reads_as_member_cells_and_a_minted_vertex_is_said() {
             "an edge of the wedge's table: {edge:?}"
         );
         let SiteEntry {
-            operand: Some(minted_at),
+            on: SiteOn::Operand(minted_at),
             cited:
                 SiteName::NotNamed {
                     key: topo::EntityId::Vertex(v),
-                    why: NotNamed::NotHeld,
+                    why: NotNamed::Minted,
                 },
             point: None,
         } = minted

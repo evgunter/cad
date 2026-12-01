@@ -9,7 +9,7 @@ use crate::fixture::{ang, len};
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EntityKey, EntityRef, EvalOptions, Evaluation,
     LoopProgram, Node, NodeErrorKind, NodeResult, ProfileDoc, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, SiteEntry, SiteName, SiteOperand, apply, evaluate,
+    ProgramTarget, RecipeNodeId, SiteEntry, SiteName, SiteOn, SiteOperand, apply, evaluate,
 };
 use geom_core::Tol;
 
@@ -131,7 +131,7 @@ fn a_knife_edge_refusal_names_the_edge_by_its_stable_name() {
     };
     let [
         SiteEntry {
-            operand: Some(SiteOperand { read, member }),
+            on: SiteOn::Operand(SiteOperand { read, member }),
             cited: SiteName::Named(name),
             point: None,
         },

@@ -148,8 +148,8 @@ pub use eval::{
     Epoch, EvalCounters, EvalOptions, EvalOutcome, EvalScalar, Evaluation, FamilyResult, Framed,
     Held, NamingKey, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult,
     NodeStanding, NodeValue, NotNamed, PartFault, Piece, Pieces, PoseValue, ProfileLane,
-    ProfilePieces, Site, SiteEntry, SiteName, SiteOperand, SplitSide, Stop, Stopped, ValuePayload,
-    Whole, evaluate, traced_faces,
+    ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, Stop, Stopped,
+    ValuePayload, Whole, evaluate, traced_faces,
 };
 pub use eval::{BoundToRecord, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded};
 pub use refusal::Refusal;

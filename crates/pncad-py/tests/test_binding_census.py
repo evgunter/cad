@@ -1755,9 +1755,8 @@ FAMILIES: dict[str, str] = {
     # A node failure's site arrived with its door (VGEOM's
     # `a-node-failure-carries-its-site-as-stable-names`): where a
     # refusal stands, in its operands' names, and which of a combine's
-    # runs refused. The Python `EvaluationError` carries neither, which
-    # `work/vgeom/a-boolean-refusals-words-name-no-site-or-judged-pair`
-    # weighs as a question of how the API reports a node failure.
+    # runs refused. The Python `EvaluationError` carries neither;
+    # `work/vgeom/python-binds-no-node-failure-site` carries the finding.
     "B-SITE": (
         "`NodeErrorKind::site` and `Site::at` on `EvaluationError`: the "
         "cited entities, each a stable name with its operand's read and "
@@ -2543,6 +2542,7 @@ NOT_BOUND = {
     "SiteOperand": f"{GAP}: B-SITE the operand a cited entity lies in",
     "NotNamed": f"{GAP}: B-SITE why a cited entity has no name",
     "NaryAt": f"{GAP}: B-SITE which of a combine's runs refused, by member places",
+    "SiteOn": f"{GAP}: B-SITE the body a cited entity lies in",
     "OperandRead": f"{GAP}: B-READS one read a node's operand seat makes, and the node it reaches",
     "ReadIndex": f"{GAP}: B-READS the whole document's reads and read-by, built in one walk",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",

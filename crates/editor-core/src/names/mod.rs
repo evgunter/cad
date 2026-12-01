@@ -71,6 +71,7 @@ pub(crate) use emit_topo::{OperandCtx, name_boolean, name_split};
 pub(crate) use emit_union::{
     Fold as UnionFold, Member as UnionMember, PairSenses as UnionPairSenses, collapse_name,
     collapse_table, member_cells, member_view, name_lone_member, name_union, repeated_member_view,
+    try_member_cells,
 };
 pub use geompred::{
     Cmp, CurveKind, CurveKindSet, GeomPred, SEL_PLANE_DISTANCE, SelectRefusal, SurfaceKindSet,

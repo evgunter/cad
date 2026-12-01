@@ -228,10 +228,10 @@ fn decide(
                 );
             }
             for e in &site.entries {
-                if let Some(editor_core::SiteOperand {
+                if let editor_core::SiteOn::Operand(editor_core::SiteOperand {
                     read,
                     member: Some(m),
-                }) = e.operand
+                }) = e.on
                 {
                     assert_eq!(
                         read,
