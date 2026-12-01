@@ -6,9 +6,7 @@
 //! joint) or decided Zero where an op meets it. The refusals here are
 //! arms not yet built: the two coincident cusp edges a material
 //! crescent owes along its line
-//! (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`),
-//! and the kiss with no vertex on its line
-//! (`work/tang/a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce.md`).
+//! (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 //!
 //! The split and boolean doors are `topo`'s; their rows live here
 //! because they need a real curved body, which `sweep` builds. The
@@ -737,9 +735,11 @@ fn a_cut_turned_about_the_ruling_refuses_before_the_chord() {
 // ---------------------------------------------------------------------
 
 /// **The internal kiss the curved boolean could turn into a wedge end
-/// refuses typed at the op** (the crescent a subtract would leave): it
-/// stops at the crossing layer's frontier, since no vertex of either
-/// rim lies on the kiss line.
+/// refuses typed at the op** (the crescent a subtract would leave): the
+/// crescent is material, which owes two coincident cusp edges no arm
+/// builds (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`),
+/// and the carry refuses the walls' face–face record on the divided
+/// wall.
 #[test]
 fn a_boolean_that_would_kiss_a_curved_face_refuses_typed_at_the_op() {
     let disc = |what: &str, c: ProfileLoop<f64>, z0: f64, z1: f64| {
@@ -750,7 +750,7 @@ fn a_boolean_that_would_kiss_a_curved_face_refuses_typed_at_the_op() {
     match topo::subtract(&big, &small, tol()) {
         Err(e) => assert_eq!(
             e.kind(),
-            BooleanErrorKind::CurvedPierceUnsupported,
+            BooleanErrorKind::CarryRefused,
             "internal kiss, subtract: {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)
         ),

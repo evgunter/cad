@@ -259,8 +259,8 @@ pub use ops::{
     take_output_stage_points,
 };
 pub use overlap::{OverlapRefusal, OverlapUnread, overlap};
+pub(crate) use records::incident;
 pub use records::{CarryRefusal, Contact, ContactKind, ContactPairError, ContactRecords};
-pub(crate) use records::{Parting, incident};
 #[cfg(feature = "sweep-testing")]
 pub use reduce::PlantedDegradation;
 pub use reduce::SweepStrategy;
@@ -1287,6 +1287,36 @@ pub struct CarriedRecord {
 }
 
 impl OperandRecords {
+    /// **These records as `body`'s own list**, in the order of the
+    /// operand's list they index, each citing the operand's record it
+    /// is as input `input`'s: what a door that built `body` to hold
+    /// them hands its gate.
+    ///
+    /// # Errors
+    ///
+    /// [`ContactPairError`] for a record whose two cells are one cell or
+    /// incident in `body`.
+    pub(in crate::boolean) fn records<T: geom_core::Real>(
+        &self,
+        body: &crate::Body<T>,
+        input: u32,
+    ) -> Result<ContactRecords, ContactPairError> {
+        let mut rows: Vec<(u32, [Cell; 2])> = self
+            .rows
+            .iter()
+            .map(|c| (c.record, c.contact.cells()))
+            .collect();
+        rows.sort_by_key(|&(record, _)| record);
+        let mut out = ContactRecords::default();
+        for (record, [x, y]) in rows {
+            out.push(Cited::new(
+                Contact::new(body, x, y)?,
+                Cites::one(crate::Backing::Carried { input, record }),
+            ));
+        }
+        Ok(out)
+    }
+
     /// True iff nothing is carried.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -1347,6 +1377,20 @@ pub struct BooleanInputs {
     pub records_a: OperandRecords,
     /// Operand B's own contact records, carried into the result.
     pub records_b: OperandRecords,
+}
+
+impl BooleanInputs {
+    /// **The records two finished operands hold**
+    /// ([`crate::FinishedBody::records`]), carried in as each one's own:
+    /// what the plain doors (`union`, `subtract`, `intersect`) hand
+    /// their op, so a result reused as an operand keeps its records.
+    #[must_use]
+    pub fn of<F: crate::FinishedBody>(a: &F, b: &F) -> Self {
+        Self {
+            records_a: a.records().carried(),
+            records_b: b.records().carried(),
+        }
+    }
 }
 
 /// **A face pair a boolean glued on its own decision**: a face of
@@ -2397,6 +2441,29 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
         self.one_sided
             .get(&(tagged(o1, f1), tagged(o2, f2)))
             .copied()
+    }
+
+    /// **The locus the (operand-tagged) pair was glued `Tangent` along**,
+    /// as a carrier: every point where the two faces' carriers meet, each
+    /// carrier in one closed side of the other ([`Self::cover`]), so an
+    /// edge on one meets the other exactly where it meets this curve. A
+    /// line today (a plane and a cylinder, or two parallel cylinders,
+    /// meet along their tangent ruling alone). Exactly, not within the
+    /// band: the carriers part to second order beside the curve, so a
+    /// residual the band reads zero holds over a strip about it, which a
+    /// reader of this curve leaves to the band's own readings. `None`
+    /// where the pair was not glued tangent along a curve the glue
+    /// certified.
+    pub(in crate::boolean) fn tangent_locus(
+        &self,
+        o1: Operand,
+        f1: FaceKey,
+        o2: Operand,
+        f2: FaceKey,
+    ) -> Option<geom::Curve3<T>> {
+        Self::key(o1, f1, o2, f2)
+            .and_then(|k| self.verified.lines.get(&k))
+            .map(|&line| geom::Curve3::Line(line))
     }
 
     /// The rim the (operand-tagged) pair was glued on as a junction, if
@@ -6592,7 +6659,7 @@ impl std::error::Error for BooleanError {}
 /// use geom_core::Tol;
 /// use topo::{AtRestBody, Body, BooleanOp, boolean_reduce};
 ///
-/// let body = topo::finish(Body::<f64>::new(), Tol::witness()).unwrap();
+/// let body = topo::finish(topo::Built::of(Body::<f64>::new()), Tol::witness()).unwrap();
 /// let _ = boolean_reduce(BooleanOp::Union, &body, &body, Tol::witness());
 /// ```
 ///
@@ -6617,7 +6684,7 @@ impl std::error::Error for BooleanError {}
 /// use geom_core::Tol;
 /// use topo::{AtRestBody, Body, BooleanOp, boolean_reduce};
 ///
-/// let body = topo::finish(Body::<f64>::new(), Tol::witness()).unwrap();
+/// let body = topo::finish(topo::Built::of(Body::<f64>::new()), Tol::witness()).unwrap();
 /// let _ = boolean_reduce(BooleanOp::Union, &body, &body, Tol::witness());
 /// ```
 ///
@@ -8557,11 +8624,14 @@ pub(crate) fn tangent_pair_at_rest<T: Decide>(
     use crate::contact::ContactRefusal;
     let ((sa, _), (sb, _)) = (record_face(body, fa), record_face(body, fb));
     let line = tangent_line((body, fa, sa), (body, fb, sb), band).map_err(|e| {
+        // The line's reading was handed a face it could not read: a
+        // reading that failed, not a pair outside every lane.
         ContactRefusal::NotCertifiable {
             what: match e {
                 BooleanError::InvalidInput { what, .. } => what,
                 _ => "a face of the face-face record has no extent to read",
             },
+            reach: crate::contact::ContactReach::Unread,
         }
     })?;
     let line = match line {

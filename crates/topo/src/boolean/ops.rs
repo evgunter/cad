@@ -169,32 +169,20 @@ pub enum BooleanResultKind {
 ///
 /// # Validity-class carriage (D2 — the F1 contract)
 ///
-/// The validity class rides THIS wrapper, never a mutable field on
+/// The validity class rides the finished type, never a mutable field on
 /// [`Body`]: `body` is the scalar's finished body
 /// ([`AtRestPolicy::Finished`]), which the door's finish made of these
-/// bits ([`AtRestPolicy::finish`]: an [`AtRestBody`](crate::AtRestBody) carrying the tier-3
-/// verdict at a certifying scalar, a [`crate::Replay`] that passed tier 2
-/// alone and carries no verdict at a dual). `contacts` are the machine-checkable record of every
-/// intentional touching the pipeline propagated (F2's explicit-intent
-/// condition), and `body.validate_pseudomanifold(&contacts, tol)` is
-/// the tier-3′ pass over them, empty or not. The door does not run
-/// that census: a curved solid within reach of another solid is
-/// beyond its cross-solid lane, which would refuse valid disjoint
-/// unions (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+/// bits ([`AtRestPolicy::finish`]) and which holds the result's contact
+/// records ([`Self::contacts`]): at a certifying scalar an
+/// [`AtRestBody`](crate::AtRestBody) whose gate confirmed each, at a dual
+/// a [`crate::Replay`] that passed tier 2 alone and carries no verdict.
 #[derive(Debug)]
 pub struct BooleanBody<T: AtRestPolicy> {
     /// The result body: one solid per piece of material
-    /// ([`crate::pieces`]), gated at tier 3 by the door that built it —
-    /// tier 3, not tier 3′: the census over [`Self::contacts`] is not run
-    /// here (type-level docs).
+    /// ([`crate::pieces`]), finished by the door that built it.
     pub body: T::Finished,
     /// How it was produced.
     pub kind: BooleanResultKind,
-    /// Contacts, declared or glued on a decided Zero, surviving into the
-    /// result, in result keys
-    /// (module docs) — what a tier-3′ pass over the result reads
-    /// (type-level docs); the door has not checked them.
-    pub contacts: ContactRecords,
     /// Naming emission (M4 PR 3, NAMING-DESIGN N4): the mint-time
     /// wiring facts the naming layer consumes — recorded as the
     /// pipeline runs, never reconstructed by post-hoc inspection.
@@ -210,6 +198,17 @@ pub struct BooleanBody<T: AtRestPolicy> {
     /// operand A at place 0 and B at place 1, read from the naming's
     /// records ([`Holdings::of_records`]).
     pub holdings: Holdings,
+}
+
+impl<T: AtRestPolicy> BooleanBody<T> {
+    /// **The result's contact records**, as its finished body holds
+    /// them ([`crate::FinishedBody::records`]): each touch, declared or
+    /// glued on a decided Zero, that survives into the result, in result
+    /// keys (module docs).
+    #[must_use]
+    pub fn contacts(&self) -> &ContactRecords {
+        crate::FinishedBody::records(&self.body)
+    }
 }
 
 /// How one operand's keys relate to the result body's keys.
@@ -664,7 +663,7 @@ where
         BooleanOp::Union,
         a,
         b,
-        &BooleanInputs::default(),
+        &BooleanInputs::of(a, b),
         SweepStrategy::Realized,
         tol,
     )
@@ -693,7 +692,7 @@ where
         BooleanOp::Intersect,
         a,
         b,
-        &BooleanInputs::default(),
+        &BooleanInputs::of(a, b),
         SweepStrategy::Realized,
         tol,
     )
@@ -722,7 +721,7 @@ where
         BooleanOp::Subtract,
         a,
         b,
-        &BooleanInputs::default(),
+        &BooleanInputs::of(a, b),
         SweepStrategy::Realized,
         tol,
     )
@@ -1415,7 +1414,6 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         holdings: Holdings::unread(),
         body,
         kind: BooleanResultKind::Seamed,
-        contacts,
         naming,
         verdicts: GlueVerdict::of_rows(&coincidences, &tangent_lines, &point_touches),
         coincidences,
@@ -6121,6 +6119,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
     // The row in the keys the lineage reads: a divided cell in its
     // operand's, a kept one as the result holds it.
     let mut removed: Option<super::records::RemovedIn<'b, T>> = None;
+    let mut relabelled = None;
     let (row, lineage) = match divided {
         None => {
             let (Some(x), Some(y)) = (live(0)?, live(1)?) else {
@@ -6138,7 +6137,15 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             let Some(other) = live(1 - i)? else {
                 return Ok(Vec::new());
             };
-            let cells = ends.map(|(_, c)| c);
+            // The row's cells as the lineage and the removed members key
+            // them, by bare cell: one cell per operand, so where the two
+            // keys are equal the divided face is keyed by the null face
+            // key, which names no cell of either.
+            let mut cells = ends.map(|(_, c)| c);
+            if cells[0] == cells[1] {
+                cells[i] = Cell::Face(FaceKey::default());
+                relabelled = Some((cells[i], ends[i].1));
+            }
             // The removed fragments are the divided face's operand
             // clone's, read with the other cell in the two clones' one
             // body.
@@ -6198,7 +6205,9 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
     let refused = |refusal: super::CarryRefusal| match found {
         Some(row) => BooleanError::CarryRefused {
             row: super::RefusedRow::Found,
-            refusal: refusal.renumbered(super::reduce::index(row)),
+            refusal: relabelled
+                .map_or(refusal, |(label, cell)| refusal.relabelled(label, cell))
+                .renumbered(super::reduce::index(row)),
         },
         None => BooleanError::JoinDesync {
             what: "the carry refused a row it places by lineage",
@@ -6630,12 +6639,14 @@ impl<'a> Held<'a> {
 /// **The result gate every [`BooleanBody`] passes**, at the site that
 /// built it: the body is sorted one solid per piece of material
 /// ([`crate::pieces`]), and no shell holds both faces of a face–face
-/// record an operand carried in ([`Held::apart`]), then finished ([`AtRestPolicy::finish`]), so the
-/// finish rides the result and is taken on the bits the caller
-/// receives. A solid whose only shell check 7 certified in band passes:
-/// how thin a result is gets judged by its pairs alone (D10, Booleans).
-/// Last, the edges on every line where two or more lie are read for
-/// disjoint material ([`coincident_wedges_disjoint`]), at every scalar.
+/// record an operand carried in ([`Held::apart`]), then finished
+/// ([`AtRestPolicy::finish`]) holding the records the op decided, each
+/// confirmed there, so the finish rides the result and is taken on the
+/// bits the caller receives. A solid whose only shell check 7 certified
+/// in band passes: how thin a result is gets judged by its pairs alone
+/// (D10, Booleans). Last, the edges on every line where two or more lie
+/// are read for disjoint material ([`coincident_wedges_disjoint`]), at
+/// every scalar.
 ///
 /// # Errors
 ///
@@ -6657,7 +6668,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     // unfilled face.
     let pad = crate::boxes::sweep_pad(band);
     let face_box = |body: &Body<T>, f| Some(crate::boxes::face_box(body, f, pad, band));
-    crate::finish::fed(&mut body, tol, |body| {
+    crate::finish::fed(&mut body, Some(held.contacts), tol, |body| {
         crate::pieces::sort_into_pieces(body, band, tol, T::quad_lane(), Some(&face_box))
     })
     .map_err(|fed| match fed {
@@ -6669,7 +6680,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
     let kinds = refused_faces::kinds(&body);
-    let finished = T::finish(body, tol);
+    let finished = T::finish(crate::Built::of(body).recording(held.contacts.clone()), tol);
     #[cfg(any(test, feature = "test-support"))]
     if let Err(findings) = &finished {
         refused_faces::note(&kinds, findings.as_slice());
@@ -7454,6 +7465,31 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
         .collect())
 }
 
+/// **The cut's meridian arc's frame**: about `w`, the meridian plane's
+/// decided normal reversed, its seam the low end's offset `from` the
+/// centre over the radius `r`. The raw offset's part square to `w` is
+/// decided a direction (`bool_sphere_cut_arc_seam`), and the frame is
+/// then the one `w` and the seam state ([`geom_core::RigidMotion::squared`]),
+/// its stated-point read at an enclosure scalar kept.
+///
+/// # Errors
+///
+/// The seam's refusal: the low end on the meridian's axis, or an offset
+/// not a finite direction, or in the band.
+fn meridian_arc<T: Decide>(
+    center: Point3<T>,
+    w: Vec3<T>,
+    (from, r): (Vec3<T>, T),
+    band: Band,
+) -> Result<geom::Frame<T>, geom_core::UnitVec3Error> {
+    geom_core::UnitVec3::new(from - w * w.dot(from), "bool_sphere_cut_arc_seam", band)?;
+    Ok(geom::Frame::of_motion(&geom_core::RigidMotion::squared(
+        center,
+        w,
+        from / r,
+    )))
+}
+
 /// **The sphere cut's meridian plane** on its normal `k`, which the
 /// cut decided a direction (`bool_sphere_cut_meridian`), and `h` square
 /// to it: the frame they state ([`geom_core::RigidMotion::squared`]),
@@ -7578,7 +7614,21 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             true,
         ) {
             Ok(meridian) => meridian,
-            Err(_) => unreachable!("a sphere has meridians"),
+            // A sphere has meridians; one whose seam the band leaves open
+            // (a radius in band of zero, at the interval scalar) escalates,
+            // and one decided a point refuses, typed.
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::Escalated { diag, .. }) => {
+                return Err(esc(diag));
+            }
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle { .. }) => {
+                return Err(refuse_at(cut.face, "the sphere's meridian is a point"));
+            }
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoFrame { .. }) => {
+                return Err(refuse_at(cut.face, "the sphere's meridian has no plane"));
+            }
+            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoSuchFamily(refused)) => {
+                unreachable!("a sphere has meridians: {refused:?}")
+            }
         };
         // A point of the half-meridian by its coordinates across and
         // along the axis, `r·(cos φ, sin φ)`.
@@ -8111,7 +8161,17 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         // `(0, π]`: the cross term's sign is known, and where both ends
         // are poles it is a rounded zero of either sign.
         let span = w.dot(u_arc.cross(to_hi)).abs().atan2(u_arc.dot(to_hi));
-        let carrier = geom::Curve3::circle(cut.center, w, r, u_arc);
+        let carrier = geom::Curve3::Circle(geom::Circle::new(
+            meridian_arc(cut.center, w, (p_lo - cut.center, r), band).map_err(|refusal| {
+                match refusal {
+                    geom_core::UnitVec3Error::Escalated(diag) => esc(diag),
+                    _ => refuse(
+                        "the cut's low end stands on its meridian's axis: its arc has no seam",
+                    ),
+                }
+            })?,
+            r,
+        ));
         let plane = body.add_surface(geom::Surface::Plane {
             frame: meridian_plane(cut.center, k, h),
         });
@@ -8520,7 +8580,6 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 holdings: Holdings::unread(),
                 body,
                 kind,
-                contacts,
                 naming,
                 verdicts: GlueVerdict::of_rows(
                     &coincidences,
@@ -8874,7 +8933,6 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         holdings: Holdings::unread(),
         body,
         kind,
-        contacts,
         naming,
         verdicts: GlueVerdict::of_rows(&coincidences, &red.tangent_lines, &red.point_touches),
         coincidences,
@@ -9383,8 +9441,8 @@ mod tests {
         let tol = Tol::witness();
         let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
         let raw = quad_prism(&square, 1.0, tol);
-        let errors =
-            crate::finish(raw.clone(), tol).expect_err("the box's chords are scaffolds at rest");
+        let errors = crate::finish(crate::Built::of(raw.clone()), tol)
+            .expect_err("the box's chords are scaffolds at rest");
         let mut named: Vec<_> = errors
             .iter()
             .filter_map(|e| match e {
@@ -9454,7 +9512,7 @@ mod tests {
         // at-rest gate that would hand it to the boolean refuses each of
         // its faces as uncertifiable, so no pending face reaches a pair.
         for (what, body) in [("the declined cube", &a), ("the far declined cube", &b)] {
-            let errors = crate::finish(body.clone(), Tol::witness())
+            let errors = crate::finish(crate::Built::of(body.clone()), Tol::witness())
                 .expect_err("a body with pending faces is not a finished body");
             let mut uncertifiable: Vec<_> = errors
                 .iter()
@@ -11896,6 +11954,74 @@ mod witness_rows {
                 Ok(super::PieceRead::NotIn)
             ),
             "a trim's Out is NotIn"
+        );
+    }
+}
+
+/// **The sphere cut's arc decides its seam off the raw offset**
+/// ([`meridian_arc`], `bool_sphere_cut_arc_seam`): a low end square to the
+/// meridian's axis states the frame `w` and `from / r` give, bit for bit;
+/// one on the axis refuses as degenerate; and one whose offset stands off
+/// the axis by less than the band does not decide, on a sphere small
+/// enough (`r = 0.01`) that the same offset normalized first would stand
+/// off it by fifty times as much, past the band. Mutants: the decision
+/// dropped (the on-axis end mints a poisoned frame) reds both rows; the
+/// offset normalized before it is decided, `from.normalize()` or
+/// `from / r`, reds the in-band row on the small sphere.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod meridian_arc_rows {
+    use super::meridian_arc;
+    use geom_core::{Band, Point3, Tol, UnitVec3Error, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    #[test]
+    fn the_cut_arcs_seam_is_its_raw_offset_decided() {
+        let (center, w, r) = (Point3::new(1.0, -2.0, 0.5), Vec3::new(0.0, 0.0, -1.0), 2.0);
+        let from = Vec3::new(0.0, 2.0, 0.0);
+        let Ok(frame) = meridian_arc(center, w, (from, r), band()) else {
+            panic!("a seam square to the axis is a direction");
+        };
+        let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
+        assert_eq!(
+            [
+                frame.origin() - Point3::origin(),
+                frame.axis(),
+                frame.u_ref()
+            ]
+            .map(bits),
+            [center - Point3::origin(), w, from / r].map(bits),
+            "the frame the axis and the seam state"
+        );
+        assert!(
+            matches!(
+                meridian_arc(center, w, (Vec3::new(0.0, 0.0, 2.0), r), band()),
+                Err(UnitVec3Error::Degenerate)
+            ),
+            "a low end on the axis has no seam"
+        );
+    }
+
+    #[test]
+    fn a_low_end_off_the_axis_inside_the_band_is_not_a_seam() {
+        let (center, w, r) = (Point3::new(1.0, -2.0, 0.5), Vec3::new(0.0, 0.0, -1.0), 2.0);
+        let near = Vec3::new(0.0, 0.5 * band().zero(), 2.0);
+        assert!(
+            meridian_arc(center, w, (near, r), band()).is_err(),
+            "a low end off the axis inside the band is not decided a seam"
+        );
+        let small = 0.01;
+        let near = Vec3::new(0.0, 0.5 * band().zero(), small);
+        assert!(
+            0.5 * band().zero() / small > band().escalate(),
+            "normalized, the offset would stand past the band"
+        );
+        assert!(
+            meridian_arc(center, w, (near, small), band()).is_err(),
+            "on a small sphere the raw offset, not its direction, is decided"
         );
     }
 }

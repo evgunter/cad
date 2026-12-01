@@ -99,7 +99,7 @@ fn a_fresh_body_is_placed_into_the_world_and_its_copy_added() {
         session.product_fault()
     );
     assert_eq!(
-        viewer::world::drawn_nodes(session.committed_doc()),
+        viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing()),
         [copy],
         "the box is drawn as its copy"
     );

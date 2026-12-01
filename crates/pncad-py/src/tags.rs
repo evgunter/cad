@@ -383,6 +383,7 @@ pub fn mass_props_error_tag(err: &pncad::topo::MassPropsError) -> &'static str {
         M::PendingFace { .. } => "pending_face",
         M::NoOutline(_) => "no_outline",
         M::ResolutionFinerThanEps { .. } => "resolution_finer_than_eps",
+        M::Budget { .. } => "budget",
         M::EmptyContains => "empty_contains",
         M::Poisoned { .. } => "poisoned",
         M::Undecided { .. } => "undecided",
@@ -1549,6 +1550,7 @@ pub fn split_op_error_tag(err: &SplitOpError) -> &'static str {
         SplitOpError::Finish(SplitFinishError::EdgeJoin { refusal, .. }) => {
             join_refusal_tag(refusal)
         }
+        SplitOpError::Finish(SplitFinishError::Carry { .. }) => "carry",
         SplitOpError::Finish(_) => "finish",
         SplitOpError::Pieces(_) => "pieces",
     }
@@ -1583,6 +1585,7 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::UnsupportedGeometry { .. } => "unsupported_geometry",
         BlendError::BodyNotIntact { .. } => "body_not_intact",
         BlendError::NotFinished { .. } => "not_finished",
+        BlendError::Carry { .. } => "carry",
         BlendError::SurgeryInvariant { .. } => "surgery_invariant",
         BlendError::RingClearance { .. } => "ring_clearance",
         BlendError::WhollyInside { .. } => "wholly_inside",
@@ -1988,6 +1991,7 @@ pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
         ShellError::Escalated { .. } => "escalated",
         ShellError::RimSeamMixed { .. } => "rim_seam_mixed",
         ShellError::Join { refusal } => join_refusal_tag(refusal),
+        ShellError::Carry { .. } => "carry",
         ShellError::NotValid { .. } => "not_valid",
     }
 }
@@ -2127,9 +2131,9 @@ pub fn pin_refusal_tag(refusal: &PinRefusal) -> &'static str {
 /// refuse a lever arrives here as a compile error.
 pub fn lever_refusal_tag(refusal: &LeverRefusal) -> &'static str {
     match refusal {
-        LeverRefusal::Reach { refusal, .. } | LeverRefusal::Shape { refusal, .. } => {
-            reach_refusal_tag(refusal)
-        }
+        LeverRefusal::Reach { refusal, .. }
+        | LeverRefusal::Shape { refusal, .. }
+        | LeverRefusal::Carried { refusal, .. } => reach_refusal_tag(refusal),
         LeverRefusal::OutOfRange { .. } => "out_of_range",
         LeverRefusal::BelowZeroBand { .. } => "below_zero_band",
     }

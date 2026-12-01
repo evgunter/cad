@@ -520,7 +520,7 @@ pub fn split_points(body: &Body<f64>, edge: topo::EdgeKey, fracs: &[f64]) -> Vec
 /// construction, not against the predicate it reads by.
 #[track_caller]
 pub fn construction_state(body: &Body<f64>, stations: &[Point3<f64>]) {
-    let findings = topo::finish(body.clone(), Tol::witness())
+    let findings = topo::finish(topo::Built::of(body.clone()), Tol::witness())
         .map(|_| ())
         .expect_err("a body holding stations is not at rest")
         .into_findings();

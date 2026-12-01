@@ -1491,8 +1491,9 @@ fn a_fixed_copy_rebuilds_alone_and_the_copy_placed_after_it_is_reused() {
             .iter()
             .map(|c| c.node())
             .collect::<Vec<_>>(),
-        vec![first_copy],
-        "the first copy, placed before the healthy one, is undrawn"
+        vec![first, first_copy, common::product_assemble(&session)],
+        "the failed first body, its copy placed before the healthy one, and the product's ⊔ \
+         poisoned through it are undrawn"
     );
     assert!(!broken.ids_of_node(second_copy).is_empty());
     let r = reading(&seam);
