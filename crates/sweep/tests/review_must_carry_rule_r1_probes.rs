@@ -164,7 +164,7 @@ fn an_edge_decided_at_the_second_station_spends_two_samples() {
         &carrier,
         pr(0.0),
         pr(TAU),
-        geom_core::test_support::fixture_lever(pr(0.5)),
+        geom_core::test_support::fixture_lever(pr(0.5)).into(),
         band(),
     );
     let spent = k_stats::take_samples()

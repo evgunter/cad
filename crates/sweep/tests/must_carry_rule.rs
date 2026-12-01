@@ -842,7 +842,7 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
         &ruling,
         pr(0.0),
         pr(MERIDIAN_R),
-        geom_core::test_support::fixture_lever(pr(MERIDIAN_R)),
+        geom_core::test_support::fixture_lever(pr(MERIDIAN_R)).into(),
         band(),
     );
     let spent = count(k_stats::take_samples());
@@ -866,7 +866,7 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
         &ruling,
         pr(0.0),
         pr(short),
-        geom_core::test_support::fixture_lever(pr(short)),
+        geom_core::test_support::fixture_lever(pr(short)).into(),
         band(),
     );
     let spent_under = count(k_stats::take_samples());
@@ -915,7 +915,7 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
             &carrier,
             Probe(0.0),
             Probe(1.0),
-            geom_core::test_support::fixture_lever(Probe(1.0)),
+            geom_core::test_support::fixture_lever(Probe(1.0)).into(),
             band(),
         );
         let after = k_stats::take_samples();

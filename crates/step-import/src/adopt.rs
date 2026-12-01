@@ -481,7 +481,7 @@ fn must_carry_rung(
     if !geom_brep::must_carry_reads(a, b) {
         return None;
     }
-    match geom_brep::reask_pair(surfaces, carrier, interval, reach.into(), declared, band) {
+    match geom_brep::reask_pair(surfaces, carrier, interval, reach, declared, band) {
         Ok(pair @ EdgeDescriptionSpec::OnPair { .. }) => Some(Ok(pair)),
         Ok(_) => None,
         Err(geom_brep::PairRefusal::InBand(escalation)) => {
