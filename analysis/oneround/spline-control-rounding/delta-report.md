@@ -14,7 +14,7 @@ Every MAJOR and MINOR from my first read is closed on the tree, by execution:
 - **The outward box.** Its row is pinned, and the mutant that rounds the widening to nearest goes red on it.
 - **The weight-sign row.** It goes red on positivity dropped (runtime weight `−1`).
 - **The bits.** A hash over 200,000 steps and 3,000 `Tracked` chains is the same on `3f6705a42` and `2b423481f`.
-- **The moved decisions.** The decision differential reproduces the lane's 7 moved tests, and the sequences confirm the lane's directions (D5).
+- **The moved decisions.** The decision differential reproduces the lane's 7 moved tests at the default ε, and the sequences confirm the lane's directions. At 1e-12, two more move with unchanged multisets, also toward refusing (D5, N6).
 
 The merge `d6acec874` keeps main's values everywhere: the readers' values are bit-identical, and its only change of bound is right. It also makes main's two value-only readers compute a bound they discard (MINOR-1). That finding does not block the merge. Neither do the NOTEs.
 
@@ -56,6 +56,11 @@ None.
 - **N5. The PR body is stale in two sentences.** Sure.
   - "The choice binds nothing outside the two files beyond additions to `geom_core::running`": the merge carried `Tracked` into `line_patch.rs` and `composite/walk.rs`.
   - "`Tracked` holds no arithmetic of its own": `at_middle` sums and maxes bounds itself (`running.rs:496`, `self.shadow.error + reach(hi).max(reach(lo))`), though each reach goes through `Sub` and `magnitude`.
+
+- **N6. W6's account at 1e-12 misses two moved tests.** DEMONSTRATED, sure.
+  - The multiset comparison cannot see a decision that moves while its test's multiset stays the same. At 1e-12 that happens in `a_meetings_chart_point_is_placed_on_its_own_sheet` and `a_point_within_the_band_of_the_trim_is_never_given_a_side` (D5).
+  - Both moves go toward refusing, and no verdict changed. This is the same blind spot as the first pass's index alignment, mirrored: an order-blind instrument hides a reordering.
+  - The lane also says the 4 `validate` tests are noise without showing it; two base runs of my own show it.
 
 ## The D items
 
@@ -126,7 +131,16 @@ None.
 - **Cause.** The head's box contains the base's: outward rounding, plus `at_middle`'s larger reach at the Interval lane. The far-sheet floor rose because the cut shrank (the exemption).
 - **The exact power-of-two product at that site.** `Patch::quartered`'s `½` and `Fraction::Half` are normal; `d·½` underflows only for `|d| < 2⁻¹⁰²¹`. The exemption reads `t`, never a weight, so "a power of two only by value" cannot enter except through a ratio that rounds to one. There the product is still exact, and `e_t` is charged by `Rounded::ratio`.
 - I did not compute the true gap of the four pieces whose clear moved.
-- At 1e-12: D5_1E12
+- **At 1e-12.** Records are 65.55 M on base and 67.30 M on head; the weight names account for 1.744 M of the difference.
+
+- **By multiset**, the same 7 spline tests move as at the default ε, with the same first moves: Positive→Ind at #10187 (hairpin) and #6171 (`r1`); the lamina and interior rows read extra not-clear Zeros; the far sheet goes Zero→Ind at #939.
+- The 33 other tests that differ are `props_*`, `carrier_*`, `interval_*` and similar decisions in the same multithreaded families the default-ε reruns showed to be my logger's noise. Six of them carry fused test names, from interleaved writes. I did not rerun them at 1e-12.
+- **By sequence**, two more spline rows move at 1e-12 with their multisets unchanged, so the lane's multiset comparison cannot see them:
+  - `a_meetings_chart_point_is_placed_on_its_own_sheet` (#519);
+  - `a_point_within_the_band_of_the_trim_is_never_given_a_side` (#493 and #701).
+- In each, a piece's `spline_trim_clear` moves Positive → Ind, toward refusing. Two decisions later the head reads a Positive where base read Ind. That is not the same piece: once its clear is withdrawn, the head halves it, and the next decision is the half's, where base's was the next piece. The walks stay the same length.
+- So the lane's "the same 11 at both ε" is right of multisets, and the moved set at 1e-12 is 9 spline tests, not 7 (N6). Every first move is still toward refusing.
+- The sequence check covers only the spline-region and clearance-window rows. At the default ε it finds exactly the lane's 7.
 
 **D6, W8.**
 
@@ -136,7 +150,19 @@ None.
 
 **D7, the fix pass's mutants**, re-planted on the frozen head. Rows: `running|spline_incidence|spline_region|spline_trim|line_patch|trim`, `ci` profile.
 
-MUTANTS_D7
+Each mutant ran against 127 `ci` rows. The baseline on the frozen head is 126 of 127; its one red, main's `a_trimmable_cones_generator_rung_is_levered_over_its_balls_run`, matches the filter on "trim" and is left out below.
+
+| mutant | red (besides main's) |
+|---|---|
+| topo `restricted` takes the exact half when its ratio rounds to 0.5 | `a_restriction_at_a_ratio_rounded_to_the_half_holds_its_drift` |
+| `at_middle` back to `rounding + (hi − lo)·½` | `at_middle_holds_every_member_of_its_bracket` |
+| the box's widening rounded to nearest (`lower_end`/`upper_end`) | `a_pieces_box_sides_round_outward` |
+| `Piece::bbox`'s positive-weight test dropped | `a_piece_with_a_weight_not_positive_has_no_box` |
+| geom-brep `Cell::restricted` takes the exact half | none: **survives**, as the lane says |
+| **mine**: `Tracked::placed` drops its rounding (`Rounded::exact(rounding.value)`) | `a_restriction_at_a_ratio_rounded_to_the_half_holds_its_drift` only |
+
+- The surviving mutant is dead data rather than a missing reader (MINOR-1). A row cannot hold it, because nothing reads that bound; only a walk without a shadow can.
+- My `placed` mutant shows each split's ratio charge is pinned by one row in the `ci` profile, in topo only. The site drift row that judges at the true ratio did not go red on it within `ci`.
 
 **D8.**
 
