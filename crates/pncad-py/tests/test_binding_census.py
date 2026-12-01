@@ -2609,6 +2609,12 @@ NOT_BOUND = {
     "NameTextError": SHAPE,
     "NodeError": SHAPE,
     "NodeResult": SHAPE,
+    # A family of members that is no one value (`NodeResult::Members`),
+    # and a member's view of its family (`NodeValue::family`): Python
+    # reads a family through its members (`Value.members`), never as a
+    # result shape of its own.
+    "FamilyResult": SHAPE,
+    "Whole": SHAPE,
     # The display-unit CODE a `FreeVar` carries. A one-byte index into
     # the unit table has no Python spelling and should not get one: a
     # notation reaches Python as its SYMBOL, which is what
@@ -3242,6 +3248,9 @@ NOT_BOUND = {
     # `Value.body` and its pieces as the bodies it holds, and the
     # census through `run_checks`.
     "Carry": INTERIOR,
+    # How a value's body's records cite at that value: `Carry`'s own
+    # field, interior with it.
+    "Citing": INTERIOR,
     "run_checks_on": INTERIOR,
     # The registry with the coincidence door split off to run at rest,
     # for a frame that redraws on every edit: Python's `run_checks` is
@@ -3273,6 +3282,9 @@ NOT_BOUND = {
     # produces carries it; cargo's own release defaults are what strip
     # it. Either way it is not a Python door.
     "gathers_on_this_thread": INTERIOR,
+    # The evaluator's debug witness beside it: how many families of
+    # split halves this thread gathered, read by the Rust rows alone.
+    "halves_gathered_on_this_thread": INTERIOR,
     # --- gap: the SWEEP half of G2, still banked -------------------
     # The tube half closed at LIB-TUBE; `sweep_body` did not, and the
     # reason is not "no binding was written" — `wire_sweep` refuses
@@ -4008,6 +4020,7 @@ MEMBERS_BOUND_AS = {
     "ProductError::ProductInvalid": "ProductError.variant",
     "ProductError::ContactLineage": "ProductError.variant",
     "ProductError::Frame": "ProductError.variant",
+    "ProductError::ReadRefused": "ProductError.variant",
     "ReadbackError::Dangling": "ReadbackError.variant",
     "ReadbackError::NoCanonicalFrame": "ReadbackError.variant",
     "ReadbackError::NoCarrier": "ReadbackError.variant",
@@ -4487,6 +4500,10 @@ MEMBERS_NOT_BOUND = {
     # them where a door refuses over them, `ExportError` with
     # `variant == "unplaced_below"`, its `parts` naming each.
     "Evaluation::epoch": INTERIOR,
+    # The records each part's run built (the symbolic scalar's session),
+    # which ride the evaluation for the gather and the drive; a Python
+    # caller reads a part's value, never its scope's record.
+    "Evaluation::parts_sym": INTERIOR,
     "Evaluation::appearance": SHAPE,
     # The one recipe node kind with no Python constructor, and it is not
     # an omission: `wire_sweep` refuses unconditionally (U4/LQ3,
