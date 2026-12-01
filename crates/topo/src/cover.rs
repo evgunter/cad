@@ -1338,6 +1338,35 @@ pub(crate) fn edge_cover_over<T: SpanLocate>(
     Ok(arc.hull(ends))
 }
 
+/// **A cover of a face a door mints, off what the door holds**: its
+/// surface and its boundary's arcs, the face not yet in the body. A
+/// face on a plane, a cylinder or a cone lies on segments between its
+/// boundary's points (its rulings), so the hull of its boundary holds it,
+/// with a cone's apex, where a ruling can end; a face on a sphere or a
+/// torus lies on its surface, which holds it. `None` for a spline face,
+/// or where a boundary arc has no cover.
+pub(crate) fn minted_face_cover<T: Decide>(
+    surface: &Surface<T>,
+    boundary: &[(geom::Curve3<T>, T, T)],
+) -> Option<Cover<T>> {
+    let hull = || {
+        boundary
+            .iter()
+            .map(|(carrier, t0, t1)| {
+                let ends = (carrier.eval(*t0), carrier.eval(*t1));
+                edge_cover_over(carrier, (*t0, *t1), ends).ok()
+            })
+            .reduce(|a, b| Some(a?.hull(b?)))
+            .flatten()
+    };
+    match surface {
+        Surface::Plane { .. } | Surface::Cylinder { .. } => hull(),
+        Surface::Cone { frame, .. } => Some(hull()?.hull(Cover::points(vec![frame.origin()])?)),
+        Surface::Sphere { .. } | Surface::Torus { .. } => surface.cover().ok(),
+        _ => None,
+    }
+}
+
 /// **The carrier's half of an edge's cover**: its cover over the span
 /// ([`geom::Curve3::cover_over`]), with no ends. The one place topo
 /// reads a carrier over an edge's span; [`edge_cover_over`] hulls it

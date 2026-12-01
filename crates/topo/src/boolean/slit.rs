@@ -2530,6 +2530,17 @@ fn walls_inside<T: Decide>(
         // Bent alike, the wall's sheet and the floor's are one to the
         // order read ([`coplanar_wall_inside`]).
         let coplanar = || coplanar_wall_inside(normal, floor, arm, band, refused);
+        // The two sheets' bends across the line, apart by `bend`, read at
+        // the wall's reach ([`RIDER_WALL_BEND_ACROSS`]).
+        let bend_side = |bend| {
+            geom_brep::decide_at_reach(
+                (RIDER_WALL_BEND_ACROSS, RIDER_WALL_BEND_ACROSS_STRADDLE),
+                arm,
+                |arm| geom_brep::parting(bend, floor, arm),
+                band,
+            )
+            .map_err(sectors)
+        };
         let surface = |face: FaceKey| body.proven_face(face).expect_described();
         let side = into.dot(floor);
         inside[k] = match geom_brep::decide_at_reach(
@@ -2571,15 +2582,7 @@ fn walls_inside<T: Decide>(
                 ) else {
                     return Err(refused(unread));
                 };
-                let bend = floor_bend - wall_bend;
-                let side = geom_brep::decide_at_reach(
-                    (RIDER_WALL_BEND_ACROSS, RIDER_WALL_BEND_ACROSS_STRADDLE),
-                    arm,
-                    |arm| geom_brep::parting(bend, floor, arm),
-                    band,
-                )
-                .map_err(sectors)?;
-                match side.sign {
+                match bend_side(floor_bend - wall_bend)?.sign {
                     Sign::Negative => false,
                     Sign::Positive | Sign::Zero if !floor_flat => {
                         return Err(refused(EdgeInFaceGap::CurvedFace));

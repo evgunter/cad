@@ -27,3 +27,4 @@ ExtentBall::point 4 crates/topo/src/splitting/containment.rs
 ExtentBall::point 2 crates/topo/src/splitting/join.rs
 ExtentBall::point 2 crates/topo/src/splitting/order.rs
 ExtentBall::point 1 crates/topo/src/test_support_fixtures.rs
+points_lever_from 1 crates/topo/src/wedge_reach.rs

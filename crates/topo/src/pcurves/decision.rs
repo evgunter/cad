@@ -205,6 +205,10 @@ pub(crate) struct JointHalf<'a, T: Decide> {
     pub(crate) reach: &'a dyn Fn() -> Option<TurnReach<T>>,
 }
 
+/// **A face a door mints, as the door holds it**: its surface, and its
+/// boundary's arcs, each a carrier over its span.
+pub(super) type MintedFace<'f, T> = (&'f geom::Surface<T>, &'f [(geom::Curve3<T>, T, T)]);
+
 /// **An edge's reach at a joint** ([`edge_reach`]), read when a joint on
 /// the singular set asks for it: its bound from below, and its bound from
 /// above where one is read ([`geom_brep::ReachBounds`]).
@@ -343,54 +347,23 @@ impl<'a, T: Decide> JointSides<'a, T> {
 /// longer lever only moves a margin farther from its mark. The bound
 /// from above is the faces' covers' ([`crate::wedge_reach::WedgeReach`]);
 /// the face a site mint walks is not in the body as the door leaves it,
-/// so no cover holds it, and its bound from above is poison, which a
-/// reading levered at it escalates.
+/// so its cover is read off what the door holds of it, its surface and
+/// its boundary's arcs ([`crate::cover::minted_face_cover`]).
 ///
 /// [`site_rows`]: super::site_rows
 pub(super) fn edge_reach<T: Decide>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
-    face: (&geom::Surface<T>, &[(geom::Curve3<T>, T, T)]),
+    face: MintedFace<'_, T>,
     points: impl IntoIterator<Item = geom_core::Point3<T>>,
     band: Band,
 ) -> TurnReach<T> {
     let below = crate::wedge_reach::reach_over(carrier, (t0, t1), points);
     let at = carrier.mid_point(t0, t1);
-    let above = held_face_cover(face.0, face.1)
+    let above = crate::cover::minted_face_cover(face.0, face.1)
         .map(|cover| geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever())
         .and_then(|above| geom_brep::checked_above(below, above, band));
     TurnReach { below, above }
-}
-
-/// **A cover of a face a door mints, off what the door holds**: its
-/// surface and its boundary's arcs, the face not yet in the body. A
-/// face on a plane, a cylinder or a cone lies on segments between its
-/// boundary's points (its rulings), so the hull of its boundary holds it,
-/// with a cone's apex, where a ruling can end; a face on a sphere or a
-/// torus lies on its surface, which holds it. `None` for a spline face,
-/// or where a boundary arc has no cover.
-fn held_face_cover<T: Decide>(
-    surface: &geom::Surface<T>,
-    boundary: &[(geom::Curve3<T>, T, T)],
-) -> Option<geom::cover::Cover<T>> {
-    let hull = || {
-        boundary
-            .iter()
-            .map(|(carrier, t0, t1)| {
-                let ends = (carrier.eval(*t0), carrier.eval(*t1));
-                crate::cover::edge_cover_over(carrier, (*t0, *t1), ends).ok()
-            })
-            .reduce(|a, b| Some(a?.hull(b?)))
-            .flatten()
-    };
-    match surface {
-        geom::Surface::Plane { .. } | geom::Surface::Cylinder { .. } => hull(),
-        geom::Surface::Cone { frame, .. } => {
-            Some(hull()?.hull(geom::cover::Cover::points(vec![frame.origin()])?))
-        }
-        geom::Surface::Sphere { .. } | geom::Surface::Torus { .. } => surface.cover().ok(),
-        _ => None,
-    }
 }
 
 /// [`edge_reach`] of the edge of `half_edge` as the body holds it, over

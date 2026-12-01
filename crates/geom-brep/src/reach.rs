@@ -252,6 +252,7 @@ pub(crate) fn decide_at_reach_read<T: Decide>(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use core::cell::Cell;
 
