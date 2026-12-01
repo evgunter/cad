@@ -971,7 +971,10 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
 fn as_the_viewer_shows_it(e: topo::BooleanError) -> String {
     editor_core::NodeError {
         node: editor_core::RecipeNodeId::new(0, 5),
-        kind: editor_core::NodeErrorKind::Boolean(e),
+        kind: editor_core::NodeErrorKind::Boolean {
+            error: Box::new(e),
+            site: Box::default(),
+        },
         escalations: std::sync::Arc::new(Vec::new()),
         sym: std::sync::Arc::default(),
     }
