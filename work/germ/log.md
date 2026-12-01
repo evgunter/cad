@@ -2399,3 +2399,12 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Hosted test (kernel) fails only on main's reds: true_ruling at 1e-12, cones legs, offer_rows `neighbours_lifted_in_band`, and the window-oracle fuzz seed. Each is reproduced on main 4966c9b680.
   - The C5 change is Ev's ratified ruling (11-30) plus the formula correction, posted to Ev as an FYI.
   - The merge waits for the mesh budget job, since U4c changes the crossings meshing reads.
+- 2026-12-01 23:20 — **S3a hosted test (kernel) on `28d1b7ab32` is red** on six slow-set rows not known as main's:
+  - `recourse_roster::every_decided_name_is_read`;
+  - two source-scan rows;
+  - `a_foots_seed…`;
+  - `square_wall_arm…`;
+  - `m5_pr7_ssi` rational wall.
+  - One fast-set bar: `contact_edge…jet_determinate` (0.61 s, edited).
+  - The lane's suites were default-filter only, so it is sent back to sort these and run the slow set. Merge on hold.
+- **Lesson** for future briefs: the implementer runs `--ignore-default-filter` (the slow set) over the touched crates before freezing. Both U4c and S3a reported default-filter-only tables as if they were complete.
