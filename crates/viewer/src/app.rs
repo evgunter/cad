@@ -390,6 +390,9 @@ pub struct ViewerApp {
     /// between two faces of the same feature leaves the set equal and
     /// correctly rebuilds nothing.
     scene_focus: BTreeSet<u32>,
+    /// The failure-site patches the scene on screen was built with
+    /// (`marks::site`): a scene is a function of these too.
+    scene_site: BTreeSet<u32>,
     /// The placement preview `scene` was built under
     /// ([`ViewerApp::placement_preview`]), derived as the focus is.
     scene_placing: Option<crate::display::PreviewedPlacement>,
@@ -1033,6 +1036,7 @@ impl ViewerApp {
             scene_key: None,
             scene_display: None,
             scene_focus: BTreeSet::new(),
+            scene_site: BTreeSet::new(),
             scene_placing: None,
             scene_fault: None,
             projection_fault: None,
@@ -1246,17 +1250,23 @@ impl ViewerApp {
             self.step_edited,
         );
         self.step_note = note;
+        // Where each failure the picture stands in for stands, lit on its
+        // stand-ins: a function of the landed run, which the index draws.
+        let view = self.session.display_view().placing(placing.clone());
+        let site = self
+            .session
+            .evaluation()
+            .map(|run| marks::site(index, run, &view).faces)
+            .unwrap_or_default();
         if !rebuilt
             && self.scene_display == Some(display_revision)
             && self.scene_focus == focus
+            && self.scene_site == site
             && self.scene_placing == placing
         {
             return;
         }
-        match index.scene_focused(
-            &self.session.display_view().placing(placing.clone()),
-            &focus,
-        ) {
+        match index.scene_marked(&view, &focus, &site) {
             Ok(mesh) => {
                 // The key is set ONLY on success: a refused build
                 // leaves the empty picture on screen with no key, so
@@ -1269,6 +1279,7 @@ impl ViewerApp {
                 self.scene_key = Some(index.key());
                 self.scene_display = Some(display_revision);
                 self.scene_focus = focus;
+                self.scene_site = site;
                 self.scene_placing = placing;
                 self.scene = Arc::new(mesh);
                 self.revision = self.revision.wrapping_add(1);
@@ -1299,6 +1310,7 @@ impl ViewerApp {
                 // focus change retries it, and an unchanged frame does not.
                 self.scene_display = Some(display_revision);
                 self.scene_focus = focus;
+                self.scene_site = site;
                 self.scene_placing = placing;
                 self.scene_fault = Some(error);
             }
@@ -1357,6 +1369,7 @@ impl ViewerApp {
         self.scene_key = None;
         self.scene_display = None;
         self.scene_focus = BTreeSet::new();
+        self.scene_site = BTreeSet::new();
         self.revision = self.revision.wrapping_add(1);
     }
 

@@ -691,6 +691,11 @@ mod composed {
                 );
             }
         }
+        // A failure's site on its stand-ins: the edges and vertices here,
+        // the faces in the scene's corners (`ViewerApp::sync_scene`).
+        if let Some(run) = session.evaluation() {
+            edges.site = marks::site(index, run, display).segments;
+        }
         Composed { highlight, edges }
     }
 }
@@ -1304,12 +1309,22 @@ impl ViewerBehavior<'_> {
             self.row_was_hovered,
         );
         let landed = self.session.landed_pair().map(|(doc, _)| doc);
-        // A hover on a stand-in names the node it stands in for.
+        // A hover on a stand-in names the node it stands in for, and one
+        // on a lit site entity the failure that names it.
         if let Some(said) = on_screen
             .zip(landed)
             .and_then(|(index, doc)| marks::stand_in_said(index, doc, self.session.hover()))
         {
-            response.clone().on_hover_text(said);
+            let site = on_screen
+                .zip(self.session.landed_pair())
+                .and_then(|(index, (doc, run))| {
+                    let mark = marks::site(index, run, self.display);
+                    marks::site_said(&mark, run, doc, self.session.hover())
+                });
+            response.clone().on_hover_text(match site {
+                Some(site) => format!("{said}; {site}"),
+                None => said,
+            });
         }
         // Held names are mapped onto the drawn picture; while they are
         // judged by a newer run (`DocSession::name_run`), one that

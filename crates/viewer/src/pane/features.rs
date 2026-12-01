@@ -287,7 +287,7 @@ pub(crate) fn failure_lines(
     // the traceback reads down the way the failure reaches in. Each is
     // headed by the document its node is in, a label of its own, so
     // the refusal is drawn as its own tree draws it.
-    if let RowStatus::Failed { carried, .. } = &row.status {
+    if let RowStatus::Failed { carried, site, .. } = &row.status {
         for (level, carried) in carried.iter().enumerate() {
             let nesting = 2 + level;
             ui.horizontal(|ui| {
@@ -295,6 +295,12 @@ pub(crate) fn failure_lines(
                 ui.weak(&carried.document);
             });
             let followed = advisory_said_at(ui, nesting, &carried.line, on_screen, theme);
+            clicked.followed = clicked.followed.or(followed);
+        }
+        // Where the failure stands, every entry of its site: the ones the
+        // viewport lights on a stand-in and the ones it cannot, said.
+        for line in site {
+            let followed = advisory_said_at(ui, 2, line, on_screen, theme);
             clicked.followed = clicked.followed.or(followed);
         }
     }
@@ -782,6 +788,7 @@ mod tests {
             status: RowStatus::Failed {
                 message: FAILURE.into(),
                 carried: Vec::new(),
+                site: Vec::new(),
             },
             repair_at,
             readout: None,
@@ -809,6 +816,7 @@ mod tests {
                         line: line.into(),
                     })
                     .to_vec(),
+                site: Vec::new(),
             },
             ..placer_refused_row(None)
         };
@@ -1854,6 +1862,7 @@ mod tests {
             status: RowStatus::Failed {
                 message: kind.to_string().into(),
                 carried: Vec::new(),
+                site: Vec::new(),
             },
             offers: vec![Offer::commit(label, accept.clone())],
             ..instance_row()
@@ -1940,6 +1949,7 @@ mod tests {
                         line: line.into(),
                     })
                     .to_vec(),
+                site: Vec::new(),
             },
             constraints: vec![
                 constraint(8, "constraint 1: mate"),

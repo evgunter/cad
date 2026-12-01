@@ -352,6 +352,88 @@ fn a_stand_in_under_a_state_mark_is_told_from_a_body_under_it() {
     }
 }
 
+/// What a site-lit stand-in must be told from, each named: the stand-in
+/// it is mixed over, the body, a body outside the product, a body under
+/// each of the four marks, and a stand-in under each of them. A site
+/// close to its stand-in lights nothing; one close to a mark reads as
+/// selected or hovered; one close to the body or the outside tint reads
+/// as a body the failure does not touch.
+fn site_against(theme: &Theme) -> Vec<(String, Vec<Mark>)> {
+    let mut against = vec![
+        ("the stand-in".to_string(), vec![theme.stand_in]),
+        ("the body".to_string(), vec![]),
+        ("a body outside".to_string(), vec![theme.outside]),
+    ];
+    for (name, mark) in theme.marks() {
+        against.push((format!("a {name} body"), vec![mark]));
+        against.push((format!("a {name} stand-in"), vec![theme.stand_in, mark]));
+    }
+    against
+}
+
+/// The worst separation of a site-lit stand-in from everything
+/// [`site_against`] names, and what binds.
+fn worst_site_separation(theme: &Theme) -> (f64, String) {
+    site_against(theme)
+        .into_iter()
+        .map(|(other, marks)| {
+            let (worst, at) =
+                cvd::worst_layered_separation(theme, &[theme.stand_in, theme.site], &marks);
+            (worst, format!("from {other}, {at}"))
+        })
+        .fold((f64::INFINITY, String::new()), |a, b| {
+            if b.0 < a.0 { b } else { a }
+        })
+}
+
+/// **A failure's site is told on its stand-in**, in every palette,
+/// under the vision types the palette's own claim covers, across the
+/// shading range: the site mixed over the stand-in against the stand-in
+/// itself, the body, a body outside the product, and a body or a
+/// stand-in under each of the four marks.
+#[test]
+fn a_failures_site_is_told_on_its_stand_in() {
+    for theme in Theme::ALL {
+        let (worst, at) = worst_site_separation(theme);
+        assert!(
+            worst >= cvd::MIN_SEPARATION,
+            "{}: a site-lit stand-in is only {worst:.4} {at}, under the {:.4} bar",
+            theme.name,
+            cvd::MIN_SEPARATION,
+        );
+    }
+}
+
+/// **A selected or hovered site is told from a selected or hovered
+/// stand-in**, the state mark mixed over both. Not held for
+/// `colorblind-safe`, for the reason
+/// [`a_stand_in_under_a_state_mark_is_told_from_a_body_under_it`] is
+/// not: its selection and hover leave a quarter of what is under them
+/// (`work/vgeom/a-colorblind-safe-stand-in-under-a-state-mark-reads-as-a-body.md`).
+/// There the hover's words say the site.
+#[test]
+fn a_site_under_a_state_mark_is_told_from_a_stand_in_under_it() {
+    for theme in Theme::ALL
+        .iter()
+        .filter(|theme| theme.safety != Safety::ColorblindSafe)
+    {
+        for (name, mark) in [("selected", theme.selected), ("hovered", theme.hovered)] {
+            let (worst, at) = cvd::worst_layered_separation(
+                theme,
+                &[theme.stand_in, theme.site, mark],
+                &[theme.stand_in, mark],
+            );
+            assert!(
+                worst >= cvd::MIN_SEPARATION,
+                "{}: a {name} site is only {worst:.4} from a {name} stand-in, {at}, under the \
+                 {:.4} bar",
+                theme.name,
+                cvd::MIN_SEPARATION,
+            );
+        }
+    }
+}
+
 /// **A committed profile is told from the preview drawn over it, by
 /// colour, in every palette and under every dichromacy the suite
 /// simulates.**

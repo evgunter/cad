@@ -3873,6 +3873,7 @@ mod tests {
             RowStatus::Failed {
                 message: Sentence::new(),
                 carried: Vec::new(),
+                site: Vec::new(),
             },
             RowStatus::Poisoned {
                 through: RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
