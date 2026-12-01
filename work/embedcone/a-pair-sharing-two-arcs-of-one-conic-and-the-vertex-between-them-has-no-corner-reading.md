@@ -62,7 +62,7 @@ An argument, on both charts of the pair:
   three edges at one vertex of the face, which no corner reading takes.
   On a cone it also needs the section arc read as a curve at all, which
   no reading does
-  (`work/embed/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`);
+  (`work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`);
   the cap cut would be that reading's first verdict-bearing body.
 
 ## Rows it turns over

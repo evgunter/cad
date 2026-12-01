@@ -6947,7 +6947,7 @@ fn cones_far_from_the_origin_hold_across_their_apexes() {
 /// the boundary's world box does in a turned frame (thousands of splits
 /// on the first plane, a `Departure` refusal on the third). A cone here
 /// that refuses otherwise is
-/// `work/embed/two-half-cones-sharing-both-rulings-refuse-departure-at-their-apex-in-a-turned-frame.md`'s
+/// `work/embedcone/two-half-cones-sharing-both-rulings-refuse-departure-at-their-apex-in-a-turned-frame.md`'s
 /// evidence.
 #[test]
 fn singular_points_hold_far_from_the_origin_and_in_turned_frames() {
@@ -7301,7 +7301,7 @@ fn review_sweep_cone_tips_off_the_origin() {
 /// vary. It prints one line per case and asserts nothing. Of the cases
 /// that build, 46 hold and 22 refuse on the PR's final head: six
 /// turned-frame cone cases, on
-/// `work/embed/two-half-cones-sharing-both-rulings-refuse-departure-at-their-apex-in-a-turned-frame.md`,
+/// `work/embedcone/two-half-cones-sharing-both-rulings-refuse-departure-at-their-apex-in-a-turned-frame.md`,
 /// which gives each main's set, as it has moved with main; and the
 /// sixteen turned ice-cream cones, on their sphere caps, since main's
 /// carrier frames
@@ -8180,7 +8180,7 @@ fn a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quar
 /// and the verdict door refuses `Departure` on the wall against the cut
 /// cap across one of them, at both scalars. The row that reads that
 /// corner re-pins the cap cut
-/// (`work/embed/a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading.md`).
+/// (`work/embedcone/a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading.md`).
 #[test]
 fn a_split_cone_refuses_on_a_pair_holding_its_wall() {
     use topo::clearance::Embedding;
@@ -8285,7 +8285,7 @@ fn a_split_cone_refuses_on_a_pair_holding_its_wall() {
 /// arcs: the section here is one ellipse, and the row is green whatever
 /// that reading answers. The body rows that go red when it admits too
 /// much are owed where a cut cone whose section is two arcs holds
-/// (`work/embed/two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic.md`,
+/// (`work/embedcone/two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic.md`,
 /// with PR 7605).
 #[test]
 fn a_ball_through_a_split_cylinders_wall_and_cut_cap_at_its_section_crosses() {
@@ -8548,11 +8548,11 @@ fn twin_class(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<String> {
 /// edge crosses the section, which is stated as two arcs, the wall and
 /// the cut cap sharing both and the vertex between them, a corner no
 /// reading presents
-/// (`work/embed/a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading.md`).
+/// (`work/embedcone/a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading.md`).
 /// Tilted toward 0.4 ([`BASE_CUT_BESIDE_THE_WRAP`]) the section is one
 /// arc and the wrap edge ends on the kept rim beside one of its rim
 /// vertices
-/// (`work/embed/a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure.md`).
+/// (`work/embedcone/a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure.md`).
 /// Each, in every pose and at both scalars, refuses `Departure` on a
 /// pair that holds the wall.
 #[test]
@@ -8830,7 +8830,7 @@ fn pencil_cut<T: Scalar>(
 /// ellipse arm: with that arm admitting every pair of ellipses these
 /// bodies still refuse, since the cone's arc is presented as a curve by
 /// no reading
-/// (`work/embed/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`).
+/// (`work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`).
 /// The row is that arm's negative on two curves from the day the cone's
 /// arc is read.
 #[test]

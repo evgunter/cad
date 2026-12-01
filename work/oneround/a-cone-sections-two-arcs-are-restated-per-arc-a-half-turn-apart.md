@@ -26,7 +26,7 @@ reading that did not know it, `one_stated_conic`
 (`crates/topo/src/injective.rs`, `same_content` and one `v`), is being
 widened to the statement's exact symmetries by EMBED's unit
 `embed/conic-symmetry`
-(`work/embed/two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic.md`).
+(`work/embedcone/two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic.md`).
 What is left here is the statement: whether the door that restates a
 section per arc should state both arcs alike, so that no reader needs
 the symmetry. That is this slate's to weigh.

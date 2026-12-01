@@ -4666,7 +4666,7 @@ impl Form {
     /// image is read as a curve by nothing: on a cone it is what a line's
     /// corner reads leaving the line ([`reading`]'s line arm), and no
     /// more
-    /// (`work/embed/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`).
+    /// (`work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`).
     fn of(surface: &Surface<Interval>, chart: ChartCurve) -> Option<Self> {
         match (chart, surface) {
             (ChartCurve::Harmonic(chart), _) => {
@@ -25472,7 +25472,7 @@ mod focal_rows {
     /// refusal, where with the ruling shared it is presented by the line.
     /// A reading of the arc as a curve certifies, so it lands only with a
     /// body whose verdict rests on it and one it must not certify
-    /// (`work/embed/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`).
+    /// (`work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`).
     /// Red if a focal form opens on either chart.
     #[test]
     fn a_focal_image_is_presented_as_a_curve_on_no_chart() {
