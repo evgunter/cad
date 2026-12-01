@@ -174,11 +174,15 @@ numbers". It is moved to GERM, or closed by this PR with a note.
 
   Each record holds a frame, a spine, a tube, and the trims' centres
   and radii. It holds no `Surface` and no `Curve3`.
-- **Overflow is the arm's own refusal.** Each size the arm computes
-  goes through S1's mint, so an overflow refuses there. Examples are
-  the plane–sphere `√((o−h)(o+h))` and the corner's `r + r`. The refusal
-  is the arm's own "radius beyond representable range". PR 7645 says it
-  is needed even with headroom first, since headroom saturates at `r`.
+- **Overflow is a typed refusal at S1's mint.** Each size the arm
+  computes goes through the mint before any conic is built from it. A
+  size the battery's predicates read (the spine, a trim radius) rides
+  the record unminted, so no arm refusal answers before a predicate on
+  the same link (orchestrator ruling, S2 review): the spine is minted
+  where P3 decides it, a trim radius at the post-battery mint, the
+  corner's `r + r` at the corner. The refusal is
+  `BlendError::ComputedSize`. PR 7645 says it is needed even with
+  headroom first, since headroom saturates at `r`.
 - **`BallRoom`'s methods** (`crates/sweep/src/blend/battery.rs:914`–`957`)
   return the arm's `Result`.
 - **One post-battery mint** turns a passed battery's arm records into
@@ -189,10 +193,17 @@ numbers". It is moved to GERM, or closed by this PR with a note.
   - `EdgeBlend.surface` (`arms.rs:610`, `:1207`, …) and its trims are
     filled here.
 - **The blend torus is minted through P3's token in this stage.**
-  - `spine_regularity` (`battery.rs:818`) returns, on `Positive` only, a
-    token that nothing else constructs.
-  - `RingTorus` gains one door that takes the token and the record's
-    `(s, r)`.
+  - The token is `geom::SpineRegular`, beside `RingTorus`: a sweep type
+    cannot reach `RingTorus`'s private fields, and geom cannot name a
+    type only sweep constructs. Its one mint, `SpineRegular::regular_as`,
+    decides P3's margin `r − r²·(1/s)` (the spelling P3 recorded before,
+    bit for bit) under the caller's row name, as `RingTorus::of_at`'s
+    `RingSites` already lets a reader name its rows.
+  - `spine_regularity` (`battery.rs:818`) calls it under
+    `fillet3_spine_regularity` and returns the token on `Positive` only,
+    mapping every other verdict to its refusals as before.
+  - `RingTorus` gains one door, `RingTorus::of_regular_spine(token)`. It
+    takes no numbers but the token's `(s, r)`.
   - P3's margin is `(s − r)·r/s`. With `0 < r < s`, a positive margin
     implies both ring halves positive on the band (PR 7645, designer A's
     condition).
@@ -237,7 +248,11 @@ numbers". It is moved to GERM, or closed by this PR with a note.
    - It passes an exact mint. The missing battery decision for it stays
      BAND's, filed and not built here.
 2. The arms still never refuse anything a battery predicate refuses
-   first. The only new arm refusal is the mint's overflow, and every arm
+   first. A size an arm computes (a spine, a trim radius) rides the
+   record unminted, so every predicate on the link reads it first; the
+   spine is minted where P3 decides it, and a trim radius at the
+   post-battery mint. The arm's one refusal is the ball's radius, the
+   request's own number, which the doors gate before the battery. Every
    refusal reaches the request as a typed `BlendError`.
 3. No `Surface` or `Curve3` is constructed before the battery passes.
    "Run over the inputs before a single surface is minted" is true by
