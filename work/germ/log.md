@@ -2239,3 +2239,10 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - New BAND row filed: the trim radii and the cylinder × sphere root are decided by no predicate.
   - **Dual review dispatched concurrently:** R1 Fable, R2 Opus, one brief.
   - The unit was dispatched during the outage, so it records no model-compare row; the cross-model pair is for independence only.
+- 2026-12-01 — **S2 R1 (Fable) in.** Verdict: no MAJOR. Four MINORs:
+  - (1) Deviation 2 is not measure-zero. `r = R` on a cylinder rim, and the absorption trims at `r ≥ 1e20`, refuse `ComputedSize` where base refused `RadiusHeadroom`.
+  - (2) A token from one link mints another link's torus (`ArmRecord::mint` drops the record's spine and tube).
+  - (3) No row pins "the ring comes from the token" (mutant X1 survives).
+  - (4) No row pins `ComputedSize` at the request's edge (X3 survives).
+  - NOTEs 5–8 and 12 style points.
+  - Report saved to `germ-s2-review/r1.output`. Holding adjudication for R2.
