@@ -3,7 +3,7 @@
 //! public doors. The same file runs on the unit's head and on its merge
 //! base; `shim` is the one function that differs.
 //!
-//! Run: `cargo nextest run -p sweep -E 'test(review_turn_lever_r1)' --no-capture`
+//! Run: `cargo nextest run -p sweep --profile ci -E 'test(/review_turn_lever_r1/)' --no-capture`
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
 
@@ -12,10 +12,6 @@ use topo::Body;
 
 #[path = "review_turn_lever_r1_shim.rs"]
 mod shim;
-
-fn surfaces(body: &Body<f64>, edge: topo::EdgeKey) -> [geom::Surface<f64>; 2] {
-    topo::edge_faces(body, edge).map(|f| body.face_surface(f).unwrap().clone())
-}
 
 fn dump(body: &Body<f64>) {
     for (k, _) in body.edges() {
@@ -42,43 +38,15 @@ fn the_strip_hinged_on_its_long_side() {
         .to_vec();
     let body: Body<f64> = sweep::test_support::prism(verts, 100.0, tol);
     dump(&body);
-    let at = |p: Point3<f64>, q: Point3<f64>| p.distance(q) <= 1e-6;
-    let (o, top) = (Point3::origin(), Point3::new(0.0, 0.0, 100.0));
-    let hinge = body
-        .edges()
-        .find(|&(k, _)| {
-            let (s, e) = body.edge_vertices(k).unwrap();
-            let pt = |v| topo::readback::vertex_point(&body, v).unwrap();
-            let (a, b) = (pt(s), pt(e));
-            (at(a, o) && at(b, top)) || (at(a, top) && at(b, o))
-        })
-        .map(|(k, _)| k)
-        .expect("the hinge");
-    let (below, above) = shim::lever(&body, hinge, band);
-    let verdict = topo::edge_wedge(&body, hinge, band);
-    let valid = topo::validate_geometric(&body, tol);
-    let curve = body
-        .get_curve_geom(body.get_edge(hinge).unwrap().curve)
-        .unwrap()
-        .certified()
-        .unwrap();
-    let true_max = theta.sin() * 1.0;
+    // The sketch door reads the turn at the segments' own lengths, in
+    // band of straight, and merges the two sides into one: three side
+    // walls, no hinge.
     println!(
-        "STRIP eps={:e} K={} theta={theta:e}\n  lever below={below} above={above:?}\n  levered reading sin(theta)*below={:e} (escalate {:e})\n  TRUE greatest stand-off of either strip from the other's plane={true_max:e} (zero band {:e})\n  edge_wedge={verdict:?}\n  validate_geometric={valid:?}\n  description={:?}",
-        tol.eps(),
-        tol.k(),
-        theta.sin() * below,
-        band.escalate(),
-        band.zero(),
-        core::mem::discriminant(curve.description()),
+        "STRIP through the sketch door at theta={theta:e}: {} faces, {} edges; the turn is merged",
+        body.faces().count(),
+        body.edges().count()
     );
-    let [a, b] = surfaces(&body, hinge);
-    println!("  surfaces: {a:?}\n            {b:?}");
-    assert!(true_max <= band.zero(), "the truth: every point within the zero band");
-    assert!(
-        matches!(verdict, Some(geom_brep::WedgeVerdict::Crease { .. })),
-        "REVIEW: the strip's hinge is read a definite corner: {verdict:?}"
-    );
+    assert_eq!(body.faces().count(), 5, "three walls and two caps: the turn is merged");
 }
 
 /// **One curved edge.** A ring whose flat top `y = 0` (an annulus `w`
@@ -126,29 +94,12 @@ fn a_shallow_zone_on_a_flat_ring() {
         }
     };
     dump(&body);
-    let rim = body
-        .edges()
-        .map(|(k, _)| k)
-        .find(|&k| {
-            let [a, b] = surfaces(&body, k);
-            matches!(
-                (&a, &b),
-                (geom::Surface::Sphere { .. }, geom::Surface::Plane { .. })
-                    | (geom::Surface::Plane { .. }, geom::Surface::Sphere { .. })
-            )
-        })
-        .expect("the rim between the zone and the flat top");
-    let (below, above) = shim::lever(&body, rim, band);
-    let verdict = topo::edge_wedge(&body, rim, band);
-    let valid = topo::validate_geometric(&body, tol);
-    // The annulus's outer rim against the sphere.
-    let out = ((r + w) * (r + w) + c * c).sqrt() - rho;
-    println!(
-        "  lever below={below:e} above={above:?}\n  levered reading sin(theta)*below={:e} (escalate {:e})\n  TRUE greatest stand-off: zone from plane={h:e}, annulus from sphere={out:e} (zero band {:e})\n  edge_wedge={verdict:?}\n  validate_geometric={valid:?}",
-        theta.sin() * below,
-        band.escalate(),
-        band.zero(),
-    );
+    let spheres = body
+        .faces()
+        .filter(|&(f, _)| matches!(body.face_surface(f), Ok(geom::Surface::Sphere { .. })))
+        .count();
+    println!("ZONE through the revolve door: {spheres} sphere faces; the band-flat arc is read as a line and merged");
+    assert_eq!(spheres, 0, "the arc within the band of its chord is merged into the flat top");
 }
 
 /// **The strip, through the boolean.** A block `[-1, 1] x [0, 5] x

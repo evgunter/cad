@@ -1,5 +1,5 @@
 //! The unit's head: the reach's two bounds.
-pub fn lever(
+pub(super) fn lever(
     body: &topo::Body<f64>,
     edge: topo::EdgeKey,
     band: geom_core::Band,
