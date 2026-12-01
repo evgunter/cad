@@ -561,7 +561,8 @@ fn a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate() {
             .flipped_face_sense_for_tests(k, geom_core::Tol::witness())
             .unwrap();
     }
-    let refused = topo::finish(wrong, t).expect_err("the gate refuses the wrong-sense cavity");
+    let refused = topo::finish(topo::Built::of(wrong), t)
+        .expect_err("the gate refuses the wrong-sense cavity");
     assert!(
         format!("{refused:?}").contains("SolidOuterShells"),
         "the cavity's shell reads as a second outer shell: {refused:?}"

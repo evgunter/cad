@@ -461,6 +461,7 @@ impl DisplayFault {
             | Self::PastSessionBox { .. }
             | Self::UnmovablePicture { .. }
             | Self::NonFinitePlacement
+            | Self::OutlineUnread
             | Self::NoFreeMove
             | Self::FreeMoveInFlight
             | Self::WrongFreeMove) => unspoken,
@@ -535,6 +536,9 @@ pub enum DisplayFault {
     /// A body drawn in the picture would stand at a placement that is no
     /// number under the previewed frame.
     NonFinitePlacement,
+    /// A profile outline drawn in the picture has no profile value to
+    /// read its arcs from, so how far it reaches is not known.
+    OutlineUnread,
     /// A free-move gesture operation arrived with no gesture in
     /// flight.
     NoFreeMove,
@@ -573,6 +577,11 @@ impl core::fmt::Display for DisplayFault {
                 f,
                 "the free-move would draw a body of the picture at a placement past the range \
                  of a number"
+            ),
+            Self::OutlineUnread => write!(
+                f,
+                "the free-move cannot read a profile drawn in the picture, so whether it would \
+                 stay in the session box is not known"
             ),
             Self::NoFreeMove => write!(f, "no free-move is in progress"),
             Self::FreeMoveInFlight => write!(f, "finish the free-move first"),
@@ -1124,6 +1133,9 @@ enum BoxRefusal {
     Unmovable(pncad::topo::NotFinished),
     /// A body's placement under the frame is no number.
     NonFinite,
+    /// A drawn profile's outline whose node holds no profile value, so
+    /// its arcs cannot be read.
+    OutlineUnread,
 }
 
 impl From<BoxRefusal> for DisplayFault {
@@ -1132,6 +1144,7 @@ impl From<BoxRefusal> for DisplayFault {
             BoxRefusal::Past(findings) => Self::PastSessionBox { findings },
             BoxRefusal::Unmovable(findings) => Self::UnmovablePicture { findings },
             BoxRefusal::NonFinite => Self::NonFinitePlacement,
+            BoxRefusal::OutlineUnread => Self::OutlineUnread,
         }
     }
 }
@@ -1198,7 +1211,7 @@ fn box_check(
     let mut points = Vec::new();
     for drawing in crate::sketch::committed(doc, eval, BOX_FLATTENING, None).drawn {
         if drawing.frame == key {
-            points.extend(outline_reach_points(eval, &drawing, &map));
+            points.extend(outline_reach_points(eval, &drawing, &map)?);
         }
     }
     pncad::topo::points_in_session_box(points, 0.0, tol).map_err(BoxRefusal::Past)
@@ -1209,12 +1222,17 @@ fn box_check(
 /// a point on an arc, and a straight leg reaches no further than its
 /// ends — and, for each arc of a profile, its centre offset by its
 /// radius along each world axis, since every point of the arc lies in
-/// that cube.
+/// that cube. A datum's square is straight legs alone.
+///
+/// A profile is drawn only from its profile value
+/// ([`crate::sketch::committed`]), so a drawing whose node holds none
+/// is refused ([`BoxRefusal::OutlineUnread`]) rather than read without
+/// its arcs.
 fn outline_reach_points(
     eval: &Evaluation<f64>,
     drawing: &crate::sketch::CommittedProfile,
     map: &Affine3<f64>,
-) -> Vec<pncad::geom_core::Point3<f64>> {
+) -> Result<Vec<pncad::geom_core::Point3<f64>>, BoxRefusal> {
     use pncad::geom_core::{Point3, Vec3};
     let mut points: Vec<Point3<f64>> = drawing
         .loops
@@ -1222,10 +1240,13 @@ fn outline_reach_points(
         .flat_map(|lp| lp.drawn_on(&drawing.plane))
         .map(|p| map.transform_point(p))
         .collect();
+    if drawing.datum {
+        return Ok(points);
+    }
     let Some(pncad::document::ValuePayload::Profile(profile)) =
         eval.value(drawing.node).map(|value| &value.payload)
     else {
-        return points;
+        return Err(BoxRefusal::OutlineUnread);
     };
     let plane = drawing.plane.frame();
     for lp in profile.validated.loops() {
@@ -1249,7 +1270,7 @@ fn outline_reach_points(
             }
         }
     }
-    points
+    Ok(points)
 }
 
 /// **An affine map's rigid motion**: the one place the viewer reads a

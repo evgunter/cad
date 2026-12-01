@@ -837,7 +837,8 @@ impl Refusal {
                 DisplayFault::NonRigidFrame { .. }
                 | DisplayFault::PastSessionBox { .. }
                 | DisplayFault::UnmovablePicture { .. }
-                | DisplayFault::NonFinitePlacement => 1,
+                | DisplayFault::NonFinitePlacement
+                | DisplayFault::OutlineUnread => 1,
                 DisplayFault::Admission(fault) => match fault {
                     AdmissionFault::NotEvaluated { .. } => 2,
                     AdmissionFault::NoSuchNode { .. }
