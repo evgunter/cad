@@ -386,7 +386,12 @@ where
     let unprojected = results;
     // A boolean's, a union's and a measure's reads are projected one by
     // one: two ports of one split are two bodies, which one map keyed by
-    // the split cannot hold. Every other node reads at most one body.
+    // the split cannot hold. A node whose pose is evaluated off the
+    // results as they stand (a mirror's plane, a split's tool, a datum's
+    // or an instance's mates) projects its body seat alone, or nothing:
+    // its pose may read another member of its body's own family
+    // (`mirror(xs[k], plane(xs[k + 1].f))`), and two members of one
+    // family are two bodies too. Every other node reads at most one body.
     let per_operand = matches!(
         node,
         Node::Subtract { .. }
@@ -396,6 +401,10 @@ where
             | Node::Measure { .. }
             | Node::Assertion(_)
             | Node::Place { .. }
+            | Node::Mirror { .. }
+            | Node::Split { .. }
+            | Node::Datum { .. }
+            | Node::InstantiatePart { .. }
     );
     let projected = if per_operand {
         None
@@ -515,6 +524,8 @@ where
             tol,
         ),
         Node::Split { target, tool } => {
+            let each = project_each(&[(O::Target, target.read)])?;
+            let results = each[0].as_ref().unwrap_or(unprojected);
             let of = at(O::Target, target.read)?;
             let posed = pose::eval_posed(doc, unprojected, O::Tool, *tool, env.lane.params, tol)?;
             // The cut lies on the plane, so its faces move with the plane
@@ -535,6 +546,8 @@ where
             )
         }
         Node::Mirror { body, plane } => {
+            let each = project_each(&[(O::Body, body.read)])?;
+            let results = each[0].as_ref().unwrap_or(unprojected);
             let of = at(O::Body, body.read)?;
             let posed = pose::eval_posed(doc, unprojected, O::Plane, *plane, env.lane.params, tol)?;
             // A reflection moves its image by twice the plane's tilt
