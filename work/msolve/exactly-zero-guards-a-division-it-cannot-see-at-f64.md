@@ -23,19 +23,20 @@ Call sites (grep `exactly_zero()` in `crates/editor-core/src`):
   guard** before dividing by a Gram determinant. At `f64` it never
   fires, so an exact-zero determinant divides
   (`a-gestures-read-back-divides-by-a-gram-determinant-that-rounds-to-zero`).
-  This is the misuse.
+  This is the misuse. Since PR 8009 its one caller is `read_back` at
+  `f64`, so the guard is dead for every caller.
 - `mate/value.rs` `turn_to` (near line 2072): skips undoing a measured
   spin that is exactly zero. A tightening, as documented; at `f64` the
   undo of an exact 0 is exact anyway. Fine.
-- `mate/solve.rs` `box_atan2` (near line 149): an exact-zero `y` over a
-  positive `x` reads 0. A tightening for box lanes; at `f64`, `atan2`
-  is exact there. Fine.
-- `mate/solve.rs` `on_an_axis` (near line 438): reads a direction as an
-  axis where two coordinates are exactly zero. At `f64` this never
-  fires, so an `f64` direction exactly on an axis is not read as that
-  axis by this door. Check whether that is intended. Its doc says
-  "read exactly", which `f64` could do with `== 0.0`.
+- `mate/solve.rs` `box_atan2` (near line 149): a box-lane door; the
+  `f64` lane never calls it (its `atan2` is the platform's, solve.rs
+  near line 177). Fine.
+- `mate/solve.rs` `on_an_axis` (near line 438): a non-issue at `f64`.
+  An `f64` unit vector with two exact zeros already normalises to ±1,
+  and `Chart::on_axes` is consulted only under `spins_by_frames()`,
+  which is false at `f64`.
 
-The fix for the guard is to test what `f64` can test (`== 0.0`, or
-`zero_everywhere`, which reads an `f64` zero), or to make the doc say
-which call sites may rely on it.
+So the misuse is the one guard in `coordinates`. The fix goes with the
+read-back's: a solve that does not divide by a determinant it cannot
+test. The doc on `exactly_zero` can then say no caller relies on it as a
+guard.

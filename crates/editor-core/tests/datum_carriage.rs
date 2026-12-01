@@ -647,23 +647,27 @@ fn a_chain_of_datums_reading_each_other_twice_holds_each_chart_once() {
 
 /// **A datum's slides along two nearly parallel read directions place
 /// it at the sum of its slides, or refuse typed**: a datum flush on a
-/// cap `1` from the origin, slid `1` along another datum's `x` and `1`
-/// along that `x` spun `α` about its `z`. Its settle decides the slides'
-/// independence over its own bundle's arm (the slides and the cap, `3`),
-/// and the datum stands at the cap's foot plus the two slides, to within
+/// cap `1` from the origin, slid `0.7` along another datum's `x` and
+/// `−0.4` along that `x` spun `α` about its `z`. Its settle decides the
+/// slides' independence over its own bundle's arm (`bundle_arm`: the
+/// slides' values and the cap's distance, `2.1`), and the datum stands
+/// at the cap's foot plus each value along its own direction, to within
 /// the band, wherever that verdict passes. Below its edge it refuses
 /// `ReadSlidesDoNotSpan`. Between the two the verdict is the band's, and
 /// either is typed: nothing is solved, so no `α` overflows.
 ///
 /// Below about `1.5e-8` the Gram determinant of the two directions,
-/// `1 − cos²α`, is exactly zero at `f64`, and a datum past the verdict's
-/// edge there still lands. The edge is `Kε/3`, so at `ε` 1e-6 no `α`
-/// that small is past it, and that run asserts so instead.
+/// `1 − cos²α`, is exactly zero at `f64`; wherever the sweep holds an `α`
+/// that small past the verdict's edge (at `ε` 1e-9 and 1e-12), the datum
+/// lands there. A fold seats a plane mate at its target's foot, so the
+/// seat's part in the plane is zero here: the settle's own rows in
+/// `mate::value` seat a copy off it.
 #[test]
 fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() {
     let tol = Tol::witness();
     let k_eps = tol.k() * tol.eps();
-    let arm = 3.0;
+    let (along_x, along_turned, height) = (0.7_f64, -0.4_f64, 1.0);
+    let arm = along_x.abs() + along_turned.abs() + height;
     let gram_is_zero = 1.5e-8;
     assert_eq!(
         1.0 - 1e-8_f64.cos().powi(2),
@@ -675,7 +679,7 @@ fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() 
     ];
     let mut landed_where_gram_is_zero = false;
     for alpha in alphas {
-        let (doc, body, copy) = tilted_block(0.0, 1.0);
+        let (doc, body, copy) = tilted_block(0.0, height);
         let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
         let (doc, e) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
         let fe = doc.output(e, 0).expect("a datum defines its frame");
@@ -699,16 +703,19 @@ fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() 
         let values = [
             (
                 Coord::SlideAlong(RoleRead::through(Operand::Var(fe), PoseRole::X)),
-                len(1.0),
+                len(along_x),
             ),
-            (Coord::SlideAlong(RoleRead::plain(turned)), len(1.0)),
+            (
+                Coord::SlideAlong(RoleRead::plain(turned)),
+                len(along_turned),
+            ),
         ];
         let (doc, _) = fixture::mated(doc, datum, mate, &values);
         let ev = eval(&doc);
         let margin = alpha.sin() * arm;
         match ev.nodes.get(&datum) {
             Some(NodeResult::Ok(v)) => {
-                let Some(editor_core::ValuePayload::Datum(d)) = Some(&v.payload) else {
+                let editor_core::ValuePayload::Datum(d) = &v.payload else {
                     panic!("{alpha:e}: the datum's value is a frame")
                 };
                 assert!(
@@ -716,7 +723,11 @@ fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() 
                     "{alpha:e} apart: lands below the verdict's edge"
                 );
                 let at = d.frame().origin().to_array();
-                let sum = [1.0 + alpha.cos(), alpha.sin(), 1.0];
+                let sum = [
+                    along_x + along_turned * alpha.cos(),
+                    along_turned * alpha.sin(),
+                    height,
+                ];
                 for (axis, (got, want)) in at.iter().zip(sum).enumerate() {
                     assert!(
                         (got - want).abs() <= k_eps,
@@ -740,16 +751,13 @@ fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() 
             other => panic!("{alpha:e} apart: the datum runs: {other:?}"),
         }
     }
-    if 2.0 * k_eps / arm < gram_is_zero {
+    if alphas
+        .iter()
+        .any(|&alpha| alpha < gram_is_zero && alpha.sin() * arm >= 2.0 * k_eps)
+    {
         assert!(
             landed_where_gram_is_zero,
-            "a datum lands where the slides' Gram determinant is zero"
-        );
-    } else {
-        assert!(
-            !landed_where_gram_is_zero,
-            "FIXTURE: at this ε the verdict's edge {} lies above where the Gram determinant vanishes",
-            k_eps / arm
+            "a datum past the verdict's edge lands where the slides' Gram determinant is zero"
         );
     }
 }

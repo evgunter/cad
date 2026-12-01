@@ -17,7 +17,10 @@ line 1288). The arm it uses is built in `fold_with`
 (`crates/editor-core/src/eval/wire.rs` near line 1068-1082) as
 `Arm::of(copy's reach, lines(origin))`: the copy's reach plus the
 farthest read line's foot from the space's origin. A datum's arm there
-is `0.0` plus the feet.
+is `0.0` plus the feet. Unlike `arm_of`
+(`crates/editor-core/src/mate/solve.rs`, `let slid` near line 1266), it
+leaves out the written slides (`Σ|v.by|`), which `[placement.values]`
+says the lever includes.
 
 That is a third arm for the same verdict:
 - a mated copy's settle levers independence over its fold's arm
