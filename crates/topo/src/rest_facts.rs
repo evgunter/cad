@@ -219,16 +219,48 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
             else {
                 continue;
             };
-            for face in crate::edge_faces(body, edge) {
-                facts.keep_edge_run(
-                    face,
-                    edge,
-                    wedges.run_from_edge(face, curve.carrier(), curve.params()),
-                );
+            let faces = crate::edge_faces(body, edge);
+            let runs = wedges.runs_from_edge(faces, curve.carrier(), curve.params());
+            for (face, run) in faces.into_iter().zip(runs) {
+                facts.keep_edge_run(face, edge, run);
             }
         }
         facts.keep_fan_runs(body, &wedges);
         Self::new(body, Arc::new(facts))
+    }
+
+    /// **Every kept edge run beside its reference**: for each face
+    /// beside each certified edge, the edge's carrier's kind, the run
+    /// tier 3 kept, and the run read with every station against each
+    /// piece's whole cover
+    /// ([`crate::WedgeReach::run_from_edge_by_covers`]). A slot tier 3
+    /// kept no run on is not listed.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn edge_runs_beside_their_reference(&self) -> Vec<(geom::CurveKind, Lever<T>, Lever<T>)>
+    where
+        T: geom_core::Decide,
+    {
+        let body = self.body;
+        let wedges = crate::WedgeReach::new(body);
+        let mut runs = Vec::new();
+        for (edge, record) in body.edges() {
+            let Some(curve) = body
+                .curves
+                .get(record.curve)
+                .and_then(crate::null::CurveGeom::certified)
+            else {
+                continue;
+            };
+            for face in crate::edge_faces(body, edge) {
+                if let Some(kept) = self.facts.edge_run(face, edge) {
+                    let reference =
+                        wedges.run_from_edge_by_covers(face, curve.carrier(), curve.params());
+                    runs.push((curve.carrier().kind(), kept, reference));
+                }
+            }
+        }
+        runs
     }
 
     /// The body.

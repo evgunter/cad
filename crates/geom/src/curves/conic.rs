@@ -142,7 +142,7 @@
 use geom_core::{Decide, Point3, Real, Rounded, StoredHarmonic, UnitVec3, Vec3};
 
 use crate::azimuth::{self, Azimuth};
-use crate::cover::{Cover, ParamWindow};
+use crate::cover::{Cover, ParamWindow, Pieced};
 use crate::curves::Curve3;
 use crate::curves::boxes::ArcWindow;
 use crate::frame::Frame;
@@ -331,6 +331,13 @@ pub trait Conic<T: Real>: core::fmt::Debug {
         Cover::arc(&self.frame(), self.semi_axes(), window)
     }
 
+    /// **The arc in pieces over `windows`, read for each piece's
+    /// nearest from a point**: each piece as [`Self::cover_over`]
+    /// covers it.
+    fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
+        Pieced::arcs(&self.frame(), self.semi_axes(), windows)
+    }
+
     /// **The vector `w` in the conic's unit coordinates**:
     /// `(w·u_ref/a, w·v_ref/b)`, [`Self::unit_in_plane`] for an offset
     /// rather than a point.
@@ -492,6 +499,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     }
     fn cover_over(&self, window: ParamWindow<T>) -> Option<Cover<T>> {
         (**self).cover_over(window)
+    }
+    fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
+        (**self).pieces_over(windows)
     }
     fn along(&self, n: Vec3<T>) -> (T, T) {
         (**self).along(n)
@@ -1356,6 +1366,13 @@ impl<T: Real> Conic<T> for Ellipse<T> {
         match self.held {
             Held::Centre => Cover::arc(&self.at, self.semi_axes(), window),
             Held::Arc { .. } => Cover::arc_of(*self, window),
+        }
+    }
+
+    fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
+        match self.held {
+            Held::Centre => Pieced::arcs(&self.at, self.semi_axes(), windows),
+            Held::Arc { .. } => Pieced::covers(windows.iter().map(|&w| self.cover_over(w))),
         }
     }
 
