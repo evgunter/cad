@@ -2363,3 +2363,4 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - unreachable refusals typed as input limits (make them invariants);
     - the claim-5 counter is vacuous.
   - Fix list F1–F8 sent. Both reviewers confirm.
+- 2026-12-01 16:35 — **S3a F1 refined.** The lane pointed out that a recognized radius is an estimator's candidate, not an assertion. So an in-band candidate gives `Recognition::IllConditioned`, which escalates to `RecognitionAmbiguous` only where promotion was needed and otherwise stays NURBS. A stated radius gives `LengthUnread`, and snap gives its typed `unsolved`. Every radius is minted once on the file band. A row is added for a non-candidate spline in the band, which still imports.
