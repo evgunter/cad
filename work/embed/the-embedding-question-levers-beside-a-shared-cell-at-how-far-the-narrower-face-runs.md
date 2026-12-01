@@ -169,11 +169,13 @@ What the Spec expected and what was measured, where they differ:
 - **A vertex shared alone** composes the two faces' sines as across an
   edge. The text does not state that angle. Filed for Ev:
   `the-angle-between-two-faces-at-a-vertex-shared-alone-is-not-stated`.
-- **The 20ε sector sliver does not certify**, against both designers'
-  expectation: it runs out of depth (`Budget { Depth }`), pinned as read
-  by `the_sector_sliver_twenty_epsilon_apart_at_its_far_end_runs_out_of_depth`.
+- **The 20ε sector sliver certifies**, as both designers expected:
+  `Embedded`, pinned by
+  `the_sector_sliver_twenty_epsilon_apart_at_its_far_end_is_certified`.
+  On the unit's first base (`c2286e8e25`) it ran out of depth; it holds
+  since `embed/verdict-read` at `a60dc87b17` was merged in.
   `a-pair-past-the-band-beside-a-shallow-wedge-refuses-on-its-budget`
-  therefore stands (the unit's base does not hold that file).
+  (not on the unit's base) is therefore answered for this body.
 - **The run-probe bodies** are `crates/topo/src/near_run_bodies/`: the
   L, the notch, the taper and the notch revolved, each never
   `Embedded` in band by the pair holding the shared edge, in five

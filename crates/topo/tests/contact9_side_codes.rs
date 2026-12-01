@@ -368,26 +368,22 @@ fn sector_sliver_ask(dip_zeros: f64) -> topo::clearance::EmbeddingReport {
     )
 }
 
-/// **The same sliver 20ε apart at its far end is not certified: it
-/// runs out of depth.** Its reading beside the tip edge is about two
-/// bands (9.61 m at 2e-9 rad), past the band, but the walk does not
-/// finish: the cells clear of the tip edge are read by distance, and
-/// the two faces stay inside the band for metres. A valid body refused,
-/// pinned as it reads
+/// **The same sliver 20ε apart at its far end is certified.** Its
+/// reading beside the tip edge is about two bands (9.61 m at 2e-9 rad),
+/// past the band, and the walk finishes: `Embedded`, as both designers
+/// of `[topology.tiers]`'s text expected
 /// (`work/embed/a-pair-past-the-band-beside-a-shallow-wedge-refuses-on-its-budget.md`,
-/// re-measured after the lever beside a shared cell became the near
-/// run: the refusal is the walk's and not the lever's).
+/// this unit's to re-measure). On the unit's first base it ran out of
+/// depth (`Budget { Depth }`): the cells clear of the tip edge are read
+/// by distance, and the two faces stay inside the band for metres. It
+/// holds since the unit took in `embed/verdict-read` at `a60dc87b17`.
+/// Red where the lever beside the tip edge falls under a band, or the
+/// walk no longer finishes.
 #[test]
-fn the_sector_sliver_twenty_epsilon_apart_at_its_far_end_runs_out_of_depth() {
+fn the_sector_sliver_twenty_epsilon_apart_at_its_far_end_is_certified() {
     let report = sector_sliver_ask(20.0);
     assert!(
-        matches!(
-            report.verdict,
-            topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Budget {
-                stop: topo::clearance::CellBudget::Depth { .. },
-                ..
-            })
-        ),
+        matches!(report.verdict, topo::clearance::Embedding::Embedded),
         "{report:?}"
     );
 }
