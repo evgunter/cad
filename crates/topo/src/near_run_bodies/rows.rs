@@ -663,9 +663,18 @@ fn a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair()
 /// every pose of [`POSES`]: no point of the wall beside that end is
 /// more than the hang from `T`'s edge, and a right angle reads one, not
 /// more. At `1.5` bands it holds. No edge of the body is shorter than
-/// the band, which no door builds. Red where the two faces' sines are
-/// summed (a plane between the faces then reads `√2`, 1.13 bands), or
-/// where the run is the wall's far side.
+/// the band, which no door builds. Red where the run is the wall's far
+/// side, or where a pair is read off one chord's line alone.
+///
+/// **Not red where the two faces' sines are summed**, measured: with the
+/// sum put back the wall still refuses to `0.97` of the band and holds
+/// from `1.05`. The edge is a crease, so the pair is read under one
+/// face's carrier, where the other face's sine is the whole angle's and
+/// nothing is summed; a plane between the faces is tried only where the
+/// carrier is barred. The sum is held by the unit rows
+/// (`a_wide_wedge_reads_one_under_the_plane_arm_and_its_sine_under_the_carriers`);
+/// a body the plane arm decides is
+/// `work/embed/no-body-row-holds-the-rate-under-a-plane-between-the-faces.md`.
 #[test]
 fn a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certified() {
     let band = band();
