@@ -8826,11 +8826,23 @@ const THROUGH_BASE_ON_GRID: SplitCone = ((1.0, 0.5, 1.0), (0.1, 0.6, 0.7), true)
 /// **Below ε = 1e-11 the `Interval` twin holds in one placement.** The
 /// `f64` legs hold at every ε. At 1e-12 the `Interval` twin holds off
 /// the grid as built and refuses `Departure` in the other placed legs,
-/// after a walk to its depth floor (13,536 to 34,096 splits measured;
-/// the cause is not traced here), and the mirror's rows are not
-/// completed on the grid, the build limit
+/// at the walk's depth floor (13,536 to 34,096 splits measured), and the
+/// mirror's rows are not completed on the grid, the build limit
 /// [`a_split_cone_refuses_on_a_pair_holding_its_wall`] reads. Each leg
 /// is pinned by what it reads; none reads `Crosses`.
+///
+/// **The exit those legs pin** is the wall against the CUT CAP across
+/// their shared section edge, not the pair this row is about. Traced on
+/// the grid as built: of the asks with a stuck part, 99.5% (22,290) are
+/// the wall stuck ALONG that edge, which no presentation reads at
+/// `Interval` there, against the cap presented, near no vertex, in
+/// cells about 0.003 wide. One part stuck and its partner presented or
+/// `Local` is split to the depth floor. Two rows' fixes turn these
+/// legs: the reading of a cut cone's section arcs held as enclosures
+/// (`work/embed/a-cut-cones-cap-arcs-are-enclosures-at-interval-so-it-refuses-where-f64-holds.md`)
+/// makes them hold, and an early refusal of a pair with one part stuck
+/// (`work/embed/a-face-with-no-chart-is-split-to-the-depth-floor-beside-a-local-partner.md`)
+/// makes them refuse at once.
 #[test]
 fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
     use topo::clearance::Embedding;
@@ -8892,6 +8904,217 @@ fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
             }
         }
     }
+}
+
+/// `body` with the plane of `face` turned by `angle` about its line edge
+/// `hinge`, its boundary and every row left as they were
+/// ([`Body::with_surface_moved_for_tests`]): the face's region turns with
+/// its chart, so it stays on the hinge and leaves every other edge it is
+/// bounded by. A stored body one face of which has been moved off its
+/// edges, which tier 3 refuses and the certificate is asked of on
+/// fixture facts ([`sheet`]).
+fn tipped_about<T: Scalar>(
+    body: &Body<T>,
+    face: FaceKey,
+    hinge: topo::EdgeKey,
+    angle: f64,
+) -> Body<T> {
+    let at = |he| {
+        let v = body.get_half_edge(he).unwrap().start;
+        let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+        [mid(p.x), mid(p.y), mid(p.z)]
+    };
+    let e = body.edges().find(|&(k, _)| k == hinge).unwrap().1;
+    let (p, q) = (at(e.he_plus), at(e.he_minus));
+    let Surface::Plane { frame } = surface(body, face) else {
+        panic!("the tipped face is a plane")
+    };
+    let d = {
+        let w = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+        let n = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt();
+        [w[0] / n, w[1] / n, w[2] / n]
+    };
+    // Rodrigues' rotation about the hinge's direction.
+    let turned = |v: [f64; 3]| {
+        let (c, s) = (angle.cos(), angle.sin());
+        let along = d[0] * v[0] + d[1] * v[1] + d[2] * v[2];
+        let across = [
+            d[1] * v[2] - d[2] * v[1],
+            d[2] * v[0] - d[0] * v[2],
+            d[0] * v[1] - d[1] * v[0],
+        ];
+        [0, 1, 2].map(|i| v[i] * c + across[i] * s + d[i] * along * (1.0 - c))
+    };
+    let mids = |v: geom_core::Vec3<T>| [mid(v.x), mid(v.y), mid(v.z)];
+    let o = frame.origin();
+    let o = turned([mid(o.x) - p[0], mid(o.y) - p[1], mid(o.z) - p[2]]);
+    let (n, u) = (turned(mids(frame.axis())), turned(mids(frame.u_ref())));
+    let tipped = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(o[0] + p[0], o[1] + p[1], o[2] + p[2]).map(T::from_f64),
+            geom_core::Vec3::new(n[0], n[1], n[2]).map(T::from_f64),
+            geom_core::Vec3::new(u[0], u[1], u[2]).map(T::from_f64),
+        ),
+    };
+    let key = body.faces().find(|&(k, _)| k == face).unwrap().1.surface;
+    body.with_surface_moved_for_tests(key, tipped)
+        .expect("the face's surface")
+}
+
+/// **A base tipped up through a cut cone's wall is never read embedded,
+/// and is told the crossing.** [`THROUGH_BASE`]'s base piece turned
+/// about the chord it shares with the cut cap, its rim side lifted: the
+/// lifted base stands outside the wall, which narrows upward, so the
+/// two faces cross beside the rim they share. That is a crossing INSIDE
+/// a touching pair whose two parts are stuck at different vertices (the
+/// wall at the two rim vertices, the base at one of its own), the pair
+/// [`a_cone_cut_out_through_its_base_holds_in_every_placement`] is no
+/// longer refused on at once. Going on with it splits it, and the
+/// crossing is found between those two faces. Tipped the other way the
+/// base leaves the wall below its rim and crosses nothing; the pair
+/// then refuses, the base being off the edge it is stated on.
+///
+/// Red if a pair of parts stuck at different vertices is certified
+/// where it is to be split, or if the carrier arm certifies a presented
+/// partner without signing it: either way the lifted base reads `Holds`.
+///
+/// No second such body is built on the lune's hollow: its pair stuck at
+/// different vertices is first asked at depth 5, in cells about one
+/// pole, and a cap tipped about any of its plane-to-plane edges crosses
+/// its sphere half away from that pole, where the crossing is read
+/// whether or not that pair is certified (sixteen tips tried, the same
+/// class each with and without the defect).
+#[test]
+fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
+    fn tipped<T: Scalar>(angle: f64) -> Body<T> {
+        let body = split_cone::<T>(THROUGH_BASE, SplitPose::AsBuilt);
+        let plane = |f| match surface(&body, f) {
+            Surface::Plane { frame } => Some(mid(frame.axis().y).abs() > 0.99),
+            _ => None,
+        };
+        let on_the_floor = |he| {
+            let v = body.get_half_edge(he).unwrap().start;
+            let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            mid(p.y).abs() < 1e-9
+        };
+        // The chord: the one edge between two plane faces with both its
+        // ends on the base's plane; the base is the level one of the two.
+        let (base, chord) = body
+            .edges()
+            .find_map(|(ek, e)| {
+                let [f, g] = topo::edge_faces(&body, ek);
+                let (level_f, level_g) = (plane(f)?, plane(g)?);
+                (on_the_floor(e.he_plus) && on_the_floor(e.he_minus) && (level_f != level_g))
+                    .then(|| (if level_f { f } else { g }, ek))
+            })
+            .expect("the chord between the base and the cut cap");
+        tipped_about(&body, base, chord, angle)
+    }
+    fn asked<T: Scalar>(scalar: &str, angle: f64) -> bool {
+        let body = tipped::<T>(angle);
+        let report = injective_on(&sheet(&body, "Certification"), None, BUDGET);
+        println!(
+            "[tipped] {scalar} by {angle}: {:?} {:?}",
+            report.verdict, report.receipt
+        );
+        assert!(
+            !matches!(report.verdict, BoundVerdict::Holds),
+            "{scalar}: the base tipped by {angle} never holds: {:?}",
+            report.receipt
+        );
+        match report.verdict {
+            BoundVerdict::Violated(w) => {
+                let kinds = [w.a, w.b].map(|f| matches!(surface(&body, f), Surface::Cone { .. }));
+                assert!(
+                    kinds[0] != kinds[1],
+                    "{scalar}: by {angle}: the crossing is the wall's against the base: {w:?}"
+                );
+                true
+            }
+            _ => false,
+        }
+    }
+    for angle in [-0.05, -0.01, 0.01, 0.05] {
+        let told = [
+            asked::<f64>("f64", angle),
+            asked::<Interval>("Interval", angle),
+        ];
+        if angle < 0.0 && tol().eps() >= 1e-10 {
+            assert_eq!(
+                told, [true; 2],
+                "lifted by {angle}: told the crossing at both scalars"
+            );
+        }
+    }
+}
+
+/// **A ball at the base cut's rim corner is never read embedded.** A
+/// ball of radius 0.02 or 0.005 centred where [`THROUGH_BASE`]'s section
+/// meets the base rim, the vertex the wall is stuck at, grafted in as a
+/// solid of its own: it passes through the wall, the base and the cut
+/// cap there. Measured at the default ε: 10 of the 16 placements read
+/// `Crosses` and 6 run out of depth on the wall against the ball.
+///
+/// The ball shares nothing with the cone, so its crossings are decided
+/// by distance and never reach the departure's stuck parts: this row
+/// does not pin what a pair stuck at different vertices comes to
+/// ([`a_base_tipped_through_a_cut_cones_wall_never_reads_embedded`]
+/// does). What it pins is that the walk reaches the ball at all: while
+/// the wall against the base was refused where it was first asked, the
+/// body was refused before the ball was read. Red if a placement reads
+/// `Embedded`, or none is told the crossing.
+#[test]
+fn a_ball_at_the_base_cuts_rim_corner_is_never_read_embedded() {
+    use topo::clearance::Embedding;
+    fn with_ball<T: Scalar>(cut: SplitCone, sign: f64, rho: f64) -> Body<T> {
+        let mut body = split_cone::<T>(cut, SplitPose::AsBuilt);
+        let ((r, _, _), (q, phi, psi), _) = cut;
+        // The azimuth where the cut plane meets the base rim.
+        let theta = psi + sign * (q * phi.cos() / (r * phi.sin())).acos();
+        let at = geom_core::Vec3::new(r * theta.cos(), 0.0, r * theta.sin());
+        let p = |y: f64, bulge: f64| (Point2::new(T::zero(), T::from_f64(y)), T::from_f64(bulge));
+        let ball = topo::transform_rigid(
+            &revolved_about_y_at::<T>(vec![p(-rho, 1.0), p(rho, 0.0)], Revolution::Full, tol()),
+            &geom_core::RigidMotion::translation(at.map(T::from_f64)).expect("a translation"),
+        )
+        .expect("the ball moves");
+        topo::graft_disjoint_all_keyed(&mut body, &ball).expect("the ball grafts");
+        body
+    }
+    let mut told = 0;
+    for cut in [THROUGH_BASE, THROUGH_BASE_ON_GRID] {
+        for sign in [1.0, -1.0] {
+            for rho in [0.02, 0.005] {
+                for (scalar, verdict) in [
+                    (
+                        "f64",
+                        door(
+                            &with_ball::<f64>(cut, sign, rho),
+                            DEFAULT_MAX_CELL_DEPTH,
+                            BUDGET,
+                        )
+                        .verdict,
+                    ),
+                    (
+                        "Interval",
+                        door(
+                            &with_ball::<Interval>(cut, sign, rho),
+                            DEFAULT_MAX_CELL_DEPTH,
+                            BUDGET,
+                        )
+                        .verdict,
+                    ),
+                ] {
+                    assert!(
+                        !matches!(verdict, Embedding::Embedded),
+                        "{cut:?} {sign} {rho} at {scalar}: never embedded: {verdict:?}"
+                    );
+                    told += usize::from(matches!(verdict, Embedding::Crosses(_)));
+                }
+            }
+        }
+    }
+    assert!(told > 0, "some placement is told the crossing");
 }
 
 /// **A ball through a split cylinder's wall and cut cap, at its section

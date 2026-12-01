@@ -604,3 +604,70 @@ fn two_cones_through_one_apex_build_across_the_pose_families() {
         }
     }
 }
+
+/// **The body two tipped cones through one apex share is refused within
+/// a few splits.** Apertures 20 and 50, the second turned about `z` by
+/// half their sum, both tipped: their intersection's two cone faces
+/// meet at vertices where a section arc meets a ruling, a corner no
+/// reading reads on either, so the pair is stuck at a common vertex and
+/// the embedding question refuses `Departure`. The two are first asked
+/// in cells where they are stuck at different vertices, which is split;
+/// the refusal comes at the pair holding the common one, 3 splits in.
+///
+/// The bound is a cost guard: red if a pair stuck at one vertex is
+/// split to the depth floor before it is refused. Red the day the corner
+/// is read and the body holds.
+#[test]
+fn the_body_two_tipped_cones_share_is_refused_within_a_few_splits() {
+    use topo::clearance::{
+        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
+    };
+    /// More than the walk makes before it asks the pair stuck at one
+    /// vertex (3 measured), far fewer than a walk to the depth floor.
+    const WITHIN: usize = 16;
+    let (alpha1, alpha2) = (20.0f64, 50.0f64);
+    let m = Affine3::rotation_about_axis(
+        NORTH,
+        Vec3::new(0.0, 0.0, 1.0),
+        0.5 * (alpha1 + alpha2).to_radians(),
+    );
+    let tipped = |alpha: f64| {
+        forms(alpha)
+            .into_iter()
+            .find(|(form, _)| *form == "tipped")
+            .expect("the tipped form")
+            .1
+    };
+    let (a, b) = (
+        finished("a", tipped(alpha1), tol()),
+        moved(&tipped(alpha2), m),
+    );
+    let Ok(BooleanResult::Body(shared)) = intersect(&a, &b, tol()) else {
+        panic!("the two cones share a body")
+    };
+    let report = embedded(
+        &shared.body.geometric(),
+        shared.body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol()).expect("a band"),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    assert!(
+        matches!(
+            report.verdict,
+            Embedding::Refused(EngineRefusal::Uncertified {
+                arm: CertificateArm::Departure,
+                ..
+            })
+        ),
+        "refused at Departure: {:?}",
+        report.verdict
+    );
+    assert!(
+        report.receipt.splits <= WITHIN,
+        "refused within a few splits: {:?}",
+        report.receipt
+    );
+}
