@@ -613,8 +613,14 @@ fn corners_meet<T: Decide>(
         (x.0, true, y),
         (x.1, false, y),
     ] {
-        match corner_holds(d.ray(), corner, || Ok(false), n, band)
-            .map_err(|e| OverlapRefusal::Corner(Arc::new(e)))?
+        match corner_holds(
+            d.ray().placed_at(corner.0.reach.from()),
+            corner,
+            || Ok(false),
+            n,
+            band,
+        )
+        .map_err(|e| OverlapRefusal::Corner(Arc::new(e)))?
         {
             Holds::In => return Ok(true),
             Holds::Tied { along_out } if along_out == first => return Ok(true),
