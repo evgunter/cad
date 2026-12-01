@@ -4839,7 +4839,10 @@ fn a_support_face_c1_through_a_vertex_at_interval() {
         let whole = door_class::<Interval>(&body);
         println!("[tangent] {what} at Interval: {asked} pairs; whole: {whole}");
         if holds {
-            assert_eq!(whole, "Embedded", "{what} at Interval, whole: its f64 verdict");
+            assert_eq!(
+                whole, "Embedded",
+                "{what} at Interval, whole: its f64 verdict"
+            );
         } else {
             assert!(
                 whole.starts_with("Uncertified") || whole.starts_with("Refused"),
