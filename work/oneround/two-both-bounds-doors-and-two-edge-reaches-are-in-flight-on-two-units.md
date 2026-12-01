@@ -1,0 +1,21 @@
+---
+id: two-both-bounds-doors-and-two-edge-reaches-are-in-flight-on-two-units
+kind: issue
+title: Two both-bounds doors and two EdgeReach types are in flight on two units: decide_at_reach over ReachBounds (the turn lever) beside decide_at_lever over LeverBounds (sector-departure, from validate)
+status: open
+opened: 2026-12-01
+priority: P1
+cost: M
+---
+
+
+Found by the orchestrator on 2026-12-01, writing the review brief for the turn lever (PR 7262, frozen head `0c48bcead9`) with `sector-departure` (PR 7942, head `a8ad269c4a`) in its fix pass. Neither branch holds the other.
+
+**The doors.** On main `topo::validate` holds `decide_at_lever` and `decide_agreed` over `geom_brep::LeverBounds`: decide at both bounds, and they agree or the reading straddles and refuses.
+
+- **The turn lever** adds `geom_brep::decide_at_reach` (`crates/geom-brep/src/reach.rs`) over a new `ReachBounds`: decide at the bound from below, where a definite sign stands; read the bound from above only on a Zero (lazily, with a typed missing bound). It keeps `validate`'s doors beside it. Its doc states the precondition that makes the two the same decision, "`margin` grows with the length it is levered at", which nothing enforces.
+- **`sector-departure`** moves `validate`'s doors down into `geom_brep` as `decide_at_lever` (with `decide_at_lever_off` and `decide_at_levers`, `crates/geom-brep/src/extent.rs`) and deletes `validate::decide_agreed`.
+
+**The reaches.** The turn lever adds `topo::wedge_reach::EdgeReach<'w, 'a, 'c, T>` (an edge's reach inside a wedge reader: points read eagerly, covers on first ask). `sector-departure` adds `geom_brep::EdgeReach<T>` (a reach from a vertex along an edge, holding its pivot). One name, two things, two crates.
+
+**What is owed.** Once both have landed: one both-bounds door in `geom_brep` (the lazy second read is an evaluation order of the same decision where the margin is monotone in the lever; where it is not, neither door's result at one bound stands between the bounds, which `sector-departure`'s report says of `bound_side`'s jet), one bounds type, and two names for the two reaches. The second unit to land says in its body what it met of the first; the unifying is this row's. The turn lever's reviewers are asked (claim C10 of their brief, `analysis/oneround/turn-lever-review-brief`) for which margins the two doors decide differently.

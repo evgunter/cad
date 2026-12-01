@@ -832,6 +832,8 @@ mod a_mirror_is_a_construction;
 mod a_subtract_cuts_by_every_tool;
 #[path = "a_subtract_of_tools_meeting_on_a_rim.rs"]
 mod a_subtract_of_tools_meeting_on_a_rim;
+#[path = "datum_carriage.rs"]
+mod datum_carriage;
 #[path = "datum_review_a.rs"]
 mod datum_review_a;
 #[path = "decide_1_self_dot_interval.rs"]
