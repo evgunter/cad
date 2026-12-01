@@ -52,8 +52,12 @@ pin. The red is the bracket:
 > 50: SymCounts { symbolic: 1304, numeric: 1565, frozen: 373 } vs
 > SymCounts { symbolic: 1255, numeric: 1614, frozen: 373 }
 
+Main `f8553c3ebf` reads the same: 49 against 50, the replays' counts as
+quoted.
+
 **PR 7262.** With the PR applied (its fix head, 2026-12-01) the bracket reads
-**56**, the same at ε 1e-6, 1e-9 and 1e-12:
+**56**, the same at ε 1e-6, 1e-9 and 1e-12, and 56 again at the default ε
+with main `f8553c3ebf` merged in:
 
 > SymCounts { symbolic: 1318, numeric: 1579, frozen: 373 } vs
 > SymCounts { symbolic: 1262, numeric: 1635, frozen: 373 }

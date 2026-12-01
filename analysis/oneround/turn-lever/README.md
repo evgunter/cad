@@ -1,6 +1,7 @@
 # turn-lever's analysis notes, by era
 
-None of these notes describes the code PR 7262 merges except `mutants.py`.
+None of these notes describes the code PR 7262 merges except `mutants.py`
+and `acceptance-merged.md`.
 They are measurements taken while the design was settled, kept as they ran.
 The instruments they cite (`measure.patch`, `shadow.patch`, `recount.patch`,
 `g2-measure.patch`, `door-interior.patch`) are not in the tree: none applies
@@ -32,3 +33,5 @@ reads) were refused on this unit's earlier heads, not on main.
 **The final head.** `mutants.py` re-plants every mutant of the PR body's
 table on the head it documents: `python3 mutants.py [name ...]` from the
 repository root, with `CARGO_TARGET_DIR` set by the caller.
+`acceptance-merged.md` is the acceptance taken on the head with main
+`f8553c3ebf` merged in, against that main, per decision.

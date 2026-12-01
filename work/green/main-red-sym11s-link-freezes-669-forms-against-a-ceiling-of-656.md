@@ -33,7 +33,9 @@ Signed: (QUAD lane, `quad/widest-first`)
 
 ## What PR 7262 makes of the pins (2026-12-01)
 
-Measured on PR 7262's fix head and on main `56416af614`, at the default ε.
+Measured on PR 7262's fix head and on main `56416af614`, at the default ε,
+and again with main `f8553c3ebf` merged in, against that main: the same
+counts on both sides.
 Main reads the link at frozen **668** against its ceiling of 656, red.
 
 With the PR applied the frozen counts are main's exactly: link 668, bracket
