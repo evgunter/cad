@@ -25,7 +25,8 @@ not, so their pieces under-read by the bulge:
 - a spline piece's bulge is its control net's, which is fat. Measured on
   the unit's first probe: a strip 0.035 wide between two spline edges
   reads a near run of ZERO (8 face-edge slots in the tour's walk, one
-  spring-like body; 4 in the suite file's rows).
+  spring-like body; none in the suite file's rows, whose other zeros
+  are edges of one face that cross, in rows that pin a violated body).
 
 A near run of zero only refuses: the pair cannot be certified by
 `injective::parts` at any angle. No verdict moved on those bodies when

@@ -1595,9 +1595,10 @@ impl<T: SpanLocate> Chord<T> {
 ///   the thin cases; the chords only settle what stands beside its
 ///   ends, within a bulge of `r·(1 − cos(θ/16))` of the arc's angle `θ`.
 /// - An ellipse, a spiric oval, a spline: sixty-four each way, bounded
-///   by their chords alone. Sixteen FROM was measured and refuses a
-///   valid body: a long helical sweep's spline edges read too fat a
-///   bulge at that count, and a pair levered at the run does not pass
+///   by their chords alone. Sixteen was measured FROM, and again TO,
+///   and either refuses a valid body: a long helical sweep's spline
+///   edges read too fat a bulge at that count, and a pair levered at
+///   the run does not pass
 ///   (`a_long_helical_sweep_certifies_within_the_default_budget`).
 #[derive(Clone, Debug)]
 pub struct Chords<T: Real> {

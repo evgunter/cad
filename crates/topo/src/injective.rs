@@ -1096,6 +1096,10 @@ fn departing(sine: Interval) -> Option<Departs> {
 
 /// **How a pair leaves a separator**: what [`parts`] reads the angle
 /// between the two faces from.
+///
+/// Named for the angle the two faces open at, and not a parting: the
+/// Boolean lane's `Parting` is the cut between two solids, and the
+/// engine-leaves gate reads this crate by name.
 #[derive(Clone, Copy, Debug)]
 enum Opening {
     /// One face lies on the separator (its own carrier) and the other
