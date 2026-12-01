@@ -1144,3 +1144,8 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - a probe of an ellipse edge beside a torus circle; a MAJOR if it ships wrong;
   - style and stale comments.
   A delta check follows.
+- 2026-12-01 — PR 7987 delta check (eed12079b): FIX FIRST.
+  - The lane's ellipse probe is a regression. An elliptical edge beside a glued torus circle faults (`ClassificationInvariant`, Aborts) at d = 1e-6 and 1e-5, where main refused typed (`CurvedPierceEscalated`). It builds unchecked at d = 1e-2, and a second pose's ∪ escalates the census.
+  - Ruled: extend the torus guard to every non-circle edge so these refuse typed. Pin both poses across d, ops, orders and ε. Check ellipse edges beside other glued circles.
+  - Also: body honesty (two inherited ε reds, one unfiled), carry the certified circle via `Rim::on_frame`, and tighter n-ary and cyl×torus pins.
+  - The merge resolution and the M2 row held. A second Opus review follows the fix.
