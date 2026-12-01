@@ -62,12 +62,6 @@ fn in_the_box(edges: &[DrawnEdge], tol: Tol) -> bool {
     pncad::topo::points_in_session_box(points, 0.0, tol).is_ok()
 }
 
-/// The graze's sine at the run's tolerance (`SESSION_BOX_EXTENT / R`):
-/// a ray nearer a face's plane than this does not cross it.
-fn graze() -> f64 {
-    pncad::geom_core::tolerance::SESSION_BOX_EXTENT / Tol::witness().rounding_reach()
-}
-
 fn pane() -> ViewportSize {
     ViewportSize {
         width_px: 1280.0,
@@ -361,9 +355,8 @@ fn hover(
     let camera = Camera::new(at + off, distance, yaw, pitch, 0.8, 1.0).expect("a camera");
     let to_eye = unit(camera.eye() - at);
     let facing = [n1.dot(to_eye), n2.dot(to_eye)];
-    if facing[0].max(facing[1]) <= (2.0 * graze()).max(1.0e-6) {
-        // Both faces turned away, or the one in view seen within reach
-        // of the graze: no face is crossed to seed the edge search.
+    if facing[0].max(facing[1]) <= 1.0e-6 {
+        // Both faces turned away: the box hides this edge.
         return Hover::Unasked;
     }
     let Some(on_edge) = pixel_of(&camera, at) else {
@@ -689,8 +682,7 @@ fn a_moved_copy_drawn_on_its_twin_ties_with_it() {
             let normal = Vec3::new(normal[0], normal[1], normal[2]);
             let u = loop {
                 let u = random_unit(&mut rng);
-                // Steeper than the graze, where the face is crossed.
-                if u.dot(normal) > 0.05_f64.max(2.0 * graze()) {
+                if u.dot(normal) > 0.05 {
                     break u;
                 }
             };

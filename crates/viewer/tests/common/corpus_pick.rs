@@ -131,15 +131,16 @@ impl<'a> FlatReference<'a> {
         Self { parts, tolerance }
     }
 
-    /// The ray as the door poses it, and each part's read of it.
-    fn read(&self, ray: &Ray) -> (Ray, f64, Vec<Ray>) {
+    /// The caller's parameter at the posed origin, and each part's read
+    /// of the ray as the door poses it.
+    fn read(&self, ray: &Ray) -> (f64, Vec<Ray>) {
         let (posed, t0) = posed_in_box(ray);
         let rays = self
             .parts
             .iter()
             .map(|part| part.target.ray_in_frame(&posed))
             .collect();
-        (posed, t0, rays)
+        (t0, rays)
     }
 
     /// **Every admitted candidate on `ray`**, as crossings of the posed
@@ -159,7 +160,7 @@ impl<'a> FlatReference<'a> {
             items.sort_unstable();
             for item in items {
                 let tri = flat.corners[item];
-                let Some(t) = ray_triangle_from(ray, &tri, from, self.tolerance) else {
+                let Some((t, at)) = ray_triangle_from(ray, &tri, from) else {
                     continue;
                 };
                 let (patch, _) = flat.owner[item];
@@ -168,7 +169,7 @@ impl<'a> FlatReference<'a> {
                     item,
                     patch,
                     t,
-                    point: Point3::origin(),
+                    point: flat.target.drawn_at(at),
                 };
                 met.push((
                     hit,
@@ -187,12 +188,11 @@ impl<'a> FlatReference<'a> {
     /// **Every admitted candidate on `ray`**, at the parameters and
     /// points of the ray as handed.
     pub fn every(&self, ray: &Ray) -> Vec<FlatHit> {
-        let (posed, t0, rays) = self.read(ray);
+        let (t0, rays) = self.read(ray);
         self.met(&rays, -t0)
             .into_iter()
             .map(|(hit, _)| FlatHit {
                 t: t0 + hit.t,
-                point: posed.origin + posed.dir * hit.t,
                 ..hit
             })
             .collect()
@@ -208,7 +208,7 @@ impl<'a> FlatReference<'a> {
     /// callable is the door's own, order and face grouping together.
     /// What is this reference's own is the enumeration.
     pub fn pick(&self, ray: &Ray) -> (Vec<FlatHit>, usize) {
-        let (posed, t0, rays) = self.read(ray);
+        let (t0, rays) = self.read(ray);
         let met = self.met(&rays, -t0);
         let offered: Vec<Met<(usize, usize)>> = met.iter().map(|(_, m)| *m).collect();
         let faces = answer_of(&rays, &offered, self.tolerance).faces();
@@ -217,7 +217,6 @@ impl<'a> FlatReference<'a> {
             .into_iter()
             .map(|face| FlatHit {
                 t: t0 + face.t,
-                point: posed.origin + posed.dir * face.t,
                 ..met[face.member].0
             })
             .collect();

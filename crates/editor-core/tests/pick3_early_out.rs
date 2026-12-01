@@ -216,13 +216,8 @@ fn apart() -> f64 {
     band().k * band().eps
 }
 
-/// The graze's sine: `SESSION_BOX_EXTENT / R`.
-fn graze() -> f64 {
-    geom_core::tolerance::SESSION_BOX_EXTENT / band().rounding_reach()
-}
-
 fn met(ray: &Ray, tri: &[Point3<f64>; 3], what: &str) -> f64 {
-    ray_triangle(ray, tri, band()).unwrap_or_else(|| panic!("{what} is crossed"))
+    ray_triangle(ray, tri).unwrap_or_else(|| panic!("{what} is crossed"))
 }
 
 /// A right triangle in the plane `z = z`, legs along `x` and `y` from
@@ -275,8 +270,8 @@ fn the_band_orders_two_faces_beyond_k_eps_and_ties_them_within() {
 }
 
 /// **The box cull keeps a crossing the band ties with the least one,
-/// far along the ray.** A wide face crossed at four times the graze's
-/// slope, and a small steep face past the crossing where the ray is
+/// far along the ray.** A wide face crossed at a slope of a
+/// thousandth, and a small steep face past the crossing where the ray is
 /// still within half a band of the wide face's plane — further along
 /// than ten of the small face's own diameters. The band does not order
 /// the two, so the door refuses with both; a cull that read only the
@@ -285,7 +280,7 @@ fn the_band_orders_two_faces_beyond_k_eps_and_ties_them_within() {
 fn the_cull_keeps_a_crossing_the_band_ties_far_along_the_ray() {
     let door = Door::new("pick_band_far_tie");
     let wide = flat(-10.0, -10.0, 0.0, 20.0);
-    let slope = (4.0 * graze()).min(0.5);
+    let slope = 1e-3;
     let along = 0.5 * apart() / slope;
     let side = 0.05 * along;
     let ray = Ray {
@@ -556,4 +551,92 @@ fn a_far_eye_reads_a_drawn_twin_as_its_twin() {
         }
         other => panic!("the twins are one place: {other:?}"),
     }
+}
+
+/// **A face seen at six degrees is picked, at every ε** — the run's
+/// admission floor included, where a slope bound read off the rounding
+/// reach would have called it a graze.
+#[test]
+fn a_face_seen_at_six_degrees_is_picked() {
+    let door = Door::new("pick_band_six_degrees");
+    let face = flat(-1.0, -1.0, 0.5, 4.0);
+    let sine = 6.0_f64.to_radians().sin();
+    let on = Point3::new(0.25, 0.25, 0.5);
+    let dir = Vec3::new((1.0 - sine * sine).sqrt(), 0.0, -sine);
+    let ray = Ray {
+        origin: on - dir * 2.0,
+        dir,
+    };
+    let hit = door.ask_from(&[&[face]], &[0], &ray);
+    assert!((hit.t - 2.0).abs() < 1e-9, "met at its reach: {}", hit.t);
+}
+
+/// **Twins tie at every slope.** One target drawn under a turned pose
+/// and its inverse, composed, the other as it stands, both the same
+/// face-wide triangle, and rays down to a slope of 1e-11: the carry's
+/// rounding slides the two crossings apart along the ray by that
+/// rounding over the slope, inside their one plane, so each still lies
+/// on the other's triangle and the door refuses with both.
+#[test]
+fn twins_tie_at_every_slope() {
+    let door = Door::new("pick_band_shallow_twins");
+    let tri = flat(-2.0, -2.0, 0.5, 6.0);
+    let away = Vec3::new(-423.0, 395.375, 177.0);
+    let axis = Vec3::new(0.3, -0.5, 0.8);
+    let turn = |angle: f64| Affine3::rotation_about_axis(Point3::origin(), axis, angle);
+    let composed = turn(-0.7)
+        * Affine3::translation(Vec3::new(-away.x, -away.y, -away.z))
+        * Affine3::translation(away)
+        * turn(0.7);
+    let groups: [&[[Point3<f64>; 3]]; 2] = [&[tri], &[tri]];
+    let on = Point3::new(0.3, 0.2, 0.5);
+    for exponent in [-1, -3, -5, -7, -9, -11] {
+        let sine = 10f64.powi(exponent);
+        let dir = Vec3::new(
+            0.6 * (1.0 - sine * sine).sqrt(),
+            0.8 * (1.0 - sine * sine).sqrt(),
+            -sine,
+        );
+        let ray = Ray {
+            origin: on - dir * 0.5,
+            dir,
+        };
+        match door.drawn(&groups, &[0, 1], &[None, Some(composed)], &ray) {
+            Err(HitTestError::Ambiguous { hits }) => {
+                assert_eq!(
+                    hits.len(),
+                    2,
+                    "both faces at sine {sine:e}: {:?}",
+                    named(&hits)
+                );
+            }
+            other => panic!("the twins are one place at sine {sine:e}: {other:?}"),
+        }
+    }
+}
+
+/// **The door's front is closed under unordered pairs, whatever order
+/// the crossings arrive in.** Faces A and B are flat, half a band apart
+/// down the ray; face C, tilted 30°, crosses the ray a further 0.7 band
+/// down, so it is unordered with B and not with A. C's box is entered
+/// first, A then becomes the least, and B arrives last: C joins the
+/// front only through B, after the fact. A and B are one face and C
+/// another, so the door refuses with both.
+#[test]
+fn the_door_front_joins_a_crossing_met_before_its_link() {
+    let door = Door::new("pick_band_late_link");
+    let step = 0.7 * apart();
+    let a = flat(-0.5, -0.5, 1.0, 1.5);
+    let b = flat(-0.5, -0.5, 1.0 - step, 1.5);
+    let slope = 30.0_f64.to_radians().tan();
+    let z = |x: f64, y: f64| (x, y, 1.0 - 2.0 * step + slope * (y - 0.25));
+    let corner = |(x, y, z): (f64, f64, f64)| Point3::new(x, y, z);
+    let c = [
+        corner(z(-0.5, -0.5)),
+        corner(z(1.0, -0.5)),
+        corner(z(0.25, 1.0)),
+    ];
+    let ray = down_from(0.25, 0.25, 2.0);
+    let hits = door.tied(&[&[a], &[b], &[c]], &[0, 0, 1], &ray);
+    assert_eq!(hits.len(), 2, "both faces: {:?}", named(&hits));
 }

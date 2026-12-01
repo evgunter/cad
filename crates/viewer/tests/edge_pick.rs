@@ -1492,7 +1492,7 @@ fn a_silhouette_edge_whose_faces_the_ray_misses_is_picked() {
                 .filter(|tri| tri.contains(&from) && tri.contains(&to))
                 .any(|tri| {
                     let corners = tri.map(|i| mesh.positions[i as usize]);
-                    editor_core::resolve::ray_triangle(&ray, &corners, eval.tolerance()).is_some()
+                    editor_core::resolve::ray_triangle(&ray, &corners).is_some()
                 });
             if crosses_a_face || nearest_surface(&index, eval, &ray).is_none() {
                 continue;
