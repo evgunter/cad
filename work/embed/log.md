@@ -826,3 +826,14 @@ The one review of PR 7974 at `cd33db2942` approves with fixes: one MAJOR, four M
 PR 7983 merged at 11:06Z, main `c0481a7a44`, on local runs (its body lists them per head). The last of them, by a second merge lane on main `b43f7f4660`: gates 0 with nothing re-taken, the 410 embedding rows green with no verdict or receipt moved, topo's and sweep's fast sets 7,437 of 7,437. Not in hand at the merge and read after it: the tour's tests, the tour walk against bare main's, the per-row timing against bare main, and the hosted run on main. A red in any of them that is the landing's is fixed first.
 
 PRs 7666 (verdict-read) and 7974 (stuck-typing) are retargeted to main. EMBED's slate after the landing and the cone cut: verdict-read with its cost fix (code-final at `a60dc87b17`, mutants running), near-run (merging that head), stuck-typing (fix pass after its review), and four open P1 rows on levers and margins.
+
+## 2026-12-01 11:10Z: two design rows go to designers; two more wait on the units in flight (EMBED orchestrator)
+
+With the third landing in, EMBED's open P1 rows not in flight are four, and none is a unit a lane can simply build:
+
+- `the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous`: a question about ratified text (`[topology.tiers]`), so it is Ev's after designers. Dispatched now, two designers (draw bytes on `analysis/design-fork/the-verifier-reads-a-separation-inside-the-band`).
+- `a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it`: its own text ends in a design question (one reading of a vertex at the lift, or one home for the by-key readers), and the answer reaches EMBEDWALK's and PCERT's ground, so it is weighed as a fork. Dispatched now, two designers (`analysis/design-fork/a-vertexs-reading-on-an-edge`). Both rows are marked `design: true`.
+- `the-departure-is-levered-at-the-reach-alone-where-check-4-folds-the-faces-curvature-arms` (design) waits for verdict-read to land: that unit makes the question read tier 3's class from the verdict, which may answer the row or change its question. Weighing it before would be weighing a tree that is about to change.
+- `five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep` (H) waits for near-run, which settles what the lever beside a shared cell is; its five sites are re-read against that.
+
+The problem statements are `briefs/design-verifier-band.md` and `briefs/design-vertex-reading.md` on `embed/w3-briefs` (`89db5af8b2`); each states the problem and where to look, no candidate answers.
