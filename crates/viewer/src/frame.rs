@@ -2669,11 +2669,12 @@ pub struct PlacementOffer {
 /// Both read off one walk ([`crate::world::placement_reading`]).
 pub fn placement_offers(
     doc: &Doc<ProfileProgram>,
+    standing: &crate::world::RunStanding,
     node: RecipeNodeId,
     tol: pncad::geom_core::Tol,
 ) -> Vec<PlacementOffer> {
     let by = Speaker::of(doc);
-    let offer = match crate::world::placement_reading(doc, node, tol) {
+    let offer = match crate::world::placement_reading(doc, standing, node, tol) {
         None => return Vec::new(),
         Some(crate::world::PlacementReading::Offer(offer)) => offer,
         Some(crate::world::PlacementReading::OnCopy { copy, original }) => {
@@ -2929,6 +2930,10 @@ fn badge_site(kind: ProductErrorKind) -> BadgeSite {
         | ProductErrorKind::EmptyProduct
         | ProductErrorKind::StrandedProduct
         | ProductErrorKind::ProductOutsideWorld
+        // The node the slot reads evaluated (a split whose yielded half
+        // holds an empty member's half, or a family that is no one
+        // value); the read alone refuses, so the tree has no row to badge.
+        | ProductErrorKind::ReadRefused
         | ProductErrorKind::Frame
         | ProductErrorKind::Graft
         | ProductErrorKind::ProductInvalid

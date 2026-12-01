@@ -32,6 +32,17 @@ Pinned both ways by `crates/sweep/tests/band_closed_mixed_chain_shapes.rs::tight
 
 **After ONEHOME's check-1 change (GREEN U13, 2026-11-23, PR 7558).** Re-measured on main after PRs 7323/7349 (probe run 45254555300). Seven of the 11 rims PR 7558 first listed (the barrel, the triangle, the rectangle at 45°, both L-plates, the S-run and the two arcs) no longer refuse ahead of the touch. They reach this row's own `shared_row_touch` escalation again, at hi 2.9e-11 to 4.9e-11 (1.7e-11 to 3.2e-11 under mutant F1X, so the frame cost still widens them, but does not change where they stop). `UNADMITTED_AT_THE_FRAME_COST` now names the four that still refuse unadmitted: the pentagon, the hexagon, the rectangle at 30° and the slot at 30°. F1X turns those into the touch too.
 
+- 2026-11-23 — **Two witnesses build at ε 1e-12 since `onehome/mints-sweep`**
+  (PR 7625, which mints the blend's band and patch frames through decided
+  doors, keeping a stored axis bit for bit where `Frame::new` re-squared
+  it): `band_mixed_corner_reach`'s inset boss 0.25 tall (both its
+  fillet rows) and `band_closed_mixed_chain_shapes`' slot at 30°
+  chamfered. Both rows now hold them to tier 3 at every ε. And the four
+  rims PR 7558 pinned as `UNADMITTED_AT_THE_FRAME_COST` (the pentagon,
+  the hexagon, the rectangle and the slot at 30°, filleted) now admit
+  their sections and escalate `shared_row_touch` with every other rim,
+  as that pin's F1X mutant predicted; the list is gone.
+
 **2026-11-30 — the turned L-plate's contact edges now certify (TANG, PR 7880).** The 2026-11-11 note above no longer holds. Limb 2 frames its twin by the operand's origin and axis alone (`pcurve_cache::limb2_twin`), and that removes the cylinder's `Stalled [0, 2.6e-12]` at the turned run's contact edge: the edge now certifies at Interval at eps 1e-12. The row stops at its section's shared row instead (`UnsupportedGeometry`, "a junction's section does not certify as the shared row of its two bands"). `band_open_mixed_chain_shapes::a_turned_l_plates_run_builds_at_interval` now pins that refusal (`assert_shared_row_unadmitted`); `assert_contact_escalation` is deleted.
 
 Separately, the teardrop's fillet (`band_open_mixed_chain::teardrop_row`) now stops at its arc band's contact edge, on the torus's limb 2 (Stalled, hi about 1.08e-12, pinned by `assert_torus_limb_stalls` to SHELL's `the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding`), ahead of this row's shared-row reading.
