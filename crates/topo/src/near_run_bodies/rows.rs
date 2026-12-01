@@ -1,6 +1,9 @@
 //! **Closed solids with a face that is narrow beside a shared edge and
 //! wide elsewhere along its line**, each with a control, read through
-//! the verdict door ([`crate::clearance::embedded`]) at both scalars.
+//! the verdict door ([`crate::clearance::embedded`]). The file is
+//! compiled once per scalar, under a module that names its `Scalar`
+//! (`at_f64`, `at_interval`): the rows are stated at those two scalars
+//! and are generic over none.
 //!
 //! In each body `S` leaves the plate `P` about their shared edge at a
 //! sine of `5e-5` and is cut back to the width `a` over part of that
@@ -13,36 +16,33 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::Body;
-use crate::clearance::{Budgets, Embedding, EngineRefusal};
+use crate::clearance::{Budgets, CertificateArm, Embedding, EngineRefusal};
 use crate::construction::{FaceSurface, MefSite, MevSite};
-use crate::injective::CertificateArm;
 use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
 use crate::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
-use geom_core::{Band, Point3, Tol};
+use geom_core::{Band, Point3, Real as _, Tol};
 use std::collections::{BTreeMap, BTreeSet};
 
 type P = [f64; 3];
 
-/// A scalar the verdict door reads a body at.
-trait Lane: geom_core::Certifies + geom_core::CertifiedBounds + crate::props::AtRestPolicy {}
-impl<T: geom_core::Certifies + geom_core::CertifiedBounds + crate::props::AtRestPolicy> Lane for T {}
+use super::{SCALAR, Scalar as T};
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-fn pt<T: Lane>(p: P) -> Point3<T> {
+fn pt(p: P) -> Point3<T> {
     Point3::new(T::from_f64(p[0]), T::from_f64(p[1]), T::from_f64(p[2]))
 }
 
 /// A polyhedron's topology with its faces by name.
-struct Built<T: Lane> {
+struct Built {
     body: Body<T>,
     faces: BTreeMap<&'static str, FaceKey>,
 }
 
 type Faces = [(&'static str, &'static [&'static str])];
-type Spec<'a, T> = dyn Fn(&str, &str) -> geom_brep::EdgeCurveSpec<T> + 'a;
+type Spec<'a> = dyn Fn(&str, &str) -> geom_brep::EdgeCurveSpec<T> + 'a;
 
 /// A polyhedron by Euler ops from named corners and faces (each a CCW
 /// cycle of corner names about its outward normal), every edge
@@ -51,17 +51,17 @@ type Spec<'a, T> = dyn Fn(&str, &str) -> geom_brep::EdgeCurveSpec<T> + 'a;
 /// Greedy: struts along face cycles, a face closed by `mef` once one
 /// edge of it is missing and its run is contiguous in the seed face's
 /// loop.
-fn topology<T: Lane>(
+fn topology(
     corners: &[(&'static str, P)],
     faces: &Faces,
-    spec: &Spec<'_, T>,
-) -> (Built<T>, Vec<(EdgeKey, &'static str, &'static str)>) {
+    spec: &Spec<'_>,
+) -> (Built, Vec<(EdgeKey, &'static str, &'static str)>) {
     let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
     let t = tol();
     let nxt = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().next;
     let start = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().start;
     let mut made: Vec<(EdgeKey, &'static str, &'static str)> = Vec::new();
-    let mut body = Body::<T>::new();
+    let mut body = Body::new();
     let f0 = faces[0].1;
     let seed = body.mvfs(pt(pos[f0[0]]), true).unwrap();
     let big = seed.face;
@@ -243,7 +243,7 @@ const POSES: [Pose; 5] = [
 
 /// A plane-faced body in `pose`: straight edges, a Newell plane on
 /// every face, every edge described as its two faces' intersection.
-fn polyhedron<T: Lane>(corners: &[(&'static str, P)], faces: &Faces, pose: Pose) -> Built<T> {
+fn polyhedron(corners: &[(&'static str, P)], faces: &Faces, pose: Pose) -> Built {
     let corners: Vec<(&'static str, P)> =
         corners.iter().map(|&(n, p)| (n, (pose.map)(p))).collect();
     let reversed: Vec<(&'static str, Vec<&'static str>)> = faces
@@ -262,7 +262,7 @@ fn polyhedron<T: Lane>(corners: &[(&'static str, P)], faces: &Faces, pose: Pose)
         .map(|(name, cycle)| (name, &*Box::leak(cycle.into_boxed_slice())))
         .collect();
     let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
-    let spec = |a: &str, b: &str| line(pt::<T>(pos[a]), pt::<T>(pos[b]));
+    let spec = |a: &str, b: &str| line(pt(pos[a]), pt(pos[b]));
     let (mut built, _) = topology(&corners, &faces, &spec);
     plane_every_face(&mut built.body, tol());
     describe_as_intersections(&mut built.body, tol());
@@ -304,7 +304,7 @@ fn slope(a_width: f64) -> (f64, f64, f64) {
 /// the `x` axis, `a` across for `x` in `[0, 1]` and out to `y = 1` for
 /// `x` in `[1, 2]`; `T` rises from `S`'s narrow far edge at 45° to the
 /// back wall.
-fn the_l<T: Lane>(a_width: f64, pose: Pose) -> Built<T> {
+fn the_l(a_width: f64, pose: Pose) -> Built {
     let (t, a, h) = slope(a_width);
     polyhedron(
         &[
@@ -364,14 +364,14 @@ const NOTCH_FACES: &Faces = &[
 /// **The notch**: the narrow arm in the middle (`x` in `[0.5, 1.5]`),
 /// wide arms both sides, so no vertex of the narrow end sits on an end
 /// wall.
-fn the_notch<T: Lane>(a_width: f64, pose: Pose) -> Built<T> {
+fn the_notch(a_width: f64, pose: Pose) -> Built {
     polyhedron(&NOTCH_CORNERS(a_width), NOTCH_FACES, pose)
 }
 
 /// **The taper**: `S`'s far edge runs from `P0`, on the shared edge, up
 /// to `(1, a, a·t)`, so the narrow end meets the shared edge at one
 /// end and hangs over `P` at the other; `T` holds that tapering edge.
-fn the_taper<T: Lane>(a_width: f64, pose: Pose) -> Built<T> {
+fn the_taper(a_width: f64, pose: Pose) -> Built {
     let (t, a, h) = slope(a_width);
     // T's plane through P0, S4, T1; T0 at x = 0, y = 1 on it.
     let s4 = [1.0, a, a * t];
@@ -413,7 +413,7 @@ fn the_taper<T: Lane>(a_width: f64, pose: Pose) -> Built<T> {
 /// cone from `S`'s narrow far ARC up to the outer cylinder; the walls
 /// in planes through the axis. The first end of `S` is an arc of two
 /// cones, with two radial edges that end beside the shared arc.
-fn the_revolved_notch<T: Lane>(a_width: f64, shift: P) -> Built<T> {
+fn the_revolved_notch(a_width: f64, shift: P) -> Built {
     use geom::{Curve3, Surface};
     use geom_core::Vec3;
     const K: f64 = 0.6;
@@ -538,39 +538,6 @@ fn the_revolved_notch<T: Lane>(a_width: f64, shift: P) -> Built<T> {
     built
 }
 
-/// **The low step**: a block whose top steps up by `rise` at `x = 1`.
-/// The riser is a wall `rise` tall, square to the two treads it joins.
-fn the_step<T: Lane>(rise: f64, pose: Pose) -> Built<T> {
-    let top = 1.0 + rise;
-    polyhedron(
-        &[
-            ("A0", [0.0, 0.0, 0.0]),
-            ("A1", [2.0, 0.0, 0.0]),
-            ("A2", [2.0, 1.0, 0.0]),
-            ("A3", [0.0, 1.0, 0.0]),
-            ("L0", [0.0, 0.0, 1.0]),
-            ("L1", [1.0, 0.0, 1.0]),
-            ("L2", [1.0, 1.0, 1.0]),
-            ("L3", [0.0, 1.0, 1.0]),
-            ("H1", [1.0, 0.0, top]),
-            ("H2", [1.0, 1.0, top]),
-            ("H0", [2.0, 0.0, top]),
-            ("H3", [2.0, 1.0, top]),
-        ],
-        &[
-            ("S", &["L1", "H1", "H2", "L2"]),
-            ("P", &["L0", "L1", "L2", "L3"]),
-            ("high", &["H1", "H0", "H3", "H2"]),
-            ("floor", &["A0", "A3", "A2", "A1"]),
-            ("front", &["A0", "A1", "H0", "H1", "L1", "L0"]),
-            ("back", &["A3", "L3", "L2", "H2", "H3", "A2"]),
-            ("left", &["A0", "L0", "L3", "A3"]),
-            ("right", &["A1", "A2", "H3", "H0"]),
-        ],
-        pose,
-    )
-}
-
 fn budgets() -> Budgets {
     Budgets {
         max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH,
@@ -580,11 +547,16 @@ fn budgets() -> Budgets {
 
 /// What the door reads of `S` against `P`, and of the whole body, on
 /// tier 3's own facts: a body tier 3 refuses is no row here.
-fn read<T: Lane>(what: &str, built: &Built<T>) -> (Embedding, Embedding) {
+fn read(what: &str, built: &Built) -> (Embedding, Embedding) {
+    read_pair(what, built, ["S", "P"])
+}
+
+/// [`read`] of the pair `faces`.
+fn read_pair(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embedding) {
     let band = Band::linear(tol()).unwrap();
     let geometric = crate::geometric(&built.body, tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3 passes: {e:?}"));
-    let pair = vec![built.faces["S"], built.faces["P"]];
+    let pair = faces.map(|name| built.faces[name]).to_vec();
     let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
     (
         crate::clearance::embedded(&geometric, pair, band, budgets()).verdict,
@@ -607,51 +579,44 @@ fn refuses_at_the_edge(verdict: &Embedding) -> bool {
 /// ([`clear`]): the first never `Embedded`, by the pair's own refusal
 /// across the shared edge, and the whole body never `Embedded`; the
 /// second `Embedded`.
-fn the_pair_answers<T: Lane>(what: &str, build: &dyn Fn(f64) -> Built<T>) {
-    let scalar = core::any::type_name::<T>();
+fn the_pair_answers(what: &str, build: &dyn Fn(f64) -> Built) {
     let (pair, body) = read(what, &build(in_band()));
     assert!(
         refuses_at_the_edge(&pair),
-        "{what} at {scalar}, in band: S against P refuses across their edge: {pair:?}"
+        "{what} at {SCALAR}, in band: S against P refuses across their edge: {pair:?}"
     );
     assert!(
         !matches!(body, Embedding::Embedded),
-        "{what} at {scalar}, in band: the body is never embedded: {body:?}"
+        "{what} at {SCALAR}, in band: the body is never embedded: {body:?}"
     );
     let (pair, _) = read(what, &build(clear()));
     assert!(
         matches!(pair, Embedding::Embedded),
-        "{what} at {scalar}, the control: S against P holds: {pair:?}"
+        "{what} at {SCALAR}, the control: S against P holds: {pair:?}"
     );
 }
 
 /// **A face in the band beside a shared edge beyond its first end is
 /// never certified by the pair that holds the edge**, on the L, the
-/// notch and the taper, in every pose of [`POSES`], at `f64` and at
-/// `Interval`; each control holds. Red where the run is the face's far
+/// notch and the taper, in every pose of [`POSES`]; each control holds. Red where the run is the face's far
 /// side (`S` stands a metre from the edge's line and the pair
 /// certifies), or the nearest part is read from above.
 #[test]
 fn a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair() {
     for pose in POSES {
-        for (name, body) in [("the L", 0), ("the notch", 1), ("the taper", 2)] {
-            let what = format!("{name}, {}", pose.name);
-            fn one<T: Lane>(what: &str, body: usize, pose: Pose) {
-                the_pair_answers::<T>(what, &|a| match body {
-                    0 => the_l(a, pose),
-                    1 => the_notch(a, pose),
-                    _ => the_taper(a, pose),
-                });
-            }
-            one::<f64>(&what, body, pose);
-            one::<geom_core::Interval>(&what, body, pose);
-        }
+        the_pair_answers(&format!("the L, {}", pose.name), &|a| the_l(a, pose));
+        the_pair_answers(&format!("the notch, {}", pose.name), &|a| {
+            the_notch(a, pose)
+        });
+        the_pair_answers(&format!("the taper, {}", pose.name), &|a| {
+            the_taper(a, pose)
+        });
     }
 }
 
 /// **The same on cones**: the notch revolved, its narrow end an arc of
 /// two cones with radial edges that end beside the shared arc, as built
-/// and a hundred units out, at both scalars. Red as above, and where a
+/// and a hundred units out. Red as above, and where a
 /// straight edge beside a shared circle is read through the circle's
 /// chords alone (the control's near run then falls a bulge short).
 #[test]
@@ -660,48 +625,47 @@ fn a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair()
         ("as built", [0.0; 3]),
         ("a hundred units out", [100.0, -100.0, 100.0]),
     ] {
-        let what = format!("the revolved notch, {pose}");
-        the_pair_answers::<f64>(&what, &|a| the_revolved_notch(a, shift));
-        the_pair_answers::<geom_core::Interval>(&what, &|a| the_revolved_notch(a, shift));
+        the_pair_answers(&format!("the revolved notch, {pose}"), &|a| {
+            the_revolved_notch(a, shift)
+        });
     }
 }
 
-/// **A riser under a band tall is never certified against its tread,
-/// at a right angle**: the low step with a rise of `0.8·K·ε`, in every
-/// pose of [`POSES`] at both scalars. No point of the riser is more than
-/// its height from the tread's plane, and the angle between them reads
-/// one, not more. The same step `1.5·K·ε` tall holds. Red where the
-/// two faces' sines are summed (a plane between the faces then reads
-/// `√2` and the low riser certifies at 1.13 bands).
+/// **A wall whose foot passes under a band beneath the edge it shares
+/// with the next is never certified against it, at a right angle.**
+/// The L's end wall has a vertex hanging over its own foot, and that
+/// foot passes under the low end of the slanted edge the wall shares
+/// with `T`: the wall's run out from that edge to where it first ends
+/// is the hang. At `0.8` of the band the pair is not certified, in
+/// every pose of [`POSES`]: no point of the wall beside that end is
+/// more than the hang from `T`'s edge, and a right angle reads one, not
+/// more. At `1.5` bands it holds. No edge of the body is shorter than
+/// the band, which no door builds. Red where the two faces' sines are
+/// summed (a plane between the faces then reads `√2`, 1.13 bands), or
+/// where the run is the wall's far side.
 #[test]
-fn a_riser_under_a_band_tall_is_never_certified_against_its_tread() {
-    fn one<T: Lane>(pose: Pose) {
-        let band = Band::linear(tol()).unwrap().escalate();
-        let what = format!(
-            "the step, {}, at {}",
-            pose.name,
-            core::any::type_name::<T>()
-        );
-        let (low, _) = read(&what, &the_step::<T>(0.8 * band, pose));
+fn a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certified() {
+    let band = Band::linear(tol()).unwrap().escalate();
+    // The hang is the narrow arm's width times `S`'s slope.
+    let width = |hang: f64| hang / slope(0.0).0;
+    for pose in POSES {
+        let what = format!("the L's end wall, {}, at {SCALAR}", pose.name);
+        let (low, _) = read_pair(&what, &the_l(width(0.8 * band), pose), ["T", "end0"]);
         assert!(
             !matches!(low, Embedding::Embedded),
-            "{what}: 0.8 of the band tall: {low:?}"
+            "{what}: hanging 0.8 of the band: {low:?}"
         );
-        let (clear, _) = read(&what, &the_step::<T>(1.5 * band, pose));
+        let (clear, _) = read_pair(&what, &the_l(width(1.5 * band), pose), ["T", "end0"]);
         assert!(
             matches!(clear, Embedding::Embedded),
-            "{what}: 1.5 bands tall: {clear:?}"
+            "{what}: hanging 1.5 bands: {clear:?}"
         );
-    }
-    for pose in POSES {
-        one::<f64>(pose);
-        one::<geom_core::Interval>(pose);
     }
 }
 
 /// **A control holds whole**: the L, the notch and the revolved notch
 /// with the narrow end five bands clear are `Embedded` over every pair,
-/// at `f64`, as built, a hundred units out and at non-dyadic
+/// as built, a hundred units out and at non-dyadic
 /// coordinates. Two of their walls are read by parts that pass beside a
 /// shared edge's end and run on past it:
 /// - the L's end wall has a vertex hanging five bands over its own
@@ -720,7 +684,7 @@ fn a_riser_under_a_band_tall_is_never_certified_against_its_tread() {
 /// (`work/embedwalk/a-plate-against-a-step-wall-runs-out-of-depth-turned-or-mirrored.md`).
 #[test]
 fn the_controls_are_embedded_whole() {
-    let holds = |what: &str, built: &Built<f64>| {
+    let holds = |what: &str, built: &Built| {
         let (_, body) = read(what, built);
         assert!(matches!(body, Embedding::Embedded), "{what}: {body:?}");
     };

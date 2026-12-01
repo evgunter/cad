@@ -19,7 +19,7 @@ as `Outcome::Split`; the walk cuts the cell and asks again, and the body
 is refused `EngineRefusal::Uncertified { arm: Departure }` at the depth
 floor or `Budget`. Neither carries the run or the sine, so the reader is
 not told which face is narrow or by how much. The in-band bodies of
-`crates/topo/src/near_run_bodies.rs` all refuse this way.
+`crates/topo/src/near_run_bodies/rows.rs` all refuse this way.
 
 **Why it did not ride that unit.**
 - A typed refusal says the product is in the band over the whole cell

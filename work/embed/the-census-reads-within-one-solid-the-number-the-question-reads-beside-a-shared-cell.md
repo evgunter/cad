@@ -22,7 +22,7 @@ between the faces (`injective::parts`, `geom_brep::Run`).
 The census (`AtRestBody::validate_pseudomanifold`, in
 `crates/topo/src/validate.rs`) reads the same configuration for plane
 faces within one solid, as a vertex against a face and an edge against
-a face. On the in-band bodies of `crates/topo/src/near_run_bodies.rs`
+a face. On the in-band bodies of `crates/topo/src/near_run_bodies/rows.rs`
 (`origin/embed/run-probe`'s measurement) it reports
 `UnrecordedContact { VertexOnFace }` and `{ EdgeFaceOverlap }` with
 margins of `5e-12`, the product the question now refuses at.

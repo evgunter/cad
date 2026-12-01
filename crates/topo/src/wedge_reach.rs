@@ -182,17 +182,18 @@ pub(crate) enum Beside<'a, T: geom_core::Real> {
 }
 
 impl<T: geom_core::spline::SpanLocate> Keyed<T> {
-    /// The parts with no vertex among `met`, less the edges `shared`.
+    /// The parts with no vertex among `met`, less the edges `on_both`
+    /// faces.
     fn strangers(
         &self,
-        shared: impl Fn(EdgeKey, &Part<T>) -> bool,
+        on_both: impl Fn(EdgeKey, &Part<T>) -> bool,
         met: &BTreeSet<VertexKey>,
     ) -> geom_brep::Strangers<'_, T> {
         geom_brep::Strangers::new(
             self.edges
                 .iter()
                 .filter(|&(&key, part)| {
-                    !shared(key, part) && part.ends.iter().all(|end| !met.contains(end))
+                    !on_both(key, part) && part.ends.iter().all(|end| !met.contains(end))
                 })
                 .map(|(_, part)| part.chords.as_deref())
                 .collect(),
@@ -221,7 +222,7 @@ impl<T: geom_core::spline::SpanLocate> Keyed<T> {
         beside: &Beside<'_, T>,
     ) -> Option<Option<geom_core::Lever<T>>> {
         let from = self.edges.get(&edge)?.chords.as_deref()?;
-        let shared = |key: EdgeKey, part: &Part<T>| match beside {
+        let on_both = |key: EdgeKey, part: &Part<T>| match beside {
             Beside::Face(other) => other.edges.contains_key(&key),
             Beside::Itself => part.uses > 1,
             #[cfg(test)]
@@ -230,7 +231,7 @@ impl<T: geom_core::spline::SpanLocate> Keyed<T> {
         let mut met: BTreeSet<VertexKey> = self
             .edges
             .iter()
-            .filter(|&(&key, part)| shared(key, part))
+            .filter(|&(&key, part)| on_both(key, part))
             .flat_map(|(_, part)| part.ends)
             .collect();
         if let Beside::Face(other) = beside {
@@ -240,7 +241,7 @@ impl<T: geom_core::spline::SpanLocate> Keyed<T> {
                     .filter(|vertex| other.vertices.contains_key(vertex)),
             );
         }
-        Some(self.strangers(shared, &met).near_from_edge(from))
+        Some(self.strangers(on_both, &met).near_from_edge(from))
     }
 
     /// **The near run from `vertex`, at `at`**: from the parts of the

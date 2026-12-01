@@ -12,10 +12,10 @@ Found by `embed/near-run` (the unit
 `the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`).
 
 `[topology.tiers]` reads the angle between two faces as one from a
-right angle on. `injective::Parting::sine` (`crates/topo/src/injective.rs`)
+right angle on. `injective::Opening::sine` (`crates/topo/src/injective.rs`)
 does so where the two faces leave a separator to opposite sides
-(`Parting::Between`: a plane through the shared edge, the edge's graph).
-Under the carrier arm (`Parting::Off`, one face's carrier as the
+(`Opening::Between`: a plane through the shared edge, the edge's graph).
+Under the carrier arm (`Opening::Off`, one face's carrier as the
 separator, `departure`'s first separator) it reads the wedge's sine at
 every angle: the carrier holds one face's ray, and a wedge `θ` and
 `π − θ` leave it at one sine.

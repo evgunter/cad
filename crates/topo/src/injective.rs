@@ -1097,7 +1097,7 @@ fn departing(sine: Interval) -> Option<Departs> {
 /// **How a pair leaves a separator**: what [`parts`] reads the angle
 /// between the two faces from.
 #[derive(Clone, Copy, Debug)]
-enum Parting {
+enum Opening {
     /// One face lies on the separator (its own carrier) and the other
     /// leaves it at this sine.
     Off(Interval),
@@ -1105,7 +1105,7 @@ enum Parting {
     Between(Interval, Interval),
 }
 
-impl Parting {
+impl Opening {
     /// **The sine of the angle between the two faces, from below, taken
     /// as one from a right angle on** (`docs/DESIGN.md`
     /// `[topology.tiers]`).
@@ -1148,10 +1148,10 @@ impl Parting {
             Self::Off(a) => low(a),
             Self::Between(a, b) => {
                 let (a, b) = (low(a), low(b));
-                if (a * a + b * b).lo() >= 1.0 {
+                if (a.powi(2) + b.powi(2)).lo() >= 1.0 {
                     at(1.0)
                 } else {
-                    let cos = |x: Interval| (at(1.0) - x * x).sqrt();
+                    let cos = |x: Interval| (at(1.0) - x.powi(2)).sqrt();
                     a * cos(b) + b * cos(a)
                 }
             }
@@ -1160,7 +1160,7 @@ impl Parting {
 }
 
 /// **Whether a pair parts by more than the band**: the sine of the
-/// angle between the two faces ([`Parting::sine`]), times what the
+/// angle between the two faces ([`Opening::sine`]), times what the
 /// separator `psi` is worth in metres ([`Psi::lipschitz`]), levered at
 /// `extent`, decided positive at the departure's site. The separator is
 /// taken whole, so no caller can hand the reading a worth that is not
@@ -1177,7 +1177,7 @@ impl Parting {
 /// ([`extent_of`]).
 ///
 /// No extent, or no worth of `ψ` in metres, decides nothing.
-fn parts(parting: Parting, psi: &Psi, extent: Option<Lever<Interval>>, band: Band) -> bool {
+fn parts(parting: Opening, psi: &Psi, extent: Option<Lever<Interval>>, band: Band) -> bool {
     let (Some(extent), Some(lipschitz)) = (extent, psi.lipschitz()) else {
         return false;
     };
@@ -8358,7 +8358,7 @@ fn departure(
             };
             let holds = match read {
                 Departs::Clear(_) => true,
-                Departs::At(_, rate) => parts(Parting::Off(rate), &psi, extent, band),
+                Departs::At(_, rate) => parts(Opening::Off(rate), &psi, extent, band),
             };
             if !holds {
                 continue;
@@ -8420,7 +8420,7 @@ fn departure(
             // other on its far side.
             (Departs::Clear(_), _) | (_, Departs::Clear(_)) => true,
             (Departs::At(_, ra), Departs::At(_, rb)) => {
-                parts(Parting::Between(ra, rb), &psi, extent, band)
+                parts(Opening::Between(ra, rb), &psi, extent, band)
             }
         },
         _ => false,
@@ -9259,7 +9259,7 @@ fn signed(
 ) -> Option<Sign> {
     match sign_on(psi, on, p, against, band)? {
         Departs::Clear(s) => Some(s),
-        Departs::At(s, rate) => parts(Parting::Off(rate), psi, extent, band).then_some(s),
+        Departs::At(s, rate) => parts(Opening::Off(rate), psi, extent, band).then_some(s),
     }
 }
 
@@ -23677,7 +23677,7 @@ mod margin_reach_rows {
     }
 
     /// **A wide wedge reads one under a plane between the faces and its
-    /// sine under a carrier** ([`Parting::sine`]). A strip folded up
+    /// sine under a carrier** ([`Opening::sine`]). A strip folded up
     /// from the floor about their edge:
     /// - `0.8` of the band wide at a right angle, and `0.6` wide at
     ///   2.6 rad: undecided under every separator. No point of either is
@@ -23809,9 +23809,9 @@ mod margin_reach_rows {
         );
         let unit = Some(fixture_lever(iv0(1.0)));
         let sine = iv0(1.2 * band().escalate());
-        assert!(parts(Parting::Off(sine), &plane, unit, band()), "a plane");
+        assert!(parts(Opening::Off(sine), &plane, unit, band()), "a plane");
         assert!(
-            !parts(Parting::Off(sine), &graph, unit, band()),
+            !parts(Opening::Off(sine), &graph, unit, band()),
             "the graph"
         );
     }
@@ -23915,7 +23915,7 @@ mod margin_reach_rows {
 
     /// **The banded reading is the sine of the angle between the two
     /// faces, one from a right angle on, and each face's own side is its
-    /// enclosure's sign** ([`Parting::sine`]).
+    /// enclosure's sign** ([`Opening::sine`]).
     /// - elevations whose sines are 0.6 and 0.3 read `sin(α + β)`,
     ///   0.8124, under their sum;
     /// - a hair under a right angle between them (each sine a hair under
@@ -23937,7 +23937,7 @@ mod margin_reach_rows {
     /// banded alone.
     #[test]
     fn the_pairs_rate_is_the_sine_of_its_angle_and_each_side_is_its_enclosures_sign() {
-        let rate = |parting: Parting| parting.sine();
+        let rate = |parting: Opening| parting.sine();
         let near = |got: Interval, want: f64, what: &str| {
             assert!(
                 got.lo() <= want + 1e-15 && (got.lo() - want).abs() < 1e-12,
@@ -23945,35 +23945,35 @@ mod margin_reach_rows {
             );
         };
         near(
-            rate(Parting::Between(iv0(0.6), iv0(0.3))),
+            rate(Opening::Between(iv0(0.6), iv0(0.3))),
             0.6 * 0.91_f64.sqrt() + 0.3 * 0.8,
             "sin(α + β)",
         );
         let half = core::f64::consts::FRAC_1_SQRT_2;
-        let under = rate(Parting::Between(iv0(half - 1e-9), iv0(half - 1e-9)));
+        let under = rate(Opening::Between(iv0(half - 1e-9), iv0(half - 1e-9)));
         assert!(
             under.lo() < 1.0 && under.lo() > 1.0 - 1e-15,
             "a hair under a right angle: {under:?}"
         );
         assert!(
             exactly(
-                rate(Parting::Between(iv0(half + 1e-9), iv0(half + 1e-9))),
+                rate(Opening::Between(iv0(half + 1e-9), iv0(half + 1e-9))),
                 1.0
             ),
             "a hair over a right angle"
         );
         assert!(
-            exactly(rate(Parting::Between(iv0(0.9), iv0(0.8))), 1.0),
+            exactly(rate(Opening::Between(iv0(0.9), iv0(0.8))), 1.0),
             "well past a right angle"
         );
-        near(rate(Parting::Off(iv0(0.3))), 0.3, "a face on the separator");
+        near(rate(Opening::Off(iv0(0.3))), 0.3, "a face on the separator");
         near(
-            rate(Parting::Between(iv0(0.3), iv0(0.0))),
+            rate(Opening::Between(iv0(0.3), iv0(0.0))),
             0.3,
             "a second sine of zero",
         );
         near(
-            rate(Parting::Between(
+            rate(Opening::Between(
                 Interval::from_bounds(0.6, 0.9),
                 Interval::from_bounds(0.7, 0.95),
             )),
@@ -23981,7 +23981,7 @@ mod margin_reach_rows {
             "a straddling enclosure reads its lower ends",
         );
         near(
-            rate(Parting::Off(Interval::from_bounds(0.2, 7.0))),
+            rate(Opening::Off(Interval::from_bounds(0.2, 7.0))),
             0.2,
             "a far end past one",
         );
@@ -23993,7 +23993,7 @@ mod margin_reach_rows {
         let band_edge = band().escalate();
         let parts_at = |a: f64, b: f64| {
             parts(
-                Parting::Between(iv0(a * band_edge), iv0(b * band_edge)),
+                Opening::Between(iv0(a * band_edge), iv0(b * band_edge)),
                 &plane,
                 unit,
                 band(),
@@ -24003,7 +24003,7 @@ mod margin_reach_rows {
         assert!(!parts_at(0.4, 0.4), "two small sines, their angle in band");
         assert!(parts_at(0.7, 0.7), "two sines, their angle past the band");
         assert!(
-            !parts(Parting::Off(iv0(5.0 * band_edge)), &plane, None, band()),
+            !parts(Opening::Off(iv0(5.0 * band_edge)), &plane, None, band()),
             "no extent"
         );
         assert!(
@@ -24140,7 +24140,7 @@ mod margin_reach_rows {
         assert!(matches!(got, Outcome::Split { .. }), "{got:?}");
         assert!(
             parts(
-                Parting::Off(iv0(sine)),
+                Opening::Off(iv0(sine)),
                 &Psi::Linear {
                     n: va([0.0, 0.0, 1.0]),
                     q: pa([0.0; 3]),
@@ -24547,7 +24547,3 @@ mod margin_reach_rows {
         );
     }
 }
-
-#[cfg(test)]
-#[path = "near_run_bodies.rs"]
-mod near_run_bodies;

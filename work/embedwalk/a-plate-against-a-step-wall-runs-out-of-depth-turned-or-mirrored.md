@@ -10,7 +10,7 @@ priority: P2
 Found by `embed/near-run`, on this unit's base (`embed/verdict-read`
 `c2286e8e25`) and unchanged by the unit.
 
-`crates/topo/src/near_run_bodies.rs` builds three plane-faced closed
+`crates/topo/src/near_run_bodies/rows.rs` builds three plane-faced closed
 solids by Euler ops, each with a control whose narrow end stands `5e-8`
 (five bands) over a plate. The controls pass tier 3 and the census.
 Through `topo::clearance::embedded` over the whole body, at `f64`, with

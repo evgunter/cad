@@ -20,7 +20,7 @@ defined by the same text (how far the narrower face runs out from the
 vertex to the nearest part of its boundary that does not hold it, or
 its own far side), but "the angle between the two faces" is not.
 
-**What is built.** `injective::Parting::sine` composes there as across
+**What is built.** `injective::Opening::sine` composes there as across
 an edge: each face's reading is the least sine at which it leaves a
 plane through the vertex (`sign_on`'s `Zero::Point` takes the lesser of
 its two sides', a collapsed side its own), and the two are composed as
