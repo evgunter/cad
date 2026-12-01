@@ -1673,6 +1673,16 @@ impl<'a> Presentation<'a> {
     }
 }
 
+/// review mutant selector (probe branch only)
+fn rmut() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("REVIEW_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
+}
+fn rtrace() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var("REVIEW_TRACE").is_ok())
+}
+
 /// **Where a part is stuck**: the cells of the face's boundary, or the
 /// whole face, such that every cell of the face near one of them is
 /// unpresented against this partner, at any depth. The claim is about
@@ -1696,8 +1706,9 @@ impl Stuck {
     /// The vertices of `piece`'s cell the part is stuck at: its own, an
     /// edge's ends, or, for the whole face, every vertex in the cell.
     fn vertices(&self, piece: &Piece<'_>) -> Vec<VertexKey> {
-        let held = |v: &VertexKey| piece.local.vertices.contains(v);
+        let held = |v: &VertexKey| rmut() == 4 || piece.local.vertices.contains(v);
         match self {
+            Self::Vertices(_) if rmut() == 12 => Vec::new(),
             Self::Vertices(vs) => vs.iter().copied().filter(held).collect(),
             Self::Edge(i) => piece.boundary.edges.get(*i).map_or(Vec::new(), |e| {
                 e.ends.iter().copied().filter(held).collect()
@@ -1710,7 +1721,7 @@ impl Stuck {
     fn along(&self, i: usize) -> bool {
         match self {
             Self::Vertices(_) => false,
-            Self::Edge(e) => *e == i,
+            Self::Edge(e) => rmut() != 13 && *e == i,
             Self::Face => true,
         }
     }
@@ -5072,11 +5083,18 @@ fn beside_curve(
                 near_vertices.iter().copied().filter(|w| w == v).collect();
             on_shared(v)
                 && curved.iter().any(|&c| at_v.contains(&c) && at_v.len() > 1)
-                && corner_of(b, &at_v, &near_at_v, &shared_v, &[*v])
-                    .is_none_or(|c| reading(piece, c).is_none())
-                && vertex_corner(piece, &at_v, &near_at_v, &shared_v).is_none()
+                && (if rmut() == 3 {
+                    corner_of(b, &at_v, near_edges, near_vertices, &[*v])
+                        .is_none_or(|c| reading(piece, c).is_none())
+                        && vertex_corner(piece, &at_v, near_edges, near_vertices).is_none()
+                } else {
+                    corner_of(b, &at_v, &near_at_v, &shared_v, &[*v])
+                        .is_none_or(|c| reading(piece, c).is_none())
+                        && vertex_corner(piece, &at_v, &near_at_v, &shared_v).is_none()
+                })
         })
         .collect();
+    let unread_at: Vec<VertexKey> = if rmut() == 8 { unread_at.into_iter().take(1).collect() } else { unread_at };
     if !unread_at.is_empty() {
         return Unpresented::Structural(Stuck::Vertices(unread_at));
     }
@@ -8636,8 +8654,17 @@ fn departure(
                 })
             };
             let pieces = other.pieces();
+            if rmut() == 10 {
+                return Outcome::Certified { corner: corner(&pieces) };
+            }
             if !every_piece(&pieces, |p| signed(p).is_some()) {
                 continue;
+            }
+            if rtrace() {
+                eprintln!("RTRACE carrier sep={:?} ({:?}) u{:?} v{:?} over other={:?} zeros={:?}",
+                    sep.face, std::mem::discriminant(sep.surface), sep.u, sep.v,
+                    if std::ptr::eq(sep, x) { y.face } else { x.face },
+                    pieces.iter().map(|p| zero_kind(&p.zero)).collect::<Vec<_>>());
             }
             for p in &pieces {
                 let Some(read) = signed(p) else {
@@ -8681,6 +8708,20 @@ fn departure(
             };
         }
     }
+    if rtrace() {
+        let (sx_, sy_) = (stuck(x, &px), stuck(y, &py));
+        if sx_.is_some() || sy_.is_some() {
+            let tog = matches!((&sx_, &sy_), (Some(a), Some(b)) if stuck_together((x, a), (y, b), near));
+            eprintln!("RTRACE stuck x={:?} {:?} u{:?} v{:?} | y={:?} {:?} u{:?} v{:?} | near={:?} together={}",
+                x.face, sx_, x.u, x.v, y.face, sy_, y.u, y.v, near.vertices, tog);
+        }
+    }
+    if rmut() == 9
+        && let (Some(at_x), Some(at_y)) = (stuck(x, &px), stuck(y, &py))
+        && !stuck_together((x, &at_x), (y, &at_y), near)
+    {
+        return Outcome::Certified { corner: false };
+    }
     if let (Some(at_x), Some(at_y)) = (stuck(x, &px), stuck(y, &py))
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
@@ -8720,6 +8761,7 @@ fn departure(
             || graph_of(x, y, near, qx, qy, band).is_some_and(|sep| apart(qx, qy, sep))
     };
     if every_piece_pair(&qxs, &qys, parted) {
+        if rtrace() { eprintln!("RTRACE planes/graph x={:?} y={:?}", x.face, y.face); }
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
@@ -8954,11 +8996,28 @@ fn stuck(piece: &Piece<'_>, p: &Result<Presentation<'_>, Unpresented>) -> Option
 /// Without one, a split parts what the two are stuck at: a part that has
 /// shed its vertex may be presented, and the other's carrier then signs
 /// it. So this is a cost guard that only refuses what exhaustion would.
+fn zero_kind(z: &Zero) -> &'static str {
+    match z {
+        Zero::None => "None", Zero::Side(..) => "Side", Zero::Past(..) => "Past",
+        Zero::Through(..) => "Through", Zero::Corner(..) => "Corner",
+        Zero::Curve(_, c) if c.past.is_some() => "CurvePast",
+        Zero::Curve(..) => "Curve", Zero::Point(..) => "Point",
+    }
+}
+
 fn stuck_together(
     (x, at_x): (&Piece<'_>, &Stuck),
     (y, at_y): (&Piece<'_>, &Stuck),
     near: &Near,
 ) -> bool {
+    match rmut() {
+        1 => return true,
+        2 => return false,
+        6 if matches!(at_x, Stuck::Face) || matches!(at_y, Stuck::Face) => return false,
+        5 if matches!(at_x, Stuck::Edge(_)) && matches!(at_y, Stuck::Edge(_)) => return true,
+        _ => {}
+    }
+    let (at_x, at_y) = if rmut() == 7 { (at_y, at_x) } else { (at_x, at_y) };
     let on_y = at_y.vertices(y);
     at_x.vertices(x).iter().any(|v| on_y.contains(v))
         || near

@@ -9033,3 +9033,91 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
          [half, other]; two arcs through a cap [half, quarter, other]; the rest"
     );
 }
+
+// ------------------------------- review probes (embed/stuck-typing review)
+
+/// Review probe: a ball of radius 0.02 centred where the base cut's
+/// section meets the base rim (the wall's stuck vertex) crosses the wall,
+/// the base and the cut cap: never `Embedded`, at both scalars.
+#[test]
+fn review_probe_a_ball_at_the_base_cuts_rim_corner_never_reads_embedded() {
+    use topo::clearance::Embedding;
+    fn with_ball<T: Scalar>(cut: SplitCone, sign: f64, rho: f64) -> Body<T> {
+        let mut body = split_cone::<T>(cut, SplitPose::AsBuilt);
+        let ((r, _, _), (q, phi, psi), _) = cut;
+        let c = (q * phi.cos() / (r * phi.sin())).acos();
+        let th = psi + sign * c;
+        let at = geom_core::Vec3::new(r * th.cos(), 0.0, r * th.sin());
+        let p = |y: f64, bulge: f64| (Point2::new(T::zero(), T::from_f64(y)), T::from_f64(bulge));
+        let ball = topo::transform_rigid(
+            &revolved_about_y_at::<T>(vec![p(-rho, 1.0), p(rho, 0.0)], Revolution::Full, tol()),
+            &geom_core::RigidMotion::translation(at.map(T::from_f64)).expect("a translation"),
+        )
+        .expect("the ball moves");
+        topo::graft_disjoint_all_keyed(&mut body, &ball).expect("the ball grafts");
+        body
+    }
+    for cut in [THROUGH_BASE, THROUGH_BASE_ON_GRID] {
+        for sign in [1.0, -1.0] {
+            for rho in [0.02, 0.005] {
+                for (scalar, rep) in [
+                    ("f64", door(&with_ball::<f64>(cut, sign, rho), DEFAULT_MAX_CELL_DEPTH, BUDGET)),
+                    ("Interval", door(&with_ball::<Interval>(cut, sign, rho), DEFAULT_MAX_CELL_DEPTH, BUDGET)),
+                ] {
+                    println!("PROBE ball {cut:?} {sign} {rho} {scalar}: {:?} {:?}", rep.verdict, rep.receipt);
+                    assert!(
+                        !matches!(rep.verdict, Embedding::Embedded),
+                        "{cut:?} {sign} {rho} {scalar}: {:?}",
+                        rep.verdict
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Review probe: the base cut, as built, traced (REVIEW_TRACE).
+#[test]
+fn review_probe_trace_the_base_cut() {
+    for (what, cut) in [("off", THROUGH_BASE), ("on", THROUGH_BASE_ON_GRID)] {
+        let rep = door(&split_cone::<f64>(cut, SplitPose::AsBuilt), DEFAULT_MAX_CELL_DEPTH, BUDGET);
+        println!("PROBE trace {what} f64: {:?} {:?}", rep.verdict, rep.receipt);
+        let rep = door(&split_cone::<Interval>(cut, SplitPose::AsBuilt), DEFAULT_MAX_CELL_DEPTH, BUDGET);
+        println!("PROBE trace {what} Interval: {:?} {:?}", rep.verdict, rep.receipt);
+    }
+}
+
+/// Review probe: the lune's hollow at Interval, as built, traced.
+#[test]
+fn review_probe_trace_the_lunes_hollow_at_interval() {
+    let rep = door(&two_arc_lune::<Interval>(0.0, Some(0.05)), DEFAULT_MAX_CELL_DEPTH, BUDGET);
+    println!("PROBE lune Interval: {:?} {:?}", rep.verdict, rep.receipt);
+    let shell = topo::shell(
+        &sweep::test_support::finished("the lune", two_arc_lune::<Interval>(0.0, None), tol()),
+        Interval::from_f64(0.05),
+        tol(),
+    );
+    println!("PROBE lune shell Interval ok={}", shell.is_ok());
+}
+
+/// Review probe: every leg of the base cut, verdict, splits and time.
+#[test]
+fn review_probe_base_cut_legs() {
+    const TB: SplitCone = ((0.7, 0.31, 0.9), (0.1, 0.6, 0.7), true);
+    const TBG: SplitCone = ((1.0, 0.5, 1.0), (0.1, 0.6, 0.7), true);
+    for pose in SPLIT_POSES {
+        for (grid, cut) in [(false, TB), (true, TBG)] {
+            let t = std::time::Instant::now();
+            let rep = door(&split_cone::<f64>(cut, pose), DEFAULT_MAX_CELL_DEPTH, BUDGET);
+            println!("LEG {pose:?} grid={grid} f64: {:?} splits={} {:.1}s", rep.verdict, rep.receipt.splits, t.elapsed().as_secs_f64());
+            let t = std::time::Instant::now();
+            match try_split_cone::<Interval>(cut, pose) {
+                Ok(b) => {
+                    let rep = door(&b, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+                    println!("LEG {pose:?} grid={grid} Interval: {:?} splits={} {:.1}s", rep.verdict, rep.receipt.splits, t.elapsed().as_secs_f64());
+                }
+                Err(e) => println!("LEG {pose:?} grid={grid} Interval: not placed {e:?}"),
+            }
+        }
+    }
+}

@@ -7757,7 +7757,32 @@ impl AtRestPolicy for f64 {
         body: crate::Completed<Self>,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        crate::AtRestBody::validate(body.into_body(), tol).map_err(crate::NotFinished::new)
+        let r = crate::AtRestBody::validate(body.into_body(), tol).map_err(crate::NotFinished::new);
+        if let Ok(b) = &r
+            && let Ok(path) = std::env::var("REVIEW_CENSUS")
+        {
+            use std::io::Write;
+            let g = b.geometric();
+            let faces: Vec<_> = b.faces().map(|(k, _)| k).collect();
+            let nf = faces.len();
+            let t0 = std::time::Instant::now();
+            let rep = crate::clearance::embedded(
+                &g,
+                faces,
+                geom_core::Band::linear(tol).unwrap(),
+                crate::clearance::Budgets {
+                    max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            );
+            let v = format!("{:?}", rep.verdict);
+            let v: String = v.chars().take(160).collect();
+            let th = std::thread::current().name().unwrap_or("?").to_string();
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let _ = writeln!(f, "{th}\tfaces={nf}\tsplits={}\tms={}\t{v}", rep.receipt.splits, t0.elapsed().as_millis());
+            }
+        }
+        r
     }
     type Leaf = crate::AtRestBody<Self>;
     const TAKE_FINISHES: bool = false;
