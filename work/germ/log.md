@@ -2378,3 +2378,7 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Residual NOTEs: the sphere estimator's decline now also escalates where promotion was needed; the snap parallel-arm refusal has no row.
   - The only doc it touches is the predicate-dimension audit, so it is self-mergeable.
   - Hosted CI so far: the sym11 ceiling and tess-lint baseline failures are main's. The kernel and app tests are still running, so the merge waits for them (subscribed).
+- 2026-12-01 20:55 — **S3a hosted reds explained.**
+  - seat7's digests moved only because `Radius`'s derived `Debug` renders `Radius(Size(0.5))`. Main passes, and with a transparent Debug the branch passes at the committed digests, so the bodies are bit-identical. Ruled: keep the transparent Debug and add a row pinning it; no re-pin.
+  - The fast-set bar applied to two rows only because the PR's one-line `.get()` touched their files. Both are over 0.25 s on main already. Ruled: they move to the slow set with that reason.
+  - The orchestrator reads the delta itself.
