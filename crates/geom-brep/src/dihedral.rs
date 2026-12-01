@@ -3480,7 +3480,7 @@ mod tests {
                         Vec3::new(0.0, theta.sin(), theta.cos()).map(T::from_f64),
                         true,
                     ),
-                    fixture_lever(T::from_f64(arm)).into(),
+                    fixture_lever(T::from_f64(arm)),
                     b,
                 )
                 .unwrap_err()

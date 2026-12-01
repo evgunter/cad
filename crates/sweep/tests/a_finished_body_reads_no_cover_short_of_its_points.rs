@@ -6,6 +6,8 @@
 //! face that is the cover's own bug and panics, on a curved face a vertex
 //! off its surface, which the finish's check 2 refuses first.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use geom_core::{Band, Tol};
 use sweep::Revolution;
 use sweep::test_support::{finished, lofted_cylinder, sphere_zone, spool};
