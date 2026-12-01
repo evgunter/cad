@@ -64,7 +64,7 @@ enum Chart {
         /// The stored frame, carried back by [`Chart::surface`].
         frame: geom::Frame<f64>,
         center: Point3<f64>,
-        radius: f64,
+        radius: geom::Radius<f64>,
         axis: UnitVec3<f64>,
         u_ref: Vec3<f64>,
     },
@@ -773,7 +773,7 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
             // decided apart from the axis and normalized, kept as its bits.
             carrier: crate::signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
                 center,
-                radius,
+                radius.get(),
                 axis,
                 geom_core::UnitVec3::checked(d),
             )),

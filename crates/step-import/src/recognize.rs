@@ -487,6 +487,9 @@ fn try_cylinder(
     ) else {
         return Ok(None);
     };
+    let Some(radius) = file.derived_radius(radius) else {
+        return Ok(None);
+    };
     let cylinder = Surface::Cylinder { frame, radius };
     // Orientation: the cylinder chart's normal is radially outward by
     // construction, whatever the patch's chart orientation — the
@@ -844,9 +847,7 @@ fn estimate_sphere(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<
     };
     let axis = plus_zero(axis);
     let u_ref = plus_zero(radial_of(seam, center, axis)?);
-    if !(radius.is_finite() && radius > 0.0) {
-        return None;
-    }
+    let radius = file.derived_radius(radius)?;
     let frame = decided_frame(center, axis, u_ref, STEP_RECOGNIZED_REVOLUTION_FRAME)?;
     Some(Surface::Sphere { frame, radius })
 }

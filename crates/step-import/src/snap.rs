@@ -366,7 +366,7 @@ fn datum(s: &Surface<f64>) -> Option<Point3<f64>> {
 /// A cylinder's radius; `None` for any other surface.
 fn cylinder_radius(s: &Surface<f64>) -> Option<f64> {
     match *s {
-        Surface::Cylinder { radius, .. } => Some(radius),
+        Surface::Cylinder { radius, .. } => Some(radius.get()),
         _ => None,
     }
 }
@@ -633,15 +633,15 @@ fn tangent(
             (
                 normal,
                 normal.dot(p - Point3::origin()),
-                s.signum() * radius - s,
+                s.signum() * radius.get() - s,
             )
         })
         .collect();
     let (delta, radius_to) = match need[..] {
-        [(n1, _, g1)] => (n1 * g1, *radius),
+        [(n1, _, g1)] => (n1 * g1, radius.get()),
         [one, two] => two_planes(
             (one, two),
-            (q, *radius),
+            (q, radius.get()),
             faces.lever().length(),
             file,
             nodes[n].record,
@@ -657,12 +657,22 @@ fn tangent(
     };
     // Square to the axis, so the move is a translation across it.
     let delta = delta - line.dir.get() * delta.dot(line.dir.get());
+    // The moved cylinder's radius is a new number where the planes are
+    // parallel, so its witness is minted here.
+    let moved = file.derived_radius(radius_to).ok_or_else(|| {
+        unsolved(
+            file,
+            edge,
+            "a cylinder whose tangency leaves it no radius the file's band reads positive"
+                .to_owned(),
+        )
+    })?;
     Ok((
         Surface::Cylinder {
             frame: cylinder_frame.with_origin(origin + delta),
-            radius: radius_to,
+            radius: moved,
         },
-        delta.norm() + (radius_to - radius).abs(),
+        delta.norm() + (radius_to - radius.get()).abs(),
     ))
 }
 

@@ -301,6 +301,50 @@ impl FileBand {
         }
     }
 
+    /// **A cylinder's or a sphere's radius as the file states it** at
+    /// `id`: the witness its surface holds ([`geom::Radius`]), minted
+    /// here, where the imported surface comes to exist. The band is the
+    /// one the file is read at, which is the run's widened to the
+    /// file's ε_in where that is the larger ([`file_band`]), so a radius
+    /// it decides positive is decided positive on the run's. Refused as
+    /// [`Self::positive_length`] refuses a length.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::InvalidRoot`] or [`Refusal::LengthUnread`].
+    pub(crate) fn radius(
+        self,
+        id: u64,
+        what: &'static str,
+        length: f64,
+    ) -> Result<geom::Radius<f64>, crate::StepImportError> {
+        let invalid = || {
+            self.refused(
+                id,
+                Refusal::InvalidRoot {
+                    what,
+                    value: length,
+                    unit: "m",
+                },
+            )
+        };
+        if !(length.is_finite() && length > 0.0) {
+            return Err(invalid());
+        }
+        geom::Radius::given(length, self.band).map_err(|not| match not {
+            geom::NotARadius::NotPositive(_) => self.refused(id, self.length_unread(what, length)),
+            geom::NotARadius::Unbounded(_) => invalid(),
+        })
+    }
+
+    /// **A radius the import derived** (a recognized surface's, a
+    /// snapped cylinder's), minted on the band the file is read at
+    /// ([`Self::radius`] says why that band); `None` where the mint
+    /// refuses it.
+    pub(crate) fn derived_radius(self, radius: f64) -> Option<geom::Radius<f64>> {
+        geom::Radius::new(radius, self.band).ok()
+    }
+
     /// The refusal of a positive `length` the band does not tell from
     /// zero.
     pub(crate) fn length_unread(self, what: &'static str, length: f64) -> Refusal {
