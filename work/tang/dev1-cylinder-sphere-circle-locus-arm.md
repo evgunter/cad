@@ -148,6 +148,12 @@ What stays refused, each typed and on its own row:
   (re-opened on that pose);
 - a ball whose pole vertices lie on the circle:
   `a-ball-with-its-poles-on-a-coaxial-touch-circle-refuses`;
+- a coaxial tangency whose faces do not meet, in an n-ary fold:
+  `a-circle-tangency-whose-faces-do-not-meet-is-not-handed-to-an-n-ary-fold-step`;
+- a coaxial cylinder and torus, held by the guard:
+  `the-line-torus-guard-refuses-buildable-coaxial-cylinder-torus-poses`;
+- an elliptic edge beside a glued torus circle:
+  `an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant`;
 - a rod starting from a capsule's joint:
   `a-rod-reaching-past-a-capsules-joint-has-no-circle-cover` (narrowed);
 - a glued circle whose torus face has a straight edge within reach keeps
