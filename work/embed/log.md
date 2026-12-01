@@ -796,6 +796,16 @@
 
 Review: single, FULL, as set at the cut. The reviewer draw is recorded on `analysis/model-compare/embed-2026-11-17`; the brief is `briefs/review-stuck-typing.md` on `embed/w3-briefs` (`f47c665f13`), thirteen claims, among them that the unit certifies nothing by itself, that each of the twenty sites names its true locus, and that the 170 s row's cause should be traced before it is pinned. The unit's base holds verdict-read, which is not in the third landing, so it lands after that landing with verdict-read and near-run, and merges the landing's tip at its fix pass.
 
+## 2026-12-01 09:19Z: stuck-typing's review, adjudicated (EMBED orchestrator)
+
+The one review of PR 7974 at `cd33db2942` approves with fixes: one MAJOR, four MINOR, three NOTE. No mutant, probe or trace found a wrong `Embedded`, and the lane's mutant tables and measured legs reproduced exactly. Sent to the lane as its fix pass:
+
+- **MAJOR, a test gap, demonstrated.** A mutant that CERTIFIES a pair whose two parts are stuck at different vertices, where the unit falls through to a split, survives every unit row and every suite row. The crossings the lane had placed beside the lune's hollow are between disjoint grafted bodies, so they never reach `departure`. Owed by the program's rule: a body whose crossing lies in a touching pair stuck at different vertices, red under that mutant.
+- **Taken as code:** two sites combine readings into a locus that is too large (`present_curved` lets a stuck axis overwrite a `Local` one; `present` keeps the chart's locus where the posed reading is stuck elsewhere). That is the unit's own defect at sites its sweep checked for presence of a locus, not truth.
+- **Taken as text and pins:** the 1e-12 cost is traced by the reviewer in one run (the wall stuck along the shared section edge against a presented cap: the one-stuck walk, not this unit's pair), so the rows say that; one more truly stuck solid is pinned; the reviewer's ball-at-the-rim probe becomes a suite row.
+- **Filed, not built:** the sites whose locus no row pins exactly (one row), and the two predicates for an unread corner at a shared vertex.
+
+**Two classes for the next units.** A negative beside a certifying arm is only one if its crossing reaches that arm: a disjoint body pushed through a hole is decided before `departure`, so every such row is checked under a mutant that certifies too much, by name. And a fact carried by hand at many sites (here, where a part is stuck) is checked for truth at the sites that COMBINE readings, not only for presence at the sites that state one. The same reviewer re-reads the fix pass's delta.
 ## 2026-12-01 10:30Z: the third landing is PR 7983 (EMBED orchestrator)
 
 **What it carries.** Clip-vertex (PR 7464), corner-pieces (PR 7627) and the cone unit reduced to its line corner (PR 7605), on main `b43f7f4660`. Verdict-read (PR 7666) is not in it: its head made 32 fast-set rows cross the 1 s bar, so it lands next with its cost fix, near-run and stuck-typing.
@@ -810,3 +820,9 @@ Review: single, FULL, as set at the cut. The reviewer draw is recorded on `analy
 **Experiment rows:** `docs/model-compare-log/rows/PR-7464.md`, `PR-7627.md`, `PR-7605.md`, the last commit of the PR. None of the three pairs or the single review yields a tally entry except one candidate on PR 7605, recorded there.
 
 **For the next landing's list** (added to the standing items): a change to a piece count or any other tuning number re-runs the tour walk, not only the suite (near-run's 32-piece splines refused the tour's spring at the budget); and a negative beside a certifying arm is checked under a mutant that certifies too much (stuck-typing's review).
+
+## 2026-12-01 11:06Z: the third landing is on main (EMBED orchestrator)
+
+PR 7983 merged at 11:06Z, main `c0481a7a44`, on local runs (its body lists them per head). The last of them, by a second merge lane on main `b43f7f4660`: gates 0 with nothing re-taken, the 410 embedding rows green with no verdict or receipt moved, topo's and sweep's fast sets 7,437 of 7,437. Not in hand at the merge and read after it: the tour's tests, the tour walk against bare main's, the per-row timing against bare main, and the hosted run on main. A red in any of them that is the landing's is fixed first.
+
+PRs 7666 (verdict-read) and 7974 (stuck-typing) are retargeted to main. EMBED's slate after the landing and the cone cut: verdict-read with its cost fix (code-final at `a60dc87b17`, mutants running), near-run (merging that head), stuck-typing (fix pass after its review), and four open P1 rows on levers and margins.
