@@ -352,8 +352,16 @@ fn plane_reads<T: Decide>(
     let mut roots: [Vec<T>; 2] = [Vec::new(), Vec::new()];
     let mut lies = None;
     for (i, (centre, normal)) in planes.into_iter().enumerate() {
+        // The normal is the bisector's, and the seam the wall axis less
+        // its part along it: the axes meet at an angle, so the axis
+        // stands off each bisector normal by `|â₁×n̂|`, `cos(θ/2)` or
+        // `sin(θ/2)`, and the reference is no zero vector to square.
         let plane = geom::Surface::Plane {
-            frame: geom::Frame::new(centre, normal, axis - normal * axis.dot(normal)),
+            frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared(
+                centre,
+                normal,
+                axis - normal * axis.dot(normal),
+            )),
         };
         let inside: Vec<T> = match geom_brep::curve_face::cross(&span, &plane, band) {
             Ok(Crossings {

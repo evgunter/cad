@@ -4192,15 +4192,43 @@ mod curved_carrier_rows {
         assert!(matches!(read, UNREAD), "{read:?}");
     }
 
-    /// **The wall's own circle stored `1e9 m` off stays unread**: there the
-    /// stored offset's rounding puts each sampled point's raw residual past
-    /// the band, so a point read against the band alone would read the
-    /// circle off its own wall. Read past the noise the meter measured, no
-    /// point is off. Red where a point is read against the band alone.
+    /// **The wall's own circle on a tilted wall stored `1e9 m` down its
+    /// axis stays unread**: the wall's axis is off every world axis, so the
+    /// stored offset's rounding reaches each coordinate and puts a sampled
+    /// point's raw residual past the band (asserted), and a point read
+    /// against the band alone would read the circle off its own wall. Read
+    /// past the noise the meter measured, no point is off. The distance is
+    /// `1e9 m` at ε = 1e-9 and below, and grows with the band's zero past
+    /// it, so the raw residual stays past the band at every ε. (A wall
+    /// stored far along a world axis does not do it: the axial offset drops
+    /// out of the residual exactly.) Red where a point is read against the
+    /// band alone.
     #[test]
-    fn the_walls_own_circle_stored_a_billion_metres_off_stays_unread() {
-        let (wall, rim) = far_wall_and_rim(1e9, Point3::new(0.0, 0.0, 0.3), 0.5, 0.0);
+    fn the_walls_own_circle_on_a_tilted_wall_stored_a_billion_metres_off_stays_unread() {
+        let far = 1e9 * (band().zero() / 1e-9).max(1.0);
+        let axis = Vec3::new(0.3, 0.4, 0.75_f64.sqrt());
+        let seam = Vec3::new(axis.z, 0.0, -axis.x);
+        let centre = Point3::new(0.1, -0.2, 0.3);
+        let wall = geom::Surface::Cylinder {
+            frame: geom::Frame::new(centre - axis * far, axis, seam),
+            radius: 0.5,
+        };
+        let rim =
+            geom::Curve3::Circle(geom::Circle::new(geom::Frame::new(centre, axis, seam), 0.5));
         assert!(meter_refused(&rim, &wall), "the pose refuses by its meter");
+        assert!(
+            super::even_points(&rim, 0.0, 5)
+                .into_iter()
+                .any(|q| matches!(
+                    crate::validate::decide(
+                        "test_raw_residual",
+                        Margin::of(geom_brep::implicit::implicit_residual(&wall, q).abs()),
+                        band()
+                    ),
+                    Ok(Sign::Positive)
+                )),
+            "a sampled point's raw residual stands past the band"
+        );
         let read = conic_or_line_on(&rim, (0.0, core::f64::consts::TAU), &wall, band()).unwrap();
         assert!(matches!(read, UNREAD), "{read:?}");
     }
