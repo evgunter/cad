@@ -424,8 +424,7 @@ const NEUTRAL_STAND_IN: Mark = Mark {
 /// **The neutral palettes' failure site**: a full yellow, mixed strong
 /// over the rust stand-in so the faces a failure names light from it,
 /// and lighter and greener than the selection amber, so a site does not
-/// read as selected. Its worst pair (`tests/theme.rs`) is 0.103 in the
-/// dark palette and 0.125 in the light one.
+/// read as selected; `tests/theme.rs` holds it apart from all of them.
 const NEUTRAL_SITE: Mark = Mark {
     tint: Rgba8::opaque(255, 255, 0),
     strength: MixFraction::new(0.9).unwrap(),
@@ -690,8 +689,8 @@ const COLORBLIND_SAFE: Theme = Theme {
     },
     // A sky blue, strong: over the orange stand-in it lands on the
     // opposite side of the blue-yellow axis every dichromacy keeps some
-    // of, and lighter than the hover's deep blue. Its worst pair
-    // (`tests/theme.rs`) measures 0.0898.
+    // of, and lighter than the hover's deep blue (`tests/theme.rs` holds
+    // it apart).
     site: Mark {
         tint: Rgba8::opaque(0, 180, 255),
         strength: MixFraction::new(0.9).unwrap(),

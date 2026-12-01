@@ -393,6 +393,10 @@ pub struct ViewerApp {
     /// The failure-site patches the scene on screen was built with
     /// (`marks::site`): a scene is a function of these too.
     scene_site: BTreeSet<u32>,
+    /// **Where every failure's site is lit, this frame** (`marks::site`):
+    /// computed once, in [`ViewerApp::sync_scene`], and handed to the
+    /// scene, the edge lane, the hover and the failed rows.
+    site: marks::SiteMark,
     /// The placement preview `scene` was built under
     /// ([`ViewerApp::placement_preview`]), derived as the focus is.
     scene_placing: Option<crate::display::PreviewedPlacement>,
@@ -1037,6 +1041,7 @@ impl ViewerApp {
             scene_display: None,
             scene_focus: BTreeSet::new(),
             scene_site: BTreeSet::new(),
+            site: marks::SiteMark::default(),
             scene_placing: None,
             scene_fault: None,
             projection_fault: None,
@@ -1241,6 +1246,7 @@ impl ViewerApp {
         let display_revision = self.session.display().revision();
         let placing = self.placement_preview();
         let Some(index) = self.picks.index() else {
+            self.site = marks::SiteMark::default();
             return;
         };
         let marks::PanelFocus { lit: focus, note } = marks::panel_focus(
@@ -1250,14 +1256,16 @@ impl ViewerApp {
             self.step_edited,
         );
         self.step_note = note;
-        // Where each failure the picture stands in for stands, lit on its
-        // stand-ins: a function of the landed run, which the index draws.
+        // Where each failure stands, lit on the parts carrying the
+        // bodies it reads: a function of the landed pair, which the index
+        // draws, taken once for the frame.
         let view = self.session.display_view().placing(placing.clone());
-        let site = self
+        self.site = self
             .session
-            .evaluation()
-            .map(|run| marks::site(index, run, &view).faces)
+            .landed_pair()
+            .map(|(doc, run)| marks::site(index, doc, run, &view))
             .unwrap_or_default();
+        let site = self.site.faces.clone();
         if !rebuilt
             && self.scene_display == Some(display_revision)
             && self.scene_focus == focus
@@ -2666,6 +2674,7 @@ impl eframe::App for ViewerApp {
                     notation: &mut notation,
                     drafts: &mut self.drafts,
                     display: &display,
+                    site: &self.site,
                     toggles: &toggles,
                     tools: &mut self.tools,
                     part_chooser: &mut self.part_chooser,
@@ -2839,6 +2848,9 @@ pub(crate) struct ViewerBehavior<'a> {
     pub(crate) drafts: &'a mut Drafts,
     /// The display snapshot this frame draws and picks under.
     pub(crate) display: &'a DisplayView,
+    /// Where every failure's site is lit this frame
+    /// ([`ViewerApp::sync_scene`], `marks::site`).
+    pub(crate) site: &'a marks::SiteMark,
     /// Every show/hide toggle, read once over the committed document:
     /// what the View pane lists and the tree's and the Properties
     /// pane's checkboxes read.

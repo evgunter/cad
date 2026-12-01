@@ -299,9 +299,15 @@ pub(crate) fn failure_lines(
         }
         // Where the failure stands, every entry of its site: the ones the
         // viewport lights on a stand-in and the ones it cannot, said.
-        for line in site {
-            let followed = advisory_said_at(ui, 2, line, on_screen, theme);
+        for said in site {
+            let followed = advisory_said_at(ui, 2, &said.line, on_screen, theme);
             clicked.followed = clicked.followed.or(followed);
+            if let Some(unlit) = said.unlit {
+                ui.horizontal(|ui| {
+                    ui.add_space(nested_indent(ui, 3));
+                    ui.weak(unlit);
+                });
+            }
         }
     }
     if let Some(to) = &row.repair_at {
@@ -449,7 +455,10 @@ impl ViewerBehavior<'_> {
     /// The feature tree: one row per recipe node, with what the landed
     /// run said about it ([`feature_row_ui`]).
     pub(crate) fn features_ui(&mut self, ui: &mut egui::Ui) {
-        let rows = self.session.tree_rows();
+        let mut rows = self.session.tree_rows();
+        // A named site entry the picture lights nothing of is said with
+        // why, which only this frame's picture knows.
+        crate::marks::say_unlit(&mut rows, self.site);
         ui.horizontal(|ui| {
             ui.heading("Features");
             ui.label(format!("{} nodes", rows.len()));

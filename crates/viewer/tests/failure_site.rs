@@ -1,10 +1,11 @@
-//! **A failure's site is lit on its stand-ins, and said**
+//! **A failure's site is lit on the bodies it reads, and said**
 //! (`crates/viewer/README.md`, *What the picture shows*; GQ2): the
 //! entities a refused node's site names on the bodies it reads are lit in
-//! a lane of their own on those bodies' stand-ins ([`viewer::marks::site`]),
-//! a hover on one names the failure, the failed row says every entry of
-//! the site, the ones nothing can light among them, and the mark follows
-//! a free-moved stand-in as every mark does.
+//! a lane of their own on every drawn part carrying those bodies
+//! ([`viewer::marks::site`]), whichever reader the part answers; a hover
+//! on one names the failure; the failed row says every entry of the
+//! site, and why one lights nothing; and the mark follows a free-moved
+//! stand-in as every mark does.
 
 // Panicking is a test's failure mechanism (workspace lint note).
 #![allow(clippy::expect_used)]
@@ -77,11 +78,8 @@ fn patches(index: &PickIndex, node: RecipeNodeId) -> BTreeSet<u32> {
 
 /// `session`'s landed run's site mark, over its index.
 fn site(session: &DocSession, index: &PickIndex) -> viewer::marks::SiteMark {
-    viewer::marks::site(
-        index,
-        session.evaluation().expect("landed"),
-        &session.display_view(),
-    )
+    let (doc, run) = session.landed_pair().expect("landed");
+    viewer::marks::site(index, doc, run, &session.display_view())
 }
 
 /// **A pair's site lights its operand's faces on that operand's
@@ -92,9 +90,10 @@ fn site(session: &DocSession, index: &PickIndex) -> viewer::marks::SiteMark {
 /// the site flag on those corners alone; a hover on a lit face names the
 /// cut and its error; and the cut's row says every entry.
 ///
-/// *Breaks if* the site lights the wrong operand (a swapped side or a
-/// read mapped to the other stand-in), drops an entry, or the scene
-/// flags a patch the site does not name.
+/// *Breaks if* the site lights the wrong operand (a swapped side),
+/// drops an entry, or the scene flags a patch the site does not name. A
+/// read mapped to another drawn body is
+/// [`a_site_on_one_copy_is_lit_on_that_copy_alone`]'s.
 #[test]
 fn a_pair_cut_lights_its_tools_faces_on_its_stand_in() {
     let tol = Tol::witness();
@@ -136,7 +135,9 @@ fn a_pair_cut_lights_its_tools_faces_on_its_stand_in() {
         "nothing of the pocketed block is lit"
     );
     assert!(
-        mark.lit.values().all(|&failed| failed == cut),
+        mark.lit
+            .values()
+            .all(|failed| failed == &BTreeSet::from([cut])),
         "every lit entity is the cut's site"
     );
 
@@ -344,7 +345,8 @@ fn a_site_entry_nothing_lights_is_said_with_why() {
 /// edges of a 20 mm box in a space of its own refuses where two ends'
 /// feet cross, at one of the box's edges; the box is drawn as a stand-in
 /// for the fillet with that edge lit. Moved freely up 50 mm, every leg of
-/// the lit edge is drawn 50 mm up.
+/// the lit edge is drawn 50 mm up: under the preview, from the mark taken
+/// before it, and once committed.
 #[test]
 fn the_site_follows_a_free_moved_stand_in() {
     let tol = Tol::witness();
@@ -370,28 +372,253 @@ fn the_site_follows_a_free_moved_stand_in() {
         "the premise: the blend names an edge: {:?}",
         error.kind
     );
-    let before = site(&session, &common::plate_index(&session)).segments;
+    let index = common::plate_index(&session);
+    let mark = site(&session, &index);
+    let before = mark.segments(&index, &session.display_view());
     assert!(!before.is_empty(), "the premise: the edge is lit");
-
     let lift = 0.05;
+    let lifted = |after: &[[f32; 3]], when: &str| {
+        assert_eq!(after.len(), before.len(), "{when}: the same legs");
+        for (a, b) in before.iter().zip(after) {
+            let moved = [a[0], a[1], a[2] + lift as f32];
+            assert!(
+                moved.iter().zip(b).all(|(m, b)| (m - b).abs() < 1e-6),
+                "{when}: a leg at {a:?} is drawn at {b:?}, not lifted by {lift}"
+            );
+        }
+    };
     for op in [
         SessionOp::BeginFreeMove { node: body },
         SessionOp::PreviewFreeMove {
             node: body,
             frame: Frame::translation([0.0, 0.0, lift]),
         },
-        SessionOp::CommitFreeMove { node: body },
     ] {
         let outcome = session.perform(op.clone());
         assert!(outcome.refusal.is_none(), "{op:?}: {:?}", outcome.refusal);
     }
-    let after = site(&session, &common::plate_index(&session)).segments;
-    assert_eq!(after.len(), before.len(), "the same legs");
-    for (a, b) in before.iter().zip(&after) {
-        let moved = [a[0], a[1], a[2] + lift as f32];
-        assert!(
-            moved.iter().zip(b).all(|(m, b)| (m - b).abs() < 1e-6),
-            "a leg at {a:?} is drawn at {b:?}, not lifted by {lift}"
+    // The mark is taken once a frame; its legs are drawn under the
+    // frame's own display, so a preview moves them with no new mark.
+    lifted(&mark.segments(&index, &session.display_view()), "previewed");
+    let outcome = session.perform(SessionOp::CommitFreeMove { node: body });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    let index = common::plate_index(&session);
+    lifted(
+        &site(&session, &index).segments(&index, &session.display_view()),
+        "committed",
+    );
+}
+
+/// The cut of the block from the pocketed block, which refuses on the
+/// block's shell: the document and the cut.
+fn cut_of(
+    doc: &Doc<ProfileProgram>,
+    from: RecipeNodeId,
+    tool: RecipeNodeId,
+    tol: Tol,
+) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    common::inserted(
+        doc,
+        Node::Subtract {
+            from: from.into(),
+            tool: Bodies::spelled(vec![BodyRead::plain(Operand::from(tool))]),
+        },
+        tol,
+    )
+}
+
+/// A union of `members`, in order: the document and the union.
+fn union_of(
+    doc: &Doc<ProfileProgram>,
+    members: &[RecipeNodeId],
+    tol: Tol,
+) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    common::inserted(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(
+                members
+                    .iter()
+                    .map(|&m| BodyRead::plain(Operand::from(m)))
+                    .collect(),
+            ),
+        },
+        tol,
+    )
+}
+
+/// **A failure's operand is lit though its stand-in answers an earlier
+/// reader.** The cut fails; a union of the cut and one block half is
+/// poisoned through it, and reads that half first in document order;
+/// the fold of the two halves and the pocketed block then refuses at
+/// its third member. The half answers the poisoned union
+/// (`PickIndex::stands_in_for`), and the fold's site is lit on both
+/// halves all the same, five faces each, beside the cut's six.
+///
+/// *Breaks if* the site is read off the reader a stand-in answers
+/// rather than off every failed node (review of PR 7997, M1).
+#[test]
+fn a_failures_operand_is_lit_where_its_stand_in_answers_another_reader() {
+    let tol = Tol::witness();
+    let (doc, block, pocketed) = pocketed("site-two-readers", tol);
+    let (doc, cut) = cut_of(&doc, pocketed, block, tol);
+    let (doc, p) = world_block(&doc, [0.0, 0.0], [SIDE / 2.0, SIDE], SIDE, tol);
+    let (doc, q) = world_block(&doc, [SIDE / 2.0, 0.0], [SIDE / 2.0, SIDE], SIDE, tol);
+    let (doc, poisoned) = union_of(&doc, &[cut, p], tol);
+    let (doc, fold) = union_of(&doc, &[p, q, pocketed], tol);
+    let session = landed(doc, tol);
+    let run = session.evaluation().expect("landed");
+    assert!(
+        run.node_error(fold).is_some(),
+        "the premise: the fold refuses"
+    );
+    let index = common::plate_index(&session);
+    assert_eq!(index.stands_in_for(p, 0), Some(poisoned), "the premise");
+    let mark = site(&session, &index);
+    for half in [p, q] {
+        let lit = mark.faces.intersection(&patches(&index, half)).count();
+        assert_eq!(
+            lit, 5,
+            "five faces of {half:?} are lit, all but the shared wall"
         );
     }
+    assert!(
+        patches(&index, block).is_subset(&mark.faces),
+        "the cut's site stays lit"
+    );
+}
+
+/// **One body two failures read is lit for both.** The block is the
+/// cut's tool, which refuses on its shell, and the target of a 12 mm
+/// fillet of three of its edges, which refuses at one of them. The
+/// block's six faces are lit as the cut's site and the edge as the
+/// fillet's, and a hover on a lit face names the cut alone.
+///
+/// *Breaks if* a drawn body lights one failure's site only.
+#[test]
+fn a_body_two_failures_read_is_lit_for_both() {
+    let tol = Tol::witness();
+    let (doc, block, pocketed) = pocketed("site-two-failures", tol);
+    let (doc, cut) = cut_of(&doc, pocketed, block, tol);
+    let mut session = landed(doc, tol);
+    let edges = pncad::select::all_edges(session.evaluation().expect("landed"), block);
+    let fillet = common::session_insert(
+        &mut session,
+        SessionOp::AddFillet {
+            target: block,
+            radius: common::len(0.012),
+            selection: edges.into_iter().take(3).collect(),
+        },
+    );
+    session.pump();
+    let run = session.evaluation().expect("landed");
+    assert!(
+        run.node_error(cut).is_some() && run.node_error(fillet).is_some(),
+        "the premise: both refuse"
+    );
+    let index = common::plate_index(&session);
+    let mark = site(&session, &index);
+    assert_eq!(
+        mark.faces,
+        patches(&index, block),
+        "the cut's site: the block's faces"
+    );
+    assert!(
+        !mark.edges.is_empty(),
+        "the fillet's site: an edge of the block"
+    );
+    let failures: BTreeSet<RecipeNodeId> = mark.lit.values().flatten().copied().collect();
+    assert_eq!(
+        failures,
+        BTreeSet::from([cut, fillet]),
+        "both failures are lit"
+    );
+}
+
+/// **A site entry on one copy is lit on that copy alone.** Two
+/// placement copies of one extrude carry its names; the cut reads copy
+/// `a` as its tool and refuses on its shell. Copy `a`'s faces are lit
+/// and none of copy `b`'s, though every name resolves on both.
+///
+/// *Breaks if* an entry is lit on every drawn body its name resolves on
+/// rather than on the bodies carrying its read (review of PR 7997, m1).
+#[test]
+fn a_site_on_one_copy_is_lit_on_that_copy_alone() {
+    let tol = Tol::witness();
+    let (doc, _, pocketed) = pocketed("site-copies", tol);
+    let (doc, profile) = common::inserted(&doc, common::rectangle([0.0, 0.0], SIDE, SIDE), tol);
+    let (doc, extrude) = common::inserted(
+        &doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: common::len(SIDE),
+        },
+        tol,
+    );
+    let (doc, a) = common::inserted(&doc, common::world_place(Operand::Node(extrude)), tol);
+    let (doc, b) = common::inserted(&doc, common::world_place(Operand::Node(extrude)), tol);
+    let (doc, cut) = cut_of(&doc, pocketed, a, tol);
+    let session = landed(doc, tol);
+    assert!(
+        session
+            .evaluation()
+            .expect("landed")
+            .node_error(cut)
+            .is_some(),
+        "the premise: the cut refuses"
+    );
+    let index = common::plate_index(&session);
+    assert!(
+        !patches(&index, b).is_empty(),
+        "the premise: copy b is drawn"
+    );
+    let mark = site(&session, &index);
+    assert_eq!(mark.faces, patches(&index, a), "copy a's faces are lit");
+    assert!(
+        mark.faces.is_disjoint(&patches(&index, b)),
+        "nothing of copy b is lit"
+    );
+}
+
+/// **A named entry the picture lights nothing of is said with why.**
+/// The cut's tool is switched off: its six entries light nothing, each
+/// held as hidden, and said "lit nowhere: the body it lies on is
+/// hidden".
+///
+/// *Breaks if* an unlit named entry is said as a lit one is.
+#[test]
+fn a_named_entry_on_a_hidden_body_is_said_hidden() {
+    let tol = Tol::witness();
+    let (doc, block, pocketed) = pocketed("site-hidden", tol);
+    let (doc, cut) = cut_of(&doc, pocketed, block, tol);
+    let mut session = landed(doc, tol);
+    let outcome = session.perform(SessionOp::SetBodyOn {
+        node: block,
+        on: false,
+    });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    let index = common::plate_index(&session);
+    let mark = site(&session, &index);
+    assert!(mark.faces.is_empty(), "nothing is lit");
+    let why: Vec<viewer::marks::Unlit> = (0..6)
+        .map(|entry| *mark.unlit.get(&(cut, entry)).expect("each entry says why"))
+        .collect();
+    assert!(
+        why.iter().all(|&why| why == viewer::marks::Unlit::Hidden),
+        "{why:?}"
+    );
+    let mut rows = viewer::tree::rows(
+        session.committed_doc(),
+        session.evaluation(),
+        &viewer::parts::PartFiles::default(),
+    );
+    viewer::marks::say_unlit(&mut rows, &mark);
+    let RowStatus::Failed { site, .. } = &common::row_of(&rows, cut).status else {
+        panic!("the cut's row is failed");
+    };
+    assert!(
+        site.iter()
+            .all(|said| said.unlit == Some("lit nowhere: the body it lies on is hidden")),
+        "every entry says why it lights nothing: {site:?}"
+    );
 }

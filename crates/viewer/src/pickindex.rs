@@ -1714,7 +1714,7 @@ impl PickIndex {
     }
 
     /// [`PickIndex::scene_focused`], marking the patches in `site` — a
-    /// failure's site on its stand-ins (see [`crate::marks::site`]).
+    /// failure's site on the bodies it reads (see [`crate::marks::site`]).
     ///
     /// # Errors
     ///

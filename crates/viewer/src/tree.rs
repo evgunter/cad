@@ -166,11 +166,11 @@ pub enum RowStatus {
         carried: Vec<CarriedLine>,
         /// **Where the failure stands**, one line per entry of its site
         /// (`NodeErrorKind::site`, [`site_lines`]): every entry, the ones
-        /// the viewport lights on a stand-in and the ones it cannot, each
-        /// of those with why, so no entry is dropped
-        /// (`crates/viewer/README.md`, *What the picture shows*). Empty
-        /// for a failure that cites no entity.
-        site: Vec<Sentence>,
+        /// the viewport lights and the ones it cannot, each of those
+        /// with why, so no entry is dropped (`crates/viewer/README.md`,
+        /// *What the picture shows*). Empty for a failure that cites no
+        /// entity.
+        site: Vec<SiteSaid>,
     },
     /// The failure this row shows is not its own: it is downstream of
     /// a failure at `through`.
@@ -1300,6 +1300,19 @@ pub fn site_lines(doc: &Doc<ProfileProgram>, kind: &NodeErrorKind) -> Vec<Senten
         .collect()
 }
 
+/// **One site entry as the failed row says it**: its line
+/// ([`site_lines`]), and, for a named entry the picture lights nothing
+/// of, why (`crate::marks::Unlit::words`) — which only the frame's
+/// picture knows, so the tree leaves it `None` and the features pane
+/// fills it from the frame's `marks::SiteMark`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SiteSaid {
+    /// The entry, said.
+    pub line: Sentence,
+    /// Why it lights nothing, where it is named and does not.
+    pub unlit: Option<&'static str>,
+}
+
 /// One site entry, said ([`site_lines`]).
 struct SiteLine<'e>(&'e pncad::document::SiteEntry);
 
@@ -1404,7 +1417,10 @@ fn status_of(
         Standing::Failed(error, evaluation) => RowStatus::Failed {
             message: error.spoken(doc, evaluation),
             carried: carried_lines(doc, &error.kind, files),
-            site: site_lines(doc, &error.kind),
+            site: site_lines(doc, &error.kind)
+                .into_iter()
+                .map(|line| SiteSaid { line, unlit: None })
+                .collect(),
         },
     }
 }

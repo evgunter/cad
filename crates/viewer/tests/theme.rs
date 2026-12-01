@@ -434,6 +434,65 @@ fn a_site_under_a_state_mark_is_told_from_a_stand_in_under_it() {
     }
 }
 
+/// **A site is told under the other layers the shader draws it
+/// with**, in every palette its claim covers, across the shading range:
+/// a free-moved site-lit stand-in (stand-in, probe, site) from a
+/// free-moved stand-in (stand-in, probe), and a focused site-lit
+/// stand-in (stand-in, site, focus) from a focused stand-in (stand-in,
+/// focus), in `fs_main`'s order. Otherwise a site moved freely or under
+/// a focused feature lights nothing.
+#[test]
+fn a_site_is_told_under_the_probe_and_the_focus() {
+    for theme in Theme::ALL {
+        for (name, site, plain) in [
+            (
+                "free-moved",
+                vec![theme.stand_in, theme.probe, theme.site],
+                vec![theme.stand_in, theme.probe],
+            ),
+            (
+                "focused",
+                vec![theme.stand_in, theme.site, theme.focus],
+                vec![theme.stand_in, theme.focus],
+            ),
+        ] {
+            let (worst, at) = cvd::worst_layered_separation(theme, &site, &plain);
+            assert!(
+                worst >= cvd::MIN_SEPARATION,
+                "{}: a {name} site is only {worst:.4} from a {name} stand-in, {at}, under the \
+                 {:.4} bar",
+                theme.name,
+                cvd::MIN_SEPARATION,
+            );
+        }
+    }
+}
+
+/// **A site's edge is told from a held, a hovered and a selected
+/// edge**, each lane's tint over the plain edge colour
+/// (`gpu::lane_colour_wgsl`), in every palette its claim covers, across
+/// the shading range; a held edge wears the selection's colour
+/// (`Theme::held`). Otherwise a lit site edge reads as one a tool holds
+/// or the cursor is on.
+#[test]
+fn a_site_edge_is_told_from_the_pick_lanes() {
+    for theme in Theme::ALL {
+        for (name, lane) in [
+            ("held", theme.held()),
+            ("hovered", theme.hovered),
+            ("selected", theme.selected),
+        ] {
+            let (worst, at) = cvd::worst_layered_separation(theme, &[theme.site], &[lane]);
+            assert!(
+                worst >= cvd::MIN_SEPARATION,
+                "{}: a site edge is only {worst:.4} from a {name} edge, {at}, under the {:.4} bar",
+                theme.name,
+                cvd::MIN_SEPARATION,
+            );
+        }
+    }
+}
+
 /// **A committed profile is told from the preview drawn over it, by
 /// colour, in every palette and under every dichromacy the suite
 /// simulates.**

@@ -508,8 +508,8 @@ impl SceneMesh {
     pub const FLAG_STAND_IN: u32 = 8;
 
     /// The per-corner flag marking a patch a failure's site names
-    /// (`crate::marks::site`): a face on a stand-in where the failure it
-    /// stands in for stands, drawn in the site's own lane.
+    /// (`crate::marks::site`): a face of a drawn body a failed node
+    /// reads, where that failure stands, drawn in the site's own lane.
     pub const FLAG_SITE: u32 = 16;
 
     /// **The picture with no parts in it**: what a document that

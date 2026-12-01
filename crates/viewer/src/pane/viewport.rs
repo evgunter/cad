@@ -585,6 +585,15 @@ mod composed {
             &self.edges
         }
 
+        /// Add a failure's site lane: the lit edges' and vertices' legs
+        /// under this frame's display (`marks::SiteMark::segments`), the
+        /// faces being in the scene's corners (`ViewerApp::sync_scene`,
+        /// which took the mark once for the frame).
+        pub(crate) fn with_site(mut self, site: Vec<[f32; 3]>) -> Self {
+            self.edges.site = site;
+            self
+        }
+
         /// Add the lanes a pick implies nothing about — the committed
         /// profiles, the preview and its construction — which the pane
         /// composes itself.
@@ -690,11 +699,6 @@ mod composed {
                     (&mut highlight, &mut edges),
                 );
             }
-        }
-        // A failure's site on its stand-ins: the edges and vertices here,
-        // the faces in the scene's corners (`ViewerApp::sync_scene`).
-        if let Some(run) = session.evaluation() {
-            edges.site = marks::site(index, run, display).segments;
         }
         Composed { highlight, edges }
     }
@@ -1307,6 +1311,11 @@ impl ViewerBehavior<'_> {
             self.drafts,
             self.profile_was_drawn.create,
             self.row_was_hovered,
+        )
+        .with_site(
+            on_screen
+                .map(|index| self.site.segments(index, self.display))
+                .unwrap_or_default(),
         );
         let landed = self.session.landed_pair().map(|(doc, _)| doc);
         // A hover on a stand-in names the node it stands in for, and one
@@ -1315,12 +1324,10 @@ impl ViewerBehavior<'_> {
             .zip(landed)
             .and_then(|(index, doc)| marks::stand_in_said(index, doc, self.session.hover()))
         {
-            let site = on_screen
-                .zip(self.session.landed_pair())
-                .and_then(|(index, (doc, run))| {
-                    let mark = marks::site(index, run, self.display);
-                    marks::site_said(&mark, run, doc, self.session.hover())
-                });
+            let site = self
+                .session
+                .landed_pair()
+                .and_then(|(doc, run)| marks::site_said(self.site, run, doc, self.session.hover()));
             response.clone().on_hover_text(match site {
                 Some(site) => format!("{said}; {site}"),
                 None => said,
