@@ -12364,7 +12364,10 @@ mod presentation_rows {
                 .with_class(edge(1), class),
             );
             let (local, away) = (both_rims_and_vertex_1(), Local::default());
-            let short = (-1e-6, 1e-6);
+            // Short enough that the cone's carrier reads zero over the
+            // rim's side: `1e-6` at the default ε, less at a tighter one.
+            let short = 1e-6_f64.min(1e3 * Tol::witness().eps());
+            let short = (-short, short);
             let (x, y) = (
                 cell_keyed(1, &f, &local, short, short),
                 cell_keyed(2, &g, &away, (-0.1, 0.1), v),
@@ -25550,6 +25553,21 @@ mod margin_reach_rows {
     /// seam.
     #[test]
     fn a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike() {
+        // Pinned red at 1e-12: under a seam the plane through the edge
+        // splits the fold above the band there
+        // (`work/embed/the-plane-arm-splits-a-seam-fold-at-1-2-times-the-band-at-1e-12`).
+        test_utils::pinned_red::row(
+            geom_core::Tol::witness().eps(),
+            &[1e-12],
+            "the fold under a seam",
+            &["Some(Seam) above the band", "Split"],
+            a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike_row,
+        );
+    }
+
+    /// The row [`a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike`]
+    /// runs, under its pin.
+    fn a_crease_under_the_carrier_and_under_the_bisecting_plane_decides_alike_row() {
         use crate::EdgeClass as C;
         let phi = |times: f64| (times * band().escalate()).asin();
         for class in [
@@ -25691,7 +25709,9 @@ mod margin_reach_rows {
     /// turns this row over.
     #[test]
     fn a_flat_strip_inside_the_band_of_its_plate_refuses() {
-        let (width, sine) = (1e-7_f64, 5e-5_f64);
+        // The ruling's strip at the default ε, `1e-7` wide; a hundred ε
+        // at any other, so that it stands in the band as that one does.
+        let (width, sine) = (100.0 * geom_core::Tol::witness().eps(), 5e-5_f64);
         let phi = sine.asin();
         let o = [0.0; 3];
         let class = crate::EdgeClass::Crease(geom_brep::Convexity::Concave);
@@ -25778,7 +25798,9 @@ mod margin_reach_rows {
     /// turns this row over.
     #[test]
     fn a_curling_sliver_inside_the_band_of_its_plate_refuses() {
-        let (r, s, phi) = (1e-3_f64, 1e-4_f64, 2e-8_f64);
+        // The ruling's sliver at the default ε, still leaving at `2e-8`;
+        // at twenty ε at any other, twice that band as there.
+        let (r, s, phi) = (1e-3_f64, 1e-4_f64, 20.0 * geom_core::Tol::witness().eps());
         let c = (1.0 - s * s).sqrt();
         let n = va([-c, s, 0.0]);
         let foot = [r, 0.0, 0.0];
