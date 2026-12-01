@@ -950,7 +950,7 @@ pub(crate) mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let quarter = NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
@@ -1058,7 +1058,7 @@ pub(crate) mod tests {
                         geom::Surface::Sphere { radius, .. },
                     ) => {
                         let widest = sphere_face_widest_cos(body, s.face, surface).unwrap();
-                        sphere_grid_steps(target, *radius, widest)
+                        sphere_grid_steps(target, radius.get(), widest)
                     }
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },
@@ -1074,7 +1074,7 @@ pub(crate) mod tests {
                         },
                     ) => torus_grid_steps(target, *major_radius, *minor_radius),
                     (Reads::Iso(_), geom::Surface::Cylinder { radius, .. }) => {
-                        (sagitta_step(target, *radius), f64::INFINITY)
+                        (sagitta_step(target, radius.get()), f64::INFINITY)
                     }
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },

@@ -7020,7 +7020,8 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 // of every boundary-edge box cannot
                                 // cross the boundary, so one exact
                                 // witness extends to the whole circle.
-                                let (foot, rho) = sphere_plane_circle(center, radius.get(), normal, s);
+                                let (foot, rho) =
+                                    sphere_plane_circle(center, radius.get(), normal, s);
                                 let circle = crate::separating::Circle {
                                     frame: frame.with_origin(foot),
                                     radius: rho,

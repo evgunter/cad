@@ -178,8 +178,8 @@ pub(crate) mod records;
 pub(crate) mod reduce;
 pub(crate) mod refusal_routes;
 pub use refusal_routes::{
-    BooleanDecision, Coincide, CrossingDecision, DeclarationRead, LeverArm,
-    SectorRung, SelfCheck, Settling, SphereQuestion, TorusConvention, WallRung,
+    BooleanDecision, Coincide, CrossingDecision, DeclarationRead, LeverArm, SectorRung, SelfCheck,
+    Settling, SphereQuestion, TorusConvention, WallRung,
 };
 pub(crate) mod sectors;
 mod shell_witness;

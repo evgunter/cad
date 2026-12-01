@@ -5323,7 +5323,7 @@ pub(super) mod tests {
                 (
                     Surface::Sphere {
                         frame: geom::Frame::new(far, axis, u_ref),
-                        radius: scale,
+                        radius: geom::Radius::fixture(scale),
                     },
                     Analytic::Sphere {
                         radius: scale,
@@ -5378,7 +5378,7 @@ pub(super) mod tests {
                 (
                     Surface::Cylinder {
                         frame: geom::Frame::new(far, axis, u_ref),
-                        radius: scale,
+                        radius: geom::Radius::fixture(scale),
                     },
                     Analytic::Cylinder { radius: scale },
                 ),
@@ -6548,7 +6548,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let row = crate::chart_table::ChartRow::Analytic(
             crate::chart_table::AnalyticRow::new(&sphere, 1.0).unwrap(),

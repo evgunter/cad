@@ -207,7 +207,12 @@ fn along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>, slop: Slop) -> ([
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            (b - origin, axis.normalize(), 1.0, radius.get() * radius.get())
+            (
+                b - origin,
+                axis.normalize(),
+                1.0,
+                radius.get() * radius.get(),
+            )
         }
         _ => unreachable!("the search's partners are cylinders and cones"),
     };
@@ -865,7 +870,7 @@ fn clear_of(k: &Frame, partner: &Surface<f64>) -> f64 {
             }
             .distance(k.apex)
                 - radius.get())
-                .abs();
+            .abs();
             let aperture = (d.dot(k.a).abs().acos() - k.alpha).abs() * lever;
             apex.min(aperture)
         }

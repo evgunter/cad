@@ -504,7 +504,7 @@ fn two_faces_refusing_differently_report_the_first_in_arena_order() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let cone = || Surface::Cone {
         frame: geom::Frame::new(
@@ -521,7 +521,7 @@ fn two_faces_refusing_differently_report_the_first_in_arena_order() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 3.0,
+        radius: geom::Radius::fixture(3.0),
     };
 
     let clean = washer();

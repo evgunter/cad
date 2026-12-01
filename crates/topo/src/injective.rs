@@ -2970,7 +2970,10 @@ fn pose_frame(
 }
 
 /// The sphere of `radius` about `frame`'s origin, charted in it.
-fn posed_sphere(frame: &geom::Frame<Interval>, radius: geom::Radius<Interval>) -> Surface<Interval> {
+fn posed_sphere(
+    frame: &geom::Frame<Interval>,
+    radius: geom::Radius<Interval>,
+) -> Surface<Interval> {
     Surface::Sphere {
         frame: *frame,
         radius,
@@ -7902,7 +7905,11 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
         ) => {
             let (center, axis) = (sphere_frame.origin(), sphere_frame.axis());
             let (s, c) = b.sin_cos();
-            Some(ring(sphere_frame, center + axis * (radius.get() * s), radius.get() * c))
+            Some(ring(
+                sphere_frame,
+                center + axis * (radius.get() * s),
+                radius.get() * c,
+            ))
         }
         (
             &Surface::Cylinder {

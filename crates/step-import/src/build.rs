@@ -2943,7 +2943,7 @@ mod tests {
         };
         let cylinder = |origin: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, u_ref),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let face = |id: u64| FaceSpec {
             id,
@@ -3395,7 +3395,7 @@ mod tests {
         };
         let wall = |origin: Point3<f64>| Surface::Cylinder {
             frame: geom::Frame::new(origin, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         SolidSpec {
             id: 1,
@@ -3478,7 +3478,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0),
         };
         let p = Point3::new(1.0, 4.0, 5.0);
         let rulings = generators_through(&cylinder, p);

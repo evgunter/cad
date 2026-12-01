@@ -121,8 +121,9 @@ fn assert_crossing_rows(rows: &[topo::Coincidence], (a, b): (&Body<f64>, &Body<f
     // What the rows cite: each face pair is two unit cylinder walls,
     // one of each operand, and both relations are recorded for each.
     let wall = |body: &Body<f64>, f| {
-        body.face_surface(f)
-            .is_ok_and(|s| matches!(s, topo::Surface::Cylinder { radius, .. } if radius.get() == 1.0))
+        body.face_surface(f).is_ok_and(
+            |s| matches!(s, topo::Surface::Cylinder { radius, .. } if radius.get() == 1.0),
+        )
     };
     for r in &crossing {
         let (fa, fb) = r.face_pair().expect("checked above");

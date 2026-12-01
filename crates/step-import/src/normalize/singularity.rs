@@ -1128,7 +1128,7 @@ mod side_through_a_pole {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let use_ = |edge, forward| EdgeUse { edge, forward };
         let read = Read::of(crate::interpret::FileBand::with_run(1e-9, 1e-9, 10.0).unwrap());
@@ -1265,7 +1265,7 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0),
                 },
             )]),
             band_seams: Default::default(),
@@ -1392,7 +1392,7 @@ mod meetings_are_the_kernels {
         let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let Some(chart) = Chart::of(&sphere) else {
             unreachable!("a sphere has a chart")
@@ -1523,7 +1523,7 @@ mod meetings_are_the_kernels {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         }
     }
 
@@ -1752,7 +1752,7 @@ mod a_wrap_edge_landing_where_the_loop_passes_twice {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0),
                 },
             )]),
             band_seams: Default::default(),

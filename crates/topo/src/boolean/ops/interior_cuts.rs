@@ -114,9 +114,14 @@ fn cut_in<T: Decide + AtRestPolicy>(
         // (`a_cone_with_a_ball_or_a_cone_in_every_order`).
         geom::Surface::Torus { .. }
         | geom::Surface::Cylinder { .. }
-        | geom::Surface::Cone { .. } => {
-            loop_cut_in((operand, face), (center, radius.get()), x, y, sections, band)?
-        }
+        | geom::Surface::Cone { .. } => loop_cut_in(
+            (operand, face),
+            (center, radius.get()),
+            x,
+            y,
+            sections,
+            band,
+        )?,
         _ => None,
     })
 }
@@ -153,9 +158,7 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
         band,
     ) {
         Ok(geom_brep::SectionRead::Built(section)) => section,
-        Err(
-            geom_brep::SectionError::Escalated(diag),
-        ) => return Err(esc(diag)),
+        Err(geom_brep::SectionError::Escalated(diag)) => return Err(esc(diag)),
         // The cut-in asks the pair it was handed, over the operation's
         // region: a lane or region it was not handed is its own defect.
         Err(geom_brep::SectionError::WrongLane { .. }) => {

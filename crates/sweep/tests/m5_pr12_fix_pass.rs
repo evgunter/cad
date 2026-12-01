@@ -353,7 +353,10 @@ fn f4_an_oblique_trihedron_builds_and_passes_tier_3() {
                 let ((t0, t1), carrier) = (curve.params(), curve.carrier());
                 let surface = f.body.face_surface(corner).unwrap();
                 let lift = Interval::from_f64;
-                let (ci, si) = (carrier.map_scalar(lift), surface.map_scalar(geom_core::lift::Stated(&lift)));
+                let (ci, si) = (
+                    carrier.map_scalar(lift),
+                    surface.map_scalar(geom_core::lift::Stated(&lift)),
+                );
                 let (i0, i1) = (lift(t0), lift(t1));
                 let image = geom_brep::chart_pcurve_over(&ci, i0, i1, &si, band)
                     .unwrap_or_else(|e| panic!("half-edge {he:?}: the Interval row: {e:?}"));

@@ -1104,7 +1104,10 @@ fn curved_interior_placement<T: Decide>(
         }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            let carrier = SphereCarrier { center, radius: radius.get() };
+            let carrier = SphereCarrier {
+                center,
+                radius: radius.get(),
+            };
             sphere_face_containment(body, face, carrier, q, band, cut)
         }
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {

@@ -822,7 +822,7 @@ mod kernel {
         /// `ExtrudeError`'s arms, for the `Extrude/` rows.
         pub(super) const EXTRUDE_ERROR: ExtrudeError = [
             Band, EmptyProfile, DegenerateExtrusion, NegativeDepth, ObliqueExtrusion,
-            ExtrusionEscalated, CosurfaceEscalated, SliverJoin, SliverRim,
+            ExtrusionEscalated, CosurfaceEscalated, SliverJoin, SliverRim, WallRadius,
             SmoothJoinRefuted, Op, NotFinished,
         ];
     }
@@ -832,7 +832,7 @@ mod kernel {
         pub(super) const REVOLVE_ERROR: RevolveError = [
             Band, EmptyProfile, NonFiniteAxis, UnderflowedAxis, DegenerateAxis, AxisEscalated, Turn,
             DegenerateAngle, FullRangeAngle, AngleEscalated, VertexCrossesAxis,
-            SliverRadius, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
+            SliverRadius, WallRadius, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
             NonManifoldAxisContact, AxisGapEscalated, HoleTouchesAxis, VoidInsertion,
             CosurfaceEscalated, SliverJoin, SliverRim, SmoothJoinRefuted,
             PinnedRunStation, Op, NotFinished,
@@ -888,7 +888,8 @@ mod kernel {
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
             ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, NonpositiveSize,
-        SizeBeyondRange, ComputedSize, CornerRing, UnsupportedChain, UnsupportedGeometry,
+        SizeBeyondRange, ComputedSize, CornerRing, BallRadius, UnsupportedChain,
+        UnsupportedGeometry,
         BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
             RingClearance, WhollyInside, Op, Join,
         ];
@@ -2098,6 +2099,14 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "WallRadius",
+            E::WallRadius {
+                loop_index: 0,
+                segment_index: 3,
+                refusal: geom::RadiusRefusal::Band(named("surface_radius_positive")),
+            },
+        ),
+        (
             "SliverRim(bend)",
             E::SliverRim {
                 loop_index: 0,
@@ -2161,6 +2170,14 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 loop_index: 0,
                 vertex_index: 3,
                 source: diag(),
+            },
+        ),
+        (
+            "WallRadius",
+            E::WallRadius {
+                loop_index: 0,
+                segment_index: 3,
+                refusal: geom::RadiusRefusal::Band(diag()),
             },
         ),
         (
@@ -4084,6 +4101,13 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::CornerRing {
                 vertex,
                 source: escalated("torus_tube_positive"),
+            },
+        ),
+        (
+            "BallRadius",
+            E::BallRadius {
+                at: EntityId::Vertex(vertex),
+                source: escalated("surface_radius_positive"),
             },
         ),
         (

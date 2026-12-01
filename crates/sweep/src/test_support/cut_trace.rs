@@ -95,7 +95,8 @@ pub fn assert_no_cut_trace(label: &str, r: &BooleanResult<f64>, operands: [&Body
         for p in [point(u), mid, point(v)] {
             let d = p - c;
             assert!(
-                across.dot(d).abs() <= 1e-9 * radius.get().max(1.0) && seam.dot(d) >= -1e-9 * radius.get(),
+                across.dot(d).abs() <= 1e-9 * radius.get().max(1.0)
+                    && seam.dot(d) >= -1e-9 * radius.get(),
                 "{label}: {e:?} lies inside its sphere face off the face's own seam: a point at \
                  {p:?}"
             );

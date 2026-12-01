@@ -182,7 +182,11 @@ fn off_surface(p: Point3<f64>, s: &Surface<f64>) -> f64 {
     match *s {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
-            about(p, origin, axis).1.sub(Dd::of(radius.get())).value().abs()
+            about(p, origin, axis)
+                .1
+                .sub(Dd::of(radius.get()))
+                .value()
+                .abs()
         }
         Surface::Cone {
             frame, half_angle, ..

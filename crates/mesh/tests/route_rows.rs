@@ -417,7 +417,7 @@ fn wider_in_band(s: &Surface<f64>) -> Surface<f64> {
             );
             Surface::Cylinder {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                radius: radius + in_band(),
+                radius: geom::Radius::fixture(radius.get() + in_band()),
             }
         }
         _ => unreachable!("the poisoned face is a cylinder wall"),
@@ -588,7 +588,7 @@ fn poisoned_ellipse_wall() -> (Body<f64>, topo::FaceKey) {
         topo::construction::FaceSurface::New {
             surface: Surface::Cylinder {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                radius: radius + in_band(),
+                radius: geom::Radius::fixture(radius.get() + in_band()),
             },
             sense,
         },

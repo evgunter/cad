@@ -1448,7 +1448,7 @@ mod review_probes {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         }
     }
 
@@ -1596,7 +1596,7 @@ mod review_probes {
                 match surface {
                     Surface::Cylinder { frame, radius, .. } => {
                         let axis = frame.axis();
-                        assert!((radius - 1.0).abs() < 1e-12, "radius {radius}");
+                        assert!((radius.get() - 1.0).abs() < 1e-12, "radius {radius:?}");
                         assert!(axis.dot(Vec3::new(0.0, 0.0, 1.0)).abs() > 1.0 - 1e-12);
                     }
                     other => panic!("the cylinder arm promotes to a cylinder: {other:?}"),
@@ -1737,7 +1737,7 @@ mod review_probes {
             match surface {
                 Surface::Sphere { frame, radius, .. } => {
                     let (center, axis) = (frame.origin(), frame.axis());
-                    assert!((radius - 2.0).abs() < 1e-12, "radius {radius}");
+                    assert!((radius.get() - 2.0).abs() < 1e-12, "radius {radius:?}");
                     assert!(
                         (center - Point3::origin()).norm() < 1e-12,
                         "centre {center:?}"

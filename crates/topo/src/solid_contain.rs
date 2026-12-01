@@ -1054,7 +1054,12 @@ fn face_geo_arms<T: Decide>(
                     region,
                     sense: f.sense(),
                 }),
-                None => partial_wall(body, face, (geom::Line { origin, dir: axis }, radius.get()), band),
+                None => partial_wall(
+                    body,
+                    face,
+                    (geom::Line { origin, dir: axis }, radius.get()),
+                    band,
+                ),
             }
         }
         &Surface::Cone {

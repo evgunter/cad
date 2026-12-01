@@ -5057,9 +5057,9 @@ fn pair_over_its_span<T: Decide>(
             what: "the plane meets the cone in a line pair over the old edge but not over \
                    the new one",
         })),
-        Err(
-            geom_brep::SectionError::Escalated(source),
-        ) => Err(ReplaceFaceError::Escalated { source }),
+        Err(geom_brep::SectionError::Escalated(source)) => {
+            Err(ReplaceFaceError::Escalated { source })
+        }
         Err(e) => Err(refused(crate::offset_derive::SectionVerdict::Closed(e))),
     }
 }
@@ -6473,7 +6473,12 @@ mod moved_radius_rows {
     fn escalates_at_interval(old: &Surface<f64>, d: f64, radius: f64, z: f64) -> bool {
         let iv = Interval::from_f64;
         matches!(
-            moved_at(&old.map_scalar(geom_core::lift::Stated(&iv)), iv(d), iv(radius), iv(z)),
+            moved_at(
+                &old.map_scalar(geom_core::lift::Stated(&iv)),
+                iv(d),
+                iv(radius),
+                iv(z)
+            ),
             Err(None)
         )
     }
@@ -6620,7 +6625,12 @@ mod moved_radius_rows {
         };
         assert!(escalates_at_interval(&cone, max, 1.0, 1.0), "cone parallel");
         let iv = Interval::from_f64;
-        let control = moved_at(&cylinder.map_scalar(geom_core::lift::Stated(&iv)), iv(0.25), iv(1.0), iv(0.0));
+        let control = moved_at(
+            &cylinder.map_scalar(geom_core::lift::Stated(&iv)),
+            iv(0.25),
+            iv(1.0),
+            iv(0.0),
+        );
         assert!(
             matches!(control, Ok(Some(r)) if r.lo() <= 1.25 && 1.25 <= r.hi()),
             "the control: {control:?}"

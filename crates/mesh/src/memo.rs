@@ -1381,7 +1381,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0),
             },
             sense: true,
             loops: vec![vec![edge(1.0, [10, 11, 12]), edge(2.0, [12, 13, 10])]],
@@ -1452,7 +1452,7 @@ mod tests {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0),
                 }
             },
             [true, true, true],
@@ -1461,7 +1461,7 @@ mod tests {
             "a surface parameter",
             |f| {
                 if let Surface::Cylinder { radius, .. } = &mut f.surface {
-                    *radius *= 2.0;
+                    *radius = geom::Radius::fixture(radius.get() * 2.0);
                 }
             },
             [false, true, true],
@@ -1736,7 +1736,7 @@ mod tests {
         );
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let image = |start, end| {

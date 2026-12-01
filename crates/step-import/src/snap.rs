@@ -1048,7 +1048,7 @@ mod tests {
         };
         let surface = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), y, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let solid = SolidSpec {
             id: 1,
@@ -1103,7 +1103,7 @@ mod tests {
         };
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let face = |id: u64, record: u64, edges: &[u64]| crate::entities::FaceSpec {
             id,
@@ -1182,7 +1182,7 @@ mod tests {
                 Vec3::new(theta.sin(), theta.cos(), 0.0),
                 Vec3::new(theta.cos(), -theta.sin(), 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let (_, moved_by) = coaxial(&kept, &moved, &reach);
         let least = theta * (0.5 + 1.25_f64.sqrt());
@@ -1261,7 +1261,7 @@ mod snapped_frame_rows {
     fn a_carry_keeps_the_doors_bits_and_refuses_a_seam_along_its_new_axis() {
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5),
         };
         let from = Line {
             origin: Point3::new(1.0, 2.0, 0.0),

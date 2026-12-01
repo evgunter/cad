@@ -441,7 +441,7 @@ mod tests {
         };
         let surface = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), y, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let face = |id: u64, record: u64, sense: bool, edges: [u64; 2]| crate::entities::FaceSpec {
             id,

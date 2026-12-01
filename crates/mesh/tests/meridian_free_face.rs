@@ -45,7 +45,7 @@ fn x_axis() -> Vec3<f64> {
 fn sphere(r: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        radius: r,
+        radius: geom::Radius::fixture(r),
     }
 }
 
@@ -224,7 +224,7 @@ fn a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind() {
     }
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let body = one_circle_cut(&rim(1.0, 1.0), cylinder, Some(plane(1.0, true)));
     assert_refuses_meridian_free("one-rim cylinder face", &body, SurfaceKind::Cylinder, 0.05);

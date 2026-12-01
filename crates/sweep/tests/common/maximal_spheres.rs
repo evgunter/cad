@@ -61,7 +61,8 @@ pub fn assert_spheres_maximal(label: &str, result: &Body<f64>, operands: &[&Body
         let (Some(p), Some(m)) = (sphere(e, true), sphere(e, false)) else {
             continue;
         };
-        let same = (0..3).all(|i| (p.0[i] - m.0[i]).abs() < 1e-9) && (p.1.get() - m.1.get()).abs() < 1e-9;
+        let same =
+            (0..3).all(|i| (p.0[i] - m.0[i]).abs() < 1e-9) && (p.1.get() - m.1.get()).abs() < 1e-9;
         if !same {
             continue;
         }

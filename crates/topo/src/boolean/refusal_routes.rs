@@ -43,11 +43,11 @@ use crate::contact::GlueClass;
 
 use crate::face_normal::NormalDecision;
 use geom_brep::PlaneRung;
+pub use geom_brep::TorusConvention;
 pub use geom_brep::curve_face::line_quadric::WallRung;
 use geom_brep::curve_face::plane_crossing::ConicRootFault;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_brep::sector_shape::SectorRung;
-pub use geom_brep::TorusConvention;
 
 /// The proximity lever as a literal, for `concat!`: the move a
 /// coincidence every verdict of which passes names.

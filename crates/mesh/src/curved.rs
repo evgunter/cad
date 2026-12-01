@@ -1252,7 +1252,10 @@ mod tests {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let sphere = Surface::Sphere { frame, radius: 1.0 };
+        let sphere = Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(1.0),
+        };
         let band = Surface::Torus {
             frame,
             major_radius: 0.3,

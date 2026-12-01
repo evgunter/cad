@@ -943,8 +943,14 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     let mut bases = Vec::with_capacity(runs.len());
     let (seed, bottom_face, anchor) = if profile::is_full_turn(outer) {
         let seed = body.mvfs(qs[0] + ctx.sweep.w, true)?;
-        let turn =
-            sweep_full_turn(&mut body, ctx, (0, &outer[0]), seed.r#loop, qs[0], bottom_cap)?;
+        let turn = sweep_full_turn(
+            &mut body,
+            ctx,
+            (0, &outer[0]),
+            seed.r#loop,
+            qs[0],
+            bottom_cap,
+        )?;
         bases.push(LoopBase {
             hes: vec![turn.near_in_wall],
         });
