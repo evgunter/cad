@@ -1,0 +1,35 @@
+a listed indirect site the census no longer finds: boolean/ops.rs: carried: pending
+a listed indirect site the census no longer finds: census.rs: meeting_point: a.p0 + a.dir * s
+a listed indirect site the census no longer finds: census.rs: meeting_point: e.p0 + e.dir * ((f.origin - e.p0).dot(f.normal) / along)
+a listed indirect site the census no longer finds: contain.rs: face_placement: on_plane
+a listed indirect site the census no longer finds: pcurves/collapsed_side_rows.rs: joint: DescribedChart::of(surface).unwrap()
+a listed indirect site the census no longer finds: pcurves/collapsed_side_rows.rs: joint_at: DescribedChart::of(surface).unwrap()
+a listed indirect site the census no longer finds: pcurves/mint.rs: net_closes_as: name
+a listed indirect site the census no longer finds: props.rs: resolution_runs: faces
+a listed indirect site the census no longer finds: props.rs: resume_to: &wanted
+a listed indirect site the census no longer finds: props.rs: walk_set: &open
+a listed indirect site the census no longer finds: ring_path.rs: spline_crossings: 
+a listed indirect site the census no longer finds: ring_path/spline_wall.rs: reach: 
+a site names the const `FRAME_RADIUS`, not declared a carrier: torus_region.rs: FRAME_RADIUS
+a site names the const `GAP`, not declared a carrier: boolean/point_touch.rs: GAP
+a site names the const `KAPPA`, not declared a carrier: boolean/point_touch.rs: KAPPA
+a site names the const `MOVED_RADIUS`, not declared a carrier: replace_face.rs: MOVED_RADIUS
+a site names the const `NAME`, not declared a carrier: pcurves/decision.rs: NAME
+a site names the const `SIDE`, not declared a carrier: boolean/point_touch.rs: SIDE
+an indirect site not listed: boolean/join.rs: conic_section_frame_at: sa
+an indirect site not listed: boolean/join.rs: plane_torus_frame: sa
+an indirect site not listed: boolean/ops/interior_cuts.rs: closing_meridians: name
+an indirect site not listed: boolean/ops/interior_cuts.rs: read_loop_tube: name
+an indirect site not listed: boolean/section_cert.rs: cone_torus: f
+an indirect site not listed: boolean/slit.rs: walls_inside: (RIDER_WALL_BEND_ACROSS, RIDER_WALL_BEND_ACROSS_STRADDLE)
+an indirect site not listed: boolean/torus_frame_rows.rs: the_frame_takes_the_section_tables_answer_through_the_production_path: &sp
+an indirect site not listed: census.rs: meeting_point: a.p0 + a.dir.get() * s
+an indirect site not listed: census.rs: meeting_point: e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along)
+an indirect site not listed: contain.rs: face_placement_charted: on_plane
+an indirect site not listed: pcurves/decision.rs: turn_at_reach: (NAME, "pcurve_singular_turn_straddle")
+an indirect site not listed: pcurves/sheet_apex_rows.rs: joint: DescribedChart::of(surface)
+an indirect site not listed: props.rs: drum_runs: &faces
+an indirect site not listed: props.rs: mass_properties_closed_form_of: faces
+an indirect site not listed: props.rs: refine_batch: &reads
+an indirect site not listed: torus_region.rs: on_the_sheet: row
+source the reader does not walk: live.rs:2470: neither a `#[path = …]` mount nor an `include!` of a data file: let Some(rest) = l.trim().strip_prefix("#[path = \"") else {

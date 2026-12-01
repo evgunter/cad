@@ -342,3 +342,62 @@ fn filleted_block(n: usize, tol: Tol) -> Body<f64> {
         }
     }
 }
+
+/// **A turn on the mark between stored edges, refused on head inside a
+/// cover's own lift** (found by the decision tally, C13): the sphere and
+/// cone of `a_swept_cusp_is_legal_at_rest`'s wire case, revolved whole.
+/// `validate_geometric` passes on head and on the merge base; on head
+/// its escalation log holds a `pcurve_singular_turn` refusal the merge
+/// base's does not, and the merge base decides no singular turn at all.
+#[test]
+fn a_cusp_bodys_validate_logs_a_turn_refusal() {
+    use profile::{Open, Profile, SketchPlane, Start};
+    let tol = Tol::witness();
+    let loop_: profile::ProfileLoop<f64> = Open
+        .at(Point2::new(0.0, 1.0))
+        .angle(std::f64::consts::FRAC_PI_2, tol)
+        .unwrap()
+        .line(std::f64::consts::SQRT_2 - 1.0, tol)
+        .unwrap()
+        .turn(-3.0 * std::f64::consts::FRAC_PI_4, tol)
+        .unwrap()
+        .line(1.0, tol)
+        .unwrap()
+        .cusp()
+        .tangent_arc_to(Start, tol)
+        .unwrap()
+        .into();
+    let profile = Profile::new(SketchPlane::xy(), vec![loop_]).validate(tol).unwrap();
+    let axis = sweep::RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: geom_core::Vec2::new(0.0, 1.0),
+    };
+    let (built, read) = geom_core::k_stats::detached(|| {
+        sweep::revolve(&profile, axis, sweep::Revolution::Full, tol).unwrap()
+    });
+    report("revolve", "built", &read);
+    let body: &Body<f64> = &built.body;
+    let (valid, read) = geom_core::k_stats::detached(|| topo::validate_geometric(body, tol));
+    report("validate_geometric", &format!("{valid:?}"), &read);
+    let (marks, read) = geom_core::k_stats::detached(|| topo::contact_marks(body, tol).is_ok());
+    report("contact_marks", &format!("ok={marks}"), &read);
+}
+
+fn report(door: &str, outcome: &str, read: &geom_core::k_stats::Detached) {
+    let read = read.recorded();
+    println!(
+        "CUSP {door}: {outcome}; {} verdicts, {} escalations",
+        read.verdicts.len(),
+        read.escalations.len()
+    );
+    for e in &read.escalations {
+        println!("CUSP   escalation {}: {e:?}", e.predicate());
+    }
+    for v in read
+        .verdicts
+        .iter()
+        .filter(|v| v.predicate == "pcurve_singular_turn" || v.predicate == "pcurve_singular_sheet")
+    {
+        println!("CUSP   verdict {} {:?}", v.predicate, v.sign);
+    }
+}
