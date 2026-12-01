@@ -23,8 +23,17 @@ run selects some crates only), known by the test harness among a
 package's artifacts; a pin of a crate checked only as a dependency, or
 not at all, is not read. The conic's own module is not counted.
 
-`--check` compares the count per file with the pins and exits 1 where
-they differ; `--write` rewrites the pins from the census (every package
+THE FRAME MINTS: `clippy.toml` also disallows the frame mints that
+square raw directions with no decision. Each library root denies the
+lint outside tests, but a function-level `#[expect]` written for a
+centre read silences a mint beside it too. So their production uses are
+held as well, apart from the centre reads, per file and per mint
+(`scripts/gates/frame-mint-doors.counts`): the door bodies that build a
+frame from them by design, and the test-support fixtures compiled into
+a library. A new use anywhere is red.
+
+`--check` compares both censuses with their pins and exits 1 where they
+differ; `--write` rewrites both pins from the census (every package
 must have been checked); `--selftest` runs the comparison on planted
 diagnostics.
 """
@@ -36,14 +45,21 @@ import sys
 HOME = "crates/geom/src/curves/conic.rs"
 LINT = "clippy::disallowed_methods"
 # The frame mints `clippy.toml` also disallows. They are not reads of a
-# conic's centre, and production does not reach them at all (each library
-# root denies the lint outside tests), so they are no pin's business here.
+# conic's centre; their production uses are held apart, at their own pins
+# (the module docs).
 FRAME_MINTS = (
     "`geom::Frame::new`",
     "`geom::Curve3::circle`",
     "`geom::Ellipse::anchored`",
     "`geom_core::RigidMotion::squared`",
     "`geom_core::RigidMotion::squared_about`",
+)
+MINT_PINS = "scripts/gates/frame-mint-doors.counts"
+MINT_HEADER = (
+    "# Production uses of the frame mints clippy.toml disallows, per file and\n"
+    "# mint, as clippy reports them (scripts/conic_centre_census.py): the door\n"
+    "# bodies that build a frame from them by design, and the test-support\n"
+    "# fixtures compiled into a library. A pin only falls; a new use is red.\n"
 )
 HEADER = (
     "# Production reads of a conic's centre doors per file, as clippy\n"
@@ -55,8 +71,10 @@ HEADER = (
 
 
 def census(lines):
-    """(reads per file, crate directories checked) from cargo's JSON lines."""
+    """(reads per file, crate directories checked, frame-mint uses per
+    `file mint`) from cargo's JSON lines."""
     seen = collections.Counter()
+    mint_seen = collections.Counter()
     crates = set()
     for line in lines:
         line = line.strip()
@@ -78,19 +96,26 @@ def census(lines):
         diag = msg["message"]
         if (diag.get("code") or {}).get("code") != LINT:
             continue
-        if any(mint in diag.get("message", "") for mint in FRAME_MINTS):
-            continue
         kind = msg["target"]["kind"][0]
         if kind not in ("lib", "bin", "rlib", "cdylib", "proc-macro"):
             continue
+        mint = next((m for m in FRAME_MINTS if m in diag.get("message", "")), None)
         for span in diag["spans"]:
             if span["is_primary"]:
-                seen[(span["file_name"], span["line_start"], span["column_start"])] += 1
+                at = (span["file_name"], span["line_start"], span["column_start"])
+                if mint:
+                    mint_seen[(*at, mint.strip("`"))] += 1
+                else:
+                    seen[at] += 1
     reads = collections.Counter()
     for (file, _, _), times in seen.items():
         if times >= 2 and file != HOME and file.startswith("crates/"):
             reads[file] += 1
-    return reads, crates
+    mints = collections.Counter()
+    for (file, _, _, mint), times in mint_seen.items():
+        if times >= 2 and file.startswith("crates/"):
+            mints[f"{file} {mint}"] += 1
+    return reads, crates, mints
 
 
 def read_pins(path):
@@ -102,19 +127,23 @@ def read_pins(path):
     return pins
 
 
-def compare(reads, crates, pins):
-    """The lines that say where the census and the pins differ."""
-    def held(file):
-        return any(file.startswith(c) for c in crates)
+def compare(reads, crates, pins, what="production read(s) of a conic's centre doors"):
+    """The lines that say where the census and the pins differ. A key is a
+    file, or a file and a mint; it is held where its file is."""
+    def held(key):
+        return any(key.startswith(c) for c in crates)
 
     out = []
-    for file in sorted(set(reads) | set(pins)):
-        if not held(file):
+    for key in sorted(set(reads) | set(pins)):
+        if not held(key):
             continue
-        got, want = reads.get(file, 0), pins.get(file, 0)
+        got, want = reads.get(key, 0), pins.get(key, 0)
         if got != want:
-            out.append(f"{file}: {got} production read(s) of a conic's centre doors, pinned at {want}")
+            out.append(f"{key}: {got} {what}, pinned at {want}")
     return out
+
+
+MINT_WHAT = "production use(s) of a frame mint"
 
 
 def selftest():
@@ -140,19 +169,24 @@ def selftest():
         *twice(HOME, 7),
     ]
     pins = {"crates/geom/src/a.rs": 1, "crates/topo/src/unchecked.rs": 4}
+    door = mint("crates/geom/src/frame.rs", 9)
+    mint_pins = {"crates/geom/src/frame.rs geom::Frame::new": 1}
+    clean = [*clean, *door, message("crates/geom/src/b.rs", 60, "lib", "use of a disallowed method `geom::Frame::new`")]
     cases = [
-        ("a clean census, a test-only read, the home module and an unchecked crate's pin", clean, pins, False),
+        ("a clean census, a test-only read and a test-only mint, the home module and an unchecked crate's pin", clean, pins, False),
         ("a new production read", [*clean, *twice("crates/geom/src/a.rs", 40)], pins, True),
         ("a read in a file with no pin", [*clean, *twice("crates/geom/src/b.rs", 1)], pins, True),
         ("a pinned read that has gone", [clean[0], *clean[3:]], pins, True),
-        ("a frame mint's use, which is no centre read", [*clean, *mint("crates/geom/src/b.rs", 1)], pins, False),
+        ("a new frame mint's use", [*clean, *mint("crates/geom/src/b.rs", 1)], pins, True),
+        ("a pinned door body that has gone", [x for x in clean if x not in door], pins, True),
     ]
     for name, lines, pins_, red in cases:
-        reads, crates = census(lines)
-        if bool(compare(reads, crates, pins_)) != red:
+        reads, crates, mints = census(lines)
+        bad = compare(reads, crates, pins_) + compare(mints, crates, mint_pins, MINT_WHAT)
+        if bool(bad) != red:
             print(f"conic_centre_census selftest: {name}: expected {'red' if red else 'green'}", file=sys.stderr)
             return 1
-    print("conic_centre_census selftest OK: passes a clean census with a test-only read, the home module and an unchecked crate's pin; fires on a new production read, a read in an unpinned file and a pinned read that has gone; counts no frame mint")
+    print("conic_centre_census selftest OK: passes a clean census with a test-only read and a test-only mint, the home module and an unchecked crate's pin; fires on a new production read, a read in an unpinned file, a pinned read that has gone, a new frame mint's use and a pinned door body that has gone")
     return 0
 
 
@@ -160,22 +194,32 @@ def main(argv):
     if "--selftest" in argv:
         return selftest()
     pins_path = argv[argv.index("--pins") + 1] if "--pins" in argv else "scripts/gates/conic-centre-reads.counts"
-    reads, crates = census(sys.stdin)
+    mint_pins_path = argv[argv.index("--mint-pins") + 1] if "--mint-pins" in argv else MINT_PINS
+    reads, crates, mints = census(sys.stdin)
     if not crates:
         print("conic_centre_census: no package in the diagnostics read, so nothing was counted, which is not a pass", file=sys.stderr)
         return 1
     if "--write" in argv:
         body = "".join(f"{f} {n}\n" for f, n in sorted(reads.items()))
         pathlib.Path(pins_path).write_text(HEADER + body)
-        print(f"conic_centre_census: wrote {sum(reads.values())} reads in {len(reads)} files")
+        mint_body = "".join(f"{k} {n}\n" for k, n in sorted(mints.items()))
+        pathlib.Path(mint_pins_path).write_text(MINT_HEADER + mint_body)
+        print(f"conic_centre_census: wrote {sum(reads.values())} reads in {len(reads)} files, and {sum(mints.values())} frame-mint uses")
         return 0
     bad = compare(reads, crates, read_pins(pins_path))
+    mint_bad = compare(mints, crates, read_pins(mint_pins_path), MINT_WHAT)
+    for line in mint_bad:
+        print(line)
+    if mint_bad:
+        print("ERROR: a frame mint is used in production where its pins do not hold it (above): decide the frame (RigidMotion::from_axis_and_reference, from_aim_and_reference) or state it about a held axis (RigidMotion::squared_about_stated), and lower the pin of a use that has gone", file=sys.stderr)
     for line in bad:
         print(line)
-    if bad:
+    if bad or mint_bad:
+        if not bad:
+            return 1
         print("ERROR: a conic's centre door is read in production where the pins do not hold it (above): read where the conic is through its readings (crates/geom/src/curves/conic.rs), and lower the pin of a read that has gone", file=sys.stderr)
         return 1
-    print(f"conic_centre_census OK: {sum(reads.values())} production reads of a conic's centre doors in {len(reads)} files, each at its pin ({len(crates)} crates checked)")
+    print(f"conic_centre_census OK: {sum(reads.values())} production reads of a conic's centre doors in {len(reads)} files, each at its pin, and {sum(mints.values())} frame-mint uses at theirs ({len(crates)} crates checked)")
     return 0
 
 

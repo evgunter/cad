@@ -83,7 +83,7 @@ tie-break kept.
 
 ## The narrowing
 
-**First half, done** (`onehome/narrow-frame-mints`): `Frame::new`, `Curve3::circle` and `Ellipse::anchored` are in `clippy.toml`'s `disallowed-methods`, each with the door to use. Each library root's `#![cfg_attr(not(test), deny(clippy::disallowed_methods))]` makes a production use an error. Tests and `test-support` fixtures keep the raw constructors, under an `allow` on each fixture module and an `#[expect]` on the two fixtures in production files. One production use stands, under an `#[expect]` on its row: `geom_brep::newell_plane` (`work/onehome/newell-plane-squares-its-normal-and-reference-undecided.md`).
+**First half, done** (`onehome/narrow-frame-mints`): `Frame::new`, `Curve3::circle` and `Ellipse::anchored` are in `clippy.toml`'s `disallowed-methods`, each with the door to use. Each library root's `#![cfg_attr(not(test), deny(clippy::disallowed_methods))]` makes a production use an error. Tests and `test-support` fixtures keep the raw constructors, under an `allow` on each fixture module and an `#[expect]` on the two fixtures in production files. One library use stands outside them, under an `#[expect]` on its row: `geom_brep::newell_plane`, which is test-support, compiled only under `cfg(any(test, feature = "test-support"))` (`work/onehome/newell-plane-squares-its-normal-and-reference-undecided.md`).
 
 **Second half, done** (`onehome/decided-mint-stated-read`): the inline spelling `Frame::of_motion(&RigidMotion::squared(..))` is `Frame::new` under another name, and the ban does not see it. Each site carries or decides its directions. The census of production sites:
 
@@ -105,4 +105,4 @@ holds, moves or decides.
 
 ## Closed
 
-Both halves are done (`## The narrowing`). The one production raw mint left is `geom_brep::newell_plane`, under its own row (`work/onehome/newell-plane-squares-its-normal-and-reference-undecided.md`).
+Both halves are done (`## The narrowing`). No production code mints a frame raw. The one raw mint left in a library is the test-support `geom_brep::newell_plane`, under its own row (`work/onehome/newell-plane-squares-its-normal-and-reference-undecided.md`). The frame mints' remaining library uses (the door bodies and the test-support fixtures) are pinned per file in `scripts/gates/frame-mint-doors.counts`, so a new one is red even under an `#[expect]` written for something else.

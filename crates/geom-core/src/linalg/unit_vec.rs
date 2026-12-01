@@ -827,6 +827,39 @@ impl<T: Real> UnitVec3<T> {
     pub fn checked(v: Vec3<T>) -> Self {
         Self::kept_or_squared(v).0
     }
+
+    /// **A direction the caller holds unit, held**: the door a frame's
+    /// axis enters [`RigidMotion::squared_about_stated`](super::RigidMotion::squared_about_stated)
+    /// through where the caller holds it as a bare vector it made unit (a
+    /// squared normal, the cross of a square pair, a rigid map's image).
+    /// Nothing is decided, and nothing is poisoned that squaring would
+    /// not poison:
+    ///
+    /// - certified points of a plain enclosure ([`Real::stated_point`])
+    ///   that state a direction unit within its own rounding
+    ///   ([`UnitVec3::stated`]) are kept as the points, so the frame door
+    ///   reads them as it reads any stated direction;
+    /// - elsewhere a direction unit to rounding keeps its bits, as
+    ///   [`UnitVec3::checked`] keeps them;
+    /// - and any other is squared ([`UnitVec3::squared`]): at a point
+    ///   scalar one past `√ε`, and at an enclosure kind a box whose
+    ///   bracket of `v·v − 1` misses zero, which a point box of a rounded
+    ///   unit vector sometimes is and which `checked` would poison.
+    #[must_use]
+    pub fn held(v: Vec3<T>) -> Self {
+        let stated = || {
+            UnitVec3::stated(Vec3::new(
+                v.x.stated_point()?,
+                v.y.stated_point()?,
+                v.z.stated_point()?,
+            ))
+        };
+        if stated().is_some() || matches!(Self::measured(v), Measured::Kept) {
+            Self(v)
+        } else {
+            Self::squared(v)
+        }
+    }
 }
 
 impl UnitVec3<f64> {
@@ -1245,6 +1278,63 @@ mod tests {
 mod interval_tests {
     use super::{Band, Decide, Real, Sign, UnitVec3, UnitVec3Error, Vec3};
     use crate::interval::Interval;
+    use crate::real::Bounds;
+
+    /// **A held direction is never poisoned where squaring would not
+    /// poison it** ([`UnitVec3::held`]): over 2,000 drawn directions,
+    /// each squared at `f64` and lifted as a point box, the held one is
+    /// the point box bit for bit, where [`UnitVec3::checked`] poisons
+    /// some (a point box of a rounded unit vector whose bracket of
+    /// `v·v − 1` misses zero; asserted, so the row keeps its reach). At
+    /// `f64` a direction unit to rounding keeps its bits, and one past
+    /// `√ε` is squared, not poisoned. Red against `held` spelled as
+    /// `checked`.
+    #[test]
+    fn a_held_direction_keeps_a_stated_point_and_squares_the_rest() {
+        let bits =
+            |v: Vec3<Interval>| [v.x, v.y, v.z].map(|x| (x.lo().to_bits(), x.hi().to_bits()));
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut draw = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            #[allow(clippy::cast_precision_loss, reason = "a draw in [-1, 1)")]
+            let x = (seed >> 11) as f64 / (1_u64 << 52) as f64 - 1.0;
+            x
+        };
+        let mut checked_poisons = 0_u32;
+        for _ in 0..2_000 {
+            let w = Vec3::new(draw(), draw(), draw());
+            if w.norm() < 0.1 {
+                continue;
+            }
+            let unit = w.normalize();
+            let point = unit.map(Interval::from_f64);
+            assert_eq!(
+                bits(UnitVec3::held(point).get()),
+                bits(point),
+                "a stated unit point is held as the point, at {unit:?}"
+            );
+            if UnitVec3::checked(point).get().x.is_poison() {
+                checked_poisons += 1;
+            }
+            assert_eq!(
+                UnitVec3::held(unit).get().to_array().map(f64::to_bits),
+                unit.to_array().map(f64::to_bits),
+                "f64, unit to rounding: its bits"
+            );
+            let long = w * 3.0;
+            assert_eq!(
+                UnitVec3::held(long).get().to_array().map(f64::to_bits),
+                long.normalize().to_array().map(f64::to_bits),
+                "f64, past the squaring's reach: squared"
+            );
+        }
+        assert!(
+            checked_poisons > 0,
+            "checked poisons no point box: the row cannot tell held from it"
+        );
+    }
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()

@@ -1872,13 +1872,13 @@ fn frame_seam<T: Decide>(
 /// which `pt_axis_in_plane` decided in the plane, so the pair is square
 /// to rounding and nothing is left to degenerate. The frame is the one the pair states
 /// about `w` held as the section's unit
-/// ([`UnitVec3::checked`](geom_core::UnitVec3::checked),
+/// ([`UnitVec3::held`](geom_core::UnitVec3::held),
 /// [`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)).
 fn section_circle<T: Real>(center: Point3<T>, (w, u): (Vec3<T>, Vec3<T>), radius: T) -> Curve3<T> {
     Curve3::Circle(geom::Circle::new(
         Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             center,
-            geom_core::UnitVec3::checked(w),
+            geom_core::UnitVec3::held(w),
             u,
         )),
         radius,

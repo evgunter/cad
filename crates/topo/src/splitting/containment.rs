@@ -1952,14 +1952,14 @@ pub(crate) fn loop_reach<T: Decide>(
 /// schedule decided in the loop's plane, levered over its extent
 /// (`point_in_arc_loop_arm`, [`walk_schedule`]): the frame they state
 /// about the normal held as the caller's unit
-/// ([`geom_core::UnitVec3::checked`],
+/// ([`geom_core::UnitVec3::held`],
 /// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
 /// read at an enclosure scalar kept. The decision is the schedule's, so
 /// nothing is decided again here.
 fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> geom::Frame<T> {
     geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
         q,
-        geom_core::UnitVec3::checked(normal),
+        geom_core::UnitVec3::held(normal),
         d,
     ))
 }

@@ -2954,7 +2954,7 @@ type ChartRect = ((f64, f64), (f64, f64));
 /// across it, each normalized. The vectors are enclosures of the exact
 /// unit frame the stored ones normalize to, so every reading in the pose
 /// holds for that exact chart of the sphere: the frame is stated about
-/// the axis's enclosure held ([`geom_core::UnitVec3::checked`],
+/// the axis's enclosure held ([`geom_core::UnitVec3::held`],
 /// [`geom_core::RigidMotion::squared_about_stated`]). `None` where either
 /// does not normalize.
 fn pose_frame(
@@ -2969,7 +2969,7 @@ fn pose_frame(
     let a = unit(axis)?;
     let x = unit(u_ref - a * u_ref.dot(a))?;
     Some(geom::Frame::of_motion(
-        &geom_core::RigidMotion::squared_about_stated(c, geom_core::UnitVec3::checked(a), x),
+        &geom_core::RigidMotion::squared_about_stated(c, geom_core::UnitVec3::held(a), x),
     ))
 }
 

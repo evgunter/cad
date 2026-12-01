@@ -1185,7 +1185,7 @@ fn deferred_carrier(
 /// `radial` is a direction the caller already decided off the axis
 /// (`checked_direction`), so the frame is the one the pair states about
 /// the normal, unit by the pair's squareness and held as such
-/// ([`UnitVec3::checked`](geom_core::UnitVec3::checked),
+/// ([`UnitVec3::held`](geom_core::UnitVec3::held),
 /// [`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)),
 /// its stated-point read kept.
 fn meridian(
@@ -1196,7 +1196,7 @@ fn meridian(
     Curve3::Circle(geom::Circle::new(
         geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             center,
-            geom_core::UnitVec3::checked(radial.cross(axis)),
+            geom_core::UnitVec3::held(radial.cross(axis)),
             radial,
         )),
         radius,

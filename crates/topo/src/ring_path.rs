@@ -544,14 +544,14 @@ impl<T: Real> Path<T> {
 /// `a × b`, whose sine the path decided positive, levered over the arc
 /// (`split_ring_path_span`), and `a`, one end's direction from the
 /// centre: the frame they state about the axis held as the unit it was
-/// squared to ([`geom_core::UnitVec3::checked`],
+/// squared to ([`geom_core::UnitVec3::held`],
 /// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
 /// read at an enclosure scalar kept. The decision is the path's own, so
 /// nothing is decided again here.
 fn great_circle<T: Real>(centre: Point3<T>, axis: Vec3<T>, a: Vec3<T>) -> geom::Frame<T> {
     geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
         centre,
-        geom_core::UnitVec3::checked(axis),
+        geom_core::UnitVec3::held(axis),
         a,
     ))
 }
@@ -584,7 +584,7 @@ fn parallel<T: Decide>(
             // The caller's unit axis, turned by an exact sign, held.
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 centre,
-                geom_core::UnitVec3::checked(normal),
+                geom_core::UnitVec3::held(normal),
                 u,
             )),
             radius,

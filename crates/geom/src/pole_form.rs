@@ -26,7 +26,7 @@ use crate::Curve3;
 /// seam, or a radial the caller decided off the axis), so nothing is
 /// decided here: the frame is the one they state about the normal
 /// `axis × d`, unit by the pair's squareness and held as such
-/// ([`UnitVec3::checked`], [`RigidMotion::squared_about_stated`]), its
+/// ([`UnitVec3::held`], [`RigidMotion::squared_about_stated`]), its
 /// stated-point read kept.
 pub fn sphere_meridian<T: Real>(
     center: Point3<T>,
@@ -38,7 +38,7 @@ pub fn sphere_meridian<T: Real>(
     Curve3::Circle(crate::Circle::new(
         crate::Frame::of_motion(&RigidMotion::squared_about_stated(
             center,
-            UnitVec3::checked(axis.cross(d)),
+            UnitVec3::held(axis.cross(d)),
             axis,
         )),
         radius,

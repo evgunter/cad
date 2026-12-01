@@ -96,10 +96,13 @@
 //!
 //! - [`RigidMotion::squared`] — a stated axis over its length and a
 //!   stated reference's part square to it over its own, poison where
-//!   either is zero: the door a frame derived from two directions
-//!   enters through;
-//! - [`RigidMotion::squared_about`] — the same about a unit axis the
-//!   caller already holds, the axis kept bit for bit;
+//!   either is zero; [`RigidMotion::squared_about`], the same about a
+//!   unit axis the caller already holds, the axis kept bit for bit.
+//!   Both are banned in production (`clippy.toml`): a frame there is a
+//!   decided mint's or the next door's;
+//! - [`RigidMotion::squared_about_stated`] — `squared_about` with
+//!   stated directions read as `squared` reads them: the production door
+//!   for a frame about an axis the caller holds;
 //! - [`RigidMotion::with_origin`] and [`RigidMotion::carried_by`] — a
 //!   frame placed elsewhere, or its image under a motion;
 //! - [`RigidMotion::reversed`], [`RigidMotion::reversed_as_difference`],
@@ -2053,11 +2056,19 @@ impl<T: Decide> RigidMotion<T> {
     /// Evaluation order (fixed, D9): the residual
     /// `reference − aim·(reference·aim)` decided, then the frame the
     /// pair states ([`Self::squared_about_stated`]): `u` the residual's
-    /// normalize and `v = aim × u`, with `w` the aim itself; where the aim
-    /// and the reference are stated points at an enclosure scalar, the
-    /// `f64` frame read by its enclosure, as every frame door reads them.
-    /// The decision is this door's; the frame is the frame door's, so a
-    /// decided frame and a squared one are one frame wherever both stand.
+    /// normalize and `v = aim × u`; where the aim and the reference are
+    /// stated points at an enclosure scalar, `u` and `v` the `f64`
+    /// frame's read by its enclosure, as every frame door reads them.
+    /// `w` is the aim verbatim at every scalar: the held door's stated
+    /// read would replace it with the `f64` squaring's axis read by its
+    /// enclosure, which can stand off the aim's own bits, so the frame's
+    /// axis and the one the caller holds beside it would part. The
+    /// frame so built is rigid to its rounding at the scalar (the
+    /// measure [`Self::check_rigid`] and the enclosure kinds' admission
+    /// read); a point box of a rounded unit aim encloses no unit vector,
+    /// so no frame keeping it verbatim encloses a rotation exactly, as
+    /// none did before the stated read. The decision is this door's; `u`
+    /// and `v` are the frame door's.
     ///
     /// # Errors
     ///
@@ -2073,7 +2084,10 @@ impl<T: Decide> RigidMotion<T> {
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
         Self::residual(aim, reference, site, band)?;
-        Ok(Self::squared_about_stated(origin, aim, reference))
+        Ok(Self {
+            w: aim,
+            ..Self::squared_about_stated(origin, aim, reference)
+        })
     }
 
     /// **A raw axis and a raw reference**: the spine-and-radial
@@ -2774,6 +2788,75 @@ mod tests {
         assert!(
             narrower > 0,
             "the stated read narrower than the squaring at the scalar nowhere: the row cannot tell them apart"
+        );
+    }
+
+    /// **The aim door keeps a point-box aim as its `w`**
+    /// ([`RigidMotion::from_aim_and_reference`]): over 2,000 drawn aims,
+    /// each squared at `f64` and lifted as a point box (a stored unit
+    /// direction read into the lane), and a stated reference, the frame's
+    /// `w` is the aim bit for bit, its `u` and `v` the held door's stated
+    /// read ([`RigidMotion::squared_about_stated`]), and the frame is
+    /// rigid to its rounding at the scalar (the enclosure kinds'
+    /// admission, [`RigidMotion::measured_frame`], keeps every bit). The
+    /// held door's own `w` stands off the aim on some draws, so the row
+    /// reaches the case. Red against the aim door returning the held
+    /// door's frame whole.
+    #[test]
+    fn the_aim_door_keeps_a_point_box_aim_as_its_axis() {
+        let lift = |v: Vec3<f64>| v.map(Interval::from_f64);
+        let ends = |c: UnitVec3<Interval>| {
+            let v = c.get();
+            [v.x, v.y, v.z].map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+        };
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut draw = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            #[allow(clippy::cast_precision_loss, reason = "a draw in [-1, 1)")]
+            let x = (seed >> 11) as f64 / (1_u64 << 52) as f64 - 1.0;
+            x
+        };
+        let mut moved = 0_u32;
+        for _ in 0..2_000 {
+            let w = Vec3::new(draw(), draw(), draw());
+            let u = Vec3::new(draw(), draw(), draw());
+            if w.norm() < 0.1 || w.normalize().cross(u).norm() < 0.1 {
+                continue;
+            }
+            let o = Point3::new(draw(), draw(), draw()).map(Interval::from_f64);
+            let aim = UnitVec3::held(lift(w.normalize()));
+            assert_eq!(
+                ends(aim),
+                lift(w.normalize())
+                    .to_array()
+                    .map(|x| (x.lo().to_bits(), x.hi().to_bits())),
+                "the aim is the point box"
+            );
+            let decided =
+                RigidMotion::from_aim_and_reference(o, aim, lift(u), SITE, band()).unwrap();
+            let held = RigidMotion::squared_about_stated(o, aim, lift(u));
+            assert_eq!(ends(decided.w), ends(aim), "w is the aim, at {w:?}");
+            assert_eq!(
+                (ends(decided.u), ends(decided.v)),
+                (ends(held.u), ends(held.v)),
+                "u and v are the stated read, at {w:?}"
+            );
+            let admitted =
+                RigidMotion::measured_frame(o, decided.u.get(), decided.v.get(), decided.w.get());
+            assert_eq!(
+                [admitted.u, admitted.v, admitted.w].map(ends),
+                [decided.u, decided.v, decided.w].map(ends),
+                "rigid to its rounding, at {w:?}"
+            );
+            if ends(held.w) != ends(aim) {
+                moved += 1;
+            }
+        }
+        assert!(
+            moved > 0,
+            "the held door's w is the aim on every draw: the row cannot see the case"
         );
     }
 
