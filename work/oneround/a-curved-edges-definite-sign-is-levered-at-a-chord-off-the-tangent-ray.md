@@ -83,3 +83,5 @@ Reports: `analysis/oneround/sector-departure/review-report.md` on
   its consumers then act on as "never part"). Which reading a pinch, a cone
   corner and an overlap corner are owed, over which extent, is part of this
   row's unit.
+
+**At the dihedral wedge too (the first review of PR 7262, NOTE 2; added 2026-12-01).** A dome's equator reads `Crease` at margin 1.0 on main and on the turn lever's head alike: the lever from below is 2.0, the diameter, folded with the sphere's curvature arm 1, where no point of the face stands more than 0.7071 off the other's tangent plane. The reviewer could not build a band-flat curved pose (the revolve door merges an arc that lies within the band of its chord), so this is the over-lever shown at a definite margin, not a wrong verdict. The Zero's lever at these doors is measured from the edge's middle while its datum is read at each station (the second review's N4): the same row.

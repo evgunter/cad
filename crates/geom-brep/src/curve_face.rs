@@ -719,6 +719,10 @@ pub mod composite;
 // `test-support`).
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
 pub mod conic_oracle;
 pub mod conic_quadric;
 pub mod cross;

@@ -888,8 +888,8 @@ mod kernel {
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
             ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, NonpositiveSize,
-            SizeBeyondRange, UnsupportedChain, UnsupportedGeometry, BodyNotIntact,
-            NotFinished, Carry, SurgeryInvariant,
+        SizeBeyondRange, ComputedSize, CornerRing, UnsupportedChain, UnsupportedGeometry,
+        BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
             RingClearance, WhollyInside, Op, Join,
         ];
     }
@@ -982,7 +982,7 @@ mod kernel {
             SectionLoopMixed, SectionLoopUndecided, CutInvariant, Corrupt, LineageRow,
             Band, Euler, SectionEndEscalated, SectionUnresolved, Section, OpenConicChord,
             SectionInvariant, SectionUnwalked, SectionUnarmed, RunImageNotYet,
-            SingularTurn, RunImageIncidence, RingIslandUnread,
+            SingularTurn, RunImageIncidence, RingIslandUnread, DegeneratePath,
             RunEdgeCarrierUnsupported,
             TangentChordEscalated, TangentChordBendEscalated, TangentChordRefuted,
             SectionCrossings, SectionDepartureGrazes, SectionArcTangent,
@@ -1273,7 +1273,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             }
             welded(levels)
         }
-        NodeErrorKind::Boolean(_) => Forward::Unwelded(UNWELDED_BOOLEAN),
+        NodeErrorKind::Boolean { .. } => Forward::Unwelded(UNWELDED_BOOLEAN),
         NodeErrorKind::NotFinished { .. } | NodeErrorKind::UnfinishedLeaf { .. } => {
             Forward::RenderedIn("crates/editor-core/tests/refusal_concision_at_rest.rs")
         }
@@ -2735,6 +2735,22 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 },
             ),
             (
+                "DegeneratePath",
+                J::DegeneratePath {
+                    face,
+                    site: "split_ring_path_parallel_seam",
+                    cause: geom_core::UnitVec3Error::Degenerate,
+                },
+            ),
+            (
+                "DegeneratePath(NonFiniteLength)",
+                J::DegeneratePath {
+                    face,
+                    site: "split_ring_path_parallel_seam",
+                    cause: geom_core::UnitVec3Error::NonFiniteLength,
+                },
+            ),
+            (
                 "RunEdgeCarrierUnsupported",
                 J::RunEdgeCarrierUnsupported {
                     face,
@@ -2783,7 +2799,10 @@ fn split() -> Vec<(String, NodeErrorKind)> {
     let boolean_join = join_arms().map(|(n, e)| {
         row(
             &format!("Boolean/Join/{n}"),
-            NodeErrorKind::Boolean(topo::BooleanError::from(e)),
+            NodeErrorKind::Boolean {
+                error: Box::new(topo::BooleanError::from(e)),
+                site: Box::default(),
+            },
         )
     });
     let shell = ShellKey::default();
@@ -4069,6 +4088,21 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "ComputedSize",
+            E::ComputedSize {
+                at: EntityId::Edge(edge),
+                size: sweep::blend::arms::ArmSize::Spine,
+                refusal: geom_core::Size::new(f64::INFINITY).unwrap_err(),
+            },
+        ),
+        (
+            "CornerRing",
+            E::CornerRing {
+                vertex,
+                source: escalated("torus_tube_positive"),
+            },
+        ),
+        (
             "UnsupportedChain",
             E::UnsupportedChain {
                 edge,
@@ -4179,7 +4213,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::Blend {
                 verb: BlendKind::Fillet,
                 error: e,
-                edge: None,
+                site: Box::default(),
             },
         )
     })
@@ -5601,13 +5635,16 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::FoldStep {
                 member: 2,
                 read: editor_core::VarId::new(0, tagged(2)),
-                refusal: Box::new(NodeErrorKind::Boolean(topo::BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Coincidence(
-                        topo::Coincide::CornerCrossing,
-                        topo::DeclarationRead::Moot,
-                    ),
-                    diag: diag(),
-                })),
+                refusal: Box::new(NodeErrorKind::Boolean {
+                    error: Box::new(topo::BooleanError::Escalated {
+                        decision: topo::BooleanDecision::Coincidence(
+                            topo::Coincide::CornerCrossing,
+                            topo::DeclarationRead::Moot,
+                        ),
+                        diag: diag(),
+                    }),
+                    site: Box::default(),
+                }),
             },
         ),
         row(
@@ -6831,7 +6868,7 @@ fn every_blend_detail_renders_within_the_budget() {
                 as_the_viewer_shows_it(NodeErrorKind::Blend {
                     verb,
                     error: error(),
-                    edge: None,
+                    site: Box::default(),
                 }),
             ));
         }

@@ -35,6 +35,10 @@ import sys
 
 HOME = "crates/geom/src/curves/conic.rs"
 LINT = "clippy::disallowed_methods"
+# The frame mints `clippy.toml` also disallows. They are not reads of a
+# conic's centre, and production does not reach them at all (each library
+# root denies the lint outside tests), so they are no pin's business here.
+FRAME_MINTS = ("`geom::Frame::new`", "`geom::Curve3::circle`", "`geom::Ellipse::anchored`")
 HEADER = (
     "# Production reads of a conic's centre doors per file, as clippy\n"
     "# reports them (scripts/conic_centre_census.py). A pin only falls.\n"
@@ -67,6 +71,8 @@ def census(lines):
             continue
         diag = msg["message"]
         if (diag.get("code") or {}).get("code") != LINT:
+            continue
+        if any(mint in diag.get("message", "") for mint in FRAME_MINTS):
             continue
         kind = msg["target"]["kind"][0]
         if kind not in ("lib", "bin", "rlib", "cdylib", "proc-macro"):
@@ -106,16 +112,18 @@ def compare(reads, crates, pins):
 
 
 def selftest():
-    def message(file, line, kind):
+    def message(file, line, kind, text="use of a disallowed method `geom::Circle::frame`"):
         return json.dumps({
             "reason": "compiler-message",
             "manifest_path": "/r/crates/geom/Cargo.toml",
             "target": {"kind": [kind]},
-            "message": {"code": {"code": LINT}, "spans": [
+            "message": {"code": {"code": LINT}, "message": text, "spans": [
                 {"is_primary": True, "file_name": file, "line_start": line, "column_start": 5}]},
         })
     def twice(file, line):
         return [message(file, line, "lib")] * 2
+    def mint(file, line):
+        return [message(file, line, "lib", "use of a disallowed method `geom::Frame::new`")] * 2
 
     harness = json.dumps({"reason": "compiler-artifact", "manifest_path": "/r/crates/geom/Cargo.toml", "profile": {"test": True}})
     clean = [
@@ -131,13 +139,14 @@ def selftest():
         ("a new production read", [*clean, *twice("crates/geom/src/a.rs", 40)], pins, True),
         ("a read in a file with no pin", [*clean, *twice("crates/geom/src/b.rs", 1)], pins, True),
         ("a pinned read that has gone", [clean[0], *clean[3:]], pins, True),
+        ("a frame mint's use, which is no centre read", [*clean, *mint("crates/geom/src/b.rs", 1)], pins, False),
     ]
     for name, lines, pins_, red in cases:
         reads, crates = census(lines)
         if bool(compare(reads, crates, pins_)) != red:
             print(f"conic_centre_census selftest: {name}: expected {'red' if red else 'green'}", file=sys.stderr)
             return 1
-    print("conic_centre_census selftest OK: passes a clean census with a test-only read, the home module and an unchecked crate's pin; fires on a new production read, a read in an unpinned file and a pinned read that has gone")
+    print("conic_centre_census selftest OK: passes a clean census with a test-only read, the home module and an unchecked crate's pin; fires on a new production read, a read in an unpinned file and a pinned read that has gone; counts no frame mint")
     return 0
 
 

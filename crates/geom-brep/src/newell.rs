@@ -150,6 +150,10 @@ impl std::error::Error for NewellError {}
 ///
 /// [`NewellError`] — arity, definite non-planarity, or escalation (the
 /// first failing vertex, in order).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the Newell normal and seam squared with no decision: owed a decided mint (work/onehome/newell-plane-squares-its-normal-and-reference-undecided.md)"
+)]
 pub fn newell_plane<T: Decide>(
     points: &[Point3<T>],
     u_ref: Vec3<T>,

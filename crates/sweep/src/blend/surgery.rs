@@ -226,7 +226,7 @@ use topo::{
 };
 
 use super::admit::{AdmittedOpen, CornerLinks, OpenBand, RequestedBoundary, StationKind};
-use super::arms::{BallSection, BlendArm, frame_about, frame_along};
+use super::arms::{BallSection, Banded, BlendArm, TrimShape, frame_about, frame_along};
 use super::band_end::Turn;
 use super::battery::{
     BatteryVerdict, Convexity, blend_sense, face_clearance_margin, same_supports,
@@ -2457,9 +2457,9 @@ pub(crate) fn ring_clearance<T: Decide + Bounds>(
 /// width `across`, so the strip is `−across ≤ (p − o)·m ≤ 0` across the
 /// edge. `m` is square to the edge exactly, by shared construction
 /// (arm (a) of [`ring_clearance_pass`] says why).
-pub(super) fn strip_frame<T: Decide>(
+pub(super) fn strip_frame<T: Decide, B: Banded<T>>(
     body: &Body<T>,
-    l: &Link<T>,
+    l: &Link<T, B>,
     face: FaceKey,
 ) -> Result<(Point3<T>, Vec3<T>, T), BlendError> {
     let mid = certified_curve(body, l.edge)?.mid_point();
@@ -4149,12 +4149,12 @@ fn co_requested_trim<T: Decide>(
 /// Every open band's trims are lines
 /// (`arms::plane_plane_blend` and the ruled arms mint them so), and
 /// one that is not refuses here rather than being read as one.
-pub(super) fn open_trimline<T: Real>(
-    l: &Link<T>,
+pub(super) fn open_trimline<T: Real, B: Banded<T>>(
+    l: &Link<T, B>,
     face: FaceKey,
 ) -> Result<geom::Line<T>, BlendError> {
-    match l.trim_on(face) {
-        Some((Curve3::Line(line), _)) => Ok(*line),
+    match l.trim_record(face).map(|trim| trim.curve) {
+        Some(TrimShape::Line(line)) => Ok(line),
         Some(_) => Err(unbuilt_geometry(
             EntityId::Edge(l.edge),
             "an open link's trimline is not a line",
@@ -6887,20 +6887,23 @@ mod tests {
     fn trim_selection_is_by_support_kind() {
         // The die's own pip numbers: plane z = 0, pip ball centred
         // 0.05 below it, R = 0.09, blend r = 0.02.
-        let blend = plane_sphere_blend(
-            Point3::new(0.0_f64, 0.0, 0.0),
-            geom_core::UnitVec3::exact_z(),
-            Vec3::new(1.0, 0.0, 0.0),
-            Point3::new(0.3, -0.2, -0.05),
-            0.09,
-            0.02,
-            false,
-            Convexity::Convex,
-            geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
-        )
-        .expect("the torus's frame mints");
+        let blend = crate::test_support::minted_arm(
+            plane_sphere_blend(
+                Point3::new(0.0_f64, 0.0, 0.0),
+                geom_core::UnitVec3::exact_z(),
+                Vec3::new(1.0, 0.0, 0.0),
+                Point3::new(0.3, -0.2, -0.05),
+                0.09,
+                0.02,
+                false,
+                Convexity::Convex,
+                geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+            ),
+            geom_core::Tol::witness(),
+        );
         let mut swapped = blend.clone();
         core::mem::swap(&mut swapped.trim_a, &mut swapped.trim_b);
+        core::mem::swap(&mut swapped.record.trim_a, &mut swapped.record.trim_b);
         // The edge only names the site of a refusal; this pin takes
         // the Ok arm, so a null key is the honest placeholder.
         let e = EdgeKey::default();
