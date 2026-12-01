@@ -3273,13 +3273,17 @@ fn axis_normal<T: Decide>(
     axis_normal_reported(parts, band, class).map(|read| read.map(|(section, _)| section))
 }
 
+/// An axis-normal section with the cap gap's margin where it read `Zero`
+/// ([`axis_normal_reported`]).
+type ReportedSection<T> = (PlaneTorusSection<T>, Option<MarginDiag>);
+
 /// [`axis_normal`], with the margin the cap gap was decided on where it
 /// read `Zero`.
 fn axis_normal_reported<T: Decide>(
     parts: &PlaneTorus<T>,
     band: Band,
     class: ClassRead,
-) -> Result<Option<(PlaneTorusSection<T>, Option<MarginDiag>)>, SectionError> {
+) -> Result<Option<ReportedSection<T>>, SectionError> {
     let ((q, n), [big_r, r], frame) = (parts.site, parts.radii, parts.frame);
     let (c, a, tor_u) = (frame.origin(), frame.axis(), frame.u_ref());
     let tilt = Margin::levered(a.cross(n).norm(), parts.tilt_lever);

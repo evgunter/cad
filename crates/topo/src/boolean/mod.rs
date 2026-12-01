@@ -9007,14 +9007,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     };
     let curve = match (&carrier, &rimmed) {
         (_, Some((rim, routing))) => {
-            route_rim(
-                (a, fa, &sa),
-                (b, fb, &sb),
-                *rim,
-                routing.clone(),
-                read,
-                band,
-            )?;
+            route_rim((a, fa, &sa), (b, fb, &sb), *rim, *routing, read, band)?;
             None
         }
         (geom::Curve3::Line(line), None) => Some(crate::rim_wedge::Locus::Line(*line)),
@@ -9035,6 +9028,10 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     }))
 }
 
+/// A coaxial tangency's circle and the margins that decided it, where
+/// the pose reading gives one ([`coaxial_circle`]).
+type CoaxialCircle<T> = Option<(geom::Circle<T>, MarginDiag)>;
+
 /// **The coaxial circle two faces' carriers are tangent along**
 /// ([`geom_brep::coaxial_tangent`], read at the pair's consumed extent),
 /// with the margins that decided it; `None` for a pair the pose reading
@@ -9048,7 +9045,7 @@ fn coaxial_circle<T: Decide>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
     (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
     band: Band,
-) -> Result<Result<Option<(geom::Circle<T>, MarginDiag)>, geom_brep::SectionError>, BooleanError> {
+) -> Result<Result<CoaxialCircle<T>, geom_brep::SectionError>, BooleanError> {
     let reach = carrier_pair::pair_extent(a, fa, b, fb, band)
         .map_err(unreadable_extent)?
         .reach;
@@ -9081,7 +9078,7 @@ fn coaxial_tangent<T: Decide>(
     b: (&Body<T>, FaceKey, &geom::Surface<T>),
     read: DeclarationRead,
     band: Band,
-) -> Result<Option<(geom::Circle<T>, MarginDiag)>, BooleanError> {
+) -> Result<CoaxialCircle<T>, BooleanError> {
     match coaxial_circle(a, b, band)? {
         Ok(circle) => Ok(circle),
         Err(geom_brep::SectionError::Escalated(diag)) => Err(BooleanError::coincidence(

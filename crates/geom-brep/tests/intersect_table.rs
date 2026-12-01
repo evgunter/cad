@@ -1015,9 +1015,16 @@ fn a_coaxial_tangency_is_classification_data_at_both_doors() {
             panic!("{label}: one component");
         };
         let ClassCarrier::Tangent(locus) = &c.carrier else {
-            panic!("{label}: the tangency carries its circle, got {:?}", c.carrier);
+            panic!(
+                "{label}: the tangency carries its circle, got {:?}",
+                c.carrier
+            );
         };
-        assert_eq!(c.carrier.unminted(), Some(NoCarrier::Tangent), "{label}");
+        assert_eq!(
+            c.carrier.unminted(),
+            Some(geom_brep::NoCarrier::Tangent),
+            "{label}"
+        );
         // It IS the contact locus: zero residual against both, along the
         // circle the component carries and the pose's own.
         let pose = s
@@ -1026,7 +1033,10 @@ fn a_coaxial_tangency_is_classification_data_at_both_doors() {
             .expect("a cylinder × sphere pose");
         let (centre, axis, (r, _)) = (pose.center(), pose.axis(), pose.radii());
         let carried = (0..8).map(|k| locus.eval(f64::from(k) * std::f64::consts::TAU / 8.0));
-        for p in circle_samples(centre, axis, r, 0.0).into_iter().chain(carried) {
+        for p in circle_samples(centre, axis, r, 0.0)
+            .into_iter()
+            .chain(carried)
+        {
             assert!(implicit_residual(&cyl, p).abs() < 1e-13, "{label}");
             assert!(implicit_residual(&sph, p).abs() < 1e-13, "{label}");
         }
