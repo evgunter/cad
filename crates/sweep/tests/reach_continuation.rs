@@ -488,10 +488,10 @@ fn comb() -> AtRestBody<f64> {
     plate(outline, 0.0)
 }
 
-/// **A covered touch no vertex splits refuses, typed, in both operand
-/// orders and every op.** The deferral widens only what the other
-/// operand's vertex puts under a touch; where nothing does, the
-/// settled pair answers the frontier it was deferred with.
+/// **A covered touch no vertex splits answers in both operand orders
+/// and every op.** Each touch lies on the line along which the glue
+/// decided the wall tangent to the fillet, so the crossing layer reads
+/// it where the edge meets that line, as a vertex there would put it.
 ///
 /// - The short box beside the fillet (z 0.25 to 0.75, and 0.25 to 1):
 ///   its wall edges graze the fillet mid-ruling, where the plate has
@@ -501,10 +501,13 @@ fn comb() -> AtRestBody<f64> {
 ///   to the tooth's fillet. The box's lower wall
 ///   edge is split where it crosses the blocks' corner edges, at
 ///   x = 0, 2, 8 and 10, and the touch at x = 5 is left in the middle
-///   fragment, whichever way the edge runs: settling reads every
-///   fragment, not the leading one.
+///   fragment, whichever way the edge runs.
+///
+/// The operands touch without overlapping, so each union holds both
+/// volumes and the touch's record, each difference its first operand's
+/// and no record, each common part none, in both orders, tier 3 valid.
 #[test]
-fn a_covered_touch_no_vertex_splits_refuses_in_both_orders() {
+fn a_covered_touch_no_vertex_splits_answers_in_both_orders() {
     let p = plate(rounded(R), 0.0);
     let mut poses = Vec::new();
     for (z0, z1) in [(0.25, 0.75), (0.25, 1.0)] {
@@ -525,18 +528,53 @@ fn a_covered_touch_no_vertex_splits_refuses_in_both_orders() {
     );
     let long = finished("the long box", long, tol());
     poses.push(("comb".to_string(), long, teeth));
+    let volume =
+        |b: &AtRestBody<f64>| topo::test_support::pinned_volume("the body", b, tol()).volume;
     for (pose, a0, b0) in &poses {
-        for (order, a, b) in [("first is A", a0, b0), ("second is A", b0, a0)] {
-            for (op, out) in [
-                ("A ∪ B", topo::union(a, b, tol())),
-                ("A ∖ B", topo::subtract(a, b, tol())),
-                ("A ∩ B", topo::intersect(a, b, tol())),
-            ] {
-                assert!(
-                    matches!(out, Err(BooleanError::CurvedPierceUnsupported { .. })),
-                    "{pose}, {order}, {op}: {:?}",
-                    out.map(|_| ())
-                );
+        let (va, vb) = (volume(a0), volume(b0));
+        let got = crate::common::differential::every_op_both_orders(a0, b0, (va, vb, 0.0), tol());
+        for (op, out, want) in got {
+            let label = format!("{pose}, {op}");
+            match out {
+                Ok(BooleanResult::Empty) if op.contains('∩') => {}
+                Ok(BooleanResult::Body(r)) if !op.contains('∩') => {
+                    assert_eq!(
+                        topo::validate_geometric(&r.body, tol()),
+                        Ok(()),
+                        "{label}: tier 3"
+                    );
+                    let v = volume(&r.body);
+                    assert!(
+                        (v - want).abs() < 1e-9 * want,
+                        "{label}: volume {v}, want {want}"
+                    );
+                    // A difference returns its operand, holding no record;
+                    // a union is the two solids touching along the glued
+                    // line, the walls' face–face record among its records,
+                    // 3′ ending at the census's curved cross-solid backstop.
+                    let verdict = topo::validate_pseudomanifold(&r.body, r.contacts(), tol());
+                    if op.contains('∖') {
+                        assert!(
+                            r.contacts().is_empty(),
+                            "{label}: no record, got {:?}",
+                            r.contacts()
+                        );
+                        assert_eq!(verdict, Ok(()), "{label}: tier 3′");
+                    } else {
+                        assert!(
+                            r.contacts().face_face().count() >= 1,
+                            "{label}: the touch's face–face record, got {:?}",
+                            r.contacts()
+                        );
+                        assert!(
+                            verdict.as_ref().err().is_none_or(|errs| {
+                                crate::common::touch_union::only_the_census_frontier(&r.body, errs)
+                            }),
+                            "{label}: 3′ on its records: {verdict:?}"
+                        );
+                    }
+                }
+                other => panic!("{label}: {:?}", other.map(|_| ())),
             }
         }
     }
