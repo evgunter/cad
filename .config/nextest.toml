@@ -598,10 +598,6 @@ failure-output = "immediate-final"
 # and the arc-held ladder's in-box slice, 432 readings (a local run):
 #  140 s   geom-brep curve_pair::arc_held_rows::two_thin_far_arc_held_ellipses_across_planes_meet (1e-6; 4 s at 1e-9 and 1e-12)
 #    2.3 s geom-brep curve_pair::ladder_rows::the_ladders_in_box_slice_reads_every_pose_rightly
-# A datum's readers levered about its origin, each reader evaluated on
-# either side of the band (a local debug run, alone):
-#    0.61 s  editor-core::all datum_carriage::a_mirror_split_and_measure_near_a_datums_origin_are_levered_about_it
-#    0.28 s  editor-core::all datum_carriage::a_cube_on_a_datums_frame_agrees_with_the_same_cube_on_the_face
 default-filter = """
 not (
   (binary_id(sweep::all) & (test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_cylinder_through_a_hole_tangent_along_a_ruling_with_no_vertex_there_answers_every_op) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_hair_off_the_kiss_answers_one_kind_in_both_orders) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::two_discs_kissing_with_their_seams_off_the_kiss_touch_at_every_op) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_bore_rim_beside_the_glued_line_refuses_within_the_strip) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_disc_round_a_rod_tangent_inside_answers_every_op_but_its_crescent) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_flat_cap_tangent_to_a_wall_touches_at_every_op) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_material_crescent_the_reading_reaches_refuses_typed))) |
@@ -976,8 +972,7 @@ not (
   (binary_id(sweep::all) & test(=germ_sphere_no_crossings::a_ball_against_a_cone_face_is_the_section_passs)) |
   (binary_id(sweep::all) & test(=pi_seam_and_kiss_through_the_boolean::a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders)) |
   (binary_id(sweep::all) & test(=pi_seam_and_kiss_through_the_boolean::a_lens_turned_by_any_angle_builds_or_refuses_where_its_rim_vertices_read)) |
-  (binary_id(sweep::all) & (test(=band_turn_overrun_fillet::the_overrun_carves_at_the_certified_scalar) | test(=review_blend4_r2_probes::r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path) | test(=band_turn_overrun_chamfer::the_witnesses_build_at_every_pose) | test(=band_turn_overrun_fillet::the_needle_builds_then_refuses_at_the_turn_as_it_flattens))) |
-  (binary_id(editor-core::all) & (test(=datum_carriage::a_cube_on_a_datums_frame_agrees_with_the_same_cube_on_the_face) | test(=datum_carriage::a_mirror_split_and_measure_near_a_datums_origin_are_levered_about_it)))
+  (binary_id(sweep::all) & (test(=band_turn_overrun_fillet::the_overrun_carves_at_the_certified_scalar) | test(=review_blend4_r2_probes::r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path) | test(=band_turn_overrun_chamfer::the_witnesses_build_at_every_pose) | test(=band_turn_overrun_fillet::the_needle_builds_then_refuses_at_the_turn_as_it_flattens)))
 )
 """
 
