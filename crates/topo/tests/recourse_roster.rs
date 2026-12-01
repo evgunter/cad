@@ -547,6 +547,10 @@ const INDIRECT: &[(&str, &str)] = &[
         ROWS_NAME,
     ),
     (
+        "wedge_reach.rs: an_unfinished_reader_reads_no_cover_and_refuses_a_zero: rows",
+        ROWS_NAME,
+    ),
+    (
         "boolean/section_cert.rs: cone_sphere: [(name, b)]",
         CLOSURE_FORWARDS,
     ),
