@@ -109,6 +109,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SPHERE_REACH"),
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
+    NameCarrier::Call("frame_seam"),
     NameCarrier::Call("apart_in_order_as"),
     NameCarrier::Call("stops"),
     NameCarrier::Call("probe_pick"),
