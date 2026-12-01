@@ -1885,7 +1885,8 @@ pub fn spout_union_volumes(tol: Tol) -> Option<[f64; 3]> {
         let body = body_at(&ev, id, tol);
         let resolution = pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(
             1024.0 * tol.eps(),
-        ));
+        ))
+        .within(crate::BUDGET);
         pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, resolution)
             .unwrap_or_else(|e| panic!("{what} measures: {e}"))
             .met()

@@ -496,9 +496,13 @@ where
             hi: c(hi),
             name: "review_probe_contains",
         };
-        let holds = moved.measure(claim(v * (1.0 - 1e-4), v * (1.0 + 1e-4)));
-        let misses = moved.measure(claim(v * 1.001, v * 1.01));
-        let below = moved.measure(claim(v * 0.9, v * 0.999));
+        let holds = moved.measure(
+            claim(v * (1.0 - 1e-4), v * (1.0 + 1e-4)).within(topo::test_support::pinned_budget()),
+        );
+        let misses =
+            moved.measure(claim(v * 1.001, v * 1.01).within(topo::test_support::pinned_budget()));
+        let below =
+            moved.measure(claim(v * 0.9, v * 0.999).within(topo::test_support::pinned_budget()));
         println!(
             "{scalar} {name}: true claim {:?}; above {:?}; below {:?}",
             holds.as_ref().map(|m| m.stop),
