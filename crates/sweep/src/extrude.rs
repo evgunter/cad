@@ -1441,7 +1441,7 @@ fn side_surface<T: Decide>(
                 ExtrudeError::WallInvariant {
                     loop_index,
                     segment_index: segs[j].chord.canonical_segment,
-                    detail: profile::ARC_RADIUS_PAST_THE_BAND,
+                    detail: crate::swept::ARC_RADIUS_PAST_THE_BAND,
                 }
             })?;
             Surface::Cylinder {

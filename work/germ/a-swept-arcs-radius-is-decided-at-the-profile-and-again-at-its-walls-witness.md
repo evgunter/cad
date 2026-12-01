@@ -34,7 +34,7 @@ So the sweep's mint is a second decision of the profile's fact, in the
 decision trail of every extruded arc and revolved sphere, and
 the mint's refusal is reached by no profile validated at the run's
 tolerance. S3a's fix pass types it as what that makes it, a kernel
-invariant (`WallInvariant`, its detail `profile::ARC_RADIUS_PAST_THE_BAND`),
+invariant (`WallInvariant`, its detail `sweep`'s `swept::ARC_RADIUS_PAST_THE_BAND`),
 with no row but its rendering's (`editor-core`'s
 `refusal_concision_chains`, where it is admitted as stating no recourse
 under this file). A mutant that mints either wall on `Band::least()`

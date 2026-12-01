@@ -2106,7 +2106,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
             E::WallInvariant {
                 loop_index: 0,
                 segment_index: 3,
-                detail: profile::ARC_RADIUS_PAST_THE_BAND,
+                detail: "a wall's premise did not hold",
             },
         ),
         (
@@ -2188,7 +2188,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
             E::WallInvariant {
                 loop_index: 0,
                 segment_index: 3,
-                detail: profile::ARC_RADIUS_PAST_THE_BAND,
+                detail: "a wall's premise did not hold",
             },
         ),
         (

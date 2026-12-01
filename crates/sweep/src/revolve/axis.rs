@@ -749,7 +749,7 @@ pub(super) fn classify_segment<T: Decide>(
                     geom::Radius::new(radius, band).map_err(|_| RevolveError::WallInvariant {
                         loop_index,
                         segment_index: s.canonical_segment,
-                        detail: profile::ARC_RADIUS_PAST_THE_BAND,
+                        detail: crate::swept::ARC_RADIUS_PAST_THE_BAND,
                     })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Sphere {
