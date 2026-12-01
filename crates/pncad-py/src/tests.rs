@@ -2199,7 +2199,7 @@ fn inner_arm_tags_are_stable() {
         pair(&NodeErrorKind::Blend {
             verb: BlendKind::Chamfer,
             error: BlendError::NonpositiveSize { size: -1.0 },
-            edge: None,
+            site: Box::default(),
         }),
         ("chamfer", Some("nonpositive_size"))
     );
@@ -4462,7 +4462,9 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "chain_not_connected",
             "chain_not_g1",
             "chamfer_arm_unsupported",
+            "computed_size",
             "convexity_sign_flip",
+            "corner_ring",
             "escalated",
             "face_clearance",
             "face_clearance_uncertified",

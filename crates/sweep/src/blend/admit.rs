@@ -374,7 +374,7 @@ impl<'a, T: Decide> OpenBand<'a, T> {
 /// # Errors
 ///
 /// [`BlendError::UnsupportedChain`] on the link otherwise.
-pub(super) fn open_link<T: Real>(link: &Link<T>, between: bool) -> Result<(), BlendError> {
+pub(super) fn open_link<T: Real, B>(link: &Link<T, B>, between: bool) -> Result<(), BlendError> {
     if link.arm.is_plane_plane() || link.arm.is_ruled() || (between && link.arm.is_coaxial()) {
         return Ok(());
     }

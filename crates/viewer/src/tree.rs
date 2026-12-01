@@ -1601,7 +1601,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::Split(_)
         | NodeErrorKind::ContactCarry { .. }
         | NodeErrorKind::Blend { .. }
-        | NodeErrorKind::Boolean(_)
+        | NodeErrorKind::Boolean { .. }
         | NodeErrorKind::Transform(_)
         | NodeErrorKind::Mirror(_)
         | NodeErrorKind::Motion(_)

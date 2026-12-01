@@ -2,12 +2,11 @@
 id: a-failed-local-certificate-answers-split-with-no-ground
 kind: issue
 title: A local certificate that fails answers Split with no ground, so the engine learns that no cell of any size will certify only by reaching the depth floor or the budget: where a refusing ask's seconds go
-status: parked
+status: open
 opened: 2026-11-21
 priority: P1
 cost: H
 refs: [a-refusing-ask-runs-on-to-its-whole-budget-looking-for-a-verified-crossing]
-blocked_on: [a-plane-faces-corner-that-is-not-strictly-convex-is-read-at-no-depth]
 ---
 
 
@@ -270,7 +269,7 @@ read off the timing, not traced: 0.3 to 0.5 s each on 0 to 3 splits.
 - where a dear ask's root seconds go.
 
 The corner failure is the dispatched row
-`work/embed/a-plane-faces-corner-that-is-not-strictly-convex-is-read-at-no-depth.md`,
+`work/embedcorner/a-plane-faces-corner-that-is-not-strictly-convex-is-read-at-no-depth.md`,
 which already states that every smaller cell holding the vertex fails
 it. This run is its census.
 
@@ -282,3 +281,12 @@ S=~/.local/share/cad-work/<lane>-scratch measure/split-ground/run.sh topo mesh s
 python3 measure/split-ground/sg-summ.py $S/log     # reasons, lineage, sites, fixed depth
 python3 measure/split-ground/sg-tables.py $S/log   # the refusal-class table
 ```
+
+## 2026-12-01: the trigger fired (EMBED orchestrator)
+
+This row was parked on EMBED's corner unit
+`a-plane-faces-corner-that-is-not-strictly-convex-is-read-at-no-depth`
+(PR 7627), which landed with EMBED's third landing and is closed, so
+the row is open again. Its own plan stands: re-measure where a refusing
+ask's splits go now that a plane face's corner is read as two pieces,
+before cutting anything.
