@@ -91,3 +91,17 @@ not taken, for two reasons measured in the code:
 So "refuse when one part is stuck whole" would newly refuse pairs the
 carrier arm certifies today; the rule needs the arm's availability
 decided at `p`, which is its own piece of work.
+
+**Six census solids that reach this walk since PR 7974** (the cone
+census of `embed/stuck-typing`, `f64`, default ε): four of
+`reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt`
+(the cut plane stuck at a vertex where two circle arcs meet, the cone
+`Local` at every depth; 929 to 5,939 splits to `Uncertified
+{ Departure }`) and two of
+`reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces`
+(the plane a curve read past the shared cell, the cone `Local`). On the
+base each was refused after one split, the cone being typed stuck too,
+at a vertex a split parts it from. At ε = 1e-12 the same walk is what
+the base cut's `Interval` twin makes in six legs (the wall stuck along
+the shared section edge against the cut cap presented; 13,536 to 34,096
+splits).

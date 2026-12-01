@@ -60,7 +60,7 @@ split cone refuses at both scalars
 
 ## 2026-12-01: a cone cut out through its base, at Interval below 1e-11 (`embed/stuck-typing`)
 
-Evidence added, cause not traced. The suite's
+Evidence added, with the refusing exit traced. The suite's
 `a_cone_cut_out_through_its_base_holds_in_every_placement`
 (`THROUGH_BASE`, `THROUGH_BASE_ON_GRID`) holds at both scalars in four
 placements at the default ε and at 1e-6. At ε = 1e-12 the `f64` legs
@@ -72,8 +72,16 @@ completed (the pcurve envelope limit the split cone's row already
 reads).
 
 On the base those `Interval` legs refused too, at the both-stuck return
-after one split. That return no longer fires there (the two parts are
-stuck at different vertices), so what is left is this slower refusal:
-whether it is this row's cause (two section arcs held as enclosures) or
-another is not measured. The row pins each leg by what it reads, and
-costs about 170 s at 1e-12.
+after one split, on the wall against the BASE piece (`3v1`, `6v1`).
+That return no longer fires there (the two parts are stuck at different
+vertices). What refuses now is another pair: the wall against the CUT
+CAP (`3v1`, `7v3`) across their shared section edge. Traced on the grid
+as built (the reviewer's trace of PR 7974, reproduced by the lane):
+of 22,400 asks with a stuck part, 22,290 (99.5%) are the wall typed
+`Structural(Edge(4))`, stuck along the section edge, against the cap
+PRESENTED, with no shared vertex near, in cells about 0.003 wide; the
+walk ends at its depth floor after 22,470 splits. So it is this row's
+edge (a section arc the wall does not read at `Interval` at this band)
+met by the one-stuck-one-presented walk of
+`a-face-with-no-chart-is-split-to-the-depth-floor-beside-a-local-partner`.
+The row pins each leg by what it reads, and costs about 170 s at 1e-12.
