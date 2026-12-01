@@ -360,7 +360,8 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     ("vertex_separation", [0, 12]),
     ("witness_at_mid_parameter", [16, 0]),
     ("witness_on_surface_1", [14, 2]),
-    ("witness_on_surface_2", [14, 2]),    // The within-band reader (`[ev]` PR 7898) reads an Intersection
+    ("witness_on_surface_2", [14, 2]),
+    // The within-band reader (`[ev]` PR 7898) reads an Intersection
     // carrier's rims before limb 2: its closed forms answer the six
     // plane sections (`within_band_plane_*`) and the six cylinder rims
     // (`within_band_second_harmonic`, `_coaxial`, `_noise`,
