@@ -322,17 +322,84 @@ struct Net<'a, T: Real> {
     shadow: NurbsSurface<f64>,
 }
 
+/// **What a cut's control channel carries**: the value alone (`T`), for
+/// a reader that decides on values and reads no rounding, or the value
+/// beside its rounding ([`Tracked`]), for the incidence walk, which
+/// charges it (module docs, *Rounding*). One cut, chosen by type: a
+/// reader that carries no rounding states none.
+pub(crate) trait Carry<T>:
+    Copy + core::ops::Sub<Output = Self> + core::ops::Mul<Output = Self>
+{
+    /// An input taken as exact.
+    fn exact(value: T) -> Self;
+    /// A ratio of two differences of exact values ([`Tracked::ratio`]).
+    fn ratio(value: T) -> Self;
+    /// A value the caller placed from an `f64`, beside what that `f64`
+    /// owes ([`Tracked::placed`]).
+    fn placed(value: T, rounding: Rounded<f64>) -> Self;
+    /// One blend `self + (y − self)·t` ([`Tracked::step`]).
+    #[must_use]
+    fn step(self, y: Self, t: Self) -> Self;
+    /// The value.
+    fn value(self) -> T;
+}
+
+impl<T: SpanLocate> Carry<T> for T {
+    fn exact(value: T) -> Self {
+        value
+    }
+
+    fn ratio(value: T) -> Self {
+        value
+    }
+
+    fn placed(value: T, _: Rounded<f64>) -> Self {
+        value
+    }
+
+    fn step(self, y: Self, t: Self) -> Self {
+        T::homogeneous_step(self, y, t)
+    }
+
+    fn value(self) -> T {
+        self
+    }
+}
+
+impl<T: SpanLocate> Carry<T> for Tracked<T> {
+    fn exact(value: T) -> Self {
+        Tracked::exact(value)
+    }
+
+    fn ratio(value: T) -> Self {
+        Tracked::ratio(value)
+    }
+
+    fn placed(value: T, rounding: Rounded<f64>) -> Self {
+        Tracked::placed(value, rounding)
+    }
+
+    fn step(self, y: Self, t: Self) -> Self {
+        Tracked::step(self, y, t)
+    }
+
+    fn value(self) -> T {
+        Tracked::value(self)
+    }
+}
+
 /// A homogeneous control point, `[w·x, w·y, w·z, w]` about the centre,
-/// each channel with its rounding (module docs, *Rounding*).
-pub(crate) type Control<T> = [Tracked<T>; 4];
+/// each channel carrying `C` ([`Carry`]): `Tracked<T>` for its rounding.
+pub(crate) type Control<C> = [C; 4];
 
 /// One Bézier cell: its parameter rectangle `[u0, u1] × [v0, v1]`, its
 /// control net row-major in `u`, and how many times it was halved.
 #[derive(Clone)]
-pub(crate) struct Cell<T> {
+pub(crate) struct Cell<T, C = Tracked<T>> {
     pub(crate) rect: [f64; 4],
-    pub(crate) net: Vec<Control<T>>,
+    pub(crate) net: Vec<Control<C>>,
     pub(crate) depth: usize,
+    pub(crate) scalar: core::marker::PhantomData<fn() -> T>,
 }
 
 /// A cell in the walk's queue, the nearest box (read on the brackets'
@@ -374,8 +441,8 @@ impl<T> Ord for Queued<T> {
 }
 
 /// **One blend `x + (y − x)·t`** of two homogeneous control points,
-/// each channel by [`Tracked::step`].
-fn blend<T: SpanLocate>(x: Control<T>, y: Control<T>, t: Tracked<T>) -> Control<T> {
+/// each channel by [`Carry::step`].
+fn blend<T, C: Carry<T>>(x: Control<C>, y: Control<C>, t: C) -> Control<C> {
     core::array::from_fn(|c| x[c].step(y[c], t))
 }
 
@@ -698,19 +765,18 @@ pub(crate) enum Fraction {
 
 /// **A chart's Bézier cut** ([`Cut::of`]): its cells, ascending in `u`
 /// then `v`, and its degrees.
-pub(crate) struct Cut<T> {
-    pub(crate) cells: Vec<Cell<T>>,
+pub(crate) struct Cut<T, C = Tracked<T>> {
+    pub(crate) cells: Vec<Cell<T, C>>,
     pub(crate) pu: usize,
     pub(crate) pv: usize,
 }
 
-impl<T: Decide> Cut<T> {
+impl<T: Decide, C: Carry<T>> Cut<T, C> {
     /// **The chart's net cut to its Bézier cells**, each held about
     /// `centre` in homogeneous form and refined to full multiplicity at
     /// every break ([`refined`]: along `v`, one row per `u` index, then
-    /// along `u`, one row per refined `v` index), each channel with its
-    /// rounding ([`Tracked`]). `None` where the decomposition does not
-    /// run.
+    /// along `u`, one row per refined `v` index), each channel carrying
+    /// `C` ([`Carry`]). `None` where the decomposition does not run.
     pub(crate) fn of(chart: &NurbsSurface<T>, centre: Vec3<T>) -> Option<Self> {
         let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
         let (pu, pv) = (ku.degree(), kv.degree());
@@ -720,19 +786,19 @@ impl<T: Decide> Cut<T> {
         }
         let (control, weights) = (chart.control(), chart.weights());
         // Moved about the centre and out to homogeneous form.
-        let homogeneous = |k: usize| -> Control<T> {
-            let (p, w) = (control[k], Tracked::exact(weights[k]));
-            let at = |x: T, c: T| (Tracked::exact(x) - Tracked::exact(c)) * w;
+        let homogeneous = |k: usize| -> Control<C> {
+            let (p, w) = (control[k], C::exact(weights[k]));
+            let at = |x: T, c: T| (C::exact(x) - C::exact(c)) * w;
             [at(p.x, centre.x), at(p.y, centre.y), at(p.z, centre.z), w]
         };
-        let rows: Vec<Vec<Control<T>>> = (0..nu)
+        let rows: Vec<Vec<Control<C>>> = (0..nu)
             .map(|i| {
                 let row = (0..nv).map(|j| homogeneous(i * nv + j)).collect();
                 refined(kv, row)
             })
             .collect::<Option<_>>()?;
         let nv = rows.first()?.len();
-        let columns: Vec<Vec<Control<T>>> = (0..nv)
+        let columns: Vec<Vec<Control<C>>> = (0..nv)
             .map(|j| refined(ku, rows.iter().map(|r| r[j]).collect()))
             .collect::<Option<_>>()?;
         let nu = columns.first()?.len();
@@ -754,6 +820,7 @@ impl<T: Decide> Cut<T> {
                     rect: [bu[i], bu[i + 1], bv[j], bv[j + 1]],
                     net,
                     depth: 0,
+                    scalar: core::marker::PhantomData,
                 });
             }
         }
@@ -761,7 +828,7 @@ impl<T: Decide> Cut<T> {
     }
 }
 
-impl<T: Decide> Cell<T> {
+impl<T: Decide, C: Carry<T>> Cell<T, C> {
     /// Whether the cell is longer along `u` than along `v`: each way, the
     /// longest polyline of control points or chord between corners (points
     /// of the chart, which a rational row of equal points but other
@@ -811,16 +878,16 @@ impl<T: Decide> Cell<T> {
             }
         };
         let (s, t) = match fraction {
-            Fraction::Half => (0.5, Tracked::exact(T::from_f64(0.5))),
-            Fraction::ThreeEighths => (0.375, Tracked::exact(T::from_f64(0.375))),
+            Fraction::Half => (0.5, C::exact(T::from_f64(0.5))),
+            Fraction::ThreeEighths => (0.375, C::exact(T::from_f64(0.375))),
             // The cut point is a place: the step to the scalar is this
             // evaluator's own.
-            Fraction::At(r) => (r.value, Tracked::placed(T::from_computed(r.value), r)),
+            Fraction::At(r) => (r.value, C::placed(T::from_computed(r.value), r)),
         };
         let mut left = self.net.clone();
         let mut right = self.net.clone();
         for k in 0..=m {
-            let mut row: Vec<Control<T>> = (0..=n).map(|i| self.net[at_index(i, k)]).collect();
+            let mut row: Vec<Control<C>> = (0..=n).map(|i| self.net[at_index(i, k)]).collect();
             for level in 0..=n {
                 left[at_index(level, k)] = row[0];
                 right[at_index(n - level, k)] = row[n - level];
@@ -847,17 +914,19 @@ impl<T: Decide> Cell<T> {
                 rect: rect_left,
                 net: left,
                 depth,
+                scalar: core::marker::PhantomData,
             },
             Self {
                 rect: rect_right,
                 net: right,
                 depth,
+                scalar: core::marker::PhantomData,
             },
         )
     }
 }
 
-impl<T: Decide> Cell<T> {
+impl<T: Decide, C: Carry<T>> Cell<T, C> {
     /// **The cell restricted to `rect`**, a rectangle inside its own:
     /// each side cut where it falls short of the cell's.
     ///
@@ -936,7 +1005,7 @@ fn middle<T: SpanLocate>(x: T) -> f64 {
 /// distance from the nearest of the cell's four corners, points of the
 /// chart, on the brackets' middles: the walk's order. NaN orders last.
 fn box_key<T: SpanLocate>(cell: &Cell<T>, q: [f64; 3], pu: usize, pv: usize) -> (f64, f64) {
-    let at = |h: &Control<T>| {
+    let at = |h: &Control<Tracked<T>>| {
         let w = middle(h[3].value());
         [0, 1, 2].map(|k| middle(h[k].value()) / w)
     };
@@ -972,10 +1041,10 @@ fn box_key<T: SpanLocate>(cell: &Cell<T>, q: [f64; 3], pu: usize, pv: usize) -> 
 /// `Interval` channel ([`geom_core::spline::CurvePlan::apply_certified`]),
 /// and this cut runs at every scalar, carrying the `f64` bound beside each
 /// point. `None` where a knot has no value or a plan refuses.
-pub(crate) fn refined<T: Decide>(
+pub(crate) fn refined<T: Decide, C: Carry<T>>(
     knots: &Knots<T>,
-    row: Vec<Control<T>>,
-) -> Option<Vec<Control<T>>> {
+    row: Vec<Control<C>>,
+) -> Option<Vec<Control<C>>> {
     let p = knots.degree();
     let runs: Vec<(T, usize)> = knots.runs().collect();
     let mut add = Vec::new();
@@ -998,16 +1067,16 @@ pub(crate) fn refined<T: Decide>(
     let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
     let plans = geom_core::spline::plan_inputs::refine_plan(knots, &unit, &add).ok()?;
     let mut values: Vec<T> = knots.values().to_vec();
-    let poison: Control<T> = [Tracked::exact(T::from_f64(f64::NAN)); 4];
+    let poison: Control<C> = [C::exact(T::from_f64(f64::NAN)); 4];
     let mut row = row;
     for plan in &plans {
-        let pairs: Vec<(Control<T>, T)> = row.iter().map(|c| (*c, c[3].value())).collect();
+        let pairs: Vec<(Control<C>, T)> = row.iter().map(|c| (*c, c[3].value())).collect();
         row = plan
             .apply_homogeneous(
                 &values,
                 &pairs,
                 ((poison, poison[3].value()), &held),
-                |x, y, t| blend(x, y, Tracked::ratio(t)),
+                |x, y, t| blend(x, y, C::ratio(t)),
             )
             .into_iter()
             .map(|(c, _)| c)

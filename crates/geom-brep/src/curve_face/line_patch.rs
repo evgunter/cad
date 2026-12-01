@@ -109,13 +109,16 @@
 
 use geom::NurbsSurface;
 use geom_core::k_stats::{decide, prove};
-use geom_core::spline::SpanLocate;
 use geom_core::spline::pieces::binomial;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
-use crate::pcurve_cache::spline_incidence::{Cell, Control, Cut, Fraction};
+use crate::pcurve_cache::spline_incidence::{Cell as CutCell, Control, Cut, Fraction};
 use crate::roots::Unsettled;
+
+/// A cut's cell carrying values alone: the arm decides on values and
+/// reads no rounding ([`crate::pcurve_cache::spline_incidence::Carry`]).
+type Cell<T> = CutCell<T, T>;
 
 /// A residual's coefficient against the band: whether a region's points
 /// all stand off one plane through the line. The spline face door's own
@@ -236,9 +239,8 @@ impl<T: Decide> Frame<T> {
 
 /// A cell's control points out of homogeneous form, about the line's
 /// origin.
-fn points<T: SpanLocate>(net: &[Control<T>]) -> impl Iterator<Item = Vec3<T>> + '_ {
+fn points<T: Real>(net: &[Control<T>]) -> impl Iterator<Item = Vec3<T>> + '_ {
     net.iter()
-        .map(|h| h.map(|c| c.value()))
         .map(|h| Vec3::new(h[0] / h[3], h[1] / h[3], h[2] / h[3]))
 }
 
@@ -456,7 +458,7 @@ impl<T: Decide> Walk<T> {
             .parts
             .iter()
             .flat_map(|p| &p.net)
-            .all(|h| h[3].value().structure_positive())
+            .all(|h| h[3].structure_positive())
         {
             return Verdict::Unhulled;
         }
@@ -564,16 +566,12 @@ impl<T: Decide> Walk<T> {
         let top = cell
             .net
             .iter()
-            .map(|h| h[3].value())
+            .map(|h| h[3])
             .fold(T::zero(), |m, w| m.max(w));
         let form = |f: &dyn Fn(&[T; 4]) -> T| Form {
             du: pu,
             dv: pv,
-            c: cell
-                .net
-                .iter()
-                .map(|h| f(&h.map(|c| c.value())) / top)
-                .collect(),
+            c: cell.net.iter().map(|h| f(h) / top).collect(),
         };
         let w = form(&|h| h[3]);
         let [u0, u1, v0, v1] = cell.rect;
@@ -767,7 +765,7 @@ fn boundary_parity<T: Decide>(walk: &Walk<T>, region: &Region<T>) -> Option<bool
     let mut rows: Vec<Vec<[T; 3]>> = Vec::new();
     for cell in &region.parts {
         let at = |i: usize, j: usize| {
-            let h = cell.net[i * (pv + 1) + j].map(|c| c.value());
+            let h = cell.net[i * (pv + 1) + j];
             [
                 n1.x * h[0] + n1.y * h[1] + n1.z * h[2],
                 n2.x * h[0] + n2.y * h[1] + n2.z * h[2],
@@ -902,7 +900,7 @@ pub fn read_measured<T: Decide>(
 ) -> Result<Vec<PatchCrossing<T>>, PatchRefusal<T>> {
     let o = line.origin;
     let about = Vec3::new(o.x, o.y, o.z);
-    let Some(Cut { cells, pu, pv }) = Cut::of(chart, about) else {
+    let Some(Cut { cells, pu, pv }) = Cut::<T, T>::of(chart, about) else {
         return Err(PatchRefusal::Whole(MeetFault::Unsupported {
             pose: "a spline chart that does not cut to Bézier cells",
         }));

@@ -319,13 +319,18 @@ impl Rounded<f64> {
         }
     }
 
-    /// **The ends of `value ± error`, rounded outward**: the `f64`s next
-    /// below [`Rounded::lower_end`] and above [`Rounded::upper_end`], which
-    /// each round to nearest, so the pair holds every value within the
-    /// bound of the value whatever those two subtractions round to.
+    /// **The ends of `value ± error`, rounded outward**: the enclosure
+    /// `value + [−error, error]` in [`crate::Interval`]'s own arithmetic,
+    /// the home of directed rounding, so the pair holds every value within
+    /// the bound of the value, where [`Rounded::lower_end`] and
+    /// [`Rounded::upper_end`] each round to nearest.
     #[must_use]
     pub fn outward_ends(self) -> (f64, f64) {
-        (self.lower_end().next_down(), self.upper_end().next_up())
+        use crate::Bounds;
+        let e = self.error.abs();
+        let r = crate::Interval::from_bounds(self.value, self.value)
+            + crate::Interval::from_bounds(-e, e);
+        (r.lo(), r.hi())
     }
 }
 
@@ -427,12 +432,24 @@ impl<T: SpanLocate> Tracked<T> {
     }
 
     /// **A value the caller placed at `T` from an `f64` it formed**,
-    /// beside what that `f64` owes: `rounding`'s bound becomes the shadow's
-    /// where the scalar measures ([`Rounded::exact`] for a fraction exact by
-    /// construction, [`Rounded::ratio`] for a ratio). The caller's place
-    /// step makes `value`; the shadow's value is `value`'s middle, as
-    /// every door's is.
+    /// beside what that `f64` owes: `rounding.value` is the `f64` the
+    /// caller's place step entered as `value`, and `rounding`'s bound
+    /// becomes the shadow's where the scalar measures. The caller vouches
+    /// for the bound, as it does at [`Rounded::exact`] (a fraction exact by
+    /// construction) and [`Rounded::ratio`] (one quotient of two
+    /// differences of exact values); the pairing it does not vouch for is
+    /// checked: `value`'s bracket must hold `rounding.value`, or this
+    /// panics, so a bound is never paired with another number. Public
+    /// because the two cell walks that place a fraction are in two crates
+    /// (`geom_brep`'s spline incidence and `topo`'s spline trim).
     pub fn placed(value: T, rounding: Rounded<f64>) -> Self {
+        let held = value
+            .structure_bracket()
+            .is_some_and(|(lo, hi)| lo <= rounding.value && rounding.value <= hi);
+        assert!(
+            held,
+            "Tracked::placed: the value placed is not the f64 its rounding is for ({rounding:?})"
+        );
         Self::of(value, || rounding)
     }
 
@@ -982,6 +999,26 @@ mod tests {
     /// wide, whose middles round (to even) onto a grid point off the true
     /// middle, so an end lies a whole ulp, or two, from the middle read.
     /// Each end, a member, lies within the bound, read exactly.
+    /// **`placed` pairs a bound only with the number it is for**: an
+    /// `Interval` holding the rounding's value is placed, and one that
+    /// does not hold it panics rather than carry another number's bound.
+    #[test]
+    fn placed_refuses_a_bound_for_another_number() {
+        use crate::{Bounds, Interval};
+        let r = Rounded::ratio(0.3);
+        let t = Tracked::placed(Interval::from_bounds(0.25, 0.375), r);
+        assert_eq!((t.value().lo(), t.value().hi()), (0.25, 0.375));
+        let wrong =
+            std::panic::catch_unwind(|| Tracked::placed(Interval::from_bounds(0.5, 0.625), r));
+        assert!(
+            wrong.is_err(),
+            "a bound was placed beside a number it is not for"
+        );
+        let f = Tracked::placed(0.3_f64, r);
+        assert_eq!((f.value(), f.rounding()), (0.3, r.error));
+        assert!(std::panic::catch_unwind(|| Tracked::placed(0.31_f64, r)).is_err());
+    }
+
     #[test]
     fn at_middle_holds_every_member_of_its_bracket() {
         use crate::Interval;

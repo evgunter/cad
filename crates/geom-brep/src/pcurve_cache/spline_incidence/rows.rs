@@ -559,6 +559,7 @@ fn a_cells_cut_has_no_bound_where_a_weights_rounding_reaches_it() {
             rect: [0.0, 1.0, 0.0, 1.0],
             net,
             depth: 0,
+            scalar: core::marker::PhantomData,
         }
     };
     let w = one_carrying(1.0) - Tracked::exact(0.75);
@@ -578,9 +579,153 @@ fn a_cells_cut_has_no_bound_where_a_weights_rounding_reaches_it() {
     );
 }
 
+/// The bilinear chart of the restriction rows: `u ∈ [r0, r1]`, two rows
+/// of points along `x` at weights a few percent apart, and the place
+/// `w0` whose ratio `(w0 − r0)/(r1 − r0)` rounds to exactly `0.5` while
+/// the true ratio is about `0.99u` off it.
+fn restriction_chart() -> (NurbsSurface<f64>, [f64; 3], [f64; 4]) {
+    let (r0, w0, r1) = (
+        -0.028_895_572_897_523_092,
+        1.990_979_372_367_584,
+        4.010_854_317_632_69,
+    );
+    let (xa, xb) = (-0.723_449_517_348_052, -0.638_406_370_805_139_3);
+    let (wa, wb) = (0.012_119_248_256_316_217, 0.011_717_390_114_376_844);
+    let ku = KnotVector::clamped(vec![r0, r0, r1, r1], 1).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(xa, 0.0, 0.0),
+        Point3::new(xa, 1.0, 0.0),
+        Point3::new(xb, 0.0, 0.0),
+        Point3::new(xb, 1.0, 0.0),
+    ];
+    let chart = NurbsSurface::new(ku, kv, control, vec![wa, wa, wb, wb]).unwrap();
+    (chart, [r0, w0, r1], [xa, xb, wa, wb])
+}
+
+/// **A value-only cut is the tracked cut's values, bit for bit**
+/// ([`super::Carry`]): the line × patch arm and the composite walk cut
+/// with `C = T`, carrying no rounding, and every value they read is the
+/// one the incidence walk's `Tracked` cut computes, at `f64` and at
+/// `Interval` (whose step is tighter than the plain expression), through
+/// the insertions of four knotted charts, a split at `⅜`, a split at a ratio,
+/// and a restriction.
+#[test]
+fn a_value_only_cut_is_the_tracked_cuts_values_bit_for_bit() {
+    use super::{Carry, Cell, Cut, Fraction};
+    use geom_core::{Decide, Rounded};
+    fn agree<T: Decide + Bounds>(chart: &NurbsSurface<T>, label: &str) {
+        let centre = Vec3::new(T::from_f64(0.25), T::from_f64(-0.5), T::from_f64(0.125));
+        let (Some(tracked), Some(plain)) =
+            (Cut::<T>::of(chart, centre), Cut::<T, T>::of(chart, centre))
+        else {
+            panic!("{label}: a knotted chart cuts");
+        };
+        let bits = |x: T| (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits());
+        let same = |a: &Cell<T>, b: &Cell<T, T>, what: &str| {
+            assert_eq!(a.rect, b.rect, "{label}, {what}: the rectangle");
+            for (x, y) in a.net.iter().zip(&b.net) {
+                for c in 0..4 {
+                    assert_eq!(
+                        bits(Carry::value(x[c])),
+                        bits(y[c]),
+                        "{label}, {what}: a channel's value"
+                    );
+                }
+            }
+        };
+        let (pu, pv) = (tracked.pu, tracked.pv);
+        for (a, b) in tracked.cells.iter().zip(&plain.cells) {
+            same(a, b, "the cut");
+            let at = Fraction::At(Rounded::ratio((0.7 - 0.1) / (1.3 - 0.1)));
+            for fraction in [Fraction::ThreeEighths, at] {
+                let ((al, ar), (bl, br)) = (
+                    a.split_at(pu, pv, true, fraction),
+                    b.split_at(pu, pv, true, fraction),
+                );
+                same(&al, &bl, "a split's left");
+                same(&ar, &br, "a split's right");
+            }
+            let [u0, u1, v0, v1] = a.rect;
+            let part = [u0 + 0.3 * (u1 - u0), u1, v0, v0 + 0.6 * (v1 - v0)];
+            same(
+                &a.restricted(pu, pv, part),
+                &b.restricted(pu, pv, part),
+                "a restriction",
+            );
+        }
+    }
+    let mut rng = test_utils::fuzz::pinned("spline-value-only-cut", 0x5eed_0c47);
+    for _ in 0..4 {
+        let (chart, _) = knotted(&mut rng);
+        agree(&chart, "f64");
+        agree(
+            &chart.map_scalar(<Interval as geom_core::Real>::from_f64),
+            "Interval",
+        );
+    }
+}
+
+/// **A restriction whose ratio rounds to the half holds its drift**
+/// ([`super::Cell::restricted`]): `(w0 − r0)/(r1 − r0)` rounds to exactly
+/// `0.5` while the true ratio is about `0.99u` off it, so a split that
+/// took the half as exact would drop the ratio's own rounding. The cut
+/// point, judged in exact arithmetic against the restriction at the true
+/// ratio, lies within the worst bound its channel carries over the cell.
+#[test]
+fn a_restriction_at_a_ratio_rounded_to_the_half_holds_its_drift() {
+    use super::{Cell, Cut};
+    use geom_core::exact::Expansion;
+    let times = |a: &Expansion, b: &Expansion| {
+        let mut out = Expansion::default();
+        for &c in a.components() {
+            out.add_expansion(&b.scaled(c));
+        }
+        out
+    };
+    let diff = |a: f64, b: f64| {
+        let mut e = Expansion::product(a, 1.0);
+        e.add(-b);
+        e
+    };
+    let sum = |e: &Expansion| e.components().iter().sum::<f64>();
+    let (chart, [r0, w0, r1], [xa, xb, wa, wb]) = restriction_chart();
+    assert_eq!((w0 - r0) / (r1 - r0), 0.5, "the ratio rounds to the half");
+    let c = geom_core::bracket_mid((xa, xb));
+    let cut = Cut::<f64>::of(&chart, Vec3::new(c, 0.5, 0.0)).expect("a bilinear cut");
+    let cell: &Cell<f64> = &cut.cells[0];
+    let part = cell.restricted(cut.pu, cut.pv, [w0, r1, 0.0, 1.0]);
+    let worst = part
+        .net
+        .iter()
+        .map(|h| point_bound(h)[0])
+        .fold(0.0f64, f64::max);
+    // The exact cut point at the true ratio, times `r1 − r0`.
+    let (d1, d2) = (diff(r1, r0), diff(w0, r0));
+    let ha = diff(xa, c).scaled(wa);
+    let hb = diff(xb, c).scaled(wb);
+    let mut hd = hb.clone();
+    hd.add_expansion(&ha.negated());
+    let mut h = times(&ha, &d1);
+    h.add_expansion(&times(&hd, &d2));
+    let mut w = d1.scaled(wa);
+    w.add_expansion(&d2.scaled(wb));
+    w.add_expansion(&d2.scaled(-wa));
+    let got = part.net[0].map(|t| t.value());
+    let p = got[0] / got[3];
+    let mut gap = w.scaled(p);
+    gap.add_expansion(&h.negated());
+    let drift = sum(&gap).abs() / sum(&w).abs();
+    assert!(
+        drift <= worst,
+        "the cut point drifts {drift:e}, {} times the channel's worst bound {worst:e}",
+        drift / worst
+    );
+}
+
 /// A control point's bound out of homogeneous form, per coordinate:
 /// infinite where its weight's bound reaches the weight.
-fn point_bound(control: &super::Control<f64>) -> [f64; 3] {
+fn point_bound(control: &super::Control<Tracked<f64>>) -> [f64; 3] {
     Tracked::dehomogenized(*control, super::WEIGHT)
         .map_or([f64::INFINITY; 3], |p| [0, 1, 2].map(|k| p[k].rounding()))
 }

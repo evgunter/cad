@@ -65,7 +65,6 @@ use crate::pcurve_cache::projected::Meters;
 use geom::{NurbsCurve3, Surface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::k_stats::{decide, prove};
-use geom_core::running::Tracked;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
 use super::CompositeRefusal;
@@ -329,7 +328,7 @@ fn pieces<T: Decide>(
         .zip(net.weights())
         .map(|(&p, &w)| {
             let g = p - origin;
-            [g.dot(e[0]) * w, g.dot(e[1]) * w, g.dot(e[2]) * w, w].map(Tracked::exact)
+            [g.dot(e[0]) * w, g.dot(e[1]) * w, g.dot(e[2]) * w, w]
         })
         .collect();
     let knots = net.knot_values();
@@ -345,12 +344,8 @@ fn pieces<T: Decide>(
         if !(v1 > s0 && v0 < s1) {
             continue;
         }
-        let mut rows: [Vec<T>; 4] = core::array::from_fn(|c| {
-            row[j * p..=j * p + p]
-                .iter()
-                .map(|h| h[c].value())
-                .collect()
-        });
+        let mut rows: [Vec<T>; 4] =
+            core::array::from_fn(|c| row[j * p..=j * p + p].iter().map(|h| h[c]).collect());
         let (mut a, mut b, mut shadow) = (k0, k1, (v0, v1));
         if v0 < s0 {
             let s = (t0 - a) / (b - a);
