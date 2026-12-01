@@ -835,7 +835,7 @@ inside it.
 **Retirement (2026-10-22): `props_quad_last_round`, and the gate that
 kept the ruling above honest.** The quadrature lanes know no target
 (`[tolerance.measure]`, `docs/QUAD-MEASURE-SPEC.md` unit A): a lane
-stops at its floor or its work wall and no lane bounds a round it will
+stops at its floor or its budget and no lane bounds a round it will
 not run, so the budget exit that minted this name is gone and nothing
 mints it. The ruling above was `k_lint::EPS_COUPLED_UNRULED`'s one
 entry, so the list went with it, together with the CLI's gate on an

@@ -1805,8 +1805,8 @@ fn a_stranded_split_top_is_refused_at_the_at_rest_gate() {
         .collect();
     let edges: Vec<_> = boundary.iter().map(|he| he.edge).collect();
     let vertices: Vec<_> = boundary.iter().map(|he| he.start).collect();
-    let errors =
-        crate::finish(body, Tol::witness()).expect_err("a stranded body is not a finished body");
+    let errors = crate::finish(crate::Built::of(body), Tol::witness())
+        .expect_err("a stranded body is not a finished body");
     assert!(
         errors
             .iter()
@@ -3134,7 +3134,8 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::VertexOnVertex",
         1,
     ),
-    ("vtxfac.rs", "read_fan", "Coincide::Sectors", 1),
+    ("vtxfac.rs", "read_site", "Coincide::Sectors", 1),
+    ("vtxfac.rs", "mint_node", "Coincide::Sectors", 1),
     ("vtxfac.rs", "ring_struts", "Coincide::Sectors", 1),
     (
         "zip.rs",
