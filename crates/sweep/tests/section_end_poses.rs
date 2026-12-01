@@ -442,6 +442,23 @@ const AXIAL_PAST: [(f64, u8, f64, f64); 8] = [
 /// pin red; mutants A and F1X do not.
 const JUNCTION_OPEN: [(f64, u8, f64, f64); 2] = [(0.7, 3, 3e-4, 0.3), (0.95, 3, 3e-4, 0.5)];
 
+/// The [`AXIAL`] poses whose cut is made at ε = 1e-12 and whose section
+/// pcurve then escalates `pcurve_map_residual`, each margin in its own
+/// range: `(0.7, 2, 3e-5, 0.3)` in `(3.5e-12, 3.8e-12]` (measured
+/// 3.638e-12), `(0.95, 2, 1e-4, 0.5)` in `(1.7e-12, 1.9e-12]` (measured
+/// 1.819e-12). Cause, as [`JUNCTION_OPEN`]'s: a frame squared at `f64`
+/// from stated directions (fork 274); mutant F1F turns the first pin red,
+/// and A and F1X do not. The first shows with the section ellipse's
+/// quarter turn on the merge base's bits (`quarter_turned_where`). The
+/// second joined it with PR 7543's plane door posing its roots from the
+/// belly (`geom::Height::roots_from`): its section's bits moved, and the
+/// pose refuses at the pcurve's map residual where it refused at its end
+/// as a kernel limitation, a refusal at another rung.
+const MAP_RESIDUAL: [((f64, u8, f64, f64), (f64, f64)); 2] = [
+    ((0.7, 2, 3e-5, 0.3), (3.5e-12, 3.8e-12)),
+    ((0.95, 2, 1e-4, 0.5), (1.7e-12, 1.9e-12)),
+];
+
 /// The cause an in-band end pin on an unresolved carrier states, then
 /// D4 ¶1 (i)'s last resort, and no lever.
 const UNRESOLVED: &str = "The section curve's own rounding over this edge is too coarse to read this miss as the model's.";
@@ -456,7 +473,8 @@ const WITHIN: &str = "The section curve's own rounding over this edge can accoun
 /// and each [`AXIAL_PAST`] pose with a definite end miss the carrier's
 /// rounding covers: each a kernel limitation, in exactly its words. The
 /// two [`JUNCTION_OPEN`] poses are cut there instead, and their result
-/// refuses on its junction.
+/// refuses on its junction, and the [`MAP_RESIDUAL`] poses' section
+/// pcurves escalate (the frame cost, PR 7131).
 #[test]
 fn a_section_ends_own_rounding_is_a_kernel_limitation() {
     let tol = Tol::witness();
@@ -472,6 +490,30 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
             continue;
         }
         let past = AXIAL_PAST.contains(&pose);
+        if let Some(&(_, margin)) = MAP_RESIDUAL.iter().find(|(p, _)| *p == pose) {
+            // A frame squared at f64 from stated directions (fork 274).
+            let pinned = matches!(
+                &got,
+                Err(SplitError::Finish(topo::SplitFinishError::ResultNotAtRest { findings, .. }))
+                    if findings.as_slice().iter().any(|f| matches!(
+                        f,
+                        topo::ValidationError::Pcurve {
+                            finding: topo::PcurveMintError::Certify {
+                                error: geom_brep::PcurveCertifyError::Escalated { check: geom_brep::PcurveCheck::MapResidual, cause, .. },
+                                ..
+                            },
+                        } if crate::common::frame_cost::escalated(cause, "pcurve_map_residual", margin)
+                    ))
+            );
+            if !pinned {
+                wrong.push(format!(
+                    "{pose:?}: pinned to escalate pcurve_map_residual in {margin:?} where the \
+                     finish completes the rows: {:?}",
+                    got.as_ref().err()
+                ));
+            }
+            continue;
+        }
         if JUNCTION_OPEN.contains(&pose) {
             // A frame squared at f64 from stated directions (fork 274).
             let pinned = matches!(

@@ -1482,7 +1482,9 @@ mod tests {
     /// started at the foot, 35 on frames squared where they are stated,
     /// each a frame that answers where another refuses: none answers
     /// against another; with the plane door's roots read from the extreme
-    /// that has crossed the less, 25.
+    /// that has crossed the less, 25; with those roots posed from the
+    /// belly ([`geom::Height::roots_from`]), 19, still none answering
+    /// against another.
     /// What is left is the frame a curve
     /// carries in its section and plane
     /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
@@ -1509,7 +1511,7 @@ mod tests {
 
     /// [`a_torus_faces_circle_legs_read_no_chart_frame_at_the_escalation`]'s
     /// count.
-    const KEPT_TORUS: usize = 25;
+    const KEPT_TORUS: usize = 19;
 
     /// The frame pins' patch, `0.4 < u < 2.9`, `−0.5 < v < 0.8`, on each of
     /// [`geom::test_support::CHART_FRAMES`], its 3D edges fixed.
