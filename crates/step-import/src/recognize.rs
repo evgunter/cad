@@ -1723,6 +1723,44 @@ mod review_probes {
         }
     }
 
+    /// **A spline patch that is no cylinder, whose cylinder estimate
+    /// falls in the file's band, refuses nothing.** The exact patch of
+    /// radius 5e-4 with one control point lifted 3e-4 along the axis is
+    /// off every cylinder by more than the band's zero edge, so it is a
+    /// spline face and not a promotion that failed. Its three-sample
+    /// estimate still has a radius in the band; the estimator declines
+    /// at it, no kind is promoted, and the reading is the non-promoting
+    /// one the caller keeps as the file's NURBS surface
+    /// ([`Recognition::IllConditioned`], which refuses only a face that
+    /// could not be imported without the promotion). The radius decision
+    /// alone never refuses the file: the estimate is a candidate, not a
+    /// statement of the file's.
+    #[test]
+    fn a_spline_patch_whose_estimate_falls_in_the_band_stays_nurbs() {
+        let file = FileBand::with_run(1e-4, 1e-9, 10.0).unwrap();
+        let (r, lift) = (5e-4, 3e-4);
+        let patch = unit_full_cylinder(1.0).map_points_indexed(|i, p| {
+            let o = Point3::origin();
+            let q = o + (p - o) * r;
+            if i == 5 {
+                q + Vec3::new(0.0, 0.0, lift)
+            } else {
+                q
+            }
+        });
+        match try_cylinder(&patch, file) {
+            Err(margin) => assert!((margin - r).abs() < 1e-6, "declined at {margin:e}"),
+            Ok(other) => panic!("the estimate's radius is in the band: {other:?}"),
+        }
+        assert!(
+            matches!(
+                recognize(&patch, file),
+                Recognition::IllConditioned { .. } | Recognition::StaysNurbs
+            ),
+            "no kind is promoted, and nothing refuses"
+        );
+    }
+
     /// **P10 — the `Plane > Cylinder` order decides a patch that
     /// certifies as BOTH.** At ε_in = 0.99 m the same
     /// [`unit_full_cylinder`] certifies as a plane (0.969) and as a
