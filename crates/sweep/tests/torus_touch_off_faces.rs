@@ -585,4 +585,3 @@ fn the_off_face_touches_build_in_a_tilted_frame() {
         );
     }
 }
-

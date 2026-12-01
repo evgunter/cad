@@ -1,7 +1,7 @@
 ---
 id: a-rod-reaching-past-a-capsules-joint-has-no-circle-cover
 kind: issue
-title: A coaxial rod reaching past a capsule's joint circle refuses at the crossing layer: no glue covers the half ball against the rod wall
+title: A coaxial rod starting from a capsule's joint circle refuses at the crossing layer, its bottom rim on the joint edge
 status: open
 opened: 2026-11-30
 priority: P2
@@ -14,10 +14,10 @@ cost: M
 The one-profile capsule (tube `z ∈ [0, 2]`, radius 0.5, half ball on
 it, the joint authored as the side's tangent continuation) unioned
 with a coaxial rod of its radius, whose wall continues the capsule's,
-refuses at the crossing layer whenever the rod reaches past the joint
+refused at the crossing layer whenever the rod reached past the joint
 circle. Pinned by
 `crates/sweep/tests/tangent_cover_on_cylinder_pairs.rs`
-`the_capsules_joint_refuses_at_the_crossing_layer`.
+`a_rod_continuing_the_capsules_wall_past_its_joint_builds_but_from_it`.
 
 | Rod | capsule, rod | rod, capsule |
 |---|---|---|
@@ -50,3 +50,20 @@ Find why the glue door's rim routing glues no tangency between the
 half ball and the rod's wall (and what it glues for the rod ending on
 the joint, which builds), and glue it there. The witness is this pin moving to
 `CurvedBooleanUnsupported`. The build waits on the join lane.
+
+## 2026-12-01 — two of the three poses build (`tang/circle-locus-arm`)
+
+The glue door now glues a coaxial pair tangent along the circle its
+pose reading certifies (`geom_brep::coaxial_tangent`), so the half ball
+and the rod's wall glue `Tangent` along the joint circle and the cover
+has its entry. Into the half ball and over it, the union builds in both
+member orders at its closed form, tier 3 and 3′ valid, with no record.
+
+What remains is the rod **from the joint** (`z ∈ [2, 3]`): its bottom
+rim lies on the capsule's joint edge, and both orders still refuse at
+the crossing layer (`CurvedPierceEscalated { ArcCylinderRoots }`, margin
+about −2e-9 at the default ε, capsule first). The rim rides the
+capsule's own `TangentIntersection` edge, the circle the glue reads, so
+the arc × cylinder lane meets a circle lying on the partner's carrier
+and reads its roots in band rather than as the ride. The work is that
+reading: an edge on the glued circle is ON the partner, not a root.

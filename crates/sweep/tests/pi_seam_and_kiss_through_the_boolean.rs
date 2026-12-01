@@ -1011,7 +1011,11 @@ fn the_tube_and_a_ball_centred_on_its_cap_build_the_capped_tube() {
             (v - want).abs() <= 1e-12 * want,
             "tube ∪ ball, order {order}: {v} vs {want}"
         );
-        assert_eq!(c, (0, 0, 0, 0), "tube ∪ ball, order {order}: F, E, V, shells");
+        assert_eq!(
+            c,
+            (4, 7, 5, 1),
+            "tube ∪ ball, order {order}: F, E, V, shells"
+        );
         assert_eq!(k, [0; 6], "tube ∪ ball, order {order}: no contact records");
     }
 }
@@ -1410,8 +1414,16 @@ fn a_ball_seated_in_its_own_bore_touches_along_its_equator() {
             (v - want).abs() <= 1e-12 * want,
             "the kiss, order {order}: {v} vs {want}"
         );
-        assert_eq!(c, (0, 0, 0, 0), "the kiss, order {order}: F, E, V, shells");
-        assert_eq!(k, [0; 6], "the kiss, order {order}: the touch's records");
+        assert_eq!(
+            c,
+            (9, 19, 14, 2),
+            "the kiss, order {order}: F, E, V, shells"
+        );
+        assert_eq!(
+            k,
+            [0, 0, 0, 1, 1, 2],
+            "the kiss, order {order}: the touch's records, edge–edge, edge–face and face–face"
+        );
     }
 }
 
