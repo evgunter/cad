@@ -1036,7 +1036,7 @@ fn a_copy_chain_that_cycles_through_unshown_spaces_ends() {
         })
         .expect("the second box");
     let (doc, _) = placed_into(&doc, other, VarId::WORLD, [0.0, 0.0, 0.0], tol);
-    let shown = viewer::world::shown_spaces(&doc);
+    let shown = viewer::world::shown_spaces(&doc, &viewer::world::RunStanding::healthy());
     assert!(
         !shown.contains(&own) && !shown.contains(&t),
         "the premise: neither space is shown: {shown:?}"

@@ -159,18 +159,37 @@ pub struct CubeOps<T: Real> {
 ///
 /// Where the fixture's own construction refuses (a kernel bug).
 pub fn cone_cap(alpha: f64, z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
+    cone_cap_in::<f64>(alpha, z, tol)
+}
+
+/// [`cone_cap`] at any scalar.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    alpha: f64,
+    z: f64,
+    tol: Tol,
+) -> (Body<T>, FaceKey) {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
+    let f = T::from_f64;
+    let p = |x: f64, y: f64, z: f64| Point3::new(f(x), f(y), f(z));
+    let (unit_z, unit_x) = (
+        Vec3::new(f(0.0), f(0.0), f(1.0)),
+        Vec3::new(f(1.0), f(0.0), f(0.0)),
+    );
     let cone = || Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: alpha,
+        frame: geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
+        half_angle: f(alpha),
     };
     let r = z * alpha.tan();
-    let on = |u: f64| Point3::new(r * u.cos(), r * u.sin(), z);
-    let mut body = Body::<f64>::new();
+    let on = |u: f64| p(r * u.cos(), r * u.sin(), z);
+    let mut body = Body::<T>::new();
     let seed = body.mvfs(on(0.0), true).unwrap();
     let plane = body.add_surface(Surface::Plane {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+        frame: geom::Frame::new(p(0.0, 0.0, z), unit_z, unit_x),
     });
     body.set_face_surface(
         seed.face,
@@ -186,9 +205,9 @@ pub fn cone_cap(alpha: f64, z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
             pair: SurfacePair::new(carrier, plane),
             selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
         },
-        carrier: Curve3::circle(Point3::new(0.0, 0.0, z), Vec3::unit_z(), r, Vec3::unit_x()),
-        param_start: u0,
-        param_end: u0 + PI,
+        carrier: Curve3::circle(p(0.0, 0.0, z), unit_z, f(r), unit_x),
+        param_start: f(u0),
+        param_end: f(u0 + PI),
     };
     let e = body
         .mev(

@@ -2218,9 +2218,7 @@ fn mint_carrier<T: Decide>(
         if let Curve3::Circle(seam) = old
             && latitude_posture(frame, seam.frame().axis_line(), band)?.is_none()
         {
-            let seam_frame = seam.frame();
-            let (axis, u_ref) = (seam_frame.axis(), seam_frame.u_ref());
-            return latitude_circle(frame, p_start, axis, u_ref, band);
+            return latitude_circle(frame, p_start, seam.frame(), band);
         }
         return match (&ca.old, old) {
             // A plane's and a cone's offsets are rigid translations, so
@@ -2596,14 +2594,12 @@ fn mint_carrier<T: Decide>(
         }
         Curve3::Circle(circle_5) => {
             let circle = circle_5.frame();
-            let carrier_frame = circle;
-            let (axis, u_ref) = (carrier_frame.axis(), carrier_frame.u_ref());
             // A LATITUDE circle: coaxial with the body, so its centre
             // stays on the axis and its radius is the corner's own.
             if let Some(what) = latitude_posture(frame, circle.axis_line(), band)? {
                 return Err(refuse(what));
             }
-            latitude_circle(frame, p_start, axis, u_ref, band)
+            latitude_circle(frame, p_start, circle, band)
         }
         _ => Err(refuse(
             "an edge between two different surfaces whose curve is neither a line nor a circle",
@@ -2848,8 +2844,7 @@ fn latitude_posture<T: Decide>(
 fn latitude_circle<T: Decide>(
     frame: &Frame<T>,
     p_start: Point3<T>,
-    axis: Vec3<T>,
-    u_ref: Vec3<T>,
+    seam: geom::Frame<T>,
     band: Band,
 ) -> Result<Curve3<T>, ReplaceFaceError<T>> {
     let radius = frame.radial(p_start).norm();
@@ -2858,12 +2853,10 @@ fn latitude_circle<T: Decide>(
         decide("offset_axial_latitude_radius", Margin::of(read), band)
             .map_err(|source| ReplaceFaceError::Escalated { source })?;
     }
-    Ok(Curve3::circle(
-        frame.axis.foot(p_start),
-        axis,
+    Ok(Curve3::Circle(geom::Circle::new(
+        seam.with_origin(frame.axis.foot(p_start)),
         radius,
-        u_ref,
-    ))
+    )))
 }
 
 /// A seam circle on `frame` at its moved `radius`, the radius decided
@@ -5028,7 +5021,7 @@ mod frame_extent_rows {
 /// the constructors' predicate (`geom::conic_size_read`).
 ///
 /// Mutant: `conic_size_read` asking `is_finite_length` panics in
-/// `Curve3::circle` at `Interval`.
+/// `Circle::new` at `Interval`.
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod latitude_radius_rows {
@@ -5051,8 +5044,7 @@ mod latitude_radius_rows {
         latitude_circle(
             &frame,
             Point3::new(x, x, one),
-            Vec3::new(zero, zero, one),
-            Vec3::new(one, zero, zero),
+            geom::Frame::of_motion(&geom_core::RigidMotion::world()),
             band,
         )
     }

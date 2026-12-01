@@ -73,7 +73,7 @@ fn is_plane(body: &Body<f64>, f: FaceKey) -> bool {
 
 /// What the at-rest gate says of a body that does not finish.
 fn unfinished(body: &Body<f64>) -> Vec<ValidationError> {
-    topo::finish(body.clone(), tol())
+    topo::finish(topo::Built::of(body.clone()), tol())
         .map(drop)
         .expect_err("a body carrying scaffolding does not finish")
         .into_findings()
@@ -276,7 +276,7 @@ fn a_finished_pinched_host_refuses_at_the_one_edge_rim_door() {
             "the disc stays ring-free"
         );
 
-        let verdict = topo::finish(body, tol());
+        let verdict = topo::finish(topo::Built::of(body), tol());
         if mirrored {
             let errors = verdict
                 .map(drop)
@@ -363,7 +363,7 @@ fn a_curved_single_face_carrying_both_arcs_is_construction_state() {
             "repair = {repair}: the wall meters π, got {volume}"
         );
         assert_eq!(
-            topo::finish(body, tol())
+            topo::finish(topo::Built::of(body), tol())
                 .map(drop)
                 .map_err(topo::NotFinished::into_findings),
             Err(vec![ValidationError::JoinableVertexAtRest {
