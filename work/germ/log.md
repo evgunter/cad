@@ -2266,3 +2266,11 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Hosted reds are main's: the tess-lint baseline pin, the 1e-12 prism-corner and true-ruling rows, and the topo cone frame census (30 vs 29, already tracked on main).
   - Two of main's rows exceed the fast-set bar. They are left to main.
   - **Confirmations dispatched** to R1 (Fable) and R2 (Opus), both resumed with their context.
+- 2026-12-01 — **S2 merged:** PR 7929 → `2d91f12ff4`.
+  - Both reviewers confirmed `40742f38c0`. R1's remaining NOTE (X3b/X3c, two new `ComputedSize` sites with no row, which no probe reached) goes to a follow-up issue PR from the S2 lane, together with the M7 guard check.
+  - Hosted sym11 red (r2_link frozen 668 > 656) is main's, tracked as `main-red-sym11-r2-link-frozen-rose-to-669-over-its-ceiling-656`. The mesh meter was still running; the change is low-risk, because the probes show bit-identical surfaces.
+- 2026-12-01 — **Next units, spec'd before the draws:**
+  - **S3a `cylinder-sphere-radius-witness`:** letter L, tier dual. Its slot order is drawn at review.
+  - **S6 `fillet-headroom-pass`:** letter M, tier single FULL. Depends only on S2, so it runs alongside S3a.
+  - S4 shares files with S3a and is stacked after it.
+  - Fable is back, so model-compare draws resume with these units.
