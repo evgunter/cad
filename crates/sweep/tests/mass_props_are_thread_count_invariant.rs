@@ -98,10 +98,10 @@ fn strip_loft(s: f64, delta: f64) -> Body<f64> {
 /// door), `loft_prism` (described splines, the finding's own body), the
 /// arc lofts scaled against the run's own ε so no row goes vacuous at
 /// one point of the matrix, and the thin strip.
-fn roster() -> Vec<(String, Body<f64>, topo::Settle<f64>)> {
+fn roster() -> Vec<(String, Body<f64>, topo::Question<f64>)> {
     let unit = unit();
     let pinned = topo::test_support::pinned_resolution(Tol::witness());
-    let mut out: Vec<(String, Body<f64>, topo::Settle<f64>)> = vec![
+    let mut out: Vec<(String, Body<f64>, topo::Question<f64>)> = vec![
         ("quintic_prism".to_string(), quintic_prism(), pinned),
         ("tilted_cut_upper".to_string(), tilted_cut_upper(), pinned),
         ("bulged_extrusion".to_string(), bulged_extrusion(), pinned),
@@ -147,13 +147,13 @@ fn unit() -> f64 {
     )
 }
 
-fn resolution<T: geom_core::Real>() -> topo::Settle<T> {
+fn resolution<T: geom_core::Real>() -> topo::Question<T> {
     crate::common::unit_resolution(unit())
 }
 
 /// One body's line: the reading (bits, or the typed refusal — which is
 /// where the refusing FACE is named) and both recorded channels.
-fn line(name: &str, body: &Body<f64>, resolution: topo::Settle<f64>) -> String {
+fn line(name: &str, body: &Body<f64>, resolution: topo::Question<f64>) -> String {
     // Finished outside the bracket, so the line is the measurement's own
     // readings. Every body here finishes at every ε, and one that did not
     // would panic here rather than reach the pinned line.
@@ -434,29 +434,44 @@ fn the_walk_matches_the_serial_walk_at_one_and_four_threads() {
     }
 }
 
-/// A live walk records the props lanes' OWN predicates rather than
-/// someone else's: the described-spline body reaches the quadrature
-/// lane, so the comparison above is over a walk that does something.
+/// A live walk reaches the quadrature and records the props lanes' OWN
+/// predicates rather than someone else's: the described-spline body
+/// reaches the quadrature lane, so the comparison above is over a walk
+/// that does something. Its walls take the exact per-span rule, which
+/// runs no round and, with no round accepted, asks no lane gate, so the
+/// quadrature is read off the enclosure: a body with no quadrature face
+/// has no pad.
 #[test]
 fn the_roster_records_the_props_lanes_own_verdicts() {
+    let bracket = Bracket::open();
     let prism =
         topo::test_support::finished("the loft prism", loft_prism(Tol::witness()), Tol::witness());
-    let bracket = Bracket::open();
-    let _ = topo::mass_properties(
+    let measured = topo::mass_properties(
         &prism,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
-    );
+    )
+    .expect("the loft prism measures");
     let log = bracket.finish();
-    let quad = log
+    assert!(
+        measured.enclosure.volume_pad > 0.0,
+        "the described-spline body carries no quadrature pad — the roster no longer reaches \
+         the quadrature lane: {measured:?}"
+    );
+    let props: Vec<&str> = log
         .verdicts
         .iter()
-        .filter(|v| v.predicate.starts_with("props_quad"))
-        .count();
+        .map(|v| v.predicate)
+        .filter(|p| p.starts_with("props_"))
+        .collect();
     assert!(
-        quad > 0,
-        "the described-spline body recorded no props_quad verdict — the roster no longer \
-         reaches the quadrature lane"
+        !props.is_empty(),
+        "the described-spline body recorded no props verdict — the walk records someone \
+         else's predicates: {:?}",
+        log.verdicts
+            .iter()
+            .map(|v| v.predicate)
+            .collect::<std::collections::BTreeSet<_>>()
     );
 }
 
