@@ -433,6 +433,64 @@ impl MassProperties {
 #[derive(Clone, Copy)]
 pub(crate) struct Settle(topo::Settle<f64>);
 
+/// `x` as a Python expression that evaluates to it: `float('nan')` and
+/// `float('inf')` where a literal has no spelling.
+fn py_float(x: f64) -> String {
+    if x.is_nan() {
+        "float('nan')".to_owned()
+    } else if x.is_infinite() {
+        if x > 0.0 {
+            "float('inf')"
+        } else {
+            "-float('inf')"
+        }
+        .to_owned()
+    } else {
+        format!("{x:?}")
+    }
+}
+
+/// **A measurement's question** (`[tolerance.measure]`): its predicate
+/// and the budget its caller states with it, in readings of the measured
+/// surface (`Settle.within`). Every measurement door takes one.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct Question {
+    settle: topo::Settle<f64>,
+    /// The budget, in readings of the measured surface.
+    readings: f64,
+}
+
+impl Question {
+    /// The question as the kernel asks it.
+    fn asked(self) -> topo::Question<f64> {
+        self.settle.within(topo::Budget::readings(self.readings))
+    }
+}
+
+#[pymethods]
+impl Question {
+    /// The predicate asked.
+    #[getter]
+    fn settle(&self) -> Settle {
+        Settle(self.settle)
+    }
+
+    /// The budget, in readings of the measured surface.
+    #[getter]
+    fn budget(&self) -> f64 {
+        self.readings
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "{}.within({})",
+            Settle(self.settle).__repr__(),
+            py_float(self.budget())
+        )
+    }
+}
+
 #[pymethods]
 impl Settle {
     /// The volume's sign: `verdict` is `"outer"` for a positive volume
@@ -480,23 +538,46 @@ impl Settle {
         })
     }
 
-    /// Each face refined until its enclosure spans at most `length` of
-    /// mean boundary displacement: the predicate of a caller that wants
-    /// the number. Decides nothing, and is recorded nowhere. A length
-    /// finer than the tolerance is refused (`measure_refusal`
+    /// The measured surface refined until its enclosure spans at most
+    /// `length` of mean boundary displacement over the surface as a
+    /// whole: the predicate of a caller that wants the number. Decides
+    /// nothing, and is recorded nowhere. A length finer than the
+    /// tolerance is refused (`measure_refusal`
     /// `"resolution_finer_than_eps"`).
     #[staticmethod]
     fn resolution(length: &Length) -> Self {
         Self(topo::Settle::Resolution(length.0))
     }
 
+    /// **The question this predicate is asked as**, spending at most
+    /// `budget` readings of the measured surface to resolve it. A
+    /// reading is every face's first round, and every measurement door
+    /// here continues a quadrature the validity gate already ran
+    /// (`Body.mass_properties`, `Body.validate_geometric_measured`,
+    /// `StepImport.measure`), so the budget is spent past the rounds the
+    /// gate ran: `within(1.0)` already refines. It refines where the
+    /// enclosure is widest. There is no default. A budget under one
+    /// reading is refused (`measure_refusal` `"budget"`).
+    fn within(&self, budget: f64) -> Question {
+        Question {
+            settle: self.0,
+            readings: budget,
+        }
+    }
+
     fn __repr__(&self) -> String {
         match self.0 {
             topo::Settle::Sign(_) => "Settle.sign()".to_owned(),
-            topo::Settle::AtMost { bound, .. } => format!("Settle.at_most({bound})"),
-            topo::Settle::AtLeast { bound, .. } => format!("Settle.at_least({bound})"),
-            topo::Settle::Contains { lo, hi, .. } => format!("Settle.contains({lo}, {hi})"),
-            topo::Settle::Resolution(len) => format!("Settle.resolution({} m)", len.meters()),
+            topo::Settle::AtMost { bound, .. } => format!("Settle.at_most({})", py_float(bound)),
+            topo::Settle::AtLeast { bound, .. } => {
+                format!("Settle.at_least({})", py_float(bound))
+            }
+            topo::Settle::Contains { lo, hi, .. } => {
+                format!("Settle.contains({}, {})", py_float(lo), py_float(hi))
+            }
+            topo::Settle::Resolution(len) => {
+                format!("Settle.resolution({} * m)", py_float(len.meters()))
+            }
         }
     }
 }
@@ -504,10 +585,10 @@ impl Settle {
 /// **What a measurement reached**: the narrowest enclosure it held, why
 /// it stopped, and what a deciding predicate decided.
 ///
-/// `stop` is `"settled"` (a deciding predicate settled), `"met"` (every
-/// face met the resolution), `"floor"` (refinement stopped paying short
-/// of the question), `"wall"` (a face short of the question reached the
-/// work wall) or `"band"` (the enclosure lies wholly in the predicate's
+/// `stop` is `"settled"` (a deciding predicate settled), `"met"` (the
+/// measured surface met the resolution), `"floor"` (refinement stopped
+/// paying short of the question), `"wall"` (the question's budget ran
+/// out) or `"band"` (the enclosure lies wholly in the predicate's
 /// band). `verdict` is `"outer"`/`"void"` for `Settle.sign()` settled,
 /// a bool for a relation or containment settled, and `None` otherwise.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
@@ -594,31 +675,25 @@ impl MassMeasurement {
 /// Arena keys never cross; a body crosses as a handle whose
 /// interior is reachable only through curated doors.
 ///
-/// # The declared contacts ride WITH the body
+/// # The contact records are the body's own
 ///
-/// `contacts` is the tier-3′ second argument (M3 PR 6a): the
-/// declarations the op that produced this body minted for it. It is
-/// CAPTURED here rather than crossing as a value, which is the
-/// carrier-projection rule at a door whose Rust signature takes two
-/// things a Python caller can only hold one of. `ContactRecords` has
-/// no Python constructor and is curated `INTERIOR` — so a
-/// `validate_pseudomanifold(contacts)` door would be uncallable — and
-/// handing one body ANOTHER body's declarations is exactly the
+/// A finished body holds its contact records
+/// ([`topo::FinishedBody::records`]), so the tier-3′ rung reads them
+/// off the body it is asked about ([`HostBody::records`]):
+/// `ContactRecords` has no Python constructor and is curated `INTERIOR`,
+/// and handing one body ANOTHER body's records is exactly the
 /// mis-pairing the F1 contract exists to refuse (the validator never
-/// blesses discovered contacts). The demo tour states the same rule
-/// from the other side: its `SceneBody` carries `contacts` beside the
-/// body and runs 3′ "with the op's OWN declared contacts".
+/// blesses discovered contacts).
 ///
-/// Empty is the honest default, not a hole. With no declarations the
-/// kernel's own contract is that 3′ ≡ tier 3 plus the census actually
-/// run, which is the STRICTEST rung of the ladder — so a door that
-/// mints a body without records can only make this gate refuse
-/// (`UnrecordedContact`), never falsely pass.
+/// Construction state holds none, which is the honest default, not a
+/// hole. With no records the kernel's own contract is that 3′ ≡ tier 3
+/// plus the census actually run, which is the STRICTEST rung of the
+/// ladder — so a door that mints a body without records can only make
+/// this gate refuse (`UnrecordedContact`), never falsely pass.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct Body {
     pub(crate) inner: HostBody,
-    contacts: Arc<topo::ContactRecords>,
 }
 
 /// **The body a host handle reads**: construction state a door minted,
@@ -643,6 +718,18 @@ impl core::ops::Deref for HostBody {
     }
 }
 
+impl HostBody {
+    /// **The contact records the body holds**: a finished body's own
+    /// ([`pncad::document::Held::records`]), none for construction
+    /// state.
+    fn records(&self) -> topo::ContactRecords {
+        match self {
+            Self::Plain(_) => topo::ContactRecords::default(),
+            Self::Held(body) => body.records().clone(),
+        }
+    }
+}
+
 impl From<Arc<topo::Body<f64>>> for HostBody {
     fn from(body: Arc<topo::Body<f64>>) -> Self {
         Self::Plain(body)
@@ -656,41 +743,33 @@ impl Body {
         HostBody::Held(body)
     }
 
-    /// A body with no contact records — every door but those that have
-    /// records to carry (an evaluated value, an import).
+    /// A body as a host handle: construction state a door minted, or a
+    /// finished body, which holds its own contact records.
     pub(crate) fn plain(inner: impl Into<HostBody>) -> Self {
         Self {
             inner: inner.into(),
-            contacts: Arc::new(topo::ContactRecords::default()),
-        }
-    }
-
-    /// A body with the contact records its producer carries, each citing
-    /// the decision that backs it.
-    pub(crate) fn recorded(
-        inner: impl Into<HostBody>,
-        contacts: Arc<topo::ContactRecords>,
-    ) -> Self {
-        Self {
-            inner: inner.into(),
-            contacts,
         }
     }
 }
 
 #[pymethods]
 impl Body {
-    /// Volume and area enclosures under `settle`, and why the
+    /// Volume and area enclosures under `question`, and why the
     /// measurement stopped.
     ///
     /// **The measurement reads a finished body** (Ev's decision on PR
     /// 4822), so this is [`Self::validate_geometric_measured`]: tier 3
     /// gates the body, and its own certified quadrature, continued under
-    /// `settle`, is the measurement — one quadrature. A body the gate
+    /// `question`, is the measurement — one quadrature. A body the gate
     /// refuses raises the gate's `ValidationError` (door
     /// `validate_geometric`) rather than being measured.
-    fn mass_properties(&self, py: Python<'_>, settle: Settle) -> PyResult<MassMeasurement> {
-        self.validate_geometric_measured(py, settle)
+    ///
+    /// The question is a continuation: the gate already read the
+    /// surface, so `budget` readings are spent past the gate's rounds,
+    /// and `within(1.0)` already refines. A budget under one reading
+    /// raises before the gate runs.
+    fn mass_properties(&self, py: Python<'_>, question: Question) -> PyResult<MassMeasurement> {
+        self.validate_geometric_measured(py, question)
     }
 
     /// Full validation. Raises `ValidationError` listing the failures.
@@ -740,7 +819,7 @@ impl Body {
     /// Tier 3's +V check IS a certified quadrature, and a measurement
     /// after it would start another from round 0. This door keeps the
     /// certificate the gate decided the sign on and continues THAT
-    /// quadrature under `settle`, so the rounds the gate already paid for
+    /// quadrature under `question`, so the rounds the gate already paid for
     /// are not paid again.
     ///
     /// **Why a door and not a certificate.** The Rust certificate
@@ -752,29 +831,28 @@ impl Body {
     /// A resolution the quadrature cannot reach is no refusal: the
     /// `MassMeasurement`'s `stop` is `"floor"` or `"wall"`, and its enclosure
     /// is the bracket it reached.
+    ///
+    /// The question is a continuation: the gate already read the
+    /// surface, so `budget` readings are spent past the gate's rounds,
+    /// and `within(1.0)` already refines. A budget under one reading
+    /// raises before the gate runs.
     fn validate_geometric_measured(
         &self,
         py: Python<'_>,
-        settle: Settle,
+        question: Question,
     ) -> PyResult<MassMeasurement> {
-        let tol = Tol::witness();
-        let certificate = match topo::validate_geometric_certificate(&self.inner, tol) {
-            Ok(certificate) => certificate,
+        match crate::gated::gated_measurement(&self.inner, question.asked(), Tol::witness()) {
+            Ok(measured) => Ok(MassMeasurement::from(measured)),
             // The gate that spoke is `validate_geometric`, and that is
             // the tag its refusal carries: a caller reading `door`
             // learns which gate refused, not which door it called.
-            Err(failures) => {
-                return Err(Self::validator_err(
-                    py,
-                    ValidationRefusal::Geometric,
-                    &failures,
-                )?);
-            }
-        };
-        certificate
-            .measure(settle.0)
-            .map(MassMeasurement::from)
-            .map_err(|err| measurement_err(py, &err))
+            Err(crate::gated::GatedRefusal::Gate(failures)) => Err(Self::validator_err(
+                py,
+                ValidationRefusal::Geometric,
+                &failures,
+            )?),
+            Err(crate::gated::GatedRefusal::Measure(err)) => Err(measurement_err(py, &err)),
+        }
     }
 
     /// **Tier 3′** — the ladder's fourth rung: tier 3's whole local
@@ -802,7 +880,7 @@ impl Body {
         self.run_validator(
             py,
             ValidationRefusal::Pseudomanifold,
-            topo::validate_pseudomanifold(&self.inner, &self.contacts, tol),
+            topo::validate_pseudomanifold(&self.inner, &self.inner.records(), tol),
         )
     }
 }
@@ -1165,13 +1243,6 @@ fn names(py: Python<'_>, found: Vec<pncad::prelude::StableName>) -> PyResult<Vec
 #[derive(Clone)]
 pub(crate) struct Value {
     payload: d::ValuePayload<f64>,
-    /// The value's contact records (ASM-R2b D-1), as its carry holds
-    /// them: a boolean's surviving contacts, or what a copy carries
-    /// from its source. [`Value::recorded_body`] reads them as
-    /// `editor_core::product::sources_of` does, because a Python caller
-    /// reading a body off a value and the gather reading the same body
-    /// must not disagree about the contacts it carries.
-    contacts: Arc<topo::ContactRecords>,
     node: NodeId,
     /// A family's members (D10 `[repetition]`), in index order: each
     /// member's index values, outermost first, and its value. Empty for
@@ -1184,7 +1255,6 @@ impl Value {
     pub(crate) fn of(node_value: &d::NodeValue<f64>, node: NodeId) -> Self {
         Self {
             payload: node_value.payload.clone(),
-            contacts: Arc::clone(&node_value.carry.contacts),
             node,
             members: node_value.members.as_ref().map_or_else(Vec::new, |family| {
                 family
@@ -1196,26 +1266,14 @@ impl Value {
         }
     }
 
-    /// One of this value's bodies with the contact records that body
-    /// carries — `sources_of`'s rule, restated at the boundary.
-    ///
-    /// Multi-output payloads carry no records (the `OpOut` invariant:
-    /// "output body 0" names nothing there), so `Instances` and
-    /// `Split` halves are plain — no home to read from, and none is
-    /// invented.
-    ///
-    /// The body is read as it stands in its space, through the façade's
-    /// read-out door ([`pncad::export::body_in_space`]); its records
-    /// cite it there as they cite its own coordinates, the rigid map
-    /// keeping every key.
+    /// One of this value's bodies, as it stands in its space, through
+    /// the façade's read-out door ([`pncad::export::body_in_space`]): a
+    /// finished body, holding the contact records its door finished it
+    /// with, the rigid map keeping every key.
     fn recorded_body(&self, py: Python<'_>, body: &d::Framed<f64>) -> PyResult<Body> {
-        let body = pncad::export::body_in_space(body, Tol::witness())
-            .map(Body::host)
-            .map_err(|err| compose_err(py, self.node, &err))?;
-        Ok(match self.payload.one_body() {
-            Some(Some(_)) => Body::recorded(body, Arc::clone(&self.contacts)),
-            _ => Body::plain(body),
-        })
+        pncad::export::body_in_space(body, Tol::witness())
+            .map(|body| Body::plain(Body::host(body)))
+            .map_err(|err| compose_err(py, self.node, &err))
     }
 }
 
@@ -2548,11 +2606,11 @@ fn census(c: pncad::step_import::FaceCensus) -> FaceCensus {
 /// about the file.
 ///
 /// The body is a `Body` handle like any other and gains nothing from
-/// arriving this way; the report is what is new. `measure(settle)`
+/// arriving this way; the report is what is new. `measure(question)`
 /// measures the body through the certificate the import's own at-rest
 /// gate decided the body's orientation invariant on — **not a second
 /// computation**: it continues the gate's rounds, where
-/// `report.body.mass_properties(settle)` gates the body again and runs
+/// `report.body.mass_properties(question)` gates the body again and runs
 /// its certified quadrature from round 0.
 ///
 /// The three record lists are the adoption's own report, "as data,
@@ -2581,15 +2639,17 @@ pub(crate) struct ImportReport {
 
 #[pymethods]
 impl ImportReport {
-    /// The body measured under `settle` through the at-rest gate's own
-    /// certificate of it, continuing the rounds the gate took.
+    /// The body measured under `question` through the at-rest gate's own
+    /// certificate of it, continuing the rounds the gate took: a
+    /// continuation, so `budget` readings are spent past the gate's
+    /// rounds, and `within(1.0)` already refines.
     ///
     /// # Errors
     ///
     /// The measurement refusal `validate_geometric_measured` raises.
-    fn measure(&self, py: Python<'_>, settle: Settle) -> PyResult<MassMeasurement> {
+    fn measure(&self, py: Python<'_>, question: Question) -> PyResult<MassMeasurement> {
         self.certified
-            .measure(settle.0)
+            .measure(question.asked())
             .map(MassMeasurement::from)
             .map_err(|err| measurement_err(py, &err))
     }
@@ -2634,8 +2694,8 @@ impl ImportReport {
 /// journey — import a file, then ask what it encloses — measure the
 /// solid once. The importer's gate has already run the certified
 /// quadrature to decide the body's orientation invariant, so
-/// `report.measure(settle)` continues that quadrature, where
-/// `body.mass_properties(settle)` gates and measures the body over again.
+/// `report.measure(question)` continues that quadrature, where
+/// `body.mass_properties(question)` gates and measures the body over again.
 ///
 /// `eps_in` overrides the file's declared
 /// `UNCERTAINTY_MEASURE_WITH_UNIT` as the import's input tolerance —
@@ -2670,13 +2730,13 @@ pub(crate) fn import_step(
             eps_in,
             normalizations,
             instances,
-            contacts,
-            // The rows `contacts` cite: the body carries its records,
-            // and the rows are the import's own decisions, which no
-            // document reads through this door.
+            // The rows the body's records cite: the import's own
+            // decisions, which no document reads through this door.
             coincidences: _,
         }) => Ok(ImportReport {
-            body: Body::recorded(Arc::new(topo::Body::clone(&body)), Arc::new(contacts)),
+            body: Body::plain(Body::host(pncad::document::Held::Finished(Arc::new(
+                body.clone(),
+            )))),
             certified: body,
             eps_in,
             normalizations: normalizations
@@ -3118,6 +3178,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Body>()?;
     m.add_class::<MassProperties>()?;
     m.add_class::<Settle>()?;
+    m.add_class::<Question>()?;
     m.add_class::<MassMeasurement>()?;
     m.add_class::<ImportReport>()?;
     m.add_class::<StructureNormalization>()?;

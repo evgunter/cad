@@ -2826,9 +2826,12 @@ fn posed_arc_disc<T: Scalar>(pose: Pose) -> Result<Body<T>, String> {
         Pose::AsBuilt => Ok(home.into_body()),
         Pose::Moved(m) => {
             let rigid = geom_core::test_support::rigid(&m.map(at), tol());
-            T::finish(topo::transform_rigid(&home, &rigid).unwrap(), tol())
-                .map(topo::AtRestBody::into_body)
-                .map_err(|e| format!("{e:?}"))
+            T::finish(
+                topo::Built::of(topo::transform_rigid(&home, &rigid).unwrap()),
+                tol(),
+            )
+            .map(topo::AtRestBody::into_body)
+            .map_err(|e| format!("{e:?}"))
         }
         Pose::Mirrored(p, n) => {
             let across = topo::Reflection::across(
@@ -4868,7 +4871,7 @@ fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
     let wall = Affine3::translation(Vec3::new(990.0, -990.0, 990.0));
     let rigid = geom_core::test_support::rigid(&wall, tol());
     let out = topo::transform_rigid(&body, &rigid).expect("the plate moves");
-    match <f64 as topo::AtRestPolicy>::finish(out, tol()) {
+    match <f64 as topo::AtRestPolicy>::finish(topo::Built::of(out), tol()) {
         Ok(out) => assert_eq!(
             door_class::<f64>(&out),
             "Embedded",
@@ -5589,7 +5592,7 @@ fn posed<T: Scalar>(
     for pose in poses {
         let rigid = geom_core::test_support::rigid(&pose.map(T::from_f64), tol());
         let moved = topo::transform_rigid(&body, &rigid).expect("the rod moves");
-        body = match <T as topo::AtRestPolicy>::finish(moved, tol()) {
+        body = match <T as topo::AtRestPolicy>::finish(topo::Built::of(moved), tol()) {
             Ok(b) => b,
             Err(e)
                 if e.as_slice().iter().all(|f| {
