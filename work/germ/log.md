@@ -2418,3 +2418,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - New in both briefs:
     - run the slow set (`--ignore-default-filter`) over the touched crates, and report which filter each table used;
     - clippy the merged head after every merge of main.
+- 2026-12-02 00:00 — **Implementers dispatched:**
+  - **S3b:** Opus, byte 242. Session `session_01BJC3B5syUVABPiGFPkmz3u`, branch `germ/sizes-s3b`.
+  - **S4:** Fable, byte 77. Session `session_01BJC3B5X3PYM1mbGiJMdqVS`, branch `germ/sizes-s4`.
+  - The briefs carry S3a's lessons (file-band import, transparent Debug, invariants for unreachable refusals, producer pins) and the slow-set and post-merge clippy rules.
+  - The S3a lane is archived.
