@@ -368,17 +368,18 @@ fn a_corner_frame_over_a_family_reads_its_first_body_member() {
     );
 }
 
+/// A product's solid count, contact records and census.
+type Gathered = (usize, usize, Vec<topo::ValidationError>);
+
+/// A product's refusal, with the placement and the row's index.
+type Refused = (editor_core::ProductError, RecipeNodeId, editor_core::VarId);
+
 /// **The product of a row of three copies of `p ⊔ q`** (two blocks
 /// touching at x = 0.25), each less a fixed tool that empties the member
 /// at `empty` (none past the row) and misses the others, placed in the
 /// world: its solid count, its contact records, and its census; or its
 /// refusal, with the placement and the row's index.
-fn product_with_an_empty_member(
-    empty: usize,
-) -> Result<
-    (usize, usize, Vec<topo::ValidationError>),
-    (editor_core::ProductError, RecipeNodeId, editor_core::VarId),
-> {
+fn product_with_an_empty_member(empty: usize) -> Result<Gathered, Refused> {
     let doc = ProfileDoc::empty_derived("g-family-product-carries", Tol::witness());
     let (doc, p) = block(doc, (0.0, 0.25), (0.0, 1.0), 1.0);
     let (doc, q) = block_on(doc, p, (0.25, 0.5), (0.0, 1.0), 0.0, 1.0);

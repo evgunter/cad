@@ -121,7 +121,7 @@ class TestTheRowIsAFamily(unittest.TestCase):
         family = row_of(doc, box(doc))
         middle = still(doc, family[1])
         ev = evaluate(doc)
-        self.assertEqual(ev.value(family).kind, "instances")
+        self.assertEqual(ev.value(family).kind, "family")
         self.assertEqual(len(ev.value(family).bodies()), COUNT)
         self.assertEqual(
             [at for at, _ in ev.value(family).members()], [[i] for i in range(COUNT)]
@@ -139,7 +139,7 @@ class TestTheRowIsAFamily(unittest.TestCase):
         doc.apply(DocEdit.set_yields(k, [doc.output(family), doc.output(cut)]))
         ev = evaluate(doc)
         value = ev.value(cut)
-        self.assertEqual(value.kind, "instances")
+        self.assertEqual(value.kind, "family")
         self.assertEqual(
             [len(member.bodies()) for _, member in value.members()], [1, 0, 1]
         )
@@ -157,7 +157,7 @@ class TestTheRowIsAFamily(unittest.TestCase):
         cut = doc.insert(Node.subtract(family[k], family[k]))
         doc.apply(DocEdit.set_yields(k, [doc.output(family), doc.output(cut)]))
         value = evaluate(doc).value(cut)
-        self.assertEqual(value.kind, "instances")
+        self.assertEqual(value.kind, "family")
         self.assertEqual(len(value.members()), COUNT)
         self.assertEqual(value.bodies(), [])
 

@@ -1759,9 +1759,10 @@ impl Evaluation {
             .collect()
     }
 
-    /// Whether the node produced a value.
+    /// Whether the node built: a value, or a family evaluated once per
+    /// member (`Evaluation::built`).
     fn succeeded(&self, node: &NodeId) -> bool {
-        self.inner.value(node.0).is_some()
+        self.inner.built(node.0).is_ok()
     }
 
     /// The evaluation order: every node the evaluation ran or would

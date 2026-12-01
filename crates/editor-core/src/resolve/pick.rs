@@ -2824,6 +2824,13 @@ fn certify(e1: Vec3<f64>, e2: Vec3<f64>, d: Vec3<f64>, p: Vec3<f64>) -> Option<(
     (det.abs() > bound).then_some((det, bound))
 }
 
+/// A node's two keys, a value's or a family's, as the pick memo keys a
+/// node's mesh by them.
+struct Keys {
+    content_key: crate::eval::ContentKey,
+    naming_key: crate::eval::NamingKey,
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {
@@ -4069,11 +4076,4 @@ mod tests {
         let ends = [Point3::new(0.0, 0.0, 1.0), Point3::new(1.0, 0.0, 1.0)];
         assert_eq!(super::ray_segment_point(&ray, ends, 0.5), None);
     }
-}
-
-/// A node's two keys, a value's or a family's, as the pick memo keys a
-/// node's mesh by them.
-struct Keys {
-    content_key: crate::eval::ContentKey,
-    naming_key: crate::eval::NamingKey,
 }
