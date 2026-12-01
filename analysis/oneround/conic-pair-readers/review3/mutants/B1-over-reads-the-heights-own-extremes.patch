@@ -1,0 +1,14 @@
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index 32059bc8d..d652c7568 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -1909,7 +1909,8 @@ impl<T: Decide> Over<T> {
+         // The extreme nearer the plane through its own belly
+         // ([`Conic::belly_along`]), the plane stated at `o`'s foot on it.
+         let belly = k.belly_along(o + n * level, n);
+-        let (lo, hi) = nearer_by_belly((lo - level, hi - level), belly);
++        let _ = belly;
++        let (lo, hi) = (lo - level, hi - level);
+         Self { h, level, lo, hi }
+     }
+ 

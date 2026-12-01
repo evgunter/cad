@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/curve_face/pose.rs b/crates/geom-brep/src/curve_face/pose.rs
+index 2819f3bb0..48b3b6bc4 100644
+--- a/crates/geom-brep/src/curve_face/pose.rs
++++ b/crates/geom-brep/src/curve_face/pose.rs
+@@ -905,7 +905,7 @@ pub(super) fn plane_conic<T: Decide>(
+             return Ok(extremes_residual_as(
+                 "curve_face_pose_plane_offset",
+                 PoseRung::PlaneParallel,
+-                height.extremes(),
++                (lo, hi),
+                 band,
+             )?
+             .pose(PoseRung::PlaneParallel)?);
