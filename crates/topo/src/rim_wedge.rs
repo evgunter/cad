@@ -109,14 +109,21 @@ impl<T: Decide> Rim<T> {
         self.frame
     }
 
+    /// **The rim's circle**, on the frame it holds ([`Rim::on_frame`],
+    /// [`Rim::about`]): nothing is re-squared, so the circle is the one
+    /// the rim was read off, bit for bit.
+    pub(crate) fn circle(&self) -> geom::Curve3<T> {
+        geom::Curve3::Circle(geom::Circle::new(self.frame(), self.radius))
+    }
+
     /// **The farthest the whole circle stands from `pivot`**: its cover's
     /// far distance ([`geom_brep::ExtentBall::of_cover_from`]), exact on
     /// a circle, so one read bounds it from both sides; poison where the
     /// circle has no cover.
     fn reach_from(&self, pivot: Point3<T>) -> geom_core::Lever<T> {
-        let circle = geom::Circle::new(self.frame(), self.radius);
-        let turn = geom::cover::ParamWindow::new(T::zero(), circle.period().length());
-        let cover = geom::Curve3::Circle(circle).cover_over(turn).ok();
+        let circle = self.circle();
+        let turn = geom::cover::ParamWindow::new(T::zero(), geom::conic_period::<T>().length());
+        let cover = circle.cover_over(turn).ok();
         geom_brep::ExtentBall::of_cover_from(cover.as_ref(), pivot).lever()
     }
 }
@@ -1408,7 +1415,7 @@ pub(crate) fn classify_shared_rim<T: Decide>(
     if s_plus.spline_chart().is_some() || s_minus.spline_chart().is_some() {
         return Ok(RimRouting::SplineFace);
     }
-    let circle = geom::Curve3::circle(rim.center, rim.axis.get(), rim.radius, rim.u_ref);
+    let circle = rim.circle();
     let face = |surface, sense| geom_brep::SideFace { surface, sense };
     let walk = geom_brep::WedgeWalk::around_circle(
         face(s_plus, sense_plus),
@@ -1440,6 +1447,37 @@ fn rim_diameter(rim: Rim<f64>) -> geom_core::Lever<f64> {
 mod cover_rows {
     use super::*;
     use geom_core::Tol;
+
+    /// **A rim's circle is on the frame the rim holds**, bit for bit: an
+    /// oblique frame, whose re-squaring from its own centre, axis and seam
+    /// moves its bits (asserted, so the row keeps its reach), comes back
+    /// from [`Rim::circle`] unmoved, by either door a rim is read through.
+    #[test]
+    fn a_rims_circle_keeps_the_frame_the_rim_holds() {
+        let held = geom::Frame::of_motion(&geom_core::RigidMotion::squared(
+            Point3::new(0.3, -1.7, 2.9),
+            Vec3::new(0.37, -0.81, 0.45),
+            Vec3::new(0.93, 0.29, -0.11),
+        ));
+        let bits = |f: geom::Frame<f64>| {
+            let (o, w, u) = (f.origin(), f.axis(), f.u_ref());
+            [o.x, o.y, o.z, w.x, w.y, w.z, u.x, u.y, u.z].map(f64::to_bits)
+        };
+        let re_squared =
+            geom::Curve3::circle(held.origin(), held.axis(), 1.3, held.u_ref()).frame().unwrap();
+        assert_ne!(bits(re_squared), bits(held), "the fixture re-squares to its own bits");
+        for rim in [
+            Rim::on_frame(held, 1.3),
+            Rim::about(held.origin(), held.axis_unit(), 1.3, held.u_ref()),
+        ] {
+            let geom::Curve3::Circle(circle) = rim.circle() else {
+                panic!("a rim's circle is a circle");
+            };
+            assert_eq!(bits(circle.frame()), bits(rim.frame()));
+            assert_eq!(circle.radius(), 1.3);
+        }
+        assert_eq!(bits(Rim::on_frame(held, 1.3).frame()), bits(held));
+    }
 
     /// **A face that runs one stretch of the locus both ways is mixed.**
     /// The two half-edges of one edge on the locus (a chart seam, a
