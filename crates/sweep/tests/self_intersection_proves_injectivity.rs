@@ -8075,7 +8075,7 @@ fn try_split_cone<T: Scalar>(
     let try_moved = |m: &Affine3<f64>| -> Result<Body<T>, SplitConeRefusal> {
         let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
         let image = topo::transform_rigid(&body, &rigid).map_err(SplitConeRefusal::Map)?;
-        T::finish(image, tol())
+        T::finish(topo::Built::of(image), tol())
             .map(topo::AtRestBody::into_body)
             .map_err(SplitConeRefusal::Moved)
     };
