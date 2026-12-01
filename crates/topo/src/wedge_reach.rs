@@ -651,6 +651,81 @@ mod tests {
         );
     }
 
+    /// **A wedge in band at its vertices' reach and past it at its faces'
+    /// is refused as a straddle** (`geom_brep::DIHEDRAL_WEDGE_ROWS`),
+    /// through the public door (`crate::edge_wedge`). A cylinder sheet
+    /// 0.01 high spans the whole turn but 0.01, so its vertices stand
+    /// within about 0.011 of its ruling at `u = 0`, while its arcs bulge a
+    /// diameter away, its curvature arm 1. Its other side is described as
+    /// the plane through that ruling turned `θ` off the cylinder's
+    /// tangent plane. `sin θ` levered at the vertices' reach is in the
+    /// zero band, and at the cylinder's arm past the band: the two bounds
+    /// straddle it, and the wedge is refused. A single reading at the
+    /// vertices' reach would serve it as smooth. The body is not valid:
+    /// the plane side is bounded by the cylinder's arcs. It is the reach's
+    /// two bounds that it holds to the door, as no body of the suites does.
+    #[test]
+    fn a_wedge_in_band_at_its_vertices_and_past_it_at_its_faces_straddles() {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
+            &mut body,
+            None,
+            (0.0, core::f64::consts::TAU - 0.01),
+            (0.0, 0.01),
+            true,
+            tol,
+        );
+        let ruling = body
+            .proven_face(face)
+            .half_edges()
+            .into_iter()
+            .map(|he| body.half_edges[he].edge)
+            .find(|&e| {
+                body.proven_edge(e).certified().is_some_and(|c| {
+                    let p = c.carrier().eval(c.params().0);
+                    matches!(c.carrier(), geom::Curve3::Line(_))
+                        && (p.x - 1.0).abs() < 1e-9
+                        && p.y.abs() < 1e-9
+                })
+            })
+            .expect("the sheet's ruling at u = 0");
+        let theta = 3e-8_f64;
+        let other = crate::edge_faces(&body, ruling)
+            .into_iter()
+            .find(|&f| f != face)
+            .expect("an edge between two faces");
+        let slot = body.faces[other].surface;
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(1.0, 0.0, 0.0),
+                Vec3::new(theta.cos(), theta.sin(), 0.0),
+                Vec3::unit_z(),
+            ),
+        };
+        assert!(
+            body.describe_slot_for_tests(slot, plane),
+            "the other side's slot is live"
+        );
+        let reach = super::edge_wedge_reach(&body, ruling, band()).unwrap();
+        let (below, above) = (
+            reach.below().length(),
+            reach.bounds().above(band()).unwrap().length(),
+        );
+        assert!(
+            theta * below < band().zero() && theta * above > band().escalate(),
+            "the fixture: {theta} at {below} is in band and at {above} past it"
+        );
+        match crate::edge_wedge(&body, ruling, band()) {
+            Some(geom_brep::WedgeVerdict::InBand(refusal)) => assert_eq!(
+                refusal.diag().predicate,
+                Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle),
+                "refused on the wedge's straddle row"
+            ),
+            other => panic!("a straddle of the band, got {other:?}"),
+        }
+    }
+
     /// **A plane face's cover that misses one of its stored vertices is
     /// the kernel's bug, and panics**: the cover is the convex hull of
     /// the face's boundary's edge covers, each hulled with its stored

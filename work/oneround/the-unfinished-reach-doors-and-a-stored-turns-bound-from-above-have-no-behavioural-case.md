@@ -29,8 +29,16 @@ The wiring is read off the doors' code, comments and literals blanked:
 `the_unfinished_doors_read_their_reaches_unfinished`. Holding the wiring by a
 type instead is `the-finished-wedge-reader-takes-no-evidence-the-body-is-finished`.
 
-**A stored edge's turn on the mark.** Pinned by
-`a_swept_cusp_is_legal_at_rest::the_cusps_turn_between_stored_edges_reads_its_bound_from_above`.
+**A stored edge's turn on the mark.** On the fix head, dropping a stored
+edge's bound from above (`TurnReach::of`) fails five tests, each a turn on the
+mark between stored edges:
+- `pcurves::pole_slit_tests::a_two_edge_slit_turns_by_its_loops_winding_on_the_faces_side`;
+- `pcurves::pole_slit_tests::a_split_beside_a_two_edge_slit_keeps_its_turn`;
+- three rows of `a_slit_tip_at_a_cone_apex_reads_its_full_turn`.
+
+The case reviewer r1 found inside a cover read (the swept cusp's revolve)
+decides no turn there now. The fold's arm sets those reaches, so no cover is
+read and the face's lift does not run again.
 
 ## Done when
 
