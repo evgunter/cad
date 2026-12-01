@@ -5050,22 +5050,31 @@ fn beside_curve(
         near_vertices.contains(v) || near_edges.iter().any(|&i| ends(i).contains(v))
     };
     // A corner the corner presentation reads may be read smaller, alone.
+    // Each corner is asked as the pair near its vertex alone asks it,
+    // with the walls and the shared cells at that vertex: that is the
+    // pair every split of this one comes to, and what "stuck at the
+    // vertex" claims of.
     let unread_at: Vec<VertexKey> = piece
         .local
         .vertices
         .iter()
         .copied()
         .filter(|v| {
-            let at_v: Vec<usize> = walls
-                .iter()
-                .copied()
-                .filter(|&w| ends(w).contains(v))
-                .collect();
+            let here = |edges: &[usize]| -> Vec<usize> {
+                edges
+                    .iter()
+                    .copied()
+                    .filter(|&w| ends(w).contains(v))
+                    .collect()
+            };
+            let (at_v, near_at_v) = (here(walls), here(near_edges));
+            let shared_v: Vec<VertexKey> =
+                near_vertices.iter().copied().filter(|w| w == v).collect();
             on_shared(v)
                 && curved.iter().any(|&c| at_v.contains(&c) && at_v.len() > 1)
-                && corner_of(b, &at_v, near_edges, near_vertices, &[*v])
+                && corner_of(b, &at_v, &near_at_v, &shared_v, &[*v])
                     .is_none_or(|c| reading(piece, c).is_none())
-                && vertex_corner(piece, &at_v, near_edges, near_vertices).is_none()
+                && vertex_corner(piece, &at_v, &near_at_v, &shared_v).is_none()
         })
         .collect();
     if !unread_at.is_empty() {
@@ -16583,6 +16592,79 @@ mod presentation_rows {
             Ok(Presentation::Of(q)) => Ok(q.zero),
             other => Err(read(other)),
         }
+    }
+
+    /// **An unread corner is asked as the pair near its vertex alone
+    /// asks it** ([`beside_curve`]). The quarter disc closed by two
+    /// lines, in a cell holding both ends of its arc, the pair sharing
+    /// those two vertices alone: each corner is a line and an arc, which
+    /// a cell about either vertex alone reads as its quadrant
+    /// ([`a_planes_corner_at_a_vertex_alone_is_its_quadrant`]), so the
+    /// face is stuck at neither and a smaller cell may be presented:
+    /// `Local`. With the arc met at `(1, 0)` by an arc of another circle
+    /// instead, a corner no reading reads, the face is stuck at that
+    /// vertex and not at `(0, 1)`.
+    ///
+    /// Red if a corner is asked with the whole pair's shared vertices:
+    /// [`vertex_corner`] reads a pair near one vertex only, so both
+    /// corners then read as unread and the face as stuck at both.
+    #[test]
+    fn an_unread_corner_is_asked_as_the_pair_near_its_vertex_alone_asks_it() {
+        let s = floor();
+        let local = Local {
+            edges: vec![0, 1, 2],
+            vertices: vec![vertex(1), vertex(2)],
+        };
+        let both = |b: &Boundary| {
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: b,
+                u: (-0.1, 1.1),
+                v: (-0.1, 1.1),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            present_plane(&piece, &[], &[vertex(1), vertex(2)], band()).err()
+        };
+        let closing = || segment(21, [2, 4], (0.0, 1.0), (0.0, 0.0));
+        let lines = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), vec![closing()]);
+        assert_eq!(
+            both(&lines),
+            Some(Unpresented::Local),
+            "two corners a cell about each reads"
+        );
+        let other_circle = Rim {
+            stated: None,
+            key: edge(20),
+            arc: Some((
+                Curve3::circle(
+                    Point3::new(iv0(2.0), iv0(0.0), iv0(0.0)),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                    iv0(1.0),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (
+                    iv0(core::f64::consts::FRAC_PI_2),
+                    iv0(core::f64::consts::PI),
+                ),
+            )),
+            ends: [vertex(3), vertex(1)],
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                wall: None,
+                harmonic: None,
+            }],
+        };
+        let arcs = quarter(other_circle, vec![closing()]);
+        assert_eq!(
+            both(&arcs),
+            Some(Unpresented::Structural(Stuck::at(vertex(1)))),
+            "stuck at the corner of two circles, not at the corner a cell reads"
+        );
     }
 
     /// **A plane's corner of a line and an arc at a vertex the pair
