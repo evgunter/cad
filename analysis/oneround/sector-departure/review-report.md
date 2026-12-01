@@ -133,7 +133,16 @@ Each run: `cargo nextest run -p topo -p geom-brep --profile ci --no-fail-fast`, 
 | `placed_at` does not re-read | mine | **none in these two crates: survives here** |
 | both sides read before the turn (`eager`) | mine | 1: `validate::tests::wedge_holds_escalates_in_band_only` |
 | `read_from` keeps the bounds (`unwidened`) | mine | 1: `sector_shape::tests::a_reach_read_from_another_point_widens_by_their_distance` |
-| MUTANT_ROWS |
+| the census's sides keep their own vertex's reach (the census fix undone) | mine | 11, each the pivot panic: `census::arc_interiors` ×3, `coincident_line_wedges` ×3, `a_vertex_through_a_declared_seat`, `mate9_crossing_rung`, two `review_census` probes, `two_copies_filling_one_volume` |
+| the bound from below alone (the door) | the author's | 12, every one a straddle row built at a stated arm (`fate::corner_bounds_rows` ×2, `offset_axial` ×6, the slit-tip row, the worked pose, `validate`'s and `geom-brep`'s both-bounds rows); no body |
+| the bound from above alone | the author's | the same 12 |
+| the pivot check removed | the author's | 1: `sector_shape::tests::an_arm_from_two_points_fails_loud`, the row that expects the panic; no body row moves without the check |
+| a straddle served as Zero at a slit's tip | the author's | 1: `topo sector_shape::tests::at_a_slit_tip_a_straddle_is_no_whole_turn` |
+| `CornerArm::of` takes its first reach alone, not the lesser (my spelling of "the greater reach") | the author's | 8: `geom-brep` `a_corners_arm_is_the_lesser_of_its_reaches`, `degenerate_arm_refuses_named`, `a_gate_refusal_is_the_funnels_escalation`, `a_chord_out_of_the_squares_range_keeps_its_length`; `topo` `a_cut_beside_a_long_bound_is_read_at_the_shorter_of_their_reaches`, `a_departure_known_from_both_sides_refuses_where_its_readings_disagree`, and two bodies, `shell_role_reader::a_boolean_leaving_a_turned_needle_builds_it_in_every_pose`, `sliver_shell_role::a_sliver_lump_six_bands_thick_refuses_at_the_strut_side_in_both_orders` |
+
+Not re-planted: the diameter put back in the one mint.
+
+Read against C11: the author's mutants are red as claimed. Three of them are red only on rows that state an arm outright (`CornerArm::fixture`, `Leaving::fixture`): no body in these two crates has an arm known only between two bounds whose bounds disagree, which is what the author's "3 straddles, all in rows built to straddle" also says.
 
 ## What I executed, and what I only read
 
@@ -167,5 +176,5 @@ Questions exercised: Q1 (prose sweep and a data sweep over `star/`, both `sector
 **Ratings**
 
 - Idiom and structure: **3**. One record and one door, really; nine hand-built `Leaving` literals and three reach-less spellings beside them.
-- Test quality: **2**. Three of my five mutants on what the unit changed survive two crates' suites, and the row for a removed fault runs a test-only constructor.
+- Test quality: **2**. Three of my six mutants on what the unit changed survive two crates' suites, and the row for a removed fault runs a test-only constructor.
 - Doc and comment honesty: **3**. Seams are named with their rows and the unpinned list is offered unasked; the wedge's change of meaning and the cut's new laziness are not in the body, and tier 3's residue doc is now false.
