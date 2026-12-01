@@ -281,6 +281,10 @@ fn a_spine_on_the_axis_reaches_predicate_3() {
 /// The CYLINDER foot cannot reach the axis: it is the rim moved along the
 /// axis, so its radius is the rim's own, and a rim of radius zero is no
 /// circle. The plane foot is the frustum's one trim that can.
+///
+/// The refusal tells the radius as computed: mutant `arms::sized` minting
+/// at the given role reds it, as no other row does (the trims and the
+/// mixed corner's `r + r` are its only callers).
 #[test]
 fn a_frustum_trim_on_the_axis_is_no_size() {
     use sweep::blend::arms::{ArmSize, Meridian, Unminted, chamfer_frustum};
@@ -305,10 +309,18 @@ fn a_frustum_trim_on_the_axis_is_no_size() {
     match record.mint(None, Band::linear(Tol::witness()).unwrap()) {
         Err(Unminted::Size(refused)) => {
             assert_eq!(refused.size, ArmSize::Trim);
-            assert!(
-                matches!(refused.refusal, geom_core::SizeRefusal::Zero { .. }),
-                "{refused:?}"
-            );
+            // A trim radius is the kernel's number, not the request's:
+            // told as computed, never handed back as the caller's own.
+            match &refused.refusal {
+                geom_core::SizeRefusal::Zero { size } => {
+                    assert_eq!(
+                        size.as_given(),
+                        None,
+                        "a trim is told as computed: {refused:?}"
+                    );
+                }
+                other => panic!("a trim of radius zero refuses as not positive: {other:?}"),
+            }
         }
         other => panic!("a trim circle of radius zero is no size: {other:?}"),
     }
