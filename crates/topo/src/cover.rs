@@ -1364,12 +1364,15 @@ pub(crate) fn edge_cover_over<T: SpanLocate>(
 /// boundary and the apex ([`Cover::convex`]); `points` are hulled in, so
 /// the cover holds them by its construction. A face on a sphere or a
 /// torus lies on its surface, which holds it; `points` are stored data
-/// that cover does not hold by construction ([`holds_points`]). `None`
-/// for a spline face, or where a boundary arc has no cover.
+/// that cover does not hold by construction, so it is kept only where it
+/// holds them ([`holds_points`]): a point off the surface bounds no reach
+/// from above, and is tier 3's check 2's to name. `None` for a spline
+/// face, or where a boundary arc has no cover.
 pub(crate) fn minted_face_cover<T: Decide>(
     surface: &Surface<T>,
     boundary: &[(geom::Curve3<T>, T, T)],
     points: &[Point3<T>],
+    band: Band,
 ) -> Option<Cover<T>> {
     let ruled = |apex: Option<Point3<T>>| {
         let arcs = boundary
@@ -1386,7 +1389,10 @@ pub(crate) fn minted_face_cover<T: Decide>(
     match surface {
         Surface::Plane { .. } | Surface::Cylinder { .. } => ruled(None),
         Surface::Cone { frame, .. } => ruled(Some(frame.origin())),
-        Surface::Sphere { .. } | Surface::Torus { .. } => surface.cover().ok(),
+        Surface::Sphere { .. } | Surface::Torus { .. } => surface
+            .cover()
+            .ok()
+            .filter(|cover| holds_points(cover, points, band)),
         _ => None,
     }
 }

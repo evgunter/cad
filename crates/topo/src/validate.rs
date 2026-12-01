@@ -560,6 +560,11 @@ pub(crate) fn decide_levered<T: Decide>(
 /// under `names.0` where the lever is exact, else at both its bounds
 /// ([`decide_agreed`]), so a margin that grows with the length (a
 /// second-order departure's `l²`) is never read from one end alone.
+/// That holds where both ends are known; a reach whose bound from above
+/// may be missing is read at [`geom_brep::decide_at_reach`] instead,
+/// which serves a definite sign read at its bound from below (a farther
+/// lever only moves a margin farther from its mark) and reads the bound
+/// from above only for a Zero.
 ///
 /// # Errors
 ///

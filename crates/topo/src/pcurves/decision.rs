@@ -368,14 +368,7 @@ pub(super) fn edge_reach<T: Decide>(
     let points: Vec<_> = points.into_iter().collect();
     let below = crate::wedge_reach::reach_over(carrier, (t0, t1), points.iter().copied());
     let at = carrier.mid_point(t0, t1);
-    let held = |cover: &geom::cover::Cover<T>| match face.0 {
-        geom::Surface::Sphere { .. } | geom::Surface::Torus { .. } => {
-            crate::cover::holds_points(cover, &points, band)
-        }
-        _ => true,
-    };
-    let above = crate::cover::minted_face_cover(face.0, face.1, &points)
-        .filter(held)
+    let above = crate::cover::minted_face_cover(face.0, face.1, &points, band)
         .map(|cover| geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever());
     TurnReach { below, above }
 }

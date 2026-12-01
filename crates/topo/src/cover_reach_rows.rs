@@ -163,7 +163,7 @@ fn minted_near(
     points: &[Point3<f64>],
     p: Point3<f64>,
 ) -> f64 {
-    let cover = super::minted_face_cover(surface, boundary, points).unwrap();
+    let cover = super::minted_face_cover(surface, boundary, points, band()).unwrap();
     cover.distance_range(&geom::cover::Site::Point(p)).0
 }
 
