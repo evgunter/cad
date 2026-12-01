@@ -196,7 +196,7 @@ pub fn members_of(doc: &Doc<ProfileProgram>, family: RecipeNodeId) -> Option<Vec
 /// two halves, a family's members ([`Doc::member_envs`]), one body
 /// otherwise. `None` where a count does not evaluate, which refuses the
 /// node at evaluation.
-fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<u32> {
+pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<u32> {
     if matches!(doc.node(node)?, Node::Split { .. }) {
         return Some(2);
     }
@@ -302,6 +302,19 @@ pub enum OutlineKind {
 /// ([`outline_kind`]): a profile's loops, or a datum's square.
 pub fn draws_an_outline(node: &Node<ProfileProgram>) -> bool {
     outline_kind(node).is_some()
+}
+
+/// **Whether `node` is a free profile**: a profile drawn on no frame
+/// (its [`ProfileProgram::on`] is `None`; IDENTITY DI5's letter), whose
+/// numbers are read only against each other (DESIGN
+/// `[variables.kinds]`), each construction that reads it lifting it into
+/// coordinates of its own, so it stands in no space. Its picture is its
+/// own: DI5 keys a free-move frame by it
+/// ([`crate::display::FrameKey::Profile`]). A profile drawn on a frame is
+/// not one, even where its frame reaches no space (its read stranded):
+/// that profile is in no picture a free-move moves.
+pub fn is_free_profile(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
+    matches!(doc.node(node), Some(Node::Profile(program)) if program.on.is_none())
 }
 
 /// **Whether the picture draws anything of `node`**: a body
