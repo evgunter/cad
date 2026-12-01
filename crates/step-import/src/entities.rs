@@ -1790,7 +1790,7 @@ impl<'a> Resolver<'a> {
                        refuses rather than guessing a splitting",
             });
         };
-        let (center, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
+        let (center, axis) = (frame.origin(), frame.axis_unit());
         // The file's one statement about this closed face's boundary
         // must lie on its surface, read at the file's band.
         let p = self.vertex(id, vertex_id)?;
@@ -1825,8 +1825,8 @@ impl<'a> Resolver<'a> {
         let carrier = signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
             center,
             radius,
-            axis.get(),
-            u_ref,
+            axis,
+            frame.u_ref_unit(),
         ));
         let (t0, t1) = geometry::endpoint_params(meridian, &carrier, north, south, false)?;
         edges.insert(

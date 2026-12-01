@@ -91,7 +91,12 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
         ),
         (
             "a sphere meridian",
-            geom::pole_form::sphere_meridian(o, 1.0, z, x),
+            geom::pole_form::sphere_meridian(
+                o,
+                1.0,
+                geom::stated_direction(z),
+                geom::stated_direction(x),
+            ),
             &sphere,
             (0.0, TAU),
             (0.2, 1.3),
