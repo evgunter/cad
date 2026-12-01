@@ -416,7 +416,7 @@ fn product_with_an_empty_member(
         .map(|product| {
             (
                 product.body.solids().count(),
-                product.contacts.rows().len(),
+                product.contacts().rows().len(),
                 product.census,
             )
         })
