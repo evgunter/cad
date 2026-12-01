@@ -2,10 +2,11 @@
 id: a-failed-boolean-hides-its-operands-and-marks-no-failure-site
 kind: issue
 title: viewer: a failed boolean draws nothing, so its operands disappear, and the failure site it names is not marked
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: H
+closed: 2026-12-01
 ---
 
 **Ev reported this** (in chat, 2026-11-22): "when a boolean fails, it'd be cool if the parts did not disappear but instead highlighted where the problem was".
@@ -66,3 +67,27 @@ half-edge as its edge. The mark lights those faces and edges, not "the
 solid". An entry on the accumulation before a fold step
 (`SiteOn::Accumulated`) or on a body the node was building
 (`SiteOn::Built`) lies on no stand-in, and the lane says it.
+
+## Closed
+
+The site lane landed in PR 7997 (`vgeom/site-mark`), so all three pieces
+are now in:
+- the picture half (stand-ins), PR 7925;
+- the evaluator's site, PR 7944;
+- the viewer's mark, PR 7997.
+
+What the viewer's mark does:
+- `marks::site` lights each named `SiteOn::Operand` entry on the drawn
+  stand-in that answers the failed node, or a reader poisoned through
+  it:
+  - faces through `FLAG_SITE`;
+  - edges, and vertices as crosses, in `EdgeLane::Site`;
+  - each in the theme's `site` tint, which holds apart in all three
+    palettes.
+- Hover names the failure (`marks::site_said`).
+- The failed row says every entry, with why for those that light
+  nothing (`tree::site_lines`).
+
+Two rows carry what is left:
+- `a-blend-refusal-citing-a-face-has-an-empty-site`;
+- `a-site-point-is-said-and-not-drawn`.
