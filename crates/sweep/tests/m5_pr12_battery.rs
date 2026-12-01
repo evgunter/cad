@@ -16,10 +16,11 @@ use geom_core::Tol;
 use geom_core::{Point2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
+use sweep::blend::ChainClosure;
 use sweep::blend::arms::BlendArm;
-use sweep::blend::battery::{BlendRequest, ChainClosure, Convexity, blend_sense, run_battery};
+use sweep::blend::battery::{BlendRequest, Convexity, blend_sense, run_battery};
 use sweep::blend::{BlendError, UnbuiltEnd};
-use sweep::test_support::{ball_poled_y, block, circle_arcs_at_z, disc_of_arcs, realized};
+use sweep::test_support::{Cap, ball_poled_y, block, keyed, realized};
 use sweep::{Extrusion, extrude};
 use topo::boolean::BooleanOp;
 use topo::query::{self, SurfaceKindSet};
@@ -174,10 +175,10 @@ fn the_battery_passes_on_a_pip_rim_as_a_closed_chain() {
 /// `|d| − R < 0` once `r ≥ R`, so `fillet3_ball_room` answers first.)
 #[test]
 fn p1_radius_headroom_refuses_on_a_ball_tighter_than_the_blend() {
-    let body = disc_of_arcs(2, 0.5, 1.0, Tol::witness());
+    let body = keyed::disc_of_arcs(2, 0.5, 1.0, Tol::witness());
     let req = BlendRequest {
         body: &body,
-        edges: circle_arcs_at_z(&body, 0.0),
+        edges: body.cap_rim(0, Cap::Bottom),
         size: 0.9,
     };
     match run_battery(&req, band()) {
@@ -339,7 +340,7 @@ fn p4_chain_g1_refuses_at_a_cornered_junction() {
     let bottom = body
         .faces()
         .find(|(fk, _)| {
-            matches!(body.face_surface(*fk), Some(geom::Surface::Plane { frame, .. })
+            matches!(body.face_surface(*fk), Ok(geom::Surface::Plane { frame, .. })
                 if frame.axis().z.abs() > 0.9)
         })
         .map(|(k, _)| k)

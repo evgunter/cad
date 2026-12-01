@@ -214,16 +214,13 @@ fn cut_family_n(overlap_kept_first: bool, product_plain: bool, n: i64) -> usize 
     let rt = fixture::body_read(&doc, tool.into());
     let node = fixture::place_node(&doc, BodyRead::plain(rt), placed.bundle());
     let (doc, tools) = insert(doc, node);
-    // One cut per member: the tool read at `k`, so the cut is a family.
-    let tool = match doc.var_named("k") {
-        Some(k) => BodyRead::indexed(tools, vec![Formula::var(k, editor_core::Dimension::Count)]),
-        None => BodyRead::plain(Operand::Node(tools)),
-    };
+    // One cut per member: the tool placed at `k` is read at the binder's
+    // own key, so the cut reads `k` and is a family.
     let (doc, cut) = insert(
         doc,
         Node::Subtract {
             from: BodyRead::plain(Operand::Node(asm)),
-            tool: tool.into(),
+            tool: BodyRead::plain(Operand::Node(tools)).into(),
         },
     );
     // Each member's cut is the binder's yield, `{k: asm − tools}`.
@@ -250,7 +247,7 @@ fn finish(doc: ProfileDoc, product: Operand, cut: RecipeNodeId) -> usize {
     )
     .0;
     let ev = run(&doc);
-    assert!(ev.value(cut).is_some(), "{:?}", ev.result(cut));
+    assert!(ev.built(cut).is_ok(), "{:?}", ev.result(cut));
     let findings = fixture::at_rest(&doc, &ev).unwrap_or_else(|e| panic!("{e}"));
     fixture::interference(&findings).len()
 }
@@ -305,8 +302,8 @@ fn a_count_below_zero_refuses_typed() {
     let (doc, _, row) = fixture::row(doc, b, ("k", 0), TargetAxis::X, 2.0);
     let ev = run(&doc);
     let members = ev
-        .value(row)
-        .and_then(|v| v.members.as_ref())
+        .result(row)
+        .and_then(editor_core::NodeResult::members)
         .map(|m| m.members.len());
     assert_eq!(members, Some(0), "{:?}", ev.result(row));
 }
@@ -332,10 +329,11 @@ fn one_node_reads_a_family_plainly_at_one_seat_and_indexed_at_another() {
     );
     let doc = fixture::yielded(doc, cut);
     let ev = run(&doc);
-    let value = ev
-        .value(cut)
-        .unwrap_or_else(|| panic!("{:?}", ev.result(cut)));
-    let members = &value.members.as_ref().expect("the cut is a family").members;
+    let members = &ev
+        .result(cut)
+        .and_then(editor_core::NodeResult::members)
+        .unwrap_or_else(|| panic!("the cut is a family: {:?}", ev.result(cut)))
+        .members;
     assert_eq!(members.len(), 3);
     // Each member's extent along x, in its own body's coordinates.
     let span = |i: usize| match &members[i].1.payload {
@@ -428,7 +426,7 @@ fn a_lump_of_one_copy_inside_a_lump_of_another_builds_what_the_slow_path_builds(
             panic!("{:?}", ev.result(u))
         };
         let props = topo::mass_properties(
-            &topo::finish(body.body().clone(), Tol::witness()).expect("valid"),
+            &topo::finish(topo::Built::of(body.body().clone()), Tol::witness()).expect("valid"),
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )
@@ -565,10 +563,8 @@ fn a_count_edit_serves_the_first_members_from_the_memo() {
     let grown = fixture::recount(doc, k, Formula::count(6));
     let after = fixture::run_with_prior(&grown, &first);
     let bodies = |ev: &editor_core::Evaluation<f64>| -> Vec<editor_core::Framed<f64>> {
-        ev.value(tall)
-            .unwrap()
-            .members
-            .as_ref()
+        ev.result(tall)
+            .and_then(editor_core::NodeResult::members)
             .unwrap()
             .members
             .iter()

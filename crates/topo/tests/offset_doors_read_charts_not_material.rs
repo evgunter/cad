@@ -90,7 +90,7 @@ fn top(body: &Body<f64>) -> FaceKey {
     let mut hits = body.faces().filter(|(fk, _)| {
         matches!(
             body.face_surface(*fk),
-            Some(Surface::Plane { frame, .. })
+            Ok(Surface::Plane { frame, .. })
                 if frame.axis().z.abs() == 1.0 && frame.origin().z == 1.0
         )
     });
@@ -102,7 +102,7 @@ fn top(body: &Body<f64>) -> FaceKey {
 /// The top chart's stored normal's z.
 fn top_normal_z(body: &Body<f64>) -> f64 {
     match body.face_surface(top(body)) {
-        Some(Surface::Plane { frame, .. }) => {
+        Ok(Surface::Plane { frame, .. }) => {
             let normal = frame.axis();
             normal.z
         }
@@ -116,7 +116,8 @@ fn top_normal_z(body: &Body<f64>) -> f64 {
 fn volume(body: &Body<f64>, right_way: bool) -> f64 {
     if right_way {
         topo::mass_properties(
-            &topo::finish(body.clone(), Tol::witness()).expect("the body is finished"),
+            &topo::finish(topo::Built::of(body.clone()), Tol::witness())
+                .expect("the body is finished"),
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )
@@ -136,7 +137,7 @@ fn volume(body: &Body<f64>, right_way: bool) -> f64 {
 /// `body` finishes when `right_way`, and refuses on check 7 alone when
 /// not.
 fn finishes_iff(what: &str, body: &Body<f64>, right_way: bool) {
-    match topo::finish(body.clone(), Tol::witness()) {
+    match topo::finish(topo::Built::of(body.clone()), Tol::witness()) {
         Ok(_) => assert!(right_way, "{what}: the inside-out body finished"),
         Err(errors) => assert!(
             !right_way

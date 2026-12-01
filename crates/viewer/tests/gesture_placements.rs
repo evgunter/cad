@@ -55,7 +55,7 @@ fn world(doc: &Doc<ProfileProgram>) -> World {
             .map(|id| (id, doc.node(id).map(|node| node.written(doc))))
             .collect(),
         doc.product(),
-        viewer::world::drawn_nodes(doc),
+        viewer::world::drawn_nodes(doc, &viewer::world::RunStanding::healthy()),
     )
 }
 
@@ -315,12 +315,16 @@ fn two_world_copies_in_a_product(
 /// **Whether the pane says `node` is on the copy `copy` of `body`**, with
 /// the way back to `body` ([`viewer::frame::placement_offers`]).
 fn says_on_copy(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: RecipeNodeId) -> bool {
-    viewer::frame::placement_offers(doc, node, pncad::geom_core::Tol::witness())
-        .iter()
-        .any(|offer| {
-            offer.said.contains("placed copy")
-                && offer.op == SessionOp::Select(Selection::Node(body))
-        })
+    viewer::frame::placement_offers(
+        doc,
+        &viewer::world::RunStanding::healthy(),
+        node,
+        pncad::geom_core::Tol::witness(),
+    )
+    .iter()
+    .any(|offer| {
+        offer.said.contains("placed copy") && offer.op == SessionOp::Select(Selection::Node(body))
+    })
 }
 
 /// **Every feature gesture picked on the first copy of `make`'s
@@ -378,6 +382,7 @@ fn every_gesture_on(
                          the way to the bracket: {:?}",
                         viewer::frame::placement_offers(
                             doc,
+                            &session.run_standing(),
                             made,
                             pncad::geom_core::Tol::witness()
                         )
@@ -392,8 +397,13 @@ fn every_gesture_on(
                     ));
                 }
                 if viewer::world::built_on_copy(doc, made).is_some()
-                    || !viewer::frame::placement_offers(doc, made, pncad::geom_core::Tol::witness())
-                        .is_empty()
+                    || !viewer::frame::placement_offers(
+                        doc,
+                        &session.run_standing(),
+                        made,
+                        pncad::geom_core::Tol::witness(),
+                    )
+                    .is_empty()
                 {
                     bad.push(format!(
                         "{name}: a profile on a copy's frame is said to be on a copy"
@@ -499,8 +509,13 @@ fn a_feature_on_a_body_picked_as_itself_offers_the_re_point() {
         [Some(shared); 2],
         "no placement is re-pointed unasked"
     );
-    let offer = viewer::world::repoint_offer(&after, fillet, pncad::geom_core::Tol::witness())
-        .expect("the fillet offers");
+    let offer = viewer::world::repoint_offer(
+        &after,
+        &session.run_standing(),
+        fillet,
+        pncad::geom_core::Tol::witness(),
+    )
+    .expect("the fillet offers");
     assert_eq!(
         offer.rows,
         [viewer::world::RepointRow {
@@ -510,7 +525,12 @@ fn a_feature_on_a_body_picked_as_itself_offers_the_re_point() {
         }],
         "one row, the shared source and both its placements"
     );
-    let offers = viewer::frame::placement_offers(&after, fillet, pncad::geom_core::Tol::witness());
+    let offers = viewer::frame::placement_offers(
+        &after,
+        &session.run_standing(),
+        fillet,
+        pncad::geom_core::Tol::witness(),
+    );
     let repoint = SessionOp::RepointPlacements {
         source: bracket,
         onto: fillet.into(),
@@ -562,7 +582,12 @@ fn a_feature_on_a_body_picked_as_itself_offers_the_re_point() {
         "the product reads the copy"
     );
     assert_eq!(
-        viewer::world::repoint_offer(doc, fillet, pncad::geom_core::Tol::witness()),
+        viewer::world::repoint_offer(
+            doc,
+            &session.run_standing(),
+            fillet,
+            pncad::geom_core::Tol::witness()
+        ),
         None,
         "nothing is left to offer"
     );
@@ -705,7 +730,12 @@ fn designer_as_worked_example() {
         viewer::world::built_on_copy(doc, on_c1),
         Some((c1, bracket))
     );
-    let offers = viewer::frame::placement_offers(doc, on_c1, pncad::geom_core::Tol::witness());
+    let offers = viewer::frame::placement_offers(
+        doc,
+        &session.run_standing(),
+        on_c1,
+        pncad::geom_core::Tol::witness(),
+    );
     assert!(
         offers.iter().any(|offer| offer.said.contains("placed copy")
             && offer.op == SessionOp::Select(Selection::Node(bracket))),
@@ -724,9 +754,13 @@ fn designer_as_worked_example() {
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     assert!(!writes_a_source(&out.committed));
     let f = out.made.expect("F");
-    let offer =
-        viewer::world::repoint_offer(session.committed_doc(), f, pncad::geom_core::Tol::witness())
-            .expect("F offers");
+    let offer = viewer::world::repoint_offer(
+        session.committed_doc(),
+        &session.run_standing(),
+        f,
+        pncad::geom_core::Tol::witness(),
+    )
+    .expect("F offers");
     assert_eq!(offer.rows.len(), 1, "one source: {:?}", offer.rows);
     assert_eq!(offer.rows[0].placements, [c1, c2]);
     let done = session.perform(SessionOp::RepointPlacements {
@@ -1001,8 +1035,13 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
             )
         };
         let doc = session.committed_doc().clone();
-        let offer = viewer::world::repoint_offer(&doc, u, pncad::geom_core::Tol::witness())
-            .expect("U offers");
+        let offer = viewer::world::repoint_offer(
+            &doc,
+            &session.run_standing(),
+            u,
+            pncad::geom_core::Tol::witness(),
+        )
+        .expect("U offers");
         assert_eq!(
             offer.rows,
             [viewer::world::RepointRow {
@@ -1012,10 +1051,15 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
             }],
             "gesture={gesture}: C1's source left out"
         );
-        let offer = viewer::frame::placement_offers(&doc, u, pncad::geom_core::Tol::witness())
-            .into_iter()
-            .find(|offer| matches!(offer.op, SessionOp::RepointPlacements { .. }))
-            .expect("the button");
+        let offer = viewer::frame::placement_offers(
+            &doc,
+            &session.run_standing(),
+            u,
+            pncad::geom_core::Tol::witness(),
+        )
+        .into_iter()
+        .find(|offer| matches!(offer.op, SessionOp::RepointPlacements { .. }))
+        .expect("the button");
         assert!(
             offer.label.starts_with("Re-point the copy "),
             "{}",
@@ -1109,7 +1153,12 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         tol,
     );
     assert_eq!(
-        viewer::world::repoint_offer(session.committed_doc(), u, pncad::geom_core::Tol::witness()),
+        viewer::world::repoint_offer(
+            session.committed_doc(),
+            &session.run_standing(),
+            u,
+            pncad::geom_core::Tol::witness()
+        ),
         None,
         "redefining the shared source onto U would read U's own copy"
     );
@@ -1206,9 +1255,13 @@ fn a_chain_on_a_copy_survives_the_re_point_and_its_delete() {
         },
     );
     session.pump();
-    let offer =
-        viewer::world::repoint_offer(session.committed_doc(), f, pncad::geom_core::Tol::witness())
-            .expect("F offers");
+    let offer = viewer::world::repoint_offer(
+        session.committed_doc(),
+        &session.run_standing(),
+        f,
+        pncad::geom_core::Tol::witness(),
+    )
+    .expect("F offers");
     let out = session.perform(SessionOp::RepointPlacements {
         source: offer.rows[0].source,
         onto: f.into(),
@@ -1447,7 +1500,12 @@ fn on_this_copy_reaches_down_a_chain_and_to_the_body() {
     assert!(
         says_on_copy(doc, k, body),
         "{:?}",
-        viewer::frame::placement_offers(doc, k, pncad::geom_core::Tol::witness())
+        viewer::frame::placement_offers(
+            doc,
+            &session.run_standing(),
+            k,
+            pncad::geom_core::Tol::witness()
+        )
     );
 
     let (session, body, family, _) = family_and_copy(tol);
@@ -1470,7 +1528,12 @@ fn on_this_copy_reaches_down_a_chain_and_to_the_body() {
     assert!(
         says_on_copy(doc, member, body),
         "{:?}",
-        viewer::frame::placement_offers(doc, member, pncad::geom_core::Tol::witness())
+        viewer::frame::placement_offers(
+            doc,
+            &session.run_standing(),
+            member,
+            pncad::geom_core::Tol::witness()
+        )
     );
     let edge = pncad::select::all_edges(session.evaluation().expect("landed"), member)[0].clone();
     let on_member = common::session_insert(
@@ -1610,9 +1673,13 @@ fn fillet_and_repoint(session: &mut DocSession, body: RecipeNodeId) -> RecipeNod
         },
     );
     session.pump();
-    let offer =
-        viewer::world::repoint_offer(session.committed_doc(), f, pncad::geom_core::Tol::witness())
-            .expect("F offers");
+    let offer = viewer::world::repoint_offer(
+        session.committed_doc(),
+        &session.run_standing(),
+        f,
+        pncad::geom_core::Tol::witness(),
+    )
+    .expect("F offers");
     let out = session.perform(SessionOp::RepointPlacements {
         source: offer.rows[0].source,
         onto: f.into(),
@@ -1789,7 +1856,12 @@ fn on_this_copy_at_depth_and_through_member_copies() {
     let doc = session.committed_doc();
     let mut bad = Vec::new();
     for &n in &chain {
-        let offers = viewer::frame::placement_offers(doc, n, pncad::geom_core::Tol::witness());
+        let offers = viewer::frame::placement_offers(
+            doc,
+            &session.run_standing(),
+            n,
+            pncad::geom_core::Tol::witness(),
+        );
         let ok = offers.iter().any(|offer| {
             offer.said.contains("placed copy")
                 && offer.op == SessionOp::Select(Selection::Node(body))
@@ -1803,7 +1875,12 @@ fn on_this_copy_at_depth_and_through_member_copies() {
     }
     for id in doc.ids() {
         if matches!(doc.node(id), Some(Node::Profile(_))) {
-            let offers = viewer::frame::placement_offers(doc, id, pncad::geom_core::Tol::witness());
+            let offers = viewer::frame::placement_offers(
+                doc,
+                &session.run_standing(),
+                id,
+                pncad::geom_core::Tol::witness(),
+            );
             if !offers
                 .iter()
                 .any(|offer| offer.said.contains("placed copy"))
@@ -1885,8 +1962,13 @@ fn the_offer_leaves_out_a_placement_read_through_a_mate() {
         tol,
     );
     let doc = session.committed_doc().clone();
-    let offer =
-        viewer::world::repoint_offer(&doc, u, pncad::geom_core::Tol::witness()).expect("U offers");
+    let offer = viewer::world::repoint_offer(
+        &doc,
+        &session.run_standing(),
+        u,
+        pncad::geom_core::Tol::witness(),
+    )
+    .expect("U offers");
     assert_eq!(
         offer.rows.len(),
         1,
@@ -1894,11 +1976,16 @@ fn the_offer_leaves_out_a_placement_read_through_a_mate() {
         offer.rows
     );
     assert_eq!(offer.rows[0].placements, [c3]);
-    let op = viewer::frame::placement_offers(&doc, u, pncad::geom_core::Tol::witness())
-        .into_iter()
-        .map(|offer| offer.op)
-        .find(|op| matches!(op, SessionOp::RepointPlacements { .. }))
-        .expect("the button");
+    let op = viewer::frame::placement_offers(
+        &doc,
+        &session.run_standing(),
+        u,
+        pncad::geom_core::Tol::witness(),
+    )
+    .into_iter()
+    .map(|offer| offer.op)
+    .find(|op| matches!(op, SessionOp::RepointPlacements { .. }))
+    .expect("the button");
     let out = session.perform(op);
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     let doc = session.committed_doc();
@@ -1931,8 +2018,13 @@ fn a_split_of_a_body_only_placements_read_offers_the_re_point() {
         .iter()
         .find(|&&n| matches!(doc.node(n), Some(Node::Assemble { .. })))
         .expect("above ⊔ below");
-    let offer = viewer::world::repoint_offer(doc, both, pncad::geom_core::Tol::witness())
-        .expect("the ⊔ offers");
+    let offer = viewer::world::repoint_offer(
+        doc,
+        &session.run_standing(),
+        both,
+        pncad::geom_core::Tol::witness(),
+    )
+    .expect("the ⊔ offers");
     assert_eq!(offer.rows.len(), 1, "one source: {:?}", offer.rows);
     assert_eq!(offer.rows[0].placements, [copy], "the copy");
     assert_eq!(Some(offer.rows[0].body), doc.output(body, 0));

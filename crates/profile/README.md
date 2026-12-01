@@ -231,9 +231,10 @@ replayed output under every binding: constructed tangency verified,
 never trusted (`TangencyContradicted`); a value-decided junction
 recorded; same-carrier continuation is a tangent joint, constructed or
 decided; fit gating. A `ValidatedProfile` is minted on segments by the
-doors its type's docs list (the validations, and three crossings of a
-canonical form already validated: `lift_onto`, `value_channel`,
-`on_plane`); extrude/revolve/fillet/loft/sweep never see a program. Junction
+doors its type's docs list (the validations, and two crossings of a
+canonical form already validated: `value_channel`, `on_plane`; a
+fixture's `lift_onto` is behind `test-support`);
+extrude/revolve/fillet/loft/sweep never see a program. Junction
 predicates classify at replay exactly as at typed authoring. Replay is
 deterministic (libm-pure, no ordering effects). A chain's seam still
 sits at a junction or fillet, never mid-carrier (PQ4); `circle` and
@@ -291,7 +292,8 @@ applies is a fact of the loop's provenance, carried by its type.
 - **A table** (`ProfileLoop`: the fixture door, a hand-built loop,
   `map_scalar`) is checked: `Profile::validate` decides
   the three as ε-decisions at the validating scalar
-  (`arc_start_on_carrier`, `arc_landing`, `arc_sweep_range`) and refuses
+  (`arc_start_on_carrier`, `arc_landing`, `arc_sweep_range`, and first
+  that a table's stored radius is positive, `arc_radius`) and refuses
   `InconsistentArc`. A check whose difference the scene cannot resolve
   at ε (its scale times the check's stated rounding bound in ulps past
   the band) refuses `ArcBelowSceneResolution` instead.

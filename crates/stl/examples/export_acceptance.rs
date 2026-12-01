@@ -23,8 +23,9 @@ use mesh::validate::{check_mesh, signed_volume, triangle_count};
 /// this one is the suites' (`topo::test_support::pinned_resolution`),
 /// stated here because an example is no test and carries no test
 /// vocabulary.
-fn resolution(tol: Tol) -> topo::Settle<f64> {
+fn resolution(tol: Tol) -> topo::Question<f64> {
     topo::Settle::Resolution(quantity::Length::from_meters(1024.0 * tol.eps()))
+        .within(topo::Budget::readings(65536.0))
 }
 
 fn main() {
@@ -34,7 +35,7 @@ fn main() {
         .expect("usage: export_acceptance <outdir>");
     std::fs::create_dir_all(&outdir).expect("create outdir");
     for (name, body, delta) in common::acceptance_bodies() {
-        let body = topo::finish(body, tol)
+        let body = topo::finish(topo::Built::of(body), tol)
             .unwrap_or_else(|e| panic!("{name}: tier-3 validation failed: {e:?}"));
         let props = topo::mass_properties(&body, tol, resolution(tol))
             .expect("mass properties")

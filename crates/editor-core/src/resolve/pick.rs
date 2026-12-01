@@ -90,7 +90,7 @@ use crate::eval::{ContentKey, Evaluation, NamingKey, NodeStanding};
 use crate::ident::DocumentId;
 use crate::names::{EntityKey, EntityRef, StableName};
 use crate::node::RecipeNodeId;
-use crate::product::sources_of;
+use crate::product::node_sources;
 
 /// The pick's two ray queries: the patches, then each patch's triangles.
 const PICK_PATCHES: geom_core::k_stats::QuerySite =
@@ -569,6 +569,23 @@ pub struct PickTarget<'a> {
 }
 
 impl<'a> PickTarget<'a> {
+    /// **`ray` read into the coordinates this target's mesh is in**: the
+    /// frame's rotation transposed about its origin, or `ray` itself for
+    /// a body in its space's coordinates. The one spelling [`pick_face`]
+    /// reads every target's ray by, so a caller that certifies a
+    /// crossing of this mesh itself reads it on the very ray the door
+    /// does.
+    #[must_use]
+    pub fn ray_in_frame(&self, ray: &Ray) -> Ray {
+        self.map.map_or(*ray, |map| {
+            let back = map.linear().transpose();
+            Ray {
+                origin: Point3::origin() + back * (ray.origin - map.origin()),
+                dir: back * ray.dir,
+            }
+        })
+    }
+
     /// A target assembled BY HAND from a mesh index the caller built —
     /// **test support**: it exists only in a build that asks for this
     /// crate's `test-support` feature, which is what makes the rest of
@@ -877,9 +894,11 @@ impl core::error::Error for RimNameFault {}
 /// what may be reused across it is the content keys' business.
 ///
 /// **What admission costs a caller that went through [`PickMemo`]:
-/// nothing.** An index is served back only under the evaluation memo's
-/// own reuse condition, so a later run in which this node's value
-/// MOVED misses the memo and rebuilds; the admitted case is reachable
+/// nothing.** An index is served back only on the node's keys and the
+/// run's computing frame, which between them fix the body tessellated
+/// (the memo's other conditions are about what a value records, not
+/// where its body's points are), so a later run in which this node's
+/// value MOVED misses the memo and rebuilds; the admitted case is reachable
 /// only by holding an index across pictures by hand. The rows are
 /// `edit_pair_apply_names::a_later_evaluation_of_the_same_document_is_admitted`
 /// (what the doors answer) and `::what_the_admitted_later_evaluation_answers`
@@ -910,6 +929,10 @@ struct PickEntry {
     /// tessellation under its own frame.
     body: crate::eval::Held<f64>,
     naming_key: NamingKey,
+    /// The computing frame of the run the body was built in
+    /// ([`Evaluation::computing_frame`]): no key hashes it, and a body
+    /// built in another frame is another body under the same keys.
+    built_in: Option<[u64; 7]>,
     /// δ and the ambient ε and k, by bit pattern.
     tolerances: [u64; 3],
     pick: NodePick,
@@ -1222,13 +1245,12 @@ impl NodePick {
         delta: f64,
         tol: Tol,
     ) -> Result<Self, NodePickError> {
-        let value = eval.usable(node)?;
         // The payload's body-denoting sources, tagged with the SAME
         // output-body indices the node's name table keys its rows by
-        // (`product::sources_of` — the one shipped enumeration; using
+        // (`product::node_sources` — the one shipped enumeration; using
         // anything else here would re-mint the pairing this door
         // exists to guarantee).
-        let Some(sources) = sources_of(value) else {
+        let Some(sources) = node_sources(eval, node)? else {
             return Err(NodePickError::NotABody { node });
         };
         let Some((_, body_arc, _, _)) = sources.into_iter().find(|(ix, _, _, _)| *ix == body)
@@ -1267,20 +1289,32 @@ impl NodePick {
         tol: Tol,
         memo: &mut PickMemo,
     ) -> Result<Self, NodePickError> {
-        let value = eval.usable(node)?;
-        let Some(sources) = sources_of(value) else {
+        let Some(sources) = node_sources(eval, node)? else {
             return Err(NodePickError::NotABody { node });
         };
         let Some((_, body_arc, _, _)) = sources.into_iter().find(|(ix, _, _, _)| *ix == body)
         else {
             return Err(NodePickError::NoSuchBody { node, body });
         };
+        // The node's keys, a value's or a family's: it has sources, so it
+        // evaluated.
+        let value = eval
+            .result(node)
+            .and_then(|result| {
+                Some(Keys {
+                    content_key: result.content_key()?,
+                    naming_key: result.naming_key()?,
+                })
+            })
+            .unwrap_or_else(|| unreachable!("{node:?} has sources, so it evaluated"));
         memo.open();
         let tolerances = tolerance_bits(delta, tol);
         let picture = memo.picture;
         if let Some(entry) = memo.nodes.get_mut(&(node, body))
             && entry.pick.document == eval.document
-            && ((entry.content_key == value.content_key && entry.naming_key == value.naming_key)
+            && ((entry.content_key == value.content_key
+                && entry.naming_key == value.naming_key
+                && entry.built_in == eval.computing_frame())
                 || entry.body.same(body_arc.holding()))
             && entry.tolerances == tolerances
         {
@@ -1296,6 +1330,7 @@ impl NodePick {
             entry.pick = pick.clone();
             entry.content_key = value.content_key;
             entry.naming_key = value.naming_key;
+            entry.built_in = eval.computing_frame();
             memo.keep_tables(&keys);
             memo.node_hits += 1;
             return Ok(pick);
@@ -1320,6 +1355,7 @@ impl NodePick {
                 content_key: value.content_key,
                 body: body_arc.holding().clone(),
                 naming_key: value.naming_key,
+                built_in: eval.computing_frame(),
                 tolerances,
                 pick: pick.clone(),
                 keys: tessellation.keys,
@@ -1379,8 +1415,7 @@ impl NodePick {
         delta: f64,
         tol: Tol,
     ) -> Result<Vec<Self>, NodePickError> {
-        let value = eval.usable(node)?;
-        let Some(sources) = sources_of(value) else {
+        let Some(sources) = node_sources(eval, node)? else {
             return Err(NodePickError::NotABody { node });
         };
         sources
@@ -1405,8 +1440,7 @@ impl NodePick {
         tol: Tol,
         memo: &mut PickMemo,
     ) -> Result<Vec<Self>, NodePickError> {
-        let value = eval.usable(node)?;
-        let Some(sources) = sources_of(value) else {
+        let Some(sources) = node_sources(eval, node)? else {
             return Err(NodePickError::NotABody { node });
         };
         sources
@@ -1591,13 +1625,13 @@ impl NodePick {
         &self,
         eval: &Evaluation<f64>,
     ) -> Result<Vec<BoundaryRim>, NameLookupError> {
-        let value = self.admitted(eval)?;
+        let sources = self.admitted(eval)?;
         let edges = self.mesh.boundaries.iter().map(|boundary| boundary.edge);
         // The body this part was drawn from, read the way
         // [`NodePick::build`] reads it, so the two cannot disagree
         // about which body index means which body.
-        let drawn = sources_of(value)
-            .and_then(|sources| sources.into_iter().find(|(ix, _, _, _)| *ix == self.body));
+        let drawn =
+            sources.and_then(|sources| sources.into_iter().find(|(ix, _, _, _)| *ix == self.body));
         let Some((_, body, _, _)) = drawn else {
             let fault = RimNameFault::NoBody {
                 node: self.node,
@@ -1643,15 +1677,16 @@ impl NodePick {
     }
 
     /// **The preamble every name door runs**: the pairing (DI3, A2a),
-    /// then the node's standing, answering its value.
-    fn admitted<'e>(
+    /// then the node's standing, answering its body-denoting sources
+    /// ([`node_sources`]).
+    fn admitted(
         &self,
-        eval: &'e Evaluation<f64>,
-    ) -> Result<&'e crate::eval::NodeValue<f64>, NameLookupError> {
+        eval: &Evaluation<f64>,
+    ) -> Result<Option<Vec<crate::product::Source0<f64>>>, NameLookupError> {
         if let Some(m) = crate::ident::mispaired(self.document, eval.document) {
             return Err(m.into());
         }
-        Ok(eval.usable(self.node)?)
+        Ok(node_sources(eval, self.node)?)
     }
 
     /// One entity of this part's body, named through its node's table.
@@ -1700,9 +1735,12 @@ pub struct PickHit {
     /// not a second rule. The three are fields rather than one `span`
     /// because 43 call sites read them by name.
     ///
-    /// **The parameter is of the ray this call was given.** A consumer
-    /// that carries a hit across a transform converts all three, or
-    /// none of them mean anything: the viewer's moved-copy crossing is
+    /// **The parameter is of the ray this call was given**, and an
+    /// affine map carries a ray's parameter with it (`map(o + t·d)` is
+    /// `map(o) + t·map(d)`): a consumer that maps the ray into another
+    /// frame before the call gets back all three as parameters of the
+    /// ray it mapped. The certificate is the mapped ray's as rounded,
+    /// which is the viewer's moved-copy crossing:
     /// `work/vgeom/a-moved-copys-pick-span-crosses-its-frame-unconverted.md`.
     pub t: f64,
     /// See [`PickHit::t`].
@@ -1887,7 +1925,7 @@ pub fn pick_face<T: topo::AtRestPolicy + Decide>(
 
     // Target standing, up front (docs: an error, never a silent miss).
     for target in targets {
-        eval.usable(target.node)?;
+        eval.built(target.node)?;
     }
     // One space: a ray is in one set of coordinates (A9, A11 (2)).
     if let Some(first) = targets.first() {
@@ -1919,13 +1957,7 @@ pub fn pick_face<T: topo::AtRestPolicy + Decide>(
         // rigid map keeps the ray's parameter, so every target's `t` is
         // one parameter along the one ray, and a hit's point is read off
         // the ray as handed.
-        let local = target.map.map_or(*ray, |map| {
-            let back = map.linear().transpose();
-            Ray {
-                origin: Point3::origin() + back * (ray.origin - map.origin()),
-                dir: back * ray.dir,
-            }
-        });
+        let local = target.ray_in_frame(ray);
         let ray = &local;
         for cand in target.pick.candidates(ray) {
             let Some((tri, face)) = target.pick.triangle(&cand) else {
@@ -2790,6 +2822,13 @@ fn certify(e1: Vec3<f64>, e2: Vec3<f64>, d: Vec3<f64>, p: Vec3<f64>) -> Option<(
     let bound = triple_bound(e1, d, e2);
     // A NaN anywhere fails the comparison: poison is un-hittable.
     (det.abs() > bound).then_some((det, bound))
+}
+
+/// A node's two keys, a value's or a family's, as the pick memo keys a
+/// node's mesh by them.
+struct Keys {
+    content_key: crate::eval::ContentKey,
+    naming_key: crate::eval::NamingKey,
 }
 
 #[cfg(test)]

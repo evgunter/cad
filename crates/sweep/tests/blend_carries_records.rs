@@ -47,15 +47,24 @@ fn edge_between(body: &topo::Body<f64>, p: Point3<f64>, q: Point3<f64>) -> topo:
     e
 }
 
-/// The kiss's record carried onto `out`, citing the operand's record 0.
-fn carried_kiss(what: &str, base: &BooleanBody<f64>, out: &Blended<f64>) -> ContactRecords {
-    let carried = out
-        .carry_contacts(
-            &base.contacts,
-            geom_core::Band::linear(tol()).unwrap(),
-            Some(topo::RegionLane::certified()),
-        )
-        .unwrap();
+/// `records`, a list over `base`'s cells, carried through `out`'s
+/// lineage onto its body: the carry's own answer, which no gate reads.
+fn carried_through(
+    out: &Blended<f64>,
+    records: &ContactRecords,
+) -> Result<ContactRecords, topo::CarryRefusal> {
+    records.carried_through(
+        0,
+        &out.lineage(),
+        &out.body,
+        geom_core::Band::linear(tol()).unwrap(),
+        Some(topo::RegionLane::certified()),
+    )
+}
+
+/// The kiss's record as `out` holds it, citing the operand's record 0.
+fn carried_kiss(what: &str, out: &Blended<f64>) -> ContactRecords {
+    let carried = out.body.records().clone();
     assert_eq!(carried.vertex_vertex().count(), 1, "{what}: {carried:?}");
     assert_eq!(carried.len(), 1, "{what}: {carried:?}");
     let cites: Vec<Backing> = carried.rows()[0].cites.iter().collect();
@@ -89,10 +98,15 @@ fn a_blend_away_from_the_kiss_carries_it() {
         Point3::new(1.0, 0.0, 0.0),
     );
     let filleted = fillet_edges(&base.body, &[edge], R, tol()).expect("the fillet builds");
-    carried_kiss("fillet", &base, &filleted);
+    carried_kiss("fillet", &filleted);
+    assert_eq!(
+        filleted.body.bar(),
+        topo::Bar::Tier3Prime,
+        "fillet: its gate confirmed the kiss it carried"
+    );
 
     let chamfered = chamfer_edges(&base.body, &[edge], R, tol()).expect("the chamfer builds");
-    let carried = carried_kiss("chamfer", &base, &chamfered);
+    let carried = carried_kiss("chamfer", &chamfered);
     assert_eq!(
         validate_pseudomanifold(&chamfered.body, &carried, tol()),
         Ok(()),
@@ -111,7 +125,9 @@ fn a_blend_away_from_the_kiss_carries_it() {
 /// record (bookkeeping against the far cube's top, no touch) lands on no
 /// pair, and the lineage's stated removal consumes it, while the kiss
 /// carries. Red on the carry that refuses the record `Unmapped`, or keeps
-/// it on the excised edge or the band face.
+/// it on the excised edge or the band face. The record has no touch
+/// behind it, so a finish handed it refuses it stale; the carry is put
+/// the list directly, through the lineage of the blend of the operand.
 #[test]
 fn a_record_on_the_blended_edge_is_consumed() {
     let base = kiss();
@@ -126,17 +142,29 @@ fn a_record_on_the_blended_edge_is_consumed() {
         .find(|(fk, _)| {
             matches!(
                 base.body.face_surface(*fk),
-                Some(topo::Surface::Plane { frame, .. })
+                Ok(topo::Surface::Plane { frame, .. })
                     if frame.axis().z.abs() == 1.0 && frame.origin().z == 2.0
             )
         })
         .map(|(k, _)| k)
         .expect("the far cube's top");
-    let mut records = base.contacts.clone();
+    let mut records = base.contacts().clone();
     records.extend([topo::Cited::new(
         topo::Contact::new(&base.body, topo::Cell::Edge(edge), topo::Cell::Face(far)).unwrap(),
         topo::Cites::decided(7),
     )]);
+    let refused = topo::finish(
+        topo::Built::of(topo::Body::clone(&base.body)).recording(records.clone()),
+        tol(),
+    )
+    .expect_err("a finish reads every record it is handed");
+    assert!(
+        matches!(
+            refused.as_slice(),
+            [topo::ValidationError::StaleContactDeclaration { .. }]
+        ),
+        "the record with no touch behind it is stale: {refused:?}"
+    );
     for (what, out) in [
         (
             "fillet",
@@ -152,13 +180,8 @@ fn a_record_on_the_blended_edge_is_consumed() {
             topo::Fate::Removed,
             "{what}: the band removes the edge"
         );
-        let carried = out
-            .carry_contacts(
-                &records,
-                geom_core::Band::linear(tol()).unwrap(),
-                Some(topo::RegionLane::certified()),
-            )
-            .unwrap_or_else(|refusal| panic!("{what}: {refusal:?}"));
+        let carried =
+            carried_through(&out, &records).unwrap_or_else(|refusal| panic!("{what}: {refusal:?}"));
         assert_eq!(
             carried
                 .cites()
@@ -182,8 +205,9 @@ fn a_record_on_the_blended_edge_is_consumed() {
 /// key (`BlendNaming::meridian_remnants`). The record lands on that
 /// piece, and the result passes at rest. Red on the carry that reads the
 /// rim by its key: the key is dead, and the record is refused
-/// `Unmapped`. A bookkeeping record on the rim is consumed by the carved
-/// span.
+/// `Unmapped`. A bookkeeping record on the rim (no touch) refuses
+/// stale: the blend names no cell it removed, so the carved span
+/// consumes nothing.
 #[test]
 fn a_turns_third_edge_lands_a_resting_corners_record_on_the_surviving_piece() {
     let a = finished(
@@ -201,17 +225,18 @@ fn a_turns_third_edge_lands_a_resting_corners_record_on_the_surviving_piece() {
         other => panic!("the union builds: {other:?}"),
     };
     assert_eq!(
-        base.contacts.vertex_edge().count(),
+        base.contacts().vertex_edge().count(),
         2,
         "{:?}",
-        base.contacts
+        base.contacts()
     );
     let corner = Point3::new(0.0, 0.0, 0.0);
     let y = edge_between(&base.body, corner, Point3::new(0.0, 1.0, 0.0));
     let z = edge_between(&base.body, corner, Point3::new(0.0, 0.0, 1.0));
     // A bookkeeping record on the rim, against a's far corner (no
-    // touch): the rim's division removes its carved span, so the record
-    // is consumed. Red where the division is read as exhaustive (stale).
+    // touch): it lands nowhere and the blend removed nothing named, so
+    // it refuses. Red where a division consumes a record it removed
+    // nothing under.
     let rim = edge_between(&base.body, corner, Point3::new(1.0, 0.0, 0.0));
     let far = base
         .body
@@ -222,12 +247,11 @@ fn a_turns_third_edge_lands_a_resting_corners_record_on_the_surviving_piece() {
         })
         .map(|(k, _)| k)
         .unwrap();
-    let mut records = base.contacts.clone();
+    let mut records = base.contacts().clone();
     records.extend([topo::Cited::new(
         topo::Contact::new(&base.body, topo::Cell::Vertex(far), topo::Cell::Edge(rim)).unwrap(),
         topo::Cites::decided(7),
     )]);
-    let band = geom_core::Band::linear(tol()).unwrap();
     for (what, out) in [
         (
             "fillet",
@@ -243,10 +267,14 @@ fn a_turns_third_edge_lands_a_resting_corners_record_on_the_surviving_piece() {
             .as_ref()
             .expect("birth records")
             .meridian_remnants;
-        let carried = out
-            .carry_contacts(&records, band, Some(topo::RegionLane::certified()))
+        assert_eq!(
+            carried_through(&out, &records),
+            Err(topo::CarryRefusal::Stale { record: 3 }),
+            "{what}: the bookkeeping record on the rim refuses stale"
+        );
+        let carried = carried_through(&out, base.contacts())
             .unwrap_or_else(|refusal| panic!("{what}: the records land: {refusal:?}"));
-        let before: Vec<_> = base.contacts.vertex_edge().collect();
+        let before: Vec<_> = base.contacts().vertex_edge().collect();
         let after: Vec<_> = carried.vertex_edge().collect();
         assert_eq!(after.len(), 2, "{what}: {carried:?}");
         let moved: Vec<_> = after.iter().filter(|r| !before.contains(r)).collect();
@@ -264,17 +292,17 @@ fn a_turns_third_edge_lands_a_resting_corners_record_on_the_surviving_piece() {
     }
 }
 
-/// **A record on a support face is consumed by the strip the blend
-/// carves off it.** A bookkeeping record (the far cube's top corner
-/// against `a`'s bottom face, no touch) through a fillet and a chamfer of
-/// `a`'s bottom front edge, whose support the bottom face is: the face is
-/// divided into itself and the trimline, its remainder removed, so the
-/// record lands on no pair and is consumed while the kiss carries. Red
-/// where the support face's division is read as exhaustive: the record
-/// is then refused stale. The blend refuses a real touch inside its
-/// strip before any carry (`work/band/a-blend-refuses-a-touch-in-its-strip-so-no-real-touch-reaches-its-consumption.md`).
+/// **A record touching nothing on a support face refuses stale.** A
+/// bookkeeping record (the far cube's top corner against `a`'s bottom
+/// face, no touch) through a fillet and a chamfer of `a`'s bottom front
+/// edge, whose support the bottom face is: the face is divided into
+/// itself and the trimline, and the blend names no cell it removed, so
+/// the record, landing on no pair, refuses `Stale`. Red where a
+/// division consumes a record it removed nothing under. The blend
+/// refuses a real touch inside its strip before any carry
+/// (`work/band/a-blend-refuses-a-touch-in-its-strip-so-no-real-touch-reaches-its-consumption.md`).
 #[test]
-fn a_record_on_a_support_face_is_consumed() {
+fn a_record_touching_nothing_on_a_support_face_refuses_stale() {
     let base = kiss();
     let edge = edge_between(
         &base.body,
@@ -287,7 +315,7 @@ fn a_record_on_a_support_face_is_consumed() {
             .find(|(fk, _)| {
                 matches!(
                     base.body.face_surface(*fk),
-                    Some(topo::Surface::Plane { frame, .. })
+                    Ok(topo::Surface::Plane { frame, .. })
                         if frame.axis().z.abs() == 1.0 && frame.origin().z == z
                 )
             })
@@ -304,7 +332,7 @@ fn a_record_on_a_support_face_is_consumed() {
         })
         .map(|(k, _)| k)
         .unwrap();
-    let mut records = base.contacts.clone();
+    let mut records = base.contacts().clone();
     records.extend([topo::Cited::new(
         topo::Contact::new(
             &base.body,
@@ -327,30 +355,50 @@ fn a_record_on_a_support_face_is_consumed() {
         assert!(
             matches!(
                 out.lineage().fate(topo::Cell::Face(bottom)),
-                topo::Fate::Divided(topo::Division {
-                    remainder: topo::Remainder::Removed,
-                    ..
-                })
+                topo::Fate::Divided(topo::Division { ref removed, .. }) if removed.is_empty()
             ),
-            "{what}: the bottom is a support face"
+            "{what}: the bottom is a support face, divided with nothing removed"
         );
-        let carried = out
-            .carry_contacts(
-                &records,
-                geom_core::Band::linear(tol()).unwrap(),
-                Some(topo::RegionLane::certified()),
-            )
-            .unwrap_or_else(|refusal| panic!("{what}: {refusal:?}"));
         assert_eq!(
-            carried
-                .cites()
-                .map(|c| c.iter().collect())
-                .collect::<Vec<Vec<_>>>(),
-            [vec![topo::Backing::Carried {
-                input: 0,
-                record: 0
-            }]],
-            "{what}: the record is consumed, the kiss carries"
+            carried_through(&out, &records),
+            Err(topo::CarryRefusal::Stale { record: 1 }),
+            "{what}: the record touching nothing refuses stale"
         );
+    }
+}
+
+/// **The blend's own gate reads the records its carry lands.** A
+/// finished operand holding a record with no touch behind it
+/// (`topo::test_support::unconfirmed`: the first cube's `x = 0` face on
+/// the second's `x = 2` face), blended along an edge of its `x = 1`
+/// face, clear of both: the record lands by lineage, unread, and the
+/// blended body's gate refuses it. Red where the blend finishes without
+/// the records it carried, or its gate takes them on their word: the
+/// blend builds.
+#[test]
+fn the_blend_refuses_a_carried_record_its_gate_does_not_confirm() {
+    use topo::test_support::unconfirmed::{kiss_holding_a_false_record, the_false_record_alone};
+    let operand = kiss_holding_a_false_record(tol());
+    let edge = edge_between(
+        &operand,
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 1.0),
+    );
+    for (what, got) in [
+        ("fillet", fillet_edges(&operand, &[edge], R, tol())),
+        ("chamfer", chamfer_edges(&operand, &[edge], R, tol())),
+    ] {
+        match got {
+            Err(sweep::blend::BlendRefusal {
+                error: sweep::blend::BlendError::NotFinished { findings },
+                ..
+            }) => {
+                assert!(the_false_record_alone(&findings), "{what}: {findings:?}");
+            }
+            other => panic!(
+                "{what}: the blend refuses at its gate: {:?}",
+                other.map(|_| ())
+            ),
+        }
     }
 }

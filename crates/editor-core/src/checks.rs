@@ -1897,8 +1897,8 @@ fn connectedness<P: crate::ProfilePayload, T: Decide + CertifiedBounds + topo::C
     // the walk is stale (an expectation with no subject).
     let mut unconsumed = cfg.expected_components.clone();
     for placement in doc.copies() {
-        let value = ev.usable(placement).map_err(ChecksError::Placement)?;
-        let Some(sources) = product::sources_of(value) else {
+        let Some(sources) = product::node_sources(ev, placement).map_err(ChecksError::Placement)?
+        else {
             continue;
         };
         for (output_ix, body, _contacts, _rows) in sources {
@@ -2156,7 +2156,7 @@ pub fn subject_body<T: topo::AtRestPolicy + Decide>(
     placement: RecipeNodeId,
     output_ix: u32,
 ) -> Option<(crate::eval::Framed<T>, Arc<ContactRecords>)> {
-    let sources = product::sources_of(ev.value(placement)?)?;
+    let sources = product::node_sources(ev, placement).ok()??;
     sources
         .into_iter()
         .find(|(ix, _, _, _)| *ix == output_ix)

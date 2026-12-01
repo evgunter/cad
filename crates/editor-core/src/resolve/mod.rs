@@ -1732,6 +1732,7 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     site: crate::VarId,
     name: &StableName,
 ) -> Resolution {
+    let name = crate::names::resolves_as(name);
     // 1. NodeGone: the minting node is not live.
     if let Some(error) = ResolveError::node_gone(name, new.doc)
         .filter(|_| !ResolveError::part_name(name, site, new.doc))
@@ -1743,7 +1744,7 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     }
     // A read whose node has no value answers nothing either way.
     if let Some((node, _)) = new.eval.read_port(site)
-        && let Err(standing) = new.eval.usable(node)
+        && let Err(standing) = new.eval.built(node)
     {
         return Resolution::Indeterminate(ResolveIndeterminate { standing });
     }
@@ -1790,7 +1791,7 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
 
     // 4. The minting node's standing decides Vanished vs
     //    Indeterminate.
-    if let Err(standing) = new.eval.usable(name.node) {
+    if let Err(standing) = new.eval.built(name.node) {
         return Resolution::Indeterminate(ResolveIndeterminate { standing });
     }
 
@@ -2742,7 +2743,7 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
     for name in names {
         // Checkable = the minting node evaluated Ok. (Node existence
         // itself is apply's own door.)
-        if eval.value(name.node).is_some() && lookup(eval, name).is_none() {
+        if eval.built(name.node).is_ok() && lookup(eval, name).is_none() {
             return Err(EditError::NameUnresolvedInEvaluation {
                 name: doc.spoken_name(name),
             });
@@ -2883,6 +2884,8 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
             | RoleSeg::SplitFragment { parent: n }
             | RoleSeg::OnToolVertex { of: n }
             | RoleSeg::Member { of: n, at: _ }
+            // A conventional vertex is its closed edge's.
+            | RoleSeg::ConventionalVertex(n)
             // The fillet vocabulary (M6-5): every argument is the
             // SOURCE entity the blend was born for — derivation, not
             // discrimination.

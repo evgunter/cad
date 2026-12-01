@@ -405,7 +405,7 @@ fn membership(
 }
 
 /// The outline turned by `a` about the origin.
-fn rotated(o: &Outline, a: f64) -> Outline {
+pub(crate) fn rotated(o: &Outline, a: f64) -> Outline {
     let (s, c) = a.sin_cos();
     outline_from(
         o.chain
@@ -439,7 +439,11 @@ pub(crate) fn tightest_interval<T>() -> bool {
 }
 
 /// The refusal [`tightest_interval`] pins: the description pass's
-/// certificate escalating the section's `shared_row_touch`.
+/// certificate escalating the section's `shared_row_touch`. Every rim
+/// these rows read reaches it, the pentagon, the hexagon and the
+/// rectangle and the slot at 30° included, whose sections' frames are
+/// minted keeping their stored axes rather than squared over their
+/// brackets.
 pub(crate) fn assert_touch_escalation(what: &str, e: &BlendError) {
     let text = format!("{e:?}");
     assert!(
@@ -1426,7 +1430,7 @@ fn for_both_scalars(what: &str, o: &Outline, zh: (f64, f64), s: f64) {
 }
 
 /// A loop of the outline `o` at any scalar; `hole` runs it clockwise.
-fn outline_loop<T: geom_core::Real>(o: &Outline, hole: bool) -> profile::ProfileLoop<T> {
+fn outline_loop<T: geom_core::Decide>(o: &Outline, hole: bool) -> profile::ProfileLoop<T> {
     let n = o.chain.len();
     let chain: Vec<(P, f64)> = if hole {
         (0..n)

@@ -241,6 +241,11 @@ pub mod oracles;
 /// suites' rows run as one fixture. Body authoring, so it routes here.
 pub mod sphere_recut;
 
+/// Whether a result's sphere faces are maximal over the cuts its
+/// operands wrote ([`maximal_spheres::assert_spheres_maximal`]). A reader
+/// over stored carriers that evaluates no surface, so it routes here.
+pub mod maximal_spheres;
+
 /// The `shell` verb's operands — the vessel, the tube, the hollow box
 /// and the two-void box — and the two role readers a shell row runs
 /// over them. Body authoring plus readers that evaluate no surface, so
@@ -983,7 +988,7 @@ pub fn in_the_box(reach: f64, unit: f64) -> bool {
 }
 
 /// The pinned `1024·ε`, in [`box_unit`]s.
-pub fn unit_resolution<T: geom_core::Real>(unit: f64) -> topo::Settle<T> {
+pub fn unit_resolution<T: geom_core::Real>(unit: f64) -> topo::Question<T> {
     topo::test_support::resolution(1024.0 * unit)
 }
 

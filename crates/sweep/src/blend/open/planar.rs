@@ -30,7 +30,7 @@
 //! chain on the same two supports, [`Joint`]) one `kef` and one `kev`
 //! fuse the two links' strips into one band face and retire the joint
 //! vertex, leaving its two feet on the band's trimlines; per junction
-//! (two links on different supports, [`Junction`]) the edge between its
+//! (two links on different supports, [`HostJunction`]) the edge between its
 //! mates split at the mate foot before the struts, a strut on the host,
 //! and after the link `kef`s one `kev` retiring the strut and the vertex
 //! and leaving the split's piece as the section between the two links'
@@ -57,20 +57,25 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
 use super::end_face::{CapSliver, CutRims, EndCut, cut_off, fold_sliver};
 use crate::blend::admit::{
-    AdmittedOpen, CornerFaces, CornerLinks, Foot, Joint, Junction, OpenBand, PlannedStation,
+    AdmittedOpen, CornerFaces, CornerLinks, Foot, HostJunction, Joint, OpenBand, PlannedStation,
     RequestedBoundary, StationKind,
 };
-use crate::blend::arms::{BallSection, chamfer_corner_patch, corner_ball, line_meet};
-use crate::blend::battery::{Convexity, EndSection, Link, MixedVertex, Overrun, Turn, signed};
-use crate::blend::build::{fan_at, octant_chart, outward_of};
+use crate::blend::arms::{
+    BallSection, chamfer_corner_patch, corner_ball, frame_about, frame_along, line_meet, perp_unit,
+};
+use crate::blend::band_end::{EndSection, MixedVertex, Overrun, Turn, TurnRunOut};
+use crate::blend::battery::{Convexity, signed};
+use crate::blend::build::{corner_frame_refused, octant_chart, outward_of};
+use crate::blend::chain::Link;
 use crate::blend::junction::{self, JunctionReading, MixedTrim, strut_foot};
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     CORNER_SUPPORT_NOT_PLANAR, ContactCarrier, Described, ExpectedSource, SourceFaces, chord_site,
-    disagrees, face_of_half, halves_of, host_side_half, invariant_broken, op, open_trimline,
-    point_of, retire_fragment, split_fragment, unbuilt_geometry, unresolved, unwalked,
+    disagrees, halves_of, host_side_half, invariant_broken, op, open_trimline, point_of,
+    retire_fragment, split_fragment, unbuilt_geometry, unresolved, unwalked,
 };
-use crate::blend::{BlendDecision, BlendError, BlendKind, BlendSite};
+use crate::blend::trihedron::{VALENCE, off_edge};
+use crate::blend::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refused};
 
 /// One corner: a trivalent vertex all of whose edges are requested.
 pub(in crate::blend) struct Corner<'a, T: Real> {
@@ -187,6 +192,7 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
     mixed: Option<MixedVertex>,
     radius: T,
     kind: BlendKind,
+    band: Band,
 ) -> Result<Corner<'a, T>, BlendError> {
     // Both corner tokens are derived from THIS vertex, here: the
     // faces two statements below, the links in the argument. That
@@ -211,7 +217,7 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
             .vec();
     }
     if let Some(mixed) = mixed {
-        return mixed_corner_plan(links, faces, mixed, (p, normals), radius, kind);
+        return mixed_corner_plan(links, faces, mixed, (p, normals), (radius, kind), band);
     }
     // Any one incident link answers for all of them (`Corner`'s field
     // doc): the battery's corner predicate admits a corner patch only
@@ -219,7 +225,8 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
     let convexity = links.first().convexity();
     let (arcs, feet, surface) = match kind {
         BlendKind::Fillet => {
-            let ball = corner_ball([p; 3], normals, radius, convexity);
+            let ball = corner_ball([p; 3], normals, radius, convexity, band)
+                .map_err(corner_frame_refused(vertex))?;
             // The ball at rest is at distance `radius` from every
             // support — inside the material at a convex corner, in the
             // void at a concave one — so its foot on each is the
@@ -242,14 +249,11 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
             for (foot, &n) in feet.iter_mut().zip(normals.iter()) {
                 *foot = ball.center + n * toward;
             }
-            let (u_ref, axis) = octant_chart(body, &faces, &links, convexity)?;
+            let frame = octant_chart(body, &faces, &links, convexity, (ball.center, radius, band))?;
             (
                 CornerArcs::Ball(ball.center, radius),
                 feet.map(Foot::At),
-                Surface::Sphere {
-                    frame: geom::Frame::new(ball.center, axis, u_ref),
-                    radius,
-                },
+                Surface::Sphere { frame, radius },
             )
         }
         BlendKind::Chamfer => {
@@ -258,7 +262,10 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
             (
                 CornerArcs::Chords,
                 feet.map(Foot::At),
-                chamfer_corner_patch(feet, outward),
+                chamfer_corner_patch(feet, outward, band).map_err(carrier_frame_refused(
+                    BlendSite::Joint { vertex },
+                    EntityId::Vertex(vertex),
+                ))?,
             )
         }
     };
@@ -292,13 +299,13 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
 ///   its two strips' trimlines cross; on `E`, each pair strip's trimline
 ///   meets the chord strip's, the line `s` in from the chord the odd
 ///   strip leaves in `E`; the patch is the plane through the four.
-fn mixed_corner_plan<'a, T: Real>(
+fn mixed_corner_plan<'a, T: Decide>(
     links: CornerLinks<'a, T>,
     faces: CornerFaces,
     mixed: MixedVertex,
     at: (Point3<T>, [Vec3<T>; 3]),
-    radius: T,
-    kind: BlendKind,
+    (radius, kind): (T, BlendKind),
+    band: Band,
 ) -> Result<Corner<'a, T>, BlendError> {
     let vertex = links.vertex();
     let (seed, others) = links.sorted();
@@ -312,7 +319,14 @@ fn mixed_corner_plan<'a, T: Real>(
         surface,
         convexity,
         ..
-    } = mixed_corner_geometry((vertex, mixed), &all, faces.as_slice(), at, radius, kind)?;
+    } = mixed_corner_geometry(
+        (vertex, mixed),
+        &all,
+        faces.as_slice(),
+        at,
+        (radius, kind),
+        band,
+    )?;
     Ok(Corner {
         links,
         faces,
@@ -353,24 +367,33 @@ pub(in crate::blend) struct PairFeet<T: Real> {
 /// three links, its faces and its vertex's point and outward normals:
 /// the patch ([`MixedGeometry`]). The plan carves it, and the band's
 /// reach meters it (`reach::mixed_corner_reach`).
-pub(in crate::blend) fn mixed_corner_geometry<T: Real>(
+pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
     (vertex, mixed): (VertexKey, MixedVertex),
     links: &[&Link<T>],
     faces: &[FaceKey],
     (p, normals): (Point3<T>, [Vec3<T>; 3]),
-    radius: T,
-    kind: BlendKind,
+    (radius, kind): (T, BlendKind),
+    band: Band,
 ) -> Result<MixedGeometry<T>, BlendError> {
-    let (odd, pair): (Vec<&Link<T>>, Vec<&Link<T>>) =
-        links.iter().copied().partition(|l| l.edge == mixed.odd);
+    // The odd link is the pair trihedron's third edge, and each pair
+    // link's face of the odd edge is its other face there.
+    let odd: Vec<&Link<T>> = links
+        .iter()
+        .copied()
+        .filter(|l| l.edge == mixed.pair.third)
+        .collect();
+    let pair: Vec<(&Link<T>, FaceKey)> = links
+        .iter()
+        .filter_map(|&l| mixed.pair.other_of(l.edge).map(|f| (l, f)))
+        .collect();
     let ([odd], [p1, p2]) = (&odd[..], &pair[..]) else {
         return Err(disagrees(
             EntityId::Vertex(vertex),
             "a mixed corner's links are not its odd edge's and two others",
         ));
     };
-    let (odd, p1, p2) = (*odd, *p1, *p2);
-    let host = mixed.host;
+    let (odd, (p1, f1), (p2, f2)) = (*odd, *p1, *p2);
+    let host = mixed.pair.shared;
     let slot = |f: FaceKey| {
         faces.iter().position(|g| *g == f).ok_or_else(|| {
             disagrees(
@@ -379,15 +402,12 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Real>(
             )
         })
     };
-    let other = |l: &Link<T>| l.across(host);
     let n_e = normals[slot(host)?];
     let mut feet = [Foot::At(p); 3];
     let (arcs, surface) = match kind {
         BlendKind::Fillet => {
             let axis_of = |l: &Link<T>| match l.blend.surface {
-                Surface::Cylinder { frame, .. } => {
-                    Ok((frame.origin(), geom_core::UnitVec3::squared(frame.axis())))
-                }
+                Surface::Cylinder { frame, .. } => Ok((frame.origin(), frame.axis_unit())),
                 _ => Err(disagrees(
                     EntityId::Vertex(vertex),
                     "a mixed corner's plane–plane fillet band is not a cylinder",
@@ -416,8 +436,7 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Real>(
                 Ok(section(l, o + a.get() * (q - o).dot(a.get()), a))
             };
             let rests = [rest(p1)?, rest(p2)?];
-            for (l, (_, r)) in [p1, p2].into_iter().zip(rests) {
-                let f = other(l);
+            for (f, (_, r)) in [f1, f2].into_iter().zip(rests) {
                 feet[slot(f)?] = Foot::At(r.centre + normals[slot(f)?] * toward);
             }
             feet[slot(host)?] = Foot::PerEdge(rests.map(|(e, r)| (e, r.centre + n_e * toward)));
@@ -428,7 +447,12 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Real>(
                     host: (p_e, two_r),
                 },
                 Surface::Torus {
-                    frame: geom::Frame::new(q, a_odd, (rests[0].1.centre - q).normalize()),
+                    frame: frame_about(q, a_odd_unit, rests[0].1.centre - q, band).map_err(
+                        carrier_frame_refused(
+                            BlendSite::Joint { vertex },
+                            EntityId::Vertex(vertex),
+                        ),
+                    )?,
                     major_radius: two_r,
                     minor_radius: radius,
                 },
@@ -444,8 +468,7 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Real>(
                 })
             };
             let mut walls = [p; 2];
-            for (wall, l) in walls.iter_mut().zip([p1, p2]) {
-                let f = other(l);
+            for (wall, (l, f)) in walls.iter_mut().zip([(p1, f1), (p2, f2)]) {
                 let (a, b) = (trim(l, f)?, trim(odd, f)?);
                 *wall = line_meet(a, b, a.dir.get().cross(b.dir.get()));
                 feet[slot(f)?] = Foot::At(*wall);
@@ -457,10 +480,9 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Real>(
                 let l = trim(odd, f)?;
                 Ok(l.origin + l.dir.get() * ((p - l.origin).dot(n_e) / l.dir.get().dot(n_e)))
             };
-            let (g1, g2) = (pierce(other(p1))?, pierce(other(p2))?);
+            let (g1, g2) = (pierce(f1)?, pierce(f2)?);
             let d = UnitVec3::squared(g2 - g1);
-            let w = p - g1;
-            let w = (w - d.get() * w.dot(d.get())).normalize();
+            let w = perp_unit(p - g1, d);
             let chord_trim = geom::Line {
                 origin: g1 + w * radius,
                 dir: d,
@@ -482,15 +504,16 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Real>(
             // strip face out to.
             (
                 CornerArcs::Chords,
-                chamfer_corner_patch([walls[0], host_feet[0].1, walls[1]], n_e + n_s),
+                chamfer_corner_patch([walls[0], host_feet[0].1, walls[1]], n_e + n_s, band)
+                    .map_err(carrier_frame_refused(
+                        BlendSite::Joint { vertex },
+                        EntityId::Vertex(vertex),
+                    ))?,
             )
         }
     };
-    let meets = |l: &Link<T>| -> Result<PairFeet<T>, BlendError> {
-        let (wall, on_e) = (
-            feet[slot(other(l))?].of(l.edge),
-            feet[slot(host)?].of(l.edge),
-        );
+    let meets = |(l, f): (&Link<T>, FaceKey)| -> Result<PairFeet<T>, BlendError> {
+        let (wall, on_e) = (feet[slot(f)?].of(l.edge), feet[slot(host)?].of(l.edge));
         let (Some(wall), Some(host)) = (wall, on_e) else {
             return Err(disagrees(
                 EntityId::Vertex(vertex),
@@ -503,7 +526,7 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Real>(
             host,
         })
     };
-    let pair = [meets(p1)?, meets(p2)?];
+    let pair = [meets((p1, f1))?, meets((p2, f2))?];
     Ok(MixedGeometry {
         arcs,
         feet,
@@ -622,7 +645,7 @@ pub(in crate::blend) fn joint_plan<'a, T: Decide>(
 /// off — the one whose host-side traversal starts there — and the
 /// reading ([`junction::read`]).
 pub(in crate::blend) struct JunctionPlan<'a, T: Real> {
-    pub(in crate::blend) junction: &'a Junction,
+    pub(in crate::blend) junction: &'a HostJunction,
     pub(in crate::blend) reader: EdgeKey,
     pub(in crate::blend) reading: JunctionReading<T>,
 }
@@ -636,7 +659,7 @@ pub(in crate::blend) struct JunctionPlan<'a, T: Real> {
 /// [`junction::mixed_trims`]' and [`junction::read`]'s.
 pub(in crate::blend) fn junction_plan<'a, T: Decide>(
     body: &Body<T>,
-    junction: &'a Junction,
+    junction: &'a HostJunction,
     opens: &[AdmittedOpen<'_, T>],
 ) -> Result<JunctionPlan<'a, T>, BlendError> {
     let vertex = junction.vertex();
@@ -690,7 +713,7 @@ pub(in crate::blend) struct MixedLinkPlan<T: Real> {
     pub(in crate::blend) surface: Surface<T>,
 }
 
-/// Plan every link of `band`, a band with junctions, off the source:
+/// Plan every link of `open`, a band with junctions, off the source:
 /// each link's host is the face its junction shares, and a cylinder's
 /// chart is read at the first junction it meets.
 ///
@@ -700,15 +723,16 @@ pub(in crate::blend) struct MixedLinkPlan<T: Real> {
 /// junction; [`junction::mixed_trims`]' and [`junction::band_chart`]'s.
 pub(in crate::blend) fn mixed_link_plans<T: Decide>(
     body: &Body<T>,
-    band: &OpenBand<'_, T>,
+    open: &OpenBand<'_, T>,
     junctions: &[JunctionPlan<'_, T>],
+    band: Band,
 ) -> Result<Vec<MixedLinkPlan<T>>, BlendError> {
-    band.links()
+    open.links()
         .map(|o| {
             let l = o.link();
-            let jp = junctions
+            let (jp, mate) = junctions
                 .iter()
-                .find(|jp| jp.junction.links().contains(&l.edge))
+                .find_map(|jp| jp.junction.mate_of(l.edge).map(|mate| (jp, mate)))
                 .ok_or_else(|| {
                     disagrees(
                         EntityId::Edge(l.edge),
@@ -719,9 +743,9 @@ pub(in crate::blend) fn mixed_link_plans<T: Decide>(
             Ok(MixedLinkPlan {
                 edge: l.edge,
                 host,
-                mate: l.across(host),
+                mate,
                 trims: junction::mixed_trims(body, l, host)?,
-                surface: junction::band_chart(body, l, Some(&jp.reading))?,
+                surface: junction::band_chart(body, l, Some(&jp.reading), band)?,
             })
         })
         .collect()
@@ -744,7 +768,7 @@ pub(in crate::blend) fn planned_stations<T: Real>(
     for c in corners {
         let kind = |f: FaceKey| match c.mixed {
             None => StationKind::Corner,
-            Some(m) if m.host == f => StationKind::MixedHost,
+            Some(m) if m.pair.shared == f => StationKind::MixedHost,
             Some(_) => StationKind::MixedFoot,
         };
         let on = c.faces.as_slice().iter().zip(c.feet);
@@ -773,8 +797,12 @@ pub(in crate::blend) fn planned_stations<T: Real>(
         });
     }
     for t in turns {
-        let mut on = vec![(t.shared, Foot::At(t.crossing), StationKind::Mitre)];
-        on.extend(t.others.iter().filter_map(|&f| {
+        let mut on = vec![(
+            t.meet.trihedron.shared,
+            Foot::At(t.meet.crossing),
+            StationKind::Mitre,
+        )];
+        on.extend(t.meet.trihedron.others.iter().filter_map(|&f| {
             t.foot_on(f)
                 .map(|p| (f, Foot::At(p), StationKind::TurnFoot))
         }));
@@ -823,6 +851,7 @@ pub(in crate::blend) fn cut_off_plan<'a, T: Decide + Bounds>(
     link: AdmittedOpen<'a, T>,
     vertex: VertexKey,
     section: EndSection<T>,
+    band: Band,
 ) -> Result<CutOffPlan<'a, T>, BlendError> {
     let l = link.link();
     let geom::Line {
@@ -838,7 +867,7 @@ pub(in crate::blend) fn cut_off_plan<'a, T: Decide + Bounds>(
         (q_a, q_b),
         along.get(),
         section,
-        &l.blend.surface,
+        (&l.blend.surface, band),
     )?;
     Ok(CutOffPlan { link, end })
 }
@@ -848,7 +877,7 @@ pub(in crate::blend) fn cut_off_plan<'a, T: Decide + Bounds>(
 pub(in crate::blend) struct TurnPlan<'a, T: Real> {
     /// The battery's turn.
     pub(in crate::blend) turn: &'a Turn<T>,
-    /// The two links, in the turn's `requested` order.
+    /// The two links, in the order of the turn's trihedron edges.
     pub(in crate::blend) links: [AdmittedOpen<'a, T>; 2],
     /// The foot's parameter on the third edge's stored carrier, which
     /// every piece a split leaves of it shares.
@@ -856,10 +885,17 @@ pub(in crate::blend) struct TurnPlan<'a, T: Real> {
     /// The mitre's carrier: the chord where two plane bands cross, or
     /// the ellipse where two cylinder bands do.
     mitre: ContactCarrier<T>,
-    /// The turn's overrun with its planned cut-off, present exactly
-    /// when the battery decided one: the plan's readers take the overrun
-    /// from here, never from [`Turn::overrun`].
-    pub(in crate::blend) overrun: Option<PlannedOverrun<'a, T>>,
+    /// The turn's overrun with its planned cut-off, read through
+    /// [`TurnPlan::overrun`]: minted in [`turn_plan`] by one match on the
+    /// turn's run-out, which no other code writes.
+    overrun: Option<PlannedOverrun<'a, T>>,
+}
+
+impl<'a, T: Real> TurnPlan<'a, T> {
+    /// The turn's overrun, planned; `None` at a mitre.
+    pub(in crate::blend) fn overrun(&self) -> Option<&PlannedOverrun<'a, T>> {
+        self.overrun.as_ref()
+    }
 }
 
 /// **An overrun with its far band's cut-off at the near band's face of
@@ -918,8 +954,8 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
 ) -> Result<TurnPlan<'a, T>, BlendError> {
     let vertex = turn.vertex;
     let links = match links {
-        [a, b] if [a.edge(), b.edge()] == turn.requested => [a, b],
-        [a, b] if [b.edge(), a.edge()] == turn.requested => [b, a],
+        [a, b] if [a.edge(), b.edge()] == turn.meet.trihedron.edges => [a, b],
+        [a, b] if [b.edge(), a.edge()] == turn.meet.trihedron.edges => [b, a],
         _ => {
             return Err(disagrees(
                 EntityId::Vertex(vertex),
@@ -939,11 +975,15 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
                     radius,
                     ..
                 } => {
-                    let (origin, u_ref) = (carrier_frame.origin(), carrier_frame.u_ref());
-                    Ok(Surface::Cylinder {
-                        frame: geom::Frame::new(origin, axis, u_ref),
-                        radius,
-                    })
+                    // The band's own cylinder, its axis turned out of the
+                    // vertex along the edge's chord.
+                    let frame =
+                        frame_along(carrier_frame.origin(), axis, carrier_frame.u_ref(), band)
+                            .map_err(carrier_frame_refused(
+                                BlendSite::Joint { vertex },
+                                EntityId::Vertex(vertex),
+                            ))?;
+                    Ok(Surface::Cylinder { frame, radius })
                 }
                 _ => Err(unbuilt()),
             };
@@ -951,8 +991,8 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
             // The two radii are the one request's radius: equal by
             // construction, so the table's radius margin decides Zero.
             let section = cylinder_cylinder_section(
-                &cylinder(l1, turn.out[0])?,
-                &cylinder(l2, turn.out[1])?,
+                &cylinder(l1, turn.meet.out[0])?,
+                &cylinder(l2, turn.meet.out[1])?,
                 // Unsourced lever: the links' sampled diameters
                 // (`Link::arm_len`) taken as a radius about the turn's
                 // vertex, a ball through the edges' samples rather than
@@ -975,10 +1015,10 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
             ContactCarrier::Transverse(e1)
         }
     };
-    let overrun = match turn.overrun() {
-        None => None,
-        Some(of) => {
-            let end = cut_off_plan(body, links[of.far], vertex, of.section.clone())?.end;
+    let overrun = match &turn.run_out {
+        TurnRunOut::Mitre(_) => None,
+        TurnRunOut::Overrun(of) => {
+            let end = cut_off_plan(body, links[of.far], vertex, of.section.clone(), band)?.end;
             Some(PlannedOverrun {
                 of,
                 carrier: end.carrier(),
@@ -1135,10 +1175,10 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
     for t in turns {
         let foot = turn_split(body, t, rec, tol)?;
         let mut feet = [foot; 2];
-        if let Some(o) = &t.overrun {
+        if let Some(o) = t.overrun() {
             feet[o.of.near()] = overrun_cut(body, t, o, foot, &mut described, rec, tol)?;
         }
-        for (f, x) in t.turn.others.into_iter().zip(feet) {
+        for (f, x) in t.turn.meet.trihedron.others.into_iter().zip(feet) {
             once(
                 &mut foot_of,
                 (t.turn.vertex, f),
@@ -1299,9 +1339,9 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                     } => ContactCarrier::CornerArc { center, radius },
                     CornerArcs::Ball(..) | CornerArcs::Chords => ContactCarrier::Chord,
                 },
-                m.odd,
+                m.pair.third,
             ));
-            rec.trims.push((created.edge, m.odd, f));
+            rec.trims.push((created.edge, m.pair.third, f));
         }
         for chord in support.chords() {
             // The strip is the run from the foot at `from` through the
@@ -1561,7 +1601,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         // incidence lists in ascending edge order, which `sorted`
         // exists precisely not to depend on.
         let quad = hex_face(body, seed.edge());
-        let patch = match (face_of_half(body, ahp), face_of_half(body, ahm)) {
+        let patch = match (body.face_of_half_edge(ahp), body.face_of_half_edge(ahm)) {
             (Some(f1), Some(f2)) => {
                 if Some(f1) == quad {
                     f2
@@ -1608,11 +1648,11 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         // strip holds the overrun, and folded into the far one; it runs
         // from the crossing to that band's foot on its face of the third
         // edge (the mitre's end there).
-        let near = t.overrun.as_ref().map_or(0, |o| o.of.near());
+        let near = t.overrun().map_or(0, |o| o.of.near());
         let v = t.turn.vertex;
         let ends = [
-            foot_at(&foot_of, v, t.turn.shared)?,
-            foot_at(&foot_of, v, t.turn.others[near])?,
+            foot_at(&foot_of, v, t.turn.meet.trihedron.shared)?,
+            foot_at(&foot_of, v, t.turn.meet.trihedron.others[near])?,
         ];
         let cut = [b1, b2][near];
         turn_fusion(body, t, cut, strut, ends, sources, &mut described, rec, tol)?;
@@ -1741,18 +1781,9 @@ fn turn_split<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<VertexKey, BlendError> {
     let linked = t.links.map(|o| o.edge());
-    let fan = fan_at(body.edges_of_vertex(t.turn.vertex))
-        .ok_or_else(|| unwalked(EntityId::Vertex(t.turn.vertex), "a turn's vertex orbit"))?;
-    let third = match fan[..] {
-        [_, _, _] => fan.into_iter().find(|e| !linked.contains(e)),
-        _ => None,
-    }
-    .ok_or_else(|| {
-        disagrees(
-            EntityId::Vertex(t.turn.vertex),
-            "a turn's vertex does not carry its two links and one third edge",
-        )
-    })?;
+    let Some(third) = off_edge(body, t.turn.vertex, &linked)? else {
+        return Err(disagrees(EntityId::Vertex(t.turn.vertex), VALENCE));
+    };
     let frag = split_fragment(
         body,
         third,
@@ -1763,7 +1794,7 @@ fn turn_split<T: Decide + topo::AtRestPolicy>(
         "turn foot split",
         tol,
     )?;
-    if frag.source != t.turn.edge {
+    if frag.source != t.turn.meet.trihedron.third {
         return Err(disagrees(
             EntityId::Edge(third),
             "a turn's third edge is not a fragment of the edge the verdict named",
@@ -1797,7 +1828,7 @@ fn overrun_cut<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<VertexKey, BlendError> {
     let o = planned.of;
-    let near = t.turn.others[o.near()];
+    let near = t.turn.meet.trihedron.others[o.near()];
     let he = half_from(body, near, foot)?;
     let p =
         point_of(body, foot).ok_or_else(|| unresolved(EntityId::Vertex(foot), "a turn foot"))?;
@@ -1871,12 +1902,12 @@ fn turn_fusion<T: Decide + topo::AtRestPolicy>(
     let (sp, sm) = halves_of(body, strut)
         .ok_or_else(|| unresolved(EntityId::Edge(strut), "a turn's strut"))?;
     let triangle = created.face;
-    let dying = if face_of_half(body, sp) == Some(triangle) {
+    let dying = if body.face_of_half_edge(sp) == Some(triangle) {
         sp
     } else {
         sm
     };
-    if face_of_half(body, dying) != Some(triangle) {
+    if body.face_of_half_edge(dying) != Some(triangle) {
         return Err(disagrees(
             EntityId::Edge(strut),
             "a turn's strut does not bound the triangle the mitre cut off",
@@ -1937,7 +1968,8 @@ mod tests {
     use geom::Surface;
 
     use super::{AdmittedOpen, BlendKind, CornerLinks, Foot, OpenBand, corner_plan};
-    use crate::blend::battery::{Chain, ChainClosure, Convexity, Link, blend_sense};
+    use crate::blend::battery::{Convexity, blend_sense};
+    use crate::blend::chain::{Chain, ChainClosure, Link};
     use crate::test_support::{L, R, all_links, cube};
 
     /// One open chain per link of a cube, so the door has something to
@@ -2006,8 +2038,15 @@ mod tests {
                     .also(*o)
                     .expect("every filtered link touches v");
             }
-            let corner = corner_plan(&body, corner_links, None, R, BlendKind::Fillet)
-                .expect("either verdict plans");
+            let corner = corner_plan(
+                &body,
+                corner_links,
+                None,
+                R,
+                BlendKind::Fillet,
+                geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+            )
+            .expect("either verdict plans");
             let super::CornerArcs::Ball(centre, _) = corner.arcs else {
                 panic!("a fillet corner plans an arc centre");
             };

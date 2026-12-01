@@ -906,7 +906,8 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::BandCut(x)
         | RoleSeg::Inner(x)
         | RoleSeg::Rim(x)
-        | RoleSeg::HoleRim { of: x, .. } => under(x),
+        | RoleSeg::HoleRim { of: x, .. }
+        | RoleSeg::ConventionalVertex(x) => under(x),
         // A crossing: its line, its face, and the things its sense
         // names on the line.
         RoleSeg::CrossingVertex { edge, sense } => under(edge) || sensed(sense, &under),
@@ -943,14 +944,14 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         // Segments that embed no name.
         RoleSeg::OutputBody
         | RoleSeg::Cap(_)
+        | RoleSeg::SubArc(_)
+        | RoleSeg::SubArcJoint(_)
         | RoleSeg::Lateral(_)
         | RoleSeg::RimEdge(..)
         | RoleSeg::LateralEdge(_)
         | RoleSeg::CapVertex(..)
         | RoleSeg::Band(_)
         | RoleSeg::BandRim(_)
-        | RoleSeg::BandRimPi(_)
-        | RoleSeg::BandPi(_)
         | RoleSeg::Meridian(..)
         | RoleSeg::MeridianVertex(..)
         | RoleSeg::RevolveCap(_)
@@ -1236,7 +1237,7 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
 /// and N keep their ids across the re-point.
 #[test]
 fn grandparent_repoint_rederives_the_grandchild_names() {
-    use editor_core::{NodeResult, ValuePayload};
+    use editor_core::NodeResult;
     let doc = ProfileDoc::empty_derived("m4_pr4_resolve", Tol::witness());
     let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, twin) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
@@ -1264,11 +1265,8 @@ fn grandparent_repoint_rederives_the_grandchild_names() {
     // The grandchild's table must speak C's names now (the family
     // wraps the union's rows, whose member edge is the twin).
     let table = match ev2.nodes.get(&n) {
-        Some(NodeResult::Ok(v)) => {
-            assert!(
-                matches!(v.payload, ValuePayload::Instances(_)),
-                "grandchild is its members"
-            );
+        Some(NodeResult::Members(family)) => {
+            assert!(family.of_bodies(), "grandchild is its members");
             ev2.table_at(n).expect("the grandchild's table")
         }
         other => panic!("grandchild must evaluate, got {other:?}"),

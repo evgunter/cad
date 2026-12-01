@@ -252,8 +252,14 @@ enum Reading {
 }
 
 fn reading(ev: &Evaluation<f64>, node: RecipeNodeId) -> Option<Reading> {
+    // A family of bodies: the bodies its read gathers, in member order.
+    let mut gathered: Vec<Framed<f64>> = Vec::new();
     let value = match ev.result(node)? {
-        NodeResult::Ok(value) => value,
+        NodeResult::Ok(value) => Some(value),
+        NodeResult::Members(family) if family.of_bodies() => {
+            gathered = fixture::gathered(ev, node).into_iter().flatten().collect();
+            None
+        }
         other => {
             return Some(match ev.node_error(node) {
                 Some(e) => Reading::Refused {
@@ -265,23 +271,23 @@ fn reading(ev: &Evaluation<f64>, node: RecipeNodeId) -> Option<Reading> {
             });
         }
     };
-    let bodies: Vec<&Framed<f64>> = match &value.payload {
-        ValuePayload::Body(b) | ValuePayload::Boolean(BooleanValue::Body { body: b, .. }) => {
+    let bodies: Vec<&Framed<f64>> = match value.map(|value| &value.payload) {
+        None => gathered.iter().collect(),
+        Some(ValuePayload::Body(b) | ValuePayload::Boolean(BooleanValue::Body { body: b, .. })) => {
             vec![b]
         }
-        ValuePayload::Instances(v) => v.iter().flatten().collect(),
-        ValuePayload::Split { above, below } => [above, below]
+        Some(ValuePayload::Split { above, below }) => [above, below]
             .into_iter()
             .filter_map(|s| match s {
                 SplitSide::Body(b) => Some(b),
                 SplitSide::Empty => None,
             })
             .collect(),
-        ValuePayload::Measure { value, .. } => return Some(Reading::Measure(*value)),
-        ValuePayload::Assertion(verdict) => {
+        Some(ValuePayload::Measure { value, .. }) => return Some(Reading::Measure(*value)),
+        Some(ValuePayload::Assertion(verdict)) => {
             return Some(Reading::Verdict(masked(&format!("{verdict:?}"))));
         }
-        other => return Some(Reading::Other(other.kind_name())),
+        Some(other) => return Some(Reading::Other(other.kind_name())),
     };
     let ports = u8::try_from(bodies.len()).expect("a handful of bodies");
     let read = (0..ports)
@@ -603,6 +609,54 @@ fn a_value_edit_moves_a_copys_frame_and_not_its_mesh() {
         (x(&before), x(&after)),
         (2.0, 3.5),
         "the frame moved with the value"
+    );
+}
+
+/// **The pick memo serves no tessellation across computing frames**:
+/// a block's index built from a run as built, then asked of a run of the
+/// same document in a second frame. Both keys are the same in the two
+/// runs, by design (no key hashes the frame), and the body is not: its
+/// points are in the frame the run turned. The second build misses.
+///
+/// *Breaks if* the memo reuses on the node's keys alone: the twisted
+/// run's body is drawn with the mesh of the body as built, under the
+/// twisted run's frame.
+#[test]
+fn the_pick_memo_serves_no_mesh_across_computing_frames() {
+    let doc = ProfileDoc::empty(DocumentId::derive("e-pick-frames"), Tol::witness());
+    let (doc, source) = block(doc);
+    let tol = Tol::witness();
+    let built = run(&doc, None);
+    let twisted = evaluate::<f64>(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions {
+            computing_twist: Some(twist()),
+            ..EvalOptions::default()
+        },
+        tol,
+    );
+    let keys = |ev: &Evaluation<f64>| {
+        let value = ev.value(source).expect("the block builds");
+        (value.content_key, value.naming_key)
+    };
+    assert_eq!(keys(&built), keys(&twisted), "one node, one pair of keys");
+    let mut memo = editor_core::PickMemo::new();
+    let before = editor_core::NodePick::build_with(&built, source, 0, 0.1, tol, &mut memo)
+        .expect("the block tessellates");
+    memo.end_picture();
+    let after = editor_core::NodePick::build_with(&twisted, source, 0, 0.1, tol, &mut memo)
+        .expect("the twisted block tessellates");
+    memo.end_picture();
+    assert_eq!(
+        (memo.node_misses(), memo.node_hits()),
+        (1, 0),
+        "the twisted run's body is tessellated, not served"
+    );
+    assert!(
+        !std::ptr::eq(before.mesh(), after.mesh()),
+        "two bodies, two meshes"
     );
 }
 

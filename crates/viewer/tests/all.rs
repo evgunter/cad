@@ -151,6 +151,8 @@ mod review_bundle_editor_r2;
 #[path = "review_intent_e_r1.rs"]
 mod review_intent_e_r1;
 
+#[path = "moved_copy_pick.rs"]
+mod moved_copy_pick;
 #[path = "msolve3_placer_refused.rs"]
 mod msolve3_placer_refused;
 #[path = "msolve5_unplaced_read_badge.rs"]
@@ -233,6 +235,8 @@ mod screen_view;
 mod select_pick;
 #[path = "split_of_a_family.rs"]
 mod split_of_a_family;
+#[path = "stand_ins.rs"]
+mod stand_ins;
 #[path = "story_assembly.rs"]
 mod story_assembly;
 #[path = "story_authoring.rs"]

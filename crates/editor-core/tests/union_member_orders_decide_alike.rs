@@ -331,7 +331,7 @@ fn carrier(ev: &Evaluation<f64>, cell: &editor_core::NamedCell) -> Option<Carrie
             let [u, w] = crate::fixture::ends(body, k).map(|v| crate::fixture::point(body, v));
             Some(Carrier::Line(u, w - u))
         }
-        editor_core::EntityKey::Face(f) => match body.face_surface(f)? {
+        editor_core::EntityKey::Face(f) => match body.face_surface(f).ok()? {
             topo::Surface::Plane { frame, .. } => {
                 let (origin, normal) = (frame.origin(), frame.axis());
                 Some(Carrier::Plane(origin, normal))
@@ -910,7 +910,7 @@ fn a_re_cited_record_cites_the_rows_its_steps_decided_in_every_member_order() {
         else {
             panic!("{order:?}: a union of three blocks is a boolean body");
         };
-        let contacts = &value.carry.contacts;
+        let contacts = &value.contacts();
         let mut cited: Vec<(String, Vec<String>)> = contacts
             .rows()
             .iter()
@@ -1066,7 +1066,7 @@ fn log(fixture: Members, order: &[usize], padding: usize) -> Vec<String> {
     else {
         panic!("{order:?}: a union of bodies is a boolean body");
     };
-    let contacts = &value.carry.contacts;
+    let contacts = &value.contacts();
     value
         .coincidences
         .iter()

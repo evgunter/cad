@@ -392,7 +392,7 @@ fn a_datum_in_a_copied_space_is_drawn_with_the_copy() {
     let space = doc.node_space(boss).expect("the boss's space");
     let mut session = DocSession::inline(doc, tol);
     let datum = add_datum(&mut session, space, VarKind::Plane);
-    let shown = viewer::world::shown_spaces(session.doc());
+    let shown = viewer::world::shown_spaces(session.doc(), &session.run_standing());
     let (doc, ev) = session.landed_pair().expect("landed");
     let drawn = viewer::sketch::committed(doc, ev, 1e-4, None);
     let d = drawn.drawn.iter().find(|d| d.node == datum).expect("drawn");

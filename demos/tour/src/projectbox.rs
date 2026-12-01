@@ -126,7 +126,7 @@ pub fn square_wire(tol: Tol) -> ConstructedLoop<f64> {
 /// `√2 WIRE_H / R ≈ 0.25`. [`standing_spring`] asserts the walls'
 /// convex hulls clear the boss top as well.
 pub fn spring<S: Scalar>(
-    wire: &[ConstructedLoop<f64>],
+    wire: &[ConstructedLoop<S>],
     per_turn: u32,
     tol: Tol,
 ) -> Result<pncad::topo::Body<S>, LoftError> {
@@ -146,10 +146,9 @@ pub fn spring<S: Scalar>(
         .fold(f64::NEG_INFINITY, f64::max);
     let path = coil(BOSS_Z.1 + depth);
     let stations = usize::try_from(TURNS * per_turn + 1).expect("a station count");
-    // The wire and the spine are built in `f64`, so they enter `S` as
-    // the computed values they are, and the start frame is minted at
-    // `S` from the spine's.
-    let wire: Vec<_> = wire.iter().map(|lp| lp.lift_computed()).collect();
+    // The spine is built in `f64`, so its start point and tangent enter
+    // `S` as the computed values they are, and the start frame is
+    // minted at `S` from them.
     let (t0, _) = path.domain();
     let (p, d) = path.ders1(t0);
     let place = SketchPlane::from_frame(frame_across(
@@ -157,7 +156,7 @@ pub fn spring<S: Scalar>(
         d.map(S::from_computed),
         tol,
     ));
-    sweep_body::<S>(&wire, place, &path, stations, 3, tol).map(|l| l.body.into_body())
+    sweep_body::<S>(wire, place, &path, stations, 3, tol).map(|l| l.body.into_body())
 }
 
 /// The continuum volume of a wire of cross-section `area` swept along
@@ -206,8 +205,11 @@ fn standing_spring(tol: Tol) -> (pncad::topo::Body<f64>, f64) {
             .into(),
     ];
     let round = spring::<f64>(&round, PER_TURN, tol).expect("the round-wire coil builds");
-    let round = pncad::topo::finish(pncad::topo::Body::clone(&round), tol)
-        .unwrap_or_else(|e| panic!("the round-wire coil passes tier 3: {e:?}"));
+    let round = pncad::topo::finish(
+        pncad::topo::Built::of(pncad::topo::Body::clone(&round)),
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("the round-wire coil passes tier 3: {e:?}"));
     let measured = pncad::topo::mass_properties(&round, tol, crate::printed())
         .unwrap_or_else(|e| panic!("wall 1 (the round-wire spring's volume) refuses: {e:?}"));
     assert_eq!(
@@ -252,7 +254,7 @@ fn standing_spring(tol: Tol) -> (pncad::topo::Body<f64>, f64) {
     let props = pncad::topo::mass_properties(
         &crate::booleans::at_rest(&body, tol),
         tol,
-        pncad::topo::Settle::Resolution(pad_width),
+        pncad::topo::Settle::Resolution(pad_width).within(crate::BUDGET),
     )
     .expect("the coil's volume");
     let want = coil_volume(4.0 * WIRE_H * WIRE_H);
@@ -282,7 +284,7 @@ fn standing_spring(tol: Tol) -> (pncad::topo::Body<f64>, f64) {
     // of its control points, and those all clear the boss top. (The
     // caps are planar and bounded by the corners above.)
     let mut walls = 0;
-    for (_, surface) in body.surfaces() {
+    for (_, surface) in body.described_surfaces() {
         if let pncad::geom::Surface::Nurbs(patch) = surface {
             walls += 1;
             let lowest = patch
@@ -446,11 +448,10 @@ pub fn stop(tol: Tol) -> TourStop {
             azim: 55.0,
             up: 'z',
         },
-        bodies: core::iter::once(SceneBody::seamed(
+        bodies: core::iter::once(SceneBody::finished(
             "projectbox",
             [0.40, 0.60, 0.72],
-            acc.body.into_body(),
-            acc.contacts,
+            acc.body,
         ))
         .chain(core::iter::once(SceneBody::plain(
             "spring",

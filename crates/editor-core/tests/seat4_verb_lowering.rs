@@ -192,7 +192,7 @@ fn the_blend_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
         ("die_fillet", 0x81ac_5f87_2e20_3541_u64),
-        ("die_chamfer", 0x70db_9e0e_6992_0941),
+        ("die_chamfer", 0xbacc_688c_54ff_b021),
     ] {
         let doc = corpus::documents()
             .into_iter()
@@ -287,7 +287,10 @@ fn the_boolean_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
         ("crossing_slots", 0x56ea_b7ff_de29_9532_u64),
-        ("heat_sink", 0x39d2_af92_e4d9_e36d),
+        // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
+        // its `Instances` value fed `instances` (every per-member node is
+        // `NodeResult::Members`); fed `instances` instead, the old pin holds.
+        ("heat_sink", 0x4fdc_2372_6daf_247d),
         ("kiss_carry", 0xee0f_b99e_2678_c234),
     ] {
         let doc = corpus::documents()

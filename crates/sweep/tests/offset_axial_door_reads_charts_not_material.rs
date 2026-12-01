@@ -44,7 +44,8 @@ fn drum(ccw: bool) -> Body<f64> {
 fn volume(body: &Body<f64>, right_way: bool) -> f64 {
     if right_way {
         topo::mass_properties(
-            &topo::finish(body.clone(), Tol::witness()).expect("the drum is finished"),
+            &topo::finish(topo::Built::of(body.clone()), Tol::witness())
+                .expect("the drum is finished"),
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )
@@ -64,7 +65,7 @@ fn volume(body: &Body<f64>, right_way: bool) -> f64 {
 /// `body` finishes when `right_way`, and refuses on check 7 alone when
 /// not.
 fn finishes_iff(what: &str, body: &Body<f64>, right_way: bool) {
-    match topo::finish(body.clone(), Tol::witness()) {
+    match topo::finish(topo::Built::of(body.clone()), Tol::witness()) {
         Ok(_) => assert!(right_way, "{what}: the inside-out body finished"),
         Err(errors) => assert!(
             !right_way
@@ -82,7 +83,7 @@ fn caps_face_alike(what: &str, body: &Body<f64>) {
     let normals: Vec<f64> = body
         .faces()
         .filter_map(|(fk, _)| match body.face_surface(fk) {
-            Some(Surface::Plane { frame, .. }) => {
+            Ok(Surface::Plane { frame, .. }) => {
                 let normal = frame.axis();
                 Some(normal.y)
             }
@@ -159,7 +160,7 @@ fn a_cap_tilted_between_its_scopes_two_reaches_escalates_at_the_gate() {
         tol,
     );
     let (key, cap) = drum
-        .surfaces()
+        .described_surfaces()
         .find_map(|(k, s)| match s {
             Surface::Plane { frame } if frame.origin().y == 0.0 => Some((k, *frame)),
             _ => None,
@@ -175,7 +176,8 @@ fn a_cap_tilted_between_its_scopes_two_reaches_escalates_at_the_gate() {
             },
         )
         .expect("the cap's key is live");
-    let finished = topo::finish(body, tol).expect("the tilt is within the tolerance");
+    let finished =
+        topo::finish(topo::Built::of(body), tol).expect("the tilt is within the tolerance");
     match topo::shell(&finished, 0.01, tol) {
         Err(topo::ShellError::Face { error, .. })
             if matches!(*error, topo::ReplaceFaceError::Escalated { .. }) =>

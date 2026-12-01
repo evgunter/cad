@@ -37,3 +37,12 @@ matching a field's name without its type).
 `crates/topo/src/props/quad_lane.rs` (`way_along`).
 
 Moved from GUARD to CIW on 2026-11-20, by `git mv`, when GUARD merged into CIW: GUARD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+**Evidence from TANG U2b (2026-11-30).** The same rule read a
+constructor: in `crates/topo/src/boolean/factored_crossing.rs`
+(`factored_crossing`), `landing_held(y, face,
+crate::held::Held::decided(pw, on.margin), band)?` reds
+`escalation-question-marks.counts`, though `Held::decided` builds a
+held point from a margin already decided and reads no band. The site
+passes with the held point bound on the line above, where it lands in
+the callee register instead.

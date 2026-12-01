@@ -17,9 +17,15 @@ use geom_core::Tol;
 /// split a quarter up, the binder yielding both halves. The document and
 /// the halves' variables, above then below.
 fn split_each() -> (ProfileDoc, [VarId; 2]) {
+    let (doc, halves, _) = split_each_along(TargetAxis::X);
+    (doc, halves)
+}
+
+/// [`split_each`] with the row along `axis`, and the row's index.
+fn split_each_along(axis: TargetAxis) -> (ProfileDoc, [VarId; 2], VarId) {
     let doc = ProfileDoc::empty_derived("binder-split-halves", Tol::witness());
     let (doc, the_box) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
-    let (doc, _k, row) = fixture::row(doc, the_box, ("k", 3), TargetAxis::X, 2.0);
+    let (doc, k, row) = fixture::row(doc, the_box, ("k", 3), axis, 2.0);
     let tool = fixture::plane_on(&doc, the_box, [0.0, 0.0, 0.25], [0.0, 0.0, 1.0]);
     let target = fixture::member_here(&doc, row.into());
     let (doc, split) = insert(doc, Node::Split { target, tool });
@@ -29,7 +35,7 @@ fn split_each() -> (ProfileDoc, [VarId; 2]) {
             .expect("a split defines a port per half")
     };
     let halves = [half(SplitHalf::Above), half(SplitHalf::Below)];
-    (doc, halves)
+    (doc, halves, k)
 }
 
 /// The union of every member of the yield `half`, `[…half]`.
@@ -194,7 +200,7 @@ fn the_product_of_a_yielded_half_is_that_half_of_every_member() {
 /// naming that member**, in the words the evaluator refuses a reader of
 /// it with: a row stacked along z above the plane a quarter up leaves the
 /// lower half of members 1 and 2 empty, and the read refuses at the
-/// first, `k = 1`.
+/// first, `k = 1` (`EmptyMember`, the empty-place rule a splice reads).
 ///
 /// *Breaks if* the gather skips an empty member's half (a second rule
 /// beside the evaluator's), or refuses without naming the member.
@@ -208,18 +214,8 @@ fn a_yielded_half_with_an_empty_member_refuses_the_product_naming_it() {
         panic!("the read refuses: {refused:?}");
     };
     match kind.as_ref() {
-        editor_core::NodeErrorKind::MemberRefused { at, source } => {
+        editor_core::NodeErrorKind::EmptyMember { at, .. } => {
             assert_eq!(at, &vec![(k, 1)], "the first member with no lower half");
-            assert!(
-                matches!(
-                    source.as_ref(),
-                    editor_core::NodeErrorKind::EmptyHalf {
-                        half: SplitHalf::Below,
-                        ..
-                    }
-                ),
-                "its half is empty: {source:?}"
-            );
         }
         other => panic!("the member's refusal, named: {other:?}"),
     }
@@ -228,4 +224,78 @@ fn a_yielded_half_with_an_empty_member_refuses_the_product_naming_it() {
         editor_core::ProductErrorKind::ReadRefused,
         "its class"
     );
+}
+
+/// **A union of a yielded half one member of which is empty refuses,
+/// naming that member**: a row stacked along z above the plane a quarter
+/// up leaves the lower half of members 1 and 2 empty, and the union over
+/// the lower halves refuses at the first, `k = 1`, its place empty
+/// (`EmptyMember`).
+///
+/// *Breaks if* a reader of a yielded half skips an empty member's half,
+/// or refuses without naming the member.
+#[test]
+fn a_union_of_a_yielded_half_with_an_empty_member_refuses_naming_it() {
+    let (doc, [_, below], k) = split_each_along(TargetAxis::Z);
+    let (doc, union) = union_of(doc, below);
+    let ev = fixture::run(&doc, &Default::default());
+    let kind = match ev.result(union) {
+        Some(NodeResult::Failed(error)) => &error.kind,
+        other => panic!("the union refuses: {other:?}"),
+    };
+    match kind {
+        editor_core::NodeErrorKind::EmptyMember { at, .. } => {
+            assert_eq!(at, &vec![(k, 1)], "the first member with no lower half");
+        }
+        other => panic!("the member's half, named: {other:?}"),
+    }
+}
+
+/// **One member's half answers its own table from outside the binder**:
+/// `member_table(below, [0])`, the lower half of member 0 of a split of
+/// each member, is that half's own names, as a selection of `below[0]`
+/// reads them.
+///
+/// *Breaks if* a member read of a yielded half finds no table because
+/// the family of splits is no one value, or reads the split's other
+/// half.
+#[test]
+fn one_members_yielded_half_answers_its_own_table() {
+    let (doc, [above, below]) = split_each();
+    let ev = fixture::run(&doc, &Default::default());
+    for (read, half) in [(above, "above"), (below, "below")] {
+        let (var, place, table) = editor_core::member_table(&ev, read, &[1])
+            .unwrap_or_else(|| panic!("the {half} half of member 1 has its own table"));
+        assert_eq!(var, read, "{half}: the yield read");
+        assert_eq!(place, 1, "{half}: member 1's place");
+        assert!(table.iter().count() > 0, "{half}: the half's names");
+    }
+}
+
+/// **`below[0]` reads member 0's lower half whatever another member's
+/// half is**: a row stacked along z above the plane a quarter up leaves
+/// the lower half of members 1 and 2 empty, and member 0's lower half,
+/// a quarter of a box, is read alone.
+///
+/// *Breaks if* a member read of a yielded half gathers every member's
+/// half and so refuses at another member's empty one.
+#[test]
+fn a_members_yielded_half_reads_whatever_another_members_half_is() {
+    let (doc, [_, below], _) = split_each_along(TargetAxis::Z);
+    let (doc, union) = insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(vec![BodyRead::indexed(
+                Operand::Var(below),
+                vec![editor_core::Formula::count(0)],
+            )]),
+        },
+    );
+    let ev = fixture::run(&doc, &Default::default());
+    let body = match ev.result(union) {
+        Some(NodeResult::Ok(v)) => v.payload.output_body(0).expect("one body").body().clone(),
+        other => panic!("member 0's lower half is read alone: {other:?}"),
+    };
+    let got = volume(&body);
+    assert!((got - 0.25).abs() < 1e-9, "a quarter of a box, got {got}");
 }

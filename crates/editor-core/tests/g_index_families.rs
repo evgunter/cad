@@ -73,12 +73,14 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
 }
 
 fn bodies(ev: &Evaluation<f64>, id: RecipeNodeId) -> usize {
+    if let Some(editor_core::NodeResult::Members(_)) = ev.result(id) {
+        return fixture::gathered(ev, id).len();
+    }
     match &ev
         .value(id)
         .unwrap_or_else(|| panic!("{id:?}: {:?}", ev.result(id)))
         .payload
     {
-        ValuePayload::Instances(bodies) => bodies.len(),
         ValuePayload::Body(_) | ValuePayload::Boolean(_) => 1,
         other => panic!("a body or a family, got {}", other.kind_name()),
     }
@@ -94,10 +96,8 @@ fn a_ring_is_one_placement_whose_spin_reads_the_index() {
     let (doc, the_block, ring) = ring(12);
     let ev = run(&doc);
     assert_eq!(bodies(&ev, ring), 12, "one copy per value of k");
-    let ValuePayload::Instances(copies) = &ev.value(ring).unwrap().payload else {
-        unreachable!()
-    };
-    let copies = fixture::every_body(copies);
+    let copies = fixture::gathered(&ev, ring);
+    let copies = fixture::every_body(&copies);
     let ValuePayload::Body(source) = &ev.value(the_block).unwrap().payload else {
         panic!("the block is a body")
     };
@@ -307,7 +307,10 @@ fn a_grid_is_two_indices_one_within_the_other() {
         ],
     );
     let ev = run(&doc);
-    let members = ev.value(grid).unwrap().members.as_ref().expect("a family");
+    let members = ev
+        .result(grid)
+        .and_then(editor_core::NodeResult::members)
+        .expect("a family");
     assert_eq!(&*members.over, [i, j], "outer first");
     let at: Vec<Vec<u32>> = members.members.iter().map(|(at, _)| at.clone()).collect();
     assert_eq!(
@@ -433,10 +436,8 @@ fn a_construction_reading_the_index_is_built_per_member() {
     let doc = fixture::yielded(fixture::yielded(doc, tall), flat);
     let ev = run(&doc);
     let members = ev
-        .value(tall)
-        .unwrap()
-        .members
-        .as_ref()
+        .result(tall)
+        .and_then(editor_core::NodeResult::members)
         .expect("a family of extrudes");
     let heights: Vec<f64> = members
         .members
@@ -489,11 +490,9 @@ fn a_rings_neighbours_are_read_through_mod() {
     );
     let ev = run(&doc);
     let members = ev
-        .value(pairs)
-        .unwrap_or_else(|| panic!("{:?}", ev.result(pairs)))
-        .members
-        .as_ref()
-        .expect("one union per k");
+        .result(pairs)
+        .and_then(editor_core::NodeResult::members)
+        .unwrap_or_else(|| panic!("one union per k: {:?}", ev.result(pairs)));
     assert_eq!(members.members.len(), 4);
     for (at, member) in &members.members {
         let ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. }) = &member.payload
@@ -524,7 +523,12 @@ fn a_member_is_reused_by_its_key() {
     let again = fixture::run_with_prior(&doc, &first);
     assert!(
         again.reused >= 1
-            && again.value(ring).unwrap().content_key == first.value(ring).unwrap().content_key,
+            && again
+                .result(ring)
+                .and_then(editor_core::NodeResult::content_key)
+                == first
+                    .result(ring)
+                    .and_then(editor_core::NodeResult::content_key),
         "the family is served again"
     );
     let k = doc.var_named("k").unwrap();
@@ -541,10 +545,8 @@ fn a_member_is_reused_by_its_key() {
     );
     let after = fixture::run_with_prior(&grown, &first);
     let keys = |ev: &Evaluation<f64>| -> Vec<editor_core::ContentKey> {
-        ev.value(ring)
-            .unwrap()
-            .members
-            .as_ref()
+        ev.result(ring)
+            .and_then(editor_core::NodeResult::members)
             .unwrap()
             .members
             .iter()

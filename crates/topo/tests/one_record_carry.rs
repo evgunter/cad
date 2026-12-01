@@ -45,19 +45,31 @@ fn record_of(base: &ContactRecords, shape: fn(&ContactKind) -> bool) -> u32 {
     u32::try_from(at[0]).unwrap()
 }
 
-/// Splits `base` by the plane through `origin` across `normal`, carries
-/// its records, and asserts each side passes at rest with what it got.
+/// The records each side of a split holds, an empty side holding none.
+#[derive(Debug)]
+struct Sides {
+    above: ContactRecords,
+    below: ContactRecords,
+}
+
+/// Splits `base` by the plane through `origin` across `normal`, which
+/// carries its records, and asserts each side passes at rest with what
+/// it holds.
 fn split_passes(
     what: &str,
     base: &BooleanBody<f64>,
     origin: Point3<f64>,
     normal: Vec3<f64>,
-) -> topo::SplitContacts {
+) -> Sides {
     let plane = common::split_plane(origin, normal, tol());
-    let split = topo::split(&base.body, &plane, tol()).expect("the body splits");
-    let sides = split
-        .carry_contacts(&base.contacts, band(), Some(topo::RegionLane::certified()))
-        .unwrap_or_else(|refusal| panic!("{what}: the records land: {refusal:?}"));
+    let split = topo::split(&base.body, &plane, tol())
+        .unwrap_or_else(|refusal| panic!("{what}: the body splits, its records land: {refusal:?}"));
+    let held =
+        |part: &topo::SplitPart<f64>| part.body().map(|b| b.records().clone()).unwrap_or_default();
+    let sides = Sides {
+        above: held(&split.above),
+        below: held(&split.below),
+    };
     for (side, body, records) in [
         ("above", split.above.body(), &sides.above),
         ("below", split.below.body(), &sides.below),
@@ -95,7 +107,7 @@ fn a_split_across_an_edge_kiss_lands_the_minted_pair_on_the_kiss() {
     let a = box_of((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), "a");
     let b = box_of((1.0, 2.0), (1.0, 2.0), (0.0, 1.0), "b");
     let base = union_of(&a, &b);
-    let ee = record_of(&base.contacts, |k| matches!(k, ContactKind::EdgeEdge(..)));
+    let ee = record_of(base.contacts(), |k| matches!(k, ContactKind::EdgeEdge(..)));
     let sides = split_passes(
         "edge kiss",
         &base,
@@ -153,12 +165,12 @@ fn ridge_on_slab() -> BooleanBody<f64> {
 #[test]
 fn a_split_across_a_resting_ridge_lands_its_minted_vertex_on_the_minted_chord() {
     let base = ridge_on_slab();
-    let ef = record_of(&base.contacts, |k| matches!(k, ContactKind::EdgeFace(..)));
+    let ef = record_of(base.contacts(), |k| matches!(k, ContactKind::EdgeFace(..)));
     assert_eq!(
-        base.contacts.vertex_face().count(),
+        base.contacts().vertex_face().count(),
         2,
         "{:?}",
-        base.contacts
+        base.contacts()
     );
     let sides = split_passes(
         "ridge",
@@ -201,8 +213,10 @@ fn vertex_at(body: &topo::Body<f64>, p: Point3<f64>) -> topo::VertexKey {
 /// record (bookkeeping: the first cube's far corner against the second
 /// cube's far face, no touch). A merge that merges nothing keeps both
 /// cells, and lands it; a split across the far face divides it, and
-/// refuses. Red on the carry that confirms kept pairs: the merge
-/// refused `Stale`.
+/// refuses; and a finish handed the record refuses it, since the gate
+/// reads every record it is handed. Red on the carry that confirms kept
+/// pairs (the merge refused `Stale`), and on the gate that takes a
+/// record on its word.
 #[test]
 fn a_record_lands_by_lineage_and_is_stale_only_on_a_divided_cell() {
     let a = box_of((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), "a");
@@ -215,13 +229,13 @@ fn a_record_lands_by_lineage_and_is_stale_only_on_a_divided_cell() {
         .find(|(fk, _)| {
             matches!(
                 base.body.face_surface(*fk),
-                Some(topo::Surface::Plane { frame, .. })
+                Ok(topo::Surface::Plane { frame, .. })
                     if frame.axis().x.abs() == 1.0 && frame.origin().x == 2.0
             )
         })
         .map(|(k, _)| k)
         .expect("the second cube's far face");
-    let mut records = base.contacts.clone();
+    let mut records = base.contacts().clone();
     records.extend([topo::Cited::new(
         topo::Contact::new(&base.body, Cell::Vertex(corner), Cell::Face(far)).unwrap(),
         topo::Cites::decided(0),
@@ -242,13 +256,35 @@ fn a_record_lands_by_lineage_and_is_stale_only_on_a_divided_cell() {
             .any(|p| p == (Cell::Vertex(corner), Cell::Face(far))),
         "the merge lands the record on its keys: {kept:?}"
     );
-    let plane = common::split_plane(Point3::new(0.0, 0.0, 1.5), Vec3::new(0.0, 0.0, 1.0), tol());
-    let split = topo::split(&base.body, &plane, tol()).expect("the kiss splits");
+    // No finished body holds the bookkeeping record: its gate reads it,
+    // finds no touch behind it, and refuses.
+    let refused = topo::finish(
+        topo::Built::of(topo::Body::clone(&base.body)).recording(records.clone()),
+        tol(),
+    )
+    .expect_err("a record with no touch behind it is not confirmed");
     assert!(
         matches!(
-            split.carry_contacts(&records, band(), Some(topo::RegionLane::certified())),
-            Err(topo::CarryRefusal::Stale { record: 1 })
+            refused.as_slice(),
+            [topo::ValidationError::StaleContactDeclaration { .. }]
         ),
+        "the gate refuses the one record it cannot confirm: {refused:?}"
+    );
+    let plane = common::split_plane(Point3::new(0.0, 0.0, 1.5), Vec3::new(0.0, 0.0, 1.0), tol());
+    let split = topo::split(&base.body, &plane, tol()).expect("the kiss splits");
+    // The side below holds the corner and a piece of the divided far
+    // face: the pair is read there, and nothing confirms it.
+    let below = split.below.body().expect("the side below holds material");
+    let bookkeeping: ContactRecords = records.rows()[1..].iter().cloned().collect();
+    assert_eq!(
+        bookkeeping.carried_through(
+            0,
+            &split.lineage(),
+            below,
+            band(),
+            Some(topo::RegionLane::certified()),
+        ),
+        Err(topo::CarryRefusal::Stale { record: 0 }),
         "the split divides the far face: the record is stale"
     );
 }
@@ -264,7 +300,7 @@ fn a_minted_pair_an_op_cannot_back_refuses() {
     let a = box_of((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), "a");
     let b = box_of((1.0, 2.0), (1.0, 2.0), (0.0, 1.0), "b");
     let base = union_of(&a, &b);
-    let ee = record_of(&base.contacts, |k| matches!(k, ContactKind::EdgeEdge(..)));
+    let ee = record_of(base.contacts(), |k| matches!(k, ContactKind::EdgeEdge(..)));
     let plane = common::split_plane(Point3::new(0.0, 0.0, 0.5), Vec3::new(0.0, 0.0, 1.0), tol());
     let split = topo::split(&base.body, &plane, tol()).expect("the edge kiss splits");
     assert!(
@@ -273,10 +309,10 @@ fn a_minted_pair_an_op_cannot_back_refuses() {
     );
     let cut = split.lineage();
     let mut restated = topo::Lineage::new();
-    for c in base.contacts.cell_pairs().flat_map(|(x, y)| [x, y]) {
+    for c in base.contacts().cell_pairs().flat_map(|(x, y)| [x, y]) {
         restated = restated.with(c, cut.fate(c)).expect("one fate per cell");
     }
-    let one: ContactRecords = [base.contacts.rows()[ee as usize].clone()]
+    let one: ContactRecords = [base.contacts().rows()[ee as usize].clone()]
         .into_iter()
         .collect();
     let refused = one.carried_through(
@@ -304,18 +340,21 @@ fn carried_op(
     a: &BooleanBody<f64>,
     b: &AtRestBody<f64>,
 ) -> Result<BooleanResult<f64>, topo::BooleanError> {
+    carried_op_with(op, &a.body, a.contacts(), b)
+}
+
+/// `op` of `a` and `b`, carrying `records` in as `a`'s.
+fn carried_op_with(
+    op: topo::BooleanOp,
+    a: &AtRestBody<f64>,
+    records: &ContactRecords,
+    b: &AtRestBody<f64>,
+) -> Result<BooleanResult<f64>, topo::BooleanError> {
     let inputs = topo::BooleanInputs {
-        records_a: a.contacts.carried(),
+        records_a: records.carried(),
         ..topo::BooleanInputs::default()
     };
-    topo::boolean_op_with(
-        op,
-        &a.body,
-        b,
-        &inputs,
-        topo::SweepStrategy::Realized,
-        tol(),
-    )
+    topo::boolean_op_with(op, a, b, &inputs, topo::SweepStrategy::Realized, tol())
 }
 
 /// A unit cube turned off every axis, balanced on its corner at
@@ -342,92 +381,232 @@ fn corner_on_slab() -> BooleanBody<f64> {
     );
     let slab = box_of((0.0, 4.0), (0.0, 4.0), (0.0, 1.0), "slab");
     let base = union_of(&slab, &tilted);
-    assert_eq!(base.contacts.len(), 1, "{:?}", base.contacts);
+    assert_eq!(base.contacts().len(), 1, "{:?}", base.contacts());
     assert_eq!(
-        base.contacts.vertex_face().count(),
+        base.contacts().vertex_face().count(),
         1,
         "{:?}",
-        base.contacts
+        base.contacts()
     );
     base
 }
 
-/// **A carried record on cells the boolean keeps lands unread** (D1):
-/// the carry reads geometry only where an op divided a cell. The
-/// corner-on-slab body carries its rest and a second record
-/// (bookkeeping: the cube's corner against the slab's bottom, no touch)
-/// into a union with a box far from both, which keeps every cell. Red
-/// on the boolean's carry that confirms kept pairs: it refused `Stale`.
+/// **A carried record with no touch behind it refuses at the Boolean's
+/// gate.** The carry reads geometry only where an op divided a cell
+/// (D1), so a record on cells the op keeps lands unread; the gate then
+/// reads every record the result holds. The corner-on-slab body carries
+/// its rest and a second record (bookkeeping: the cube's corner against
+/// the slab's bottom, no touch) into a union with a box far from both,
+/// which keeps every cell: the union refuses on that one record. Red on
+/// the gate that takes a record on its word: the union built, holding
+/// both.
 #[test]
-fn a_carried_record_on_cells_the_boolean_keeps_lands_unread() {
-    let mut base = corner_on_slab();
-    let [corner, _] = base.contacts.rows()[0].cells();
+fn a_carried_record_with_no_touch_behind_it_refuses_at_the_booleans_gate() {
+    let base = corner_on_slab();
+    let [corner, _] = base.contacts().rows()[0].cells();
     let bottom = base
         .body
         .faces()
         .find(|(fk, _)| {
             matches!(
                 base.body.face_surface(*fk),
-                Some(topo::Surface::Plane { frame, .. })
+                Ok(topo::Surface::Plane { frame, .. })
                     if frame.axis().z.abs() == 1.0 && frame.origin().z == 0.0
             )
         })
         .map(|(k, _)| k)
         .expect("the slab's bottom");
-    base.contacts.extend([topo::Cited::new(
+    let mut records = base.contacts().clone();
+    records.extend([topo::Cited::new(
         topo::Contact::new(&base.body, corner, Cell::Face(bottom)).unwrap(),
         topo::Cites::decided(0),
     )]);
     let far = box_of((10.0, 11.0), (10.0, 11.0), (0.0, 1.0), "far");
-    match carried_op(topo::BooleanOp::Union, &base, &far) {
-        Ok(BooleanResult::Body(out)) => assert_eq!(
-            out.contacts.vertex_face().count(),
-            2,
-            "both records land: {:?}",
-            out.contacts
+    match carried_op_with(topo::BooleanOp::Union, &base.body, &records, &far) {
+        Err(topo::BooleanError::ResultInvalid { findings }) => assert!(
+            matches!(
+                findings.as_slice(),
+                [topo::ValidationError::StaleContactDeclaration {
+                    declaration: topo::StaleDeclaration::VertexOnFace { face, .. }
+                }] if *face == bottom
+            ),
+            "the bookkeeping record alone refuses: {findings:?}"
         ),
-        other => panic!("the union builds: {:?}", other.map(|_| ())),
+        other => panic!("the union refuses at its gate: {:?}", other.map(|_| ())),
     }
 }
 
 /// **A lineage gap on one cell refuses, whatever the other cell lost.**
 /// The edge kiss's edge–edge record through a hand lineage: one edge
-/// divided with its remainder removed (its one piece itself), the other
-/// substituted by a cell the result does not hold, so the lineage does
-/// not cover it. D1: "a cell the lineage does not cover refuses". Red
-/// where the first cell's removal consumes the record.
+/// divided into itself with a removed member (the cube's bottom front
+/// edge), the other substituted by
+/// a cell the result does not hold, so the lineage does not cover it.
+/// D1: "a cell the lineage does not cover refuses". Red where the first
+/// cell's removed member consumes the record.
 #[test]
 fn a_lineage_gap_beside_a_removal_refuses_unmapped() {
-    let a = box_of((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), "a");
-    let b = box_of((1.0, 2.0), (1.0, 2.0), (0.0, 1.0), "b");
-    let base = union_of(&a, &b);
-    let ee = record_of(&base.contacts, |k| matches!(k, ContactKind::EdgeEdge(..)));
-    let [x, y] = base.contacts.rows()[ee as usize].cells();
-    let one: ContactRecords = [base.contacts.rows()[ee as usize].clone()]
+    let (base, ee) = edge_kiss();
+    let [x, y] = base.contacts().rows()[ee as usize].cells();
+    let one: ContactRecords = [base.contacts().rows()[ee as usize].clone()]
         .into_iter()
         .collect();
     let gap = Cell::Edge(topo::EdgeKey::default());
+    let bottom = edge_at(
+        &base.body,
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+    );
     let lineage = topo::Lineage::new()
-        .with(
-            x,
-            topo::Fate::Divided(topo::Division {
-                pieces: vec![x],
-                minted: vec![],
-                remainder: topo::Remainder::Removed,
-            }),
-        )
+        .with(x, divided(vec![x], vec![bottom]))
         .and_then(|l| l.with(y, topo::Fate::Substituted(gap)))
         .unwrap();
     assert_eq!(
-        one.carried_through(
+        one.carried_through_removing(
             0,
             &lineage,
+            &base.body,
             &base.body,
             band(),
             Some(topo::RegionLane::certified()),
         ),
         Err(topo::CarryRefusal::Unmapped { record: 0, cell: y }),
         "the uncovered cell refuses"
+    );
+}
+
+/// A division into `pieces` with `removed` its removed members.
+fn divided(pieces: Vec<Cell>, removed: Vec<Cell>) -> topo::Fate {
+    topo::Fate::Divided(topo::Division {
+        pieces,
+        minted: vec![],
+        removed,
+    })
+}
+
+/// The edge of `body` from `p` to `q`, either way round.
+fn edge_at(body: &topo::Body<f64>, p: Point3<f64>, q: Point3<f64>) -> Cell {
+    let (u, w) = (vertex_at(body, p), vertex_at(body, q));
+    body.edges()
+        .find(|(e, _)| {
+            body.edge_vertices(*e)
+                .is_some_and(|(a, b)| (a, b) == (u, w) || (a, b) == (w, u))
+        })
+        .map(|(k, _)| Cell::Edge(k))
+        .expect("an edge there")
+}
+
+/// **A removal elsewhere on a record's cell does not consume it; one
+/// under its touch does.** The edge kiss's edge–edge record (the
+/// vertical edge x = y = 1 of each cube) through hand lineages that
+/// divide the first cube's edge, read on the input itself. A lineage
+/// gap: the edge's one piece handed is the cube's bottom front edge,
+/// which does not meet the other cube, and its removed member the top
+/// front edge, which does not either: the record lands nowhere, the
+/// removed member does not hold the touch, and it refuses `Stale` (the
+/// banded ball's pose a sphere cut-in reached, there by a pre-cut key).
+/// The same piece with the kiss edge itself as the removed member: the
+/// touch lies on what the op removed, and the record is consumed. Red
+/// where any removed member consumes (the first is then dropped) and
+/// where removed members are not read (the second then refuses).
+#[test]
+fn a_record_is_consumed_only_where_it_lands_on_a_removed_member() {
+    let (base, ee) = edge_kiss();
+    let [x, _] = base.contacts().rows()[ee as usize].cells();
+    let one: ContactRecords = [base.contacts().rows()[ee as usize].clone()]
+        .into_iter()
+        .collect();
+    let bottom = edge_at(
+        &base.body,
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+    );
+    let top = edge_at(
+        &base.body,
+        Point3::new(0.0, 0.0, 1.0),
+        Point3::new(1.0, 0.0, 1.0),
+    );
+    let carry = |removed: Cell| {
+        let lineage = topo::Lineage::new()
+            .with(x, divided(vec![bottom], vec![removed]))
+            .unwrap();
+        one.carried_through_removing(
+            0,
+            &lineage,
+            &base.body,
+            &base.body,
+            band(),
+            Some(topo::RegionLane::certified()),
+        )
+    };
+    assert_eq!(
+        carry(top),
+        Err(topo::CarryRefusal::Stale { record: 0 }),
+        "a removal away from the touch refuses the gap"
+    );
+    assert_eq!(
+        carry(x).map(|r| r.len()),
+        Ok(0),
+        "a removal under the touch consumes it"
+    );
+    assert!(
+        matches!(
+            one.carried_through(
+                0,
+                &topo::Lineage::new()
+                    .with(x, divided(vec![bottom], vec![top]))
+                    .unwrap(),
+                &base.body,
+                band(),
+                Some(topo::RegionLane::certified()),
+            ),
+            Err(topo::CarryRefusal::Unread { record: 0, .. })
+        ),
+        "a removed member with no body to read it in is unread"
+    );
+}
+
+/// **Only a cell moved whole takes a touch with it** (D1, "moved"):
+/// the edge kiss's edge–edge record through hand lineages over the
+/// input's own geometry ([`topo::Lineage::from_source`]), the first
+/// cube's kiss edge imaged on its bottom front edge, which does not hold
+/// the kiss edge's geometry and does not meet the other cube. Substituted
+/// whole by it, the edge moved and took the touch: consumed. Divided
+/// into it as one piece, nothing is removed and the piece's move licenses
+/// nothing: `Stale`. Red where a moved piece consumes.
+#[test]
+fn a_moved_piece_of_a_division_does_not_consume_a_record() {
+    let (base, ee) = edge_kiss();
+    let [x, _] = base.contacts().rows()[ee as usize].cells();
+    let one: ContactRecords = [base.contacts().rows()[ee as usize].clone()]
+        .into_iter()
+        .collect();
+    let bottom = edge_at(
+        &base.body,
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+    );
+    let carry = |fate: topo::Fate| {
+        let lineage = topo::Lineage::new()
+            .with(x, fate)
+            .unwrap()
+            .from_source(topo::SourceGeometry::of(&base.body));
+        one.carried_through(
+            0,
+            &lineage,
+            &base.body,
+            band(),
+            Some(topo::RegionLane::certified()),
+        )
+    };
+    assert_eq!(
+        carry(topo::Fate::Substituted(bottom)).map(|r| r.len()),
+        Ok(0),
+        "a cell moved whole takes its touch"
+    );
+    assert_eq!(
+        carry(divided(vec![bottom], vec![])),
+        Err(topo::CarryRefusal::Stale { record: 0 }),
+        "a moved piece of a division licenses no drop"
     );
 }
 
@@ -447,12 +626,12 @@ fn a_pit_under_a_carried_rest_consumes_it() {
         other => panic!("the pit builds: {other:?}"),
     };
     assert!(
-        out.contacts.is_empty(),
+        out.contacts().is_empty(),
         "the rest is consumed: {:?}",
-        out.contacts
+        out.contacts()
     );
     assert_eq!(
-        validate_pseudomanifold(&out.body, &out.contacts, tol()),
+        validate_pseudomanifold(&out.body, out.contacts(), tol()),
         Ok(()),
         "the corner hangs over the pit"
     );
@@ -465,7 +644,7 @@ fn edge_kiss() -> (BooleanBody<f64>, u32) {
     let a = box_of((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), "a");
     let b = box_of((1.0, 2.0), (1.0, 2.0), (0.0, 1.0), "b");
     let base = union_of(&a, &b);
-    let ee = record_of(&base.contacts, |k| matches!(k, ContactKind::EdgeEdge(..)));
+    let ee = record_of(base.contacts(), |k| matches!(k, ContactKind::EdgeEdge(..)));
     (base, ee)
 }
 
@@ -479,7 +658,7 @@ fn vertex_pairs_at(out: &BooleanBody<f64>, p: Point3<f64>) -> Vec<Vec<Backing>> 
             .unwrap();
         (q - p).norm() < 1e-9
     };
-    out.contacts
+    out.contacts()
         .rows()
         .iter()
         .filter(|r| matches!(r.cells(), [Cell::Vertex(x), Cell::Vertex(y)] if at(x) && at(y)))
@@ -510,7 +689,7 @@ fn two_cutters_meeting_on_a_recorded_touch_cite_the_doors_decision() {
         other => panic!("the difference builds: {other:?}"),
     };
     let minted = vertex_pairs_at(&out, Point3::new(1.0, 1.0, 0.5));
-    assert_eq!(minted.len(), 1, "one minted pair: {:?}", out.contacts);
+    assert_eq!(minted.len(), 1, "one minted pair: {:?}", out.contacts());
     assert!(
         minted[0].contains(&Backing::Carried {
             input: 0,
@@ -537,7 +716,7 @@ fn two_cutters_meeting_on_a_recorded_touch_cite_the_doors_decision() {
         out.coincidences
     );
     assert_eq!(
-        validate_pseudomanifold(&out.body, &out.contacts, tol()),
+        validate_pseudomanifold(&out.body, out.contacts(), tol()),
         Ok(()),
         "the difference passes at rest"
     );
@@ -558,7 +737,7 @@ fn one_cutter_on_a_recorded_touch_cites_the_record_and_a_decision() {
         other => panic!("the difference builds: {other:?}"),
     };
     let minted = vertex_pairs_at(&out, Point3::new(1.0, 1.0, 0.5));
-    assert_eq!(minted.len(), 1, "one minted pair: {:?}", out.contacts);
+    assert_eq!(minted.len(), 1, "one minted pair: {:?}", out.contacts());
     assert!(
         minted[0].contains(&Backing::Carried {
             input: 0,
@@ -567,7 +746,7 @@ fn one_cutter_on_a_recorded_touch_cites_the_record_and_a_decision() {
         "the pair cites the record and a decision: {minted:?}"
     );
     assert_eq!(
-        validate_pseudomanifold(&out.body, &out.contacts, tol()),
+        validate_pseudomanifold(&out.body, out.contacts(), tol()),
         Ok(()),
         "the difference passes at rest"
     );
@@ -576,32 +755,33 @@ fn one_cutter_on_a_recorded_touch_cites_the_record_and_a_decision() {
 /// **A notch that removes the whole overlap of a recorded line touch
 /// consumes the record.** `a` (z ∈ [0, 2]) and `b` (z ∈ [1, 3]) kiss
 /// along x = y = 1 over z ∈ [1, 2]; a notch [0.5, 1.5]² × [0.9, 2.1]
-/// takes that whole span from both. Each kissing edge is divided, its
-/// remainder removed, so the edge–edge record lands on no pair and is
-/// consumed, and the result passes at rest. Red where the boolean's
-/// division is read as exhaustive: the record then refuses stale.
+/// takes that whole span from both. Each kissing edge is divided, the
+/// span its removed member, so the edge–edge record lands on no kept
+/// pair, lands on the removed span and is consumed, and the result
+/// passes at rest. Red where the boolean's removed members are not
+/// read: the record then refuses stale.
 #[test]
 fn a_notch_that_removes_a_recorded_overlap_consumes_it() {
     let a = box_of((0.0, 1.0), (0.0, 1.0), (0.0, 2.0), "a");
     let b = box_of((1.0, 2.0), (1.0, 2.0), (1.0, 3.0), "b");
     let base = union_of(&a, &b);
-    let ee = record_of(&base.contacts, |k| matches!(k, ContactKind::EdgeEdge(..)));
+    let ee = record_of(base.contacts(), |k| matches!(k, ContactKind::EdgeEdge(..)));
     let notch = box_of((0.5, 1.5), (0.5, 1.5), (0.9, 2.1), "notch");
     let out = match carried_op(topo::BooleanOp::Subtract, &base, &notch) {
         Ok(BooleanResult::Body(out)) => out,
         other => panic!("the notch builds: {other:?}"),
     };
     assert!(
-        out.contacts.cites().all(|c| !c.iter().any(|b| b
+        out.contacts().cites().all(|c| !c.iter().any(|b| b
             == Backing::Carried {
                 input: 0,
                 record: ee
             })),
         "the edge-edge record is consumed: {:?}",
-        out.contacts
+        out.contacts()
     );
     assert_eq!(
-        validate_pseudomanifold(&out.body, &out.contacts, tol()),
+        validate_pseudomanifold(&out.body, out.contacts(), tol()),
         Ok(()),
         "nothing of the touch is left"
     );
@@ -614,7 +794,7 @@ fn face_on(body: &topo::Body<f64>, axis: usize, at: f64) -> topo::FaceKey {
         .find(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Some(topo::Surface::Plane { frame, .. })
+                Ok(topo::Surface::Plane { frame, .. })
                     if [frame.axis().x, frame.axis().y, frame.axis().z][axis].abs() == 1.0
                         && [frame.origin().x, frame.origin().y, frame.origin().z][axis] == at
             )
@@ -639,7 +819,7 @@ fn face_on(body: &topo::Body<f64>, axis: usize, at: f64) -> topo::FaceKey {
 #[test]
 fn a_record_on_a_cell_an_offset_trims_is_re_read() {
     let base = corner_on_slab();
-    let [corner, top] = base.contacts.rows()[0].cells();
+    let [corner, top] = base.contacts().rows()[0].cells();
     let bottom = Cell::Face(face_on(&base.body, 2, 0.0));
     let side = face_on(&base.body, 0, 4.0);
     let mut moved = topo::Body::clone(&base.body);
@@ -647,7 +827,7 @@ fn a_record_on_a_cell_an_offset_trims_is_re_read() {
         topo::replace_face_offset(&mut moved, side, -0.5, tol()).expect("the side moves in");
     let rest = outcome
         .carry_contacts(
-            &base.contacts,
+            base.contacts(),
             &moved,
             band(),
             Some(topo::RegionLane::certified()),
@@ -689,7 +869,7 @@ fn a_real_touch_on_a_substituted_face_lands_on_its_substitute() {
     let mut substituted = 0;
     for x in [1.0, 3.0] {
         let base = corner_on_slab();
-        let [corner, top] = base.contacts.rows()[0].cells();
+        let [corner, top] = base.contacts().rows()[0].cells();
         let Cell::Face(top) = top else {
             panic!("the rest is on a face")
         };
@@ -786,4 +966,50 @@ fn a_real_touch_on_a_substituted_face_lands_on_its_substitute() {
         );
     }
     assert!(substituted > 0, "one cut absorbs the corner's half");
+}
+
+/// **A Boolean result reused as an operand keeps its records.** Two
+/// cubes kissing at (1, 1, 1) are united, and the result's body is
+/// united with a box far from both through the plain door, which is
+/// handed nothing but the two bodies. The kiss rides its body into the
+/// second union and lands on its result, citing the operand's record.
+/// Red where the plain door carries no record of its operands: the
+/// second result held none.
+#[test]
+fn a_boolean_result_reused_as_an_operand_keeps_its_records() {
+    let a = box_of((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), "a");
+    let b = box_of((1.0, 2.0), (1.0, 2.0), (1.0, 2.0), "b");
+    let kiss = union_of(&a, &b);
+    assert_eq!(
+        kiss.contacts().vertex_vertex().count(),
+        1,
+        "the premise, the kiss is one vertex pair: {:?}",
+        kiss.contacts()
+    );
+    let far = box_of((10.0, 11.0), (10.0, 11.0), (0.0, 1.0), "far");
+    for (what, reused) in [
+        ("kiss ∪ far", topo::union(&kiss.body, &far, tol())),
+        ("far ∪ kiss", topo::union(&far, &kiss.body, tol())),
+    ] {
+        let BooleanResult::Body(out) = reused.unwrap_or_else(|e| panic!("{what}: {e:?}")) else {
+            panic!("{what}: a body");
+        };
+        let input = u32::from(what.starts_with("far"));
+        let cites: Vec<Vec<Backing>> = out
+            .contacts()
+            .rows()
+            .iter()
+            .map(|row| row.cites.iter().collect())
+            .collect();
+        assert_eq!(
+            cites,
+            [[Backing::Carried { input, record: 0 }]],
+            "{what}: the kiss rides its body in and cites the operand's record"
+        );
+        assert_eq!(
+            out.body.records(),
+            out.contacts(),
+            "{what}: the result's records are its body's"
+        );
+    }
 }

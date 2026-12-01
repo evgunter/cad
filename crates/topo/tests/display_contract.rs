@@ -54,14 +54,14 @@ const CONTACT_REFUSAL_FIELDS: &[&str] = &["diag:", "what:"];
 
 test_utils::f6_variants! {
     /// [`ReadbackError`]'s census — see [`CONTACT_REFUSAL`].
-    const READBACK_ERROR: ReadbackError = [Dangling, NoCanonicalFrame, NoCarrier];
+    const READBACK_ERROR: ReadbackError = [Dangling, NoCanonicalFrame, NoCarrier, PendingSurface];
 }
 
 /// Every `Debug` field name [`ReadbackError`]'s payloads carry, and
 /// what that is worth — see [`CONTACT_REFUSAL_FIELDS`]. `NoCarrier` is
 /// a UNIT variant, so its dump carries no brace and its whole
 /// fingerprint is the identifier the roster above holds.
-const READBACK_ERROR_FIELDS: &[&str] = &["what:", "carrier:"];
+const READBACK_ERROR_FIELDS: &[&str] = &["what:", "carrier:", "face:"];
 
 /// Every arm names the contact situation and carries the TWO-arm
 /// menu — except `NotCertifiable`, where a declaration cannot move the
@@ -77,10 +77,32 @@ fn contact_refusal_display_names_its_content_not_its_struct() {
         (
             ContactRefusal::NotCertifiable {
                 what: "the supports meet at no definite angle",
+                reach: topo::ContactReach::NoLane,
             },
-            vec!["certified", "the supports meet at no definite angle"],
+            vec![
+                "certified",
+                "the supports meet at no definite angle",
+                "no reading covers a contact of this kind",
+                "held on its citation",
+            ],
         ),
     ];
+    // The other reach of the same variant: a reading that ran and did
+    // not decide refuses its body, and its text ends for both sources
+    // of a record.
+    let unread = ContactRefusal::NotCertifiable {
+        what: "a face with no extent",
+        reach: topo::ContactReach::Unread,
+    }
+    .to_string();
+    for want in [
+        "its reading ran and did not decide",
+        "a face with no extent",
+        "remove that declaration",
+        "this is a kernel defect: report it",
+    ] {
+        assert!(unread.contains(want), "{want}: {unread}");
+    }
     assert_f6_every_variant(&cases, &CONTACT_REFUSAL, &[], CONTACT_REFUSAL_FIELDS);
     // The bare `Indeterminate` Display ends in the three-arm
     // coincidence sentence, whose "lower the tolerance" arm is wrong at
@@ -111,6 +133,12 @@ fn readback_error_display_names_its_content_not_its_struct() {
         (
             ReadbackError::NoCarrier,
             vec!["scaffolding", "at rest", "reach rest"],
+        ),
+        (
+            ReadbackError::PendingSurface {
+                face: topo::FaceKey::default(),
+            },
+            vec!["no surface yet", "at rest", "reach rest"],
         ),
     ];
     assert_f6_every_variant(&cases, &READBACK_ERROR, &[], READBACK_ERROR_FIELDS);

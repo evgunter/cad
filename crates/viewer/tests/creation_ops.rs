@@ -141,7 +141,7 @@ fn a_revolve_lands_unplaced_whatever_its_axis_reads() {
     let doc = session.committed_doc();
     assert!(doc.placements().is_empty(), "nothing is placed");
     assert!(
-        viewer::world::is_drawn(doc, revolve),
+        viewer::world::is_drawn(doc, &session.run_standing(), revolve),
         "the ring is drawn in its own space"
     );
 }
@@ -227,7 +227,7 @@ fn a_fresh_extrude_lands_unplaced_and_raises_only_unused() {
     assert!(matches!(doc.node(extrude), Some(Node::Extrude { .. })));
     assert!(doc.placements().is_empty(), "nothing is placed");
     assert_eq!(
-        viewer::world::drawn_nodes(doc),
+        viewer::world::drawn_nodes(doc, &session.run_standing()),
         [extrude],
         "the extrude is drawn, in its own space"
     );
@@ -929,7 +929,7 @@ fn a_form_authoring_in_millimetres_reads_back_in_millimetres() {
         "the panel row remembers the form's unit, with no picker touched"
     );
     assert_eq!(
-        props::field_text(&row, Notation::DEFAULT),
+        common::literal_field_text(&row, Notation::DEFAULT),
         "10",
         "and the field reads 10, not 0.01"
     );
@@ -990,7 +990,7 @@ fn a_form_authoring_in_millimetres_reads_back_in_millimetres() {
         .find(|row| row.slot == SlotId::RevolveAngle)
         .expect("the revolve has an angle");
     assert_eq!(row.unit.map(|u| u.symbol()), Some("deg"));
-    assert_eq!(props::field_text(&row, Notation::DEFAULT), "90");
+    assert_eq!(common::literal_field_text(&row, Notation::DEFAULT), "90");
 }
 
 /// **From nothing to a boss on a picked face, headlessly** — the

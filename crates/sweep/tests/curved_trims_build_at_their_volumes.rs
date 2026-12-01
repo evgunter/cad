@@ -44,9 +44,13 @@ fn body_of(r: Result<topo::BooleanResult<f64>, BooleanError>, what: &str) -> AtR
 }
 
 /// The result certifies at rest and has `expect` for its volume: the
-/// analytic volume lies in the enclosure the property layer certifies,
-/// and the enclosure's midpoint is within the model's resolution of
-/// it, ε over the body's surface area.
+/// analytic volume lies in the enclosure the property layer certifies at
+/// the pinned resolution, and the measurement, asked whether the volume
+/// lies within `2·K·ε` over the body's surface area of it, settles that it
+/// does: the nearest claim the funnel decides, since a margin within
+/// `K·ε` of the threshold is in the band. The comparison is the question
+/// (`[tolerance.measure]`), so the measurement refines until it decides
+/// it.
 fn assert_sound(r: Result<topo::BooleanResult<f64>, BooleanError>, expect: f64, what: &str) {
     let body = body_of(r, what);
     topo::validate_geometric_certificate(&body, tol())
@@ -60,10 +64,23 @@ fn assert_sound(r: Result<topo::BooleanResult<f64>, BooleanError>, expect: f64, 
         p.enclosure.volume,
         p.enclosure.volume_pad
     );
-    assert!(
-        miss <= tol().eps() * p.enclosure.surface_area,
-        "{what}: the midpoint {} misses the analytic {expect} by more than ε over the area {}",
-        p.enclosure.volume,
+    let within = 2.0 * tol().k() * tol().eps() * p.enclosure.surface_area;
+    let near = topo::Settle::Contains {
+        lo: expect - within,
+        hi: expect + within,
+        name: "curved_trims_volume_near",
+    };
+    let asked = topo::mass_properties(
+        &body,
+        tol(),
+        near.within(topo::test_support::pinned_budget()),
+    )
+    .unwrap_or_else(|e| panic!("{what}: the volume's nearness is not decided: {e}"));
+    assert_eq!(
+        asked.stop,
+        topo::Stop::Settled(topo::SettleVerdict::Holds(true)),
+        "{what}: the volume is not certified within 2·K·ε over the area {} of the analytic \
+         {expect}: {asked:?}",
         p.enclosure.surface_area
     );
 }
