@@ -248,7 +248,7 @@ fn refusal<'j>(j: &'j Joined, what: &str) -> &'j topo::BooleanError {
         j.ev.node_error(j.union)
             .unwrap_or_else(|| panic!("{what}: the union refuses"));
     match &refusal.kind {
-        editor_core::NodeErrorKind::Boolean(e) => e,
+        editor_core::NodeErrorKind::Boolean { error: e, .. } => e,
         other => panic!("{what}: a Boolean refusal: {other:?}"),
     }
 }

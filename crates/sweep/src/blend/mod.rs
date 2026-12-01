@@ -1892,6 +1892,40 @@ pub enum BlendError {
         /// end that fails.
         size: f64,
     },
+    /// **A size of the band is not a size** (DESIGN `[sizes]`), refused
+    /// at the one mint ([`geom_core::Size`]), and where:
+    ///
+    /// - the ball's radius, at its arm, before the battery: the
+    ///   request's own number, gated at the doors, so only a caller of
+    ///   the bare battery reaches it (a negative, a zero, `∞`, NaN);
+    /// - a circular spine's radius, where predicate 3 decides it
+    ///   `Positive` and it is past the float range;
+    /// - a trim circle's radius, at the post-battery mint, where every
+    ///   predicate on the link has passed it;
+    /// - a mixed corner's `r + r`, at the corner's plan, past the float
+    ///   range.
+    ///
+    /// A limit (D2 addendum row 1(b)) whose lever is the size.
+    ComputedSize {
+        /// Where: the link's edge, or the corner's vertex.
+        at: EntityId,
+        /// Which size.
+        size: arms::ArmSize,
+        /// The mint's refusal, its value told in its role: the ball's as
+        /// given, every other as computed.
+        refusal: geom_core::SizeRefusal,
+    },
+    /// **A mixed corner's torus is not a ring on the run's band**: its
+    /// ring (`R = r + r` over tube `r`) decided under the convention's
+    /// own rows ([`geom::RingTorus::of`]) not `Positive`, which is the
+    /// request's size undecided against the tolerance. A limit whose
+    /// lever is the size.
+    CornerRing {
+        /// The corner.
+        vertex: VertexKey,
+        /// The refusing half's escalation ([`geom::NotARing::escalation`]).
+        source: Indeterminate,
+    },
     /// **Frontier** (D2 addendum row 2): a property of the requested
     /// CHAIN puts it outside the built door.
     ///
@@ -2155,6 +2189,7 @@ impl BlendError {
                 ..
             } => Some(*edge),
             Self::FaceClearance { at, .. }
+            | Self::ComputedSize { at, .. }
             | Self::UnsupportedGeometry { at, .. }
             | Self::BodyNotIntact { at, .. }
             | Self::SurgeryInvariant { at, .. }
@@ -2171,6 +2206,7 @@ impl BlendError {
             | Self::Escalated { .. }
             | Self::NonpositiveSize { .. }
             | Self::SizeBeyondRange { .. }
+            | Self::CornerRing { .. }
             | Self::NotFinished { .. }
             | Self::Carry { .. }
             | Self::RingClearance { .. }
@@ -2381,6 +2417,18 @@ impl BlendError {
                 f,
                 "the band size {size} m is beyond the representable range. Recourse: supply a \
                  finite radius or setback"
+            ),
+            Self::ComputedSize { size, refusal, .. } => write!(
+                f,
+                "{} is not a size the band can be built from: {refusal}. Recourse: supply \
+                 another radius or setback",
+                size.name()
+            ),
+            Self::CornerRing { source, .. } => write!(
+                f,
+                "the mixed corner's torus is not a ring at this tolerance ({}). Recourse: \
+                 supply a radius or setback the tolerance decides positive",
+                source.margin
             ),
             Self::UnsupportedChain { detail, .. } => {
                 write!(f, "{detail}. Recourse: {FILLET3_ASSEMBLY_RECOURSE}")
@@ -2681,6 +2729,8 @@ mod recourse_tests {
             BlendError::NonpositiveSize { .. } => Recourse::None,
             // A limit whose own Display ends on its lever, the size.
             BlendError::SizeBeyondRange { .. } => Recourse::None,
+            BlendError::ComputedSize { .. } => Recourse::None,
+            BlendError::CornerRing { .. } => Recourse::None,
             BlendError::BodyNotIntact { .. } => Recourse::None,
             BlendError::NotFinished { .. } => Recourse::None,
             BlendError::Carry { .. } => Recourse::Exactly(topo::CarryRefusal::RECOURSE),
@@ -2818,6 +2868,20 @@ mod recourse_tests {
             BlendError::NonpositiveSize { size: 0.0 },
             BlendError::SizeBeyondRange {
                 size: f64::INFINITY,
+            },
+            BlendError::ComputedSize {
+                at: EntityId::Edge(EdgeKey::default()),
+                size: super::arms::ArmSize::Trim,
+                refusal: geom_core::Size::new(f64::INFINITY).expect_err("an infinite size refuses"),
+            },
+            BlendError::CornerRing {
+                vertex: VertexKey::default(),
+                source: geom::require_ring_torus(
+                    2e-12,
+                    1e-12,
+                    Band::linear(geom_core::Tol::witness()).expect("the witness band"),
+                )
+                .expect_err("a ring inside the band refuses"),
             },
             BlendError::UnsupportedChain {
                 edge: EdgeKey::default(),
