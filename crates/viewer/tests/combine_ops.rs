@@ -1184,6 +1184,41 @@ fn the_transform_tool_refuses_what_is_no_body_and_asks_a_split_for_its_half() {
     );
 }
 
+/// **A pattern stands, and is no one body to step clear of**
+/// (`combine::step_clear_of`): its standing reads `built`, so a family
+/// is `NotOneBody`, named, never `NoValue` as if it had failed.
+#[test]
+fn a_patterns_step_clear_is_not_one_body_not_no_value() {
+    use viewer::combine::StepClearFault;
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let body = common::xy_box_in(&mut session, A);
+    let pattern = session_insert(
+        &mut session,
+        SessionOp::AddPattern {
+            input: body.into(),
+            count: 2,
+            rule: PatternRuleSpec::Linear {
+                direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: len(0.05),
+            },
+        },
+    );
+    session.pump();
+    let (doc, eval) = session.landed_pair().expect("the pattern landed");
+    let input: Operand = pattern.into();
+    let fault = viewer::combine::step_clear_of(doc, eval, &input, tol)
+        .expect_err("a family is no one body");
+    assert!(
+        matches!(&fault, StepClearFault::NotOneBody { .. }),
+        "a built family is not one body, and has a value: {fault:?}"
+    );
+    // The body it repeats is one body, and clears.
+    let step =
+        viewer::combine::step_clear_of(doc, eval, &body.into(), tol).expect("the box is one body");
+    assert!(step > 0.0, "the box has a width: {step}");
+}
+
 /// The pattern door declares an index of the count it was handed, and
 /// both rules author what they say: a row a placement with no mate, a
 /// ring one with one ([`pncad::pattern::recognise`]).

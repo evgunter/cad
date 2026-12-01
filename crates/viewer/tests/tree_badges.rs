@@ -704,6 +704,12 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
              and its row draws its own standing",
         ),
         (
+            "display.rs",
+            ".built(",
+            "`probe_key_of` refuses a free move on a node that built nothing (`Unplaced::Refused`) \
+             and draws nothing; the node's row draws its own standing",
+        ),
+        (
             "features.rs",
             ".usable(",
             "a unit test's premise: reads the measure's payload to name the reason it expects, \
@@ -770,12 +776,6 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
             "session.rs",
             "run_checks_at_rest_on(",
             "the no-body subject's registry run; dropped the same way",
-        ),
-        (
-            "session.rs",
-            ".usable(",
-            "`body_reach` sizes a trace's window off the body's value; a refusal is dropped \
-             (`.ok()`) and the window falls back to a unit reach, never drawn",
         ),
         (
             "session.rs",

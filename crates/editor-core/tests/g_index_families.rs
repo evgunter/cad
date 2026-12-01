@@ -121,42 +121,44 @@ fn a_familys_gather_is_made_once_and_shared_by_its_clones_and_readers() {
 }
 
 /// **A member's names are the family's at the member's place**: for
-/// each member `i` of a ring, each name of the member's own table
-/// (`member_table`, what `xs[i]` reads in its own spelling), wrapped
-/// `Member { (k, i), of }`, is in the family's one table at body `i`,
-/// on the same entity. `xs[i]` and the family are named by one rule
-/// (`names::name_member`, `names::name_family`, over one `member_rows`).
-/// Red if a member's own names and the family's rows for it disagree.
+/// each member `i` of a ring, the table a read of it holds (`xs[i]`,
+/// `wire::member_projected`, named by `names::name_member`) and the
+/// family's one table at body `i` (`names::name_family`) name the same
+/// entities by the same names, both ways: every row of `xs[i]`'s table
+/// is the family's row at body `i` on the same entity, and every row of
+/// the family's at body `i` is in `xs[i]`'s. The two are named by one
+/// rule, over one `member_rows`. Red if a member read and the family
+/// disagree on any name of the member, either way.
 #[test]
 fn a_members_names_are_the_familys_rows_at_its_place() {
     let (doc, _, ring) = ring(3);
     let ev = run(&doc);
-    let k = doc.var_named("k").expect("the ring's index");
     let family = fixture::table(&ev, ring);
     for i in 0..3_u32 {
-        let (_, place, own) =
-            editor_core::member_table(&ev, ring, &[i]).expect("each member's own table");
-        assert_eq!(place, i, "member {i} stands at place {i}");
-        for (name, entry) in own.iter() {
-            let wrapped = editor_core::StableName {
-                kind: name.kind,
-                node: ring,
-                path: vec![RoleSeg::Member {
-                    at: vec![(k, i)],
-                    of: editor_core::NameRef::new(name.clone()),
-                }],
-            };
-            let (editor_core::Entry::Unique(mine), Some(editor_core::Entry::Unique(theirs))) =
-                (entry, family.lookup(&wrapped))
-            else {
-                panic!("member {i}: {name:?} is unique in both tables");
-            };
-            assert_eq!(
-                (theirs.body, theirs.key),
-                (i, mine.key),
-                "member {i}: {name:?} is the family's row at body {i}"
-            );
-        }
+        let read = editor_core::test_support::projected_table(&ev, ring, 0, &[i64::from(i)])
+            .expect("member i reads");
+        let theirs: std::collections::BTreeMap<_, _> = family
+            .iter()
+            .filter_map(|(name, entry)| match entry {
+                editor_core::Entry::Unique(e) if e.body == i => Some((name.clone(), e.key)),
+                _ => None,
+            })
+            .collect();
+        let mine: std::collections::BTreeMap<_, _> = read
+            .iter()
+            .map(|(name, entry)| {
+                let editor_core::Entry::Unique(e) = entry else {
+                    panic!("member {i}: {name:?} is unique in its read");
+                };
+                assert_eq!(e.body, 0, "member {i}: a read of one member is body 0");
+                (name.clone(), e.key)
+            })
+            .collect();
+        assert!(!mine.is_empty(), "member {i} has names");
+        assert_eq!(
+            mine, theirs,
+            "member {i}: its read's rows are the family's at body {i}, both ways"
+        );
     }
 }
 

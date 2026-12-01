@@ -120,6 +120,26 @@ pub fn gathered<T: geom_core::Decide + topo::AtRestPolicy>(
         .collect()
 }
 
+/// **The table a read of one member holds** (`xs[i]`): member `at` of
+/// the family `node` evaluated to, read at its port `port`, named as a
+/// reader of the member is handed it (`wire::member_projected`).
+///
+/// # Panics
+///
+/// Where `node` evaluated to no family.
+pub fn projected_table<T: topo::AtRestPolicy + geom_core::Decide>(
+    ev: &crate::Evaluation<T>,
+    node: RecipeNodeId,
+    port: u8,
+    at: &[i64],
+) -> Result<std::sync::Arc<crate::NameTable>, crate::NodeErrorKind> {
+    let family = ev
+        .result(node)
+        .and_then(crate::NodeResult::family)
+        .expect("the node evaluated to a family");
+    crate::eval::projected_table(family, port, at)
+}
+
 /// **The per-node content keys a numeric leaf replay reads**
 /// (`eval::replay_leaf` asked for its keys), in evaluation order: what a
 /// stack-up records of a leaf, and what the drive's certified leaf keys

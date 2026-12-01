@@ -261,13 +261,12 @@ pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                     // A family of placements carries no one motion
                     // (`placed_family`); in a member's view the placement
                     // is that member's, with its motion.
-                    match super::placed_family(results, placement) {
-                        true => None,
-                        false => {
-                            value_as(results, placement, super::super::family::BODY)
-                                .unwrap_or_else(|_| unreachable!("{evaluated}"))
-                                .motion
-                        }
+                    if super::placed_family(results, placement) {
+                        None
+                    } else {
+                        value_as(results, placement, super::super::family::BODY)
+                            .unwrap_or_else(|_| unreachable!("{evaluated}"))
+                            .motion
                     }
                 }
                 _ => None,

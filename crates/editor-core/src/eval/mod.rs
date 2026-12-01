@@ -37,6 +37,8 @@ mod site;
 pub(crate) mod slots;
 mod wire;
 pub(crate) use wire::pose::{read_directly_off, read_off_cell, read_pose};
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use wire::projected_table;
 pub(crate) use wire::{DECISION_WORDS, EVAL_DIRECTION_NORM};
 
 pub(crate) use wire::unit as unit_direction;

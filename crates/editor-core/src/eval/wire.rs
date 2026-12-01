@@ -1256,7 +1256,9 @@ fn family_of<T: topo::AtRestPolicy + Decide>(
 /// **Whether `at` stands as a family** outside its binder
 /// ([`super::NodeResult::Members`]): a family of placements placed its
 /// members, each by its own motion, so it carries no one motion. In a
-/// member's view `at` is that member's value, and this is `false`.
+/// member's view `at` is that member's value, with its motion, and this
+/// is `false` — where [`family_of`] answers the family the member
+/// stands for, which is a read of the family whole.
 fn placed_family<T: topo::AtRestPolicy + Decide>(results: &Results<T>, at: RecipeNodeId) -> bool {
     matches!(results.get(&at), Some(super::NodeResult::Members(_)))
 }
@@ -3869,6 +3871,20 @@ fn reads_projected<T: topo::AtRestPolicy + Decide>(
         replaced.extend(split_port(var, doc, results)?);
     }
     Ok(with_replaced(results, replaced))
+}
+
+/// **The table a read of member `at` of `family` at its port `port`
+/// holds** ([`member_projected`], `xs[i]`): for the test support only.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn projected_table<T: topo::AtRestPolicy + Decide>(
+    family: &super::FamilyResult<T>,
+    port: u8,
+    at: &[i64],
+) -> Result<Arc<NameTable>, NodeErrorKind> {
+    let (_, _, value) = member_projected(family, port, at)?;
+    Ok(value
+        .output(0)
+        .map_or_else(Arc::default, |names| Arc::new(names.table().clone())))
 }
 
 /// **The member of `family` at the index values `at`, as a read of its

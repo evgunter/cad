@@ -1118,16 +1118,10 @@ fn probe_key_of(
     node: RecipeNodeId,
 ) -> Result<FrameKey, Unplaced> {
     let key = handle_key(doc, standing, node)?;
-    // A family of bodies stands as its members do; any other node with
-    // no value is refused.
-    let stands = |eval: &Evaluation<f64>| {
-        eval.value(node).is_some()
-            || eval
-                .result(node)
-                .and_then(pncad::document::NodeResult::family)
-                .is_some_and(pncad::document::FamilyResult::of_bodies)
-    };
-    if eval.is_some_and(|eval| !stands(eval)) {
+    // A node that built stands, a family as its members do
+    // (`Evaluation::built`, as `box_check` asks); one that did not is
+    // refused.
+    if eval.is_some_and(|eval| eval.built(node).is_err()) {
         return Err(Unplaced::Refused);
     }
     if key == FrameKey::Space(VarId::WORLD) {
