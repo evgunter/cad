@@ -8848,6 +8848,11 @@ fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
 
 #[test]
 fn tmp_trace_leg() {
+    if std::env::var_os("TMP_LEG_INTERVAL").is_some() {
+        let body = split_cone::<Interval>(BASE_CUT_UPRIGHT, SplitPose::Turned);
+        eprintln!("[T] verdict {}", door_class(&body));
+        return;
+    }
     let body = split_cone::<f64>(BASE_CUT_UPRIGHT, SplitPose::AsBuilt);
     eprintln!("[T] verdict {}", door_class(&body));
 }

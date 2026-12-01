@@ -8551,6 +8551,9 @@ fn departure(
     if tr && stuck(x, &px) && stuck(y, &py) {
         eprintln!("[T]   REFUSED: both stuck");
     }
+    if stuck(x, &px) && stuck(y, &py) && std::env::var_os("TMP_SPLIT_STUCK").is_some() {
+        return split;
+    }
     if stuck(x, &px) && stuck(y, &py) {
         return Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
