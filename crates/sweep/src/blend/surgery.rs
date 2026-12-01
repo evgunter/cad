@@ -6673,7 +6673,7 @@ mod tests {
         let band = geom_core::Band::linear(Tol::witness()).expect("the band");
         let c = Point3::new(0.0_f64, 0.0, 0.0);
         let (x, y) = (Point3::new(0.1, 0.0, 0.0), Point3::new(0.0, 0.1, 0.0));
-        let degenerate = |r: Result<_, geom_core::OrthonormalizeError>, axis, what: &str| {
+        let refused_under = |r: Result<_, geom_core::OrthonormalizeError>, axis, what: &str| {
             let e = r.err().unwrap_or_else(|| panic!("{what}: minted"));
             assert_eq!(e.axis, axis, "{what}: the axis");
             assert!(
@@ -6683,18 +6683,18 @@ mod tests {
             );
         };
         let z = UnitVec3::exact_z();
-        degenerate(
+        refused_under(
             super::contact_arc_frame(c, 0.1, (c, y), Some(z), band),
             OrthoAxis::V,
             "foot at the centre",
         );
-        degenerate(
+        refused_under(
             super::contact_arc_frame(c, 0.1, (c, y), None, band),
             OrthoAxis::U,
             "foot at the centre, no axis",
         );
         let opposite = Point3::new(-0.1, 0.0, 0.0);
-        degenerate(
+        refused_under(
             super::contact_arc_frame(c, 0.1, (x, opposite), None, band),
             OrthoAxis::U,
             "feet in line",
