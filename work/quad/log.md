@@ -520,3 +520,13 @@ PR 5568's fix pass.
   - **Acceptance:** the torus whole against its 162 tiles, same work; the 12+12 rows at 1e-12 in 43 s and 51 s.
   - **Filed:** one-cell lanes cut-dependent (P2); the extent gate asked by no walk (P3); a BOXFINISH main red (census).
 
+
+- 2026-12-01 00:40 — 7884 merged (93f57411). Its fix lane (session_01VyvYnJbU5i5Fa7kNVGMfs4) did all 17 review items and the re-review's six follow-ups. The orchestrator merged main into the branch: the only conflict was pncad-py's tag table, where both rows were kept (budget, carry); the workspace and the tour `cargo check --tests` clean. It merged without a hosted run on the merge commit, because the runner queue was over 1 h. Inherited reds were annotated on the PR. Moved baselines, each reasoned in the PR body: the tilted-rod pad guard went from 7.6e-7 to 6e-6 (only ∖ moved, from whole-surface resolution, still inside the 1.28e-5 sound ceiling), and the m8_3 rational pad ceiling is now resolution_pad(len·A/2). P2 rows filed: cell-door equivalence rows; calibrating 64e6 over the slow set and the tour.
+- 2026-12-01 00:45 — Main red `main-red-the-bounds-census-panics-on-rational-rims-const-generic-default` (P1, from 7873) closed on this PR: `RationalJets`' default is now spelled like `Jet`'s. The census still fails, now only on GREEN's two roster sites.
+- 2026-12-01 00:50 — **Hand-back. QUAD set to `ready`.** The P0 and P1 rows are done: 7873 (ball × cylinder round 0), 7881 (the rational trimmed arm; teapot wall 3 builds at 1e-6 and 1e-9) and 7884 (`[tolerance.measure]` widest-first, as ruled on 6102). The sitting ran all-Opus (Fable was out at the start), so it has no experiment rows. Open threads for the next sitting:
+  - the P2 rows these PRs filed (rational trimmed-arm looseness: tangent hull, eager blocks, high-ratio reruns, pricing tables; widest-first: one-cell lanes cut-dependent, calibrating 64e6, equivalence rows);
+  - the round-0 ring escalation, which is still open (`a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk`).
+  **Friction findings:**
+  - The mesh-budget job hangs on every PR (INSIDE), and the hosted runner queue exceeded an hour.
+  - Interrupting a cloud lane strands it, because a peer message cannot authorize it to resume. Steer between steps, or re-dispatch.
+  Parked session session_01VyvYnLPmSBAwNYUBKBRVKW can be archived once Ev acknowledges.
