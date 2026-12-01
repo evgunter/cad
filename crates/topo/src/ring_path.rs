@@ -84,12 +84,15 @@
 //! crossing not passed over that lands in the zero band — the path
 //! grazes an arc, runs through an arc's end, or starts on an arc's
 //! plane — makes the path undecided, one in the escalation band makes
-//! it escalate, and the caller asks another.
+//! it escalate, and a piece whose direction names no frame (a parallel
+//! run from its own centre, a crest meet's radial on the axis) makes it
+//! degenerate ([`PathRefusal::Frame`]); in each case the caller asks
+//! another.
 
 use geom::Conic;
 use geom_brep::ladder::{Answering, Climb, Rung, climb};
-use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Lever, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{UnitVec3, UnitVec3Error};
 
 use crate::validate::decide;
 
@@ -240,7 +243,7 @@ impl<T: Decide> Quadric<T> {
         &self,
         (from, to): (Point3<T>, Point3<T>),
         band: Band,
-    ) -> Result<Vec<Path<T>>, Indeterminate> {
+    ) -> Result<Vec<Path<T>>, PathRefusal> {
         match *self {
             Self::Cylinder { axis, .. } => {
                 self.ruled_paths(axis, (from, to), resolution(&[from, to, axis.origin]), band)
@@ -342,8 +345,13 @@ impl<T: Decide> Quadric<T> {
                 let mut paths = Vec::with_capacity(2);
                 // Round the start's meridian to `to`'s parallel, then round.
                 let turned = centre + axis.get() * ht + ef * rt;
-                let meridian = parallel((kf, ef.cross(axis.get())), off_t, start, turned);
-                let round = parallel((centre + axis.get() * ht, axis.get()), rt, turned, to);
+                let meridian = parallel((kf, ef.cross(axis.get())), off_t, (start, turned), band)?;
+                let round = parallel(
+                    (centre + axis.get() * ht, axis.get()),
+                    rt,
+                    (turned, to),
+                    band,
+                )?;
                 paths.push(Path {
                     pieces: vec![lead.clone(), Piece::Meridian(meridian), Piece::Arc(round)],
                     arrival: round.tangent(round.span.1),
@@ -351,8 +359,13 @@ impl<T: Decide> Quadric<T> {
                 });
                 // Round the start's parallel to `to`'s meridian, then round.
                 let turned = centre + axis.get() * hs + et * rs;
-                let round = parallel((centre + axis.get() * hs, axis.get()), rs, start, turned);
-                let meridian = parallel((kt, et.cross(axis.get())), off_t, turned, to);
+                let round = parallel(
+                    (centre + axis.get() * hs, axis.get()),
+                    rs,
+                    (start, turned),
+                    band,
+                )?;
+                let meridian = parallel((kt, et.cross(axis.get())), off_t, (turned, to), band)?;
                 paths.push(Path {
                     pieces: vec![lead, Piece::Arc(round), Piece::Meridian(meridian)],
                     arrival: meridian.tangent(meridian.span.1),
@@ -397,7 +410,7 @@ impl<T: Decide> Quadric<T> {
         (from, to): (Point3<T>, Point3<T>),
         slack: T,
         band: Band,
-    ) -> Result<Vec<Path<T>>, Indeterminate> {
+    ) -> Result<Vec<Path<T>>, PathRefusal> {
         let (hf, wf) = line.param_and_offset(from);
         let (ht, wt) = line.param_and_offset(to);
         let (rf, rt) = (wf.norm(), wt.norm());
@@ -429,7 +442,7 @@ impl<T: Decide> Quadric<T> {
             Margin::of(charge(rise, slack)),
             band,
         )?;
-        let round_at_to = parallel((base + axis.get() * ht, axis.get()), rt, turned, to);
+        let round_at_to = parallel((base + axis.get() * ht, axis.get()), rt, (turned, to), band)?;
         let turn = decide(
             "split_ring_path_turn",
             Margin::of(charge(
@@ -447,7 +460,12 @@ impl<T: Decide> Quadric<T> {
             });
         }
         if rise != Sign::Zero {
-            let round = parallel((base + axis.get() * hf, axis.get()), rf, from, below);
+            let round = parallel(
+                (base + axis.get() * hf, axis.get()),
+                rf,
+                (from, below),
+                band,
+            )?;
             paths.push(Path {
                 pieces: vec![Piece::Arc(round), piece(below, to, to)],
                 arrival: if rise == Sign::Positive {
@@ -535,25 +553,33 @@ fn great_circle<T: Real>(centre: Point3<T>, axis: Vec3<T>, a: Vec3<T>) -> geom::
 /// The arc of the circle centred `centre` about the unit `axis`, of
 /// radius `radius`, from `from` to `to` (both in its plane), the short
 /// way round: a parallel, or a torus's meridian.
+///
+/// Its seam is `from`'s direction from the centre, decided
+/// (**`split_ring_path_parallel_seam`**, [`decided_direction`]): a
+/// `from` on the centre, a parallel of no radius or a path through a
+/// point on the axis, names no seam and is no path
+/// ([`PathRefusal::Frame`]). The axis is the caller's: the axis itself,
+/// or a meridian's normal, its decided radial across the axis, which
+/// `from − centre` lies square to.
 fn parallel<T: Decide>(
     (centre, axis): (Point3<T>, Vec3<T>),
     radius: T,
-    from: Point3<T>,
-    to: Point3<T>,
-) -> CircleArc<T> {
-    let u = from - centre;
-    let u = u.normalize();
+    (from, to): (Point3<T>, Point3<T>),
+    band: Band,
+) -> Result<CircleArc<T>, PathRefusal> {
+    let u = decided_direction(from - centre, "split_ring_path_parallel_seam", band)?.get();
     let w = to - centre;
     let phi = w.dot(axis.cross(u)).atan2(w.dot(u));
     // The way round is a raw pick: either is a path between the same
     // ends, and the parity is the same on every path.
-    CircleArc {
+    let normal = axis * phi.select_le_zero(-T::one(), T::one());
+    Ok(CircleArc {
         circle: geom::Circle::new(
-            geom::Frame::new(centre, axis * phi.select_le_zero(-T::one(), T::one()), u),
+            geom::Frame::of_motion(&geom_core::RigidMotion::squared(centre, normal, u)),
             radius,
         ),
         span: (T::zero(), phi.abs()),
-    }
+    })
 }
 
 /// A circle arc, travelled with its parameter over the increasing
@@ -610,6 +636,69 @@ enum Piece<T: Real> {
     },
 }
 
+/// **Why a path between two points says nothing it could be asked
+/// again for**: a reading the band did not decide, or a piece of the path
+/// that names no frame. The two are kept apart because their recourse is:
+/// a finer tolerance may decide an in-band reading, and no tolerance
+/// makes a degenerate piece a path. A ladder over paths keeps the second
+/// after the first ([`Self::rung`]), and a degenerate refusal stands only
+/// where no path passed either (`chord_join`'s `climb_paths`), so a
+/// refusal names a degenerate path only where every path left unanswered
+/// is one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum PathRefusal {
+    /// A reading in the escalation band, or poisoned.
+    Band(Indeterminate),
+    /// A piece's frame names no direction: `cause` is how the direction
+    /// the decided mint at `site` was handed failed to be one (a decided
+    /// zero length, a non-finite one, or one that underflowed).
+    Frame {
+        /// The decision that read the direction.
+        site: &'static str,
+        /// Why it names none.
+        cause: UnitVec3Error,
+    },
+}
+
+impl From<Indeterminate> for PathRefusal {
+    fn from(diag: Indeterminate) -> Self {
+        Self::Band(diag)
+    }
+}
+
+impl PathRefusal {
+    /// **What this refusal is to a ladder over paths**: an in-band
+    /// reading kept as what it is ([`Rung::kept`]), and a degenerate
+    /// piece kept last, behind every in-band or poisoned reading, so a
+    /// refusal resting on both names the one a finer tolerance may decide.
+    /// [`Rung::Unsettled`] is used for its rank alone: the ladder's
+    /// reading of it, a refusal a coarser band may settle, does not apply,
+    /// since no band makes a degenerate piece a path. Where the refusal
+    /// leaves the ring it is a limit (`JoinError::DegeneratePath`).
+    pub(crate) fn rung<A>(self) -> Rung<A, Self> {
+        match self {
+            Self::Band(diag) => Rung::kept(diag).map_kept(Self::Band),
+            Self::Frame { .. } => Rung::Unsettled(self),
+        }
+    }
+}
+
+/// **The unit direction of `v`, decided** ([`UnitVec3::new`] at `site`):
+/// the decided mint a path's frame is stated on. An in-band length is
+/// the path's in-band reading; a decided zero, a non-finite length or an
+/// underflow is a piece with no frame ([`PathRefusal::Frame`]), never an
+/// in-band reading.
+fn decided_direction<T: Decide>(
+    v: Vec3<T>,
+    site: &'static str,
+    band: Band,
+) -> Result<UnitVec3<T>, PathRefusal> {
+    UnitVec3::new(v, site, band).map_err(|cause| match cause {
+        UnitVec3Error::Escalated(diag) => PathRefusal::Band(diag),
+        cause => PathRefusal::Frame { site, cause },
+    })
+}
+
 /// A path on a [`Carrier`] between two points, its unit direction of
 /// travel where it arrives, and, on a spline wall, the arm that
 /// arrival's lean is levered at ([`spline_wall::IsoPiece::reach`]): a
@@ -643,10 +732,10 @@ impl<T: Decide> Carrier<T> {
         &self,
         ends: (Point3<T>, Point3<T>),
         band: Band,
-    ) -> Result<Vec<Path<T>>, Indeterminate> {
+    ) -> Result<Vec<Path<T>>, PathRefusal> {
         match self {
             Self::Quadric(quadric) => quadric.paths(ends, band),
-            Self::Wall(wall) => wall.paths(ends, band),
+            Self::Wall(wall) => Ok(wall.paths(ends, band)?),
         }
     }
 
@@ -664,13 +753,13 @@ impl<T: Decide> Carrier<T> {
         (from, to): (Point3<T>, Point3<T>),
         guide: Point3<T>,
         band: Band,
-    ) -> Vec<Result<Vec<Path<T>>, Indeterminate>> {
+    ) -> Vec<Result<Vec<Path<T>>, PathRefusal>> {
         let Self::Quadric(quadric) = self else {
             return Vec::new();
         };
         let turns = match quadric.turns(to, guide, band) {
             Ok(turns) => turns,
-            Err(diag) => return vec![Err(diag)],
+            Err(diag) => return vec![Err(diag.into())],
         };
         turns
             .into_iter()
@@ -1367,7 +1456,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
     arcs: &[LoopArc<T>],
     arrives_on: Option<usize>,
     band: Band,
-) -> Result<Option<bool>, Indeterminate> {
+) -> Result<Option<bool>, PathRefusal> {
     let decide_m = |name, margin| decide(name, margin, band);
     let slack = path_resolution(path, arcs);
     // A crossing's in-span readings are kept whole, escalations included:
@@ -1415,7 +1504,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
     let climbed = climb(Answering::Any, pairs, |(i, piece, j, arc)| {
         // `None` where the path says nothing at this pair; else whether
         // its crossings flip the parity.
-        let pair = || -> Result<Option<bool>, Indeterminate> {
+        let pair = || -> Result<Option<bool>, PathRefusal> {
             let mut flip = false;
             let arrival = i == last && arrives_on == Some(j);
             let mut readings: Vec<[Result<Sign, Indeterminate>; 5]> = Vec::with_capacity(2);
@@ -1448,7 +1537,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                         Err(diag) => {
                             return match arc {
                                 LoopArc::Conic(conic) if apart(conic) => Ok(Some(flip)),
-                                _ => Err(diag),
+                                _ => Err(diag.into()),
                             };
                         }
                     };
@@ -1497,12 +1586,24 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                         own,
                     },
                 ) => {
-                    let e = geom::Line { origin: c, dir: a }.offset(p.circle.frame().origin());
-                    let e = e.normalize();
+                    // `ê`, decided (**`split_ring_path_crest_radial`**): a
+                    // meridian centred on the core line names no radial,
+                    // and is no path ([`PathRefusal::Frame`]).
+                    let centre = p.circle.frame().origin();
+                    let e = decided_direction(
+                        geom::Line { origin: c, dir: a }.offset(centre),
+                        "split_ring_path_crest_radial",
+                        band,
+                    )?
+                    .get();
                     let PlaneMeet::Meets(roots) = plane_roots(
                         &p,
                         // `ê` is square to the axis `a`, which seams the plane.
-                        &geom::Frame::new(p.circle.frame().origin(), e, a.get()),
+                        &geom::Frame::of_motion(&geom_core::RigidMotion::squared(
+                            centre,
+                            e,
+                            a.get(),
+                        )),
                         arrival,
                         band,
                     )?
@@ -1628,7 +1729,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                             return Ok(Some(flip));
                         }
                         if let Some(&Err(diag)) = reading.iter().find(|r| r.is_err()) {
-                            return Err(diag);
+                            return Err(diag.into());
                         }
                         return Ok(None);
                     }
@@ -1728,7 +1829,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     continue;
                 }
                 if let Some(&Err(diag)) = reading.iter().find(|r| r.is_err()) {
-                    return Err(diag);
+                    return Err(diag.into());
                 }
                 if reading.contains(&Ok(Sign::Zero)) {
                     return Ok(None);
@@ -1743,7 +1844,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                 odd ^= flip;
                 Rung::Passes
             }
-            Err(diag) => Rung::kept(diag),
+            Err(refusal) => refusal.rung(),
         }
     });
     match climbed {
@@ -3882,5 +3983,73 @@ mod tests {
             }
         }
         assert!(asked > 1000, "{asked} paths");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod frame_cause_rows {
+    use super::*;
+    use geom_core::Tol;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn frame(origin: Point3<f64>, w: Vec3<f64>, u: Vec3<f64>) -> geom::Frame<f64> {
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared(origin, w, u))
+    }
+
+    /// **A piece with no frame is a path's [`PathRefusal::Frame`]**, never
+    /// an in-band reading, at both of the path's decided mints:
+    ///
+    /// - a parallel run from its own centre (a parallel of no radius, a
+    ///   path through a point on the axis) names no seam
+    ///   (**`split_ring_path_parallel_seam`**); one off it is a path;
+    /// - a meridian against a torus's crest, centred on the core line,
+    ///   names no radial (**`split_ring_path_crest_radial`**).
+    #[test]
+    fn a_piece_with_no_frame_is_its_paths_frame_cause() {
+        let (o, z, x) = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let on_axis = parallel((o, z), 1.0, (o, o + x), band()).err();
+        assert_eq!(
+            on_axis,
+            Some(PathRefusal::Frame {
+                site: "split_ring_path_parallel_seam",
+                cause: UnitVec3Error::Degenerate,
+            }),
+            "a parallel from its centre"
+        );
+        assert!(parallel((o, z), 1.0, (o + x, o + Vec3::unit_y()), band()).is_ok());
+
+        // The torus about `z`, `R = 1`: its top crest, and a meridian
+        // centred on the core line rather than on the core circle.
+        let crest = LoopArc::Crest {
+            circle: geom::Circle::new(frame(o + z * 0.5, z, x), 1.0),
+            span: (0.0, 1.0),
+            core: (o, UnitVec3::exact_z(), 1.0),
+            own: ArcLoop {
+                split: LoopSplit::Side { origin: o, dir: z },
+                positive: true,
+            },
+        };
+        let meridian = CircleArc {
+            circle: geom::Circle::new(frame(o, Vec3::unit_y(), x), 0.5),
+            span: (0.0, 1.0),
+        };
+        let path = Path {
+            pieces: vec![Piece::Meridian(meridian)],
+            arrival: meridian.tangent(1.0),
+            reach: None,
+        };
+        let got = path_parity(&path, &[crest], None, band());
+        assert_eq!(
+            got,
+            Err(PathRefusal::Frame {
+                site: "split_ring_path_crest_radial",
+                cause: UnitVec3Error::Degenerate,
+            }),
+            "a meridian centred on the core line"
+        );
     }
 }
