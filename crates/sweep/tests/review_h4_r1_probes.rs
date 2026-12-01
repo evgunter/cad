@@ -205,7 +205,7 @@ fn the_plane_sphere_fold_is_an_xnor_in_all_four_quadrants() {
             convexity,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .minted();
+        .minted(geom_core::Tol::witness());
         let Surface::Torus {
             frame: carrier_frame,
             major_radius,

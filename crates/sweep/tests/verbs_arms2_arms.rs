@@ -509,7 +509,7 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
             Convexity::Convex,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .minted();
+        .minted(geom_core::Tol::witness());
         let sheet = Meridian::new(
             geom::Line {
                 origin: Point3::new(0.0, 0.0, 0.0),

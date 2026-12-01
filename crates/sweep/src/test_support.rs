@@ -2630,16 +2630,16 @@ pub fn minted_arm<E: core::fmt::Debug>(
         .unwrap_or_else(|e| panic!("the band mints, got {e:?}"))
 }
 
-/// **[`minted_arm`] at the witness tolerance, as a method**: a bare arm's
-/// record minted as the battery mints it.
+/// **[`minted_arm`] as a method**: a bare arm's record minted as the
+/// battery mints it, at the caller's `tol`.
 pub trait Minted {
     /// The minted band.
-    fn minted(self) -> crate::blend::EdgeBlend<f64>;
+    fn minted(self, tol: Tol) -> crate::blend::EdgeBlend<f64>;
 }
 
 impl<E: core::fmt::Debug> Minted for Result<ArmRecord<f64>, E> {
-    fn minted(self) -> crate::blend::EdgeBlend<f64> {
-        minted_arm(self, Tol::witness())
+    fn minted(self, tol: Tol) -> crate::blend::EdgeBlend<f64> {
+        minted_arm(self, tol)
     }
 }
 

@@ -370,7 +370,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
                 Branch::Rim,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             )
-            .minted();
+            .minted(geom_core::Tol::witness());
         let Surface::Cylinder {
             frame: carrier_frame,
             ..
@@ -418,7 +418,7 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
             convexity,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .minted();
+        .minted(geom_core::Tol::witness());
         let Surface::Cylinder {
             frame: carrier_frame,
             ..

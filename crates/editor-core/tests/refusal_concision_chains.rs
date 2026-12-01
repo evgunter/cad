@@ -882,17 +882,17 @@ mod kernel {
     }
 
     test_utils::f6_variants! {
-            /// `BlendError`'s arms, for the `Blend/` rows.
-            pub(super) const BLEND_ERROR: BlendError = [
-                Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
-                FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
-                ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
-                ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, NonpositiveSize,
-            SizeBeyondRange, ComputedSize, CornerRing, UnsupportedChain, UnsupportedGeometry,
-            BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
-                RingClearance, WhollyInside, Op, Join,
-            ];
-        }
+        /// `BlendError`'s arms, for the `Blend/` rows.
+        pub(super) const BLEND_ERROR: BlendError = [
+            Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
+            FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
+            ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
+            ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, NonpositiveSize,
+        SizeBeyondRange, ComputedSize, CornerRing, UnsupportedChain, UnsupportedGeometry,
+        BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
+            RingClearance, WhollyInside, Op, Join,
+        ];
+    }
 
     test_utils::f6_variants! {
         /// `ProfileError`'s arms, for the `Profile/` rows.
