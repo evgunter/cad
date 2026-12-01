@@ -13,7 +13,7 @@ Every geometric decision in this kernel is made against a tolerance ε, with a b
 - `[topology.tiers]` has a sentence saying a reading inside the band refuses as ambiguous, never as holds or violated;
 - tier 3 (the at-rest validity checks every finished body passes before this question is asked) passes such a body, and a test on main asserts that body valid at tier 3.
 
-So a user who builds a sliver gets one of several texts depending on which reading reaches it first, and a body main's suite calls valid at one tier is rejected at the next. Decide what the body IS (not a finished body at all; a finished body whose question is ambiguous; a body that meets itself), what it is told, and what that makes of the clause's sentence, the verifier's doc, tier 3's check and the test. The clause is ratified text; `docs/prompts/designer.md` section 2 says how to treat it.
+So a user who builds a sliver gets one of several texts depending on which reading reaches it first, and a body main's suite calls valid at one tier is rejected at the next. Decide what that body is, what it is told, and what that makes of the clause's sentence, the verifier's doc, tier 3's check and the test. The clause is ratified text; `docs/prompts/designer.md` section 2 says how to treat it.
 
 ## Where to look
 
