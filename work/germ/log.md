@@ -2364,3 +2364,7 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - the claim-5 counter is vacuous.
   - Fix list F1–F8 sent. Both reviewers confirm.
 - 2026-12-01 16:35 — **S3a F1 refined.** The lane pointed out that a recognized radius is an estimator's candidate, not an assertion. So an in-band candidate gives `Recognition::IllConditioned`, which escalates to `RecognitionAmbiguous` only where promotion was needed and otherwise stays NURBS. A stated radius gives `LengthUnread`, and snap gives its typed `unsolved`. Every radius is minted once on the file band. A row is added for a non-candidate spline in the band, which still imports.
+- 2026-12-01 18:10 — **S6 confirmed** by its reviewer at `499c3f8676`. REV, SPLIT and R2 each red their own row. Only a wording NOTE remains.
+  - **Not self-merged.** Ev merged the `[sizes]` spec (PR 7819), and S6 rewrites §S6 (drops the split) and extends §S7: text that binds later stages. Under CLAUDE.md that waits for Ev.
+  - PR 7999 retitled `[ev]`, with the question at the top of the body. Subscribed for Ev's answer.
+  - My earlier log line ("not Ev's call") was wrong on that point: DESIGN.md does not name the pass, but the ratified spec does.
