@@ -1047,6 +1047,8 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     band,
                     tol,
                 )?;
+                let event =
+                    settled_on_locus(event, (x, x_is, edge_key), (y, face), declared, band)?;
                 if !matches!(
                     event,
                     CurvedEvent::None
@@ -2083,7 +2085,7 @@ pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
             if let Some(tr) = trace.as_deref_mut() {
                 tr.examine((fragment, d.face));
             }
-            match curved_face_arm(
+            let event = curved_face_arm(
                 x,
                 y,
                 d.x_is,
@@ -2097,7 +2099,8 @@ pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 contacts,
                 band,
                 tol,
-            )? {
+            )?;
+            match settled_on_locus(event, (x, d.x_is, fragment), (y, d.face), declared, band)? {
                 CurvedEvent::None
                 | CurvedEvent::Lies {
                     recorded: false, ..
@@ -2142,6 +2145,154 @@ pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
     Ok(())
 }
 
+/// **A deferral the glue's locus settles**: `event`, the arm's answer
+/// for `x`'s edge against `face`, unless it defers and the edge's touch
+/// reads off the locus its parent was glued `Tangent` along
+/// ([`touch_on_glued_locus`]).
+///
+/// # Errors
+///
+/// As [`touch_on_glued_locus`].
+fn settled_on_locus<T: Decide + crate::props::AtRestPolicy>(
+    event: CurvedEvent<T>,
+    edge: (&Body<T>, Operand, EdgeKey),
+    on: (&Body<T>, FaceKey),
+    declared: &super::GluedPairs<T>,
+    band: Band,
+) -> Result<CurvedEvent<T>, BooleanError> {
+    Ok(match event {
+        CurvedEvent::Deferred => {
+            touch_on_glued_locus(edge, on, declared, band)?.unwrap_or(CurvedEvent::Deferred)
+        }
+        event => event,
+    })
+}
+
+/// **Where a covered edge touches `face`, read off the locus the glue
+/// decided** (C7: the touch the glue already decided is not root-found
+/// again). A parent face of the edge glued `Tangent` with `face` along a
+/// locus ([`super::GluedPairs::tangent_locus`]) carries the edge on a
+/// carrier that meets `face`'s on that locus alone, so the edge meets
+/// `face`'s carrier exactly where it meets the locus. Those meetings are
+/// read as two curves' ([`geom_brep::curve_pair::meet`]), the edge's
+/// span against the locus over a window holding the edge's cover
+/// ([`locus_window`]), and each one strictly inside the edge is placed
+/// in `face`'s trim, every one before any is acted on. The first, in the
+/// reader's order, that lands in the face or on its boundary is the
+/// event: a [`CurvedEvent::Pierce`] the sweep splits the edge at and
+/// records as it records any landing, its fragments read again against
+/// `face` with the minted vertex as an end on the carrier. With every
+/// meeting placed outside the face, the edge meets the face nowhere: no
+/// event.
+///
+/// **The band.** Beside a tangent locus the two carriers part only to
+/// second order, so the edge's residual against `face`'s carrier lies in
+/// the zero band over a strip about the locus, not on the locus alone.
+/// The arms defer a covered edge where their own reading of that
+/// residual reaches the band somewhere inside it, and in one place where
+/// it cannot read it: a crossing count that refuses (an escalation, or a
+/// root door that does not settle) on an edge with no end on the carrier.
+/// Either way, an edge they deferred that meets the locus nowhere is one
+/// the locus does not place, within the strip off the line or unread, and
+/// keeps its deferral, refusing typed as before.
+///
+/// `None`, keeping the caller's deferral, where no covering parent was
+/// glued along a locus, where the meeting does not read (the edge running
+/// along the locus, a meeting at an end of the edge, a refusal of the
+/// meeting reader, an edge carrier with no window), where the edge meets
+/// the locus nowhere, or where a landing is unplaced.
+///
+/// # Errors
+///
+/// A landing's escalation ([`landing`]).
+fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
+    (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
+    (y, face): (&Body<T>, FaceKey),
+    declared: &super::GluedPairs<T>,
+    band: Band,
+) -> Result<Option<CurvedEvent<T>>, BooleanError> {
+    use geom_brep::curve_pair::{Hit, Span, meet};
+    let view = x.proven_edge(edge_key);
+    let edge = view.record();
+    let locus = covering_parents(x, x_is, edge, face, declared)
+        .find_map(|(f, _)| declared.tangent_locus(x_is, f, x_is.other(), face));
+    let Some(locus) = locus else {
+        return Ok(None);
+    };
+    let Some(window) = locus_window(&locus, x, view) else {
+        return Ok(None);
+    };
+    let curve = certified(view)?;
+    let Ok(meetings) = meet(
+        &Span::new(curve.carrier(), curve.params()),
+        &Span::new(&locus, window),
+        band,
+    ) else {
+        return Ok(None);
+    };
+    if meetings.shared.is_some() {
+        return Ok(None);
+    }
+    let mut touches = Vec::new();
+    for m in meetings.points {
+        match m.on_a {
+            Hit::On { t, .. } => touches.push((t, m.point)),
+            // A meeting at an end is the end's own incidence, which the
+            // arms read: the deferral stands, and the interior meetings
+            // read beside it are dropped with it.
+            Hit::End(_) => return Ok(None),
+        }
+    }
+    if touches.is_empty() {
+        return Ok(None);
+    }
+    let placed = touches
+        .into_iter()
+        .map(|(t, p)| landing(y, face, p, band).map(|at| (t, p, at)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut event = CurvedEvent::None;
+    for (t, p, at) in placed.into_iter().rev() {
+        event = match at {
+            Landing::Out => event,
+            Landing::Unplaced => return Ok(None),
+            Landing::At(at, on) => CurvedEvent::Pierce {
+                t,
+                p,
+                at,
+                on,
+                plane: None,
+                chart: None,
+                on_edge: None,
+                node: None,
+            },
+        };
+    }
+    Ok(Some(event))
+}
+
+/// **The parameter window of `locus` holding every point of `view`'s
+/// edge**: a closed carrier's whole period; on a line, the range of the
+/// edge's cover along it ([`crate::cover::edge_cover_linked`]), widened on
+/// each side by the radius of the cover's ball, so that an edge square to
+/// the line still spans a stretch of it. `None` for a locus that is neither, or
+/// an edge with no cover.
+fn locus_window<T: Decide>(
+    locus: &geom::Curve3<T>,
+    x: &Body<T>,
+    view: crate::live::EdgeView<'_, T>,
+) -> Option<(T, T)> {
+    if let Some(period) = locus.period() {
+        return Some((T::zero(), period.length()));
+    }
+    let line = locus.as_line()?;
+    let dir = line.dir.get();
+    let cover = crate::cover::edge_cover_linked(x, view).ok()?;
+    let (lo, hi) = cover.range_along(dir);
+    let (_, radius) = cover.ball();
+    let at = (line.origin - Point3::origin()).dot(dir);
+    Some((lo - at - radius, hi - at + radius))
+}
+
 /// The one-sided covers an edge's parent faces hold against `face`
 /// ([`super::GluedPairs::cover`]), one per covering parent.
 fn edge_covers<T: crate::props::AtRestPolicy>(
@@ -2151,14 +2302,27 @@ fn edge_covers<T: crate::props::AtRestPolicy>(
     face: FaceKey,
     declared: &super::GluedPairs<T>,
 ) -> Vec<super::CoverSide> {
+    covering_parents(x, x_is, edge, face, declared)
+        .map(|(_, cover)| cover)
+        .collect()
+}
+
+/// An edge's parent faces that hold a one-sided cover against `face`,
+/// each with its cover ([`super::GluedPairs::cover`]).
+fn covering_parents<'a, T: crate::props::AtRestPolicy>(
+    x: &'a Body<T>,
+    x_is: Operand,
+    edge: &crate::entity::Edge,
+    face: FaceKey,
+    declared: &'a super::GluedPairs<T>,
+) -> impl Iterator<Item = (FaceKey, super::CoverSide)> + 'a {
     [
         x.face_of_half_edge(edge.he_plus),
         x.face_of_half_edge(edge.he_minus),
     ]
     .into_iter()
     .flatten()
-    .filter_map(|f| declared.cover(x_is, f, x_is.other(), face))
-    .collect()
+    .filter_map(move |f| Some((f, declared.cover(x_is, f, x_is.other(), face)?)))
 }
 
 /// **The window past an end of `edge` that lies on a junction's rim**:
@@ -10472,12 +10636,12 @@ mod junction_end_rows {
     }
 
     fn rim(center: Point3<f64>, radius: f64) -> crate::rim_wedge::Rim<f64> {
-        crate::rim_wedge::Rim {
+        crate::rim_wedge::Rim::about(
             center,
-            axis: geom_core::UnitVec3::exact_z(),
+            geom_core::UnitVec3::exact_z(),
             radius,
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
-        }
+            Vec3::new(1.0, 0.0, 0.0),
+        )
     }
 
     /// The pipe's ruling `x = 1` up to the rim, against the bend, its face

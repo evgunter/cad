@@ -4132,15 +4132,15 @@ fn conic_section_frame_at<T: Decide>(
 }
 
 /// A germ pair's section refusal that is not the table's verdict on the
-/// pair's locus: an undecided degeneracy, or a conic carrier whose
-/// minor semi-axis the constructor could not decide positive,
+/// pair's locus: an undecided degeneracy, or a carrier constructor's
+/// escalation (a minor semi-axis it could not decide positive, a frame
+/// whose length the band left open: [`geom_brep::SectionError::escalation`]),
 /// escalates; anything else is a desync.
 fn section_refusal(e: geom_brep::SectionError) -> FrameError {
+    if let Some(diag) = e.escalation() {
+        return FrameError::section(diag);
+    }
     match e {
-        geom_brep::SectionError::Escalated(diag)
-        | geom_brep::SectionError::Carrier(geom::EllipseInvalid::Escalated(diag)) => {
-            FrameError::section(diag)
-        }
         geom_brep::SectionError::DegenerateTorus(refusal) => match refusal.standing() {
             geom_brep::TorusStanding::Ranked(diag) => FrameError::Escalated {
                 decision: BooleanDecision::Torus(refusal.convention),
@@ -8488,5 +8488,50 @@ mod foot_rows {
             FootSpeed::of(&back, (0.0, 1.0), band()).is_err(),
             "a floor that is not positive refuses"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod frame_route_rows {
+    use super::*;
+
+    /// **A carrier's frame escalation is the germ section's escalation**
+    /// ([`section_refusal`]): an ellipse's or a spiric's frame whose
+    /// length the band left open escalates as the section's coincidence,
+    /// carrying its own margin, as a size's escalation does; a frame
+    /// decided degenerate is a desync. Red against the route reading the
+    /// carrier's `Escalated` alone.
+    #[test]
+    fn a_carrier_frame_escalation_is_the_sections_escalation() {
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let diag =
+            geom_core::k_stats::decide("ellipse_frame", geom_core::Margin::of(5e-9_f64), band)
+                .unwrap_err();
+        let frame = |error| geom_core::OrthonormalizeError {
+            axis: geom_core::OrthoAxis::V,
+            error,
+        };
+        for escalated in [
+            geom_brep::SectionError::Carrier(geom::EllipseInvalid::Frame(frame(
+                geom_core::UnitVec3Error::Escalated(diag),
+            ))),
+            geom_brep::SectionError::Spiric(geom::SpiricInvalid::Frame(frame(
+                geom_core::UnitVec3Error::Escalated(diag),
+            ))),
+        ] {
+            match section_refusal(escalated) {
+                FrameError::Escalated { diag: got, .. } => {
+                    assert_eq!(got.predicate, Some("ellipse_frame"));
+                }
+                other => panic!("a frame escalation escalates: {other:?}"),
+            }
+        }
+        assert!(matches!(
+            section_refusal(geom_brep::SectionError::Carrier(
+                geom::EllipseInvalid::Frame(frame(geom_core::UnitVec3Error::Degenerate))
+            )),
+            FrameError::Desync(_)
+        ));
     }
 }
