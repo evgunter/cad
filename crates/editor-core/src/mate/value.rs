@@ -1342,9 +1342,10 @@ pub(crate) fn point_motion<T: SolveScalar>(
 /// **The slides.** The copy stands where the mate and the spin seat it,
 /// its translation's part in what the mate leaves taken off, plus each
 /// slide's value along its direction there ([`Chart::slide_direction`]):
-/// `t' = t + Σ u_i (v_i − w_i)`, `w` the coordinates of `t` along the
-/// `u_i` (their dot products where they are the chart's own orthonormal
-/// axes, the Gram system's solution otherwise, [`coordinates`]).
+/// `t' = t − p + Σ u_i v_i`, `p` the part of `t` in what the mate leaves:
+/// `Σ u_i (u_i · t)` along one direction or the chart's own orthonormal
+/// axes, the mate's projection ([`Chart::part_left`]) along any other
+/// set. Nothing is solved.
 ///
 /// # Errors
 ///
@@ -1528,14 +1529,25 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
         };
         return Err(refuse(slides[0].value, why));
     }
-    let Some(measured) = coordinates(&heads, m.origin() - Point3::origin()) else {
-        return Err(refuse(slides[0].value, NoChartWhy::ReadSlidesDoNotSpan));
+    // The copy stands where the mate seats it plus the sum of its slides:
+    // its translation's part in what the mate leaves taken off, and each
+    // value along its direction added. Along one direction, or along one
+    // orthonormal frame's axes, that part is the dot products along them;
+    // along any other set it is the mate's own projection, so nothing
+    // divides by the directions' Gram determinant.
+    let t = m.origin() - Point3::origin();
+    let shift = if heads.len() < 2 || heads.iter().all(|h| h.frame) {
+        heads
+            .iter()
+            .zip(&slides)
+            .fold(Vec3::zero(), |s, (h, v)| s + h.dir * (v.by - h.dir.dot(t)))
+    } else {
+        heads
+            .iter()
+            .zip(&slides)
+            .fold(Vec3::zero(), |s, (h, v)| s + h.dir * v.by)
+            - chart.part_left(t)
     };
-    let shift = heads
-        .iter()
-        .zip(&slides)
-        .zip(measured)
-        .fold(Vec3::zero(), |t, ((h, v), at)| t + h.dir * (v.by - at));
     // The translation composed onto the copy as a motion: the product the
     // slides have always been placed by, identity part and all.
     RigidMotion::translation(shift)
@@ -2227,6 +2239,87 @@ mod tests {
             (t - at.translation).norm() > 1e-3,
             "the slides moved the copy: the row is not vacuous"
         );
+    }
+
+    /// **Where the slides' Gram system is well posed, the sum agrees with
+    /// its solve to within the band**: a rest on a plane tilted off every
+    /// target axis, seated off its own origin, spun and slid along two
+    /// read directions in the plane `α` apart. The settle places it at
+    /// the mate's seat plus the sum of the slides; the copy's origin
+    /// measured along the two directions by their Gram system, then moved
+    /// to each value, stands within `ε` of it. The solve's own rounding
+    /// grows as `1/sin²α`, so the angles stop where it still fits the
+    /// band at `ε` 1e-12. *Breaks if* the sum drops
+    /// the seat's part in the plane, or adds a slide's value along a
+    /// direction other than its own.
+    #[test]
+    fn the_sum_of_read_slides_agrees_with_the_gram_solve_where_it_is_posed() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let unit = |v: Vec3<f64>| UnitVec3::new(v, topo::query::POSE_UNIT_NORM, band).unwrap();
+        let d = unit(Vec3::new(0.3, -0.2, 0.9));
+        let chart = Chart::charted(
+            d,
+            UnitVec3::exact_z(),
+            Seat::Depth(0.25),
+            false,
+            Orientation::IDENTITY,
+            Arm::of(0.5, 0.0).unwrap(),
+            geom_core::Lever::session_box(),
+            band,
+            Mint::Decided(tol),
+        )
+        .expect("a chart off the pole");
+        let seat = d.get() * 0.25 + chart.carried(0) * 0.4 + chart.carried(1) * -0.3;
+        let coset = Coset {
+            subgroup: Subgroup::Planar { normal: d },
+            representative: chart
+                .least()
+                .standing_at(Point3::new(seat.x, seat.y, seat.z))
+                .unwrap(),
+        };
+        for alpha in [1.0_f64, 3e-1, 1e-1, 3e-2] {
+            let u1 = chart.carried(0);
+            let u2 = u1 * alpha.cos() + d.get().cross(u1) * alpha.sin();
+            let line = |u| Some(crate::pose::AxisLine::through(Point3::origin(), unit(u)));
+            let value = |k: u32, coord, by, line| ReadValue {
+                value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(k, 1))),
+                coord,
+                by,
+                turns: None,
+                line,
+            };
+            let along = || Coord::SlideAlong(crate::pose::RoleRead::plain(crate::VarId::WORLD));
+            let values = [
+                value(1, Coord::SPIN, 0.7, None),
+                value(2, along(), 0.031, line(u1)),
+                value(3, along(), -0.0175, line(u2)),
+            ];
+            let at = settle(coset, &values, Some(chart))
+                .expect("the bundle settles")
+                .origin();
+            let spun = settle(coset, &values[..1], Some(chart)).expect("the spin settles");
+            let t = spun.origin() - Point3::origin();
+            let heads: Vec<super::Heading<f64>> = values[1..]
+                .iter()
+                .map(|v| chart.slide_direction(&v.coord, v.line).unwrap())
+                .collect();
+            let w = super::coordinates(&heads, t).expect("the Gram system is posed");
+            let solved = Point3::origin()
+                + heads
+                    .iter()
+                    .zip(&values[1..])
+                    .zip(w)
+                    .fold(t, |s, ((h, v), w)| s + h.dir * (v.by - w));
+            assert!(
+                (at - solved).norm() <= tol.eps(),
+                "{alpha:e} apart: the sum {at:?}, the solve {solved:?}"
+            );
+            assert!(
+                (at - spun.origin()).norm() > 1e-3,
+                "{alpha:e} apart: the slides moved the copy"
+            );
+        }
     }
 
     /// **Beside a mate whose direction is oblique in the source's own
