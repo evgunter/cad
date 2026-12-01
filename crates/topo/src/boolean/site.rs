@@ -12,16 +12,23 @@
 //! does not say where; no refusal carries one today, so each answers
 //! `None`.
 //!
-//! **One exception: a subtract whose tool's solids rest on each other.**
-//! The cut runs against the tool's fused material
-//! (`nary::cut_by_material`), and a refusal it raises keeps the
-//! material's keys on its `B` side, which are not the tool's: `Through`
-//! reads them back on the built path only.
+//! A subtract whose tool's solids rest on each other cuts against the
+//! tool's fused material (`nary::cut_by_material`); a refusal it raises
+//! has its `B` side read back to the tool's keys
+//! ([`BooleanError::read_back_b`]), so the operand is still the one the
+//! caller handed in. A cell of the material that is not exactly one cell
+//! of the tool (a face holding several, a seam, an edge a join made of
+//! two, a vertex fused from two or minted at a crossing, a shell, solid,
+//! loop or half-edge of a fused group, a cell the cut minted) is cited by
+//! the null key, which names nothing in any body: the site says it
+//! cannot name it rather than naming one of the cells it holds.
 
 use super::{BooleanError, CarryRefusal, Cell, NaryRefusal, Operand, RefusedRow, SectorRead};
-use super::{CarveStep, SharedStarts};
+use super::{CarveStep, EdgeInBand, SharedStarts};
 use crate::carve::CarveError;
-use crate::entity::EntityId;
+use crate::entity::{
+    EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, ShellKey, SolidKey, VertexKey,
+};
 use crate::lineage::LineageRows;
 use crate::validate::ValidationError;
 use geom_core::Point3;
@@ -89,222 +96,252 @@ impl<S: PartialEq> Site<S> {
     }
 }
 
-impl BooleanError {
-    /// **The operand entities this refusal cites**, each with the
-    /// operand whose working copy its key indexes, in the payload's
-    /// order, each once. Empty where the refusal cites none: a question
-    /// with no place in its payload, an operand-wide or tolerance-wide
-    /// fault, a refusal over keys of the result being built, or a payload
-    /// whose keys carry no operand. Exhaustive with no catch-all arm, so
-    /// an arm added to the error says what it cites before it compiles.
-    #[must_use]
-    pub fn site(&self) -> Vec<SiteEntry<Operand>> {
-        use EntityId::{Edge, Face, HalfEdge, Shell, Solid, Vertex};
-        let s = Site(Vec::new());
-        match self {
-            Self::CurvedBooleanUnsupported { operand, face, .. }
-            | Self::DegenerateTorus { operand, face, .. }
-            | Self::NormalAtConeApex { operand, face, .. }
-            | Self::VertexPairAtConeApex { operand, face }
-            | Self::VertexNearConeAxis { operand, face, .. }
-            | Self::ApexSection { operand, face, .. }
-            | Self::NormalAtSplineCrease { operand, face, .. }
-            | Self::PierceLeverUnread { operand, face, .. }
-            | Self::PointInFaceRefused { operand, face, .. }
-            | Self::NurbsExtentUnsupported { operand, face }
-            | Self::FallbackExtentUnsupported { operand, face, .. }
-            | Self::SpheresMeet { operand, face, .. }
-            | Self::SlitFaceGlued { operand, face, .. } => s.cite(*operand, Face(*face)),
-            Self::JunctionEndUnread {
+/// **Every key a [`BooleanError`] cites, with its side**: one table, read
+/// by [`BooleanError::site`] over `&BooleanError` and by
+/// [`BooleanError::read_back_b`] over `&mut BooleanError`, so the two
+/// cannot disagree on a key's operand. `$c!(side, Kind, place)` is called
+/// once per cited key, `Kind` an [`EntityId`] arm or `Cell`, `place` the
+/// key as a place expression. Exhaustive with no catch-all arm, so a
+/// variant added to the error says what it cites before it compiles.
+macro_rules! each_cited {
+    ($err:expr, $c:ident) => {
+        match $err {
+            BooleanError::CurvedBooleanUnsupported { operand, face, .. }
+            | BooleanError::DegenerateTorus { operand, face, .. }
+            | BooleanError::NormalAtConeApex { operand, face, .. }
+            | BooleanError::VertexPairAtConeApex { operand, face }
+            | BooleanError::VertexNearConeAxis { operand, face, .. }
+            | BooleanError::ApexSection { operand, face, .. }
+            | BooleanError::NormalAtSplineCrease { operand, face, .. }
+            | BooleanError::PierceLeverUnread { operand, face, .. }
+            | BooleanError::PointInFaceRefused { operand, face, .. }
+            | BooleanError::NurbsExtentUnsupported { operand, face }
+            | BooleanError::FallbackExtentUnsupported { operand, face, .. }
+            | BooleanError::SpheresMeet { operand, face, .. }
+            | BooleanError::SlitFaceGlued { operand, face, .. } => $c!(*operand, Face, *face),
+            BooleanError::JunctionEndUnread {
                 operand,
                 face,
                 edge,
                 ..
             }
-            | Self::CurvedPierceUnsupported {
+            | BooleanError::CurvedPierceUnsupported {
                 operand,
                 face,
                 edge,
                 ..
             }
-            | Self::CurvedPierceEscalated {
+            | BooleanError::CurvedPierceEscalated {
                 operand,
                 face,
                 edge,
                 ..
             }
-            | Self::CrossingAtConeApex {
+            | BooleanError::CrossingAtConeApex {
                 operand,
                 face,
                 edge,
                 ..
-            } => s
-                .cite(*operand, Edge(*edge))
-                .cite(operand.other(), Face(*face)),
-            Self::EdgeCarrierUnsupported {
+            } => {
+                $c!(*operand, Edge, *edge);
+                $c!(operand.other(), Face, *face);
+            }
+            BooleanError::EdgeCarrierUnsupported {
                 operand,
                 edge,
                 face,
                 face_of,
                 ..
             }
-            | Self::SplineCrossingUnsettled {
+            | BooleanError::SplineCrossingUnsettled {
                 operand,
                 edge,
                 face,
                 face_of,
                 ..
-            } => s.cite(*operand, Edge(*edge)).cite(*face_of, Face(*face)),
-            Self::PointSplitCarrierUnsupported { operand, edge }
-            | Self::GermEdgeCarrierUnsupported { operand, edge, .. }
-            | Self::NonMaximalFaces { operand, edge }
-            | Self::CrossingInsertion { operand, edge, .. } => s.cite(*operand, Edge(*edge)),
-            Self::ArcLoopContainmentUnsupported { operand, cause } => {
-                s.cite(*operand, Edge(cause.edge))
+            } => {
+                $c!(*operand, Edge, *edge);
+                $c!(*face_of, Face, *face);
             }
-            Self::InsideOutOperand { operand, errors } => {
-                errors.iter().fold(s, |s, e| match e {
-                    ValidationError::ShellWinding { shell, .. } => s.cite(*operand, Shell(*shell)),
-                    ValidationError::NegativeVolume { solid }
-                    | ValidationError::SliverInsideOut { solid } => s.cite(*operand, Solid(*solid)),
-                    _ => s,
-                })
+            BooleanError::PointSplitCarrierUnsupported { operand, edge }
+            | BooleanError::GermEdgeCarrierUnsupported { operand, edge, .. }
+            | BooleanError::NonMaximalFaces { operand, edge }
+            | BooleanError::CrossingInsertion { operand, edge, .. } => {
+                $c!(*operand, Edge, *edge)
             }
-            Self::CoplanarNeighbours {
+            BooleanError::ArcLoopContainmentUnsupported { operand, cause } => {
+                $c!(*operand, Edge, cause.edge)
+            }
+            BooleanError::InsideOutOperand { operand, errors } => {
+                for e in errors {
+                    match e {
+                        ValidationError::ShellWinding { shell, .. } => {
+                            $c!(*operand, Shell, *shell)
+                        }
+                        ValidationError::NegativeVolume { solid }
+                        | ValidationError::SliverInsideOut { solid } => {
+                            $c!(*operand, Solid, *solid)
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            BooleanError::CoplanarNeighbours {
                 operand,
                 faces: [f, g],
                 ..
             }
-            | Self::TouchesItself {
+            | BooleanError::TouchesItself {
                 operand,
                 faces: [f, g],
                 ..
-            } => s.cite(*operand, Face(*f)).cite(*operand, Face(*g)),
-            Self::PoisonedCarrierDatum {
+            } => {
+                $c!(*operand, Face, *f);
+                $c!(*operand, Face, *g);
+            }
+            BooleanError::PoisonedCarrierDatum {
                 pair: [(o, f), (p, g)],
                 ..
-            } => s.cite(*o, Face(*f)).cite(*p, Face(*g)),
-            Self::RimCuspArmUnbuilt { pair, .. } => s
-                .cite(Operand::A, Face(pair.a))
-                .cite(Operand::B, Face(pair.b)),
-            Self::RimOverlapArmUnbuilt {
+            } => {
+                $c!(*o, Face, *f);
+                $c!(*p, Face, *g);
+            }
+            BooleanError::RimCuspArmUnbuilt { pair, .. } => {
+                $c!(Operand::A, Face, pair.a);
+                $c!(Operand::B, Face, pair.b);
+            }
+            BooleanError::RimOverlapArmUnbuilt {
                 faces: [(a, _), (b, _)],
-            } => s.cite(Operand::A, Face(*a)).cite(Operand::B, Face(*b)),
-            Self::HeldPierceUnbuilt {
+            } => {
+                $c!(Operand::A, Face, *a);
+                $c!(Operand::B, Face, *b);
+            }
+            BooleanError::HeldPierceUnbuilt {
                 operand,
                 face,
                 pierced,
                 ..
-            } => s
-                .cite(*operand, Face(*face))
-                .cite(operand.other(), Face(*pierced)),
-            Self::CurvedPairUnsupported {
+            } => {
+                $c!(*operand, Face, *face);
+                $c!(operand.other(), Face, *pierced);
+            }
+            BooleanError::CurvedPairUnsupported {
                 operand,
                 face,
                 other_face,
                 ..
-            } => s
-                .cite(*operand, Face(*face))
-                .cite(operand.other(), Face(*other_face)),
-            Self::GermFrameUnsupported { a_face, b_face, .. }
-            | Self::GermSectionUnbuilt { a_face, b_face, .. }
-            | Self::GermSectionOpenConic { a_face, b_face, .. }
-            | Self::NodeUnbuilt { a_face, b_face, .. } => s
-                .cite(Operand::A, Face(*a_face))
-                .cite(Operand::B, Face(*b_face)),
-            Self::PairingMismatch { a_vertex, b_vertex }
-            | Self::CrossingsAlongAContactLine { a_vertex, b_vertex }
-            | Self::LineMaterialUnread {
+            } => {
+                $c!(*operand, Face, *face);
+                $c!(operand.other(), Face, *other_face);
+            }
+            BooleanError::GermFrameUnsupported { a_face, b_face, .. }
+            | BooleanError::GermSectionUnbuilt { a_face, b_face, .. }
+            | BooleanError::GermSectionOpenConic { a_face, b_face, .. }
+            | BooleanError::NodeUnbuilt { a_face, b_face, .. } => {
+                $c!(Operand::A, Face, *a_face);
+                $c!(Operand::B, Face, *b_face);
+            }
+            BooleanError::PairingMismatch { a_vertex, b_vertex }
+            | BooleanError::CrossingsAlongAContactLine { a_vertex, b_vertex }
+            | BooleanError::LineMaterialUnread {
                 a_vertex, b_vertex, ..
-            } => s
-                .cite(Operand::A, Vertex(*a_vertex))
-                .cite(Operand::B, Vertex(*b_vertex)),
-            Self::NonManifoldResult {
+            } => {
+                $c!(Operand::A, Vertex, *a_vertex);
+                $c!(Operand::B, Vertex, *b_vertex);
+            }
+            BooleanError::NonManifoldResult {
                 a_vertex,
                 b_vertices: [b, c],
-            } => s
-                .cite(Operand::A, Vertex(*a_vertex))
-                .cite(Operand::B, Vertex(*b))
-                .cite(Operand::B, Vertex(*c)),
-            Self::SharedVertexCrossings {
+            } => {
+                $c!(Operand::A, Vertex, *a_vertex);
+                $c!(Operand::B, Vertex, *b);
+                $c!(Operand::B, Vertex, *c);
+            }
+            BooleanError::SharedVertexCrossings {
                 operand,
                 vertex,
                 partners: [p, q],
                 why,
             } => {
-                let s = s
-                    .cite(*operand, Vertex(*vertex))
-                    .cite(operand.other(), Vertex(*p));
+                $c!(*operand, Vertex, *vertex);
+                $c!(operand.other(), Vertex, *p);
                 match why {
-                    SharedStarts::NoneClear => s.cite(operand.other(), Vertex(*q)),
+                    SharedStarts::NoneClear => $c!(operand.other(), Vertex, *q),
                     // No choice was read, so the second partner repeats the first.
-                    SharedStarts::TooMany { .. } => s,
+                    SharedStarts::TooMany { .. } => {}
                 }
             }
-            Self::PinchRaysInAFace { operand, face } => s.cite(operand.other(), Face(*face)),
-            Self::VertexReadTwice {
+            BooleanError::PinchRaysInAFace { operand, face } => {
+                $c!(operand.other(), Face, *face)
+            }
+            BooleanError::VertexReadTwice {
                 operand,
                 vertex,
                 reads,
                 in_band,
             } => {
-                let other = operand.other();
-                let s = reads.iter().fold(s.cite(*operand, Vertex(*vertex)), |s, r| match r {
-                    SectorRead::Pierce(f) => s.cite(other, Face(*f)),
-                    SectorRead::Pair(v) => s.cite(other, Vertex(*v)),
-                });
-                match in_band {
-                    Some(b) => {
-                        let s = s.cite(*operand, HalfEdge(b.edge));
-                        match b.face {
-                            Some(f) => s.cite(other, Face(f)),
-                            None => s,
-                        }
+                $c!(*operand, Vertex, *vertex);
+                for r in reads {
+                    match r {
+                        SectorRead::Pierce(f) => $c!(operand.other(), Face, *f),
+                        SectorRead::Pair(v) => $c!(operand.other(), Vertex, *v),
                     }
-                    None => s,
+                }
+                if let Some(EdgeInBand { edge, face, .. }) = in_band {
+                    $c!(*operand, HalfEdge, *edge);
+                    if let Some(f) = face {
+                        $c!(operand.other(), Face, *f);
+                    }
                 }
             }
-            Self::PartnerAlongFace {
+            BooleanError::PartnerAlongFace {
                 operand,
                 vertex,
                 face,
                 partner,
                 ..
-            } => s
-                .cite(*operand, Vertex(*vertex))
-                .cite(operand.other(), Face(*face))
-                .cite(operand.other(), Vertex(*partner)),
-            Self::ToolSeatUnread {
-                cells: [c, d],
-                ..
-            } => s.cite(Operand::B, of_cell(*c)).cite(Operand::B, of_cell(*d)),
-            Self::CarryRefused { row, refusal } => match (row, refusal) {
+            } => {
+                $c!(*operand, Vertex, *vertex);
+                $c!(operand.other(), Face, *face);
+                $c!(operand.other(), Vertex, *partner);
+            }
+            BooleanError::ToolSeatUnread { cells: [c, d], .. } => {
+                $c!(Operand::B, Cell, *c);
+                $c!(Operand::B, Cell, *d);
+            }
+            BooleanError::CarryRefused { row, refusal } => match (row, refusal) {
                 (
                     RefusedRow::Carried(operand) | RefusedRow::RingTie(operand),
                     CarryRefusal::Unmapped { cell, .. },
-                ) => s.cite(*operand, of_cell(*cell)),
+                ) => $c!(*operand, Cell, *cell),
                 // A found row indexes the run's working set, and the other
                 // refusals' cells are images in the result or cells the op
                 // minted.
-                (RefusedRow::Carried(_) | RefusedRow::RingTie(_) | RefusedRow::Found, _) => s,
+                (RefusedRow::Carried(_) | RefusedRow::RingTie(_) | RefusedRow::Found, _) => {}
             },
-            Self::TornComponent { operand, shell }
-            | Self::ShellWitnessExhausted { operand, shell, .. }
-            | Self::CoincidentShell { operand, shell, .. } => s.cite(*operand, Shell(*shell)),
-            Self::Revert { operand, source } => match source {
+            BooleanError::TornComponent { operand, shell }
+            | BooleanError::ShellWitnessExhausted { operand, shell, .. }
+            | BooleanError::CoincidentShell { operand, shell, .. } => {
+                $c!(*operand, Shell, *shell)
+            }
+            BooleanError::Revert { operand, source } => match source {
                 crate::revert::RevertError::CoincidentEdges { edges: [e, f], .. } => {
-                    s.cite(*operand, Edge(*e)).cite(*operand, Edge(*f))
+                    $c!(*operand, Edge, *e);
+                    $c!(*operand, Edge, *f);
                 }
             },
-            Self::SlitLineCrossed {
+            BooleanError::SlitLineCrossed {
                 operand,
                 vertex,
                 face,
                 ..
-            } => s.cite(*operand, Vertex(*vertex)).cite(*operand, Face(*face)),
-            Self::LineageRow { rows, key, .. } => match rows {
+            } => {
+                $c!(*operand, Vertex, *vertex);
+                $c!(*operand, Face, *face);
+            }
+            BooleanError::LineageRow { rows, key, .. } => match rows {
                 LineageRows::EdgeDivisions(Some(operand)) | LineageRows::NullEdgeCopies(operand) => {
-                    s.cite(*operand, of_cell(*key))
+                    $c!(*operand, Cell, *key)
                 }
                 // A split's list, or a list over the combined body or the
                 // result, whose keys are no operand's.
@@ -312,71 +349,170 @@ impl BooleanError {
                 | LineageRows::Fusions
                 | LineageRows::Substitutions
                 | LineageRows::FaceDivisions
-                | LineageRows::ConeCopies => s,
+                | LineageRows::ConeCopies => {}
             },
-            Self::Carve { step, error } => match (step, error) {
+            BooleanError::Carve { step, error } => match (step, error) {
                 (
                     CarveStep::Kept(operand),
                     CarveError::KeptStartsAtDropped { half_edge, vertex },
-                ) => s
-                    .cite(*operand, HalfEdge(*half_edge))
-                    .cite(*operand, Vertex(*vertex)),
-                (CarveStep::Kept(operand), CarveError::KeptSharesEdge { half_edge, edge }) => s
-                    .cite(*operand, HalfEdge(*half_edge))
-                    .cite(*operand, Edge(*edge)),
-                (CarveStep::Kept(operand), CarveError::KeptLoopHoldsDropped { lone, vertex }) => s
-                    .cite(*operand, EntityId::Loop(*lone))
-                    .cite(*operand, Vertex(*vertex)),
+                ) => {
+                    $c!(*operand, HalfEdge, *half_edge);
+                    $c!(*operand, Vertex, *vertex);
+                }
+                (CarveStep::Kept(operand), CarveError::KeptSharesEdge { half_edge, edge }) => {
+                    $c!(*operand, HalfEdge, *half_edge);
+                    $c!(*operand, Edge, *edge);
+                }
+                (CarveStep::Kept(operand), CarveError::KeptLoopHoldsDropped { lone, vertex }) => {
+                    $c!(*operand, Loop, *lone);
+                    $c!(*operand, Vertex, *vertex);
+                }
                 // A count or an unresolved key, or a carve of the combined
                 // body.
                 (
                     CarveStep::Kept(_),
                     CarveError::NotOneSolid(_) | CarveError::Unresolved(_),
                 )
-                | (CarveStep::Combine | CarveStep::Fallback, _) => s,
+                | (CarveStep::Combine | CarveStep::Fallback, _) => {}
             },
             // The payload names a question, a tolerance or an operand
             // whole, and no entity.
-            Self::Band(_)
-            | Self::CurvedSectorSideUnsupported { .. }
-            | Self::Escalated { .. }
-            | Self::TangencyUnsupported
-            | Self::InvalidInput { .. }
-            | Self::JoinPartnersTied
-            | Self::JoinPairsTied
-            | Self::ClassificationInvariant { .. }
-            | Self::JoinDesync { .. }
-            | Self::ZipCorrespondence { .. }
-            | Self::UnrepresentableResult
+            BooleanError::Band(_)
+            | BooleanError::CurvedSectorSideUnsupported { .. }
+            | BooleanError::Escalated { .. }
+            | BooleanError::TangencyUnsupported
+            | BooleanError::InvalidInput { .. }
+            | BooleanError::JoinPartnersTied
+            | BooleanError::JoinPairsTied
+            | BooleanError::ClassificationInvariant { .. }
+            | BooleanError::JoinDesync { .. }
+            | BooleanError::ZipCorrespondence { .. }
+            | BooleanError::UnrepresentableResult
             // Keys with no operand: no raise site states whose they are.
-            | Self::NonFiniteSectorChord { .. }
-            | Self::UnderflowedSectorChord { .. }
-            | Self::Euler(_)
-            | Self::Join(_)
-            | Self::OneRecordUncertified { .. }
-            | Self::SplitLineage(_)
-            | Self::Containment(_)
+            | BooleanError::NonFiniteSectorChord { .. }
+            | BooleanError::UnderflowedSectorChord { .. }
+            | BooleanError::Euler(_)
+            | BooleanError::Join(_)
+            | BooleanError::OneRecordUncertified { .. }
+            | BooleanError::SplitLineage(_)
+            | BooleanError::Containment(_)
             // Keys of the fuse's own operands: the fold's accumulation
             // and a solid carved out of B, or a face of their union.
-            | Self::ToolFuseRefused { .. }
+            | BooleanError::ToolFuseRefused { .. }
             // Keys of the combined or result body, or section faces the
             // run minted.
-            | Self::JoinUndecided(_)
-            | Self::JoinCarrierUnsupported { .. }
-            | Self::EdgeUndescribed { .. }
-            | Self::MixedSeam { .. }
-            | Self::SeamOrientation { .. }
-            | Self::Merge(_)
-            | Self::ResultInvalid { .. }
-            | Self::GraftRecertify(_)
-            | Self::Pieces(_)
-            | Self::EdgeInFace { .. }
-            | Self::CurvedFaceClosesAcrossSlit { .. }
-            | Self::CutOutlineUndecided { .. }
-            | Self::SlitFaceClosesMidSlit { .. }
-            | Self::LineWedges { .. } => s,
+            | BooleanError::JoinUndecided(_)
+            | BooleanError::JoinCarrierUnsupported { .. }
+            | BooleanError::EdgeUndescribed { .. }
+            | BooleanError::MixedSeam { .. }
+            | BooleanError::SeamOrientation { .. }
+            | BooleanError::Merge(_)
+            | BooleanError::ResultInvalid { .. }
+            | BooleanError::GraftRecertify(_)
+            | BooleanError::Pieces(_)
+            | BooleanError::EdgeInFace { .. }
+            | BooleanError::CurvedFaceClosesAcrossSlit { .. }
+            | BooleanError::CutOutlineUndecided { .. }
+            | BooleanError::SlitFaceClosesMidSlit { .. }
+            | BooleanError::LineWedges { .. } => {}
         }
-        .0
+    };
+}
+
+/// A read-back of one body's keys to another's, per kind of cell: the key
+/// of the one cell of the second a cell of the first is, or the null key
+/// where it is several or none.
+pub(super) trait ReadBack {
+    /// A face's key.
+    fn back_face(&self, f: FaceKey) -> FaceKey;
+    /// An edge's key.
+    fn back_edge(&self, e: EdgeKey) -> EdgeKey;
+    /// A vertex's key.
+    fn back_vertex(&self, v: VertexKey) -> VertexKey;
+    /// A solid's key.
+    fn back_solid(&self, s: SolidKey) -> SolidKey;
+    /// A shell's key.
+    fn back_shell(&self, s: ShellKey) -> ShellKey;
+    /// A loop's key.
+    fn back_loop(&self, l: LoopKey) -> LoopKey;
+    /// A half-edge's key.
+    fn back_half_edge(&self, h: HalfEdgeKey) -> HalfEdgeKey;
+}
+
+impl BooleanError {
+    /// **The operand entities this refusal cites**, each with the
+    /// operand whose working copy its key indexes, in the payload's
+    /// order, each once. Empty where the refusal cites none: a question
+    /// with no place in its payload, an operand-wide or tolerance-wide
+    /// fault, a refusal over keys of the result being built, or a payload
+    /// whose keys carry no operand (`each_cited!` in this module is the
+    /// table).
+    #[must_use]
+    pub fn site(&self) -> Vec<SiteEntry<Operand>> {
+        let mut s = Site(Vec::new());
+        macro_rules! cite {
+            ($side:expr, Cell, $p:expr) => {
+                s = s.cite($side, of_cell($p))
+            };
+            ($side:expr, $kind:ident, $p:expr) => {
+                s = s.cite($side, EntityId::$kind($p))
+            };
+        }
+        each_cited!(self, cite);
+        s.0
+    }
+
+    /// Every key this refusal cites on operand B, read back through
+    /// `back`. One arm per kind the table cites, and no other, so a kind
+    /// it comes to cite fails to compile here until it is read back.
+    pub(super) fn read_back_b(&mut self, back: &impl ReadBack) {
+        macro_rules! back {
+            ($side:expr, Face, $p:expr) => {
+                if $side == Operand::B {
+                    $p = back.back_face($p)
+                }
+            };
+            ($side:expr, Edge, $p:expr) => {
+                if $side == Operand::B {
+                    $p = back.back_edge($p)
+                }
+            };
+            ($side:expr, Vertex, $p:expr) => {
+                if $side == Operand::B {
+                    $p = back.back_vertex($p)
+                }
+            };
+            ($side:expr, Solid, $p:expr) => {
+                if $side == Operand::B {
+                    $p = back.back_solid($p)
+                }
+            };
+            ($side:expr, Shell, $p:expr) => {
+                if $side == Operand::B {
+                    $p = back.back_shell($p)
+                }
+            };
+            ($side:expr, Loop, $p:expr) => {
+                if $side == Operand::B {
+                    $p = back.back_loop($p)
+                }
+            };
+            ($side:expr, HalfEdge, $p:expr) => {
+                if $side == Operand::B {
+                    $p = back.back_half_edge($p)
+                }
+            };
+            ($side:expr, Cell, $p:expr) => {
+                if $side == Operand::B {
+                    $p = match $p {
+                        Cell::Face(f) => Cell::Face(back.back_face(f)),
+                        Cell::Edge(e) => Cell::Edge(back.back_edge(e)),
+                        Cell::Vertex(v) => Cell::Vertex(back.back_vertex(v)),
+                    }
+                }
+            };
+        }
+        each_cited!(self, back);
     }
 }
 
