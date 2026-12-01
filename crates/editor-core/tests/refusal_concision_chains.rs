@@ -2743,6 +2743,14 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 },
             ),
             (
+                "DegeneratePath(NonFiniteLength)",
+                J::DegeneratePath {
+                    face,
+                    site: "split_ring_path_parallel_seam",
+                    cause: geom_core::UnitVec3Error::NonFiniteLength,
+                },
+            ),
+            (
                 "RunEdgeCarrierUnsupported",
                 J::RunEdgeCarrierUnsupported {
                     face,

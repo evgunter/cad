@@ -551,11 +551,14 @@ pub enum JoinError {
     },
     /// **Every path a ring's side was asked of on a curved face is
     /// degenerate**: a piece of each names no frame (a parallel through a
-    /// point on its axis, a meridian centred on the core line), and no
-    /// path was in band ([`crate::ring_path::PathRefusal`]). A path with
-    /// a reading in band is the refusal where there is one
+    /// point on its axis, a meridian centred on the torus's axis), or one
+    /// whose direction's length is out of the number format, and no path
+    /// was in band or passed ([`crate::ring_path::PathRefusal`]). A path
+    /// with a reading in band is the refusal where there is one
     /// ([`Self::Escalated`]): a finer tolerance may decide it, and no
-    /// tolerance makes a degenerate piece a path. A limit (row 2).
+    /// tolerance makes a degenerate piece a path. A path read in the zero
+    /// band leaves the ring undecided rather than this. A limit: no
+    /// tolerance moves it.
     DegeneratePath {
         /// The face carrying the ring.
         face: FaceKey,
@@ -686,10 +689,12 @@ impl JoinError {
                 case: ConicCrossingsCase::Grazing,
                 ..
             } => Ok(Refusal::InBand),
+            // No tolerance moves it: every path the ring was read along has
+            // a piece with no frame.
+            Self::DegeneratePath { .. } => Ok(Refusal::Limit),
             // A lane or row not built (row 2).
             Self::SectionUnarmed { .. }
             | Self::RingIslandUnread { .. }
-            | Self::DegeneratePath { .. }
             | Self::RunImageNotYet { .. }
             | Self::SingularTurn { .. }
             | Self::SectionUnresolved { .. }
@@ -1096,12 +1101,25 @@ impl JoinError {
                  a ring whose island the join does not read there. Recourse: move the cut so \
                  it crosses the face's edge, or divide the face there first"
             ),
-            Self::DegeneratePath { site, .. } => write!(
+            Self::DegeneratePath {
+                site,
+                cause: geom_core::UnitVec3Error::Degenerate,
+                ..
+            } => write!(
                 f,
                 "which side of a cut a loop on a curved face lies on is read along paths \
                  across the face, and every path asked runs a piece through a point on the \
-                 surface's axis or core circle, where it has no direction ({site}). \
-                 Recourse: move the loop or the cut off the axis"
+                 surface's axis, where it has no direction ({site}). Recourse: move the loop \
+                 or the cut off the axis"
+            ),
+            // A length that is not finite, or that underflowed: no point of
+            // the face is the cause, the geometry's scale is.
+            Self::DegeneratePath { site, .. } => write!(
+                f,
+                "which side of a cut a loop on a curved face lies on is read along paths \
+                 across the face, and every path asked has a piece whose direction's length \
+                 is out of the number format ({site}). {}",
+                geom_core::predicate::RANGE_ENDING
             ),
             Self::RunEdgeCarrierUnsupported { .. } => write!(
                 f,
@@ -4515,9 +4533,14 @@ impl<T: Decide> IslandReading<T> {
         band: Band,
         mut read: impl FnMut(Path<T>) -> Result<Option<R>, PathRefusal>,
     ) -> Result<Result<Option<R>, Indeterminate>, JoinError> {
+        let mut passed = false;
         let reading = climb_agreeing(
             references,
-            |w| paths_rung(self.carrier.paths((w, self.q), band), &mut read),
+            |w| {
+                let read = paths_rung(self.carrier.paths((w, self.q), band), &mut read);
+                passed |= matches!(read, Rung::Passes);
+                read
+            },
             |a, b| a == b,
         )
         .map(Climb::into_reading)
@@ -4526,7 +4549,7 @@ impl<T: Decide> IslandReading<T> {
             what: "an island's outer-loop references read different answers: the island leaves \
                    its face",
         })?;
-        Ok(match reading {
+        Ok(match settle_frames(reading, passed) {
             Ok(answer) => Ok(answer),
             Err(refusal) => Err(refusal.escalation_at(face)?),
         })
@@ -4603,8 +4626,41 @@ fn paths_rung<T: Decide, R>(
 ) -> Rung<R, PathRefusal> {
     let rung = |reading| Rung::of_option(reading, PathRefusal::rung);
     match paths {
-        Ok(paths) => rung(climb(Answering::Any, paths, |path| rung(read(path))).into_reading()),
+        Ok(paths) => rung(climb_paths(paths, |path| rung(read(path)))),
         Err(refusal) => refusal.rung(),
+    }
+}
+
+/// **A ladder over paths, or over offers of them** ([`climb`],
+/// [`Answering::Any`]), whose degenerate refusal stands only where every
+/// reading it rests on is degenerate. A path that passed (read in the
+/// zero band) is unanswered but no degenerate path, and a degenerate one
+/// adds nothing to what the others say: so where any reading passed, a
+/// refusal resting on degenerate paths alone is the pass
+/// ([`PathRefusal::Frame`]). An in-band refusal stands as it is.
+fn climb_paths<I: IntoIterator, A>(
+    items: I,
+    mut rung: impl FnMut(I::Item) -> Rung<A, PathRefusal>,
+) -> Result<Option<A>, PathRefusal> {
+    let mut passed = false;
+    let reading = climb(Answering::Any, items, |item| {
+        let read = rung(item);
+        passed |= matches!(read, Rung::Passes);
+        read
+    })
+    .into_reading();
+    settle_frames(reading, passed)
+}
+
+/// A reading resting on degenerate paths alone, where some reading
+/// passed, as the pass ([`climb_paths`]).
+fn settle_frames<A>(
+    reading: Result<Option<A>, PathRefusal>,
+    passed: bool,
+) -> Result<Option<A>, PathRefusal> {
+    match reading {
+        Err(PathRefusal::Frame { .. }) if passed => Ok(None),
+        reading => reading,
     }
 }
 
@@ -4686,11 +4742,9 @@ fn path_ring_side<T: Decide>(
             .flat_map(move |&guide| carrier.detours(ends, guide, band))
     });
     let offered = pairs().map(|ends| carrier.paths(ends, band)).chain(detours);
-    match climb(Answering::Any, offered, |paths| {
+    match climb_paths(offered, |paths| {
         paths_rung(paths, |path| path_parity(&path, &arcs, None, band))
-    })
-    .into_reading()
-    {
+    }) {
         Ok(Some(odd)) => Ok(if odd { RingSide::In } else { RingSide::Out }),
         Ok(None) => Ok(RingSide::Undecided),
         Err(refusal) => Err(refusal.at(newf)),
@@ -6273,7 +6327,9 @@ mod side_ladder_rows {
     /// offers: alone it refuses [`JoinError::DegeneratePath`]; beside a
     /// pair read in band, in either order, the refusal is the in-band
     /// one ([`JoinError::Escalated`]), since a finer tolerance may decide
-    /// it; and a pair that decides answers past it.
+    /// it; beside a pair read in the zero band the ring is undecided, as
+    /// it was with that pair alone; and a pair that decides answers past
+    /// it.
     #[test]
     fn a_degenerate_path_is_named_only_where_no_path_is_in_band() {
         use super::{FaceKey, JoinError};
@@ -6300,8 +6356,7 @@ mod side_ladder_rows {
             "a pair ending on the axis: {frame:?}"
         );
         let side = |offers: &[(Point3<f64>, Point3<f64>)], margin: f64| {
-            climb(
-                Answering::Any,
+            super::climb_paths(
                 offers.iter().map(|&ends| carrier.paths(ends, band)),
                 |paths| {
                     super::paths_rung(paths, |_| {
@@ -6312,7 +6367,6 @@ mod side_ladder_rows {
                     })
                 },
             )
-            .into_reading()
             .map_err(|refusal| refusal.at(face))
         };
         let alone = side(&[on_axis], -1.0);
@@ -6336,6 +6390,11 @@ mod side_ladder_rows {
             assert!(
                 matches!(past, Ok(Some(Sign::Negative))),
                 "a degenerate pair is set aside: {past:?}"
+            );
+            let passed = side(&offers, 0.0);
+            assert!(
+                matches!(passed, Ok(None)),
+                "a degenerate pair beside one read in the zero band: undecided, {passed:?}"
             );
         }
     }

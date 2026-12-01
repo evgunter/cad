@@ -84,7 +84,10 @@
 //! crossing not passed over that lands in the zero band — the path
 //! grazes an arc, runs through an arc's end, or starts on an arc's
 //! plane — makes the path undecided, one in the escalation band makes
-//! it escalate, and the caller asks another.
+//! it escalate, and a piece whose direction names no frame (a parallel
+//! run from its own centre, a crest meet's radial on the axis) makes it
+//! degenerate ([`PathRefusal::Frame`]); in each case the caller asks
+//! another.
 
 use geom::Conic;
 use geom_brep::ladder::{Answering, Climb, Rung, climb};
@@ -638,8 +641,10 @@ enum Piece<T: Real> {
 /// that names no frame. The two are kept apart because their recourse is:
 /// a finer tolerance may decide an in-band reading, and no tolerance
 /// makes a degenerate piece a path. A ladder over paths keeps the second
-/// after the first ([`Self::rung`]), so a refusal names a degenerate
-/// path only where every path left unanswered is one.
+/// after the first ([`Self::rung`]), and a degenerate refusal stands only
+/// where no path passed either (`chord_join`'s `climb_paths`), so a
+/// refusal names a degenerate path only where every path left unanswered
+/// is one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum PathRefusal {
     /// A reading in the escalation band, or poisoned.
@@ -664,9 +669,12 @@ impl From<Indeterminate> for PathRefusal {
 impl PathRefusal {
     /// **What this refusal is to a ladder over paths**: an in-band
     /// reading kept as what it is ([`Rung::kept`]), and a degenerate
-    /// piece kept last ([`Rung::Unsettled`]), behind every in-band or
-    /// poisoned reading, so a refusal resting on both names the one a
-    /// finer tolerance may decide.
+    /// piece kept last, behind every in-band or poisoned reading, so a
+    /// refusal resting on both names the one a finer tolerance may decide.
+    /// [`Rung::Unsettled`] is used for its rank alone: the ladder's
+    /// reading of it, a refusal a coarser band may settle, does not apply,
+    /// since no band makes a degenerate piece a path. Where the refusal
+    /// leaves the ring it is a limit (`JoinError::DegeneratePath`).
     pub(crate) fn rung<A>(self) -> Rung<A, Self> {
         match self {
             Self::Band(diag) => Rung::kept(diag).map_kept(Self::Band),
