@@ -2412,3 +2412,9 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Both reviewers confirmed `af0caea217`. The orchestrator read the delta after that: the transparent Debug and its row, the E0277 fix, the slow-set entries, and the main-red file.
   - Hosted lint is green on the head. Test (kernel) and test (app) ran on `28d1b7ab32`, whose code is the same; every kernel red there is reproduced on main. sym11 and tess-lint are main's.
   - The final commit changes only config and an issue file, so the merge did not wait for the reruns.
+- 2026-12-02 00:05 — **Next units, spec'd before the draws:**
+  - **S3b `torus-holds-ring-torus`:** letter H, tier dual. Depends on S3a, now merged.
+  - **S4 `cone-half-angle-type`:** letter M, tier single FULL. S3a is landed, so it is no longer stacked behind it, and it runs alongside S3b; both touch `surfaces.rs`, which merges handle.
+  - New in both briefs:
+    - run the slow set (`--ignore-default-filter`) over the touched crates, and report which filter each table used;
+    - clippy the merged head after every merge of main.
