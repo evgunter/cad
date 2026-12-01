@@ -2974,45 +2974,55 @@ fn two_arc_held(slow: bool) {
     }
 }
 
-/// **PROBE** two arc-held ellipses in one plane, the suspects' family G.
+/// **Two arc-held ellipses of one size in one plane, turned about a
+/// shared point, meet there at `f64`**: the suspects' family G at
+/// `a` = 1e8, fat, at 0, 0.3 and −3 m of arc. Their stored frames tilt by
+/// about `u`, so the pair's swing is about `u·a` and `conic_conic` reads
+/// it across planes. With the belly's nearer extreme beside the height's
+/// far one in `Over` (two models, parting by about `u·a`, as much as the
+/// swing) the roots were off and the polish refused on
+/// `curve_pair_pose_basin` at 1e-12 (the review's m1); main reads all
+/// three wrongly. At 1e-9 the swing is in the band's gap and escalates.
 #[test]
-fn zz_probe_g_coplanar() {
+fn two_arc_held_ellipses_in_one_plane_meet_where_they_are_turned_at_f64() {
     use geom_core::Affine3;
-    for a in [1e6_f64, 1e7, 1e8, 1e9] {
-        let b = 0.3 * a;
-        let e = section(a, b);
-        let ce = Curve3::Ellipse(e);
-        let n = e.axis();
-        for s in [0.0, 0.3, -3.0] {
-            let theta = s / b;
-            let p = e.point_at(theta);
-            let half = 10.0 / b;
-            let span = (theta - half, theta + half);
-            let m = Affine3::rotation_about_axis(p, n, 0.7);
-            let other = Curve3::Ellipse(Ellipse::anchored(
-                m.transform_point(Point3::new(ANCHOR.0, ANCHOR.1, ANCHOR.2)),
-                m.transform_vec(v(AXIS)),
-                m.transform_vec(v(TOWARD)),
-                a,
-                b,
-            ));
-            let (at, at_i) = read(&ce, span, &other, span);
-            let show = |r: &Read| match r {
-                Ok(v) => format!(
-                    "{} pts, off {:?}",
-                    v.len(),
-                    v.iter().map(|q| (*q - p).norm()).collect::<Vec<_>>()
-                ),
-                Err(f) => brief(f),
-            };
-            eprintln!(
-                "PROBEG eps {:e} a {a:e} s {s}: f64 {} | iv {}",
-                band().zero(),
-                show(&at),
-                show(&at_i)
-            );
+    let (a, b) = (1e8, 0.3e8);
+    let e = section(a, b);
+    let ce = Curve3::Ellipse(e);
+    let n = e.axis();
+    let mut failed = Vec::new();
+    for s in [0.0, 0.3, -3.0] {
+        let theta = s / b;
+        let p = e.point_at(theta);
+        let half = 10.0 / b;
+        let span = (theta - half, theta + half);
+        let m = Affine3::rotation_about_axis(p, n, 0.7);
+        let other = Curve3::Ellipse(Ellipse::anchored(
+            m.transform_point(Point3::new(ANCHOR.0, ANCHOR.1, ANCHOR.2)),
+            m.transform_vec(v(AXIS)),
+            m.transform_vec(v(TOWARD)),
+            a,
+            b,
+        ));
+        let (at, _) = read(&ce, span, &other, span);
+        let swing_gap = band().zero() == 1e-9;
+        match at {
+            Ok(pts) if pts.len() == 1 && (pts[0] - p).norm() <= band().escalate() => {}
+            Err(ref f) if swing_gap && named(f) == Some("curve_pair_pose_swing") => {}
+            other => failed.push(format!(
+                "s = {s}: {}",
+                match other {
+                    Ok(pts) => format!(
+                        "{} meetings, {:?} off",
+                        pts.len(),
+                        pts.iter().map(|q| (*q - p).norm()).collect::<Vec<_>>()
+                    ),
+                    Err(f) => brief(&f),
+                }
+            )),
         }
     }
+    assert!(failed.is_empty(), "{failed:#?}");
 }
 
 /// **At `Interval` a window part not decided empty is read**: a unit

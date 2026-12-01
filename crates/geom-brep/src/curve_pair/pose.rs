@@ -1893,14 +1893,20 @@ enum Coplanar {
 /// beside `o`; the other conic reads `o`'s height over its plane from the
 /// point it stores ([`Conic::height_of`]), and the two sum. Its `lo` and
 /// `hi` are over the plane.
+///
+/// **One model per decision**: both extremes are the height's own
+/// ([`own_extremes`]), never the belly's nearer one beside the height's
+/// far one. At a point scalar the belly reads the stored seam as it lies
+/// and the height the stated plane, parting by about `u·a`
+/// ([`nearer_by_belly`]'s docs); on a near-coplanar pair, whose swing is
+/// about that parting, a pair of extremes from the two models is off by
+/// as much as the swing, and its roots with it
+/// (`work/conic/a-conics-belly-and-height-read-two-models-at-f64.md`).
 struct Over<T: geom_core::Real> {
     h: Height<T>,
     level: T,
     lo: T,
     hi: T,
-    /// The height's own extremes over the plane ([`own_extremes`]), for
-    /// the screen and the slant of a pair in one plane.
-    own: (T, T),
 }
 
 impl<T: Decide> Over<T> {
@@ -1908,18 +1914,8 @@ impl<T: Decide> Over<T> {
         let n = plane.axis();
         let h = k.height_along(o, n);
         let level = T::zero() - plane.height_of(o);
-        let own = own_extremes(&h, level);
-        // The extreme nearer the plane through its own belly
-        // ([`Conic::belly_along`]), the plane stated at `o`'s foot on it.
-        let belly = k.belly_along(o + n * level, n);
-        let (lo, hi) = nearer_by_belly(own, belly);
-        Self {
-            h,
-            level,
-            lo,
-            hi,
-            own,
-        }
+        let (lo, hi) = own_extremes(&h, level);
+        Self { h, level, lo, hi }
     }
 
     fn swing(&self) -> T {
@@ -1961,22 +1957,12 @@ fn conic_conic<T: Decide>(
     // they place is read on both spans, the slant included. Only where
     // neither reads zero does a swing in the gap escalate.
     let swings = sides.map(|h| decide(row::SWING, Margin::of(h.swing()), band));
-    // A conic whose swing reads zero is screened again on its height's own
-    // extremes, as the plane door's parallel gate is ([`own_extremes`]):
-    // the screen above read them through the belly, whose selection of the
-    // nearer extreme is undecided where both stand alike.
-    for (read, h) in swings.iter().zip(sides) {
-        if *read == Ok(Sign::Zero) && matches!(extremes_as(row::PARALLEL, h.own, band), Ok(true)) {
-            return Ok(Pose::Apart);
-        }
-    }
     let mut slant: Option<T> = None;
     for (read, h) in swings.iter().zip(sides) {
         if *read != Ok(Sign::Zero) {
             continue;
         }
-        let (lo, hi) = h.own;
-        let level = lo.abs().max(hi.abs());
+        let level = h.lo.abs().max(h.hi.abs());
         slant = Some(slant.map_or(level, |other| other.max(level)));
     }
     let Some(slant) = slant else {
@@ -2558,35 +2544,31 @@ pub(super) fn level_ceiling<T: Decide>(small: T) -> (T, T) {
 /// same real only for a unit normal, which every caller passes (a conic's
 /// stored axis; `Over::of` stands the plane at `o + n·level`).
 ///
-/// **Each end is met with its own reading in turn.** Where the side is
-/// decided the pick is a reading of that end, one real with it at an
-/// enclosure; where it is not (a conic parallel to the plane, its crest
-/// and trough alike), the selection hulls both readings, which straddles
-/// the plane, and the meet gives back the end's own. So at an enclosure
-/// an end is never wider than the height's own.
-///
 /// **At a point scalar the meet is the belly alone**, and there the two
 /// readings are two models: the height crosses the normal into the stated
 /// plane ([`Conic::along`]) and the belly reads the stored seam as it lies,
 /// whose departure from square puts the stored conic's far side about
-/// `u·a` off its stated plane. So a gate that compares the two extremes
-/// reads the height's own ([`own_extremes`]), not these.
+/// `u·a` off its stated plane. So this pair is read only where the swing
+/// stands far past that parting (`line_conic`'s range, the plane door's
+/// crossing), and a gate that compares the two extremes, or a conic
+/// against another's plane in `conic_conic`, reads the height's own
+/// ([`own_extremes`]).
 pub(crate) fn nearer_by_belly<T: Decide>((lo, hi): (T, T), belly: T) -> (T, T) {
     let crest_nearer = hi.abs() - lo.abs();
     let reach = T::meet_readings(belly, || hi.min(T::zero() - lo));
     (
-        T::meet_readings(crest_nearer.select_le_zero(lo, T::zero() - reach), || lo),
-        T::meet_readings(crest_nearer.select_le_zero(reach, hi), || hi),
+        crest_nearer.select_le_zero(lo, T::zero() - reach),
+        crest_nearer.select_le_zero(reach, hi),
     )
 }
 
-/// **A height's own extremes less `level`**, for a gate that compares the
-/// two extremes (`R` in the zero band, a conic parallel to the plane): the
-/// plane door's parallel gate and `conic_conic`'s slant for a pair in one
-/// plane. There both are `D` to within the band and nothing cancels, so
-/// the belly buys no digits, and at a point scalar it reads another model
-/// ([`nearer_by_belly`]'s docs): a plane `30ε` off a section's own reads
-/// missed through the height and crossed far round through the belly.
+/// **A height's own extremes less `level`**, one model for both: the
+/// plane door's parallel gate (`R` in the zero band, where both are `D` to
+/// within the band and nothing cancels, so the belly buys no digits) and
+/// every reading of [`Over`] in `conic_conic`. At a point scalar the belly
+/// reads another model ([`nearer_by_belly`]'s docs): a plane `30ε` off a
+/// section's own reads missed through the height and crossed far round
+/// through the belly.
 pub(crate) fn own_extremes<T: Decide>(h: &Height<T>, level: T) -> (T, T) {
     let (lo, hi) = h.extremes();
     (lo - level, hi - level)
@@ -2627,7 +2609,7 @@ impl<T: Decide> Range<T> {
     }
 
     /// **A conic's height over the other's plane** ([`Over`]), its
-    /// extremes as `Over` read them, the nearer through its belly.
+    /// extremes as `Over` read them, the height's own.
     fn over(h: &Over<T>) -> Self {
         Self {
             lo: h.lo,
