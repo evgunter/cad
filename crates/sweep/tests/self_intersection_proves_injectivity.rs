@@ -1429,7 +1429,9 @@ fn stepped_drum_off_the_grid<T: Scalar>() -> topo::AtRestBody<T> {
 /// and placed a hundred units out, at both scalars. The drum's caps are
 /// discs, which span their rims (a rim crosses a half-plane on the axis
 /// once), and its step is an annulus, which does not; each face's run
-/// is read from enclosures that are nowhere a point.
+/// is read from enclosures that are nowhere a point. Each wall of the
+/// drum is one cylinder face, so no pair of faces meets across a wall's
+/// seam.
 ///
 /// Red if a run, a class or a crossing's side is decided by a stored
 /// value agreeing with another rather than by an enclosure.
@@ -1502,8 +1504,9 @@ fn bevelled_plate<T: Scalar>(width: f64, phi: f64) -> Result<Body<T>, String> {
 /// **No body is built whose bevel is inside the band at its own
 /// width, and one past it holds.** The plate's bevel, `1e-4` wide,
 /// falling from the top at an angle whose sine times that width is:
-/// - half the band: the profile door refuses the junction between the
-///   top and the bevel (`PathJunctionTurn`, its turn in band);
+/// - half the band: through the profile door it is refused at the
+///   junction between the top and the bevel (`PathJunctionTurn`, its
+///   turn in band);
 /// - three times the band: built, and embedded.
 ///
 /// This is not the body that would feel which face's run the lever is
@@ -1512,7 +1515,9 @@ fn bevelled_plate<T: Scalar>(width: f64, phi: f64) -> Result<Body<T>, String> {
 /// about twice the bevel's width whatever the lever (the unit row
 /// `a_wide_wedge_reads_its_chord_under_the_plane_arm`). The body that
 /// would feel it is a knife edge, two faces closing at a small angle
-/// with the closing face in band at its far side; this row builds none.
+/// with the closing face in band at its far side. This row builds none:
+/// such bodies are built by Euler operators and not through the profile
+/// door, and unit `embed/near-run` takes them as its negatives.
 ///
 /// Red if a bevel inside the band builds, or if the built one is not
 /// embedded.

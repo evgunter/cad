@@ -1,0 +1,61 @@
+---
+id: tier-3-refuses-a-filleted-plates-mirror-image-with-its-rows-completed
+kind: issue
+title: tier 3's battery refuses the uneven filleted plate's mirror image with its rows completed (EdgeCertification, the image's FidelityU envelope term), across x = 0 and a generic plane, where the embedding question asked bare reads it Embedded
+status: open
+opened: 2026-12-01
+priority: P1
+cost: M
+---
+
+
+## Finding
+
+Found by EMBED's lane `embed/verdict-read` (PR 7666) on its head
+`44eb3561db`, which holds the landing tip `66370b338c` and main
+`2f92f7ad7b`.
+
+The body is the suite's uneven plate
+(`crates/sweep/tests/self_intersection_proves_injectivity.rs`,
+`one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror`):
+a rounded plate of four different corner radii, every edge filleted at
+`0.1`, at `f64`. Mirrored with `topo::mirror_body` and its rows
+completed (`topo::test_support::completed`), `topo::geometric` (tier 2,
+the session box and tier 3's local battery) refuses the image, first
+finding
+
+`EdgeCertification { edge: EdgeKey(9v1), error: Row { surface: SurfaceKey(1v3), refusal: Image(Some(EnvelopeTerm(FidelityU))) } }`
+
+with the same finding on further edges after it (10v1 to 13v1 and on,
+across several surfaces). It reads so across `x = 0` (through
+`(0, 0, 0)`, normal `(1, 0, 0)`) and across the generic plane through
+`(0.2, −0.1, 0.3)` with normal `(0.3, −0.5, 0.81)`; the row asserts
+both by that first finding.
+
+## Against the closed row
+
+`a-cylinder-rim-on-a-turned-frame-stores-a-rounding-in-its-axial-channel-at-f64`
+(closed 2026-11-25) says the uneven plate mirrored across a generic
+plane "reads `Embedded` now". That is true of the embedding question
+asked bare: on the landing tip the suite's door asks without tier 3,
+and its row pinned `Embedded` for both mirrors. It is not true of tier
+3's battery, which refuses the same completed image, so on a tree where
+the question reads tier 3's verdict (PR 7666) the image has no verdict
+to be asked on.
+
+## Checked beside it
+
+The other mirror images the landing tip holds as `Embedded` are passed
+by tier 3 on the same head, read from the rows, which ask through
+`topo::geometric` or the at-rest finish and fail loudly where tier 3
+refuses: the ring and the half rod on a block, on the grid and off it
+(`the_ring_and_the_block_hold_mirrored_across_a_generic_plane`), and
+the flush union (`a_flush_union_mirrored_across_a_generic_plane_holds`,
+through `sweep::test_support::finished`). The plate is the one image
+refused.
+
+## Not known
+
+Which envelope term's reading fails, and whether the fillet strips'
+re-derived rows or the plate's own are the ones refused (the first
+finding's surface is `1v3`): not traced.

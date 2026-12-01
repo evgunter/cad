@@ -12997,9 +12997,10 @@ mod presentation_rows {
     ///   of a carrier its own edge lies in.
     #[test]
     fn faces_sharing_an_edge_of_the_corner_are_parted_or_refused() {
-        // A half plane's rims lie on one line, so no station of it
-        // stands off either: its run from them is stated, the rims'
-        // length.
+        // A run stated for a boundary that is the shared line alone: a
+        // half plane's rims lie on one line, so tier 3's stations would
+        // read zero from it. Four metres, the rims' length, is what a
+        // face four metres deep would read.
         let half = |(s, b): (Surface<Interval>, Boundary)| {
             (s, b.with_stated_runs(&[edge(1), edge(2)], 4.0))
         };
@@ -25696,8 +25697,7 @@ mod margin_reach_rows {
     /// metre the same sine is five thousand times the band.
     ///
     /// Tier 3's check 4 levers at the farther face's run and reads this
-    /// edge a crease, so the question refuses a body check 4 passed: the
-    /// right verdict at the wrong door
+    /// edge a crease, so the question refuses a body check 4 passed
     /// (`work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`).
     /// Red if the extent is the plate's.
     ///

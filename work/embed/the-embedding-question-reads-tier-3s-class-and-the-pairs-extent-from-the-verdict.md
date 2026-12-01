@@ -63,8 +63,7 @@ margin at the faces' reach, recomputed per cell pair.
    `check-4-levers-a-wedge-at-the-farther-faces-run-…`,
    `check-4s-fold-reads-a-crease-where-a-face-curves-back-…`). Until
    check 4 moves, the question can refuse a body check 4 passed (the
-   flat strip): the right verdict at the wrong door, to be said in the
-   PR. The run is measured across the edge, which HONEONE's
+   flat strip), to be said in the PR. The run is measured across the edge, which HONEONE's
    `the-wedge-reach-counts-a-faces-run-along-its-edge` proposes; if
    that lands otherwise this unit says so on that row.
 
@@ -262,8 +261,8 @@ valid, on the landing branch as here, when this was written: the
 off-grid stepped drum mirrored across a generic plane, at `Interval`,
 between the two faces of one cylinder wall across their seam
 (`a-stepped-drum-mirrored-across-a-generic-plane-refuses-departure-at-interval`).
-With the landing tip `66370b338c` merged it holds (the last pass,
-below).
+With the landing tip `66370b338c` merged it holds, its wall being one
+face there (the last pass, below).
 Class (a), truly inside the band at the narrower face's far side: the
 two fixtures the ruling was weighed on, and no built body. Class (c),
 no bound available: one shape is known and filed, a face bounded by
@@ -327,8 +326,11 @@ After both reviewers' re-reads of `c2286e8e25`; the landing tip
 - "Bodies built off the dyadic grid hold in every pose but one": on
   the merged head the off-grid drum mirrored at `Interval` reads
   `Embedded`; the row pins every pose holding
-  (`bodies_built_off_the_dyadic_grid_hold_in_every_pose`). Which
-  change moved it was not isolated.
+  (`bodies_built_off_the_dyadic_grid_hold_in_every_pose`). Traced:
+  each wall of the drum is one cylinder face on this main, so the pair
+  that refused (a wall's two faces across their seam) is no longer in
+  the body; the four certified pairs are a plane against a cylinder
+  across their rim, by the carrier arm on a zero side.
 - "`a_revolved_cone_holds` (136/47, 152/54)": the cone is one face on
   this tip and reads 3 discharged, 1 certified at both scalars, under
   `one_sine` too; the receipt assertion is gone. `one_sine` is held by
@@ -337,7 +339,8 @@ After both reviewers' re-reads of `c2286e8e25`; the landing tip
   row.
 - The uneven plate's mirror image: tier 3's battery still refuses it
   with its rows completed (`EdgeCertification`, `FidelityU`), across
-  `x = 0` and a generic plane; the pin stands.
+  `x = 0` and a generic plane; the pin stands. Filed on PCERT:
+  `work/pcert/tier-3-refuses-a-filleted-plates-mirror-image-with-its-rows-completed.md`.
 
 **The fold fixture is one body's** (a reflex fold: the folded face's
 sense and its use of the edge reversed), and each row on it asserts
