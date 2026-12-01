@@ -2188,10 +2188,13 @@ fn settled_on_locus<T: Decide + crate::props::AtRestPolicy>(
 /// **The band.** Beside a tangent locus the two carriers part only to
 /// second order, so the edge's residual against `face`'s carrier lies in
 /// the zero band over a strip about the locus, not on the locus alone.
-/// The arms defer an edge exactly when their own reading of that residual
-/// reaches the band somewhere inside it; an edge they deferred that meets
-/// the locus nowhere has come within the strip off the line, a touch the
-/// locus does not place, and keeps its deferral, refusing typed as before.
+/// The arms defer a covered edge where their own reading of that
+/// residual reaches the band somewhere inside it, and in one place where
+/// it cannot read it: a crossing count that refuses (an escalation, or a
+/// root door that does not settle) on an edge with no end on the carrier.
+/// Either way, an edge they deferred that meets the locus nowhere is one
+/// the locus does not place, within the strip off the line or unread, and
+/// keeps its deferral, refusing typed as before.
 ///
 /// `None`, keeping the caller's deferral, where no covering parent was
 /// glued along a locus, where the meeting does not read (the edge running

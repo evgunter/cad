@@ -591,21 +591,27 @@ fn a_flat_cap_tangent_to_a_wall_touches_at_every_op() {
 /// crossing layer's refusal.** [`boss`] bored by `r = 0.1` about
 /// `(1, 0.1 + s, 0.5)`, its vertices off the ruling, against
 /// [`unit_disc`]: the bore's rim passes the ruling at `s` in the cap's
-/// plane, so its least distance from the disc's wall is `s²/2`. Where
-/// that distance is inside the band's escalation width, the rim's
-/// residual reaches the band beside the line while it meets the line
-/// nowhere: every op refuses `CurvedPierceUnsupported`, in both orders,
-/// as the reduction refused it before the line was read
+/// plane, so its least distance from the disc's wall is `s²/2`. The
+/// offsets are the fixed `0`, `3e-5`, `1e-4` and `1e-3`, and two sized at
+/// this ε inside the zero band (`s²/2` a tenth and six tenths of its
+/// width), where the only reading that keeps the refusal is the deferral
+/// the glued line does not meet. Where `s²/2` is inside the band's
+/// escalation width, the rim's residual reaches the band beside the line
+/// while it meets the line nowhere: the union and the common part in both
+/// orders, and both differences, refuse `CurvedPierceUnsupported`, as the
+/// reduction refused it before the line was read
 /// (`work/tang/an-edge-within-the-band-strip-of-a-glued-line-is-not-read-as-a-touch.md`).
-/// Past it the rim clears the wall: each difference returns its operand
-/// and the union answers as the unbored boss's does. At `s = 0` the rim
-/// is tangent to the line in the cap and meets it at one point, read
-/// there.
+/// Past it the rim clears the wall: each difference returns its operand,
+/// the common part is empty, and the union answers as the unbored boss's
+/// does. At `s = 0` the rim is tangent to the line in the cap and meets
+/// it at one point, read there.
 #[test]
 fn a_bore_rim_beside_the_glued_line_refuses_within_the_strip() {
-    let escalate = geom_core::Band::linear(tol()).unwrap().escalate();
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let (zero, escalate) = (band.zero(), band.escalate());
     let vboss = (0.09 - 0.01) * PI;
-    for s in [0.0, 3e-5, 1e-4, 1e-3] {
+    let inside = [(0.2 * zero).sqrt(), (1.2 * zero).sqrt()];
+    for s in [0.0, 3e-5, 1e-4, 1e-3, inside[0], inside[1]] {
         let boss = boss(vec![
             two_arcs(0.0, 0.0, 0.3, PI / 2.0),
             two_arcs(0.0, 0.1 + s, 0.1, 0.0),
@@ -615,6 +621,8 @@ fn a_bore_rim_beside_the_glued_line_refuses_within_the_strip() {
         for (op, got) in [
             ("disc ∪ boss", topo::union(&disc, &boss, tol())),
             ("boss ∪ disc", topo::union(&boss, &disc, tol())),
+            ("disc ∩ boss", topo::intersect(&disc, &boss, tol())),
+            ("boss ∩ disc", topo::intersect(&boss, &disc, tol())),
             ("disc ∖ boss", topo::subtract(&disc, &boss, tol())),
             ("boss ∖ disc", topo::subtract(&boss, &disc, tol())),
         ] {
@@ -623,6 +631,14 @@ fn a_bore_rim_beside_the_glued_line_refuses_within_the_strip() {
                 assert!(
                     matches!(got, Err(topo::BooleanError::CurvedPierceUnsupported { .. })),
                     "{label}: within the strip, the crossing layer's refusal, got {:?}",
+                    got.map(|_| ())
+                );
+                continue;
+            }
+            if op.contains('∩') {
+                assert!(
+                    matches!(got, Ok(BooleanResult::Empty)),
+                    "{label}: empty, got {:?}",
                     got.map(|_| ())
                 );
                 continue;
@@ -657,15 +673,17 @@ fn a_bore_rim_beside_the_glued_line_refuses_within_the_strip() {
 }
 
 /// **A material crescent the locus reading reaches refuses typed at the
-/// result gate**, naming the cusp edges it owes. Two poses whose
-/// difference leaves the crescents between the walls material: a disc
-/// `r = 2` about the origin less a disc `r = 0.8` about `(1.2, 0)` over
-/// `z ∈ [0.25, 0.75]`, tangent inside it along the ruling through
-/// `(2, 0)`; and a disc `r = 2` about the origin less a unit disc about
-/// `(1, 0)` over the same height, its caps coplanar. Neither has a vertex
-/// on the ruling. At rest and turned, each difference refuses
-/// `ResultInvalid` with `CuspEdgesMissing` alone: the line owes two
-/// coincident cusp edges, which no arm builds
+/// result gate.** Two poses whose difference leaves the crescents between
+/// the walls material: a disc `r = 2` about the origin less a disc
+/// `r = 0.8` about `(1.2, 0)` over `z ∈ [0.25, 0.75]`, tangent inside it
+/// along the ruling through `(2, 0)`; and a disc `r = 2` about the origin
+/// less a unit disc about `(1, 0)` over the same height, its caps
+/// coplanar. Neither has a vertex on the ruling, and nothing divides the
+/// inner wall, so the walls' face–face record lands. At rest and turned,
+/// each difference refuses `ResultInvalid` on that record alone: the
+/// finish's record reading finds the crescent material
+/// (`ContactContradicted`, the tangent table's `Overlap` row). The line
+/// owes two coincident cusp edges, which no arm builds
 /// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 #[test]
 fn a_material_crescent_the_reading_reaches_refuses_typed() {
@@ -698,9 +716,18 @@ fn a_material_crescent_the_reading_reaches_refuses_typed() {
                 matches!(
                     &got,
                     Err(topo::BooleanError::ResultInvalid { findings })
-                        if matches!(findings.as_slice(), [ValidationError::CuspEdgesMissing { .. }])
+                        if matches!(
+                            findings.as_slice(),
+                            [ValidationError::ContactContradicted {
+                                verdict: topo::ContactVerdict::Tangent(topo::TangentRuling::Row {
+                                    row: topo::TangentRow::Overlap,
+                                    ..
+                                }),
+                                ..
+                            }]
+                        )
                 ),
-                "{label}: the missing cusp edges, got {:?}",
+                "{label}: the gate refuses the record on its material crescent, got {:?}",
                 got.map(|_| ())
             );
         }

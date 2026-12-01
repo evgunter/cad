@@ -9,9 +9,9 @@
 //! - Where the box reaches past both rims, the touch line runs rim to
 //!   rim, and each op builds at its closed form, the touch a line of
 //!   no volume: `∪` the sum, `∩` empty, `∖` the operand. The union's
-//!   two solids touch along the line, and its tier 3′ census reads
-//!   them `CensusUndecidable { MayOverlap }`: it cannot yet tell
-//!   whether a curved face of one touches the other.
+//!   two solids touch along the line, recorded, and its tier 3′ census on
+//!   those records ends at most at the curved cross-solid backstop: it
+//!   cannot yet tell whether a curved face of one touches the other.
 //! - Where the box's face ends inside the wall, the touch line ends on
 //!   the wall at the box's edges, which cross it with no vertex there:
 //!   the crossing layer reads each where it meets the line the glue
@@ -23,8 +23,7 @@ use geom_core::{Point2, Point3, Tol};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
 use topo::{
-    AtRestBody, BooleanError, BooleanResult, ContactRecords, Undecidable, ValidationError,
-    intersect, subtract, union, validate_pseudomanifold,
+    AtRestBody, BooleanError, BooleanResult, intersect, subtract, union, validate_pseudomanifold,
 };
 
 fn tol() -> Tol {
@@ -100,21 +99,31 @@ fn every_op_at_its_closed_form(y: (f64, f64), z: (f64, f64)) {
         ("cylinder ∪ box", union(&cyl, &tool, tol())),
         ("box ∪ cylinder", union(&tool, &cyl, tol())),
     ] {
-        let u = body(r, op);
-        membership::holds_short_of_tier_3_prime(op, &u, CYL + size, &union_region(), lattice, 9);
-        let census = validate_pseudomanifold(&u, &ContactRecords::default(), tol());
-        let Err(errors) = &census else {
-            panic!("{op}: the census decides the line touch: {census:?}");
+        let Ok(BooleanResult::Body(u)) = r else {
+            panic!("{op}: {r:?}");
         };
+        membership::holds_short_of_tier_3_prime(
+            op,
+            &u.body,
+            CYL + size,
+            &union_region(),
+            lattice,
+            9,
+        );
+        // C7: the touch is recorded, the wall and the box's face meeting
+        // through their interiors, and 3′ on those records ends at most at
+        // the census's curved cross-solid backstop.
         assert!(
-            errors.iter().all(|e| matches!(
-                e,
-                ValidationError::CensusUndecidable {
-                    reason: Undecidable::MayOverlap,
-                    ..
-                }
-            )),
-            "{op}: {errors:?}"
+            u.contacts().face_face().count() >= 1,
+            "{op}: the touch's face–face record, got {:?}",
+            u.contacts()
+        );
+        let census = validate_pseudomanifold(&u.body, u.contacts(), tol());
+        assert!(
+            census.as_ref().err().is_none_or(|errors| {
+                crate::common::touch_union::only_the_census_frontier(&u.body, errors)
+            }),
+            "{op}: 3′ on its records: {census:?}"
         );
     }
     for (op, r, want, region) in [

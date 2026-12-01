@@ -42,3 +42,7 @@ the ruling at `s`
 Read such an edge as a touch at its nearest approach to the line, with
 the margin that decided it in the band, or decide that it stays a
 refusal and say so in C7's terms. The pin turns either way.
+
+## A second case (PR 7936's second review, NOTE-1)
+
+The strip is read only where the edge meets the line nowhere. An edge that does meet the line, at a point that lands outside the partner face (`Landing::Out`) at a shallow angle, can still pass within the strip beside the line inside the face's trim. `touch_on_glued_locus` answers no event there, without reading the strip. No row reaches it today. It belongs with this row's reading.

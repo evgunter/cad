@@ -67,9 +67,15 @@ on a material crescent.
   `a-material-crescent-tangent-line-builds-two-coincident-cusp-edges`'s
   item 1. In this pose there is no line to cut, only a pairing to choose.
 - **Pose dependence.** The same pair posed with no vertex on the line
-  (fat `(0, 2) r 2`, thin `(0, 1) r 1`, flush or protruding) refuses
-  `CurvedPierceUnsupported` at every op, which is
-  `a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce`.
+  (fat `(0, 2) r 2`, thin `(0, 1) r 1`, flush or protruding) no longer
+  refuses at the crossing layer: PR 7936 reads the rims' touches off the
+  glued line. Its union, common part and thin ∖ fat build at their
+  closed forms with no record, and fat ∖ thin, the material crescent,
+  refuses typed: `CarryRefused` where the thin disc protrudes and the
+  join divides its wall, and the result gate's `ContactContradicted`
+  (the `Overlap` row) where the caps are flush
+  (`sweep/tests/face_face_touch.rs`
+  `a_nested_disc_with_its_vertices_off_the_line_answers_but_its_crescent`).
 
 ## Owed
 

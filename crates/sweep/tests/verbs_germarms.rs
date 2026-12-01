@@ -646,12 +646,7 @@ fn a_bar_tangent_to_the_wall_answers_at_its_closed_forms() {
     }
     let got = topo::subtract(&bar, &pipe, tol);
     assert!(
-        matches!(&got, Err(BooleanError::CarryRefused { .. }))
-            || matches!(
-                &got,
-                Err(BooleanError::ResultInvalid { findings })
-                    if matches!(findings.as_slice(), [topo::ValidationError::CuspEdgesMissing { .. }])
-            ),
+        matches!(&got, Err(BooleanError::CarryRefused { .. })),
         "bar ∖ pipe: the material crescent's refusal, got {got:?}"
     );
 }

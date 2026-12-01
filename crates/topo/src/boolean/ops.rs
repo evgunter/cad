@@ -6591,31 +6591,6 @@ impl<'a> Held<'a> {
         }
     }
 
-    /// **No face–face record of one solid's two faces leaves its
-    /// crescent material** ([`crate::census::cusp_edges_missing`]): a
-    /// tangent line between two faces of one solid with material on both
-    /// sides owes two coincident cusp edges, which no arm builds (C7), so
-    /// a result that carries the record in their place refuses, naming
-    /// them. [`BooleanError::ResultInvalid`].
-    fn cusps<T: Decide + AtRestPolicy>(
-        &self,
-        body: &Body<T>,
-        band: Band,
-    ) -> Result<(), BooleanError> {
-        for (x, y) in self.contacts.face_face() {
-            let solid = body.solid_of_face(x);
-            if solid.is_none() || solid != body.solid_of_face(y) {
-                continue;
-            }
-            if let Some(finding) = crate::census::cusp_edges_missing(body, x, y, band) {
-                return Err(BooleanError::ResultInvalid {
-                    findings: crate::NotFinished::new(vec![finding]),
-                });
-            }
-        }
-        Ok(())
-    }
-
     /// **No shell holds both faces of a carried area record**
     /// ([`crate::contact::area_record`]). Two pieces an operand held
     /// apart over an area, joined into one solid elsewhere, lie on each
@@ -6701,7 +6676,6 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
         crate::finish::Fed::Read(e) => BooleanError::Pieces(e),
     })?;
     held.apart(&body)?;
-    held.cusps(&body, band)?;
     #[cfg(feature = "door-tier3-meter")]
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
