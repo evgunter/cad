@@ -2,12 +2,13 @@
 id: diameter-levers-of-a-datum-read-at-a-point
 kind: unit
 title: a datum read at a point is levered by a span's diameter or chord (edge_extent_inf/sup, or a two-point read through the point doors), not by its reach from that point
-status: review
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: H
 branch: oneround/reach-from-the-read-point
 pr: 7661
+closed: 2026-12-01
 ---
 
 Found by `oneround/unsourced-unions` (PR 7294). Its review found the router (`curve_pair::pose`) and the ring path's crossing levers (`ring_path::spline_crossings`) levering a datum read at one point by a diameter or a chord. That PR moved them to the span's reach from the point (`edge_reach_bounds`, `cover::piece_reach_bounds`):
@@ -118,3 +119,13 @@ The differential needs re-taking per caller, as PR 7294 did for the router.
     - `vtxfac::mint_node`, which is handed `held.lever()`.
 
     It is the same record as `join.rs`'s `bool_join_foot_heading` above.
+
+## Closed (2026-12-01, PR 7661)
+
+Part one. The sites that read a datum at one point and levered it at a span's diameter or chord now lever it at the span's reach from that point, read from below where a definite sign is claimed and from above for a Zero: the router's two levers, `spline_crossings`' three arms, the ring path's pieces, the trace's crossings on a ray and on an arc (`arc_reach`), the import's vertex root (on the chosen carrier over the printed edge's span), and the Newton root's graze, where a sine that is no number is now an unsupported root and a reach that is no number escalates.
+
+What is left, each on its own row:
+
+- part two, the spline lanes that lever each sample's transversality at the span's diameter: `spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter`;
+- the sites named and not converted (`boolean::zip`'s one-vertex seam, `node.rs`'s second reader of `PairSection.lever`), listed in the section above;
+- a crossing's sense on an arc is a definite sign levered at a chord from the crossing, which is the curved-edge class: `a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray` and the fork on PR 7948.
