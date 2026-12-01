@@ -449,6 +449,15 @@ pub struct DocSession {
     /// taken yet ([`DocSession::take_landed_withdrawals`]). A landing is
     /// not an operation, so its withdrawals ride no [`OpOutcome`].
     landed_withdrawals: Vec<crate::display::PruneReport>,
+    /// **The frames an opened document's saved layout holds**, kept
+    /// until the first landing that answers that document: a frame
+    /// belongs to its space while the space is shown, which is the
+    /// landed run's to say ([`DocSession::run_standing`]), so they are
+    /// judged under that run's standing and not before it lands.
+    held_layout: Option<Vec<crate::layout::SavedFrame>>,
+    /// What restoring [`DocSession::held_layout`] at a landing dropped
+    /// and nobody has taken yet ([`DocSession::take_landed_layout`]).
+    landed_layout: Vec<LayoutReport>,
     /// **The frames "Add part…" gestures write**, by the history state
     /// each gesture's action made: measured once the evaluation answering
     /// the insert lands, taken back by that state's undo and written
@@ -783,6 +792,11 @@ impl<'a> Current<'a> {
         &self.run.doc
     }
 
+    /// The run's standing ([`DocSession::run_standing`]).
+    pub fn run_standing(self) -> &'a crate::world::RunStanding {
+        &self.run.standing
+    }
+
     /// The run's advisory-check report ([`DocSession::checks`]).
     pub fn checks(self) -> Option<&'a ChecksReport> {
         self.run.checks.as_ref()
@@ -850,6 +864,10 @@ impl<'a> Current<'a> {
 /// sit beside a gather refusal. That is all the shape rules out.
 struct LandedRun {
     evaluation: Arc<Evaluation<f64>>,
+    /// Which nodes [`LandedRun::evaluation`] leaves without a value,
+    /// taken once at landing: what the picture reads
+    /// ([`DocSession::run_standing`]).
+    standing: crate::world::RunStanding,
     /// The resolver [`LandedRun::evaluation`] resolved through.
     resolver: Option<Arc<dyn PartResolver>>,
     /// The document [`LandedRun::evaluation`] answers.
@@ -945,6 +963,7 @@ impl core::fmt::Debug for LandedRun {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self {
             evaluation: _,
+            standing: _,
             resolver: _,
             doc: _,
             generation,
@@ -1166,6 +1185,8 @@ impl DocSession {
             path: None,
             display: DisplayState::new(),
             landed_withdrawals: Vec::new(),
+            held_layout: None,
+            landed_layout: Vec::new(),
             inserts: std::collections::BTreeMap::new(),
             resolver: None,
             notation: Notation::DEFAULT,
@@ -1554,6 +1575,19 @@ impl DocSession {
         Some(self.derived.landed.as_ref()?.evaluation.as_ref())
     }
 
+    /// **The landed run's standing** ([`crate::world::RunStanding`]): what
+    /// every reader of the picture reads its readers' values from, so
+    /// the picture is the landed run's whatever the shown document is.
+    /// No node lacks a value before a run has landed.
+    pub fn run_standing(&self) -> crate::world::RunStanding {
+        self.derived
+            .landed
+            .as_ref()
+            .map_or_else(crate::world::RunStanding::healthy, |run| {
+                run.standing.clone()
+            })
+    }
+
     /// The most recent evaluation, shared.
     pub fn evaluation_arc(&self) -> Option<&Arc<Evaluation<f64>>> {
         Some(&self.derived.landed.as_ref()?.evaluation)
@@ -1698,7 +1732,7 @@ impl DocSession {
 
     /// The display snapshot the scene and pick paths consume.
     pub fn display_view(&self) -> DisplayView {
-        self.display.view(self.doc())
+        self.display.view(self.doc(), &self.run_standing())
     }
 
     /// **Every show/hide toggle** ([`crate::display::Toggles`]), read
@@ -1706,7 +1740,8 @@ impl DocSession {
     /// decides against ([`SessionOp::SetBodyOn`]), so what a checkbox
     /// shows and what its click does read one document.
     pub fn toggles(&self) -> crate::display::Toggles {
-        self.display.toggles(self.committed_doc())
+        self.display
+            .toggles(self.committed_doc(), &self.run_standing())
     }
 
     /// The directory this session resolves part references against —
@@ -1778,7 +1813,12 @@ impl DocSession {
     /// kept (`DocSession::offers`).
     pub fn placement_offers(&self, node: RecipeNodeId) -> PlacementOffers {
         self.offers.get_or(self.generation, &node, || {
-            crate::frame::placement_offers(self.committed_doc(), node, self.tol)
+            crate::frame::placement_offers(
+                self.committed_doc(),
+                &self.run_standing(),
+                node,
+                self.tol,
+            )
         })
     }
 
@@ -2171,6 +2211,7 @@ impl DocSession {
         // The landed pair and its verdicts become the session's as ONE
         // value, which is the same value `Derived::none` clears.
         self.derived.landed = Some(LandedRun {
+            standing: crate::world::RunStanding::of(&done.evaluation),
             evaluation: done.evaluation,
             resolver: self.requested_resolver.clone(),
             doc: Arc::clone(&self.requested_doc),
@@ -2190,13 +2231,27 @@ impl DocSession {
         // still cancel — discards nothing committed.
         if let Some(run) = self.derived.landed.as_ref() {
             let eval = run.evaluation.as_ref();
+            let standing = &run.standing;
             let report = if *self.requested_doc == *self.history.doc() {
-                self.display.prune(&self.requested_doc, Some(eval))
+                self.display
+                    .prune(&self.requested_doc, standing, Some(eval))
             } else {
-                self.display.prune_structural(&self.requested_doc, eval)
+                self.display
+                    .prune_structural(&self.requested_doc, standing, eval)
             };
             if !report.is_empty() {
                 self.landed_withdrawals.push(report);
+            }
+            if *self.requested_doc == *self.history.doc()
+                && let Some(frames) = self.held_layout.take()
+            {
+                let dropped = self.display.restore(&self.requested_doc, standing, &frames);
+                if !dropped.is_empty() {
+                    self.landed_layout.push(LayoutReport {
+                        dropped,
+                        ..LayoutReport::default()
+                    });
+                }
             }
             if *self.requested_doc == *self.history.doc() {
                 // Each insert on the path whose frame is not measured yet,
@@ -2222,7 +2277,7 @@ impl DocSession {
                     let Some(insert) = self.inserts.get_mut(&state) else {
                         continue;
                     };
-                    let view = self.display.view(&self.requested_doc);
+                    let view = self.display.view(&self.requested_doc, standing);
                     let frame = crate::pickindex::clear_of_drawn(
                         &self.requested_doc,
                         eval,
@@ -2248,6 +2303,14 @@ impl DocSession {
     /// reports an operation's [`OpOutcome::withdrawn`].
     pub fn take_landed_withdrawals(&mut self) -> Vec<crate::display::PruneReport> {
         core::mem::take(&mut self.landed_withdrawals)
+    }
+
+    /// **The saved frames a landing could not restore**, and nobody has
+    /// taken yet: an opened document's layout is restored at the first
+    /// landing that answers it ([`DocSession::held_layout`]), which is
+    /// no operation, so its drops ride no [`OpOutcome`].
+    pub fn take_landed_layout(&mut self) -> Vec<LayoutReport> {
+        core::mem::take(&mut self.landed_layout)
     }
 
     /// Perform one operation.
@@ -2414,7 +2477,10 @@ impl DocSession {
             SessionOp::Save(path) => self.save(&path),
             SessionOp::SaveAsNewDocument(path) => self.save_as_new_document(&path),
             SessionOp::SetBodyOn { node, on } => {
-                match self.display.set_body_on(self.history.doc(), node, on) {
+                match self
+                    .display
+                    .set_body_on(self.history.doc(), &self.run_standing(), node, on)
+                {
                     Ok(()) => OpOutcome::default(),
                     Err(fault) => OpOutcome::refused(Refusal::Display(fault)),
                 }
@@ -2431,23 +2497,41 @@ impl DocSession {
             SessionOp::BeginFreeMove { node } => {
                 // `space_evaluation` over the two fields it reads: the
                 // display state beside them is borrowed mutably.
+                let standing = self.run_standing();
                 let eval = space_evaluation(&self.derived, &self.history);
-                match self.display.begin_free_move(self.history.doc(), eval, node) {
-                    Ok(()) => OpOutcome::default(),
-                    Err(fault) => OpOutcome::refused(Refusal::Display(fault)),
-                }
-            }
-            SessionOp::PreviewFreeMove { node, frame } => {
                 match self
                     .display
-                    .preview_free_move(self.history.doc(), node, frame)
+                    .begin_free_move(self.history.doc(), &standing, eval, node)
                 {
                     Ok(()) => OpOutcome::default(),
                     Err(fault) => OpOutcome::refused(Refusal::Display(fault)),
                 }
             }
+            SessionOp::PreviewFreeMove { node, frame } => {
+                let standing = self.run_standing();
+                let eval = space_evaluation(&self.derived, &self.history);
+                match self.display.preview_free_move(
+                    self.history.doc(),
+                    &standing,
+                    eval,
+                    node,
+                    frame,
+                    self.tol,
+                ) {
+                    Ok(()) => OpOutcome::default(),
+                    Err(fault) => OpOutcome::refused(Refusal::Display(fault)),
+                }
+            }
             SessionOp::CommitFreeMove { node } => {
-                match self.display.commit_free_move(self.history.doc(), node) {
+                let standing = self.run_standing();
+                let eval = space_evaluation(&self.derived, &self.history);
+                match self.display.commit_free_move(
+                    self.history.doc(),
+                    &standing,
+                    eval,
+                    node,
+                    self.tol,
+                ) {
                     Ok(()) => OpOutcome::default(),
                     Err(fault) => OpOutcome::refused(Refusal::Display(fault)),
                 }
@@ -3407,7 +3491,9 @@ impl DocSession {
         // too — an undo past a re-target does NOT resurrect a
         // discarded frame (the value is gone, not parked), and a redo
         // over one discards the frame of the space it empties.
-        let pruned = self.display.prune(self.history.doc(), None);
+        let pruned = self
+            .display
+            .prune(self.history.doc(), &self.run_standing(), None);
         self.request_eval();
         OpOutcome::from_prune(pruned)
     }
@@ -3440,11 +3526,13 @@ impl DocSession {
         }
     }
 
-    /// **Put back the frames the opened document's saved layout holds**
-    /// ([`layout::read`], [`DisplayState::restore`]), after
-    /// [`DocSession::clear_for_new_document`] dropped the outgoing
-    /// document's. A layout written for another document restores
-    /// nothing; no layout restores nothing and says nothing.
+    /// **Read the opened document's saved layout** ([`layout::read`]),
+    /// after [`DocSession::clear_for_new_document`] dropped the outgoing
+    /// document's: what it skipped or could not read is answered now, and
+    /// its frames are held for the first landing that answers the
+    /// document ([`DocSession::held_layout`], [`DisplayState::restore`]).
+    /// A layout written for another document restores nothing; no layout
+    /// restores nothing and says nothing.
     fn restore_layout(&mut self, path: &Path) -> LayoutReport {
         let document = self.history.doc().id();
         match layout::read(path) {
@@ -3458,11 +3546,13 @@ impl DocSession {
                 }),
                 ..LayoutReport::default()
             },
-            Ok(Some((saved, skipped))) => LayoutReport {
-                dropped: self.display.restore(self.history.doc(), &saved.frames),
-                skipped,
-                fault: None,
-            },
+            Ok(Some((saved, skipped))) => {
+                self.held_layout = Some(saved.frames);
+                LayoutReport {
+                    skipped,
+                    ..LayoutReport::default()
+                }
+            }
             Err(fault) => LayoutReport {
                 fault: Some(fault),
                 ..LayoutReport::default()
@@ -3477,7 +3567,9 @@ impl DocSession {
     fn save_layout(&self, path: &Path) -> LayoutReport {
         let saved = Layout {
             document: self.history.doc().id(),
-            frames: self.display.saved_frames(self.history.doc()),
+            frames: self
+                .display
+                .saved_frames(self.history.doc(), &self.run_standing()),
         };
         LayoutReport {
             fault: layout::write(path, &saved).err(),
@@ -3619,6 +3711,8 @@ impl DocSession {
         // A landing's report names the outgoing document's nodes, which
         // the incoming one cannot speak (`DisplayState::clear`).
         self.landed_withdrawals.clear();
+        self.held_layout = None;
+        self.landed_layout.clear();
         // History ids are arena positions of the outgoing history.
         self.inserts.clear();
         self.forget_priced_delete();
@@ -5443,7 +5537,9 @@ impl DocSession {
         } = staged;
         let committed = edits.clone();
         self.history.commit_group(edits, doc);
-        let pruned = self.display.prune(self.history.doc(), None);
+        let pruned = self
+            .display
+            .prune(self.history.doc(), &self.run_standing(), None);
         self.request_eval_from(seed);
         OpOutcome {
             committed,
@@ -6783,6 +6879,8 @@ impl core::fmt::Debug for DocSession {
             path,
             display: _,
             landed_withdrawals: _,
+            held_layout: _,
+            landed_layout: _,
             inserts: _,
             resolver,
             notation,

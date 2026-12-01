@@ -2379,12 +2379,14 @@ not a derived layout beside it). A save keeps every committed display
 frame in a layout file beside the document (`crate::layout`:
 `part.pncad.layout`), outside the document's bytes, its content pin and
 its evaluation, and an open restores them, so a reopened document draws
-its parts where they were drawn. Each saved frame carries a witness, a
-node drawn in its space at the save: a frame is restored while its
-space is shown (the one rule a held frame is asked by, DI5) and its
-witness still stands in it, which is what tells the space apart from
-another minted under the same id after an undo
-(`DisplayState::restore`). Any other frame is dropped and said, by the
+its parts where they were drawn. Each saved space frame carries a
+witness, a node drawn in its space at the save: a frame is restored
+while its space is shown (the one rule a held frame is asked by, DI5)
+and its witness still stands in it, which is what tells the space apart
+from another minted under the same id after an undo
+(`DisplayState::restore`). A saved free profile's frame carries none,
+since a node id names one authored node across history (DI1): it is
+restored while the node is live and still a free profile. Any other frame is dropped and said, by the
 names the saving document gave it. The file is read as the preferences
 are: a key the viewer does not know, or a frame it cannot read, is
 skipped and said while the rest applies; a layout of another document
@@ -2394,12 +2396,28 @@ through the API or `docio` over a file the viewer saved leaves that
 file's layout in place, and the next open restores it by the same rule.
 Hides and shows are not saved.
 
-A free-move frame is display state keyed by a shown space's `Space`
-variable and moves every body and outline drawn in it, the outline
-drawn and picked under the one map (`DisplayView::outline`), which
-composes the placement editor's carry of the copy showing it as the
-copy's body does; it is dropped when the space
-is no longer shown or is gone (`display::space_check`, IDENTITY DI5).
+A free-move frame is display state keyed by the picture it moves
+(`display::FrameKey`, IDENTITY DI5): a shown space's `Space` variable,
+moving every body and outline drawn in it, or a free profile's node,
+moving its outline alone. A free profile stands in no space, since each
+construction that reads it lifts it into coordinates of its own, so a
+move of it moves no body, and a move of the space a body built from it
+is in leaves it. An outline is drawn and picked under the one map
+(`DisplayView::outline`, `DisplayView::outline_map`), which composes the
+placement editor's carry of the copy showing it as the copy's body
+does, and a profile's edit preview is drawn on the plane that map
+carries the profile's plane to (`sketch::carried_plane`), so opening
+the edit leaves it where it was drawn. A space's frame is dropped when
+the space is no longer shown or is gone; a free profile's when the node
+is deleted or undone past, or when it is drawn on a frame in a space,
+after which it moves with that space (`display::frame_check`). Nothing
+is free-moved outside the session box (Ev, PR 7793): a preview, or a
+commit over a document an edit changed since, that would carry a
+picture past it is refused (`DisplayFault::PastSessionBox`), each body
+drawn in the picture asked by the door a move of a body asks
+(`topo::session_box_at`) and each outline by the box's decision over
+points bounding its reach from above, an arc by the cube about its
+centre (`topo::points_in_session_box`).
 The frame the "Add part…" gesture writes belongs to that gesture's
 history step: it is measured once the evaluation answering the insert
 lands (`pickindex::clear_of_drawn`), taken back by the step's undo and
@@ -2409,9 +2427,9 @@ the frame the other spaces move against: a frame on it would be the
 camera a second time, so the probe refuses it
 (`AdmissionFault::InTheWorld`). Any other shown space under a pick is
 admitted, whatever kind of node drew it, an outline in it included: a
-free-move opened on an outline moves the space it is drawn in. A free
-profile is in no space and refuses (`AdmissionFault::InNoSpace`), and
-an outline shown through copies into two spaces or more is in no one
+free-move opened on an outline moves the space it is drawn in, and one
+opened on a free profile moves the profile alone. An outline shown
+through copies into two spaces or more is in no one
 of them, the world among them included: a free-move would move one of
 its drawings and leave the other, so it refuses naming the spaces
 (`AdmissionFault::DrawnInSpaces`, the same refusal a new datum's space
