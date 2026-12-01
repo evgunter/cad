@@ -454,7 +454,10 @@ const JUNCTION_OPEN: [(f64, u8, f64, f64); 2] = [(0.7, 3, 3e-4, 0.3), (0.95, 3, 
 /// belly (`geom::Height::roots_from`): its section's bits moved, and the
 /// pose refuses at the pcurve's map residual where it refused at its end
 /// as a kernel limitation, a refusal at another rung.
-const MAP_RESIDUAL: [((f64, u8, f64, f64), (f64, f64)); 2] = [
+/// A pose of [`AXIAL`] beside the margin range its escalation is pinned in.
+type PinnedMargin = ((f64, u8, f64, f64), (f64, f64));
+
+const MAP_RESIDUAL: [PinnedMargin; 2] = [
     ((0.7, 2, 3e-5, 0.3), (3.5e-12, 3.8e-12)),
     ((0.95, 2, 1e-4, 0.5), (1.7e-12, 1.9e-12)),
 ];
