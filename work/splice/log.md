@@ -1765,3 +1765,7 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **The merge with main:** main's new plane gate (`extremes_residual_as`) is shared by the pose and stage (a).
   - **The other reds:** all main's and filed on GREEN (cone frame census, torus ring rows, prism corner, `recourse_roster`, `offer_rows`, `square_search`, the tools baseline census).
   - **The review** waits on Ev's rule-12 answer.
+- 2026-12-01 17:27Z — **Both open PRs conflict with main.**
+  - **PR 7923:** its lane was asked to merge main.
+  - **PR 7920:** it has no live lane, because the Fable implementer stopped at the limit. Its conflict is left for the fix pass, which merges main first.
+  - **Both still wait on Ev's rule-12 answer.** Check-ins stop here; Ev's next message restarts the session.
