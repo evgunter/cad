@@ -2333,3 +2333,33 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - R1's runs were badly limited by the disk: the box is at 2 GB free. The ci table, M8 and M10 did not run.
   - My cleanup of four stale merged-unit clones (~4 GB) was refused by the auto-mode classifier. The running reviewers were told to keep one target each with debuginfo off.
   - Holding adjudication for R2.
+- 2026-12-01 16:00 — **U4c review (Fable): NOT-MERGEABLE-AS-IS.**
+  - MAJOR 1: the bisector lever is swapped: 2|â×n̂|, not 2|â·n̂|. Demonstrated off 90°, where a rim reads `Lies` and trips `held.rs`'s debug_assert. My C5 wording carried the error.
+  - MAJOR 2: the step-export plate-top pin moved to exactly 1.0.
+  - MINORs:
+    - the fallback rows are red at 1e-6;
+    - the fallback answers `Off` for an on-carrier circle at ≥1e9 m;
+    - m10 was not re-taken;
+    - M10 is killable.
+  - NOTEs: the crescent's stretch terms are inert; a graze; `MeetingKind`; an arm dead at the default K.
+  - Rubric 3 / 3 / 2. Fix list F1–F8 sent. The same reviewer confirms.
+- 2026-12-01 16:30 — **Container restart.** The S6 review and S3a R2 finished before it; their reports were recovered from the transcripts. The disk is back to 46 GB free.
+- **U4c rulings:**
+  - F2: re-pin to exactly 1.0, with an A/B entry in the doc and a "fact surfaced" section in the body, after the main check and the golden check.
+  - F8a: the arm is kept, as it is reachable at K<2.
+  - m10: re-take, including main's die move. Main is itself red on the pin.
+- **S6 review (Opus): APPROVE-WITH-FIXES**, rubric 4 / 3 / 4.
+  - MINOR: the stated order is unpinned (mutants REV and SPLIT green); the chamfer probe at d=0.5 becomes the row.
+  - Also: the `frame_along` naming, and an issue for the frame order.
+  - Fix list sent.
+- **S3a R2 (Fable): NOT-MERGEABLE-AS-IS.**
+  - Bilateral MAJOR with R1: the import's section is read at the file band while derived radii are minted on the run band. R2 demonstrated r=5e-4 building where main refused.
+  - Ruling: import mints every radius, stated and derived, on the FILE band, as one decision. A derived radius in the band refuses typed.
+  - Other findings:
+    - the new K name, both reviewers;
+    - snap re-mints;
+    - the band and row are unpinned for 4 producers (O6, O7, O9-11, O14 green);
+    - deviation 7's deleted rows (re-home or file each);
+    - unreachable refusals typed as input limits (make them invariants);
+    - the claim-5 counter is vacuous.
+  - Fix list F1–F8 sent. Both reviewers confirm.
