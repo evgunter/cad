@@ -518,16 +518,26 @@ impl GraftIn {
     }
 }
 
-impl From<GraftIn> for super::NodeErrorKind {
-    /// The refusal as an operation that grafts the copy raises it.
-    fn from(refusal: GraftIn) -> Self {
-        match refusal {
-            GraftIn::Motion(e) => Self::Motion(e),
-            GraftIn::Moved(findings) => Self::NotFinished { findings },
-            GraftIn::Graft(e) => Self::Boolean(*e),
-            GraftIn::Carry(refusal) => Self::Naming(crate::names::NamingError::Emission {
-                what: GraftIn::lost(&refusal),
-            }),
+impl GraftIn {
+    /// **The refusal as an operation that grafts `copy` raises it**: a
+    /// graft's site is read with its operand A the aggregate being built
+    /// and its B the copy.
+    pub(crate) fn refused<T: geom_core::Real>(
+        self,
+        copy: super::site::Side<'_, T>,
+    ) -> super::NodeErrorKind {
+        match self {
+            Self::Motion(e) => super::NodeErrorKind::Motion(e),
+            Self::Moved(findings) => super::NodeErrorKind::NotFinished { findings },
+            Self::Graft(error) => super::NodeErrorKind::Boolean {
+                site: super::Site::of(super::site::of_pair(&error, super::site::Side::Built, copy)),
+                error,
+            },
+            Self::Carry(refusal) => {
+                super::NodeErrorKind::Naming(crate::names::NamingError::Emission {
+                    what: Self::lost(&refusal),
+                })
+            }
         }
     }
 }
