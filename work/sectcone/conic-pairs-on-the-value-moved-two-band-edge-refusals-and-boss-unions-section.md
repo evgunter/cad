@@ -78,3 +78,11 @@ the reason, and drop `pinned_red` where it is used. Where it is wrong,
 fix the reader. Reproduce with
 `cargo nextest run -p sweep --ignore-default-filter -E 'test(=bisector_nodes::the_near_node_poses_at_the_witness_band) | test(=section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds)'`.
 Each pin then fails with "and it passed" once its row is fixed.
+
+## Note (2026-12-01, GERM U4c, PR 7818)
+
+`m10_p_fence::the_interval_corpus_holds_sectcones_move_unjudged` was
+re-taken for U4c, where the planar lane reads `cross`. 152 points in
+eight documents moved. Every one is now an enclosure inside the one it
+had, and no outcome or `f64` bit moved. SECTCONE's move stays in the
+pin, still unjudged.

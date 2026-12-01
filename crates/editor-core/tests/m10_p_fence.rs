@@ -397,7 +397,11 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
 /// unjudged, and SECTCONE owes the judgement
 /// (`work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`).
 /// Once that row closes, this pin goes and the row above carries the
-/// fence.
+/// fence. GERM U4c (the planar lane reads `cross`) re-took it: 152
+/// points of eight documents (`heat_sink`, the `nested_islands`
+/// trio, `crossing_slots`, `corner_table`, `boss_union`,
+/// `plate_param`) moved, each to an enclosure inside the one it had,
+/// with no outcome and no `f64` bit moving.
 #[test]
 fn the_interval_corpus_holds_sectcones_move_unjudged() {
     use geom_core::{Bounds, Interval};
@@ -413,7 +417,7 @@ fn the_interval_corpus_holds_sectcones_move_unjudged() {
     println!("m10-p fence interval id-free: {got:016x?}");
     assert_eq!(
         got,
-        (0x2117_b45f_75c9_f3a9, 0x7136_869f_d6e7_95bd),
+        (0xc6b3_67c6_30e8_96ff, 0xd10c_7764_74e0_2cfb),
         "the corpus's Interval geometry moved"
     );
 }
