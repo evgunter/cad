@@ -16,14 +16,19 @@
 //! tool's fused material (`nary::cut_by_material`); a refusal it raises
 //! has its `B` side read back to the tool's keys
 //! ([`BooleanError::read_back_b`]), so the operand is still the one the
-//! caller handed in. A seam or a crossing vertex the union minted stands
-//! for no one cell of the tool, and keeps the material's key, which no
-//! key of the tool equals.
+//! caller handed in. A cell of the material that is not exactly one cell
+//! of the tool (a face holding several, a seam, an edge a join made of
+//! two, a vertex fused from two or minted at a crossing, a shell, solid,
+//! loop or half-edge of a fused group, a cell the cut minted) is cited by
+//! the null key, which names nothing in any body: the site says it
+//! cannot name it rather than naming one of the cells it holds.
 
 use super::{BooleanError, CarryRefusal, Cell, NaryRefusal, Operand, RefusedRow, SectorRead};
 use super::{CarveStep, EdgeInBand, SharedStarts};
 use crate::carve::CarveError;
-use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
+use crate::entity::{
+    EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, ShellKey, SolidKey, VertexKey,
+};
 use crate::lineage::LineageRows;
 use crate::validate::ValidationError;
 use geom_core::Point3;
@@ -415,8 +420,8 @@ macro_rules! each_cited {
 }
 
 /// A read-back of one body's keys to another's, per kind of cell: the key
-/// a cell of the first stands for in the second, or the key itself where
-/// it stands for no one cell there.
+/// of the one cell of the second a cell of the first is, or the null key
+/// where it is several or none.
 pub(super) trait ReadBack {
     /// A face's key.
     fn back_face(&self, f: FaceKey) -> FaceKey;
@@ -424,6 +429,14 @@ pub(super) trait ReadBack {
     fn back_edge(&self, e: EdgeKey) -> EdgeKey;
     /// A vertex's key.
     fn back_vertex(&self, v: VertexKey) -> VertexKey;
+    /// A solid's key.
+    fn back_solid(&self, s: SolidKey) -> SolidKey;
+    /// A shell's key.
+    fn back_shell(&self, s: ShellKey) -> ShellKey;
+    /// A loop's key.
+    fn back_loop(&self, l: LoopKey) -> LoopKey;
+    /// A half-edge's key.
+    fn back_half_edge(&self, h: HalfEdgeKey) -> HalfEdgeKey;
 }
 
 impl BooleanError {
@@ -449,9 +462,9 @@ impl BooleanError {
         s.0
     }
 
-    /// Every face, edge and vertex key this refusal cites on operand B,
-    /// read back through `back`; a shell, solid, loop or half-edge key is
-    /// left as it is.
+    /// Every key this refusal cites on operand B, read back through
+    /// `back`. One arm per kind the table cites, and no other, so a kind
+    /// it comes to cite fails to compile here until it is read back.
     pub(super) fn read_back_b(&mut self, back: &impl ReadBack) {
         macro_rules! back {
             ($side:expr, Face, $p:expr) => {
@@ -469,6 +482,26 @@ impl BooleanError {
                     $p = back.back_vertex($p)
                 }
             };
+            ($side:expr, Solid, $p:expr) => {
+                if $side == Operand::B {
+                    $p = back.back_solid($p)
+                }
+            };
+            ($side:expr, Shell, $p:expr) => {
+                if $side == Operand::B {
+                    $p = back.back_shell($p)
+                }
+            };
+            ($side:expr, Loop, $p:expr) => {
+                if $side == Operand::B {
+                    $p = back.back_loop($p)
+                }
+            };
+            ($side:expr, HalfEdge, $p:expr) => {
+                if $side == Operand::B {
+                    $p = back.back_half_edge($p)
+                }
+            };
             ($side:expr, Cell, $p:expr) => {
                 if $side == Operand::B {
                     $p = match $p {
@@ -478,9 +511,6 @@ impl BooleanError {
                     }
                 }
             };
-            ($side:expr, $kind:ident, $p:expr) => {{
-                let _ = ($side, $p);
-            }};
         }
         each_cited!(self, back);
     }
