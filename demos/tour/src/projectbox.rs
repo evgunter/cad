@@ -254,7 +254,7 @@ fn standing_spring(tol: Tol) -> (pncad::topo::Body<f64>, f64) {
     let props = pncad::topo::mass_properties(
         &crate::booleans::at_rest(&body, tol),
         tol,
-        pncad::topo::Settle::Resolution(pad_width),
+        pncad::topo::Settle::Resolution(pad_width).within(crate::BUDGET),
     )
     .expect("the coil's volume");
     let want = coil_volume(4.0 * WIRE_H * WIRE_H);
