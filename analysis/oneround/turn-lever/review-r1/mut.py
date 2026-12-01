@@ -8,6 +8,7 @@ GB="-p geom-brep -E test(/reach::tests/)"
 TW="-p topo -E test(/wedge_reach::tests/)"
 SW="-p sweep -E test(/a_plane_through_a_pole_cuts_a_cap|contact_edge_must_carry|a_finished_body_reads_no_cover|a_short_shallow|a_tiny_lune/)"
 CORE="-p geom-brep -p topo"
+TOPO="-p topo"
 SWEEP="-p sweep"
 M={
  "r1_bounds_swapped":([(R,"let lower = geom_core::k_stats::decide_reported(names.0, margin(reach.below), band)?;","let lower = geom_core::k_stats::decide_reported(names.0, margin(reach.above().unwrap_or(reach.below)), band)?;"),(R,"let upper = geom_core::k_stats::decide_reported(names.0, margin(above), band)?;","let upper = geom_core::k_stats::decide_reported(names.0, margin(reach.below), band)?;")],[GB]),
@@ -40,12 +41,12 @@ M={
  # The turn's Zero served from the bound from below alone.
  "r1_turn_on_mark_below_only":([(D,"""        Ok(_) => Err(stop),
         Err(cause) => Err(refused(cause)),""","""        Ok(_) => Err(stop),
-        Err(cause) => { let _ = refused(cause); Err(stop) }""")],[CORE,SW]),
- "r1_nearer_takes_the_farther_above":([(D,"(Some(a), Some(b)) => Some(a.min(b)),","(Some(a), Some(b)) => Some(a.max(b)),")],[CORE,SW]),
- "r1_farther_takes_the_nearer":([(W,"let below = self.0.below.max(self.1.below);","let below = self.0.below.min(self.1.below);"),(W,"Some(self.0.above()?.max(self.1.above()?))","Some(self.0.above()?.min(self.1.above()?))")],[CORE,SW]),
+        Err(cause) => { let _ = refused(cause); Err(stop) }""")],[TOPO,SW]),
+ "r1_nearer_takes_the_farther_above":([(D,"(Some(a), Some(b)) => Some(a.min(b)),","(Some(a), Some(b)) => Some(a.max(b)),")],[TOPO,SW]),
+ "r1_farther_takes_the_nearer":([(W,"let below = self.0.below.max(self.1.below);","let below = self.0.below.min(self.1.below);"),(W,"Some(self.0.above()?.max(self.1.above()?))","Some(self.0.above()?.min(self.1.above()?))")],[TOPO,SW]),
  # A minted plane/cylinder/cone face covered by its first boundary arc alone.
- "r1_minted_cover_first_arc_only":([(C,"            .reduce(|a, b| Some(a?.hull(b?)))\n            .flatten()\n    };\n    match surface {","            .reduce(|a, _b| a)\n            .flatten()\n    };\n    match surface {")],[CORE,SW]),
- "r1_cone_cover_without_apex":([(C,"Surface::Cone { frame, .. } => Some(hull()?.hull(Cover::points(vec![frame.origin()])?)),","Surface::Cone { .. } => hull(),")],[CORE,SW]),
+ "r1_minted_cover_first_arc_only":([(C,"            .reduce(|a, b| Some(a?.hull(b?)))\n            .flatten()\n    };\n    match surface {","            .reduce(|a, _b| a)\n            .flatten()\n    };\n    match surface {")],[TOPO,SW]),
+ "r1_cone_cover_without_apex":([(C,"Surface::Cone { frame, .. } => Some(hull()?.hull(Cover::points(vec![frame.origin()])?)),","Surface::Cone { .. } => hull(),")],[TOPO,SW]),
 }
 only=sys.argv[1:]
 env=dict(os.environ,CARGO_TARGET_DIR='/home/user/tgt-mut',CARGO_INCREMENTAL='0')

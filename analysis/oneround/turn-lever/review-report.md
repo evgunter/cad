@@ -102,7 +102,8 @@ Executed. Every count below says what it is judged against.
 - **C13, decisions.** A tally of every classified decision by predicate and
   outcome, per test (`tally_patch.py`, applied to both trees, uncommitted in
   the source). geom-brep, topo and sweep, `ci` profile, 1e-9: 10,085 common
-  tests, none moved; 8,580 carry a tally. Judged against the merge base's tally
+  tests, none moved; 8,580 carry a tally. (The 10,085 include six of my own
+  probes, the same file on both trees.) Judged against the merge base's tally
   for the same test. Result under C13.
 - **C12.** A trace of every `Sym`-lane decision on the five measured documents,
   at the replays `sym11` and `m10_9_what_the_registry_buys` pin, on head and
@@ -171,7 +172,9 @@ every stored edge, for all nine decisions.
   contact-edge corpus and `a_finished_body_reads_no_cover_short_of_its_points`.
 
 The door's own rule is held by `reach.rs`'s six unit tests. That each of the
-nine decisions is wired to both bounds is held by nothing. This is the other
+nine decisions is wired to both bounds is held by nothing. The opposite mutant
+(no reach bounded from above) fails 14 sweep tests, so the suite does hold
+that a Zero is served. It does not hold that one is ever refused. This is the other
 face of "no verdict moves": no fixture reads a Zero at below and a definite
 sign at above. Two smaller facts of the same kind:
 
@@ -552,7 +555,8 @@ decision. Where the fact goes is wrong for the defect.
 **C8, the contact-edge corpus.** The correction stands, on the tally. Over the
 whole sweep `ci` set, `dihedral_wedge` and `tangent_second_order` Zeros are
 re-read at above and no straddle row and no gate rejection is logged for them,
-so those faces' covers read.
+so those faces' covers read. Mutant `r1_every_reach_unbounded` agrees: 13
+of the corpus's tests fail without a bound from above.
 
 `attribution.md` §4 still says 12 must-carry reads on that corpus are "a
 placeholder NURBS face, uncovered". The PR body contradicts its own committed
@@ -733,8 +737,8 @@ The full table is `decision-tally-head-vs-base.txt`.
 - **Rosters.** M2.
 - **Change filter.** `TIER=all`, the whole workspace at every ε row, because
   the diff touches `analysis/**/*.patch`, a workspace-level path.
-- **Slow set.** The diff selects 213 slow-set tests. Result at the end of
-  this report.
+- **Slow set.** The diff selects 213 slow-set tests. No outcome is the unit's.
+  Detail at the end of this report.
 
 ## C14: mutants
 
@@ -742,7 +746,40 @@ Mine, each applied to a pristine worktree of the frozen head, then reverted
 (`review-r1/mut.py`). "Known red" is the `solid_contain` test, red on both
 trees.
 
-MUTANT_TABLE
+| Mutant | Change | Run against | Result |
+|---|---|---|---|
+| `r1_exact_from_below` | every stored edge's reach is exact at its bound from below (the merge base's lever) | geom-brep and topo `ci` (7,086); sweep `ci` (3,004) | **Killed by two unit tests only**, both of which call `bounds().above()`. Sweep: 3,004 of 3,004 pass. (M1) |
+| `r1_doors_finished_needle_in_comment` | the three unfinished doors read finished; the old call left in a comment | geom-brep and topo `ci`; sweep `ci` | **Survived**, the source check included. (S5, M11) |
+| `r1_turn_on_mark_below_only` | a turn on the mark is served whatever the bound from above reads | topo `ci`; sweep subset (20) | **Survived.** |
+| `r1_nearer_takes_the_farther_above` | `Nearer`'s bound from above is the farther of the two | topo `ci`; sweep subset | **Survived.** |
+| `r1_farther_takes_the_nearer` | `Farther` takes the nearer reach at both bounds | topo `ci`; sweep subset | **Survived.** This one shortens the lever the definite signs of `sheets_part`, the rim routing and `joinable` are read at. The merge base's `max` there is as unpinned in these sets. |
+| `r1_minted_cover_first_arc_only` | a minted plane, cylinder or cone face is covered by its first boundary arc alone | topo `ci`; sweep subset | **Survived.** Nothing in these sets reads what that cover holds. (M12) |
+| `r1_every_reach_unbounded` | no edge's reach is bounded from above | `wedge_reach` tests; sweep subset | Killed: one unit test and 14 sweep tests (13 of the contact corpus, and the strut's fillet battery). The author's "placeholder attribution", re-planted, since the committed patch no longer applies. |
+| `r1_bounds_swapped` | decide at above first | `reach` tests | Killed (2). |
+| `r1_zero_served_below_only` | a Zero with no bound from above is served | `reach` tests | Killed (1). |
+| `r1_sign_served_above_only` | a straddle is served | `reach` tests | Killed (1). |
+
+The sweep subset is the `ci`-profile tests of `a_plane_through_a_pole_cuts_a_cap`,
+`contact_edge_must_carry` and its two review suites,
+`a_finished_body_reads_no_cover_short_of_its_points`, the short shallow strut
+and the tiny lune: 20 tests. A mutant that survived it was not run against
+the whole of sweep, bar the first two rows.
+
+**What the table says.** The tests hold that a Zero **is** served (take the
+bound from above away and 14 fail). None holds that a Zero is **refused**
+where the bounds disagree, nor that any bound from above is the right one:
+serve every Zero from below, widen `Nearer`, narrow `Farther`, or shrink a
+minted face's cover, and nothing moves.
+
+**Not run**, for time: `r1_cone_cover_without_apex`, and three that re-plant
+the author's (`r1_pole_cap_no_cover`, `r1_fold_put_back`,
+`r1_backstop_never_drops`). I planted no mutant on C5's stale points: both
+trees read the same number there, and no test reaches those doors with a
+Zero (M11).
+
+On C2 I have no mutant that is not already in the table. The four
+`reach.rs` rows are the door's whole rule, and the margins' monotonicity is
+a property of nine closures that no mutant of the door can test.
 
 ## Style
 
@@ -847,4 +884,30 @@ Whether the fix mints the defect it closes: yes, twice (S1, S2).
   acceptance is unmeasured. The body's "before" (M3), its mutant table (M7),
   "identical lists" (M2) and "no corpus case" (C13) do not survive a check.
 
-SLOW_SET_RESULT
+## The slow set this diff selects
+
+`slow_set.py` selects 213 slow-set tests for this diff: 83 spelled on an added
+line, 130 more in a file the diff edits. 212 of them are in geom-brep, topo
+and sweep, and I ran those on head and merge base at 1e-9. The 213th is
+`sym11`, traced under C12. Judged against the merge base's outcome for the
+same test.
+
+- **Red on both, the same:** geom-brep's roster,
+  `offer_rows::every_offered_tolerance_passes_just_below_it`,
+  `face_normal::tests::no_source_file_folds_the_bit_by_hand`,
+  `live::tests::the_public_surface_door_is_read_only_outside_the_crate`. The
+  author's list, confirmed. (`every_suite_file_is_aggregated` was red on both
+  from my own probe file as it then stood. It is green with the file as
+  committed.)
+- **`square_search::the_square_wall_arm_agrees_with_the_traced_section`:
+  head red, merge base green, and not the unit's.** It draws a fresh seed each
+  run. Head's run drew `CAD_FUZZ_SEED=0x417b906ec13db60e` and found two
+  mismatches (`Tangent("section_torus_square_wall_fold_half")` at a strip
+  crossing a tube circle's top). Replayed with that seed and
+  `CAD_FUZZ_EFFORT=1`, the merge base fails with the same two. The seed is
+  here for whoever owns that red.
+- **`cone_pair_search::the_general_pose_cone_rows_agree_with_the_traced_section`:
+  no comparison.** It passed on head after 856 s. On the merge base I stopped
+  it at 1,020 s, with other jobs loading the box both times. This is the test
+  the author saw hang. I cannot say it hung here.
+- The other 207: green on both.

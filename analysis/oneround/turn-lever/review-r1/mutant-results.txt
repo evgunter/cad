@@ -1,0 +1,44 @@
+r1_exact_from_below	-p geom-brep -p topo	383s	error: test run failed
+    FAIL topo solid_contain::partial_rows::a_trimmable_cones_generator_rung_is_levered_over_its_balls_run
+    FAIL topo wedge_reach::tests::a_cover_short_of_its_faces_points_bounds_nothing_and_is_counted
+    FAIL topo wedge_reach::tests::a_pending_face_bounds_no_reach_from_above
+r1_exact_from_below	-p sweep	485s	Summary [ 331.204s] 3004 tests run: 3004 passed, 1224 skipped
+r1_doors_finished_needle_in_comment	-p geom-brep -p topo	364s	error: test run failed
+    FAIL topo solid_contain::partial_rows::a_trimmable_cones_generator_rung_is_levered_over_its_balls_run
+r1_doors_finished_needle_in_comment	-p sweep	639s	Summary [ 464.614s] 3004 tests run: 3004 passed, 1224 skipped
+r1_turn_on_mark_below_only	-p topo	413s	error: test run failed
+    FAIL topo solid_contain::partial_rows::a_trimmable_cones_generator_rung_is_levered_over_its_balls_run
+r1_turn_on_mark_below_only	-p sweep -E test(/a_plane_through_a_pole_cuts_a_cap|contact_edge_must_carry|a_finished_body_reads_no_cover|a_short_shallow|a_tiny_lune/)	186s	Summary [   7.498s] 20 tests run: 20 passed, 4208 skipped
+r1_every_reach_unbounded	-p topo -E test(/wedge_reach::tests/)	282s	error: test run failed
+    FAIL topo wedge_reach::tests::a_cover_short_of_its_faces_points_bounds_nothing_and_is_counted
+r1_every_reach_unbounded	-p sweep -E test(/a_plane_through_a_pole_cuts_a_cap|contact_edge_must_carry|a_finished_body_reads_no_cover|a_short_shallow|a_tiny_lune/)	179s	error: test run failed
+    FAIL sweep::all a_short_shallow_strut_between_wide_walls_is_a_corner::the_fillet_battery_reads_the_short_shallow_strut_as_a_corner
+    FAIL sweep::all contact_edge_must_carry::a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever
+    FAIL sweep::all contact_edge_must_carry::every_contact_edge_on_the_corpus_is_jet_determinate
+    FAIL sweep::all contact_edge_must_carry::the_contact_recourse_is_followable_at_each_site_kind
+    FAIL sweep::all contact_edge_must_carry::the_rod_family_the_door_admits_stores_the_intrinsic_description
+    FAIL sweep::all contact_edge_must_carry::the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval
+    FAIL sweep::all review_contact_edge_must_carry_r1_probes::r1_a_slim_wedges_corner_arcs_are_the_intrinsic_tangency
+    FAIL sweep::all review_contact_edge_must_carry_r1_probes::r1_a_sphere_supported_rim_in_the_octave_refuses_typed_at_the_annulus_door
+    FAIL sweep::all review_contact_edge_must_carry_r1_probes::r1_the_d_bore_crease_carves_in_its_caps_ring
+    FAIL sweep::all review_contact_edge_must_carry_r2_probes::r2_a_sphere_support_toward_osculation_never_reaches_the_rule
+    FAIL sweep::all review_contact_edge_must_carry_r2_probes::r2_the_corner_balls_arcs_carry_the_rules_verdict
+    FAIL sweep::all review_contact_edge_must_carry_r2_probes::r2_the_die_and_the_rod_census_retaken
+    FAIL sweep::all review_contact_edge_must_carry_r2_probes::r2_the_in_band_verdict_at_radii_derived_here
+    FAIL sweep::all review_contact_edge_must_carry_r2_probes::r2_the_recourse_names_the_peak_and_the_smaller_radius_past_it
+r1_zero_served_below_only	-p geom-brep -E test(/reach::tests/)	85s	error: test run failed
+    FAIL geom-brep reach::tests::with_no_bound_from_above_a_definite_sign_stands_and_a_zero_is_refused
+r1_sign_served_above_only	-p geom-brep -E test(/reach::tests/)	87s	error: test run failed
+    FAIL geom-brep reach::tests::a_zero_stands_only_where_the_bound_from_above_reads_zero_too
+r1_bounds_swapped	-p geom-brep -E test(/reach::tests/)	94s	error: test run failed
+    FAIL geom-brep reach::tests::a_definite_sign_below_stands_and_reads_nothing_above
+    FAIL geom-brep reach::tests::a_zero_stands_only_where_the_bound_from_above_reads_zero_too
+r1_nearer_takes_the_farther_above	-p topo	549s	error: test run failed
+    FAIL topo solid_contain::partial_rows::a_trimmable_cones_generator_rung_is_levered_over_its_balls_run
+r1_nearer_takes_the_farther_above	-p sweep -E test(/a_plane_through_a_pole_cuts_a_cap|contact_edge_must_carry|a_finished_body_reads_no_cover|a_short_shallow|a_tiny_lune/)	207s	Summary [   7.682s] 20 tests run: 20 passed, 4208 skipped
+r1_farther_takes_the_nearer	-p topo	407s	error: test run failed
+    FAIL topo solid_contain::partial_rows::a_trimmable_cones_generator_rung_is_levered_over_its_balls_run
+r1_farther_takes_the_nearer	-p sweep -E test(/a_plane_through_a_pole_cuts_a_cap|contact_edge_must_carry|a_finished_body_reads_no_cover|a_short_shallow|a_tiny_lune/)	194s	Summary [   8.082s] 20 tests run: 20 passed, 4208 skipped
+r1_minted_cover_first_arc_only	-p topo	360s	error: test run failed
+    FAIL topo solid_contain::partial_rows::a_trimmable_cones_generator_rung_is_levered_over_its_balls_run
+r1_minted_cover_first_arc_only	-p sweep -E test(/a_plane_through_a_pole_cuts_a_cap|contact_edge_must_carry|a_finished_body_reads_no_cover|a_short_shallow|a_tiny_lune/)	149s	Summary [   5.142s] 20 tests run: 20 passed, 4208 skipped
