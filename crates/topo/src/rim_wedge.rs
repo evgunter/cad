@@ -109,9 +109,10 @@ impl<T: Decide> Rim<T> {
         self.frame
     }
 
-    /// **The rim's circle**, on the frame it holds ([`Rim::on_frame`],
-    /// [`Rim::about`]): nothing is re-squared, so the circle is the one
-    /// the rim was read off, bit for bit.
+    /// **The rim's circle**, on the frame the rim holds: a circle's own
+    /// ([`Rim::on_frame`]), or the one frame [`Rim::about`] minted from
+    /// its stated centre, axis and seam. Nothing is squared again here,
+    /// so a rim's every reading of its circle is of one frame.
     pub(crate) fn circle(&self) -> geom::Curve3<T> {
         geom::Curve3::Circle(geom::Circle::new(self.frame(), self.radius))
     }
@@ -1450,8 +1451,8 @@ mod cover_rows {
 
     /// **A rim's circle is on the frame the rim holds**, bit for bit: an
     /// oblique frame, whose re-squaring from its own centre, axis and seam
-    /// moves its bits (asserted, so the row keeps its reach), comes back
-    /// from [`Rim::circle`] unmoved, by either door a rim is read through.
+    /// moves its bits (asserted, so the row keeps its reach), held by a
+    /// rim ([`Rim::on_frame`]), comes back from [`Rim::circle`] unmoved.
     #[test]
     fn a_rims_circle_keeps_the_frame_the_rim_holds() {
         let held = geom::Frame::of_motion(&geom_core::RigidMotion::squared(
@@ -1471,17 +1472,11 @@ mod cover_rows {
             bits(held),
             "the fixture re-squares to its own bits"
         );
-        for rim in [
-            Rim::on_frame(held, 1.3),
-            Rim::about(held.origin(), held.axis_unit(), 1.3, held.u_ref()),
-        ] {
-            let geom::Curve3::Circle(circle) = rim.circle() else {
-                panic!("a rim's circle is a circle");
-            };
-            assert_eq!(bits(circle.frame()), bits(rim.frame()));
-            assert_eq!(circle.radius(), 1.3);
-        }
-        assert_eq!(bits(Rim::on_frame(held, 1.3).frame()), bits(held));
+        let geom::Curve3::Circle(circle) = Rim::on_frame(held, 1.3).circle() else {
+            panic!("a rim's circle is a circle");
+        };
+        assert_eq!(bits(circle.frame()), bits(held));
+        assert_eq!(circle.radius(), 1.3);
     }
 
     /// **A face that runs one stretch of the locus both ways is mixed.**

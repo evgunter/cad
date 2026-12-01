@@ -21,8 +21,10 @@ The measured case is geom-brep's `intersect_table::a_cones_tilted_seam_serves_it
 |---|---|
 | 1e-6 | 1.6e-18 |
 | 0.9 | 3.4e-16 |
-| 0.995 | 1.5e-15 |
+| 0.995 | 1.5e-15, about 6.6ε |
 | −0.999999 | 9.2e-14, about 400ε |
+
+Only the last is past the 16ε floor; at 0.995 the defect is still under it, and it grows as `ε / sin`.
 
 Until PR 7935 and its geom-brep follow-up, each circle cut from such a cone was re-squared through `Curve3::circle`, which hid the defect. Each circle now carries the cone's own frame, moved (`with_origin`). The row was re-stated to pin that, so it no longer pins squareness.
 

@@ -1594,29 +1594,6 @@ pub fn plane_sphere_section_read<T: Decide>(
     );
     let s = (c - q).dot(n);
     let foot = c - n * s;
-    // The circle's `u_ref` is a PLACEMENT convention (D2): every
-    // downstream margin is a frame DIFFERENCE, so any in-plane unit
-    // vector serves — but it must be genuinely in-plane. Derived from
-    // the sphere's chart frame, an input, so it moves with the inputs
-    // and not with the computing axes:
-    // `n̂ × û` unless that sine is small, then `n̂ × â` — with
-    // `û ⊥ â` the two sines satisfy sin²(û,n̂) + sin²(â,n̂) ≥ 1, so
-    // the second candidate is definitely nonzero whenever the first
-    // is not chosen. The selection trilean's degenerate and in-band
-    // arms both take the second candidate: near the threshold BOTH
-    // are valid placements, so the arm is a deterministic tie-break
-    // (D9), not a verdict — no downstream VERDICT moves with it
-    // (derived f64 parameter bits may differ across code versions;
-    // within-run replay and strategy identity are what D9 pins). A
-    // selection the band cannot read (a poisoned sine) is no tie and
-    // escalates as the section's.
-    let u_ref = frame_seam(
-        "ps_frame_seam",
-        (n, sph_axis, sph_u),
-        crate::uniform_curvature_arm(sphere),
-        band,
-    )
-    .map_err(SectionError::Escalated)?;
     const ROW: &str = "ps_center_gap";
     let gap =
         decide_reported(ROW, Margin::of(r - s.abs()), band).map_err(SectionError::Escalated)?;
@@ -1631,6 +1608,14 @@ pub fn plane_sphere_section_read<T: Decide>(
             if read.is_poison() {
                 decide(ROW, Margin::of(read), band).map_err(SectionError::Escalated)?;
             }
+            // The circle's seam, a placement read only here ([`frame_seam`]).
+            let u_ref = frame_seam(
+                "ps_frame_seam",
+                (n, sph_axis, sph_u),
+                crate::uniform_curvature_arm(sphere),
+                band,
+            )
+            .map_err(SectionError::Escalated)?;
             PlaneSphereSection::Circle(section_circle(foot, (n, u_ref), radius))
         }
         Sign::Zero => PlaneSphereSection::TangentPoint(foot),
@@ -1831,45 +1816,61 @@ pub fn sphere_sphere_section_read<T: Decide>(
 }
 
 /// **A sphere section circle's `u_ref` PLACEMENT (D2/D9)**, decided as
-/// `name`: about the section axis `n̂`, off a sphere's chart (`â`, `û`).
-/// Sphere × sphere (`ss_frame_seam`) reads operand A's chart about the
-/// centre direction; plane × sphere (`ps_frame_seam`) reads the sphere's
-/// about the plane's normal.
+/// `name`: about the section axis `n̂` (unit), off a sphere's chart
+/// (`â`, `û`, square). Sphere × sphere (`ss_frame_seam`) reads operand
+/// A's chart about the centre direction; plane × sphere (`ps_frame_seam`)
+/// reads the sphere's about the plane's normal. Each reads it only where
+/// the section is a circle: no other section has a seam.
 ///
-/// The candidate `n̂ × û` collapses exactly when `n̂` runs along the
-/// chart's own seam direction. Derived from the chart: `n̂ × û` unless
-/// that sine is small, then `n̂ × â` — with `û ⊥ â` the two sines
-/// satisfy sin²(û,n̂) + sin²(â,n̂) ≥ 1, so the second candidate is
-/// definitely nonzero whenever the first is not chosen. The selection
-/// trilean's degenerate and in-band arms both take the second
-/// candidate: near the threshold BOTH are valid placements, so the arm
-/// is a deterministic tie-break, not a verdict — **no downstream
-/// VERDICT moves with it**. A selection the band cannot read (a
-/// poisoned sine) is no tie: it escalates.
+/// The seam is a placement convention: every downstream margin is a frame
+/// difference, so any unit direction square to `n̂` serves. It is read
+/// off the chart, an input, so it moves with the inputs and not with the
+/// computing axes. The candidate `n̂ × û` collapses exactly where `n̂`
+/// runs along the chart's seam; `n̂ × â` where it runs along the axis.
+/// With `û ⊥ â`, sin²(û, n̂) + sin²(â, n̂) ≥ 1, so the two cannot both
+/// be short:
+///
+/// - `|n̂ × û|` decided past one half: `n̂ × û`;
+/// - decided short of it: `n̂ × â`, then at least `√3/2` long;
+/// - a tie, read Zero or in band ([`geom_core::ladder::in_band`]): both
+///   are sound placements, so the longer of the two is taken, a raw pick
+///   (D9) at least `1/√2` long whatever the lever. No verdict moves with
+///   it. A Zero read with a lever under the band reaches a sine far from
+///   one half, which is why the tie takes the longer and not `n̂ × â`.
+///
+/// A selection the band cannot read at all (a poisoned sine, an
+/// enclosure straddling the band's edge) is no tie: it escalates.
 fn frame_seam<T: Decide>(
     name: &'static str,
     (n, axis, u_ref): (Vec3<T>, Vec3<T>, Vec3<T>),
     lever: geom_core::Lever<T>,
     band: Band,
 ) -> Result<Vec3<T>, Indeterminate> {
-    let seam_cand = n.cross(u_ref);
-    Ok(
-        match decide(
-            name,
-            Margin::levered(seam_cand.norm() - T::from_f64(0.5), lever),
-            band,
-        )? {
-            Sign::Positive => seam_cand.normalize(),
-            Sign::Zero | Sign::Negative => n.cross(axis).normalize(),
-        },
-    )
+    let (by_seam, by_axis) = (n.cross(u_ref), n.cross(axis));
+    // The longer, `n̂ × â` where the two are equal: a raw pick
+    // ([`Vec3::select`]), which at an enclosure straddling equal encloses
+    // both.
+    let longer = || Vec3::select(by_seam.norm() - by_axis.norm(), by_axis, by_seam);
+    let pick = match decide(
+        name,
+        Margin::levered(by_seam.norm() - T::from_f64(0.5), lever),
+        band,
+    ) {
+        Ok(Sign::Positive) => by_seam,
+        Ok(Sign::Negative) => by_axis,
+        Ok(Sign::Zero) => longer(),
+        Err(cause) if geom_core::ladder::in_band(&cause) => longer(),
+        Err(cause) => return Err(cause),
+    };
+    Ok(pick.normalize())
 }
 
 /// **A section circle on the frame its arm selected**: about `w`, its
-/// seam `u`. The arm has already decided both: `w` a unit normal or
-/// axis the section holds, `u` a candidate it chose by a decided sine
-/// past one half and normalized, so the pair is square to rounding and
-/// nothing is left to degenerate. The frame is the one the pair states
+/// seam `u`. The arm has already settled both: `w` a unit normal or
+/// axis the section holds, and `u` a unit direction square to it, either
+/// a sphere section's seam ([`frame_seam`]) or a torus meridian's axis,
+/// which `pt_axis_in_plane` decided in the plane, so the pair is square
+/// to rounding and nothing is left to degenerate. The frame is the one the pair states
 /// ([`RigidMotion::squared`](geom_core::RigidMotion::squared)).
 fn section_circle<T: Real>(center: Point3<T>, (w, u): (Vec3<T>, Vec3<T>), radius: T) -> Curve3<T> {
     Curve3::Circle(geom::Circle::new(
@@ -3410,7 +3411,8 @@ pub fn cone_sphere_section<T: Decide>(
 }
 
 /// [`cone_sphere_section`]'s reading, past the kinds: the cone by its
-/// apex, half-angle and squared frame, the sphere by its centre and
+/// apex, half-angle and frame (its own, which each circle is placed
+/// on), the sphere by its centre and
 /// radius, `below` the lever's lower bound.
 fn coaxial_cone_sphere<T: Decide>(
     (frame, half_angle): (Frame<T>, T),
@@ -3575,7 +3577,8 @@ pub fn cone_torus_section<T: Decide>(
 }
 
 /// [`cone_torus_section`]'s reading, past the kinds: the cone by its apex,
-/// half-angle and squared frame, the torus by its centre, axis and radii,
+/// half-angle and frame (its own, which each circle is placed on), the
+/// torus by its centre, axis and radii,
 /// `below` the lever's lower bound.
 fn coaxial_cone_torus<T: Decide>(
     (frame, half_angle): (Frame<T>, T),
@@ -4300,32 +4303,90 @@ mod section_error_standing_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod frame_seam_rows {
-    use super::frame_seam;
-    use geom_core::{Band, Lever, Tol, Vec3};
+    use super::{PlaneSphereSection, Surface, frame_seam, plane_sphere_section};
+    use geom_core::{Band, Lever, Point3, Tol, Vec3};
 
-    fn read(n: Vec3<f64>) -> Result<Vec3<f64>, geom_core::Indeterminate> {
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn read_at(n: Vec3<f64>, lever: f64) -> Result<[f64; 3], geom_core::Indeterminate> {
         let (axis, seam) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         frame_seam(
             "ss_frame_seam",
             (n, axis, seam),
-            Lever::curvature_radius(1.0),
-            Band::linear(Tol::witness()).unwrap(),
+            Lever::curvature_radius(lever),
+            band(),
         )
+        .map(|v| [v.x, v.y, v.z])
     }
 
+    /// A unit section axis in the chart's `xy` plane whose `|n̂ × û|` is
+    /// `s`: `n̂ × â` is then unit, the longer.
+    fn at_sine(s: f64) -> Vec3<f64> {
+        Vec3::new((1.0 - s * s).sqrt(), s, 0.0)
+    }
+
+    /// **A sphere section's seam is selected, tied, or escalates**, on a
+    /// chart with axis `z` and seam `x`:
+    ///
+    /// - decided past one half, `n̂ × û`, even where `n̂ × â` is longer
+    ///   (`|n̂ × û| = 0.6`, `|n̂ × â| = 1`);
+    /// - decided short of it, `n̂ × â`;
+    /// - in band (`|n̂ × û| − ½ = 3e-9`), the tie: the longer, `n̂ × â`;
+    /// - Zero on a lever under the band at `n̂ = â`, the tie: the longer,
+    ///   `n̂ × û`, never the zero `n̂ × â`;
+    /// - a poisoned sine escalates.
     #[test]
-    fn a_sphere_sections_seam_is_selected_or_escalates() {
-        let Ok(clear) = read(Vec3::new(0.0, 0.0, 1.0)) else {
-            panic!("a section axis along the chart's axis reads its seam");
-        };
-        assert_eq!([clear.x, clear.y, clear.z], [0.0, 1.0, 0.0], "n × û");
-        let Ok(tie) = read(Vec3::new(1.0, 0.0, 0.0)) else {
-            panic!("a section axis along the chart's seam takes the tie-break");
-        };
-        assert_eq!([tie.x, tie.y, tie.z], [0.0, -1.0, 0.0], "n × â");
+    fn a_sphere_sections_seam_is_selected_tied_or_escalates() {
+        let n = at_sine(0.6);
+        let expect = [0.0, 0.0, -1.0];
+        assert_eq!(read_at(n, 1.0), Ok(expect), "past one half: n × û");
+        let n = Vec3::new(1.0, 0.0, 0.0);
+        assert_eq!(read_at(n, 1.0), Ok([0.0, -1.0, 0.0]), "short of it: n × â");
+        let n = at_sine(0.5 + 3e-9);
+        let tie = n.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
+        assert_eq!(
+            read_at(n, 1.0),
+            Ok([tie.x, tie.y, tie.z]),
+            "in band: the longer"
+        );
+        let n = Vec3::new(0.0, 0.0, 1.0);
+        assert_eq!(
+            read_at(n, 1e-12),
+            Ok([0.0, 1.0, 0.0]),
+            "Zero on a tiny lever: the longer"
+        );
         assert!(
-            read(Vec3::new(f64::NAN, 0.0, 1.0)).is_err(),
+            read_at(Vec3::new(f64::NAN, 0.0, 1.0), 1.0).is_err(),
             "a poisoned sine is no tie: it escalates"
+        );
+    }
+
+    /// **A seam in band refuses no plane × sphere section**: the plane
+    /// whose `|n̂ × û| − ½` is 3e-9 against the unit sphere (axis `z`,
+    /// seam `x`) cuts a circle through the centre, and misses it two
+    /// radii off.
+    #[test]
+    fn a_seam_in_band_refuses_no_plane_sphere_section() {
+        let sphere = Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: 1.0,
+        };
+        let n = at_sine(0.5 + 3e-9);
+        let u = n.cross(Vec3::unit_z()).normalize();
+        let plane = |at: f64| Surface::Plane {
+            frame: geom::Frame::new(Point3::origin() + n * at, n, u),
+        };
+        let through = plane_sphere_section(&plane(0.0), &sphere, band());
+        assert!(
+            matches!(through, Ok(PlaneSphereSection::Circle(_))),
+            "through the centre: {through:?}"
+        );
+        let off = plane_sphere_section(&plane(2.0), &sphere, band());
+        assert!(
+            matches!(off, Ok(PlaneSphereSection::Empty)),
+            "two radii off: {off:?}"
         );
     }
 }

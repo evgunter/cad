@@ -44,7 +44,7 @@ gives 43 library uses:
 | sweep | `blend/arms.rs` and `blend/surgery.rs` (5) | 4 A, 1 B | the sweep lane's (`onehome/circle-held-frames-sweep`); `blend/open/end_face.rs:205` already decided by PR 7625 |
 | topo | `offset_axial.rs` `latitude_circle` | A | done (PR 7935) |
 | topo | `boolean/ops.rs`, the sphere cut's meridian arc | B, decided | done (PR 7935): `meridian_arc`, `bool_sphere_cut_arc_seam` |
-| topo | `boolean/mod.rs` (2), `rim_wedge.rs` `classify_shared_rim` | A | done (`onehome/circle-held-frames-geom-brep`): `Rim::circle` |
+| topo | `boolean/mod.rs` (2), `rim_wedge.rs` `classify_shared_rim` | the frame the rim holds | done (`onehome/circle-held-frames-geom-brep`): `Rim::circle` |
 
 **Class A** is a frame a carrier already holds, kept or moved rigidly
 (`with_origin`, `placed(Frame::reversed)`, `rolled`). **Class B** is
@@ -67,11 +67,14 @@ refusal routed to the door's typed error.
   `band/a-blend-arcs-seam-reference-is-read-off-its-vertex-less-its-centre`
   already names. Class B.
 
-**The `Rim` sites.** `Rim { center, axis, radius, u_ref }` is filled
-from a held circle frame (`rim_of`) and rebuilt through
-`Curve3::circle`. PR 7631 adds `Rim::frame()` and rewrites `rim_wedge`;
-after it, these sites are class A. (`rim_wedge.rs:1415` is under
-`cfg(test)`.)
+**The `Rim` sites.** A rim is read from a circle's frame through
+`rim_of`, which states its centre, axis and seam to `Rim::about`. That
+mints the rim's frame once (`squared_about_stated`), so it is not the
+circle's own bit for bit: over 2,000 oblique frames, 1,884 differ. The
+three sites build on that one frame (`Rim::circle`) rather than
+re-squaring it at each. Neither class names this exactly: it is one
+decided mint, read alike at every site. (`rim_wedge.rs`'s two other
+uses are under `cfg(test)`.)
 
 **`intersect.rs`'s two silent fallbacks** are decided: one `frame_seam`
 helper whose escalation routes to `SectionError::Escalated`, its in-band
