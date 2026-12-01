@@ -168,7 +168,7 @@ fn a_chord_across_the_wall_holds_its_area() {
         let got = met(rotational_cut_face_rounds::<f64>(
             &face,
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(1e-9),
         ))
         .unwrap();

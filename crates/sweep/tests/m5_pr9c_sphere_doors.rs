@@ -395,7 +395,7 @@ fn the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pol
             other => panic!("{op}: a body, got {:?}", other.map(|_| ())),
         };
         assert_eq!(
-            topo::validate_pseudomanifold(&out.body, &out.contacts, Tol::witness()),
+            topo::validate_pseudomanifold(&out.body, out.contacts(), Tol::witness()),
             Ok(()),
             "{op}: tier 3′"
         );

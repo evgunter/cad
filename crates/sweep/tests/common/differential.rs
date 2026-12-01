@@ -265,7 +265,7 @@ pub fn judged_within(
 /// accept a round that only just meets the pinned resolution:
 /// - an enclosure that met it is held to [`resolution_pad`], the widest
 ///   the resolution admits;
-/// - one that stopped short of it (at the work wall on a fine ε,
+/// - one that stopped short of it (at the budget on a fine ε,
 ///   `work/quad/chorded-walls-reach-the-work-wall-short-of-the-pinned-resolution-at-1e-12.md`)
 ///   has no ceiling of that kind, whose premise is that every face met
 ///   the resolution. It reads [`Verdict::Unmet`] where the checks pass,
@@ -366,6 +366,29 @@ pub fn resolution_pad(tol: Tol, area: f64) -> f64 {
     topo::test_support::pinned_len(tol) * area / 2.0
 }
 
+/// **`body` measured at the resolution `budget`'s claim needs**: the
+/// pinned resolution, and where a fixed ceiling is narrower than what it
+/// met (a resolution is read over the whole surface, so its half-width is
+/// at most `len·A/2`, [`resolution_pad`]), again at the length that holds
+/// the half-width to that ceiling over the body's area, never finer than
+/// ε. A row's claim is the question its measurement asks.
+fn claimed(
+    body: &topo::AtRestBody<f64>,
+    tol: Tol,
+    budget: Budget,
+) -> Result<topo::MassMeasurement<f64>, topo::MassPropsError> {
+    let pinned = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))?;
+    match budget {
+        Budget::Fixed(ceiling)
+            if pinned.stop == topo::Stop::Met && pinned.enclosure.volume_pad > ceiling =>
+        {
+            let len = (2.0 * ceiling / pinned.enclosure.surface_area).max(tol.eps());
+            topo::mass_properties(body, tol, topo::test_support::resolution(len))
+        }
+        _ => Ok(pinned),
+    }
+}
+
 /// [`judged`], with `extra` one more condition a `SOUND` line needs and
 /// `budget` the enclosure it accepts ([`Budget::verdict`]).
 fn judge(
@@ -402,7 +425,7 @@ fn judge(
             },
             Some(bb) => {
                 let t2 = topo::validate_closed(&bb.body).is_ok();
-                let t3 = topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol).is_ok();
+                let t3 = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol).is_ok();
                 let cert = topo::validate_geometric_certificate(&bb.body, tol).is_ok();
                 let far = finished(
                     "the far brick",
@@ -415,12 +438,8 @@ fn judge(
                     tol,
                 );
                 let operand = topo::union(&bb.body, &far, tol).is_ok();
-                match topo::mass_properties(
-                    &bb.body,
-                    tol,
-                    topo::test_support::pinned_resolution(tol),
-                )
-                .map(|m| (m.enclosure.volume, m.enclosure.volume_pad, m.stop))
+                match claimed(&bb.body, tol, budget)
+                    .map(|m| (m.enclosure.volume, m.enclosure.volume_pad, m.stop))
                 {
                     Ok((v, pad, stop)) => {
                         let checks = t2 && t3 && cert && operand && extra;
@@ -748,7 +767,7 @@ impl NtPrism {
     /// The prism as an operand.
     pub fn body(&self, tol: Tol) -> AtRestBody<f64> {
         topo::finish(
-            topo::test_support::prism::<f64>(&self.profile, self.h, tol).body,
+            topo::Built::of(topo::test_support::prism::<f64>(&self.profile, self.h, tol).body),
             tol,
         )
         .expect("a near-tangent prism is a valid operand")
@@ -816,7 +835,7 @@ pub fn nt_cube(v: V3, m: V3, tol: Tol) -> AtRestBody<f64> {
         },
         tol,
     );
-    topo::finish(cube, tol).expect("a mapped cube is a valid operand")
+    topo::finish(topo::Built::of(cube), tol).expect("a mapped cube is a valid operand")
 }
 
 /// The near-tangent census's prisms, by name.

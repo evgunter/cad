@@ -769,11 +769,13 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
             axis,
             ..
         } => Ray {
+            // `d` is unit and off the axis: the chart's seam, or a radial
+            // decided apart from the axis and normalized, kept as its bits.
             carrier: crate::signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
                 center,
                 radius,
-                axis.get(),
-                d,
+                axis,
+                geom_core::UnitVec3::checked(d),
             )),
             from: if k == 0 { 0.0 } else { core::f64::consts::PI },
             sign: if k == 0 { 1.0 } else { -1.0 },
@@ -1648,7 +1650,12 @@ mod meetings_are_the_kernels {
             unreachable!("a sphere has a chart")
         };
         let ray = meridian_ray(chart, 0, x, 1.0);
-        let meridian = geom::pole_form::sphere_meridian(Point3::new(0.0, 0.0, 0.0), 1.0, z, x);
+        let meridian = geom::pole_form::sphere_meridian(
+            Point3::new(0.0, 0.0, 0.0),
+            1.0,
+            geom::stated_direction(z),
+            geom::stated_direction(x),
+        );
         for stop in [1.5, core::f64::consts::PI + 3e-9] {
             let solid = face(
                 sphere.clone(),

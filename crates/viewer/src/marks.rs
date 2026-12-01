@@ -20,6 +20,16 @@
 //! - [`compose`] — both of the above with the picks a form or tool
 //!   HOLDS ([`Held`]) added: everything a frame marks about picks, as
 //!   the one value the viewport draws them from;
+//! - [`stand_in_said`] — what a hover over a stand-in says: the node
+//!   with no value it stands in for. The stand-in's own tint is the
+//!   scene's (`SceneMesh::FLAG_STAND_IN`, read off
+//!   `PickIndex::stands_in_for`), not a lane here.
+//! - **What a failure's site is lit on.** Every drawn body a reader
+//!   with no value reads answers that reader by
+//!   `PickIndex::stands_in_for`, so the bodies a failure's site names
+//!   entities on (`crates/viewer/README.md`, *What the picture shows*)
+//!   are exactly the drawn ones that answer the failed node, or a reader
+//!   poisoned through it, and a name on any other body is not drawn.
 //! - [`focus`] — **not a cursor question at all**: which drawn
 //!   patches the side panel's selection is RESPONSIBLE for, which for
 //!   a variable means walking `doc.ids()` for the nodes it drives.
@@ -30,7 +40,8 @@
 //!
 //! **They read the index through its public doors only** —
 //! `ids`, `name_of`, `ids_of_node`, `ids_of_target`, `edges_of_target`,
-//! `edge_names_in` and `edge_polyline_for` — so no layout inside `PickIndex` is
+//! `edge_names_in`, `edge_polyline_for`, `stands_in_for` and
+//! `run_standing` — so no layout inside `PickIndex` is
 //! reachable from here and none of these answers can be tightened by
 //! reaching past one. That property is what made the module separable,
 //! and keeping it is what keeps the two files independent.
@@ -70,6 +81,23 @@ use crate::narrowing::Narrow;
 use crate::pickindex::{EdgeId, EdgeNamesRefused, IdMap, PickIndex};
 use crate::session::{EdgeSelection, FaceSelection, Hovered, Selection, VertexSelection};
 use crate::vocab::vocabulary;
+
+/// **What hovering a stand-in says**: that the body under the cursor
+/// stands in for the reader with no value that reads it
+/// ([`PickIndex::stands_in_for`]), named as `doc` says it. `None` for
+/// no hover, and for a hover on anything else.
+pub fn stand_in_said(
+    index: &PickIndex,
+    doc: &Doc<ProfileProgram>,
+    hover: Option<&Hovered>,
+) -> Option<String> {
+    let hover = hover?;
+    let reader = index.stands_in_for(hover.node(), hover.body()?)?;
+    Some(format!(
+        "standing in for {}, which has no value",
+        crate::tree::spelled(&doc.spoken(reader))
+    ))
+}
 
 /// Which drawn patches the viewport should mark, and how.
 ///
@@ -967,7 +995,7 @@ fn marked_for(
     if !through.is_empty() {
         return through;
     }
-    crate::display::drawn_deriving_from(doc, node)
+    crate::display::drawn_deriving_from(doc, index.run_standing(), node)
         .into_iter()
         .flat_map(|drawn| index.ids_of_node(drawn))
         .collect()
@@ -1063,10 +1091,11 @@ pub fn step_focus(
     doc: &Doc<ProfileProgram>,
     edited: EditedStep,
 ) -> Result<StepWalls, StepFocusUnread> {
-    let built: BTreeSet<u32> = crate::display::drawn_deriving_from(doc, edited.profile)
-        .into_iter()
-        .flat_map(|drawn| index.ids_of_node(drawn))
-        .collect();
+    let built: BTreeSet<u32> =
+        crate::display::drawn_deriving_from(doc, index.run_standing(), edited.profile)
+            .into_iter()
+            .flat_map(|drawn| index.ids_of_node(drawn))
+            .collect();
     let mut walls = StepWalls::default();
     let mut unread = 0;
     for &id in &built {

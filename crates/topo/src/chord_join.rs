@@ -402,6 +402,24 @@ pub enum JoinError {
         /// The pin's diagnostics.
         diag: Indeterminate,
     },
+    /// **A piece of a section curve along which its two faces read
+    /// tangent**, or in band of it
+    /// (`geom_brep::CertCheck::Transversality`), which is not built. The
+    /// case that reaches it: where two faces touch at a point of the
+    /// curve they meet in (two equal cylinders' walls at a node of their
+    /// section), the angle they cross at falls to zero with the distance
+    /// from it, and a piece of the curve ending beside that point, where
+    /// an edge of one part crosses the other's face just off it, does not
+    /// certify
+    /// (`work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`).
+    /// A limit, raised by the Boolean where the certification refuses:
+    /// at a carried chord's mint, and where an operator would move an end
+    /// of an edge ([`rebased_arc_tangent`]). The split verb's chords keep
+    /// the certification's own refusal.
+    SectionArcTangent {
+        /// The piece.
+        arc: TangentArc,
+    },
     /// A section chord's attachment pin misses where its carrier's own
     /// resolution over the edge
     /// ([`geom_brep::carrier_resolution::resolution`]) leaves no reading
@@ -660,6 +678,7 @@ impl JoinError {
             | Self::OpenConicChord { .. }
             | Self::RunEdgeCarrierUnsupported { .. }
             | Self::CurvedSlitTrace { .. }
+            | Self::SectionArcTangent { .. }
             | Self::SingleSiteSectionLoop { .. } => Ok(Refusal::Limit),
             // A kernel fault, a corruption, two readings that disagree.
             Self::SectionLoopMixed { .. }
@@ -695,6 +714,51 @@ impl JoinError {
 impl From<EulerOpError> for JoinError {
     fn from(e: EulerOpError) -> Self {
         Self::Euler(e.from_driver())
+    }
+}
+
+/// The piece of a section curve a [`JoinError::SectionArcTangent`] is
+/// about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TangentArc {
+    /// A chord the join would mint, dividing this face between these two
+    /// vertices of the operand it is cutting.
+    Minted {
+        /// The face the chord divides.
+        face: FaceKey,
+        /// The chord's two ends.
+        ends: (VertexKey, VertexKey),
+    },
+    /// An edge an operator would move an end of.
+    Moved(EdgeKey),
+}
+
+/// Whether a certification's refusal is of its edge's two faces crossing
+/// along it: read tangent, or in band of it.
+fn reads_tangent(error: &geom_brep::CertifyError) -> bool {
+    matches!(
+        error,
+        geom_brep::CertifyError::NotTransverse { .. }
+            | geom_brep::CertifyError::Escalated {
+                check: geom_brep::CertCheck::Transversality,
+                ..
+            }
+    )
+}
+
+/// **An operator's refusal to move an end of an edge whose two faces no
+/// longer certify as crossing along it**
+/// ([`EulerOpError::RebasedCarrier`]), as the join's
+/// [`JoinError::SectionArcTangent`] naming that edge; `None` for every
+/// other refusal.
+pub(crate) fn rebased_arc_tangent(refusal: &EulerOpError) -> Option<JoinError> {
+    match refusal {
+        EulerOpError::RebasedCarrier { edge, error } if reads_tangent(error) => {
+            Some(JoinError::SectionArcTangent {
+                arc: TangentArc::Moved(*edge),
+            })
+        }
+        _ => None,
     }
 }
 
@@ -767,6 +831,24 @@ impl JoinError {
     ) -> core::fmt::Result {
         use core::fmt::Display as _;
         use geom_brep::recourse::read_at;
+        // The join keeps the carrier constructor's subject and offers its
+        // own door's levers, for every escalation the carrier carries, a
+        // frame's undecided length among them
+        // ([`geom::EllipseInvalid::escalation`]).
+        if let Self::Section {
+            source: geom_brep::SectionError::Carrier(e),
+            ..
+        } = self
+            && let Some(diag) = e.escalation()
+        {
+            return write!(
+                f,
+                "{} is undecided for the section through a curved face: {}. Recourse: \
+                 {JOIN_RECOURSE}",
+                geom::EllipseInvalid::escalated_subject(&diag),
+                diag.payload()
+            );
+        }
         match self {
             Self::OrderEscalated { decision, diag } => write!(
                 f,
@@ -819,6 +901,13 @@ impl JoinError {
                  surface it is read against, whose side is then read to finite order, can \
                  cause this, as can a coincidence of the two solids the join has no rule \
                  for yet"
+            ),
+            Self::SectionArcTangent { .. } => write!(
+                f,
+                "two faces meet along a curve where they are so nearly tangent that a piece of \
+                 it cannot be certified, for example where an edge of one part crosses the \
+                 other's face close to a point the faces touch at. Recourse: move or turn the \
+                 parts so their faces cross more steeply along that curve"
             ),
             Self::SingleSiteSectionLoop { count } => write!(
                 f,
@@ -917,18 +1006,6 @@ impl JoinError {
                     None => Ok(()),
                 }
             }
-            // The join keeps the carrier constructor's subject and
-            // offers its own door's levers.
-            Self::Section {
-                source: geom_brep::SectionError::Carrier(geom::EllipseInvalid::Escalated(diag)),
-                ..
-            } => write!(
-                f,
-                "{} is undecided for the section through a curved face: {}. Recourse: \
-                 {JOIN_RECOURSE}",
-                geom::EllipseInvalid::escalated_subject(diag),
-                diag.payload()
-            ),
             Self::Section { source, .. } => {
                 write!(
                     f,
@@ -2494,7 +2571,13 @@ fn chord_spec<T: Decide>(
                 Some(k) => k,
                 None => {
                     let k = body.add_surface(geom::Surface::Plane {
-                        frame: geom::Frame::new(ctx.origin, ctx.normal.get(), ruling_hat),
+                        // The ruling lies in the section plane, square to its
+                        // normal by construction: squared about it.
+                        frame: geom::Frame::of_motion(
+                            &geom_core::RigidMotion::squared_about_stated(
+                                ctx.origin, ctx.normal, ruling_hat,
+                            ),
+                        ),
                     });
                     ctx.plane_key = Some(k);
                     k
@@ -2567,7 +2650,11 @@ fn chord_spec<T: Decide>(
         Some(k) => k,
         None => {
             let k = body.add_surface(geom::Surface::Plane {
-                frame: geom::Frame::new(ctx.origin, ctx.normal.get(), conic.in_plane()),
+                frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                    ctx.origin,
+                    ctx.normal,
+                    conic.in_plane(),
+                )),
             });
             ctx.plane_key = Some(k);
             k
@@ -3310,6 +3397,9 @@ pub(crate) struct SegmentCurve<T: Real> {
     /// minted on this curve ([`Self::keep`]), which the edge door reads
     /// where its support is a chord's here.
     kept: Option<geom_brep::LocusCertificate<T>>,
+    /// Whether the chord rides the carried lane ([`JoinLane::Carried`]):
+    /// an arc of two faces' carried section.
+    carried: bool,
 }
 
 #[cfg(test)]
@@ -3323,6 +3413,7 @@ impl<T: Real> SegmentCurve<T> {
             ends: None,
             arc: None,
             kept: None,
+            carried: false,
         }
     }
 }
@@ -3371,8 +3462,9 @@ impl<T: Decide> SegmentCurve<T> {
 
     /// The join's refusal of a chord on `spec`, this curve run from one of
     /// its ends between the vertices `ends`, dividing `face`, where the
-    /// gate refuses minting it: a section conic's own reading of its pin
-    /// ([`section_pin_refusal`]), else the gate's.
+    /// gate refuses minting it: a carried chord's two faces read tangent
+    /// along it ([`JoinError::SectionArcTangent`]), a section conic's own
+    /// reading of its pin ([`section_pin_refusal`]), else the gate's.
     fn refusal(
         &self,
         body: &Body<T>,
@@ -3382,13 +3474,23 @@ impl<T: Decide> SegmentCurve<T> {
         band: Band,
     ) -> impl FnOnce(EulerOpError) -> JoinError + use<T> {
         let read = self.ends.zip(spec.cloned());
+        let carried = self.carried;
         let at = (
             body.resolve_vertex_point(ends.0, Proven),
             body.resolve_vertex_point(ends.1, Proven),
         );
-        move |refusal| match read {
-            Some((reading, spec)) => section_pin_refusal(reading, face, (&spec, at), refusal, band),
-            None => refusal.into(),
+        move |refusal| match (&refusal, read) {
+            (EulerOpError::DescriptionUncertified { error, .. }, _)
+                if carried && reads_tangent(error) =>
+            {
+                JoinError::SectionArcTangent {
+                    arc: TangentArc::Minted { face, ends },
+                }
+            }
+            (_, Some((reading, spec))) => {
+                section_pin_refusal(reading, face, (&spec, at), refusal, band)
+            }
+            (_, None) => refusal.into(),
         }
     }
 
@@ -5329,6 +5431,7 @@ impl ChordJoiner {
             halves.0
         };
         let (u1, u2) = chord.ends;
+        let carried = matches!(lane, JoinLane::Carried(_));
         let section = match plan.closed {
             Some(edge) => closed_edge_spec(body, edge, face, chord.site)?.map(SectionChord::bare),
             None => match along_edge_spec(body, &lane, plan.locus, face, u1, u2)? {
@@ -5352,6 +5455,7 @@ impl ChordJoiner {
             spec,
             ends,
             kept: None,
+            carried,
         }))
     }
 

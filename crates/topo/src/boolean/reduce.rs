@@ -10472,12 +10472,12 @@ mod junction_end_rows {
     }
 
     fn rim(center: Point3<f64>, radius: f64) -> crate::rim_wedge::Rim<f64> {
-        crate::rim_wedge::Rim {
+        crate::rim_wedge::Rim::about(
             center,
-            axis: geom_core::UnitVec3::exact_z(),
+            geom_core::UnitVec3::exact_z(),
             radius,
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
-        }
+            Vec3::new(1.0, 0.0, 0.0),
+        )
     }
 
     /// The pipe's ruling `x = 1` up to the rim, against the bend, its face

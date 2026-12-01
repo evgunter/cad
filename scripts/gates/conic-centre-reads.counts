@@ -27,7 +27,7 @@ crates/geom/src/curves/on_carrier.rs 4
 crates/mesh/src/sizing.rs 1
 crates/step-export/src/writer.rs 2
 crates/step-import/src/adopt.rs 1
-crates/step-import/src/build.rs 2
+crates/step-import/src/build.rs 1
 crates/step-import/src/normalize.rs 3
 crates/step-import/src/normalize/singularity.rs 2
 crates/step-import/src/on_built.rs 5
@@ -40,7 +40,6 @@ crates/sweep/src/blend/surgery.rs 11
 crates/sweep/src/swept.rs 2
 crates/topo/src/boolean/join.rs 4
 crates/topo/src/boolean/ops.rs 1
-crates/topo/src/boolean/trace.rs 1
 crates/topo/src/census/depth_gap.rs 1
 crates/topo/src/chart_iso.rs 1
 crates/topo/src/contain.rs 2
