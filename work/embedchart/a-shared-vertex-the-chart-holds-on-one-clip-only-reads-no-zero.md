@@ -1,12 +1,12 @@
 ---
 id: a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero
 kind: issue
-title: A cylinder's cell whose shared vertex lies on one clip only (mid-side between two edges of one line, or at a lone clip's end beside a seam) has no zero in zero_of and reads Local at every depth
-status: dispatched
+title: Beside a shared vertex a cylinder's chart holds on one clip only, four shapes still refuse once the side through the vertex is read: a circle through the vertex against a plane corner, two circles through one vertex, a lone clip's end beside a seam, and the fillet group
+status: open
 opened: 2026-11-21
 priority: P0
 cost: M
-branch: embed/clip-vertex
+pr: 7464
 ---
 
 
@@ -231,3 +231,19 @@ Measured on the same run, each with its trace (`CVT`, `CVS` rows):
   (a circle's side is not read), and are split as before. No test row
   of their own; `a_cylinder_through_a_hole_tangent_to_its_wall` is the
   census body.
+
+## 2026-12-01: the unit landed; this row is what it left (EMBED orchestrator)
+
+`embed/clip-vertex` (PR 7464) landed with EMBED's third landing
+(`embed/wave3-land`): a cylinder's cell reads the side through a shared
+vertex in the middle of a clip, and `iso_is_circle` says per surface
+which coordinate lines are circles. The defect the row was filed for is
+gone, so the title now names what is left, and the row moved here from
+`work/embed/`. The four shapes are the bullets of "What is left of this
+row" above, each with its census tests; "After the review" adds two
+unpinned readings (one corner among several loose vertices is signed
+only where its vertex is the first shared one; a flap tangent to the
+wall at the vertex only reads `Budget`). None is traced to a cause yet:
+the first step is to re-run those census tests on main and say which
+exit each now takes. Its experiment row is
+`docs/model-compare-log/rows/PR-7464.md`.

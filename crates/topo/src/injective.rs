@@ -12146,7 +12146,7 @@ mod presentation_rows {
     /// `δ` is 3.2e-9 here (the review measured the rise against the
     /// quadrant at 1.16 to 1.41 across corner angles). The head refuses
     /// more, never less
-    /// (`work/embed/a-convex-corner-across-a-shared-edge-is-read-at-the-rays-sine-and-in-smaller-cells.md`).
+    /// (`work/embedcorner/a-convex-corner-across-a-shared-edge-is-read-at-the-rays-sine-and-in-smaller-cells.md`).
     /// Red if the threshold moves either way.
     #[test]
     fn a_thin_wedge_on_a_convex_corners_edge_is_certified_from_the_rays_sine() {
@@ -13786,7 +13786,7 @@ mod presentation_rows {
     /// the side through a vertex is read on a line edge only, and the
     /// wall's cell there names no zero. The circle's own plane would
     /// part this pair; no measured body is parted by it
-    /// (`work/embed/a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero.md`).
+    /// (`work/embedchart/a-shared-vertex-the-chart-holds-on-one-clip-only-reads-no-zero.md`).
     #[test]
     fn a_wall_and_a_corner_at_a_vertex_mid_line_certify_under_the_lines_plane() {
         let q = QUARTER;

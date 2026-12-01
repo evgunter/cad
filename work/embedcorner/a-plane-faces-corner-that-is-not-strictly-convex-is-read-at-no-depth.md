@@ -2,11 +2,13 @@
 id: a-plane-faces-corner-that-is-not-strictly-convex-is-read-at-no-depth
 kind: issue
 title: present_plane reads a two-line corner only where it is strictly convex, so a vertex on a straight run of a plane face's boundary, or a reflex corner, is read by no presentation at any depth and a valid body refuses at its door
-status: dispatched
+status: closed
 opened: 2026-11-21
 priority: P0
 cost: M
 branch: embed/corner-pieces
+closed: 2026-12-01
+pr: 7627
 ---
 
 
@@ -188,7 +190,7 @@ moved by `(1/3, 10.1, −7.7)` it holds at `f64` and refuses at
 refusing. It also added a zero variant, a reader and two plane arms the
 design below deletes, and its two-run plane lists edges it holds only
 where two stored lines meet
-(`work/embed/the-two-line-plane-lists-a-second-edge-it-holds-only-where-the-stored-lines-meet.md`).
+(`work/embedcorner/the-two-line-plane-lists-a-second-edge-it-holds-only-where-the-stored-lines-meet.md`).
 The PR does not land; its branch stays.
 
 ## Owed
@@ -304,7 +306,7 @@ least the face pair's, since each piece's cone lies in its face's.
 Across a shared edge that is false (corrected after review): the piece
 on the edge departs along the ray, at `sin δ · sin(θ/2)` where the
 quadrant read `sin δ · sin θ`, and the least certified dihedral rises
-(`work/embed/a-convex-corner-across-a-shared-edge-is-read-at-the-rays-sine-and-in-smaller-cells.md`). For a straight or a reflex
+(`work/embedcorner/a-convex-corner-across-a-shared-edge-is-read-at-the-rays-sine-and-in-smaller-cells.md`). For a straight or a reflex
 corner there is no face-pair sine to lose. Under main's present
 metering (a derivative times the rectangle's span) a piece is metered
 as a corner's quadrant is today.
@@ -386,7 +388,7 @@ pair with a plane piece never shares two line edges and never reaches
 `planes_through`'s two-line arm: each piece pair's separator lists at
 most that pair's one shared edge, which it holds by construction. The
 arm keeps its gap for pairs with no plane piece; that is filed
-(`work/embed/the-two-line-plane-lists-a-second-edge-it-holds-only-where-the-stored-lines-meet.md`).
+(`work/embedcorner/the-two-line-plane-lists-a-second-edge-it-holds-only-where-the-stored-lines-meet.md`).
 
 ### Not covered
 
@@ -618,7 +620,7 @@ What changed, and what is recorded without a change:
   planes and graph and the vertex-alone path all call.
 - **A convex corner is read narrower than the quadrant read it**, in
   two ways, filed:
-  `work/embed/a-convex-corner-across-a-shared-edge-is-read-at-the-rays-sine-and-in-smaller-cells.md`.
+  `work/embedcorner/a-convex-corner-across-a-shared-edge-is-read-at-the-rays-sine-and-in-smaller-cells.md`.
 - **Beside `embed/clip-vertex`** (PR 7464, merged under the unit at
   `0a1e9944db`): `departure` asks `planes_through` in its spelling per
   piece pair. A chart face reading `Zero::Through` at a vertex is read
@@ -671,3 +673,19 @@ certificate. What changed:
   certificate; `Structural` changes an outcome only where both faces
   are stuck.
 
+
+## Closed (2026-12-01)
+
+Landed with EMBED's third landing (`embed/wave3-land`: clip-vertex,
+corner-pieces and the reduced cone unit). Every corner of two line
+edges on a plane face is read as two pieces about the ray into the
+face, straight and reflex corners included, so the title's defect is
+gone. What the unit left is each its own row on this track:
+`a-convex-corner-across-a-shared-edge-is-read-at-the-rays-sine-and-in-smaller-cells`
+(the two narrowings against the quadrant),
+`the-two-line-plane-lists-a-second-edge-it-holds-only-where-the-stored-lines-meet`,
+`a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving`
+(a line meeting a curve), and
+`a-reflex-corner-that-is-a-graph-but-unread-in-its-cell-is-typed-local-where-main-typed-it-structural`.
+The row moved here from `work/embed/` at its close; the unit's
+experiment row is `docs/model-compare-log/rows/PR-7627.md`.

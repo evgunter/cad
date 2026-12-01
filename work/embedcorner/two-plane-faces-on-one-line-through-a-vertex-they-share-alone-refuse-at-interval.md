@@ -5,7 +5,7 @@ title: Two plane faces whose edges lie on one line on either side of a vertex th
 status: open
 opened: 2026-11-22
 priority: P1
-cost: C
+cost: M
 ---
 
 

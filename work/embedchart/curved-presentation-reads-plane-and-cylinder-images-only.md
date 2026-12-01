@@ -1,12 +1,12 @@
 ---
 id: curved-presentation-reads-plane-and-cylinder-images-only
 kind: issue
-title: The curved presentation reads a harmonic image on a plane or a cylinder and a section ellipse's focal image on a cone, so a Projected image (a hyperbola or parabola section of a cone), a Villarceau circle, a non-coordinate harmonic image on a torus, and a spiric, fitted or general image still refuse at depth 0
-status: dispatched
+title: The curved presentation reads a harmonic image on a plane or a cylinder only, so a Projected image (a hyperbola or parabola section of a cone), a Villarceau circle, a non-coordinate harmonic image on a torus, and a spiric, fitted or general image still refuse at depth 0
+status: open
 opened: 2026-10-29
 priority: P0
 cost: M
-branch: embed/cone-image
+pr: 7605
 ---
 
 ## Finding
@@ -176,3 +176,18 @@ Left unpinned at body level on this tree: the cone's side of a cone/cap pair (th
 **With `embed/conic-symmetry` in the tree (2026-11-24, the last pass's second part).** A whole cut cone is `Embedded` at `f64` in every placement pinned (that tree's row `a_cut_cone_is_embedded_in_every_placement_and_its_wall_holds_alone`, gone with the two-half wall; with the needle, the near-flat cone and the kept-apex cut); the cap cut under a generic tilt still refuses on its cut cap, its two arcs stated a rounded quarter turn apart. At `Interval` every one refuses, pinned by what it refuses on. The admission of two arcs as one conic is pinned on bodies both ways: with the ellipse arm admitting none the embedded rows refuse; with it admitting every pair the generic-tilt cap cut and a pencil's cut cap (arcs of two different ellipses meeting on the seam circle, `a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner`) read `Embedded`. The cut-cone fixtures of the two units are one (`placed_cut`).
 
 **Reduced (2026-11-30).** Since a full revolve's cone wall is one band, a wall cut's section is one closed ellipse and a cap cut's is cut in two by the wrap edge. Measured on the landing branch with the unit merged: the line corner (`reading`'s line arm on a cone, a focal image leaving a line zero) moves 46 census solids and the cut cones of `a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim` from a refusal to `Embedded`; the focal image as a curved presentation (`Form`), the closed-section join and its concession fire and move no verdict. An arm that certifies lands with a body whose verdict rests on it and a negative beside it, so the unit lands as the line corner, the focal chart curve it reads, the focal extent and `cone_regular`; the curved presentation is `a-cones-section-arc-is-presented-as-a-curve-by-no-reading` (branch `embed/cone-form`). The body rows: the base cuts above (thirty-two `Embedded`, two cuts pinned refusing at the wrap edge by name), a ball at the rim vertex the corner reads (`a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded`), the pencil's cap of two ellipses (`a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner`). Wall cuts hold with or without the unit and are main's row (`a_split_cone_refuses_on_a_pair_holding_its_wall`). Left refusing: `a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading`, `a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure`, `a-partial-revolves-cut-cone-refuses-departure-with-no-focal-row-on-its-section-arc`.
+
+## 2026-12-01: the cone unit landed reduced; this row is the other images (EMBED orchestrator)
+
+`embed/cone-image` (PR 7605) landed with EMBED's third landing
+(`embed/wave3-land`) as the "Reduced" entry above says: on a cone it
+reads a section ellipse's focal image where that image leaves a line
+corner, and gives a focal row's face its extent. It adds no curved
+presentation. A cone's section arc presented as a curve is
+`a-cones-section-arc-is-presented-as-a-curve-by-no-reading` on EMBED's
+slate with the cone rows. This row keeps the images the title lists and
+moved here from `work/embed/`, since each is a reading on a curved
+face's chart. Its `cost: M` was set before the cone unit was measured:
+each image in the title is a unit of its own, so re-price it when the
+first is cut. The unit's experiment row is
+`docs/model-compare-log/rows/PR-7605.md`.

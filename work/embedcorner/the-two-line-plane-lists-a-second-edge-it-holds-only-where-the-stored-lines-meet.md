@@ -4,6 +4,8 @@ kind: issue
 title: planes_through's plane through two shared line edges at a vertex lists both, and holds the second only where the two stored lines meet exactly
 status: open
 opened: 2026-11-22
+priority: P3
+cost: M
 ---
 
 ## Finding

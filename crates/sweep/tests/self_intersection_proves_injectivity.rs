@@ -3361,11 +3361,11 @@ fn a_wall_holds_against_a_face_at_a_vertex_mid_ruling() {
 /// - **The ring's wall meets one copy of its extent.** Its extent in the
 ///   angle ends a rounding past a whole turn, `9.8e-15`, inside the slack
 ///   `sheets` reads an extent with (`1.1e-14`)
-///   (`work/embed/an-extent-short-of-a-turn-enclosed-a-rounding-past-it-meets-its-own-copy.md`).
+///   (`work/embedchart/an-extent-short-of-a-turn-enclosed-a-rounding-past-it-meets-its-own-copy.md`).
 /// - **The block's wall is signed apart from the face at the vertex** by
 ///   the plane through its ruling, the wall's side through the vertex
 ///   against the face's corner point, at `Interval` as at `f64`
-///   (`work/embed/a-generic-mirror-refuses-at-interval-a-body-that-holds-at-f64.md`).
+///   (`work/embedchart/a-generic-mirror-refuses-at-interval-a-body-that-holds-at-f64.md`).
 ///
 /// [`a_flap_through_the_mirrored_rings_wall_never_holds`] is the negative
 /// beside it. Red if a mirrored body is asked with no rows: every chart

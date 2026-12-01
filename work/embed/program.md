@@ -25,13 +25,16 @@ faces are apart, by presenting each face in the cell. EMBED keeps:
 2. **The facts the question reads from tier 3's verdict**
    (`the-embedding-question-reads-tier-3s-class-and-the-pairs-extent-from-the-verdict`,
    PR 7666, `embed/verdict-read`, in review).
-3. **Cones and apexes.** The cone unit
-   `curved-presentation-reads-plane-and-cylinder-images-only` (PR 7605)
-   is being re-measured, because main made a full revolve's wall one
-   band. Its rows and the apex rows are cut into their own track once
-   that unit is decided.
-4. **The third landing**, `embed/wave3-land`: clip-vertex is in it;
-   corner-pieces, verdict-read and cone-image follow.
+3. **Cones and apexes.** The cone unit (PR 7605) landed reduced to
+   the line corner on a cone, because main made a full revolve's wall
+   one band. The cone and apex rows are cut into their own track next.
+4. **A pair both of whose parts are stuck**
+   (`an-unread-corner-is-typed-structural-in-a-cell-that-a-split-would-decide`,
+   in flight on `embed/stuck-typing`).
+
+The third landing (`embed/wave3-land`) put clip-vertex, corner-pieces
+and the cone unit on main; verdict-read, near-run and stuck-typing land
+together after it.
 
 Five tracks are cut from this one along its seams (`log.md`, 22 and 30
 Nov). **EMBEDWALK** (`work/embedwalk/`) owns the walk under the

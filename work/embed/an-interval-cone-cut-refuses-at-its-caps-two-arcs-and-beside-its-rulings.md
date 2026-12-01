@@ -2,10 +2,11 @@
 id: an-interval-cone-cut-refuses-at-its-caps-two-arcs-and-beside-its-rulings
 kind: issue
 title: At Interval the two halves of a cut cone's wall refuse where they hold at f64: a cone cell a rounding past a ruling is kept where the face's extent reaches past the ruling by its bracket; and the plane caps' two arcs of one conic are never one value
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: M
+closed: 2026-12-01
 ---
 
 
@@ -98,3 +99,16 @@ row pins them.
 halves this row measured, and the suite row that pinned them, no longer
 exist. Whether exit 2 (a cone cell a rounding past a ruling) survives
 at the band's wrap edge was not measured.
+
+## Closed (2026-12-01)
+
+Closed on the 30 Nov note above: the body this row measured, a cone
+wall in two halves sharing two rulings, is no longer built, so neither
+exit can be re-read as filed. What each exit became is its own row:
+the caps' two arcs held as enclosures at `Interval` is
+`a-cut-cones-cap-arcs-are-enclosures-at-interval-so-it-refuses-where-f64-holds`
+and, where the pair also shares the vertex between the arcs,
+`a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading`;
+a cone cell beside the one band's wrap edge is
+`a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure`,
+whose owner measures whether the rounding past a ruling survives there.
