@@ -4754,13 +4754,13 @@ mod frame_extent_rows {
     }
 
     /// **A face with no cover poisons the region's bound from above.** The
-    /// sphere's radius is no finite number, so its face has no cover and
+    /// sphere's centre is no finite point, so its face has no cover and
     /// the region reads poison from above, which every margin levered at
     /// it escalates; skipping the face would read the torus's
     /// 2.5.
     #[test]
     fn a_scoped_face_with_no_cover_poisons_the_frame() {
-        let (body, solids) = torus_and_sphere(sphere(Point3::new(0.0, 0.0, 10.0), f64::NAN));
+        let (body, solids) = torus_and_sphere(sphere(Point3::new(0.0, 0.0, f64::NAN), 1.0));
         let band = Band::linear(Tol::witness()).unwrap();
         let scope = crate::offset_together::Scope::of_solids(&body, &solids);
         let frame = axial_frame(&body, &scope, band).unwrap();

@@ -479,20 +479,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             Verdict::Poisoned,
         ),
         (
-            "cylinder, NaN radius",
-            cylinder(f64::NAN),
-            K::Cylinder,
-            D::Radius,
-            Verdict::Poisoned,
-        ),
-        (
-            "sphere, zero radius",
-            sphere(0.0),
-            K::Sphere,
-            D::Radius,
-            Verdict::Unrepresentable(Lower),
-        ),
-        (
             "cone, NaN half-angle",
             cone(f64::NAN),
             K::Cone,
@@ -514,27 +500,6 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             K::Plane,
             D::URef,
             Verdict::Poisoned,
-        ),
-        (
-            "cylinder, negative radius",
-            cylinder(-1.0),
-            K::Cylinder,
-            D::Radius,
-            Verdict::Unrepresentable(Lower),
-        ),
-        (
-            "cylinder, infinite radius",
-            cylinder(f64::INFINITY),
-            K::Cylinder,
-            D::Radius,
-            Verdict::Poisoned,
-        ),
-        (
-            "sphere, negative radius",
-            sphere(-2.0),
-            K::Sphere,
-            D::Radius,
-            Verdict::Unrepresentable(Lower),
         ),
         (
             "cone, zero half-angle",

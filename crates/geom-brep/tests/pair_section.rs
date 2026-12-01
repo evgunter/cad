@@ -7,7 +7,7 @@
 use geom::{Curve3, Surface};
 use geom_brep::{
     CarryError, CarryRefusal, ClassCarrier, Coincident, ComponentShape, PairSection, SectionError,
-    SectionRead, SsiError, SsiLane, ZeroKind,
+    SectionRead, SsiLane, ZeroKind,
 };
 use geom_core::{Band, Point3, Tol, Vec3};
 

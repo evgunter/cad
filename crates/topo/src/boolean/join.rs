@@ -7100,7 +7100,6 @@ mod frame_dispatch_tests {
 
     use super::{
         FrameError, FrameExtent, one_loop, pair_section_frame, pair_section_frame_at,
-        section_unbuilt,
     };
 
     fn band() -> geom_core::Band {

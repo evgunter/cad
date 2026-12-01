@@ -258,11 +258,13 @@ fn sphere_faces(body: &Body<f64>) -> Vec<FaceKey> {
         .collect()
 }
 
-/// A sphere moved by an infinite distance, or by one whose section
-/// radius is past the float range, has no circle to meet its cap in.
+/// A sphere moved by an infinite distance has no radius its witness
+/// holds (the offset mint's `RadiusBeyondRange`), and one moved by a
+/// distance whose section radius is past the float range has no circle
+/// to meet its cap in.
 ///
 /// Mutant: `plane_sphere_section_read` without the read of the radius'
-/// width panics in `Circle::new: radius inf` at the first move.
+/// width panics in `Circle::new: radius inf` at the first finite move.
 #[test]
 fn a_sphere_face_moved_past_every_finite_radius_refuses() {
     let t = Tol::witness();
@@ -276,20 +278,30 @@ fn a_sphere_face_moved_past_every_finite_radius_refuses() {
             for d in [f64::INFINITY, f64::MAX, 1e306] {
                 let mut moved = body.clone();
                 let got = topo::replace_face_offset(&mut moved, face, d, t);
-                assert!(
-                    matches!(got, Err(ReplaceFaceError::Escalated { .. })),
-                    "{name}, {d:e}: the move escalates: {got:?}"
-                );
+                if d.is_infinite() {
+                    assert!(
+                        matches!(
+                            got,
+                            Err(ReplaceFaceError::Offset {
+                                error: geom_brep::OffsetError::RadiusBeyondRange { .. },
+                                ..
+                            })
+                        ),
+                        "{name}, {d:e}: the moved radius is no size: {got:?}"
+                    );
+                } else {
+                    assert!(
+                        matches!(got, Err(ReplaceFaceError::Escalated { .. })),
+                        "{name}, {d:e}: the move escalates: {got:?}"
+                    );
+                }
             }
         }
     }
 }
 
-/// A ball's seam is a great circle of its sphere, moved concentrically:
-/// its radius is the stored circle's plus the distance.
-///
-/// Mutant: `offset_axial::moved_seam` storing its radius undecided
-/// panics in `Circle::new: radius inf`.
+/// A ball moved by an infinite distance has no radius its sphere's
+/// witness holds: the offset mint refuses it before any seam is moved.
 #[test]
 fn a_ball_moved_by_an_infinite_distance_refuses() {
     let t = Tol::witness();
@@ -308,8 +320,14 @@ fn a_ball_moved_by_an_infinite_distance_refuses() {
         t,
     );
     assert!(
-        matches!(got, Err(ReplaceFaceError::Escalated { .. })),
-        "the move escalates: {got:?}"
+        matches!(
+            got,
+            Err(ReplaceFaceError::Offset {
+                error: geom_brep::OffsetError::RadiusBeyondRange { .. },
+                ..
+            })
+        ),
+        "the moved radius is no size: {got:?}"
     );
 }
 
@@ -339,9 +357,18 @@ fn the_dome_moved_past_the_float_range_escalates_at_interval() {
         for d in [1e306, 1e200, f64::MAX] {
             let mut moved = body.clone();
             let got = topo::replace_face_offset(&mut moved, face, iv(d), t);
+            // At `MAX` the moved radius's own enclosure reaches `∞`,
+            // which the offset mint refuses before any section is read.
             assert!(
-                matches!(got, Err(ReplaceFaceError::Escalated { .. })),
-                "{d:e}: the move escalates: {got:?}"
+                matches!(
+                    got,
+                    Err(ReplaceFaceError::Escalated { .. }
+                        | ReplaceFaceError::Offset {
+                            error: geom_brep::OffsetError::RadiusBeyondRange { .. },
+                            ..
+                        })
+                ),
+                "{d:e}: the move refuses typed: {got:?}"
             );
         }
     }

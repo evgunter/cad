@@ -288,3 +288,190 @@ impl<T: Real> Radius<T> {
         self.0.try_lifted(lift).map(Radius)
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::{NotARadius, Radius, RadiusNotPositive};
+    use crate::rows::RadiusMint;
+    use geom_core::k_stats::Bracket;
+    use geom_core::lift::{Certified, CertifiedPoint, Constant, Embed};
+    use geom_core::{Band, Bounds, Dual64, Interval, Real, Sign, SizeRefusal, SizeRole, Tol};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).expect("the run's band")
+    }
+
+    /// The verdict a refusal as not positive carries, under `row`.
+    fn not_positive<T: core::fmt::Debug>(
+        got: Result<Radius<T>, NotARadius>,
+        row: &str,
+    ) -> Result<Sign, geom_core::Indeterminate> {
+        match got {
+            Err(NotARadius::NotPositive(RadiusNotPositive { site, verdict })) => {
+                assert_eq!(site, row);
+                verdict.map(|d| d.sign)
+            }
+            got => panic!("refused as not positive: {got:?}"),
+        }
+    }
+
+    /// **The mint's table at `f64`**: `−1`, zero, a radius at each end of
+    /// the band's open interval, NaN and `∞` refuse, each as what it is,
+    /// and a radius past the band is held bit for bit.
+    ///
+    /// Mutants: the `Positive` arm widened to every verdict but
+    /// `Negative` (the zero and both in-band radii mint); the decision
+    /// read on twice the radius (the radius under the escalation edge
+    /// mints); the size mint dropped for a struct literal (`∞` mints).
+    #[test]
+    fn the_mint_refuses_what_no_radius_is() {
+        let (b, row) = (band(), "surface_radius_positive");
+        let read = |r: f64| not_positive(Radius::given(r, b), row);
+        assert_eq!(read(-1.0), Ok(Sign::Negative), "a negative radius");
+        assert_eq!(read(0.0), Ok(Sign::Zero), "zero");
+        assert_eq!(read(-0.0), Ok(Sign::Zero), "minus zero");
+        assert_eq!(read(0.5 * b.zero()), Ok(Sign::Zero), "inside the zero");
+        for in_band in [
+            b.zero() + 0.1 * (b.escalate() - b.zero()),
+            b.zero() + 0.9 * (b.escalate() - b.zero()),
+        ] {
+            let undecided = read(in_band).expect_err("a radius in the band is undecided");
+            assert_eq!(undecided.predicate, Some(row), "{in_band:e}");
+            assert!(!undecided.margin.is_invalid(), "{in_band:e}: {undecided:?}");
+        }
+        let poisoned = read(f64::NAN).expect_err("NaN is undecided");
+        assert!(poisoned.margin.is_invalid(), "{poisoned:?}");
+        for (role, mint) in [
+            (
+                SizeRole::Given,
+                Radius::given as fn(f64, Band) -> Result<Radius<f64>, NotARadius>,
+            ),
+            (SizeRole::Computed, Radius::new),
+        ] {
+            let Err(NotARadius::Unbounded(SizeRefusal::Unbounded { size })) =
+                mint(f64::INFINITY, b)
+            else {
+                panic!("an infinite radius decides positive and is no size");
+            };
+            assert_eq!(
+                size.as_given().is_some(),
+                role == SizeRole::Given,
+                "the refusal tells the radius in its role"
+            );
+        }
+        for held in [2.0 * b.escalate(), 0.25, f64::MAX] {
+            let radius = Radius::given(held, b).expect("a radius past the band");
+            assert_eq!(radius.get().to_bits(), held.to_bits());
+            assert_eq!(radius.size().get().to_bits(), held.to_bits());
+        }
+    }
+
+    /// **The mint's table at `Interval`**: an enclosure wholly past the
+    /// band is a radius; one that straddles zero is a size and no
+    /// radius; one reaching `∞` decides positive and is no size.
+    #[test]
+    fn the_mint_reads_an_enclosure_whole() {
+        let (b, row) = (band(), "surface_radius_positive");
+        let iv = Interval::from_bounds;
+        let held = Radius::new(iv(0.5, 0.75), b).expect("an enclosure past the band");
+        assert_eq!((held.get().lo(), held.get().hi()), (0.5, 0.75));
+        let straddle = not_positive(Radius::new(iv(-1.0, 1.0), b), row);
+        assert!(
+            !matches!(straddle, Ok(Sign::Positive)),
+            "a straddle is not decided positive: {straddle:?}"
+        );
+        assert_eq!(
+            not_positive(Radius::new(iv(-2.0, -1.0), b), row),
+            Ok(Sign::Negative)
+        );
+        assert!(
+            matches!(
+                Radius::new(iv(1.0, f64::INFINITY), b),
+                Err(NotARadius::Unbounded(SizeRefusal::Unbounded { .. }))
+            ),
+            "an enclosure reaching infinity is no size"
+        );
+    }
+
+    /// **Each producer's mint decides once, under its own row**, and the
+    /// fixture door decides nothing the log holds.
+    ///
+    /// Mutant: the fixture door minting through [`Radius::given`] logs a
+    /// decision under `surface_radius_positive`.
+    #[test]
+    fn a_mint_is_one_decision_under_its_producers_row() {
+        use strum::VariantArray as _;
+        let b = band();
+        for producer in RadiusMint::VARIANTS {
+            let site = producer.site();
+            let log = Bracket::open();
+            let minted = Radius::of(0.25_f64, SizeRole::Computed, site, b);
+            let refused = Radius::of(-0.25_f64, SizeRole::Computed, site, b);
+            let recorded = log.finish();
+            assert!(minted.is_ok(), "{producer:?}");
+            assert_eq!(
+                not_positive(refused, site.row()),
+                Ok(Sign::Negative),
+                "{producer:?}"
+            );
+            let rows: Vec<&str> = recorded.verdicts.iter().map(|v| v.predicate).collect();
+            assert_eq!(rows, [site.row(), site.row()], "{producer:?}");
+        }
+        let size = geom_core::Size::new(0.25_f64).unwrap();
+        let log = Bracket::open();
+        let of_size = Radius::of_size(size, RadiusMint::Convention.site(), b);
+        let recorded = log.finish();
+        assert!(of_size.is_ok());
+        assert_eq!(recorded.verdicts.len(), 1, "a size is decided once");
+
+        let log = Bracket::open();
+        let fixture = Radius::fixture(0.25_f64);
+        let recorded = log.finish();
+        assert_eq!(fixture.get(), 0.25);
+        assert!(
+            recorded.verdicts.is_empty() && recorded.escalations.is_empty(),
+            "a fixture is no kernel decision: {recorded:?}"
+        );
+    }
+
+    /// **A sealed lift carries the witness**: the same number at the
+    /// other scalar, with no decision taken, and a surface's lift keeps
+    /// its radius. A fallible lift answers where the value has one
+    /// point.
+    #[test]
+    fn a_lift_carries_the_witness() {
+        let r = Radius::fixture(2.5_f64);
+        let log = Bracket::open();
+        let at_interval: Radius<Interval> = r.lifted(&Embed);
+        let at_dual: Radius<Dual64> = r.lifted(&Constant);
+        let certified: Radius<Interval> = r.lifted(&Certified);
+        let back = at_interval.try_lifted(&CertifiedPoint);
+        let recorded = log.finish();
+        assert!(recorded.verdicts.is_empty(), "a lift decides nothing");
+        assert_eq!((at_interval.get().lo(), at_interval.get().hi()), (2.5, 2.5));
+        assert_eq!((at_dual.get().value, at_dual.get().deriv), (2.5, 0.0));
+        assert_eq!((certified.get().lo(), certified.get().hi()), (2.5, 2.5));
+        assert_eq!(back.map(Radius::get), Some(2.5));
+        let wide = Radius::new(Interval::from_bounds(2.0, 3.0), band()).unwrap();
+        assert!(
+            wide.try_lifted(&CertifiedPoint).is_none(),
+            "a widened radius has no one point"
+        );
+
+        let cylinder = crate::Surface::Cylinder {
+            frame: crate::Frame::new(
+                geom_core::Point3::new(1.0, 2.0, 3.0),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            radius: r,
+        };
+        let lifted: crate::Surface<Interval> = cylinder.map_scalar(Embed);
+        let crate::Surface::Cylinder { radius, .. } = lifted else {
+            panic!("a cylinder lifts to a cylinder");
+        };
+        assert_eq!(radius.get().lo().to_bits(), 2.5_f64.to_bits());
+        assert_eq!(<Interval as Real>::from_f64(2.5).hi(), radius.get().hi());
+    }
+}

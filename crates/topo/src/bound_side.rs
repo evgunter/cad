@@ -2186,7 +2186,7 @@ mod tests {
     /// - Bending a little less, the circle is back outside at its arm,
     ///   against its parting's side: a typed refusal.
     /// - Each of these reads alike at 0, 10, 100 and 1000 m from the
-    ///   origin and at 1e4 m, at the default band and at `ε = 1e-12`.
+    ///   origin and at 1e4 m, at the run's band.
     #[test]
     fn a_partings_verdict_stands_on_the_edges_own_point_at_its_arm() {
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
@@ -2207,7 +2207,7 @@ mod tests {
             arc_offset_at_its_arm(across) > 1e-3 && (across - 0.5) * 0.5 > 1e-3,
             "the shallower circle stands outside at its arm while it parts inside"
         );
-        for b in [band(), Band::new(1e-12, 1e-11).unwrap()] {
+        for b in [band()] {
             let r = 2.2 * b.escalate();
             for shift in [0.0, 10.0, 100.0, 1000.0, 1e4] {
                 let o = Point3::new(shift, 0.0, 0.0);

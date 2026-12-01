@@ -114,6 +114,9 @@ pub(crate) struct FileBand {
     /// The run's own ε, which floors the band.
     run_eps: f64,
     band: Band,
+    /// The run's own band, which a radius witness is minted on: the
+    /// least band where a unit test's budget names no run.
+    run: Band,
 }
 
 /// A reading of one distance at the file's band (`[verdicts]`).
@@ -153,7 +156,13 @@ impl FileBand {
         overridden: bool,
         tol: Tol,
     ) -> Result<Self, crate::StepImportError> {
-        Self::built(eps_in, overridden, tol.eps(), file_band(eps_in, tol))
+        Self::built(
+            eps_in,
+            overridden,
+            tol.eps(),
+            file_band(eps_in, tol),
+            Band::linear(tol).ok(),
+        )
     }
 
     /// [`Self::new`] for a run of ε `run_eps` and `k`: a unit test's
@@ -168,7 +177,13 @@ impl FileBand {
         run_eps: f64,
         k: f64,
     ) -> Result<Self, crate::StepImportError> {
-        Self::built(eps_in, false, run_eps, band_at(eps_in, run_eps, k))
+        Self::built(
+            eps_in,
+            false,
+            run_eps,
+            band_at(eps_in, run_eps, k),
+            Band::new(run_eps, k * run_eps).ok(),
+        )
     }
 
     /// The file band from its parts, refused where `band` is none.
@@ -177,13 +192,17 @@ impl FileBand {
         overridden: bool,
         run_eps: f64,
         band: Option<Band>,
+        run: Option<Band>,
     ) -> Result<Self, crate::StepImportError> {
-        let band =
-            band.ok_or(crate::StepImportError::UnbandedUncertainty { eps_in, overridden })?;
+        let unbanded = crate::StepImportError::UnbandedUncertainty { eps_in, overridden };
+        let (Some(band), Some(run)) = (band, run) else {
+            return Err(unbanded);
+        };
         Ok(Self {
             eps_in,
             run_eps,
             band,
+            run,
         })
     }
 
@@ -197,6 +216,7 @@ impl FileBand {
             run_eps: 0.0,
             band: Band::new(eps_in, geom_core::Tol::witness().k() * eps_in)
                 .expect("a test's budget makes a band"),
+            run: Band::least(),
         }
     }
 
@@ -207,6 +227,7 @@ impl FileBand {
             eps_in: 0.0,
             run_eps: 0.0,
             band: Band::least(),
+            run: Band::least(),
         }
     }
 
@@ -302,12 +323,13 @@ impl FileBand {
     }
 
     /// **A cylinder's or a sphere's radius as the file states it** at
-    /// `id`: the witness its surface holds ([`geom::Radius`]), minted
-    /// here, where the imported surface comes to exist. The band is the
-    /// one the file is read at, which is the run's widened to the
-    /// file's ε_in where that is the larger ([`file_band`]), so a radius
-    /// it decides positive is decided positive on the run's. Refused as
-    /// [`Self::positive_length`] refuses a length.
+    /// `id`: read positive at the file's band as every root is
+    /// ([`Self::positive_length`]), then minted as the witness its
+    /// surface holds ([`geom::Radius`]) on the run's own band, here,
+    /// where the imported surface comes to exist. The file's band is the
+    /// run's widened to the file's ε_in ([`file_band`]), so a length it
+    /// reads apart is past the run's band too, and the mint refuses only
+    /// under a unit test's budget that names no run.
     ///
     /// # Errors
     ///
@@ -318,31 +340,27 @@ impl FileBand {
         what: &'static str,
         length: f64,
     ) -> Result<geom::Radius<f64>, crate::StepImportError> {
-        let invalid = || {
+        let length = self.positive_length(id, what, length)?;
+        geom::Radius::given(length, self.run).map_err(|not| {
             self.refused(
                 id,
-                Refusal::InvalidRoot {
-                    what,
-                    value: length,
-                    unit: "m",
+                match not {
+                    geom::NotARadius::NotPositive(_) => self.length_unread(what, length),
+                    geom::NotARadius::Unbounded(_) => Refusal::InvalidRoot {
+                        what,
+                        value: length,
+                        unit: "m",
+                    },
                 },
             )
-        };
-        if !(length.is_finite() && length > 0.0) {
-            return Err(invalid());
-        }
-        geom::Radius::given(length, self.band).map_err(|not| match not {
-            geom::NotARadius::NotPositive(_) => self.refused(id, self.length_unread(what, length)),
-            geom::NotARadius::Unbounded(_) => invalid(),
         })
     }
 
     /// **A radius the import derived** (a recognized surface's, a
-    /// snapped cylinder's), minted on the band the file is read at
-    /// ([`Self::radius`] says why that band); `None` where the mint
-    /// refuses it.
+    /// snapped cylinder's), minted on the run's own band; `None` where
+    /// the mint refuses it.
     pub(crate) fn derived_radius(self, radius: f64) -> Option<geom::Radius<f64>> {
-        geom::Radius::new(radius, self.band).ok()
+        geom::Radius::new(radius, self.run).ok()
     }
 
     /// The refusal of a positive `length` the band does not tell from

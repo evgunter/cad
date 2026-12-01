@@ -719,8 +719,8 @@ pub enum SectionError {
     /// measured on — because the clauses are not all about radii.
     ///
     /// Mixed, so it aborts ([`Self::refusal`]): a guard decided negative
-    /// (row 1(a)) beside a radius guard decided `Zero`, a poisoned height
-    /// and a partner the form does not read.
+    /// (row 1(a)) beside a poisoned height and a partner the form does
+    /// not read.
     DegenerateOperand {
         /// Which clause of the convention failed, and on what.
         what: &'static str,

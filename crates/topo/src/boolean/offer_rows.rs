@@ -391,16 +391,6 @@ cases! {
         pierced_torus(1.0, D);
     horn_torus_at_the_band: "Torus(Ring)", D, NORMAL_SITE, Valued =>
         pierced_torus(1.0, 1.0 - D);
-    // The join reaches this guard through the section door on a
-    // cylinder × sphere germ pair: the pose asks its radius guards first.
-    coaxial_thin_cylinder: "Radius(Cylinder)", D, FRAME_SITE, Valued =>
-        coaxial_frame(D, 1.0);
-    // The cylinder's guard asks first, so a sphere radius in band beside
-    // a clear cylinder radius is a pair that does not meet: decided, it
-    // is no section, which a real germ site never lies on (a desync).
-    coaxial_tiny_sphere: "Radius(Sphere)", D, FRAME_SITE,
-        Withdrawn(Because::Desyncs("a site lies on no component of its section")) =>
-        coaxial_frame(0.5, D);
     // The pose's far reach a band past and short of the walls'
     // tangency. The section's coincidence names its lever and no
     // tolerance; the tolerance it withdrew decides the loop count. On
@@ -493,10 +483,6 @@ const CORNER_SITE: Door = Door::Site(
 const NORMAL_SITE: Door = Door::Site(
     "a pierced face's normal is read at the pierce door, on a face whose torus is set \
      directly",
-);
-const FRAME_SITE: Door = Door::Site(
-    "the radius guards run on the cylinder and sphere pose at the section door, whose radii \
-     are set directly",
 );
 /// What the march's tube refusal says ([`geom_brep::SsiError::TubeStraddles`]).
 const TUBE_STRADDLES: &str = "the uniqueness tube's lower bound on the crossing angle";

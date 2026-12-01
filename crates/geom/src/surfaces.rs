@@ -1126,7 +1126,8 @@ impl<T: Real> Surface<T> {
     /// its variant names at all, named by the datum it constrains and
     /// the END of the convention it measures:
     ///
-    /// - `Cylinder`, `Sphere`: `radius`, lower end (`radius > 0`);
+    /// - `Cylinder`, `Sphere`: `radius`, lower end (`radius > 0`), which
+    ///   its witness holds ([`Radius`]);
     /// - `Cone`: `half_angle` at both ends — `half_angle` (lower: at `0`
     ///   the cone is a line) and `π/2 − half_angle` (upper: at `π/2` it
     ///   is a plane);
@@ -1150,10 +1151,12 @@ impl<T: Real> Surface<T> {
     /// the at-rest check**, and it is not the only place they are
     /// stated: the variant docs above state them in prose,
     /// `step-import`'s `CONICAL_SURFACE` arm restates the cone's as an
-    /// `f64` literal, and `geom_brep`'s section arms decide the same
-    /// datums (`torus_tube_positive`, `coc_cylinder_radius`) on the
-    /// tolerance band rather than against zero — a different posture
-    /// on the same fact, recorded where each is.
+    /// `f64` literal, and `geom_brep`'s section arms decide the torus's
+    /// (`torus_tube_positive`) on the tolerance band rather than against
+    /// zero — a different posture on the same fact, recorded where each
+    /// is. A cylinder's and a sphere's radius is decided on the band
+    /// where the surface is minted ([`Radius`]), so its margin here is
+    /// positive by its type.
     ///
     /// **Nothing is decided here.** The quantities are computed at `T`
     /// and returned; whether one is positive is the consumer's

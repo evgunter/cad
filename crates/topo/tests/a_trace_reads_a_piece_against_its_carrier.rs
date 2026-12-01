@@ -189,16 +189,16 @@ fn a_plane_misses_a_carrier_beyond_its_extent() {
         .support(Vec3::new(0.0, 0.0, 1.0));
     near(along_axis, 0.5, "the tube alone along the axis");
 
-    // A sphere whose radius is not a finite number bounds no region:
+    // A sphere whose centre is not a finite point bounds no region:
     // the refusal says so, rather than calling it a carrier with no
     // closed form.
     let unbounded = Surface::Sphere {
         frame: geom::Frame::new(
-            Point3::origin(),
+            Point3::new(f64::INFINITY, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(f64::INFINITY),
+        radius: geom::Radius::fixture(1.0),
     };
     assert_eq!(
         plane_misses(
