@@ -2,11 +2,10 @@
 id: the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect
 kind: issue
 title: The window's and the coplanar subdivision's level jet is read exact where its rounding as a length grows with the aspect, which the admission rule does not cover
-status: parked
+status: open
 opened: 2026-11-21
 priority: P1
 cost: M
-blocked_on: [an-arc-held-ellipses-readers-decide-apart-from-its-derived-centre]
 ---
 
 
@@ -91,3 +90,5 @@ unmeasured.
 ## Moved to CONIC (2026-11-23)
 
 Moved from ONEROUND by `git mv` when that track was split on Ev's answer to PR 7523 (`work/conic/log.md`); the id and the body above are unchanged.
+
+**Un-parked (2026-12-01).** It waited on `an-arc-held-ellipses-readers-decide-apart-from-its-derived-centre` (PR 7543), which re-posed the readers of `curve_pair::pose` this row's sites live in; that unit has landed, so the sites are read on main as it now is before a fix is written.
