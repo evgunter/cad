@@ -2313,3 +2313,10 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - The volume bitwise row is main's (red on be9133f7cf) and is filed.
   - Survivors M10 and M12 are filed as coverage gaps. Two of the lane's earlier pushes went out unbuilt; disclosed.
   - **Review:** single FULL, Fable. The unit was dispatched during the outage, so there is no draw and no row; Fable was picked for independence from the Opus implementer. The review attacks the crescent arm, the bisector lever, the fallback, the EMBED enclosures and the gate count.
+- 2026-12-01 15:05 — **S3a frozen:** PR 7998 @ `32d8091df9`.
+  - The 11 claims are each tied to a row and a mutant. The census is 32 production constructions (15 mint, 14 carry a witness, 3 not constructions).
+  - Every listed guard is retired. `carrier_sphere_radius` stays: it decides an equality of radii, not a sign.
+  - 7 deviations, among them: the mint decides under the producer's row; the revolve witness is minted at the vertex; the import reads a stated radius at the file's band; 13 rows deleted.
+  - The lane's mutants were not re-run on the frozen head. The reviewers are asked to.
+  - **Dual review dispatched concurrently** with one brief (`germ-s3a-review/brief.md`). The slot-order draw (byte 204) made R1 Opus and R2 Fable.
+- 2026-12-01 15:00 — **U4c:** the formatting commit `96c61bdca3` is whitespace only, checked. Hosted test (app) is red on slow `m10_p_fence` sectcones (the interval corpus digest moved after two merges of main; main has its own open red on the pin). The lane is asked for the main and head digests and the enclosure-containment check. The re-pin goes into the fix pass.
