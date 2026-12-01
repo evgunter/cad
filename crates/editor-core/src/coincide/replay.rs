@@ -557,7 +557,9 @@ fn carrier_verdict(
         return Some(Err(CarrierFail::Frame));
     };
     let kernel = || match topo::boolean::seated_pair_decided((a_in, fa), (b_in, fb), band) {
-        Ok(Ok(geom_brep::CarrierVerdict::One { relation, margin })) if relation == wanted => {
+        Ok(Ok(topo::boolean::PairVerdict::One { verdict, margin }))
+            if verdict.relation() == wanted =>
+        {
             Some(deferred::discharge_or_why(margin).map_err(CarrierFail::Undischarged))
         }
         _ => None,

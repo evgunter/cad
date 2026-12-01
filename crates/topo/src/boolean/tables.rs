@@ -30,29 +30,81 @@
 //! column, and the fold reproduces it (`recl`'s
 //! `tog_fig18_worked_example`).
 
-use super::{BooleanOp, Operand, SideCode};
-use geom_brep::CarrierRelation;
+use super::{BooleanOp, Operand, SameCarrier, SideCode};
+
+/// **How two faces that share a tangent plane at a site are turned
+/// there**: their outward normals agree or oppose. It is a reading of
+/// the site alone, which [`posture_lump`] takes; that two faces are one
+/// carrier over the whole of both is [`SameCarrier`], which says its
+/// posture ([`LumpPosture::of`]) and which a posture does not make.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LumpPosture {
+    /// The outward normals agree.
+    Aligned,
+    /// The outward normals oppose.
+    Opposed,
+}
+
+impl LumpPosture {
+    /// The posture of two faces decided one carrier.
+    #[must_use]
+    pub const fn of(verdict: SameCarrier) -> Self {
+        if verdict.aligned() {
+            Self::Aligned
+        } else {
+            Self::Opposed
+        }
+    }
+}
+
+/// Whether the op's Eq. 15.3 table keeps one copy of a region two faces
+/// share under `posture`: where the two faces' materials lie on the side
+/// the op keeps one of, ∪ and ∩ on aligned faces and ∖ on opposed ones
+/// (B is reverted).
+const fn keeps_one(op: BooleanOp, posture: LumpPosture) -> bool {
+    let aligned = matches!(posture, LumpPosture::Aligned);
+    match op {
+        BooleanOp::Union | BooleanOp::Intersect => aligned,
+        BooleanOp::Subtract => !aligned,
+    }
+}
 
 /// Which 4-way component an on-sector is lumped into, expressed as the
-/// side code the sector's bounds are rewritten to.
+/// side code the sector's bounds are rewritten to, for two faces turned
+/// as `posture` says where the sector lies. It rewrites the codes of one
+/// sector's bounds and keeps or drops no face: a sector of a tangency's
+/// osculating pair is lumped by it on the posture read at its vertex.
 ///
 /// Reading: for an A-sector on B, `Out` means "treated as AoutB";
 /// for a B-sector on A, `Out` means "treated as BoutA".
 ///
 /// Stated for the first-written side ([`super::glue::FIRST_WRITTEN`]):
-/// where the lump keeps one copy of the region ([`lump_keeps_one`]),
-/// that side's sector lumps to the side `op` keeps for its operand and
-/// the other's to the side `op` drops; elsewhere both lump to the side
-/// dropped. With A kept this is the book's table, cell for cell:
+/// where the table keeps one copy of the region, that side's sector
+/// lumps to the side `op` keeps for its operand and the other's to the
+/// side `op` drops; elsewhere both lump to the side dropped. With A kept
+/// this is the book's table, cell for cell:
 /// ∪: AonB⁺→AoutB, AonB⁻→AinB; BonA±→BinA. ∩ and ∖ share a row
 /// (A∖B ≡ A∩revert(B)): AonB⁺→AinB, AonB⁻→AoutB; BonA±→BoutA.
-pub fn eq15_3_lump(op: BooleanOp, on_side: Operand, relation: CarrierRelation) -> SideCode {
+pub fn posture_lump(op: BooleanOp, on_side: Operand, posture: LumpPosture) -> SideCode {
     let kept = super::finish::kept_side(op, on_side);
-    if surviving_copy(op, relation) == Some(on_side) {
+    if keeps_one(op, posture) && on_side == super::glue::FIRST_WRITTEN {
         kept
     } else {
         kept.opposite()
     }
+}
+
+/// [`posture_lump`] for a sector of two faces decided one carrier.
+///
+/// A corner's posture is not that verdict, so this does not compile:
+///
+/// ```compile_fail,E0308
+/// use topo::boolean::tables::{LumpPosture, eq15_3_lump};
+/// use topo::{BooleanOp, Operand};
+/// let _ = eq15_3_lump(BooleanOp::Union, Operand::A, LumpPosture::Aligned);
+/// ```
+pub fn eq15_3_lump(op: BooleanOp, on_side: Operand, verdict: SameCarrier) -> SideCode {
+    posture_lump(op, on_side, LumpPosture::of(verdict))
 }
 
 /// Whether the Eq. 15.3 lump of a coincident sector pair keeps exactly
@@ -61,16 +113,24 @@ pub fn eq15_3_lump(op: BooleanOp, on_side: Operand, relation: CarrierRelation) -
 /// (`BooleanNaming::substituted`): where the two faces' materials lie
 /// on the side the op keeps one of, ∪ and ∩ on same-oriented faces and
 /// ∖ on opposed ones (B is reverted). The other arms keep neither copy.
-pub fn lump_keeps_one(op: BooleanOp, relation: CarrierRelation) -> bool {
-    debug_assert!(matches!(
-        relation,
-        CarrierRelation::SameOriented | CarrierRelation::SameOpposite
-    ));
-    let aligned = matches!(relation, CarrierRelation::SameOriented);
-    match op {
-        BooleanOp::Union | BooleanOp::Intersect => aligned,
-        BooleanOp::Subtract => !aligned,
-    }
+///
+/// It speaks for the two faces' whole regions, so it takes the verdict
+/// that they are one carrier, and neither a carrier relation written by
+/// hand nor a corner's posture:
+///
+/// ```compile_fail,E0308
+/// use topo::BooleanOp;
+/// use topo::boolean::tables::lump_keeps_one;
+/// let _ = lump_keeps_one(BooleanOp::Union, geom_brep::CarrierRelation::SameOriented);
+/// ```
+///
+/// ```compile_fail,E0308
+/// use topo::BooleanOp;
+/// use topo::boolean::tables::{LumpPosture, lump_keeps_one};
+/// let _ = lump_keeps_one(BooleanOp::Union, LumpPosture::Aligned);
+/// ```
+pub fn lump_keeps_one(op: BooleanOp, verdict: SameCarrier) -> bool {
+    keeps_one(op, LumpPosture::of(verdict))
 }
 
 /// Which operand's copy of a coincident sector pair's region the Eq.
@@ -79,8 +139,23 @@ pub fn lump_keeps_one(op: BooleanOp, relation: CarrierRelation) -> bool {
 /// keeps ends on the record the glue's census keeps
 /// ([`super::glue::GlueCensus`]), moved there by the one-record act
 /// where that is the other side's.
-pub fn surviving_copy(op: BooleanOp, relation: CarrierRelation) -> Option<Operand> {
-    lump_keeps_one(op, relation).then_some(super::glue::FIRST_WRITTEN)
+///
+/// It keeps one of two faces, so it takes the verdict that they are one
+/// carrier:
+///
+/// ```compile_fail,E0308
+/// use topo::BooleanOp;
+/// use topo::boolean::tables::surviving_copy;
+/// let _ = surviving_copy(BooleanOp::Union, geom_brep::CarrierRelation::SameOriented);
+/// ```
+///
+/// ```compile_fail,E0308
+/// use topo::BooleanOp;
+/// use topo::boolean::tables::{LumpPosture, surviving_copy};
+/// let _ = surviving_copy(BooleanOp::Union, LumpPosture::Aligned);
+/// ```
+pub fn surviving_copy(op: BooleanOp, verdict: SameCarrier) -> Option<Operand> {
+    lump_keeps_one(op, verdict).then_some(super::glue::FIRST_WRITTEN)
 }
 
 #[cfg(test)]
@@ -88,15 +163,26 @@ pub fn surviving_copy(op: BooleanOp, relation: CarrierRelation) -> Option<Operan
 mod tests {
     use super::*;
     use BooleanOp::{Intersect, Subtract, Union};
-    use CarrierRelation::{SameOpposite as Minus, SameOriented as Plus};
     use Operand::{A, B};
     use SideCode::{In, Out};
+    use geom_brep::CarrierRelation;
+
+    /// The two one-carrier verdicts, aligned and opposed, as a row states
+    /// them.
+    fn verdicts() -> (SameCarrier, SameCarrier) {
+        (
+            SameCarrier::fixture(CarrierRelation::SameOriented),
+            SameCarrier::fixture(CarrierRelation::SameOpposite),
+        )
+    }
 
     /// The lump keeps one copy of a coincident region exactly where the
     /// two faces' materials lie on the side the op keeps one of: ∪ and
     /// ∩ on same-oriented faces, ∖ on opposed ones (B is reverted).
     #[test]
     fn a_lump_keeps_one_copy_on_the_kept_arms_only() {
+        #[allow(non_snake_case)]
+        let (Plus, Minus) = verdicts();
         let cells = [
             (Union, Plus, true),
             (Union, Minus, false),
@@ -115,6 +201,8 @@ mod tests {
     /// copy kept, the glue's kept side.
     #[test]
     fn eq15_3_all_rows() {
+        #[allow(non_snake_case)]
+        let (Plus, Minus) = verdicts();
         // ∪ row.
         assert_eq!(eq15_3_lump(Union, A, Plus), Out); // AonB⁺ → AoutB
         assert_eq!(eq15_3_lump(Union, A, Minus), In); // AonB⁻ → AinB

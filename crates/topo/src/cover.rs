@@ -459,20 +459,54 @@ pub(crate) fn boundary_reach_below<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
+    reach_below(body, face, pivot, false)
+}
+
+/// [`boundary_reach_below`] of a face read mid-operation, whose boundary
+/// may hold null scaffolding an operator minted: a null edge holds no
+/// point of the face, so it is passed over, and the fold over the edges
+/// that hold a curve is from below still.
+///
+/// # Errors
+///
+/// As [`boundary_reach_below`], but for null scaffolding;
+/// [`BoundaryReachUnread::NoEdge`] where no edge of the boundary holds a
+/// curve.
+pub(crate) fn boundary_reach_below_past_scaffolding<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    pivot: Point3<T>,
+) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
+    reach_below(body, face, pivot, true)
+}
+
+/// The fold both boundary reaches make, null scaffolding passed over
+/// where `past_scaffolding`.
+fn reach_below<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    pivot: Point3<T>,
+    past_scaffolding: bool,
+) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
     let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
-    let mut reaches = view.boundary().map(|member| match member {
-        BoundaryMember::Isolated { .. } => Err(BoundaryReachUnread::LoneVertex),
-        BoundaryMember::Edge { edge, .. } => edge_reach_bounds(body, edge, pivot)
-            .map(geom_brep::LeverBounds::below)
-            .ok_or(BoundaryReachUnread::Uncertified),
+    let mut reaches = view.boundary().filter_map(|member| match member {
+        BoundaryMember::Isolated { .. } => Some(Err(BoundaryReachUnread::LoneVertex)),
+        BoundaryMember::Edge { edge, .. } => match edge_reach_bounds(body, edge, pivot) {
+            Some(reach) => Some(Ok(reach.below())),
+            None if past_scaffolding => None,
+            None => Some(Err(BoundaryReachUnread::Uncertified)),
+        },
     });
     let first = reaches.next().ok_or(BoundaryReachUnread::NoEdge)??;
     reaches.try_fold(first, |far, reach| Ok(far.max(reach?)))
 }
 
-/// Why [`boundary_reach_below`] read no reach.
+/// Why a face's boundary gave no reach from below
+/// ([`boundary_reach_below`], [`boundary_reach_below_past_scaffolding`]).
+/// Public as the reason [`crate::splitting::SplitReduceError::FaceReachUnread`]
+/// carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum BoundaryReachUnread {
+pub enum BoundaryReachUnread {
     /// The face does not resolve.
     StaleFace,
     /// A loop of the face is a lone vertex.
@@ -825,7 +859,9 @@ fn sphere_window<T: Decide>(
     });
     let patch = |u_ref: Vec3<T>, u: Option<ParamWindow<T>>| {
         Cover::patch(
-            &geom::Frame::new(center, unit.get(), u_ref),
+            &geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                center, unit, u_ref,
+            )),
             (T::zero(), *radius),
             u,
             lat,

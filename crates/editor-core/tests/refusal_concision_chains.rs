@@ -51,6 +51,7 @@ const KERNEL_KEYED: &[&str] = &[
     "Split/Reduce/NullEdgeAtVertex",
     "Split/Reduce/UnrecordedSide",
     "Split/Reduce/UncoveredFace",
+    "Split/Reduce/FaceReachUnread",
     "Split/Reduce/CrossingInsertion",
     "Split/Reduce/LineageRow",
     "Split/Join/LineageRow",
@@ -971,7 +972,8 @@ mod kernel {
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
             UnderflowedSectorChord,
             ConsecutiveOnSectors, TornCorner, StaleVertex, LoneVertex, NullEdgeAtVertex,
-            UnrecordedSide, UncoveredFace, PendingFace, CrossingInsertion, Euler, LineageRow,
+            UnrecordedSide, FaceReachUnread, UncoveredFace, PendingFace, CrossingInsertion, Euler,
+            LineageRow,
         ];
     }
 
@@ -2521,6 +2523,13 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("UnrecordedSide", R::UnrecordedSide { vertex }),
+        (
+            "FaceReachUnread",
+            R::FaceReachUnread {
+                face,
+                why: topo::cover::BoundaryReachUnread::LoneVertex,
+            },
+        ),
         (
             "UncoveredFace",
             R::UncoveredFace {

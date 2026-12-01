@@ -23,7 +23,8 @@ use crate::live::Proven;
 /// answer, not a loud one. A face with no cover has no arm, and is
 /// refused ([`UncoveredFace`]): a ruled face whose outer loop is a lone
 /// vertex, whose locus is unbounded, or one whose boundary holds an edge
-/// with no cover (null scaffolding among them).
+/// with a curve and no cover. Null scaffolding on the boundary is no
+/// bound and is passed over ([`crate::cover::face_reach_from`]).
 ///
 /// [`Margin::levered`]: geom_core::Margin::levered
 pub(crate) fn face_extent<T: Decide>(

@@ -86,6 +86,7 @@
 use geom_core::{Band, Decide, Tol};
 use std::collections::BTreeSet;
 
+use super::SameCarrier;
 use super::{BooleanError, BooleanOp, Operand, ReductionContacts, SettledPair, SideCode};
 use crate::body::Body;
 use crate::entity::{FaceKey, ShellKey, VertexKey};
@@ -93,7 +94,6 @@ use crate::solid_contain::{
     PointInSolidError, SolidContainment, operand_faces, point_in_solid, point_in_solid_faces,
 };
 use crate::stands::{LadderRefusal, Strict, Witness, ladder};
-use geom_brep::CarrierRelation;
 use geom_brep::ladder::Ranked;
 
 /// What the ladder read off a complex: the first decisive witness's
@@ -200,9 +200,9 @@ pub(super) enum ShellVerdict {
     On {
         /// The other operand's shell, in the other body's keys.
         partner: ShellKey,
-        /// `SameOriented` or `SameOpposite`, read off the settled pairs
-        /// between the two shells.
-        relation: CarrierRelation,
+        /// The one-carrier verdict the settled pairs between the two
+        /// shells share: every one aligned, or every one opposed.
+        verdict: SameCarrier,
     },
 }
 
@@ -290,7 +290,7 @@ fn on_verdict<T: Decide>(
     };
     let mine: BTreeSet<FaceKey> = faces.iter().copied().collect();
     // (this shell's face, the paired face's shell, the relation)
-    let mut pairs: Vec<(FaceKey, ShellKey, CarrierRelation)> = Vec::new();
+    let mut pairs: Vec<(FaceKey, ShellKey, SameCarrier)> = Vec::new();
     for p in coincident {
         let (f, g) = match operand {
             Operand::A => (p.a, p.b),
@@ -303,7 +303,7 @@ fn on_verdict<T: Decide>(
                 .ok_or(BooleanError::JoinDesync {
                     what: "a settled pair names a face the other operand lacks",
                 })?;
-            pairs.push((f, theirs, p.relation));
+            pairs.push((f, theirs, p.verdict));
         }
     }
     if let Some(&face) = faces.iter().find(|&&f| !pairs.iter().any(|q| q.0 == f)) {
@@ -315,19 +315,12 @@ fn on_verdict<T: Decide>(
             .filter(|q| within.is_none_or(|s| q.1 == s))
             .map(|q| q.2);
         match read.next() {
-            Some(CarrierRelation::SameOpposite)
-                if read.all(|x| x == CarrierRelation::SameOpposite) =>
-            {
-                ShellOrientation::Opposite
-            }
-            Some(CarrierRelation::SameOriented)
-                if read.all(|x| x == CarrierRelation::SameOriented) =>
-            {
-                ShellOrientation::Same
-            }
-            _ => ShellOrientation::Mixed,
+            Some(first) if read.all(|x| x == first) => Ok(first),
+            _ => Err(ShellOrientation::Mixed),
         }
     };
+    let named =
+        |read: Result<SameCarrier, ShellOrientation>| read.map_or_else(|mixed| mixed, facing);
     let mut partners: Vec<ShellKey> = pairs.iter().map(|q| q.1).collect();
     partners.sort();
     partners.dedup();
@@ -336,26 +329,30 @@ fn on_verdict<T: Decide>(
             .all(|&f| pairs.iter().any(|q| q.0 == f && q.1 == s))
     });
     let [partner] = partners[..] else {
-        return Err(refuse(orientation(None)));
+        return Err(refuse(named(orientation(None))));
     };
     match orientation(Some(partner)) {
-        ShellOrientation::Same => Ok(ShellVerdict::On {
-            partner,
-            relation: CarrierRelation::SameOriented,
-        }),
-        ShellOrientation::Opposite => Ok(ShellVerdict::On {
-            partner,
-            relation: CarrierRelation::SameOpposite,
-        }),
-        o => Err(refuse(o)),
+        Ok(verdict) => Ok(ShellVerdict::On { partner, verdict }),
+        Err(mixed) => Err(refuse(mixed)),
+    }
+}
+
+/// How a shell whose settled pairs share `verdict` faces its partner.
+const fn facing(verdict: SameCarrier) -> ShellOrientation {
+    if verdict.aligned() {
+        ShellOrientation::Same
+    } else {
+        ShellOrientation::Opposite
     }
 }
 
 /// **The keep rule for an `On` shell**, per operand: Eq. 15.3's lump
 /// for a coincident face pair keeps `operand`'s copy where it keeps the
-/// first-written side's ([`super::tables::surviving_copy`]).
-pub(super) fn on_kept(op: BooleanOp, operand: Operand, relation: CarrierRelation) -> bool {
-    super::tables::surviving_copy(op, relation) == Some(operand)
+/// first-written side's ([`super::tables::surviving_copy`]). It keeps or
+/// drops a whole shell, on the verdict its faces were glued one carrier
+/// by.
+pub(super) fn on_kept(op: BooleanOp, operand: Operand, verdict: SameCarrier) -> bool {
+    super::tables::surviving_copy(op, verdict) == Some(operand)
 }
 
 /// The shells of `verdicts` that `op` keeps for `operand`, in order.
@@ -364,7 +361,7 @@ pub(super) fn kept_shells(op: BooleanOp, operand: Operand, verdicts: &[Verdict])
         .iter()
         .filter(|(_, v)| match *v {
             ShellVerdict::Side(s) => s == super::finish::kept_side(op, operand),
-            ShellVerdict::On { relation, .. } => on_kept(op, operand, relation),
+            ShellVerdict::On { verdict, .. } => on_kept(op, operand, verdict),
         })
         .map(|(k, _)| *k)
         .collect()
@@ -398,8 +395,8 @@ pub(super) fn check_mutual<T: Decide>(
         let j = 1 - i;
         let (working, mine) = verdicts[i];
         let (their_working, theirs) = verdicts[j];
-        for &(shell, verdict) in mine {
-            let ShellVerdict::On { partner, relation } = verdict else {
+        for &(shell, read) in mine {
+            let ShellVerdict::On { partner, verdict } = read else {
                 continue;
             };
             let at_rest = pristine[i]
@@ -414,16 +411,13 @@ pub(super) fn check_mutual<T: Decide>(
             if back
                 != Some(ShellVerdict::On {
                     partner: at_rest,
-                    relation,
+                    verdict,
                 })
             {
                 return Err(BooleanError::CoincidentShell {
                     operand,
                     shell,
-                    orientation: match relation {
-                        CarrierRelation::SameOpposite => ShellOrientation::Opposite,
-                        _ => ShellOrientation::Same,
-                    },
+                    orientation: facing(verdict),
                 });
             }
         }
@@ -476,13 +470,13 @@ pub(super) fn debug_assert_contacts_undecisive<T: Decide + crate::props::AtRestP
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+    use super::SameCarrier;
     use super::{ShellOrientation, ShellVerdict, on_verdict};
     use crate::boolean::{BooleanError, BooleanResult, Operand, SettledPair};
     use crate::entity::{FaceKey, ShellKey};
     use crate::test_support::finished;
     use crate::test_support_fixtures::brick;
     use crate::{Body, union};
-    use geom_brep::CarrierRelation;
     use geom_core::Tol;
 
     /// **A partner covers the whole shell, not part of it.** A unit
@@ -516,23 +510,23 @@ mod tests {
             .next()
             .unwrap();
         let (one, two) = (&shells[0].1, &shells[1].1);
-        let same = CarrierRelation::SameOriented;
+        let same = SameCarrier::fixture(geom_brep::CarrierRelation::SameOriented);
         let mut coincident: Vec<SettledPair> = (0..5)
             .map(|i| SettledPair {
                 a: s_faces[i],
                 b: one[i],
-                relation: same,
+                verdict: same,
             })
             .collect();
         coincident.push(SettledPair {
             a: s_faces[5],
             b: two[0],
-            relation: same,
+            verdict: same,
         });
         coincident.push(SettledPair {
             a: s_faces[0],
             b: one[5],
-            relation: same,
+            verdict: same,
         });
         match on_verdict((shell, Operand::A), &s_faces, &other, &coincident) {
             Err(BooleanError::CoincidentShell {

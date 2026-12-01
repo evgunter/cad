@@ -5,7 +5,6 @@
 //! ([`face_carrier_desc`](crate::face_normal::face_carrier_desc)) and the extent a verdict is consumed over
 //! ([`pair_extent`]).
 
-use geom_brep::carrier_eq::PairDoorReading;
 use geom_brep::{
     CarrierDesc, CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall, PairSide,
 };
@@ -16,6 +15,10 @@ use crate::body::Body;
 use crate::entity::{EntityId, FaceKey};
 use crate::face_normal::{face_plane, seated_carrier_desc};
 use crate::live::BoundaryMember;
+
+mod verdict;
+use verdict::Over;
+pub use verdict::{PairVerdict, SameCarrier};
 
 /// **The one flush-pair door**: the carrier ladder for a single
 /// cross-body PLANAR face pair — [`carrier_pair_relation`] restricted
@@ -192,7 +195,7 @@ pub fn carrier_pair_relation<T: Decide>(
     fb: FaceKey,
     band: Band,
 ) -> Result<Result<CarrierRelation, CarrierEqError>, PairUnread> {
-    Ok(carrier_pair_decided(a, fa, b, fb, band)?.map(CarrierVerdict::relation))
+    Ok(carrier_pair_decided(a, fa, b, fb, band)?.map(PairVerdict::relation))
 }
 
 /// [`carrier_pair_relation`] with the reading that decided it
@@ -215,7 +218,7 @@ pub fn carrier_pair_decided<T: Decide>(
     b: &Body<T>,
     fb: FaceKey,
     band: Band,
-) -> Result<Result<CarrierVerdict, CarrierEqError>, PairUnread> {
+) -> Result<Result<PairVerdict, CarrierEqError>, PairUnread> {
     seated_pair_decided((Seat::own(a), fa), (Seat::own(b), fb), band)
 }
 
@@ -235,10 +238,8 @@ pub fn seated_pair_decided<T: Decide>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
     band: Band,
-) -> Result<Result<CarrierVerdict, CarrierEqError>, PairUnread> {
-    let carriers = seated_carriers((a, fa), (b, fb))?;
-    let extent = seated_extent((a, fa), (b, fb), band).map_err(PairUnread::Extent)?;
-    Ok(decided_over((a, fa), (b, fb), carriers, &extent, band))
+) -> Result<Result<PairVerdict, CarrierEqError>, PairUnread> {
+    verdict::read((a, fa), (b, fb), &Over::Pair, band)
 }
 
 /// **The glue's reading of a one-carrier pair**: [`carrier_pair_decided`]
@@ -262,16 +263,9 @@ pub(super) fn carrier_pair_decided_over<T: Decide>(
     fb: FaceKey,
     moved: (super::Operand, &std::collections::BTreeSet<FaceKey>),
     band: Band,
-) -> Result<Result<CarrierVerdict, CarrierEqError>, PairUnread> {
-    let carriers = carriers_of(a, fa, b, fb)?;
-    let extent = glue_extent(a, fa, b, fb, moved, band).map_err(PairUnread::Extent)?;
-    Ok(decided_over(
-        (Seat::own(a), fa),
-        (Seat::own(b), fb),
-        carriers,
-        &extent,
-        band,
-    ))
+) -> Result<Result<PairVerdict, CarrierEqError>, PairUnread> {
+    let over = Over::Moved(moved.0, moved.1);
+    verdict::read((Seat::own(a), fa), (Seat::own(b), fb), &over, band)
 }
 
 /// **The extent a glue verdict is read over**: one ball enclosing the
@@ -303,19 +297,9 @@ pub(super) fn glue_extent<T: Decide>(
     Ok(PairExtent { reach })
 }
 
-/// The two faces' carrier descriptions ([`face_carrier_desc`](crate::face_normal::face_carrier_desc)), read before
-/// their extent: a kind outside the inventory has no extent to read.
-fn carriers_of<T: Decide>(
-    a: &Body<T>,
-    fa: FaceKey,
-    b: &Body<T>,
-    fb: FaceKey,
-) -> Result<(CarrierDesc<T>, CarrierDesc<T>), PairUnread> {
-    seated_carriers((Seat::own(a), fa), (Seat::own(b), fb))
-}
-
-/// [`carriers_of`] of two faces each read from its seat
-/// ([`seated_carrier_desc`]).
+/// The two faces' carrier descriptions, each read from its seat
+/// ([`seated_carrier_desc`]), read before their extent: a kind outside the
+/// inventory has no extent to read.
 fn seated_carriers<T: Decide>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
@@ -324,23 +308,6 @@ fn seated_carriers<T: Decide>(
         seated_carrier_desc(a, fa).ok_or(PairUnread::OutsideInventory)?,
         seated_carrier_desc(b, fb).ok_or(PairUnread::OutsideInventory)?,
     ))
-}
-
-/// [`carrier_pair_decided`]'s reading of `(ca, cb)` over `extent`.
-fn decided_over<T: Decide>(
-    (a, fa): (Seat<'_, T>, FaceKey),
-    (b, fb): (Seat<'_, T>, FaceKey),
-    (ca, cb): (CarrierDesc<T>, CarrierDesc<T>),
-    extent: &PairExtent<T>,
-    band: Band,
-) -> Result<CarrierVerdict, CarrierEqError> {
-    match geom_brep::carrier_eq::pair_door_reading(&ca, &cb, &extent.consumed(), band) {
-        Ok(PairDoorReading::RingApart {
-            relation, upper, ..
-        }) => torus_pair_witnessed((a, fa, &ca), (b, fb, &cb), (relation, upper), band),
-        Ok(PairDoorReading::Verdict(verdict)) => Ok(verdict),
-        Err(refusal) => Err(refusal),
-    }
 }
 
 /// **The arm [`carrier_pair_decided`] levers the pair's angular data
@@ -581,11 +548,11 @@ mod lever_rows {
     }
 
     /// The verdict's kind, for a comparison across frames.
-    fn kind(read: &Result<Result<CarrierVerdict, CarrierEqError>, PairUnread>) -> &'static str {
+    fn kind(read: &Result<Result<PairVerdict, CarrierEqError>, PairUnread>) -> &'static str {
         match read {
-            Ok(Ok(CarrierVerdict::One { .. })) => "one",
-            Ok(Ok(CarrierVerdict::Apart(_))) => "apart",
-            Ok(Ok(CarrierVerdict::TwoKinds)) => "two kinds",
+            Ok(Ok(PairVerdict::One { .. })) => "one",
+            Ok(Ok(PairVerdict::Apart(_))) => "apart",
+            Ok(Ok(PairVerdict::TwoKinds)) => "two kinds",
             Ok(Err(CarrierEqError::Undecided { .. })) => "undecided",
             Ok(Err(_)) => "refused",
             Err(_) => "unread",

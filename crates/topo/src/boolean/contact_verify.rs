@@ -69,7 +69,8 @@ use crate::contact::{
 };
 use crate::entity::FaceKey;
 
-use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict};
+use super::PairVerdict;
+use geom_brep::CarrierEqError;
 
 /// **The `Rest` contact door**: do these two faces rest on one
 /// carrier, opposed? The table (C4): one carrier through the face-pair
@@ -118,22 +119,12 @@ pub fn rest_pair_verdict<T: Decide>(
         })?;
     let ruled = |row, by| Ok(RestVerdict::Ruled(RestRuling { row, by }));
     match outcome {
-        Ok(CarrierVerdict::One {
-            relation: CarrierRelation::SameOpposite,
-            margin,
-        }) => Ok(RestVerdict::Rest(margin)),
-        Ok(CarrierVerdict::One {
-            relation: CarrierRelation::SameOriented,
-            ..
-        }) => ruled(RestRow::SensesAligned, None),
-        Ok(CarrierVerdict::Apart(decided)) => ruled(RestRow::TwoCarriers, Some(decided)),
-        Ok(
-            CarrierVerdict::TwoKinds
-            | CarrierVerdict::One {
-                relation: CarrierRelation::Distinct,
-                ..
-            },
-        ) => ruled(RestRow::TwoCarriers, None),
+        Ok(PairVerdict::One { verdict, margin }) if !verdict.aligned() => {
+            Ok(RestVerdict::Rest(margin))
+        }
+        Ok(PairVerdict::One { .. }) => ruled(RestRow::SensesAligned, None),
+        Ok(PairVerdict::Apart(decided)) => ruled(RestRow::TwoCarriers, Some(decided)),
+        Ok(PairVerdict::TwoKinds) => ruled(RestRow::TwoCarriers, None),
         Err(CarrierEqError::Escalated { diag, .. }) => Err(ContactRefusal::Escalated { diag }),
         Err(CarrierEqError::Undecided { coincidence, .. }) => Err(ContactRefusal::Escalated {
             diag: coincidence.reported(),
