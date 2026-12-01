@@ -5,7 +5,7 @@
 //! own units and its own action on an idle round: the offset fit
 //! ([`crate::offset_fit`]) and limb 2's hull subdivision
 //! (`ssi::certify::subdivide`). The quadrature lanes in `props::quad`
-//! take the cumulative budget ([`Work`]) as their work wall. None of
+//! take the cumulative budget ([`Work`]) as their budget stop. None of
 //! them takes the stall today: each splits a round's width into the
 //! part a later round removes and the part none does, so refinement
 //! stopping paying is a reading of the round itself
