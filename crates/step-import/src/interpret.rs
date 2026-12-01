@@ -63,6 +63,12 @@ pub(crate) const STEP_RECOGNIZED_PLANE_FRAME: &str = "step_recognized_plane_fram
 /// the carrier.
 pub(crate) const STEP_RECOGNIZED_REVOLUTION_FRAME: &str = "step_recognized_revolution_frame";
 
+/// A recognized circle's frame: its plane's normal, a direction already,
+/// and its seam radial's part square to it, each length read at the
+/// least band, as a carrier of revolution's frame is. The certificate,
+/// not this, decides the circle.
+pub(crate) const STEP_RECOGNIZED_CIRCLE_FRAME: &str = "step_recognized_circle_frame";
+
 /// A snapped carrier's frame: its new axis, a direction already, and
 /// the seam it keeps squared to it, that length read at the least band.
 pub(crate) const STEP_SNAP_FRAME: &str = "step_snap_frame";

@@ -851,6 +851,10 @@ impl<T: Real> RigidMotion<T> {
     ///   reflected, swapped or non-finite frame stands far past it.
     ///
     /// A poisoned frame keeps its origin, its axes every entry poison.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the door's own squaring of a frame past its rounding charge, Gram–Schmidt from its axis: the measured kernel the banned door shares"
+    )]
     fn measured_frame(origin: Point3<T>, u: Vec3<T>, v: Vec3<T>, w: Vec3<T>) -> Self {
         let kept = || Self {
             origin,
@@ -1276,6 +1280,10 @@ impl<T: Real> RigidMotion<T> {
     /// a value over the box) are a claim about the reals they enclose and
     /// are squared at the scalar, as above.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the raw door's own body: it falls back to the interval squaring where no stated read applies"
+    )]
     pub fn squared(origin: Point3<T>, w: Vec3<T>, u: Vec3<T>) -> Self {
         if let Some(stated) = Self::squared_as_stated(w, u) {
             return Self { origin, ..stated };
@@ -1286,6 +1294,10 @@ impl<T: Real> RigidMotion<T> {
     /// The frame two stated directions name, minted at `f64` and read into
     /// `T` by its enclosure; `None` unless both are certified points of a
     /// plain enclosure ([`RigidMotion::squared`]).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the stated read mints at `f64` by the raw door, which is this door's own arithmetic"
+    )]
     fn squared_as_stated(w: Vec3<T>, u: Vec3<T>) -> Option<Self> {
         let at = |v: Vec3<T>| {
             Some(Vec3::new(
@@ -1333,6 +1345,10 @@ impl<T: Real> RigidMotion<T> {
     /// nothing is decided, and a stated frame is no wider at an enclosure
     /// than the frame door's own. At `f64` it is `squared_about`.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the held-stated door's own fallback where no stated read applies (at `f64`, and at a bracket)"
+    )]
     pub fn squared_about_stated(origin: Point3<T>, w: UnitVec3<T>, u: Vec3<T>) -> Self {
         if let Some(stated) = Self::squared_as_stated(w.get(), u) {
             return Self { origin, ..stated };
@@ -2084,6 +2100,10 @@ impl<T: Decide> RigidMotion<T> {
     /// [`OrthonormalizeError`] under [`OrthoAxis::U`] when `axis_raw` has
     /// no decided direction, and under [`OrthoAxis::V`] when the
     /// reference's residual perpendicular to that axis has none.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the decided mint builds its frame exactly as the raw door does, after deciding it"
+    )]
     pub fn from_axis_and_reference(
         origin: Point3<T>,
         axis_raw: Vec3<T>,
@@ -2720,10 +2740,13 @@ mod tests {
 
             let oi = o.map(Interval::from_f64);
             let (wi, ui) = (lift(w), lift(u));
-            let decided =
-                RigidMotion::from_axis_and_reference(oi, wi, ui, SITE, band()).unwrap();
+            let decided = RigidMotion::from_axis_and_reference(oi, wi, ui, SITE, band()).unwrap();
             let door = RigidMotion::squared(oi, wi, ui);
-            assert_eq!(ends(&decided), ends(&door), "stated points, the axis door, at {o:?}");
+            assert_eq!(
+                ends(&decided),
+                ends(&door),
+                "stated points, the axis door, at {o:?}"
+            );
             let at_scalar = RigidMotion::squared_about(oi, UnitVec3::squared(wi), ui);
             if width(&decided)
                 .iter()
@@ -2733,8 +2756,7 @@ mod tests {
                 narrower += 1;
             }
             let aim_i = UnitVec3::new(wi, SITE, band()).unwrap();
-            let decided =
-                RigidMotion::from_aim_and_reference(oi, aim_i, ui, SITE, band()).unwrap();
+            let decided = RigidMotion::from_aim_and_reference(oi, aim_i, ui, SITE, band()).unwrap();
             assert_eq!(
                 ends(&decided),
                 ends(&RigidMotion::squared_about_stated(oi, aim_i, ui)),
@@ -2742,8 +2764,7 @@ mod tests {
             );
 
             let (wb, ub) = (wide(w), wide(u));
-            let decided =
-                RigidMotion::from_axis_and_reference(oi, wb, ub, SITE, band()).unwrap();
+            let decided = RigidMotion::from_axis_and_reference(oi, wb, ub, SITE, band()).unwrap();
             assert_eq!(
                 ends(&decided),
                 ends(&RigidMotion::squared(oi, wb, ub)),

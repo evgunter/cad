@@ -2,8 +2,9 @@
 id: curve3-circle-squares-its-callers-frame
 kind: issue
 title: Curve3::circle squares a frame from raw directions for its callers, a Frame::new behind a second name
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-01
 priority: P2
 cost: M
 refs: [carrier-frames-the-production-mints]
@@ -84,7 +85,7 @@ tie-break kept.
 
 **First half, done** (`onehome/narrow-frame-mints`): `Frame::new`, `Curve3::circle` and `Ellipse::anchored` are in `clippy.toml`'s `disallowed-methods`, each with the door to use. Each library root's `#![cfg_attr(not(test), deny(clippy::disallowed_methods))]` makes a production use an error. Tests and `test-support` fixtures keep the raw constructors, under an `allow` on each fixture module and an `#[expect]` on the two fixtures in production files. One production use stands, under an `#[expect]` on its row: `geom_brep::newell_plane` (`work/onehome/newell-plane-squares-its-normal-and-reference-undecided.md`).
 
-**Second half, open:** the inline spelling `Frame::of_motion(&RigidMotion::squared(..))` is `Frame::new` under another name, and the ban does not see it. Each site carries or decides its directions. The census of production sites:
+**Second half, done** (`onehome/decided-mint-stated-read`): the inline spelling `Frame::of_motion(&RigidMotion::squared(..))` is `Frame::new` under another name, and the ban does not see it. Each site carries or decides its directions. The census of production sites:
 
 - `geom/src/pole_form.rs` `sphere_meridian`;
 - `geom-brep/src/intersect.rs` `section_circle` (plane × sphere, sphere × sphere, plane × torus's meridians);
@@ -97,7 +98,11 @@ tie-break kept.
 - `topo/src/ring_path.rs`, three: `great_circle`, `parallel` and the crest meet's plane;
 - `topo/src/injective.rs` `pose_frame`.
 
-It waits on the walk lane's decided-mint door, which states a frame from directions it decided.
+`trace.rs`, `meridian_arc` and the recognized circle decide their directions, and go through the decided mints (`RigidMotion::from_axis_and_reference`, `from_aim_and_reference`), which now build the frame as `RigidMotion::squared` does, its stated-point read at an enclosure scalar kept. The rest hold an axis the caller already settled, and state the frame about it with `RigidMotion::squared_about_stated`, deciding nothing again. The production callers of the plain `RigidMotion::squared_about` were moved to `squared_about_stated` as well, since the plain one drops the stated read. `RigidMotion::squared` and `RigidMotion::squared_about` are in `disallowed-methods`. Two production doors are left: the decided mints, and the held-stated one. The viewer's `rigid_of` holds its rigid map's image of `z` the same way.
 
 The held door is `Circle::new(frame, radius)` on a frame the caller
 holds, moves or decides.
+
+## Closed
+
+Both halves are done (`## The narrowing`). The one production raw mint left is `geom_brep::newell_plane`, under its own row (`work/onehome/newell-plane-squares-its-normal-and-reference-undecided.md`).

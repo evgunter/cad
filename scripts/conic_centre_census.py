@@ -38,7 +38,13 @@ LINT = "clippy::disallowed_methods"
 # The frame mints `clippy.toml` also disallows. They are not reads of a
 # conic's centre, and production does not reach them at all (each library
 # root denies the lint outside tests), so they are no pin's business here.
-FRAME_MINTS = ("`geom::Frame::new`", "`geom::Curve3::circle`", "`geom::Ellipse::anchored`")
+FRAME_MINTS = (
+    "`geom::Frame::new`",
+    "`geom::Curve3::circle`",
+    "`geom::Ellipse::anchored`",
+    "`geom_core::RigidMotion::squared`",
+    "`geom_core::RigidMotion::squared_about`",
+)
 HEADER = (
     "# Production reads of a conic's centre doors per file, as clippy\n"
     "# reports them (scripts/conic_centre_census.py). A pin only falls.\n"

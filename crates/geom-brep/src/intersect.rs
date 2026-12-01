@@ -1871,10 +1871,16 @@ fn frame_seam<T: Decide>(
 /// a sphere section's seam ([`frame_seam`]) or a torus meridian's axis,
 /// which `pt_axis_in_plane` decided in the plane, so the pair is square
 /// to rounding and nothing is left to degenerate. The frame is the one the pair states
-/// ([`RigidMotion::squared`](geom_core::RigidMotion::squared)).
+/// about `w` held as the section's unit
+/// ([`UnitVec3::checked`](geom_core::UnitVec3::checked),
+/// [`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)).
 fn section_circle<T: Real>(center: Point3<T>, (w, u): (Vec3<T>, Vec3<T>), radius: T) -> Curve3<T> {
     Curve3::Circle(geom::Circle::new(
-        Frame::of_motion(&geom_core::RigidMotion::squared(center, w, u)),
+        Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            center,
+            geom_core::UnitVec3::checked(w),
+            u,
+        )),
         radius,
     ))
 }

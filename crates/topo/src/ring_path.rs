@@ -543,11 +543,17 @@ impl<T: Real> Path<T> {
 /// **A great circle's frame** on the axis `axis`, the direction of
 /// `a × b`, whose sine the path decided positive, levered over the arc
 /// (`split_ring_path_span`), and `a`, one end's direction from the
-/// centre: the frame they state ([`geom_core::RigidMotion::squared`]),
-/// its stated-point read at an enclosure scalar kept. The decision is
-/// the path's own, so nothing is decided again here.
+/// centre: the frame they state about the axis held as the unit it was
+/// squared to ([`geom_core::UnitVec3::checked`],
+/// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
+/// read at an enclosure scalar kept. The decision is the path's own, so
+/// nothing is decided again here.
 fn great_circle<T: Real>(centre: Point3<T>, axis: Vec3<T>, a: Vec3<T>) -> geom::Frame<T> {
-    geom::Frame::of_motion(&geom_core::RigidMotion::squared(centre, axis, a))
+    geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+        centre,
+        geom_core::UnitVec3::checked(axis),
+        a,
+    ))
 }
 
 /// The arc of the circle centred `centre` about the unit `axis`, of
@@ -575,7 +581,12 @@ fn parallel<T: Decide>(
     let normal = axis * phi.select_le_zero(-T::one(), T::one());
     Ok(CircleArc {
         circle: geom::Circle::new(
-            geom::Frame::of_motion(&geom_core::RigidMotion::squared(centre, normal, u)),
+            // The caller's unit axis, turned by an exact sign, held.
+            geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                centre,
+                geom_core::UnitVec3::checked(normal),
+                u,
+            )),
             radius,
         ),
         span: (T::zero(), phi.abs()),
@@ -1234,7 +1245,7 @@ impl<T: Decide> Quadric<T> {
             major: major_radius,
             minor: minor_radius,
             offset,
-            plane: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about(
+            plane: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 center + u_ref * offset,
                 spiric_frame.u_ref_unit(),
                 axis,
@@ -1594,12 +1605,12 @@ pub(crate) fn path_parity<T: Decide>(
                         geom::Line { origin: c, dir: a }.offset(centre),
                         "split_ring_path_crest_radial",
                         band,
-                    )?
-                    .get();
+                    )?;
                     let PlaneMeet::Meets(roots) = plane_roots(
                         &p,
-                        // `ê` is square to the axis `a`, which seams the plane.
-                        &geom::Frame::of_motion(&geom_core::RigidMotion::squared(
+                        // `ê` is square to the axis `a`, which seams the
+                        // plane: the frame stated about `ê` held.
+                        &geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                             centre,
                             e,
                             a.get(),
