@@ -331,21 +331,21 @@ impl<T: Decide> TorusFaceRegion<T> {
     /// increasing) or back: the tube's circle at `p`'s tube angle, on
     /// the tube side `p` lies on
     /// ([`Section::TubeSide`](geom_brep::curve_pair::on_surface::Section::TubeSide)).
-    fn parallel(&self, p: QueryFoot<T>, forward: bool) -> Leg<T> {
+    fn parallel(&self, p: QueryFoot<T>, forward: bool) -> Result<Leg<T>, Fault> {
         let curve =
             SurfaceCurve::parallel(&self.charted, p.uv(), forward).map(|c| c.starting_at(p.at()));
-        Leg::whole(Round::on(region::built(curve)))
+        Ok(Leg::whole(Round::on(region::built(curve)?)))
     }
 
     /// The meridian through `p`, run `forward` (the minor angle
     /// increasing) or back: the tube's circle at `p`'s azimuth, whole on a
     /// ring torus and up to the apex it runs into on a sheet, an open end
     /// ([`End::open`]): past it the circle is on the spindle's other sheet.
-    fn meridian(&self, p: QueryFoot<T>, forward: bool) -> Leg<T> {
+    fn meridian(&self, p: QueryFoot<T>, forward: bool) -> Result<Leg<T>, Fault> {
         let curve =
             SurfaceCurve::meridian(&self.charted, p.uv(), forward).map(|c| c.starting_at(p.at()));
-        let course = Round::on(region::built(curve));
-        Leg {
+        let course = Round::on(region::built(curve)?);
+        Ok(Leg {
             course,
             // The corner's row: a crossing's arc length against where the
             // leg stops, as at a corner, the lever and the metre the same.
@@ -354,7 +354,7 @@ impl<T: Decide> TorusFaceRegion<T> {
                 row: TORUS_REGION_CORNER,
                 open: true,
             }),
-        }
+        })
     }
 
     /// The apex a meridian run `forward` or back reaches, on a sheet:
@@ -423,11 +423,11 @@ impl<T: Decide> Paths<T> for TorusFaceRegion<T> {
         forward: bool,
         _: Band,
     ) -> Result<Leg<T>, Fault> {
-        Ok(if parallel {
+        if parallel {
             self.parallel(p, forward)
         } else {
             self.meridian(p, forward)
-        })
+        }
     }
 
     /// A first leg from `p` to the corner at `target`'s major angle
@@ -443,18 +443,18 @@ impl<T: Decide> Paths<T> for TorusFaceRegion<T> {
         first_forward: bool,
         then_forward: bool,
         band: Band,
-    ) -> Result<(Round<T>, End<T>, impl FnOnce() -> Leg<T>), Fault> {
+    ) -> Result<(Round<T>, End<T>, impl FnOnce() -> Result<Leg<T>, Fault>), Fault> {
         let surface = self.charted.surface();
         let target = QueryFoot::read(surface, target, band);
         let ((up, vp), (ut, vt)) = ((p.uv().x, p.uv().y), (target.uv().x, target.uv().y));
         let (first, corner) = if parallel_first {
             (
-                self.parallel(p, first_forward),
+                self.parallel(p, first_forward)?,
                 QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp)),
             )
         } else {
             (
-                self.meridian(p, first_forward),
+                self.meridian(p, first_forward)?,
                 QueryFoot::of_chart(surface, geom_core::Point2::new(up, vt)),
             )
         };
@@ -1154,7 +1154,7 @@ mod tests {
         let top = parallel(FRAC_PI_2, true, 1);
         let region = holding(top.clone());
         for u in [0.3, 2.0, 4.4] {
-            let leg = region.meridian(foot(&region, at(u, 2.0)), true);
+            let leg = region.meridian(foot(&region, at(u, 2.0)), true).unwrap();
             let got = region::landings(&region, &top, &leg, b).unwrap();
             assert_eq!(got.len(), 1, "u {u}: {got:?}");
             assert!(
@@ -1178,7 +1178,7 @@ mod tests {
             let edge = parallel(v, true, 1);
             let region = holding(edge.clone());
             for (u, from) in [(0.3, 2.0), (2.0, 0.4), (4.4, -2.5)] {
-                let leg = region.meridian(foot(&region, at(u, from)), true);
+                let leg = region.meridian(foot(&region, at(u, from)), true).unwrap();
                 let got = region::landings(&region, &edge, &leg, b);
                 let Ok(got) = got else {
                     panic!("v {v}, u {u}: the meridian reads the parallel: {got:?}")
@@ -1206,7 +1206,7 @@ mod tests {
         let side = meridian_arc(1.0, (-1.2, 1.2));
         let region = holding(side.clone());
         for v in [-0.9, 0.3, 1.0] {
-            let leg = region.parallel(foot(&region, at(0.2, v)), true);
+            let leg = region.parallel(foot(&region, at(0.2, v)), true).unwrap();
             let got = region::landings(&region, &side, &leg, b).unwrap();
             assert_eq!(got.len(), 1, "v {v}: {got:?}");
             assert!((got[0].0 - at(1.0, v)).norm() < 1e-12, "v {v}: {got:?}");
@@ -1228,7 +1228,7 @@ mod tests {
         let region = holding(side.clone());
         for d in [1e-4, 1e-5, 1e-6, 1e-7] {
             let v = core::f64::consts::FRAC_PI_2 - d;
-            let leg = region.parallel(foot(&region, at(0.2, v)), true);
+            let leg = region.parallel(foot(&region, at(0.2, v)), true).unwrap();
             let got = region::landings(&region, &side, &leg, b);
             let Ok(got) = got else {
                 panic!("d {d:e}: the parallel reads the meridian: {got:?}")
@@ -1250,7 +1250,7 @@ mod tests {
         let side = meridian_arc(1.0, (-1.2, 1.2));
         let region = holding(side.clone());
         let v = 0.3;
-        let mut leg = region.parallel(foot(&region, at(0.2, v)), true);
+        let mut leg = region.parallel(foot(&region, at(0.2, v)), true).unwrap();
         let rho = R + MINOR * f64::cos(v);
         leg.end = Some(region::End {
             place: rho * 0.8 - 5e-9,
@@ -1277,7 +1277,9 @@ mod tests {
         let g = 0.5 * (b.zero() + b.escalate());
         let edge = parallel((1.0 - g / MINOR).asin(), true, 9);
         let region = holding(edge.clone());
-        let leg = region.parallel(foot(&region, at(0.3, core::f64::consts::FRAC_PI_2)), true);
+        let leg = region
+            .parallel(foot(&region, at(0.3, core::f64::consts::FRAC_PI_2)), true)
+            .unwrap();
         let got = region::landings(&region, &edge, &leg, b);
         assert!(
             matches!(
@@ -1318,7 +1320,7 @@ mod tests {
         };
         let region = holding(oval.clone());
         for p in [at(0.2, 0.0), at(2.0, 0.4), at(3.5, -0.3)] {
-            let leg = region.parallel(foot(&region, p), true);
+            let leg = region.parallel(foot(&region, p), true).unwrap();
             let got = region::landings(&region, &oval, &leg, b).unwrap();
             assert_eq!(got.len(), 1, "{p:?}: {got:?}");
             assert!(
@@ -1343,11 +1345,11 @@ mod tests {
             (0.0, 1.0),
         );
         let region = holding(rim.clone());
-        let leg = region.meridian(foot(&region, at(0.0, 1.4)), false);
+        let leg = region.meridian(foot(&region, at(0.0, 1.4)), false).unwrap();
         let got = region::landings(&region, &rim, &leg, b).unwrap();
         assert_eq!(got.len(), 1, "{got:?}");
         assert!(got[0].2, "the arc's end is sideless: {got:?}");
-        let inner = region.meridian(foot(&region, at(0.5, 1.4)), false);
+        let inner = region.meridian(foot(&region, at(0.5, 1.4)), false).unwrap();
         let got = region::landings(&region, &rim, &inner, b).unwrap();
         assert!(
             got.len() == 1 && !got[0].2,
@@ -1484,7 +1486,12 @@ mod tests {
     /// `surface.eval(uv)`, the chart's round trip of the foot, 142 did;
     /// started at the foot, 35 on frames squared where they are stated,
     /// each a frame that answers where another refuses: none answers
-    /// against another.
+    /// against another; with the plane door's roots read from the extreme
+    /// that has crossed the less, 25; with those roots posed from the
+    /// belly ([`geom::Height::roots_from`]), 19; and with each leg's plane
+    /// holding its curve's normal rather than squaring it again
+    /// ([`KEPT_TORUS`]) beside that, 20, still none answering against
+    /// another.
     /// What is left is the frame a curve
     /// carries in its section and plane
     /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
@@ -1510,8 +1517,13 @@ mod tests {
     }
 
     /// [`a_torus_faces_circle_legs_read_no_chart_frame_at_the_escalation`]'s
-    /// count.
-    const KEPT_TORUS: usize = 35;
+    /// count: 35 while a leg's plane squared its curve's normal again
+    /// (`SurfaceCurve::plane_surface`), 33 with the normal held as the
+    /// curve's frame holds it; either re-square (the whole frame, or the
+    /// normal alone) puts it back to 35. With the plane door's roots
+    /// posed from the belly ([`geom::Height::roots_from`]) beside it,
+    /// 20 (the roots alone gave 19).
+    const KEPT_TORUS: usize = 20;
 
     /// The frame pins' patch, `0.4 < u < 2.9`, `−0.5 < v < 0.8`, on each of
     /// [`geom::test_support::CHART_FRAMES`], its 3D edges fixed.
@@ -1824,7 +1836,9 @@ mod tests {
             for &d in &ds {
                 for (end, u) in [("start", us.0 + d / rho), ("end", us.1 - d / rho)] {
                     for forward in [true, false] {
-                        let leg = region.meridian(foot(&region, at(u, vp + 1.0)), forward);
+                        let leg = region
+                            .meridian(foot(&region, at(u, vp + 1.0)), forward)
+                            .unwrap();
                         let got = region::landings(&region, &edge, &leg, b);
                         keep(
                             format!("parallel {vp}, {d:e} from its {end}"),
@@ -1841,7 +1855,7 @@ mod tests {
         for &d in &ds {
             for (end, v) in [("start", vs.0 + d / MINOR), ("end", vs.1 - d / MINOR)] {
                 for forward in [true, false] {
-                    let leg = region.parallel(foot(&region, at(0.2, v)), forward);
+                    let leg = region.parallel(foot(&region, at(0.2, v)), forward).unwrap();
                     let got = region::landings(&region, &edge, &leg, b);
                     keep(format!("meridian, {d:e} from its {end}"), got, at(1.0, v));
                 }

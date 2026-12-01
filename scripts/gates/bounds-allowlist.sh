@@ -597,7 +597,12 @@ BOUNDS_ALLOWLIST=(
   # which `nary_boolean_apart` now is with no motion: it takes each
   # member into the computing frame (`Placed::taken`) and runs
   # `run_members` over them, and reads no bracket of its own. 4 + 1 = 5.
-  'crates/topo/src/boolean/nary.rs 5 2026-07-29 (M5 PR 8), the driver amendment'
+  # The sixth is `tool_material`, `cut_by_material`'s first half split
+  # out so a cut's refusal and the tests read the same material: it runs
+  # the tool's fold through `run_members` and reads no bracket of its
+  # own; `cut_by_material` keeps the cut through `boolean_op_given`.
+  # 5 + 1 = 6.
+  'crates/topo/src/boolean/nary.rs 6 2026-07-29 (M5 PR 8), the driver amendment'
   # `separation.rs` is THREE. The ledger entry enumerates three seams
   # (`Separation::of`, the pair certificate, `image`), and the pair
   # certificate is `Separation::apart`, every pair of placed copies no

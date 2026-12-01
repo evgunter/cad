@@ -49,3 +49,28 @@ Find what made these tests (or the `budget` feature's instrumentation in them) a
 
   So the cost is main's, and nextest's process-per-test spelling is slow
   as well, not only `cargo test`'s.
+
+## Evidence from PR 7659 (ONEHOME `onehome/anchor-at-a-point`, 2026-12-01)
+
+- The job on head `59e900a2ab` was cancelled, so `gate ok` failed
+  with every other job green. The PR merged on this row.
+- Locally, `cargo nextest run -p mesh --features budget` at opt-level 1
+  on that head, with three rows filtered out
+  (`lift_probes::the_spline_section_bodies_read_lifts_that_close` and
+  the two ball rows
+  `quadric_pair_sections::{a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin, a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders}`,
+  each over 12 min on main `6f34471d47`): 572 of 573 passed in
+  minutes, and
+  `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale`
+  alone ran until it was killed at 4820 s (80 min).
+- So four or five rows hold the whole job. The rest of `tests/all.rs`
+  is fast.
+
+## Suggested, for the row's owner (not done here)
+
+- Give the job a `timeout-minutes` (it has none, so it runs to the
+  6 h runner limit and its `gate ok` fails only then). About 45 minutes
+  would make a slow run fail with its cause instead of hours later.
+- Run it under nextest's `ci` profile filter, so the rows above go to
+  the slow set the `test` job already runs, and the budget job keeps
+  only what it meters.

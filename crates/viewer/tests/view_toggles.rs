@@ -148,12 +148,12 @@ fn assert_toggles_agree(session: &DocSession, index: &PickIndex, at: &str) {
         for drawing in drawings(doc, eval, node) {
             let row_on = rows
                 .iter()
-                .any(|&(space, on, space_on)| space == drawing.space && on && space_on);
+                .any(|&(space, on, space_on)| space == drawing.frame.space() && on && space_on);
             assert_eq!(
                 row_on,
                 picked_at(index, &view, &drawing),
                 "{at}: {node:?}'s drawing in {:?} is measured where its row ({rows:?}) reads on",
-                drawing.space
+                drawing.frame
             );
         }
     }
@@ -186,7 +186,7 @@ fn corner_under(view: &DisplayView, drawing: &viewer::sketch::CommittedProfile) 
         .map(|lp| lp.drawn_on(&drawing.plane))
         .collect();
     let placed = unhidden
-        .outline(drawing.node, drawing.space, drawing.copy, &loops)
+        .outline(drawing.node, drawing.frame, drawing.copy, &loops)
         .expect("nothing hides it");
     let p = placed[0][0];
     [p.x, p.y, p.z]
@@ -895,7 +895,10 @@ fn two_copies_into_one_space_draw_an_outline_under_one_row() {
     let (doc, _) = placed_into(&doc, cube, t, [SHIFT, 0.0, 0.0], tol);
     let (mut session, cache) = landed(doc, tol);
     let (doc, eval) = session.landed_pair().expect("landed");
-    let at: Vec<_> = drawings(doc, eval, drawn).iter().map(|d| d.space).collect();
+    let at: Vec<_> = drawings(doc, eval, drawn)
+        .iter()
+        .map(|d| d.frame.space())
+        .collect();
     assert_eq!(
         at,
         vec![Some(t), Some(t)],

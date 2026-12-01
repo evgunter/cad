@@ -359,12 +359,13 @@ fn cause_ordinal(cause: &AdmissionFault) -> usize {
         AdmissionFault::NotDrawn { .. } => 3,
         AdmissionFault::InTheWorld { .. } => 4,
         AdmissionFault::NotEvaluated { .. } => 5,
-        AdmissionFault::InNoSpace { .. } => 6,
+        AdmissionFault::DrawnOnAFrame { .. } => 6,
         AdmissionFault::DrawnInSpaces(_) => 7,
         AdmissionFault::NoSpace { .. } => 8,
-        AdmissionFault::MovedSpace { .. } => 9,
-        AdmissionFault::NoSuchSpace { .. } => 10,
-        AdmissionFault::NotShown { .. } => 11,
+        AdmissionFault::Stranded { .. } => 9,
+        AdmissionFault::MovedSpace { .. } => 10,
+        AdmissionFault::NoSuchSpace { .. } => 11,
+        AdmissionFault::NotShown { .. } => 12,
     }
 }
 
@@ -398,8 +399,9 @@ fn every_cause() -> Vec<AdmissionFault> {
         AdmissionFault::NotEvaluated {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(7))),
         },
-        AdmissionFault::InNoSpace {
+        AdmissionFault::DrawnOnAFrame {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(21))),
+            into: Some(Box::new(spoken_space(25))),
         },
         AdmissionFault::DrawnInSpaces(viewer::world::InSpaces {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(22))),
@@ -407,6 +409,9 @@ fn every_cause() -> Vec<AdmissionFault> {
         }),
         AdmissionFault::NoSpace {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(8))),
+        },
+        AdmissionFault::Stranded {
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(26))),
         },
         AdmissionFault::MovedSpace {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(9))),

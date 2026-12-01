@@ -2545,12 +2545,23 @@ impl eframe::App for ViewerApp {
             .drafts
             .door_loops(self.session.doc(), self.session.tol());
         // The editor draws on the profile's own plane
-        // ([`sketch::profile_plane`]).
+        // ([`sketch::profile_plane`]), carried as the committed drawing
+        // of the node it edits is ([`DisplayView::outline_map`]), so
+        // opening the edit of a moved profile leaves it where it was.
         let (tol, delta) = (self.session.tol(), self.delta.get());
+        let edited_plane = sketch::carried_plane(
+            sketch::profile_plane(),
+            self.drafts.profile_edit.as_ref().and_then(|edit| {
+                display.outline_map(
+                    sketch::edited_frame(self.session.committed_doc(), edit.node),
+                    None,
+                )
+            }),
+        );
         let (edit_preview, edit_built) = held
             .as_ref()
             .filter(|_| self.profile_drawn.edit)
-            .map(|held| sketch::drawn(sketch::profile_plane(), &held.loops, tol, delta))
+            .map(|held| sketch::drawn(edited_plane, &held.loops, tol, delta))
             .map_or((None, None), |(preview, built)| {
                 (Some(preview), Some(built))
             });

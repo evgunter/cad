@@ -2068,10 +2068,13 @@ fn a_probe_on_another_instance_cannot_steer_the_open_one() {
         "and its preview names a probe that is not in flight"
     );
     assert_eq!(
-        session
-            .display_view()
-            .moved
-            .get(&session.committed_doc().node_space(open).expect("placed")),
+        session.display_view().moved.get(
+            &session
+                .committed_doc()
+                .node_space(open)
+                .expect("placed")
+                .into()
+        ),
         Some(&held),
         "so the open probe still shows its own frame"
     );
@@ -2168,10 +2171,13 @@ fn the_open_probes_own_instance_driven_again_lands_its_frame() {
         "and it leaves the probe live with its field no longer drawn"
     );
     assert_eq!(
-        session
-            .display_view()
-            .moved
-            .get(&session.committed_doc().node_space(probed).expect("placed")),
+        session.display_view().moved.get(
+            &session
+                .committed_doc()
+                .node_space(probed)
+                .expect("placed")
+                .into()
+        ),
         Some(&held),
         "still showing the frame it was dragged to"
     );

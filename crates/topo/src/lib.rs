@@ -1754,7 +1754,7 @@ pub use finish::finishes_on_this_thread;
 pub use finish::{
     AssembleError, Assembled, Built, Censused, CensusedLeaf, Completed, CompletedAssembled,
     FindingFamily, FinishedBody, HeldKind, KernelOnly, LeafBody, MoveError, NotFinished, Replay,
-    finish, finish_assembled, session_box_at, take,
+    finish, finish_assembled, points_in_session_box, session_box_at, take,
 };
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::curve_face::plane_crossing::ConicRootFault;

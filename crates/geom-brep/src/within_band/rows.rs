@@ -292,7 +292,11 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
     let thin = (Vec3::new(0.0, 0.0, 0.0), 5.0, 0.012);
     let big = (Vec3::new(0.0, 0.0, 0.0), 200.0, 0.3);
     let edge = (Vec3::new(900.0, -900.0, 900.0), 90.0, 0.3);
-    let edgeb = (Vec3::new(500.0, -500.0, 500.0), 450.0, 0.3);
+    // Three kilometres out: at 500 m limb 2's enclosure alone came to
+    // certify the plane's circle at `Interval` with main at `ca6b6414cf`;
+    // here it still stalls, as do the spheres' and the torus's at both
+    // scalars, and the reader answers each within (measured).
+    let edgeb = (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3);
     let edget = (Vec3::new(700.0, 700.0, -700.0), 200.0, 0.005);
     // (placement, the carriers needed at f64, those needed at Interval)
     let rows: [Needed; 5] = [
