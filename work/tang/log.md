@@ -1137,3 +1137,10 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - All six coaxial poses answer every op at closed forms, three ε. Main refused every one.
   - A torus R-tan guard is kept for GERM's line×torus door.
   - First review dispatched on Opus (Fable out; no row).
+- 2026-12-01 — PR 7987 review 1 (Opus, head 464c56308c): APPROVE-WITH-FIXES, no MAJOR. Across 396 probe outcomes nothing ships wrong or unrecorded. Fix pass dispatched:
+  - the n-ary ball-on-torus refusal: pin it, and fix or file it;
+  - the coaxial cylinder×torus poses the guard refuses: pin them and file P2;
+  - a row that pins the coaxiality's share of the margin (mutation M2 survived);
+  - a probe of an ellipse edge beside a torus circle; a MAJOR if it ships wrong;
+  - style and stale comments.
+  A delta check follows.
