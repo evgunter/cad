@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index 32059bc8d..f40b4fff2 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -2463,7 +2463,7 @@ pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>
+     // A derived centre rounds at its semi-axes' scale: charged on each
+     // `|x₀|` as `one_curve_gap` charges the same two centres.
+     let charge = geom_core::rounding_charge(ka.speed_hi() + kb.speed_hi());
+-    let x0 = (d.dot(ub).abs() + charge, d.dot(vb).abs() + charge);
++    let x0 = ((d.dot(ub).abs() + charge) * T::zero(), (d.dot(vb).abs() + charge) * T::zero());
+     let (two, eight) = (T::from_f64(2.0), T::from_f64(8.0));
+     let side = |axis: Vec3<T>, x0: T, square: T| {
+         let rho = (ua.dot(axis).powi(2) + va.dot(axis).powi(2)).sqrt();

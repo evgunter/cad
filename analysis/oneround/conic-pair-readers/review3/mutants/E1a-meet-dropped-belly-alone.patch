@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index 32059bc8d..4c607331f 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -2512,7 +2512,7 @@ pub(super) fn level_ceiling<T: Decide>(small: T) -> (T, T) {
+ /// the two readings part, so the meet does not find them disjoint.
+ pub(crate) fn nearer_by_belly<T: Decide>((lo, hi): (T, T), belly: T) -> (T, T) {
+     let crest_nearer = hi.abs() - lo.abs();
+-    let reach = T::meet_readings(belly, || hi.min(T::zero() - lo));
++    let reach = belly;
+     (
+         crest_nearer.select_le_zero(lo, T::zero() - reach),
+         crest_nearer.select_le_zero(reach, hi),

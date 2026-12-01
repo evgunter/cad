@@ -1,0 +1,40 @@
+a=1e2 b=3.000e1: f64 belly vs height reach part by up to 1.066e-14 m over 294 planes (u*a = 1.1e-14)
+    lifted (map_scalar): seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 2.98e-13, widest height reach 7.46e-13
+    anchored at Interval, point inputs: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 2.98e-13, widest height reach 7.46e-13
+    anchored at Interval, 1-ulp-wide directions: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 1.15e-12, widest height reach 2.01e-12
+    lifted then re-seamed: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 4.83e-13, widest height reach 7.96e-13
+a=1e2 b=1.040e1: f64 belly vs height reach part by up to 1.066e-14 m over 294 planes (u*a = 1.1e-14)
+    lifted (map_scalar): seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 2.98e-13, widest height reach 5.19e-13
+    anchored at Interval, point inputs: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 2.98e-13, widest height reach 5.19e-13
+    anchored at Interval, 1-ulp-wide directions: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 1.15e-12, widest height reach 1.41e-12
+    lifted then re-seamed: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 4.83e-13, widest height reach 5.93e-13
+a=1e3 b=3.000e2: f64 belly vs height reach part by up to 1.137e-13 m over 294 planes (u*a = 1.1e-13)
+    lifted (map_scalar): seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 3.07e-12, widest height reach 7.84e-12
+    anchored at Interval, point inputs: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 3.07e-12, widest height reach 7.84e-12
+    anchored at Interval, 1-ulp-wide directions: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 1.11e-11, widest height reach 2.03e-11
+    lifted then re-seamed: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 4.43e-12, widest height reach 8.19e-12
+a=1e3 b=3.289e1: f64 belly vs height reach part by up to 9.237e-14 m over 294 planes (u*a = 1.1e-13)
+    lifted (map_scalar): seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 2.96e-12, widest height reach 4.25e-12
+    anchored at Interval, point inputs: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 2.96e-12, widest height reach 4.25e-12
+    anchored at Interval, 1-ulp-wide directions: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 1.11e-11, widest height reach 1.19e-11
+    lifted then re-seamed: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 4.55e-12, widest height reach 5.06e-12
+a=1e6 b=3.000e5: f64 belly vs height reach part by up to 1.164e-10 m over 294 planes (u*a = 1.1e-10)
+    lifted (map_scalar): seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 3.14e-9, widest height reach 7.80e-9
+    anchored at Interval, point inputs: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 3.14e-9, widest height reach 7.80e-9
+    anchored at Interval, 1-ulp-wide directions: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 1.12e-8, widest height reach 2.04e-8
+    lifted then re-seamed: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 4.54e-9, widest height reach 8.27e-9
+a=1e6 b=1.040e3: f64 belly vs height reach part by up to 8.833e-11 m over 294 planes (u*a = 1.1e-10)
+    lifted (map_scalar): seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 3.03e-9, widest height reach 3.82e-9
+    anchored at Interval, point inputs: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 3.03e-9, widest height reach 3.82e-9
+    anchored at Interval, 1-ulp-wide directions: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 1.12e-8, widest height reach 1.08e-8
+    lifted then re-seamed: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 4.54e-9, widest height reach 4.58e-9
+a=1e9 b=3.000e8: f64 belly vs height reach part by up to 1.788e-7 m over 294 planes (u*a = 1.1e-7)
+    lifted (map_scalar): seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 3.10e-6, widest height reach 7.81e-6
+    anchored at Interval, point inputs: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 3.10e-6, widest height reach 7.81e-6
+    anchored at Interval, 1-ulp-wide directions: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 1.11e-5, widest height reach 2.04e-5
+    lifted then re-seamed: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 4.53e-6, widest height reach 8.23e-6
+a=1e9 b=3.289e4: f64 belly vs height reach part by up to 8.837e-8 m over 294 planes (u*a = 1.1e-7)
+    lifted (map_scalar): seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 3.10e-6, widest height reach 3.80e-6
+    anchored at Interval, point inputs: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 3.10e-6, widest height reach 3.80e-6
+    anchored at Interval, 1-ulp-wide directions: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 1.10e-5, widest height reach 1.08e-5
+    lifted then re-seamed: seam column a point: false; DISJOINT 0 of 294 (worst gap 0.00e0); widest belly 4.53e-6, widest height reach 4.57e-6

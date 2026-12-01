@@ -1,0 +1,15 @@
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index 32059bc8d..77231d82d 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -2514,8 +2514,8 @@ pub(crate) fn nearer_by_belly<T: Decide>((lo, hi): (T, T), belly: T) -> (T, T) {
+     let crest_nearer = hi.abs() - lo.abs();
+     let reach = T::meet_readings(belly, || hi.min(T::zero() - lo));
+     (
+-        crest_nearer.select_le_zero(lo, T::zero() - reach),
+-        crest_nearer.select_le_zero(reach, hi),
++        crest_nearer.select_le_zero(T::zero() - reach, lo),
++        crest_nearer.select_le_zero(hi, reach),
+     )
+ }
+ 
