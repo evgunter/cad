@@ -1,0 +1,110 @@
+A1-diameter-in-mint
+  120
+  s
+  ['error: test run failed']
+  topo boolean::fate::spline_departure_rows::a_fate_cut_reads_a_splines_tangent
+  topo offset_axial::tests::an_ellipse_rims_corner_arms_are_known_between_two_bounds
+  topo ring_path::crossing_reach_rows::an_iso_piece_crossed_away_from_its_ends_is_levered_at_its_reach
+  topo star::departure::tests::a_curved_bound_is_levered_at_its_reach_from_the_vertex
+A2-below-alone
+  116
+  s
+  ['error: test run failed']
+  geom-brep sector_shape::tests::an_arm_known_from_both_sides_decides_where_both_agree
+  topo boolean::fate::corner_bounds_rows::a_corner_whose_arm_is_known_from_both_sides_refuses_where_they_disagree
+  topo boolean::fate::corner_bounds_rows::a_tangent_edge_read_one_order_down_refuses_where_its_reach_straddles
+  topo offset_axial::frame_extent_rows::a_charts_alignment_straddling_its_reach_escalates
+  topo offset_axial::frame_extent_rows::a_latitudes_posture_straddling_its_reach_escalates
+  topo offset_axial::frame_extent_rows::a_planes_alignment_straddling_its_reach_escalates
+  topo offset_axial::frame_extent_rows::an_axis_parallel_plane_straddling_its_reach_escalates
+  topo offset_axial::tests::a_cap_pairs_refusal_is_read_at_both_bounds
+  topo offset_axial::tests::a_corner_arm_between_two_bounds_straddles_where_they_disagree
+  topo sector_shape::tests::at_a_slit_tip_a_straddle_is_no_whole_turn
+  topo star::departure::tests::a_curved_bound_is_levered_at_its_reach_from_the_vertex
+  topo validate::tests::a_departure_known_from_both_sides_refuses_where_its_readings_disagree
+A3-above-alone
+  107
+  s
+  ['error: test run failed']
+  geom-brep sector_shape::tests::an_arm_known_from_both_sides_decides_where_both_agree
+  topo boolean::fate::corner_bounds_rows::a_corner_whose_arm_is_known_from_both_sides_refuses_where_they_disagree
+  topo boolean::fate::corner_bounds_rows::a_tangent_edge_read_one_order_down_refuses_where_its_reach_straddles
+  topo offset_axial::frame_extent_rows::a_charts_alignment_straddling_its_reach_escalates
+  topo offset_axial::frame_extent_rows::a_latitudes_posture_straddling_its_reach_escalates
+  topo offset_axial::frame_extent_rows::a_planes_alignment_straddling_its_reach_escalates
+  topo offset_axial::frame_extent_rows::an_axis_parallel_plane_straddling_its_reach_escalates
+  topo offset_axial::tests::a_cap_pairs_refusal_is_read_at_both_bounds
+  topo offset_axial::tests::a_corner_arm_between_two_bounds_straddles_where_they_disagree
+  topo sector_shape::tests::at_a_slit_tip_a_straddle_is_no_whole_turn
+  topo star::departure::tests::a_curved_bound_is_levered_at_its_reach_from_the_vertex
+  topo validate::tests::a_departure_known_from_both_sides_refuses_where_its_readings_disagree
+A4-greater-reach
+  115
+  s
+  ['error: test run failed']
+  geom-brep sector_shape::tests::a_chord_out_of_the_squares_range_keeps_its_length
+  geom-brep sector_shape::tests::a_corners_arm_is_the_lesser_of_its_reaches
+  geom-brep sector_shape::tests::a_gate_refusal_is_the_funnels_escalation
+  geom-brep sector_shape::tests::degenerate_arm_refuses_named
+  topo boolean::fate::corner_bounds_rows::a_cut_beside_a_long_bound_is_read_at_the_shorter_of_their_reaches
+  topo star::review_r1_probes::r1_pinch_corner_reads_two_parting_lines_as_tied
+  topo validate::tests::a_departure_known_from_both_sides_refuses_where_its_readings_disagree
+  topo validate::tests::a_side_is_levered_at_the_lesser_reach
+  topo::all shell_role_reader::a_boolean_leaving_a_turned_needle_builds_it_in_every_pose
+  topo::all sliver_shell_role::a_sliver_lump_six_bands_thick_refuses_at_the_strut_side_in_both_orders
+A5-straddle-as-zero-at-tip
+  114
+  s
+  ['error: test run failed']
+  topo sector_shape::tests::at_a_slit_tip_a_straddle_is_no_whole_turn
+A6-no-pivot-check
+  118
+  s
+  ['error: test run failed']
+  geom-brep sector_shape::tests::an_arm_from_two_points_fails_loud
+R1-read-from-relabels-unwidened
+  121
+  s
+  ['error: test run failed']
+  geom-brep sector_shape::tests::a_reach_read_from_another_point_widens_by_their_distance
+R2-agreed-zero-served-at-below
+  116
+  s
+  ['     Summary [  75.123s] 7033 tests run: 7033 passed, 980 skipped']
+R3-divider-arm-is-bound-alone
+  112
+  s
+  ['     Summary [  75.915s] 7033 tests run: 7033 passed, 980 skipped']
+R4-apex-window-lever-x100
+  113
+  s
+  ['error: test run failed']
+  topo sector_shape::tests::at_a_slit_tip_a_straddle_is_no_whole_turn
+R5-partner-tilt-lever-x100
+  104
+  s
+  ['     Summary [  76.442s] 7033 tests run: 7033 passed, 980 skipped']
+R6-apex-tilt-lever-x100
+  101
+  s
+  ['error: test run failed']
+  topo sector_shape::tests::at_a_slit_tip_a_straddle_is_no_whole_turn
+R7-no-second-order-in-corner
+  108
+  s
+  ['error: test run failed']
+  topo boolean::fate::corner_bounds_rows::a_tangent_edge_read_one_order_down_refuses_where_its_reach_straddles
+  topo boolean::fate::tests::a_kept_edge_tangent_to_a_bound_reads_its_side_one_order_down
+  topo boolean::fate::tie_rows::a_tangent_tied_with_either_bound_places_no_corner
+  topo boolean::holdings_rows::overlap_reads_each_witness_kind_and_no_area_as_false
+  topo star::review_r1_probes::r1_jet_decided_in_two_parts_reads_in_where_every_point_is_in_band
+  topo star::review_r1_probes::r1_pinch_corner_reads_two_parting_lines_as_tied
+R8-divider-read-at-bound-alone
+  109
+  s
+  ['     Summary [  74.593s] 7033 tests run: 7033 passed, 980 skipped']
+R9-overlap-line-reach-from-second-bound
+  113
+  s
+  ['     Summary [  75.512s] 7033 tests run: 7033 passed, 980 skipped']
+ALLDONE

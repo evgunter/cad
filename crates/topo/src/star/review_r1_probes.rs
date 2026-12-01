@@ -106,3 +106,50 @@ fn r1_pinch_corner_reads_two_parting_lines_as_tied() {
     );
     assert_eq!(pinch, Ok(false), "head: not crossed (base: crossed)");
 }
+
+/// **A direction placed at another point keeps its own origin's offset
+/// out of the reading** (`Aim::placed_at`, `EdgeReach::read_from`). A
+/// corner at O (+x, +y, reaching 1); a line `d` leaving `A` along
+/// `−t` below +x, `sin t = 1.6e-9`, reaching 1. Placed at O, the head
+/// widens `d`'s reach by `|A − O|` and reads `d` definitely outside. With
+/// `A = O + 1e-9·ŷ` every point of `d` stands within `1e-9` of the +x
+/// bound (`1e-9 − 1.6e-9·x` over `[0, 1]`), so the truth there is in the
+/// band; the head reads the same Out at both origins: the offset the
+/// triangle inequality widens the lever by is never added to the datum.
+#[test]
+fn r1_a_placed_direction_reads_the_same_whatever_its_origin() {
+    use geom_core::Point3;
+    let s = 1.6e-9_f64;
+    let t = s.asin();
+    let out = Leaving::fixture(Vec3::new(1.0, 0.0, 0.0), exact(1.0), Some(Vec3::zero()));
+    let back = Leaving::fixture(Vec3::new(0.0, 1.0, 0.0), exact(1.0), Some(Vec3::zero()));
+    let read = |origin: Point3<f64>| {
+        let d = Leaving {
+            dir: geom_core::UnitVec3::squared(Vec3::new(t.cos(), -t.sin(), 0.0)),
+            reach: geom_brep::EdgeReach::fixture_at(exact(1.0), origin),
+            bend: Some(Vec3::zero()),
+        };
+        corner_holds(
+            &crate::rows::FATE_CORNER,
+            d.ray().placed_at(Point3::origin()),
+            (out, back),
+            || Ok::<bool, geom_core::Indeterminate>(false),
+            |e| e,
+            Vec3::new(0.0, 0.0, 1.0),
+            band(),
+        )
+    };
+    let worst = (0..=100)
+        .map(|k| (1e-9 - s * f64::from(k) / 100.0).abs())
+        .fold(0.0_f64, f64::max);
+    assert!(
+        worst <= 1e-9,
+        "every point of d from A within the zero: {worst:e}"
+    );
+    assert_eq!(read(Point3::origin()), Ok(Holds::Out));
+    assert_eq!(
+        read(Point3::new(0.0, 1e-9, 0.0)),
+        Ok(Holds::Out),
+        "offset not read"
+    );
+}
