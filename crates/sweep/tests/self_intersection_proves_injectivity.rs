@@ -8756,3 +8756,9 @@ fn a_cap_joining_arcs_of_two_ellipses_refuses_at_their_corner() {
         }
     }
 }
+
+#[test]
+fn tmp_trace_leg() {
+    let body = split_cone::<f64>(BASE_CUT_UPRIGHT, SplitPose::AsBuilt);
+    eprintln!("[T] verdict {}", door_class(&body));
+}

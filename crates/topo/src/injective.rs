@@ -6185,6 +6185,46 @@ fn near_slant(surface: &Surface<Interval>, y: (f64, f64)) -> (f64, f64) {
 }
 
 /// SCRATCH.
+fn trace() -> bool {
+    std::env::var_os("TMP_TRACE").is_some()
+}
+/// SCRATCH.
+fn unp(e: &Unpresented) -> &'static str {
+    match e {
+        Unpresented::Local => "Local",
+        Unpresented::Structural => "Structural",
+        Unpresented::Collapsed(_) => "Collapsed",
+    }
+}
+/// SCRATCH.
+fn kind(s: &Surface<Interval>) -> &'static str {
+    match s {
+        Surface::Plane { .. } => "plane",
+        Surface::Cone { .. } => "cone",
+        _ => "other",
+    }
+}
+/// SCRATCH.
+fn zk(z: &Zero) -> String {
+    match z {
+        Zero::None => "None".into(),
+        Zero::Side(s, _) => format!("Side({s:?})"),
+        Zero::Past(s, _) => format!("Past({s:?})"),
+        Zero::Corner(..) => "Corner".into(),
+        Zero::Curve(s, _) => format!("Curve({s:?})"),
+        Zero::Through(s, ..) => format!("Through({s:?})"),
+        Zero::Point(s, t, _) => format!("Point({s:?},{t:?})"),
+    }
+}
+/// SCRATCH.
+fn pk(p: &Result<Presentation<'_>, Unpresented>) -> String {
+    match p {
+        Ok(Presentation::Vacuous) => "Vacuous".into(),
+        Ok(q) => q.pieces().iter().map(|q| format!("Of[x{:?} y{:?} zero {} corner {}]", q.x, q.y, zk(&q.zero), q.corner)).collect::<Vec<_>>().join("+"),
+        Err(e) => unp(e).into(),
+    }
+}
+/// SCRATCH.
 fn mutant(name: &str) -> bool {
     geom_brep::pcurve_cache_mutant(name)
 }
@@ -6464,6 +6504,9 @@ fn present_line_corner<'a>(
     let local = Local::of(b, ball, band);
     // The line admits only the vertex: its far end in `R` would leave the
     // face free to come round it.
+    if trace() {
+        eprintln!("[T] only? local edges {:?} vertices {:?} R x{x:?} y{y:?}", local.edges, local.vertices);
+    }
     if !only(piece, &local, &[c.read, c.other], &[c.vertex]) {
         return Err(Unpresented::Local);
     }
@@ -6473,7 +6516,7 @@ fn present_line_corner<'a>(
     } else {
         speeds(surface, x, y)
     };
-    leaves_line(
+    let left = leaves_line(
         periodic_axes(surface),
         &h,
         (span.0.lo(), span.1.hi()),
@@ -6483,7 +6526,11 @@ fn present_line_corner<'a>(
         (x, y),
         speed,
         band,
-    )?;
+    );
+    if trace() && matches!(surface, Surface::Cone { .. }) {
+        eprintln!("[T] line_corner cone cell u{:?} v{:?} held {held:?} sigma {sigma} R x{x:?} y{y:?} leaves {:?}", piece.u, piece.v, left.as_ref().map_err(|e| unp(e)));
+    }
+    left?;
     Ok(Presentation::Of(Box::new(Presented {
         surface,
         map: Map::Chart,
@@ -6932,7 +6979,11 @@ fn leaves_line(
 ) -> Result<(), Unpresented> {
     let t_v = if from_start { t0 } else { t1 };
     let start = h.at(at(t_v));
-    let k = turns_to(periodic, start, vertex);
+    let k = if mutant("turns_zero") && matches!(h, ChartCurve::Focal(_)) {
+        [0.0, 0.0]
+    } else {
+        turns_to(periodic, start, vertex)
+    };
     if !on_vertex(shifted(start, k), vertex, speed, band) {
         return Err(Unpresented::Local);
     }
@@ -6953,7 +7004,9 @@ fn leaves_line(
     // any rate — from being read as the run.
     for c in copies(periodic, reach, r).ok_or(Unpresented::Local)? {
         if c != k {
-            if copy_misses(h, (t0, t1), c, r) {
+            if copy_misses(h, (t0, t1), c, r)
+                || (mutant("copies_skip") && matches!(h, ChartCurve::Focal(_)))
+            {
                 continue;
             }
             return Err(Unpresented::Local);
@@ -8452,6 +8505,10 @@ fn departure(
     if matches!(px, Ok(Presentation::Vacuous)) || matches!(py, Ok(Presentation::Vacuous)) {
         return Outcome::Certified { corner: false };
     }
+    let tr = trace() && [x, y].iter().any(|p| matches!(p.surface, Surface::Cone { .. })) && (std::env::var_os("TMP_TRACE_ALL").is_some() && !near.vertices.is_empty() || [&px, &py].iter().any(|p| matches!(p, Ok(q) if q.pieces().iter().any(|q| q.corner))));
+    if tr {
+        eprintln!("[T] departure {}({:?}) u{:?} v{:?} => {} || {}({:?}) u{:?} v{:?} => {} | near edges {:?}/{:?} verts {}", kind(x.surface), x.face, x.u, x.v, pk(&px), kind(y.surface), y.face, y.u, y.v, pk(&py), near.side(false), near.side(true), near.vertices.len());
+    }
     // Read once a sign may be asked: the returns above never use it.
     let arm = arm_of(x, y, near);
     let corner = |ps: &[&Presented<'_>]| ps.iter().any(|p| p.corner);
@@ -8466,12 +8523,18 @@ fn departure(
                 if every_piece(&pieces, |p| {
                     sign_on(&psi, None, p, None, arm, band).is_some()
                 }) {
+                    if tr {
+                        eprintln!("[T]   CERTIFIED by carrier of {} over the other's pieces: signs {:?}", kind(sep.surface), pieces.iter().map(|p| sign_on(&psi, None, p, None, arm, band)).collect::<Vec<_>>());
+                    }
                     return Outcome::Certified {
                         corner: corner(&pieces),
                     };
                 }
             }
         }
+    }
+    if tr && stuck(x, &px) && stuck(y, &py) {
+        eprintln!("[T]   REFUSED: both stuck");
     }
     if stuck(x, &px) && stuck(y, &py) {
         return Outcome::Refuse(EngineRefusal::Uncertified {
@@ -8480,6 +8543,9 @@ fn departure(
             shared,
             arm: CertificateArm::Departure,
         });
+    }
+    if tr {
+        eprintln!("[T]   carrier arm did not certify");
     }
     let (Ok(px), Ok(py)) = (&px, &py) else {
         return split;
@@ -8503,6 +8569,9 @@ fn departure(
             || graph_of(x, y, near, qx, qy, band).is_some_and(|sep| apart(qx, qy, sep))
     };
     if every_piece_pair(&qxs, &qys, parted) {
+        if tr {
+            eprintln!("[T]   CERTIFIED by planes/graph");
+        }
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
@@ -25232,6 +25301,153 @@ mod focal_rows {
             on_wall(&b, &[0], true, (-1.1, corner.0 + 0.01), v),
             Read::Local,
             "the cell the arc comes back into is read by none"
+        );
+    }
+
+    /// **A section arc stored a turn off its vertex's sheet is read on
+    /// the vertex's.** [`ruling_corner`] with the arc's image a whole
+    /// turn on in azimuth from the ruling and the vertex: the corner is
+    /// presented by the ruling as where the two are stored on one sheet
+    /// ([`turns_to`]). Red, read by none, if the arc's start is compared
+    /// with the vertex where it is stored.
+    #[test]
+    fn a_section_arc_stored_a_turn_off_its_vertex_is_read_on_the_vertexs_sheet() {
+        for turns in [1.0, -1.0] {
+            let (b, (cu, cv)) = gapped_corner(0.0, 2.0, turns * TURN);
+            assert_eq!(
+                on_wall(
+                    &b,
+                    &[0],
+                    true,
+                    (cu - 0.01, cu + 0.03),
+                    (cv - 0.02, cv + 0.03)
+                ),
+                Read::Of(Zeroed::Line(Side::XLo), true),
+                "the arc {turns} turns on is presented by the ruling"
+            );
+        }
+    }
+
+    /// **A fold through a cone's reflex corner at a rim is not
+    /// certified.** The cone face runs along the rim `v = c` from the
+    /// vertex at the azimuth `1` back to `0.3`, below it, and its section
+    /// arc leaves the vertex ABOVE the rim, toward the azimuth `1.5`: the
+    /// face holds the rim's circle past the vertex. So does the plane
+    /// face through the rim, inside the circle along the shared arc and,
+    /// past its line that leaves the vertex outward, on both sides of
+    /// it. The two coincide on the circle past the vertex, a fold on no
+    /// shared cell. Red, certified, if the cone's cell is presented by
+    /// the rim with the face on the side the arc leaves into: the plane's
+    /// carrier departs that rectangle.
+    #[test]
+    fn a_fold_through_a_cones_reflex_corner_at_a_rim_is_not_certified() {
+        let image = section(0.0, true);
+        let (ta, tb) = (anomaly_of(&image, 1.0), anomaly_of(&image, 1.5));
+        let (corner, far) = (stored(&image, ta), stored(&image, tb));
+        assert!(far.1 > corner.1, "the arc leaves above the rim");
+        let end = (0.3, corner.1);
+        let wall = Boundary {
+            sense: true,
+            edges: vec![
+                line_rim(10, [1, 2], Axis::V, corner, end),
+                section_rim(11, [1, 3], &image, (ta, tb)),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cone(corner.0, corner.1)),
+                (vertex(2), on_cone(end.0, end.1)),
+                (vertex(3), on_cone(far.0, far.1)),
+            ]),
+            extent: Some([(0.3, 1.5), (image.v0 + image.va, far.1)]),
+            outer: None,
+        };
+        // The plane of the rim, and its face: the rim's arc from the
+        // azimuth `0.3` to the vertex, the disc on its left, then a line
+        // from the vertex outward.
+        let (sin, cos) = ALPHA.sin_cos();
+        let (h, rho) = (corner.1 * cos, corner.1 * sin);
+        let centre = Point3::new(iv0(0.0), iv0(0.0), iv0(h));
+        let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let floor = Surface::Plane {
+            frame: geom::Frame::new(centre, z, x),
+        };
+        let bare = |key, carrier, span, ends: [u64; 2]| Rim {
+            stated: None,
+            key,
+            arc: Some((carrier, span)),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        };
+        let at_vertex = on_cone(corner.0, corner.1);
+        let out = on_cone(corner.0, 2.0 * corner.1);
+        let outward = Point3::new(out.x, out.y, iv0(h));
+        let (dir, len) = geom_core::UnitVec3::chord(outward - at_vertex);
+        let disc = Boundary {
+            sense: true,
+            edges: vec![
+                bare(
+                    edge(20),
+                    Curve3::circle(centre, z, iv0(rho), x),
+                    (iv0(0.3), iv0(corner.0)),
+                    [2, 1],
+                ),
+                bare(
+                    edge(21),
+                    Curve3::line(at_vertex, dir),
+                    (iv0(0.0), len),
+                    [1, 4],
+                ),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), at_vertex),
+                (vertex(2), on_cone(end.0, end.1)),
+                (vertex(4), outward),
+            ]),
+            extent: None,
+            outer: None,
+        };
+        let s = cone();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: vec![vertex(1)],
+        };
+        let (px, py) = (rho * corner.0.cos(), rho * corner.0.sin());
+        let got = certify_pair(
+            &Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &wall,
+                u: (corner.0 - 0.03, corner.0 + 0.03),
+                v: (corner.1 - 0.01, corner.1 + 0.01),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            },
+            &Piece {
+                face: FaceKey::default(),
+                surface: &floor,
+                whole: false,
+                boundary: &disc,
+                u: (px - 0.02, px + 0.02),
+                v: (py - 0.02, py + 0.02),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            },
+            &near,
+            band(),
+        );
+        assert!(
+            !matches!(got, Outcome::Certified { .. }),
+            "the fold is not certified: {got:?}"
         );
     }
 
