@@ -96,7 +96,7 @@ Once the production sites are gone:
   - `geom/src/pole_form.rs` `sphere_meridian`;
   - `step-import/src/build.rs` `meridian`;
   - `step-import/src/recognize_curve.rs`, the recognized circle;
-  - `topo/src/boolean/ops.rs` `meridian_arc`.
+  - `topo/src/boolean/ops.rs` `meridian_arc`;
   - `geom-brep/src/intersect.rs` `section_circle`, one helper for three
     call sites (plane × sphere, sphere × sphere, plane × torus's meridians).
 
