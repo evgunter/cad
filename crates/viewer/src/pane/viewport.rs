@@ -1304,6 +1304,13 @@ impl ViewerBehavior<'_> {
             self.row_was_hovered,
         );
         let landed = self.session.landed_pair().map(|(doc, _)| doc);
+        // A hover on a stand-in names the node it stands in for.
+        if let Some(said) = on_screen
+            .zip(landed)
+            .and_then(|(index, doc)| marks::stand_in_said(index, doc, self.session.hover()))
+        {
+            response.clone().on_hover_text(said);
+        }
         // Held names are mapped onto the drawn picture; while they are
         // judged by a newer run (`DocSession::name_run`), one that
         // followed a takeover is not drawn yet, and is not refused.

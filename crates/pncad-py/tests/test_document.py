@@ -44,7 +44,7 @@ from pncad import (
 )
 from placing import against, axes_at, placed
 from spoken import tag
-from measuring import PINNED, met, pinned
+from measuring import BUDGET, PINNED, met, pinned
 
 
 def strands(doc):
@@ -744,7 +744,7 @@ class TestStepExport(unittest.TestCase):
         # form is checked by containment, measured through the import
         # gate's OWN certificate, so nothing here measures twice.
         report = import_step(step)
-        measured = report.measure(Settle.contains(3.0 - 1e-6, 3.0 + 1e-6))
+        measured = report.measure(Settle.contains(3.0 - 1e-6, 3.0 + 1e-6).within(BUDGET))
         self.assertEqual((measured.stop, measured.verdict), ("settled", True))
 
     def test_the_reports_measurement_is_not_a_second_computation(self):
