@@ -30,11 +30,12 @@
 //! does not bound yet. The two are read apart: the points are not maxed into
 //! the bound from above, nor the covers into the bound from below. The
 //! bound from above is read on first ask, once per face, and nothing
-//! bounds the reach from above where a face has no cover, where a cover
-//! reads short of the faces' own points ([`geom_brep::checked_above`]),
-//! or where the door's faces are not yet on their own surface or
-//! boundary ([`WedgeReach::unfinished`], a face whose surface slot is
-//! pending): there a definite sign stands and a Zero is refused. The reach is measured from the
+//! bounds the reach from above where a face has no cover (a face whose
+//! surface slot is pending has none), where a cover reads short of the
+//! faces' own points ([`geom_brep::checked_above`]), or where the door's
+//! faces are not yet on their own surface or boundary
+//! ([`WedgeReach::unfinished`]): there a definite sign stands and a Zero
+//! is refused. The reach is measured from the
 //! edge's middle, so a face's run ALONG the edge counts as lever,
 //! though two faces separate only with distance from the edge
 //! (`work/honeone/the-wedge-reach-counts-a-faces-run-along-its-edge.md`).
@@ -369,8 +370,7 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     }
 
     /// The reach, bounded from below and, unless the reader's faces are
-    /// unfinished or a face's surface slot is pending, from above on
-    /// first ask: what every reading levered
+    /// unfinished, from above on first ask: what every reading levered
     /// at it is decided through ([`geom_brep::decide_at_reach`]).
     #[must_use]
     pub fn bounds(&self) -> ReachBounds<'_, T> {
@@ -382,11 +382,9 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     }
 
     /// Whether nothing bounds the reach from above: the reader's faces
-    /// are unfinished, or a face's surface slot is pending.
+    /// are unfinished.
     fn unbounded(&self) -> bool {
-        let body = self.reader.body;
-        let pending = |face| body.face(face).is_some_and(|f| f.slot().is_pending());
-        self.reader.unfinished || self.faces.into_iter().any(pending)
+        self.reader.unfinished
     }
 }
 
@@ -470,7 +468,7 @@ mod tests {
 
     /// **A face whose surface slot is pending bounds no reach from
     /// above**: the reach of every edge of an all-pending prism is its
-    /// points' alone, and no cover is read.
+    /// points' alone, the slot's cover refused.
     #[test]
     fn a_pending_face_bounds_no_reach_from_above() {
         let body = crate::fixtures::raw_prism(4, Tol::witness()).body;
@@ -558,7 +556,8 @@ mod tests {
     /// say so** (module docs): a rebased run, a surface set before its
     /// boundary moves, and the graft's working face read their reaches
     /// unfinished. The fourth, an edge certified onto a face whose slot is
-    /// pending, is read off the slot ([`a_pending_face_bounds_no_reach_from_above`]).
+    /// pending, reads no cover of the slot
+    /// ([`a_pending_face_bounds_no_reach_from_above`]).
     #[test]
     fn the_unfinished_doors_read_their_reaches_unfinished() {
         for (file, src, function, needle) in [
