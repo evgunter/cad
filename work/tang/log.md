@@ -1123,3 +1123,11 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - MINOR-1: the M2 gate (`Held::cusps`) is a second reader; main's record-reading finish already refuses every crescent as `ContactContradicted`. Ruled: remove the gate and re-pin to the finish.
   - Strip row strengthened; a stale premise fixed; a moved pin's 3′ given the union's records; style. Last fix pass dispatched, then a delta check and merge.
 - 2026-11-30 — (VGEOM, `vgeom/resting-tool-site`) crossing note: `nary::cut_by_material` now reads the B side of the cut's refusal back to the tool's keys through `material::Through` (`impl site::ReadBack for Through`, `BooleanError::read_back_b`); the refusal's variant and text are unchanged. `site.rs`'s `each_cited!` is now the one table both `site()` and the read-back match, so a new `BooleanError` variant states its cited keys there.
+- 2026-12-01 — Merged PR 7936 (circle build step 1: a covered edge's touch on a glued line is read off the glue's locus; a vertex-free internal kiss's carry keyed apart).
+  - Review 2: APPROVE-WITH-FIXES (Opus; no wrong body in ~1,300 calls against base).
+  - Its fix pass: the rod-in-bore slow row was re-pinned and its face-order dependence filed P2. The redundant `Held::cusps` gate was removed, since main's record-reading finish refuses every material crescent as `ContactContradicted`. The strip row was strengthened.
+  - Delta check: MERGE.
+  - The cone-wall slow test is equally slow on main at default ε; the ~5 min nightly figure is its 1e-6 row.
+  - Hosted kernel reds are inherited and filed: the ruling 1e-12 row, the prism corner, offer_rows, square_search.
+  - One merge conflict with main (`.config/nextest.toml`, union). No row (Fable out).
+  - Steps 2–4 of the circle build are next.
