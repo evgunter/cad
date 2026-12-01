@@ -1,0 +1,6 @@
+/home/user/r3/diff-base-1e-12.log:        FAIL [   0.691s] ( 3930/11071) sweep::all a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta::a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta
+/home/user/r3/diff-base-1e-12.log:     Summary [ 710.364s] 11071 tests run: 11070 passed (1 slow), 1 failed, 2284 skipped
+/home/user/r3/diff-base-1e-9.log:     Summary [ 347.517s] 11071 tests run: 11071 passed, 2284 skipped
+/home/user/r3/diff-head-1e-12.log:        FAIL [   1.383s] ( 3950/11090) sweep::all a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta::a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta
+/home/user/r3/diff-head-1e-12.log:     Summary [ 891.864s] 11090 tests run: 11089 passed (1 slow), 1 failed, 2287 skipped
+/home/user/r3/diff-head-1e-9.log:     Summary [ 591.885s] 11090 tests run: 11090 passed, 2287 skipped

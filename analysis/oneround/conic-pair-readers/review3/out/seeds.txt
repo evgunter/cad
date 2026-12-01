@@ -1,0 +1,24 @@
+base 1e-9 0x9b868690eab7852d:         FAIL [   3.286s] (1/1) geom-brep curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance
+base 1e-9 0x9b868690eab7852d:     test curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance ... FAILED
+base 1e-9 0x9b868690eab7852d:     test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1914 filtered out; finished in 3.27s
+base 1e-9 0x9b868690eab7852d:     thread 'curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance' (9293) panicked at crates/geom-brep/src/curve_face/circle_roots.rs:301:23:
+base 1e-9 0x5c57bb708898455d:         FAIL [   3.725s] (1/1) geom-brep curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance
+base 1e-9 0x5c57bb708898455d:     test curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance ... FAILED
+base 1e-9 0x5c57bb708898455d:     test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1914 filtered out; finished in 3.71s
+base 1e-9 0x5c57bb708898455d:     thread 'curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance' (9343) panicked at crates/geom-brep/src/curve_face/circle_roots.rs:301:23:
+head 1e-9 0x9b868690eab7852d:         FAIL [   3.246s] (1/1) geom-brep curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance
+head 1e-9 0x9b868690eab7852d:     test curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance ... FAILED
+head 1e-9 0x9b868690eab7852d:     test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1931 filtered out; finished in 3.23s
+head 1e-9 0x9b868690eab7852d:     thread 'curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance' (10220) panicked at crates/geom-brep/src/curve_face/circle_roots.rs:301:23:
+head 1e-9 0x5c57bb708898455d:         FAIL [   3.832s] (1/1) geom-brep curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance
+head 1e-9 0x5c57bb708898455d:     test curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance ... FAILED
+head 1e-9 0x5c57bb708898455d:     test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1931 filtered out; finished in 3.82s
+head 1e-9 0x5c57bb708898455d:     thread 'curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance' (10274) panicked at crates/geom-brep/src/curve_face/circle_roots.rs:301:23:
+base 1e-12 0xba489b95a7ca0dea:     thread 'curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance' (10330) panicked at crates/geom-brep/src/curve_face/circle_roots.rs:301:23:
+base 1e-12 0xba489b95a7ca0dea:      Summary [   3.094s] 1 test run: 0 passed, 1 failed, 3191 skipped
+base 1e-12 0x23d016785461d5aa:     thread 'curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance' (10379) panicked at crates/geom-brep/src/curve_face/circle_roots.rs:301:23:
+base 1e-12 0x23d016785461d5aa:      Summary [   3.086s] 1 test run: 0 passed, 1 failed, 3191 skipped
+head 1e-12 0xba489b95a7ca0dea:     thread 'curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance' (10428) panicked at crates/geom-brep/src/curve_face/circle_roots.rs:301:23:
+head 1e-12 0xba489b95a7ca0dea:      Summary [   3.082s] 1 test run: 0 passed, 1 failed, 3208 skipped
+head 1e-12 0x23d016785461d5aa:     thread 'curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance' (10477) panicked at crates/geom-brep/src/curve_face/circle_roots.rs:301:23:
+head 1e-12 0x23d016785461d5aa:      Summary [   3.371s] 1 test run: 0 passed, 1 failed, 3208 skipped

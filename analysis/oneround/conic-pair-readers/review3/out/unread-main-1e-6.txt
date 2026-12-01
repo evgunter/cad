@@ -1,0 +1,32 @@
+    2 failed:
+    3 failed:
+    4 failed:
+    5 failed:
+    a = 1e6, b = 1.04e3, θ = 2.8846153846153843e-4, across planes, 30ε apart, at Interval: refused, Unsettled(curve_pair_pose_basin), a pose REFUSING does not list: (1e-6, "two across planes", 1000000.0, true, 0.3, "Interval", true, "curve_pair_pose_basin")
+    a = 1e9, b = 3.2887687665751146e4, θ = 1.5203257981578748e-4 at Interval: refused, Escalated(curve_pair_walk_pair_gap), a pose REFUSING does not list: (1e-6, "line through", 1000000000.0, true, 5.0, "Interval", false, "curve_pair_walk_pair_gap")
+    a = 1e9, b = 3.2887687665751146e4, θ = 1.5203257981578748e-4 at Interval: refused, Escalated(curve_pair_walk_pair_gap), a pose REFUSING does not list: (1e-6, "vertex line", 1000000000.0, true, 5.0, "Interval", false, "curve_pair_walk_pair_gap")
+    a = 1e9, b = 3.2887687665751146e4, θ = 1.5203257981578748e-4, in one plane at Interval: refused, Touch(curve_pair_coplanar_sub_side), a pose REFUSING does not list: (1e-6, "two in one plane", 1000000000.0, true, 5.0, "Interval", false, "curve_pair_coplanar_sub_side")
+    a = 1e9, b = 3.2887687665751146e4, θ = 9.121954788947247e-6 at Interval: refused, Escalated(curve_pair_walk_pair_gap), a pose REFUSING does not list: (1e-6, "line through", 1000000000.0, true, 0.3, "Interval", false, "curve_pair_walk_pair_gap")
+    a = 1e9, b = 3.2887687665751146e4, θ = 9.121954788947247e-6 at Interval: refused, Escalated(curve_pair_walk_pair_gap), a pose REFUSING does not list: (1e-6, "vertex line", 1000000000.0, true, 0.3, "Interval", false, "curve_pair_walk_pair_gap")
+    a = 1e9, b = 3.2887687665751146e4, θ = 9.121954788947247e-6 at Interval: refused, Touch(curve_pair_coplanar_sub_side), a pose REFUSING does not list: (1e-6, "small ellipse", 1000000000.0, true, 0.3, "Interval", false, "curve_pair_coplanar_sub_side")
+    a = 1e9, b = 3.2887687665751146e4, θ = 9.121954788947247e-6, in one plane at Interval: refused, Touch(curve_pair_coplanar_sub_side), a pose REFUSING does not list: (1e-6, "two in one plane", 1000000000.0, true, 0.3, "Interval", false, "curve_pair_coplanar_sub_side")
+    a = 1e9, b = 3e8, θ = 1.6666666666666667e-8 at Interval: refused, Escalated(curve_pair_walk_pair_gap), a pose REFUSING does not list: (1e-6, "line through", 1000000000.0, false, 5.0, "Interval", false, "curve_pair_walk_pair_gap")
+    a = 1e9, b = 3e8, θ = 1.6666666666666667e-8 at Interval: refused, Escalated(curve_pair_walk_pair_gap), a pose REFUSING does not list: (1e-6, "vertex line", 1000000000.0, false, 5.0, "Interval", false, "curve_pair_walk_pair_gap")
+    a = 1e9, b = 3e8, θ = 1.6666666666666667e-8 at Interval: refused, Touch(curve_pair_coplanar_sub_side), a pose REFUSING does not list: (1e-6, "small ellipse", 1000000000.0, false, 5.0, "Interval", false, "curve_pair_coplanar_sub_side")
+    a = 1e9, b = 3e8, θ = 1.6666666666666667e-8 at Interval: refused, Unsettled(curve_pair_pose_basin), a pose REFUSING does not list: (1e-6, "circle across", 1000000000.0, false, 5.0, "Interval", false, "curve_pair_pose_basin")
+    a = 1e9, b = 3e8, θ = 1.6666666666666667e-8 at Interval: refused, Unsettled(curve_pair_pose_basin), a pose REFUSING does not list: (1e-6, "piercing line", 1000000000.0, false, 5.0, "Interval", false, "curve_pair_pose_basin")
+    a = 1e9, b = 3e8, θ = 1e-9 at Interval: refused, Escalated(curve_pair_walk_pair_gap), a pose REFUSING does not list: (1e-6, "line through", 1000000000.0, false, 0.3, "Interval", false, "curve_pair_walk_pair_gap")
+    a = 1e9, b = 3e8, θ = 1e-9 at Interval: refused, Escalated(curve_pair_walk_pair_gap), a pose REFUSING does not list: (1e-6, "vertex line", 1000000000.0, false, 0.3, "Interval", false, "curve_pair_walk_pair_gap")
+    a = 1e9, b = 3e8, θ = 1e-9 at Interval: refused, Touch(curve_pair_coplanar_sub_side), a pose REFUSING does not list: (1e-6, "small ellipse", 1000000000.0, false, 0.3, "Interval", false, "curve_pair_coplanar_sub_side")
+    a = 1e9, b = 3e8, θ = 1e-9 at Interval: refused, Unsettled(curve_pair_pose_basin), a pose REFUSING does not list: (1e-6, "circle across", 1000000000.0, false, 0.3, "Interval", false, "curve_pair_pose_basin")
+    a = 1e9, b = 3e8, θ = 1e-9 at Interval: refused, Unsettled(curve_pair_pose_basin), a pose REFUSING does not list: (1e-6, "piercing line", 1000000000.0, false, 0.3, "Interval", false, "curve_pair_pose_basin")
+    listed as refusing, but answered: [((1e-6, "in-plane circle", 1000000000.0, false, 0.3, "Interval", true, "curve_pair_coplanar_sub_side"), "a pair in one plane at Interval: its zero height's enclosure straddles the zero"), ((1e-6, "in-plane circle", 1000000000.0, false, 5.0, "Interval", true, "curve_pair_coplanar_sub_side"), "a pair in one plane at Interval: its zero height's enclosure straddles the zero")]
+    thread 'curve_pair::arc_held_rows::a_circle_in_the_plane_crossing_the_arc_meets_it' (11833) panicked at crates/geom-brep/src/curve_pair/arc_held_rows.rs:2999:5:
+    thread 'curve_pair::arc_held_rows::a_circle_through_a_point_of_an_arc_held_ellipse_meets_it' (11836) panicked at crates/geom-brep/src/curve_pair/arc_held_rows.rs:3007:5:
+    thread 'curve_pair::arc_held_rows::a_line_out_through_the_anchor_vertex_meets_it' (11834) panicked at crates/geom-brep/src/curve_pair/arc_held_rows.rs:3007:5:
+    thread 'curve_pair::arc_held_rows::a_line_piercing_the_plane_through_a_point_of_the_arc_meets_it' (11835) panicked at crates/geom-brep/src/curve_pair/arc_held_rows.rs:3007:5:
+    thread 'curve_pair::arc_held_rows::a_line_through_a_point_of_an_arc_held_ellipse_meets_it' (11838) panicked at crates/geom-brep/src/curve_pair/arc_held_rows.rs:3007:5:
+    thread 'curve_pair::arc_held_rows::a_small_ellipse_in_the_plane_crossing_the_arc_meets_it' (11840) panicked at crates/geom-brep/src/curve_pair/arc_held_rows.rs:3007:5:
+    thread 'curve_pair::arc_held_rows::the_plane_door_reads_a_plane_grazing_an_arc_held_ellipse' (11846) panicked at crates/geom-brep/src/curve_pair/arc_held_rows.rs:3450:13:
+    thread 'curve_pair::arc_held_rows::two_arc_held_ellipses_through_one_point_meet' (11851) panicked at crates/geom-brep/src/curve_pair/arc_held_rows.rs:3007:5:
+    thread 'curve_pair::arc_held_rows::two_thin_far_arc_held_ellipses_across_planes_meet' (11852) panicked at crates/geom-brep/src/curve_pair/arc_held_rows.rs:3007:5:
