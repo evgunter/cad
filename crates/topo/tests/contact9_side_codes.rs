@@ -368,19 +368,23 @@ fn sector_sliver_ask(dip_zeros: f64) -> topo::clearance::EmbeddingReport {
     )
 }
 
-/// **The same sliver 20ε apart at its far end is certified.** Its
-/// reading beside the tip edge is about two bands (9.61 m at 2e-9 rad),
-/// past the band, and the walk finishes: `Embedded`, as both designers
-/// of `[topology.tiers]`'s text expected
-/// (`work/embed/a-pair-past-the-band-beside-a-shallow-wedge-refuses-on-its-budget.md`,
-/// this unit's to re-measure). On the unit's first base it ran out of
-/// depth (`Budget { Depth }`): the cells clear of the tip edge are read
-/// by distance, and the two faces stay inside the band for metres. It
-/// holds since the unit took in `embed/verdict-read` at `a60dc87b17`.
-/// Red where the lever beside the tip edge falls under a band, or the
-/// walk no longer finishes.
+/// **The same sliver 20ε apart at its far end reads `Embedded` in this
+/// one pose** (the sector as [`sector_sliver_ask`] builds it, unturned):
+/// its reading beside the tip edge is about two bands (9.61 m at 2e-9
+/// rad), past the band, and here the walk finishes (130 splits).
+///
+/// **It does not say the body is certified.** Measured on main in seven
+/// poses the same day, it is `Embedded` in two and refused at the depth
+/// floor in the others: the question decides per cell where the angle's
+/// reading stops, and the cells clear of the tip edge are read by
+/// distance while the two faces stay inside the band for metres. The
+/// row that holds every pose is
+/// `work/embed/the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous.md`.
+/// On this unit's first base (`c2286e8e25`) this pose too ran out of
+/// depth; it holds since `embed/verdict-read` at `a60dc87b17`. Red
+/// where the lever beside the tip edge falls under a band in this pose.
 #[test]
-fn the_sector_sliver_twenty_epsilon_apart_at_its_far_end_is_certified() {
+fn the_sector_sliver_twenty_epsilon_apart_at_its_far_end_is_embedded_as_built() {
     let report = sector_sliver_ask(20.0);
     assert!(
         matches!(report.verdict, topo::clearance::Embedding::Embedded),
