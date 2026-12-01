@@ -45,16 +45,35 @@ depends on it, hence P1.
 
 `vgeom/resting-tool-site`: `nary::cut_by_material` reads the refusal's
 `B` side back through `material::Through` on the error path
-(`BooleanError::read_back_b`, `impl site::ReadBack for Through`), so the
-variant and its text are unchanged and the keys are the tool's.
+(`BooleanError::read_back_b`, `impl site::ReadBack for Through`). The
+variant and its text are unchanged, and each key becomes the tool's.
 `site()` and the read-back walk one table (`site.rs` `each_cited!`), so
-they cannot disagree on a key's operand. A face reads back to the tool's
-face, a piece to the face it lies in, and an edge the union split to the
-edge it was split from. A seam fused between two of the tool's faces,
-and a vertex minted where two of its edges cross, keep the material's
-key, which no key of the tool equals, so a translating reader says it
-cannot name them. That is the contract `site.rs` already states for a
-key the run minted. Pinned by
-`a_vertex_read_by_two_sector_passes::a_cut_by_a_resting_tools_material_cites_the_tools_faces`:
-dropping the read-back leaves the plate's top cited as the material's
-`FaceKey(18v3)` for the tool's `FaceKey(1v1)`.
+they cannot disagree on a key's operand.
+
+A cell maps to the tool's only where the holdings say it is exactly one
+cell of the tool (`Through::images`, the same read the built path's
+restatement uses):
+- a face holding one tool face, a piece included;
+- an edge the union neither fused as a seam nor made of two by a join
+  (a split piece reads back to the edge it was split from);
+- a vertex neither minted at a crossing nor fused out of two;
+- a shell, solid, loop or half-edge of a solid that stands as it is.
+
+Every other cell is cited by the null key, which names nothing in any
+body, so a translating reader says it cannot name it. That covers a
+merged face, a seam, a joined edge, a fused or crossing vertex, a fused
+group's shells and solids (also on `assembled`'s one-group path, where
+the material is member 0's arena), and a cell the cut minted.
+
+Pinned by:
+- `a_vertex_read_by_two_sector_passes::a_cut_by_a_resting_tools_material_cites_the_tools_faces`,
+  a real cut. Dropping the read-back cites the plate's top as the
+  material's `FaceKey(18v3)` for the tool's `FaceKey(1v1)`.
+- `boolean::material::tests`, two rows over a material read from
+  `posed_boxes`. An equal stack's merged side face, joined vertical edge,
+  shell and solid read back to null. A bar across a plate's pieces, split
+  edge and corner read back to the plate's, and its crossing to null.
+  Each of the six mutants named in PR 7943 goes red.
+
+Carrying every image of a many-image cell is
+`a-refusal-in-a-cut-by-a-resting-tool-names-none-of-a-fused-cells-images`.
