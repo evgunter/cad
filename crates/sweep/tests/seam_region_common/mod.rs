@@ -157,7 +157,7 @@ pub(crate) fn sphere_of(body: &Body<f64>, key: FaceKey) -> (Point3<f64>, f64, Ve
     match body.face_surface(key) {
         Ok(&Surface::Sphere { frame, radius, .. }) => {
             let (center, axis) = (frame.origin(), frame.axis());
-            (center, radius, axis.normalize())
+            (center, radius.get(), axis.normalize())
         }
         _ => panic!("not a sphere face"),
     }

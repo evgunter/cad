@@ -535,7 +535,7 @@ fn plane_lane_at<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     geom_brep::plane_nurbs_incidence(
         &carrier.map_scalar(T::from_f64),
         (T::from_f64(t0), T::from_f64(t1)),
-        &plane.map_scalar(T::from_f64),
+        &plane.map_scalar(geom_core::lift::Embed),
         &geom::Surface::Nurbs(cylinder(1, TURN).map_scalar(T::from_f64).into()),
         None,
         band(),

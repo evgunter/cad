@@ -5110,7 +5110,7 @@ mod spline_off_carrier_rows {
     fn cylinder() -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -5308,7 +5308,7 @@ mod spline_off_carrier_review_rows {
 
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let cap = revolved(&[(1.0, 0.0, 1.0), (1.0, 1.0, w), (0.0, 1.0, 1.0)]);
         let wall = revolved(&[(1.0, 0.0, 1.0), (1.0, 1.0, 1.0)]);
@@ -5335,7 +5335,7 @@ mod spline_off_carrier_review_rows {
         assert!(b.zero() < d, "the band has room between its edges");
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let s = revolved(&[(1.0 + d, 0.0, 1.0), (1.0 + d, 1.0, 1.0)]);
         assert!(!spline_off_carrier(&s, &cylinder, b));
@@ -8370,7 +8370,7 @@ mod wall_root_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let got = crossing_mapped(
             &geom::Curve3::Line(geom::Line {
@@ -8429,7 +8429,7 @@ mod edge_span_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let y = Body::<f64>::new();
         let crossing = |delta: f64, (t0, t1): (f64, f64)| {
@@ -8560,7 +8560,7 @@ mod edge_span_tests {
             &y,
             face,
             crate::boolean::Operand::B,
-            &frame.surface(),
+            &frame.surface(geom_core::Tol::witness()),
             &spline,
             0.0,
             1.0,
@@ -9389,7 +9389,7 @@ mod arc_end_rows {
         let reach = (q - geom_core::Point3::origin()).norm();
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(geom_core::Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: reach,
+            radius: geom::Radius::fixture(reach, geom_core::Tol::witness()),
         };
         let line = geom::Curve3::line(
             geom_core::Point3::origin(),
@@ -10391,7 +10391,7 @@ mod line_root_lane_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let line = geom::Line {
             origin: Point3::new(d, -2.0, 0.0),
@@ -10476,7 +10476,7 @@ mod conic_root_lane_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let rho = (1.0 + 2.0 * in_the_gap()).sqrt();
         assert_eq!(
@@ -10497,7 +10497,7 @@ mod conic_root_lane_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let rho = (1.0 + 2.0 * in_the_gap()).sqrt();
         assert_eq!(

@@ -1761,9 +1761,9 @@ fn posed_extents_hold_its_points(what: &str, body: &Body<f64>) -> usize {
             );
             let w = (1.0 - z * z).sqrt();
             let q = [
-                center.x + radius * w * t.cos(),
-                center.y + radius * w * t.sin(),
-                center.z + radius * z,
+                center.x + radius.get() * w * t.cos(),
+                center.y + radius.get() * w * t.sin(),
+                center.z + radius.get() * z,
             ];
             let inside = topo::curved_face_containment(
                 body,
@@ -3471,7 +3471,7 @@ fn a_flap_through_the_mirrored_rings_wall_never_holds() {
             .faces()
             .map(|(k, _)| k)
             .find(|&f| match surface(&body, f) {
-                Surface::Cylinder { radius, .. } => (mid(radius) - r).abs() < 1e-9,
+                Surface::Cylinder { radius, .. } => (mid(radius.get()) - r).abs() < 1e-9,
                 _ => false,
             })
             .unwrap();

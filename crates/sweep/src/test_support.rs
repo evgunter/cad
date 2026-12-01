@@ -593,10 +593,10 @@ pub fn two_lunes(body: &mut Body<f64>, tol: Tol) {
             .expect("a pole vertex on the loop")
     };
     let (he1, he2) = (
-        at_point(centre + pole * radius),
-        at_point(centre - pole * radius),
+        at_point(centre + pole * radius.get()),
+        at_point(centre - pole * radius.get()),
     );
-    let circle = geom::Curve3::circle(centre, pole.cross(dir), radius, pole);
+    let circle = geom::Curve3::circle(centre, pole.cross(dir), radius.get(), pole);
     body.mef(
         MefSite::Chords { he1, he2 },
         geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)

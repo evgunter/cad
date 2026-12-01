@@ -1223,7 +1223,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
             let origin = frame.origin();
             // A direction not unit to rounding has no generator to offer.
             geom_core::UnitVec3::stated(axis)
-                .map(|axis| Curve3::line(origin + radial * radius, axis))
+                .map(|axis| Curve3::line(origin + radial * radius.get(), axis))
                 .into_iter()
                 .collect()
         }
@@ -1253,10 +1253,10 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                 return Vec::new();
             };
             vec![
-                meridian(center, (radial, axis), radius),
+                meridian(center, (radial, axis), radius.get()),
                 Curve3::Circle(geom::Circle::new(
-                    frame.with_origin(center + axis * (radius * dir.y)),
-                    radius * dir.x,
+                    frame.with_origin(center + axis * (radius.get() * dir.y)),
+                    radius.get() * dir.x,
                 )),
             ]
         }
@@ -2333,9 +2333,9 @@ fn singular_point(
             };
             let axis = frame.square().axis;
             let side = if (printed - center).dot(axis) >= 0.0 {
-                radius
+                radius.get()
             } else {
-                -radius
+                -radius.get()
             };
             center + axis * side
         }
@@ -2943,7 +2943,7 @@ mod tests {
         };
         let cylinder = |origin: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, u_ref),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let face = |id: u64| FaceSpec {
             id,
@@ -3395,7 +3395,7 @@ mod tests {
         };
         let wall = |origin: Point3<f64>| Surface::Cylinder {
             frame: geom::Frame::new(origin, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         SolidSpec {
             id: 1,
@@ -3478,7 +3478,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         let p = Point3::new(1.0, 4.0, 5.0);
         let rulings = generators_through(&cylinder, p);

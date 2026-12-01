@@ -1026,7 +1026,7 @@ impl<T: Real> Reach<T> {
     #[must_use]
     pub fn of_frame(at: Point3<T>, wall: &geom::Surface<T>) -> Self {
         let lever = match wall {
-            geom::Surface::Cylinder { radius, .. } => *radius,
+            geom::Surface::Cylinder { radius, .. } => radius.get(),
             _ => poison(),
         };
         Self::Measured { at, lever }
@@ -1858,7 +1858,7 @@ mod tests {
         }
         let covered = Surface::Sphere {
             frame: geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            radius: 2.0,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         }
         .cover()
         .unwrap();
@@ -2251,7 +2251,7 @@ mod anchor_rows {
     /// against the anchor taken as the origin with no foot (the set).
     #[test]
     fn a_face_anchor_is_read_at_a_point_and_keeps_the_carrier() {
-        let lift = |s: &Surface<f64>| s.map_scalar(Interval::from_f64);
+        let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
         let at = wide(0.9, -0.7, 150.0);
         let axis = Vec3::new(0.3, -0.2, 1.0);
         let stored = Surface::Cylinder {
@@ -2260,7 +2260,7 @@ mod anchor_rows {
                 axis,
                 Vec3::new(1.0, 0.0, -0.3),
             ),
-            radius: 0.4,
+            radius: geom::Radius::fixture(0.4, geom_core::Tol::witness()),
         };
         let (
             Surface::Cylinder {
@@ -2275,7 +2275,7 @@ mod anchor_rows {
         else {
             panic!("a cylinder stays a cylinder");
         };
-        assert_eq!(ends(r), ends(radius));
+        assert_eq!(ends(r.get()), ends(radius.get()));
         assert_eq!(bits(after.axis()), bits(before.axis()));
         assert!(
             width(after.origin()) < 1e-11,
@@ -2292,8 +2292,9 @@ mod anchor_rows {
             for t in [-30.0, 0.0, 30.0] {
                 let p = after.origin()
                     + after.axis() * Interval::from_f64(t)
-                    + (after.u_ref() * Interval::from_f64(c) + v * Interval::from_f64(s)) * radius;
-                let off = stored_axis.distance(p) - radius;
+                    + (after.u_ref() * Interval::from_f64(c) + v * Interval::from_f64(s))
+                        * radius.get();
+                let off = stored_axis.distance(p) - radius.get();
                 assert!(off.lo() <= 0.0 && 0.0 <= off.hi(), "u {k}, t {t}: {off:?}");
             }
         }

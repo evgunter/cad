@@ -584,7 +584,7 @@ pub fn plane_misses<T: Decide>(
                 Margin::levered(axis.dot(normal), geom_brep::uniform_curvature_arm(surface)),
                 band,
             )? {
-                Sign::Zero => off(origin, radius),
+                Sign::Zero => off(origin, radius.get()),
                 Sign::Positive | Sign::Negative => Ok(false),
             }
         }

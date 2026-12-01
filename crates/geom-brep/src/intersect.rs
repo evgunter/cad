@@ -121,7 +121,6 @@ use geom_core::k_stats::{decide_across, decide_across_reported};
 use crate::ExtentBall;
 use crate::dihedral::{decide, decide_magnitude, decide_reported};
 use crate::extent::{LeverBounds, Reach};
-use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, SizedPass};
 use crate::torus_convention::TorusRefusal;
 use geom_core::Decide;
 
@@ -549,8 +548,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// # Errors
 ///
 /// [`SectionError::Escalated`] — a pose trilean (or an operand guard)
-/// in the band; [`SectionError::RadiusEscalated`], a radius guard in
-/// the band; [`SectionError::DegenerateTorus`], a torus not shown
+/// in the band; [`SectionError::DegenerateTorus`], a torus not shown
 /// inside its ring convention. [`SectionError::WrongLane`] only if this dispatch
 /// itself is wrong — it names each arm's seats in the arm's order — so
 /// it is a kernel bug, returned typed rather than read as a verdict.
@@ -653,7 +651,6 @@ pub fn route_pose<T: Decide>(
         Err(SectionError::DegenerateOperand { what } | SectionError::ConeAtTheBand { what }) => {
             refused(what)
         }
-        Err(SectionError::RadiusNotPositive { radius }) => refused(radius.not_positive()),
         // The section value's readings of the pose disagree: the pose is
         // not classified, and a gate must not admit what it cannot
         // classify.
@@ -662,7 +659,6 @@ pub fn route_pose<T: Decide>(
         ),
         Err(
             e @ (SectionError::Escalated(_)
-            | SectionError::RadiusEscalated { .. }
             | SectionError::DegenerateTorus(_)
             | SectionError::WrongLane { .. }
             | SectionError::NoMarch { .. }
@@ -698,15 +694,6 @@ pub enum SectionError {
     /// A within-pair degeneracy trilean landed in the ambiguity band
     /// or poisoned (F6): the operand pair is ill-conditioned at this ε.
     Escalated(Indeterminate),
-    /// An operand's radius guard landed in the band or poisoned: whether
-    /// that radius is positive, the question [`SectionRadius`] names, is
-    /// undecided. Its decided sibling is [`Self::DegenerateOperand`].
-    RadiusEscalated {
-        /// Whose radius the guard read.
-        radius: SectionRadius,
-        /// The guard's diagnostics.
-        diag: Indeterminate,
-    },
     /// The configuration routes to the general rung — a documented arm
     /// decision (no runtime fallback exists; C5). The general rung is
     /// implemented; its arms retire one at a time, so a pair reaching
@@ -732,18 +719,11 @@ pub enum SectionError {
     /// measured on — because the clauses are not all about radii.
     ///
     /// Mixed, so it aborts ([`Self::refusal`]): a guard decided negative
-    /// (row 1(a)) beside a radius guard decided `Zero`, a poisoned height
-    /// and a partner the form does not read.
+    /// (row 1(a)) beside a poisoned height and a partner the form does
+    /// not read.
     DegenerateOperand {
         /// Which clause of the convention failed, and on what.
         what: &'static str,
-    },
-    /// An operand's radius decided not positive by the arm's own guard:
-    /// [`Self::DegenerateOperand`] with the radius named, so a reader
-    /// that answers by the radius reads it typed.
-    RadiusNotPositive {
-        /// Whose radius.
-        radius: SectionRadius,
     },
     /// A cone's aperture or seam guard decided `Zero`: at this band the
     /// cone stands on its convention's edge (a half-angle at zero or a
@@ -866,7 +846,6 @@ impl SectionError {
         use crate::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated(diag)
-            | Self::RadiusEscalated { diag, .. }
             | Self::Carrier(EllipseInvalid::Escalated(diag))
             | Self::Spiric(SpiricInvalid::Escalated(diag)) => Ok(Refusal::Margin(*diag)),
             // A constructor's frame whose length the band left undecided
@@ -907,10 +886,9 @@ impl SectionError {
                 | SpiricInvalid::FrameNotOrthogonal,
             ) => Err(Aborts),
             // Mixed (above).
-            Self::DegenerateOperand { .. }
-            | Self::RadiusNotPositive { .. }
-            | Self::Pinched { .. }
-            | Self::Unaccounted { .. } => Err(Aborts),
+            Self::DegenerateOperand { .. } | Self::Pinched { .. } | Self::Unaccounted { .. } => {
+                Err(Aborts)
+            }
         }
     }
 }
@@ -936,15 +914,6 @@ impl SectionError {
                 f,
                 "the two surfaces' configuration is ill-conditioned at this tolerance: {diag}"
             ),
-            Self::RadiusEscalated { radius, diag } => write!(
-                f,
-                "{}",
-                crate::recourse::undecided_at(
-                    diag,
-                    radius.subject(),
-                    at.map(|at| radius.sized().recourse(RefusedArm::Undecided(diag), at)),
-                )
-            ),
             Self::RoutesToGeneralRung { pair, why } => write!(f, "the {pair} section: {why}"),
             Self::NoRegion { pair } => write!(
                 f,
@@ -954,13 +923,6 @@ impl SectionError {
             ),
             Self::DegenerateOperand { what } => {
                 write!(f, "a section operand is degenerate: {what}")
-            }
-            Self::RadiusNotPositive { radius } => {
-                write!(
-                    f,
-                    "a section operand is degenerate: {}",
-                    radius.not_positive()
-                )
             }
             Self::ConeAtTheBand { what } => write!(
                 f,
@@ -1019,59 +981,6 @@ impl SectionError {
 crate::ended_by_write!(SectionError);
 
 impl std::error::Error for SectionError {}
-
-/// **Whose radius a section arm's operand guard reads** (D4 ¶1 (i)): an
-/// arm refuses an operand whose radius is not definitely positive
-/// before it classifies any pose, so the question is the operand's own
-/// size, which no declaration between the two faces names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "test-support", derive(strum::EnumIter))]
-pub enum SectionRadius {
-    /// The cylinder's radius (`cs_cylinder_radius`,
-    /// `coc_cylinder_radius`, `pc_cylinder_radius`).
-    Cylinder,
-    /// The sphere's radius (`cs_sphere_radius`).
-    Sphere,
-}
-
-impl SectionRadius {
-    /// What the guard decides, as a clause with no colon or dash of its
-    /// own.
-    #[must_use]
-    pub const fn subject(self) -> &'static str {
-        match self {
-            Self::Cylinder => "whether a cylinder's radius is positive",
-            Self::Sphere => "whether a sphere's radius is positive",
-        }
-    }
-
-    /// The guard's refusal where it decides the radius not positive, as
-    /// a clause.
-    #[must_use]
-    pub const fn not_positive(self) -> &'static str {
-        match self {
-            Self::Cylinder => "a cylinder's radius is not definitely positive",
-            Self::Sphere => "a sphere's radius is not definitely positive",
-        }
-    }
-
-    /// The guard's lever and the size its margin measures: it passes on
-    /// a definitely positive radius, which the lever edits.
-    #[must_use]
-    pub const fn sized(self) -> SizedDecision {
-        let lever = match self {
-            Self::Cylinder => "make the cylinder's radius clearly larger than the tolerance",
-            Self::Sphere => "make the sphere's radius clearly larger than the tolerance",
-        };
-        SizedDecision {
-            lever,
-            size: "radius",
-            passes: SizedPass::Positive,
-            side: RefusedSide::Lever,
-            no_size: None,
-        }
-    }
-}
 
 // ---------------------------------------------------------------------
 // plane × cylinder (spec §3.1)
@@ -1137,11 +1046,9 @@ fn closed_form_shown<T: Decide>(
 /// rows read at the foot of its point on the cylinder's axis, so where
 /// the carrier's origin is stored does not enter them.
 ///
-/// Trileans, in order (named lever arms per D4 ¶1), after the operand
-/// guard `pc_cylinder_radius` (margin `r`, metres: the rim is stated at
-/// exactly that radius, so it is a positive length; in band
-/// [`SectionError::RadiusEscalated`], decided otherwise
-/// [`SectionError::DegenerateOperand`]):
+/// Trileans, in order (named lever arms per D4 ¶1). The rim is stated
+/// at exactly the cylinder's radius, a positive length by its witness
+/// ([`geom::Radius`]):
 ///
 /// 1. `pc_axis_plane_parallel` — margin `c·lever`, `c = axis·normal`,
 ///    the axis' angle off the plane levered over `reach` from the
@@ -1201,27 +1108,6 @@ pub fn plane_cylinder_section_read<T: Decide>(
 /// A row that decided a section's class, and the margin it decided on.
 pub(crate) type DecidingRow = (&'static str, MarginDiag);
 
-/// **A cylinder radius an arm states a circle at, decided first**
-/// (`row`, the radius itself in metres): positive passes; decided not
-/// positive is the operand's degeneracy, `what` saying which circle
-/// the arm would have stated; in band or on poison it is the radius
-/// guard's escalation. One body for `pc_cylinder_radius` and
-/// `coc_cylinder_radius`, each its own K name.
-fn cylinder_radius_decided<T: Decide>(
-    row: &'static str,
-    r: T,
-    what: &'static str,
-    band: Band,
-) -> Result<(), SectionError> {
-    match decide(row, Margin::of(r), band).map_err(|diag| SectionError::RadiusEscalated {
-        radius: SectionRadius::Cylinder,
-        diag,
-    })? {
-        Sign::Positive => Ok(()),
-        Sign::Zero | Sign::Negative => Err(SectionError::DegenerateOperand { what }),
-    }
-}
-
 /// [`plane_cylinder_section_read`], with the row `pc_parallel_gap` and
 /// the margin it decided `Zero` on, where the section is the tangent
 /// ruling.
@@ -1232,13 +1118,6 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
     band: Band,
 ) -> Result<(PlaneCylinderSection<T>, Decided, Option<DecidingRow>), SectionError> {
     let (pc, cylinder_frame) = plane_cylinder_data(plane, cylinder)?;
-    cylinder_radius_decided(
-        "pc_cylinder_radius",
-        pc.r,
-        "the cylinder's radius is not definitely positive, and this arm states its rim \
-         circle at exactly that radius",
-        band,
-    )?;
     let (parallel, ruled) =
         plane_cylinder_ruled_read(&pc, reach, band).map_err(SectionError::Escalated)?;
     if let Some(ruled) = ruled {
@@ -1471,7 +1350,16 @@ fn plane_cylinder_data<T: Real>(
         return Err(wrong());
     };
     let (o, a) = (carrier_frame.origin(), carrier_frame.axis_unit());
-    Ok((PlaneCylinder { q, n, o, a, r }, carrier_frame))
+    Ok((
+        PlaneCylinder {
+            q,
+            n,
+            o,
+            a,
+            r: r.get(),
+        },
+        carrier_frame,
+    ))
 }
 
 // ---------------------------------------------------------------------
@@ -1595,15 +1483,15 @@ pub fn plane_sphere_section_read<T: Decide>(
     let s = (c - q).dot(n);
     let foot = c - n * s;
     const ROW: &str = "ps_center_gap";
-    let gap =
-        decide_reported(ROW, Margin::of(r - s.abs()), band).map_err(SectionError::Escalated)?;
+    let gap = decide_reported(ROW, Margin::of(r.get() - s.abs()), band)
+        .map_err(SectionError::Escalated)?;
     let section = match gap.sign {
         Sign::Positive => {
             // Both factors are positive under the gap's verdict. An
             // infinite radius decides that gap positive too, and a
             // product past the float range has no finite root: either
             // is a poisoned read of the same row.
-            let radius = ((r - s.abs()) * (r + s.abs())).sqrt();
+            let radius = ((r.get() - s.abs()) * (r.get() + s.abs())).sqrt();
             let read = geom::conic_size_read(radius);
             if read.is_poison() {
                 decide(ROW, Margin::of(read), band).map_err(SectionError::Escalated)?;
@@ -1750,6 +1638,7 @@ pub fn sphere_sphere_section_read<T: Decide>(
     // The margins and the SIGNED radical-plane foot, from one pair
     // (`geom_core::Circles`). Every branch that places the foot has
     // already decided `d` definitely positive, so its division is safe.
+    let (r1, r2) = (r1.get(), r2.get());
     let at = geom_core::Circles::new((c2 - c1).norm(), r1, r2).at(c1, c2);
     let pair = at.pair();
     match decide("ss_carrier_identity", Margin::of(pair.identity()), band)
@@ -3365,12 +3254,11 @@ pub enum ConeSphereSection<T: Real> {
 /// station `c` holds the points with `(h − c)² + h²·tan²α = R²`, so
 /// `h = c·cos²α ± cos α·√(R² − c²·sin²α)`. In order:
 ///
-/// 1. `kos_sphere_radius`, `R`, definitely positive;
-/// 2. `kos_aperture_sin` and `kos_aperture_cos`, the cone's convention
+/// 1. `kos_aperture_sin` and `kos_aperture_cos`, the cone's convention
 ///    `0 < α < π/2`, each levered at `lever` from below;
-/// 3. `kos_coaxial`, the sphere centre's distance from the cone's axis:
+/// 2. `kos_coaxial`, the sphere centre's distance from the cone's axis:
 ///    `Zero` is the coaxial pose; definite routes to the general rung;
-/// 4. `kos_reach`, `R − |c|·sin α`, the sphere centre's distance from the
+/// 3. `kos_reach`, `R − |c|·sin α`, the sphere centre's distance from the
 ///    cone less its radius, sign flipped: `Positive` crosses (each root
 ///    station's `kos_apex_station`, `|h|`, read apart from zero for a
 ///    circle), `Zero` touches along the tangent circle, `Negative`
@@ -3404,7 +3292,7 @@ pub fn cone_sphere_section<T: Decide>(
     let center = sphere_frame.origin();
     coaxial_cone_sphere(
         (frame, half_angle),
-        (center, radius),
+        (center, radius.get()),
         lever.into().below(),
         band,
     )
@@ -3421,19 +3309,6 @@ fn coaxial_cone_sphere<T: Decide>(
     band: Band,
 ) -> Result<ConeSphereSection<T>, SectionError> {
     let (apex, SquareFrame { axis: a, .. }) = (frame.origin(), frame.square());
-    match decide("kos_sphere_radius", Margin::of(radius), band).map_err(|diag| {
-        SectionError::RadiusEscalated {
-            radius: SectionRadius::Sphere,
-            diag,
-        }
-    })? {
-        Sign::Positive => {}
-        Sign::Zero | Sign::Negative => {
-            return Err(SectionError::RadiusNotPositive {
-                radius: SectionRadius::Sphere,
-            });
-        }
-    }
     let (sin_a, cos_a) = half_angle.sin_cos();
     for (name, margin, at_edge, outside) in [
         (
@@ -3730,22 +3605,19 @@ pub enum ConeCylinderSection<T: Real> {
 /// admission, read the bound from below: a longer arm would certify a
 /// guard and admit a station the region does not reach.
 ///
-/// 1. `coc_cylinder_radius` — margin `R` (meters): the arm states both
-///    circles at exactly that radius, so it must be a positive length.
-/// 2. `coc_aperture_sin` and `coc_aperture_cos`, each metered at
+/// 1. `coc_aperture_sin` and `coc_aperture_cos`, each metered at
 ///    `extent` — the two clauses of the cone's own convention
-///    `α ∈ (0, π/2)`, asked as separate questions (the
-///    `CylinderSpherePose::decide` radius-guard shape). **Neither is the admission
+///    `α ∈ (0, π/2)`, asked as separate questions. **Neither is the admission
 ///    criterion**: `sin α` is decided because the station DIVIDES by
 ///    it, and `cos α` because `cot α`'s sign is what puts `c1` on the
 ///    nappe this arm's docs promise. Both refuse
 ///    [`SectionError::DegenerateOperand`].
-/// 3. `coc_axes_parallel` — margin `‖a×b‖·extent` (the axes' angle
+/// 2. `coc_axes_parallel` — margin `‖a×b‖·extent` (the axes' angle
 ///    off parallel, metered at the operand extent): definite ⇒ the
 ///    general-rung refusal, a tilted cylinder cutting a quartic. Zero
 ///    covers the antiparallel pose too, which is the same
 ///    configuration read through the cylinder's opposite orientation.
-/// 4. `coc_coaxial` — margin the apex's distance from the cylinder's
+/// 3. `coc_coaxial` — margin the apex's distance from the cylinder's
 ///    axis, `‖(apex − o) − b·((apex − o)·b)‖` (meters), read across the
 ///    extent with the axes' distance's range over it and the circles'
 ///    turn beside it ([`decide_across`]): Zero ⇒ coaxial, the circles
@@ -3753,7 +3625,7 @@ pub enum ConeCylinderSection<T: Real> {
 ///    general-rung refusal, a parallel-but-OFFSET cylinder cutting a
 ///    quartic. A norm is never negative, so the floor has one live
 ///    definite verdict by construction.
-/// 5. `coc_station_reach` — margin `extent − |R·cot α|` (meters), the
+/// 4. `coc_station_reach` — margin `extent − |R·cot α|` (meters), the
 ///    ADMISSION criterion and the last decision before the mint:
 ///    Positive ⇒ [`ConeCylinderSection::CoaxialCircles`], otherwise
 ///    [`SectionError::BeyondOperandExtent`]. **Why the station and not
@@ -3823,13 +3695,6 @@ pub fn cone_cylinder_section<T: Decide>(
     let (o, b) = (frame.origin(), frame.axis_unit());
 
     let (sin_a, cos_a) = half_angle.sin_cos();
-    cylinder_radius_decided(
-        "coc_cylinder_radius",
-        big_r,
-        "the cylinder's radius is not definitely positive, and this arm states both \
-         circles at exactly that radius",
-        band,
-    )?;
     // **These three are NOT the admission criterion**; `coc_station_reach`
     // below is. `coc_aperture_sin` exists because the station DIVIDES by
     // `sin α` and a division needs its divisor decided; `coc_aperture_cos`
@@ -3916,7 +3781,8 @@ pub fn cone_cylinder_section<T: Decide>(
     );
     let d = cylinder_axis.distance(apex);
     let (near, far) = separation_range(cone_axis, cylinder_axis, above.length());
-    let swing = (far - d).abs().max((d - near).abs()) + big_r * a.cross(b.get()).norm().powi(2);
+    let swing =
+        (far - d).abs().max((d - near).abs()) + big_r.get() * a.cross(b.get()).norm().powi(2);
     match decide_across(["coc_coaxial", "coc_coaxial_floor"], d, swing, band)
         .map_err(SectionError::Escalated)?
     {
@@ -3926,7 +3792,7 @@ pub fn cone_cylinder_section<T: Decide>(
             // `v = ±R/sin α`, i.e. at station `±R·cot α` along the
             // axis. `sin α` is definitely positive by the guard above,
             // so the division is decided.
-            let station = big_r * (cos_a / sin_a);
+            let station = big_r.get() * (cos_a / sin_a);
             // **The admission criterion, and the reason it is the
             // STATION rather than the angle.** Every centre this arm
             // mints carries the ABSOLUTE error of `R·cot α`, which grows
@@ -3955,7 +3821,10 @@ pub fn cone_cylinder_section<T: Decide>(
             }
             // The cone's own frame at each circle's centre: held.
             let circle_at = |center: Point3<T>| {
-                Curve3::Circle(geom::Circle::new(carrier_frame.with_origin(center), big_r))
+                Curve3::Circle(geom::Circle::new(
+                    carrier_frame.with_origin(center),
+                    big_r.get(),
+                ))
             };
             Ok(ConeCylinderSection::CoaxialCircles {
                 c1: circle_at(apex + a * station),
@@ -4103,7 +3972,7 @@ mod section_error_standing_rows {
         let diag = crate::dihedral::decide("t", Margin::of(5e-9_f64), band)
             .expect_err("a margin between the band's edges is undecided");
         let torus = |refusal: TorusRefusal| SectionError::DegenerateTorus(refusal);
-        let rows: [(&str, SectionError, Result<Refusal, Aborts>); 29] = [
+        let rows: [(&str, SectionError, Result<Refusal, Aborts>); 28] = [
             (
                 "wrong lane",
                 SectionError::WrongLane { expected: "a pair" },
@@ -4112,14 +3981,6 @@ mod section_error_standing_rows {
             (
                 "escalated",
                 SectionError::Escalated(diag),
-                Ok(Refusal::Margin(diag)),
-            ),
-            (
-                "radius escalated",
-                SectionError::RadiusEscalated {
-                    radius: SectionRadius::Cylinder,
-                    diag,
-                },
                 Ok(Refusal::Margin(diag)),
             ),
             (
@@ -4378,7 +4239,7 @@ mod frame_seam_rows {
     fn a_seam_in_band_refuses_no_plane_sphere_section() {
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let n = at_sine(in_band_sine());
         let u = n.cross(Vec3::unit_z()).normalize();

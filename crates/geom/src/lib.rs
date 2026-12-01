@@ -76,10 +76,15 @@
 //!   keeps its bits where it is unit to rounding and fails loud where it
 //!   is not ([`geom_core::UnitVec3::stated`]'s `None`, which the import
 //!   refuses typed).
+//!   **A cylinder's and a sphere's radius is decided where the
+//!   surface is minted**: the field is a [`Radius`], a size decided
+//!   positive on the run's band, so no reader of the surface decides
+//!   its sign again (DESIGN `[sizes]`).
 //!   **At rest, `topo`'s tier-3 check 1 certifies what moves a
 //!   locus a datum can lever**: no direction may be the zero vector,
 //!   and each scalar datum lies inside its convention (a radius above
-//!   zero, a cone's half-angle inside `(0, π/2)`)
+//!   zero, which a cylinder's or a sphere's holds by its type, and a
+//!   cone's half-angle inside `(0, π/2)`)
 //!   ([`Surface::representability_margins`],
 //!   [`Curve3::representability_margins`]). It reads no frame: the
 //!   `axis`/`u_ref` frame of a cylinder, cone, sphere, torus, circle,
@@ -185,7 +190,7 @@ pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset, plane_offset_rounded};
 pub use geom_core::{bracket_mid, mid_param};
 pub use periodic::periodic_window_may_hold;
-pub use rows::{RingReader, RingSites, SpiricReader, SpiricRegimeSites};
+pub use rows::{RadiusMint, RadiusSite, RingReader, RingSites, SpiricReader, SpiricRegimeSites};
 // The §6.1 policy module is interior — its body is the argument for
 // these four values, not API — but the values themselves are the
 // public names both halves' callers have always used.
@@ -193,10 +198,11 @@ pub use projection_policy::{
     PROJECT_EPS_COSINE, PROJECT_EPS_POINT, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN,
 };
 pub use surfaces::{
-    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, NotARing, NurbsSurface,
-    OffsetCertificate, RingTorus, RunSide, SheetApex, SpanBeside, SpindleEnd, SpindleMiss,
-    SpineMiss, SpineRegular, Surface, SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceJet,
-    SurfaceJet3, SurfaceKind, SurfacePairing, SurfaceProjection, SurfaceProjectionInconclusive,
-    SurfaceSpec, SurfaceWindow, is_ring_torus, meridian_side, require_ring_torus, ring_torus,
-    sheet_apex, sheet_distance, spindle_sheet, torus_tube,
+    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, NotARadius, NotARing, NurbsSurface,
+    OffsetCertificate, Radius, RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, SheetApex,
+    SpanBeside, SpindleEnd, SpindleMiss, SpineMiss, SpineRegular, Surface, SurfaceData,
+    SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
+    SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow, is_ring_torus,
+    meridian_side, require_ring_torus, ring_torus, sheet_apex, sheet_distance, spindle_sheet,
+    torus_tube,
 };

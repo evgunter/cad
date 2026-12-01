@@ -128,13 +128,13 @@ impl<T: Decide> Quadric<T> {
         match *surface {
             geom::Surface::Cylinder { radius, .. } => Some(Self::Cylinder {
                 axis: surface.axis_line()?,
-                radius,
+                radius: radius.get(),
             }),
             geom::Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
                 Some(Self::Sphere {
                     centre: center,
-                    radius,
+                    radius: radius.get(),
                     arm: geom_brep::uniform_curvature_arm(surface),
                 })
             }
@@ -2547,7 +2547,7 @@ mod tests {
             let radius = 0.5 * f.s;
             let cylinder = geom::Surface::Cylinder {
                 frame: geom::Frame::new(f.o, f.z, f.x),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             };
             let quadric = Quadric::of(&cylinder).unwrap();
             let on = |h: f64, t: f64| f.at(0.5 * t.cos(), 0.5 * t.sin(), h);
@@ -2638,7 +2638,7 @@ mod tests {
         let arc = LoopArc::of(&ellipse, (0.5, 1.0)).unwrap();
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let quadric = Quadric::of(&cylinder).unwrap();
         let at = |u: f64, z: f64| Point3::new(u.cos(), u.sin(), z);
@@ -2720,7 +2720,7 @@ mod tests {
     fn a_detour_through_a_turn_inside_the_island_reads_both_legs() {
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let carrier = Carrier::Quadric(Quadric::of(&cylinder).unwrap());
         let (arcs, _, inside) = cylinder_square(false);
@@ -2777,7 +2777,7 @@ mod tests {
         };
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let at = |u: f64, z: f64| Point3::new(u.cos(), u.sin(), z);
         let points: Vec<_> = [0.2, 0.62, 0.75, 0.88, 1.3]

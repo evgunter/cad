@@ -1394,7 +1394,7 @@ fn transport_curve<T: Decide>(
         // map — no per-kind case analysis, only per-kind arithmetic.
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            let k = (*radius + d) / *radius;
+            let k = (radius.get() + d) / radius.get();
             let moved = match curve {
                 Curve3::Circle(circle) => Some(moved_radius(circle.radius() * k, band)?),
                 _ => None,
@@ -3062,8 +3062,7 @@ fn plan_edge<'s, T: Decide>(
         let reach = region_reach(edge, crate::cover::arc_cover(&carrier, (t0, t1)))?;
         let posed = pose_route(new_surface, other_surface, &reach, band).map_err(
             |e| match e {
-                geom_brep::SectionError::Escalated(source)
-                | geom_brep::SectionError::RadiusEscalated { diag: source, .. } => {
+                geom_brep::SectionError::Escalated(source) => {
                     ReplaceFaceError::Escalated { source }
                 }
                 geom_brep::SectionError::DegenerateTorus(refusal) => {
@@ -3078,7 +3077,6 @@ fn plan_edge<'s, T: Decide>(
                 other @ (geom_brep::SectionError::WrongLane { .. }
                 | geom_brep::SectionError::NoRegion { .. }
                 | geom_brep::SectionError::DegenerateOperand { .. }
-                | geom_brep::SectionError::RadiusNotPositive { .. }
                 | geom_brep::SectionError::ConeAtTheBand { .. }
                 | geom_brep::SectionError::BeyondOperandExtent { .. }
                 | geom_brep::SectionError::CoincidentSurfaces
@@ -3568,8 +3566,7 @@ fn derive_edge<'w, 's, T: Decide>(
     // pose, over the edge's region.
     let region = region?;
     let posed = pose_route(new_surface, neighbour, &region, band).map_err(|e| match e {
-        geom_brep::SectionError::Escalated(source)
-        | geom_brep::SectionError::RadiusEscalated { diag: source, .. } => {
+        geom_brep::SectionError::Escalated(source) => {
             ReplaceFaceError::Escalated { source }
         }
         geom_brep::SectionError::DegenerateTorus(refusal) => {
@@ -3580,7 +3577,6 @@ fn derive_edge<'w, 's, T: Decide>(
         other @ (geom_brep::SectionError::WrongLane { .. }
         | geom_brep::SectionError::NoRegion { .. }
         | geom_brep::SectionError::DegenerateOperand { .. }
-        | geom_brep::SectionError::RadiusNotPositive { .. }
         | geom_brep::SectionError::ConeAtTheBand { .. }
         | geom_brep::SectionError::BeyondOperandExtent { .. }
         | geom_brep::SectionError::CoincidentSurfaces
@@ -5061,10 +5057,9 @@ fn pair_over_its_span<T: Decide>(
             what: "the plane meets the cone in a line pair over the old edge but not over \
                    the new one",
         })),
-        Err(
-            geom_brep::SectionError::Escalated(source)
-            | geom_brep::SectionError::RadiusEscalated { diag: source, .. },
-        ) => Err(ReplaceFaceError::Escalated { source }),
+        Err(geom_brep::SectionError::Escalated(source)) => {
+            Err(ReplaceFaceError::Escalated { source })
+        }
         Err(e) => Err(refused(crate::offset_derive::SectionVerdict::Closed(e))),
     }
 }
@@ -5357,7 +5352,7 @@ mod pose_reach_rows {
                 axis,
                 axis.cross(Vec3::new(0.3, 0.5, 0.7)).normalize(),
             ),
-            radius: 0.1,
+            radius: geom::Radius::fixture(0.1, geom_core::Tol::witness()),
         };
         let edge = Curve3::line(Point3::new(1.0, 0.0, 0.2), geom_core::UnitVec3::exact_z());
         let general = rod(Vec3::new(0.3, 0.4, 1.0).normalize());
@@ -5469,7 +5464,7 @@ mod pose_reach_rows {
         };
         let cylinder = |origin, axis| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, Vec3::unit_y()),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         let stored = Point3::new(0.0, 0.0, 1000.0);
         let cyl = cylinder(stored, Vec3::new(theta.sin(), 0.0, theta.cos()));
@@ -5524,7 +5519,7 @@ mod pose_reach_rows {
             let axis = Vec3::new(theta.sin(), 0.0, theta.cos());
             let cyl = Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin() + axis * 1000.0, axis, Vec3::unit_y()),
-                radius: 0.5,
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             };
             for (label, a, b) in [("cone, cyl", &cone, &cyl), ("cyl, cone", &cyl, &cone)] {
                 let got = pose_route(a, b, &span(&edge, (0.0, 0.1)), band());
@@ -5565,7 +5560,7 @@ mod pose_reach_rows {
         let eps = band().zero();
         let c1 = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let ruling = |zs: &[f64], knots: Vec<f64>| {
             let control: Vec<Point3<f64>> = zs.iter().map(|&z| Point3::new(1.0, 0.0, z)).collect();
@@ -5610,7 +5605,7 @@ mod pose_reach_rows {
                         Vec3::new(theta.sin(), 0.0, theta.cos()),
                         Vec3::unit_y(),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 };
                 for (label, a, b) in [("c1, c2", &c1, &c2), ("c2, c1", &c2, &c1)] {
                     let got = pose_route(a, b, &span(edge, (0.0, 1.0)), band());
@@ -5639,7 +5634,7 @@ mod pose_reach_rows {
         let eps = band().zero();
         let c1 = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let edge = Curve3::line(Point3::new(1.0, 0.0, -1.0), geom_core::UnitVec3::exact_z());
         for k in [1.2, 6.0, 8.0, 9.0, 9.9] {
@@ -5650,7 +5645,7 @@ mod pose_reach_rows {
                     Vec3::new(theta.sin(), 0.0, theta.cos()),
                     Vec3::unit_y(),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             for (label, a, b) in [("c1, c2", &c1, &c2), ("c2, c1", &c2, &c1)] {
                 let got = pose_route(a, b, &span(&edge, (0.0, 2.0)), band());
@@ -6135,7 +6130,7 @@ mod spline_corner {
     fn a_surface_the_lane_does_not_root_passes_a_derived_section_over() {
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         assert!(
             matches!(
@@ -6478,7 +6473,12 @@ mod moved_radius_rows {
     fn escalates_at_interval(old: &Surface<f64>, d: f64, radius: f64, z: f64) -> bool {
         let iv = Interval::from_f64;
         matches!(
-            moved_at(&old.map_scalar(iv), iv(d), iv(radius), iv(z)),
+            moved_at(
+                &old.map_scalar(geom_core::lift::Stated(&iv)),
+                iv(d),
+                iv(radius),
+                iv(z)
+            ),
             Err(None)
         )
     }
@@ -6489,7 +6489,7 @@ mod moved_radius_rows {
     fn a_cylinder_circle_past_its_own_collapse_has_no_image() {
         let cylinder = Surface::Cylinder {
             frame: frame_at(0.0),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         assert_eq!(
             moved(&cylinder, -0.75, 0.5, 0.0),
@@ -6514,7 +6514,7 @@ mod moved_radius_rows {
     fn a_sphere_circle_moved_past_the_float_range_escalates() {
         let sphere = Surface::Sphere {
             frame: frame_at(0.0),
-            radius: 1e-3,
+            radius: geom::Radius::fixture(1e-3, geom_core::Tol::witness()),
         };
         assert_eq!(
             moved(&sphere, 1e306, 1e-3, 0.0),
@@ -6601,12 +6601,12 @@ mod moved_radius_rows {
         let max = f64::MAX;
         let cylinder = Surface::Cylinder {
             frame: frame_at(0.0),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         assert!(escalates_at_interval(&cylinder, max, 1.0, 0.0), "cylinder");
         let sphere = Surface::Sphere {
             frame: frame_at(0.0),
-            radius: 1e-3,
+            radius: geom::Radius::fixture(1e-3, geom_core::Tol::witness()),
         };
         assert!(escalates_at_interval(&sphere, 1e306, 1e-3, 0.0), "sphere");
         let torus = Surface::Torus {
@@ -6625,7 +6625,12 @@ mod moved_radius_rows {
         };
         assert!(escalates_at_interval(&cone, max, 1.0, 1.0), "cone parallel");
         let iv = Interval::from_f64;
-        let control = moved_at(&cylinder.map_scalar(iv), iv(0.25), iv(1.0), iv(0.0));
+        let control = moved_at(
+            &cylinder.map_scalar(geom_core::lift::Stated(&iv)),
+            iv(0.25),
+            iv(1.0),
+            iv(0.0),
+        );
         assert!(
             matches!(control, Ok(Some(r)) if r.lo() <= 1.25 && 1.25 <= r.hi()),
             "the control: {control:?}"

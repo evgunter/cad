@@ -64,7 +64,7 @@ enum Chart {
         /// The stored frame, carried back by [`Chart::surface`].
         frame: geom::Frame<f64>,
         center: Point3<f64>,
-        radius: f64,
+        radius: geom::Radius<f64>,
         axis: UnitVec3<f64>,
         u_ref: Vec3<f64>,
     },
@@ -773,7 +773,7 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
             // decided apart from the axis and normalized, kept as its bits.
             carrier: crate::signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
                 center,
-                radius,
+                radius.get(),
                 axis,
                 geom_core::UnitVec3::checked(d),
             )),
@@ -1128,7 +1128,7 @@ mod side_through_a_pole {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let use_ = |edge, forward| EdgeUse { edge, forward };
         let read = Read::of(crate::interpret::FileBand::with_run(1e-9, 1e-9, 10.0).unwrap());
@@ -1265,7 +1265,7 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
             )]),
             band_seams: Default::default(),
@@ -1392,7 +1392,7 @@ mod meetings_are_the_kernels {
         let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let Some(chart) = Chart::of(&sphere) else {
             unreachable!("a sphere has a chart")
@@ -1523,7 +1523,7 @@ mod meetings_are_the_kernels {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -1752,7 +1752,7 @@ mod a_wrap_edge_landing_where_the_loop_passes_twice {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
             )]),
             band_seams: Default::default(),

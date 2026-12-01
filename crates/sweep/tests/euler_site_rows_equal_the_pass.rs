@@ -187,7 +187,7 @@ fn tube() -> (Body<f64>, FaceKey) {
         .faces()
         .map(|(k, _)| k)
         .find(|&f| {
-            matches!(surface_of(&body, f), Surface::Cylinder { radius, .. } if (radius - 2.0).abs() < 1e-9)
+            matches!(surface_of(&body, f), Surface::Cylinder { radius, .. } if (radius.get() - 2.0).abs() < 1e-9)
         })
         .unwrap();
     (body, wall)

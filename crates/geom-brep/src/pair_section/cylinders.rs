@@ -28,7 +28,7 @@ use super::{
 use crate::ExtentBall;
 use crate::extent::Reach;
 use crate::intersect::{
-    SectionError, SectionRadius, cylinder_axes_parallel_reported, parallel_axes_at,
+    SectionError, cylinder_axes_parallel_reported, parallel_axes_at,
     parallel_cylinder_gap_reported, parallel_swing, tilted_section_major,
 };
 use geom_core::k_stats::decide_across_reported;
@@ -37,8 +37,6 @@ use geom_core::k_stats::decide_across_reported;
 /// margin in metres.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CcDecision {
-    /// `cc_cylinder_radius`: each radius definitely positive.
-    Radius,
     /// `cc_axes_parallel`: `‖a₁ × a₂‖` levered across the region.
     Parallel,
     /// `cc_coaxial`: parallel, the axes' distance `d` against zero.
@@ -64,7 +62,6 @@ impl CcDecision {
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Radius => "cc_cylinder_radius",
             Self::Parallel => "cc_axes_parallel",
             Self::Coaxial => "cc_coaxial",
             Self::ParallelGap => "cc_parallel_gap",
@@ -85,8 +82,7 @@ impl CcDecision {
             Self::Coaxial => "cc_coaxial_floor",
             Self::ParallelGap => "cc_parallel_gap_floor",
             Self::ParallelNest => "cc_parallel_nest_floor",
-            Self::Radius
-            | Self::Parallel
+            Self::Parallel
             | Self::CrossingGap
             | Self::CrossingNest
             | Self::RadiusEquality
@@ -219,16 +215,15 @@ impl<T: Decide> CylinderCylinderPose<T> {
     /// ([`Reach::Ball`]), or the consumed extent a pose question names
     /// ([`crate::route_pose`]). In order:
     ///
-    /// 1. `cc_cylinder_radius`, each radius definitely positive.
-    /// 2. `cc_axes_parallel`, levered across `reach`.
-    /// 3. Parallel: `cc_parallel_gap`, read across the region with the
+    /// 1. `cc_axes_parallel`, levered across `reach`.
+    /// 2. Parallel: `cc_parallel_gap`, read across the region with the
     ///    axes' swing beside it; where it is positive,
     ///    `cc_radius_equality`, then the inner level across the same
     ///    swing: for one radius `cc_coaxial` (`d` against zero), whose
     ///    `Zero` is one surface, and for two `cc_parallel_nest`
     ///    (`d − |r₁ − r₂|`). Only both `Zero` are a coincidence: coaxial
     ///    walls of two radii nest.
-    /// 4. Crossing: `cc_crossing_gap`, then where the walls cross
+    /// 3. Crossing: `cc_crossing_gap`, then where the walls cross
     ///    `cc_crossing_nest`; at its `Zero` the node pose, by
     ///    `cc_radius_equality` and `cc_axes_coplanar`; at two loops
     ///    `cc_thinner`.
@@ -237,9 +232,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
     ///
     /// # Errors
     ///
-    /// [`SectionError::RadiusEscalated`] or
-    /// [`SectionError::RadiusNotPositive`] for a radius not definitely
-    /// positive; [`SectionError::CoincidentSurfaces`] for one surface;
+    /// [`SectionError::CoincidentSurfaces`] for one surface;
     /// [`SectionError::Escalated`] for a question in the band.
     pub fn decide(
         a: &Surface<T>,
@@ -276,15 +269,17 @@ impl<T: Decide> CylinderCylinderPose<T> {
         ];
         let region = reach.ball();
         Some(
-            Self::decide_stance(lines, [r1, r2], reach, band).map(|(stance, placed)| Self {
-                first: a.clone(),
-                second: b.clone(),
-                lines,
-                radii: [r1, r2],
-                region,
-                stance,
-                placed,
-            }),
+            Self::decide_stance(lines, [r1.get(), r2.get()], reach, band).map(
+                |(stance, placed)| Self {
+                    first: a.clone(),
+                    second: b.clone(),
+                    lines,
+                    radii: [r1.get(), r2.get()],
+                    region,
+                    stance,
+                    placed,
+                },
+            ),
         )
     }
 
@@ -294,29 +289,6 @@ impl<T: Decide> CylinderCylinderPose<T> {
         reach: &Reach<T>,
         band: Band,
     ) -> Result<(CcStance<T>, RegionPlacement), SectionError> {
-        for r in [r1, r2] {
-            match geom_core::k_stats::decide_reported(
-                CcDecision::Radius.name(),
-                Margin::of(r),
-                band,
-            ) {
-                Ok(Decided {
-                    sign: Sign::Positive,
-                    ..
-                }) => {}
-                Ok(_) => {
-                    return Err(SectionError::RadiusNotPositive {
-                        radius: SectionRadius::Cylinder,
-                    });
-                }
-                Err(diag) => {
-                    return Err(SectionError::RadiusEscalated {
-                        radius: SectionRadius::Cylinder,
-                        diag,
-                    });
-                }
-            }
-        }
         let parallel = cylinder_axes_parallel_reported(reach, l1, l2, band)
             .map_err(SectionError::Escalated)?;
         if parallel.sign == Sign::Zero {

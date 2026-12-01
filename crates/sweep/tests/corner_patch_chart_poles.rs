@@ -104,7 +104,7 @@ fn every_corner_encodes_and_holds_no_pole<T: topo::AtRestPolicy + Decide + Bound
             })
             .collect();
         assert!(verts.len() >= 3, "{tag}: a corner patch has three corners");
-        let r = mid(radius);
+        let r = mid(radius.get());
         let axis = mid3(Point3::new(axis.x, axis.y, axis.z));
         let u_ref = mid3(Point3::new(u_ref.x, u_ref.y, u_ref.z));
         assert!(
