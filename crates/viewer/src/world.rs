@@ -1442,7 +1442,7 @@ pub struct Showing {
 /// each once: its own where the picture shows it, else the spaces of
 /// the copies that show it. The key an outline's toggle row, its
 /// space's hide and frame, and a free-move opened on it all read
-/// ([`crate::sketch::CommittedProfile::space`] is one of these).
+/// ([`crate::sketch::CommittedProfile::frame`] is read off one of these).
 pub fn drawn_spaces(
     doc: &Doc<ProfileProgram>,
     shown: &BTreeSet<VarId>,

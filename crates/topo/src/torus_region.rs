@@ -1482,9 +1482,13 @@ mod tests {
     /// answers otherwise than the first. With the legs started at
     /// `surface.eval(uv)`, the chart's round trip of the foot, 142 did;
     /// started at the foot, 35 on frames squared where they are stated,
-    /// and 33 since each leg's plane holds its curve's normal rather than
-    /// squaring it again ([`KEPT_TORUS`]), each a frame that answers where
-    /// another refuses: none answers against another.
+    /// each a frame that answers where another refuses: none answers
+    /// against another; with the plane door's roots read from the extreme
+    /// that has crossed the less, 25; with those roots posed from the
+    /// belly ([`geom::Height::roots_from`]), 19; and with each leg's plane
+    /// holding its curve's normal rather than squaring it again
+    /// ([`KEPT_TORUS`]) beside that, 20, still none answering against
+    /// another.
     /// What is left is the frame a curve
     /// carries in its section and plane
     /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
@@ -1513,8 +1517,10 @@ mod tests {
     /// count: 35 while a leg's plane squared its curve's normal again
     /// (`SurfaceCurve::plane_surface`), 33 with the normal held as the
     /// curve's frame holds it; either re-square (the whole frame, or the
-    /// normal alone) puts it back to 35.
-    const KEPT_TORUS: usize = 33;
+    /// normal alone) puts it back to 35. With the plane door's roots
+    /// posed from the belly ([`geom::Height::roots_from`]) beside it,
+    /// 20 (the roots alone gave 19).
+    const KEPT_TORUS: usize = 20;
 
     /// The frame pins' patch, `0.4 < u < 2.9`, `−0.5 < v < 0.8`, on each of
     /// [`geom::test_support::CHART_FRAMES`], its 3D edges fixed.

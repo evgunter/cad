@@ -52,3 +52,17 @@ the `Theme::stand_in` mark and a hover that names the reader. What
 remains is the site mark, after
 `boolean-error-names-the-entities-it-cites` and
 `a-node-failure-carries-its-site-as-stable-names`.
+
+## The evaluator's site (2026-12-01)
+
+`a-node-failure-carries-its-site-as-stable-names` landed the site the
+viewer's site lane marks (PR 7944: `NodeErrorKind::site()`, `SiteEntry`,
+`SiteOn`). Each entry is an entity of a drawn stand-in, by its stable
+name, or is said unnamed with a reason, so the lane says it rather than
+lighting nothing.
+
+A cited solid or shell arrives as its faces, a loop as its edges and a
+half-edge as its edge. The mark lights those faces and edges, not "the
+solid". An entry on the accumulation before a fold step
+(`SiteOn::Accumulated`) or on a body the node was building
+(`SiteOn::Built`) lies on no stand-in, and the lane says it.

@@ -782,20 +782,21 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        211,
-        98,
-        "the 98 that ask are `exactly` (2), `forward` (2), `along` (4), `face_extent` (4), \
-         `ends_on_collapse` (3), \
+        221,
+        109,
+        "the 109 that ask are `exactly` (2), `forward` (2), `along` (4), `face_extent` (4), \
+         `ends_on_collapse` (3), the focal image's three (7, below), \
          `present_chart` (22), the pose's four (17, below), \
-         `present_plane` (14), `present_plane_corner` (7), `present_vertex_corner` (12), \
+         `present_plane` (18), `present_plane_corner` (7), `present_vertex_corner` (12), \
          `Trig::psi` (3), `iso_params` (4) and `segment_params` (4). `iso_params` and \
          `segment_params` each read the side's parameter enclosure (4) only behind their own \
-         `is_certified()` and finiteness ask; `present_plane`'s 14 are its cell's placement off a \
-         line's face side (3, wholly off: `y`, and a corner's `x` and `y`); a side's chart range \
-         handed to `segment_params` (3); and its rectangle's bounds, the cell's reach and a strip \
-         end's cap height (8), each an enclosure's outer end, so the rectangle holds more of \
-         the plane and never less, the cap's height behind its own `is_certified()` (an \
-         undecided one caps nothing). All 14 count as asking because `present_plane` names \
+         `is_certified()` and finiteness ask; `present_plane`'s 18 are its cell's placement off a \
+         line's face side (5, wholly off: `y`, a strip end's `x` and `y`, and a two-line \
+         corner's piece's `x` and `y`, those two read only after both are `is_certified()`); a \
+         side's chart range handed to `segment_params` (4); and its rectangle's bounds, the \
+         cell's reach and a strip end's cap height (9), each an enclosure's outer end, so the \
+         rectangle holds more of the plane and never less, the cap's height behind its own \
+         `is_certified()` (an undecided one caps nothing). All 18 count as asking because `present_plane` names \
          `is_certified()` and its readings are closures inside it: the census asks of the \
          enclosing `fn`, and these dispositions are each read's own. `present_chart` asks each clip line where it is placed, so 14 of its \
          reads, the touch, reach, merge and rectangle-side reads, see only certified \
@@ -813,7 +814,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          against its extent, a line it takes only where its value `is_certified()` and places \
          by whole turns, which keeps it certified. `ends_on_collapse` reads \
          an edge's held coordinate (1) and its image's end (2) behind its own `is_certified()` \
-         ask, to hand them to the incidence decision. Of the other 109, \
+         ask, to hand them to the incidence decision. The focal image's three: `Focal::of` reads \
+         `β`'s two ends against `±1` (2) behind its ask of every number; `Focal::rate` its \
+         denominator's low end (1) behind its own ask, answering the whole line otherwise; \
+         `Focal::on` the piece's two parameters (2), a parameter read, and the stored chart \
+         box's two bounds' outer ends (2), a hull it forms only where both bounds certify. \
+         Of the other 112, \
          `reaching_its_singular_points`' 4 \
          read the ends of a singular latitude, a sphere pole's `±π/2` or a cone apex's `0`, to \
          compare the stored extent with it and move the extent to it: the constant's own \
@@ -822,8 +828,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          any point of which is exact), `Params::nearest`'s hull of the parameters shifted by \
          whole turns, read outward so `Along::under_graph`'s containment is conservative, \
          `present_wall`'s wall curve's parameter enclosure stored as its `Params` (2), the \
-         same parameters its curve already carries, the read behind \
-         `exactly` (`Pieces::of`'s `wind`), the parameter reads (`monotone_run`, `narrowed`, \
+         same parameters its curve already carries, the parameter reads (`monotone_run`, `narrowed`, \
          `leaving`, `leaves_line`, `copy_misses`) and `run_on`'s, behind `along`'s and \
          the placement asks, are sound. `joints`' 4 are the hull of a joint's two readings, \
          behind `forward`'s ask in `line_ends`. The run through a corner's vertex reads 7 more, none \
