@@ -4957,11 +4957,17 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// collapse, and each reading refuses a rectangle a turn wide on its own
 /// terms.
 ///
-/// **Defence for the readings; not load-bearing on any body built.** A
-/// face whose closure holds the apex has it as a vertex, and a rectangle
-/// holding a vertex that is not the corner's is refused first
-/// ([`only`]). A face off the apex has no cell through `v = 0`. Its
-/// one row is a unit fixture with no apex
+/// **Stated defence, pinned at a unit fixture only.** A face whose
+/// closure holds the apex has it as a vertex, and a rectangle holding a
+/// vertex that is not the corner's is refused by [`only`], which the
+/// line corner asks after this. A face off the apex can still have a
+/// cell through `v = 0`: a cone face's window is widened to the apex
+/// wherever its boundary winds (`clearance`'s `window_of`), a frustum's
+/// wall among them, and the line corner's rectangle is the hull of the
+/// cell with its vertex and its line. There this guard is the one that
+/// reads the apex. With it off no body row and no census solid moves,
+/// which shows that none reaches such a cell with a corner otherwise
+/// read, and not that none can. Its row is a unit fixture with no apex
 /// vertex (`focal_rows`'
 /// `a_cone_rectangle_holding_its_apex_is_read_by_no_curved_reading`).
 fn cone_regular(surface: &Surface<Interval>, x: (f64, f64), y: (f64, f64)) -> bool {
@@ -7002,6 +7008,13 @@ fn leaves_line(
     // vertex on the face's side while it is in `R`; `gone` keeps a piece
     // that comes back into `R` after the run has left — from any side, at
     // any rate — from being read as the run.
+    //
+    // The scan of the other copies is defence on a chart: the curve lies
+    // in the face's extent, so a copy a turn on that meets the cell puts
+    // two copies of the extent in it, which [`sheets`] refuses before any
+    // corner is read. It is reached only through `R`'s part outside the
+    // cell, the reach to the vertex, and no row pins it there
+    // (`work/embed/leaves-lines-scan-of-a-chart-curves-other-copies-is-pinned-by-no-row.md`).
     for c in copies(periodic, reach, r).ok_or(Unpresented::Local)? {
         if c != k {
             if copy_misses(h, (t0, t1), c, r)
@@ -7081,7 +7094,9 @@ type Run = Vec<(Node, f64)>;
 /// pieces**, read along one column axis, and how its pieces follow one
 /// another: through a closed edge's join, its period moves the curve by
 /// whole turns on the column axis ([`ChartCurve::wind`]: a harmonic
-/// channel's linear part, a focal image's sense on its azimuth).
+/// channel's linear part). Only a harmonic curve reaches it: a wall
+/// image is continued by [`present_wall`], and a focal image is
+/// presented as a curve by no reading ([`Form::of`]).
 struct Pieces<'c> {
     chart: &'c ChartCurve,
     column: Axis,

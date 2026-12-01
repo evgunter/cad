@@ -8015,6 +8015,10 @@ fn split_cone<T: Scalar>(cut: SplitCone, pose: SplitPose) -> Body<T> {
         Err(SplitConeRefusal::Rows(e)) => {
             panic!("the split cone is placed: its mirror image's rows refused {e:?}")
         }
+        Err(SplitConeRefusal::Split(e)) => panic!("the frustum splits: {e:?}"),
+        Err(SplitConeRefusal::Moved(e)) => {
+            panic!("the split cone is placed: moved, it is not a finished body: {e:?}")
+        }
     }
 }
 
@@ -8024,6 +8028,10 @@ fn split_cone<T: Scalar>(cut: SplitCone, pose: SplitPose) -> Body<T> {
 enum SplitConeRefusal {
     Map(topo::TransformError),
     Rows(Vec<topo::ValidationError>),
+    /// The split itself refused.
+    Split(topo::splitting::SplitError),
+    /// The side, moved rigidly, did not finish.
+    Moved(topo::NotFinished),
 }
 
 /// [`split_cone`], with the mirror door's refusal, or its image's
@@ -8055,25 +8063,27 @@ fn try_split_cone<T: Scalar>(
         normal: geom_core::UnitVec3::new(normal.map(T::from_f64), topo::POSE_UNIT_NORM, band())
             .expect("a cut normal has a length"),
     };
-    let result = split(&frustum, &plane, tol()).expect("the frustum splits");
+    let result = split(&frustum, &plane, tol()).map_err(SplitConeRefusal::Split)?;
     let body = match if above { result.above } else { result.below } {
         SplitPart::Body(b) => b,
         SplitPart::Empty => panic!("the side carries material"),
     };
+    // `moved`, with the finish's refusal handed back.
+    let try_moved = |m: &Affine3<f64>| -> Result<Body<T>, SplitConeRefusal> {
+        let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+        let image = topo::transform_rigid(&body, &rigid).map_err(SplitConeRefusal::Map)?;
+        T::finish(image, tol())
+            .map(topo::AtRestBody::into_body)
+            .map_err(SplitConeRefusal::Moved)
+    };
     Ok(match pose {
         SplitPose::AsBuilt => body.into_body(),
-        SplitPose::Turned => moved(
-            &body,
-            &Affine3::rotation_about_axis(
-                Point3::new(0.3, -0.2, 0.1),
-                Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
-                0.7,
-            ),
-        )
-        .into_body(),
-        SplitPose::Out => {
-            moved(&body, &Affine3::translation(Vec3::new(60.0, -70.0, 40.0))).into_body()
-        }
+        SplitPose::Turned => try_moved(&Affine3::rotation_about_axis(
+            Point3::new(0.3, -0.2, 0.1),
+            Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+            0.7,
+        ))?,
+        SplitPose::Out => try_moved(&Affine3::translation(Vec3::new(60.0, -70.0, 40.0)))?,
         SplitPose::Mirrored => {
             let across = topo::Reflection::across(
                 Point3::new(0.2, 0.1, -0.3).map(T::from_f64),
@@ -8437,39 +8447,98 @@ fn rim_corners(((r0, _, _), (q, phi, psi), _): SplitCone) -> [geom_core::Vec3<f6
     ]
 }
 
-/// The verdict class of a split cone's `Interval` twin
-/// ([`door_class`]), or `None` where the twin is not built. At `ε` of
-/// `1e-11` and coarser every twin of this section's rows is built and
-/// the row fails here otherwise. Finer, the certified scalar leaves
-/// some unbuilt (the split does not finish, or the mirror image's rows
-/// do not complete, each an indeterminate margin at the band:
-/// `work/pcert/an-interval-base-cut-of-a-cone-does-not-build-at-1e-12.md`),
-/// and a row reads those legs by what it says of them there.
-fn twin_class(cut: SplitCone, pose: SplitPose) -> Option<String> {
-    let twin = std::panic::catch_unwind(|| try_split_cone::<Interval>(cut, pose));
-    match twin {
-        Ok(Ok(body)) => Some(door_class(&body)),
-        _ if tol().eps() < 1e-11 => None,
-        Ok(Err(e)) => panic!("{cut:?}, {pose:?} at Interval is placed: {e:?}"),
-        Err(_) => panic!("{cut:?}, {pose:?} at Interval is built"),
+/// What a split cone's `Interval` twin reads at `ε` finer than `1e-11`,
+/// pinned leg by leg as measured at `1e-12`
+/// (`work/pcert/an-interval-base-cut-of-a-cone-does-not-build-at-1e-12.md`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Fine {
+    /// The twin is not built: the split, the move's finish or the mirror
+    /// image's rows refuse.
+    Unbuilt,
+    Embedded,
+    /// Refused `Uncertified { Departure }`.
+    Departure,
+}
+
+/// A split cone's `Interval` twin. At `ε` of `1e-11` and coarser it is
+/// built, and the row fails here otherwise. Finer, a leg pinned
+/// [`Fine::Unbuilt`] that does not build is SKIPPED, printed with what
+/// stopped it, and answers `None`: the row asserts nothing of it. A leg
+/// pinned unbuilt that builds, and one pinned built that does not, fail.
+fn twin(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<Body<Interval>> {
+    if tol().eps() >= 1e-11 {
+        return Some(split_cone::<Interval>(cut, pose));
+    }
+    match (try_split_cone::<Interval>(cut, pose), fine) {
+        (Err(stopped), Fine::Unbuilt) => {
+            let stopped = format!("{stopped:?}");
+            println!(
+                "[SKIPPED] {cut:?}, {pose:?} at Interval, ε = {:e}: not built \
+                 (work/pcert/an-interval-base-cut-of-a-cone-does-not-build-at-1e-12.md): {}",
+                tol().eps(),
+                stopped.chars().take(240).collect::<String>()
+            );
+            None
+        }
+        (Err(stopped), _) => {
+            panic!("{cut:?}, {pose:?} at Interval is pinned built ({fine:?}): {stopped:?}")
+        }
+        (Ok(_), Fine::Unbuilt) => {
+            panic!("{cut:?}, {pose:?} at Interval is pinned unbuilt and builds: pin what it reads")
+        }
+        (Ok(body), _) => Some(body),
     }
 }
 
-/// **A cone cut out through its base is embedded, by the line corner
-/// where its section arc ends on the rim.** Four cuts
-/// ([`BASE_CUT_NEAR_FLAT`], [`BASE_CUT_UPRIGHT`] and each on sizes off
-/// the dyadic grid), each as built, turned, a hundred units out and
-/// mirrored, at `f64` and at `Interval`: thirty-two bodies, every one
-/// `Embedded`. At each rim vertex the wall is beside the base across the
-/// rim and beside the cut cap across the section arc, and a wall cell at
-/// that corner is presented by the rim's line in the chart with the
-/// arc's focal image leaving it; without that reading every one of the
-/// thirty-two refuses `Departure` on the wall against a plane.
+/// The verdict class of a split cone's `Interval` twin
+/// ([`door_class`]) at `ε` of `1e-11` and coarser. Finer it answers
+/// `None`, having held the leg to its pin: skipped where unbuilt
+/// ([`twin`]), `Embedded` or a `Departure` refusal as `fine` says.
+fn twin_class(cut: SplitCone, pose: SplitPose, fine: Fine) -> Option<String> {
+    let class = door_class(&twin(cut, pose, fine)?);
+    if tol().eps() >= 1e-11 {
+        return Some(class);
+    }
+    let pinned = match fine {
+        Fine::Embedded => class == "Embedded",
+        Fine::Departure => class.starts_with("Uncertified Departure"),
+        Fine::Unbuilt => unreachable!("an unbuilt twin answers no body"),
+    };
+    assert!(
+        pinned,
+        "{cut:?}, {pose:?} at Interval, ε = {:e}, is pinned {fine:?}: {class}",
+        tol().eps()
+    );
+    None
+}
+
+/// **A cone cut out through its base is embedded, and its corner at
+/// the rim has a reading.** Four cuts ([`BASE_CUT_NEAR_FLAT`],
+/// [`BASE_CUT_UPRIGHT`] and each on sizes off the dyadic grid), each as
+/// built, turned, a hundred units out and mirrored, at `f64` and at
+/// `Interval`: thirty-two bodies, every one `Embedded`. At each rim
+/// vertex the wall is beside the base across the rim, and the wall's
+/// corner there, the rim's arc and the section arc, is read by the rim's
+/// line with the arc's focal image leaving it.
+///
+/// **What rests on the reading, traced.** With no reading at that
+/// corner the wall is `Structural` in its whole-face cell, the base is
+/// too, and the pair is refused there before any split: all thirty-two
+/// refuse `Departure`. With the reading the wall answers `Local` in
+/// that cell and the walk splits. In the cell at a rim vertex the
+/// base's carrier is then signed over the wall's line-corner rectangle,
+/// which is what fires first; the wall's carrier over the base's own
+/// corner would certify one split later. So at `f64` the verdicts rest
+/// on the corner HAVING a reading, and on its rectangle only where the
+/// second route does not certify: the eight `Interval` legs turned and
+/// mirrored, the only ones that move when the rectangle is put on the
+/// rim's other side (and the arc's leaving, [`leaves_line`]'s, is what
+/// refuses that rectangle everywhere else).
 ///
 /// The `f64` legs are held at every `ε`. The `Interval` legs are held
-/// at `1e-11` and coarser; finer, a twin is unbuilt, embedded or refused
-/// `Departure` ([`twin_class`]), which is asserted and is no claim that
-/// it holds.
+/// at `1e-11` and coarser; finer, each is held to what it reads at
+/// `1e-12` ([`Fine`]), and one that is not built there is skipped,
+/// printed, and asserts nothing.
 ///
 /// **The reading does not reach a cut the wall's wrap edge comes
 /// near.** Tilted toward azimuth 1.0 ([`BASE_CUT_WRAPPED`]) the wrap
@@ -8485,26 +8554,34 @@ fn twin_class(cut: SplitCone, pose: SplitPose) -> Option<String> {
 /// pair that holds the wall.
 #[test]
 fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
-    for (cut, faces) in [
-        (BASE_CUT_NEAR_FLAT, 4),
-        (BASE_CUT_NEAR_FLAT_OFF_GRID, 4),
-        (BASE_CUT_UPRIGHT, 3),
-        (BASE_CUT_UPRIGHT_OFF_GRID, 3),
+    use Fine::{Departure, Embedded, Unbuilt};
+    // Each cut's `Interval` legs finer than `1e-11`, in `SPLIT_POSES`'
+    // order.
+    for (cut, faces, fine) in [
+        (BASE_CUT_NEAR_FLAT, 4, [Unbuilt; 4]),
+        (
+            BASE_CUT_NEAR_FLAT_OFF_GRID,
+            4,
+            [Embedded, Unbuilt, Departure, Unbuilt],
+        ),
+        (
+            BASE_CUT_UPRIGHT,
+            3,
+            [Embedded, Departure, Departure, Unbuilt],
+        ),
+        (
+            BASE_CUT_UPRIGHT_OFF_GRID,
+            3,
+            [Departure, Departure, Departure, Unbuilt],
+        ),
     ] {
-        for pose in SPLIT_POSES {
+        for (pose, fine) in SPLIT_POSES.into_iter().zip(fine) {
             let what = format!("{cut:?}, {pose:?}");
             let body = split_cone::<f64>(cut, pose);
             assert_eq!(body.faces().count(), faces, "{what}");
             assert_eq!(door_class(&body), "Embedded", "{what} at f64");
-            let twin = twin_class(cut, pose);
-            if tol().eps() < 1e-11 {
-                assert!(
-                    twin.as_deref()
-                        .is_none_or(|c| c == "Embedded" || c.starts_with("Uncertified Departure")),
-                    "{what} at Interval: {twin:?}"
-                );
-            } else {
-                assert_eq!(twin.as_deref(), Some("Embedded"), "{what} at Interval");
+            if let Some(class) = twin_class(cut, pose, fine) {
+                assert_eq!(class, "Embedded", "{what} at Interval");
             }
             assert_eq!(section_arcs(&body).len(), 1, "{what}: one section arc");
         }
@@ -8523,18 +8600,30 @@ fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
             "{what}: the refused pair holds the wall: {a:?} {b:?}"
         );
     }
-    for (cut, arcs) in [(BASE_CUT_WRAPPED, 2), (BASE_CUT_BESIDE_THE_WRAP, 1)] {
-        for pose in SPLIT_POSES {
+    for (cut, arcs, fine) in [
+        (BASE_CUT_WRAPPED, 2, [Unbuilt; 4]),
+        (
+            BASE_CUT_BESIDE_THE_WRAP,
+            1,
+            [Departure, Unbuilt, Departure, Unbuilt],
+        ),
+    ] {
+        for (pose, fine) in SPLIT_POSES.into_iter().zip(fine) {
             let what = format!("{cut:?}, {pose:?}");
             let body = split_cone::<f64>(cut, pose);
             assert_eq!(section_arcs(&body).len(), arcs, "{what}: its section arcs");
             refuses(&what, &body);
-            let twin = twin_class(cut, pose);
-            assert!(
-                twin.as_deref().map_or(tol().eps() < 1e-11, |c| c
-                    .starts_with("Uncertified Departure")),
-                "{what} at Interval: {twin:?}"
-            );
+            if let Some(twin) = twin(cut, pose, fine) {
+                // Finer than `1e-11` the pair refused may hold no wall.
+                if tol().eps() >= 1e-11 {
+                    refuses(&what, &twin);
+                } else {
+                    assert!(
+                        door_class(&twin).starts_with("Uncertified Departure"),
+                        "{what} at Interval"
+                    );
+                }
+            }
         }
     }
 }
@@ -8552,37 +8641,45 @@ fn with_ball_at<T: Scalar>(mut body: Body<T>, at: geom_core::Vec3<f64>, rho: f64
     body
 }
 
-/// **A ball through a cut cone's wall at the rim vertex its line corner
-/// reads is never embedded.** The ball is centred on the vertex where
-/// the section arc ends on the base rim, so it passes through the wall,
-/// the base and the cut cap inside the cells that corner's reading
-/// presents. Three placements reach the crossing and read `Crosses` at
-/// both scalars: the near-flat cone's first rim vertex under a ball of
-/// radius 0.005, and the off-grid upright cone's first under 0.02 and
-/// second under 0.005. On the dyadic upright cone the door runs out of
-/// depth on a pair of the ball's before the crossing is reached, at both
-/// scalars; that leg pins the refusal, which is not the crossing found.
+/// **A ball through a cut cone's wall at a rim vertex is found, or
+/// refused, and never embedded.** The ball is centred on the vertex
+/// where the section arc ends on the base rim, so it passes through the
+/// wall, the base and the cut cap beside the corner the wall's line
+/// reading reads. Three placements reach the crossing and read
+/// `Crosses` at both scalars: the near-flat cone's first rim vertex
+/// under a ball of radius 0.005, and the off-grid upright cone's first
+/// under 0.02 and second under 0.005. On the dyadic upright cone the
+/// door runs out of depth before the crossing is reached, at both
+/// scalars.
+///
+/// **This is no negative of the line corner's reading.** The ball is a
+/// second solid: its pairs with the wall share no cell and are found by
+/// distance, no line-corner presentation is read for them, and the row
+/// is green with that presentation's side exchanged. What it pins is
+/// that a crossing beside the corner is found on a body the unit makes
+/// `Embedded` without the ball, so the unit does not hide it; the leg
+/// that runs out of depth pins "not `Embedded`" and nothing of the
+/// unit. The reading's own negative is the unit fixture
+/// `injective::focal_rows::a_fold_through_a_cones_reflex_corner_at_a_rim_is_not_certified`:
+/// no kernel door builds a crossing through a shared corner.
+///
 /// Away from the default `ε` each leg is held to the two together: a
-/// crossing or a budget refusal, never `Embedded`. Finer than `1e-11`
-/// the `Interval` leg is held to less: where the cone is built
-/// ([`twin_class`]) the body with the ball is anything but `Embedded`.
+/// crossing or a depth refusal. Finer than `1e-11` the near-flat cone's
+/// `Interval` twin is not built and its leg is skipped, printed
+/// ([`twin`]).
 #[test]
 fn a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded() {
     use topo::clearance::{CellBudget, Embedding};
-    for (cut, corner, rho, reached) in [
-        (BASE_CUT_NEAR_FLAT, 0, 0.005, true),
-        (BASE_CUT_UPRIGHT_OFF_GRID, 0, 0.02, true),
-        (BASE_CUT_UPRIGHT_OFF_GRID, 1, 0.005, true),
-        (BASE_CUT_UPRIGHT, 0, 0.02, false),
+    for (cut, corner, rho, reached, fine) in [
+        (BASE_CUT_NEAR_FLAT, 0, 0.005, true, Fine::Unbuilt),
+        (BASE_CUT_UPRIGHT_OFF_GRID, 0, 0.02, true, Fine::Departure),
+        (BASE_CUT_UPRIGHT_OFF_GRID, 1, 0.005, true, Fine::Departure),
+        (BASE_CUT_UPRIGHT, 0, 0.02, false, Fine::Embedded),
     ] {
         let at = rim_corners(cut)[corner];
-        let fine = tol().eps() < 1e-11;
-        let cone = (!fine || twin_class(cut, SplitPose::AsBuilt).is_some())
-            .then(|| split_cone::<Interval>(cut, SplitPose::AsBuilt));
         let read = [
             Some((
                 "f64",
-                false,
                 door(
                     &with_ball_at(split_cone::<f64>(cut, SplitPose::AsBuilt), at, rho),
                     DEFAULT_MAX_CELL_DEPTH,
@@ -8590,23 +8687,15 @@ fn a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded() {
                 )
                 .verdict,
             )),
-            cone.map(|cone| {
+            twin(cut, SplitPose::AsBuilt, fine).map(|cone| {
                 (
                     "Interval",
-                    fine,
                     door(&with_ball_at(cone, at, rho), DEFAULT_MAX_CELL_DEPTH, BUDGET).verdict,
                 )
             }),
         ];
-        for (scalar, anything_but_embedded, verdict) in read.into_iter().flatten() {
+        for (scalar, verdict) in read.into_iter().flatten() {
             let what = format!("{cut:?}, a ball of {rho} at rim vertex {corner}, at {scalar}");
-            if anything_but_embedded {
-                assert!(
-                    !matches!(verdict, Embedding::Embedded),
-                    "{what}: {verdict:?}"
-                );
-                continue;
-            }
             let depth = matches!(
                 verdict,
                 Embedding::Refused(EngineRefusal::Budget {
