@@ -561,7 +561,7 @@ fn resting_cylinder() -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: MERIDIAN_R,
+        radius: geom::Radius::fixture(MERIDIAN_R),
     };
     let ruling = Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_z());
     (plane, cylinder, ruling)
@@ -605,7 +605,7 @@ fn the_rule_answers_one_pair_the_same_way_in_both_surface_orders() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: MERIDIAN_R,
+        radius: geom::Radius::fixture(MERIDIAN_R),
     };
     let arc = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),

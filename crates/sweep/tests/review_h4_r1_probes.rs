@@ -306,6 +306,7 @@ fn the_fourth_quadrant_is_built_and_its_floor_rim_carves() {
     for (fk, f) in body.faces() {
         if let Ok(Surface::Sphere { frame, radius, .. }) = body.face_surface(fk) {
             let center = frame.origin();
+            let radius = radius.get();
             spheres += 1;
             assert!(
                 center.x.abs() < 1e-12

@@ -218,7 +218,7 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
         },
         Surface::Cylinder {
             frame: geom::Frame::new(p, axis, u_ref),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         },
         Surface::Cone {
             frame: geom::Frame::new(p, axis, u_ref),
@@ -226,7 +226,7 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
         },
         Surface::Sphere {
             frame: geom::Frame::new(p, axis, u_ref),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         },
         Surface::Torus {
             frame: geom::Frame::new(p, axis, u_ref),
@@ -351,7 +351,7 @@ fn varying_triple() -> (
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -359,7 +359,7 @@ fn varying_triple() -> (
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),

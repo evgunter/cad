@@ -45,7 +45,7 @@ fn ball_full_revolve_omits_the_axis_edge_and_certifies() {
     };
     let center = frame.origin();
     assert!(center.distance(geom_core::Point3::origin()).abs() < 1e-12);
-    assert!((radius - 1.0).abs() < 1e-12);
+    assert!((radius.get() - 1.0).abs() < 1e-12);
     // The two vertices are the poles (0, ±1, 0).
     let mut ys: Vec<f64> = t.body.vertex_points().map(|(_, p)| p.y).collect();
     ys.sort_by(f64::total_cmp);

@@ -336,11 +336,11 @@ fn off(s: &Surface<f64>, p: Point3<f64>) -> f64 {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let d = p - origin;
-            ((d - axis * d.dot(axis)).norm() - radius).abs()
+            ((d - axis * d.dot(axis)).norm() - radius.get()).abs()
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            ((p - center).norm() - radius).abs()
+            ((p - center).norm() - radius.get()).abs()
         }
         Surface::Torus {
             frame,

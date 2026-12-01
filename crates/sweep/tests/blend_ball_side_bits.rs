@@ -76,7 +76,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
             Vec3::new(1.0, 0.0, 0.0),
         )
         .expect("a rigid fixture frame"),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0),
     };
     let sph1 = Surface::Sphere {
         frame: geom::Frame::admitted(
@@ -85,7 +85,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
             Vec3::new(1.0, 0.0, 0.0),
         )
         .expect("a rigid fixture frame"),
-        radius: 5.0f64.sqrt(),
+        radius: geom::Radius::fixture(5.0f64.sqrt()),
     };
     let sph2 = Surface::Sphere {
         frame: geom::Frame::admitted(
@@ -94,7 +94,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
             Vec3::new(1.0, 0.0, 0.0),
         )
         .expect("a rigid fixture frame"),
-        radius: 8.0f64.sqrt(),
+        radius: geom::Radius::fixture(8.0f64.sqrt()),
     };
     // (pairing, side_a, side_b, torus centre, major radius, setbacks)
     #[allow(clippy::type_complexity)]
@@ -292,7 +292,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
             Vec3::new(1.0, 0.0, 0.0),
         )
         .expect("a rigid fixture frame"),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     // (pairing, side_a, side_b, cylinder origin, u_ref, setbacks)
     #[allow(clippy::type_complexity)]

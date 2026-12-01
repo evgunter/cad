@@ -82,7 +82,7 @@ fn lune() -> Lune {
         FaceSurface::New {
             surface: Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), z(), Vec3::new(1.0, 0.0, 0.0)),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0),
             },
             sense: true,
         },

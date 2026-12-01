@@ -191,7 +191,7 @@ fn check<T: Decide + AtRestPolicy + Bounds + CertifiedBounds>() {
                             radius,
                         } => Surface::Cylinder {
                             frame: carrier_frame,
-                            radius: radius + f(d),
+                            radius: geom::Radius::fixture(radius.get() + f(d)),
                         },
                         _ => unreachable!("picked a cylinder"),
                     },
@@ -208,7 +208,7 @@ fn check<T: Decide + AtRestPolicy + Bounds + CertifiedBounds>() {
                             radius,
                         } => Surface::Sphere {
                             frame: carrier_frame,
-                            radius: radius + f(d),
+                            radius: geom::Radius::fixture(radius.get() + f(d)),
                         },
                         _ => unreachable!("picked a sphere"),
                     },

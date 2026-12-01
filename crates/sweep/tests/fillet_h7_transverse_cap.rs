@@ -138,7 +138,7 @@ fn carve_and_check(source: &Body<f64>, what: &str) -> Blended<f64> {
             panic!("{what}: the band is a cylinder, got {s:?}");
         };
         let (origin, axis) = (carrier_frame.origin(), carrier_frame.axis());
-        assert_eq!(radius, R, "{what}: the band's radius is the ball's");
+        assert_eq!(radius.get(), R, "{what}: the band's radius is the ball's");
         assert!(
             axis.cross(Vec3::new(0.0, 0.0, 1.0)).norm() < 1e-15,
             "{what}: spine along z"

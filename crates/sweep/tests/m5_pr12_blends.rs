@@ -46,7 +46,7 @@ fn plane_plane_blend_on_a_right_dihedral_is_the_quarter_cylinder() {
     let (origin, axis) = (frame.origin(), frame.axis());
     assert!((origin.x - r).abs() < 1e-15 && (origin.y - r).abs() < 1e-15);
     assert!((axis - Vec3::new(0.0, 0.0, 1.0)).norm() < 1e-15);
-    assert!((radius - r).abs() < 1e-15);
+    assert!((radius.get() - r).abs() < 1e-15);
     assert_eq!(b.record.band.spine().curvature(), 0.0, "a straight spine");
     assert!((b.trim_a.1 - r).abs() < 1e-15, "the 90° setback is r");
     assert!((b.trim_b.1 - r).abs() < 1e-15);
@@ -213,7 +213,7 @@ fn the_corner_ball_centre_lies_on_every_incident_cylinder_axis() {
         let d = ball.center - origin;
         let off = (d - axis * d.dot(axis)).norm();
         assert!(off < 1e-14, "the ball centre is off the axis by {off}");
-        assert!((radius - r).abs() < 1e-15, "equal radii");
+        assert!((radius.get() - r).abs() < 1e-15, "equal radii");
     }
 }
 
@@ -425,7 +425,7 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: big_r,
+        radius: geom::Radius::fixture(big_r),
     };
     let b = plane_sphere_blend(
         Point3::new(0.0, 0.0, 0.0),

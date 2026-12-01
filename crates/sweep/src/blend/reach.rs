@@ -4270,7 +4270,7 @@ mod tests {
                             b * 3.0,
                             b.cross(Vec3::new(0.3, 1.0, 0.1)).normalize(),
                         ),
-                        radius: 0.5,
+                        radius: geom::Radius::fixture(0.5),
                     };
                     let plane = geom::Surface::Plane {
                         frame: geom::Frame::new(
@@ -4283,7 +4283,7 @@ mod tests {
                         geom::Surface::Cylinder { frame, radius, .. } => {
                             let (origin, axis) = (frame.origin(), frame.axis());
                             let (v, n) = (x - origin, axis.normalize());
-                            (v - n * v.dot(n)).norm() - radius
+                            (v - n * v.dot(n)).norm() - radius.get()
                         }
                         geom::Surface::Plane { frame, .. } => {
                             let (origin, normal) = (frame.origin(), frame.axis());

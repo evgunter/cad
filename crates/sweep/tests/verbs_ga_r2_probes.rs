@@ -68,7 +68,7 @@ fn r2_the_steinmetz_fold_numbers_rederive_exactly() {
             Vec3::new(0.0, -1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     // The residual charge of reduce.rs's both-outside arm, verbatim:
     // f2 per kind, q = f2*span^2, m = |r_v - r_u|,
@@ -108,7 +108,7 @@ fn r2_the_steinmetz_fold_numbers_rederive_exactly() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     for x in [-1.0, 1.0] {
         let p = Point3::new(x, 0.0, 0.0);
