@@ -1718,7 +1718,9 @@ impl Stuck {
     /// part of their loci, `None` where they have none. A face a reading
     /// could present is stuck only where every such reading is, so two
     /// readings stuck at different cells leave the face unstuck: a cell
-    /// that has shed one's cells may be presented by it.
+    /// that has shed one's cells may be presented by it. The two
+    /// readings are the two column axes of one curve ([`present_curved`])
+    /// or the stored chart and the poses ([`stuck_in_both`]).
     fn meet(&self, other: &Self, b: &Boundary) -> Option<Self> {
         let ends = |i: usize| b.edges.get(i).map_or(Vec::new(), |e| e.ends.to_vec());
         let common = |vs: Vec<VertexKey>, ws: &[VertexKey]| {
@@ -2027,7 +2029,9 @@ fn present<'a: 'h, 'h>(
 /// at the common part of their loci ([`Stuck::meet`]), and `Local` where
 /// the stored chart was, or where the two are stuck at different cells:
 /// a cell that has shed the stored chart's cells may be presented by it,
-/// one that has shed the poses' by a pose.
+/// one that has shed the poses' by a pose. [`present`] hands it the
+/// stored chart's `Structural` or `Local` only (a collapsed chart or a
+/// presentation never reaches the poses), and `Local` passes through.
 fn stuck_in_both(stored: Unpresented, posed: &Stuck, b: &Boundary) -> Unpresented {
     match stored {
         Unpresented::Structural(at) => at
@@ -5310,8 +5314,10 @@ fn present_curved<'a>(
     let zeroed =
         corner.is_some_and(|c| c.alone || c.run) || sharing(ei, near_edges, near_vertices)?;
     let through = through_of(piece.boundary, e, corner, (t0, t1))?;
-    // Why each axis that gave no graph did not.
-    let mut unread: Vec<Unpresented> = Vec::new();
+    // Why no axis so far gave a graph: the first's answer, then the two
+    // together. Stuck only where both are, at the common part of their
+    // loci; an axis a smaller cell may read leaves the part unstuck.
+    let mut unread: Option<Unpresented> = None;
     for column in [Axis::U, Axis::V] {
         let span = through.as_ref().map_or((t0, t1), |th| th.span);
         let pieces = Pieces::of(&chart, column, span, continued);
@@ -5328,7 +5334,13 @@ fn present_curved<'a>(
             // column, [`line_onward`]). Either is this axis's fact, at a
             // reflex corner too: the other axis may read the run.
             Err(e @ (Unpresented::Local | Unpresented::Structural(_))) => {
-                unread.push(e);
+                unread = Some(match (unread.take(), e) {
+                    (None, first) => first,
+                    (Some(Unpresented::Structural(a)), Unpresented::Structural(b)) => a
+                        .meet(&b, piece.boundary)
+                        .map_or(Unpresented::Local, Unpresented::Structural),
+                    _ => Unpresented::Local,
+                });
                 continue;
             }
             Err(e) => return Err(e),
@@ -5400,22 +5412,7 @@ fn present_curved<'a>(
             cache: Cache::default(),
         })));
     }
-    // Neither axis gave a graph. The face is stuck only where both are:
-    // an axis a smaller cell may read leaves it unstuck, and two axes
-    // stuck at different cells are stuck at their common part.
-    let mut at: Option<Option<Stuck>> = None;
-    for why in &unread {
-        let Unpresented::Structural(stuck) = why else {
-            return Err(Unpresented::Local);
-        };
-        at = Some(match at {
-            None => Some(stuck.clone()),
-            Some(so_far) => so_far.and_then(|a| a.meet(stuck, piece.boundary)),
-        });
-    }
-    Err(at
-        .flatten()
-        .map_or(Unpresented::Local, Unpresented::Structural))
+    Err(unread.unwrap_or(Unpresented::Local))
 }
 
 // ---------------------------------------------------- the spiric wall

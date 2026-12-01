@@ -8986,7 +8986,8 @@ fn tipped_about<T: Scalar>(
 /// class each with and without the defect).
 #[test]
 fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
-    fn tipped<T: Scalar>(angle: f64) -> Body<T> {
+    // The tipped body and its base piece.
+    fn tipped<T: Scalar>(angle: f64) -> (Body<T>, FaceKey) {
         let body = split_cone::<T>(THROUGH_BASE, SplitPose::AsBuilt);
         let plane = |f| match surface(&body, f) {
             Surface::Plane { frame } => Some(mid(frame.axis().y).abs() > 0.99),
@@ -9008,10 +9009,10 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
                     .then_some((if level_f { f } else { g }, ek))
             })
             .expect("the chord between the base and the cut cap");
-        tipped_about(&body, base, chord, angle)
+        (tipped_about(&body, base, chord, angle), base)
     }
     fn asked<T: Scalar>(scalar: &str, angle: f64) -> bool {
-        let body = tipped::<T>(angle);
+        let (body, base) = tipped::<T>(angle);
         let report = injective_on(&sheet(&body, "Certification"), None, BUDGET);
         println!(
             "[tipped] {scalar} by {angle}: {:?} {:?}",
@@ -9024,10 +9025,10 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
         );
         match report.verdict {
             BoundVerdict::Violated(w) => {
-                let kinds = [w.a, w.b].map(|f| matches!(surface(&body, f), Surface::Cone { .. }));
+                let wall = |f| matches!(surface(&body, f), Surface::Cone { .. });
                 assert!(
-                    kinds[0] != kinds[1],
-                    "{scalar}: by {angle}: the crossing is the wall's against the base: {w:?}"
+                    (w.a == base && wall(w.b)) || (w.b == base && wall(w.a)),
+                    "{scalar}: by {angle}: the crossing is the wall's against the base {base:?}: {w:?}"
                 );
                 true
             }

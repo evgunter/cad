@@ -4,7 +4,7 @@ kind: issue
 title: Two predicates say a corner no reading reads at a shared vertex: the posed path's unread_corner and beside_curve's
 status: open
 opened: 2026-12-01
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -47,3 +47,7 @@ split would decide); the reverse costs a walk. No wrong `Embedded`.
 One predicate, or the posed one stated as `beside_curve`'s asked in
 the pose's chart; and the "one shared vertex in reach" guard re-read
 now that the locus is per vertex.
+
+**Banded P1** (the review of PR 7974, 2026-12-01): two implementations
+of one underlying logic, which is `work/README.md`'s own example of the
+band.

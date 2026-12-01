@@ -67,3 +67,19 @@ wrong `Embedded`.
 **Not taken in PR 7974, noted here:** `Stuck::Edge` holds an index into
 the face's boundary, as `Near` does throughout; an edge key would let
 two faces' loci be compared without their boundaries.
+
+## A wiring no row pins: `present`'s use of `stuck_in_both` (the delta re-read of PR 7974)
+
+The reviewer's mutant M15 (in `present`, a posed `Structural` answers
+`Err(stored)`, the stored chart's locus kept whatever the poses say)
+SURVIVES every row. `a_face_stuck_in_its_chart_and_in_its_poses_is_stuck_where_both_are`
+calls `stuck_in_both` directly, so it pins the combination and not
+that `present` uses it.
+
+No fixture was built, by the lane or the reviewer. `present_posed` only
+ever types `Stuck::at(v)` (the one shared vertex in reach whose corner
+no chart reads), so a fixture needs a sphere face whose STORED chart
+types `Edge(e)` in a cell (a shared curve no presentation reads, or a
+line with no place) while a pose types an unread corner at a vertex
+off `e`, where the two have no common part and the answer is `Local`,
+or at a vertex that ends `e`, where it is that vertex and not the edge.
