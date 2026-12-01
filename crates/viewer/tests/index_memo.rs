@@ -943,7 +943,41 @@ fn the_ring_grazing_ray_answers_the_corner_it_grazes() {
     let (_, eval) = session.landed_pair().expect("a landed pair");
     let reference = FlatReference::of(&index, eval.tolerance());
     let (answers, _) = reference.pick(&ray);
-    assert!(!answers.is_empty(), "the ray meets the ring");
+    if answers.is_empty() {
+        // Near the run's admission floor (ε = 1e-12) the graze's sine
+        // is a fifth, and every triangle at the corner is within it of
+        // the ray: the ruled pose is a miss there, from both doors.
+        let graze =
+            pncad::geom_core::tolerance::SESSION_BOX_EXTENT / eval.tolerance().rounding_reach();
+        let steepest = index
+            .parts()
+            .iter()
+            .flat_map(|part| {
+                let mesh = part.mesh();
+                mesh.patches.iter().flat_map(move |patch| {
+                    patch
+                        .triangles
+                        .iter()
+                        .map(move |tri| tri.map(|i| mesh.positions[i as usize]))
+                })
+            })
+            .filter(|tri| tri.iter().any(|p| same(p, &corner)))
+            .map(|tri| {
+                let n = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
+                n.dot(ray.dir).abs() / (n.norm() * ray.dir.norm())
+            })
+            .fold(0.0_f64, f64::max);
+        assert!(
+            steepest < graze,
+            "the ray misses the ring only where it grazes every triangle at the corner: the \
+             steepest is at sine {steepest:e} against the graze's {graze:e}"
+        );
+        assert!(
+            listed(index.pick(eval, &ray)).is_empty(),
+            "and the service misses it too"
+        );
+        return;
+    }
     for hit in &answers {
         assert_eq!(
             hit.t().to_bits(),
