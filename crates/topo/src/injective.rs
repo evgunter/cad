@@ -8560,7 +8560,10 @@ fn departure(
                 continue;
             };
             let psi = Psi::Carrier(imp);
-            // Every piece of the other face, each signed and parted.
+            // Every piece of the other face, each signed and parted, read
+            // once. The pieces need not agree in side: each is off the
+            // carrier but on its own zero set, which is all the arm
+            // proves.
             let signed = |p: &Presented<'_>| {
                 sign_on(&psi, None, p, None, band).filter(|read| match read {
                     Departs::Clear(_) => true,
@@ -8568,19 +8571,27 @@ fn departure(
                 })
             };
             let pieces = other.pieces();
-            if !every_piece(&pieces, |p| signed(p).is_some()) {
+            let Some(reads) = each_piece(&pieces, signed) else {
                 continue;
-            }
-            for p in &pieces {
-                let Some(read) = signed(p) else {
-                    continue;
-                };
+            };
+            for (p, read) in pieces.iter().zip(&reads) {
                 // Where the other face's cell lies along the edge, the side
                 // proved is the edge's turn, which tier 3 holds. A cell that
                 // meets the edge at a vertex alone, or not at all, stands on
                 // whichever side the face has turned to by there.
                 // Every crease the cell lies along is held to it, and a turn
                 // that does not read certifies nothing.
+                //
+                // In a two-line corner the piece off the shared edge
+                // lies along no crease and is not held to this one's
+                // turn. Tried on the floor's sector against a face folded
+                // off its rim, no fixture has that piece signed on the
+                // far side from the rim's piece: at a convex corner (to
+                // 170°) it stands on the rim's piece's side, and at a
+                // reflex one (to 240°) it straddles the rim's line and is
+                // unsigned. The two pieces share their ray, which is in
+                // neither's zero set, so one carrier cannot sign them
+                // apart.
                 for (edge, class) in &classes {
                     let Some(crate::EdgeClass::Crease(turn)) = class else {
                         continue;
@@ -8754,7 +8765,17 @@ fn departure(
 /// planes and the graph, and the pieces against a vertex alone all ask
 /// through it.
 fn every_piece(pieces: &[&Presented<'_>], holds: impl Fn(&Presented<'_>) -> bool) -> bool {
-    !pieces.is_empty() && pieces.iter().all(|p| holds(p))
+    each_piece(pieces, |p| holds(p).then_some(())).is_some()
+}
+
+/// [`every_piece`], keeping each piece's reading in the pieces' order:
+/// `None` where a piece has none, or there is no piece.
+fn each_piece<R>(
+    pieces: &[&Presented<'_>],
+    read: impl Fn(&Presented<'_>) -> Option<R>,
+) -> Option<Vec<R>> {
+    let reads: Vec<R> = pieces.iter().map(|p| read(p)).collect::<Option<_>>()?;
+    (!reads.is_empty()).then_some(reads)
 }
 
 /// [`every_piece`] of one face against [`every_piece`] of the other.
