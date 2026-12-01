@@ -141,7 +141,9 @@ use crate::geometry::SurfaceKey;
 use crate::live::Proven;
 use crate::loop_side;
 use crate::null::CurveGeom;
-use crate::ring_path::{Carrier, LoopArc, LoopSplit, Path, Quadric, SplineArc, path_parity};
+use crate::ring_path::{
+    Carrier, LoopArc, LoopSplit, Path, PathRefusal, Quadric, SplineArc, path_parity,
+};
 use crate::splitting::containment::{LoopContainment, PointInLoopError, point_in_loop};
 use crate::unresolved::Unresolved;
 use crate::validate::decide;
@@ -547,6 +549,21 @@ pub enum JoinError {
         /// Its surface kind.
         kind: geom::SurfaceKind,
     },
+    /// **Every path a ring's side was asked of on a curved face is
+    /// degenerate**: a piece of each names no frame (a parallel through a
+    /// point on its axis, a meridian centred on the core line), and no
+    /// path was in band ([`crate::ring_path::PathRefusal`]). A path with
+    /// a reading in band is the refusal where there is one
+    /// ([`Self::Escalated`]): a finer tolerance may decide it, and no
+    /// tolerance makes a degenerate piece a path. A limit (row 2).
+    DegeneratePath {
+        /// The face carrying the ring.
+        face: FaceKey,
+        /// The decision that read the piece's direction.
+        site: &'static str,
+        /// Why it names none.
+        cause: geom_core::UnitVec3Error,
+    },
     /// An edge on a section's loop is a spiric or a spline, which the
     /// join has no row for: a run edge between two chords on a plane
     /// face, whether it lies in the cut's plane (its midpoint's side says
@@ -672,6 +689,7 @@ impl JoinError {
             // A lane or row not built (row 2).
             Self::SectionUnarmed { .. }
             | Self::RingIslandUnread { .. }
+            | Self::DegeneratePath { .. }
             | Self::RunImageNotYet { .. }
             | Self::SingularTurn { .. }
             | Self::SectionUnresolved { .. }
@@ -1077,6 +1095,13 @@ impl JoinError {
                 "a cut passes through a {kind:?} face without reaching its boundary, leaving \
                  a ring whose island the join does not read there. Recourse: move the cut so \
                  it crosses the face's edge, or divide the face there first"
+            ),
+            Self::DegeneratePath { site, .. } => write!(
+                f,
+                "which side of a cut a loop on a curved face lies on is read along paths \
+                 across the face, and every path asked runs a piece through a point on the \
+                 surface's axis or core circle, where it has no direction ({site}). \
+                 Recourse: move the loop or the cut off the axis"
             ),
             Self::RunEdgeCarrierUnsupported { .. } => write!(
                 f,
@@ -4476,7 +4501,7 @@ impl<T: Decide> IslandReading<T> {
         body: &Body<T>,
         face: FaceKey,
         band: Band,
-        read: impl FnMut(Path<T>) -> Result<Option<R>, Indeterminate>,
+        read: impl FnMut(Path<T>) -> Result<Option<R>, PathRefusal>,
     ) -> Result<Result<Option<R>, Indeterminate>, JoinError> {
         let references = outer_references(body, face, &[])?;
         self.read_paths_from(references, face, band, read)
@@ -4488,9 +4513,9 @@ impl<T: Decide> IslandReading<T> {
         references: Vec<Point3<T>>,
         face: FaceKey,
         band: Band,
-        mut read: impl FnMut(Path<T>) -> Result<Option<R>, Indeterminate>,
+        mut read: impl FnMut(Path<T>) -> Result<Option<R>, PathRefusal>,
     ) -> Result<Result<Option<R>, Indeterminate>, JoinError> {
-        climb_agreeing(
+        let reading = climb_agreeing(
             references,
             |w| paths_rung(self.carrier.paths((w, self.q), band), &mut read),
             |a, b| a == b,
@@ -4500,13 +4525,17 @@ impl<T: Decide> IslandReading<T> {
             face,
             what: "an island's outer-loop references read different answers: the island leaves \
                    its face",
+        })?;
+        Ok(match reading {
+            Ok(answer) => Ok(answer),
+            Err(refusal) => Err(refusal.escalation_at(face)?),
         })
     }
 
     /// The winding `path` reads: its lean against the left normal
     /// (**`split_ring_path_lean`**) and its parity across the closed
     /// curve; `None` where either is in the zero band.
-    pub(crate) fn read(&self, path: Path<T>, band: Band) -> Result<Option<Sign>, Indeterminate> {
+    pub(crate) fn read(&self, path: Path<T>, band: Band) -> Result<Option<Sign>, PathRefusal> {
         let Some(lever) = self.carrier.lean_lever(&self.surface, self.q, &path) else {
             return Ok(None);
         };
@@ -4569,14 +4598,36 @@ impl<T: Decide> IslandReading<T> {
 ///
 /// Under it, which decided reading is taken changes nothing.
 fn paths_rung<T: Decide, R>(
-    paths: Result<Vec<Path<T>>, Indeterminate>,
-    mut read: impl FnMut(Path<T>) -> Result<Option<R>, Indeterminate>,
-) -> Rung<R, Indeterminate> {
+    paths: Result<Vec<Path<T>>, PathRefusal>,
+    mut read: impl FnMut(Path<T>) -> Result<Option<R>, PathRefusal>,
+) -> Rung<R, PathRefusal> {
+    let rung = |reading| Rung::of_option(reading, PathRefusal::rung);
     match paths {
-        Ok(paths) => Rung::of_reading(
-            climb(Answering::Any, paths, |path| Rung::of_reading(read(path))).into_reading(),
-        ),
-        Err(diag) => Rung::kept(diag),
+        Ok(paths) => rung(climb(Answering::Any, paths, |path| rung(read(path))).into_reading()),
+        Err(refusal) => refusal.rung(),
+    }
+}
+
+impl PathRefusal {
+    /// **This refusal as `face`'s**: an in-band reading its escalation
+    /// ([`JoinError::Escalated`]), a degenerate path
+    /// [`JoinError::DegeneratePath`].
+    fn at(self, face: FaceKey) -> JoinError {
+        match self {
+            Self::Band(diag) => JoinError::Escalated { face, diag },
+            Self::Frame { site, cause } => JoinError::DegeneratePath { face, site, cause },
+        }
+    }
+
+    /// **This refusal as a reading's escalation, or `face`'s refusal**:
+    /// an in-band reading is the reading's ([`Indeterminate`], which its
+    /// caller routes), and a degenerate path refuses typed
+    /// ([`JoinError::DegeneratePath`]), never as an in-band reading.
+    fn escalation_at(self, face: FaceKey) -> Result<Indeterminate, JoinError> {
+        match self {
+            Self::Band(diag) => Ok(diag),
+            frame @ Self::Frame { .. } => Err(frame.at(face)),
+        }
     }
 }
 
@@ -4642,7 +4693,7 @@ fn path_ring_side<T: Decide>(
     {
         Ok(Some(odd)) => Ok(if odd { RingSide::In } else { RingSide::Out }),
         Ok(None) => Ok(RingSide::Undecided),
-        Err(diag) => Err(JoinError::Escalated { face: newf, diag }),
+        Err(refusal) => Err(refusal.at(newf)),
     }
 }
 
@@ -6200,8 +6251,8 @@ mod side_ladder_rows {
             let mut next = margins.into_iter();
             super::paths_rung(super::Carrier::Quadric(quadric).paths(ends, band), |_| {
                 let m = next.next().unwrap();
-                crate::validate::decide("test_side", Margin::of(m), band)
-                    .map(|sign| (sign != Sign::Zero).then_some(sign))
+                Ok(crate::validate::decide("test_side", Margin::of(m), band)
+                    .map(|sign| (sign != Sign::Zero).then_some(sign))?)
             })
         };
         assert_eq!(
@@ -6213,6 +6264,80 @@ mod side_ladder_rows {
             matches!(rung([5e-9, 5e-9]), Rung::InBand(_)),
             "both in band: kept"
         );
+    }
+
+    /// **A degenerate path is set aside, and named only where no path is
+    /// in band** ([`crate::ring_path::PathRefusal`]). On a cylinder, a pair
+    /// ending on the axis offers no paths: its turn's parallel has no
+    /// radius, so no seam. Read as [`super::path_ring_side`] reads its
+    /// offers: alone it refuses [`JoinError::DegeneratePath`]; beside a
+    /// pair read in band, in either order, the refusal is the in-band
+    /// one ([`JoinError::Escalated`]), since a finer tolerance may decide
+    /// it; and a pair that decides answers past it.
+    #[test]
+    fn a_degenerate_path_is_named_only_where_no_path_is_in_band() {
+        use super::{FaceKey, JoinError};
+        use crate::ring_path::{PathRefusal, Quadric};
+        use geom_core::{Point3, UnitVec3Error, Vec3};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let cylinder = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: 1.0,
+        };
+        let carrier = super::Carrier::Quadric(Quadric::of(&cylinder).unwrap());
+        let face = FaceKey::default();
+        let fine = (Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.5));
+        let on_axis = (Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 0.0, 0.5));
+        let frame = carrier.paths(on_axis, band).err();
+        assert!(
+            matches!(
+                frame,
+                Some(PathRefusal::Frame {
+                    site: "split_ring_path_parallel_seam",
+                    cause: UnitVec3Error::Degenerate,
+                })
+            ),
+            "a pair ending on the axis: {frame:?}"
+        );
+        let side = |offers: &[(Point3<f64>, Point3<f64>)], margin: f64| {
+            climb(
+                Answering::Any,
+                offers.iter().map(|&ends| carrier.paths(ends, band)),
+                |paths| {
+                    super::paths_rung(paths, |_| {
+                        Ok(
+                            crate::validate::decide("test_side", Margin::of(margin), band)
+                                .map(|sign| (sign != Sign::Zero).then_some(sign))?,
+                        )
+                    })
+                },
+            )
+            .into_reading()
+            .map_err(|refusal| refusal.at(face))
+        };
+        let alone = side(&[on_axis], -1.0);
+        assert!(
+            matches!(
+                alone,
+                Err(JoinError::DegeneratePath {
+                    site: "split_ring_path_parallel_seam",
+                    ..
+                })
+            ),
+            "only degenerate paths: {alone:?}"
+        );
+        for offers in [[on_axis, fine], [fine, on_axis]] {
+            let mixed = side(&offers, 5e-9);
+            assert!(
+                matches!(mixed, Err(JoinError::Escalated { .. })),
+                "a degenerate and an in-band pair: the in-band one, {mixed:?}"
+            );
+            let past = side(&offers, -1.0);
+            assert!(
+                matches!(past, Ok(Some(Sign::Negative))),
+                "a degenerate pair is set aside: {past:?}"
+            );
+        }
     }
 }
 
