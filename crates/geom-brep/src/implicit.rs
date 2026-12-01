@@ -192,12 +192,12 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             let d2 = (p - center).norm_squared();
-            (d2 - radius.powi(2)) / (two * radius)
+            (d2 - radius.get().powi(2)) / (two * radius.get())
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let (_, w) = axial_radial(p, origin, axis);
-            (w.norm_squared() - radius.powi(2)) / (two * radius)
+            (w.norm_squared() - radius.get().powi(2)) / (two * radius.get())
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -259,12 +259,12 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
         Surface::Plane { frame, .. } => frame.axis(),
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            (p - center) / radius
+            (p - center) / radius.get()
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let (_, w) = axial_radial(p, origin, axis);
-            w / radius
+            w / radius.get()
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -464,12 +464,12 @@ pub fn implicit_hessian_form<T: Real>(s: &Surface<T>, p: Point3<T>, d: Vec3<T>) 
         // F = (p − o)·n̂: linear, Hessian 0.
         Surface::Plane { .. } => T::zero(),
         // F = (|q|² − r²)/2r: ∇²F = I/r.
-        Surface::Sphere { radius, .. } => d.norm_squared() / radius,
+        Surface::Sphere { radius, .. } => d.norm_squared() / radius.get(),
         // F = (|w|² − r²)/2r, w = q − a(q·a): ∇²F = (I − aaᵀ)/r.
         Surface::Cylinder { frame, radius, .. } => {
             let axis = frame.axis();
             let d_ax = d.dot(axis);
-            (d.norm_squared() - d_ax.powi(2)) / radius
+            (d.norm_squared() - d_ax.powi(2)) / radius.get()
         }
         // F = |w|·cos α − |h|·sin α: away from h = 0 the |h| term is
         // linear; ∇²(|w|) = (I − aaᵀ − ŵŵᵀ)/ρ. Poison on the axis
@@ -742,12 +742,12 @@ fn sample_rounding<T: Real>(s: &Surface<T>, conic: &dyn Conic<T>) -> Option<T> {
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             let d = offset(center);
-            rounding_charge(two * d * at + d.powi(2) + radius.powi(2)) / (two * radius)
+            rounding_charge(two * d * at + d.powi(2) + radius.get().powi(2)) / (two * radius.get())
         }
         Surface::Cylinder { frame, radius, .. } => {
             let origin = frame.origin();
             let d = offset(origin);
-            rounding_charge(two * d * at + d.powi(2) + radius.powi(2)) / (two * radius)
+            rounding_charge(two * d * at + d.powi(2) + radius.get().powi(2)) / (two * radius.get())
         }
         Surface::Torus {
             frame,
@@ -941,7 +941,7 @@ pub fn circle_residual_extremes<T: Real>(
         let sc = carrier_frame.origin();
         // The factored extremes, each charged its own running bound and
         // the frame's defect (`CircleSphereHarmonic`).
-        let h = circle_sphere_harmonic(circle, sc, r);
+        let h = circle_sphere_harmonic(circle, sc, r.get());
         return Some((
             h.lo.with_charge(h.frame_error).lower_end(),
             h.hi.with_charge(h.frame_error).upper_end(),
@@ -1387,7 +1387,7 @@ pub(crate) fn conic_form_sup<T: Real>(
     Some(match *surface {
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            quadric(conic_sphere_harmonics(conic, center, radius))
+            quadric(conic_sphere_harmonics(conic, center, radius.get()))
         }
         Surface::Cylinder { frame, radius, .. } => {
             let origin = frame.origin();
@@ -1397,7 +1397,7 @@ pub(crate) fn conic_form_sup<T: Real>(
                     origin,
                     dir: frame.axis_unit(),
                 },
-                radius,
+                radius.get(),
             ))
         }
         Surface::Cone {
@@ -2105,7 +2105,7 @@ fn conic_residual_harmonics<T: Real>(
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            (conic_sphere_harmonics(conic, center, radius), radius)
+            (conic_sphere_harmonics(conic, center, radius.get()), radius)
         }
         Surface::Cylinder { frame, radius, .. } => {
             let origin = frame.origin();
@@ -2116,7 +2116,7 @@ fn conic_residual_harmonics<T: Real>(
                         origin,
                         dir: frame.axis_unit(),
                     },
-                    radius,
+                    radius.get(),
                 ),
                 radius,
             )
@@ -2135,7 +2135,7 @@ fn conic_residual_harmonics<T: Real>(
         c0: h.c0,
         a1: amp(h.c1, h.s1),
         a2: amp(h.c2, h.s2),
-        noise: rounding_charge(h.terms) / (T::from_f64(2.0) * r),
+        noise: rounding_charge(h.terms) / (T::from_f64(2.0) * r.get()),
     })
 }
 

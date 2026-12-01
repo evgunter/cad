@@ -422,11 +422,11 @@ pub(super) fn culled<T: Decide>(
     };
     let (g, lipschitz) = match *surface {
         geom::Surface::Sphere { frame, radius, .. } => {
-            ((m - frame.origin()).norm() - radius, T::one())
+            ((m - frame.origin()).norm() - radius.get(), T::one())
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (_, rho) = split(frame.origin(), frame.axis_unit());
-            (rho - radius, T::one())
+            (rho - radius.get(), T::one())
         }
         geom::Surface::Cone {
             frame, half_angle, ..
@@ -1141,11 +1141,11 @@ fn line<T: Decide>(
     match *surface {
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
-            line_wall(span, line, (geom::Line { origin, dir: axis }, radius), band)
+            line_wall(span, line, (geom::Line { origin, dir: axis }, radius.get()), band)
         }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            line_sphere(span, line, (center, radius), band)
+            line_sphere(span, line, (center, radius.get()), band)
         }
         geom::Surface::Cone {
             frame, half_angle, ..
@@ -1755,7 +1755,7 @@ fn conic_quadric<T: Decide>(
             },
         ) => {
             let s_center = sphere_frame.origin();
-            let h = crate::circle_sphere_harmonic(&circle, s_center, s_radius);
+            let h = crate::circle_sphere_harmonic(&circle, s_center, s_radius.get());
             let first = super::circle_roots::FirstHarmonic {
                 lo: h.lo.with_charge(h.frame_error),
                 hi: h.hi.with_charge(h.frame_error),

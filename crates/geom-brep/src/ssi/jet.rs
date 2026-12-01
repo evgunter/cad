@@ -261,15 +261,15 @@ pub(crate) fn implicit_path_jet(
             let center = frame.origin();
             let q = r.sub_const(center);
             let d2q = q.dot(q);
-            d2q.sub(Poly3::constant(radius * radius))
-                .scale(1.0 / (2.0 * radius))
+            d2q.sub(Poly3::constant(radius.get() * radius.get()))
+                .scale(1.0 / (2.0 * radius.get()))
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let (_, w) = axial_radial(r, origin, axis);
             let w2 = w.dot(w);
-            w2.sub(Poly3::constant(radius * radius))
-                .scale(1.0 / (2.0 * radius))
+            w2.sub(Poly3::constant(radius.get() * radius.get()))
+                .scale(1.0 / (2.0 * radius.get()))
         }
         Surface::Cone {
             frame, half_angle, ..

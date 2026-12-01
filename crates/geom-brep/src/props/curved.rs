@@ -209,7 +209,7 @@ pub fn boundary_material_sign_holding<T: Decide>(
             cylinder_material_sign(
                 origin,
                 axis,
-                radius,
+                radius.get(),
                 crate::uniform_curvature_arm(surface),
                 loops,
                 band,
@@ -225,7 +225,7 @@ pub fn boundary_material_sign_holding<T: Decide>(
             let (center, axis) = (frame.origin(), frame.axis());
             sphere_loop_side(
                 center,
-                radius,
+                radius.get(),
                 crate::uniform_curvature_arm(surface),
                 axis,
                 loops,
@@ -438,7 +438,7 @@ pub fn iso_rectangle_sides<T: Decide>(
             let b = cylinder_boundary(
                 origin,
                 axis,
-                radius,
+                radius.get(),
                 crate::uniform_curvature_arm(surface),
                 outer,
                 band,
@@ -459,7 +459,7 @@ pub fn iso_rectangle_sides<T: Decide>(
             let (center, axis) = (frame.origin(), frame.axis_unit());
             let b = sphere_boundary(
                 center,
-                radius,
+                radius.get(),
                 crate::uniform_curvature_arm(surface),
                 axis,
                 outer,
@@ -542,7 +542,7 @@ impl<T: Real> IsoChart<T> {
             Surface::Cylinder { frame, radius } => Some(Self::Cylinder {
                 origin: frame.origin(),
                 axis: frame.axis(),
-                radius,
+                radius: radius.get(),
             }),
             Surface::Cone { frame, half_angle } => Some(Self::Cone {
                 apex: frame.origin(),
@@ -552,7 +552,7 @@ impl<T: Real> IsoChart<T> {
             }),
             Surface::Sphere { frame, radius } => Some(Self::Sphere {
                 center: frame.origin(),
-                radius,
+                radius: radius.get(),
             }),
             Surface::Torus {
                 frame,
@@ -944,7 +944,7 @@ pub fn require_one_chart_branch<T: Decide>(
                 // bounds before it forms a margin, so this door — which
                 // does not run the parse — refuses such a span under
                 // the parse's own names.
-                for (m, _) in sphere_meridian_pole_margins(e, center, radius, axis, n_c, band)? {
+                for (m, _) in sphere_meridian_pole_margins(e, center, radius.get(), axis, n_c, band)? {
                     match classify_as(
                         "props_meridian_pole",
                         Margin::levered(m, crate::uniform_curvature_arm(surface)),
@@ -1999,7 +1999,7 @@ pub fn curved_face_holding<T: Decide>(
             cylinder_face(
                 origin,
                 axis,
-                radius,
+                radius.get(),
                 crate::uniform_curvature_arm(surface),
                 loops,
                 band,
@@ -2015,7 +2015,7 @@ pub fn curved_face_holding<T: Decide>(
             let (center, axis) = (frame.origin(), frame.axis());
             sphere_face(
                 center,
-                radius,
+                radius.get(),
                 crate::uniform_curvature_arm(surface),
                 axis,
                 loops,
@@ -2184,7 +2184,7 @@ pub fn closed_surface<T: Real>(
     surface: &Surface<T>,
 ) -> Result<Option<ClosedSurface<T>>, PropsError> {
     Ok(match *surface {
-        Surface::Sphere { radius, .. } => Some(ClosedSurface::Sphere { radius }),
+        Surface::Sphere { radius, .. } => Some(ClosedSurface::Sphere { radius: radius.get() }),
         Surface::Torus {
             major_radius,
             minor_radius,
@@ -4841,19 +4841,19 @@ pub fn seam_loops<T: Decide>(
     let (center, axis) = (frame.origin(), frame.axis());
     Ok(SeamLoops {
         center,
-        radius,
+        radius: radius.get(),
         arm: crate::uniform_curvature_arm(surface),
         axis,
         boundary: sphere_loops(
             center,
-            radius,
+            radius.get(),
             crate::uniform_curvature_arm(surface),
             boundary,
             band,
         )?,
         members: sphere_loops(
             center,
-            radius,
+            radius.get(),
             crate::uniform_curvature_arm(surface),
             members,
             band,

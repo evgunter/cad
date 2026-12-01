@@ -15,7 +15,7 @@
 //! takes(|x: f64| -x);
 //! ```
 
-use crate::real::CertifiedBounds;
+use crate::real::{CertifiedBounds, CertifiedEnclosure};
 use crate::{Dual, Interval, Real};
 
 mod sealed {
@@ -76,6 +76,29 @@ impl sealed::Sealed for Certified {}
 impl<T: CertifiedBounds> Lift<T, Interval> for Certified {
     fn of(&self, x: T) -> Interval {
         Interval::from_certified(x)
+    }
+}
+
+/// **A lift that has an image only for some values**, sealed as
+/// [`Lift`] is: where it answers, the image is the same real number, so
+/// a size and a decided sign cross with it.
+pub trait TryLift<T, U>: sealed::Sealed {
+    /// `x` at `U`, where it has an image there.
+    fn try_of(&self, x: T) -> Option<U>;
+}
+
+/// **A value's one point**: the `f64` a certified bracket holds where
+/// its two ends are one number. A widened or domain-violated value has
+/// none.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CertifiedPoint;
+
+impl sealed::Sealed for CertifiedPoint {}
+
+impl<T: CertifiedEnclosure> TryLift<T, f64> for CertifiedPoint {
+    fn try_of(&self, x: T) -> Option<f64> {
+        x.certified_bracket()
+            .and_then(|(lo, hi)| (lo == hi && !lo.is_nan()).then_some(lo))
     }
 }
 

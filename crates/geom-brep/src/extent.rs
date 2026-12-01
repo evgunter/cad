@@ -1026,7 +1026,7 @@ impl<T: Real> Reach<T> {
     #[must_use]
     pub fn of_frame(at: Point3<T>, wall: &geom::Surface<T>) -> Self {
         let lever = match wall {
-            geom::Surface::Cylinder { radius, .. } => *radius,
+            geom::Surface::Cylinder { radius, .. } => radius.get(),
             _ => poison(),
         };
         Self::Measured { at, lever }

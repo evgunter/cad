@@ -162,11 +162,11 @@ impl ImplicitForm {
         let positive = |x: f64| x.is_finite() && x > 0.0;
         let form = match *surface {
             Surface::Plane { .. } => Form::Plane,
-            Surface::Cylinder { radius, .. } if positive(radius) => Form::Cylinder {
-                radius: Interval::point(radius),
+            Surface::Cylinder { radius, .. } => Form::Cylinder {
+                radius: Interval::point(radius.get()),
             },
-            Surface::Sphere { radius, .. } if positive(radius) => Form::Sphere {
-                radius: Interval::point(radius),
+            Surface::Sphere { radius, .. } => Form::Sphere {
+                radius: Interval::point(radius.get()),
             },
             Surface::Torus {
                 major_radius,
@@ -182,8 +182,8 @@ impl ImplicitForm {
                 }
                 Form::Torus { major, minor }
             }
-            Surface::Cylinder { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => {
-                return Err("the partner's radius is not certified positive and finite");
+            Surface::Torus { .. } => {
+                return Err("the torus's tube radius is not certified positive and finite");
             }
             _ => return Err(NOT_A_PARTNER),
         };

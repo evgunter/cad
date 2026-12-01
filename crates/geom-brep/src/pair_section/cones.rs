@@ -76,7 +76,7 @@ use super::{
     SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;
-use crate::intersect::{SectionError, SectionRadius};
+use crate::intersect::SectionError;
 
 /// **The questions a cone pair's pose decides.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,8 +86,6 @@ pub enum ConeDecision {
     ApertureSin,
     /// `kc_cone_aperture_cos`: its `cos α`, likewise.
     ApertureCos,
-    /// `kc_cylinder_radius`: the cylinder's radius definitely positive.
-    Radius,
     /// `kc_generator_along_axis`: `|d·â| − cos α` levered across the
     /// region, a generator along the cylinder's axis at `Zero`.
     GeneratorAlongAxis,
@@ -107,8 +105,6 @@ pub enum ConeDecision {
     /// `kc_apex_form`: the determinant of the cone's form on the
     /// partner's tangent plane at the apex, levered.
     ApexForm,
-    /// `kc_sphere_radius`: the sphere's radius definitely positive.
-    SphereRadius,
     /// `kc_sphere_on_axis`: the sphere's centre's distance from the
     /// cone's axis, the coaxial pose at `Zero`.
     SphereOnAxis,
@@ -129,7 +125,6 @@ impl ConeDecision {
         match self {
             Self::ApertureSin => "kc_cone_aperture_sin",
             Self::ApertureCos => "kc_cone_aperture_cos",
-            Self::Radius => "kc_cylinder_radius",
             Self::GeneratorAlongAxis => "kc_generator_along_axis",
             Self::ApexesApart => "kc_apexes_apart",
             Self::AxesParallel => "kc_axes_parallel",
@@ -137,7 +132,6 @@ impl ConeDecision {
             Self::ApexOnPartner => "kc_apex_on_partner",
             Self::PartnerApexOnCone => "kc_partner_apex_on_cone",
             Self::ApexForm => "kc_apex_form",
-            Self::SphereRadius => "kc_sphere_radius",
             Self::SphereOnAxis => "kc_sphere_on_axis",
             Self::SphereTangency => "kc_sphere_tangency",
             Self::SphereBetweenNappes => "kc_sphere_between_nappes",
@@ -151,7 +145,6 @@ impl ConeDecision {
         match self {
             Self::ApertureSin => "kc_cone_aperture_sin_floor",
             Self::ApertureCos => "kc_cone_aperture_cos_floor",
-            Self::Radius => "kc_cylinder_radius_floor",
             Self::GeneratorAlongAxis => "kc_generator_along_axis_floor",
             Self::ApexesApart => "kc_apexes_apart_floor",
             Self::AxesParallel => "kc_axes_parallel_floor",
@@ -159,7 +152,6 @@ impl ConeDecision {
             Self::ApexOnPartner => "kc_apex_on_partner_floor",
             Self::PartnerApexOnCone => "kc_partner_apex_on_cone_floor",
             Self::ApexForm => "kc_apex_form_floor",
-            Self::SphereRadius => "kc_sphere_radius_floor",
             Self::SphereOnAxis => "kc_sphere_on_axis_floor",
             Self::SphereTangency => "kc_sphere_tangency_floor",
             Self::SphereBetweenNappes => "kc_sphere_between_nappes_floor",
@@ -328,8 +320,7 @@ impl<T: Decide> ConeRuledPose<T> {
     /// # Errors
     ///
     /// [`SectionError::ConeAtTheBand`] or [`SectionError::DegenerateOperand`]
-    /// for an operand outside its convention, and
-    /// [`SectionError::RadiusEscalated`] for a radius in band;
+    /// for an operand outside its convention;
     /// [`SectionError::Pinched`] for a generator along the cylinder's
     /// axis, both cones' apexes on the other, or a degenerate form at the
     /// apex; [`SectionError::Escalated`] for a question in the band.
@@ -355,9 +346,7 @@ impl<T: Decide> ConeRuledPose<T> {
     ///
     /// # Errors
     ///
-    /// As [`Self::decide`]; a sphere's radius not definitely positive is
-    /// [`SectionError::DegenerateOperand`], or
-    /// [`SectionError::RadiusEscalated`] in band.
+    /// As [`Self::decide`].
     pub fn decide_sphere(
         a: &Surface<T>,
         b: &Surface<T>,
@@ -368,7 +357,7 @@ impl<T: Decide> ConeRuledPose<T> {
             (&Surface::Sphere { radius, .. }, Surface::Cone { .. }) => (a, radius),
             _ => return None,
         };
-        let ball = super::sphere_sweep_ball(sphere, radius, band);
+        let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
         Some(Self::decide_read(a, b, ball, band))
     }
 
@@ -435,23 +424,6 @@ impl<T: Decide> ConeRuledPose<T> {
         let &Surface::Sphere { frame, radius } = ball else {
             unreachable!("`decide_sphere` pairs a cone with a sphere")
         };
-        match decide_reported(ConeDecision::SphereRadius.name(), Margin::of(radius), band) {
-            Ok(Decided {
-                sign: Sign::Positive,
-                ..
-            }) => {}
-            Ok(_) => {
-                return Err(SectionError::RadiusNotPositive {
-                    radius: SectionRadius::Sphere,
-                });
-            }
-            Err(diag) => {
-                return Err(SectionError::RadiusEscalated {
-                    radius: SectionRadius::Sphere,
-                    diag,
-                });
-            }
-        }
         let c = frame.origin();
         let w = c - cone.apex;
         let h = w.dot(cone.axis);
@@ -463,11 +435,11 @@ impl<T: Decide> ConeRuledPose<T> {
         // Twice the charge at the larger of the two scales bounds the
         // charge at their sum.
         let at = (c - Point3::origin()).norm() + (cone.apex - Point3::origin()).norm();
-        let swing = geom_core::rounding_charge(at.max(radius)) * T::from_f64(2.0);
+        let swing = geom_core::rounding_charge(at.max(radius.get())) * T::from_f64(2.0);
         if read_across(ConeDecision::SphereOnAxis, rho, swing, band)?.sign == Sign::Zero {
             return Ok(None);
         }
-        let ruled = ruled(cone, Form::sphere(c, cone.axis, radius), region);
+        let ruled = ruled(cone, Form::sphere(c, cone.axis, radius.get()), region);
         let apex = read_across(
             ConeDecision::ApexOnPartner,
             ruled.partner_residual(ruled.apex),
@@ -484,7 +456,7 @@ impl<T: Decide> ConeRuledPose<T> {
             // The line `apex + t·v`, `v = cos α·â ± sin α·ê`, at distance
             // `|ρ cos α ∓ h sin α|` from the centre.
             let g = rho * co - side * h * s;
-            let decided = read_across(ConeDecision::SphereTangency, g.abs() - radius, swing, band)?;
+            let decided = read_across(ConeDecision::SphereTangency, g.abs() - radius.get(), swing, band)?;
             match decided.sign {
                 Sign::Zero => {
                     let v = cone.axis * co + out * (side * s);
@@ -538,23 +510,6 @@ impl<T: Decide> ConeRuledPose<T> {
         let &Surface::Cylinder { frame, radius } = wall else {
             unreachable!("`decide` pairs a cone with a cylinder or a cone")
         };
-        match decide_reported(ConeDecision::Radius.name(), Margin::of(radius), band) {
-            Ok(Decided {
-                sign: Sign::Positive,
-                ..
-            }) => {}
-            Ok(_) => {
-                return Err(SectionError::RadiusNotPositive {
-                    radius: SectionRadius::Cylinder,
-                });
-            }
-            Err(diag) => {
-                return Err(SectionError::RadiusEscalated {
-                    radius: SectionRadius::Cylinder,
-                    diag,
-                });
-            }
-        }
         let d = frame.axis();
         let along = d.dot(cone.axis).abs() - cone.sc.1;
         let lever = region.twice_lever_from(cone.apex);
@@ -577,7 +532,7 @@ impl<T: Decide> ConeRuledPose<T> {
         };
         let slack =
             geom_core::rounding_charge((o - Point3::origin()).norm() + (cone.apex - o).norm());
-        let ruled = ruled(cone, Form::cylinder(axis, radius).with_slack(slack), region);
+        let ruled = ruled(cone, Form::cylinder(axis, radius.get()).with_slack(slack), region);
         let apex = read(
             ConeDecision::ApexOnPartner,
             Margin::of(ruled.partner_residual(ruled.apex)),

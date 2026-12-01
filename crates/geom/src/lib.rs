@@ -181,7 +181,7 @@ pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset, plane_offset_rounded};
 pub use geom_core::{bracket_mid, mid_param};
 pub use periodic::periodic_window_may_hold;
-pub use rows::{RingReader, RingSites, SpiricReader, SpiricRegimeSites};
+pub use rows::{RadiusMint, RadiusSite, RingReader, RingSites, SpiricReader, SpiricRegimeSites};
 // The §6.1 policy module is interior — its body is the argument for
 // these four values, not API — but the values themselves are the
 // public names both halves' callers have always used.
@@ -190,7 +190,7 @@ pub use projection_policy::{
 };
 pub use surfaces::{
     AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, NotARadius, NotARing, NurbsSurface,
-    OffsetCertificate, Radius, RadiusInBand, RingTorus, RunSide, SheetApex, SpanBeside, SpindleEnd,
+    OffsetCertificate, Radius, RadiusNotPositive, RingTorus, RunSide, SheetApex, SpanBeside, SpindleEnd,
     SpindleMiss, SpineMiss, SpineRegular, Surface, SurfaceData, SurfaceDatum, SurfaceDescription,
     SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing, SurfaceProjection,
     SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow, is_ring_torus, meridian_side,

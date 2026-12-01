@@ -284,7 +284,7 @@ fn closed_form_locus<T: Decide>(
                 n,
                 o: origin,
                 a: axis,
-                r: radius,
+                r: radius.get(),
             };
             let frame = reach.ruled_pivot_lever(&pc);
             let plane_first = matches!(a, Surface::Plane { .. });
@@ -308,6 +308,7 @@ fn closed_form_locus<T: Decide>(
                 ..
             },
         ) => {
+            let (r1, r2) = (r1.get(), r2.get());
             let (o1, a1) = (cylinder_frame_2.origin(), cylinder_frame_2.axis());
             let (o2, a2) = (cylinder_frame.origin(), cylinder_frame.axis());
             let line1 = geom::Line {

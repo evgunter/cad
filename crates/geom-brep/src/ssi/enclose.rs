@@ -355,12 +355,12 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
             // operand, and squaring it as two independent ones widens
             // it (the interval-square rule). One crossing, bound once,
             // for the same reason.
-            let r = Interval::from_certified(radius);
+            let r = Interval::from_certified(radius.get());
             (norm_sq(&subp(b, center)) - r.sqr()) / (two * r)
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (_, w) = axial_split(&subp(b, frame.origin()), &constv(frame.axis()));
-            let r = Interval::from_certified(radius);
+            let r = Interval::from_certified(radius.get());
             (norm_sq(&w) - r.sqr()) / (two * r)
         }
         Surface::Torus {
@@ -468,7 +468,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             let q = subp(b, center);
-            let r = Interval::from_certified(radius);
+            let r = Interval::from_certified(radius.get());
             [q[0] / r, q[1] / r, q[2] / r]
         }
         Surface::Cylinder { frame, radius, .. } => {
@@ -482,7 +482,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             let q = subp(b, origin);
             let a = constv(axis);
             let h = dot(&q, &a) * (Interval::from_bounds(2.0, 2.0) - norm_sq(&a));
-            let r = Interval::from_certified(radius);
+            let r = Interval::from_certified(radius.get());
             [
                 (q[0] - a[0] * h) / r,
                 (q[1] - a[1] * h) / r,

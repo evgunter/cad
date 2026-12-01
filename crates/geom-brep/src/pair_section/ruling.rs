@@ -2962,7 +2962,7 @@ pub(crate) fn coverage(
                 v3(u),
                 v3(v),
             );
-            let rho = lift(rho);
+            let rho = lift(rho.get());
             Box::new(move |cell| {
                 let p = V3::at(o)
                     .plus(V3::along(u, cell.cos.scale(rho)))
@@ -2992,7 +2992,7 @@ pub(crate) fn coverage(
         geom::Surface::Cylinder {
             frame, radius: r, ..
         } => {
-            let (q, b, r) = (p3(frame.origin()), v3(frame.axis()), lift(r));
+            let (q, b, r) = (p3(frame.origin()), v3(frame.axis()), lift(r.get()));
             Box::new(move |p, a| {
                 let (wb, ab) = (p.less(q).cross(b), a.cross(b));
                 let qc = wb.dot(wb).shift(Interval::zero() - r.powi(2));
@@ -3004,7 +3004,7 @@ pub(crate) fn coverage(
             radius: big_r,
             ..
         } => {
-            let (c, big_r) = (p3(frame.origin()), lift(big_r));
+            let (c, big_r) = (p3(frame.origin()), lift(big_r.get()));
             Box::new(move |p, a| {
                 let w = p.less(c);
                 let qc = w.dot(w).shift(Interval::zero() - big_r.powi(2));

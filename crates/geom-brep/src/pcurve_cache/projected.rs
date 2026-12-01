@@ -1628,7 +1628,7 @@ pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Opt
             | Surface::Torus { .. },
         ) => Some(Lane::Conic),
         (Curve3::Line(_), &Surface::Cylinder { radius, .. }) => {
-            Some(Lane::Line(LineChart::Cylinder { radius }))
+            Some(Lane::Line(LineChart::Cylinder { radius: radius.get() }))
         }
         (Curve3::Line(_), &Surface::Cone { half_angle, .. }) => {
             let (sin, cos) = half_angle.sin_cos();
@@ -2318,10 +2318,10 @@ impl<S: Real> Meters<S> {
         Some(match *twin {
             Surface::Plane { .. } => Self::Plane,
             Surface::Cylinder { radius, .. } => Self::Cylinder {
-                radius: cross(radius),
+                radius: cross(radius.get()),
             },
             Surface::Sphere { radius, .. } => Self::Sphere {
-                radius: cross(radius),
+                radius: cross(radius.get()),
             },
             Surface::Cone { half_angle, .. } => {
                 let (sin, cos) = crate::implicit::cone_sin_cos(half_angle, cross);
@@ -3536,8 +3536,8 @@ pub(super) fn projected_envelope<T: Decide>(
     terms.add(EnvelopeTerm::Incidence, incidence);
     // ---- Fidelity: the stored carrier through N's Lipschitz bound. ----
     let lipschitz = match *surface {
-        Surface::Cylinder { radius, .. } => (radius / reach(radius - incidence - d)?).max(T::one()),
-        Surface::Sphere { radius, .. } => radius / reach(radius - incidence - d)?,
+        Surface::Cylinder { radius, .. } => (radius.get() / reach(radius.get() - incidence - d)?).max(T::one()),
+        Surface::Sphere { radius, .. } => radius.get() / reach(radius.get() - incidence - d)?,
         Surface::Cone { half_angle, .. } => {
             T::one() + (boxed.v_reach() + d) * half_angle.sin().abs() / reach(rho_floor)?
         }
@@ -3837,7 +3837,7 @@ pub(super) fn run_projected_checks<T: Decide>(
         let azimuth = Extent::between(swept.u_min, swept.u_max);
         let not_over = match *surface {
             Surface::Cylinder { radius, .. } => {
-                one_turn.not_over(PERIOD_EXACT, azimuth, Exact::new(radius), band)
+                one_turn.not_over(PERIOD_EXACT, azimuth, Exact::new(radius.get()), band)
             }
             _ => {
                 let inf = super::azimuth_lever_inf(surface, boxed.v_min, boxed.v_max);

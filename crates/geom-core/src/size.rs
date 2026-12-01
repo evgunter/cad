@@ -56,7 +56,7 @@ use core::fmt;
 use quantity::Notation;
 
 use crate::Real;
-use crate::lift::Lift;
+use crate::lift::{Lift, TryLift};
 use crate::told::{Dimension, Tell, Told};
 
 /// **A finite, strictly positive length**: bounded, and not at or below
@@ -149,6 +149,19 @@ impl<T: Real> Size<T> {
     pub fn lifted<U: Real>(self, lift: &impl Lift<T, U>) -> Size<U> {
         #[allow(clippy::expect_used)]
         Size::new(lift.of(self.0)).expect("a lift takes a size to a size")
+    }
+
+    /// **This size at another scalar, where the lift has an image for
+    /// it** ([`TryLift`]): `None` where it has none.
+    ///
+    /// # Panics
+    ///
+    /// As [`Size::lifted`].
+    #[must_use]
+    pub fn try_lifted<U: Real>(self, lift: &impl TryLift<T, U>) -> Option<Size<U>> {
+        #[allow(clippy::expect_used)]
+        lift.try_of(self.0)
+            .map(|x| Size::new(x).expect("a lift takes a size to a size"))
     }
 }
 

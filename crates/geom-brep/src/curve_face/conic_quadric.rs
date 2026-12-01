@@ -444,15 +444,15 @@ pub(super) fn quadric_ladder<T: Decide>(
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             (
-                crate::conic_sphere_harmonics(conic, center, radius),
-                (center, None, radius),
+                crate::conic_sphere_harmonics(conic, center, radius.get()),
+                (center, None, radius.get()),
             )
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             (
-                crate::conic_cylinder_harmonics(conic, geom::Line { origin, dir: axis }, radius),
-                (origin, Some(axis), radius),
+                crate::conic_cylinder_harmonics(conic, geom::Line { origin, dir: axis }, radius.get()),
+                (origin, Some(axis), radius.get()),
             )
         }
         _ => return None,

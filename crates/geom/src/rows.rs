@@ -221,12 +221,55 @@ impl SpiricRegimeSites {
     }
 }
 
-/// **The row a cylinder's or a sphere's radius is decided positive
-/// under**, where the surface comes to exist
-/// ([`Radius::of`](crate::surfaces::Radius::of)): the margin is the
-/// radius, meters. One row for every producer, since the witness it
-/// mints is one fact whichever surface holds it.
-pub const RADIUS_POSITIVE: &str = "surface_radius_positive";
+/// **The row one producer decides a cylinder's or a sphere's radius
+/// positive under** ([`Radius::of`](crate::surfaces::Radius::of)): the
+/// margin is the radius, meters. Minted only by its producer
+/// ([`RadiusMint::site`]), so no two producers share a name ([`ROSTER`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RadiusSite(&'static str);
+
+impl RadiusSite {
+    /// The row.
+    #[must_use]
+    pub const fn row(self) -> &'static str {
+        self.0
+    }
+}
+
+/// **Every producer that mints a radius under a row of its own**
+/// ([`Self::site`]); the rest mint under the convention's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::VariantArray)]
+pub enum RadiusMint {
+    /// The convention's own row, where a surface is stated: a sweep, an
+    /// import, a blend's band.
+    Convention,
+    /// `geom_brep::offset_surface`: the realized radius `radius + d`.
+    Offset,
+}
+
+impl RadiusMint {
+    /// The producer's row.
+    #[must_use]
+    pub const fn site(self) -> RadiusSite {
+        RadiusSite(match self {
+            Self::Convention => "surface_radius_positive",
+            Self::Offset => "offset_radius_floor",
+        })
+    }
+}
+
+const RADII: &[RadiusMint] = RadiusMint::VARIANTS;
+
+/// Every radius producer's row.
+const RADIUS_ROWS: [&str; RADII.len()] = {
+    let mut out = [""; RADII.len()];
+    let mut i = 0;
+    while i < RADII.len() {
+        out[i] = RADII[i].site().row();
+        i += 1;
+    }
+    out
+};
 
 const RINGS: &[RingReader] = RingReader::VARIANTS;
 const SPIRICS: &[SpiricReader] = SpiricReader::VARIANTS;
@@ -261,7 +304,7 @@ const ROWS: [&str; COUNT] = {
 
 /// **Every reader's rows, as the roster every crate's registry gives**:
 /// the reader enums' rows, then the radius witness's.
-pub const ROSTER: &[&[&str]] = &[&ROWS, &[RADIUS_POSITIVE]];
+pub const ROSTER: &[&[&str]] = &[&ROWS, &RADIUS_ROWS];
 
 const _: () = assert!(
     geom_core::rows::first_shared_in(ROSTER).is_none(),
