@@ -2283,3 +2283,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - §S6's premise is gone: S2's fix pass left no overflowing arm, and the lantern already refuses `RadiusHeadroom`. The arms' remaining refusals (ball `Size::given`, `frame_about` CarrierFrame) would be *reordered* by the split, which breaks its own claim 1.
   - Scope is now the re-worded run comment, row 2, row 1 cited, an empty refusal-variant diff and mutants. §S6 is edited in place, and the remaining ordering goes under S7 or an issue.
   - It is not Ev's call: DESIGN.md does not name the pass.
+- 2026-12-01 12:00 — **S2 follow-up merged:** PR 7996 → main.
+  - Files the X3b/X3c edge-site issue (P3).
+  - Pins M7 by asserting `as_given() == None` on the frustum trim row.
+  - Read by the orchestrator: one test assertion plus one issue file. Merged over a running CI as low-risk.
+  - The S2 lane is done and can be archived.
