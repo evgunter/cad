@@ -414,8 +414,24 @@ struct Circle<T: Real> {
 impl<T: Real> Circle<T> {
     /// The distance from the site to the circle's point at `t`.
     fn end(&self, t: T) -> T {
-        let (s, c) = t.sin_cos();
+        self.end_at(t.sin_cos())
+    }
+
+    /// [`Circle::end`] at the parameter whose `(sin, cos)` is given.
+    fn end_at(&self, (s, c): (T, T)) -> T {
         (self.w - (self.b1 * c + self.b2 * s) * self.scale).norm()
+    }
+
+    /// What [`Arc::near`] reads of the circle and the site, whatever
+    /// the arc's window.
+    fn near_side(&self) -> NearSide<'_, T> {
+        let gap = ((self.off_axis - self.rho.abs()).abs() - self.dev).max(T::zero());
+        NearSide {
+            circle: self,
+            in_azimuth: (self.h.powi(2) + (self.off_axis - self.rho.abs()).powi(2)).sqrt(),
+            azimuth: self.azimuth(),
+            floor: (self.h.powi(2) + gap.powi(2)).sqrt(),
+        }
     }
 
     /// The site's azimuth about the centre, as `ρ·(cos, sin)` of it.
@@ -424,6 +440,31 @@ impl<T: Real> Circle<T> {
             self.scale * self.w.dot(self.b1),
             self.scale * self.w.dot(self.b2),
         )
+    }
+}
+
+/// **The window-free terms of an arc's nearest distance from a site**
+/// ([`Arc::near`]): the circle's nearest point in the site's azimuth,
+/// that azimuth, and the whole conic's annulus floor. One site's
+/// reading of many windows of one conic takes them once
+/// ([`Pieced::nearest_from`]).
+struct NearSide<'c, T: Real> {
+    circle: &'c Circle<T>,
+    in_azimuth: T,
+    azimuth: (T, T),
+    floor: T,
+}
+
+impl<T: Real> NearSide<'_, T> {
+    /// [`Arc::near`] of the arc over `window`.
+    fn over(&self, window: &ArcWindow<T>) -> T {
+        let [lo, hi] = window.ends_sin_cos();
+        let ends = self.circle.end_at(lo).min(self.circle.end_at(hi));
+        let (x, y) = self.azimuth;
+        let near = window
+            .crest_outside(x, y)
+            .select_le_zero(self.in_azimuth, ends);
+        (near - self.circle.dev).max(self.floor)
     }
 }
 
@@ -1062,6 +1103,136 @@ impl<T: Real> Core<T> {
     }
 }
 
+/// **A curve's span in pieces, read for each piece's nearest from a
+/// point**: piece by piece what the piece's cover reads
+/// ([`Cover::distance_range`] from the point, its near end), the same
+/// value, with what does not depend on the point taken once. A reader
+/// of many points against many pieces of one curve (a face's stations
+/// against a shared edge's locus) builds it once;
+/// [`Curve3::pieces_over`](crate::Curve3::pieces_over) is its door.
+#[derive(Clone, Debug)]
+pub struct Pieced<T: Real>(Pieces<T>);
+
+#[derive(Clone, Debug)]
+enum Pieces<T: Real> {
+    /// One conic's arcs on its frame, each as [`Cover::arc`] covers it:
+    /// the arc over the whole turn with that turn's window, `None` for
+    /// a datum that is not a finite number, and each piece's window,
+    /// `None` for an end that is not.
+    Arcs {
+        turn: Option<(Arc<T>, ArcWindow<T>)>,
+        windows: Vec<Option<ArcWindow<T>>>,
+    },
+    /// Each piece's own cover, `None` for a piece with none.
+    Covers(Vec<Option<Near<T>>>),
+}
+
+/// **A cover as its nearest from a point reads it**
+/// ([`Node::distance_range`]'s near end): a net is read at its world
+/// box, which no point moves; a meet and a hull fold their operands
+/// in order; any other node reads its range.
+#[derive(Clone, Debug)]
+enum Near<T: Real> {
+    Net((Point3<T>, Point3<T>)),
+    Meet(Vec<Near<T>>),
+    Hull(Vec<Near<T>>),
+    Node(Node<T>),
+}
+
+impl<T: Real> Near<T> {
+    fn of(node: Node<T>) -> Self {
+        let each = |chain: Chain<T>| {
+            core::iter::once(*chain.first)
+                .chain(chain.rest)
+                .map(Self::of)
+                .collect()
+        };
+        match node {
+            Node::Piece(Piece::Net(_)) => Self::Net(node.world_box()),
+            Node::Meet(chain) => Self::Meet(each(chain)),
+            Node::Hull(chain) => Self::Hull(each(chain)),
+            other => Self::Node(other),
+        }
+    }
+
+    fn from(&self, q: Point3<T>) -> T {
+        let folded = |operands: &[Self], join: fn(T, T) -> T| {
+            operands[1..]
+                .iter()
+                .fold(operands[0].from(q), |near, n| join(near, n.from(q)))
+        };
+        match self {
+            Self::Net(world) => box_range(*world, q).0,
+            Self::Meet(operands) => folded(operands, T::max),
+            Self::Hull(operands) => folded(operands, T::min),
+            Self::Node(node) => node.distance_range(&Site::Point(q)).0,
+        }
+    }
+}
+
+impl<T: Real> Pieced<T> {
+    /// The arcs of the conic on `frame` over `windows`, each as
+    /// [`Cover::arc`] covers it.
+    pub(crate) fn arcs(
+        frame: &Frame<T>,
+        (semi_u, semi_v): (T, T),
+        windows: &[ParamWindow<T>],
+    ) -> Self {
+        let whole = ParamWindow::new(T::zero(), T::tau());
+        let turn = (finite_frame(frame) && finite(&[semi_u, semi_v])).then(|| {
+            let arc = Arc {
+                frame: *frame,
+                semi_u,
+                semi_v,
+                window: whole,
+            };
+            (arc, ArcWindow::new(whole.lo, whole.hi))
+        });
+        let windows = windows
+            .iter()
+            .map(|w| (turn.is_some() && w.finite()).then(|| ArcWindow::new(w.lo, w.hi)))
+            .collect();
+        Self(Pieces::Arcs { turn, windows })
+    }
+
+    /// Pieces each read through its own cover.
+    pub(crate) fn covers(covers: impl IntoIterator<Item = Option<Cover<T>>>) -> Self {
+        Self(Pieces::Covers(
+            covers
+                .into_iter()
+                .map(|cover| cover.map(|c| Near::of(c.0)))
+                .collect(),
+        ))
+    }
+
+    /// **Each piece's nearest from `p`**, in the pieces' order: a lower
+    /// bound on the least distance of any of the piece's points, never
+    /// below zero; `None` for a piece with no cover.
+    pub fn nearest_from(&self, p: Point3<T>) -> Vec<Option<T>> {
+        match &self.0 {
+            Pieces::Arcs { turn, windows } => {
+                let Some((arc, whole)) = turn else {
+                    return vec![None; windows.len()];
+                };
+                // An arc's cover is its window's arc met with the whole
+                // turn's: the site's circle and the turn's reading are
+                // every piece's.
+                let circle = arc.circle_about(&Site::Point(p));
+                let side = circle.near_side();
+                let turn = side.over(whole);
+                windows
+                    .iter()
+                    .map(|w| w.as_ref().map(|w| side.over(w).max(turn)))
+                    .collect()
+            }
+            Pieces::Covers(covers) => covers
+                .iter()
+                .map(|near| near.as_ref().map(|n| n.from(p)))
+                .collect(),
+        }
+    }
+}
+
 impl<T: Bounds> Cover<T> {
     /// **The world box, bracketed and padded by `pad`**: each end of
     /// [`Cover::box_in`] at [`BoxAxes::World`] taken at its bracket's outer
@@ -1585,14 +1756,8 @@ impl<T: Real> Arc<T> {
     /// an ellipse beside its centre and off its plane, where the arc's
     /// floor less `dev` is not.
     fn near(&self, c: &Circle<T>) -> T {
-        let in_azimuth = (c.h.powi(2) + (c.off_axis - c.rho.abs()).powi(2)).sqrt();
-        let ends = c.end(self.window.lo).min(c.end(self.window.hi));
-        let (x, y) = c.azimuth();
-        let near = ArcWindow::new(self.window.lo, self.window.hi)
-            .crest_outside(x, y)
-            .select_le_zero(in_azimuth, ends);
-        let gap = ((c.off_axis - c.rho.abs()).abs() - c.dev).max(T::zero());
-        (near - c.dev).max((c.h.powi(2) + gap.powi(2)).sqrt())
+        c.near_side()
+            .over(&ArcWindow::new(self.window.lo, self.window.hi))
     }
 
     /// **The farthest distance from the site, as a distance**: the lesser

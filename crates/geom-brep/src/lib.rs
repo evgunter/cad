@@ -199,8 +199,8 @@ pub use enters::{
     tied_germ_turn,
 };
 pub use extent::{
-    BoundaryStations, ExtentBall, Forgets, LeverBounds, Reach, SpanPiece, anchored_at, centre_line,
-    cover_diameter, edge_coordinate_reach_below, edge_extent_inf, edge_extent_sup,
+    BoundaryStations, EdgeLocus, ExtentBall, Forgets, LeverBounds, Reach, SpanPiece, anchored_at,
+    centre_line, cover_diameter, edge_coordinate_reach_below, edge_extent_inf, edge_extent_sup,
     edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter, points_lever_from,
     span_pieces, surface_anchored_at,
 };

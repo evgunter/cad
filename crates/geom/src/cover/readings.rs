@@ -13,7 +13,7 @@ use geom_core::{Point3, Real};
 
 use geom_core::spline::SpanLocate;
 
-use super::{Cover, Covered, Entity, Lattice, ParamWindow, Uncovered, Unknown};
+use super::{Cover, Covered, Entity, Lattice, ParamWindow, Pieced, Uncovered, Unknown};
 use crate::{Conic, Curve3, Line, Surface};
 
 impl<T: Real> Surface<T> {
@@ -123,6 +123,20 @@ impl<T: SpanLocate> Curve3<T> {
                 Entity::Curve(self.kind()),
                 Unknown::Unbounded,
             )),
+        }
+    }
+
+    /// **The curve in pieces over `windows`, read for each piece's
+    /// nearest from a point** ([`Pieced`]): each piece as
+    /// [`Self::cover_over`] covers it, a piece it refuses left with no
+    /// cover.
+    pub fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
+        match self {
+            Curve3::Circle(circle) => circle.pieces_over(windows),
+            Curve3::Ellipse(ellipse) => ellipse.pieces_over(windows),
+            Curve3::Line(_) | Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => {
+                Pieced::covers(windows.iter().map(|&w| self.cover_over(w).ok()))
+            }
         }
     }
 

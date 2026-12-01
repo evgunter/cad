@@ -219,12 +219,10 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
             else {
                 continue;
             };
-            for face in crate::edge_faces(body, edge) {
-                facts.keep_edge_run(
-                    face,
-                    edge,
-                    wedges.run_from_edge(face, curve.carrier(), curve.params()),
-                );
+            let faces = crate::edge_faces(body, edge);
+            let runs = wedges.runs_from_edge(faces, curve.carrier(), curve.params());
+            for (face, run) in faces.into_iter().zip(runs) {
+                facts.keep_edge_run(face, edge, run);
             }
         }
         facts.keep_fan_runs(body, &wedges);

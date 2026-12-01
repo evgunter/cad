@@ -188,6 +188,23 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         self.face_stations(face).of.run_from_edge(carrier, span)
     }
 
+    /// [`Self::run_from_edge`] of each of an edge's two `faces`, the
+    /// edge's locus built once for both.
+    ///
+    /// # Panics
+    ///
+    /// As [`wedge_reach`].
+    #[must_use]
+    pub fn runs_from_edge(
+        &self,
+        faces: [FaceKey; 2],
+        carrier: &Curve3<T>,
+        span: (T, T),
+    ) -> [geom_core::Lever<T>; 2] {
+        let locus = geom_brep::EdgeLocus::of(carrier, span);
+        faces.map(|face| self.face_stations(face).of.run_from(&locus))
+    }
+
     /// **How far `face` runs from `vertex`**, from below
     /// ([`geom_brep::BoundaryStations::run_from_vertex`]).
     ///

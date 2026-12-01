@@ -111,6 +111,11 @@ impl<T: Real> ArcWindow<T> {
         self.span
     }
 
+    /// `(sin, cos)` at each of the span's two ends.
+    pub(crate) fn ends_sin_cos(&self) -> [(T, T); 2] {
+        self.ends
+    }
+
     /// **Whether the crest of `p·cos t + q·sin t` lies in the span**, as
     /// a reading at most zero iff it does: the lesser of `π − h`, at most
     /// zero where the span covers a full turn, and
