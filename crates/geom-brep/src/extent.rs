@@ -1569,17 +1569,38 @@ impl<T: SpanLocate> Chord<T> {
 }
 
 /// **An edge as the near run reads it** ([`Run`]): in pieces, each a
-/// [`Chord`]. A line edge is also kept whole, as the one segment a
-/// distance is read FROM; as a stranger it is read in pieces like any
-/// other, since a piece is read off the shared chord's line by one
-/// direction and a long skew segment under-reads there.
+/// [`Chord`], cut once as the edge a distance is read FROM (the shared
+/// edge) and once as a stranger a distance is read TO.
+///
+/// **How many pieces is an under-reading and a cost, never a promise**:
+/// a piece is read through its chord and its bulge, so fewer pieces
+/// read shorter, and every pair of pieces is read.
+/// - A line: FROM, the one segment, exactly. TO, sixteen pieces: a piece
+///   is read off the other chord's line by one direction, and a long
+///   skew segment under-reads there (a hexagon's far side reads 0.985 of
+///   its side from one piece in sixteen, 0.866 whole).
+/// - An arc of a circle: eight FROM, sixteen TO. It is read about its
+///   whole circle exactly ([`Strangers::near_from_edge`]), which carries
+///   the thin cases; the chords only settle what stands beside its
+///   ends, within a bulge of `r·(1 − cos(θ/16))` of the arc's angle `θ`.
+/// - An ellipse, a spiric oval, a spline: sixteen FROM, sixty-four TO,
+///   bounded by their chords alone.
 #[derive(Clone, Debug)]
 pub struct Chords<T: Real> {
-    whole: Option<Chord<T>>,
+    from: Vec<Chord<T>>,
     pieces: Vec<Chord<T>>,
     /// The whole circle a circular edge lies on.
     round: Option<Core<T>>,
 }
+
+/// Halvings of a line read TO, and of a circle's arc read TO.
+const STRANGER_HALVINGS: u32 = 4;
+/// Halvings of a circle's arc read FROM.
+const ROUND_FROM_HALVINGS: u32 = 3;
+/// Halvings of any other curve read FROM.
+const CURVED_FROM_HALVINGS: u32 = 4;
+/// Halvings of any other curve read TO.
+const CURVED_HALVINGS: u32 = 6;
 
 impl<T: SpanLocate> Chords<T> {
     /// The edge on `carrier` over `span`.
@@ -1588,32 +1609,45 @@ impl<T: SpanLocate> Chords<T> {
             let piece =
                 |(t0, t1): (T, T)| Chord::straight(carrier.eval(t0), carrier.eval(t1), line.dir);
             return Self {
-                whole: Some(piece(span)),
-                pieces: halved(span).into_iter().map(piece).collect(),
+                from: vec![piece(span)],
+                pieces: halved(span, STRANGER_HALVINGS)
+                    .into_iter()
+                    .map(piece)
+                    .collect(),
                 round: None,
             };
         }
-        Self {
-            whole: None,
-            pieces: span_pieces(carrier, span)
+        let round = carrier
+            .as_circle()
+            .zip(centre_line(carrier))
+            .map(|(circle, axis)| Core {
+                axis,
+                radius: circle.radius(),
+            });
+        let (from, to) = if round.is_some() {
+            (ROUND_FROM_HALVINGS, STRANGER_HALVINGS)
+        } else {
+            (CURVED_FROM_HALVINGS, CURVED_HALVINGS)
+        };
+        let cut = |halvings: u32| {
+            halved(span, halvings)
                 .into_iter()
-                .map(|(piece, cover)| Chord::curved(carrier, piece, cover))
-                .collect(),
-            round: carrier
-                .as_circle()
-                .zip(centre_line(carrier))
-                .map(|(circle, axis)| Core {
-                    axis,
-                    radius: circle.radius(),
-                }),
+                .map(|(t0, t1)| {
+                    let cover = carrier.cover_over(ParamWindow::new(t0, t1)).ok();
+                    Chord::curved(carrier, (t0, t1), cover)
+                })
+                .collect()
+        };
+        Self {
+            from: cut(from),
+            pieces: cut(to),
+            round,
         }
     }
 
     /// The pieces a distance is read from.
     fn from(&self) -> &[Chord<T>] {
-        self.whole
-            .as_ref()
-            .map_or(&self.pieces, core::slice::from_ref)
+        &self.from
     }
 }
 
@@ -1792,16 +1826,16 @@ pub type SpanPiece<T> = ((T, T), Option<Cover<T>>);
 /// **A carrier over `span` in `2^` [`LOCUS_HALVINGS`] equal pieces**:
 /// each piece's span and its cover, `None` for a piece with none.
 pub fn span_pieces<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> Vec<SpanPiece<T>> {
-    halved(span)
+    halved(span, LOCUS_HALVINGS)
         .into_iter()
         .map(|(t0, t1)| ((t0, t1), carrier.cover_over(ParamWindow::new(t0, t1)).ok()))
         .collect()
 }
 
-/// `span` in `2^` [`LOCUS_HALVINGS`] equal pieces.
-fn halved<T: Real>(span: (T, T)) -> Vec<(T, T)> {
+/// `span` in `2^halvings` equal pieces.
+fn halved<T: Real>(span: (T, T), halvings: u32) -> Vec<(T, T)> {
     let mut spans = vec![span];
-    for _ in 0..LOCUS_HALVINGS {
+    for _ in 0..halvings {
         spans = spans
             .into_iter()
             .flat_map(|(t0, t1)| {
@@ -2798,14 +2832,14 @@ mod tests {
     /// - a triangle's apex whose foot is past its base's end: the slant
     ///   to that end, to a rounding;
     /// - a regular hexagon of side 1 from one side: 1, at the vertex next
-    ///   to the side's end, within half a percent (one piece per stranger
-    ///   edge would read 0.866);
+    ///   to the side's end, within two percent (0.985 at sixteen pieces a
+    ///   stranger edge; one piece would read 0.866);
     /// - a washer `1e-5` wide from its outer rim, thinner than a piece's
     ///   bulge, and a radial edge that ends `1e-7` off a rim: the width
     ///   and the gap, by the whole circle;
     /// - an ellipse's arc against a circle's arc bulging toward it, a
     ///   metre apart at their vertices: a metre less the pieces' bulges
-    ///   as their covers read them, within a percent (0.9928);
+    ///   as their covers read them, within a percent;
     /// - a rim passing `5e-5` under the end of a ruling: `5e-5`, the
     ///   ruling read about the rim's whole circle;
     /// - an edge passing `5e-8` under the end of a slanted one and
@@ -2863,7 +2897,7 @@ mod tests {
             below(
                 near(&segment(hex[0], hex[1]), &far, &hex[2..]),
                 1.0,
-                5e-3,
+                2e-2,
                 &format!("a hexagon, {what}"),
             );
         }
