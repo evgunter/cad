@@ -2307,3 +2307,9 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Hosted test (kernel) is red only on main's cone-legs census, which is filed.
   - Deviation 4: fork-log row 307 lists "headroom before the arm" among the designers' agreed points. The ratified `[sizes]` text says only that a builder below the battery hands back numbers and mints after it passes, which S2 delivered. So it is not an Ev question.
   - **Review:** single FULL, drawn Opus (byte 54), dispatched with the rule-6 rubric asked for.
+- 2026-12-01 14:30 — **U4c frozen:** PR 7818 @ `918b7247de`.
+  - The `off_by_a_point` fallback is in its own commit, within the ruled limits. Mutants M19 and M20 are red. The root-cause issue is filed.
+  - The EMBED re-pin is the branch's doing: six fillet vertex enclosures tightened through `cross`.
+  - The volume bitwise row is main's (red on be9133f7cf) and is filed.
+  - Survivors M10 and M12 are filed as coverage gaps. Two of the lane's earlier pushes went out unbuilt; disclosed.
+  - **Review:** single FULL, Fable. The unit was dispatched during the outage, so there is no draw and no row; Fable was picked for independence from the Opus implementer. The review attacks the crescent arm, the bisector lever, the fallback, the EMBED enclosures and the gate count.
