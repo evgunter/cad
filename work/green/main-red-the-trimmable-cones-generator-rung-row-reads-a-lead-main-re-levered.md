@@ -27,3 +27,11 @@ length. Each PR's hosted run was green on a merge ref that lacked the other.
 **Not a kernel defect as far as known:** a row's premise met a reviewed change
 of lever. The fix re-poses the row over the lever main has, or says what the
 row pinned is gone.
+
+**Second sighting (2026-12-01).** ONEROUND's `whole-face-verdicts` lane
+reproduced it on a clean worktree of `oneround/ev-sector-bound` at
+`254f0cc81` (level with main, none of its own diff), at ε 1e-9, on a 4-core
+session box in a debug build:
+`CAD_TOLERANCE_EPS=1e-9 cargo nextest run --profile ci -p topo --lib -E 'test(/a_trimmable_cones_generator_rung/)'`;
+1 of 4,380 in topo's `ci` pass, the only red; the assertion is that
+`carrier_roots` is `Ok`.
