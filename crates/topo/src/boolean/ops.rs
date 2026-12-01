@@ -6119,6 +6119,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
     // The row in the keys the lineage reads: a divided cell in its
     // operand's, a kept one as the result holds it.
     let mut removed: Option<super::records::RemovedIn<'b, T>> = None;
+    let mut relabelled = None;
     let (row, lineage) = match divided {
         None => {
             let (Some(x), Some(y)) = (live(0)?, live(1)?) else {
@@ -6136,7 +6137,15 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             let Some(other) = live(1 - i)? else {
                 return Ok(Vec::new());
             };
-            let cells = ends.map(|(_, c)| c);
+            // The row's cells as the lineage and the removed members key
+            // them, by bare cell: one cell per operand, so where the two
+            // keys are equal the divided face is keyed by the null face
+            // key, which names no cell of either.
+            let mut cells = ends.map(|(_, c)| c);
+            if cells[0] == cells[1] {
+                cells[i] = Cell::Face(FaceKey::default());
+                relabelled = Some((cells[i], ends[i].1));
+            }
             // The removed fragments are the divided face's operand
             // clone's, read with the other cell in the two clones' one
             // body.
@@ -6196,7 +6205,9 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
     let refused = |refusal: super::CarryRefusal| match found {
         Some(row) => BooleanError::CarryRefused {
             row: super::RefusedRow::Found,
-            refusal: refusal.renumbered(super::reduce::index(row)),
+            refusal: relabelled
+                .map_or(refusal, |(label, cell)| refusal.relabelled(label, cell))
+                .renumbered(super::reduce::index(row)),
         },
         None => BooleanError::JoinDesync {
             what: "the carry refused a row it places by lineage",

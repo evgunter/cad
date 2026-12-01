@@ -274,6 +274,17 @@ pub fn side_flipped<P>(
     }
 }
 
+/// **How a chart's least turn is minted** ([`Chart::charted`]): decided
+/// whole against the run's rounding reach, or as a selection under its
+/// site, its pole verdict alone ([`RigidMotion::least_turn_selected`]).
+#[derive(Debug, Clone, Copy)]
+enum Mint {
+    /// Its pole verdict and its conditioning, against this run.
+    Decided(geom_core::Tol),
+    /// Its pole verdict alone, under this site.
+    Selection(&'static str),
+}
+
 /// **Why a chart refused** ([`Chart::charted`]): the least turn at or
 /// about its pole, which its caller names ([`MateFault::Backwards`] at a
 /// placement's evaluation, a freedom unread at a gesture's read-back), or
@@ -298,19 +309,49 @@ pub(crate) enum ChartFault {
         /// mated direction nearest the mated one.
         write: Orientation,
     },
+    /// The arm is too short to decide an angle over
+    /// ([`Arm::decides_over`]).
+    Unleverable(Box<super::LeverRefusal>),
     /// The chart's own refusal.
     Kind(Box<NodeErrorKind>),
 }
 
+impl ChartFault {
+    /// The fault as a placement's mate `mate`, written under `orient`,
+    /// names it.
+    fn of_mate(self, mate: MateRef, orient: Orientation) -> NodeErrorKind {
+        match self {
+            Self::Backwards { write } => NodeErrorKind::Mate(Box::new(MateFault::Backwards {
+                mate,
+                orient,
+                write,
+            })),
+            Self::Unleverable(refusal) => {
+                NodeErrorKind::Mate(Box::new(MateFault::Unleverable { mate, refusal }))
+            }
+            Self::Kind(kind) => *kind,
+        }
+    }
+}
+
 impl<T: SolveScalar> Chart<T> {
+    /// **The chart, its settle's verdicts levered over `arm`** (the
+    /// span of its slides, their independence, a read slide in what the
+    /// mates leave): a datum's, minted over the session box, settles
+    /// over its own bundle's arm.
+    pub(crate) fn settled_over(self, arm: Arm) -> Self {
+        Self { arm, ..self }
+    }
+
     /// **The chart of `mate`, equating `on` with `to`**, both read in
     /// the target space, under its orientation. `None` for a point or a
     /// frame mate, which fixes no one direction.
     ///
     /// # Errors
     ///
-    /// [`MateFault::Backwards`] in the band about the least turn's pole,
-    /// or a direction the band cannot mint.
+    /// [`MateFault::Backwards`] in the band about the least turn's pole;
+    /// [`MateFault::Unleverable`] over an arm too short to decide an
+    /// angle; a direction the band cannot mint.
     #[allow(clippy::too_many_arguments)] // the mate's two poses and its seat, the arm, and the run
     pub(crate) fn of(
         mate: MateRef,
@@ -322,16 +363,30 @@ impl<T: SolveScalar> Chart<T> {
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<Option<Self>, NodeErrorKind> {
-        Self::read(on, to, to_flipped, orient, arm, band, tol).map_err(|fault| match fault {
-            ChartFault::Backwards { write } => {
-                NodeErrorKind::Mate(Box::new(MateFault::Backwards {
-                    mate,
-                    orient,
-                    write,
-                }))
-            }
-            ChartFault::Kind(kind) => *kind,
-        })
+        Self::read(on, to, to_flipped, orient, arm, band, tol)
+            .map_err(|fault| fault.of_mate(mate, orient))
+    }
+
+    /// **[`Self::of`] as a selection** under `site` ([`Self::selected`]):
+    /// a datum's mint, its pole decided over the session box and its
+    /// conditioning left to its readers ([`DatumChart`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::of`], less the conditioning's.
+    #[allow(clippy::too_many_arguments)] // as `of`, and the site
+    pub(crate) fn selected_of(
+        mate: MateRef,
+        on: &PoseValue<T>,
+        to: &PoseValue<T>,
+        to_flipped: bool,
+        orient: Orientation,
+        arm: Arm,
+        band: Band,
+        site: &'static str,
+    ) -> Result<Option<Self>, NodeErrorKind> {
+        Self::read_as(on, to, to_flipped, orient, arm, band, Mint::Selection(site))
+            .map_err(|fault| fault.of_mate(mate, orient))
     }
 
     /// **The chart of a mate equating `on` with `to`**, as [`Self::of`]
@@ -352,11 +407,11 @@ impl<T: SolveScalar> Chart<T> {
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<Option<Self>, ChartFault> {
-        Self::read_as(on, to, to_flipped, orient, arm, band, Some(tol))
+        Self::read_as(on, to, to_flipped, orient, arm, band, Mint::Decided(tol))
     }
 
     /// **[`Self::read`] as a selection**: its least turn's pole verdict
-    /// alone, under [`FACE_CHART_SELECTION_POLE`], with no conditioning
+    /// alone, under `site`, with no conditioning
     /// ([`RigidMotion::least_turn_selected`]): a read made before the
     /// extent it is consumed over exists, whose conditioning the carriage
     /// that consumes it decides (the geom-core README, "Float rounding").
@@ -371,12 +426,16 @@ impl<T: SolveScalar> Chart<T> {
         orient: Orientation,
         arm: Arm,
         band: Band,
+        site: &'static str,
     ) -> Result<Option<Self>, ChartFault> {
-        Self::read_as(on, to, false, orient, arm, band, None)
+        Self::read_as(on, to, false, orient, arm, band, Mint::Selection(site))
     }
 
     /// [`Self::read`], its conditioning decided against `tol`'s rounding
-    /// reach, or none ([`Self::selected`]).
+    /// reach, or, as a selection under a site, none ([`Self::selected`]).
+    /// An arm too short to decide an angle over refuses before the pole
+    /// verdict ([`Arm::decides_over`]), which would read every pair
+    /// opposed over it.
     fn read_as(
         on: &PoseValue<T>,
         to: &PoseValue<T>,
@@ -384,11 +443,14 @@ impl<T: SolveScalar> Chart<T> {
         orient: Orientation,
         arm: Arm,
         band: Band,
-        tol: Option<geom_core::Tol>,
+        tol: Mint,
     ) -> Result<Option<Self>, ChartFault> {
         let Some((d, copy_d, seat)) = Self::sides(on, to) else {
             return Ok(None);
         };
+        let arm = arm
+            .decides_over(band)
+            .map_err(|refusal| ChartFault::Unleverable(Box::new(refusal)))?;
         // Unsourced lever: the mate bundle's `Arm`, the copy's reach and its written
         // slides plus the poses' distances from their origins, an `f64` sum no extent
         // read spells. The least turn levers its pole and its conditioning at an arm
@@ -425,7 +487,7 @@ impl<T: SolveScalar> Chart<T> {
     /// **The chart of the two directions**: the least turn carrying where
     /// `orient` puts the copy's mated direction onto `d`, decided over
     /// `lever` (its pole verdict and, against `tol`, its conditioning,
-    /// [`RigidMotion::least_turn`]; with no `tol` its pole verdict alone,
+    /// [`RigidMotion::least_turn`]; as a selection under a site its pole verdict alone,
     /// [`RigidMotion::least_turn_selected`]), refusing
     /// [`ChartRefusal::Pole`] where either refuses.
     #[allow(clippy::too_many_arguments)]
@@ -438,7 +500,7 @@ impl<T: SolveScalar> Chart<T> {
         arm: Arm,
         lever: geom_core::Lever<T>,
         band: Band,
-        tol: Option<geom_core::Tol>,
+        tol: Mint,
     ) -> Result<Self, ChartRefusal> {
         let degenerate = || {
             ChartRefusal::Kind(Box::new(NodeErrorKind::PoseDegenerate {
@@ -458,17 +520,12 @@ impl<T: SolveScalar> Chart<T> {
             // selection, the pole verdict alone.
             let about = geom_core::linalg::Point3::origin();
             let least = match tol {
-                Some(tol) => {
+                Mint::Decided(tol) => {
                     RigidMotion::least_turn(from, d, about, lever, "mate_chart_pole", band, tol)
                 }
-                None => RigidMotion::least_turn_selected(
-                    from,
-                    d,
-                    about,
-                    lever,
-                    FACE_CHART_SELECTION_POLE,
-                    band,
-                ),
+                Mint::Selection(site) => {
+                    RigidMotion::least_turn_selected(from, d, about, lever, site, band)
+                }
             }
             .map_err(|e| match e {
                 geom_core::TurnError::NonFinite(_) => degenerate(),
@@ -996,7 +1053,7 @@ pub fn read_back<R>(
             arm,
             geom_core::Lever::session_box(),
             band,
-            Some(tol),
+            Mint::Decided(tol),
         )
         .ok()
     });
@@ -1612,6 +1669,7 @@ impl<T: SolveScalar> FaceChart<T> {
                     write,
                 }))
             }
+            Err(ChartFault::Unleverable(refusal)) => Err(unleverable(*refusal)),
             Err(ChartFault::Kind(kind)) => Err(*kind),
         }
     }
@@ -1639,16 +1697,17 @@ impl<T: SolveScalar> FaceChart<T> {
             })
         };
         let on = Self::on();
-        let foot = super::solve::pose_origin(&self.to) - Point3::origin();
-        let origin = (foot.norm_squared()
-            + self.slides[0] * self.slides[0]
-            + self.slides[1] * self.slides[1])
-            .sqrt()
-            .upper();
-        let reach = geom_core::tolerance::session_box_reach_from(origin);
+        let reach = selection_reach(&self.to, self.slides);
         let arm =
             super::solve::arm_of(reach, [(&on, &self.to)], &self.values()).map_err(unleverable)?;
-        let chart = match Chart::selected(&on, &self.to, self.orient, arm, band) {
+        let chart = match Chart::selected(
+            &on,
+            &self.to,
+            self.orient,
+            arm,
+            band,
+            FACE_CHART_SELECTION_POLE,
+        ) {
             Ok(Some(chart)) => chart,
             Ok(None) => unreachable!("a plane mate fixes a direction"),
             Err(ChartFault::Backwards { write }) => {
@@ -1657,6 +1716,7 @@ impl<T: SolveScalar> FaceChart<T> {
                     write,
                 }));
             }
+            Err(ChartFault::Unleverable(refusal)) => return Err(unleverable(*refusal)),
             Err(ChartFault::Kind(kind)) => return Err(*kind),
         };
         self.settled(chart)
@@ -1726,6 +1786,254 @@ impl<T: SolveScalar> MintedChart<T> {
     }
 }
 
+/// The site a datum's least turn is decided under where it mints it
+/// ([`DatumChart`]): its pole verdict over the session box.
+pub(crate) const DATUM_SELECTION_POLE: &str = "datum_selection_pole";
+
+/// **The reach a turn selected before what it carries exists is decided
+/// over** (the geom-core README, "Float rounding"): the session box's
+/// about its space's origin, carried past the frame's origin, which
+/// stands `|o| = √(f² + |s|²)` from the space's, `f` the mated pose's
+/// foot and `s` the slides across it. A face's chart and a datum mint
+/// their turns over it alike.
+pub(crate) fn selection_reach<T: SolveScalar>(
+    to: &PoseValue<T>,
+    slides: impl IntoIterator<Item = T>,
+) -> f64 {
+    let foot = super::solve::pose_origin(to) - Point3::origin();
+    let origin = slides
+        .into_iter()
+        .fold(foot.norm_squared(), |sum, s| sum + s.powi(2))
+        .sqrt()
+        .upper();
+    geom_core::tolerance::session_box_reach_from(origin)
+}
+
+/// **A datum's chart, undecided** (D10 `[placement.datums]`): the mate
+/// of its bundle fixing a direction, read as its fold read it, and the
+/// values its arm is formed over. The datum mints its turn deciding its
+/// pole over the session box alone ([`Chart::selected_of`]); each reader
+/// decides it over the points it uses the turn at ([`Self::decided`]).
+#[derive(Debug, Clone)]
+pub(crate) struct DatumChart<T: geom_core::Real> {
+    mate: MateRef,
+    on: PoseValue<T>,
+    to: PoseValue<T>,
+    to_flipped: bool,
+    orient: Orientation,
+    values: Vec<ReadValue<T>>,
+}
+
+impl<T: SolveScalar> DatumChart<T> {
+    /// The chart of `mate`, equating `on` with `to` under `orient`, its
+    /// arm formed over `values`.
+    pub(crate) fn new(
+        mate: MateRef,
+        (on, to): (PoseValue<T>, PoseValue<T>),
+        to_flipped: bool,
+        orient: Orientation,
+        values: Vec<ReadValue<T>>,
+    ) -> Self {
+        Self {
+            mate,
+            on,
+            to,
+            to_flipped,
+            orient,
+            values,
+        }
+    }
+
+    /// **The chart decided over what reaches `reach`** from the datum's
+    /// origin, its arm taken `times` over: the placement's arm
+    /// ([`super::solve::arm_of`]) and its chart ([`Chart::of`]), as a
+    /// placement's fold decides its own. A reader whose image moves by
+    /// twice its offset (a reflection, a spin about a line the turn
+    /// carries) levers the turn twice. Over an arm no longer than the
+    /// band's zero the turn moves no point a reader uses past it,
+    /// whatever it rounds to, so there is nothing to decide
+    /// ([`Arm::decides_over`]).
+    ///
+    /// # Errors
+    ///
+    /// [`MateFault::Backwards`] naming the datum's mate within the band
+    /// about the least turn's pole; [`MateFault::Unleverable`] for a
+    /// reader with no reach, or an arm past the format's reach; a
+    /// direction the band cannot mint.
+    fn decided(
+        &self,
+        reach: Result<f64, super::LeverRefusal>,
+        times: f64,
+        band: Band,
+        tol: geom_core::Tol,
+    ) -> Result<(), NodeErrorKind> {
+        let unleverable = |refusal| {
+            NodeErrorKind::Mate(Box::new(MateFault::Unleverable {
+                mate: self.mate,
+                refusal: Box::new(refusal),
+            }))
+        };
+        let once = super::solve::arm_of(
+            reach.map_err(unleverable)?,
+            [(&self.on, &self.to)],
+            &self.values,
+        )
+        .map_err(unleverable)?;
+        let arm = Arm::of(times * once.get(), 0.0).map_err(unleverable)?;
+        if arm.decides_over(band).is_err() {
+            return Ok(());
+        }
+        Chart::of(
+            self.mate,
+            &self.on,
+            &self.to,
+            self.to_flipped,
+            self.orient,
+            arm,
+            band,
+            tol,
+        )
+        .map(drop)
+    }
+}
+
+/// **A datum's chart as a reader holds it**: the chart, and where the
+/// reader uses its turn. `at` is a reach about the datum's origin a read
+/// fixed (a read of the datum's own `z` axis, `xy` plane or origin
+/// uses its own turn there); `None` leaves it to the reader's own
+/// points, measured from `origin`, the datum's origin in the reader's
+/// coordinates. `times` is how many times over the reader levers the
+/// turn ([`DatumChart::decided`]).
+#[derive(Debug, Clone)]
+pub(crate) struct Pending<T: geom_core::Real> {
+    chart: std::sync::Arc<DatumChart<T>>,
+    at: Option<f64>,
+    origin: Point3<T>,
+    times: f64,
+}
+
+impl<T: SolveScalar> Pending<T> {
+    /// **Whether the reader carries what reaches `reach` from `about`**,
+    /// a point in its coordinates: the chart decided where the reader
+    /// uses its turn, `reach` measured past `about` to the datum's
+    /// origin ([`DatumChart::decided`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`DatumChart::decided`].
+    pub(crate) fn carries(
+        &self,
+        reach: Result<f64, super::LeverRefusal>,
+        about: Point3<T>,
+        band: Band,
+        tol: geom_core::Tol,
+    ) -> Result<(), NodeErrorKind> {
+        let reach = match self.at {
+            Some(at) => Ok(at),
+            None => reach.map(|r| r + (about - self.origin).norm().upper()),
+        };
+        self.chart.decided(reach, self.times, band, tol)
+    }
+
+    /// The chart levered twice over: read where a reflection or a spin
+    /// about a line it carries moves its image by twice its offset.
+    pub(crate) fn doubled(self) -> Self {
+        Self {
+            times: 2.0 * self.times,
+            ..self
+        }
+    }
+
+    /// The chart read through a copy at `motion`: the datum's origin
+    /// where the copy carries it.
+    pub(crate) fn moved(self, motion: &RigidMotion<T>) -> Self {
+        Self {
+            origin: motion.transform_point(self.origin),
+            ..self
+        }
+    }
+}
+
+/// **The charts in `charts`, each once**: of the holdings of one chart
+/// read at one origin and lever, the one left to the reader's points
+/// and the widest fixed reach, so a chain of datums reading one another
+/// more than once holds no more than that.
+pub(crate) fn distinct<T: SolveScalar>(charts: Vec<Pending<T>>) -> Vec<Pending<T>> {
+    let key = |p: &Pending<T>| {
+        let o = p.origin;
+        (
+            std::sync::Arc::as_ptr(&p.chart) as usize,
+            p.times.to_bits(),
+            [o.x.upper(), o.y.upper(), o.z.upper()].map(f64::to_bits),
+            p.at.is_none(),
+        )
+    };
+    let mut out: Vec<Pending<T>> = Vec::with_capacity(charts.len());
+    for p in charts {
+        match out.iter_mut().find(|held| key(held) == key(&p)) {
+            Some(held) => {
+                if let (Some(a), Some(b)) = (held.at, p.at) {
+                    held.at = Some(a.max(b));
+                }
+            }
+            None => out.push(p),
+        }
+    }
+    out
+}
+
+/// **A datum's value** (D10 `[placement.datums]`): its frame, in its
+/// target's coordinates, and its charts left undecided beside it, its
+/// own and those of the datums it reads, for its readers to decide
+/// ([`Self::read`]). A datum decides nothing alone.
+#[derive(Debug, Clone)]
+pub struct DatumFrame<T: geom_core::Real> {
+    frame: RigidMotion<T>,
+    own: Option<std::sync::Arc<DatumChart<T>>>,
+    passed: std::sync::Arc<[Pending<T>]>,
+}
+
+impl<T: geom_core::Real> DatumFrame<T> {
+    /// The frame: its target's axes moved by the motion its bundle
+    /// solved to.
+    pub fn frame(&self) -> &RigidMotion<T> {
+        &self.frame
+    }
+}
+
+impl<T: SolveScalar> DatumFrame<T> {
+    /// The datum's `frame`, its `own` chart, and the charts its reads
+    /// pass on to it.
+    pub(crate) fn new(
+        frame: RigidMotion<T>,
+        own: Option<DatumChart<T>>,
+        passed: Vec<Pending<T>>,
+    ) -> Self {
+        Self {
+            frame,
+            own: own.map(std::sync::Arc::new),
+            passed: distinct(passed).into(),
+        }
+    }
+
+    /// **The charts a read of the datum holds**. Its own turn lands its
+    /// `z` on the mated direction to within rounding and leaves its roll
+    /// loose, so a read of its `z` axis, `xy` plane or origin
+    /// (`at_origin`) uses its own turn at its origin alone, and any
+    /// other read at the reader's own points. A chart it passes on is
+    /// held as it came: its `z` may be another datum's rolled axis, so
+    /// no read of this one fixes where that turn is used.
+    pub(crate) fn read(&self, at_origin: bool) -> Vec<Pending<T>> {
+        let own = self.own.iter().map(|chart| Pending {
+            chart: std::sync::Arc::clone(chart),
+            at: at_origin.then_some(0.0),
+            origin: self.frame.origin(),
+            times: 1.0,
+        });
+        own.chain(self.passed.iter().cloned()).collect()
+    }
+}
+
 /// **The turn about the line through `at` along `d` that takes a copy
 /// spun `measured` to `v`'s spin**: by the difference of the two, or,
 /// for a spin written as a fraction of a turn, the measured spin undone
@@ -1773,7 +2081,7 @@ fn residual_turn_point<T: geom_core::Real>(g: Subgroup<T>) -> Option<Point3<T>> 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use super::{Chart, Coord, ReadValue, RigidMotion, Seat, settle};
+    use super::{Chart, Coord, Mint, ReadValue, RigidMotion, Seat, settle};
     use crate::mate::coset::{Arm, Coset, Subgroup};
     use crate::mate::{MateRef, Orientation, TargetAxis};
     use crate::node::{ConstraintId, RecipeNodeId};
@@ -1840,7 +2148,7 @@ mod tests {
             Arm::of(0.5, 0.0).unwrap(),
             geom_core::Lever::session_box(),
             band,
-            Some(geom_core::Tol::witness()),
+            Mint::Decided(geom_core::Tol::witness()),
         )
         .expect("a chart off the pole");
         let value = |k: u32, coord, by| ReadValue {
@@ -1934,7 +2242,7 @@ mod tests {
             Arm::of(0.5, 0.0).unwrap(),
             geom_core::Lever::session_box(),
             band,
-            Some(geom_core::Tol::witness()),
+            Mint::Decided(geom_core::Tol::witness()),
         )
         .expect("a chart off the pole");
         assert!(
@@ -2032,7 +2340,7 @@ mod tests {
             Arm::of(0.5, 0.0).unwrap(),
             geom_core::Lever::session_box(),
             band,
-            Some(geom_core::Tol::witness()),
+            Mint::Decided(geom_core::Tol::witness()),
         )
         .expect("a chart off the pole");
         let deriv = |v: Vec3<Dual<f64>>| [v.x.deriv, v.y.deriv, v.z.deriv];
@@ -2077,7 +2385,7 @@ mod tests {
             Arm::of(arm, 0.0).unwrap(),
             geom_core::test_support::fixture_lever(T::from_computed(arm)),
             band,
-            Some(geom_core::Tol::witness()),
+            Mint::Decided(geom_core::Tol::witness()),
         )
         .ok();
         (chart, [n, d, w])
