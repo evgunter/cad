@@ -143,6 +143,9 @@ What stays refused, each typed and on its own row:
   (evidence added);
 - a torus whose own parallel edge lies on the touch circle:
   `a-torus-parallel-edge-on-a-coaxial-touch-circle-refuses-its-parting`;
+- a torus in a bore of its outer radius (cylinder × torus):
+  `a-rim-locus-tangency-through-two-faces-interiors-mints-no-face-face-row`
+  (re-opened on that pose);
 - a rod starting from a capsule's joint:
   `a-rod-reaching-past-a-capsules-joint-has-no-circle-cover` (narrowed);
 - a glued circle whose torus face has a straight edge within reach keeps

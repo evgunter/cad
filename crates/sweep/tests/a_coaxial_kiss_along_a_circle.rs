@@ -516,3 +516,37 @@ fn a_torus_edge_on_the_circle_refuses_its_parting_typed() {
         }
     }
 }
+
+/// **A torus in a bore of its outer radius refuses typed**: the torus
+/// `R = 2, r = 0.5` in a block `[−3, 3]² × [−1, 1]` bored by `r = 2.5`,
+/// tangent along its outer equator. The bore's seam rulings cross the
+/// circle, straight edges within reach of the torus, where the line ×
+/// torus door can miss within the band
+/// (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`),
+/// so the no-crossings pass keeps the pair's section refusal; with the
+/// block first, the ruling's touch on the torus refuses at the crossing
+/// layer, or escalates on the line × torus roots (turned, at 1e-12).
+/// Every op refuses, at rest and turned.
+#[test]
+fn a_torus_in_a_bore_refuses_typed() {
+    for turned in [false, true] {
+        let a = at_rest("the torus", torus(2.0, 0.5, 0.0), turned);
+        let b = at_rest(
+            "the block",
+            extruded(vec![square(3.0), circle(2.5)], -1.0, 1.0),
+            turned,
+        );
+        let volumes = (PI * PI, 2.0 * (36.0 - 6.25 * PI), 0.0);
+        for (op, got, _) in every_op_both_orders(&a, &b, volumes, tol()) {
+            assert!(
+                matches!(
+                    got,
+                    Err(topo::BooleanError::FallbackExtentUnsupported { .. }
+                        | topo::BooleanError::CurvedPierceUnsupported { .. }
+                        | topo::BooleanError::CurvedPierceEscalated { .. })
+                ),
+                "turned {turned}, {op}: refuses typed, got {got:?}"
+            );
+        }
+    }
+}

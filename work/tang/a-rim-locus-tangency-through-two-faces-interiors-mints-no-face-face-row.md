@@ -2,10 +2,10 @@
 id: a-rim-locus-tangency-through-two-faces-interiors-mints-no-face-face-row
 kind: issue
 title: A glued tangency along a circle (a rim locus) that runs through both faces' interiors mints no face–face row: the interiors read runs on line loci only
-status: parked
+status: open
 opened: 2026-10-13
 priority: P2
-blocked_on: [dev1-cylinder-sphere-circle-locus-arm]
+refs: [dev1-cylinder-sphere-circle-locus-arm, the-line-torus-door-misses-silently-within-the-band]
 cost: M
 ---
 
@@ -56,3 +56,22 @@ Poses, all refusing before any record could be minted:
 Parked behind TANG's `dev1-cylinder-sphere-circle-locus-arm`, which holds the general form (a tangent locus over a `Curve3`). Once that arm derives the circle, the face–face row is the overlap read over the circle (`locus_through_both_faces` already walks a certificate schedule) at the pair door and the fold step, and the census's `tangent_pair_at_rest` gains the same arm so op and census keep one reading.
 
 Moved from `work/contacthold/` to `work/tang/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live. Priced M (it carried no cost).
+
+## 2026-12-01 — the circle is glued; the cylinder × torus pose remains (`tang/circle-locus-arm`)
+
+The glue door now glues a coaxial pair tangent along its circle
+(`geom_brep::coaxial_tangent`) and reads the overlap over the circle's
+whole turn, so the face–face row is minted where the circle runs
+through both faces' interiors, and the census's `tangent_pair_at_rest`
+reads the same circle: a ball in a bore of its radius and a torus on a
+plate build their unions as two solids carrying that record, 3′ valid
+(`crates/sweep/tests/a_coaxial_kiss_along_a_circle.rs`).
+
+What remains is the third pose, a torus in a bore of radius 2.5
+(cylinder × torus): every op refuses, `FallbackExtentUnsupported` with
+the torus first and `CurvedPierceUnsupported` with the block first,
+at rest and turned (`a_torus_in_a_bore_refuses_typed`). The bore's seam
+rulings cross the circle beside the torus, so the no-crossings pass
+keeps R-tan until GERM's line × torus door stops missing within the
+band, and the ruling's own touch, read off the glued circle, does not
+settle at the crossing layer. Both are the work.
