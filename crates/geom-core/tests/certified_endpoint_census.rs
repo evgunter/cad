@@ -768,10 +768,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        213,
-        100,
-        "the 100 that ask are `exactly` (2), `forward` (2), `along` (4), `face_extent` (4), \
+        215,
+        102,
+        "the 102 that ask are `exactly` (2), `forward` (2), `along` (4), `face_extent` (4), \
          `ends_on_collapse` (3), \
+         `Opening::sine` (2: each face's sine at its lower end, read only behind its own \
+         `is_certified()` ask, an uncertified sine reading no number; and the lower end of the \
+         sum of those two lower ends' squares, points' arithmetic, to tell a right angle or \
+         more), \
          `Psi::lipschitz` (2: the graph gradient's norm, its least end over its greatest, read \
          only behind its own `is_certified()` ask, and no worth of `ψ` in metres where it does \
          not certify), \

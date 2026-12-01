@@ -1143,7 +1143,15 @@ impl Opening {
     /// edge only
     /// (`work/embed/the-angle-between-two-faces-at-a-vertex-shared-alone-is-not-stated.md`).
     fn sine(self) -> Interval {
-        let low = |sine: Interval| at(sine.lo().clamp(0.0, 1.0));
+        // A sine that does not certify has ordinary ends and reads no
+        // number here.
+        let low = |sine: Interval| {
+            at(if sine.is_certified() {
+                sine.lo().clamp(0.0, 1.0)
+            } else {
+                f64::NAN
+            })
+        };
         match self {
             Self::Off(a) => low(a),
             Self::Between(a, b) => {
