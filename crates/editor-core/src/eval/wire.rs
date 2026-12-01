@@ -36,6 +36,7 @@ use super::anchor::{self, ProfilePre, ProfileValue};
 use super::slots::{self, SlotValues};
 use super::{BooleanValue, NodeErrorKind, NodeResult, PoseValue, SplitSide, ValuePayload};
 use crate::decision::Decision;
+use crate::mate::solve::distance_from;
 use crate::names::{self, NameTable, SplitHalf};
 use crate::node::{Axis3, Node, RecipeNodeId, SlotId};
 use crate::program::ProfileProgram;
@@ -531,9 +532,10 @@ where
             // The cut lies on the plane, so its faces move with the plane
             // at the target's points: the turn once over.
             let b = band(tol)?;
-            let at = posed.clone().in_its_space(b)?;
-            let reach =
-                |about| copy_reach(results, of, about, b).map(|r| r + posed_from(&at, about));
+            let tool_pose = posed.clone().in_its_space(b)?;
+            let reach = |about| {
+                copy_reach(results, of, about, b).map(|r| r + distance_from(&tool_pose, about))
+            };
             carries_datums(doc, unprojected, *tool, reach, false, tol)?;
             wire_split(
                 &crate::verbs::split::split(),
@@ -550,9 +552,10 @@ where
             // A reflection moves its image by twice the plane's tilt
             // times the offset: the turn twice over.
             let b = band(tol)?;
-            let at = posed.clone().in_its_space(b)?;
-            let reach =
-                |about| copy_reach(results, of, about, b).map(|r| r + posed_from(&at, about));
+            let plane_pose = posed.clone().in_its_space(b)?;
+            let reach = |about| {
+                copy_reach(results, of, about, b).map(|r| r + distance_from(&plane_pose, about))
+            };
             carries_datums(doc, unprojected, *plane, reach, true, tol)?;
             wire_mirror(body.read, of, posed, results, tol)
         }
@@ -756,33 +759,6 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         let chart = if reflects { chart.doubled() } else { chart };
         chart.carries(reach, b, tol)
     })
-}
-
-/// **How far `pose` stands from `about`**, a point of its space: to its
-/// point, its line, its plane, its frame's origin. A direction stands
-/// nowhere.
-fn posed_from<T: crate::mate::SolveScalar>(
-    pose: &PoseValue<T>,
-    about: geom_core::linalg::Point3<T>,
-) -> f64 {
-    let off = match *pose {
-        PoseValue::Direction { .. } => return 0.0,
-        PoseValue::Point { position } => position - about,
-        PoseValue::Frame(f) => f.origin() - about,
-        PoseValue::Axis(line) => {
-            let off = line.foot() - about;
-            off - line.dir().get() * off.dot(line.dir().get())
-        }
-        PoseValue::Plane { normal, offset } => {
-            return (normal
-                .get()
-                .dot(about - geom_core::linalg::Point3::origin())
-                - offset)
-                .abs()
-                .upper();
-        }
-    };
-    off.norm().upper()
 }
 
 /// **A construction's value in the second computing frame**, where the
@@ -1030,7 +1006,7 @@ where
         values
             .iter()
             .filter_map(|v| v.line)
-            .map(|line| posed_from(&PoseValue::Axis(line), about))
+            .map(|line| distance_from(&PoseValue::Axis(line), about))
             .fold(0.0_f64, f64::max)
     };
     // The chart of the one mate fixing a direction, read only where a
@@ -1125,7 +1101,7 @@ where
         let placed = motion.origin();
         for chart in &passed {
             let about = |o: geom_core::linalg::Point3<T>| {
-                Ok(reach + crate::mate::SolveScalar::upper((placed - o).norm()) + lines(o))
+                Ok(crate::mate::value::reach_past(reach, placed, o) + lines(o))
             };
             chart.carries(about, b, tol)?;
         }
@@ -1139,8 +1115,10 @@ where
 
 /// **How a placement's fold decides its chart** ([`fold_with`]).
 enum FoldAs {
-    /// A copy, reaching this far from its space's origin: its chart, and
-    /// those of the datums its reads hold, decided over it.
+    /// A copy, reaching this far from its source's origin: its own chart
+    /// decided over its fold's arm, and those of the datums its reads
+    /// hold over its reach about each datum's origin, where its motion
+    /// stands it.
     Carries(Result<f64, crate::mate::LeverRefusal>),
     /// A datum, which carries nothing: its turn minted over the session
     /// box, its chart and those of the datums it reads passed on.
@@ -2829,7 +2807,7 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
         let cells = cells
             .iter()
             .map(|&(index, at, ..)| copy_reach(results_at(index), at, about, b));
-        let poses = at_rest.iter().map(|pose| Ok(posed_from(pose, about)));
+        let poses = at_rest.iter().map(|pose| Ok(distance_from(pose, about)));
         cells
             .chain(poses)
             .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r)))

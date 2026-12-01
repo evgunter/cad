@@ -107,10 +107,10 @@ impl<T: crate::mate::SolveScalar> DrawnFrame<T> {
                 let b = super::band(tol)?;
                 let at = map.origin();
                 for chart in charts.iter() {
-                    let about = |o: geom_core::linalg::Point3<T>| {
+                    let about = |o| {
                         reach
                             .clone()
-                            .map(|r| r + crate::mate::SolveScalar::upper((at - o).norm()))
+                            .map(|r| crate::mate::value::reach_past(r, at, o))
                     };
                     chart.carries(about, b, tol)?;
                 }

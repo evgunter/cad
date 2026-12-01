@@ -1955,6 +1955,15 @@ impl<T: SolveScalar> Pending<T> {
     }
 }
 
+/// **A reach about `at` carried to `o`**, both points of one space: what
+/// reaches `reach` from `at` reaches no farther than that past their
+/// distance. How a reader that measures about its own point hands a
+/// datum's chart its reach about the datum's origin
+/// ([`Pending::carries`]).
+pub(crate) fn reach_past<T: SolveScalar>(reach: f64, at: Point3<T>, o: Point3<T>) -> f64 {
+    reach + (at - o).norm().upper()
+}
+
 /// **The charts in `charts`, each once**: of the holdings of one chart
 /// read at one origin and lever, the one left to the reader's points
 /// and the widest fixed reach, so a chain of datums reading one another

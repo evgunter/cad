@@ -42,19 +42,29 @@ where its motion puts its origin plus that origin's distance from the
 datum's, and the read lines' (`eval/wire.rs` `fold_with`); a split, a
 mirror and a measure their bodies' reach about the datum's origin
 (`copy_reach` with its point) and their poses' distance from it
-(`posed_from`); a profile its reach about its frame's origin carried to
+(`mate::solve::distance_from`); a profile its reach about its frame's origin carried to
 the datum's, as before. `DatumChart::decided`'s `arm_of` then adds the
 datum's own poses once, as a placement's fold adds its own.
 
-The regime the correction names is the wrong one. A reader near the
-space's origin reading a far datum is far from that datum's origin, so
-its reach about it is about the datum's distance, and the old sum
-overstated it only by the reader's own reach. The overcount, up to
-about twice the datum's distance, falls on a reader near the datum:
-its reach about the space's origin already holds the datum's distance,
-the carriage added it again, and `arm_of` a third time. On the pole side
-such a reader landed where the same reader placed directly refuses.
-Rows: `datum_carriage::a_cube_on_a_datums_frame_agrees_with_the_same_cube_on_the_face`
-(parity against the cube placed on the face) and
-`datum_carriage::a_mirror_split_and_measure_near_a_datums_origin_are_levered_about_it`,
-each red on main and green at `ε` 1e-6, 1e-9 and 1e-12.
+The correction names only half the regime. For a split, a mirror or a
+measure, a reader near the space's origin reading a far datum really is
+about the datum's distance from the datum's origin, so the old sum
+overstated its reach only by the reader's own size. Those readers were
+overcounted when they stood near the datum: their reach about the
+space's origin already held the datum's distance, the carriage added it
+again, and `arm_of` a third time. A copy handed its whole fold arm
+(`r + Σ|slides| + |on| + |to|`) rather than a reach, so it was
+overcounted in both regimes. A copy mated on the datum's `x` near the
+space's origin, slid back about the datum's distance `h`, also carried
+about `2h` too many. On the pole side such a reader landed where the
+same reader placed directly refuses.
+
+Rows (all in `datum_carriage`; each red on main or under the mutation
+that understates its term, green at `ε` 1e-6, 1e-9 and 1e-12):
+`a_cube_on_a_datums_frame_agrees_with_the_same_cube_on_the_face` (parity
+against the cube placed on the face) and
+`a_mirror_split_and_measure_near_a_datums_origin_are_levered_about_it`
+drive the overstated reach on the pole side;
+`a_cube_on_a_datums_far_slid_frame_is_levered_where_it_stands` and
+`a_mirror_split_and_measure_far_from_a_datums_origin_are_levered_where_they_stand`
+drive an understated one on the conditioning side.
