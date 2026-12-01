@@ -268,6 +268,8 @@ fn what_validate_costs_and_how_often_it_reads_zero() {
         ("bowl", sweep::test_support::bowl(tol)),
         ("lantern", sweep::test_support::lantern(tol)),
         ("waisted", sweep::test_support::waisted(tol)),
+        ("block, 4 edges filleted", filleted_block(4, tol)),
+        ("block, 8 edges filleted", filleted_block(8, tol)),
     ];
     for (name, body) in &bodies {
         let mut best = (f64::MAX, f64::MAX);
@@ -309,5 +311,34 @@ fn what_validate_costs_and_how_often_it_reads_zero() {
             best.1 * 1e3,
             read.recorded().escalations.len(),
         );
+    }
+}
+
+/// A block `4 x 4 x 2` with `n` of its edges filleted at 0.3: the four
+/// along `z` first, then the four of the top along `x` and `y` (which
+/// meet the first four's fillets at mixed corners where the door builds
+/// them; a refusal falls back to the four).
+fn filleted_block(n: usize, tol: Tol) -> Body<f64> {
+    let block: Body<f64> = sweep::test_support::block(4.0, 4.0, 2.0, tol);
+    let pt = |v| topo::readback::vertex_point(&block, v).unwrap();
+    let mut along_z = Vec::new();
+    let mut top = Vec::new();
+    for (k, _) in block.edges() {
+        let (s, e) = block.edge_vertices(k).unwrap();
+        let (a, b) = (pt(s), pt(e));
+        if (a.z - b.z).abs() > 1.0 {
+            along_z.push(k);
+        } else if a.z > 1.0 && b.z > 1.0 {
+            top.push(k);
+        }
+    }
+    let at_rest = sweep::test_support::at_rest(&block, tol);
+    let pick: Vec<_> = along_z.iter().chain(&top).copied().take(n).collect();
+    match sweep::blend::fillet_edges(&at_rest, &pick, 0.3, tol) {
+        Ok(out) => Body::clone(&out.body),
+        Err(e) => {
+            println!("PERF the {n}-edge fillet refuses ({}); falling back to the four along z", format!("{e:?}").chars().take(120).collect::<String>());
+            Body::clone(&sweep::blend::fillet_edges(&at_rest, &along_z, 0.3, tol).unwrap().body)
+        }
     }
 }
