@@ -2247,7 +2247,7 @@ fn an_edge_hover_is_not_a_disagreement_because_the_face_is_what_is_compared() {
 
     // A cursor ON a drawn edge of the plate: the priority rule answers
     // with the edge, and the GPU would answer with the patch behind it.
-    let (cursor, edge, faces) = index
+    let (edge, faces) = index
         .edges_in(common::copy_of(session.committed_doc(), extrude), 0)
         .iter()
         .find_map(|&id| {
@@ -2274,7 +2274,7 @@ fn an_edge_hover_is_not_a_disagreement_because_the_face_is_what_is_compared() {
                 .faces_under_cursor(eval, &camera, pane, cursor, &DisplayView::none())
                 .ok()?;
             match hovered {
-                Some(Hovered::Edge(edge)) if !faces.is_empty() => Some((cursor, edge, faces)),
+                Some(Hovered::Edge(edge)) if !faces.is_empty() => Some((edge, faces)),
                 _ => None,
             }
         })
