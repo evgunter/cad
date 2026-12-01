@@ -296,3 +296,67 @@ fn curved_edges_levers_at_rest() {
         }
     }
 }
+
+/// **What a first ask costs, and how often one is made** (C9): the
+/// at-rest gate and `validate_geometric` over bodies of the suite, timed
+/// (the least of several runs), with the levered decisions' verdicts
+/// counted by sign. On head a Zero at the bound from below is decided
+/// again at the bound from above under the same name, so a class's
+/// Zeros on head less its Zeros on the merge base is how often a cover
+/// was asked for.
+#[test]
+fn what_validate_costs_and_how_often_it_reads_zero() {
+    use std::collections::BTreeMap;
+    use std::time::Instant;
+    let tol = Tol::witness();
+    let bodies: Vec<(&str, Body<f64>)> = vec![
+        ("dome", sweep::test_support::dome(1.0, tol)),
+        ("spool", sweep::test_support::spool(sweep::Revolution::Full, tol)),
+        ("swept_elbow", sweep::test_support::swept_elbow(tol)),
+        ("lofted_cylinder", sweep::test_support::lofted_cylinder(2.0, tol)),
+        ("bowl", sweep::test_support::bowl(tol)),
+        ("lantern", sweep::test_support::lantern(tol)),
+        ("waisted", sweep::test_support::waisted(tol)),
+    ];
+    for (name, body) in &bodies {
+        let mut best = (f64::MAX, f64::MAX);
+        for _ in 0..7 {
+            let t = Instant::now();
+            let ok = topo::validate_geometric(body, tol).is_ok();
+            let v = t.elapsed().as_secs_f64();
+            let t = Instant::now();
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _ = sweep::test_support::at_rest(body, tol);
+            }));
+            let r = t.elapsed().as_secs_f64();
+            best = (best.0.min(v), best.1.min(r));
+            assert!(ok, "{name} validates");
+        }
+        let ((), read) = geom_core::k_stats::detached(|| {
+            let _ = topo::validate_geometric(body, tol);
+        });
+        let mut signs: BTreeMap<(&str, String), u64> = BTreeMap::new();
+        for v in &read.recorded().verdicts {
+            if [
+                "dihedral_wedge",
+                "tangent_second_order",
+                "tangent_tube_margin",
+                "material_wedge_side",
+                "pcurve_singular_turn",
+                "reach_inversion",
+            ]
+            .contains(&v.predicate)
+            {
+                *signs.entry((v.predicate, format!("{:?}", v.sign))).or_default() += 1;
+            }
+        }
+        println!(
+            "PERF {name}: faces={} edges={} validate={:.2}ms at_rest={:.2}ms escalations={}\n   {signs:?}",
+            body.faces().count(),
+            body.edges().count(),
+            best.0 * 1e3,
+            best.1 * 1e3,
+            read.recorded().escalations.len(),
+        );
+    }
+}
