@@ -755,7 +755,7 @@ pub(crate) fn node_output_body<T: topo::AtRestPolicy + Decide>(
 /// which one `(node, index)` address does not tell apart. An empty
 /// member holds no body at its place, as an empty half holds none at
 /// its port.
-fn family_output_body<T: topo::AtRestPolicy + Decide>(
+pub(crate) fn family_output_body<T: topo::AtRestPolicy + Decide>(
     family: &crate::eval::FamilyResult<T>,
     index: u32,
 ) -> Result<&crate::eval::Framed<T>, InterrogateError> {

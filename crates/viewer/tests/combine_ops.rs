@@ -1999,7 +1999,7 @@ fn overlapping_copies_fuse_into_one_body() {
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
     assert!(
-        eval.value(loose).is_some(),
+        eval.built(loose).is_ok(),
         "the unfused family over the same rule evaluates"
     );
     let volume = body_volume(&mut session, crowded, tol);
@@ -3391,11 +3391,13 @@ fn the_body_seats_admissions_evaluate_as_bodies() {
                     )
             }
             _ => {
-                matches!(own, Some(NodeResult::Ok(_)))
+                // A pattern is a family, evaluated once per member.
+                matches!(own, Some(NodeResult::Ok(_) | NodeResult::Members(_)))
                     && matches!(
                         read,
                         Some(
                             NodeResult::Ok(_)
+                                | NodeResult::Members(_)
                                 | NodeResult::Failed(NodeError {
                                     kind: NodeErrorKind::Shell(_),
                                     ..
