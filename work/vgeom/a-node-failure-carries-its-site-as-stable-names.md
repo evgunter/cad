@@ -38,9 +38,10 @@ The kernel accessor landed with `vgeom/boolean-site`:
 minted (see `cleavetail/a-refusal-citing-a-minted-vertex-names-nothing-its-input-holds`),
 and a key may be any `EntityId` (a shell, solid, loop or half-edge
 as well as a face, edge or vertex); each needs a translation, or a
-said "not named". A subtract by a resting tool's material cites the
-material's keys on `B` until
-`a-cut-by-a-resting-tools-material-cites-the-materials-keys` lands.
+said "not named". A subtract by a resting tool's material refuses in
+the tool's keys (`vgeom/resting-tool-site`); a cell of its material
+that is several of the tool's, or none, is cited by the null key,
+which names nothing: say it, as any key that does not resolve.
 
 ## Closed
 
@@ -52,7 +53,7 @@ PR 7944. A node's refusal carries its site in its operands' names:
 keeps a judgement's and a box read's member places (`Site::at`). A fold
 step's accumulated keys read back through `acc_table` to member cells.
 A key that cannot be named is said (`NotHeld`, `Unnamed`, `Built`,
-`FoldName`). Tests are in
+`FoldName`); the resting tool's null key reads as `NotHeld`. Tests are in
 `crates/editor-core/tests/a_node_failure_carries_its_site.rs` and
 `a_blend_refusal_names_its_edge.rs`.
 
