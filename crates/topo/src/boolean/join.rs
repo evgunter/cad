@@ -7098,9 +7098,7 @@ mod self_check_rows {
 mod frame_dispatch_tests {
     use geom_core::{Point3, Tol, Vec3};
 
-    use super::{
-        FrameError, FrameExtent, one_loop, pair_section_frame, pair_section_frame_at,
-    };
+    use super::{FrameError, FrameExtent, one_loop, pair_section_frame, pair_section_frame_at};
 
     fn band() -> geom_core::Band {
         geom_core::Band::linear(Tol::witness()).expect("a linear band")

@@ -496,7 +496,9 @@ fn a_band_cylinders_radius_is_minted_on_the_runs_band() {
         )
         .expect("the ball is a size")
     };
-    let minted = record(0.05).mint(None, band).expect("a band past the tolerance");
+    let minted = record(0.05)
+        .mint(None, band)
+        .expect("a band past the tolerance");
     let Surface::Cylinder { radius, .. } = minted.surface else {
         panic!("a plane–plane blend is a cylinder");
     };

@@ -318,7 +318,11 @@ fn a_revolved_cylinders_radius_is_decided_once_at_its_vertex() {
             _ => None,
         })
         .collect();
-    assert_eq!(radii.len(), 2, "the washer has two cylinder walls: {radii:?}");
+    assert_eq!(
+        radii.len(),
+        2,
+        "the washer has two cylinder walls: {radii:?}"
+    );
     let rows: Vec<&str> = recorded.verdicts.iter().map(|v| v.predicate).collect();
     assert!(
         rows.contains(&"axis_vertex_radius"),

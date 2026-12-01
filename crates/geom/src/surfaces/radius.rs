@@ -323,7 +323,7 @@ mod tests {
     /// Mutants: the `Positive` arm widened to every verdict but
     /// `Negative` (the zero and both in-band radii mint); the decision
     /// read on twice the radius (the radius under the escalation edge
-    /// mints); the size mint dropped for a struct literal (`∞` mints).
+    /// mints).
     #[test]
     fn the_mint_refuses_what_no_radius_is() {
         let (b, row) = (band(), "surface_radius_positive");
@@ -397,7 +397,7 @@ mod tests {
     /// **Each producer's mint decides once, under its own row**, and the
     /// fixture door decides nothing the log holds.
     ///
-    /// Mutant: the fixture door minting through [`Radius::given`] logs a
+    /// Mutant: the fixture door reading through the funnel logs a
     /// decision under `surface_radius_positive`.
     #[test]
     fn a_mint_is_one_decision_under_its_producers_row() {
@@ -439,6 +439,9 @@ mod tests {
     /// other scalar, with no decision taken, and a surface's lift keeps
     /// its radius. A fallible lift answers where the value has one
     /// point.
+    ///
+    /// Mutant: `Size::lifted` minting another number than the lift's
+    /// image moves the radius.
     #[test]
     fn a_lift_carries_the_witness() {
         let r = Radius::fixture(2.5_f64);
