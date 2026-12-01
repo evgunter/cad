@@ -55,7 +55,7 @@ use geom_core::spline::pieces::binomial;
 use super::PropsError;
 use super::bracket::pt;
 use super::quad::RVec3;
-use super::taylor::Jet;
+use super::taylor::{Jet, ORDER};
 
 /// One Bézier span `[a, b]` of a rational rim, inside the edge's carrier
 /// interval: `B`'s three channels and `w`, each as its power form about
@@ -316,7 +316,7 @@ fn piece_jets<const K: usize>(f: &PieceForm, t: Interval) -> RationalJets<K> {
 
 /// A rational carrier's homogeneous point on a piece as jets: the
 /// numerator `B`, its derivative, the weight `w` and its derivative.
-pub(super) struct RationalJets<const K: usize = { super::taylor::ORDER }> {
+pub(super) struct RationalJets<const K: usize = ORDER> {
     pub(super) b: [Jet<K>; 3],
     pub(super) db: [Jet<K>; 3],
     pub(super) w: Jet<K>,
