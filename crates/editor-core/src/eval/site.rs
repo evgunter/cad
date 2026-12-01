@@ -178,7 +178,7 @@ impl<'a, T: geom_core::Real> Side<'a, T> {
 
 /// **The kernel's site, read in the node's names**: each entry through
 /// the side `side` says its key indexes, in citing order.
-pub(crate) fn read<'a, S, T: geom_core::Real + 'a>(
+pub(crate) fn read<'a, S, T: geom_core::Real>(
     site: Vec<topo::SiteEntry<S>>,
     side: impl Fn(S) -> Side<'a, T>,
 ) -> Vec<SiteEntry> {
