@@ -307,7 +307,11 @@ wedge's reach.
 **C13. Acceptance sample.** geom-brep + topo, `ci` profile: 1e-9 head 7086 tests and merge base
 7077, both 1 FAIL (`solid_contain::partial_rows::a_trimmable_cones_generator_rung_…`, fixed on main
 since by PR 7968). 1e-12: the same. Compared by name, the only differences are the unit's 9 new
-tests, all passing. No test moves. Not per decision (no recorder applied).
+tests, all passing. No test moves. Not per decision (no recorder applied). The first pair of runs left `CAD_FUZZ_SEED` unset (a per-process seed);
+on the orchestrator's note I re-ran all four with `CAD_FUZZ_SEED=0x5eed` on both sides: the same
+result at both ε (head 7085/7086 pass, merge base 7076/7077, the same one red, only the 9 new tests
+differ). Outcomes only, so the seed matters less here than for decision counts, but the seeded pair
+is the one to cite.
 
 **C14. Mutants.** I re-planted none of the author's; I planted one of my own, M-a: in
 `decide_at_reach_read`, a Zero at the bound from below returns at once with the bound from below as
