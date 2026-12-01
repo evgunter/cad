@@ -63,7 +63,7 @@ fn class<T: crate::ScalarLanes>(c: &Curve3<T>, p: (T, T), s: &Surface<T>, band: 
 /// no closed form reads it, so the reader's enclosure does, and a
 /// `Dual64` pose reaches the reader through its value view and takes its
 /// base's answer, decided by the same verdicts in the same order. The
-/// trail holds the enclosure's verdict, so the reader was asked.
+/// trail holds the reader's answer, *within*, so the reader was asked.
 #[test]
 fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     let band = Band::linear(Tol::witness()).unwrap();
@@ -81,8 +81,8 @@ fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     assert!(
         base_trail
             .iter()
-            .any(|&(p, s)| p == "ssi_hull_sup" && s == Sign::Zero),
-        "the enclosure read the circle within the band: {base_trail:?}"
+            .any(|&(p, s)| p == "within_band" && s == Sign::Zero),
+        "the reader read the circle within the band: {base_trail:?}"
     );
     let iv = <Interval as Real>::from_f64;
     let at_interval = class(
@@ -144,10 +144,10 @@ fn an_ellipse_is_decided_to_lie_on_a_surface() {
 }
 
 /// **A crossing conic is ruled out at the measured miss**: a circle
-/// crossing a torus reads *off* at the reader's fixed points, and the
-/// enclosure is never asked (no `ssi_hull_*` verdict on the trail). The
-/// time is printed: microseconds, where the enclosure's miss on the same
-/// circle took 10–20 ms.
+/// crossing a torus reads *off* at the reader's fixed points (its second
+/// stage alone answers), and the reader's trail is its one answer, *off*.
+/// The time is printed: microseconds, where the enclosure's miss on the
+/// same circle took 10–20 ms.
 #[test]
 fn a_crossing_conic_is_ruled_out_at_the_measured_miss() {
     let band = Band::linear(Tol::witness()).unwrap();
@@ -164,14 +164,13 @@ fn a_crossing_conic_is_ruled_out_at_the_measured_miss() {
     let took = start.elapsed();
     assert!(matches!(got, Ok(BandReading::Off { .. })), "{got:?}");
     assert!(
-        decided
-            .iter()
-            .any(|&(p, s)| p == "within_band_miss" && s != Sign::Zero),
-        "the miss decided it: {decided:?}"
+        super::measured_miss(&c, (0.0, TAU), &s, band).is_some(),
+        "the second stage reads the miss alone"
     );
-    assert!(
-        !decided.iter().any(|&(p, _)| p.starts_with("ssi_hull")),
-        "the enclosure was not asked: {decided:?}"
+    assert_eq!(
+        decided,
+        [("within_band", Sign::Positive)],
+        "the trail is the reader's answer"
     );
     println!("the measured miss ruled the crossing circle out in {took:?}");
 }
