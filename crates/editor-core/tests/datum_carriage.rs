@@ -1127,3 +1127,100 @@ fn a_mirror_split_and_measure_far_from_a_datums_origin_are_levered_where_they_st
         }
     }
 }
+
+/// **A measure from a point to a datum's plane is levered at the point's
+/// foot on the plane**: a cube stands `S` out along `y` from the origin of
+/// a datum flush on a cap, and its corner is measured against the
+/// datum's `yz` slid `S` along its `x`. The datum's origin is `S` from
+/// the plane and `S` from the cube, along directions square to each
+/// other, so the point's foot on the plane stands `√2·S` from it, and
+/// the turn is read there. The reach handed is the point's distance and
+/// the plane's added (projection onto a plane moves no two points
+/// apart). The farther of the two would understate it. The cap stands
+/// a tenth of where the band's edges meet ([`band_meet`]) from the
+/// origin and `S` is four times that point, so every arm lies on the
+/// conditioning side. At a tilt between the band over the farther term
+/// and the band over the foot's distance, the measure refuses naming
+/// the datum. Past the band it builds, and reads the corner's distance
+/// from the plane as the datum's frame places it, within `ε`.
+#[test]
+fn a_measure_from_a_point_to_a_datums_plane_is_levered_at_its_foot() {
+    let meet = band_meet();
+    let (out, height) = (4.0 * meet, meet / 10.0);
+    let side = out / 1000.0;
+    let farther = (out - side + height, out + 2.0 * side + 1.1 * height);
+    let foot = (
+        2f64.sqrt() * out - 2.0 * side + height,
+        2f64.sqrt() * out + 2.0 * side + 1.1 * height,
+    );
+    let summed = (
+        2.0 * out - side + height,
+        2.0 * out + 2.0 * side + 1.1 * height,
+    );
+    assert!(
+        1.1 * widest(farther.0, farther.1) < narrowest(foot.0, foot.1),
+        "FIXTURE: the band over the farther term sits inside the band over the foot"
+    );
+    let inside = (widest(farther.0, farther.1) * narrowest(foot.0, foot.1)).sqrt();
+    let past = 4.0 * widest(summed.0, summed.1);
+    for (tilt, builds) in [(inside, false), (past, true)] {
+        let (doc, body, copy) = tilted_block(tilt, height);
+        let (doc, datum) = datum_on(doc, (body, copy), CapEnd::End, backwards());
+        let own = doc.output(datum, 0).expect("a datum defines its frame");
+        let (doc, source, cube) = cube_at(doc, side, [0.0, out, height]);
+        let corner = Operand::select(
+            editor_core::BodyRead::plain(Operand::from(cube)),
+            vec![fixture::cap_vertex(
+                source,
+                CapEnd::End,
+                fixture::vpiece(&doc, source, 0, 0),
+            )],
+        );
+        let plane = Operand::Pose(Box::new(PoseDef::Slide {
+            pose: RoleRead::through(Operand::Var(own), PoseRole::Yz),
+            along: RoleRead::through(Operand::Var(own), PoseRole::X),
+            by: len(out),
+        }));
+        let (doc, measure) = fixture::measure_node(
+            &doc,
+            editor_core::MeasurePrimitive::Distance { a: 0, b: 1 },
+            vec![corner, plane],
+        );
+        let ev = eval(&doc);
+        let Some(NodeResult::Ok(v)) = ev.nodes.get(&datum) else {
+            panic!("the datum lands at tilt {tilt:e}")
+        };
+        let editor_core::ValuePayload::Datum(d) = &v.payload else {
+            panic!("the datum's value is a frame")
+        };
+        let (o, u) = (d.frame().origin(), d.frame().u().get());
+        let got = outcome(&ev, measure);
+        if builds {
+            let Some(NodeResult::Ok(m)) = ev.nodes.get(&measure) else {
+                panic!("the measure builds at tilt {tilt:e}: {got:?}")
+            };
+            let editor_core::ValuePayload::Measure { value, .. } = &m.payload else {
+                panic!("a measure's value is a number")
+            };
+            // The corner is one of the end cap's four; each stands its own
+            // distance from the plane through `o + out·u` along `u`.
+            let half = side / 2.0;
+            let read = [(-half, -half), (half, -half), (half, half), (-half, half)]
+                .into_iter()
+                .map(|(x, y)| {
+                    let v = geom_core::Point3::new(x, out + y, height + side);
+                    ((v - o).dot(u) - out).abs()
+                })
+                .any(|want| (value - want).abs() <= Tol::witness().eps());
+            assert!(
+                read,
+                "at tilt {tilt:e} the measure reads {value}, no corner's distance from the plane"
+            );
+        } else {
+            assert!(
+                matches!(got, Err(Some(k)) if datum_backwards(k, datum)),
+                "the measure refuses the datum backwards at tilt {tilt:e}: {got:?}"
+            );
+        }
+    }
+}
