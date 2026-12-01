@@ -4327,13 +4327,20 @@ mod frame_seam_rows {
         Vec3::new((1.0 - s * s).sqrt(), s, 0.0)
     }
 
+    /// A sine past one half by the geometric mean of the band's edges, so
+    /// in band at every ε the run is read at (the lever is 1).
+    fn in_band_sine() -> f64 {
+        0.5 + (band().zero() * band().escalate()).sqrt()
+    }
+
     /// **A sphere section's seam is selected, tied, or escalates**, on a
     /// chart with axis `z` and seam `x`:
     ///
     /// - decided past one half, `n̂ × û`, even where `n̂ × â` is longer
     ///   (`|n̂ × û| = 0.6`, `|n̂ × â| = 1`);
     /// - decided short of it, `n̂ × â`;
-    /// - in band (`|n̂ × û| − ½ = 3e-9`), the tie: the longer, `n̂ × â`;
+    /// - in band (`|n̂ × û| − ½` the band's geometric mean), the tie:
+    ///   the longer, `n̂ × â`;
     /// - Zero on a lever under the band at `n̂ = â`, the tie: the longer,
     ///   `n̂ × û`, never the zero `n̂ × â`;
     /// - a poisoned sine escalates.
@@ -4344,7 +4351,7 @@ mod frame_seam_rows {
         assert_eq!(read_at(n, 1.0), Ok(expect), "past one half: n × û");
         let n = Vec3::new(1.0, 0.0, 0.0);
         assert_eq!(read_at(n, 1.0), Ok([0.0, -1.0, 0.0]), "short of it: n × â");
-        let n = at_sine(0.5 + 3e-9);
+        let n = at_sine(in_band_sine());
         let tie = n.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
         assert_eq!(
             read_at(n, 1.0),
@@ -4364,7 +4371,7 @@ mod frame_seam_rows {
     }
 
     /// **A seam in band refuses no plane × sphere section**: the plane
-    /// whose `|n̂ × û| − ½` is 3e-9 against the unit sphere (axis `z`,
+    /// whose `|n̂ × û| − ½` is in band against the unit sphere (axis `z`,
     /// seam `x`) cuts a circle through the centre, and misses it two
     /// radii off.
     #[test]
@@ -4373,7 +4380,7 @@ mod frame_seam_rows {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: 1.0,
         };
-        let n = at_sine(0.5 + 3e-9);
+        let n = at_sine(in_band_sine());
         let u = n.cross(Vec3::unit_z()).normalize();
         let plane = |at: f64| Surface::Plane {
             frame: geom::Frame::new(Point3::origin() + n * at, n, u),
