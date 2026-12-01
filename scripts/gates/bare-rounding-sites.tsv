@@ -40,7 +40,7 @@ crates/geom-brep/src/curve_face/line_quadric.rs	test	1	oracle
 crates/geom-brep/src/curve_face/pose.rs	prod	3	re-pose
 crates/geom-brep/src/curve_face/window_rows.rs	test	2	oracle
 crates/geom-brep/src/curve_pair/one_curve_rows.rs	test	2	oracle
-crates/geom-brep/src/curve_pair/pose.rs	prod	4	re-pose,far-centre
+crates/geom-brep/src/curve_pair/pose.rs	prod	5	re-pose,far-centre
 crates/geom-brep/src/curve_pair/pose/window.rs	prod	2	re-pose
 crates/geom-brep/src/extent.rs	prod	1	re-pose
 crates/geom-brep/src/extent.rs	test	1	oracle
@@ -73,8 +73,8 @@ crates/geom-brep/src/pcurve_cache/line_incidence_rows.rs	test	1	oracle
 crates/geom-brep/src/pcurve_cache/radial_reader_rows.rs	test	3	oracle
 crates/geom-brep/src/pcurve_cache/projected.rs	prod	1	re-pose
 crates/geom-brep/src/pcurve_cache/radial_pair_rows.rs	test	1	oracle
-crates/geom-brep/src/pcurve_cache/spline_incidence.rs	prod	5	re-pose
-crates/geom-brep/src/pcurve_cache/spline_incidence/rows.rs	test	1	oracle
+crates/geom-brep/src/pcurve_cache/spline_incidence.rs	prod	9	re-pose
+crates/geom-brep/src/pcurve_cache/spline_incidence/rows.rs	test	10	oracle
 crates/geom-brep/src/piece.rs	test	3	oracle
 crates/geom-brep/src/props/curved.rs	prod	4	re-pose
 crates/geom-brep/src/props/curved.rs	test	3	oracle
@@ -121,8 +121,9 @@ crates/geom/src/cover/tests.rs	test	6	oracle
 crates/geom/src/cover/tests/held_arc_rows.rs	test	5	oracle
 crates/geom/src/cover/tests/held_arc_sweep.rs	test	2	oracle
 crates/geom/src/curves.rs	test	3	oracle
-crates/geom/src/curves/conic.rs	prod	14	far-centre
+crates/geom/src/curves/conic.rs	prod	17	far-centre
 crates/geom/src/curves/conic.rs	test	9	oracle
+crates/geom/src/curves/conic/door_rows.rs	test	5	oracle
 crates/geom/src/curves/fit.rs	test	1	oracle
 crates/geom/src/frame.rs	prod	4	re-pose
 crates/geom/src/frame.rs	test	1	oracle
@@ -240,8 +241,8 @@ crates/topo/src/ring_path/graze_rows.rs	test	4	oracle
 crates/topo/src/separating.rs	test	1	oracle
 crates/topo/src/separation.rs	prod	1	re-pose
 crates/topo/src/solid_contain.rs	prod	5	re-pose
-crates/topo/src/spline_region_rows.rs	test	1	oracle
-crates/topo/src/spline_trim.rs	prod	8	re-pose
+crates/topo/src/spline_region_rows.rs	test	45	oracle
+crates/topo/src/spline_trim.rs	prod	35	re-pose
 crates/topo/src/test_support_samples.rs	test	1	oracle
 crates/topo/src/transform.rs	test	1	oracle
 crates/topo/src/vertex_section.rs	prod	6	re-pose

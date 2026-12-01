@@ -206,7 +206,7 @@
 //! [`SourceFaces::kef_minted`], the one face-destroying door of this
 //! file and of the two open bands under `open/`.
 
-use geom_core::UnitVec3;
+use geom_core::{OrthonormalizeError, RigidMotion, UnitVec3};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use topo::construction::Construct;
@@ -226,7 +226,7 @@ use topo::{
 };
 
 use super::admit::{AdmittedOpen, CornerLinks, OpenBand, RequestedBoundary, StationKind};
-use super::arms::{BallSection, BlendArm, frame_about};
+use super::arms::{BallSection, BlendArm, frame_about, frame_along};
 use super::band_end::Turn;
 use super::battery::{
     BatteryVerdict, Convexity, blend_sense, face_clearance_margin, same_supports,
@@ -6175,6 +6175,52 @@ pub(super) fn arc_window<T: Decide + Bounds>(
         .then_some((t0, t1))
 }
 
+/// **A contact arc's circle, and its end parameter from its start**: the
+/// short arc (sweep under π) about `center` from foot `p0` to `p1`, the
+/// end read as `p1`'s azimuth on the circle nearest a quarter turn.
+///
+/// A section lies in the plane normal to the spine at its centre (a
+/// cylinder band's axis where the junction has one, else a torus band's
+/// azimuth there), and its frame is stated in that plane rather than read
+/// off the feet, so its normal is the stored axis `plane` where there is
+/// one, turned to the arc's side, and the feet's turn otherwise; its seam
+/// is the first foot's offset laid into that plane, so the carrier misses
+/// the feet by rounding, which the attachment gate reads within the band.
+/// The frame is minted, its seam (and, with no stored axis, its normal)
+/// decided, each as a length: the seam the first foot's offset, `r`; the
+/// normal the feet's turn over the radius, `r·sin` of the sweep, never
+/// the turn itself, an area.
+///
+/// # Errors
+///
+/// The mint's [`OrthonormalizeError`]: under
+/// [`geom_core::OrthoAxis::V`] a first foot at the centre, under
+/// [`geom_core::OrthoAxis::U`], with no stored axis, feet in line with it.
+fn contact_arc_frame<T: Decide>(
+    center: Point3<T>,
+    radius: T,
+    (p0, p1): (Point3<T>, Point3<T>),
+    plane: Option<UnitVec3<T>>,
+    band: Band,
+) -> Result<(geom::Circle<T>, T), OrthonormalizeError> {
+    let (d0, d1) = (p0 - center, p1 - center);
+    let turn = d0.cross(d1);
+    let frame = match plane {
+        Some(n) => {
+            let at = frame_about(center, n, d0, band)?.motion();
+            geom::Frame::of_motion(&RigidMotion::select_le_zero(
+                turn.dot(n.get()),
+                at.reversed(),
+                at,
+            ))
+        }
+        None => frame_along(center, turn / radius, d0, band)?,
+    };
+    let circle = geom::Circle::new(frame, radius);
+    let end = geom::Conic::azimuth(&circle, p1).near(T::from_f64(core::f64::consts::FRAC_PI_2));
+    Ok((circle, end))
+}
+
 /// The prefer-intrinsic upgrade for one new edge: rebuild the exact
 /// carrier and describe it — over the rim arcs' stored carriers as
 /// well as over the straight trimlines — as the geometry IS: a seam, a
@@ -6224,7 +6270,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         ContactCarrier::Section { .. } | ContactCarrier::Generator
     );
     let plane = match &carrier {
-        ContactCarrier::Section(section) => Some(section.normal.get()),
+        ContactCarrier::Section(section) => Some(section.normal),
         _ => None,
     };
     let transverse = matches!(
@@ -6263,33 +6309,10 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             radius,
             ..
         }) => {
-            // A section lies in the plane normal to the spine at its
-            // centre (a cylinder band's axis where the junction has one,
-            // else a torus band's azimuth there), and its frame is stated
-            // in that plane rather than read off the feet, so its normal is
-            // the stored axis where there is one and a computed direction
-            // otherwise; the feet are projected into that plane, so the
-            // carrier misses them by rounding, which the attachment gate
-            // reads within the band.
-            let flat = |p: Point3<T>| {
-                let d = p - center;
-                match plane {
-                    Some(n) => (d - n * d.dot(n)).normalize(),
-                    None => d.normalize(),
-                }
-            };
-            let (u, w) = (flat(p0), flat(p1));
-            let turn = u.cross(w);
-            let n = match plane {
-                Some(n) if turn.dot(n).lo() < 0.0 => -n,
-                Some(n) => n,
-                None => turn.normalize(),
-            };
-            (
-                Curve3::circle(center, n, radius, u),
-                T::zero(),
-                turn.norm().atan2(u.dot(w)),
-            )
+            let (circle, end) = contact_arc_frame(center, radius, (p0, p1), plane, band).map_err(
+                carrier_frame_refused(BlendSite::Link { edge: link }, EntityId::Edge(edge)),
+            )?;
+            (Curve3::Circle(circle), T::zero(), end)
         }
         // The plan ran the section forward from one foot to the other;
         // the edge runs whichever way its `he_plus` does.
@@ -6639,6 +6662,64 @@ mod tests {
     use super::{BlendNaming, records_rooted};
     use crate::blend::arms::plane_sphere_blend;
     use crate::test_support::{L, cube};
+
+    /// **A contact arc's frame refuses typed where its arc degenerates**:
+    /// a first foot at the centre has no seam (`V`), and with no stored
+    /// axis no normal either, which is read first (`U`), as feet in line
+    /// with the centre have none (`U`); a quarter
+    /// arc clear of both mints, its end a quarter turn, with or without
+    /// the stored axis, turned to the arc's side either way.
+    #[test]
+    fn a_contact_arcs_frame_refuses_a_degenerate_arc_and_mints_a_quarter() {
+        use geom_core::{OrthoAxis, UnitVec3, UnitVec3Error};
+        let band = geom_core::Band::linear(Tol::witness()).expect("the band");
+        let c = Point3::new(0.0_f64, 0.0, 0.0);
+        let (x, y) = (Point3::new(0.1, 0.0, 0.0), Point3::new(0.0, 0.1, 0.0));
+        let refused_under = |r: Result<_, geom_core::OrthonormalizeError>, axis, what: &str| {
+            let e = r.err().unwrap_or_else(|| panic!("{what}: minted"));
+            assert_eq!(e.axis, axis, "{what}: the axis");
+            assert!(
+                matches!(e.error, UnitVec3Error::Degenerate),
+                "{what}: {:?}",
+                e.error
+            );
+        };
+        let z = UnitVec3::exact_z();
+        refused_under(
+            super::contact_arc_frame(c, 0.1, (c, y), Some(z), band),
+            OrthoAxis::V,
+            "foot at the centre",
+        );
+        refused_under(
+            super::contact_arc_frame(c, 0.1, (c, y), None, band),
+            OrthoAxis::U,
+            "foot at the centre, no axis",
+        );
+        let opposite = Point3::new(-0.1, 0.0, 0.0);
+        refused_under(
+            super::contact_arc_frame(c, 0.1, (x, opposite), None, band),
+            OrthoAxis::U,
+            "feet in line",
+        );
+        for (plane, what) in [(Some(z), "on +z"), (Some(-z), "on -z"), (None, "no axis")] {
+            let (circle, end) = super::contact_arc_frame(c, 0.1, (x, y), plane, band)
+                .unwrap_or_else(|e| panic!("{what}: a quarter arc mints: {e:?}"));
+            assert!(
+                (end - core::f64::consts::FRAC_PI_2).abs() < 1e-15,
+                "{what}: end {end}"
+            );
+            let w = circle.frame().axis_unit().get();
+            assert!(
+                w.z > 0.0,
+                "{what}: the normal turned to the arc's side, {w:?}"
+            );
+            let at = geom::Curve3::Circle(circle).eval(end);
+            assert!(
+                (at - y).norm() < 1e-15,
+                "{what}: the arc ends on the second foot, {at:?}"
+            );
+        }
+    }
 
     /// **A chain or corner whose faces lie in two shells refuses as
     /// not intact, at its edge or vertex.** No valid body has such a

@@ -2,12 +2,12 @@
 id: a-profile-has-no-free-move
 kind: issue
 title: viewer: a profile cannot be free-moved, so one drawn on the origin hides under whatever sits there
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
-branch: vgeom/ev-free-profile-frame
-pr: 7773
+closed: 2026-11-30
+branch: vgeom/free-profile-frame
 ---
 
 **Ev reported this** (in chat, 2026-11-22): "it'd be cool to have 'free move' for profiles so that they can be visible even if something's on the origin".
@@ -37,3 +37,8 @@ profile, keyed by that space or that profile node. The row is now a
 build: a free profile gets a frame of its own (no witness in the saved
 layout; dropped when the node is deleted or undone past, or when an
 edit draws it on a frame), and `AdmissionFault::InNoSpace` retires.
+
+## Closed (2026-11-30)
+
+`vgeom/free-profile-frame`. Free-move frames are keyed by `display::FrameKey`, a shown space or a free profile node (`world::is_free_profile`: a profile in no space), and the held frames, the gesture, `frame_check` and its one standing rule (`frame_standing`), the prune, the view and the saved layout all key by it. A pick on a free profile opens the probe on the profile itself and moves its outline alone; a profile drawn on a frame still moves its space; the world is still refused. Draw and pick read the profile's frame through `DisplayView::outline`, and the edit preview through the same map (`DisplayView::outline_map`), which fixes the frame half of `an-edited-profile-in-a-moved-space-is-previewed-where-it-stood`. The frame is dropped, said, when the node is deleted or undone past (`NoSuchNode`) or is drawn on a frame in a space (`AdmissionFault::DrawnOnAFrame`). No edit door reaches that last case today: a profile's frame is fixed at its insert (`EditProfile` writes loops only), so it is held by a test of the rule and of a restore rather than of an edit. A saved profile frame carries no witness and is restored while the node is live and a free profile. `AdmissionFault::InNoSpace` retired. Ev's PR 7793 ruling (DI5: nothing is free-moved outside the session box) is built in the same PR: a preview past the box is refused `DisplayFault::PastSessionBox`. Residue: `a-frame-written-without-a-gesture-is-not-asked-the-session-box`.
+
