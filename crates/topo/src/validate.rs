@@ -17999,23 +17999,24 @@ mod tests {
         /// `P → Q_C'`) are arcs of. `qe`, `qc`: the far ends' heights at
         /// `x = ±5`.
         pub(super) fn pinched(
+            xf: f64,
             qe: f64,
-            qc: f64,
+            qc: (f64, f64),
             c_center: Point3<f64>,
             arc_e: impl Fn(&mut Body<f64>, EdgeKey, Tol),
             tol: Tol,
         ) -> Body<f64> {
             let p = Point3::new(0.0, 0.0, 0.0);
-            let stand_in = Point3::new(0.0, -0.3, 0.0);
+            let stand_in = Point3::new(0.0, -2.5, 0.0);
             let poly = [
                 p,
-                Point3::new(5.0, qe, 0.0),
-                Point3::new(5.0, qc, 0.0),
+                Point3::new(xf, qe, 0.0),
+                Point3::new(xf, qc.0, 0.0),
                 stand_in,
-                Point3::new(-5.0, qc, 0.0),
-                Point3::new(-5.0, -1.0, 0.0),
-                Point3::new(6.0, -1.0, 0.0),
-                Point3::new(6.0, 1.5, 0.0),
+                Point3::new(-xf, qc.1, 0.0),
+                Point3::new(-xf, -3.0, 0.0),
+                Point3::new(xf + 1.0, -3.0, 0.0),
+                Point3::new(xf + 1.0, 1.5, 0.0),
                 Point3::new(0.0, 1.5, 0.0),
             ];
             let mut body = Body::<f64>::new();
@@ -18067,8 +18068,8 @@ mod tests {
                 let (s, t) = edge_endpoints(&body, he).unwrap();
                 let at_p = |q: Point3<f64>| q.distance(p) < 1e-12;
                 let far = if at_p(s) { t } else { s };
-                if (at_p(s) || at_p(t)) && (far.x.abs() - 5.0).abs() < 1e-12 {
-                    if far.x > 0.0 && (far.y - qe).abs() < 1e-15 && qe != qc {
+                if (at_p(s) || at_p(t)) && (far.x.abs() - xf).abs() < 1e-12 {
+                    if far.x > 0.0 && far.y == qe {
                         arc_e(&mut body, e, tol);
                     } else {
                         recarry_as_arc(&mut body, e, c_center, tol);
@@ -18177,8 +18178,9 @@ mod tests {
                 h_e(5.0) - h_c(5.0)
             );
             let body = pinched(
+                5.0,
                 h_e(5.0),
-                h_c(5.0),
+                (h_c(5.0), h_c(5.0)),
                 Point3::new(0.0, r, 0.0),
                 |b, e, tol| recarry_ellipse(b, e, Point3::new(0.0, 1.0, 0.0), (10.0, 1.0), tol),
                 tol,
@@ -18190,8 +18192,9 @@ mod tests {
             let r2 = 1.0 / (0.01 - delta);
             let h_c2 = |x: f64| r2 - (r2 * r2 - x * x).sqrt();
             let control = pinched(
+                5.0,
                 h_e(5.0),
-                h_c2(5.0),
+                (h_c2(5.0), h_c2(5.0)),
                 Point3::new(0.0, r2, 0.0),
                 |b, e, tol| recarry_ellipse(b, e, Point3::new(0.0, 1.0, 0.0), (10.0, 1.0), tol),
                 tol,
@@ -18231,7 +18234,18 @@ mod tests {
                 "R2PROBE tilt: circle over E at most {worst:e}; E over circle at x=0.9: {:e}",
                 h_e(0.9) - h_c(0.9)
             );
-            let _ = (c, tol);
+            let body = pinched(
+                0.9,
+                h_e(0.9),
+                (h_c(0.9), h_c(-0.9)),
+                c,
+                |b, e, tol| recarry_as_arc(b, e, Point3::new(0.0, -2.0, 0.0), tol),
+                tol,
+            );
+            let words = pinch_words(&body, tol);
+            eprintln!("R2PROBE tilt: check 9 says {words:?}");
+            assert!(worst < 2e-12, "the circle never stands a band inside the corner");
+            assert_eq!(words, Vec::<String>::new(), "a valid pinch to the band");
         }
     }
 }
