@@ -2391,16 +2391,16 @@ fn distance_to(p: Point3<f64>, tri: &[Point3<f64>; 3]) -> f64 {
 /// CLOSED triangle at `t ≥ 0`, or `None`.
 ///
 /// **Whether the ray meets the triangle is the ray's side of each
-/// edge**, the orientation `dir · ((p − o) × (q − o))` of the ray's line
-/// about the edge `p → q`: the ray meets the closed triangle where no
-/// two disagree in sign. The test reads each edge alone, so a triangle
+/// edge**, the sign of the orientation `dir · ((p − o) × (q − o))` of
+/// the ray's line about the edge `p → q`, read exactly ([`side_of`]):
+/// the ray meets the closed triangle where no two disagree. Exact signs
+/// make the verdict the real one for the `f64` ray in hand: a triangle
 /// relabelled by a rotation or a reflection of its corners gets the
-/// same verdict, and two triangles sharing an edge compute that edge's
-/// orientation as exact negatives of each other, so a ray down it is on
-/// both or between neither. It meets the triangle at any slope; a ray
-/// lying exactly in the triangle's plane (all three orientations zero)
-/// crosses nothing there, and the triangle's edges and neighbours
-/// answer for it.
+/// same verdict, a ray down an edge two triangles share is on both or
+/// between neither, and a ray through a vertex meets the triangles of
+/// its fan. It meets the triangle at any slope; a ray lying exactly in
+/// the triangle's plane (all three orientations zero) crosses nothing
+/// there, and the triangle's edges and neighbours answer for it.
 ///
 /// **Where it meets the triangle is a point of the triangle**
 /// ([`crossed`]), and the parameter is that point's along the ray.
@@ -2428,27 +2428,25 @@ pub fn ray_triangle_from(
 
 /// **The crossing as a point of the triangle, and its parameter.**
 ///
-/// **Each edge's orientation is read from the ray's point nearest that
-/// edge's lesser endpoint** ([`lesser`]), not from the ray's origin.
+/// Whether it crosses is the three exact sides ([`side_of`]). Where it
+/// does, each corner's weight is the orientation about the edge
+/// opposite it, **read beside that edge**: from the ray's point nearest
+/// the edge's lesser endpoint ([`lesser`]), not from the ray's origin.
 /// The orientation is the same at every point of the ray's line, but
 /// its rounding is the size of the vectors it crosses: read from a far
 /// origin it rounds by the square of the origin's distance over the
-/// edge's length, which can put the ray on the wrong side of an edge it
-/// passes well clear of. Read beside the edge, it rounds by the edge's
-/// own size. Two triangles sharing an edge read it from the same point,
-/// bit for bit, since that point is a function of the edge and the ray
-/// alone; so they compute its orientation as exact negatives, and the
-/// test stays watertight.
+/// edge's length, read beside the edge by the edge's own size. A weight
+/// whose exact side is on the edge is zero, and one whose `f64` reading
+/// has the other sign from its exact side is clamped to zero.
 ///
-/// On the crossing arm the three orientations share a sign, and each is
-/// the barycentric weight of the corner opposite its edge: the point is
-/// `Σ (wᵢ / Σw) · cornerᵢ`, a convex combination of the corners, so it
-/// lies on the triangle at every slope, and its only division is a
-/// weight over the sum that bounds it. The parameter is that point's
-/// along the ray. The corners are read in one order ([`canonical`]), so
-/// every labelling of a triangle answers one point. Whether the
-/// crossing is ahead of `from` is the side of the plane the ray's point
-/// at `from` is on, so a ray starting on a triangle crosses it at `t = 0`.
+/// The point is `Σ (wᵢ / Σw) · cornerᵢ`, a convex combination of the
+/// corners, so it lies on the triangle at every slope, and its only
+/// division is a weight over the sum that bounds it. The parameter is
+/// that point's along the ray. The corners are read in one order
+/// ([`canonical`]), so every labelling of a triangle answers one point.
+/// Whether the crossing is ahead of `from` is the side of the plane the
+/// ray's point at `from` is on, so a ray starting on a triangle crosses
+/// it at `t = 0`.
 fn crossed(ray: &Ray, tri: &[Point3<f64>; 3], from: f64) -> Option<(f64, Point3<f64>)> {
     let [a, b, c] = canonical(tri);
     let d = ray.dir;
@@ -2457,28 +2455,45 @@ fn crossed(ray: &Ray, tri: &[Point3<f64>; 3], from: f64) -> Option<(f64, Point3<
     if !(nn > 0.0 && nn.is_finite() && dd > 0.0 && dd.is_finite()) {
         return None;
     }
-    // The orientation of the ray's line about the edge `p → q`, read
-    // from the ray's point nearest the edge's lesser endpoint.
-    let side = |p: Point3<f64>, q: Point3<f64>| {
+    // Which side of each edge `p → q` the ray's line passes, exactly
+    // ([`side_of`]); and each corner's weight, the orientation about the
+    // edge opposite it read beside that edge.
+    let sides = [
+        side_of(ray, b, c)?,
+        side_of(ray, c, a)?,
+        side_of(ray, a, b)?,
+    ];
+    let sign = if sides.iter().all(|&s| s >= 0) {
+        1
+    } else if sides.iter().all(|&s| s <= 0) {
+        -1
+    } else {
+        return None;
+    };
+    if sides == [0, 0, 0] {
+        // The ray lies in the triangle's plane.
+        return None;
+    }
+    let near = |p: Point3<f64>, q: Point3<f64>| {
         let low = lesser(p, q);
         let o = ray.origin + d * ((low - ray.origin).dot(d) / dd);
         d.dot((p - o).cross(q - o))
     };
-    // Each corner's weight: the orientation about the edge opposite it.
-    let w = [side(b, c), side(c, a), side(a, b)];
-    let sign = if w.iter().all(|&w| w >= 0.0) {
-        1.0
-    } else if w.iter().all(|&w| w <= 0.0) {
-        -1.0
-    } else {
-        return None;
-    };
-    let w = w.map(|w| sign * w);
-    let sum = w[0] + w[1] + w[2];
-    let weighed = sum > 0.0;
-    if !weighed {
-        // All three zero: the ray lies in the triangle's plane.
-        return None;
+    let read = [near(b, c), near(c, a), near(a, b)];
+    let signed = f64::from(sign);
+    let mut w = [0.0; 3];
+    for i in 0..3 {
+        if sides[i] * sign > 0 {
+            w[i] = (signed * read[i]).max(0.0);
+        }
+    }
+    let mut sum = w[0] + w[1] + w[2];
+    if sum == 0.0 {
+        // Every weight read beside its edge rounded to nothing while an
+        // exact side is off its edge: the corners off their edges share
+        // the crossing equally, a point of the triangle.
+        w = sides.map(|s| if s * sign > 0 { 1.0 } else { 0.0 });
+        sum = w[0] + w[1] + w[2];
     }
     let point = a + (b - a) * (w[1] / sum) + (c - a) * (w[2] / sum);
     let t = (point - ray.origin).dot(d) / dd;
@@ -2489,6 +2504,20 @@ fn crossed(ray: &Ray, tri: &[Point3<f64>; 3], from: f64) -> Option<(f64, Point3<
     let height = n.dot(a - ray.origin) - from * slope;
     let ahead = slope == 0.0 || height == 0.0 || (height > 0.0) == (slope > 0.0);
     (ahead && t.is_finite()).then_some((t, point))
+}
+
+/// **Which side of the edge `p → q` the ray's line passes, exactly**:
+/// the sign of `dir · ((p − o) × (q − o))`, `o` the ray's origin, in
+/// real arithmetic on the `f64` inputs
+/// ([`geom_core::exact::line_side`]). Swapping `p` and `q` negates that
+/// value exactly, so two triangles sharing an edge read opposite sides
+/// of it, and the sides about one vertex are the one exact line's, so a
+/// ray through a vertex meets its fan. `None` where the exact value is
+/// out of reach.
+fn side_of(ray: &Ray, p: Point3<f64>, q: Point3<f64>) -> Option<i8> {
+    let arr = |x: Point3<f64>| [x.x, x.y, x.z];
+    let dir = [ray.dir.x, ray.dir.y, ray.dir.z];
+    geom_core::exact::line_side(dir, arr(ray.origin), arr(p), arr(q)).map(|o| o as i8)
 }
 
 /// The lesser of two corners in [`canonical`]'s order.
@@ -3021,6 +3050,156 @@ mod tests {
                 [a, b, c],
                 fuzz::replay()
             );
+        }
+    }
+
+    /// **The exact oracle on integer coordinates**: whether the ray
+    /// `o + t·d`, `t ≥ 0`, meets the closed triangle, by the signs of the
+    /// three edge orientations and of the plane side, in `i128`.
+    fn exactly_met(o: [i128; 3], d: [i128; 3], [a, b, c]: [[i128; 3]; 3]) -> bool {
+        let sub = |p: [i128; 3], q: [i128; 3]| [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+        let cross = |u: [i128; 3], v: [i128; 3]| {
+            [
+                u[1] * v[2] - u[2] * v[1],
+                u[2] * v[0] - u[0] * v[2],
+                u[0] * v[1] - u[1] * v[0],
+            ]
+        };
+        let dot = |u: [i128; 3], v: [i128; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+        let side = |p, q| dot(d, cross(sub(p, o), sub(q, o))).signum();
+        let sides = [side(b, c), side(c, a), side(a, b)];
+        let one_signed = sides.iter().all(|&s| s >= 0) || sides.iter().all(|&s| s <= 0);
+        let n = cross(sub(b, a), sub(c, a));
+        let (height, slope) = (dot(n, sub(a, o)).signum(), dot(n, d).signum());
+        let ahead = slope == 0 || height == 0 || height == slope;
+        one_signed && sides != [0, 0, 0] && ahead
+    }
+
+    /// The `f64` point of integer coordinates, exactly.
+    fn float(p: [i128; 3]) -> Point3<f64> {
+        #[allow(clippy::cast_precision_loss)]
+        let f = |x: i128| {
+            let y = x as f64;
+            assert_eq!(y as i128, x, "{x} is not an f64");
+            y
+        };
+        Point3::new(f(p[0]), f(p[1]), f(p[2]))
+    }
+
+    /// Asserts `ray_triangle` meets exactly the triangles the exact
+    /// oracle meets, and answers how many those are.
+    fn meets_as_the_oracle(
+        o: [i128; 3],
+        d: [i128; 3],
+        tris: &[[[i128; 3]; 3]],
+        what: &str,
+    ) -> usize {
+        let dir = float(d);
+        let ray = Ray {
+            origin: float(o),
+            dir: Vec3::new(dir.x, dir.y, dir.z),
+        };
+        let mut met = 0;
+        for &tri in tris {
+            let exact = exactly_met(o, d, tri);
+            let got = ray_triangle(&ray, &tri.map(float)).is_some();
+            assert_eq!(got, exact, "{what}: o={o:?} d={d:?} onto {tri:?}");
+            met += usize::from(exact);
+        }
+        met
+    }
+
+    /// **A ray through a cube's corner meets the triangles at it**: the
+    /// unit cube's three faces at `(1, 1, 1)`, each split along either
+    /// diagonal, and rays from integer origins through the corner —
+    /// among them `o = (2, 0, 0)`, `d = (−2, 2, 2)`, which read each edge
+    /// beside it at `f64` slipped between the triangles of the corner's
+    /// fan. Every triangle answers as the exact oracle does, and the
+    /// corner is met.
+    #[test]
+    fn a_ray_through_a_cube_corner_meets_the_triangles_at_it() {
+        let faces = [
+            [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]],
+            [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]],
+            [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]],
+        ];
+        let mut tris = Vec::new();
+        for [p, q, r, s] in faces {
+            tris.extend([[p, q, r], [p, r, s], [p, q, s], [q, r, s]]);
+        }
+        for o in [[2, 0, 0], [3, -1, 2], [2, 2, 3], [-1, 3, 2], [5, 4, 2]] {
+            let d = [1 - o[0], 1 - o[1], 1 - o[2]].map(|x| 2 * x);
+            let met = meets_as_the_oracle(o, d, &tris, "a cube corner");
+            assert!(met > 0, "the corner is met: o={o:?}");
+        }
+    }
+
+    /// The six corners of a fan about `v`, `r` out, tilted by `tilt`.
+    fn fan(v: [i128; 3], r: i128, tilt: [i128; 6]) -> Vec<[[i128; 3]; 3]> {
+        let ring: Vec<[i128; 3]> = [(2, 0), (1, 2), (-1, 2), (-2, 0), (-1, -2), (1, -2)]
+            .iter()
+            .zip(tilt)
+            .map(|(&(x, y), z)| [v[0] + x * r, v[1] + y * r, v[2] + z])
+            .collect();
+        (0..6).map(|i| [v, ring[i], ring[(i + 1) % 6]]).collect()
+    }
+
+    /// **A ray through a fan's vertex meets the fan**: six triangles
+    /// about a vertex some millions of units out, rays from origins a
+    /// thousand times farther through the vertex exactly, at integer
+    /// coordinates whose orientations are past `f64`'s 53 bits. Every
+    /// triangle answers as the exact oracle does, and the fan is met.
+    #[test]
+    fn a_ray_through_a_fans_vertex_meets_the_fan() {
+        let v = [3_000_001, -2_000_003, 1_000_007];
+        let tilts = [
+            [5, -3, 7, -2, 4, -6],
+            [0, 0, 0, 0, 0, 0],
+            [100_003, -70_001, 90_007, -30_011, 50_021, -80_009],
+        ];
+        let origins = [
+            [3_000_001_337, 2_100_000_123, -4_000_000_457],
+            [-1_234_567_891, -2_000_003, 7_654_321_099],
+            [999_999_937, 1_000_000_007, 1_000_000_009],
+        ];
+        for tilt in tilts {
+            let tris = fan(v, 1_000_003, tilt);
+            for o in origins {
+                let d = [v[0] - o[0], v[1] - o[1], v[2] - o[2]];
+                let met = meets_as_the_oracle(o, d, &tris, "a fan's vertex");
+                assert!(met > 0, "the fan is met: o={o:?} tilt={tilt:?}");
+            }
+        }
+    }
+
+    /// **A ray along a shared edge's line meets neither triangle**: it
+    /// lies in both triangles' planes, so every orientation is exactly
+    /// zero. Origins far out on the line through the edge's two
+    /// endpoints, at integer coordinates past `f64`'s 53 bits.
+    #[test]
+    fn a_ray_along_a_shared_edges_line_meets_neither_triangle() {
+        let (p, q) = (
+            [3_000_001, -2_000_003, 1_000_007],
+            [3_700_013, -1_100_029, 1_900_031],
+        );
+        let e = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+        for (left, right) in [
+            (
+                [2_000_017, 1_000_003, 9_000_011],
+                [5_000_003, -5_000_011, -3_000_019],
+            ),
+            (
+                [3_300_007, -1_500_001, 1_450_003],
+                [3_400_009, -1_600_007, 1_450_029],
+            ),
+        ] {
+            let tris = [[p, q, left], [q, p, right]];
+            for k in [-1_000, -997, 1_001, 2_003] {
+                let o = [p[0] + k * e[0], p[1] + k * e[1], p[2] + k * e[2]];
+                let d = if k < 0 { e } else { e.map(|x| -x) };
+                let met = meets_as_the_oracle(o, d, &tris, "a shared edge's line");
+                assert_eq!(met, 0, "the line lies in both planes: o={o:?}");
+            }
         }
     }
 

@@ -549,6 +549,64 @@ pub fn triple_product(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> Expansion {
     out
 }
 
+/// **Which side of the segment `p → q` the line `o + t·dir` passes**:
+/// the sign of `dir · ((p − o) × (q − o))` in real arithmetic on the
+/// `f64` inputs, as an [`Ordering`](core::cmp::Ordering) against zero.
+///
+/// Filtered as Shewchuk's `orient3d` is: the determinant is evaluated
+/// at `f64` on the rounded differences, and its sign is taken where the
+/// value clears the a-priori bound `(7 + 56u)·u` times the permanent
+/// (the sum of the absolute values of its six products), `u = 2⁻⁵³`
+/// (Shewchuk 1997, `o3derrboundA`). The direction's row is not a
+/// difference here, which only removes error. Otherwise the sign is the
+/// exact expansion's, `[dir, p, q] − [dir, p, o] − [dir, o, q]`
+/// ([`triple_product`]).
+///
+/// Swapping `p` and `q` negates the value exactly, so the answer is
+/// [`Ordering::reverse`](core::cmp::Ordering::reverse)d. `None` where
+/// the expansion is not finite (a product overflowed); the one loss
+/// inside the range is a product's residual below the normal range,
+/// which no coordinate within `2^±300` reaches.
+#[must_use]
+pub fn line_side(
+    dir: [f64; 3],
+    o: [f64; 3],
+    p: [f64; 3],
+    q: [f64; 3],
+) -> Option<core::cmp::Ordering> {
+    use core::cmp::Ordering;
+    let u = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+    let v = [q[0] - o[0], q[1] - o[1], q[2] - o[2]];
+    let det = dir[0] * (u[1] * v[2] - u[2] * v[1])
+        + dir[1] * (u[2] * v[0] - u[0] * v[2])
+        + dir[2] * (u[0] * v[1] - u[1] * v[0]);
+    let permanent = dir[0].abs() * ((u[1] * v[2]).abs() + (u[2] * v[1]).abs())
+        + dir[1].abs() * ((u[2] * v[0]).abs() + (u[0] * v[2]).abs())
+        + dir[2].abs() * ((u[0] * v[1]).abs() + (u[1] * v[0]).abs());
+    let half_ulp = f64::EPSILON / 2.0;
+    let bound = permanent * half_ulp * (7.0 + 56.0 * half_ulp);
+    if det.is_finite() && bound.is_finite() {
+        if det > bound {
+            return Some(Ordering::Greater);
+        }
+        if det < -bound {
+            return Some(Ordering::Less);
+        }
+    }
+    let mut exact = triple_product(dir, p, q);
+    exact.add_expansion(&triple_product(dir, p, o).negated());
+    exact.add_expansion(&triple_product(dir, o, q).negated());
+    if !exact.is_finite() {
+        return None;
+    }
+    Some(
+        exact
+            .components()
+            .last()
+            .map_or(Ordering::Equal, |top| top.total_cmp(&0.0)),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Expansion, two_sum};
@@ -591,6 +649,48 @@ mod tests {
             shrank |= c.components().len() < e.components().len();
         }
         assert!(shrank, "no draw had anything to compress");
+    }
+
+    /// **The filter answers the expansion's sign** ([`super::line_side`]):
+    /// lines through or within a few ulps of a segment's line, far out
+    /// and near, read the sign the exact expansion has, and a swapped
+    /// segment reads the reverse.
+    #[test]
+    fn a_lines_side_of_a_segment_is_the_exact_sign() {
+        use super::{line_side, triple_product};
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            #[allow(clippy::cast_precision_loss)]
+            let x = (seed >> 11) as f64 / (1u64 << 53) as f64;
+            x - 0.5
+        };
+        let mut off_the_line = [0usize; 2];
+        for k in 0..4000 {
+            let far = 10f64.powi(k % 7 * 2);
+            let p = [next(), next(), next()];
+            let q = [next(), next(), next()];
+            let s = next();
+            // A point of the segment's line, nudged by an ulp or so.
+            let on =
+                [0, 1, 2].map(|i| p[i] + (q[i] - p[i]) * s + next() * 1e-16 * f64::from(k % 3));
+            let dir = [next(), next(), next()];
+            let o = [0, 1, 2].map(|i| on[i] - dir[i] * far);
+            let mut exact = triple_product(dir, p, q);
+            exact.add_expansion(&triple_product(dir, p, o).negated());
+            exact.add_expansion(&triple_product(dir, o, q).negated());
+            let want = exact
+                .components()
+                .last()
+                .map_or(core::cmp::Ordering::Equal, |top| top.total_cmp(&0.0));
+            let got = line_side(dir, o, p, q);
+            assert_eq!(got, Some(want), "{dir:?} {o:?} {p:?} {q:?}");
+            assert_eq!(line_side(dir, o, q, p), Some(want.reverse()));
+            off_the_line[usize::from(want.is_eq())] += 1;
+        }
+        assert!(off_the_line[0] > 0, "every draw was on the line");
     }
 
     /// **The estimate sums from the smallest component**
