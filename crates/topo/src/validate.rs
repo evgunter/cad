@@ -10733,6 +10733,11 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
             geom_core::k_stats::checking(|| validate_geometric_certificate(&body, tol))?
                 .into_parts(),
         );
+        if std::env::var_os("TMP_GATE").is_some()
+            && let Ok(band) = linear_band(tol)
+        {
+            crate::clearance::tmp_gate(&body, band);
+        }
         Ok(Self {
             body,
             sign,

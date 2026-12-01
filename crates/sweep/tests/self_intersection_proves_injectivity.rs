@@ -8856,3 +8856,27 @@ fn tmp_trace_leg() {
     let body = split_cone::<f64>(BASE_CUT_UPRIGHT, SplitPose::AsBuilt);
     eprintln!("[T] verdict {}", door_class(&body));
 }
+
+#[test]
+fn tmp_probe_stuck() {
+    fn show<T: Scalar + geom_core::Certifies>(what: &str, body: &Body<T>) {
+        let at = std::time::Instant::now();
+        let r = door(body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
+        let v = format!("{:?}", r.verdict);
+        eprintln!("[S] {what}: {} | splits {} | {} ms", v.chars().take(90).collect::<String>(), r.receipt.splits, at.elapsed().as_millis());
+    }
+    for (name, cut) in [("near-flat", BASE_CUT_NEAR_FLAT), ("near-flat off grid", BASE_CUT_NEAR_FLAT_OFF_GRID), ("upright", BASE_CUT_UPRIGHT), ("upright off grid", BASE_CUT_UPRIGHT_OFF_GRID), ("wrapped", BASE_CUT_WRAPPED), ("beside the wrap", BASE_CUT_BESIDE_THE_WRAP), ("wall cut", WALL_CUT), ("wall cut off grid", WALL_CUT_OFF_GRID), ("cap cut", CAP_CUT)] {
+        for pose in SPLIT_POSES {
+            show(&format!("{name} {pose:?} f64"), &split_cone::<f64>(cut, pose));
+            show(&format!("{name} {pose:?} Interval"), &split_cone::<Interval>(cut, pose));
+        }
+    }
+    for cut in [(1.0, 0.4, 0.0), (1.0, 0.4, 0.7), (1.02, 0.5, 0.7), (0.97, 0.3, 1.3)] {
+        for above in [true, false] {
+            show(&format!("pencil {cut:?} {above} f64"), &pencil_cut::<f64>(cut, above).unwrap());
+            if let Ok(b) = pencil_cut::<Interval>(cut, above) {
+                show(&format!("pencil {cut:?} {above} Interval"), &b);
+            }
+        }
+    }
+}
