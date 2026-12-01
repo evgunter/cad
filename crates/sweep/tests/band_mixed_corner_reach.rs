@@ -264,10 +264,6 @@ fn the_short_and_close_witnesses_build<T: Scalar + topo::CertifiedPolicy>() {
     let (body, edges) = inset_boss::<T>(0.25);
     for verb in VERBS {
         let what = "an inset boss 0.25 tall";
-        // At the tightest Interval row too: its sections' shared row's
-        // touch escalated there until the planar lane read its crossings
-        // through `cross` (GERM U4c;
-        // `work/band/every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12.md`).
         let truth = -verb.flush(S, (0.25, 1.0, 1.0));
         builds(&body, &edges, (verb, S), (truth, 1), what);
     }
@@ -546,10 +542,9 @@ fn a_feature_in_what_the_patch_leaves_as_it_was_refuses_as_a_bound() {
 }
 
 /// **The inset witness's fillet at every ε row**, fast enough for the
-/// per-PR gate: the boss `0.25` tall fillets at `Interval` to tier 3 at
-/// every ε (its closed form is the slow rows'). At the tightest row its
-/// sections escalated their shared row's touch until the planar lane read
-/// its crossings through `cross` (GERM U4c): there it builds too, tier 3.
+/// per-PR gate: the boss `0.25` tall fillets at `Interval` to tier 3
+/// at every row, the tightest included (its closed form is the slow
+/// rows').
 #[test]
 fn the_inset_witness_fillets_or_escalates_at_every_eps_row() {
     let (body, edges) = inset_boss::<Interval>(0.25);

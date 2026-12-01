@@ -425,8 +425,24 @@ pub(crate) fn face_reach_from<T: Decide>(
     at: Point3<T>,
     band: Band,
 ) -> Result<geom_core::Lever<T>, FaceUncovered> {
+    face_ball_about(body, face, at, band).map(geom_brep::ExtentBall::lever)
+}
+
+/// **The ball about `at` holding `face`**: out to its cover's far
+/// distance from `at` ([`face_cover`], [`Cover::distance_range`]), the
+/// region [`face_reach_from`] levers at.
+///
+/// # Errors
+///
+/// [`FaceUncovered`], as [`face_cover`].
+pub(crate) fn face_ball_about<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    at: Point3<T>,
+    band: Band,
+) -> Result<geom_brep::ExtentBall<T>, FaceUncovered> {
     let cover = face_cover(body, face, band)?;
-    Ok(geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever())
+    Ok(geom_brep::ExtentBall::of_cover_from(Some(&cover), at))
 }
 
 /// **How far `face`'s boundary reaches from `pivot`, from below**: the
@@ -809,7 +825,9 @@ fn sphere_window<T: Decide>(
     });
     let patch = |u_ref: Vec3<T>, u: Option<ParamWindow<T>>| {
         Cover::patch(
-            &geom::Frame::new(center, unit.get(), u_ref),
+            &geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                center, unit, u_ref,
+            )),
             (T::zero(), *radius),
             u,
             lat,
@@ -1313,9 +1331,11 @@ pub(crate) fn edge_cover_over<T: SpanLocate>(
 }
 
 /// **The carrier's half of an edge's cover**: its cover over the span
-/// ([`geom::Curve3::cover_over`]), with no ends. The one place topo
-/// reads a carrier over an edge's span; [`edge_cover_over`] hulls it
-/// with the ends. Read alone by a reader that holds a lifted carrier and
+/// ([`geom::Curve3::cover_over`]), with no ends; [`edge_cover_over`]
+/// hulls it with the ends. Topo's readers of a carrier over a span come
+/// through here, but for two production sites that read `cover_over`
+/// directly: `boolean::zip`'s one-vertex seam (the ball of its span) and
+/// `rim_wedge`'s rim (a whole turn of its circle). Read alone by a reader that holds a lifted carrier and
 /// span with no edge record behind them (`cell_region`'s boundary arcs,
 /// through `splitting::containment::arc_distance_floor`, and the
 /// clearance sweep's face boundary, `clearance::boundary_of`), which

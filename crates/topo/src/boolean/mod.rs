@@ -6645,7 +6645,7 @@ impl std::error::Error for BooleanError {}
 /// use geom_core::Tol;
 /// use topo::{AtRestBody, Body, BooleanOp, boolean_reduce};
 ///
-/// let body = topo::finish(Body::<f64>::new(), Tol::witness()).unwrap();
+/// let body = topo::finish(topo::Built::of(Body::<f64>::new()), Tol::witness()).unwrap();
 /// let _ = boolean_reduce(BooleanOp::Union, &body, &body, Tol::witness());
 /// ```
 ///
@@ -6670,7 +6670,7 @@ impl std::error::Error for BooleanError {}
 /// use geom_core::Tol;
 /// use topo::{AtRestBody, Body, BooleanOp, boolean_reduce};
 ///
-/// let body = topo::finish(Body::<f64>::new(), Tol::witness()).unwrap();
+/// let body = topo::finish(topo::Built::of(Body::<f64>::new()), Tol::witness()).unwrap();
 /// let _ = boolean_reduce(BooleanOp::Union, &body, &body, Tol::witness());
 /// ```
 ///

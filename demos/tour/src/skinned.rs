@@ -585,7 +585,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // half-width of 1e-9 m³ over the prism's ~25 m² is a mean
     // displacement under ε, so it asks for the finest width offered, ε,
     // and the bound reads where the faces' own floor falls.
-    let finest = pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(tol.eps()));
+    let finest = pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(tol.eps()))
+        .within(crate::BUDGET);
     let prism_props =
         pncad::topo::mass_properties(&crate::booleans::at_rest(&prism, tol), tol, finest)
             .expect("the prism has a volume");

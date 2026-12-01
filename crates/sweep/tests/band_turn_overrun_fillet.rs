@@ -680,14 +680,9 @@ type IntervalCase = (String, Body<f64>, Body<Interval>, [EdgeKey; 2]);
 /// **At the certified scalar**: the leaning prism at `±0.5` and `±1`
 /// (the bracket's corners) and the skewed box at `Interval` build,
 /// tier-3 valid and naming total, the volume enclosure bracketing the
-/// oracle.
-///
-/// The skewed box builds at every ε. At ε 1e-12 its pcurve re-mint after
-/// surgery escalated `pcurve_envelope`, margin in `(1.15e-12, 1.3e-12]`
-/// (measured 1.234e-12), from a frame built at Interval from bracket
-/// inputs (fork 274), until the planar lane read the surgery's plane
-/// crossings off the carrier through `cross` (GERM U4c), where the margin
-/// no longer falls in band.
+/// oracle, at every ε row: the fillet's frames are minted keeping the
+/// edge's decided direction, so nothing is squared over the bracketed
+/// corner.
 #[test]
 fn the_overrun_carves_at_the_certified_scalar() {
     use crate::common::interval::iv;

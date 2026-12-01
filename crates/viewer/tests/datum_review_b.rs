@@ -91,7 +91,7 @@ fn b_a_datum_in_a_space_shown_through_a_copy_is_drawn_where_the_copy_is() {
 fn b_a_datum_is_no_body_of_the_picture_or_the_product() {
     let tol = Tol::witness();
     let (session, _, datum) = mated_datum(tol, None);
-    let picture = viewer::world::Picture::of(session.doc());
+    let picture = viewer::world::Picture::of(session.doc(), &session.run_standing());
     assert!(
         !picture
             .drawn
