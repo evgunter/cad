@@ -2557,7 +2557,11 @@ pub(crate) enum Exempt<'r> {
     /// coaxial circle ([`geom_brep::coaxial_tangent`]): the circle is every
     /// point the two carriers share, each carrier in one closed side of
     /// the other, so the faces touch there and cross nowhere, and no
-    /// interior point of either lies past the other's carrier.
+    /// interior point of either lies past the other's carrier. That
+    /// leans on the sweep having recorded or refused every edge within
+    /// the band of the other carrier beside the circle, so a pair whose
+    /// torus face has a straight edge of the other operand within reach
+    /// is not answered ([`line_beside_a_torus`]).
     NoCrossings {
         /// The `Rest` pairs.
         rest: &'r [(FaceKey, FaceKey)],
@@ -2770,7 +2774,13 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 .held((a, fa), (b, fb))
                 .is_some_and(super::section_cert::lone_tangent_parallel)
         })
-        .chain(evidence.circles.iter().copied())
+        .chain(
+            evidence
+                .circles
+                .iter()
+                .copied()
+                .filter(|&(fa, fb)| !line_beside_a_torus((a, fa), (b, fb), band)),
+        )
         .collect();
     section_pairs(
         a,
@@ -2786,6 +2796,45 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         |fa, fb| evidence.events.contains(&(fa, fb)),
         false,
     )
+}
+
+/// **Whether a torus face of the pair has a straight edge of the other
+/// operand within reach**: the edge's cover stands, by its lower bound,
+/// no farther from the torus's core circle than the minor radius and the
+/// sweep's pad, or has no cover. A glued coaxial circle answers its pair
+/// only where the sweep recorded or refused every edge that comes within
+/// the band of the other carrier beside the circle, and the line × torus
+/// root door answers a silent miss on a line within the band of a torus
+/// (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`):
+/// such a pair keeps its section's refusal.
+fn line_beside_a_torus<T: Decide + Bounds>(
+    (a, fa): (&Body<T>, FaceKey),
+    (b, fb): (&Body<T>, FaceKey),
+    band: Band,
+) -> bool {
+    let pad = crate::boxes::sweep_pad(band);
+    [(a, fa, b), (b, fb, a)]
+        .into_iter()
+        .any(|(body, face, other)| {
+            let geom::Surface::Torus {
+                frame,
+                major_radius,
+                minor_radius,
+            } = body.proven_face(face).expect_described()
+            else {
+                return false;
+            };
+            let core = geom::cover::Around::Circle(geom::cover::Core {
+                axis: frame.axis_line(),
+                radius: *major_radius,
+            });
+            other.edges().any(|(e, _)| {
+                crate::census::edge_is_line(other, e)
+                    && crate::cover::edge_cover(other, e).ok().is_none_or(|cover| {
+                        cover.range_about(&core).0.lo() <= minor_radius.hi() + pad
+                    })
+            })
+        })
 }
 
 /// **The no-crossings certificates' refusals on settled one-carrier

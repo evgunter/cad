@@ -445,19 +445,18 @@ fn rod(z0: f64, len: f64) -> AtRestBody<f64> {
     finished("the rod", rod, t)
 }
 
-/// **The capsule's joint circle gives no cover**: the glue door glues
-/// no tangency between the half ball and the wall of a coaxial rod
-/// reaching past the joint, so a rod
-/// of the capsule's radius, its wall a continuation of the capsule's,
-/// reaching the joint circle past it (into the half ball, or past the
-/// whole ball) or starting from it refuses at the crossing layer
-/// (`CurvedPierceUnsupported`, or `ArcCylinderRoots` escalated) in both
-/// member orders. Ending ON the joint, the union builds in both member
-/// orders, the capsule with the rod's stub below it. A rod stopping
-/// short of the joint, which no cover is asked about, builds at its
-/// closed form.
+/// **A rod continuing the capsule's wall past its joint builds**: its
+/// wall is a continuation of the capsule's tube, and the glue door glues
+/// the half ball and the rod's wall tangent along the joint circle, the
+/// pair's coaxial tangency (`geom_brep::coaxial_tangent`). A rod of the
+/// capsule's radius ending on the joint, reaching past it into the half
+/// ball or past the whole ball, or starting from it, unions in both
+/// member orders at its closed form, tier 3 and 3′ valid: the half ball
+/// lies inside the rod past the joint, so the rod's wall runs on through
+/// the circle and the union carries no record. A rod stopping short of
+/// the joint, which no cover is asked about, builds at its closed form.
 #[test]
-fn the_capsules_joint_refuses_at_the_crossing_layer() {
+fn a_rod_continuing_the_capsules_wall_past_its_joint_builds() {
     let cap = capsule();
     let joint = tangent_edge_kinds(&cap);
     assert!(
@@ -468,38 +467,43 @@ fn the_capsules_joint_refuses_at_the_crossing_layer() {
         "the capsule's joint, one circle between its tube and half ball: {joint:?}"
     );
     let capsule_volume = PI * R * R * H + 2.0 / 3.0 * PI * R.powi(3);
-    for (pose, z0, len) in [
-        ("ending on the joint", -1.0, 1.0 + H),
-        ("into the half ball", -1.0, 1.0 + H + R / 2.0),
-        ("over the half ball", H / 2.0, H / 2.0 + 2.0 * R),
-        ("from the joint", H, 2.0 * R),
+    // The rod's piece past the joint less the half ball's below its top,
+    // a segment of height `h`: `πh³/3`.
+    let past = |h: f64| PI * h.powi(3) / 3.0;
+    for (pose, z0, len, want) in [
+        ("ending on the joint", -1.0, 1.0 + H, capsule_volume + PI * R * R),
+        (
+            "into the half ball",
+            -1.0,
+            1.0 + H + R / 2.0,
+            capsule_volume + PI * R * R + past(R / 2.0),
+        ),
+        ("over the half ball", H / 2.0, H / 2.0 + 2.0 * R, PI * R * R * (H + 2.0 * R)),
+        ("from the joint", H, 2.0 * R, PI * R * R * (H + 2.0 * R)),
     ] {
         let rod = rod(z0, len);
         for (order, a, b) in [("capsule, rod", &cap, &rod), ("rod, capsule", &rod, &cap)] {
+            let label = format!("{pose}, {order}");
             let got = topo::union(a, b, tol());
-            match (pose, order, &got) {
-                ("ending on the joint", _, Ok(BooleanResult::Body(bb))) => {
-                    let v = topo::test_support::pinned_volume("the measured body", &bb.body, tol())
-                        .volume;
-                    let want = capsule_volume + PI * R * R;
-                    assert!(
-                        (v - want).abs() <= 1e-12 * want,
-                        "{pose}, {order}: {v} against {want}"
-                    );
-                }
-                (
-                    "into the half ball" | "over the half ball" | "from the joint",
-                    _,
-                    Err(
-                        BooleanError::CurvedPierceUnsupported { .. }
-                        | BooleanError::CurvedPierceEscalated {
-                            decision: topo::BooleanDecision::ArcCylinderRoots,
-                            ..
-                        },
-                    ),
-                ) => {}
-                _ => panic!("{pose}, {order}: {got:?}"),
-            }
+            let Ok(BooleanResult::Body(bb)) = &got else {
+                panic!("{label}: builds: {got:?}");
+            };
+            let v = topo::test_support::pinned_volume("the measured body", &bb.body, tol()).volume;
+            assert!(
+                (v - want).abs() <= 1e-12 * want,
+                "{label}: {v} against {want}"
+            );
+            assert_eq!(
+                topo::validate_geometric(&bb.body, tol()),
+                Ok(()),
+                "{label}: tier 3"
+            );
+            assert_eq!(
+                topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol()),
+                Ok(()),
+                "{label}: tier 3′"
+            );
+            assert!(bb.contacts().is_empty(), "{label}: no record");
         }
     }
     let rod = rod(-1.0, 1.0 + H / 2.0);

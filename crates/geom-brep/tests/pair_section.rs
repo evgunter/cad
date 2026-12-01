@@ -164,7 +164,19 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             panic!("{label}: one component");
         };
         assert_eq!(c.shape, shape, "{label}");
-        assert!(matches!(c.carrier, ClassCarrier::Unminted(_)), "{label}");
+        // The coaxial circle carries its curve; a point touch and the
+        // node's loop carry none.
+        assert_eq!(
+            matches!(c.carrier, ClassCarrier::Tangent(_)),
+            label == "tangent circle",
+            "{label}: {:?}",
+            c.carrier
+        );
+        assert_eq!(
+            c.carrier.unminted(),
+            Some(geom_brep::NoCarrier::Tangent),
+            "{label}"
+        );
         if let Some(at) = at {
             assert!(
                 (c.witness.unwrap() - at).norm() < 1e-12,

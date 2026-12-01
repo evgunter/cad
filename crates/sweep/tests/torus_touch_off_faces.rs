@@ -263,25 +263,31 @@ fn moved(b: &Body<f64>, turn: &Affine3<f64>) -> Body<f64> {
     topo::transform_rigid(b, &geom_core::test_support::rigid(turn, Tol::witness())).unwrap()
 }
 
-/// **A touch along a whole parallel keeps R-tan, its faces off it or
-/// not**: a hub flush with the ring's top (a rod of radius 1 along the
-/// axis, its top `y = 0.5` on the top parallel's plane), and a sleeve
-/// above the widest circle (its inner wall coaxial and tangent along the
-/// outer equator, `y ∈ [0.2, 1]`). The near band about a parallel is one
-/// annulus, but in a pose the band admits, the axis moved or tilted, the
-/// partner dips into the tube on one side only, and the edges that part
-/// the dip from a point read off the exact pose stand outside the solid,
-/// where the line × torus door is silent
-/// (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`).
+/// **A touch along a whole parallel off the partner's face builds**: a
+/// hub flush with the ring's top (a rod of radius 1 along the axis, its
+/// top `y = 0.5` on the top parallel's plane), and a sleeve above the
+/// widest circle (its inner wall coaxial and tangent along the outer
+/// equator, `y ∈ [0.2, 1]`). The glue door glues each carrier pair
+/// tangent along its parallel (`geom_brep::coaxial_tangent`), which
+/// neither partner face holds, and no straight edge of the partner comes
+/// within reach of the torus, so every op builds at its closed form with
+/// no record.
 #[test]
-fn a_touch_along_a_parallel_refuses_off_its_face() {
+fn a_touch_along_a_parallel_off_its_face_builds() {
     let d = donut(1.0);
-    assert_every_op_refuses("hub", &d, &rod_y(1.0, (0.0, 0.0), (-1.0, 0.5)), tangent);
-    assert_every_op_refuses(
+    assert_every_op(
+        "hub",
+        &d,
+        &rod_y(1.0, (0.0, 0.0), (-1.0, 0.5)),
+        (DONUT_VOLUME, 1.5 * PI),
+        Pose::Apart,
+    );
+    assert_every_op(
         "sleeve",
         &d,
         &sleeve(2.5, (0.2, 1.0), Revolution::Full),
-        tangent,
+        (DONUT_VOLUME, PI * (2.8 * 2.8 - 2.5 * 2.5) * 0.8),
+        Pose::Apart,
     );
 }
 
@@ -579,3 +585,4 @@ fn the_off_face_touches_build_in_a_tilted_frame() {
         );
     }
 }
+

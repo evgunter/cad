@@ -499,16 +499,14 @@ fn the_lilys_stem_glue_passes_the_chord_and_builds() {
 }
 
 /// **A plane touching the torus keeps its on-carrier refusal**, ahead of
-/// the frame: square to the axis on the tube's top (P3, `y = 0.5`),
-/// parallel to it on the inner equator (S2, `x = 1.5`) and on the outer
-/// one (S4, `x = 2.5`), and the bitangent plane through the centre
-/// (V1, `asin(r/R)` off the equator plane).
+/// the frame: parallel to the axis on the inner equator (S2, `x = 1.5`)
+/// and on the outer one (S4, `x = 2.5`), and the bitangent plane through
+/// the centre (V1, `asin(r/R)` off the equator plane).
 #[test]
 fn a_touching_plane_keeps_its_on_carrier_refusal() {
     let d = donut();
     let villarceau = (0.5_f64 / 2.0).asin();
     for (pose, p) in [
-        ("P3", above(0.5)),
         ("S2", half_space(Point3::new(1.5, 0.0, 0.0), Vec3::unit_x())),
         ("S4", half_space(Point3::new(2.5, 0.0, 0.0), Vec3::unit_x())),
         (
@@ -521,6 +519,31 @@ fn a_touching_plane_keeps_its_on_carrier_refusal() {
     ] {
         for (op, door) in doors(&d, &p) {
             assert_eq!(door, Ok(TorusDoor::OnCarrier), "{pose}, {op}");
+        }
+    }
+}
+
+/// **A plane square to the axis on the tube's top (P3, `y = 0.5`)
+/// touches the donut along that parallel**, which the glue door glues as
+/// the pair's coaxial tangency (`geom_brep::coaxial_tangent`). The
+/// donut's own top parallel is an edge, lying in the plane's face: the
+/// union, where the edge's walls are tangent to the face, refuses that
+/// parting typed (`EdgeInFace`, `Tangent`); the intersection is empty,
+/// and each difference returns its operand.
+#[test]
+fn a_plane_on_the_tubes_top_touches_along_its_parallel() {
+    let d = donut();
+    let p = above(0.5);
+    for (op, got) in six(&d, &p) {
+        match got {
+            Err(BooleanError::EdgeInFace {
+                gap: topo::EdgeInFaceGap::Tangent,
+                ..
+            }) if op.contains('∪') => {}
+            Ok(topo::BooleanResult::Empty) if op.contains('∩') => {}
+            Ok(topo::BooleanResult::Body(b))
+                if op.contains('∖') && b.kind == topo::BooleanResultKind::OperandA => {}
+            other => panic!("P3, {op}: {:?}", other.map(|r| r.body().map(|b| b.kind))),
         }
     }
 }

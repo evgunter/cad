@@ -1014,14 +1014,19 @@ fn a_coaxial_tangency_is_classification_data_at_both_doors() {
         let [c] = s.counted().expect("a counted section") else {
             panic!("{label}: one component");
         };
-        assert!(matches!(c.carrier, ClassCarrier::Unminted(_)), "{label}");
-        // It IS the contact locus: zero residual against both.
+        let ClassCarrier::Tangent(locus) = &c.carrier else {
+            panic!("{label}: the tangency carries its circle, got {:?}", c.carrier);
+        };
+        assert_eq!(c.carrier.unminted(), Some(NoCarrier::Tangent), "{label}");
+        // It IS the contact locus: zero residual against both, along the
+        // circle the component carries and the pose's own.
         let pose = s
             .pose()
             .cylinder_sphere()
             .expect("a cylinder × sphere pose");
         let (centre, axis, (r, _)) = (pose.center(), pose.axis(), pose.radii());
-        for p in circle_samples(centre, axis, r, 0.0) {
+        let carried = (0..8).map(|k| locus.eval(f64::from(k) * std::f64::consts::TAU / 8.0));
+        for p in circle_samples(centre, axis, r, 0.0).into_iter().chain(carried) {
             assert!(implicit_residual(&cyl, p).abs() < 1e-13, "{label}");
             assert!(implicit_residual(&sph, p).abs() < 1e-13, "{label}");
         }
