@@ -2553,11 +2553,16 @@ pub(crate) enum Exempt<'r> {
     /// junction's departures place every point of it the two faces share
     /// on an edge of each, with the interiors leaving it on opposite
     /// sides (`[topo]` README, C4's `Junction`): no point of it lies in
-    /// both interiors.
+    /// both interiors. And the pairs the glue door glued tangent along a
+    /// coaxial circle ([`geom_brep::coaxial_tangent`]): the circle is every
+    /// point the two carriers share, each carrier in one closed side of
+    /// the other, so the faces touch there and cross nowhere, and no
+    /// interior point of either lies past the other's carrier.
     NoCrossings {
         /// The `Rest` pairs.
         rest: &'r [(FaceKey, FaceKey)],
-        /// The junctions on a lone tangent parallel.
+        /// The junctions on a lone tangent parallel, and the tangencies
+        /// glued along a coaxial circle.
         junctions: &'r [(FaceKey, FaceKey)],
         /// The point touches the declaration door decided
         /// (`point_touch`), held by both faces or at a vertex of one:
@@ -2598,6 +2603,9 @@ struct Evidence<'r> {
     /// answers where the section is their lone tangent parallel
     /// ([`Exempt::NoCrossings`]).
     junctions: &'r [(FaceKey, FaceKey)],
+    /// The tangencies the glue door glued along a coaxial circle, which
+    /// the section pass answers ([`Exempt::NoCrossings`]).
+    circles: Vec<(FaceKey, FaceKey)>,
     /// The point touches the declaration door decided (`point_touch`),
     /// held by both faces or at a vertex of one, answered without their
     /// section.
@@ -2620,6 +2628,12 @@ impl<'r> Evidence<'r> {
         Self {
             rest: &red.rest_contacts,
             junctions: &red.junction_contacts,
+            circles: red
+                .tangent_loci
+                .iter()
+                .filter(|(_, locus)| matches!(locus, crate::rim_wedge::Locus::Rim(_)))
+                .map(|(&pair, _)| pair)
+                .collect(),
             touches: &red.point_touches,
             settled: &red.coincident,
             events,
@@ -2696,6 +2710,7 @@ impl Evidence<'static> {
     const NONE: Self = Self {
         rest: &[],
         junctions: &[],
+        circles: Vec::new(),
         touches: &[],
         settled: &[],
         events: &BTreeSet::new(),
@@ -2755,6 +2770,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 .held((a, fa), (b, fb))
                 .is_some_and(super::section_cert::lone_tangent_parallel)
         })
+        .chain(evidence.circles.iter().copied())
         .collect();
     section_pairs(
         a,

@@ -2389,7 +2389,7 @@ fn pair_contact<T: Decide>(
         _ => {}
     }
     match crate::boolean::tangent_pair_at_rest(body, fx, fy, band) {
-        Ok(crate::boolean::RestTangent::Line {
+        Ok(crate::boolean::RestTangent::Locus {
             carrier: geom::Curve3::Line(geom::Line { dir, .. }),
             ..
         }) => Some(PairContact::Line(dir.get().normalize())),
@@ -7502,7 +7502,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
 ) {
     use crate::contact::{TangentRow, TangentRuling, TangentVerdict};
     let (carrier, overlap) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
-        Ok(crate::boolean::RestTangent::Line { carrier, overlap }) => (carrier, overlap),
+        Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) => (carrier, overlap),
         Ok(_) => return,
         Err(refusal) => {
             errors.push(pair_lane_refused(a, b, refusal));
@@ -11506,19 +11506,20 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             errors.push(stale);
             return;
         }
-        Ok(crate::boolean::RestTangent::Line { carrier, overlap }) => (carrier, overlap),
+        Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) => (carrier, overlap),
         Ok(crate::boolean::RestTangent::NotTangent(verdict)) => {
             errors.push(contradicted(verdict));
             return;
         }
-        Ok(crate::boolean::RestTangent::NoLine) => {
+        Ok(crate::boolean::RestTangent::NoLocus) => {
             errors.push(pair_lane_refused(
                 a,
                 b,
                 crate::contact::ContactRefusal::NotCertifiable {
                     what: "a face-face record on two carriers with no closed-form tangent locus \
-                           (the locus holds a plane along a cylinder's ruling and two parallel \
-                           cylinders, and this pair is neither)",
+                           (the locus holds a plane along a cylinder's ruling, two parallel \
+                           cylinders and a coaxial pair tangent along a circle, and this pair is \
+                           none of them)",
                     reach: crate::contact::ContactReach::NoLane,
                 },
             ));
@@ -20925,7 +20926,7 @@ mod two_carrier_records {
             let r = rig(&outline, (-1.0, 5.0), (-0.5, 0.5));
             let b = Band::linear(Tol::witness()).unwrap();
             let line = crate::boolean::tangent_pair_at_rest(&r.body, r.wall, r.top, b);
-            let Ok(crate::boolean::RestTangent::Line { carrier, overlap }) = line else {
+            let Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) = line else {
                 unreachable!("the sheet and the plate derive their tangent line");
             };
             let held = core::cell::Cell::new(0);
@@ -20961,7 +20962,7 @@ mod two_carrier_records {
             );
             let b = Band::linear(Tol::witness()).unwrap();
             let line = crate::boolean::tangent_pair_at_rest(&r.body, r.wall, r.top, b);
-            let Ok(crate::boolean::RestTangent::Line { carrier, overlap }) = line else {
+            let Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) = line else {
                 unreachable!("the sheet and the plate derive their tangent line");
             };
             let read = crate::boolean::line_through_both_faces(
@@ -21174,11 +21175,11 @@ mod two_carrier_records {
                 let b = Band::linear(tol).unwrap();
                 let line = crate::boolean::tangent_pair_at_rest(&body, wall, cap, b);
                 let desc = match &line {
-                    Ok(crate::boolean::RestTangent::Line { overlap, .. }) => {
-                        format!("Line overlap {overlap:?}")
+                    Ok(crate::boolean::RestTangent::Locus { overlap, .. }) => {
+                        format!("Locus overlap {overlap:?}")
                     }
                     Ok(crate::boolean::RestTangent::Apart) => "Apart".to_owned(),
-                    Ok(crate::boolean::RestTangent::NoLine) => "NoLine".to_owned(),
+                    Ok(crate::boolean::RestTangent::NoLocus) => "NoLocus".to_owned(),
                     Ok(crate::boolean::RestTangent::NotTangent(verdict)) => {
                         format!("NotTangent {verdict:?}")
                     }

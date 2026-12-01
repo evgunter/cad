@@ -8587,19 +8587,20 @@ pub(crate) enum RestTangent<T: Real> {
     /// so their interiors do not meet along it.
     Apart,
     /// The two carriers derive no closed-form tangent line
-    /// ([`geom_brep::TangentLocusError::Unsupported`]): the pair is
-    /// outside the line lane.
-    NoLine,
+    /// ([`geom_brep::TangentLocusError::Unsupported`]) and no coaxial
+    /// circle ([`geom_brep::coaxial_tangent`]): the pair is outside the
+    /// locus lane.
+    NoLocus,
     /// The two carriers are definitely not tangent
     /// ([`geom_brep::TangentLocusError::NotTangent`]): what the census
     /// reads against a record ([`crate::ContactVerdict::NotTangent`]).
     NotTangent(crate::contact::ContactVerdict),
-    /// The faces' extents along the line meet over `overlap`; whether
-    /// the line lies in the two faces there is the caller's to read
-    /// ([`rest_line_in_both_faces`]), and only then whether the table
-    /// holds along it ([`tangent_table_at_rest`]).
-    Line {
-        /// The tangent line.
+    /// The faces' extents along the locus meet over `overlap` (a coaxial
+    /// circle's whole turn); whether the locus lies in the two faces there
+    /// is the caller's to read ([`rest_line_in_both_faces`]), and only then
+    /// whether the table holds along it ([`tangent_table_at_rest`]).
+    Locus {
+        /// The tangent line, or a coaxial pair's tangent circle.
         carrier: geom::Curve3<T>,
         /// The parameter span both faces' extents hold.
         overlap: (T, T),
@@ -8653,7 +8654,7 @@ pub(crate) fn tangent_pair_at_rest<T: Decide>(
             ));
         }
         Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
-            return Ok(RestTangent::NoLine);
+            return coaxial_pair_at_rest(body, (fa, sa), (fb, sb), band);
         }
     };
     let (t0, t1) = line.overlap;
@@ -8662,10 +8663,38 @@ pub(crate) fn tangent_pair_at_rest<T: Decide>(
         Ok(false) => return Ok(RestTangent::Apart),
         Err(diag) => return Err(ContactRefusal::Escalated { diag }),
     }
-    Ok(RestTangent::Line {
+    Ok(RestTangent::Locus {
         carrier: line.carrier,
         overlap: line.overlap,
     })
+}
+
+/// [`tangent_pair_at_rest`] of a pair outside the witness lane's line:
+/// the circle a coaxial pair's pose reading certifies
+/// ([`coaxial_circle`]), over its whole turn, or no locus.
+fn coaxial_pair_at_rest<T: Decide>(
+    body: &Body<T>,
+    (fa, sa): (FaceKey, &geom::Surface<T>),
+    (fb, sb): (FaceKey, &geom::Surface<T>),
+    band: Band,
+) -> Result<RestTangent<T>, crate::contact::ContactRefusal> {
+    use crate::contact::ContactRefusal;
+    let unread = ContactRefusal::NotCertifiable {
+        what: "a face of the face-face record has no extent to read",
+        reach: crate::contact::ContactReach::Unread,
+    };
+    match coaxial_circle((body, fa, sa), (body, fb, sb), band).map_err(|_| unread)? {
+        Ok(Some((circle, _))) => Ok(RestTangent::Locus {
+            carrier: geom::Curve3::Circle(circle),
+            overlap: crate::rim_wedge::Locus::<T>::period(),
+        }),
+        Ok(None) => Ok(RestTangent::NoLocus),
+        Err(geom_brep::SectionError::Escalated(diag)) => Err(ContactRefusal::Escalated { diag }),
+        Err(_) => Err(ContactRefusal::NotCertifiable {
+            what: "a face-face record's coaxial pose did not read",
+            reach: crate::contact::ContactReach::Unread,
+        }),
+    }
 }
 
 /// A face of a face–face record on two carriers, a face of `body` a
@@ -8688,7 +8717,7 @@ pub(crate) struct RestLineInBothFaces<'b, T: Real> {
 }
 
 /// [`line_through_both_faces`] for a face–face record's line at rest
-/// ([`RestTangent::Line`]): `Some` where the line runs through both
+/// ([`RestTangent::Locus`]): `Some` where the line runs through both
 /// faces' interiors, `None` where it does not.
 ///
 /// # Errors
@@ -9009,26 +9038,48 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
 ///
 /// # Errors
 ///
-/// An unreadable extent, and the pose reading's refusal: a coincidence in
-/// band where a row escalates, a limit otherwise.
-fn coaxial_tangent<T: Decide>(
+/// The outer [`BooleanError`] where a face's extent cannot be read; the
+/// inner [`geom_brep::SectionError`], the pose reading's refusal.
+fn coaxial_circle<T: Decide>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
     (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
-    read: DeclarationRead,
     band: Band,
-) -> Result<Option<(geom::Circle<T>, MarginDiag)>, BooleanError> {
+) -> Result<Result<Option<(geom::Circle<T>, MarginDiag)>, geom_brep::SectionError>, BooleanError> {
     let reach = carrier_pair::pair_extent(a, fa, b, fb, band)
         .map_err(unreadable_extent)?
         .reach;
-    match geom_brep::coaxial_tangent(sa, sb, reach.lever(), band) {
-        Ok(Some(geom_brep::CoaxialTangent {
-            circle: geom::Curve3::Circle(circle),
-            margin,
-        })) => Ok(Some((circle, margin))),
-        Ok(Some(_)) => Err(BooleanError::ClassificationInvariant {
-            what: "the glue door: a coaxial tangency's locus is not a circle",
-        }),
-        Ok(None) => Ok(None),
+    Ok(
+        match geom_brep::coaxial_tangent(sa, sb, reach.lever(), band) {
+            Ok(Some(geom_brep::CoaxialTangent {
+                circle: geom::Curve3::Circle(circle),
+                margin,
+            })) => Ok(Some((circle, margin))),
+            Ok(Some(_)) => {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "a coaxial tangency's locus is not a circle",
+                });
+            }
+            Ok(None) => Ok(None),
+            Err(e) => Err(e),
+        },
+    )
+}
+
+/// [`coaxial_circle`] as the glue door reads it: a row in band is a
+/// coincidence in band, and any other refusal of the pose reading a
+/// limit.
+///
+/// # Errors
+///
+/// That refusal, typed.
+fn coaxial_tangent<T: Decide>(
+    a: (&Body<T>, FaceKey, &geom::Surface<T>),
+    b: (&Body<T>, FaceKey, &geom::Surface<T>),
+    read: DeclarationRead,
+    band: Band,
+) -> Result<Option<(geom::Circle<T>, MarginDiag)>, BooleanError> {
+    match coaxial_circle(a, b, band)? {
+        Ok(circle) => Ok(circle),
         Err(geom_brep::SectionError::Escalated(diag)) => Err(BooleanError::coincidence(
             Coincide::TangentLocus,
             read,

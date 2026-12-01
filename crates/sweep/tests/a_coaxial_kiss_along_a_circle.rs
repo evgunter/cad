@@ -116,10 +116,22 @@ fn probe_every_pose() {
                     _ => topo::subtract(x, y, tol()),
                 };
                 let got = match &r {
-                    Ok(built) => format!(
-                        "OK vol={:?}",
-                        built.body().map(|bb| crate::common::differential::body_volume(&bb.body))
-                    ),
+                    Ok(topo::BooleanResult::Body(bb)) => {
+                        let t3 = topo::validate_geometric(&bb.body, tol());
+                        let t3p = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol());
+                        let kinds: Vec<String> =
+                            bb.contacts().kinds().map(|k| format!("{k:?}").chars().take(12).collect()).collect();
+                        format!(
+                            "OK {:?} vol={} solids={} t3={} t3p={} recs={:?}",
+                            bb.kind,
+                            crate::common::differential::body_volume(&bb.body),
+                            bb.body.solids().count(),
+                            format!("{t3:?}").chars().take(150).collect::<String>(),
+                            format!("{t3p:?}").chars().take(300).collect::<String>(),
+                            kinds
+                        )
+                    }
+                    Ok(other) => format!("OK {other:?}").chars().take(100).collect(),
                     Err(e) => format!("ERR {e:?}").chars().take(300).collect(),
                 };
                 eprintln!("PROBE turned={turned} {name} {s}: {got}");
