@@ -2897,7 +2897,7 @@ fn wedge<T: Decide>(
         .edge(e.key)
         .and_then(|edge| crate::cover::departure_reach(body, edge, e.p0))
         .ok_or(WedgeRefusal::Unread(e.key, TouchUnread::Corrupt))?;
-    let arm = geom_brep::sector_shape::CornerArm::of(length, length);
+    let arm = geom_brep::sector_shape::CornerArm::of_one(length);
     let shape = geom_brep::sector_shape::edge_wedge_shape((own, next), arm, e.dir.get(), band)
         .map_err(|fault| match fault {
             geom_brep::sector_shape::SectorFault::Rung {
@@ -9909,6 +9909,7 @@ fn corner_cause(why: &crate::sector_face::SectorFaceError) -> TouchUnread {
         SectorFaceError::Pending { .. } => TouchUnread::PendingFace,
         SectorFaceError::Unsupported { .. } => TouchUnread::Curved(CurvedUnread::NoSectorArm),
         SectorFaceError::Unplaced { .. } => TouchUnread::Curved(CurvedUnread::Unplaced),
+        SectorFaceError::Torn { .. } => TouchUnread::Corrupt,
     }
 }
 

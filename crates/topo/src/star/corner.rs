@@ -5,7 +5,7 @@
 //! ([`corner_holds`]).
 
 use geom_brep::EdgeReach;
-use geom_brep::sector_shape::CornerArm;
+use geom_brep::sector_shape::{ArmPivot, CornerArm};
 use geom_core::{Band, Decide, Indeterminate, Real, Sign, UnitVec3, Vec3};
 
 use crate::rows::WedgeNames;
@@ -110,12 +110,12 @@ impl<T: Real> Aim<T> {
 }
 
 /// **The arm a direction's side of a bound is read at**: the corner the
-/// two make, the lesser of their reaches ([`CornerArm::of`]); the
+/// two make, the lesser of their reaches ([`CornerArm::try_of`]); the
 /// bound's own reach where the direction has none.
-fn pair_arm<T: Real>(bound: EdgeReach<T>, own: AimReach<T>) -> CornerArm<T> {
+fn pair_arm<T: Real>(bound: EdgeReach<T>, own: AimReach<T>) -> Result<CornerArm<T>, ArmPivot<T>> {
     match own {
-        AimReach::Edge(own) => CornerArm::of(bound, own),
-        AimReach::Bare => CornerArm::of(bound, bound),
+        AimReach::Edge(own) => CornerArm::try_of(bound, own),
+        AimReach::Bare => Ok(CornerArm::of_one(bound)),
     }
 }
 
@@ -173,14 +173,15 @@ pub(crate) enum Holds {
 /// # Errors
 ///
 /// The escalation of a sign, or the straddle of its two readings, as
-/// `refuse` makes it; or `wraps`' own.
+/// `refuse` makes it; `wraps`' own; or, as `defect` makes it, a pair read
+/// from two points ([`ArmPivot`]), the caller's kernel defect.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn corner_holds<T: Decide, E>(
     names: &WedgeNames,
     d: Aim<T>,
     (out, back): (Leaving<T>, Leaving<T>),
     wraps: impl FnOnce() -> Result<bool, E>,
-    refuse: impl Fn(Indeterminate) -> E,
+    (refuse, defect): (impl Fn(Indeterminate) -> E, impl Fn(ArmPivot<T>) -> E),
     n: Vec3<T>,
     band: Band,
 ) -> Result<Holds, E> {
@@ -203,7 +204,7 @@ pub(crate) fn corner_holds<T: Decide, E>(
         .map_err(&refuse)
     };
     let (dd, od, bd) = (d.dir.get(), out.dir.get(), back.dir.get());
-    let at_out = pair_arm(out.reach, d.reach);
+    let at_out = pair_arm(out.reach, d.reach).map_err(&defect)?;
     let mut s1 = sign(names.after_leaving(), n.dot(od.cross(dd)), at_out)?;
     if s1 == Sign::Zero && sign(names.straight(), od.dot(dd), at_out)? == Sign::Positive {
         match past(out, at_out, n.cross(od))? {
@@ -212,7 +213,7 @@ pub(crate) fn corner_holds<T: Decide, E>(
             Some(s) => s1 = s,
         }
     }
-    let at_back = pair_arm(back.reach, d.reach);
+    let at_back = pair_arm(back.reach, d.reach).map_err(&defect)?;
     let mut s2 = sign(names.before_arriving(), n.dot(dd.cross(bd)), at_back)?;
     if s2 == Sign::Zero && sign(names.straight(), bd.dot(dd), at_back)? == Sign::Positive {
         match past(back, at_back, bd.cross(n))? {
@@ -223,7 +224,7 @@ pub(crate) fn corner_holds<T: Decide, E>(
     }
     let either = s1 == Sign::Positive || s2 == Sign::Positive;
     let both = s1 == Sign::Positive && s2 == Sign::Positive;
-    let arm = CornerArm::of(out.reach, back.reach);
+    let arm = CornerArm::try_of(out.reach, back.reach).map_err(&defect)?;
     let holds = match sign(names.turn(), n.dot(od.cross(bd)), arm)? {
         Sign::Positive => both,
         Sign::Negative => either,
@@ -277,7 +278,7 @@ mod tests {
                 d.ray().placed_at(Point3::origin()),
                 (out, back),
                 || Ok::<bool, Indeterminate>(false),
-                |e| e,
+                (|e| e, |p| panic!("{p:?}")),
                 Vec3::new(0.0, 0.0, 1.0),
                 band,
             )

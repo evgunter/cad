@@ -543,7 +543,9 @@ pub(super) fn corner_holds<T: Decide>(
         d,
         bounds,
         wraps,
-        corner_refused,
+        (corner_refused, |_| BooleanError::ClassificationInvariant {
+            what: "a fate cut's corner pairs reaches read from two points",
+        }),
         n,
         band,
     )

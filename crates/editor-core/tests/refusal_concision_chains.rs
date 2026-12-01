@@ -45,6 +45,7 @@ pub(crate) fn as_the_viewer_shows_it(kind: NodeErrorKind) -> String {
 const KERNEL_KEYED: &[&str] = &[
     "Revolve/VoidInsertion",
     "Split/Reduce/ConsecutiveOnSectors",
+    "Split/Reduce/TornCorner",
     "Split/Reduce/StaleVertex",
     "Split/Reduce/LoneVertex",
     "Split/Reduce/NullEdgeAtVertex",
@@ -294,6 +295,7 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Split/Join/SectionLoopMixed",
     "Split/Join/UnpairedLooseEnds",
     "Split/Reduce/ConsecutiveOnSectors",
+    "Split/Reduce/TornCorner",
     "Split/Reduce/StaleVertex",
     "Split/Reduce/LoneVertex",
     "Split/Reduce/NullEdgeAtVertex",
@@ -968,7 +970,7 @@ mod kernel {
             SectionGermsEscalated,
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
             UnderflowedSectorChord,
-            ConsecutiveOnSectors, StaleVertex, LoneVertex, NullEdgeAtVertex,
+            ConsecutiveOnSectors, TornCorner, StaleVertex, LoneVertex, NullEdgeAtVertex,
             UnrecordedSide, UncoveredFace, PendingFace, CrossingInsertion, Euler, LineageRow,
         ];
     }
@@ -2508,6 +2510,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("ConsecutiveOnSectors", R::ConsecutiveOnSectors { vertex }),
+        ("TornCorner", R::TornCorner { vertex, face }),
         ("StaleVertex", R::StaleVertex { vertex }),
         ("LoneVertex", R::LoneVertex { vertex }),
         (

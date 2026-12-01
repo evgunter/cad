@@ -117,7 +117,8 @@
 use crate::{EdgeReach, LeverBounds, OutwardNormal};
 use geom_core::k_stats::gate_rejection;
 use geom_core::{
-    Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass, UnitVec3, Vec3,
+    Band, Decide, Decided, Indeterminate, Lever, Margin, Point3, Real, Sign, SizedPass, UnitVec3,
+    Vec3,
 };
 
 /// Rung 1's K name: the corner's arm is positive. Private, as its two
@@ -184,31 +185,59 @@ pub struct CornerArm<T: Real> {
 }
 
 impl<T: Real> CornerArm<T> {
-    /// The arm of the corner between two bounds with reaches `own` and
-    /// `next`: the lesser at each bound.
+    /// **The arm of the corner between two bounds with reaches `own` and
+    /// `next`**: the lesser at each bound, where the two were read from
+    /// one point.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// Where the two were read from different points: two directions
-    /// out of one point make a corner, and a reach read from another
-    /// point is a defect of the caller, not a tolerance question.
-    #[must_use]
-    pub fn of(own: EdgeReach<T>, next: EdgeReach<T>) -> Self {
-        assert!(
-            own.read_from_one_point(next),
-            "a corner's arm from two reaches read from different points: {:?} and {:?}",
-            own.from(),
-            next.from()
-        );
+    /// [`ArmPivot`] where they were read from different points: two
+    /// directions out of one point make a corner, and a reach read from
+    /// another point is a defect of the caller, not a tolerance question,
+    /// which each caller refuses as its kernel defect.
+    pub fn try_of(own: EdgeReach<T>, next: EdgeReach<T>) -> Result<Self, ArmPivot<T>> {
+        if !own.read_from_one_point(next) {
+            return Err(ArmPivot {
+                own: own.from(),
+                next: next.from(),
+            });
+        }
         let (a, b) = (own.bounds(), next.bounds());
-        Self {
+        Ok(Self {
             bounds: a.min(b),
             finite: a.is_finite() && b.is_finite(),
             gap: match (own.gap(), next.gap()) {
                 (Some(g), Some(h)) => Some(g + h),
                 (g, h) => g.or(h),
             },
+        })
+    }
+
+    /// The arm of a corner both of whose bounds run one reach (a wedge
+    /// about a line edge, both its sheets the edge's whole length).
+    #[must_use]
+    pub fn of_one(reach: EdgeReach<T>) -> Self {
+        Self {
+            bounds: reach.bounds(),
+            finite: reach.bounds().is_finite(),
+            gap: reach.gap(),
         }
+    }
+
+    /// [`Self::try_of`] for a row, failing loud on two points.
+    ///
+    /// # Panics
+    ///
+    /// Where the two were read from different points.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn of(own: EdgeReach<T>, next: EdgeReach<T>) -> Self {
+        Self::try_of(own, next).unwrap_or_else(|p| {
+            panic!(
+                "a corner's arm from two reaches read from different points: {:?} and {:?}",
+                p.own, p.next
+            )
+        })
     }
 
     /// The arm stated outright, for a row with no corner to read.
@@ -256,6 +285,17 @@ impl<T: Decide> CornerArm<T> {
         self.decide(names, |arm| Margin::levered(x, arm), band)
             .map(|d| d.sign)
     }
+}
+
+/// **Two reaches a corner's arm was asked of, read from different
+/// points** ([`CornerArm::try_of`]): a defect of the caller that paired
+/// them.
+#[derive(Clone, Copy, Debug)]
+pub struct ArmPivot<T: Real> {
+    /// The point the first was read from.
+    pub own: Point3<T>,
+    /// The point the second was read from.
+    pub next: Point3<T>,
 }
 
 /// Which rung of [`sector_shape`] refused: the refusal's words and what
@@ -867,6 +907,23 @@ mod tests {
                 .expect_err("Zero at 1, Positive at 10")
                 .predicate,
             Some(SECTOR_REFLEX_STRADDLE)
+        );
+    }
+
+    /// **A corner is two directions out of one point**: an arm from two
+    /// reaches read from different points is refused, the caller's
+    /// defect, however close the points ([`CornerArm::try_of`]), and a
+    /// row's arm fails loud on it.
+    #[test]
+    fn an_arm_from_two_points_is_refused() {
+        let o = geom_core::Point3::origin();
+        let p = geom_core::Point3::new(0.0, 0.0, 1e-15);
+        assert!(
+            CornerArm::try_of(
+                EdgeReach::of_chord(o, o + Vec3::new(1.0, 0.0, 0.0)),
+                EdgeReach::of_chord(p, p + Vec3::new(0.0, 1.0, 0.0)),
+            )
+            .is_err()
         );
     }
 
