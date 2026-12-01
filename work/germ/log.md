@@ -2293,3 +2293,11 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - 7658: the implementer's implementation half is recorded, and its Opus fix-pass half is excluded. The reviewer arm is excluded as substituted.
   - Not recovered: U4a implementer tokens per phase (the lane went on to U4b and U4c) and the rubric ratings (no brief asked for them). U4a's blind coding was not done.
   - **Lesson:** ask reviewers for the rule-6 rubric (1–5 for idiom, tests, docs) in future briefs.
+- 2026-12-01 13:10 — **U4c ruling: the far-rod regression.**
+  - `a_tipped_rod_whose_origin_is_stored_far…`: the pose meter refuses a circle × cylinder whose origin is 1 km away, giving `CarrierUnread`. Main read it by sampled riders.
+  - Fallback accepted, as a second residue:
+    - it fires only on a pose `Meter` refusal;
+    - it answers only `Off`, decided by the typed rider predicate;
+    - it is its own commit and a deviation, and the far-rod row and the mutant pin it.
+  - The root cause (the pose is not translation-invariant) is filed as its own issue, and the fallback retires with it.
+  - Two more rows differ from main. The EMBED pin now reads `Embedded`, an improvement to be explained. The bitwise walked-vs-lifted row is an invariant: fix it, don't re-pin, unless it is main's.
