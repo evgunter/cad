@@ -125,13 +125,13 @@ impl<T: Decide> Quadric<T> {
         match *surface {
             geom::Surface::Cylinder { radius, .. } => Some(Self::Cylinder {
                 axis: surface.axis_line()?,
-                radius,
+                radius: radius.get(),
             }),
             geom::Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
                 Some(Self::Sphere {
                     centre: center,
-                    radius,
+                    radius: radius.get(),
                     arm: geom_brep::uniform_curvature_arm(surface),
                 })
             }

@@ -1293,7 +1293,7 @@ fn pole_beyond<T: Decide>(
     // it, both poles beyond one loop. Where neither part reads the pole
     // beyond it, `part_cut` answers [`BooleanError::CutOutlineUndecided`],
     // and a crossings-path cut-in leaves the op uncut.
-    let pole = frame.origin() + frame.axis() * radius;
+    let pole = frame.origin() + frame.axis() * radius.get();
     let Some(&first) = other.first() else {
         return Err(BooleanError::JoinDesync {
             what: "a chart cut's piece parts its loop with nothing on one side",

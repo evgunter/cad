@@ -1050,11 +1050,11 @@ fn face_geo_arms<T: Decide>(
             match ruled_face_region(body, face)? {
                 Some(region) => Ok(FaceGeo::Cylinder {
                     axis: geom::Line { origin, dir: axis },
-                    radius,
+                    radius: radius.get(),
                     region,
                     sense: f.sense(),
                 }),
-                None => partial_wall(body, face, (geom::Line { origin, dir: axis }, radius), band),
+                None => partial_wall(body, face, (geom::Line { origin, dir: axis }, radius.get()), band),
             }
         }
         &Surface::Cone {
@@ -1090,14 +1090,14 @@ fn face_geo_arms<T: Decide>(
             match closed_sphere_group(body, face, charts) {
                 Some(representative) => Ok(FaceGeo::Sphere {
                     center,
-                    radius,
+                    radius: radius.get(),
                     representative,
                     sense: proven(&body.faces, representative, EntityId::Face).sense,
                 }),
                 None => match sphere_face_region(body, face)? {
                     Some(region) => Ok(FaceGeo::SpherePatch {
                         center,
-                        radius,
+                        radius: radius.get(),
                         region,
                         sense: f.sense(),
                     }),

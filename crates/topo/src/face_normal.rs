@@ -240,13 +240,13 @@ fn carrier_desc_on<T: Decide>(
         ))),
         geom::Surface::Sphere { frame, radius, .. } => Some(CarrierDesc::Sphere {
             center: frame.origin(),
-            radius: *radius,
+            radius: radius.get(),
             outward,
         }),
         geom::Surface::Cylinder { frame, radius, .. } => Some(CarrierDesc::Cylinder {
             origin: frame.origin(),
             axis: frame.axis_unit(),
-            radius: *radius,
+            radius: radius.get(),
             outward,
         }),
         geom::Surface::Torus {

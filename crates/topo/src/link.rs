@@ -4076,13 +4076,13 @@ impl<T: Decide> Round<T> {
         match *surface {
             geom::Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
-                Some(Self::sphere(center, radius, sense))
+                Some(Self::sphere(center, radius.get(), sense))
             }
             geom::Surface::Cylinder { frame, radius, .. } => {
                 let (origin, axis) = (frame.origin(), frame.axis_unit());
                 Some(Self::cylinder(
                     geom::Line { origin, dir: axis },
-                    radius,
+                    radius.get(),
                     sense,
                 ))
             }

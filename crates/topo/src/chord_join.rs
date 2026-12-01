@@ -3801,7 +3801,7 @@ fn wall_chart<T: Real>(surface: &geom::Surface<T>) -> Option<WallChart<T>> {
             Some(WallChart {
                 origin,
                 axis,
-                radius,
+                radius: radius.get(),
                 u_ref,
             })
         }

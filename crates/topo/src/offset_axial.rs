@@ -1218,7 +1218,7 @@ fn classify<T: Decide>(
             if !sine(parallel(axis), origin, ALIGNMENT)? || !on_axis(origin)? {
                 return Err(not_axial("a cylinder that is not coaxial with the body"));
             }
-            Constraint::Wall(*radius)
+            Constraint::Wall(radius.get())
         }
         Surface::Cone {
             frame: carrier_frame,
@@ -1247,7 +1247,7 @@ fn classify<T: Decide>(
             }
             Constraint::Ball {
                 h_c: frame.station(center),
-                r: *radius,
+                r: radius.get(),
             }
         }
         Surface::Torus {
@@ -2717,8 +2717,7 @@ fn cone_cap_section<T: Decide>(
 ) -> Result<ConeCapSection<T>, ReplaceFaceError<T>> {
     let section = geom_brep::plane_cone_section(&cap.new, &cone.new, reach, band).map_err(
         |error| match error {
-            geom_brep::SectionError::Escalated(source)
-            | geom_brep::SectionError::RadiusEscalated { diag: source, .. } => {
+            geom_brep::SectionError::Escalated(source) => {
                 ReplaceFaceError::Escalated { source }
             }
             _ => ReplaceFaceError::TogetherAxialEdge {
@@ -3134,10 +3133,10 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
             let (origin, normal) = (frame.origin(), frame.axis());
             geom::plane_offset(origin, normal, p)
         }
-        Surface::Cylinder { radius, .. } => frame.radial(p).norm() - *radius,
+        Surface::Cylinder { radius, .. } => frame.radial(p).norm() - radius.get(),
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            p.distance(center) - *radius
+            p.distance(center) - radius.get()
         }
         // The double cone's elevation about the frame's own axis line
         // (`frame.axis.dir` is the cone's axis up to sign, and the

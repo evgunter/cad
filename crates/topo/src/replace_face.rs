@@ -1394,7 +1394,7 @@ fn transport_curve<T: Decide>(
         // map — no per-kind case analysis, only per-kind arithmetic.
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            let k = (*radius + d) / *radius;
+            let k = (radius.get() + d) / radius.get();
             let moved = match curve {
                 Curve3::Circle(circle) => Some(moved_radius(circle.radius() * k, band)?),
                 _ => None,
@@ -3062,8 +3062,7 @@ fn plan_edge<'s, T: Decide>(
         let reach = region_reach(edge, crate::cover::arc_cover(&carrier, (t0, t1)))?;
         let posed = pose_route(new_surface, other_surface, &reach, band).map_err(
             |e| match e {
-                geom_brep::SectionError::Escalated(source)
-                | geom_brep::SectionError::RadiusEscalated { diag: source, .. } => {
+                geom_brep::SectionError::Escalated(source) => {
                     ReplaceFaceError::Escalated { source }
                 }
                 geom_brep::SectionError::DegenerateTorus(refusal) => {
@@ -3078,7 +3077,6 @@ fn plan_edge<'s, T: Decide>(
                 other @ (geom_brep::SectionError::WrongLane { .. }
                 | geom_brep::SectionError::NoRegion { .. }
                 | geom_brep::SectionError::DegenerateOperand { .. }
-                | geom_brep::SectionError::RadiusNotPositive { .. }
                 | geom_brep::SectionError::ConeAtTheBand { .. }
                 | geom_brep::SectionError::BeyondOperandExtent { .. }
                 | geom_brep::SectionError::CoincidentSurfaces
@@ -3568,8 +3566,7 @@ fn derive_edge<'w, 's, T: Decide>(
     // pose, over the edge's region.
     let region = region?;
     let posed = pose_route(new_surface, neighbour, &region, band).map_err(|e| match e {
-        geom_brep::SectionError::Escalated(source)
-        | geom_brep::SectionError::RadiusEscalated { diag: source, .. } => {
+        geom_brep::SectionError::Escalated(source) => {
             ReplaceFaceError::Escalated { source }
         }
         geom_brep::SectionError::DegenerateTorus(refusal) => {
@@ -3580,7 +3577,6 @@ fn derive_edge<'w, 's, T: Decide>(
         other @ (geom_brep::SectionError::WrongLane { .. }
         | geom_brep::SectionError::NoRegion { .. }
         | geom_brep::SectionError::DegenerateOperand { .. }
-        | geom_brep::SectionError::RadiusNotPositive { .. }
         | geom_brep::SectionError::ConeAtTheBand { .. }
         | geom_brep::SectionError::BeyondOperandExtent { .. }
         | geom_brep::SectionError::CoincidentSurfaces
@@ -5062,8 +5058,7 @@ fn pair_over_its_span<T: Decide>(
                    the new one",
         })),
         Err(
-            geom_brep::SectionError::Escalated(source)
-            | geom_brep::SectionError::RadiusEscalated { diag: source, .. },
+            geom_brep::SectionError::Escalated(source),
         ) => Err(ReplaceFaceError::Escalated { source }),
         Err(e) => Err(refused(crate::offset_derive::SectionVerdict::Closed(e))),
     }

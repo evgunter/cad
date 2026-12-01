@@ -1945,7 +1945,7 @@ fn singular_ends(
                 dir: frame.axis_unit(),
             };
             let mut ends = [None; 2];
-            for (pole, point) in sphere_poles(line, radius) {
+            for (pole, point) in sphere_poles(line, radius.get()) {
                 let north = pole == Singularity::North;
                 if held(point) {
                     ends[usize::from(!north)] = Some((pole_latitude(north), point));
@@ -2970,7 +2970,7 @@ fn pose_frame(
 }
 
 /// The sphere of `radius` about `frame`'s origin, charted in it.
-fn posed_sphere(frame: &geom::Frame<Interval>, radius: Interval) -> Surface<Interval> {
+fn posed_sphere(frame: &geom::Frame<Interval>, radius: geom::Radius<Interval>) -> Surface<Interval> {
     Surface::Sphere {
         frame: *frame,
         radius,
@@ -3341,14 +3341,19 @@ impl FacePoses {
     /// The face's poses, each built once.
     fn get(&self, surface: &Surface<Interval>, b: &Boundary, band: Band) -> &[FacePose] {
         self.of.get_or_init(|| {
-            let Some((center, radius)) = sphere_of(surface) else {
+            let &Surface::Sphere {
+                frame: stored,
+                radius: witness,
+            } = surface
+            else {
                 return Vec::new();
             };
+            let (center, radius) = (stored.origin(), witness.get());
             pose_circles(surface, b, 0..b.edges.len())
                 .into_iter()
                 .filter_map(|(edges, axis, u_ref)| {
                     let frame = pose_frame(center, axis, u_ref)?;
-                    let posed = posed_sphere(&frame, radius);
+                    let posed = posed_sphere(&frame, witness);
                     self.builds.set(self.builds.get() + 1);
                     let boundary = posed_boundary(&frame, &posed, radius, b, band);
                     Some(FacePose {
@@ -3472,7 +3477,7 @@ fn poses_of<'f>(
 /// no pose.
 fn sphere_of(surface: &Surface<Interval>) -> Option<(Point3<Interval>, Interval)> {
     match *surface {
-        Surface::Sphere { frame, radius } => Some((frame.origin(), radius)),
+        Surface::Sphere { frame, radius } => Some((frame.origin(), radius.get())),
         _ => None,
     }
 }
@@ -4543,8 +4548,8 @@ impl Trig {
                 // cos(φ + w·t) = cos φ·cos t − w·sin φ·sin t, and
                 // sin(φ + w·t) = sin φ·cos t + w·cos φ·sin t: the radial
                 // and its derivative at φ.
-                let at_cos = frame.radial(h.p0[0]) * radius;
-                let at_sin = frame.tangential(h.p0[0]) * (radius * at(w));
+                let at_cos = frame.radial(h.p0[0]) * radius.get();
+                let at_sin = frame.tangential(h.p0[0]) * (radius.get() * at(w));
                 Some(Self {
                     c: origin + axis * h.p0[1],
                     a: axis * h.pa[1] + at_cos,
@@ -7884,8 +7889,8 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
             let radial = sphere_frame.radial(b);
             Some(Trig {
                 c: center,
-                a: radial * radius,
-                b: axis * radius,
+                a: radial * radius.get(),
+                b: axis * radius.get(),
             })
         }
         (
@@ -7897,7 +7902,7 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
         ) => {
             let (center, axis) = (sphere_frame.origin(), sphere_frame.axis());
             let (s, c) = b.sin_cos();
-            Some(ring(sphere_frame, center + axis * (radius * s), radius * c))
+            Some(ring(sphere_frame, center + axis * (radius.get() * s), radius.get() * c))
         }
         (
             &Surface::Cylinder {
@@ -7907,7 +7912,7 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
             Axis::V,
         ) => {
             let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis());
-            Some(ring(cylinder_frame, origin + axis * b, radius))
+            Some(ring(cylinder_frame, origin + axis * b, radius.get()))
         }
         (
             &Surface::Cone {
@@ -8299,14 +8304,14 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
             Implicit::Cylinder {
                 o: origin,
                 axis,
-                r: radius,
+                r: radius.get(),
             }
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             Implicit::Sphere {
                 c: center,
-                r: radius,
+                r: radius.get(),
             }
         }
         Surface::Cone {

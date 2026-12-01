@@ -1489,7 +1489,7 @@ fn cyl_frame<T: Decide>(
 ) -> Result<(geom::Frame<T>, T), ChartRegionError> {
     let surface = face_surface(body, face)?;
     match (surface.frame(), surface) {
-        (Some(frame), Surface::Cylinder { radius, .. }) => Ok((frame, *radius)),
+        (Some(frame), Surface::Cylinder { radius, .. }) => Ok((frame, radius.get())),
         _ => Err(ChartRegionError::Corrupt),
     }
 }
@@ -2900,7 +2900,7 @@ fn certified_arms<T: Decide + Bounds>(
         // A plane chart's coordinates ARE metres (unit u_ref frame).
         Surface::Plane { .. } => (T::one(), T::one()),
         // Azimuth radians lever by exactly r everywhere; v is metres.
-        Surface::Cylinder { radius, .. } => (radius, T::one()),
+        Surface::Cylinder { radius, .. } => (radius.get(), T::one()),
         Surface::Sphere { radius, .. } => {
             let v_abs = v_lo.abs().max(v_hi.abs());
             // **`cos` is monotone only on `[0, π/2]`, and the window
@@ -2917,7 +2917,7 @@ fn certified_arms<T: Decide + Bounds>(
             if v_abs.hi() > core::f64::consts::FRAC_PI_2 || v_abs.hi().is_nan() {
                 return Err(ChartRegionError::ArmUnbounded { chart: "sphere" });
             }
-            (gate(radius * v_abs.cos(), "sphere")?, radius)
+            (gate(radius.get() * v_abs.cos(), "sphere")?, radius.get())
         }
         Surface::Torus {
             major_radius,
@@ -3128,7 +3128,7 @@ fn seam_gate<T: Decide + Bounds>(
     };
     // Over a turn: no common branch. A whole turn (the exact full-wrap
     // wall pair) and a short one proceed.
-    if seam_span_over(span, radius, band)? {
+    if seam_span_over(span, radius.get(), band)? {
         return Err(ChartRegionError::SeamBranch);
     }
     Ok(())

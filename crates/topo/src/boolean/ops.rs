@@ -6964,7 +6964,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // alike: the section certificate places the circle inside
             // one face (R-loop), and that face takes the cut
             // ([`SphereCutIn`]).
-            let ball_box = boxes::centred_box(center, radius, pad);
+            let ball_box = boxes::centred_box(center, radius.get(), pad);
             for (y_row, (yf, _)) in y_rows.iter().zip(y.faces()) {
                 if y_row.face != yf {
                     return Err(BooleanError::ClassificationInvariant {
@@ -6992,7 +6992,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     &geom::Surface::Plane { frame } => {
                         let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                         let (side, s) =
-                            match ball_against_plane(center, radius, origin, normal, band) {
+                            match ball_against_plane(center, radius.get(), origin, normal, band) {
                                 Ok(read) => read,
                                 Err(diag) => {
                                     if !faces()?.is_empty() {
@@ -7020,7 +7020,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 // of every boundary-edge box cannot
                                 // cross the boundary, so one exact
                                 // witness extends to the whole circle.
-                                let (foot, rho) = sphere_plane_circle(center, radius, normal, s);
+                                let (foot, rho) = sphere_plane_circle(center, radius.get(), normal, s);
                                 let circle = crate::separating::Circle {
                                     frame: frame.with_origin(foot),
                                     radius: rho,
@@ -7064,7 +7064,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                         (holder, SectionRefusal::Loop) => {
                                             cut_ins.push(plane_circle_cut_in(
                                                 (x_is, holder),
-                                                (center, radius),
+                                                (center, radius.get()),
                                                 (foot, rho),
                                                 (normal, u_ref),
                                             ));
@@ -7120,7 +7120,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // decided margin.
                         let gap = match crate::validate::decide_nonzero(
                             "bool_sphere_sphere_gap",
-                            Margin::of(d - (radius + r2)),
+                            Margin::of(d - (radius.get() + r2.get())),
                             band,
                         ) {
                             Ok(gap) => gap,
@@ -7139,8 +7139,8 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 // other) is boundary-disjoint too;
                                 // anything else is the sphere×sphere
                                 // seam frontier.
-                                let big = radius.max(r2);
-                                let small = radius.min(r2);
+                                let big = radius.get().max(r2.get());
+                                let small = radius.get().min(r2.get());
                                 // Neither separated nor strictly nested:
                                 // the CARRIERS cross in a circle while the
                                 // crossing layer found no edge crossing a
@@ -7234,7 +7234,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // reach costs the operation its answer.
                         if !ball_may_reach(
                             (y, yf, &y_row.bbox),
-                            (center, radius, &ball_box),
+                            (center, radius.get(), &ball_box),
                             axes.of(a, b, band),
                             pad,
                             band,
@@ -7360,7 +7360,7 @@ fn sphere_pair_cut<T: Decide>(
                 operand,
                 face: holder,
                 center,
-                radius,
+                radius: radius.get(),
                 section: CutSection::Circle {
                     foot,
                     rho,

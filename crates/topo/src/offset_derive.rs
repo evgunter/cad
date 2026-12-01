@@ -801,8 +801,7 @@ pub(crate) fn section_closed<T: Decide>(
     use geom_brep::intersect as c5;
     let sup = geom_brep::edge_extent_sup(old, span.0, span.1);
     let closed = |e: geom_brep::SectionError| match e {
-        geom_brep::SectionError::Escalated(source)
-        | geom_brep::SectionError::RadiusEscalated { diag: source, .. } => Err(source),
+        geom_brep::SectionError::Escalated(source) => Err(source),
         e => Ok(Err(SectionVerdict::Closed(e))),
     };
     let (plane, other) = match (new, held) {

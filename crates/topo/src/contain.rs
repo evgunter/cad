@@ -1081,7 +1081,7 @@ fn curved_interior_placement<T: Decide>(
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             let radial = geom::Line { origin, dir: axis }.offset(q);
-            ruled_face_containment(body, face, radial.norm() - radius, q, band, cut)
+            ruled_face_containment(body, face, radial.norm() - radius.get(), q, band, cut)
         }
         // The whole DOUBLE cone ([`geom_brep::cone_elevation`] with no
         // nappe), because that is the surface the face's carrier states:
@@ -1104,7 +1104,7 @@ fn curved_interior_placement<T: Decide>(
         }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            let carrier = SphereCarrier { center, radius };
+            let carrier = SphereCarrier { center, radius: radius.get() };
             sphere_face_containment(body, face, carrier, q, band, cut)
         }
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {

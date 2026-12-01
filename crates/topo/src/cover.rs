@@ -363,7 +363,7 @@ fn face_cover_in<T: Decide>(
             let wall = hull
                 .as_ref()
                 .ok()
-                .and_then(|h| Cover::wall(frame, *radius, h));
+                .and_then(|h| Cover::wall(frame, radius.get(), h));
             and_proven(and_trim(carrier, hull), wall)
         }
         Surface::Cone { frame, half_angle } => {
@@ -387,7 +387,7 @@ fn face_cover_in<T: Decide>(
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             let zone = sphere_window(body, f, surface, band);
-            let cut = aim.and_then(|aim| pole_side(body, f, (center, *radius), aim, band));
+            let cut = aim.and_then(|aim| pole_side(body, f, (center, radius.get()), aim, band));
             and_proven(and_proven(carrier, zone), cut)
         }
         Surface::Torus {
@@ -769,7 +769,7 @@ fn sphere_window<T: Decide>(
         unreachable!("a sphere's window is read of a sphere")
     };
     let (center, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
-    if !radius.structure_positive() {
+    if !radius.get().structure_positive() {
         return None;
     }
     let Ok(area) = f.area_loops() else {
@@ -795,7 +795,7 @@ fn sphere_window<T: Decide>(
         let trim = match crate::solid_contain::sphere_chart_trim(
             body,
             f.key(),
-            (surface, center, *radius, axis),
+            (surface, center, radius.get(), axis),
             band,
         ) {
             Ok(Some(trim)) => trim,
@@ -805,7 +805,7 @@ fn sphere_window<T: Decide>(
         let unit = UnitVec3::new(axis.get(), SPHERE_AXIS, band).map_err(|_| ())?;
         Ok((trim, unit))
     })?;
-    let pole = |sign: T| (sign * *radius, T::zero());
+    let pole = |sign: T| (sign * radius.get(), T::zero());
     let latitude = |(h, rho): (T, T)| h.atan2(rho);
     let lat = ParamWindow::new(
         latitude(trim.south.unwrap_or_else(|| pole(T::zero() - T::one()))),
@@ -828,7 +828,7 @@ fn sphere_window<T: Decide>(
             &geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 center, unit, u_ref,
             )),
-            (T::zero(), *radius),
+            (T::zero(), radius.get()),
             u,
             lat,
         )

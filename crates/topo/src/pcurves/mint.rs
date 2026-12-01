@@ -1664,7 +1664,7 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
     // Which `v` is an angle is the chart's answer; the arm is its radius.
     surface.angle_periods()?.1?;
     match *surface {
-        Surface::Sphere { radius, .. } => Some(radius),
+        Surface::Sphere { radius, .. } => Some(radius.get()),
         Surface::Torus { minor_radius, .. } | Surface::Spindle { minor_radius, .. } => {
             Some(minor_radius)
         }

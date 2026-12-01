@@ -1460,9 +1460,7 @@ impl<T: Decide> HeldRead<T> {
 ///
 /// # Errors
 ///
-/// The arm's [`SectionError`]: an operand's radius not definitely
-/// positive ([`SectionError::DegenerateOperand`], or
-/// [`SectionError::RadiusEscalated`] in band), and a pose question in
+/// The arm's [`SectionError`]: a pose question in
 /// the band ([`SectionError::Escalated`]); a torus outside its ring
 /// convention ([`SectionError::DegenerateTorus`]), two tori decided one
 /// ([`SectionError::CoincidentSurfaces`]), a closed-form count refused

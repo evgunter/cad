@@ -3959,10 +3959,11 @@ fn winds_nowhere<T: Decide>(body: &Body<T>, f: FaceView<'_, T>) -> bool {
 mod lift {
     use geom_core::CertifiedBounds;
     use geom_core::interval::Interval;
+    use geom_core::lift::CertifiedNoting;
 
     /// A crossing through [`Interval::from_certified`] whose refusals
     /// [`certified_lift`] records.
-    pub(super) struct Lift<'a, T>(&'a dyn Fn(T) -> Interval);
+    pub(super) struct Lift<'a, T>(CertifiedNoting<'a>, core::marker::PhantomData<fn(T)>);
 
     impl<T> Clone for Lift<'_, T> {
         fn clone(&self) -> Self {
@@ -3972,10 +3973,15 @@ mod lift {
 
     impl<T> Copy for Lift<'_, T> {}
 
-    impl<T> Lift<'_, T> {
+    impl<'a, T: CertifiedBounds> Lift<'a, T> {
         /// `x` crossed.
         pub(super) fn of(self, x: T) -> Interval {
-            (self.0)(x)
+            geom_core::lift::Lift::of(&self.0, x)
+        }
+
+        /// The crossing as the sealed lift a surface crosses through.
+        pub(super) fn sealed(self) -> CertifiedNoting<'a> {
+            self.0
         }
     }
 
@@ -3987,12 +3993,10 @@ mod lift {
         lift: impl FnOnce(Lift<'_, T>) -> X,
     ) -> Option<X> {
         let refused = core::cell::Cell::new(false);
-        let cross = |x| {
-            let i = Interval::from_certified(x);
-            refused.set(refused.get() || !i.is_certified());
-            i
-        };
-        let lifted = lift(Lift(&cross));
+        let lifted = lift(Lift(
+            CertifiedNoting::new(&refused),
+            core::marker::PhantomData,
+        ));
         (!refused.get()).then_some(lifted)
     }
 }
@@ -4010,7 +4014,7 @@ mod lift {
 fn carrier_lifted<T: CertifiedBounds>(stored: &Surface<T>) -> Option<Surface<Interval>> {
     certified_lift(|lift| match stored.spline_chart() {
         Some(net) => Surface::Nurbs(std::sync::Arc::new(net.map_scalar(|x| lift.of(x)))),
-        None => stored.map_scalar(|x| lift.of(x)),
+        None => stored.map_scalar(lift.sealed()),
     })
 }
 
@@ -4197,7 +4201,7 @@ pub(crate) fn posed_extents_holding(
 ) -> Option<Vec<Option<bool>>> {
     let stored = body.face(face)?.surface().ok()?;
     let (_, boundary) = boundary_of(body, face)?;
-    let surface = certified_lift(|lift| stored.map_scalar(|x| lift.of(x)))?;
+    let surface = certified_lift(|lift| stored.map_scalar(lift.sealed()))?;
     let p = point.map(|x| Interval::from_bounds(x, x));
     Some(injective::posed_extents_holding(
         &surface,

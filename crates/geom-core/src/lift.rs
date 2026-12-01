@@ -79,6 +79,35 @@ impl<T: CertifiedBounds> Lift<T, Interval> for Certified {
     }
 }
 
+/// **[`Certified`], noting where a crossing does not certify**: the same
+/// enclosure, and `refused` set where the value carried a domain
+/// violation, for a reader that takes nothing an uncertified crossing
+/// lifted.
+#[derive(Clone, Copy, Debug)]
+pub struct CertifiedNoting<'a> {
+    refused: &'a core::cell::Cell<bool>,
+}
+
+impl<'a> CertifiedNoting<'a> {
+    /// The crossing that sets `refused` where a value does not certify.
+    #[must_use]
+    pub fn new(refused: &'a core::cell::Cell<bool>) -> Self {
+        Self { refused }
+    }
+}
+
+impl sealed::Sealed for CertifiedNoting<'_> {}
+
+impl<T: CertifiedBounds> Lift<T, Interval> for CertifiedNoting<'_> {
+    fn of(&self, x: T) -> Interval {
+        let i = Interval::from_certified(x);
+        if !i.is_certified() {
+            self.refused.set(true);
+        }
+        i
+    }
+}
+
 /// **A lift that has an image only for some values**, sealed as
 /// [`Lift`] is: where it answers, the image is the same real number, so
 /// a size and a decided sign cross with it.

@@ -258,7 +258,7 @@ impl<T: Decide> SphereFaceRegion<T> {
         Self {
             charted,
             center,
-            radius,
+            radius: radius.get(),
             sense,
             edges,
         }

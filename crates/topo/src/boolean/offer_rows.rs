@@ -2612,7 +2612,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("join.rs", "cone_apex_plane", "Coincide::Section", 1),
-    ("join.rs", "section_unbuilt", "BooleanDecision::Radius", 1),
     (
         "join.rs",
         "section_undecided",

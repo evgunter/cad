@@ -47,7 +47,7 @@ pub use geom_brep::curve_face::line_quadric::WallRung;
 use geom_brep::curve_face::plane_crossing::ConicRootFault;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_brep::sector_shape::SectorRung;
-pub use geom_brep::{SectionRadius, TorusConvention};
+pub use geom_brep::TorusConvention;
 
 /// The proximity lever as a literal, for `concat!`: the move a
 /// coincidence every verdict of which passes names.
@@ -152,9 +152,6 @@ pub enum BooleanDecision {
     /// Whether a length to measure an angle over is positive, at a gate
     /// that meters a reading by it.
     LeverArm(LeverArm),
-    /// Whether a section operand's radius is positive, the arm's guard
-    /// before it classifies any pose.
-    Radius(SectionRadius),
     /// Where a straight edge crosses a cylinder wall: a rung of the line
     /// × wall quadratic.
     WallRoots(WallRung),
@@ -1319,7 +1316,6 @@ impl BooleanDecision {
                 "which way a ring that the cut of a coincident face closes winds"
             }
             Self::LeverArm(gate) => gate.subject(),
-            Self::Radius(radius) => radius.subject(),
             Self::WallRoots(WallRung::AxisParallel) => {
                 "whether an edge runs parallel to a cylinder's axis"
             }
@@ -1474,14 +1470,6 @@ impl BooleanDecision {
             // is a size a smaller tolerance decides positive
             // (`geom_brep::enters`'s arm gate carries its margin).
             Self::LeverArm(gate) => gate.ending(),
-            Self::Radius(SectionRadius::Cylinder) => Ending::Sized(SectionRadius::Cylinder.sized()),
-            // The cylinder's guard asks first, and a cylinder meeting a
-            // coaxial sphere is the narrower, so an in-band sphere radius
-            // here belongs to a pair that does not meet, which the frame
-            // refuses at every smaller tolerance.
-            Self::Radius(SectionRadius::Sphere) => {
-                Ending::Lever(SectionRadius::Sphere.sized().lever)
-            }
             // The margin is the edge's drift off its distance from the
             // axis over its own length. A positive one has roots to find;
             // a zero one is a constant residual, which every edge-sweep
@@ -1886,9 +1874,6 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::LeverArm => {
                     LeverArm::iter().map(BooleanDecision::LeverArm).collect()
                 }
-                BooleanDecisionKind::Radius => {
-                    SectionRadius::iter().map(BooleanDecision::Radius).collect()
-                }
                 BooleanDecisionKind::WallRoots => {
                     WallRung::iter().map(BooleanDecision::WallRoots).collect()
                 }
@@ -2176,19 +2161,6 @@ pub(in crate::boolean) mod tests {
                     "Recourse: move the geometry so that edge's faces clearly run farther and none \
                      curves tightly there",
                     SizedPass::Positive,
-                ),
-            ),
-            BooleanDecision::Radius(SectionRadius::Cylinder) => (
-                "whether a cylinder's radius is positive",
-                Ending::Sized(
-                    "Recourse: make the cylinder's radius clearly larger than the tolerance",
-                    SizedPass::Positive,
-                ),
-            ),
-            BooleanDecision::Radius(SectionRadius::Sphere) => (
-                "whether a sphere's radius is positive",
-                Ending::Lever(
-                    "Recourse: make the sphere's radius clearly larger than the tolerance",
                 ),
             ),
             BooleanDecision::WallRoots(WallRung::AxisParallel) => (
