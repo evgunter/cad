@@ -2,9 +2,11 @@
 id: main-red-the-seamless-pipes-build-at-1e-12-since-7880-against-their-frame-cost-pin
 kind: issue
 title: main-red: the seamless pipes build at eps 1e-12 since PR 7880, against their FRAME_COST pin
-status: open
+status: closed
 opened: 2026-12-01
 priority: P1
+closed: 2026-12-01
+pr: 7952
 ---
 
 
