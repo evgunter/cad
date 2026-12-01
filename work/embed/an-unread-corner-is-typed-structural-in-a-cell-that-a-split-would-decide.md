@@ -246,6 +246,18 @@ stands at main's PR 7120.
   holds (`work/embed/a-lunes-cavity-refuses-its-shell-at-interval.md`,
   its section of this date).
 
+- Cost elsewhere, the head against the base, like for like: topo's
+  fast set 4,359 common tests, 206.0 s to 205.2 s summed; sweep's 2,999,
+  723.8 s to 722.4 s; the suite's 115 rows this unit did not edit,
+  620.8 s to 628.0 s (+1.2%) at the default ε, +1.1% at 1e-6, +0.5% at
+  1e-12. The tour walk's 85 stops: no verdict and no receipt moves (82
+  `Embedded`, 3 `Crosses`).
+- At ε = 1e-12 the base cut's `Interval` twin, refused at the return
+  after one split on the base, now refuses at its depth floor after
+  13,536 to 34,096 splits in six of its eight legs
+  (`a-cut-cones-cap-arcs-are-enclosures-at-interval-so-it-refuses-where-f64-holds`,
+  its section of this date).
+
 **The switch on this population** was not finished (stopped at 39 of
 110 tests for time); the cone lane's figures above stand for it.
 
