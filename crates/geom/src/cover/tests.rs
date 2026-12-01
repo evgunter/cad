@@ -2588,3 +2588,132 @@ fn a_centre_held_arcs_farthest_distance_holds_a_pieces_crest() {
         );
     }
 }
+
+/// One piece's readings as bits: its range along each direction and
+/// its nearest from each site, `None` for a piece with no cover.
+type PieceBits = Option<Vec<(u64, u64, u8)>>;
+
+/// **A curve's pieces read each piece as its own cover does, bit for
+/// bit** ([`super::Pieced`]): the range along a direction and the
+/// nearest from a point and from a line, over a line, a circle, an
+/// ellipse held at its centre and one held on its arc, a spiric oval
+/// and a rational spline, at `f64` and at `Interval`, with a reversed
+/// window, a whole turn and a window with an end that is no number
+/// among them. A
+/// shared term taken from the wrong piece, or a far side read for a
+/// near one, moves a value.
+#[test]
+fn a_curves_pieces_read_as_each_pieces_cover_does() {
+    fn readings<T: geom_core::spline::SpanLocate>(
+        curve: &Curve3<T>,
+        windows: &[ParamWindow<T>],
+        dirs: &[Vec3<T>],
+        sites: &[Site<T>],
+        bits: fn(T) -> (u64, u64, u8),
+    ) -> (Vec<PieceBits>, Vec<PieceBits>) {
+        let pieces = curve.pieces_over(windows);
+        let along: Vec<_> = dirs.iter().map(|&d| pieces.range_along(d)).collect();
+        let near: Vec<_> = sites.iter().map(|s| pieces.nearest_from(s)).collect();
+        let pieced = (0..windows.len())
+            .map(|k| {
+                let mut row = Vec::new();
+                for a in &along {
+                    let (lo, hi) = a[k]?;
+                    row.extend([bits(lo), bits(hi)]);
+                }
+                for n in &near {
+                    row.push(bits(n[k]?));
+                }
+                Some(row)
+            })
+            .collect();
+        let covered = windows
+            .iter()
+            .map(|&w| {
+                let cover = curve.cover_over(w).ok()?;
+                let mut row = Vec::new();
+                for &d in dirs {
+                    let (lo, hi) = cover.range_along(d);
+                    row.extend([bits(lo), bits(hi)]);
+                }
+                for s in sites {
+                    row.push(bits(cover.distance_range(s).0));
+                }
+                Some(row)
+            })
+            .collect();
+        (pieced, covered)
+    }
+    let center = Point3::new(0.3, -0.2, 0.1);
+    let axis = Vec3::new(0.1, 0.2, 1.0);
+    let u_ref = Vec3::new(1.0, 0.3, 0.0);
+    let knots =
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 3.0, 3.0, 3.0], 3).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(2.0, 1.0, 0.5),
+        Point3::new(1.0, -2.0, 1.0),
+        Point3::new(0.5, 0.5, 2.0),
+        Point3::new(-1.0, 1.5, 2.5),
+        Point3::new(-2.0, 0.0, 1.0),
+    ];
+    let weights = vec![1.0, 2.0, 0.5, 1.0, 3.0, 1.0];
+    let curves = [
+        Curve3::line(center, UnitVec3::squared(Vec3::new(1.0, 2.0, -0.5))),
+        Curve3::circle(center, axis, 2.0, u_ref),
+        Curve3::ellipse(center, axis, 3.0, 1.0, u_ref, band()).unwrap(),
+        Curve3::ellipse_anchored(center, axis, u_ref, (3.0, 1.0), band()).unwrap(),
+        Curve3::spiric(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            2.0,
+            0.5,
+            0.3,
+            band(),
+        )
+        .unwrap(),
+        Curve3::Nurbs(Arc::new(NurbsCurve3::new(knots, control, weights).unwrap())),
+    ];
+    let windows = [
+        (0.0, TAU),
+        (0.2, 1.9),
+        (2.5, 0.75),
+        (1.0, 1.25),
+        (0.5, f64::NAN),
+    ];
+    let dirs = [Vec3::new(0.3, -0.5, 0.8), Vec3::new(-2.0, 0.1, 0.0)];
+    let sites = [
+        Site::Point(Point3::new(3.2, 0.1, -0.4)),
+        Site::Point(center),
+        Site::Line(Line {
+            origin: Point3::new(0.2, 0.1, 0.0),
+            dir: UnitVec3::squared(Vec3::new(0.1, -0.3, 1.0)),
+        }),
+    ];
+    for (index, curve) in curves.iter().enumerate() {
+        let at_f64 = readings(
+            curve,
+            &windows.map(|(lo, hi)| ParamWindow::new(lo, hi)),
+            &dirs,
+            &sites,
+            |x| (x.to_bits(), 0, 0),
+        );
+        assert_eq!(at_f64.0, at_f64.1, "f64, curve {index}");
+        // A window with an end that is no number has no cover, but for
+        // the spline's, which its whole net still holds.
+        assert!(
+            at_f64.0[..4].iter().all(Option::is_some) && at_f64.0[4].is_some() == (index == 5),
+            "curve {index}: {:?}",
+            at_f64.0.iter().map(Option::is_some).collect::<Vec<_>>()
+        );
+        let at_iv = readings(
+            &curve.map_scalar(iv),
+            &windows.map(|(lo, hi)| ParamWindow::new(iv(lo), iv(hi))),
+            &dirs.map(ivec),
+            &sites.map(|s| lift_site(&s)),
+            Interval::repr_bits,
+        );
+        assert_eq!(at_iv.0, at_iv.1, "Interval, curve {index}");
+    }
+}

@@ -1442,9 +1442,10 @@ pub fn oval_clearance<T: SpanLocate>(carrier: &Curve3<T>, line: Line<T>) -> Opti
     if !is_centred_oval(carrier) {
         return None;
     }
-    span_pieces(carrier, (T::zero(), T::tau()))
+    span_pieced(carrier, (T::zero(), T::tau()))
+        .1
+        .nearest_from(&Site::Line(line))
         .into_iter()
-        .map(|(_, cover)| Some(cover?.range_about(&Around::Line(line)).0))
         .reduce(|a, b| Some(a?.min(b?)))?
         .map(Lever::of_consumed_extent)
 }
@@ -1472,6 +1473,18 @@ pub fn span_pieces<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> Vec<Span
         .into_iter()
         .map(|(t0, t1)| ((t0, t1), carrier.cover_over(ParamWindow::new(t0, t1)).ok()))
         .collect()
+}
+
+/// **[`span_pieces`] read piece by piece** ([`Pieced`]): each piece's
+/// span, and the pieces as one reader of many sites or directions.
+pub fn span_pieced<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> (Vec<(T, T)>, Pieced<T>) {
+    let spans = span_cuts(span);
+    let windows: Vec<ParamWindow<T>> = spans
+        .iter()
+        .map(|&(t0, t1)| ParamWindow::new(t0, t1))
+        .collect();
+    let pieces = carrier.pieces_over(&windows);
+    (spans, pieces)
 }
 
 /// `span` halved [`LOCUS_HALVINGS`] times: the pieces' spans, in order.
@@ -1551,11 +1564,7 @@ impl<T: SpanLocate> Locus<T> {
                 radius: circle.radius(),
             }));
         }
-        let windows: Vec<ParamWindow<T>> = span_cuts(locus_span(carrier, span))
-            .into_iter()
-            .map(|(t0, t1)| ParamWindow::new(t0, t1))
-            .collect();
-        Self::Pieces(carrier.pieces_over(&windows))
+        Self::Pieces(span_pieced(carrier, locus_span(carrier, span)).1)
     }
 
     /// A distance `p` stands from the locus, never past the true one.
@@ -1567,7 +1576,7 @@ impl<T: SpanLocate> Locus<T> {
                 Cover::points(vec![p]).map_or_else(T::zero, |at| at.range_about(around).0)
             }
             Self::Pieces(pieces) => pieces
-                .nearest_from(p)
+                .nearest_from(&Site::Point(p))
                 .into_iter()
                 .map(|near| near.unwrap_or_else(T::zero))
                 .reduce(T::min)

@@ -417,6 +417,7 @@ impl Facts {
         vertices: &BTreeMap<VertexKey, Point3<Interval>>,
     ) -> Self {
         let rim = Boundary::rim(edges);
+        let rim = rim.as_deref().map(crate::wedge_reach::RimPieces::of);
         let lever = |run: Lever<T>| -> Option<Lever<Interval>> {
             let run = run.certified();
             run.length().is_certified().then_some(run)
@@ -431,7 +432,7 @@ impl Facts {
                 .filter_map(|e| {
                     let run = lever(kept.edge_run(face, e.key)?)?;
                     let (carrier, _) = e.arc.as_ref()?;
-                    Some((e.key, Self::raised(run, rim.as_deref(), carrier)))
+                    Some((e.key, Self::raised(run, rim.as_ref(), carrier)))
                 })
                 .collect(),
             vertex_runs: vertices
@@ -447,7 +448,7 @@ impl Facts {
     /// curve ([`crate::wedge_reach::spanned`]) and it is the greater.
     fn raised(
         run: Lever<Interval>,
-        rim: Option<&[crate::wedge_reach::Used<Interval>]>,
+        rim: Option<&crate::wedge_reach::RimPieces<'_, Interval>>,
         carrier: &Curve3<Interval>,
     ) -> Lever<Interval> {
         rim.and_then(|rim| crate::wedge_reach::spanned(rim, carrier))
@@ -457,7 +458,7 @@ impl Facts {
 
 impl Boundary {
     /// A face's lifted edges as the crossing count reads its whole
-    /// boundary ([`crate::wedge_reach::crossings`]); `None` where one
+    /// boundary ([`crate::wedge_reach::RimPieces::crossings`]); `None` where one
     /// holds no carrier.
     pub(crate) fn rim(edges: &[Rim]) -> Option<Vec<crate::wedge_reach::Used<Interval>>> {
         edges
@@ -490,6 +491,7 @@ impl Boundary {
             self.vertices.values().copied(),
         );
         let rim = Self::rim(&self.edges);
+        let rim = rim.as_deref().map(crate::wedge_reach::RimPieces::of);
         self.facts = Some(Facts {
             classes: BTreeMap::new(),
             edge_runs: self
@@ -498,7 +500,7 @@ impl Boundary {
                 .filter_map(|e| {
                     let (carrier, span) = e.arc.as_ref()?;
                     let run = stations.run_from_edge(carrier, *span);
-                    Some((e.key, Facts::raised(run, rim.as_deref(), carrier)))
+                    Some((e.key, Facts::raised(run, rim.as_ref(), carrier)))
                 })
                 .collect(),
             vertex_runs: BTreeMap::new(),
@@ -25894,17 +25896,18 @@ mod margin_reach_rows {
     /// [`crate::wedge_reach::spanned`] over a fixture's rims.
     fn spanned(edges: &[Rim], shared: &Rim) -> Option<Lever<Interval>> {
         let (carrier, _) = shared.arc.as_ref()?;
-        crate::wedge_reach::spanned(&Boundary::rim(edges)?, carrier)
+        let rim = Boundary::rim(edges)?;
+        crate::wedge_reach::spanned(&crate::wedge_reach::RimPieces::of(&rim), carrier)
     }
 
-    /// [`crate::wedge_reach::crossings`] over a fixture's rims.
+    /// [`crate::wedge_reach::RimPieces::crossings`] over a fixture's rims.
     fn crossings(edges: &[Rim], line: &geom::Line<Interval>, off: Vec3<Interval>) -> Option<bool> {
-        crate::wedge_reach::crossings(&Boundary::rim(edges)?, line, off)
+        crate::wedge_reach::RimPieces::of(&Boundary::rim(edges)?).crossings(line, off)
     }
 
-    /// [`crate::wedge_reach::crosses_oddly`] over a fixture's rims.
+    /// [`crate::wedge_reach::RimPieces::crosses_oddly`] over a fixture's rims.
     fn crosses_oddly(edges: &[Rim], line: &geom::Line<Interval>) -> Option<bool> {
-        crate::wedge_reach::crosses_oddly(&Boundary::rim(edges)?, line)
+        crate::wedge_reach::RimPieces::of(&Boundary::rim(edges)?).crosses_oddly(line)
     }
 
     /// An arc of the circle of radius `r` about the origin in the `xy`

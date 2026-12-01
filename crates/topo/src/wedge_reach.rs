@@ -329,7 +329,7 @@ pub fn edge_faces<T: geom_core::Real>(body: &Body<T>, edge: EdgeKey) -> [FaceKey
 }
 
 /// The funnel site of a side of the half-plane a face's boundary is
-/// counted across ([`crosses_oddly`]): a point's or a cover's signed
+/// counted across ([`RimPieces::crosses_oddly`]): a point's or a cover's signed
 /// height off it, read for its sign alone.
 ///
 /// An enclosure sign ([`Band::enclosure_sign`]), not a concession of
@@ -351,110 +351,145 @@ fn enclosure_side<T: Decide>(x: T) -> Option<Sign> {
     }
 }
 
-/// **Whether a face's boundary, `edges`, crosses a half-plane bounded
-/// by `line` an odd number of times**: then the face meets the line.
-///
-/// The argument is one of linking. A face is a compact surface, and
-/// `edges` is its whole boundary: every edge of every loop, each use of
-/// an edge by the face counted. A closed curve off a line links it or
-/// does not, and the parity of its crossings of a half-plane the line
-/// bounds is that linking: turning the half-plane about the line to
-/// another sweeps it across the curve, which stays off the line, so
-/// crossings appear and vanish two at a time and **the parity is the
-/// same for every half-plane**. A surface whose boundary links the line
-/// an odd number of times in all meets the line, since one that missed
-/// it could be pushed off the line's neighbourhood and its boundary
-/// would bound in the complement, where it links nothing. So an odd
-/// count shows a point of the face on the line; an even count shows
-/// nothing, and is read as no bound.
-///
-/// What a crossing asks is only that the curve passes from one side of
-/// the half-plane's plane to the other while on the half-plane's side
-/// of the line: it need not be transversal, since a piece whose ends
-/// are on opposite sides crosses an odd number of times however it
-/// touches on the way, and one whose ends are on one side an even
-/// number. It does ask that the boundary is **off the line**: a piece
-/// near the line is decided on neither side of it and the count is
-/// refused, so a rim through the line (a cone's rulings at its apex, a
-/// meridian at a pole on the axis) lends no bound.
-///
-/// A disc's rim crosses such a half-plane once, whatever arcs it is cut
-/// into; an annulus's two rims once each, and it does not meet its
-/// axis. A seam, which the face lies on both sides of, is its boundary
-/// twice, once each way, and its two uses cancel: an edge used an even
-/// number of times counts for nothing. No arc is compared with
-/// another, so nothing is asked of how the carriers are stored: the
-/// count is of the curves themselves, and at a box scalar it holds for
-/// every member, each side being decided by an enclosure that excludes
-/// zero ([`SELF_INTERSECTION_SPANS`]).
-///
-/// The half-plane is the part of a plane through `line` on one side of
-/// it, the plane's normal the line's direction crossed with `off`. Each
-/// edge is read in pieces ([`geom_brep::span_pieces`]). A piece whose
-/// cover is decided on one side of the plane does not cross it. One
-/// whose cover is decided on the half-plane's side of the line crosses
-/// the plane only in the half-plane, an odd number of times where its
-/// two ends are decided on opposite sides and an even number where on
-/// one. One decided on the line's other side crosses the half-plane
-/// nowhere.
-///
-/// `None` where a side is not decided (a piece near the line, a piece
-/// in the plane, an end on the plane, a piece with no cover) or an edge
-/// has no carrier: no crossing is counted that was not shown.
-pub(crate) fn crossings<T: Decide>(
-    edges: &[Used<T>],
-    line: &geom::Line<T>,
-    off: Vec3<T>,
-) -> Option<bool> {
-    let dir = line.dir.get();
-    let normal = dir.cross(off);
-    let toward = normal.cross(dir);
-    let height = |n: Vec3<T>, p: Point3<T>| n.dot(p - line.origin);
-    let floor = |n: Vec3<T>| n.dot(line.origin - Point3::origin());
-    let mut odd = false;
-    for e in edges {
-        let (carrier, span, uses) = e;
-        if uses % 2 == 0 {
-            continue;
-        }
-        for ((t0, t1), cover) in geom_brep::span_pieces(carrier, *span) {
-            let cover = cover?;
-            let side_of = |n: Vec3<T>| {
-                let (lo, hi) = cover.range_along(n);
-                match (enclosure_side(lo - floor(n)), enclosure_side(hi - floor(n))) {
-                    (Some(Sign::Positive), _) => Some(Sign::Positive),
-                    (_, Some(Sign::Negative)) => Some(Sign::Negative),
-                    _ => None,
-                }
-            };
-            if side_of(normal).is_some() {
-                continue;
-            }
-            if side_of(toward)? == Sign::Positive {
-                let a = enclosure_side(height(normal, carrier.eval(t0)))?;
-                let b = enclosure_side(height(normal, carrier.eval(t1)))?;
-                odd ^= a != b;
-            }
-        }
-    }
-    Some(odd)
+/// **A face's whole boundary in pieces, as the crossing count reads
+/// it** ([`RimPieces::crossings`]): each edge the face uses an odd
+/// number of times, its pieces' spans and the pieces
+/// ([`geom_brep::span_pieced`]). Cut
+/// on the first count asked and kept, so a face counted across several
+/// lines (one for each closed curve an edge of it lies on) is cut once.
+pub(crate) struct RimPieces<'e, T: Decide> {
+    edges: &'e [Used<T>],
+    pieces: std::cell::OnceCell<Vec<RimEdge<'e, T>>>,
 }
 
-/// [`crossings`] of the half-plane whose plane's normal is the line's
-/// direction crossed with a fixed vector no modelling direction is
-/// likely to be along. Any half-plane reads the one parity; this one is
-/// seldom one an edge lies in. The vector is the world's, so a curve
-/// whose centre line lies along it has no such half-plane and reads no
-/// count in that one pose: a bound withheld, never one granted.
-pub(crate) fn crosses_oddly<T: Decide>(edges: &[Used<T>], line: &geom::Line<T>) -> Option<bool> {
-    crossings(
-        edges,
-        line,
-        Vec3::new(
-            T::from_f64(0.5377),
-            T::from_f64(-0.2913),
-            T::from_f64(0.7896),
-        ),
+/// One edge of a [`RimPieces`]: its carrier, its pieces' spans and the
+/// pieces.
+type RimEdge<'e, T> = (&'e Curve3<T>, Vec<(T, T)>, geom::cover::Pieced<T>);
+
+impl<'e, T: Decide> RimPieces<'e, T> {
+    /// The boundary `edges`, not yet cut.
+    pub(crate) fn of(edges: &'e [Used<T>]) -> Self {
+        Self {
+            edges,
+            pieces: std::cell::OnceCell::new(),
+        }
+    }
+
+    fn pieces(&self) -> &[RimEdge<'e, T>] {
+        self.pieces.get_or_init(|| {
+            self.edges
+                .iter()
+                .filter(|(_, _, uses)| uses % 2 == 1)
+                .map(|(carrier, span, _)| {
+                    let (spans, pieces) = geom_brep::span_pieced(carrier, *span);
+                    (carrier, spans, pieces)
+                })
+                .collect()
+        })
+    }
+
+    /// **Whether a face's boundary crosses a half-plane bounded
+    /// by `line` an odd number of times**: then the face meets the line.
+    ///
+    /// The argument is one of linking. A face is a compact surface, and
+    /// `edges` is its whole boundary: every edge of every loop, each use of
+    /// an edge by the face counted. A closed curve off a line links it or
+    /// does not, and the parity of its crossings of a half-plane the line
+    /// bounds is that linking: turning the half-plane about the line to
+    /// another sweeps it across the curve, which stays off the line, so
+    /// crossings appear and vanish two at a time and **the parity is the
+    /// same for every half-plane**. A surface whose boundary links the line
+    /// an odd number of times in all meets the line, since one that missed
+    /// it could be pushed off the line's neighbourhood and its boundary
+    /// would bound in the complement, where it links nothing. So an odd
+    /// count shows a point of the face on the line; an even count shows
+    /// nothing, and is read as no bound.
+    ///
+    /// What a crossing asks is only that the curve passes from one side of
+    /// the half-plane's plane to the other while on the half-plane's side
+    /// of the line: it need not be transversal, since a piece whose ends
+    /// are on opposite sides crosses an odd number of times however it
+    /// touches on the way, and one whose ends are on one side an even
+    /// number. It does ask that the boundary is **off the line**: a piece
+    /// near the line is decided on neither side of it and the count is
+    /// refused, so a rim through the line (a cone's rulings at its apex, a
+    /// meridian at a pole on the axis) lends no bound.
+    ///
+    /// A disc's rim crosses such a half-plane once, whatever arcs it is cut
+    /// into; an annulus's two rims once each, and it does not meet its
+    /// axis. A seam, which the face lies on both sides of, is its boundary
+    /// twice, once each way, and its two uses cancel: an edge used an even
+    /// number of times counts for nothing. No arc is compared with
+    /// another, so nothing is asked of how the carriers are stored: the
+    /// count is of the curves themselves, and at a box scalar it holds for
+    /// every member, each side being decided by an enclosure that excludes
+    /// zero ([`SELF_INTERSECTION_SPANS`]).
+    ///
+    /// The half-plane is the part of a plane through `line` on one side of
+    /// it, the plane's normal the line's direction crossed with `off`. Each
+    /// edge is read in pieces ([`geom_brep::span_pieced`]). A piece whose
+    /// cover is decided on one side of the plane does not cross it. One
+    /// whose cover is decided on the half-plane's side of the line crosses
+    /// the plane only in the half-plane, an odd number of times where its
+    /// two ends are decided on opposite sides and an even number where on
+    /// one. One decided on the line's other side crosses the half-plane
+    /// nowhere.
+    ///
+    /// `None` where a side is not decided (a piece near the line, a piece
+    /// in the plane, an end on the plane, a piece with no cover) or an edge
+    /// has no carrier: no crossing is counted that was not shown.
+    pub(crate) fn crossings(&self, line: &geom::Line<T>, off: Vec3<T>) -> Option<bool> {
+        let dir = line.dir.get();
+        let normal = dir.cross(off);
+        let toward = normal.cross(dir);
+        let height = |n: Vec3<T>, p: Point3<T>| n.dot(p - line.origin);
+        let floor = |n: Vec3<T>| n.dot(line.origin - Point3::origin());
+        let side_of = |n: Vec3<T>, (lo, hi): (T, T)| match (
+            enclosure_side(lo - floor(n)),
+            enclosure_side(hi - floor(n)),
+        ) {
+            (Some(Sign::Positive), _) => Some(Sign::Positive),
+            (_, Some(Sign::Negative)) => Some(Sign::Negative),
+            _ => None,
+        };
+        let mut odd = false;
+        for (carrier, spans, pieces) in self.pieces() {
+            let across = pieces.range_along(normal);
+            // Read only for an edge with a piece the plane's side does
+            // not decide.
+            let ahead = std::cell::OnceCell::new();
+            for (k, (&(t0, t1), across)) in spans.iter().zip(across).enumerate() {
+                if side_of(normal, across?).is_some() {
+                    continue;
+                }
+                let ahead = ahead.get_or_init(|| pieces.range_along(toward));
+                if side_of(toward, ahead[k]?)? == Sign::Positive {
+                    let a = enclosure_side(height(normal, carrier.eval(t0)))?;
+                    let b = enclosure_side(height(normal, carrier.eval(t1)))?;
+                    odd ^= a != b;
+                }
+            }
+        }
+        Some(odd)
+    }
+
+    /// [`Self::crossings`] of the half-plane whose plane's normal is the line's
+    /// direction crossed with a fixed vector no modelling direction is
+    /// likely to be along. Any half-plane reads the one parity; this one is
+    /// seldom one an edge lies in. The vector is the world's, so a curve
+    /// whose centre line lies along it has no such half-plane and reads no
+    /// count in that one pose: a bound withheld, never one granted.
+    pub(crate) fn crosses_oddly(&self, line: &geom::Line<T>) -> Option<bool> {
+        self.crossings(line, world_off())
+    }
+}
+
+/// The fixed vector of [`RimPieces::crosses_oddly`]'s half-plane.
+fn world_off<T: Decide>() -> Vec3<T> {
+    Vec3::new(
+        T::from_f64(0.5377),
+        T::from_f64(-0.2913),
+        T::from_f64(0.7896),
     )
 }
 
@@ -462,12 +497,12 @@ pub(crate) fn crosses_oddly<T: Decide>(edges: &[Used<T>], line: &geom::Line<T>) 
 /// spans that curve** (`injective::Facts::of`): where `carrier` is a closed curve with a centre
 /// and the face's boundary, `edges`, crosses a half-plane bounded by
 /// that curve's centre line an odd number of times, the face meets the
-/// line ([`crosses_oddly`]), and runs from the curve at least as far as
+/// line ([`RimPieces::crosses_oddly`]), and runs from the curve at least as far as
 /// the line stands from it ([`geom_brep::centre_line`], which argues
 /// it). `None` for any other face.
-pub(crate) fn spanned<T: Decide>(edges: &[Used<T>], carrier: &Curve3<T>) -> Option<Lever<T>> {
+pub(crate) fn spanned<T: Decide>(rim: &RimPieces<'_, T>, carrier: &Curve3<T>) -> Option<Lever<T>> {
     let line = geom_brep::centre_line(carrier)?;
-    if !crosses_oddly(edges, &line)? {
+    if !rim.crosses_oddly(&line)? {
         return None;
     }
     geom_brep::oval_clearance(carrier, line)
