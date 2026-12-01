@@ -43,24 +43,26 @@
 //! # The ordering claim, stated so it can be attacked
 //!
 //! The claim this module makes is: **if [`run_battery`] returns
-//! `Ok`, construction cannot fail for a geometric reason.** It is
-//! kept honest structurally rather than by hope:
+//! `Ok`, its bands exist, minted from the numbers every predicate
+//! read.** It is kept honest structurally rather than by hope:
 //!
 //! - The battery resolves each link's analytic ARM first
 //!   ([`super::arms`]) and refuses typed on any support pair the
 //!   arms do not cover. So "the constructor met a case the battery
 //!   did not consider" cannot happen: the battery enumerates the
 //!   cases.
-//! - The setbacks predicate 2 refuses on are returned BY THE ARM —
-//!   the same function the constructor calls, not a first-order
-//!   estimate of it. There is no second copy of the geometry to
-//!   drift.
-//! - The ring-torus condition (`s > r`) that would otherwise be an
-//!   assertion inside the torus constructor is predicate 3's margin,
-//!   and the constructor's `None` return for it is unreachable once
-//!   predicate 3 has passed — a fact the fixture
-//!   `spine_regularity_refuses_before_the_torus_is_minted` pins by
-//!   showing the refusal arrives with no surface allocated.
+//! - The arm returns a record of numbers, and the battery holds only
+//!   records: the setbacks predicate 2 refuses on are the record's,
+//!   and the one post-battery mint states the band and its trimlines
+//!   from that same record. There is no second copy of the geometry to
+//!   drift, and no entity before the battery passes.
+//! - The ring-torus condition (`s > r`) is predicate 3's margin, and a
+//!   torus's ring is minted only from predicate 3's token for that
+//!   link's own spine, tube and band — a fact
+//!   `m5_pr12_battery::p3_spine_regularity_refuses_before_the_torus_is_minted`
+//!   pins from the refusal's side.
+//! - The mint's own refusals are the sizes no predicate decides: a
+//!   trim circle's radius ([`BlendError::ComputedSize`]).
 
 use geom::Surface;
 use geom::{Curve3, EllipseInvalid};
@@ -71,9 +73,9 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, SurfaceKey, VertexKey};
 
 use super::arms::{
     ArmRecord, ArmRefusal, BallSection, BandRecord, BlendArm, Branch, Meridian, Ruling, Spine,
-    SupportTrace, TrimCurve, TrimRecord, chamfer_feet, chamfer_frustum, chamfer_setback_point,
-    chamfer_strip, inward_unit, line_meet, offset_room, plane_plane_blend, plane_sphere_blend,
-    plane_sphere_room, refused_at,
+    SupportTrace, TrimRecord, TrimShape, Unminted, chamfer_feet, chamfer_frustum,
+    chamfer_setback_point, chamfer_strip, inward_unit, line_meet, offset_room, plane_plane_blend,
+    plane_sphere_blend, plane_sphere_room, refused_at,
 };
 use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut};
 use super::build::fan_at;
@@ -288,12 +290,19 @@ pub(crate) type RecordChain<T> = Chain<T, ArmRecord<T>>;
 
 impl<T: Real> Link<T, ArmRecord<T>> {
     /// **The link with its band minted** ([`ArmRecord::mint`]).
-    fn minted(self, regular: Option<geom::SpineRegular<T>>) -> Result<Link<T>, BlendError> {
-        let blend = self.blend.mint(regular).map_err(|_| {
-            invariant_broken(
-                EntityId::Edge(self.edge),
-                "a torus band reached the mint with no spine-regularity token",
-            )
+    fn minted(
+        self,
+        regular: Option<geom::SpineRegular<T>>,
+        band: Band,
+    ) -> Result<Link<T>, BlendError> {
+        let at = EntityId::Edge(self.edge);
+        let blend = self.blend.mint(regular, band).map_err(|miss| match miss {
+            Unminted::Size(refusal) => refused_at(at)(refusal),
+            Unminted::Unregulated => invariant_broken(
+                at,
+                "a band reached the mint with no spine-regularity token for its own spine, \
+                 or with one it does not need",
+            ),
         })?;
         Ok(Link {
             edge: self.edge,
@@ -322,7 +331,7 @@ impl<T: Real> Link<T, ArmRecord<T>> {
 /// an invariant.
 pub(crate) fn link_spine<T: Real>(
     link: &Link<T, ArmRecord<T>>,
-    p3: impl FnOnce(Spine<T>, Size<T>) -> Result<Option<geom::SpineRegular<T>>, BlendError>,
+    p3: impl FnOnce(Spine<T>, Size<T>, EdgeKey) -> Result<Option<geom::SpineRegular<T>>, BlendError>,
 ) -> Result<Option<(EdgeKey, geom::SpineRegular<T>)>, BlendError> {
     let tube = link.band().ball().ok_or_else(|| {
         invariant_broken(
@@ -330,21 +339,22 @@ pub(crate) fn link_spine<T: Real>(
             "a fillet link's band is not a rolling ball's",
         )
     })?;
-    Ok(p3(link.band().spine(), tube)?.map(|token| (link.edge, token)))
+    Ok(p3(link.band().spine(), tube, link.edge)?.map(|token| (link.edge, token)))
 }
 
 /// **The one post-battery mint, over every chain** ([`Chain::minted`]).
 ///
 /// # Errors
 ///
-/// A torus link with no token breaks an invariant.
+/// [`Link::minted`]'s.
 pub(crate) fn minted<T: Real>(
     chains: Vec<Chain<T, ArmRecord<T>>>,
     mut regular: Vec<(EdgeKey, geom::SpineRegular<T>)>,
+    band: Band,
 ) -> Result<Vec<Chain<T>>, BlendError> {
     chains
         .into_iter()
-        .map(|chain| chain.minted(&mut regular))
+        .map(|chain| chain.minted(&mut regular, band))
         .collect()
 }
 
@@ -354,13 +364,14 @@ impl<T: Real> Chain<T, ArmRecord<T>> {
     fn minted(
         self,
         regular: &mut Vec<(EdgeKey, geom::SpineRegular<T>)>,
+        band: Band,
     ) -> Result<Chain<T>, BlendError> {
         self.try_map(|link: Link<T, ArmRecord<T>>| {
             let token = regular
                 .iter()
                 .position(|(e, _)| *e == link.edge)
                 .map(|i| regular.swap_remove(i).1);
-            link.minted(token)
+            link.minted(token, band)
         })
     }
 }
@@ -707,7 +718,7 @@ pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
 pub fn spine_regularity<T: Decide + Bounds>(
     spine: Spine<T>,
     radius: Size<T>,
-    band: Band,
+    (edge, band): (EdgeKey, Band),
 ) -> Result<Option<geom::SpineRegular<T>>, BlendError> {
     let decision = BlendDecision::SpineRegularity;
     let r = radius.get();
@@ -720,7 +731,14 @@ pub fn spine_regularity<T: Decide + Bounds>(
         Spine::Circle(s) => {
             match geom::SpineRegular::regular_as(decision.predicate(), s, radius, band) {
                 Ok(regular) => return Ok(Some(regular)),
-                Err(geom::SpineFolds { margin, verdict }) => {
+                Err(geom::SpineMiss::Spine(refusal)) => {
+                    return Err(BlendError::ComputedSize {
+                        at: EntityId::Edge(edge),
+                        size: super::arms::ArmSize::Spine,
+                        refusal,
+                    });
+                }
+                Err(geom::SpineMiss::Folds { margin, verdict }) => {
                     let sign = verdict.map_err(|source| BlendError::Escalated {
                         site: BlendSite::Chain,
                         decision,
@@ -1319,7 +1337,7 @@ fn classify_arm<T: Decide + Bounds>(
                 radius,
                 convexity,
                 (coaxial, room),
-                (unsupported, arm_refused(edge)),
+                unsupported,
             ),
             _ => Err(unsupported()),
         };
@@ -1449,7 +1467,7 @@ fn frustum_arm<T: Real>(
         impl FnOnce(T) -> Result<MarginDiag, BlendError>,
         impl FnOnce(T, T) -> Result<(), BlendError>,
     ),
-    (unsupported, refused): (impl Fn() -> BlendError, impl Fn(ArmRefusal) -> BlendError),
+    unsupported: impl Fn() -> BlendError,
 ) -> Result<(BlendArm, ArmRecord<T>, Option<SupportAxis>), BlendError> {
     let sheet = Meridian {
         axis: circle.frame().axis_line(),
@@ -1475,7 +1493,7 @@ fn frustum_arm<T: Real>(
     )?;
     Ok((
         BlendArm::CylinderPlaneCone,
-        chamfer_frustum(&sheet, tau, n_a, n_b, radius).map_err(refused)?,
+        chamfer_frustum(&sheet, tau, n_a, n_b, radius),
         Some((topo::Relation::Coaxial, margin)),
     ))
 }
@@ -1953,7 +1971,9 @@ pub fn run_battery_for<T: Decide + Bounds>(
     let mut regular = Vec::new();
     if rolling_ball {
         for link in chains.iter().flat_map(Chain::links) {
-            regular.extend(link_spine(link, |s, r| spine_regularity(s, r, band))?);
+            regular.extend(link_spine(link, |s, r, e| {
+                spine_regularity(s, r, (e, band))
+            })?);
         }
     }
 
@@ -2024,7 +2044,7 @@ pub fn run_battery_for<T: Decide + Bounds>(
     // --- The one post-battery mint: every predicate has passed, so each
     // link's band and trimlines are stated from its record, a torus's
     // ring from predicate 3's token for that link.
-    let chains = minted(chains, regular)?;
+    let chains = minted(chains, regular, band)?;
     Ok(BatteryVerdict {
         chains,
         size: req.size,
@@ -2354,7 +2374,7 @@ pub(crate) fn turn_reading<T: Decide>(
     let dirs = [out(l1.edge)?.get(), out(l2.edge)?.get()];
     let trimline = |l: &Link<T, ArmRecord<T>>, f: FaceKey| match l.trim_record(f) {
         Some(TrimRecord {
-            curve: TrimCurve::Line(line),
+            curve: TrimShape::Line(line),
             ..
         }) => Ok(*line),
         _ => Err(unbuilt_geometry(
@@ -2919,7 +2939,7 @@ fn mixed_corner_square<T: Decide + Bounds>(
              each of its links",
         ));
     }
-    let TrimCurve::Line(spine) = &odd.blend.trim_a.curve else {
+    let TrimShape::Line(spine) = &odd.blend.trim_a.curve else {
         return Err(invariant_broken(
             EntityId::Edge(odd.edge),
             "a plane–plane link's trimline is not a line",
@@ -3609,15 +3629,15 @@ mod coaxial_spine_rows {
                 else {
                     panic!("r = {r}: the coaxial arm's band is a torus");
                 };
-                let (major_radius, minor_radius) = (spine.get(), tube.get());
+                let (major_radius, minor_radius) = (spine, tube.get());
                 let surface = Surface::Torus {
                     frame: carrier_frame,
                     major_radius,
                     minor_radius,
                 };
                 let circle = |t: &TrimRecord<f64>| match t.curve {
-                    TrimCurve::Circle { frame, radius } => geom::Circle::new(frame, radius.get()),
-                    TrimCurve::Line(_) => panic!("r = {r}: a coaxial trimline is a circle"),
+                    TrimShape::Circle { frame, radius } => geom::Circle::new(frame, radius),
+                    TrimShape::Line(_) => panic!("r = {r}: a coaxial trimline is a circle"),
                 };
                 let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 assert!(
@@ -3733,7 +3753,7 @@ mod coaxial_spine_rows {
                 }
                 assert_eq!(
                     matches!(
-                        spine_regularity(link.band().spine(), tube, band),
+                        spine_regularity(link.band().spine(), tube, (link.edge, band)),
                         Err(BlendError::SpineIrregular { .. })
                     ),
                     swallowed,

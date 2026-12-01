@@ -419,7 +419,7 @@ fn every_curved_arm_mints_its_spine_from_the_ball_centre() {
                 );
                 assert!((minor_radius - radius).abs() < EPS, "{}", row.arm.name());
                 assert!(
-                    (blend.spine_curvature - 1.0 / major_radius).abs() < EPS,
+                    (blend.record.band.spine().curvature() - 1.0 / major_radius).abs() < EPS,
                     "{}: the spine curvature is 1/s",
                     row.arm.name()
                 );
@@ -442,7 +442,7 @@ fn every_curved_arm_mints_its_spine_from_the_ball_centre() {
                 assert!((axis - row.tau.unwrap()).norm() < EPS, "{}", row.arm.name());
                 assert!((cr - radius).abs() < EPS, "{}", row.arm.name());
                 assert!(
-                    blend.spine_curvature == 0.0,
+                    blend.record.band.spine().curvature() == 0.0,
                     "{}: a straight spine has no curvature",
                     row.arm.name()
                 );

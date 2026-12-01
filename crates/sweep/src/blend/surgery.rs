@@ -226,7 +226,7 @@ use topo::{
 };
 
 use super::admit::{AdmittedOpen, CornerLinks, OpenBand, RequestedBoundary, StationKind};
-use super::arms::{BallSection, Banded, BlendArm, TrimCurve};
+use super::arms::{BallSection, Banded, BlendArm, TrimShape};
 use super::band_end::Turn;
 use super::battery::{
     BatteryVerdict, Convexity, blend_sense, face_clearance_margin, same_supports,
@@ -4132,7 +4132,7 @@ pub(super) fn open_trimline<T: Real, B: Banded<T>>(
     face: FaceKey,
 ) -> Result<geom::Line<T>, BlendError> {
     match l.trim_record(face).map(|trim| trim.curve) {
-        Some(TrimCurve::Line(line)) => Ok(line),
+        Some(TrimShape::Line(line)) => Ok(line),
         Some(_) => Err(unbuilt_geometry(
             EntityId::Edge(l.edge),
             "an open link's trimline is not a line",
@@ -6794,6 +6794,7 @@ mod tests {
         );
         let mut swapped = blend.clone();
         core::mem::swap(&mut swapped.trim_a, &mut swapped.trim_b);
+        core::mem::swap(&mut swapped.record.trim_a, &mut swapped.record.trim_b);
         // The edge only names the site of a refusal; this pin takes
         // the Ok arm, so a null key is the honest placeholder.
         let e = EdgeKey::default();

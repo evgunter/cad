@@ -294,7 +294,8 @@ fn assert_same_recourse(definite: &BlendError, escalated: &BlendError, fragment:
 fn trio_spine_regularity() {
     let b = band();
     let size = |x: f64| geom_core::Size::new(x).unwrap();
-    let spine = |s: f64| sweep::blend::arms::Spine::Circle(size(s));
+    let spine = sweep::blend::arms::Spine::Circle;
+    let b = (topo::EdgeKey::default(), b);
     // Definitely negative: r = 1, spine radius 1/2 ⇒ 1 − 2 = −1.
     let definite = spine_regularity(spine(0.5), size(1.0), b).unwrap_err();
     // Exactly on: s = r ⇒ margin exactly 0 — a refusal, not a pass.

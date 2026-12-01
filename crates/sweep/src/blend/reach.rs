@@ -3416,12 +3416,13 @@ fn metered<T: Decide + Bounds>(
     }
 }
 
-/// The test-support door to [`band_reach`] alone, for a fillet request:
+/// The test-support door to `band_reach` alone, for a fillet request:
 /// its links resolved, walked into chains and broken at their turns as
-/// the battery builds the verdict's chains, their bands minted on
-/// predicate 3's tokens as the battery mints them, and no other
-/// predicate run but the carve's plan of what the verdict consumes
-/// (`consume::plan`) — so a row can pin the reach on a body some earlier
+/// the battery builds the verdict's chains; predicate 3 run on each
+/// link, since a torus band is minted only on its token, and the bands
+/// minted as the battery mints them; and no other predicate but the
+/// carve's plan of what the verdict consumes (`consume::plan`) — so a
+/// row can pin the reach on a body some earlier
 /// predicate or door refuses, over the chains production meters. No
 /// predicate 6 runs, so it knows no mixed corner, and one with all
 /// three edges requested refuses as a verdict the body disagrees with.
@@ -3429,8 +3430,8 @@ fn metered<T: Decide + Bounds>(
 ///
 /// # Errors
 ///
-/// [`band_reach`]'s and the plan's, and whatever resolving a link or
-/// classifying a junction refuses.
+/// `band_reach`'s, predicate 3's and the plan's, and whatever resolving
+/// a link or classifying a junction refuses.
 #[cfg(any(test, feature = "test-support"))]
 pub fn band_reach_for_tests<T: Decide + Bounds>(
     req: &super::BlendRequest<'_, T>,
@@ -3448,11 +3449,11 @@ pub fn band_reach_for_tests<T: Decide + Bounds>(
         super::battery::split_at_decided_turns(req.body, super::chain::walk_chains(links), band)?;
     let mut regular = Vec::new();
     for link in chains.iter().flat_map(super::chain::Chain::links) {
-        regular.extend(super::battery::link_spine(link, |s, r| {
-            super::battery::spine_regularity(s, r, band)
+        regular.extend(super::battery::link_spine(link, |s, r, e| {
+            super::battery::spine_regularity(s, r, (e, band))
         })?);
     }
-    let chains = super::battery::minted(chains, regular)?;
+    let chains = super::battery::minted(chains, regular, band)?;
     band_reach(
         req.body,
         (&chains, &[], &[]),

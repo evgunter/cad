@@ -174,11 +174,15 @@ numbers". It is moved to GERM, or closed by this PR with a note.
 
   Each record holds a frame, a spine, a tube, and the trims' centres
   and radii. It holds no `Surface` and no `Curve3`.
-- **Overflow is the arm's own refusal.** Each size the arm computes
-  goes through S1's mint, so an overflow refuses there. Examples are
-  the plane–sphere `√((o−h)(o+h))` and the corner's `r + r`. The refusal
-  is the arm's own "radius beyond representable range". PR 7645 says it
-  is needed even with headroom first, since headroom saturates at `r`.
+- **Overflow is a typed refusal at S1's mint.** Each size the arm
+  computes goes through the mint before any conic is built from it. A
+  size the battery's predicates read (the spine, a trim radius) rides
+  the record unminted, so no arm refusal answers before a predicate on
+  the same link (orchestrator ruling, S2 review): the spine is minted
+  where P3 decides it, a trim radius at the post-battery mint, the
+  corner's `r + r` at the corner. The refusal is
+  `BlendError::ComputedSize`. PR 7645 says it is needed even with
+  headroom first, since headroom saturates at `r`.
 - **`BallRoom`'s methods** (`crates/sweep/src/blend/battery.rs:914`–`957`)
   return the arm's `Result`.
 - **One post-battery mint** turns a passed battery's arm records into
@@ -244,12 +248,12 @@ numbers". It is moved to GERM, or closed by this PR with a note.
    - It passes an exact mint. The missing battery decision for it stays
      BAND's, filed and not built here.
 2. The arms still never refuse anything a battery predicate refuses
-   first. The only new arm refusal is the mint's, and every arm refusal
-   reaches the request as a typed `BlendError`. The mint refuses an
-   overflow, and an exact zero: a coaxial spine `|s| = 0` or a trim
-   `rho = 0`, a ball centre or a contact exactly on the axis. Before S2
-   such a spine reached P3 as `SpineIrregular`. That case is measure
-   zero; at `Interval` a straddle `[0, x]` is a size and is unchanged.
+   first. A size an arm computes (a spine, a trim radius) rides the
+   record unminted, so every predicate on the link reads it first; the
+   spine is minted where P3 decides it, and a trim radius at the
+   post-battery mint. The arm's one refusal is the ball's radius, the
+   request's own number, which the doors gate before the battery. Every
+   refusal reaches the request as a typed `BlendError`.
 3. No `Surface` or `Curve3` is constructed before the battery passes.
    "Run over the inputs before a single surface is minted" is true by
    type.

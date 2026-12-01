@@ -62,9 +62,11 @@ states.
 ## Closed
 
 2026-11-27, by GERM's S2 (`germ/sizes-s2`): the arms return records of
-numbers and mint every size they compute as they compute it, so no conic
-exists before the battery passes and none is built from an unminted
-size. The lantern at `1.5e308` and `f64::MAX` refuses typed
+numbers, a size they compute rides the record unminted until every
+predicate on the link has read it, and the one post-battery mint states
+the band and its trimlines through `geom_core::Size`. No conic exists
+before the battery passes. The lantern at `1.5e308` and `f64::MAX`
+refuses `RadiusHeadroom`, as at `1e200`
 (`conic_sizes_are_decided::a_blend_past_half_the_float_range_refuses_typed`),
 and the bare arms no longer panic. The decisions this row named as
 missing stay BAND's:

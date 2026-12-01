@@ -2617,12 +2617,16 @@ pub fn minted_arm(
     let record = record.unwrap_or_else(|e| panic!("the arm states its record, got {e:?}"));
     let band = Band::linear(tol).expect("the run's band");
     let token = match record.band.ball() {
-        Some(ball) => crate::blend::battery::spine_regularity(record.band.spine(), ball, band)
-            .unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e}")),
+        Some(ball) => crate::blend::battery::spine_regularity(
+            record.band.spine(),
+            ball,
+            (EdgeKey::default(), band),
+        )
+        .unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e}")),
         None => None,
     };
     record
-        .mint(token)
+        .mint(token, band)
         .unwrap_or_else(|_| panic!("a torus band mints on its token"))
 }
 

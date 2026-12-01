@@ -241,7 +241,8 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
         };
         let (convex, concave) = (both(Inner), both(Outer));
         assert!(
-            convex.spine_curvature.to_bits() != concave.spine_curvature.to_bits()
+            convex.record.band.spine().curvature().to_bits()
+                != concave.record.band.spine().curvature().to_bits()
                 || convex.trim_a.1.to_bits() != concave.trim_a.1.to_bits(),
             "{name}: the two ball sides must not reduce to the same blend"
         );
@@ -432,7 +433,10 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
             convexity,
         )
         .expect("the ball's radius is a size")
-        .mint(None)
+        .mint(
+            None,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
         .expect("a cylinder needs no token");
         let Surface::Cylinder { frame, .. } = blend.surface else {
             panic!("{convexity}: the plane–plane arm mints a cylinder at Interval");

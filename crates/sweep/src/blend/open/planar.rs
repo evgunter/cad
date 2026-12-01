@@ -2110,6 +2110,11 @@ mod tests {
     /// at the corner's vertex, and the buildable size mints the ring at
     /// `2r` over `r`.
     ///
+    /// The plan is called directly: from a request, a ring inside the band
+    /// is a radius inside the band, which the battery's levered
+    /// predicates escalate before any corner is planned, so `CornerRing`
+    /// is not reachable through the doors before predicates 1 and 2.
+    ///
     /// Mutant: the corner torus stating its radii without
     /// `RingTorus::of` builds the ring inside the band.
     #[test]

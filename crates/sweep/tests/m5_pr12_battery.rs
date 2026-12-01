@@ -122,7 +122,11 @@ fn the_battery_passes_on_a_box_at_a_fitting_radius() {
             blend_sense(link.convexity),
             "a convex blend mints sense = true"
         );
-        assert_eq!(link.blend.spine_curvature, 0.0, "a straight spine");
+        assert_eq!(
+            link.blend.record.band.spine().curvature(),
+            0.0,
+            "a straight spine"
+        );
         // The 90° box edge's setback is exactly the radius.
         assert!((link.blend.trim_a.1 - 0.2).abs() < 1e-12);
         assert!((link.blend.trim_b.1 - 0.2).abs() < 1e-12);
@@ -150,7 +154,7 @@ fn the_battery_passes_on_a_pip_rim_as_a_closed_chain() {
         assert_eq!(link.arm, BlendArm::PlaneSphereTorus);
         assert_eq!(link.convexity, Convexity::Convex);
         assert!(
-            link.blend.spine_curvature > 0.0,
+            link.blend.record.band.spine().curvature() > 0.0,
             "a circular spine has real curvature"
         );
         // The blend eats into the FLAT face (s > a): the plane-side
@@ -403,6 +407,37 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
             }
             (false, Err(BlendError::SpineIrregular { radius, .. })) => assert_eq!(radius, r),
             (_, other) => panic!("r = {r}: expected regular = {regular}, got {other:?}"),
+        }
+    }
+}
+
+/// **An arm's size refusal names the link's edge and tells the request's
+/// radius as given.** Through the public battery, which no door gates,
+/// a negative radius on a box edge reaches the plane–plane arm, whose
+/// one mint is the ball's: `ComputedSize { Ball }` at that edge, the
+/// value the caller's own number.
+///
+/// Mutants: `arm_refused` naming another edge reds the edge; the ball
+/// minted at the computed role reds the told number.
+#[test]
+fn an_arms_size_refusal_names_its_edge_and_tells_the_ball_as_given() {
+    let body = block(1.0, 1.0, 1.0, Tol::witness());
+    for edge in query::all_edges(&body).into_iter().take(3) {
+        let req = BlendRequest {
+            body: &body,
+            edges: vec![edge],
+            size: -0.25,
+        };
+        match run_battery(&req, band()) {
+            Err(BlendError::ComputedSize {
+                at: topo::EntityId::Edge(at),
+                size: sweep::blend::arms::ArmSize::Ball,
+                refusal: geom_core::SizeRefusal::Negative { size },
+            }) => {
+                assert_eq!(at, edge, "the refusal names the requested edge");
+                assert_eq!(size.as_given(), Some(-0.25), "the ball is told as given");
+            }
+            other => panic!("a negative ball refuses at its arm, got {other:?}"),
         }
     }
 }

@@ -1841,18 +1841,27 @@ pub enum BlendError {
         /// end that fails.
         size: f64,
     },
-    /// **A size the blend computed is not a size** (DESIGN `[sizes]`):
-    /// an arm's spine or trim radius, a ball's radius as an arm reads
-    /// it, or a mixed corner's `r + r`, refused at the one mint
-    /// ([`geom_core::Size`]). A limit (D2 addendum row 1(b)): past the
-    /// float range, where no predicate bounds it first, or exactly zero,
-    /// a ball centre or a contact on the axis. Its lever is the size.
+    /// **A size of the band is not a size** (DESIGN `[sizes]`), refused
+    /// at the one mint ([`geom_core::Size`]), and where:
+    ///
+    /// - the ball's radius, at its arm, before the battery: the
+    ///   request's own number, gated at the doors, so only a caller of
+    ///   the bare battery reaches it (a negative, a zero, `∞`, NaN);
+    /// - a circular spine's radius, where predicate 3 decides it
+    ///   `Positive` and it is past the float range;
+    /// - a trim circle's radius, at the post-battery mint, where every
+    ///   predicate on the link has passed it;
+    /// - a mixed corner's `r + r`, at the corner's plan, past the float
+    ///   range.
+    ///
+    /// A limit (D2 addendum row 1(b)) whose lever is the size.
     ComputedSize {
         /// Where: the link's edge, or the corner's vertex.
         at: EntityId,
         /// Which size.
         size: arms::ArmSize,
-        /// The mint's refusal, its value told as computed.
+        /// The mint's refusal, its value told in its role: the ball's as
+        /// given, every other as computed.
         refusal: geom_core::SizeRefusal,
     },
     /// **A mixed corner's torus is not a ring on the run's band**: its
@@ -2352,8 +2361,8 @@ impl BlendError {
             ),
             Self::ComputedSize { size, refusal, .. } => write!(
                 f,
-                "{} is not a size the band can be built from: {refusal}. Recourse: supply a \
-                 smaller radius or setback",
+                "{} is not a size the band can be built from: {refusal}. Recourse: supply \
+                 another radius or setback",
                 size.name()
             ),
             Self::CornerRing { source, .. } => write!(
