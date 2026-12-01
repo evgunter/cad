@@ -2486,7 +2486,8 @@ fn crossed(ray: &Ray, tri: &[Point3<f64>; 3], from: f64) -> Option<(f64, Point3<
     // side of the plane, or on it: a sign of a height, rather than of a
     // parameter read off a point a rounding away from the origin.
     let slope = n.dot(d);
-    let ahead = (n.dot(a - ray.origin) - from * slope) * slope >= 0.0;
+    let height = n.dot(a - ray.origin) - from * slope;
+    let ahead = slope == 0.0 || height == 0.0 || (height > 0.0) == (slope > 0.0);
     (ahead && t.is_finite()).then_some((t, point))
 }
 
