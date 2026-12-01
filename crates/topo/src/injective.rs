@@ -2966,7 +2966,9 @@ fn pose_frame(
     };
     let a = unit(axis)?;
     let x = unit(u_ref - a * u_ref.dot(a))?;
-    Some(geom::Frame::of_motion(&geom_core::RigidMotion::squared(c, a, x)))
+    Some(geom::Frame::of_motion(&geom_core::RigidMotion::squared(
+        c, a, x,
+    )))
 }
 
 /// The sphere of `radius` about `frame`'s origin, charted in it.

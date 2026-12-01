@@ -153,7 +153,10 @@ pub mod surfaces;
 // rustdoc gate runs `--all-features`.
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
-#[allow(clippy::disallowed_methods, reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)")]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
 pub mod test_support;
 
 pub use azimuth::{

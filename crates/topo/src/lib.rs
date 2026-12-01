@@ -315,13 +315,19 @@ mod test_support_impl;
 // separates it from `fixtures`.
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
-#[allow(clippy::disallowed_methods, reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)")]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
 mod test_support_fixtures;
 // The holes-meeting-at-a-vertex fixture geometry and its corner check,
 // shared with editor-core's rows over the same bodies.
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
-#[allow(clippy::disallowed_methods, reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)")]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
 mod test_support_meeting;
 // The n-ary union's holdings read back for a row, and the rejoin
 // oracle, shared with sweep's rows over curved members.
