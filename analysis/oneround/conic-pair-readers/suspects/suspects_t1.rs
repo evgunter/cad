@@ -319,7 +319,10 @@ fn main() {
                         (2.0, theta),
                     );
                     // moved off the arc, along d, so that the line passes 30 eps from it
-                    let off = Curve3::line(p + d * (30.0 * eps / g.sin()) - dir * 2.0, geom_core::UnitVec3::checked(dir));
+                    let off = Curve3::line(
+                        p + d * (30.0 * eps / g.sin()) - dir * 2.0,
+                        geom_core::UnitVec3::checked(dir),
+                    );
                     run_meet(
                         &c,
                         "C",
