@@ -2320,3 +2320,16 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - The lane's mutants were not re-run on the frozen head. The reviewers are asked to.
   - **Dual review dispatched concurrently** with one brief (`germ-s3a-review/brief.md`). The slot-order draw (byte 204) made R1 Opus and R2 Fable.
 - 2026-12-01 15:00 — **U4c:** the formatting commit `96c61bdca3` is whitespace only, checked. Hosted test (app) is red on slow `m10_p_fence` sectcones (the interval corpus digest moved after two merges of main; main has its own open red on the pin). The lane is asked for the main and head digests and the enclosure-containment check. The re-pin goes into the fix pass.
+- 2026-12-01 15:30 — **S3a R1 (Opus) in: NOT-MERGEABLE-AS-IS.**
+  - The one MAJOR, M-1 (by inspection, likely): STEP import's `served_pair` reads `pair_section` at the file band, wider than the run's band the derived radii are minted on. Main's guards refused there; the branch builds.
+  - Six MINORs:
+    - `surface_radius_positive` is a new K name, though the body says it isn't;
+    - the import decides a stated radius twice;
+    - snap re-mints a carried radius;
+    - a deleted row's contract (the kilometre chord) is unpinned;
+    - the new refusals have no rows (two revolve WallRadius arms unfiled);
+    - claim 8's row can't go red on the production band.
+  - Four NOTEs.
+  - R1's runs were badly limited by the disk: the box is at 2 GB free. The ci table, M8 and M10 did not run.
+  - My cleanup of four stale merged-unit clones (~4 GB) was refused by the auto-mode classifier. The running reviewers were told to keep one target each with debuginfo off.
+  - Holding adjudication for R2.
