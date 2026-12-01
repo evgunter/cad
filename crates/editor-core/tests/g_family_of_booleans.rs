@@ -468,12 +468,23 @@ fn an_empty_member_refuses_the_product_and_each_member_keeps_its_carry() {
 #[test]
 fn an_empty_middle_member_shifts_no_place_and_no_carry_in_a_placements_bodies() {
     let (_, ev, placed) = pairs_with_an_empty_member(1);
-    let touches = |i: u32| {
-        editor_core::subject_body(&ev, placed, i).map(|(_, records)| records.rows().len())
-    };
-    assert_eq!(touches(0), Some(1), "member 0 at place 0, its touch recorded");
-    assert_eq!(touches(1), None, "the empty member holds nothing at its place");
-    assert_eq!(touches(2), Some(1), "member 2 at place 2, its own touch recorded");
+    let touches =
+        |i: u32| editor_core::subject_body(&ev, placed, i).map(|(_, records)| records.rows().len());
+    assert_eq!(
+        touches(0),
+        Some(1),
+        "member 0 at place 0, its touch recorded"
+    );
+    assert_eq!(
+        touches(1),
+        None,
+        "the empty member holds nothing at its place"
+    );
+    assert_eq!(
+        touches(2),
+        Some(1),
+        "member 2 at place 2, its own touch recorded"
+    );
 }
 
 /// **A family every member of which is empty** (`F[k] − F[k]`) is still

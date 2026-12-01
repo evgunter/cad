@@ -460,9 +460,7 @@ fn the_all_edges_door_loads_a_pattern_members_edges() {
             input: body.into(),
             count: 2,
             rule: viewer::session::PatternRuleSpec::Linear {
-                direction: viewer::session::PatternDirection::Axis(
-                    pncad::document::TargetAxis::X,
-                ),
+                direction: viewer::session::PatternDirection::Axis(pncad::document::TargetAxis::X),
                 spacing: len(SIDE * 2.0),
             },
         },
@@ -472,7 +470,11 @@ fn the_all_edges_door_loads_a_pattern_members_edges() {
     tools.open(ToolKind::Blend);
     let loaded = load_all(&mut tools, &session, DrawnBody::new(pattern, 1));
     assert!(loaded.is_none(), "the member has edges to load: {loaded:?}");
-    assert_eq!(blend(&tools).count(), BOX_EDGES, "one member's twelve edges");
+    assert_eq!(
+        blend(&tools).count(),
+        BOX_EDGES,
+        "one member's twelve edges"
+    );
 }
 
 /// **A body with no edges loads nothing and says so**, rather than

@@ -100,7 +100,10 @@ fn a_familys_gather_is_made_once_and_shared_by_its_clones_and_readers() {
     };
     let first = family.bodies(0).expect("the ring gathers");
     let again = family.bodies(0).expect("the ring gathers");
-    assert!(std::ptr::eq(first, again), "a second read is the first gather");
+    assert!(
+        std::ptr::eq(first, again),
+        "a second read is the first gather"
+    );
     let clone = family.clone();
     assert!(
         std::ptr::eq(first, clone.bodies(0).expect("the clone gathers")),
@@ -111,7 +114,10 @@ fn a_familys_gather_is_made_once_and_shared_by_its_clones_and_readers() {
         .family_bodies(var)
         .expect("the ring's variable reads a family")
         .expect("the ring gathers");
-    assert!(std::ptr::eq(first, read), "a reader of the variable reads the one gather");
+    assert!(
+        std::ptr::eq(first, read),
+        "a reader of the variable reads the one gather"
+    );
 }
 
 /// **A member's names are the family's at the member's place**: for

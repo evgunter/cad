@@ -1270,42 +1270,44 @@ fn gather_value<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 ) -> Result<Product<T>, ProductError> {
     let value = evaluation.usable(node).map_err(ProductError::Read)?;
     let carry = &value.carry;
-    Ok(match carry.census.as_ref().filter(|census| census.node == node) {
-        // A door that assembled pieces: its own census, as it kept it.
-        Some(census) => census.verdict(doc, tol)?.fresh(),
-        None => {
-            let Some(bodies) = sources_of(value) else {
-                return Err(ProductError::Read(NodeStanding::NotEvaluated { node }));
-            };
-            // A split's port is its own half.
-            let half = matches!(doc.node(node), Some(crate::node::Node::Split { .. }))
-                .then(|| SplitHalf::of_output_body(u32::from(port)))
-                .flatten()
-                .map(SplitHalf::output_body);
-            let table = evaluation
-                .shared_table_at(var)
-                .unwrap_or_else(crate::names::empty);
-            // A split's half brings its own carry, at its port: an empty
-            // half holds none and shifts no other body onto it.
-            let sources = bodies
-                .into_iter()
-                .filter(|(ix, ..)| half.is_none_or(|h| h == *ix))
-                .map(|(ix, body, _, rows)| {
-                    let member = carry.member(ix as usize);
-                    Source {
-                        node,
-                        var,
-                        ix,
-                        body,
-                        table: Arc::clone(&table),
-                        rows,
-                        censused: member.censused,
-                    }
-                })
-                .collect();
-            sourced(doc, tol, sources, carry)?
-        }
-    })
+    Ok(
+        match carry.census.as_ref().filter(|census| census.node == node) {
+            // A door that assembled pieces: its own census, as it kept it.
+            Some(census) => census.verdict(doc, tol)?.fresh(),
+            None => {
+                let Some(bodies) = sources_of(value) else {
+                    return Err(ProductError::Read(NodeStanding::NotEvaluated { node }));
+                };
+                // A split's port is its own half.
+                let half = matches!(doc.node(node), Some(crate::node::Node::Split { .. }))
+                    .then(|| SplitHalf::of_output_body(u32::from(port)))
+                    .flatten()
+                    .map(SplitHalf::output_body);
+                let table = evaluation
+                    .shared_table_at(var)
+                    .unwrap_or_else(crate::names::empty);
+                // A split's half brings its own carry, at its port: an empty
+                // half holds none and shifts no other body onto it.
+                let sources = bodies
+                    .into_iter()
+                    .filter(|(ix, ..)| half.is_none_or(|h| h == *ix))
+                    .map(|(ix, body, _, rows)| {
+                        let member = carry.member(ix as usize);
+                        Source {
+                            node,
+                            var,
+                            ix,
+                            body,
+                            table: Arc::clone(&table),
+                            rows,
+                            censused: member.censused,
+                        }
+                    })
+                    .collect();
+                sourced(doc, tol, sources, carry)?
+            }
+        },
+    )
 }
 
 /// **A product gathered from its sources**, carrying the pieces and the

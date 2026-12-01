@@ -622,15 +622,10 @@ fn every_read_past_the_value_that_stands_is_counted() {
     for path in test_utils::source::rust_sources(&src) {
         let text = std::fs::read_to_string(&path).expect("readable source file");
         let code = test_utils::source::code_only(&text);
-        let hits = [
-            ".whole()",
-            "family_of(",
-            "family_holding(",
-            "family_read(",
-        ]
-        .iter()
-        .map(|door| code.matches(door).count() - code.matches(&format!("fn {door}")).count())
-        .sum::<usize>();
+        let hits = [".whole()", "family_of(", "family_holding(", "family_read("]
+            .iter()
+            .map(|door| code.matches(door).count() - code.matches(&format!("fn {door}")).count())
+            .sum::<usize>();
         if hits > 0 {
             let rel = path.strip_prefix(&src).expect("under src");
             found.push((rel.to_string_lossy().replace('\\', "/"), hits));

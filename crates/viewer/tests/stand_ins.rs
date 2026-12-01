@@ -783,7 +783,10 @@ fn a_built_patterns_source_is_no_stand_in() {
     let tol = Tol::witness();
     let (session, body, pattern) = row_of_two(tol);
     let eval = session.evaluation().expect("landed");
-    assert!(eval.built(pattern).is_ok(), "the premise: the pattern builds");
+    assert!(
+        eval.built(pattern).is_ok(),
+        "the premise: the pattern builds"
+    );
     let picture = picture(&session);
     assert_eq!(
         picture.stands_in_for(body, 0),

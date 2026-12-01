@@ -672,8 +672,15 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
     const ADMITTED: &[(&str, &str, &str)] = &[
         (
             "blend.rs",
-            ".usable(",
+            ".built(",
             "asks only `is_err()` and draws nothing; the node's row carries it",
+        ),
+        (
+            "combine.rs",
+            ".usable(",
+            "`step_clear_of` reads the standing through `built` above, re-read as drawn; this \
+             second read only tells a family (no one body to step clear of, `NotOneBody`) \
+             from one value",
         ),
         (
             "matetool.rs",

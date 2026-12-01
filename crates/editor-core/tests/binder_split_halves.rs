@@ -312,7 +312,10 @@ fn a_leafs_keys_read_a_family_of_splits() {
     let split = doc.operation_of(above).expect("the halves are the split's");
     let keys = editor_core::test_support::leaf_keys(&doc, Tol::witness());
     let keyed: Vec<RecipeNodeId> = keys.iter().map(|&(id, _)| id).collect();
-    assert!(keyed.contains(&split), "the family of splits is keyed: {keyed:?}");
+    assert!(
+        keyed.contains(&split),
+        "the family of splits is keyed: {keyed:?}"
+    );
     let ev = fixture::run(&doc, &Default::default());
     let evaluated: Vec<RecipeNodeId> = ev
         .order
