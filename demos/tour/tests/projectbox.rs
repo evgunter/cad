@@ -50,17 +50,16 @@ mod tests {
         assert_eq!(above.body.solids().count(), 3, "one solid per piece");
     }
 
-    /// **The spring is embedded, and its strips between two spline
-    /// edges have no near run.** Each of the coil's faces is a strip
-    /// about 0.035 wide between two spline edges. The near run reads a
-    /// spline piece through its control net's bulge, which is wider than
-    /// the strip, so each strip's run out from one edge to the other
-    /// reads zero, and a pair levered at it could not be certified. The
-    /// body holds all the same: its pairs across those edges are
-    /// discharged without that lever. Pinned as it reads
-    /// (`work/embed/a-curved-edge-that-is-no-circle-is-read-through-its-pieces-bulge-so-a-strip-narrower-than-it-has-no-near-run.md`):
-    /// red the day such a pair is read at its run and refuses, and red
-    /// in its first half the day the spline piece is read tighter.
+    /// **The spring is embedded, and each of its strips between two
+    /// spline edges has a near run.** Each of the coil's faces is a
+    /// strip `0.05` wide between two spline edges. The near run reads a
+    /// spline piece through its control net's bulge, and with too few
+    /// pieces to a span the bulge is wider than the strip: the run out
+    /// from one edge to the other then reads zero, the pair levered at
+    /// it cannot be certified, and the body runs out of its pair budget
+    /// (measured at thirty-two pieces: eight strips read zero and the
+    /// door refused). Red where a spline's pieces are that few
+    /// (`work/embed/a-curved-edge-that-is-no-circle-is-read-through-its-pieces-bulge-so-a-strip-narrower-than-it-has-no-near-run.md`).
     #[test]
     fn the_spring_is_embedded_where_its_spline_strips_read_no_near_run() {
         use pncad::geom_core::Band;
@@ -78,8 +77,6 @@ mod tests {
                 }
             }
         }
-        let unread = runs.iter().filter(|(near, _)| *near == Some(0.0)).count();
-        assert_eq!(unread, 8, "{}: strips with no near run: {runs:?}", spring.name);
         let report = embedded(
             &geometric,
             spring.body.faces().map(|(k, _)| k).collect(),
@@ -96,6 +93,8 @@ mod tests {
             report.verdict,
             report.receipt
         );
+        let unread = runs.iter().filter(|(near, _)| *near == Some(0.0)).count();
+        assert_eq!(unread, 0, "{}: strips with no near run: {runs:?}", spring.name);
     }
 
     /// The round-wire coil BODY's own volume and area, from an

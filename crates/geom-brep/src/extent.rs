@@ -1594,15 +1594,21 @@ impl<T: SpanLocate> Chord<T> {
 ///   whole circle exactly ([`Strangers::near_from_edge`]), which carries
 ///   the thin cases; the chords only settle what stands beside its
 ///   ends, within a bulge of `r·(1 − cos(θ/16))` of the arc's angle `θ`.
-/// - An ellipse, a spiric oval, a spline: thirty-two each way, bounded
-///   by their chords alone. Sixteen was measured FROM, and again TO,
-///   and either refuses a valid body: a long helical sweep's spline
-///   edges read too fat a bulge at that count, and a pair levered at
-///   the run does not pass
-///   (`a_long_helical_sweep_certifies_within_the_default_budget`).
-///   Sixty-four holds it too, at four times the pairs: the
-///   thread-invariance walk at `Sym` then runs half again as long as
-///   without the near run, against a seventh at thirty-two.
+/// - An ellipse, a spiric oval: thirty-two each way, bounded by their
+///   chords alone; an ellipse's arc reads a metre within a hundredth.
+/// - A spline: sixty-four each way, bounded by its chords alone. A
+///   spline piece's bulge is its control net's, which is fat, and both
+///   lesser counts were measured to refuse a valid body. At sixteen,
+///   FROM or TO, a long helical sweep's pair levered at the run does not
+///   pass (`a_long_helical_sweep_certifies_within_the_default_budget`).
+///   At thirty-two a coil's strips `0.05` wide between two spline edges
+///   read no run at all and the body runs out of its pair budget (the
+///   tour's spring, `demos/tour/tests/projectbox.rs`); at sixty-four
+///   they read `0.003` to `0.028`, and it holds.
+///
+/// Sixty-four for every curve that is no circle holds the same bodies
+/// at four times the pairs on the conics: the thread-invariance walk
+/// at `Sym` then runs half again as long as without the near run.
 #[derive(Clone, Debug)]
 pub struct Chords<T: Real> {
     from: Vec<Chord<T>>,
@@ -1618,8 +1624,10 @@ pub struct Chords<T: Real> {
 const STRANGER_HALVINGS: u32 = 4;
 /// Halvings of a circle's arc read FROM.
 const ROUND_FROM_HALVINGS: u32 = 3;
-/// Halvings of any other curve, read FROM or TO.
-const CURVED_HALVINGS: u32 = 5;
+/// Halvings of an ellipse's or a spiric oval's arc, read FROM or TO.
+const CONIC_HALVINGS: u32 = 5;
+/// Halvings of a spline's span, read FROM or TO.
+const SPLINE_HALVINGS: u32 = 6;
 
 impl<T: SpanLocate> Chords<T> {
     /// The edge on `carrier` over `span`.
@@ -1646,8 +1654,10 @@ impl<T: SpanLocate> Chords<T> {
             });
         let (from, to) = if round.is_some() {
             (ROUND_FROM_HALVINGS, STRANGER_HALVINGS)
+        } else if matches!(carrier, Curve3::Nurbs(_) | Curve3::Periodic(_)) {
+            (SPLINE_HALVINGS, SPLINE_HALVINGS)
         } else {
-            (CURVED_HALVINGS, CURVED_HALVINGS)
+            (CONIC_HALVINGS, CONIC_HALVINGS)
         };
         let cut = |halvings: u32| -> Vec<Chord<T>> {
             halved(span, halvings)
