@@ -949,13 +949,13 @@ pub(super) fn tangent_lump<T: Decide>(
         // The exact-zero osculating residue (doc above): locally
         // conformal, so the pair's sense bit picks the Eq. 15.3 posture.
         Ok(Climb::Passed) => {
-            let relation = match crate::validate::decide(
+            let posture = match crate::validate::decide(
                 "tangent_lump_senses",
                 Margin::levered(sector_outward.vec().dot(n_ref), arm),
                 band,
             ) {
-                Ok(Sign::Positive) => geom_brep::CarrierRelation::SameOriented,
-                Ok(Sign::Negative) => geom_brep::CarrierRelation::SameOpposite,
+                Ok(Sign::Positive) => super::tables::LumpPosture::Aligned,
+                Ok(Sign::Negative) => super::tables::LumpPosture::Opposed,
                 Ok(Sign::Zero) => {
                     return Err(BooleanError::ClassificationInvariant {
                         what: "a tangent sector pair's outward normals are perpendicular",
@@ -965,7 +965,7 @@ pub(super) fn tangent_lump<T: Decide>(
                     return Err(BooleanError::coincidence(Coincide::TangentSide, read, diag));
                 }
             };
-            Ok(super::tables::eq15_3_lump(op, on_side, relation))
+            Ok(super::tables::posture_lump(op, on_side, posture))
         }
     }
 }
@@ -1227,9 +1227,12 @@ pub(super) struct PairRecord {
 }
 
 impl PairRecord {
-    /// The record of a coplanar pair that overlaps: every code `On`,
-    /// which sends it to the coincidence lump (`recl`), with why it is
-    /// one coincidence.
+    /// The record of a pair the meeting read one coincidence
+    /// ([`super::fan::Meeting::Coincident`]) whose sectors overlap: every
+    /// code `On`, which sends it to the coincidence lump (`recl`), with
+    /// why it is one coincidence. The codes say only that each sector's
+    /// bounds lie on the other's face near the vertex; that the two faces
+    /// are one carrier is `by`'s to say.
     pub(super) const fn coincident(a: usize, b: usize, by: super::fan::Coincident) -> Self {
         let on = (SideCode::On, SideCode::On);
         Self {
@@ -1242,8 +1245,12 @@ impl PairRecord {
         }
     }
 
-    /// Whether every code reads on: the pair lies in one plane.
-    pub(super) fn coplanar(&self) -> bool {
+    /// Whether every code reads on: each sector's two bounds lie on the
+    /// other's face near the vertex, to first order at the bounds' own
+    /// reaches. It is a reading of the corner's neighbourhood: that the
+    /// two faces are one carrier is the glue door's verdict
+    /// ([`Self::coincident`]'s `Glued`), which four On codes do not make.
+    pub(super) fn all_on(&self) -> bool {
         self.sa == (SideCode::On, SideCode::On) && self.sb == (SideCode::On, SideCode::On)
     }
 
@@ -2629,7 +2636,7 @@ pub(super) fn pair_search<T: Decide>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
     contacts: &super::ReductionContacts,
-    glued: impl Fn(FaceKey, FaceKey) -> Option<geom_brep::CarrierRelation>,
+    glued: impl Fn(FaceKey, FaceKey) -> Option<super::SameCarrier>,
     band: Band,
 ) -> Result<Vec<PairRecord>, BooleanError> {
     let mut records = Vec::new();
@@ -3071,7 +3078,11 @@ mod tests {
             ([&body, &body], [vertex, vertex]),
             [a, b],
             &contacts,
-            |_, _| Some(geom_brep::CarrierRelation::SameOpposite),
+            |_, _| {
+                Some(super::super::SameCarrier::fixture(
+                    geom_brep::CarrierRelation::SameOpposite,
+                ))
+            },
             band,
         )
     }
@@ -4964,15 +4975,15 @@ mod tests {
             b,
         )
         .unwrap();
-        let aligned = super::super::tables::eq15_3_lump(
+        let aligned = super::super::tables::posture_lump(
             super::super::BooleanOp::Union,
             Operand::A,
-            geom_brep::CarrierRelation::SameOriented,
+            super::super::tables::LumpPosture::Aligned,
         );
-        let opposed = super::super::tables::eq15_3_lump(
+        let opposed = super::super::tables::posture_lump(
             super::super::BooleanOp::Union,
             Operand::A,
-            geom_brep::CarrierRelation::SameOpposite,
+            super::super::tables::LumpPosture::Opposed,
         );
         assert_ne!(
             aligned, opposed,
