@@ -3065,6 +3065,38 @@ pub fn plane_torus_section<T: Decide>(
     plane_torus_read(plane, torus, extent, band, ClassRead::Lane)
 }
 
+/// **The tangent circle of a plane normal to a torus's axis touching its
+/// tube** ([`PlaneTorusSection::TangentCircle`]), with the cap gap's Zero
+/// margin that decided it; `None` for any other plane. A tangency reader
+/// acts on the circle, so whether the section is one at all decides that
+/// tangency: the axis rows are structural here and refuse in band. An
+/// axis lying in the plane cuts meridians or ovals, never a parallel, so
+/// that section is not read.
+///
+/// # Errors
+///
+/// The ring guard, and an axis row or the cap gap in band.
+pub(crate) fn plane_torus_tangent_circle<T: Decide>(
+    plane: &impl SectionPlane<T>,
+    torus: &Surface<T>,
+    extent: geom_core::Lever<T>,
+    band: Band,
+) -> Result<Option<(Curve3<T>, MarginDiag)>, SectionError> {
+    let parts = plane_torus_parts(plane, torus, band)?;
+    let (n, a) = (parts.site.1, parts.frame.axis());
+    let class = ClassRead::Structural;
+    if class
+        .shown("pt_axis_in_plane", Margin::levered(a.dot(n), extent), band)
+        .map_err(SectionError::Escalated)?
+    {
+        return Ok(None);
+    }
+    Ok(match axis_normal_reported(&parts, band, class)? {
+        Some((PlaneTorusSection::TangentCircle(circle), Some(margin))) => Some((circle, margin)),
+        _ => None,
+    })
+}
+
 /// How a consumer takes a class row's answer (D3, `[verdicts.consumers]`).
 #[derive(Clone, Copy)]
 enum ClassRead {
@@ -3136,41 +3168,6 @@ fn plane_torus_read<T: Decide>(
     band: Band,
     class: ClassRead,
 ) -> Result<PlaneTorusSection<T>, SectionError> {
-    plane_torus_read_reported(plane, torus, extent, band, class).map(|(section, _)| section)
-}
-
-/// **The tangent circle of a plane normal to a torus's axis touching its
-/// tube** ([`PlaneTorusSection::TangentCircle`]), with the cap gap's Zero
-/// margin that decided it. A tangency reader acts on the circle, so whether
-/// the section is one at all decides that tangency: the axis rows are
-/// structural here and refuse in band.
-///
-/// # Errors
-///
-/// As [`plane_torus_section`], with an axis row in band escalating.
-pub(crate) fn plane_torus_tangent_circle<T: Decide>(
-    plane: &impl SectionPlane<T>,
-    torus: &Surface<T>,
-    extent: geom_core::Lever<T>,
-    band: Band,
-) -> Result<Option<(Curve3<T>, MarginDiag)>, SectionError> {
-    Ok(
-        match plane_torus_read_reported(plane, torus, extent, band, ClassRead::Structural)? {
-            (PlaneTorusSection::TangentCircle(circle), Some(margin)) => Some((circle, margin)),
-            _ => None,
-        },
-    )
-}
-
-/// [`plane_torus_read`], with the cap gap's margin where the axis-normal
-/// reading decided it.
-fn plane_torus_read_reported<T: Decide>(
-    plane: &impl SectionPlane<T>,
-    torus: &Surface<T>,
-    extent: geom_core::Lever<T>,
-    band: Band,
-    class: ClassRead,
-) -> Result<(PlaneTorusSection<T>, Option<MarginDiag>), SectionError> {
     let parts = plane_torus_parts(plane, torus, band)?;
     let ((q, n), [big_r, r], ring) = (parts.site, parts.radii, parts.ring);
     let (c, a) = (parts.frame.origin(), parts.frame.axis());
@@ -3184,7 +3181,7 @@ fn plane_torus_read_reported<T: Decide>(
         .shown("pt_axis_in_plane", tilt, band)
         .map_err(SectionError::Escalated)?
     {
-        true => (|| {
+        true => {
             // The axis direction lies in the plane: containing vs
             // offset, by the stand-off `d`. A meridian circle is minted
             // on the torus about its centre, which stands `d` off the
@@ -3255,16 +3252,13 @@ fn plane_torus_read_reported<T: Decide>(
                     })
                 }
             }
-        })()
-        .map(|section| (section, None)),
-        false => {
-            axis_normal_reported(&parts, band, class)?.ok_or(SectionError::RoutesToGeneralRung {
-                pair: "plane×torus",
-                why: "generic tilt cuts a spiric quartic — the bitangent \
+        }
+        false => axis_normal(&parts, band, class)?.ok_or(SectionError::RoutesToGeneralRung {
+            pair: "plane×torus",
+            why: "generic tilt cuts a spiric quartic — the bitangent \
                   (Villarceau) two-circle configuration included — which is \
                   the general rung's pose (crate::PlaneTorusPose)",
-            })
-        }
+        }),
     }
 }
 
