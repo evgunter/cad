@@ -2382,3 +2382,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - seat7's digests moved only because `Radius`'s derived `Debug` renders `Radius(Size(0.5))`. Main passes, and with a transparent Debug the branch passes at the committed digests, so the bodies are bit-identical. Ruled: keep the transparent Debug and add a row pinning it; no re-pin.
   - The fast-set bar applied to two rows only because the PR's one-line `.get()` touched their files. Both are over 0.25 s on main already. Ruled: they move to the slow set with that reason.
   - The orchestrator reads the delta itself.
+- 2026-12-01 21:40 — **S3a delta `af0caea217..28d1b7ab32` read by the orchestrator** (2 files):
+  - a transparent `Debug` on `Radius`, plus the row `a_radius_renders_as_its_number` (f64 and Interval);
+  - the test helper's bound fixed (the E0277 hosted saw on c3c6f2295);
+  - the two rows put in the slow set, with the gate rule cited.
+  - Hosted: lint and test (app) are green, and sym/tools fail on main's reds. The lane reads the earlier lint red as the E0277 compile failure under `--all-targets`; I accept that. Waiting on test (kernel).
