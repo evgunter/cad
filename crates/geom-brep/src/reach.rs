@@ -537,6 +537,29 @@ mod tests {
         assert_eq!(above.1.get(), 1, "an arm past the points reads the cover");
     }
 
+    /// **Entering a face's material acts on its Zero** (a tangent reads
+    /// as smooth), so it is decided at both bounds: a direction a tenth of
+    /// ε off the face's plane at a reach of 1 and past the band at 1000
+    /// straddles, where the bound from below alone would read it tangent.
+    #[test]
+    fn entering_material_at_a_reach_is_decided_at_both_bounds() {
+        use geom_core::Vec3;
+        let far = cover(1e3);
+        let outward = crate::OutwardNormal::from_chart(Vec3::unit_z(), true);
+        let dir = Vec3::new(1.0, 0.0, small());
+        let read = crate::enters_material_at_reach(
+            dir,
+            outward,
+            ReachBounds::lazy(fixture_lever(1.0), &far),
+            band(),
+        );
+        assert_eq!(
+            read.unwrap_err().diag().predicate,
+            Some(crate::ENTERS_MATERIAL_ROWS.straddle),
+            "refused on the straddle row"
+        );
+    }
+
     /// **A reading is its coefficient at the lever's power**: once, and
     /// half squared.
     #[test]
