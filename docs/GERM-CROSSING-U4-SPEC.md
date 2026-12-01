@@ -356,7 +356,8 @@ whose rescues must each be shown kept. Dual: the face reading is the rule every 
   `Unsettled(Tangency)` that reaches an end whose vertex reads on the face is that end's, as a touch
   at an end is, where the span's stretch inside it is decided to hold no piercing: standing past the
   plane on one side by no more than the zero band, whatever its clearance on the other
-  (`bool_plane_end_tangency`, the smaller of its two sides' excursions in metres); otherwise it keeps
+  (`bool_plane_end_tangency`, the conic's belly across the plane in metres, which bounds every point
+  of the conic on the side away from its centre, the stretch's ends included); otherwise it keeps
   the frontier.
 - `slit::conic_or_line_on` reads `pose` for every built analytic pair (`Lies` is on; `Apart`,
   `Tangent`, `Through` and `Isolated` are off; in band escalates). `line_on_quadric_carrier` and the
