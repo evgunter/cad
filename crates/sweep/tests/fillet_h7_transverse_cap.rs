@@ -438,15 +438,8 @@ fn an_oblique_cap_cuts_the_ruled_band_off_in_an_ellipse() {
         };
         let (one, two) = (removes(creases[0]), removes(creases[1]));
         let what = format!("φ = {phi} about {about}");
-        let enclosure = |body: &Body<f64>, which: &str| {
-            let p = topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
-                tol(),
-                topo::test_support::pinned_resolution(tol()),
-            )
-            .unwrap_or_else(|e| panic!("{what}: {which}'s certified props, got {e:?}"));
-            (p.enclosure.volume, p.enclosure.volume_pad)
-        };
+        let enclosure =
+            |body: &Body<f64>, _: &str| crate::band_planar_cut_off::volume_enclosure(body);
         let (vol0, pad0) = enclosure(below, "the cut rod");
         for (request, removed) in [
             (vec![creases[0]], one),

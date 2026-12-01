@@ -207,7 +207,7 @@ assert plate_space is not None
 hole: NodeId = doc.place(hole_body, plate_space, Placed.unmated([MateValue(Coord.slide("z"), -1 * mm)]))
 lightened = doc.insert(Node.subtract(plate, hole))
 volume: float = (
-    evaluate(doc).value(lightened).body().mass_properties(Settle.resolution(1.024e-6 * m)).enclosure.volume
+    evaluate(doc).value(lightened).body().mass_properties(Settle.resolution(1.024e-6 * m).within(65536.0)).enclosure.volume
 )
 
 # A profile is 2-D: its points are length pairs on its own xy, and a
@@ -271,7 +271,7 @@ station: StationMove = stations[0][1][0]
 station_kind: str = station.kind
 station_axis: str = station.axis
 # A deciding predicate's answer: why it stopped, and what it decided.
-_skinned: MassMeasurement = evaluate(doc).value(skinned).body().mass_properties(Settle.sign())
+_skinned: MassMeasurement = evaluate(doc).value(skinned).body().mass_properties(Settle.sign().within(65536.0))
 skinned_stop: Literal["settled", "met", "floor", "wall", "band"] = _skinned.stop
 skinned_verdict: Literal["outer", "void"] | bool | None = _skinned.verdict
 skinned_volume: float = _skinned.enclosure.volume
@@ -1019,7 +1019,7 @@ _report: ImportReport = import_step(
 imported_body: Body = _report.body
 # The gate's own certificate, measured — continuing its rounds rather
 # than running the quadrature a second time.
-enclosure: MassProperties = _report.measure(Settle.resolution(1.024e-6 * m)).enclosure
+enclosure: MassProperties = _report.measure(Settle.resolution(1.024e-6 * m).within(65536.0)).enclosure
 imported_volume: float = enclosure.volume
 imported_area: float = enclosure.surface_area
 imported_volume_pad: float = enclosure.volume_pad

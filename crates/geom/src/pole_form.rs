@@ -14,22 +14,29 @@
 //! carriers ([`sphere_meridian`], [`cone_generator`]). It says what the
 //! wrap edge's carrier is, not where a door places it round the axis.
 
-use geom_core::{Point3, Real, RigidMotion, Vec3};
+use geom_core::{Point3, Real, RigidMotion, UnitVec3};
 
 use crate::Curve3;
 
-/// The sphere's meridian at azimuth `d` (a unit direction perpendicular
-/// to `axis`): the circle through both poles with normal `axis × d` and
-/// reference direction `axis`, so `θ = 0` is the pole `center +
-/// axis·radius`, `θ = π/2` the equator point `center + d·radius`, and
-/// `θ = π` the other pole.
+/// The sphere's meridian at azimuth `d`: the circle through both poles
+/// with normal `axis × d` and reference direction `axis`, so `θ = 0` is
+/// the pole `center + axis·radius`, `θ = π/2` the equator point
+/// `center + d·radius`, and `θ = π` the other pole. `axis` and `d` are
+/// directions the caller holds, `d` square to `axis` (the sphere frame's
+/// seam, or a radial the caller decided off the axis), so nothing is
+/// decided here: the frame is the one they state
+/// ([`RigidMotion::squared`]), its stated-point read kept.
 pub fn sphere_meridian<T: Real>(
     center: Point3<T>,
     radius: T,
-    axis: Vec3<T>,
-    d: Vec3<T>,
+    axis: UnitVec3<T>,
+    d: UnitVec3<T>,
 ) -> Curve3<T> {
-    Curve3::circle(center, axis.cross(d), radius, axis)
+    let (axis, d) = (axis.get(), d.get());
+    Curve3::Circle(crate::Circle::new(
+        crate::Frame::of_motion(&RigidMotion::squared(center, axis.cross(d), axis)),
+        radius,
+    ))
 }
 
 /// The cone's generator in `frame`'s `w`–`u` plane: the line through the
@@ -50,6 +57,7 @@ mod tests {
     use super::*;
 
     use crate::Surface;
+    use geom_core::Vec3;
 
     /// Each carrier runs on its surface through the singular point, at
     /// the azimuth it names.
@@ -62,8 +70,13 @@ mod tests {
             frame: crate::Frame::new(center, axis, u_ref),
             radius,
         };
-        for (u, d) in [(0.0, u_ref), (core::f64::consts::PI, -u_ref)] {
-            let m = sphere_meridian(center, radius, axis, d);
+        let (held_axis, held_u) = (
+            crate::stated_direction(axis),
+            crate::stated_direction(u_ref),
+        );
+        for (u, d) in [(0.0, held_u), (core::f64::consts::PI, -held_u)] {
+            let m = sphere_meridian(center, radius, held_axis, d);
+            let d = d.get();
             assert!(
                 (m.eval(0.0) - (center + axis * radius)).norm() < 1e-15,
                 "{u}: θ = 0"

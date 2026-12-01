@@ -71,6 +71,8 @@ mod a_block_resting_in_the_zero_band_unions;
 mod a_callers_interval_is_refused_at_its_door;
 #[path = "a_circle_no_row_holds_ends_alike_in_every_form.rs"]
 mod a_circle_no_row_holds_ends_alike_in_every_form;
+#[path = "a_conic_torus_whole_and_as_tiles_spend_alike.rs"]
+mod a_conic_torus_whole_and_as_tiles_spend_alike;
 #[path = "a_corner_reads_only_its_own_sectors.rs"]
 mod a_corner_reads_only_its_own_sectors;
 #[path = "a_corrupted_row_is_never_read_as_its_carrier_off_the_face.rs"]
@@ -514,6 +516,8 @@ mod split_through_an_apex;
 mod tangent_touch_reads_the_signed_separation;
 #[path = "the_fin_crown_winds_as_a_solid.rs"]
 mod the_fin_crown_winds_as_a_solid;
+#[path = "the_gate_confirms_every_record.rs"]
+mod the_gate_confirms_every_record;
 #[path = "the_offset_door_sections_a_cone_with_a_coaxial_sphere_or_torus.rs"]
 mod the_offset_door_sections_a_cone_with_a_coaxial_sphere_or_torus;
 #[path = "the_placed_boolean_door_is_the_pair_door.rs"]

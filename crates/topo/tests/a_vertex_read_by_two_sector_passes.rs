@@ -190,7 +190,7 @@ fn three_prime(
     ray: Option<[f64; 3]>,
     glued: Option<[[f64; 3]; 4]>,
 ) -> bool {
-    let Err(errors) = validate_pseudomanifold(&r.body, &r.contacts, t()) else {
+    let Err(errors) = validate_pseudomanifold(&r.body, r.contacts(), t()) else {
         return true;
     };
     let meet = at(pose.at(MEET));
@@ -423,6 +423,13 @@ fn builds_along(
 ///   wedges overlap, which every tier passed. They return with the
 ///   re-pairing
 ///   (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
+/// - `ResultInvalid`: in `y − x` the cutter's apex is at the point
+///   where the lying pyramid's vertex rests on the top, and lands on the
+///   top's boundary there. Both recorded cells keep their keys, the
+///   cut's carry lands their record again, and the result's gate reads
+///   it stale, that finding alone ([`pinned`]): the touch is on the
+///   face's boundary now
+///   (`work/heldrecords/a-cut-that-trims-a-kept-face-leaves-a-record-on-it-stale.md`).
 /// - `EdgeInFace`: an edge lies in a face whose material parts it, and
 ///   the parting is not built. The pyramid out the bottom of the glued
 ///   blocks: `y − x` leaves an edge in the glued face, which its
@@ -445,14 +452,34 @@ const REFUSING: &[(&str, BooleanErrorKind)] = &[
         "a pyramid through the glued faces, out the bottom, y − x",
         BooleanErrorKind::EdgeInFace,
     ),
+    (
+        "under the lying pyramid's ray, y − x",
+        BooleanErrorKind::ResultInvalid,
+    ),
+    (
+        "continuing the lying pyramid's face, y − x",
+        BooleanErrorKind::ResultInvalid,
+    ),
 ];
 
 /// Whether `e` is the refusal [`REFUSING`] names for the cell.
 fn pinned(label: &str, op: &str, e: &BooleanError) -> bool {
     let key = format!("{label}, {op}");
-    REFUSING
-        .iter()
-        .any(|&(cell, kind)| cell == key && e.kind() == kind)
+    // The result gate's pins are on one finding alone, the record read
+    // stale: the day either reader of that pair changes its answer, the
+    // cell refuses on something else and the pin goes red.
+    let stale = matches!(
+        e,
+        BooleanError::ResultInvalid { findings } if matches!(
+            findings.as_slice(),
+            [topo::ValidationError::StaleContactDeclaration {
+                declaration: topo::StaleDeclaration::VertexOnFace { .. },
+            }]
+        )
+    );
+    REFUSING.iter().any(|&(cell, kind)| {
+        cell == key && e.kind() == kind && (kind != BooleanErrorKind::ResultInvalid || stale)
+    })
 }
 
 /// A cell [`REFUSING`] names that builds is a pin gone stale.
@@ -1185,14 +1212,15 @@ fn a_vertex_in_several_pairs_or_beside_nested_partners_reads_each_edge_once() {
 /// the arches' faces part around the ray, so the edge is on the solid's
 /// (`vtxfac::along_partners`). The pyramid lies outside both arches,
 /// inside the wedge between their far faces, or with a face in each,
-/// at every pose. Tier 3′ holds in one result of the first pyramid and
+/// at every pose. Tier 3′ holds in all four results of the first
+/// pyramid, the plain doors carrying the arches' own records in, and in
 /// three of each other, at every pose; elsewhere it refuses only as
 /// [`three_prime`] allows.
 /// Slow set; the row below is its per-PR pose.
 #[test]
 fn a_touching_vertex_along_two_arches_shared_ray_builds_in_every_op() {
     for pose in &poses() {
-        for (shape, held) in ARCH_PYRAMIDS.iter().zip([1, 3, 3]) {
+        for (shape, held) in ARCH_PYRAMIDS.iter().zip([4, 3, 3]) {
             assert_eq!(
                 along_two_arches_shared_ray(pose, shape),
                 held,
@@ -1209,7 +1237,7 @@ fn a_touching_vertex_along_two_arches_shared_ray_builds_in_every_op() {
 fn a_touching_vertex_along_two_arches_shared_ray_builds_at_rest() {
     assert_eq!(
         along_two_arches_shared_ray(&Pose::rest(), &ARCH_PYRAMIDS[0]),
-        1
+        4
     );
 }
 
@@ -1590,7 +1618,7 @@ fn a_pyramid_resting_where_a_solid_touches_itself_holds_tier_three_prime() {
             let Ok(BooleanResult::Body(r)) = r else {
                 panic!("{what}: builds, got {:?}", r.map(|_| ()));
             };
-            let errors = validate_pseudomanifold(&r.body, &r.contacts, t()).err();
+            let errors = validate_pseudomanifold(&r.body, r.contacts(), t()).err();
             let pairs: Vec<_> = errors
                 .iter()
                 .flatten()
@@ -1879,7 +1907,15 @@ fn a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose() {
             .chain(s.along_ray.iter().map(|(label, x)| (*label, x, false)))
             {
                 let inside = label.starts_with("inside");
-                let pins = (f64::abs(k) < 1.0).then_some(label);
+                // Off the top past the band the apex still rests on it,
+                // recorded, so the cut under it refuses as it does in
+                // band (`REFUSING`'s `ResultInvalid` cells).
+                let stale = [
+                    "under the lying pyramid's ray",
+                    "continuing the lying pyramid's face",
+                ]
+                .contains(&label);
+                let pins = (f64::abs(k) < 1.0 || stale).then_some(label);
                 let label = format!("{label}, the pyramid lying {k}ε off the top");
                 built += builds_or_refuses((&label, pins), x, &y, &pose, &|e| {
                     matches!(e, BooleanError::Escalated { .. })
@@ -1931,5 +1967,105 @@ fn a_partner_tipped_off_the_face_still_ends_the_cut() {
         let what = format!("{}: flush − y", pose.label);
         assert_eq!(validate_geometric(&out.body, t()), Ok(()), "{what}: tier 3");
         three_prime(&what, &out, &pose, false, None, None);
+    }
+}
+
+/// **A cut by a tool read as its material cites the tool's own faces**:
+/// the two blocks in face contact, with a third block under the plate
+/// recorded against it alone, so the cut fuses the plate with the third
+/// block and grafts that material beside the standing upper block
+/// (`crates/topo/README.md`, `[topo.cut-material]`). The standing
+/// pyramid, its apex at [`MEET`], less that tool refuses
+/// `VertexReadTwice` piercing the plate's top and the upper block's
+/// bottom, and its site names those two faces in the tool's keys, the
+/// plate's read back from the material's: red where the material's key
+/// leaks out.
+#[test]
+fn a_cut_by_a_resting_tools_material_cites_the_tools_faces() {
+    use std::collections::BTreeMap;
+    let pose = Pose::rest();
+    let tool = posed_boxes(
+        "two blocks in face contact over a third recorded on the plate",
+        &[
+            PLATE,
+            [(0.5, 2.5), (0.5, 1.5), (1.0, 1.5)],
+            [(0.5, 2.5), (0.5, 1.5), (-0.5, 0.0)],
+        ],
+        &pose,
+        t(),
+    );
+    let solids: Vec<_> = tool.solids().map(|(k, _)| k).collect();
+    let [plate, _upper, under] = solids[..] else {
+        panic!("three solids: {solids:?}");
+    };
+    // The plate and the block under it are two groups; the upper block
+    // is in none, so only the seat under the plate is recorded.
+    let groups: BTreeMap<_, u32> = [(plate, 0), (under, 1)].into();
+    let records = topo::record_at_rest(
+        &tool,
+        &topo::ContactRecords::default(),
+        |records| {
+            validate_pseudomanifold(&tool, records, t())
+                .err()
+                .unwrap_or_default()
+        },
+        &|s| groups.get(&s).copied(),
+        0,
+    )
+    .records;
+    assert!(
+        !records.carried().is_empty(),
+        "the seat under the plate is recorded"
+    );
+    // The tool's faces on `z = 1`, by outward normal: the plate's top
+    // (up) and the upper block's bottom (down).
+    let on_meet_plane = |up: bool| {
+        let found: Vec<_> = tool
+            .faces()
+            .filter(|&(f, _)| {
+                let p = readback::face_pose(&tool, f).expect("a planar face");
+                let normal_z = if p.sense { p.axis.z } else { -p.axis.z };
+                (p.origin.z - 1.0).abs() < 1e-12 && (normal_z > 0.5) == up && normal_z.abs() > 0.5
+            })
+            .map(|(f, _)| f)
+            .collect();
+        let [f] = found[..] else {
+            panic!("one face on z = 1 facing up={up}: {found:?}");
+        };
+        f
+    };
+    let (top, bottom) = (on_meet_plane(true), on_meet_plane(false));
+    let cone = standing(240.0, 0.7, 0.5, &pose);
+    let r = topo::boolean_op_with(
+        BooleanOp::Subtract,
+        &cone,
+        &tool,
+        &topo::BooleanInputs {
+            records_a: topo::OperandRecords::default(),
+            records_b: records.carried(),
+        },
+        topo::SweepStrategy::Realized,
+        t(),
+    );
+    let Err(err @ BooleanError::VertexReadTwice { .. }) = r else {
+        panic!("the cut refuses VertexReadTwice, got {:?}", r.map(|_| ()));
+    };
+    let on_b: Vec<_> = site_of(&err)
+        .into_iter()
+        .filter(|&(side, _)| side == Operand::B)
+        .collect();
+    assert!(
+        on_b.contains(&(Operand::B, EntityId::Face(top)))
+            && on_b.contains(&(Operand::B, EntityId::Face(bottom))),
+        "the site names the plate's top {top:?} and the upper block's bottom {bottom:?} in the \
+         tool's keys: {on_b:?} ({err:?})"
+    );
+    for (_, key) in &on_b {
+        if let EntityId::Face(f) = key {
+            assert!(
+                tool.get_face(*f).is_some(),
+                "every face the site cites on B is the tool's: {f:?}"
+            );
+        }
     }
 }

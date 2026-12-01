@@ -294,6 +294,64 @@ fn a_body_outside_the_product_is_told_from_the_product() {
     }
 }
 
+/// **A stand-in is told from the body, from a body outside the
+/// product, and from a body under each of the four marks**, in every
+/// palette, under the vision types the palette's own claim covers,
+/// across the shading range. A stand-in close to the body draws a
+/// failed union of two overlapping parts as a union that worked; one
+/// close to the outside tint says the product does not reach what it
+/// would be built from; one close to a mark reads as selected or
+/// hovered.
+#[test]
+fn a_stand_in_is_told_from_the_body_the_outside_tint_and_the_marks() {
+    for theme in Theme::ALL {
+        let against = [("the body", None), ("a body outside", Some(theme.outside))]
+            .into_iter()
+            .chain(theme.marks().map(|(name, mark)| (name, Some(mark))));
+        for (other, against) in against {
+            let (worst, at) = cvd::worst_body_separation(theme, Some(theme.stand_in), against);
+            assert!(
+                worst >= cvd::MIN_SEPARATION,
+                "{}: a stand-in is only {worst:.4} from {other}, {at}, under the {:.4} bar",
+                theme.name,
+                cvd::MIN_SEPARATION,
+            );
+        }
+    }
+}
+
+/// **A selected or hovered stand-in is told from a selected or hovered
+/// body**, under the vision types a palette's claim covers, across the
+/// shading range: the state mark mixed over the stand-in against the
+/// same mark over the bare body. Otherwise a stand-in under the cursor
+/// reads as a healthy body under it.
+///
+/// Not held for `colorblind-safe`: its selection and hover marks are
+/// mixed at 0.75 and 0.70, so they leave a quarter of what is under
+/// them, and no stand-in tint keeps the pair apart under all three
+/// dichromacies (the best, a near-black at 0.9, measures 0.041). There
+/// a selected stand-in is told by the hover's words and its reader's
+/// tree row, not by colour.
+#[test]
+fn a_stand_in_under_a_state_mark_is_told_from_a_body_under_it() {
+    for theme in Theme::ALL
+        .iter()
+        .filter(|theme| theme.safety != Safety::ColorblindSafe)
+    {
+        for (name, mark) in [("selected", theme.selected), ("hovered", theme.hovered)] {
+            let (worst, at) =
+                cvd::worst_layered_separation(theme, &[theme.stand_in, mark], &[mark]);
+            assert!(
+                worst >= cvd::MIN_SEPARATION,
+                "{}: a {name} stand-in is only {worst:.4} from a {name} body, {at}, under the \
+                 {:.4} bar",
+                theme.name,
+                cvd::MIN_SEPARATION,
+            );
+        }
+    }
+}
+
 /// **A committed profile is told from the preview drawn over it, by
 /// colour, in every palette and under every dichromacy the suite
 /// simulates.**
@@ -482,7 +540,7 @@ mod cvd {
     use editor_core::appearance::Rgba8;
     use perceive_color::Color;
     use perceive_cvd::{CvdType, Severity, simulate};
-    use viewer::theme::{Safety, Theme, linear};
+    use viewer::theme::{Mark, Safety, Theme, linear};
 
     /// How far apart two swatches must stay, in OKLab.
     ///
@@ -702,14 +760,36 @@ mod cvd {
     /// The closest a theme's body outside the product comes to its body,
     /// over the shading range and the vision types its claim covers.
     pub(super) fn worst_outside_separation(theme: &Theme) -> (f64, String) {
-        let composited = theme.outside.over(theme.body);
-        assert!(
-            composited.is_some(),
-            "{}: the outside mark does not composite",
-            theme.name
-        );
-        let outside = linear(composited.unwrap_or(theme.body));
-        let body = linear(theme.body);
+        worst_body_separation(theme, Some(theme.outside), None)
+    }
+
+    /// The closest the body under mark `a` comes to the body under mark
+    /// `b` (`None`: the bare body), over the shading range and the
+    /// vision types the theme's claim covers.
+    pub(super) fn worst_body_separation(
+        theme: &Theme,
+        a: Option<Mark>,
+        b: Option<Mark>,
+    ) -> (f64, String) {
+        worst_layered_separation(theme, a.as_slice(), b.as_slice())
+    }
+
+    /// The closest the body under the marks `a` comes to the body under
+    /// the marks `b`, each list mixed over the body in order (the
+    /// shader's order: a body mark first, a state mark over it).
+    pub(super) fn worst_layered_separation(theme: &Theme, a: &[Mark], b: &[Mark]) -> (f64, String) {
+        let under = |marks: &[Mark]| {
+            let composited = marks
+                .iter()
+                .try_fold(theme.body, |base, mark| mark.over(base));
+            assert!(
+                composited.is_some(),
+                "{}: a body mark does not composite",
+                theme.name
+            );
+            linear(composited.unwrap_or(theme.body))
+        };
+        let (outside, body) = (under(a), under(b));
         let ambient = f64::from(theme.ambient.get());
         let mut worst = (f64::INFINITY, String::new());
         for shade in [ambient, ambient + (1.0 - ambient) * 0.5, 1.0] {

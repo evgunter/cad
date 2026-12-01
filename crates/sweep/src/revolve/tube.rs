@@ -529,7 +529,6 @@ fn build<T: Decide + topo::AtRestPolicy>(
             origin: Point2::new(T::zero(), T::zero()),
             dir: Vec2::new(T::zero(), T::one()),
         },
-        frame.w(),
         band,
     )
     .map_err(TubeError::Revolve)?;

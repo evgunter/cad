@@ -2,11 +2,12 @@
 id: main-red-the-bounds-census-panics-on-rational-rims-const-generic-default
 kind: issue
 title: Main red: geom-core bounds_census every_sole_bracket_bound_door_is_in_the_roster panics on rational_rim.rs's const-generic default
-status: open
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: E
 refs: [source-scanning-censuses-are-a-tripwire-on-ordinary-rust]
+closed: 2026-12-01
 ---
 
 
@@ -30,3 +31,13 @@ Not re-measured on a hosted run, since main's PR CI runs this census
 only when geom-core is in the diff. The nightly is where it shows.
 
 Signed: (STRUT orchestrator)
+
+## Closed
+
+Fixed on `quad/census-const-default` by spelling `RationalJets`' default
+the way `taylor::Jet` spells its own (`const K: usize = ORDER`, with
+`ORDER` imported) rather than as a braced path expression. The census
+no longer panics in its scanner (bounds_census.rs:617 on main). It now
+fails only at the roster assertion (:803), and only on the two GREEN
+sites (`sweep/src/blend/reach.rs`, `topo/src/separation.rs`), which are
+`work/green/main-red-the-bounds-census-misses-two-sole-bracket-sites-in-reach-and-separation.md`.

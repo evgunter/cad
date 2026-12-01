@@ -43,3 +43,12 @@ drawn with their own mark; hover names the node), and the site, which
 needs `boolean-error-names-the-entities-it-cites` (kernel) and
 `a-node-failure-carries-its-site-as-stable-names` (evaluator) before the
 viewer's site lane can mark it.
+
+## Picture half landed (2026-11-30)
+
+PR 7925: intermediacy reads the landed run (`world::RunStanding`), and
+the bodies a reader with no value reads are drawn as stand-ins, with
+the `Theme::stand_in` mark and a hover that names the reader. What
+remains is the site mark, after
+`boolean-error-names-the-entities-it-cites` and
+`a-node-failure-carries-its-site-as-stable-names`.

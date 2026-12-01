@@ -66,7 +66,9 @@ use geom::Surface;
 use geom::{Curve3, EllipseInvalid};
 use geom_brep::SurfaceSide;
 use geom_core::UnitVec3;
-use geom_core::{Band, Bounds, Decide, Lever, Margin, MarginDiag, Point3, Real, Sign, Vec3};
+use geom_core::{
+    Band, Bounds, Decide, Lever, Margin, MarginDiag, OrthonormalizeError, Point3, Real, Sign, Vec3,
+};
 use topo::{Body, EdgeKey, EntityId, FaceKey, SurfaceKey, VertexKey};
 
 use super::arms::{
@@ -87,7 +89,8 @@ use super::surgery::{
 use super::trihedron::{Misread, Trihedron, VALENCE, shared_face};
 use super::{
     BlendDecision, BlendError, BlendKind, BlendSite, ClassifiedMargin, KnifeRefusal, OddEdge,
-    UnbuiltEnd, UnsettledWedge, classify, classify_positive, classify_reported,
+    UnbuiltEnd, UnsettledWedge, carrier_frame_refused, classify, classify_positive,
+    classify_reported,
 };
 
 /// **Does this scalar hold nondegenerate brackets?** — which is the
@@ -713,17 +716,17 @@ struct BallRoom(());
 impl BallRoom {
     /// [`plane_sphere_blend`], on a ball decided to exist.
     #[allow(clippy::too_many_arguments)]
-    fn plane_sphere<T: Real>(
+    fn plane_sphere<T: Decide>(
         self,
         origin: Point3<T>,
-        n: Vec3<T>,
+        n: UnitVec3<T>,
         plane_u_ref: Vec3<T>,
         sphere_c: Point3<T>,
         sphere_r: T,
         radius: T,
-        sphere_convex: bool,
-        convexity: Convexity,
-    ) -> EdgeBlend<T> {
+        (sphere_convex, convexity): (bool, Convexity),
+        band: Band,
+    ) -> Result<EdgeBlend<T>, OrthonormalizeError> {
         plane_sphere_blend(
             origin,
             n,
@@ -733,6 +736,7 @@ impl BallRoom {
             radius,
             sphere_convex,
             convexity,
+            band,
         )
     }
 
@@ -748,14 +752,15 @@ impl BallRoom {
     }
 
     /// [`Ruling::blend`], on a ball decided to exist.
-    fn ruling<T: Real>(
+    fn ruling<T: Decide>(
         self,
         sheet: &Ruling<T>,
         traces: (SupportTrace<T>, SupportTrace<T>),
         radius: T,
         branch: Branch<T>,
-    ) -> EdgeBlend<T> {
-        sheet.blend(traces.0, traces.1, radius, branch)
+        band: Band,
+    ) -> Result<EdgeBlend<T>, OrthonormalizeError> {
+        sheet.blend(traces.0, traces.1, radius, branch, band)
     }
 }
 
@@ -763,13 +768,34 @@ impl BallRoom {
 // Predicate 4 — chain G1 closure / termination.
 // ---------------------------------------------------------------
 
+/// **The arm a junction's G1 is levered at**: the nearer of the links'
+/// reaches from the junction's point, each from above, its cover's far
+/// distance from that point ([`geom_brep::span_reach_bounds`]). The
+/// two tangents are read at the junction, and [`chain_g1`] acts on its
+/// Zero (the junction accepted as smooth), so the arm is the reach from
+/// there read from above: an arm short of it reads a Zero the link's
+/// own turn would read Positive. Where the junction's point does not
+/// resolve, each link's extent from above ([`geom_brep::edge_extent_sup`]),
+/// which bounds its reach from any of its points.
+fn junction_arm<T: Decide>(links: &[(&Curve3<T>, (T, T))], at: Option<Point3<T>>) -> Lever<T> {
+    links
+        .iter()
+        .map(|&(carrier, (t0, t1))| match at {
+            Some(p) => geom_brep::span_reach_bounds(carrier, (t0, t1), p).above(),
+            None => geom_brep::edge_extent_sup(carrier, t0, t1),
+        })
+        .reduce(Lever::min)
+        .unwrap_or_else(|| unreachable!("a junction joins at least one link"))
+}
+
 /// **`fillet3_chain_g1`** — do two consecutive links meet
 /// tangentially at their shared vertex?
 ///
 /// Margin: `sin θ · arm` in METERS — the same shape the dihedral
 /// classifier uses one dimension up, with `θ` the angle between the
-/// two carriers' unit tangents at the junction and `arm` the smaller
-/// of the two links' extents. It is gated by `fillet3_chain_arm`
+/// two carriers' unit tangents at the junction and `arm` the nearer
+/// of the two links' reaches from it, from above ([`junction_arm`]).
+/// It is gated by `fillet3_chain_arm`
 /// exactly as the dihedral is: an angle at an arm not definitely
 /// positive is not a question, so such an arm refuses as that gate
 /// ([`classify_positive`]), carrying the arm it read, rather than
@@ -848,7 +874,7 @@ pub fn corner_independence<T: Decide>(
     band: Band,
 ) -> Result<(), BlendError> {
     let det = normals[0].dot(normals[1].cross(normals[2]));
-    let margin = Margin::levered(det.abs(), Lever::curvature_radius(radius));
+    let margin = Margin::levered(det.abs(), corner_arm(radius));
     match classify(
         BlendSite::Joint { vertex },
         BlendDecision::CornerIndependence,
@@ -858,6 +884,14 @@ pub fn corner_independence<T: Decide>(
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::DependentNormals { vertex })),
     }
+}
+
+/// **A corner's lever arm**: the ball's radius, which
+/// [`corner_independence`] levers the normals' determinant by and the
+/// corner chart levers its pole and seam by
+/// ([`super::arms::corner_chart`]), so the two decide one margin.
+pub(crate) fn corner_arm<T: Real>(radius: T) -> Lever<T> {
+    Lever::curvature_radius(radius)
 }
 
 /// The fold's decided sign as a link's [`ClassifiedMargin`]: the
@@ -907,9 +941,10 @@ pub(crate) fn resolve_link<T: Decide + Bounds>(
     let (face_a, face_b) = sides.faces();
     let (start, end) = body.edge_vertices(edge).ok_or_else(broken)?;
     let (carrier, t0, t1) = carrier_of(body, edge)?;
-    // The edge's own extent levers what is read ALONG the edge: the
-    // chain's G1 at a shared vertex ([`Link::arm_len`]) and a ruled
-    // pair's co-ruling.
+    // The edge's own extent levers what is read ALONG the edge: an end
+    // cap's departure ([`Link::arm_len`]) and a ruled pair's co-ruling.
+    // The chain's G1 reads each link's reach from the junction instead
+    // ([`junction_arm`]).
     let extent = extent_of(&carrier, t0, t1);
     let mid = geom::mid_param(t0, t1);
     let (p, tau) = carrier.ders1(mid);
@@ -1192,10 +1227,11 @@ fn classify_arm<T: Decide + Bounds>(
         // whichever support is the plane.
         let plane = if sa.kind() == Plane { faces.0 } else { faces.1 };
         let room = |trim: T, rim: T| face_clearance_margin(plane, trim, rim, false, band);
+        let framed = carrier_frame_refused(BlendSite::Link { edge }, EntityId::Edge(edge));
         return match (sa.kind(), sb.kind(), carrier.as_circle()) {
             (Plane, Plane, _) => Ok((
                 BlendArm::PlanePlaneStrip,
-                chamfer_strip(p, UnitVec3::squared(tau), n_a, n_b, radius),
+                chamfer_strip(p, UnitVec3::squared(tau), n_a, n_b, radius, band).map_err(framed)?,
                 None,
             )),
             // A circle where a cylinder meets a plane: the frustum, once
@@ -1211,6 +1247,7 @@ fn classify_arm<T: Decide + Bounds>(
                 convexity,
                 (coaxial, room),
                 unsupported,
+                (edge, band),
             ),
             _ => Err(unsupported()),
         };
@@ -1233,10 +1270,12 @@ fn classify_arm<T: Decide + Bounds>(
         let room = plane_sphere_room(origin, n, center, r, radius, sense, convexity);
         room_at(edge, &branch, Some(room), radius, band)
     };
+    let framed = carrier_frame_refused(BlendSite::Link { edge }, EntityId::Edge(edge));
     match (sa, sb) {
         (Surface::Plane { .. }, Surface::Plane { .. }) => Ok((
             BlendArm::PlanePlaneCylinder,
-            plane_plane_blend(p, UnitVec3::squared(tau), n_a, n_b, radius, convexity),
+            plane_plane_blend(p, UnitVec3::squared(tau), n_a, n_b, radius, convexity, band)
+                .map_err(framed)?,
             None,
         )),
         (
@@ -1256,14 +1295,15 @@ fn classify_arm<T: Decide + Bounds>(
                 BlendArm::PlaneSphereTorus,
                 room.plane_sphere(
                     origin,
-                    n_a,
+                    plane_normal(plane_frame, senses.0),
                     plane_u(sa),
                     center,
                     *r,
                     radius,
-                    senses.1,
-                    convexity,
-                ),
+                    (senses.1, convexity),
+                    band,
+                )
+                .map_err(framed)?,
                 None,
             ))
         }
@@ -1280,16 +1320,18 @@ fn classify_arm<T: Decide + Bounds>(
             let center = sphere_frame.origin();
             let origin = plane_frame.origin();
             let room = ball_room(origin, n_b, center, *r, senses.0)?;
-            let mut b = room.plane_sphere(
-                origin,
-                n_b,
-                plane_u(sb),
-                center,
-                *r,
-                radius,
-                senses.0,
-                convexity,
-            );
+            let mut b = room
+                .plane_sphere(
+                    origin,
+                    plane_normal(plane_frame, senses.1),
+                    plane_u(sb),
+                    center,
+                    *r,
+                    radius,
+                    (senses.0, convexity),
+                    band,
+                )
+                .map_err(framed)?;
             core::mem::swap(&mut b.trim_a, &mut b.trim_b);
             Ok((BlendArm::PlaneSphereTorus, b, None))
         }
@@ -1298,6 +1340,15 @@ fn classify_arm<T: Decide + Bounds>(
         )
         .map(|(arm, blend, axis)| (arm, blend, Some(axis))),
     }
+}
+
+/// **A plane support's outward unit normal**: its frame's minted axis,
+/// flipped where the face is reversed, the direction
+/// [`geom_brep::implicit_outward_normal`] reads off the plane's
+/// gradient, here kept as the unit it already is.
+fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: bool) -> UnitVec3<T> {
+    let axis = frame.axis_unit();
+    if sense { axis } else { -axis }
 }
 
 /// **The chamfer's frustum row**: a circle where a cylinder meets a
@@ -1322,7 +1373,7 @@ fn classify_arm<T: Decide + Bounds>(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-fn frustum_arm<T: Real>(
+fn frustum_arm<T: Decide>(
     (sa, sb): (&Surface<T>, &Surface<T>),
     (n_a, n_b): (Vec3<T>, Vec3<T>),
     senses: (bool, bool),
@@ -1337,11 +1388,11 @@ fn frustum_arm<T: Real>(
         impl FnOnce(T, T) -> Result<(), BlendError>,
     ),
     unsupported: impl Fn() -> BlendError,
+    (edge, band): (EdgeKey, Band),
 ) -> Result<(BlendArm, EdgeBlend<T>, Option<SupportAxis>), BlendError> {
-    let sheet = Meridian {
-        axis: circle.frame().axis_line(),
-        rim: p,
-    };
+    let sheet = Meridian::new(circle.frame().axis_line(), p, band).map_err(
+        carrier_frame_refused(BlendSite::Link { edge }, EntityId::Edge(edge)),
+    )?;
     let (Some((_, da)), Some((_, db))) = (
         sheet.trace(sa, ball_side(convexity, senses.0)),
         sheet.trace(sb, ball_side(convexity, senses.1)),
@@ -1357,7 +1408,7 @@ fn frustum_arm<T: Real>(
         foot_b
     };
     room(
-        (foot - sheet.axis.origin).dot(sheet.radial()),
+        (foot - sheet.axis().origin).dot(sheet.radial()),
         circle.radius(),
     )?;
     Ok((
@@ -1466,6 +1517,7 @@ fn curved_arm<T: Decide + Bounds>(
     // (two planes) has no room, and says so there.
     let room = |ta, tb| room_at(edge, &branch, offset_room(p, ta, tb, radius), radius, band);
     let unsupported = |supports| BlendError::SpineUnsupported { edge, supports };
+    let framed = carrier_frame_refused(BlendSite::Link { edge }, EntityId::Edge(edge));
     match *carrier {
         Curve3::Circle(the_circle @ geom::Circle { .. }) => {
             let frame = the_circle.frame();
@@ -1473,10 +1525,7 @@ fn curved_arm<T: Decide + Bounds>(
             if arm.is_none() && matches!(branch, Branch::Rim) {
                 return Err(unsupported(ARM_ROSTER));
             }
-            let sheet = Meridian {
-                axis: frame.axis_line(),
-                rim: p,
-            };
+            let sheet = Meridian::new(frame.axis_line(), p, band).map_err(framed)?;
             let (Some((ta, da)), Some((tb, db))) = (
                 sheet.trace(sa, ball_side(convexity, senses.0)),
                 sheet.trace(sb, ball_side(convexity, senses.1)),
@@ -1495,7 +1544,7 @@ fn curved_arm<T: Decide + Bounds>(
                 return Err(unsupported(ARM_ROSTER));
             }
             let sheet = Ruling {
-                tau: UnitVec3::squared(dir.get()),
+                tau: dir,
                 rim: p,
                 lever: extent.length(),
             };
@@ -1509,7 +1558,10 @@ fn curved_arm<T: Decide + Bounds>(
             let axis = (topo::Relation::CoRuled, margin);
             let room = room(ta, tb)?;
             let arm = arm.ok_or_else(|| unsupported(ARM_ROSTER))?;
-            Ok((arm, room.ruling(&sheet, (ta, tb), radius, branch), axis))
+            let blend = room
+                .ruling(&sheet, (ta, tb), radius, branch, band)
+                .map_err(framed)?;
+            Ok((arm, blend, axis))
         }
         _ => Err(unsupported(ARM_ROSTER)),
     }
@@ -1578,7 +1630,8 @@ fn chain_turns<T: Decide + Bounds>(
         // Each tangent heads INTO the junction, so a smooth joint reads
         // them opposed.
         let (tau_a, tau_b) = (pick(&ca, ta0, ta1), pick(&cb, tb0, tb1));
-        let g1 = chain_g1(tau_a, tau_b, a.arm_len.min(b.arm_len), *v, band);
+        let arm = junction_arm(&[(&ca, (ta0, ta1)), (&cb, (tb0, tb1))], tv);
+        let g1 = chain_g1(tau_a, tau_b, arm, *v, band);
         if g1.is_ok() && !same_supports(body, a, b)? {
             band_g1(body, a, b, *v, band)?;
         }
@@ -1619,9 +1672,19 @@ fn chain_turns<T: Decide + Bounds>(
         let l = chain.first();
         if l.start == l.end {
             let (c, t0, t1) = carrier_of(body, l.edge)?;
+            let at = body
+                .get_vertex(l.start)
+                .and_then(|x| body.get_point(x.point))
+                .copied();
             // One cell meeting itself is not a coincidence of two, so
             // its Zero records no row.
-            chain_g1(c.deriv(t1), c.deriv(t0), l.arm_len, l.start, band)?;
+            chain_g1(
+                c.deriv(t1),
+                c.deriv(t0),
+                junction_arm(&[(&c, (t0, t1))], at),
+                l.start,
+                band,
+            )?;
         }
     }
     Ok((turns, tangent))
@@ -3486,10 +3549,12 @@ mod coaxial_spine_rows {
                     panic!("the base rim is a circle");
                 };
                 let p = carrier.eval(geom::mid_param(t0, t1));
-                let sheet = Meridian {
-                    axis: rim.frame().axis_line(),
-                    rim: p,
-                };
+                let sheet = Meridian::new(
+                    rim.frame().axis_line(),
+                    p,
+                    geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+                )
+                .expect("the sheet's frame mints");
                 let radial = sheet.radial();
                 let side = |f: FaceKey| {
                     let sense = body.get_face(f).unwrap().sense;
@@ -3501,7 +3566,7 @@ mod coaxial_spine_rows {
                 };
                 let (ta, tb) = (side(link.face_a), side(link.face_b));
                 let ball = sheet_center(p, sheet.sheet_normal(), ta, tb, r, Branch::Rim);
-                let s = (ball - sheet.axis.origin).dot(radial);
+                let s = (ball - sheet.axis().origin).dot(radial);
                 assert!(
                     s < 0.0,
                     "r = {r}: the premise, a centre past the axis (s = {s})"
@@ -3598,5 +3663,56 @@ mod coaxial_spine_rows {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod junction_arm_rows {
+    use super::*;
+    use geom_core::spline::KnotVector;
+    use std::sync::Arc;
+
+    /// **A junction's G1 is levered at the nearer link's reach from the
+    /// junction, from above.** One link is the quadratic spline whose
+    /// net is `(0, 0)`, `(4, 4)`, `(0.3, 1)`: it runs out from the
+    /// junction at `(0, 0)` and back, its farthest point from it about
+    /// `3.0821` away at `t ≈ 0.545`, between the battery's samples and
+    /// the extent home's. Its sampled diameter (the arm this read took
+    /// before) is about `3.061` and its samples' reach from the
+    /// junction about `3.079`, both short of the reach, so each would
+    /// read a Zero over less than the link turns across. The other link
+    /// is a line 10 long, which the nearer reach is not.
+    #[test]
+    fn a_junction_reads_the_nearer_links_reach_from_it_from_above() {
+        let net = [(0.0, 0.0), (4.0, 4.0), (0.3, 1.0)];
+        let hook = Curve3::Nurbs(Arc::new(
+            geom::NurbsCurve3::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                net.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect(),
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        ));
+        let line = Curve3::line(
+            Point3::origin(),
+            UnitVec3::squared(Vec3::new(-1.0, 0.0, 0.0)),
+        );
+        let junction = Point3::origin();
+        let reach = (0..=100_000)
+            .map(|k| hook.eval(f64::from(k) / 1e5).distance(junction))
+            .fold(0.0, f64::max);
+        let sampled = extent_of(&hook, 0.0, 1.0).length();
+        assert!(
+            sampled < reach - 1e-3,
+            "the sampled diameter {sampled} against {reach}"
+        );
+        let arm =
+            junction_arm(&[(&hook, (0.0, 1.0)), (&line, (0.0, 10.0))], Some(junction)).length();
+        assert!(
+            arm >= reach - 1e-9 && arm <= 32.0_f64.sqrt() + 1e-9,
+            "the arm {arm}: the spline's reach {reach} from the junction, from above, within \
+             its net's far distance, and not the line's 10"
+        );
     }
 }
