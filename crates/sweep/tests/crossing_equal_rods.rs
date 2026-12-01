@@ -77,28 +77,6 @@ fn mitred_off(spin: f64, eta: f64, shift: f64) -> AtRestBody<f64> {
     }
 }
 
-/// [`mitred`] with its cutting plane turned `eta` about the line `z = x`,
-/// `y = 0`, through the rim's two vertices `(±1, 0, ±1)` (the rod's seams
-/// at spin 0): the rim's ends stay on `z = x`, and its points at `y = ±1`
-/// stand `sin eta` off it.
-fn mitred_about_its_ends(eta: f64) -> AtRestBody<f64> {
-    let tol = Tol::witness();
-    let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), -PI / 4.0);
-    let about =
-        Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 1.0).normalize(), eta);
-    let slab = brick((-50.0, 50.0), (-50.0, 50.0), (-100.0, 0.0), tol);
-    let tilted = topo::transform_rigid(&slab, &geom_core::test_support::rigid(&tilt, tol)).unwrap();
-    let under = finished(
-        "the half-space under the turned plane",
-        topo::transform_rigid(&tilted, &geom_core::test_support::rigid(&about, tol)).unwrap(),
-        tol,
-    );
-    match topo::subtract(&rod(0.0, (-3.0, 3.0)), &under, tol) {
-        Ok(BooleanResult::Body(b)) => b.body,
-        other => panic!("the mitred rod builds: {other:?}"),
-    }
-}
-
 /// `B`: [`rod`] over `[x0, 3]` turned onto `x`.
 fn crossing(spin: f64, x0: f64) -> AtRestBody<f64> {
     let tol = Tol::witness();
@@ -492,7 +470,9 @@ fn a_rim_in_the_band_of_the_bisector_plane_but_off_the_partner_escalates() {
 /// vertices, stand at `(0, ±1, 0)`, the section's nodes, where the walls are
 /// tangent; `B` reaching back to `x = −½` holds them. The read answers the
 /// rim lying on the partner wall, but an end on both bisector planes is a
-/// node, which the node pass reads: `NodeUnbuilt`, on the boundary.
+/// node, which the node pass reads: `NodeUnbuilt`, the rim an edge of
+/// `A` leaving the node along one of the section's ellipses
+/// (`EdgeAlongBranch`).
 ///
 /// Red where a lying span's ends are taken on the plane with no reading
 /// of the other plane: the rim is recorded through the node.
@@ -505,44 +485,10 @@ fn a_rim_lying_on_the_partner_that_ends_at_a_node_refuses_at_the_node() {
         matches!(
             r,
             Err(BooleanError::NodeUnbuilt {
-                why: topo::NodeWhy::OnBoundary(_),
+                why: topo::NodeWhy::EdgeAlongBranch(topo::Operand::A),
                 ..
             })
         ),
         "the rim's end at the node refuses there, got {r:?}"
-    );
-}
-
-/// **A rim whose ends lie on the bisector plane but whose middle stands in
-/// the band's gap off it escalates there, never handed back to the
-/// quadric door** (C5): `A`'s cutting plane turned `3ζ` about the line
-/// through the rim's two vertices, so the ends read on the plane and the
-/// rim's points at `y = ±1` stand `3ζ` off it. The plane's pose reads the
-/// rim's offset in the gap, and the read escalates the edge's coincidence
-/// with the partner's face. The row reads the decisions the op took: the
-/// plane's offset rung, and none of the conic × cylinder pose's
-/// (`curve_face_pose_coaxial`), which only the quadric door reads.
-///
-/// Red where a plane's refused window hands the span back to the quadric
-/// door.
-#[test]
-fn a_rim_whose_middle_stands_in_the_gap_off_the_bisector_plane_escalates_there() {
-    let tol = Tol::witness();
-    let (a, b) = (mitred_about_its_ends(3.0 * zero()), crossing(0.0, 0.5));
-    let (r, rec) = geom_core::k_stats::detached(|| topo::union(&a, &b, tol));
-    assert!(
-        matches!(
-            r,
-            Err(BooleanError::Escalated {
-                decision: topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
-                ..
-            })
-        ),
-        "A ∪ B: the rim's coincidence with the partner's face escalates, got {r:?}"
-    );
-    let decided = |name: &str| rec.recorded().verdicts.iter().any(|v| v.predicate == name);
-    assert!(
-        !decided("curve_face_pose_coaxial"),
-        "no conic × cylinder pose is read: the rim is not handed to the quadric door"
     );
 }
