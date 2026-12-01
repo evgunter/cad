@@ -102,3 +102,37 @@ PR 7876's run 46300487751 held `mesh budget meter` (`cargo test -p mesh
 past 600 s without finishing, and the PR's head past 1200 s; the slow
 set's note beside that test (`.config/nextest.toml`) puts it at 15.62 s
 on a 4-vCPU local run. Not bisected, and not timed to completion.
+
+## 2026-11-30: the hot loop named, and a sweep row a PR gate selects (ONEROUND, PR 7543's lane)
+
+Evidence from the `oneround/conic-pair-readers` implementer, on main
+`812374b83` and on that PR's head, debug profile, a 4-core box.
+
+- **The hot spot** by gdb, on every stuck test and every sample:
+  `pcurve_cache/spline_incidence.rs`, `refined`, its `held` closure (about
+  line 1047). It runs `runs.iter().find(...)` once per knot value, inside
+  `plan.knots().knots().iter().map(held)`, for every refine plan: quadratic
+  in the knots. Reached under `curve_face::composite::walk::pieces` →
+  `curve_face::cross` → `OnSurface::meet` / `co_surface` →
+  `topo::region::landings` (`torus_region` and `ruled_region`), with
+  `spline::locate` below it. Last touched on main by `00a590365`,
+  `83118f42d` and `59d7f3754` (2026-11-20 to 2026-11-26).
+- **A sweep slow-set row that a PR gate selects:** `sweep::all`
+  `section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds`
+  at ε = 1e-9 did not finish in 50 minutes on main `812374b83` (nextest
+  cut off at 2999 s), nor in 24 minutes on PR 7543's head. The same stack.
+  Any PR whose diff edits `crates/sweep/tests/section_end_poses.rs` selects
+  it per PR.
+- **mesh, `cargo test -p mesh --features budget`, `tests/all`:** did not
+  finish in 50 minutes on PR 7543's head. The rows: six of
+  `quadric_pair_sections`
+  (`a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders`,
+  `a_ball_and_a_rod_against_a_donut_build_on_periodic_loops`,
+  `a_loops_edges_read_simple_knots_at_every_scale`,
+  `two_rods_crossing_build_and_mesh`,
+  `a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin`,
+  `a_loop_with_no_site_takes_one_from_a_cut_in`),
+  `lift_probes::the_spline_section_bodies_read_lifts_that_close` and
+  `reach_probes::a_sphere_face_bounded_by_a_spline_section_refuses_in_the_chord_pass`.
+  On main `812374b83`, `two_rods_crossing_build_and_mesh` did not finish in
+  15 minutes either.
