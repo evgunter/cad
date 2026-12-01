@@ -205,6 +205,27 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         faces.map(|face| self.face_stations(face).of.run_from(&locus))
     }
 
+    /// [`Self::run_from_edge`] with every station read against each
+    /// piece's whole cover
+    /// ([`geom_brep::BoundaryStations::run_from_edge_by_covers`]): the
+    /// reference a row holds a kept run to.
+    ///
+    /// # Panics
+    ///
+    /// As [`wedge_reach`].
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn run_from_edge_by_covers(
+        &self,
+        face: FaceKey,
+        carrier: &Curve3<T>,
+        span: (T, T),
+    ) -> geom_core::Lever<T> {
+        self.face_stations(face)
+            .of
+            .run_from_edge_by_covers(carrier, span)
+    }
+
     /// **How far `face` runs from `vertex`**, from below
     /// ([`geom_brep::BoundaryStations::run_from_vertex`]).
     ///
