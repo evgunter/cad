@@ -1710,10 +1710,6 @@ fn cuts<T: Decide>(
     Ok(at)
 }
 
-/// The site [`carrier_on_surface`] decides a point of a line on a plane
-/// under.
-pub(super) const RIDER_ON_PLANE: &str = "bool_rider_on_plane";
-
 /// The site [`carrier_on_surface`] decides a point of an edge on a curved face
 /// under.
 pub(super) const RIDER_ON_CURVED: &str = "bool_rider_on_curved";
@@ -1867,9 +1863,9 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
 /// pair): `Lies` is on, every other class off; a rung in band is the
 /// `coincide` question, escalated; a torus outside the ring convention
 /// escalates where the band leaves it undecided and is unread where it is
-/// decided outside; a meter's refusal is off where one point reads off
-/// ([`off_by_a_point`]) and unread otherwise; a pose with no closed form
-/// is unread.
+/// decided outside; a refusal by the noise meter is off where one point
+/// reads off past the noise ([`off_by_a_point`]) and unread otherwise; a
+/// pose with no closed form is unread.
 ///
 /// # Errors
 ///
@@ -1897,7 +1893,9 @@ fn carrier_pose<T: Decide>(
                 Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))
             }
         },
-        Err(PoseRefusal::Meter { .. }) => Ok(off_by_a_point(carrier, (t0, t1), surface, band)),
+        Err(PoseRefusal::Meter { rung, .. }) => {
+            Ok(off_by_a_point(carrier, (t0, t1), surface, rung, band))
+        }
         Err(PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)) => {
             Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))
         }
@@ -1905,17 +1903,27 @@ fn carrier_pose<T: Decide>(
     }
 }
 
-/// **A carrier the pose's meter refused, read off by one point**
-/// ([`carrier_pose`]'s second reading of a `Meter` refusal): a line's two
-/// span ends, or five points of a conic's whole turn ([`even_points`],
-/// nine on a torus), read on the surface's variety ([`RIDER_ON_CURVED`]).
-/// One point decided off proves the carrier does not lie on the surface
-/// along any piece (a line or a conic lies on a quadric or a torus along
-/// a piece only where its whole carrier does), so it is off. Any other
-/// reading leaves the meter's refusal standing: unread, never on and
-/// never escalated, since the representation could not resolve the
-/// pose's own reading. Kept from the sampled reading these pairs had
-/// before the pose read them, as the interim of
+/// **A conic the pose's noise meter refused, read off by one point**
+/// ([`carrier_pose`]'s second reading of a `Meter` refusal on
+/// [`geom_brep::curve_face::PoseRung::Noise`]): five points of the conic's
+/// whole turn ([`even_points`]), each point's linearized residual on the
+/// surface ([`geom_brep::implicit::implicit_residual`], metres) read past
+/// the noise the meter measured
+/// ([`geom_brep::curve_face::pose::conic_quadric_noise`], computed as the
+/// pose computes it): `|residual| − noise`, decided by [`RIDER_ON_CURVED`]
+/// on the boolean's band.
+///
+/// One point decided off past that noise proves the conic does not lie on
+/// the quadric along any piece: the residual's error is within the noise
+/// at every point of the carrier, so the true residual there is off the
+/// band too, and a conic lies on a quadric along a piece only where its
+/// whole carrier does. A residual within the noise proves nothing (the
+/// meter refused because the representation's error swamps the band), so
+/// any other reading, and any meter refusal of another rung, leaves the
+/// refusal standing: unread, never on and never escalated.
+///
+/// Kept from the sampled reading these pairs had before the pose read
+/// them, as the interim of
 /// `work/germ/the-curve-face-poses-noise-meter-refuses-a-circle-on-a-cylinder-stored-far.md`
 /// (the pose read in a frame local to the carrier), and retired when
 /// that lands.
@@ -1923,29 +1931,30 @@ fn off_by_a_point<T: Decide>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     surface: &geom::Surface<T>,
+    rung: geom_brep::curve_face::PoseRung,
     band: Band,
 ) -> Placed {
     let unread = Placed::Unread(EdgeInFaceGap::CarrierUnread);
-    let Ok(Some(variety)) = Variety::of(surface, RIDER_RING_TORUS, band) else {
+    if rung != geom_brep::curve_face::PoseRung::Noise
+        || !matches!(
+            carrier,
+            geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..)
+        )
+    {
+        return unread;
+    }
+    let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
+    let Some(noise) = geom_brep::curve_face::pose::conic_quadric_noise(&span, surface) else {
         return unread;
     };
-    let points = match carrier {
-        geom::Curve3::Line(_) => vec![carrier.eval(t0), carrier.eval(t1)],
-        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => even_points(
-            carrier,
-            t0,
-            if matches!(surface, geom::Surface::Torus { .. }) {
-                9
-            } else {
-                5
-            },
-        ),
-        _ => return unread,
-    };
-    match variety.read_piece(&points, RIDER_ON_CURVED, band) {
-        Ok(Piece::Off) => Placed::Off,
-        Ok(Piece::Sampled) | Err(_) => unread,
-    }
+    let off = even_points(carrier, t0, 5).into_iter().any(|q| {
+        let residual = geom_brep::implicit::implicit_residual(surface, q);
+        matches!(
+            crate::validate::decide(RIDER_ON_CURVED, Margin::of(residual.abs() - noise), band),
+            Ok(Sign::Positive)
+        )
+    });
+    if off { Placed::Off } else { unread }
 }
 
 /// **The sampled identity certificate of a conic on a torus**
@@ -4128,38 +4137,70 @@ mod curved_carrier_rows {
         (wall, rim)
     }
 
-    /// Whether the pose refuses `rim` on `wall` by its meter: the arm
+    /// Whether the pose refuses `rim` on `wall` by its noise meter: the arm
     /// [`super::off_by_a_point`] reads.
     fn meter_refused(rim: &geom::Curve3<f64>, wall: &geom::Surface<f64>) -> bool {
         let span = geom_brep::curve_pair::Span::new(rim, (0.0, core::f64::consts::TAU));
         matches!(
             geom_brep::curve_face::pose(&span, wall, band()).map_err(|u| u.why),
-            Err(geom_brep::curve_face::PoseRefusal::Meter { .. })
+            Err(geom_brep::curve_face::PoseRefusal::Meter {
+                rung: geom_brep::curve_face::PoseRung::Noise,
+                ..
+            })
         )
+    }
+
+    /// How far down its axis the wall's origin is stored for its meter to
+    /// refuse a rim at this run's band: `1 km` at ε = 1e-9, scaled with the
+    /// band's zero, whose square the stored offset's rounding meets.
+    fn far() -> f64 {
+        1e3 * (band().zero() / 1e-9).sqrt()
     }
 
     /// **A rim the pose's meter refuses on a far-stored wall reads off by
     /// one point**: the cut rod's rim, radius `0.2` about `(0.5, 0)`,
     /// crosses the wall at two points, so a sampled point is decided off
-    /// it. Red where [`super::off_by_a_point`] is withdrawn (the rim then
-    /// unread, as the far-rod row's three refusals were).
+    /// it past the noise the meter measured. Red where
+    /// [`super::off_by_a_point`] is withdrawn (the rim then unread, as the
+    /// far-rod row's three refusals were).
     #[test]
     fn a_rim_the_meter_refuses_on_a_far_stored_wall_reads_off_by_a_point() {
         let tip = 0.2 * band().zero();
-        let (wall, rim) = far_wall_and_rim(1000.0, Point3::new(0.5, 0.0, 0.3), 0.2, tip);
-        assert!(meter_refused(&rim, &wall), "the pose reads this pair");
+        let (wall, rim) = far_wall_and_rim(far(), Point3::new(0.5, 0.0, 0.3), 0.2, tip);
+        assert!(
+            meter_refused(&rim, &wall),
+            "the pose refuses by its meter at {:e} m",
+            far()
+        );
         let read = conic_or_line_on(&rim, (0.0, core::f64::consts::TAU), &wall, band()).unwrap();
         assert!(matches!(read, Placed::Off), "{read:?}");
     }
 
     /// **A rim the meter refuses with no point decided off stays unread**:
-    /// the wall's own circle at `z = 0.3`, every sampled point on it. The
-    /// reading answers off only, never on.
+    /// the wall's own circle at `z = 0.3`, every sampled point on it within
+    /// the noise. The reading answers off only, never on.
     #[test]
     fn a_rim_the_meter_refuses_with_every_point_on_stays_unread() {
         let tip = 0.2 * band().zero();
-        let (wall, rim) = far_wall_and_rim(1000.0, Point3::new(0.0, 0.0, 0.3), 0.5, tip);
-        assert!(meter_refused(&rim, &wall), "the pose reads this pair");
+        let (wall, rim) = far_wall_and_rim(far(), Point3::new(0.0, 0.0, 0.3), 0.5, tip);
+        assert!(
+            meter_refused(&rim, &wall),
+            "the pose refuses by its meter at {:e} m",
+            far()
+        );
+        let read = conic_or_line_on(&rim, (0.0, core::f64::consts::TAU), &wall, band()).unwrap();
+        assert!(matches!(read, UNREAD), "{read:?}");
+    }
+
+    /// **The wall's own circle stored `1e9 m` off stays unread**: there the
+    /// stored offset's rounding puts each sampled point's raw residual past
+    /// the band, so a point read against the band alone would read the
+    /// circle off its own wall. Read past the noise the meter measured, no
+    /// point is off. Red where a point is read against the band alone.
+    #[test]
+    fn the_walls_own_circle_stored_a_billion_metres_off_stays_unread() {
+        let (wall, rim) = far_wall_and_rim(1e9, Point3::new(0.0, 0.0, 0.3), 0.5, 0.0);
+        assert!(meter_refused(&rim, &wall), "the pose refuses by its meter");
         let read = conic_or_line_on(&rim, (0.0, core::f64::consts::TAU), &wall, band()).unwrap();
         assert!(matches!(read, UNREAD), "{read:?}");
     }

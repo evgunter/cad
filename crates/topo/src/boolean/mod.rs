@@ -348,10 +348,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             "whether a straight edge of one solid runs along a face of the other, flat or a \
              cylinder wall's axis"
         }
-        "bool_line_face_carrier_offset" | slit::RIDER_ON_CURVED => {
-            Coincide::EdgeOnCurvedFace.subject()
-        }
-        slit::RIDER_ON_PLANE => Coincide::EdgeOnPlane.subject(),
+        slit::RIDER_ON_CURVED => Coincide::EdgeOnCurvedFace.subject(),
         "bool_sector_within"
         | "bool_fan_side"
         | "bool_fan_nappe"
