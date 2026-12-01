@@ -2214,6 +2214,8 @@ fn front_of(ts: &[f64], tied: impl Fn(usize, usize) -> bool) -> Vec<usize> {
 /// gesture that would carry a picture past it, and the frames written
 /// without a gesture are
 /// `work/vgeom/a-frame-written-without-a-gesture-is-not-asked-the-session-box.md`.
+// Public to `resolve`'s test-support re-export alone.
+#[cfg_attr(not(any(test, feature = "test-support")), allow(unreachable_pub))]
 #[doc(hidden)]
 #[must_use]
 pub fn posed_in_box(ray: &Ray) -> (Ray, f64) {
@@ -2387,6 +2389,8 @@ fn meet(ray: &Ray, tri: &[Point3<f64>; 3], from: f64, shallowest: f64) -> Option
 /// **One face's share of an answer**: the face its members name, the
 /// least parameter among them, and where in the offered slice those
 /// readings come from.
+// Public to `resolve`'s test-support re-export alone.
+#[cfg_attr(not(any(test, feature = "test-support")), allow(unreachable_pub))]
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FaceAnswer<K> {
