@@ -2408,3 +2408,7 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - One fast-set bar: `contact_edge…jet_determinate` (0.61 s, edited).
   - The lane's suites were default-filter only, so it is sent back to sort these and run the slow set. Merge on hold.
 - **Lesson** for future briefs: the implementer runs `--ignore-default-filter` (the slow set) over the touched crates before freezing. Both U4c and S3a reported default-filter-only tables as if they were complete.
+- 2026-12-01 23:58 — **S3a merged:** PR 7998 at `7915f1920e`.
+  - Both reviewers confirmed `af0caea217`. The orchestrator read the delta after that: the transparent Debug and its row, the E0277 fix, the slow-set entries, and the main-red file.
+  - Hosted lint is green on the head. Test (kernel) and test (app) ran on `28d1b7ab32`, whose code is the same; every kernel red there is reproduced on main. sym11 and tess-lint are main's.
+  - The final commit changes only config and an issue file, so the merge did not wait for the reruns.
