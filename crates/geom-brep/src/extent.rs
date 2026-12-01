@@ -1594,8 +1594,11 @@ impl<T: SpanLocate> Chord<T> {
 ///   whole circle exactly ([`Strangers::near_from_edge`]), which carries
 ///   the thin cases; the chords only settle what stands beside its
 ///   ends, within a bulge of `r·(1 − cos(θ/16))` of the arc's angle `θ`.
-/// - An ellipse, a spiric oval, a spline: sixteen FROM, sixty-four TO,
-///   bounded by their chords alone.
+/// - An ellipse, a spiric oval, a spline: sixty-four each way, bounded
+///   by their chords alone. Sixteen FROM was measured and refuses a
+///   valid body: a long helical sweep's spline edges read too fat a
+///   bulge at that count, and a pair levered at the run does not pass
+///   (`a_long_helical_sweep_certifies_within_the_default_budget`).
 #[derive(Clone, Debug)]
 pub struct Chords<T: Real> {
     from: Vec<Chord<T>>,
@@ -1611,9 +1614,7 @@ pub struct Chords<T: Real> {
 const STRANGER_HALVINGS: u32 = 4;
 /// Halvings of a circle's arc read FROM.
 const ROUND_FROM_HALVINGS: u32 = 3;
-/// Halvings of any other curve read FROM.
-const CURVED_FROM_HALVINGS: u32 = 4;
-/// Halvings of any other curve read TO.
+/// Halvings of any other curve, read FROM or TO.
 const CURVED_HALVINGS: u32 = 6;
 
 impl<T: SpanLocate> Chords<T> {
@@ -1642,7 +1643,7 @@ impl<T: SpanLocate> Chords<T> {
         let (from, to) = if round.is_some() {
             (ROUND_FROM_HALVINGS, STRANGER_HALVINGS)
         } else {
-            (CURVED_FROM_HALVINGS, CURVED_HALVINGS)
+            (CURVED_HALVINGS, CURVED_HALVINGS)
         };
         let cut = |halvings: u32| {
             halved(span, halvings)
