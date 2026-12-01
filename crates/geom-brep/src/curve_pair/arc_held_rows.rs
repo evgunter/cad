@@ -3111,30 +3111,27 @@ fn an_arc_held_edges_plane_reads_a_line_against_it() {
 /// `1e9` at `1e-12`.
 #[test]
 fn the_plane_door_reads_an_arc_held_ellipses_own_plane() {
-    use crate::curve_face::plane_crossing::{
-        ConicPlaneMeet, PlaneCrossingLane, plane_crossing_lane,
-    };
+    use crate::curve_face::plane_crossing::tests::{Meet, on_plane};
     let thirty = 30.0 * band().zero();
     for a in [1e7, 1e9] {
         let f = near(a);
         let lane = |lift: f64| {
-            plane_crossing_lane(
+            on_plane(
                 &f.carrier,
                 f.span.0,
                 f.span.1,
-                f.e.point_at(0.0) + f.n * lift,
-                f.n,
+                &(f.e.point_at(0.0) + f.n * lift, f.n),
                 band(),
             )
         };
         let own = lane(0.0);
         assert!(
-            matches!(own, PlaneCrossingLane::Conic(ConicPlaneMeet::InPlane)),
+            matches!(own, Meet::InPlane),
             "a = {a:e}, its own plane: {own:?}"
         );
         let above = lane(thirty);
         assert!(
-            matches!(above, PlaneCrossingLane::Conic(ConicPlaneMeet::Miss)),
+            matches!(above, Meet::Miss),
             "a = {a:e}, 30ε above: {above:?}"
         );
     }
@@ -3148,9 +3145,7 @@ fn the_plane_door_reads_an_arc_held_ellipses_own_plane() {
 /// extremes ([`geom::Height::extremes`]).
 #[test]
 fn the_plane_door_reads_a_plane_grazing_an_arc_held_ellipse() {
-    use crate::curve_face::plane_crossing::{
-        ConicPlaneMeet, PlaneCrossingLane, plane_crossing_lane,
-    };
+    use crate::curve_face::plane_crossing::tests::{Meet, on_plane};
     let band = band();
     let thirty = 30.0 * band.zero();
     let i = <Interval as Real>::from_f64;
@@ -3166,28 +3161,30 @@ fn the_plane_door_reads_a_plane_grazing_an_arc_held_ellipse() {
             // The ellipse lies on the side of `−u_ref` from its vertex.
             let n = f.e.u_ref() * sign;
             let at = |off: f64| vertex + f.e.u_ref() * off;
-            let got = plane_crossing_lane(&f.carrier, -half, half, at(0.0), n, band);
+            let got = on_plane(&f.carrier, -half, half, &(at(0.0), n), band);
             assert!(
-                matches!(&got, PlaneCrossingLane::Conic(ConicPlaneMeet::Roots(Ok(r)))
+                matches!(&got, Meet::Roots(Ok(r))
                     if r.len() == 1 && r[0].abs() <= run),
                 "a = {a:e}, normal {sign}·u: {got:?}"
             );
-            let away = plane_crossing_lane(&f.carrier, -half, half, at(thirty), n, band);
+            let away = on_plane(&f.carrier, -half, half, &(at(thirty), n), band);
             assert!(
-                matches!(&away, PlaneCrossingLane::Conic(ConicPlaneMeet::Miss)),
+                matches!(&away, Meet::Miss),
                 "a = {a:e}, normal {sign}·u, 30ε off: {away:?}"
             );
             let p = at(0.0);
-            let got_i = plane_crossing_lane(
+            let got_i = on_plane(
                 &lifted,
                 i(-half),
                 i(half),
-                Point3::new(i(p.x), i(p.y), i(p.z)),
-                Vec3::new(i(n.x), i(n.y), i(n.z)),
+                &(
+                    Point3::new(i(p.x), i(p.y), i(p.z)),
+                    Vec3::new(i(n.x), i(n.y), i(n.z)),
+                ),
                 band,
             );
             assert!(
-                matches!(&got_i, PlaneCrossingLane::Conic(ConicPlaneMeet::Roots(Ok(r)))
+                matches!(&got_i, Meet::Roots(Ok(r))
                     if r.len() == 1
                         && geom_core::Bounds::lo(r[0]) <= run
                         && -run <= geom_core::Bounds::hi(r[0])),

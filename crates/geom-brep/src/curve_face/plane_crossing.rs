@@ -8,7 +8,7 @@
 //! lane, `slit`, `factored_crossing` and the offer rows.
 
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+pub(crate) mod tests {
     //! DIRECT trilean rows for the conic crossing lane (M5 PR 5 fix
     //! pass, review M3): `curve_face_pose_belly_graze` and
     //! the span's end reading (`curve_pair_span_end_*`, through
@@ -133,7 +133,7 @@ mod tests {
     /// its double root), ascending; a refusal is its leading window's
     /// diagnostics.
     #[derive(Debug)]
-    enum Meet<T> {
+    pub(crate) enum Meet<T> {
         InPlane,
         Miss,
         Roots(Result<Vec<T>, geom_core::Indeterminate>),
@@ -149,7 +149,7 @@ mod tests {
 
     /// [`crate::curve_face::cross()`] against a plane through `origin`
     /// square to `normal`, read as [`Meet`].
-    fn on_plane<T: geom_core::Decide>(
+    pub(crate) fn on_plane<T: geom_core::Decide>(
         carrier: &Curve3<T>,
         t0: T,
         t1: T,

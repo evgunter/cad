@@ -731,7 +731,7 @@ mod line_clearance_fuzz;
 pub mod line_patch;
 pub mod line_quadric;
 #[cfg(test)]
-mod plane_crossing;
+pub(crate) mod plane_crossing;
 pub mod pose;
 #[cfg(test)]
 mod pose_rows;
