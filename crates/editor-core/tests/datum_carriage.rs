@@ -645,24 +645,41 @@ fn a_chain_of_datums_reading_each_other_twice_holds_each_chart_once() {
     );
 }
 
-/// **A datum's slides along two nearly parallel read directions are
-/// decided by its own settle**, over its own bundle's arm (the cap's
-/// `1` from the origin), as before the datum's turn was left to its
-/// readers: not by its readers, and not over the session box its pole
-/// is minted over
-/// (`work/formwords/a-datums-settle-decides-its-slides-alone.md`).
-/// Directions `1e-6` apart (or `100·Kε`, over an arm about `1`, where
-/// that is wider) span; `Kε/100` apart do not, and refuse typed. From
-/// `Kε` to about `1e-8` the span passes and the settle's motion
-/// overflows (`work/msolve/a-near-degenerate-slide-span-passes-and-its-settle-overflows.md`).
+/// **A datum's slides along two nearly parallel read directions place
+/// it at the sum of its slides, or refuse typed**: a datum flush on a
+/// cap `1` from the origin, slid `0.7` along another datum's `x` and
+/// `−0.4` along that `x` spun `α` about its `z`. Its settle decides the
+/// slides' independence over its own bundle's arm (`bundle_arm`: the
+/// slides' values and the cap's distance, `2.1`), and the datum stands
+/// at the cap's foot plus each value along its own direction, to within
+/// the band, wherever that verdict passes. Below its edge it refuses
+/// `ReadSlidesDoNotSpan`. Between the two the verdict is the band's, and
+/// either is typed: nothing is solved, so no `α` overflows.
+///
+/// Below about `1.5e-8` the Gram determinant of the two directions,
+/// `1 − cos²α`, is exactly zero at `f64`; wherever the sweep holds an `α`
+/// that small past the verdict's edge (at `ε` 1e-9 and 1e-12), the datum
+/// lands there. A fold seats a plane mate at its target's foot, so the
+/// seat's part in the plane is zero here: the settle's own rows in
+/// `mate::value` seat a copy off it.
 #[test]
-fn a_datums_slides_along_nearly_parallel_reads_are_decided_by_its_own_settle() {
+fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() {
     let tol = Tol::witness();
     let k_eps = tol.k() * tol.eps();
-    // Spanning directions stand clear of the window where the settle
-    // overflows (from `Kε` to about `1e-8`, wider at a finer `ε`).
-    for (alpha, spans) in [((100.0 * k_eps).max(1e-6), true), (k_eps / 100.0, false)] {
-        let (doc, body, copy) = tilted_block(0.0, 1.0);
+    let (along_x, along_turned, height) = (0.7_f64, -0.4_f64, 1.0);
+    let arm = along_x.abs() + along_turned.abs() + height;
+    let gram_is_zero = 1.5e-8;
+    assert_eq!(
+        1.0 - 1e-8_f64.cos().powi(2),
+        0.0,
+        "FIXTURE: the Gram determinant of two directions 1e-8 apart rounds to zero"
+    );
+    let alphas = [
+        1e-2, 1e-4, 1e-6, 1e-7, 3e-8, 1e-8, 5e-9, 1e-9, 1e-10, 1e-11, 1e-12, 1e-14,
+    ];
+    let mut landed_where_gram_is_zero = false;
+    for alpha in alphas {
+        let (doc, body, copy) = tilted_block(0.0, height);
         let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
         let (doc, e) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
         let fe = doc.output(e, 0).expect("a datum defines its frame");
@@ -686,21 +703,62 @@ fn a_datums_slides_along_nearly_parallel_reads_are_decided_by_its_own_settle() {
         let values = [
             (
                 Coord::SlideAlong(RoleRead::through(Operand::Var(fe), PoseRole::X)),
-                len(1.0),
+                len(along_x),
             ),
-            (Coord::SlideAlong(RoleRead::plain(turned)), len(1.0)),
+            (
+                Coord::SlideAlong(RoleRead::plain(turned)),
+                len(along_turned),
+            ),
         ];
         let (doc, _) = fixture::mated(doc, datum, mate, &values);
         let ev = eval(&doc);
-        let got = outcome(&ev, datum);
-        if spans {
-            assert!(got.is_ok(), "{alpha} apart: the slides span: {got:?}");
-        } else {
-            assert!(
-                matches!(got, Err(Some(NodeErrorKind::Mate(f))) if matches!(**f, MateFault::NoChart { .. })),
-                "{alpha} apart: the slides do not span, refused typed: {got:?}"
-            );
+        let margin = alpha.sin() * arm;
+        match ev.nodes.get(&datum) {
+            Some(NodeResult::Ok(v)) => {
+                let editor_core::ValuePayload::Datum(d) = &v.payload else {
+                    panic!("{alpha:e}: the datum's value is a frame")
+                };
+                assert!(
+                    margin >= k_eps / 2.0,
+                    "{alpha:e} apart: lands below the verdict's edge"
+                );
+                let at = d.frame().origin().to_array();
+                let sum = [
+                    along_x + along_turned * alpha.cos(),
+                    along_turned * alpha.sin(),
+                    height,
+                ];
+                for (axis, (got, want)) in at.iter().zip(sum).enumerate() {
+                    assert!(
+                        (got - want).abs() <= k_eps,
+                        "{alpha:e} apart: the origin's {axis} is {got}, the sum's {want}"
+                    );
+                }
+                landed_where_gram_is_zero |= alpha < gram_is_zero;
+            }
+            Some(NodeResult::Failed(f)) => {
+                assert!(
+                    matches!(&f.kind, NodeErrorKind::Mate(m)
+                        if matches!(**m, MateFault::NoChart { why: editor_core::NoChartWhy::ReadSlidesDoNotSpan, .. })),
+                    "{alpha:e} apart: refuses typed: {:?}",
+                    f.kind
+                );
+                assert!(
+                    margin < 2.0 * k_eps,
+                    "{alpha:e} apart: refuses past the verdict's edge"
+                );
+            }
+            other => panic!("{alpha:e} apart: the datum runs: {other:?}"),
         }
+    }
+    if alphas
+        .iter()
+        .any(|&alpha| alpha < gram_is_zero && alpha.sin() * arm >= 2.0 * k_eps)
+    {
+        assert!(
+            landed_where_gram_is_zero,
+            "a datum past the verdict's edge lands where the slides' Gram determinant is zero"
+        );
     }
 }
 
