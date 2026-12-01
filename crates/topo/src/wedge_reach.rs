@@ -658,8 +658,8 @@ mod tests {
     /// within about 0.011 of its ruling at `u = 0`, while its arcs bulge a
     /// diameter away, its curvature arm 1. Its other side is described as
     /// the plane through that ruling turned `θ` off the cylinder's
-    /// tangent plane. `sin θ` levered at the vertices' reach is in the
-    /// zero band, and at the cylinder's arm past the band: the two bounds
+    /// tangent plane, `θ = 30ε`. `sin θ` levered at the vertices' reach is
+    /// in the zero band, and at the cylinder's arm past the band: the two bounds
     /// straddle it, and the wedge is refused. A single reading at the
     /// vertices' reach would serve it as smooth. The body is not valid:
     /// the plane side is bounded by the cylinder's arcs. It is the reach's
@@ -690,7 +690,8 @@ mod tests {
                 })
             })
             .expect("the sheet's ruling at u = 0");
-        let theta = 3e-8_f64;
+        // 30ε: a third of the zero band at the vertices' reach, at every ε.
+        let theta = 30.0 * band().zero();
         let other = crate::edge_faces(&body, ruling)
             .into_iter()
             .find(|&f| f != face)
