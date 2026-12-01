@@ -558,27 +558,9 @@ fn half_plane<T: Decide>(
             .copied()
             .ok_or_else(torn)
     };
-    let (at_t0, at_t1) = (vertex(v0)?, vertex(v1)?);
-    let reach = |ta: T, (tb, end): (T, Point3<T>)| {
-        crate::cover::piece_reach_bounds(carrier, (ta, tb), (p, end), p)
-    };
-    let (ahead, behind) = if forward {
-        ((t1, at_t1), (t0, at_t0))
-    } else {
-        ((t0, at_t0), (t1, at_t1))
-    };
-    Ok((
-        Leaving {
-            dir: unit,
-            reach: reach(t, ahead),
-            bend,
-        },
-        Leaving {
-            dir: unit.reversed(),
-            reach: reach(t, behind),
-            bend,
-        },
-    ))
+    let ends = (vertex(v0)?, vertex(v1)?);
+    let reaches = crate::cover::halves_reach(carrier, (t, (t0, t1)), p, ends);
+    Ok(Leaving::halves(unit, bend, reaches, forward))
 }
 
 /// The corners of face `y` at `q`, where `at` places `q` on its
@@ -614,7 +596,7 @@ fn corners_meet<T: Decide>(
         (x.1, false, y),
     ] {
         match corner_holds(
-            d.ray().placed_at(corner.0.reach.from()),
+            d.ray().placed_at(corner.0.reach().from()),
             corner,
             || Ok(false),
             n,

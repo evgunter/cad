@@ -9258,7 +9258,7 @@ enum WedgeLength<T: Real> {
 impl<T: Real> WedgeSide<T> {
     /// How an edge leaves the wedge's point, levered at its own reach.
     pub(crate) fn of(leaving: &Leaving<T>) -> Self {
-        Self::along(leaving.dir, leaving.reach.bounds())
+        Self::along(leaving.dir(), leaving.reach().outside_the_arm())
     }
 
     /// The unit direction `dir` levered at `length`.
@@ -9276,17 +9276,8 @@ impl<T: Real> WedgeSide<T> {
     pub(crate) fn placed(dir: UnitVec3<T>, reach: geom_brep::EdgeReach<T>) -> Self {
         Self {
             dir,
-            length: WedgeLength::Reach(reach.bounds()),
+            length: WedgeLength::Reach(reach.outside_the_arm()),
             gap: reach.gap(),
-        }
-    }
-
-    /// The same side the other way along its line.
-    #[must_use]
-    pub(crate) fn reversed(self) -> Self {
-        Self {
-            dir: self.dir.reversed(),
-            ..self
         }
     }
 

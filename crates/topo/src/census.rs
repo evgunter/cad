@@ -1923,6 +1923,42 @@ enum Unread {
     Unbuilt,
 }
 
+/// An edge's unit direction at a point inside it, along its plus half,
+/// with its two halves' reaches from there, toward the carrier's `t1`
+/// then its `t0` ([`edge_halves`]).
+pub(crate) type EdgeHalves<T> = (
+    UnitVec3<T>,
+    (geom_brep::EdgeReach<T>, geom_brep::EdgeReach<T>),
+);
+
+/// **Edge `e`'s two halves at `q`, a point on it at the carrier's
+/// parameter `t`**: each read from `q`'s foot on the carrier
+/// ([`crate::cover::halves_reach`]) and placed at `q`, the gap between
+/// the two carried ([`geom_brep::EdgeReach::placed_at`]); toward `t1`
+/// first. `None` where the edge, its carrier or its ends do not resolve.
+fn edge_halves<T: Decide>(
+    body: &Body<T>,
+    e: EdgeKey,
+    t: T,
+    q: Point3<T>,
+) -> Option<(geom_brep::EdgeReach<T>, geom_brep::EdgeReach<T>)> {
+    let curve = body.edge(e)?.certified()?;
+    let (v0, v1) = body.edge_vertices(e)?;
+    let point = |v| {
+        body.get_vertex(v)
+            .and_then(|d| body.get_point(d.point))
+            .copied()
+    };
+    let foot = curve.carrier().eval(t);
+    let (to_t1, to_t0) = crate::cover::halves_reach(
+        curve.carrier(),
+        (t, curve.params()),
+        foot,
+        (point(v0)?, point(v1)?),
+    );
+    Some((to_t1.placed_at(q), to_t0.placed_at(q)))
+}
+
 /// `f`'s cone at `q`, which `at` placed in its closure: half the
 /// tangent plane at an edge, the angle its two edges make at a vertex,
 /// each edge departing along its tangent there.
@@ -1955,19 +1991,25 @@ fn face_cone<T: Decide>(
             };
             // A straight edge's departure from the point is the edge's
             // own direction, the snapshot's chord, not a unit tangent
-            // ([`curved::edge_tangent_at`]), levered at the edge's length
-            // both ways.
-            let along = match geo.line_edge(e) {
-                Some(g) => crate::validate::WedgeSide::along(
-                    g.dir,
-                    body.edge(e)
-                        .and_then(|edge| crate::cover::edge_reach_bounds(body, edge, g.p0))
-                        .ok_or(Unread::Unbuilt)?,
-                ),
+            // ([`curved::edge_tangent_at`]); each half levered at its own
+            // reach from the point ([`edge_halves`]).
+            let (dir, (to_t1, to_t0)) = match geo.line_edge(e) {
+                Some(g) => {
+                    let curve = body
+                        .edge(e)
+                        .and_then(|edge| edge.certified())
+                        .ok_or(Unread::Unbuilt)?;
+                    let (t0, t1) = curve.params();
+                    let t = curve
+                        .carrier()
+                        .param_near(q, geom::mid_param(t0, t1))
+                        .ok_or(Unread::Unbuilt)?;
+                    (g.dir, edge_halves(body, e, t, q).ok_or(Unread::Unbuilt)?)
+                }
                 None => {
                     let mut refused = Vec::new();
                     match curved::tangent_on_interior(body, e, q, band, &mut refused) {
-                        Some(Some(along)) => along,
+                        Some(Some(halves)) => halves,
                         _ => {
                             return Err(first_escalation(&refused)
                                 .map_or(Unread::Unbuilt, Unread::Escalated));
@@ -1975,11 +2017,14 @@ fn face_cone<T: Decide>(
                     }
                 }
             };
-            let from = if plus { along } else { along.reversed() };
-            Ok(Cone::Corner(Corner {
-                from,
-                to: from.reversed(),
-            }))
+            let ahead = crate::validate::WedgeSide::placed(dir, to_t1);
+            let behind = crate::validate::WedgeSide::placed(dir.reversed(), to_t0);
+            let (from, to) = if plus {
+                (ahead, behind)
+            } else {
+                (behind, ahead)
+            };
+            Ok(Cone::Corner(Corner { from, to }))
         }
         FaceContainment::OnVertex(v) => {
             let face = body.get_face(f).ok_or(Unread::Unbuilt)?;
@@ -2932,8 +2977,9 @@ fn wedge<T: Decide>(
 /// wedge's arm so each sign is a length.
 fn strictly_inside<T: Decide>(w: &Wedge<T>, v: Vec3<T>, band: Band) -> Result<bool, WedgeRefusal> {
     // Every direction is levered at the wedge's arm, the edge's length.
-    let sheet =
-        |d: Vec3<T>| crate::validate::WedgeSide::along(UnitVec3::squared(d), w.length.bounds());
+    let sheet = |d: Vec3<T>| {
+        crate::validate::WedgeSide::along(UnitVec3::squared(d), w.length.outside_the_arm())
+    };
     crate::validate::wedge_holds_named(
         &LINE_WEDGE,
         w.axis,

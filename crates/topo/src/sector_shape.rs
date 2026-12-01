@@ -11,7 +11,7 @@
 use geom_brep::sector_shape::{
     CornerArm, CornerBounds, SectorFault, SectorRung, reads_slit_tip_turn, sector_arm,
 };
-use geom_core::{Band, Decide, Decided, Margin, Real, Sign, SizedPass, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Decided, Real, Sign, SizedPass, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
@@ -168,7 +168,7 @@ pub(crate) struct ApexShape<T: Real> {
 }
 
 /// The chord between the points a lever out along two rulings of `apex`
-/// `angle` apart, decided at the corner's `arm` ([`CornerArm::decide`]).
+/// `angle` apart, decided at the corner's `arm` ([`CornerArm::decide_levered_reading`]).
 fn ruling_chord<T: Decide>(
     apex: &crate::sector_face::ConeApex<T>,
     angle: T,
@@ -176,11 +176,7 @@ fn ruling_chord<T: Decide>(
     band: Band,
 ) -> Result<Decided, geom_core::Indeterminate> {
     let x = (angle * T::from_f64(0.5)).sin() * apex.half_angle.sin() * T::from_f64(2.0);
-    arm.decide(
-        (SECTOR_APEX_WINDOW, SECTOR_APEX_WINDOW_STRADDLE),
-        |l| Margin::levered(x, l),
-        band,
-    )
+    arm.decide_levered_reading((SECTOR_APEX_WINDOW, SECTOR_APEX_WINDOW_STRADDLE), x, band)
 }
 
 /// **A corner at a cone's apex, in its own geometry.**

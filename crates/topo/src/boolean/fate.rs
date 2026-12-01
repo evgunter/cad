@@ -450,11 +450,10 @@ fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey, secant: bool) -> Option<L
     let departure = crate::star::Departure::of(body, h.start, he)
         .unwrap_or_else(|e| unreachable!("the star refused a certified edge's departure: {e:?}"));
     Some(if secant {
-        Leaving {
-            dir: geom_core::UnitVec3::squared(curve.mid_point() - base),
-            reach: departure.reach(),
-            bend: None,
-        }
+        Leaving::secant(
+            &departure,
+            geom_core::UnitVec3::squared(curve.mid_point() - base),
+        )
     } else {
         Leaving::of_departure(&departure)
     })
@@ -748,9 +747,12 @@ fn tip_wraps<T: Decide>(
     let (mut turned, mut halves) = (T::zero(), None::<(i32, Lever<T>)>);
     for (k, b) in runs.iter().enumerate() {
         let a = runs[(k + runs.len() - 1) % runs.len()];
-        let (ad, bd) = (a.dir.get(), b.dir.get());
+        let (ad, bd) = (a.dir().get(), b.dir().get());
         let (across, ahead) = (n.dot(ad.cross(bd)), ad.dot(bd));
-        let arm = reading_lever(b.reach.bounds(), Some(a.reach.bounds()));
+        let arm = reading_lever(
+            b.reach().outside_the_arm(),
+            Some(a.reach().outside_the_arm()),
+        );
         if sign_at(across, arm, band)? == Sign::Zero && sign_at(ahead, arm, band)? == Sign::Negative
         {
             halves = Some(match halves {
@@ -1200,7 +1202,7 @@ fn piece_beside<T: Decide>(
 /// where it runs the carrier's `t0` to `t1`): its bound ahead and its
 /// bound behind. Each runs along the edge from `p`, at the carrier's
 /// parameter `at`, to one of the half-edge's ends, and its reach is
-/// that piece's, read from `p` ([`crate::cover::piece_reach_bounds`]).
+/// that half's, read from `p` ([`crate::cover::halves_reach`]).
 /// A straight corner's bounds leave apart: it never wraps.
 fn straight_corner<T: Decide>(
     carrier: &geom::Curve3<T>,
@@ -1210,16 +1212,9 @@ fn straight_corner<T: Decide>(
     (start, end): (Point3<T>, Point3<T>),
     run: Leaving<T>,
 ) -> (Leaving<T>, Leaving<T>) {
-    let bound = |dir, (t, far)| Leaving {
-        dir,
-        reach: crate::cover::piece_reach_bounds(carrier, (at, t), (p, far), p),
-        bend: run.bend,
-    };
-    let (to_end, to_start) = if forward { (t1, t0) } else { (t0, t1) };
-    (
-        bound(run.dir, (to_end, end)),
-        bound(run.dir.reversed(), (to_start, start)),
-    )
+    let ends = if forward { (start, end) } else { (end, start) };
+    let reaches = crate::cover::halves_reach(carrier, (at, (t0, t1)), p, ends);
+    Leaving::halves(run.dir(), run.bend(), reaches, forward)
 }
 
 /// The signed area `cycle`'s points enclose about `n`, over its
@@ -2303,13 +2298,13 @@ mod corner_bounds_rows {
         let bounds = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let n = Vec3::new(0.0, 0.0, 1.0);
         let at = |reach: Option<LeverBounds<f64>>, (out, back)| {
-            let d = Aim {
-                dir: geom_core::UnitVec3::squared(d),
-                reach: reach.map_or(crate::star::corner::AimReach::Bare, |r| {
+            let d = Aim::aim_fixture(
+                d,
+                reach.map_or(crate::star::corner::AimReach::Bare, |r| {
                     crate::star::corner::AimReach::Edge(geom_brep::EdgeReach::fixture(r))
                 }),
-                bend: None,
-            };
+                None,
+            );
             let bounds = (bound(bounds.0, out), bound(bounds.1, back));
             corner_holds(d, bounds, || Ok(false), n, band)
         };
@@ -2380,16 +2375,8 @@ mod tie_rows {
                 LeverBounds::Exact(fixture_lever(0.5)),
                 Point3::new(0.0, 0.0, 1.0),
             ));
-            let tangent = Aim {
-                dir: geom_core::UnitVec3::squared(dir),
-                reach,
-                bend: Some(bend),
-            };
-            let secant = Aim {
-                dir: geom_core::UnitVec3::squared(diagonal),
-                reach,
-                bend: None,
-            };
+            let tangent = Aim::aim_fixture(dir, reach, Some(bend));
+            let secant = Aim::aim_fixture(diagonal, reach, None);
             place(
                 (&body, Operand::A),
                 (&[corner], &[]),
@@ -2432,10 +2419,8 @@ mod spline_departure_rows {
     fn a_fate_cut_reads_a_splines_tangent() {
         let (body, edge) = bezier_arc_sheet(1.0, 1.0, geom_core::Tol::witness());
         let he = body.get_edge(edge).unwrap().he_plus;
-        let super::Leaving {
-            dir, reach: len, ..
-        } = super::departure(&body, he).unwrap();
-        let (dir, len) = (dir.get(), len.bounds());
+        let leaving = super::departure(&body, he).unwrap();
+        let (dir, len) = (leaving.dir().get(), leaving.reach().outside_the_arm());
         let tangent = Vec3::new(1.0, 2.0, 0.0).normalize();
         assert!(
             (dir - tangent).norm() < 1e-12,
@@ -2488,7 +2473,7 @@ mod straight_corner_rows {
             let (there, back) =
                 straight_corner(&line, (0.1, (0.0, 1.0)), forward, p, (start, end), run);
             for (what, bound, want) in [("ahead", there, ahead), ("behind", back, behind)] {
-                let got = bound.reach.bounds().above().length();
+                let got = bound.reach().outside_the_arm().above().length();
                 assert!(
                     (got - want).abs() < 1e-12,
                     "forward {forward}, the bound {what} reaches {want}, got {got}"

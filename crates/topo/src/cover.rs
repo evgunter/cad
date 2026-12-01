@@ -1343,7 +1343,7 @@ pub(crate) fn edge_reach_bounds<T: SpanLocate>(
     e: EdgeView<'_, T>,
     pivot: Point3<T>,
 ) -> Option<geom_brep::LeverBounds<T>> {
-    departure_reach(body, e, pivot).map(geom_brep::EdgeReach::bounds)
+    departure_reach(body, e, pivot).map(geom_brep::EdgeReach::outside_the_arm)
 }
 
 /// [`edge_reach_bounds`] as the reach a corner's arm is built from
@@ -1356,12 +1356,11 @@ pub(crate) fn departure_reach<T: SpanLocate>(
 ) -> Option<geom_brep::EdgeReach<T>> {
     let curve = e.certified()?;
     let cover = edge_cover_linked(body, e).ok();
-    let above = geom_brep::ExtentBall::of_cover_from(cover.as_ref(), pivot).lever_from(pivot);
     Some(geom_brep::EdgeReach::of_edge(
         curve.carrier(),
         curve.params(),
         pivot,
-        above,
+        cover.as_ref(),
     ))
 }
 
@@ -1378,8 +1377,26 @@ pub(crate) fn piece_reach_bounds<T: SpanLocate>(
     pivot: Point3<T>,
 ) -> geom_brep::EdgeReach<T> {
     let cover = edge_cover_over(carrier, span, ends).ok();
-    let above = geom_brep::ExtentBall::of_cover_from(cover.as_ref(), pivot).lever_from(pivot);
-    geom_brep::EdgeReach::of_edge(carrier, span, pivot, above)
+    geom_brep::EdgeReach::of_edge(carrier, span, pivot, cover.as_ref())
+}
+
+/// **An edge's two halves at `p`, a point inside it at parameter `t`**:
+/// the pieces of `carrier` from `p` to the end of `span` at `t1` and to
+/// the one at `t0` (`ends`, in that order of the carrier), each one's
+/// reach read from `p` ([`piece_reach_bounds`]), toward `t1` first. The
+/// one home of a corner at a point inside an edge: the cut's straight
+/// corner, the overlap's half-turns and the census's cone at an edge each
+/// read their two bounds off it, each at its own half.
+pub(crate) fn halves_reach<T: SpanLocate>(
+    carrier: &geom::Curve3<T>,
+    (t, (t0, t1)): (T, (T, T)),
+    p: Point3<T>,
+    (at_t0, at_t1): (Point3<T>, Point3<T>),
+) -> (geom_brep::EdgeReach<T>, geom_brep::EdgeReach<T>) {
+    (
+        piece_reach_bounds(carrier, (t, t1), (p, at_t1), p),
+        piece_reach_bounds(carrier, (t, t0), (p, at_t0), p),
+    )
 }
 
 /// [`edge_cover_of`] for `edge`, its ends read through its half-edges.

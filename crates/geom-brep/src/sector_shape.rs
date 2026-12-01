@@ -174,6 +174,22 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 /// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
 /// let _ = arm.bounds;
 /// ```
+///
+/// nor through a closure handed one of its bounds:
+///
+/// ```compile_fail
+/// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
+/// let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+/// let _ = arm.decide(("a", "b"), |l| geom_core::Margin::levered(1.0, l), band);
+/// ```
+///
+/// and a reach's bounds leave it only through its listed seam
+/// ([`EdgeReach::outside_the_arm`]):
+///
+/// ```compile_fail
+/// let reach: geom_brep::EdgeReach<f64> = todo!();
+/// let _ = reach.bounds();
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct CornerArm<T: Real> {
     bounds: LeverBounds<T>,
@@ -231,6 +247,7 @@ impl<T: Real> CornerArm<T> {
     /// Where the two were read from different points.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
+    #[allow(clippy::panic)]
     pub fn of(own: EdgeReach<T>, next: EdgeReach<T>) -> Self {
         Self::try_of(own, next).unwrap_or_else(|p| {
             panic!(
@@ -254,15 +271,15 @@ impl<T: Real> CornerArm<T> {
 
 impl<T: Decide> CornerArm<T> {
     /// **A reading at the arm, through the both-bounds door**
-    /// ([`decide_at_lever`](crate::decide_at_lever)): `margin` at the arm where it is exact, else
-    /// at both bounds, a verdict only where they agree, their straddle
-    /// under `names.1`; where a reach was placed at the corner from
-    /// another point, its gap carried ([`EdgeReach::placed_at`]).
-    ///
-    /// # Errors
-    ///
-    /// As [`decide_at_lever`](crate::decide_at_lever).
-    pub fn decide(
+    /// ([`decide_at_lever`](crate::decide_at_lever)): `margin` at the arm
+    /// where it is exact, else at both bounds, a verdict only where they
+    /// agree, their straddle under `names.1`; where a reach was placed at
+    /// the corner from another point, its gap carried
+    /// ([`EdgeReach::placed_at`]). Private: a caller outside this module
+    /// names the reading it takes ([`Self::decide_levered`],
+    /// [`Self::decide_parting`]), so no closure outside it is handed a
+    /// bound of the arm.
+    fn decide(
         self,
         names: (&'static str, &'static str),
         margin: impl Fn(Lever<T>) -> Margin<T>,
@@ -271,7 +288,23 @@ impl<T: Decide> CornerArm<T> {
         crate::decide_at_lever_off(names, self.bounds, self.gap, margin, band)
     }
 
-    /// The dimensionless `x` levered at the arm ([`Self::decide`]).
+    /// **The dimensionless `x` levered at the arm**, decided with the
+    /// margin it was decided on ([`Self::decide`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`decide_at_lever`](crate::decide_at_lever).
+    pub fn decide_levered_reading(
+        self,
+        names: (&'static str, &'static str),
+        x: T,
+        band: Band,
+    ) -> Result<Decided, Indeterminate> {
+        self.decide(names, |arm| Margin::levered(x, arm), band)
+    }
+
+    /// The dimensionless `x` levered at the arm, its sign
+    /// ([`Self::decide_levered_reading`]).
     ///
     /// # Errors
     ///
@@ -282,7 +315,23 @@ impl<T: Decide> CornerArm<T> {
         x: T,
         band: Band,
     ) -> Result<Sign, Indeterminate> {
-        self.decide(names, |arm| Margin::levered(x, arm), band)
+        self.decide_levered_reading(names, x, band).map(|d| d.sign)
+    }
+
+    /// **How far two curves leaving along one ray part at the arm, one
+    /// order down**: the sagitta of their bend difference `bend` along
+    /// `u` ([`crate::parting`]), its sign.
+    ///
+    /// # Errors
+    ///
+    /// As [`decide_at_lever`](crate::decide_at_lever).
+    pub fn decide_parting(
+        self,
+        names: (&'static str, &'static str),
+        (bend, u): (Vec3<T>, Vec3<T>),
+        band: Band,
+    ) -> Result<Sign, Indeterminate> {
+        self.decide(names, |l| crate::parting(bend, u, l), band)
             .map(|d| d.sign)
     }
 }

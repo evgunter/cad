@@ -19,16 +19,33 @@ use super::Departure;
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Leaving<T: Real, R = EdgeReach<T>> {
     /// The unit direction: the edge's tangent, or its secant.
-    pub dir: UnitVec3<T>,
+    dir: UnitVec3<T>,
     /// How far the edge reaches from the vertex.
-    pub reach: R,
+    reach: R,
     /// The edge's curvature vector where `dir` is its tangent: a line's
     /// zero, a circle's or an ellipse's. `None` for a secant, for a
     /// spiric or a spline edge, whose bend carries no bound
     /// ([`geom_brep::BendBounds::Unbounded`]), and for a direction with
     /// no edge behind it. What tells a direction apart from a bound it
     /// leaves along at first order ([`corner_holds`]).
-    pub bend: Option<Vec3<T>>,
+    bend: Option<Vec3<T>>,
+}
+
+impl<T: Real, R: Copy> Leaving<T, R> {
+    /// The unit direction.
+    pub(crate) fn dir(&self) -> UnitVec3<T> {
+        self.dir
+    }
+
+    /// How far the edge reaches from the vertex.
+    pub(crate) fn reach(&self) -> R {
+        self.reach
+    }
+
+    /// The edge's curvature vector where `dir` is its tangent.
+    pub(crate) fn bend(&self) -> Option<Vec3<T>> {
+        self.bend
+    }
 }
 
 /// A direction read against a corner ([`corner_holds`]): an edge's
@@ -57,6 +74,48 @@ impl<T: Real> Leaving<T> {
         }
     }
 
+    /// **The straight corner at a point inside an edge**: the half ahead,
+    /// along `ahead`, and the half behind, back along it, each with the
+    /// edge's curvature vector there, `bend`, and its own half's reach
+    /// (`reaches`, toward the carrier's `t1` then its `t0`, as
+    /// [`crate::cover::halves_reach`] reads them), `forward` where ahead
+    /// runs toward `t1`.
+    pub(crate) fn halves(
+        ahead: UnitVec3<T>,
+        bend: Option<Vec3<T>>,
+        (to_t1, to_t0): (EdgeReach<T>, EdgeReach<T>),
+        forward: bool,
+    ) -> (Self, Self) {
+        let (a, b) = if forward {
+            (to_t1, to_t0)
+        } else {
+            (to_t0, to_t1)
+        };
+        (
+            Self {
+                dir: ahead,
+                reach: a,
+                bend,
+            },
+            Self {
+                dir: ahead.reversed(),
+                reach: b,
+                bend,
+            },
+        )
+    }
+
+    /// **An edge's secant out of its vertex**: the unit chord `dir` to a
+    /// point of the edge, read at the edge's reach from its departure
+    /// record, with no bend (a secant carries none).
+    pub(crate) fn secant(d: &Departure<T>, dir: UnitVec3<T>) -> Self {
+        Self {
+            dir,
+            reach: d.reach(),
+            bend: None,
+        }
+    }
+
     /// As a direction read against a corner, its reach its own.
     pub(crate) fn ray(self) -> Aim<T> {
         Leaving {
@@ -79,6 +138,19 @@ impl<T: Real> Leaving<T> {
         Self {
             dir: UnitVec3::squared(dir),
             reach: EdgeReach::fixture(reach),
+            bend,
+        }
+    }
+}
+
+#[cfg(test)]
+impl<T: Real> Aim<T> {
+    /// A row's direction `dir`, squared to unit, reaching `reach`, with
+    /// curvature vector `bend`.
+    pub(crate) fn aim_fixture(dir: Vec3<T>, reach: AimReach<T>, bend: Option<Vec3<T>>) -> Self {
+        Leaving {
+            dir: UnitVec3::squared(dir),
+            reach,
             bend,
         }
     }
@@ -195,13 +267,9 @@ pub(crate) fn corner_holds<T: Decide, E>(
         let (Some(k), Some(kb)) = (d.bend, b.bend) else {
             return Ok(None);
         };
-        arm.decide(
-            (names.bend(), names.bend_straddle()),
-            |l| geom_brep::parting(k - kb, u, l),
-            band,
-        )
-        .map(|decided| Some(decided.sign))
-        .map_err(&refuse)
+        arm.decide_parting((names.bend(), names.bend_straddle()), (k - kb, u), band)
+            .map(Some)
+            .map_err(&refuse)
     };
     let (dd, od, bd) = (d.dir.get(), out.dir.get(), back.dir.get());
     let at_out = pair_arm(out.reach, d.reach).map_err(&defect)?;
@@ -238,7 +306,7 @@ pub(crate) fn corner_holds<T: Decide, E>(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::unwrap_used, clippy::panic)]
 
     use geom_brep::{EdgeReach, LeverBounds};
     use geom_core::test_support::fixture_lever;

@@ -1853,7 +1853,7 @@ fn spline_crossings<T: Decide>(
             (curve.eval(t0), curve.eval(t1)),
             curve.eval(tp),
         )
-        .bounds()
+        .outside_the_arm()
         .below();
         if decide(
             "split_ring_path_spline_across",

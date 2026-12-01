@@ -905,9 +905,36 @@ pub struct EdgeReach<T: Real> {
 }
 
 impl<T: Real> EdgeReach<T> {
-    /// The bounds on the reach.
+    /// The bounds on the reach, inside this crate: a corner's arm is
+    /// built of them ([`crate::sector_shape::CornerArm::try_of`]).
     #[must_use]
-    pub fn bounds(self) -> LeverBounds<T> {
+    pub(crate) fn bounds(self) -> LeverBounds<T> {
+        self.bounds
+    }
+
+    /// **The reach's bounds for a reading that builds no corner's arm**,
+    /// the one way out of the reach as a length. Its readers, each a
+    /// reading at one edge's own reach, not a turn between two bounds:
+    ///
+    /// - `topo::cover::edge_reach_bounds`, the reach as the offsets', the
+    ///   census's line wedges' and a face boundary's lever, as they read
+    ///   it before the record;
+    /// - `topo::validate::WedgeSide`, tier 3's, the split's and the
+    ///   census's wedge, each side at its own reach, decided through the
+    ///   both-bounds door with the reach's gap ([`Self::gap`]);
+    /// - `topo::splitting::neighborhood`'s section germs, at the
+    ///   departure's reach;
+    /// - `topo::ring_path`'s spline crossing, at a piece's reach from
+    ///   below;
+    /// - `topo::boolean::fate::tip_wraps`, the least of a loop's half-turn
+    ///   corners' levers from below, a corner's arm read at one bound
+    ///   outside the door until part B
+    ///   (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`).
+    ///
+    /// The gap of a placed reach is not in these bounds: a reader of a
+    /// placed reach carries it itself.
+    #[must_use]
+    pub fn outside_the_arm(self) -> LeverBounds<T> {
         self.bounds
     }
 
@@ -1021,11 +1048,22 @@ pub(crate) fn same_point<T: Real>(a: Point3<T>, b: Point3<T>) -> bool {
 
 impl<T: SpanLocate> EdgeReach<T> {
     /// **The one mint**: the reach of the edge on `carrier` over `span`
-    /// from `vertex`, a point of it, `above` the far distance from
-    /// `vertex` of the region the edge occupies, which the caller reads
-    /// off its cover ([`edge_reach_bounds`]).
+    /// from `vertex`, `cover` the region the edge occupies (topo's edge
+    /// cover, the carrier's hulled with the edge's ends): its far distance
+    /// from `vertex` read here, from above, the reach itself on a line or
+    /// a circle arc ([`edge_reach_bounds`]); no cover reads the poison
+    /// ball ([`ExtentBall::of_cover_from`]), which a reading levered at it
+    /// escalates. `vertex` is the caller's point and is not checked to lie
+    /// on the edge: a corner's vertex or a point's foot on the edge, which
+    /// the caller reads off the body.
     #[must_use]
-    pub fn of_edge(carrier: &Curve3<T>, span: (T, T), vertex: Point3<T>, above: Lever<T>) -> Self {
+    pub fn of_edge(
+        carrier: &Curve3<T>,
+        span: (T, T),
+        vertex: Point3<T>,
+        cover: Option<&Cover<T>>,
+    ) -> Self {
+        let above = ExtentBall::of_cover_from(cover, vertex).lever_from(vertex);
         Self {
             bounds: edge_reach_bounds(carrier, span, vertex, above),
             from: vertex,

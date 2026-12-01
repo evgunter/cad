@@ -29,7 +29,6 @@ use super::{CensusSubject, CensusUnsupportedCause, ValidationError};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId};
 use crate::geometry::PointKey;
-use crate::validate::WedgeSide;
 
 /// An edge's certified curve as these lanes read it.
 struct Read<T: Real> {
@@ -193,41 +192,35 @@ fn on_interior_reading<T: Decide>(
 }
 
 /// **`e`'s tangent where `q` lies on its interior**, along its plus
-/// half and scaled to the edge's reach: read from `q`'s foot on the edge,
-/// the point the tangent leaves, and placed at `q` with the gap between
-/// the two carried into every sign against it
-/// ([`geom_brep::EdgeReach::placed_at`]). The reach is the edge cover's
-/// far distance from above (`crate::cover::departure_reach`): the corner
-/// it bounds is read by the wedge, which acts on every sign, so its
-/// lever is the region's own measure from where it is read, and where
-/// that is known only from both sides (an ellipse, spiric or spline
-/// edge, whose bound from above can pass it many times over) the tangent
-/// carries both and the wedge acts only on a sign both read. The
+/// half, with the edge's two halves from there ([`super::edge_halves`]):
+/// each one's reach read from `q`'s foot on the edge, the point the
+/// tangent leaves, and placed at `q` with the gap between the two carried
+/// into every sign against it ([`geom_brep::EdgeReach::placed_at`]). The
+/// corner they bound is read by the wedge, which acts on every sign, so
+/// each half's lever is its own region's measure from where it is read,
+/// and where that is known only from both sides (an ellipse, spiric or
+/// spline edge, whose bound from above can pass it many times over) the
+/// half carries both and the wedge acts only on a sign both read. The
 /// direction is [`edge_tangent_at`]'s. `Some(None)` where `q` is not on a
 /// curved edge's interior; `None` where a decision escalated or the edge
 /// is not read (pushed). Its caller reads a straight edge's departure off
-/// the snapshot's chord first, so a straight edge never reaches it; if
-/// one did, it would answer the line's direction at any `q`, as
-/// [`edge_tangent_at`] does, read from `q`.
+/// the snapshot's chord first, so a straight edge never reaches it.
 pub(super) fn tangent_on_interior<T: Decide>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
-) -> Option<Option<WedgeSide<T>>> {
+) -> Option<Option<super::EdgeHalves<T>>> {
     let Some(tangent) = edge_tangent_at(body, e, q, band, errors)? else {
         return Some(None);
     };
-    let foot = match tangent {
-        EdgeTangent::Curved { foot, .. } => foot,
-        EdgeTangent::Straight(_) => q,
+    let EdgeTangent::Curved { dir, t, .. } = tangent else {
+        return Some(None);
     };
-    let reach = crate::cover::departure_reach(body, body.proven_edge(e), foot)?.placed_at(q);
-    Some(Some(WedgeSide::placed(
-        geom_core::UnitVec3::squared(tangent.dir()),
-        reach,
-    )))
+    Some(
+        super::edge_halves(body, e, t, q).map(|halves| (geom_core::UnitVec3::squared(dir), halves)),
+    )
 }
 
 /// An edge's unit tangent at a point, along its plus half
@@ -244,9 +237,9 @@ pub(super) enum EdgeTangent<T: Real> {
         dir: geom_core::Vec3<T>,
         /// The curvature vector ([`geom_brep::curvature_vector`]).
         bend: geom_core::Vec3<T>,
-        /// The curve's point at that parameter, the point the tangent
-        /// leaves: `q`'s foot on the edge.
-        foot: Point3<T>,
+        /// That parameter: `q`'s foot on the edge, the point the tangent
+        /// leaves.
+        t: T,
     },
 }
 
@@ -294,7 +287,7 @@ pub(super) fn edge_tangent_at<T: Decide>(
         EdgeTangent::Curved {
             dir: deriv.normalize(),
             bend: geom_brep::curvature_vector(deriv, r.curve.deriv2(t)),
-            foot: r.curve.eval(t),
+            t,
         }
     }))
 }

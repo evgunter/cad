@@ -176,7 +176,7 @@ mod tests {
             panic!("the closed rim leaves its vertex both ways: {reaches:?}")
         };
         for d in [own, next] {
-            let b = d.reach().bounds();
+            let b = d.reach().outside_the_arm();
             let far = 101_f64.sqrt();
             assert!(
                 (b.below().length() - far).abs() < 1e-9

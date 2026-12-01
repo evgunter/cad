@@ -441,7 +441,7 @@ mod spline_departure_rows {
         );
         // Its farthest point from the vertex is its end, 2 off: the
         // samples read that from below, its cover from above.
-        let reach = departure.reach().bounds();
+        let reach = departure.reach().outside_the_arm();
         assert!(
             (reach.below().length() - 2.0).abs() < 1e-12 && reach.above().length() >= 2.0,
             "its reach from the vertex is 2: {reach:?}"
