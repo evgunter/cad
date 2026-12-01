@@ -159,19 +159,21 @@ fn a_ball_centred_on_the_axis_refuses_at_predicate_1() {
 fn a_spine_on_the_axis_reaches_predicate_3() {
     use geom_brep::SurfaceSide;
     use sweep::blend::arms::{Branch, Meridian, SupportTrace};
-    let sheet = Meridian {
-        axis: geom::Line {
+    let sheet = Meridian::new(
+        geom::Line {
             origin: geom_core::Point3::new(0.0, 0.0, 0.0),
             dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
         },
-        rim: geom_core::Point3::new(1.0, 0.0, 0.0),
-    };
+        geom_core::Point3::new(1.0, 0.0, 0.0),
+        Band::linear(Tol::witness()).unwrap(),
+    )
+    .expect("the sheet's frame mints");
     let trace = |n: Vec3<f64>| SupportTrace::Straight {
         normal: n,
         side: SurfaceSide::Inner,
     };
     let centre = sweep::blend::arms::sheet_center(
-        sheet.rim,
+        sheet.rim(),
         sheet.sheet_normal(),
         trace(Vec3::new(1.0, 0.0, 0.0)),
         trace(Vec3::new(0.0, 0.0, 1.0)),
@@ -219,13 +221,15 @@ fn a_spine_on_the_axis_reaches_predicate_3() {
 #[test]
 fn a_frustum_trim_on_the_axis_is_no_size() {
     use sweep::blend::arms::{ArmSize, Meridian, Unminted, chamfer_frustum};
-    let sheet = Meridian {
-        axis: geom::Line {
+    let sheet = Meridian::new(
+        geom::Line {
             origin: geom_core::Point3::new(0.0, 0.0, 0.0),
             dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
         },
-        rim: geom_core::Point3::new(1.0, 0.0, 0.0),
-    };
+        geom_core::Point3::new(1.0, 0.0, 0.0),
+        Band::linear(Tol::witness()).unwrap(),
+    )
+    .expect("the sheet's frame mints");
     // The plane `z = 0` (outward `+z`) and the cylinder of radius 1
     // (outward `+x` at the rim), traversed along `+y`.
     let record = chamfer_frustum(

@@ -1,7 +1,7 @@
 ---
 id: an-edited-profile-in-a-moved-space-is-previewed-where-it-stood
 kind: issue
-title: viewer: a profile's edit preview ignores its display state (drawn where its space stood, and drawn while hidden)
+title: viewer: a profile's edit preview ignores its hide (drawn and picked while its toggle or its space is off)
 status: open
 opened: 2026-11-25
 priority: P3
@@ -17,3 +17,8 @@ What it should do: the preview of a node in a moved space is drawn and picked un
 **The hide half.** The same two paths ignore the outline's hide. A profile whose toggle is off, or whose space is hidden, and that is opened in the edit door is drawn by `push_previews` and picked through `PickIndex::drawn_outlines`'s `previewed_profile` arm, which returns the preview's outline before `DisplayView::outline` is asked (found by the review of PR 7771). Whether an edit preview of a hidden profile should be drawn at all is the open half: the edit door may be a reason to show it while it is edited. Either way the draw and the pick should answer it the same way, through `DisplayView::outline`.
 
 Done when: a profile in a free-moved space opened in the edit door is drawn and picked under the space's frame, and a hidden one opened there is drawn and picked as the row's decision says, both read by one test over the lane and the cursor walk.
+
+## 2026-11-30: the frame half is fixed (`vgeom/free-profile-frame`)
+
+The edit preview is now drawn on the plane the outline's own display map carries the profile's plane to (`app.rs`, `sketch::carried_plane` of `DisplayView::outline_map` at `sketch::edited_frame`): the same map the committed drawing is drawn and picked by, for a profile in a moved space and for a free profile's own frame. The pick measures the preview's outline, built from the same plane (`PreviewedProfile::of`), so the two agree. What is left is the hide half above: an edited hidden profile is still drawn and picked by its preview, which is the open question this row asks.
+

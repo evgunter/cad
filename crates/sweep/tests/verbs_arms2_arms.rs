@@ -39,9 +39,10 @@
 use crate::common::oracles::sigma;
 use geom::{Curve3, Surface};
 use geom_brep::SurfaceSide::{self, Inner, Outer};
-use geom_core::{Point3, Vec3};
+use geom_core::{Point3, UnitVec3, Vec3};
 use sweep::blend::arms::{BlendArm, Branch, Meridian, Ruling, plane_sphere_blend};
 use sweep::blend::{Convexity, FILLET3_SPINE_KIND_RECOURSE, ball_side};
+use sweep::test_support::Minted;
 use sweep::test_support::minted_arm;
 
 const EPS: f64 = 1e-12;
@@ -244,17 +245,19 @@ impl Row {
         radius: f64,
         senses: (SurfaceSide, SurfaceSide),
     ) -> (
-        Result<sweep::blend::arms::ArmRecord<f64>, sweep::blend::arms::ArmRefusal>,
+        Result<sweep::blend::arms::ArmRecord<f64>, sweep::blend::arms::ArmMiss>,
         Point3<f64>,
     ) {
         if let Some((origin, axis)) = self.axis {
-            let sheet = Meridian {
-                axis: geom::Line {
+            let sheet = Meridian::new(
+                geom::Line {
                     origin,
                     dir: geom::stated_direction(axis),
                 },
-                rim: self.rim,
-            };
+                self.rim,
+                geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+            )
+            .expect("the sheet's frame mints");
             let (ta, da) = sheet.trace(&self.a, senses.0).expect("a coaxial trace");
             let (tb, db) = sheet.trace(&self.b, senses.1).expect("a coaxial trace");
             assert!(
@@ -262,7 +265,7 @@ impl Row {
                 "{}: the fixture is coaxial, departures {da}/{db}",
                 self.arm.name()
             );
-            let b = sheet.blend(ta, tb, radius, Branch::Rim);
+            let b = sheet.blend(ta, tb, radius, Branch::Rim).map_err(Into::into);
             let center = sweep::blend::arms::sheet_center(
                 self.rim,
                 sheet.sheet_normal(),
@@ -287,7 +290,13 @@ impl Row {
                 "{}: the fixture shares its ruling, departures {da}/{db}",
                 self.arm.name()
             );
-            let b = sheet.blend(ta, tb, radius, Branch::Rim);
+            let b = sheet.blend(
+                ta,
+                tb,
+                radius,
+                Branch::Rim,
+                geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+            );
             let center = sweep::blend::arms::sheet_center(
                 self.rim,
                 sheet.tau.get(),
@@ -488,27 +497,28 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
     let rim = Point3::new(1.0, 0.0, 0.0);
     let n = Vec3::new(0.0, -1.0, 0.0);
     for sphere_sense in [true, false] {
-        let old = minted_arm(
-            plane_sphere_blend(
-                Point3::new(0.0, 0.0, 0.0),
-                n,
-                Vec3::new(1.0, 0.0, 0.0),
-                sphere_c,
-                1.0,
-                radius,
-                sphere_sense,
-                // A CONVEX chain: the ball rests on the material side of both.
-                Convexity::Convex,
-            ),
-            geom_core::Tol::witness(),
-        );
-        let sheet = Meridian {
-            axis: geom::Line {
+        let old = plane_sphere_blend(
+            Point3::new(0.0, 0.0, 0.0),
+            -UnitVec3::exact_y(),
+            Vec3::new(1.0, 0.0, 0.0),
+            sphere_c,
+            1.0,
+            radius,
+            sphere_sense,
+            // A CONVEX chain: the ball rests on the material side of both.
+            Convexity::Convex,
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+        )
+        .minted();
+        let sheet = Meridian::new(
+            geom::Line {
                 origin: Point3::new(0.0, 0.0, 0.0),
                 dir: geom_core::UnitVec3::exact_y(),
             },
             rim,
-        };
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+        )
+        .expect("the sheet's frame mints");
         // The plane's stored normal IS `n` and its material side is the
         // one the outward normal already names, so its sense is `true`.
         let (tp, _) = sheet

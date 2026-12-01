@@ -83,6 +83,7 @@
 //! ball's radius is the request's, minted by the arm at its given role
 //! ([`Size::given`]).
 //!
+//!
 //! **Sense, from stored structure** (S10/S11): a blend face's chart
 //! normal agrees with the material's outward normal exactly when the
 //! chain is CONVEX — the rolling ball is then inside the material and
@@ -101,7 +102,9 @@ use geom::Curve3;
 use geom::Surface;
 use geom_brep::SurfaceSide;
 use geom_core::UnitVec3;
-use geom_core::{Circles, Point3, Real, Size, SizeRefusal, Vec3};
+use geom_core::{
+    Band, Circles, Decide, OrthonormalizeError, Point3, Real, RigidMotion, Size, SizeRefusal, Vec3,
+};
 
 use super::battery::{Convexity, ball_side, sided, signed};
 
@@ -146,6 +149,28 @@ pub struct ArmRefusal {
     pub size: ArmSize,
     /// Why it is not one.
     pub refusal: SizeRefusal,
+}
+
+/// **Why an arm returned no record**: the request's radius is no size,
+/// or a frame it decided is not decided ([`frame_about`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ArmMiss {
+    /// The ball's radius ([`ArmSize::Ball`]).
+    Size(ArmRefusal),
+    /// A band's frame.
+    Frame(OrthonormalizeError),
+}
+
+impl From<ArmRefusal> for ArmMiss {
+    fn from(refusal: ArmRefusal) -> Self {
+        Self::Size(refusal)
+    }
+}
+
+impl From<OrthonormalizeError> for ArmMiss {
+    fn from(e: OrthonormalizeError) -> Self {
+        Self::Frame(e)
+    }
 }
 
 /// `x`, a size the arm computed, through the one mint.
@@ -289,13 +314,6 @@ impl<T: Real> TrimShape<T> {
         match *self {
             Self::Line(line) => Some(line),
             Self::Circle { .. } => None,
-        }
-    }
-
-    fn circle(center: Point3<T>, axis: Vec3<T>, radius: T, u_ref: Vec3<T>) -> Self {
-        Self::Circle {
-            frame: geom::Frame::new(center, axis, u_ref),
-            radius,
         }
     }
 
@@ -466,7 +484,7 @@ impl<T: Real> BallSection<T> {
             }
             BandRecord::Torus { frame, spine, tube } => {
                 let (center, axis) = (frame.origin(), frame.axis());
-                let radial = radial_about(center, axis, p);
+                let radial = perp_unit(p - center, frame.axis_unit());
                 Some(Self {
                     centre: center + radial * spine,
                     normal: geom_core::UnitVec3::squared(axis.cross(radial)),
@@ -487,16 +505,9 @@ pub(crate) fn chamfer_setback_point<T: Real>(trim: &TrimShape<T>, p: Point3<T>) 
     match *trim {
         TrimShape::Line(line) => line.foot(p),
         TrimShape::Circle { frame, radius } => {
-            frame.origin() + perp_unit(p - frame.origin(), frame.axis()) * radius
+            frame.origin() + perp_unit(p - frame.origin(), frame.axis_unit()) * radius
         }
     }
-}
-
-/// The unit radial about the axis through `center` along `axis` at `p`'s
-/// azimuth: a torus's or a cone's.
-pub(crate) fn radial_about<T: Real>(center: Point3<T>, axis: Vec3<T>, p: Point3<T>) -> Vec3<T> {
-    let q = p - center;
-    (q - axis * q.dot(axis)).normalize()
 }
 
 /// The corner ball of a uniform trihedral vertex: a sphere patch (the
@@ -713,17 +724,57 @@ impl BlendArm {
     ];
 }
 
-/// The unit component of `x` orthogonal to the unit direction `a` —
-/// the seam reference every chart below takes from real geometry the
-/// caller already stored (a support's own `u_ref`, a corner normal),
-/// never from a coordinate-axis tie-break. Poison propagates when `x`
-/// is parallel to `a`, which is the honest answer: there is no
-/// distinguished perpendicular there.
-pub(in crate::blend) fn perp_unit<T: Real>(x: Vec3<T>, a: Vec3<T>) -> Vec3<T> {
+/// **The name every band's and patch's frame mint decides under**,
+/// [`super::BlendDecision::CarrierFrame`]'s.
+pub(crate) fn carrier_frame() -> &'static str {
+    super::BlendDecision::CarrierFrame.predicate()
+}
+
+/// **A band's or patch's frame about an axis already decided**: `aim`
+/// kept bit for bit, its seam the part of `reference` off it, decided
+/// ([`RigidMotion::from_aim_and_reference`] under [`carrier_frame`]).
+///
+/// # Errors
+///
+/// [`OrthonormalizeError`] under [`geom_core::OrthoAxis::V`] where
+/// `reference` lies along `aim`, or in band of it.
+pub(crate) fn frame_about<T: Decide>(
+    origin: Point3<T>,
+    aim: UnitVec3<T>,
+    reference: Vec3<T>,
+    band: Band,
+) -> Result<geom::Frame<T>, OrthonormalizeError> {
+    RigidMotion::from_aim_and_reference(origin, aim, reference, carrier_frame(), band)
+        .map(|m| geom::Frame::of_motion(&m))
+}
+
+/// **A band's or patch's frame about a raw axis**: [`frame_about`] with
+/// the axis's own length decided first
+/// ([`RigidMotion::from_axis_and_reference`]).
+///
+/// # Errors
+///
+/// [`OrthonormalizeError`] under [`geom_core::OrthoAxis::U`] where
+/// `axis` has no decided direction, and [`frame_about`]'s.
+pub(crate) fn frame_along<T: Decide>(
+    origin: Point3<T>,
+    axis: Vec3<T>,
+    reference: Vec3<T>,
+    band: Band,
+) -> Result<geom::Frame<T>, OrthonormalizeError> {
+    RigidMotion::from_axis_and_reference(origin, axis, reference, carrier_frame(), band)
+        .map(|m| geom::Frame::of_motion(&m))
+}
+
+/// **The unit radial of a point's offset `x` about the axis `a`**: a
+/// reading of where a point is about a circle's or a cone's axis, never
+/// a chart's seam (those are minted, [`frame_about`]). Poison where `x`
+/// lies along `a`, a point on the axis, which has no azimuth.
+pub(in crate::blend) fn perp_unit<T: Real>(x: Vec3<T>, a: UnitVec3<T>) -> Vec3<T> {
+    let a = a.get();
     // Named binding so the interval-square tripwire's self-multiplication
     // grep does not false-positive on `a * a.dot(x)` (a vector scaled by a
-    // projection coefficient, not a scalar square) — the affine.rs
-    // restructuring precedent; no numeric change.
+    // projection coefficient, not a scalar square).
     let along = a.dot(x);
     (x - a * along).normalize()
 }
@@ -748,15 +799,17 @@ pub(in crate::blend) fn perp_unit<T: Real>(x: Vec3<T>, a: Vec3<T>) -> Vec3<T> {
 ///
 /// # Errors
 ///
-/// [`ArmRefusal`] where the radius is not a size.
-pub fn plane_plane_blend<T: Real>(
+/// [`ArmMiss::Size`] where the radius is not a size; [`frame_about`]'s,
+/// for the cylinder's seam: `n_a` along `tau`.
+pub fn plane_plane_blend<T: Decide>(
     p: Point3<T>,
     tau: UnitVec3<T>,
     n_a: Vec3<T>,
     n_b: Vec3<T>,
     radius: T,
     convexity: Convexity,
-) -> Result<ArmRecord<T>, ArmRefusal> {
+    band: Band,
+) -> Result<ArmRecord<T>, ArmMiss> {
     let size = ball(radius)?;
     let signed = signed(convexity, radius);
     let d = n_a.dot(n_b);
@@ -776,7 +829,7 @@ pub fn plane_plane_blend<T: Real>(
     };
     Ok(ArmRecord {
         band: BandRecord::Cylinder {
-            frame: geom::Frame::new(center, tau.get(), a.foot(center)),
+            frame: frame_about(center, tau, a.foot(center), band)?,
             radius: size,
         },
         trim_a: trim(foot_a),
@@ -837,7 +890,7 @@ pub fn plane_plane_blend<T: Real>(
 /// `verbs_arms2_arms::the_shared_reduction_agrees_with_the_plane_sphere_arm`,
 /// which compares `|signed|` against the unsigned and says why).
 ///
-/// **Neither degenerate case is decided here**, and they are two
+/// **Neither degenerate case is gated here**, and they are two
 /// different cases, not one:
 ///
 /// - `s² ≤ 0` — no spine circle exists: the offset plane misses the
@@ -850,25 +903,31 @@ pub fn plane_plane_blend<T: Real>(
 ///   and `1/s` are ordinary finite numbers, and predicate 3 refuses
 ///   `SpineIrregular` on the FINITE curvature.
 ///
-/// Classification at the caller: the arm's only refusal is the request's
-/// radius at the mint ([`Size::given`]); `s` and the trim radii ride the
-/// record to the predicates and the post-battery mint.
+/// Classification at the caller: `s` and the trim radii ride the record
+/// unminted to the predicates and the post-battery mint. The torus's
+/// frame alone is decided here: its axis is the plane's own unit normal
+/// `n`, a direction already minted (a plane's gradient is its frame's
+/// axis), so only its seam is decided, the plane's own `u_ref` laid
+/// square to `n`.
 ///
 /// # Errors
 ///
-/// [`ArmRefusal`] where the radius is not a size.
+/// [`ArmMiss::Size`] where the radius is not a size; [`frame_about`]'s,
+/// for the torus's frame: `plane_u_ref` along `n`.
 #[allow(clippy::too_many_arguments)]
-pub fn plane_sphere_blend<T: Real>(
+pub fn plane_sphere_blend<T: Decide>(
     origin: Point3<T>,
-    n: Vec3<T>,
+    normal: UnitVec3<T>,
     plane_u_ref: Vec3<T>,
     sphere_c: Point3<T>,
     sphere_r: T,
     radius: T,
     sphere_convex: bool,
     convexity: Convexity,
-) -> Result<ArmRecord<T>, ArmRefusal> {
+    band: Band,
+) -> Result<ArmRecord<T>, ArmMiss> {
     let size = ball(radius)?;
+    let n = normal.get();
     let PlaneSphereFold {
         signed,
         depth,
@@ -887,7 +946,8 @@ pub fn plane_sphere_blend<T: Real>(
     let s2 = (offset - h) * (offset + h);
     let s = s2.sqrt();
     let spine_center = sphere_c - n * h;
-    let u_ref = perp_unit(plane_u_ref, n);
+    let frame = frame_about(spine_center, normal, plane_u_ref, band)?;
+    let u_ref = frame.u_ref();
     // The rim circle the blend replaces: the sphere ∩ plane locus.
     let rim2 = (sphere_r - depth) * (sphere_r + depth);
     let rim = rim2.max(T::zero()).sqrt();
@@ -905,12 +965,15 @@ pub fn plane_sphere_blend<T: Real>(
     let con_pt = sphere_trim_c + u_ref * sphere_trim_r;
     Ok(ArmRecord {
         band: BandRecord::Torus {
-            frame: geom::Frame::new(spine_center, n, u_ref),
+            frame,
             spine: s,
             tube: size,
         },
         trim_a: TrimRecord {
-            curve: TrimShape::circle(spine_center + n * signed, n, s, u_ref),
+            curve: TrimShape::Circle {
+                frame: frame.with_origin(spine_center + n * signed),
+                radius: s,
+            },
             // The plane's setback: the POSITIVE displacement of the
             // trimline from the rim in every quadrant (`s < rim` on the
             // inner offset, `s > rim` on the outer — function docs),
@@ -919,7 +982,10 @@ pub fn plane_sphere_blend<T: Real>(
             setback: sided(side, rim - s),
         },
         trim_b: TrimRecord {
-            curve: TrimShape::circle(sphere_trim_c, n, sphere_trim_r, u_ref),
+            curve: TrimShape::Circle {
+                frame: frame.with_origin(sphere_trim_c),
+                radius: sphere_trim_r,
+            },
             setback: (con_pt - rim_pt).norm(),
         },
     })
@@ -1340,31 +1406,75 @@ pub fn sheet_center<T: Real>(
 /// The axis is the RIM CIRCLE's own stored frame — a coaxial pair meets
 /// in a circle about the common axis, so the edge the caller asked to
 /// blend already carries the axis, and nothing is fitted or guessed.
+///
+/// It holds the sheet's frame, minted once ([`Meridian::new`]): origin
+/// the axis point, `w` the axis, `u` the radial at the rim. Every arm
+/// read in the sheet places that frame rather than re-reading the
+/// radial.
 #[derive(Clone, Copy, Debug)]
 pub struct Meridian<T: Real> {
-    /// The common axis, through the rim circle's centre, its `dir` the
-    /// rim circle's unit axis. The readings below take `dir` as unit
-    /// (each `·dir` is a length along the axis, and `dir × radial` the
-    /// sheet's unit normal), which the type does not carry: a circle's
-    /// axis is unit by convention
-    /// (`an-axis-reads-its-direction-as-unit-by-convention-not-type`).
-    pub axis: geom::Line<T>,
-    /// The rim point the sheet passes through.
-    pub rim: Point3<T>,
+    frame: RigidMotion<T>,
+    rim: Point3<T>,
+}
+
+impl<T: Decide> Meridian<T> {
+    /// **The sheet through `rim` about `axis`**: its radial the part of
+    /// `rim − axis.origin` off the axis, its length decided under
+    /// `fillet3_carrier_frame` ([`carrier_frame`]).
+    ///
+    /// # Errors
+    ///
+    /// [`OrthonormalizeError`] under [`geom_core::OrthoAxis::V`] where
+    /// the rim lies on the axis, or in band of it.
+    pub fn new(
+        axis: geom::Line<T>,
+        rim: Point3<T>,
+        band: Band,
+    ) -> Result<Self, OrthonormalizeError> {
+        let frame = RigidMotion::from_aim_and_reference(
+            axis.origin,
+            axis.dir,
+            rim - axis.origin,
+            carrier_frame(),
+            band,
+        )?;
+        Ok(Self { frame, rim })
+    }
 }
 
 impl<T: Real> Meridian<T> {
-    /// The sheet's radial unit at the rim — poison on an on-axis rim,
-    /// where no meridian is distinguished ([`perp_unit`]).
+    /// The common axis, through the rim circle's centre, its `dir` the
+    /// rim circle's unit axis.
+    #[must_use]
+    pub fn axis(&self) -> geom::Line<T> {
+        geom::Line {
+            origin: self.frame.origin(),
+            dir: self.frame.w(),
+        }
+    }
+
+    /// The rim point the sheet passes through.
+    #[must_use]
+    pub fn rim(&self) -> Point3<T> {
+        self.rim
+    }
+
+    /// The sheet's radial unit at the rim.
     #[must_use]
     pub fn radial(&self) -> Vec3<T> {
-        perp_unit(self.rim - self.axis.origin, self.axis.dir.get())
+        self.frame.u().get()
+    }
+
+    /// The sheet's frame placed at `origin`: a surface of revolution
+    /// about the axis, seamed in the sheet.
+    fn placed(&self, origin: Point3<T>) -> RigidMotion<T> {
+        self.frame.with_origin(origin)
     }
 
     /// The unit normal of the sheet (the meridian half-plane's own).
     #[must_use]
     pub fn sheet_normal(&self) -> Vec3<T> {
-        self.axis.dir.get().cross(self.radial())
+        self.axis().dir.get().cross(self.radial())
     }
 
     /// The rim's radius — the **named lever arm** every angular
@@ -1372,7 +1482,7 @@ impl<T: Real> Meridian<T> {
     /// margin is a length in the same metres as every other one.
     #[must_use]
     pub fn lever(&self) -> T {
-        (self.rim - self.axis.origin).dot(self.radial())
+        (self.rim - self.axis().origin).dot(self.radial())
     }
 
     /// Reduce one support to its meridian trace, with the **departure
@@ -1398,7 +1508,7 @@ impl<T: Real> Meridian<T> {
                 let normal = frame.axis();
                 Some((
                     SupportTrace::Straight { normal, side },
-                    normal.cross(self.axis.dir.get()).norm() * lever,
+                    normal.cross(self.axis().dir.get()).norm() * lever,
                 ))
             }
             // A coaxial cylinder: the meridian trace is the line through
@@ -1411,7 +1521,7 @@ impl<T: Real> Meridian<T> {
                         normal: radial,
                         side,
                     },
-                    axis.cross(self.axis.dir.get()).norm() * lever,
+                    axis.cross(self.axis().dir.get()).norm() * lever,
                 ))
             }
             // A coaxial cone: the generator through the rim, whose chart
@@ -1425,13 +1535,13 @@ impl<T: Real> Meridian<T> {
                 let (apex, axis) = (frame.origin(), frame.axis());
                 let (sin_a, cos_a) = half_angle.sin_cos();
                 let nappe =
-                    ((self.rim - apex).dot(axis) * axis.dot(self.axis.dir.get())).unit_sign();
+                    ((self.rim - apex).dot(axis) * axis.dot(self.axis().dir.get())).unit_sign();
                 Some((
                     SupportTrace::Straight {
-                        normal: radial * cos_a - self.axis.dir.get() * (nappe * sin_a),
+                        normal: radial * cos_a - self.axis().dir.get() * (nappe * sin_a),
                         side,
                     },
-                    axis.cross(self.axis.dir.get()).norm() * lever,
+                    axis.cross(self.axis().dir.get()).norm() * lever,
                 ))
             }
             // A sphere centred on the axis: its meridian trace is the
@@ -1440,7 +1550,7 @@ impl<T: Real> Meridian<T> {
             // centre's own distance off the axis.
             Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
-                let level = self.axis.foot(center);
+                let level = self.axis().foot(center);
                 Some((
                     SupportTrace::Round {
                         center: level,
@@ -1462,8 +1572,7 @@ impl<T: Real> Meridian<T> {
     /// sheet. A centre that has crossed the axis (`s < 0`) sweeps the same
     /// circle as one at `|s|` on the rim's side, so the band surface is
     /// the torus of major radius `|s|` with its seam turned to the
-    /// centre's side (`u_ref` along the centre's own radial,
-    /// [`ring_radius`]): the point set the signed form would trace, in the
+    /// centre's side (`u_ref` along the centre's own radial): the point set the signed form would trace, in the
     /// ring convention's terms, its chart point `(u, π − v)` the signed
     /// form's `(u, v)`. The trimlines are their circles the same way, of
     /// radius the contact's distance from the axis with the seam turned to
@@ -1471,11 +1580,13 @@ impl<T: Real> Meridian<T> {
     /// `|s|` forgets which side of the axis the centre is on, which a
     /// self-intersecting torus needs (the sign picks its lemon from its
     /// apple), so a spindle mint, should one come, reads the signed `s`
-    /// and never this. The spine's curvature is `1/|s|`, so a spine the tube
-    /// swallows, on either side of the axis, reaches predicate 3 as a
-    /// finite curvature past `1/r`. A spine that does not exist at all
-    /// never reaches this arm: the caller refuses it from [`offset_room`]
-    /// first, as it does [`plane_sphere_blend`]'s.
+    /// and never this. The spine's curvature is `1/|s|`, so a spine the
+    /// tube swallows, on either side of the axis, reaches predicate 3 as
+    /// a finite curvature past `1/r`, and a spine of radius zero as an
+    /// infinite one. `|s|` and the trim radii ride the record unminted. A
+    /// spine that does not exist at all never reaches this arm: the
+    /// caller refuses it from [`offset_room`] first, as it does
+    /// [`plane_sphere_blend`]'s.
     ///
     /// # Errors
     ///
@@ -1490,22 +1601,34 @@ impl<T: Real> Meridian<T> {
         let size = ball(radius)?;
         let radial = self.radial();
         let center = sheet_center(self.rim, self.sheet_normal(), a, b, radius, branch);
-        let level = |q: Point3<T>| self.axis.foot(q);
-        let s = (center - self.axis.origin).dot(radial);
+        let level = |q: Point3<T>| self.axis().foot(q);
+        let s = (center - self.axis().origin).dot(radial);
         // The setback is the EUCLIDEAN displacement of the trimline from
         // the rim, the metric predicate 2 measures face extents in.
+        // Each trimline is the sheet's frame at its level, half turned
+        // where its contact has crossed the axis, of radius the contact's
+        // distance from it.
         let trim = |t: SupportTrace<T>| {
             let q = t.contact(center, radius);
-            let (rho, toward) = ring_radius((q - self.axis.origin).dot(radial), radial);
+            let x = (q - self.axis().origin).dot(radial);
+            let at = self.placed(level(q));
+            let seamed = RigidMotion::select_le_zero(T::zero() - x, at, at.half_turned());
             TrimRecord {
-                curve: TrimShape::circle(level(q), self.axis.dir.get(), rho, toward),
+                curve: TrimShape::Circle {
+                    frame: geom::Frame::of_motion(&seamed),
+                    radius: x.abs(),
+                },
                 setback: (q - self.rim).norm(),
             }
         };
-        let (spine, toward) = ring_radius(s, radial);
+        let spine = s.abs();
+        // The seam turned to the centre's side: the sheet's frame, half
+        // turned about the axis where the centre has crossed it.
+        let at = self.placed(level(center));
+        let frame = RigidMotion::select_le_zero(T::zero() - s, at, at.half_turned());
         Ok(ArmRecord {
             band: BandRecord::Torus {
-                frame: geom::Frame::new(level(center), self.axis.dir.get(), toward),
+                frame: geom::Frame::of_motion(&frame),
                 spine,
                 tube: size,
             },
@@ -1513,16 +1636,6 @@ impl<T: Real> Meridian<T> {
             trim_b: trim(b),
         })
     }
-}
-
-/// **A signed radial coordinate `x` as the ring convention stores a
-/// circle about the axis**: its distance `|x|` from the axis, and
-/// `radial` turned to its side, the seam's direction. A circle of signed
-/// radius `x` seamed along `radial` and one of radius `|x|` seamed along
-/// the returned direction are one parametrisation
-/// ([`Meridian::blend`]'s spine and trimlines).
-fn ring_radius<T: Real>(x: T, radial: Vec3<T>) -> (T, Vec3<T>) {
-    (x.abs(), radial * x.unit_sign())
 }
 
 /// **The cross-section of a ruled pair** at one point of the common
@@ -1585,21 +1698,26 @@ impl<T: Real> Ruling<T> {
     /// **The ruled arm**: the cylinder of radius `r` about the straight
     /// spine, with both trimlines as lines along the ruling.
     ///
-    /// `spine_curvature` is zero — a straight spine never folds, so
+    /// Its spine is straight — a straight spine never folds, so
     /// predicate 3 saturates exactly as it does on [`plane_plane_blend`].
     /// Offsets that do not cross never reach this arm: the caller
     /// refuses them from [`offset_room`] first.
     ///
     /// # Errors
     ///
-    /// [`ArmRefusal`] where the radius is not a size.
+    /// [`ArmMiss::Size`] where the radius is not a size; [`frame_about`]'s,
+    /// for the cylinder's seam: the ball's foot on `a` along the ruling.
     pub fn blend(
         &self,
         a: SupportTrace<T>,
         b: SupportTrace<T>,
         radius: T,
         branch: Branch<T>,
-    ) -> Result<ArmRecord<T>, ArmRefusal> {
+        band: Band,
+    ) -> Result<ArmRecord<T>, ArmMiss>
+    where
+        T: Decide,
+    {
         let size = ball(radius)?;
         let center = sheet_center(self.rim, self.tau.get(), a, b, radius, branch);
         let trim = |q: Point3<T>| TrimRecord {
@@ -1611,7 +1729,7 @@ impl<T: Real> Ruling<T> {
         };
         Ok(ArmRecord {
             band: BandRecord::Cylinder {
-                frame: geom::Frame::new(center, self.tau.get(), a.foot(center)),
+                frame: frame_about(center, self.tau, a.foot(center), band)?,
                 radius: size,
             },
             trim_a: trim(a.contact(center, radius)),
@@ -1621,9 +1739,9 @@ impl<T: Real> Ruling<T> {
 }
 
 /// **The chart of a corner patch**, from the unit directions
-/// `[f_x, f_y, f_c]` from the ball centre to the patch's three feet.
-/// Returns `(u_ref, axis)`: the pole is `±f_c`, the seam meridian runs
-/// through `f_x`, and `f_y` lies at `u ∈ (0, π)`.
+/// `[f_x, f_y, f_c]` from the ball centre to the patch's three feet,
+/// minted at `center` ([`frame_along`]): the pole is `±f_c`, the seam
+/// meridian runs through `f_x`, and `f_y` lies at `u ∈ (0, π)`.
 ///
 /// **Neither pole lies inside the patch off a vertex.** Each boundary
 /// circle is a great circle (an edge cylinder of radius `r` whose axis
@@ -1639,18 +1757,51 @@ impl<T: Real> Ruling<T> {
 /// patch is large enough to hold an antipodal pair and none is refused.
 ///
 /// **The sign is folded, not branched**: `axis = f_c·sign(f_c·(f_x × f_y))`,
-/// spelled as a positive multiple so it is total over `T` and poisons
-/// where the feet are dependent. It makes `(axis × u_ref)·f_y > 0`, so
+/// spelled as the positive multiple `f_c·turn` of `f_c`, its length the
+/// turn. That length and the seam's (`f_x` off the pole) are each
+/// decided levered at the corner's `arm`
+/// ([`super::battery::corner_arm`], the ball's radius), so the pole's
+/// margin is `|det|·r`, the one `fillet3_corner_independence` decides,
+/// and the arm stays out of the directions minted
+/// ([`UnitVec3::levered`]). It makes `(axis × u_ref)·f_y > 0`, so
 /// the patch spans `u ∈ [0, θ]` with `θ < π`, bounded by the meridians
 /// through `f_x` and `f_y` and the arc `f_x f_y`, which is the equator
 /// exactly when `f_x, f_y ⊥ f_c` (the iso-rectangle `build`'s octant
 /// pick scores for).
-#[must_use]
-pub fn corner_chart<T: Real>(feet: [Vec3<T>; 3]) -> (Vec3<T>, Vec3<T>) {
+///
+/// # Errors
+///
+/// [`OrthonormalizeError`] under [`geom_core::OrthoAxis::U`] where the
+/// feet are dependent, under [`geom_core::OrthoAxis::V`] where `f_x`
+/// lies along the pole, each levered at `arm`; an arm the band does not
+/// decide positive refuses under `U`.
+pub fn corner_chart<T: Decide>(
+    center: Point3<T>,
+    feet: [Vec3<T>; 3],
+    arm: geom_core::Lever<T>,
+    band: Band,
+) -> Result<geom::Frame<T>, OrthonormalizeError> {
+    let decided = |v: Vec3<T>, axis: geom_core::OrthoAxis| {
+        UnitVec3::levered(v, carrier_frame(), band, arm).map_err(|e| OrthonormalizeError {
+            axis,
+            error: match e {
+                geom_core::LeveredUnitError::Direction(error) => error,
+                geom_core::LeveredUnitError::Arm(Some(source)) => {
+                    geom_core::UnitVec3Error::Escalated(source)
+                }
+                geom_core::LeveredUnitError::Arm(None) => geom_core::UnitVec3Error::Degenerate,
+            },
+        })
+    };
     let [f_x, f_y, f_c] = feet;
-    let turn = f_c.dot(f_x.cross(f_y));
-    let axis = (f_c * turn).normalize();
-    (perp_unit(f_x, axis), axis)
+    let pole = decided(f_c * f_c.dot(f_x.cross(f_y)), geom_core::OrthoAxis::U)?;
+    let k = pole.get();
+    decided(f_x - k * f_x.dot(k), geom_core::OrthoAxis::V)?;
+    // Both lengths are decided; the frame is the pole kept and the seam
+    // squared to it, the same arithmetic the decided door mints by.
+    Ok(geom::Frame::of_motion(&RigidMotion::squared_about(
+        center, pole, f_x,
+    )))
 }
 
 /// **The corner ball** of a uniform trihedral vertex: the sphere of
@@ -1684,13 +1835,14 @@ pub fn corner_chart<T: Real>(feet: [Vec3<T>; 3]) -> (Vec3<T>, Vec3<T>) {
 ///
 /// # Errors
 ///
-/// [`ArmRefusal`] where the radius is not a size.
-pub fn corner_ball<T: Real>(
+/// [`ArmMiss::Size`] where the radius is not a size; [`corner_chart`]'s.
+pub fn corner_ball<T: Decide>(
     verts: [Point3<T>; 3],
     normals: [Vec3<T>; 3],
     radius: T,
     convexity: Convexity,
-) -> Result<CornerBall<T>, ArmRefusal> {
+    band: Band,
+) -> Result<CornerBall<T>, ArmMiss> {
     let size = ball(radius)?;
     let [n1, n2, n3] = normals;
     // The rest DEPTH: the NEGATIVE of the one fold, `battery::signed`,
@@ -1713,9 +1865,13 @@ pub fn corner_ball<T: Real>(
     // The feet lie along `n_i` from a convex rest and along `−n_i` from
     // a concave one — the same fold as the centre's.
     let foot = |n: Vec3<T>| sided(ball_side(convexity, true), n);
-    let (u_ref, axis) = corner_chart([foot(n1), foot(n2), foot(n3)]);
     Ok(CornerBall {
-        frame: geom::Frame::new(c, axis, u_ref),
+        frame: corner_chart(
+            c,
+            [foot(n1), foot(n2), foot(n3)],
+            super::battery::corner_arm(radius),
+            band,
+        )?,
         radius: size,
         center: c,
         independence: det.abs(),
@@ -1787,26 +1943,31 @@ pub fn chamfer_feet<T: Real>(
 /// chamfer never reads [`super::battery::blend_sense`]. For a
 /// symmetric setback the strip plane is the supports' bisector plane,
 /// which is the same statement.
-#[must_use]
-pub fn chamfer_strip<T: Real>(
+///
+/// # Errors
+///
+/// [`frame_along`]'s, for the strip's frame: `n_a + n_b` with no
+/// direction (supports back to back), or `tau` along it.
+pub fn chamfer_strip<T: Decide>(
     p: Point3<T>,
     tau: UnitVec3<T>,
     n_a: Vec3<T>,
     n_b: Vec3<T>,
     distance: T,
-) -> ArmRecord<T> {
+    band: Band,
+) -> Result<ArmRecord<T>, OrthonormalizeError> {
     let (foot_a, foot_b) = chamfer_feet(p, tau.get(), n_a, n_b, distance);
     let trim = |origin| TrimRecord {
         curve: TrimShape::Line(geom::Line { origin, dir: tau }),
         setback: distance,
     };
-    ArmRecord {
+    Ok(ArmRecord {
         band: BandRecord::Strip {
-            frame: geom::Frame::new(foot_a, (n_a + n_b).normalize(), tau.get()),
+            frame: frame_along(foot_a, n_a + n_b, tau.get(), band)?,
         },
         trim_a: trim(foot_a),
         trim_b: trim(foot_b),
-    }
+    })
 }
 
 /// **The plane–cylinder chamfer frustum**: the band that replaces a
@@ -1825,20 +1986,17 @@ pub fn chamfer_strip<T: Real>(
 /// half at equal setbacks). The axis is signed so the feet lie on the
 /// `v > 0` nappe. Exact, nothing fitted.
 ///
-/// Each trim circle's radius is its foot's distance from the axis, so
+/// Each trim circle's radius is its foot's distance from the axis, riding
+/// the record unminted to the post-battery mint ([`ArmRecord::mint`]):
 /// the caller decides the plane foot's definitely positive before it
-/// asks for the band (`battery::frustum_arm`).
+/// asks for the band (`battery::frustum_arm`); the cylinder foot's is the
+/// rim's own radius, the foot moved along the axis, so it reaches the
+/// axis only on a rim of radius zero, which is no circle.
 ///
 /// The cone's chart normal is radially outward on that nappe, whichever
 /// side the material is, so the band's sense is not this constructor's
 /// to fix: its caller derives it from [`frustum_rim_side`], as the
 /// strip's normal is derived from the supports' outward normals.
-///
-/// Its trim radii ride the record unminted to the post-battery mint
-/// ([`ArmRecord::mint`]): the plane foot's is decided positive before
-/// the band is asked for; the cylinder foot's is the rim's own radius,
-/// the foot moved along the axis, so it reaches the axis only on a rim
-/// of radius zero, which is no circle.
 #[must_use]
 pub fn chamfer_frustum<T: Real>(
     sheet: &Meridian<T>,
@@ -1848,28 +2006,30 @@ pub fn chamfer_frustum<T: Real>(
     distance: T,
 ) -> ArmRecord<T> {
     let radial = sheet.radial();
-    let k = sheet.axis.dir;
-    let (foot_a, foot_b) = chamfer_feet(sheet.rim, tau, n_a, n_b, distance);
+    let axis = sheet.axis();
+    let k = axis.dir;
+    let (foot_a, foot_b) = chamfer_feet(sheet.rim(), tau, n_a, n_b, distance);
     let g = foot_b - foot_a;
     let g_r = g.dot(radial);
-    let rho_a = (foot_a - sheet.axis.origin).dot(radial);
+    let rho_a = (foot_a - axis.origin).dot(radial);
     let apex = foot_a - g * (rho_a / g_r);
+    // Each trimline is the sheet's frame at the foot's level, of radius
+    // the foot's radial coordinate.
     let trim = |q: Point3<T>| TrimRecord {
-        curve: TrimShape::circle(
-            sheet.axis.foot(q),
-            k.get(),
-            (q - sheet.axis.origin).dot(radial),
-            radial,
-        ),
+        curve: TrimShape::Circle {
+            frame: geom::Frame::of_motion(&sheet.placed(axis.foot(q))),
+            radius: (q - axis.origin).dot(radial),
+        },
         setback: distance,
     };
+    // The sheet's frame at the apex, run back where the feet lie below
+    // it along the axis, so they lie on the `v > 0` nappe.
+    let at = sheet.placed(apex);
+    let below = T::zero() - (foot_a - apex).dot(k.get());
+    let frame = RigidMotion::select_le_zero(below, at, at.reversed());
     ArmRecord {
         band: BandRecord::Frustum {
-            frame: geom::Frame::new(
-                apex,
-                k.get() * (foot_a - apex).dot(k.get()).unit_sign(),
-                radial,
-            ),
+            frame: geom::Frame::of_motion(&frame),
             half_angle: (g_r.abs() / g.norm()).asin(),
         },
         trim_a: trim(foot_a),
@@ -1905,7 +2065,7 @@ pub fn frustum_rim_side<T: Real>(blend: &EdgeBlend<T>, rim: Point3<T>) -> Option
     };
     let axis = carrier_frame.axis();
     let (a, b) = (blend.trim_a.0.as_circle()?, blend.trim_b.0.as_circle()?);
-    let radial = perp_unit(rim - a.frame().origin(), axis);
+    let radial = perp_unit(rim - a.frame().origin(), carrier_frame.axis_unit());
     let fa = a.frame().origin() + radial * a.radius();
     let fb = b.frame().origin() + radial * b.radius();
     let (sin_a, cos_a) = half_angle.sin_cos();
@@ -1943,16 +2103,43 @@ pub fn line_meet<T: Real>(a: geom::Line<T>, b: geom::Line<T>, n: Vec3<T>) -> Poi
 /// or fills (concave) the corner and in both cases its outward normal
 /// lies on that sum's positive side; at a mixed corner the sum of the
 /// shared face's normal and the odd strip's. Folding it in as a
-/// positive multiple — `normalize(g·(g·outward))` — keeps the
-/// derivation branch-free and total; a patch plane orthogonal to
-/// `outward` poisons rather than picking a side. The face therefore
-/// mints with sense `true`, like the strips,
+/// positive multiple, `n̂·(n̂·outward)`, keeps the derivation
+/// branch-free, and its length is a cosine the frame mint decides, so a
+/// patch plane orthogonal to `outward` refuses rather than picking a
+/// side. The face therefore mints with sense `true`, like the strips,
 /// and this module has no convexity parameter to leave half-derived.
-#[must_use]
-pub fn chamfer_corner_patch<T: Real>(feet: [Point3<T>; 3], outward: Vec3<T>) -> Surface<T> {
-    let g = (feet[1] - feet[0]).cross(feet[2] - feet[0]);
-    let normal = (g * g.dot(outward)).normalize();
-    Surface::Plane {
-        frame: geom::Frame::new(feet[0], normal, perp_unit(feet[1] - feet[0], normal)),
-    }
+///
+/// **`n̂` is decided on lengths, whatever the setback**: the first two
+/// feet's distance, then the third foot's height off the line through
+/// them, each a length the band reads as such; `n̂` is the cross of
+/// their two units. The patch's normal never passes through `g`, an
+/// area, which a small setback would shrink below the band as a
+/// length, nor through `g/(g·g)`, which coincident or collinear feet
+/// would leave without a finite value.
+///
+/// # Errors
+///
+/// [`OrthonormalizeError`] under [`geom_core::OrthoAxis::U`] where two
+/// feet coincide, the three lie on one line, or the patch plane is
+/// square to `outward`; [`frame_along`]'s under
+/// [`geom_core::OrthoAxis::V`] otherwise.
+pub fn chamfer_corner_patch<T: Decide>(
+    feet: [Point3<T>; 3],
+    outward: Vec3<T>,
+    band: Band,
+) -> Result<Surface<T>, OrthonormalizeError> {
+    let length = |v: Vec3<T>| {
+        UnitVec3::new(v, carrier_frame(), band).map_err(|error| OrthonormalizeError {
+            axis: geom_core::OrthoAxis::U,
+            error,
+        })
+    };
+    let (e1, e2) = (feet[1] - feet[0], feet[2] - feet[0]);
+    let u = length(e1)?.get();
+    let v = length(e2 - u * u.dot(e2))?.get();
+    let n = u.cross(v);
+    let fold = n * n.dot(outward);
+    Ok(Surface::Plane {
+        frame: frame_along(feet[0], fold, feet[1] - feet[0], band)?,
+    })
 }

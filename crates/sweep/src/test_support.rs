@@ -223,7 +223,7 @@ pub fn brick<T: Decide + topo::AtRestPolicy>(
 /// well inside `|x| < 50`; a body that reached the brick would be read
 /// as an overlap, not as a gate.
 pub fn assert_legal_operand(what: &str, body: &Body<f64>, tol: Tol) {
-    let body = topo::finish(body.clone(), tol)
+    let body = topo::finish(topo::Built::of(body.clone()), tol)
         .unwrap_or_else(|e| panic!("{what}: the result is no finished body: {e:?}"));
     let far = finished(
         "the far brick",
@@ -2134,9 +2134,9 @@ pub fn rod_with_flat_at(
         .collect(),
     );
     let cutter = extruded(sketch_at(-0.5 * len), vec![square], 2.0 * len, tol);
-    let rod =
-        topo::finish(rod, tol).map_err(|e| format!("the rod is not a finished body: {e:?}"))?;
-    let cutter = topo::finish(cutter, tol)
+    let rod = topo::finish(topo::Built::of(rod), tol)
+        .map_err(|e| format!("the rod is not a finished body: {e:?}"))?;
+    let cutter = topo::finish(topo::Built::of(cutter), tol)
         .map_err(|e| format!("the cutter is not a finished body: {e:?}"))?;
     Ok(topo::subtract(&rod, &cutter, tol)
         .map_err(|e| format!("the flat does not mill: {e:?}"))?
@@ -2602,16 +2602,16 @@ pub fn assert_full_revolve_rim(arcs: &[EdgeKey], name: &str) {
 
 /// **A bare arm's record, minted as the battery mints it**: predicate 3
 /// run on its own spine and ball at `tol`'s band, then the one
-/// post-battery mint ([`ArmRecord::mint`]) on its token, at `tol`'s
-/// band. For rows that read a bare arm's band as an entity.
+/// post-battery mint ([`ArmRecord::mint`]) on its token. For rows that
+/// read a bare arm's band as an entity.
 ///
 /// # Panics
 ///
-/// If the arm refused, predicate 3 refuses the spine, or the record is a
-/// chamfer's: a row minting such a band reads the refusal instead.
+/// If the arm refused, predicate 3 refuses the spine, or the mint
+/// refuses: a row minting such a band reads the refusal instead.
 #[must_use]
-pub fn minted_arm(
-    record: Result<ArmRecord<f64>, crate::blend::arms::ArmRefusal>,
+pub fn minted_arm<E: core::fmt::Debug>(
+    record: Result<ArmRecord<f64>, E>,
     tol: Tol,
 ) -> crate::blend::EdgeBlend<f64> {
     let record = record.unwrap_or_else(|e| panic!("the arm states its record, got {e:?}"));
@@ -2627,7 +2627,20 @@ pub fn minted_arm(
     };
     record
         .mint(token, band)
-        .unwrap_or_else(|_| panic!("a torus band mints on its token"))
+        .unwrap_or_else(|e| panic!("the band mints, got {e:?}"))
+}
+
+/// **[`minted_arm`] at the witness tolerance, as a method**: a bare arm's
+/// record minted as the battery mints it.
+pub trait Minted {
+    /// The minted band.
+    fn minted(self) -> crate::blend::EdgeBlend<f64>;
+}
+
+impl<E: core::fmt::Debug> Minted for Result<ArmRecord<f64>, E> {
+    fn minted(self) -> crate::blend::EdgeBlend<f64> {
+        minted_arm(self, Tol::witness())
+    }
 }
 
 /// **The chains the battery's walk builds from `edges`** — each link

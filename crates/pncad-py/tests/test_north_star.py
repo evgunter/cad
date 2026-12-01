@@ -2626,7 +2626,7 @@ class TestTeapot(unittest.TestCase):
     #: its volume NUMBER rather than its certificate. A circle is
     #: RATIONAL, so these walls are quadrature faces whose enclosure is
     #: chased to a reporting target derived from eps, and at
-    #: eps = 1e-12 the walls stop at the face work wall short of it.
+    #: eps = 1e-12 the walls stop at the budget short of it.
     #: Tier 3 admits the body anyway -- its +V check consumes only the
     #: SIGN of the enclosure, and the sign is decided at the round the
     #: chase stops on, about 450 half-widths clear of zero -- so the Rust scene
@@ -3224,7 +3224,7 @@ class TestTeapot(unittest.TestCase):
         # This binding runs at the default eps, where the door opens.
         # The Rust scene runs the same body at 1e-12 too, where it does
         # NOT: the enclosure is chased to a reporting target its walls
-        # stop short of, at the face work wall, so there is no volume
+        # stop short of, at the budget, so there is no volume
         # NUMBER to bracket against. Tier 3 still certifies the body
         # there, on the SIGN of that same enclosure, and the tour's
         # ribbon prints the bracket instead.
