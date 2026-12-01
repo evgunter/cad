@@ -313,7 +313,7 @@ mod tests {
     }
 
     /// The verdict a refusal as not positive carries, under `row`.
-    fn not_positive<T: core::fmt::Debug>(
+    fn not_positive<T: Real>(
         got: Result<Radius<T>, NotARadius>,
         row: &str,
     ) -> Result<Sign, geom_core::Indeterminate> {
@@ -478,6 +478,36 @@ mod tests {
                 }),
             "{text}"
         );
+    }
+
+    /// **A radius renders as its number**: a cylinder's `Debug` holds
+    /// `radius: 0.5` and names no wrapper, at `f64` and at `Interval`
+    /// alike. Every digest, memo key and payload that reads a surface by
+    /// its `Debug` stands on this: a derived `Debug` on the witness would
+    /// move each of them with no value moving.
+    #[test]
+    fn a_radius_renders_as_its_number() {
+        let frame = crate::Frame::new(
+            geom_core::Point3::origin(),
+            geom_core::Vec3::unit_z(),
+            geom_core::Vec3::unit_x(),
+        );
+        let cylinder = crate::Surface::Cylinder {
+            frame,
+            radius: Radius::fixture(0.5, Tol::witness()),
+        };
+        let text = format!("{cylinder:?}");
+        assert!(text.contains("radius: 0.5 }"), "{text}");
+        assert!(
+            !text.contains("Radius(") && !text.contains("Size("),
+            "{text}"
+        );
+        let wide = Radius::fixture(Interval::from_bounds(0.25, 0.75), Tol::witness());
+        assert_eq!(
+            format!("{wide:?}"),
+            format!("{:?}", Interval::from_bounds(0.25, 0.75))
+        );
+        assert_eq!(format!("{:?}", Radius::fixture(0.5, Tol::witness())), "0.5");
     }
 
     /// **A sealed lift carries the witness**: the same number at the
