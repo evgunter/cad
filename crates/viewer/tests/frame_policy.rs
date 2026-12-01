@@ -2247,7 +2247,7 @@ fn an_edge_hover_is_not_a_disagreement_because_the_face_is_what_is_compared() {
 
     // A cursor ON a drawn edge of the plate: the priority rule answers
     // with the edge, and the GPU would answer with the patch behind it.
-    let (cursor, edge) = index
+    let (cursor, edge, faces) = index
         .edges_in(common::copy_of(session.committed_doc(), extrude), 0)
         .iter()
         .find_map(|&id| {
@@ -2264,23 +2264,27 @@ fn an_edge_hover_is_not_a_disagreement_because_the_face_is_what_is_compared() {
             let ndc = camera.project(mid, aspect).ok()??;
             let cursor = pane.cursor_of([ndc[0], ndc[1]])?;
             let hovered = index.hovered_at(eval, &camera, pane, cursor).ok()?;
+            // An edge with a face under its cursor: at a silhouette the
+            // ray through the edge's own midpoint can pass just outside
+            // the body, as its rounding puts it, and then no face is
+            // under it — the edge is hovered all the same (an outline is
+            // in the contest), and the comparison below has no face to
+            // read.
+            let faces = index
+                .faces_under_cursor(eval, &camera, pane, cursor, &DisplayView::none())
+                .ok()?;
             match hovered {
-                Some(Hovered::Edge(edge)) => Some((cursor, edge)),
+                Some(Hovered::Edge(edge)) if !faces.is_empty() => Some((cursor, edge, faces)),
                 _ => None,
             }
         })
-        .expect("some drawn edge of the plate is hoverable from its own midpoint");
+        .expect("some drawn edge of the plate is hoverable from its own midpoint, over a face");
 
     // One face under an ordinary edge cursor, the two faces the edge
     // divides where the cursor is on their shared pixels — the ray
     // path's whole answer either way, which is what the id buffer's
     // cross-check is compared against.
-    let faces = index
-        .faces_under_cursor(eval, &camera, pane, cursor, &DisplayView::none())
-        .expect("the cursor un-projects");
-    let face = faces
-        .first()
-        .expect("an edge is only reachable where its body is, so a face is under it too");
+    let face = faces.first().expect("the edge was chosen over a face");
     let id = *index
         .ids_of_target(face)
         .first()
