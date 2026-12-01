@@ -1,0 +1,59 @@
+MUTANT m1 exit=100 secs=256
+           FAIL [   0.441s] (2948/4354) topo splitting::parallel_face_rows::a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses
+        Summary [ 110.041s] 4354 tests run: 4353 passed, 1 failed, 486 skipped
+   error: test run failed
+MUTANT ma exit=100 secs=162
+           FAIL [   0.162s] (2936/4354) topo splitting::rules::tests::a_grazed_walls_reading_refuses_by_how_it_stands
+           FAIL [   0.198s] (2930/4354) topo splitting::parallel_face_rows::a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses
+           FAIL [   0.257s] (2941/4354) topo splitting::rules::tests::a_plane_face_too_short_to_read_its_sense_escalates_its_zero
+           FAIL [   0.270s] ( 224/4354) topo boolean::holdings_rows::a_faces_senses_are_levered_from_where_they_are_read
+           FAIL [   0.289s] (2933/4354) topo splitting::parallel_face_rows::a_face_a_hundred_deep_is_not_read_parallel_where_its_mid_side_corner_reads_flat
+           FAIL [   0.305s] ( 221/4354) topo boolean::holdings_rows::a_faces_senses_are_levered_at_its_reach
+           FAIL [   0.325s] (3250/4354) topo::all a_definite_sign_over_a_face_is_levered_past_its_displacement_arm::a_strip_within_the_band_of_the_plane_over_its_whole_top_refuses_the_split
+           FAIL [   0.330s] (2948/4354) topo splitting::rules::tests::a_face_extent_decided_zero_panics
+       internal error: entered unreachable code: face FaceKey(3v1)'s extent from vertex VertexKey(1v1) decided zero (margin 1e0, band (1.1e0, 1.3e0)), past which `sector_shape` decided the sector's shorter chord, an arm the extent bounds
+             panic message: "internal error: entered unreachable code: face FaceKey(3v1)'s extent from vertex VertexKey(1v1) decided zero (margin 1e0, band (2e0, 4e0)), past which `sector_shape` decided the sector's shorter chord, an arm the extent bounds"
+       internal error: entered unreachable code: face FaceKey(3v1)'s extent from vertex VertexKey(1v1) decided zero (margin 1e0, band (2e0, 4e0)), past which `sector_shape` decided the sector's shorter chord, an arm the extent bounds
+        Summary [ 115.391s] 4354 tests run: 4346 passed, 8 failed, 486 skipped
+       internal error: entered unreachable code: face FaceKey(3v1)'s extent from vertex VertexKey(1v1) decided zero (margin 1e0, band (1.1e0, 1.3e0)), past which `sector_shape` decided the sector's shorter chord, an arm the extent bounds
+MUTANT mb exit=100 secs=141
+           FAIL [   0.238s] (2107/4354) topo merge_faces::tests::the_merge_names_the_face_a_pair_refusal_is_about
+           FAIL [   0.243s] (3476/4354) topo::all contact9_side_codes::a_wedge_sweep_bridges_then_escalates_then_contradicts
+           FAIL [   0.333s] ( 108/4354) topo boolean::carrier_pair::lever_rows::the_pair_arm_is_the_arm_the_cylinder_tilt_is_levered_at
+           FAIL [   0.393s] ( 116/4354) topo boolean::carrier_pair::lever_rows::the_cylinder_pair_data_are_the_ladders
+           FAIL [   0.411s] ( 546/4354) topo boolean::refusal_routes::offer_rows::the_in_band_wedge_is_in_band_at_the_glue_door
+           FAIL [   0.414s] (4354/4354) topo::all wedge_flush_on_a_block_top::a_wedge_tilted_in_band_over_a_block_top_refuses_every_op_on_its_bounds_margin
+           FAIL [   0.682s] ( 224/4354) topo boolean::glued_pair_rows::a_fold_step_glues_a_pair_its_door_reads_in_band_today
+           FAIL [   0.703s] (3264/4354) topo::all a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat::a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat
+        Summary [  92.680s] 4354 tests run: 4346 passed, 8 failed, 486 skipped
+   error: test run failed
+MUTANT m3 exit=100 secs=157
+           FAIL [   0.231s] (2934/4354) topo splitting::parallel_face_rows::a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses
+        Summary [  80.413s] 4354 tests run: 4353 passed, 1 failed, 486 skipped
+   error: test run failed
+MUTANT m6 exit=100 secs=170
+           FAIL [   0.165s] (2938/4354) topo splitting::parallel_face_rows::a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses
+        Summary [  78.933s] 4354 tests run: 4353 passed, 1 failed, 486 skipped
+   error: test run failed
+MUTANT md exit=100 secs=167
+           FAIL [   0.203s] (2941/4354) topo splitting::parallel_face_rows::a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses
+        Summary [  74.883s] 4354 tests run: 4353 passed, 1 failed, 486 skipped
+   error: test run failed
+MUTANT me exit=100 secs=202
+           FAIL [   0.223s] (2940/4354) topo splitting::parallel_face_rows::a_graze_at_a_cones_apex_is_read_along_its_ruling
+        Summary [ 115.497s] 4354 tests run: 4353 passed, 1 failed, 486 skipped
+   error: test run failed
+MUTANT mf exit=100 secs=185
+           FAIL [   0.239s] ( 329/4354) topo boolean::nary::tests::a_tools_seat_is_taken_and_decided_nowhere
+           FAIL [   0.276s] ( 219/4354) topo boolean::glued_pair_rows::a_fold_step_given_two_zeros_whose_ends_stand_in_band_refuses_at_a_vertex
+           FAIL [   0.277s] ( 220/4354) topo boolean::glued_pair_rows::a_fold_step_glues_a_pair_its_door_reads_in_band_today
+       the second step refuses: Refused(Step { member: 1, error: ResultInvalid { findings: NotFinished { findings: [LoopRoleInverted { face: FaceKey(7v1), loop: LoopKey(7v1) }, LoopRoleInverted { face: FaceKey(8v1), loop: LoopKey(8v1) }, LoopRoleInverted { face: FaceKey(9v1), loop: LoopKey(9v1) }, LoopRoleInverted { face: FaceKey(11v1), loop: LoopKey(11v1) }, LoopRoleInverted { face: FaceKey(12v1), loop: LoopKey(12v1) }] } } })
+        Summary [  81.220s] 4354 tests run: 4351 passed, 3 failed, 486 skipped
+       the second step refuses: Refused(Step { member: 1, error: ResultInvalid { findings: NotFinished { findings: [LoopRoleInverted { face: FaceKey(7v1), loop: LoopKey(7v1) }, LoopRoleInverted { face: FaceKey(8v1), loop: LoopKey(8v1) }, LoopRoleInverted { face: FaceKey(9v1), loop: LoopKey(9v1) }, LoopRoleInverted { face: FaceKey(11v1), loop: LoopKey(11v1) }, LoopRoleInverted { face: FaceKey(12v1), loop: LoopKey(12v1) }] } } })
+   error: test run failed
+MUTANT mg exit=0 secs=222
+        Summary [ 113.253s] 4354 tests run: 4354 passed, 486 skipped
+MUTANT ml exit=0 secs=249
+        Summary [ 133.891s] 4354 tests run: 4354 passed, 486 skipped
+MUTANT mm exit=0 secs=151
+        Summary [  92.478s] 4354 tests run: 4354 passed, 486 skipped

@@ -1,0 +1,10 @@
+[package]
+name = "cf"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+topo = { path = "/home/user/probe/crates/topo" }
+geom-brep = { path = "/home/user/probe/crates/geom-brep" }
+
+[workspace]

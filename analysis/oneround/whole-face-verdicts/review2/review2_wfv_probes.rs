@@ -253,3 +253,66 @@ fn review2_a_plane_grazing_the_long_ruling_at_an_apex() {
         Err(e) => println!("PROBE longruling-pit: fixture refuses {e:.150}"),
     }
 }
+
+/// The unit's oblique cone, split through the vertex where its seam ruling
+/// meets the elliptic rim, by a plane turned c·eps off the cone's tangent
+/// plane there. The cone face's boundary holds an ellipse, whose reach from
+/// below is sampled, so the face's two reaches differ: `R2_WINDOW` (a list
+/// of c, comma-separated) reads the turns between them.
+#[test]
+fn review2_the_gap_between_the_two_reaches_on_a_finished_face() {
+    let cone = revolved(&[(0.0, 0.0), (75.0, 0.0), (0.0, 75.0)]);
+    let apex = Point3::new(0.0, 75.0, 0.0);
+    let p1 = apex + Vec3::new(1.0, -1.0, 0.0) * (1.0 / R2);
+    let p2 = apex + Vec3::new(-1.0, -1.0, 0.0) * (100.0 / R2);
+    let cone = match cut_obliquely(&cone, (p1, p2), true) {
+        Ok(cone) => cone,
+        Err(e) => {
+            println!("PROBE gap: fixture refuses {e:.150}");
+            return;
+        }
+    };
+    let cs: Vec<f64> = std::env::var("R2_WINDOW")
+        .ok()
+        .map(|s| s.split(',').map(|x| x.parse().unwrap()).collect())
+        .unwrap_or_else(|| vec![0.0, 0.05, 0.099, 0.1, 0.101, 0.105, 0.11, 0.2]);
+    table(
+        "gap@seam-rim",
+        &cone,
+        p1,
+        Vec3::new(1.0, 1.0, 0.0) * (1.0 / R2),
+        &[
+            ("along", Vec3::new(1.0, -1.0, 0.0) * (1.0 / R2)),
+            ("about", Vec3::new(0.0, 0.0, 1.0)),
+        ],
+        &cs,
+    );
+    // The elliptic cap the oblique cut left: a plane face bounded by one
+    // ellipse, whose reach from the seam-rim vertex is 100.005 from below
+    // (sampled) and 110.37 from above (its cover), by the meter. A plane
+    // through that vertex turned c·eps off the cap's own plane about the
+    // ellipse's minor direction: between c = 0.0906 and 0.1 the tilt is
+    // past the band at the reach from above and in it at the reach from
+    // below.
+    let d = p2 - p1;
+    let m = Vec3::new(d.y, -d.x, 0.0).normalize() * -1.0;
+    table(
+        "gap@cap",
+        &cone,
+        p1,
+        m,
+        &[("along-major", d.normalize())],
+        &[0.0, 0.05, 0.085, 0.092, 0.095, 0.098, 0.1005, 0.105, 0.12, 0.5],
+    );
+    table(
+        "gap@far-rim",
+        &cone,
+        p2,
+        Vec3::new(-1.0, 1.0, 0.0) * (1.0 / R2),
+        &[
+            ("along", Vec3::new(-1.0, -1.0, 0.0) * (1.0 / R2)),
+            ("about", Vec3::new(0.0, 0.0, 1.0)),
+        ],
+        &cs,
+    );
+}

@@ -1,0 +1,50 @@
+    Updating crates.io index
+     Locking 27 packages to latest Rust 1.97.0 compatible versions
+ Downloading crates ...
+  Downloaded unicode-ident v1.0.27
+  Downloaded either v1.19.0
+   Compiling crossbeam-utils v0.8.23
+   Compiling autocfg v1.5.1
+   Compiling crossbeam-epoch v0.9.21
+   Compiling num-traits v0.2.19
+   Compiling crossbeam-deque v0.8.8
+   Compiling proc-macro2 v1.0.107
+   Compiling libm v0.2.16
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling rayon-core v1.13.0
+    Checking num-integer v0.1.47
+    Checking either v1.19.0
+    Checking rayon v1.12.0
+    Checking interval-transcendentals v0.1.0 (/home/user/probe/interval-transcendentals)
+   Compiling syn v2.0.119
+    Checking num-bigint v0.4.8
+   Compiling heck v0.5.0
+    Checking quantity v0.0.0 (/home/user/probe/crates/quantity)
+   Compiling version_check v0.9.5
+    Checking geom-core v0.0.0 (/home/user/probe/crates/geom-core)
+   Compiling slotmap v1.1.1
+   Compiling strum_macros v0.28.0
+    Checking strum v0.28.0
+    Checking bvh v0.0.0 (/home/user/probe/crates/bvh)
+    Checking geom v0.0.0 (/home/user/probe/crates/geom)
+    Checking geom-brep v0.0.0 (/home/user/probe/crates/geom-brep)
+    Checking topo v0.0.0 (/home/user/probe/crates/topo)
+    Checking cf v0.0.0 (/home/user/probes/cf)
+src/bin/c7_parallel_literal.rs:2:9: warning: unreachable expression: unreachable expression
+src/bin/c7_parallel_literal.rs:2:63: error[E0451]: field `normal` of struct `ParallelFace` is private: private field
+warning: `cf` (bin "c7_parallel_literal") generated 1 warning
+error: could not compile `cf` (bin "c7_parallel_literal") due to 1 previous error; 1 warning emitted
+warning: build failed, waiting for other jobs to finish...
+src/bin/c5_surv_posture.rs:2:121: error[E0308]: mismatched types: expected `SameCarrier`, found `LumpPosture`
+error: could not compile `cf` (bin "c5_surv_posture") due to 1 previous error
+src/bin/c3_keeps_posture.rs:2:121: error[E0308]: mismatched types: expected `SameCarrier`, found `LumpPosture`
+error: could not compile `cf` (bin "c3_keeps_posture") due to 1 previous error
+src/bin/c1_eq15.rs:2:138: error[E0308]: mismatched types: expected `SameCarrier`, found `LumpPosture`
+error: could not compile `cf` (bin "c1_eq15") due to 1 previous error
+src/bin/c6_same_literal.rs:2:38: error[E0451]: field `aligned` of struct `SameCarrier` is private: private field
+error: could not compile `cf` (bin "c6_same_literal") due to 1 previous error
+src/bin/c4_surv_rel.rs:2:106: error[E0308]: mismatched types: expected `SameCarrier`, found `CarrierRelation`
+error: could not compile `cf` (bin "c4_surv_rel") due to 1 previous error
+src/bin/c2_keeps_rel.rs:2:106: error[E0308]: mismatched types: expected `SameCarrier`, found `CarrierRelation`
+error: could not compile `cf` (bin "c2_keeps_rel") due to 1 previous error

@@ -1,0 +1,152 @@
+PROBE longruling-cone eps=1e-9 K=10
+PROBE longruling-cone along c=+0 | n+1: whole below | n-1: whole above
+PROBE longruling-cone along c=+0.05 | n+1: Reduce(CrossingEscalated { edge: EdgeKey(6v3), fault: Pose(InBand { rung: BellyGraze, diag: Indeterm | n-1: Reduce(CrossingEscalated { edge: EdgeKey(6v3), fault: Pose(InBand { rung: BellyGraze, diag: Indeterm
+PROBE longruling-cone along c=-0.05 | n+1: Reduce(CrossingEscalated { edge: EdgeKey(6v3), fault: Pose(InBand { rung: BellyGraze, diag: Indeterm | n-1: Reduce(CrossingEscalated { edge: EdgeKey(6v3), fault: Pose(InBand { rung: BellyGraze, diag: Indeterm
+PROBE longruling-cone along c=+0.2 | n+1: Join(Escalated { face: FaceKey(1v3), diag: Indeterminate { margin: MarginDiag(Value(5.19836274101753 | n-1: Join(Escalated { face: FaceKey(1v3), diag: Indeterminate { margin: MarginDiag(Value(5.19836274101753
+PROBE longruling-cone along c=-0.2 | n+1: whole below | n-1: whole above
+PROBE longruling-cone along c=+0.5 | n+1: Join(Escalated { face: FaceKey(1v3), diag: Indeterminate { margin: MarginDiag(Value(3.28784976951617 | n-1: Join(Escalated { face: FaceKey(1v3), diag: Indeterminate { margin: MarginDiag(Value(3.28784976951617
+PROBE longruling-cone along c=-0.5 | n+1: whole below | n-1: whole above
+PROBE longruling-cone along c=+0.9 | n+1: Reduce(SliverSector { vertex: VertexKey(3v5), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(3v5), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE longruling-cone along c=-0.9 | n+1: whole below | n-1: whole above
+PROBE longruling-cone along c=+2 | n+1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE longruling-cone along c=-2 | n+1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE longruling-cone along c=+12 | n+1: TWO PIECES | n-1: TWO PIECES
+PROBE longruling-cone along c=-12 | n+1: whole below | n-1: whole above
+PROBE longruling-cone about c=+0 | n+1: whole below | n-1: whole above
+PROBE longruling-cone about c=+0.05 | n+1: whole below | n-1: whole above
+PROBE longruling-cone about c=-0.05 | n+1: whole below | n-1: whole above
+PROBE longruling-cone about c=+0.2 | n+1: whole below | n-1: whole above
+PROBE longruling-cone about c=-0.2 | n+1: whole below | n-1: whole above
+PROBE longruling-cone about c=+0.5 | n+1: whole below | n-1: whole above
+PROBE longruling-cone about c=-0.5 | n+1: whole below | n-1: whole above
+PROBE longruling-cone about c=+0.9 | n+1: whole below | n-1: whole above
+PROBE longruling-cone about c=-0.9 | n+1: whole below | n-1: whole above
+PROBE longruling-cone about c=+2 | n+1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE longruling-cone about c=-2 | n+1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE longruling-cone about c=+12 | n+1: Reduce(ConsecutiveOnSectors { vertex: VertexKey(1v1) }) | n-1: Reduce(ConsecutiveOnSectors { vertex: VertexKey(1v1) })
+PROBE longruling-cone about c=-12 | n+1: Reduce(ConsecutiveOnSectors { vertex: VertexKey(1v1) }) | n-1: Reduce(ConsecutiveOnSectors { vertex: VertexKey(1v1) })
+PROBE longruling-pit eps=1e-9 K=10
+PROBE longruling-pit along c=+0 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit along c=+0.05 | n+1: Reduce(CrossingEscalated { edge: EdgeKey(14v1), fault: Pose(InBand { rung: BellyGraze, diag: Indeter | n-1: Reduce(CrossingEscalated { edge: EdgeKey(14v1), fault: Pose(InBand { rung: BellyGraze, diag: Indeter
+PROBE longruling-pit along c=-0.05 | n+1: Reduce(CrossingEscalated { edge: EdgeKey(14v1), fault: Pose(InBand { rung: BellyGraze, diag: Indeter | n-1: Reduce(CrossingEscalated { edge: EdgeKey(14v1), fault: Pose(InBand { rung: BellyGraze, diag: Indeter
+PROBE longruling-pit along c=+0.2 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit along c=-0.2 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit along c=+0.5 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit along c=-0.5 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit along c=+0.9 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit along c=-0.9 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit along c=+2 | n+1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(2v1), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(2v1), reading: Escalated(Indeterminate {
+PROBE longruling-pit along c=-2 | n+1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(2v1), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(2v1), reading: Escalated(Indeterminate {
+PROBE longruling-pit along c=+12 | n+1: TWO PIECES | n-1: TWO PIECES
+PROBE longruling-pit along c=-12 | n+1: TWO PIECES | n-1: TWO PIECES
+PROBE longruling-pit about c=+0 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit about c=+0.05 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit about c=-0.05 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit about c=+0.2 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit about c=-0.2 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit about c=+0.5 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit about c=-0.5 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit about c=+0.9 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit about c=-0.9 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit about c=+2 | n+1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(2v1), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(2v1), reading: Escalated(Indeterminate {
+PROBE longruling-pit about c=-2 | n+1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(2v1), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(1v1), face: FaceKey(2v1), reading: Escalated(Indeterminate {
+PROBE longruling-pit about c=+12 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE longruling-pit about c=-12 | n+1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) })) | n-1: Reduce(KnifeEdge(KnifeEdge { wall: FaceKey(2v1), at: Vertex(VertexKey(1v1)) }))
+PROBE gap@seam-rim eps=1e-9 K=10
+PROBE gap@seam-rim along c=+0 | n+1: whole below | n-1: whole above
+PROBE gap@seam-rim along c=+0.05 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@seam-rim along c=-0.05 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@seam-rim along c=+0.099 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@seam-rim along c=-0.099 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@seam-rim along c=+0.1 | n+1: Join(Escalated { face: FaceKey(1v3), diag: Indeterminate { margin: MarginDiag(Value(9.90049381171143 | n-1: Join(Escalated { face: FaceKey(1v3), diag: Indeterminate { margin: MarginDiag(Value(9.90049381171143
+PROBE gap@seam-rim along c=-0.1 | n+1: Join(Escalated { face: FaceKey(1v3), diag: Indeterminate { margin: MarginDiag(Value(-9.9004966988463 | n-1: Join(Escalated { face: FaceKey(1v3), diag: Indeterminate { margin: MarginDiag(Value(-9.9004966988463
+PROBE gap@seam-rim along c=+0.101 | n+1: Join(Escalated { face: FaceKey(1v3), diag: Indeterminate { margin: MarginDiag(Value(9.99949667693669 | n-1: Join(Escalated { face: FaceKey(1v3), diag: Indeterminate { margin: MarginDiag(Value(9.99949667693669
+PROBE gap@seam-rim along c=-0.101 | n+1: Join(Escalated { face: FaceKey(1v3), diag: Indeterminate { margin: MarginDiag(Value(-9.9995051154643 | n-1: Join(Escalated { face: FaceKey(1v3), diag: Indeterminate { margin: MarginDiag(Value(-9.9995051154643
+PROBE gap@seam-rim along c=+0.105 | n+1: Join(OpenConicChord { face: FaceKey(1v3), conic: Hyperbola }) | n-1: Join(OpenConicChord { face: FaceKey(1v3), conic: Hyperbola })
+PROBE gap@seam-rim along c=-0.105 | n+1: Join(SectionDepartureGrazes { face: FaceKey(1v3), band: Band { zero: 1e-9, escalate: 1e-8 } }) | n-1: Join(SectionDepartureGrazes { face: FaceKey(1v3), band: Band { zero: 1e-9, escalate: 1e-8 } })
+PROBE gap@seam-rim along c=+0.11 | n+1: Join(OpenConicChord { face: FaceKey(1v3), conic: Hyperbola }) | n-1: Join(OpenConicChord { face: FaceKey(1v3), conic: Hyperbola })
+PROBE gap@seam-rim along c=-0.11 | n+1: Join(SectionDepartureGrazes { face: FaceKey(1v3), band: Band { zero: 1e-9, escalate: 1e-8 } }) | n-1: Join(SectionDepartureGrazes { face: FaceKey(1v3), band: Band { zero: 1e-9, escalate: 1e-8 } })
+PROBE gap@seam-rim along c=+0.2 | n+1: Join(OpenConicChord { face: FaceKey(1v3), conic: Hyperbola }) | n-1: Join(OpenConicChord { face: FaceKey(1v3), conic: Hyperbola })
+PROBE gap@seam-rim along c=-0.2 | n+1: Join(SectionDepartureGrazes { face: FaceKey(1v3), band: Band { zero: 1e-9, escalate: 1e-8 } }) | n-1: Join(SectionDepartureGrazes { face: FaceKey(1v3), band: Band { zero: 1e-9, escalate: 1e-8 } })
+PROBE gap@seam-rim about c=+0 | n+1: whole below | n-1: whole above
+PROBE gap@seam-rim about c=+0.05 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@seam-rim about c=-0.05 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@seam-rim about c=+0.099 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@seam-rim about c=-0.099 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@seam-rim about c=+0.1 | n+1: Join(UnpairedLooseEnds { count: 2 }) | n-1: Join(UnpairedLooseEnds { count: 2 })
+PROBE gap@seam-rim about c=-0.1 | n+1: Join(UnpairedLooseEnds { count: 2 }) | n-1: Join(UnpairedLooseEnds { count: 2 })
+PROBE gap@seam-rim about c=+0.101 | n+1: Join(UnpairedLooseEnds { count: 2 }) | n-1: Join(UnpairedLooseEnds { count: 2 })
+PROBE gap@seam-rim about c=-0.101 | n+1: Join(UnpairedLooseEnds { count: 2 }) | n-1: Join(UnpairedLooseEnds { count: 2 })
+PROBE gap@seam-rim about c=+0.105 | n+1: Join(UnpairedLooseEnds { count: 2 }) | n-1: Join(UnpairedLooseEnds { count: 2 })
+PROBE gap@seam-rim about c=-0.105 | n+1: Join(UnpairedLooseEnds { count: 2 }) | n-1: Join(UnpairedLooseEnds { count: 2 })
+PROBE gap@seam-rim about c=+0.11 | n+1: Join(UnpairedLooseEnds { count: 2 }) | n-1: Join(UnpairedLooseEnds { count: 2 })
+PROBE gap@seam-rim about c=-0.11 | n+1: Join(UnpairedLooseEnds { count: 2 }) | n-1: Join(UnpairedLooseEnds { count: 2 })
+PROBE gap@seam-rim about c=+0.2 | n+1: Join(UnpairedLooseEnds { count: 2 }) | n-1: Join(UnpairedLooseEnds { count: 2 })
+PROBE gap@seam-rim about c=-0.2 | n+1: Join(UnpairedLooseEnds { count: 2 }) | n-1: Join(UnpairedLooseEnds { count: 2 })
+PROBE gap@cap eps=1e-9 K=10
+PROBE gap@cap along-major c=+0 | n+1: whole below | n-1: whole above
+PROBE gap@cap along-major c=+0.05 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=-0.05 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=+0.085 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=-0.085 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=+0.092 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=-0.092 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=+0.095 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=-0.095 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=+0.098 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=-0.098 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=+0.1005 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=-0.1005 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=+0.105 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=-0.105 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=+0.12 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=-0.12 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=+0.5 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@cap along-major c=-0.5 | n+1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate { | n-1: Reduce(SliverSector { vertex: VertexKey(4v3), face: FaceKey(1v3), reading: Escalated(Indeterminate {
+PROBE gap@far-rim eps=1e-9 K=10
+PROBE gap@far-rim along c=+0 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim along c=+0.05 | n+1: Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-5.0000 | n-1: Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(5.00001
+PROBE gap@far-rim along c=-0.05 | n+1: Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(5.00001 | n-1: Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-5.0000
+PROBE gap@far-rim along c=+0.099 | n+1: Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-9.8999 | n-1: Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(9.89999
+PROBE gap@far-rim along c=-0.099 | n+1: Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(9.89999 | n-1: Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-9.8999
+PROBE gap@far-rim along c=+0.1 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim along c=-0.1 | n+1: Reduce(CrossingEscalated { edge: EdgeKey(1v1), fault: Method { door: PlaneCrossing, fault: Escalated | n-1: Reduce(CrossingEscalated { edge: EdgeKey(1v1), fault: Method { door: PlaneCrossing, fault: Escalated
+PROBE gap@far-rim along c=+0.101 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim along c=-0.101 | n+1: Reduce(VertexNearConeAxis { vertex: VertexKey(3v5), face: FaceKey(1v3), band: Band { zero: 1e-9, esc | n-1: Reduce(VertexNearConeAxis { vertex: VertexKey(3v5), face: FaceKey(1v3), band: Band { zero: 1e-9, esc
+PROBE gap@far-rim along c=+0.105 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim along c=-0.105 | n+1: Reduce(VertexNearConeAxis { vertex: VertexKey(3v5), face: FaceKey(1v3), band: Band { zero: 1e-9, esc | n-1: Reduce(VertexNearConeAxis { vertex: VertexKey(3v5), face: FaceKey(1v3), band: Band { zero: 1e-9, esc
+PROBE gap@far-rim along c=+0.11 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim along c=-0.11 | n+1: Reduce(VertexNearConeAxis { vertex: VertexKey(3v5), face: FaceKey(1v3), band: Band { zero: 1e-9, esc | n-1: Reduce(VertexNearConeAxis { vertex: VertexKey(3v5), face: FaceKey(1v3), band: Band { zero: 1e-9, esc
+PROBE gap@far-rim along c=+0.2 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim along c=-0.2 | n+1: Join(Euler(DescriptionUncertified { edge: Minted, error: ResidualExceeded { check: EndpointStart, sa | n-1: Join(Euler(DescriptionUncertified { edge: Minted, error: ResidualExceeded { check: EndpointStart, sa
+PROBE gap@far-rim about c=+0 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim about c=+0.05 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim about c=-0.05 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim about c=+0.099 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim about c=-0.099 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim about c=+0.1 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim about c=-0.1 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim about c=+0.101 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim about c=-0.101 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim about c=+0.105 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim about c=-0.105 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim about c=+0.11 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim about c=-0.11 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim about c=+0.2 | n+1: whole below | n-1: whole above
+PROBE gap@far-rim about c=-0.2 | n+1: whole below | n-1: whole above
+PROBE walls h=1 k=0 (far ends 0·eps apart): 6 faces, finished | door, pairs not apart: [] | union answers
+PROBE walls h=1 k=0.05 (far ends 5·eps apart): profile refuses: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index:
+PROBE walls h=1 k=0.5 (far ends 50·eps apart): 7 faces, finished | door, pairs not apart: [] | UNION REFUSES NonMaximalFaces { operand: A, edge: EdgeKey(7v1) }
+PROBE walls h=1 k=-0.5 (far ends -50·eps apart): 7 faces, finished | door, pairs not apart: [] | UNION REFUSES NonMaximalFaces { operand: A, edge: EdgeKey(7v1) }
+PROBE walls h=1 k=0.9 (far ends 90·eps apart): 7 faces, finished | door, pairs not apart: [] | UNION REFUSES NonMaximalFaces { operand: A, edge: EdgeKey(7v1) }
+PROBE walls h=1 k=2 (far ends 200·eps apart): 7 faces, finished | door, pairs not apart: [] | UNION REFUSES Escalated { decision: Neighbours(Parallel), diag: Indeterminate { margin: MarginDiag(Value(2e-9, None, Zer
+PROBE walls h=1 k=5 (far ends 500·eps apart): 7 faces, finished | door, pairs not apart: [] | UNION REFUSES Escalated { decision: Neighbours(Parallel), diag: Indeterminate { margin: MarginDiag(Value(5e-9, None, Zer
+PROBE walls h=1 k=50 (far ends 5000·eps apart): 7 faces, finished | door, pairs not apart: [] | union answers
+PROBE walls h=100 k=0 (far ends 0·eps apart): 6 faces, finished | door, pairs not apart: [] | union answers
+PROBE walls h=100 k=0.05 (far ends 5·eps apart): profile refuses: Escalated { site: SegmentPair(SegmentRef { loop_index: 0, segment_index: 0 }, SegmentRef { loop_index: 0, segment_index:
+PROBE walls h=100 k=0.5 (far ends 50·eps apart): 7 faces, finished | door, pairs not apart: [] | union answers
+PROBE walls h=100 k=-0.5 (far ends -50·eps apart): 7 faces, finished | door, pairs not apart: [] | union answers
+PROBE walls h=100 k=0.9 (far ends 90·eps apart): 7 faces, finished | door, pairs not apart: [] | union answers
+PROBE walls h=100 k=2 (far ends 200·eps apart): 7 faces, finished | door, pairs not apart: [] | union answers
+PROBE walls h=100 k=5 (far ends 500·eps apart): 7 faces, finished | door, pairs not apart: [] | union answers
+PROBE walls h=100 k=50 (far ends 5000·eps apart): 7 faces, finished | door, pairs not apart: [] | union answers
