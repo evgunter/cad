@@ -566,14 +566,19 @@ fn read_pair(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embeddi
     )
 }
 
-/// The pair holding the shared edge refuses across it, at the departure.
+/// The pair holding the shared edge refuses of its own reading: across
+/// the edge at the departure, or on the walk's budget where the cells
+/// beside the edge are never signed (an ε of `1e-6`, where the in-band
+/// stretch is wide).
 fn refuses_at_the_edge(verdict: &Embedding) -> bool {
     matches!(
         verdict,
-        Embedding::Refused(EngineRefusal::Uncertified {
-            arm: CertificateArm::Departure,
-            ..
-        })
+        Embedding::Refused(
+            EngineRefusal::Uncertified {
+                arm: CertificateArm::Departure,
+                ..
+            } | EngineRefusal::Budget { .. }
+        )
     )
 }
 
