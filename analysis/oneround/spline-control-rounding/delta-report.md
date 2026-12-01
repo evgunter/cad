@@ -10,7 +10,7 @@ Every MAJOR and MINOR from my first read is closed on the tree, by execution:
 
 - **The rosters.** geom-core's roster passes. geom-brep's roster, topo's roster and `predicate_name_coverage` give the same red lines as the merged main, compared as sets.
 - **The rounded-half split.** My restriction probe now drifts 0.60 of the cell's bound, against 1.19 before. 120,001 knot triples whose ratio rounds to 0.5 all hold.
-- **`at_middle`.** None of 1.7 M random brackets (ulp-wide, binade-straddling, zero-straddling, general) exceeds its bound. One constructed zero-straddling bracket exceeds it by 1e-300 (N1).
+- **`at_middle`.** None of 0.7 M random brackets compared exactly (ulp-wide, binade-straddling, zero-straddling) exceeds its bound, and 1 M more compared by float ratio reach at most 1.0. One constructed zero-straddling bracket exceeds it by 1e-300 (N1).
 - **The outward box.** Its row is pinned, and the mutant that rounds the widening to nearest goes red on it.
 - **The weight-sign row.** It goes red on positivity dropped (runtime weight `−1`).
 - **The bits.** A hash over 200,000 steps and 3,000 `Tracked` chains is the same on `3f6705a42` and `2b423481f`.
@@ -210,7 +210,7 @@ Executed:
 - the decision differential, both trees, default ε and 1e-12, plus two base reruns of the 26 noisy tests and two head reruns of one;
 - the bits probe on both trees;
 - my first-read probes, now green on the head (three geom-core rows and the topo restriction row);
-- Python `Fraction` probes: `at_middle` over 1.7 M random brackets plus constructed ones; the 120,001 knot triples;
+- Python `Fraction` probes: `at_middle` over 0.7 M brackets compared exactly and 1 M by float ratio, plus constructed ones; the 120,001 knot triples;
 - the D7 mutants;
 - the demos builds.
 
