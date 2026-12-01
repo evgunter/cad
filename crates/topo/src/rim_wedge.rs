@@ -89,13 +89,15 @@ impl<T: Real> Rim<T> {
         )
     }
 
-    /// The rim a circle is, on the frame the circle stores.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
+    /// **The rim a circle is**, read through the circle's own readings:
+    /// its axis, seam and radius, and for its centre the seam's point less
+    /// the seam times the radius. The rim's circle ([`Locus::curve`]) is
+    /// therefore another circle, the same up to the rounding of that
+    /// difference (`work/conic/a-conic-made-from-a-conic-is-rebuilt-from-its-centre-and-frame.md`).
     pub(crate) fn of_circle(circle: &geom::Circle<T>) -> Self {
-        Self::on_frame(circle.frame(), circle.radius())
+        let (axis, u_ref, radius) = (circle.axis_unit(), circle.u_ref(), circle.radius());
+        let center = geom::Conic::point_at(circle, T::zero()) - u_ref * radius;
+        Self::about(center, axis, radius, u_ref)
     }
 
     /// **The rim a circle's frame and radius name**: its centre, axis and
