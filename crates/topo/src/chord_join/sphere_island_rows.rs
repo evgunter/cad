@@ -641,7 +641,9 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
             "offset {delta:e}: the first escalated reading"
         );
         asserted += 1;
-        distinct |= refs.iter().any(|&w| reading(w).is_err_and(|d| d != PathRefusal::Band(got)));
+        distinct |= refs
+            .iter()
+            .any(|&w| reading(w).is_err_and(|d| d != PathRefusal::Band(got)));
     }
     assert!(
         asserted > 0 && distinct,
@@ -724,7 +726,9 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
             "offset {delta:e}: the first escalated reading"
         );
         asserted += 1;
-        distinct |= refs.iter().any(|&w| reading(w).is_err_and(|d| d != PathRefusal::Band(got)));
+        distinct |= refs
+            .iter()
+            .any(|&w| reading(w).is_err_and(|d| d != PathRefusal::Band(got)));
     }
     assert!(
         asserted > 0 && distinct,

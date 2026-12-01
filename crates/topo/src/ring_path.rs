@@ -88,8 +88,8 @@
 
 use geom::Conic;
 use geom_brep::ladder::{Answering, Climb, Rung, climb};
-use geom_core::{UnitVec3, UnitVec3Error};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Lever, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{UnitVec3, UnitVec3Error};
 
 use crate::validate::decide;
 
@@ -343,7 +343,12 @@ impl<T: Decide> Quadric<T> {
                 // Round the start's meridian to `to`'s parallel, then round.
                 let turned = centre + axis.get() * ht + ef * rt;
                 let meridian = parallel((kf, ef.cross(axis.get())), off_t, (start, turned), band)?;
-                let round = parallel((centre + axis.get() * ht, axis.get()), rt, (turned, to), band)?;
+                let round = parallel(
+                    (centre + axis.get() * ht, axis.get()),
+                    rt,
+                    (turned, to),
+                    band,
+                )?;
                 paths.push(Path {
                     pieces: vec![lead.clone(), Piece::Meridian(meridian), Piece::Arc(round)],
                     arrival: round.tangent(round.span.1),
@@ -351,7 +356,12 @@ impl<T: Decide> Quadric<T> {
                 });
                 // Round the start's parallel to `to`'s meridian, then round.
                 let turned = centre + axis.get() * hs + et * rs;
-                let round = parallel((centre + axis.get() * hs, axis.get()), rs, (start, turned), band)?;
+                let round = parallel(
+                    (centre + axis.get() * hs, axis.get()),
+                    rs,
+                    (start, turned),
+                    band,
+                )?;
                 let meridian = parallel((kt, et.cross(axis.get())), off_t, (turned, to), band)?;
                 paths.push(Path {
                     pieces: vec![lead, Piece::Arc(round), Piece::Meridian(meridian)],
@@ -447,7 +457,12 @@ impl<T: Decide> Quadric<T> {
             });
         }
         if rise != Sign::Zero {
-            let round = parallel((base + axis.get() * hf, axis.get()), rf, (from, below), band)?;
+            let round = parallel(
+                (base + axis.get() * hf, axis.get()),
+                rf,
+                (from, below),
+                band,
+            )?;
             paths.push(Path {
                 pieces: vec![Piece::Arc(round), piece(below, to, to)],
                 arrival: if rise == Sign::Positive {
