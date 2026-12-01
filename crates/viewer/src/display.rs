@@ -1201,14 +1201,19 @@ fn box_check(
             if doc.node_space(drawn.node) != Some(space) {
                 continue;
             }
-            let Some(value) = eval.value(drawn.node) else {
+            if eval.built(drawn.node).is_err() {
                 continue;
-            };
+            }
             // A count the recipe cannot read refuses the node at
             // evaluation, which then has no value, above.
             let count = crate::world::body_count(doc, drawn.node).unwrap_or(0);
             for index in (0..count).filter(|&index| drawn.covers.covers(index)) {
-                let Ok(framed) = value.payload.output_body(index) else {
+                // A value's output body, or a family's member at its place
+                // (`Evaluation::read_body`, through the one door).
+                let Some(framed) = eval
+                    .body_read_of(drawn.node, index)
+                    .and_then(|(var, at)| eval.read_body(var, at).ok()?.ok())
+                else {
                     continue;
                 };
                 let drawn_at =

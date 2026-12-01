@@ -4406,7 +4406,7 @@ fn in_member_space(
 /// `[topology.conventions]`, `[loud-failure]`). A member that evaluates
 /// to an empty boolean refuses `EmptyOperand` naming that member, and a
 /// family read whole whose member is empty refuses `EmptyMember`
-/// naming it ([`whole_bodies`]). An
+/// naming it ([`spliced_bodies`]). An
 /// intersect whose pair or fold step is empty is the typed empty
 /// result. A union fold step that returns empty from two real bodies is
 /// a kernel bug, at every step including the last: it panics and names

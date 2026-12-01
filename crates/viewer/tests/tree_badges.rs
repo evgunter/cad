@@ -649,6 +649,7 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
     /// The kernel doors whose refusal carries a `NodeStanding`.
     const STANDING_DOORS: &[&str] = &[
         ".usable(",
+        ".built(",
         "resolve(RunCtx",
         "face_frame(",
         "face_carrier_kind(",
@@ -683,10 +684,17 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
         ),
         (
             "world.rs",
-            ".usable(",
-            "`RunStanding::of` asks only whether a node has a value; the tree's re-read moves a \
-             standing between failed and poisoned, never to or from a value, and the hover on a \
-             stand-in names its reader as the document says it",
+            ".built(",
+            "`RunStanding::of` asks only whether a node built (a value, or a family evaluated \
+             once per member); the tree's re-read moves a standing between failed and poisoned, \
+             never to or from a value, and the hover on a stand-in names its reader as the \
+             document says it",
+        ),
+        (
+            "display.rs",
+            ".built(",
+            "the session box skips a drawn node that built nothing: it has no body to bound, \
+             and its row draws its own standing",
         ),
         (
             "features.rs",
