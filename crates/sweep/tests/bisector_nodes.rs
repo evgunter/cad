@@ -83,7 +83,7 @@ fn built(
     Built {
         solids: body.solids().count(),
         at_nodes: [at(nodes[0]), at(nodes[1])],
-        three_prime: topo::validate_pseudomanifold(body, &out.contacts, tol).map(|_| ()),
+        three_prime: topo::validate_pseudomanifold(body, out.contacts(), tol).map(|_| ()),
         body: body.clone(),
     }
 }
@@ -2847,7 +2847,7 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
                     // (`the_pipe_cross_builds_with_its_seams_through_the_nodes`).
                     if commutes {
                         let three_prime =
-                            topo::validate_pseudomanifold(&out.body, &out.contacts, tol);
+                            topo::validate_pseudomanifold(&out.body, out.contacts(), tol);
                         assert!(
                             three_prime.is_ok(),
                             "{cut} ({order}): tier 3′ on its own records: {:?}",
