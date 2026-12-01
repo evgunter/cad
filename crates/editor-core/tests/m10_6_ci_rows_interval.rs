@@ -866,6 +866,12 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// left the vector at every corner of its straight loops. Merged over
 /// main's re-pin of the same two lines, the neck's keys are this
 /// change's on main's tree and `plain_distance` reads this change's keys.
+///
+/// All four keys moved, and not the filter (`dropped=1` held on both),
+/// when an `Intersection` carrier's limb 2 came to be read through the
+/// within-band reader (`[ev]` PR 7898): the reader logs its answer,
+/// `within_band`, where limb 2's `ssi_hull_sup` rows stood, and its
+/// closed forms answer some carriers with no `ssi_hull_sup` row at all.
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();
