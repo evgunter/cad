@@ -638,15 +638,9 @@ fn tangent(
         })
         .collect();
     let (delta, radius_to) = match need[..] {
-        [(n1, _, g1)] => (n1 * g1, radius.get()),
-        [one, two] => two_planes(
-            (one, two),
-            (q, radius.get()),
-            faces.lever().length(),
-            file,
-            nodes[n].record,
-        )?
-        .map_err(|what| unsolved(file, planes[1].edge, what.to_owned()))?,
+        [(n1, _, g1)] => (n1 * g1, None),
+        [one, two] => two_planes((one, two), q, faces.lever().length(), file, nodes[n].record)?
+            .map_err(|what| unsolved(file, planes[1].edge, what.to_owned()))?,
         _ => {
             return Err(unsolved(
                 file,
@@ -657,22 +651,27 @@ fn tangent(
     };
     // Square to the axis, so the move is a translation across it.
     let delta = delta - line.dir.get() * delta.dot(line.dir.get());
-    // The moved cylinder's radius is a new number where the planes are
-    // parallel, so its witness is minted here.
-    let moved = file.derived_radius(radius_to).ok_or_else(|| {
-        unsolved(
-            file,
-            edge,
-            "a cylinder whose tangency leaves it no radius the file's band reads positive"
-                .to_owned(),
-        )
-    })?;
+    // The radius is a new number only between two parallel planes, and
+    // is minted there as every radius the import holds is, on the file's
+    // band; any other move carries the witness the cylinder has.
+    let moved = match radius_to {
+        None => *radius,
+        Some(to) => file.derived_radius(to).map_err(|_| {
+            unsolved(
+                file,
+                edge,
+                "a cylinder between two parallel planes too close for the file's band to read \
+                 its radius positive"
+                    .to_owned(),
+            )
+        })?,
+    };
     Ok((
         Surface::Cylinder {
             frame: cylinder_frame.with_origin(origin + delta),
             radius: moved,
         },
-        delta.norm() + (radius_to - radius.get()).abs(),
+        delta.norm() + (moved.get() - radius.get()).abs(),
     ))
 }
 
@@ -683,7 +682,7 @@ type Offset = (Vec3<f64>, f64, f64);
 
 /// **A cylinder tangent to two planes**, each as its unit normal, its
 /// level along it and the axis's offset `g` from where it stands its
-/// radius from it: the axis's translation and the radius it takes. The
+/// radius from it: the axis's translation and the radius it takes where that is a new one. The
 /// two planes' parallelism is read at the file's band over `lever`, the
 /// cylinder's faces' reach ([`STEP_SNAP_PARALLEL`]): crossing, the axis
 /// moves to where the two offsets meet, its radius kept; parallel, the
@@ -692,11 +691,11 @@ type Offset = (Vec3<f64>, f64, f64);
 /// the arm does not solve.
 fn two_planes(
     ((n1, c1, g1), (n2, c2, g2)): (Offset, Offset),
-    (q, radius): (Point3<f64>, f64),
+    q: Point3<f64>,
     lever: f64,
     file: FileBand,
     record: u64,
-) -> Result<Result<(Vec3<f64>, f64), &'static str>, StepImportError> {
+) -> Result<Result<(Vec3<f64>, Option<f64>), &'static str>, StepImportError> {
     let parallel = n1.cross(n2).norm() * lever;
     Ok(match file.read(STEP_SNAP_PARALLEL, parallel) {
         Read::Apart => {
@@ -704,7 +703,7 @@ fn two_planes(
             let det = n1.cross(n2).norm().powi(2);
             let x = (g1 - c * g2) / det;
             let y = (g2 - c * g1) / det;
-            Ok((n1 * x + n2 * y, radius))
+            Ok((n1 * x + n2 * y, None))
         }
         Read::InBand => {
             return Err(file.refused(record, file.ambiguous(STEP_SNAP_PARALLEL, parallel)));
@@ -715,7 +714,7 @@ fn two_planes(
             let at = n1.dot(q - Point3::origin());
             let c2 = if n1.dot(n2) < 0.0 { -c2 } else { c2 };
             between_planes(at, (c1, c2), file, record)?
-                .map(|(shift, radius_to)| (n1 * shift, radius_to))
+                .map(|(shift, radius_to)| (n1 * shift, Some(radius_to)))
                 .ok_or(
                     "a cylinder tangent to two parallel planes whose axis does not lie between \
                      them",
@@ -975,54 +974,30 @@ mod tests {
         let file = FileBand::test(1e-5);
         let (y, x) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
         let at = |y: f64| Point3::new(0.0, y, 0.0);
-        let (delta, radius) = two_planes(
-            ((y, 0.0, 3e-6), (x, 0.0, 0.0)),
-            (at(1.0), 1.0),
-            1.0,
-            file,
-            7,
-        )
-        .unwrap()
-        .unwrap();
+        let (delta, radius) = two_planes(((y, 0.0, 3e-6), (x, 0.0, 0.0)), at(1.0), 1.0, file, 7)
+            .unwrap()
+            .unwrap();
         assert!(
-            (delta - y * 3e-6).norm() < 1e-15 && radius == 1.0,
+            (delta - y * 3e-6).norm() < 1e-15 && radius.is_none(),
             "crossing: the offset along its own plane's normal: {delta:?}"
         );
         let down = Vec3::new(0.0, -1.0, 0.0);
         assert_eq!(
-            two_planes(
-                ((y, 0.0, 0.0), (down, -2.0, 0.0)),
-                (at(0.75), 1.0),
-                1.0,
-                file,
-                7
-            )
-            .unwrap()
-            .map(|(d, r)| (d.y, r)),
-            Ok((0.25, 1.0)),
+            two_planes(((y, 0.0, 0.0), (down, -2.0, 0.0)), at(0.75), 1.0, file, 7)
+                .unwrap()
+                .map(|(d, r)| (d.y, r)),
+            Ok((0.25, Some(1.0))),
             "parallel, the axis between: the mid-plane and half the spacing"
         );
         assert!(
-            two_planes(
-                ((y, 0.0, 0.0), (down, -2.0, 0.0)),
-                (at(3.0), 1.0),
-                1.0,
-                file,
-                7
-            )
-            .unwrap()
-            .is_err(),
+            two_planes(((y, 0.0, 0.0), (down, -2.0, 0.0)), at(3.0), 1.0, file, 7)
+                .unwrap()
+                .is_err(),
             "parallel, the axis beside both: no arm"
         );
         let tilt = 5e-5_f64;
         let near = Vec3::new(tilt.sin(), -tilt.cos(), 0.0);
-        match two_planes(
-            ((y, 0.0, 0.0), (near, -2.0, 0.0)),
-            (at(1.0), 1.0),
-            1.0,
-            file,
-            7,
-        ) {
+        match two_planes(((y, 0.0, 0.0), (near, -2.0, 0.0)), at(1.0), 1.0, file, 7) {
             Err(StepImportError::Interpretation {
                 id,
                 refusal: crate::interpret::Refusal::Ambiguous { reading, .. },
