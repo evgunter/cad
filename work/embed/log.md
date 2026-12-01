@@ -826,3 +826,25 @@ The one review of PR 7974 at `cd33db2942` approves with fixes: one MAJOR, four M
 PR 7983 merged at 11:06Z, main `c0481a7a44`, on local runs (its body lists them per head). The last of them, by a second merge lane on main `b43f7f4660`: gates 0 with nothing re-taken, the 410 embedding rows green with no verdict or receipt moved, topo's and sweep's fast sets 7,437 of 7,437. Not in hand at the merge and read after it: the tour's tests, the tour walk against bare main's, the per-row timing against bare main, and the hosted run on main. A red in any of them that is the landing's is fixed first.
 
 PRs 7666 (verdict-read) and 7974 (stuck-typing) are retargeted to main. EMBED's slate after the landing and the cone cut: verdict-read with its cost fix (code-final at `a60dc87b17`, mutants running), near-run (merging that head), stuck-typing (fix pass after its review), and four open P1 rows on levers and margins.
+
+## 2026-12-01 11:10Z: two design rows go to designers; two more wait on the units in flight (EMBED orchestrator)
+
+With the third landing in, EMBED's open P1 rows not in flight are four, and none is a unit a lane can simply build:
+
+- `the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous`: a question about ratified text (`[topology.tiers]`), so it is Ev's after designers. Dispatched now, two designers (draw bytes on `analysis/design-fork/the-verifier-reads-a-separation-inside-the-band`).
+- `a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it`: its own text ends in a design question (one reading of a vertex at the lift, or one home for the by-key readers), and the answer reaches EMBEDWALK's and PCERT's ground, so it is weighed as a fork. Dispatched now, two designers (`analysis/design-fork/a-vertexs-reading-on-an-edge`). Both rows are marked `design: true`.
+- `the-departure-is-levered-at-the-reach-alone-where-check-4-folds-the-faces-curvature-arms` (design) waits for verdict-read to land: that unit makes the question read tier 3's class from the verdict, which may answer the row or change its question. Weighing it before would be weighing a tree that is about to change.
+- `five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep` (H) waits for near-run, which settles what the lever beside a shared cell is; its five sites are re-read against that.
+
+The problem statements are `briefs/design-verifier-band.md` and `briefs/design-vertex-reading.md` on `embed/w3-briefs` (`89db5af8b2`); each states the problem and where to look, no candidate answers.
+
+## 2026-12-01 12:21Z: the third landing's post-merge read (EMBED orchestrator)
+
+What was not in hand when PR 7983 merged is in now, all on the landing's head against bare main `f6c5a0733d`.
+
+- **Tour walk** (85 bodies, release, ε 1e-9): no verdict moves, 82 of 85 hold on both trees, the three that do not are the bench bodies on both. Eighteen receipts move, all on `Embedded` bodies with candidates unchanged: sixteen are the bodies corner-pieces moved on its own head with the same numbers (the impellers 15 to 17% fewer splits, `crosslap_glued` 136 to 184), and `rocker` and `lily_bud_c` move by a few splits with the rest of the landing.
+- **The tour's tests** as CI runs them: 97 of 97. The nightly-only `eps_regression::tour_runs_green_at_eps_1e_6` is red on bare main with the same panic (SECTCONE's row on the lily lantern's weld).
+- **Fast-set timing:** of 54 candidate rows re-run alone on both trees, none moved materially. The 49 fast-set rows the landing added were each timed alone in the gate's profile by a second lane: the slowest is 0.213 s (`a_flush_union_mirrored_across_a_generic_plane_holds`), ten are between 0.115 and 0.213 s, the rest at 0.036 s or under; none is at the 0.25 s bar for an added row, so none moved. Those are local readings, and the top row is within a fifth of the bar: the nightly's drift check is what names it if a hosted runner reads it over.
+- **Hosted CI:** lint and the app tests passed on the PR's head; the kernel test job was cancelled by my own push of the last merge of main minutes before I merged. The first hosted kernel run of the landing's rows is the nightly's.
+
+**Two things for the standing list.** A message sent to a lane that is polling a detached batch at the lower priority is not read until the batch ends: two lanes ran an hour on rulings they had not received, one of them taking mutants on a tree that was about to be merged over. A ruling that changes what a lane does goes at the interrupting priority; the batch survives it. And a timing is quoted with its build profile: an unoptimized 382 s against an optimized 71 s for one row read as a fivefold regression for an hour.
