@@ -149,6 +149,24 @@ impl CarryRefusal {
         }
     }
 
+    /// The refusal with the input cell `label` named `named`: a carry
+    /// that keyed a record's cell apart by a label names it as it is.
+    pub(in crate::boolean) fn relabelled(mut self, label: Cell, named: Cell) -> Self {
+        let name = |c: &mut Cell| {
+            if *c == label {
+                *c = named;
+            }
+        };
+        match &mut self {
+            Self::Unmapped { cell, .. } => name(cell),
+            Self::Unread { cells, .. } | Self::MintedMeeting { cells, .. } => {
+                cells.iter_mut().for_each(name);
+            }
+            Self::Pair { .. } | Self::Parted { .. } | Self::Stale { .. } => {}
+        }
+        self
+    }
+
     /// The refusal with its record index `index`.
     pub(crate) fn renumbered(mut self, index: u32) -> Self {
         match &mut self {

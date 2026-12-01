@@ -525,24 +525,33 @@ where
             vals,
             tol,
         ),
-        Node::Split { target, tool } => wire_split(
-            &crate::verbs::split::split(),
-            id,
-            (target.read, at(O::Target, target.read)?),
-            (
-                pose::eval_posed(doc, unprojected, O::Tool, *tool, env.lane.params, tol)?,
-                *tool,
-            ),
-            (doc, results),
-            tol,
-        ),
-        Node::Mirror { body, plane } => wire_mirror(
-            body.read,
-            at(O::Body, body.read)?,
-            pose::eval_posed(doc, unprojected, O::Plane, *plane, env.lane.params, tol)?,
-            results,
-            tol,
-        ),
+        Node::Split { target, tool } => {
+            let of = at(O::Target, target.read)?;
+            let posed = pose::eval_posed(doc, unprojected, O::Tool, *tool, env.lane.params, tol)?;
+            // The cut lies on the plane, so its faces move with the plane
+            // at the target's points: the turn once over.
+            let o = posed_origin(&posed, tol)?;
+            let reach = copy_reach(results, of, band(tol)?).map(|r| r + o);
+            carries_datums(doc, unprojected, *tool, reach, false, tol)?;
+            wire_split(
+                &crate::verbs::split::split(),
+                id,
+                (target.read, of),
+                (posed, *tool),
+                (doc, results),
+                tol,
+            )
+        }
+        Node::Mirror { body, plane } => {
+            let of = at(O::Body, body.read)?;
+            let posed = pose::eval_posed(doc, unprojected, O::Plane, *plane, env.lane.params, tol)?;
+            // A reflection moves its image by twice the plane's tilt
+            // times the offset: the turn twice over.
+            let o = posed_origin(&posed, tol)?;
+            let reach = copy_reach(results, of, band(tol)?).map(|r| r + o);
+            carries_datums(doc, unprojected, *plane, reach, true, tol)?;
+            wire_mirror(body.read, of, posed, results, tol)
+        }
         Node::Subtract { from, tool } => {
             let each = project_each(&[(O::From, from.read)])?;
             let ra = each[0].as_ref().unwrap_or(unprojected);
@@ -594,10 +603,11 @@ where
                 unprojected,
                 id,
                 constraints,
-                reach,
+                FoldAs::Carries(reach),
                 env,
                 tol,
-            )?;
+            )?
+            .motion;
             wire_place(id, (of, source.read, values), placed.as_ref(), tol)
                 .map(|out| out.moved(placed))
         }
@@ -648,13 +658,28 @@ where
             let own: Results<T> = BTreeMap::from([(
                 id,
                 NodeResult::Ok(super::NodeValue::scratch(OpOut::plain(
-                    ValuePayload::Datum(RigidMotion::identity()),
+                    ValuePayload::Datum(crate::mate::DatumFrame::new(
+                        RigidMotion::identity(),
+                        None,
+                        Vec::new(),
+                    )),
                     names::empty(),
                 ))),
             )]);
-            let placed = fold_with(doc, &own, unprojected, id, constraints, Ok(0.0), env, tol)?;
+            let folded = fold_with(
+                doc,
+                &own,
+                unprojected,
+                id,
+                constraints,
+                FoldAs::Datum,
+                env,
+                tol,
+            )?;
+            let placed = folded.motion;
             let frame = placed.unwrap_or_else(RigidMotion::identity);
-            Ok(OpOut::plain(ValuePayload::Datum(frame), names::empty()).moved(placed))
+            let datum = crate::mate::DatumFrame::new(frame, folded.own, folded.passed);
+            Ok(OpOut::plain(ValuePayload::Datum(datum), names::empty()).moved(placed))
         }
         Node::InstantiatePart {
             doc_ref,
@@ -670,11 +695,69 @@ where
             // so the copy is all its reads need.
             let own: Results<T> =
                 BTreeMap::from([(id, NodeResult::Ok(super::NodeValue::scratch(unplaced)))]);
-            let placed = fold_with(doc, &own, unprojected, id, constraints, reach, env, tol)?;
+            let placed = fold_with(
+                doc,
+                &own,
+                unprojected,
+                id,
+                constraints,
+                FoldAs::Carries(reach),
+                env,
+                tol,
+            )?
+            .motion;
             let out = wire_instantiate_part(id, doc_ref, interface, placed, env, tol)?;
             Ok(out.moved(placed))
         }
     }
+}
+
+/// **A reader carrying what reaches `reach` from its space's origin
+/// through the datums `read` reads** (`[placement.datums]`): each
+/// datum's chart decided where the reader uses its turn
+/// ([`pose::datum_charts`]), twice over for a reader that `reflects`.
+/// A reach not in hand is the reader's body's, carried through the turn.
+///
+/// # Errors
+///
+/// A datum's chart refusing over that reach.
+fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    results: &Results<T>,
+    read: crate::pose::RoleRead<crate::VarId>,
+    reach: Result<f64, crate::mate::LeverRefusal>,
+    reflects: bool,
+    tol: Tol,
+) -> Result<(), NodeErrorKind> {
+    use crate::mate::LeverRefusal;
+    let charts = pose::datum_charts(doc, results, read);
+    if charts.is_empty() {
+        return Ok(());
+    }
+    let reach = reach.map_err(|refusal| match refusal {
+        LeverRefusal::Shape { shape, refusal } => LeverRefusal::Carried { shape, refusal },
+        other => other,
+    });
+    let b = band(tol)?;
+    charts.into_iter().try_for_each(|chart| {
+        let chart = if reflects { chart.doubled() } else { chart };
+        chart.carries(reach.clone(), geom_core::linalg::Point3::origin(), b, tol)
+    })
+}
+
+/// **How far a pose stands from its space's origin**: its point, its
+/// line's or its plane's foot, its frame's origin.
+///
+/// # Errors
+///
+/// As [`pose::Posed::in_its_space`].
+fn posed_origin<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    posed: &pose::Posed<T>,
+    tol: Tol,
+) -> Result<f64, NodeErrorKind> {
+    let o = crate::mate::solve::pose_origin(&posed.clone().in_its_space(band(tol)?)?)
+        - geom_core::linalg::Point3::origin();
+    Ok(crate::mate::SolveScalar::upper(o.norm()))
 }
 
 /// **A construction's value in the second computing frame**, where the
@@ -778,11 +861,13 @@ fn body_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// the edit door checked and evaluation refuses a node a re-target left
 /// otherwise before it runs ([`NodeErrorKind::SpaceMismatch`]). Answers
 /// the copy's motion in its target space's coordinates (`None` for the
-/// identity bundle, the one placement placed by no map).
+/// identity bundle, the one placement placed by no map), and for a datum
+/// the charts it leaves to its readers.
 ///
 /// # Errors
 ///
-/// [`NodeErrorKind::Mate`] with the bundle's fault.
+/// [`NodeErrorKind::Mate`] with the bundle's fault, or with a fault of
+/// the chart of a datum its reads carry.
 #[allow(clippy::too_many_arguments)]
 fn fold_with<T>(
     doc: &crate::doc::Doc<ProfileProgram>,
@@ -790,10 +875,10 @@ fn fold_with<T>(
     to_results: &Results<T>,
     id: RecipeNodeId,
     constraints: &[crate::mate::Constraint],
-    reach: Result<f64, crate::mate::LeverRefusal>,
+    fold: FoldAs,
     env: &OpEnv<'_, T>,
     tol: Tol,
-) -> Result<Option<RigidMotion<T>>, NodeErrorKind>
+) -> Result<FoldOut<T>, NodeErrorKind>
 where
     T: topo::AtRestPolicy + crate::mate::SolveScalar,
 {
@@ -806,6 +891,8 @@ where
     // Each mate's two poses and its orientation: what the chart of the
     // one mate fixing a direction reads.
     let mut charted = Vec::new();
+    // The datums' charts the target-side reads hold.
+    let mut passed = Vec::new();
     for c in constraints {
         let mate = MateRef::new(id, c.id);
         let m = match &c.kind {
@@ -830,6 +917,17 @@ where
                                     refusal: Box::new(super::NodeRefusal::from(kind)),
                                 })
                             })?;
+                        // A spin about a line a datum's turn carries
+                        // moves a point by twice its offset times the
+                        // tilt.
+                        let charts = pose::datum_charts(doc, to_results, read);
+                        passed.extend(charts.into_iter().map(|chart| {
+                            if v.coord.is_slide() {
+                                chart
+                            } else {
+                                chart.doubled()
+                            }
+                        }));
                         Some(crate::mate::value::heading_of(
                             &crate::mate::solve::tightened(pose),
                         ))
@@ -863,6 +961,7 @@ where
         let to = pose::eval_pose(doc, to_results, seat(MateSide::To), m.to, params, tol)
             .map_err(|kind| unevaluated(MateSide::To, kind))?;
         let to = crate::mate::solve::tightened(to);
+        passed.extend(pose::datum_charts(doc, to_results, m.to));
         charted.push((
             mate,
             on.clone(),
@@ -877,58 +976,153 @@ where
         // The identity bundle places by no map, once the rule has
         // admitted it.
         crate::mate::solve::solve_bundle(id, &equations, &mates, &values, None, None)?;
-        return Ok(None);
+        return Ok(FoldOut {
+            motion: None,
+            own: None,
+            passed,
+        });
     }
+    // Every lever this fold forms refuses naming its first mate, or its
+    // first value reading a line.
+    let first = mates.first().map(|m| m.mate).or_else(|| {
+        values
+            .iter()
+            .find(|v| v.line.is_some())
+            .or(values.first())
+            .map(|v| v.value)
+    });
+    let unleverable = |refusal| {
+        fault(MateFault::Unleverable {
+            mate: first.unwrap_or_else(|| unreachable!("a lever is formed for a mate or a value")),
+            refusal: Box::new(refusal),
+        })
+    };
+    // The read lines' farthest foot from the origin.
+    let lines = values
+        .iter()
+        .filter_map(|v| v.line)
+        .map(|line| {
+            let o = line.foot() - geom_core::linalg::Point3::origin();
+            crate::mate::SolveScalar::upper(o.norm())
+        })
+        .fold(0.0_f64, f64::max);
     // The chart of the one mate fixing a direction, read only where a
-    // value is charted on it.
+    // value is charted on it: a copy's decided over its reach; a datum's
+    // minted over the session box's, its pole verdict alone, and left to
+    // its readers (`[placement.datums]`).
     let mut chart = None;
-    if !mates.is_empty() {
-        let reach = reach.clone().map_err(|refusal| {
-            fault(MateFault::Unleverable {
-                mate: mates[0].mate,
-                refusal: Box::new(refusal),
-            })
-        })?;
-        let arm = crate::mate::solve::bundle_arm(reach, &mates, &values).map_err(|f| fault(*f))?;
-        for (mate, on, to, to_flipped, orient) in charted.iter().filter(|_| !values.is_empty()) {
-            if let Some(found) =
+    let mut own = None;
+    let carried_arm = match &fold {
+        FoldAs::Carries(reach) if !mates.is_empty() => Some(
+            crate::mate::solve::bundle_arm(reach.clone().map_err(unleverable)?, &mates, &values)
+                .map_err(|f| fault(*f))?,
+        ),
+        _ => None,
+    };
+    for (mate, on, to, to_flipped, orient) in charted.iter().filter(|_| !values.is_empty()) {
+        let found = match carried_arm {
+            Some(arm) => {
                 crate::mate::value::Chart::of(*mate, on, to, *to_flipped, *orient, arm, b, tol)?
-            {
-                chart = Some(found);
-                break;
             }
+            None => {
+                let slides = values.iter().filter(|v| v.coord.is_slide()).map(|v| v.by);
+                let reach = crate::mate::value::selection_reach(to, slides);
+                let arm = crate::mate::solve::bundle_arm(reach, &mates, &values)
+                    .map_err(|f| fault(*f))?;
+                // Its settle's verdicts (its slides' span and
+                // independence) stay levered over its own bundle
+                // (`work/formwords/a-datums-settle-decides-its-slides-alone.md`).
+                let settle =
+                    crate::mate::solve::bundle_arm(0.0, &mates, &values).map_err(|f| fault(*f))?;
+                let found = crate::mate::value::Chart::selected_of(
+                    *mate,
+                    on,
+                    to,
+                    *to_flipped,
+                    *orient,
+                    arm,
+                    b,
+                    crate::mate::value::DATUM_SELECTION_POLE,
+                )?
+                .map(|chart| chart.settled_over(settle));
+                if found.is_some() {
+                    own = Some(crate::mate::value::DatumChart::new(
+                        *mate,
+                        (on.clone(), to.clone()),
+                        *to_flipped,
+                        *orient,
+                        values.clone(),
+                    ));
+                }
+                found
+            }
+        };
+        if found.is_some() {
+            chart = found;
+            break;
         }
     }
     // A bundle with no mate reading a direction decides its slides over
-    // the copy's reach and the read lines' distances from the origin.
+    // the copy's reach and the read lines' distances from the origin; a
+    // datum's slides are carried by nothing of its own.
     let lever = if mates.is_empty() && values.iter().any(|v| v.line.is_some()) {
-        let first = values.iter().find(|v| v.line.is_some()).map(|v| v.value);
-        let unleverable = |refusal| {
-            fault(MateFault::Unleverable {
-                mate: first.unwrap_or_else(|| unreachable!("a value reads a line")),
-                refusal: Box::new(refusal),
-            })
+        let carried = match &fold {
+            FoldAs::Carries(reach) => reach.clone(),
+            FoldAs::Datum => Ok(0.0),
         };
-        let datum = values
-            .iter()
-            .filter_map(|v| v.line)
-            .map(|line| {
-                let o = line.foot() - geom_core::linalg::Point3::origin();
-                crate::mate::SolveScalar::upper(o.norm())
-            })
-            .fold(0.0_f64, f64::max);
-        let arm =
-            crate::mate::coset::Arm::of(reach.map_err(unleverable)?, datum).map_err(unleverable)?;
+        let arm = crate::mate::coset::Arm::of(carried.map_err(unleverable)?, lines)
+            .map_err(unleverable)?;
         Some((arm, b))
     } else {
         None
     };
-    match crate::mate::solve::solve_bundle(id, &equations, &mates, &values, chart, lever)? {
-        // Every placement is the motion its solve composed, at every value
-        // and in every lane: nothing re-derives its rigidity.
-        crate::mate::solve::Folded::Chained(motion)
-        | crate::mate::solve::Folded::Pinned(motion) => Ok(Some(motion)),
+    // A copy carries what its reads of datums use their turns at: its
+    // own points, about its target space's origin.
+    let passed = crate::mate::value::distinct(passed);
+    if let FoldAs::Carries(reach) = &fold
+        && !passed.is_empty()
+    {
+        let arm = crate::mate::solve::arm_of(
+            reach.clone().map_err(unleverable)?,
+            mates.iter().map(|m| (&m.on, &m.to)),
+            &values,
+        )
+        .map_err(unleverable)?;
+        let origin = geom_core::linalg::Point3::origin();
+        for chart in &passed {
+            chart.carries(Ok(arm.get() + lines), origin, b, tol)?;
+        }
     }
+    let motion =
+        match crate::mate::solve::solve_bundle(id, &equations, &mates, &values, chart, lever)? {
+            // Every placement is the motion its solve composed, at every
+            // value and in every lane: nothing re-derives its rigidity.
+            crate::mate::solve::Folded::Chained(motion)
+            | crate::mate::solve::Folded::Pinned(motion) => motion,
+        };
+    Ok(FoldOut {
+        motion: Some(motion),
+        own,
+        passed,
+    })
+}
+
+/// **How a placement's fold decides its chart** ([`fold_with`]).
+enum FoldAs {
+    /// A copy, reaching this far from its space's origin: its chart, and
+    /// those of the datums its reads hold, decided over it.
+    Carries(Result<f64, crate::mate::LeverRefusal>),
+    /// A datum, which carries nothing: its turn minted over the session
+    /// box, its chart and those of the datums it reads passed on.
+    Datum,
+}
+
+/// **What a placement's fold answers**: the copy's motion, and a
+/// datum's own chart and those its reads pass on to it.
+struct FoldOut<T: geom_core::Real> {
+    motion: Option<RigidMotion<T>>,
+    own: Option<crate::mate::value::DatumChart<T>>,
+    passed: Vec<crate::mate::value::Pending<T>>,
 }
 
 /// ASM-2A D-3: materialize an instance through the shipped doors.
@@ -2557,7 +2751,7 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
                 params,
                 tol,
             )?;
-            poses.push((index, posed));
+            poses.push((index, var, posed));
             continue;
         }
         let (read, kind) = off_cell.map_or((var, None), |(cell, kind)| (cell, Some(kind)));
@@ -2594,8 +2788,35 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     let b = band(tol)?;
+    // A datum's chart a pose reference reads is decided over the farthest
+    // either reference reaches from the space's origin: a measure reads
+    // the turn where it reads the other reference.
+    let reach = {
+        let cells = cells
+            .iter()
+            .map(|&(index, at, ..)| copy_reach(results_at(index), at, b));
+        let poses = poses.iter().map(|(_, _, posed)| posed_origin(posed, tol));
+        cells
+            .chain(
+                poses
+                    .collect::<Result<Vec<_>, NodeErrorKind>>()?
+                    .into_iter()
+                    .map(Ok),
+            )
+            .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r)))
+    };
+    for (index, var, _) in &poses {
+        carries_datums(
+            doc,
+            results_at(*index),
+            crate::pose::RoleRead::plain(*var),
+            reach.clone(),
+            false,
+            tol,
+        )?;
+    }
     let mut posed = Vec::with_capacity(poses.len());
-    for (index, read) in poses {
+    for (index, _, read) in poses {
         let value = match computing {
             Some(computing) => read.read_into(computing.frame(), b)?,
             None => read.in_its_space(b)?,
