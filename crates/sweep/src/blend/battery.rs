@@ -1986,8 +1986,11 @@ pub fn run_battery_for<T: Decide + Bounds>(
     let body = req.body;
     let r = req.size;
     let rolling_ball = matches!(kind, BlendKind::Fillet);
-    // Resolve first: this is where the support pairs are enumerated,
-    // so an out-of-scope pair refuses before any margin is taken.
+    // Resolve first, in request order: each link's wedge, its pair's
+    // row in the arm table, its ball's room and its arm, before the
+    // next link is read. So a pair no arm covers refuses before any
+    // predicate below is asked of any link, and after whatever an
+    // earlier link's own resolution refuses.
     // A smooth seam is left as it is: it joins no chain, and every
     // later predicate reads the request without it.
     let mut links = Vec::with_capacity(req.edges.len());
