@@ -664,6 +664,10 @@ mod tests {
     /// vertices' reach would serve it as smooth. The body is not valid:
     /// the plane side is bounded by the cylinder's arcs. It is the reach's
     /// two bounds that it holds to the door, as no body of the suites does.
+    /// It is built on the Euler fixtures because no public door was found
+    /// to build the pose: the sketch door refuses it as a touch, the
+    /// boolean's D-flat reads the flat tangent, and a conical cap is capped
+    /// by its curvature arm.
     #[test]
     fn a_wedge_in_band_at_its_vertices_and_past_it_at_its_faces_straddles() {
         let tol = Tol::witness();
