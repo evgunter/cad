@@ -1732,8 +1732,8 @@ impl Doc {
     /// One action: if `body` or the block raises, or the kernel refuses
     /// the binder or its yields (`EditError` `index`, `yields`,
     /// `slot_var_kind`), the document is as it was and the error
-    /// propagates. A binder that yields nothing refuses at evaluation
-    /// (`yields_nothing`); an assertion is its own yield.
+    /// propagates. A binder that yields nothing is refused there too
+    /// (`yields`); an assertion is its own yield.
     #[pyo3(signature = (domain, body=None, *, name=None))]
     fn each<'py>(
         slf: &Bound<'py, Self>,
@@ -5165,8 +5165,8 @@ impl DocEdit {
     /// order: `binder` is the binder's first index, and each of `yields`
     /// a variable inside it — a pattern's copy, `Doc.output(row, 0)` —
     /// that every reader outside reads as a family, one member per value
-    /// of the binder's indices. A binder that yields nothing refuses at
-    /// evaluation (`yields_nothing`).
+    /// of the binder's indices. A binder that yields nothing is refused
+    /// at the edit door (`EditError` `yields`).
     ///
     /// Refuses typed (`yields`) an index that opens no binder
     /// (`not_a_binder`), a yield that is an index (`yield_is_index`), is

@@ -23,7 +23,7 @@ from pncad import (
     m,
 )
 
-from test_part_select import box, mass_of, refusal, still
+from test_part_select import box, mass_of, still
 from test_pattern import COUNT, PITCH, slab, z_axis
 
 
@@ -40,7 +40,7 @@ class TheBinderDoor(unittest.TestCase):
         cube = box(doc)
         family = doc.each(COUNT, lambda k: row(doc, k, cube))
         ev = evaluate(doc)
-        self.assertEqual(ev.value(family).kind, "instances")
+        self.assertEqual(ev.value(family).kind, "family")
         self.assertEqual([at for at, _ in ev.value(family).members()], [[0], [1], [2]])
         self.assertIsNotNone(doc.var(VarName("k")), "the binder's index is named k")
 
@@ -55,7 +55,7 @@ class TheBinderDoor(unittest.TestCase):
             # Inside the binder the row is the member itself.
             cut = doc.insert(Node.subtract(copies, cube))
         ev = evaluate(doc)
-        self.assertEqual(ev.value(cut).kind, "instances")
+        self.assertEqual(ev.value(cut).kind, "family")
         self.assertEqual(len(ev.value(cut).members()), COUNT)
         # The row stands inside the binder and is no yield, so a reader
         # outside is refused.
@@ -97,13 +97,17 @@ class TheBinderDoor(unittest.TestCase):
         self.assertIsNone(doc.var(VarName("k")))
         self.assertIsNone(doc.output(inserted[0]))
 
-    def test_a_binder_that_yields_nothing_refuses_at_evaluation(self):
+    def test_a_binder_that_yields_nothing_is_refused_at_the_door(self):
+        """A binder whose block answers nothing yields nothing: the edit
+        door refuses it, and the document is as it was."""
         doc = Doc()
         cube = box(doc)
         inserted = []
-        answered = doc.each(COUNT, lambda k: inserted.append(row(doc, k, cube)))
-        self.assertIsNone(answered)
-        self.assertEqual(refusal(self, doc, inserted[0]), "yields_nothing")
+        with self.assertRaises(EditError) as caught:
+            doc.each(COUNT, lambda k: inserted.append(row(doc, k, cube)))
+        self.assertEqual(caught.exception.variant, "yields")
+        self.assertIsNone(doc.var(VarName("k")), "the index went with the body")
+        self.assertIsNone(doc.output(inserted[0]), "and the row with it")
 
     def test_a_reader_of_two_binders_is_refused(self):
         doc = Doc()

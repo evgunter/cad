@@ -4121,7 +4121,7 @@ class DocEdit:
         order: `binder` is its first index, each of `yields` a variable
         inside it (a pattern's copy, `Doc.output(row, 0)`) that every
         reader outside reads as a family. A binder that yields nothing
-        refuses at evaluation (`yields_nothing`).
+        is refused at the edit door (`EditError` `yields`).
 
         Refuses typed (`yields`) an index that opens no binder
         (`not_a_binder`), a yield that is an index (`yield_is_index`), is
@@ -4390,7 +4390,7 @@ class Doc:
         (`with doc.each(n) as k:`) whose yields are its ends. One
         action: a raise, or a refusal (`index`, `yields`,
         `slot_var_kind`), leaves the document as it was. A binder that
-        yields nothing refuses at evaluation (`yields_nothing`)."""
+        yields nothing is refused there too (`yields`)."""
     @overload
     def each(
         self,
