@@ -2,10 +2,11 @@
 id: main-red-two-kernel-tests-broken-by-the-records-merge
 kind: issue
 title: Main red: two topo kernel tests broken by the embed/records merge (boolean_reduce doctests call finish on a Body; a rows file reads the public surface door)
-status: open
+status: closed
 opened: 2026-12-01
 priority: P1
 cost: E
+closed: 2026-12-01
 ---
 
 
@@ -31,3 +32,17 @@ lane that owes the fix is EMBED's.
 
 Every PR whose diff selects the topo kernel job inherits both reds until
 this lands; VGEOM annotated PR 7943 with this row.
+
+## Closing note (2026-12-01, the records lane)
+
+Both fixed on `embed/records`, on main `f186250ab3`.
+
+1. The two doc examples of `boolean_reduce` build their operand as the
+   crate's callers do, `topo::finish(topo::Built::of(Body::<f64>::new()), …)`.
+   Cause: main added those doctests while the lane was stopped, and the
+   merge's run list held no `cargo test --doc`.
+2. The row's cap filter reads each face through `Body::face` and its
+   resolved view's `surface()`. Cause: `live.rs`'s guard scans the crate's
+   source for the public surface door, it is in the slow set, and the row
+   file written on 30 November was new source that no run of that guard
+   saw.
