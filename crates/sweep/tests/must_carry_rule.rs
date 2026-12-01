@@ -822,7 +822,7 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
             Vec3::new(pr(0.0), pr(0.0), pr(1.0)),
             Vec3::new(pr(1.0), pr(0.0), pr(0.0)),
         ),
-        radius: pr(MERIDIAN_R),
+        radius: geom::Radius::fixture(pr(MERIDIAN_R), geom_core::Tol::witness()),
     };
     let plane = Surface::Plane {
         frame: geom::Frame::new(

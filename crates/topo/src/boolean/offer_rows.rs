@@ -112,9 +112,6 @@ enum Because {
     /// where it is a defect, F3 where it offers no tolerance and nothing
     /// smaller passes.
     Refuses(&'static str),
-    /// It refuses as the join's invariant break with this `what`, so a
-    /// different desync turns the row red.
-    Desyncs(&'static str),
     /// It refuses at the germ mint's march of the pair's section, whose
     /// refusal says this, so a refusal of the classification (the same
     /// `GermSectionUnbuilt`) turns the row red.
@@ -1229,33 +1226,6 @@ fn pierced_torus(major: f64, minor: f64) -> Result<(), BooleanError> {
         .map_err(|refusal| BooleanError::of_pierced_normal(refusal, Operand::B, st.face))
 }
 
-/// The section door's reading of a germ site on the coaxial pair of a
-/// cylinder of radius `cyl` and a sphere of radius `sph` on one axis,
-/// as the germ mint reads it.
-fn coaxial_frame(cyl: f64, sph: f64) -> Result<(), BooleanError> {
-    let c = geom::Surface::Cylinder {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: geom::Radius::fixture(cyl, geom_core::Tol::witness()),
-    };
-    let s = geom::Surface::Sphere {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: geom::Radius::fixture(sph, geom_core::Tol::witness()),
-    };
-    // On the upper circle, `z = √(R² − r²)`, where the sphere meets the
-    // wall; a sphere too small to meet it has no such point, and the
-    // site stands where the wall's would.
-    let z = (sph * sph - cyl * cyl).max(0.0).sqrt();
-    section_site(&c, &s, Point3::new(cyl, 0.0, z))
-}
-
 /// **The germ mint's reading of the site `site` on the section of `c`
 /// and `s`**: the pair classified, carried through the march's lane,
 /// and the site's foot on it ([`geom_brep::CarriedSection::site`]).
@@ -2074,9 +2044,6 @@ fn every_withdrawn_tolerance_stays_withdrawn() {
         let below = run(&row(&case), eps);
         let met = match (&below, because) {
             (Outcome::Refused { key, .. }, Because::Refuses(want)) => key == want,
-            (Outcome::Refused { key, text, .. }, Because::Desyncs(what)) => {
-                key == "JoinDesync" && text.contains(what)
-            }
             (Outcome::Refused { key, text, .. }, Because::MarchRefuses(what)) => {
                 key == "GermSectionUnbuilt" && text.contains(what)
             }

@@ -807,7 +807,7 @@ fn a_circle_near_a_pole_the_general_lane_cannot_image_ends_not_yet() {
             Vec3::unit_y(),
         )
         .map_scalar(&at);
-        let sphere = unit_sphere().map_scalar(&geom_core::lift::Stated(&at));
+        let sphere = unit_sphere().map_scalar(geom_core::lift::Stated(&at));
         let image = chart_pcurve(&carrier, &sphere, band())?;
         let tau = at(core::f64::consts::TAU);
         PcurveCache::certify(image, at(0.0), tau, &carrier, &sphere, band()).map(|_| ())
@@ -893,7 +893,7 @@ fn an_in_band_class_on_the_sphere_takes_the_projected_lane() {
         let n = Vec3::new(0.0, -s, c);
         let carrier =
             Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x()).map_scalar(&at);
-        let sphere = unit_sphere().map_scalar(&geom_core::lift::Stated(&at));
+        let sphere = unit_sphere().map_scalar(geom_core::lift::Stated(&at));
         let image = chart_pcurve(&carrier, &sphere, band())?;
         let tau = at(core::f64::consts::TAU);
         PcurveCache::certify(image.clone(), at(0.0), tau, &carrier, &sphere, band())?;

@@ -84,13 +84,11 @@ fn a_plane_sphere_circle_with_no_finite_radius_escalates() {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 6.5), Vec3::unit_y(), Vec3::unit_x()),
         radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
-    for radius in [1e200] {
-        let got = plane_sphere_section(&cut, &sphere(radius), band());
-        assert!(
-            matches!(got, Err(SectionError::Escalated(_))),
-            "radius {radius:e}: a circle with no finite radius is a poisoned read: {got:?}"
-        );
-    }
+    let got = plane_sphere_section(&cut, &sphere(1e200), band());
+    assert!(
+        matches!(got, Err(SectionError::Escalated(_))),
+        "radius 1e200: a circle with no finite radius is a poisoned read: {got:?}"
+    );
     let got = plane_sphere_section(&cut, &sphere(1.0), band());
     let Ok(PlaneSphereSection::Circle(geom::Curve3::Circle(circle))) = got else {
         panic!("the control: a plane half a radius off the centre cuts a circle: {got:?}");

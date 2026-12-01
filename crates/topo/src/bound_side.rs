@@ -2207,7 +2207,8 @@ mod tests {
             arc_offset_at_its_arm(across) > 1e-3 && (across - 0.5) * 0.5 > 1e-3,
             "the shallower circle stands outside at its arm while it parts inside"
         );
-        for b in [band()] {
+        {
+            let b = band();
             let r = 2.2 * b.escalate();
             for shift in [0.0, 10.0, 100.0, 1000.0, 1e4] {
                 let o = Point3::new(shift, 0.0, 0.0);

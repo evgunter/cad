@@ -124,7 +124,7 @@ fn meet((a_lo, a_hi): (f64, f64), (b_lo, b_hi): (f64, f64), tol: f64) -> bool {
 fn compare<T: Decide>(lift: impl Fn(f64) -> T, bracket: Bracket<T>) -> usize {
     let mut compared = 0;
     for (name, surface) in charts() {
-        let surface_t = surface.map_scalar(&geom_core::lift::Stated(&lift));
+        let surface_t = surface.map_scalar(geom_core::lift::Stated(&lift));
         let inverse = ChartInverse::of(&surface_t)
             .unwrap_or_else(|e| panic!("{name}: an analytic chart: {e}"));
         let (origin, e) = chart_frame(&surface_t).unwrap_or_else(|| panic!("{name}: a frame"));

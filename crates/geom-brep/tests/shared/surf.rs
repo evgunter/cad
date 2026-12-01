@@ -28,6 +28,7 @@ use crate::shared::point::{p3, v3};
 /// # Panics
 ///
 /// Where the mint takes `radius`, or refuses it another way.
+#[allow(clippy::panic)]
 pub(crate) fn unminted(radius: f64) -> Result<geom_core::Sign, geom_core::Indeterminate> {
     match geom::Radius::given(radius, crate::shared::tol::band()) {
         Err(geom::NotARadius::NotPositive(geom::RadiusNotPositive { site, verdict })) => {

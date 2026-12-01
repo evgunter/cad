@@ -15835,7 +15835,7 @@ mod tests {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 half_angle: 0.5,
             }
-            .map_scalar(&geom_core::lift::Stated(&at));
+            .map_scalar(geom_core::lift::Stated(&at));
             let line =
                 Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x()).map_scalar(&at);
             let half = 0.1 * band().zero();
@@ -17191,7 +17191,7 @@ mod check_4_class_rows {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             }
-            .map_scalar(&geom_core::lift::Stated(&at));
+            .map_scalar(geom_core::lift::Stated(&at));
             derive_harmonic(&tilted, &sphere, Placement::own(&tilted, &sphere), band()).map(|_| ())
         }
         for (lane, got) in [
