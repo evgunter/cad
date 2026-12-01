@@ -834,7 +834,11 @@ impl Refusal {
                 DisplayFault::NoFreeMove
                 | DisplayFault::FreeMoveInFlight
                 | DisplayFault::WrongFreeMove => 2,
-                DisplayFault::NonRigidFrame { .. } => 1,
+                DisplayFault::NonRigidFrame { .. }
+                | DisplayFault::PastSessionBox { .. }
+                | DisplayFault::UnmovablePicture { .. }
+                | DisplayFault::NonFinitePlacement
+                | DisplayFault::OutlineUnread => 1,
                 DisplayFault::Admission(fault) => match fault {
                     AdmissionFault::NotEvaluated { .. } => 2,
                     AdmissionFault::NoSuchNode { .. }
@@ -842,9 +846,10 @@ impl Refusal {
                     | AdmissionFault::NotDrawn { .. }
                     | AdmissionFault::NotASpace { .. }
                     | AdmissionFault::InTheWorld { .. }
-                    | AdmissionFault::InNoSpace { .. }
                     | AdmissionFault::DrawnInSpaces(_)
                     | AdmissionFault::NoSpace { .. }
+                    | AdmissionFault::Stranded { .. }
+                    | AdmissionFault::DrawnOnAFrame { .. }
                     | AdmissionFault::MovedSpace { .. }
                     | AdmissionFault::NoSuchSpace { .. }
                     | AdmissionFault::NotShown { .. } => 1,
