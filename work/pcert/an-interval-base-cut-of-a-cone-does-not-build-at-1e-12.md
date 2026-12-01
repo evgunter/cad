@@ -1,0 +1,53 @@
+---
+id: an-interval-base-cut-of-a-cone-does-not-build-at-1e-12
+kind: issue
+title: At ε = 1e-12 an Interval cone cut out through its base does not build: the split does not finish, or its mirror image's rows do not complete
+status: open
+opened: 2026-11-30
+priority: P2
+cost: M
+---
+
+
+
+## Finding
+
+From `embed/cone-image` (2026-11-30), on the landing branch at
+`66370b338c` with that unit merged, `CAD_TOLERANCE_EPS=1e-12`; not
+traced.
+
+The cuts are `BASE_CUT_*` in
+`crates/sweep/tests/self_intersection_proves_injectivity.rs`: a full
+revolve's frustum or whole cone split by a tilted plane that leaves
+through the base, the side above kept. At `f64` every one builds and
+reads at `1e-12` what it reads at the default `ε`. At `Interval`, at
+`1e-12` only (each builds in every pose at `1e-6` and at the default):
+
+- the near-flat frustum `(2.0, 0.5, 0.1)` cut at `(0.05, 0.03, 0.0)`:
+  `split` answers `Finish(ResultNotAtRest { side: Above, .. })`, a
+  pcurve `Certify` finding `Escalated { check: Envelope, cause:
+  Indeterminate { margin: [0, 1.08e-12] } }` at the band
+  `{ zero: 1e-12, escalate: 1e-11 }`;
+- `(1.9, 0.47, 0.11)` cut at `(0.052, 0.031, 1.0)`: `split` answers
+  `Join(Euler(DescriptionUncertified { edge: Minted, error: Escalated {
+  check: WitnessMidpoint, cause: Indeterminate { margin: [0, 1.05e-12] } } }))`;
+- the mirrored pose of the off-grid near-flat cut and of both upright
+  cuts: the mirror image's rows do not complete, the same `Envelope`
+  finding (margins to `4.5e-12`); the wall cut's case of this is
+  `the-mirror-of-a-split-cone-escalates-its-pcurve-envelope-at-1e-12`;
+- of those that build, some read `Embedded` and others refuse
+  `Uncertified { Departure }` (the turned and far poses of the upright
+  cuts on the wall against a plane; the far pose of the off-grid
+  near-flat cut on two planes), where the same body holds at `1e-6`.
+
+**Band P2**: interval propagation at a band narrower than the margins'
+own width; a valid body the certified scalar cannot build or cannot
+certify, no wrong answer.
+
+## Pin
+
+`twin_class` in that file: at `ε` finer than `1e-11` the rows
+`a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim`
+and `a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded`
+hold an `Interval` leg to "unbuilt, embedded or refused" and say so;
+at `1e-11` and coarser an unbuilt twin fails them.
