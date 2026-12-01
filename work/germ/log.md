@@ -2392,3 +2392,10 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - The 1e-12 reds are main's.
   - **Confirmation dispatched** to the same Fable reviewer.
   - An FYI comment on PR 7818 tells Ev about the C5 lever correction (a formula error; the ruling is unchanged) and the boss_union surfaced fact. Not titled `[ev]`: there is no question.
+- 2026-12-01 22:50 — **U4c CONFIRMED** by its reviewer at `8c6c338b0b`.
+  - Lever probe: 30 cases from θ 30–150° match `4s·cos(θ/2)·ζ`. The swapped-lever mutant reds the new row; M10 and noise-drop are red too.
+  - 10244/10244 pass.
+  - The boss_union A/B is reproduced, and the golden moved only z on #40/#42/#51.
+  - Hosted test (kernel) fails only on main's reds: true_ruling at 1e-12, cones legs, offer_rows `neighbours_lifted_in_band`, and the window-oracle fuzz seed. Each is reproduced on main 4966c9b680.
+  - The C5 change is Ev's ratified ruling (11-30) plus the formula correction, posted to Ev as an FYI.
+  - The merge waits for the mesh budget job, since U4c changes the crossings meshing reads.
