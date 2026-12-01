@@ -6257,9 +6257,9 @@ fn end_owned_tangencies<T: Decide>(
 /// grazing it, a line along it) is the coincidence of the span with the
 /// plane (`coincidence`), the question the conic root lane escalated on; a
 /// root the placement cannot place against an end is the crossing's
-/// interiority ([`CrossingDecision::OnEdge`](geom_brep::edge_crossing::CrossingDecision::OnEdge)),
+/// interiority ([`CrossingDecision::OnEdge`]),
 /// two it cannot order their order
-/// ([`CrossingDecision::Order`](geom_brep::edge_crossing::CrossingDecision::Order));
+/// ([`CrossingDecision::Order`]);
 /// two roots within the band of each other (a tangency the method cannot
 /// settle), a limit and a pair with no lane are the typed frontier
 /// (`frontier`). Where the conic root lane inserted the two close roots
