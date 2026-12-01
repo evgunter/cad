@@ -719,10 +719,7 @@ impl<T: Decide> SurfaceCurve<T> {
         // the radius, square to the axis: the circle's own frame turned
         // about its axis onto it, nothing decided.
         Self {
-            shape: Shape::Circle(Circle::new(
-                turned_to(&held, w.normalize()),
-                c.radius(),
-            )),
+            shape: Shape::Circle(Circle::new(turned_to(&held, w.normalize()), c.radius())),
             ..self
         }
     }
