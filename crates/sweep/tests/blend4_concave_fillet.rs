@@ -193,9 +193,7 @@ fn the_stored_chart_equator_runs_through_each_sides_own_feet() {
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
         .expect("the sphere's frame mints");
-        let Surface::Sphere { frame, .. } = ball.surface else {
-            panic!("the corner ball's surface is a sphere");
-        };
+        let frame = ball.frame;
         let (axis, u_ref) = (frame.axis(), frame.u_ref());
         let feet = normals.map(|n| n * sign);
         assert!(
