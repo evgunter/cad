@@ -337,7 +337,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.25,
+            radius: geom::Radius::fixture(1.25),
         }
     }
 
@@ -348,7 +348,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 0.8,
+            radius: geom::Radius::fixture(0.8),
         }
     }
 

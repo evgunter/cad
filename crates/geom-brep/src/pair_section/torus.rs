@@ -42,8 +42,8 @@ use geom::cover::Cover;
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{
-    Band, Circles, Decide, Indeterminate, Margin, MarginDiag, Point2, Point3, Real, Sign,
-    Vec2, Vec3, rounding_charge,
+    Band, Circles, Decide, Indeterminate, Margin, MarginDiag, Point2, Point3, Real, Sign, Vec2,
+    Vec3, rounding_charge,
 };
 
 use super::gap::{Core, Gap, GapRows, Spine, critical_gap};

@@ -102,12 +102,7 @@ impl<T: Decide> Radius<T> {
     /// [`NotARadius::NotPositive`] with the verdict where it is anything
     /// but `Positive`; [`NotARadius::Unbounded`] where a radius decided
     /// positive is no finite length.
-    pub fn of(
-        radius: T,
-        role: SizeRole,
-        site: RadiusSite,
-        band: Band,
-    ) -> Result<Self, NotARadius> {
+    pub fn of(radius: T, role: SizeRole, site: RadiusSite, band: Band) -> Result<Self, NotARadius> {
         let site = site.row();
         let verdict = geom_core::k_stats::decide_reported(site, Margin::of(radius), band);
         match verdict {
@@ -143,12 +138,7 @@ impl<T: Decide> Radius<T> {
     ///
     /// As [`Radius::of`].
     pub fn given(radius: T, band: Band) -> Result<Self, NotARadius> {
-        Self::of(
-            radius,
-            SizeRole::Given,
-            RadiusMint::Convention.site(),
-            band,
-        )
+        Self::of(radius, SizeRole::Given, RadiusMint::Convention.site(), band)
     }
 
     /// **A fixture's radius**, minted on the run's linear band.
@@ -173,6 +163,18 @@ impl<T: Decide> Radius<T> {
 }
 
 impl<T: Real> Radius<T> {
+    /// **A fixture's radius at any scalar**: [`Radius::fixture`] at
+    /// `f64`, embedded ([`geom_core::lift::Embed`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`Radius::fixture`].
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at(radius: f64) -> Self {
+        Radius::<f64>::fixture(radius).lifted(&geom_core::lift::Embed)
+    }
+
     /// The radius, a size.
     #[must_use]
     pub fn size(self) -> Size<T> {

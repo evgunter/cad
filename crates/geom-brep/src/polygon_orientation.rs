@@ -148,7 +148,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(O, Z, X),
-                    radius: 0.7,
+                    radius: geom::Radius::fixture(0.7),
                 },
                 (1.1, 0.4),
             ),
@@ -158,7 +158,7 @@ mod tests {
                 "sphere",
                 Surface::Sphere {
                     frame: geom::Frame::new(O, Z, X),
-                    radius: 0.9,
+                    radius: geom::Radius::fixture(0.9),
                 },
                 (4.0, -0.6),
             ),

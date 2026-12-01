@@ -153,12 +153,12 @@ fn the_azimuth_inf_arm_is_a_floor_per_kind() {
     let inf = |s: &Surface<f64>, lo: f64, hi: f64| super::super::azimuth_lever_inf(s, lo, hi).get();
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(o, z, x),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0),
     };
     assert_eq!(inf(&cylinder, -5.0, 5.0), 2.0, "a cylinder");
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0),
     };
     assert_eq!(
         inf(&sphere, -0.3, 0.1),
@@ -207,7 +207,7 @@ fn the_inf_arm_is_a_floor_at_f64_and_interval() {
         (
             Surface::Sphere {
                 frame: geom::Frame::new(o, z, x),
-                radius: 2.0,
+                radius: geom::Radius::fixture(2.0),
             },
             |v: f64| 2.0 * v.cos().abs(),
             (-half, half),
@@ -262,7 +262,7 @@ fn the_inf_arm_is_a_floor_at_f64_and_interval() {
                     Vec3::new(f(0.0), f(0.0), f(1.0)),
                     Vec3::new(f(1.0), f(0.0), f(0.0)),
                 ),
-                radius: f(2.0),
+                radius: geom::Radius::fixture(f(2.0)),
             },
             Surface::Torus { .. } => Surface::Torus {
                 frame: geom::Frame::new(

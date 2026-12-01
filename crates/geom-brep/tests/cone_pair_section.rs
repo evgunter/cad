@@ -52,7 +52,7 @@ fn unit_cone() -> Surface<f64> {
 fn sphere(center: Point3<f64>, r: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r),
     }
 }
 
@@ -60,7 +60,7 @@ fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-        radius: r,
+        radius: geom::Radius::fixture(r),
     }
 }
 
@@ -97,7 +97,11 @@ fn roots_along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>) -> Vec<f64>
         Surface::Cylinder { frame, radius } => {
             let d = frame.axis().normalize();
             let (w, vv) = ((b - frame.origin()).cross(d), v.cross(d));
-            (vv.dot(vv), 2.0 * w.dot(vv), w.dot(w) - radius * radius)
+            (
+                vv.dot(vv),
+                2.0 * w.dot(vv),
+                w.dot(w) - radius.get() * radius.get(),
+            )
         }
         Surface::Cone { frame, half_angle } => {
             let d = frame.axis().normalize();
@@ -112,7 +116,11 @@ fn roots_along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>) -> Vec<f64>
         }
         Surface::Sphere { frame, radius } => {
             let w = b - frame.origin();
-            (v.dot(v), 2.0 * w.dot(v), w.dot(w) - radius * radius)
+            (
+                v.dot(v),
+                2.0 * w.dot(v),
+                w.dot(w) - radius.get() * radius.get(),
+            )
         }
         _ => panic!("the oracle reads a cylinder, a cone or a sphere partner"),
     };
@@ -1814,7 +1822,7 @@ fn a_cone_pairs_components_are_carried_on_both_surfaces() {
 #[test]
 fn the_value_reads_at_interval_as_at_f64() {
     use geom_core::{Interval, Real as _};
-    let lift = |s: &Surface<f64>| s.map_scalar(Interval::from_computed);
+    let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Stated(Interval::from_computed));
     let region = ExtentBall::fixture(
         Point3::origin().map(Interval::from_computed),
         Interval::from_computed(5.0),

@@ -456,7 +456,12 @@ impl<T: Decide> ConeRuledPose<T> {
             // The line `apex + t·v`, `v = cos α·â ± sin α·ê`, at distance
             // `|ρ cos α ∓ h sin α|` from the centre.
             let g = rho * co - side * h * s;
-            let decided = read_across(ConeDecision::SphereTangency, g.abs() - radius.get(), swing, band)?;
+            let decided = read_across(
+                ConeDecision::SphereTangency,
+                g.abs() - radius.get(),
+                swing,
+                band,
+            )?;
             match decided.sign {
                 Sign::Zero => {
                     let v = cone.axis * co + out * (side * s);
@@ -532,7 +537,11 @@ impl<T: Decide> ConeRuledPose<T> {
         };
         let slack =
             geom_core::rounding_charge((o - Point3::origin()).norm() + (cone.apex - o).norm());
-        let ruled = ruled(cone, Form::cylinder(axis, radius.get()).with_slack(slack), region);
+        let ruled = ruled(
+            cone,
+            Form::cylinder(axis, radius.get()).with_slack(slack),
+            region,
+        );
         let apex = read(
             ConeDecision::ApexOnPartner,
             Margin::of(ruled.partner_residual(ruled.apex)),

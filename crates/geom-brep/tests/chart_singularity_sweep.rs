@@ -64,7 +64,7 @@ mod closed_form_and_walk {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         }
     }
 
@@ -483,7 +483,7 @@ mod sampled_and_fuzzed {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         }
     }
 
@@ -941,7 +941,7 @@ mod small_arc_fuzz {
     fn sphere() -> Surface<f64> {
         Surface::Sphere {
             frame: geom::Frame::new(O, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         }
     }
 

@@ -20,7 +20,7 @@ use super::*;
 fn cylinder(radius: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.25, -0.5, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius),
     }
 }
 
@@ -40,7 +40,7 @@ fn line_at(surface: &Surface<f64>, phi: f64, off: f64, tilt: f64) -> Curve3<f64>
     };
     let origin = frame.origin();
     let (s, c) = phi.sin_cos();
-    let at = origin + Vec3::new(c, s, 0.0) * (radius + off) + Vec3::new(0.0, 0.0, 0.3);
+    let at = origin + Vec3::new(c, s, 0.0) * (radius.get() + off) + Vec3::new(0.0, 0.0, 0.3);
     Curve3::line(
         at,
         geom_core::UnitVec3::squared(Vec3::new(-s, c, 0.0) * tilt + Vec3::unit_z()),
@@ -64,7 +64,7 @@ fn derived(
             &carrier.map_scalar(f),
             f(t0),
             f(t1),
-            &surface.map_scalar(f),
+            &surface.map_scalar(geom_core::lift::Stated(&f)),
             band(),
         ),
     )
@@ -106,7 +106,7 @@ fn certifies_projected(
         f(span.0),
         f(span.1),
         &carrier.map_scalar(f),
-        &surface.map_scalar(f),
+        &surface.map_scalar(geom_core::lift::Stated(&f)),
         band(),
     )
     .unwrap_or_else(|e| panic!("{what}: certifies at Interval: {e:?}"));
@@ -179,7 +179,7 @@ fn a_ruling_in_band_off_the_wall_inside_the_band_certifies_carrying_its_miss() {
         f(span.0),
         f(span.1),
         &carrier.map_scalar(f),
-        &surface.map_scalar(f),
+        &surface.map_scalar(geom_core::lift::Stated(&f)),
         band(),
     )
     .unwrap_or_else(|e| panic!("certifies at Interval: {e:?}"));
@@ -238,7 +238,7 @@ fn a_shown_ruling_takes_the_meridian_form() {
                 f(span.0),
                 f(span.1),
                 &carrier.map_scalar(f),
-                &surface.map_scalar(f),
+                &surface.map_scalar(geom_core::lift::Stated(&f)),
                 band(),
             )
             .unwrap_or_else(|e| panic!("a shown ruling certifies at Interval: {e:?}"));

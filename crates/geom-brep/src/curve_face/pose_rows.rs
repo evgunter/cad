@@ -33,14 +33,14 @@ fn plane(z: f64) -> geom::Surface<f64> {
 fn wall(r: f64) -> geom::Surface<f64> {
     geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r),
     }
 }
 
 fn sphere(r: f64) -> geom::Surface<f64> {
     geom::Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r),
     }
 }
 

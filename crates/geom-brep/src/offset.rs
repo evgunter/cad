@@ -382,12 +382,10 @@ pub fn offset_surface<T: geom_core::Decide>(
         Surface::Plane { frame } => Ok(Surface::Plane {
             frame: frame.translated(frame.axis() * d),
         }),
-        Surface::Cylinder { frame, radius } => {
-            Ok(Surface::Cylinder {
-                frame: *frame,
-                radius: minted(SurfaceKind::Cylinder, radius.get() + d)?,
-            })
-        }
+        Surface::Cylinder { frame, radius } => Ok(Surface::Cylinder {
+            frame: *frame,
+            radius: minted(SurfaceKind::Cylinder, radius.get() + d)?,
+        }),
         Surface::Cone { frame, half_angle } => {
             // The slide is [`ConeOffset`]'s, which is also what every
             // consumer moving a curve or a parameter with this mint
@@ -398,12 +396,10 @@ pub fn offset_surface<T: geom_core::Decide>(
                 half_angle: *half_angle,
             })
         }
-        Surface::Sphere { frame, radius } => {
-            Ok(Surface::Sphere {
-                frame: *frame,
-                radius: minted(SurfaceKind::Sphere, radius.get() + d)?,
-            })
-        }
+        Surface::Sphere { frame, radius } => Ok(Surface::Sphere {
+            frame: *frame,
+            radius: minted(SurfaceKind::Sphere, radius.get() + d)?,
+        }),
         Surface::Torus {
             frame,
             major_radius,

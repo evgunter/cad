@@ -59,7 +59,7 @@ fn quarter_arc(h: f64, r: f64) -> Curve3<f64> {
 fn unit_sphere() -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     }
 }
 
@@ -74,7 +74,7 @@ fn ring_torus() -> Surface<f64> {
 fn cylinder(radius: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius),
     }
 }
 
@@ -258,7 +258,7 @@ fn a_pole_start_reads_its_residual_as_one_pair() {
     let mut terms_i = EnvelopeTerms::new();
     incidence(
         form_i,
-        &unit_sphere().map_scalar(f),
+        &unit_sphere().map_scalar(geom_core::lift::Stated(&f)),
         derivation,
         f(1.0),
         &mut terms_i,
@@ -328,7 +328,7 @@ fn a_still_parallel_reads_its_pair_whole() {
         channels_of(&lift_pcurve(&image)),
         &carrier_i,
         carrier_harmonic(&carrier_i).unwrap(),
-        &sphere.map_scalar(f),
+        &sphere.map_scalar(geom_core::lift::Stated(&f)),
         (f(span.0), f(span.1)),
         f(TAU),
         band(),
@@ -419,7 +419,7 @@ fn the_cones_fidelity_channels_add() {
         channels_of(&lift_pcurve(&stored)),
         &carrier_i,
         carrier_harmonic(&carrier_i).unwrap(),
-        &surface.map_scalar(f),
+        &surface.map_scalar(geom_core::lift::Stated(&f)),
         (f(t0), f(t1)),
         f(t1),
         band(),
@@ -510,7 +510,10 @@ fn a_projected_cone_reads_its_half_angle_drift_at_its_norm() {
         "the f64 envelope {envelope:e} reads the drift once, in the band"
     );
     let f = Interval::from_f64;
-    let (carrier_i, surface_i) = (carrier.map_scalar(f), surface.map_scalar(f));
+    let (carrier_i, surface_i) = (
+        carrier.map_scalar(f),
+        surface.map_scalar(geom_core::lift::Stated(&f)),
+    );
     let mut image_i =
         projected::project(&carrier_i, Some((f(t0), f(t1))), &surface_i, band()).unwrap();
     let projected::ProjectedChart::Cone { nappe, .. } = image_i.chart else {
@@ -563,7 +566,10 @@ fn a_meridian_centred_on_the_axis_reads_azimuth_zero() {
         "f64: the meridian's azimuth is 0 modulo a turn: {at_f64:?}"
     );
     let f = Interval::from_f64;
-    let (carrier, surface) = (carrier.map_scalar(f), surface.map_scalar(f));
+    let (carrier, surface) = (
+        carrier.map_scalar(f),
+        surface.map_scalar(geom_core::lift::Stated(&f)),
+    );
     let derived = derive_harmonic(
         &carrier,
         &surface,
@@ -620,7 +626,10 @@ fn a_sub_band_rim_reads_its_radial_circle_at_its_sup() {
         "f64: the sub-band rim's class reads in band: {derived:?}"
     );
     let f = Interval::from_f64;
-    let (carrier, surface) = (carrier.map_scalar(f), surface.map_scalar(f));
+    let (carrier, surface) = (
+        carrier.map_scalar(f),
+        surface.map_scalar(geom_core::lift::Stated(&f)),
+    );
     let derived = derive_harmonic(
         &carrier,
         &surface,

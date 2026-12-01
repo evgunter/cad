@@ -33,7 +33,7 @@ fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
     let u_ref = axis.cross(Vec3::new(0.3, 0.5, 0.7)).normalize();
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, u_ref),
-        radius,
+        radius: geom::Radius::fixture(radius),
     }
 }
 
@@ -53,7 +53,7 @@ fn distance(s: &Surface<f64>, p: Point3<f64>) -> f64 {
             let (origin, axis) = (frame.origin(), frame.axis());
             let a = axis.normalize();
             let w = p - origin;
-            ((w - a * w.dot(a)).norm() - radius).abs()
+            ((w - a * w.dot(a)).norm() - radius.get()).abs()
         }
         Surface::Torus {
             frame,
@@ -186,7 +186,7 @@ fn signed(s: &Surface<f64>, p: Point3<f64>) -> f64 {
             let (origin, axis) = (frame.origin(), frame.axis());
             let a = axis.normalize();
             let w = p - origin;
-            (w - a * w.dot(a)).norm() - radius
+            (w - a * w.dot(a)).norm() - radius.get()
         }
         Surface::Torus {
             frame,
@@ -626,7 +626,7 @@ fn each_torus_door_refuses_any_other_pair() {
     let c = cylinder(Point3::origin(), Vec3::unit_x(), 0.1);
     let s = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let domain = SsiDomain {
         center: Point3::origin(),

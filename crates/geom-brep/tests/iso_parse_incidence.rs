@@ -46,7 +46,7 @@ fn rim(z: f64, r: f64, off: f64, tilt: f64, fwd: bool, tag: u32) -> LoopEdge<f64
 fn cylinder() -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     }
 }
 
@@ -162,7 +162,7 @@ fn parse<T: Decide>(surface: &Surface<f64>, spec: &Spec) -> Result<(), PropsErro
         .zip(0..)
         .map(|((e, a, b), i)| topo::edge(e.map_scalar(T::from_f64), *a, *b, i, (i + 1) % n))
         .collect();
-    require_iso_rectangle(&surface.map_scalar(T::from_f64), &edges, band())
+    require_iso_rectangle(&surface.map_scalar(geom_core::lift::Embed), &edges, band())
 }
 
 /// `spec` parses to `want` at `f64` and at the interval scalar.

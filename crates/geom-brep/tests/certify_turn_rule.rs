@@ -43,7 +43,7 @@ fn steep(ratio: f64) -> Steep {
             Vec3::new(alpha.sin(), 0.0, alpha.cos()),
             Vec3::new(0.0, 1.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     });
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(

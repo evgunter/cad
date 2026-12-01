@@ -22,7 +22,7 @@ fn wall(origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-        radius: r,
+        radius: geom::Radius::fixture(r),
     }
 }
 
@@ -938,7 +938,7 @@ fn axis_of(s: &Surface<f64>) -> (Point3<f64>, Vec3<f64>, f64) {
         panic!("a cylinder: {s:?}")
     };
     let (origin, axis) = (carrier_frame.origin(), carrier_frame.axis());
-    (origin, axis.normalize(), radius)
+    (origin, axis.normalize(), radius.get())
 }
 
 /// The cylinder `s`'s second fundamental form at a point, along the unit

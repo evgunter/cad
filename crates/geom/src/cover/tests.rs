@@ -338,7 +338,7 @@ fn chart_samples(
     dirs: &[Vec3<f64>],
     points: &[Point3<f64>],
 ) -> Vec<Point3<Interval>> {
-    let at = surface.map_scalar(geom_core::lift::Stated(iv));
+    let at = surface.map_scalar(geom_core::lift::Stated(&iv));
     let v_ref = axis.cross(u_ref);
     let mut params: Vec<(f64, f64)> = Vec::new();
     for u in dense(us.0, us.1, 12) {
@@ -411,7 +411,7 @@ fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
             name: format!("sphere #{case}"),
             at_f64: sphere.cover().unwrap(),
             at_iv: sphere
-                .map_scalar(geom_core::lift::Stated(iv))
+                .map_scalar(geom_core::lift::Stated(&iv))
                 .cover()
                 .unwrap(),
             samples: chart_samples(
@@ -435,7 +435,7 @@ fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
             name: format!("torus #{case}"),
             at_f64: torus.cover().unwrap(),
             at_iv: torus
-                .map_scalar(geom_core::lift::Stated(iv))
+                .map_scalar(geom_core::lift::Stated(&iv))
                 .cover()
                 .unwrap(),
             samples: chart_samples(
@@ -900,7 +900,7 @@ fn a_meet_holds_what_lies_in_both_and_a_hull_what_lies_in_either() {
         let rho = rng.range(0.2, 2.0);
         // The ball's own centre's torus point is always in both.
         let centre = torus
-            .map_scalar(geom_core::lift::Stated(iv))
+            .map_scalar(geom_core::lift::Stated(&iv))
             .eval(iv(u), iv(v));
         let inside: Vec<_> = all
             .iter()
@@ -912,7 +912,7 @@ fn a_meet_holds_what_lies_in_both_and_a_hull_what_lies_in_either() {
             name: format!("tube ∧ ball #{case}"),
             at_f64: torus.cover().unwrap().meet(ball(b, rho)),
             at_iv: torus
-                .map_scalar(geom_core::lift::Stated(iv))
+                .map_scalar(geom_core::lift::Stated(&iv))
                 .cover()
                 .unwrap()
                 .meet(ball(ipt(b), iv(rho))),
@@ -938,12 +938,12 @@ fn a_meet_holds_what_lies_in_both_and_a_hull_what_lies_in_either() {
             name: format!("tube ∨ ball #{case}"),
             at_f64: torus.cover().unwrap().hull(sphere.cover().unwrap()),
             at_iv: torus
-                .map_scalar(geom_core::lift::Stated(iv))
+                .map_scalar(geom_core::lift::Stated(&iv))
                 .cover()
                 .unwrap()
                 .hull(
                     sphere
-                        .map_scalar(geom_core::lift::Stated(iv))
+                        .map_scalar(geom_core::lift::Stated(&iv))
                         .cover()
                         .unwrap(),
                 ),
@@ -1106,7 +1106,7 @@ fn a_dual_and_a_symbolic_cover_read_the_f64_bounds() {
     let sym = |x: f64| <Sym<f64> as Real>::from_f64(x);
     let s = [
         torus
-            .map_scalar(geom_core::lift::Stated(sym))
+            .map_scalar(geom_core::lift::Stated(&sym))
             .cover()
             .unwrap(),
         spiric
@@ -1400,7 +1400,7 @@ fn the_nearest_distance_just_off_the_surface_is_the_offset() {
             format!("torus R = {big}, r = {small}"),
             torus.cover().unwrap(),
             torus
-                .map_scalar(geom_core::lift::Stated(iv))
+                .map_scalar(geom_core::lift::Stated(&iv))
                 .cover()
                 .unwrap(),
             q,
@@ -1513,7 +1513,7 @@ fn the_nearest_distance_from_a_line_just_off_the_locus_is_the_offset() {
             "torus",
             torus.cover().unwrap(),
             torus
-                .map_scalar(geom_core::lift::Stated(iv))
+                .map_scalar(geom_core::lift::Stated(&iv))
                 .cover()
                 .unwrap(),
             c + radial * (big + small),

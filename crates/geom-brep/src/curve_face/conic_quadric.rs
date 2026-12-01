@@ -451,7 +451,11 @@ pub(super) fn quadric_ladder<T: Decide>(
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             (
-                crate::conic_cylinder_harmonics(conic, geom::Line { origin, dir: axis }, radius.get()),
+                crate::conic_cylinder_harmonics(
+                    conic,
+                    geom::Line { origin, dir: axis },
+                    radius.get(),
+                ),
                 (origin, Some(axis), radius.get()),
             )
         }
@@ -879,11 +883,11 @@ mod tests {
             geom::Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(o, z, x), 1.0, 0.5));
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let wall = geom::Surface::Cylinder {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(o, z, x),

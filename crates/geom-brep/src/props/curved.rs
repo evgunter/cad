@@ -944,7 +944,9 @@ pub fn require_one_chart_branch<T: Decide>(
                 // bounds before it forms a margin, so this door — which
                 // does not run the parse — refuses such a span under
                 // the parse's own names.
-                for (m, _) in sphere_meridian_pole_margins(e, center, radius.get(), axis, n_c, band)? {
+                for (m, _) in
+                    sphere_meridian_pole_margins(e, center, radius.get(), axis, n_c, band)?
+                {
                     match classify_as(
                         "props_meridian_pole",
                         Margin::levered(m, crate::uniform_curvature_arm(surface)),
@@ -2184,7 +2186,9 @@ pub fn closed_surface<T: Real>(
     surface: &Surface<T>,
 ) -> Result<Option<ClosedSurface<T>>, PropsError> {
     Ok(match *surface {
-        Surface::Sphere { radius, .. } => Some(ClosedSurface::Sphere { radius: radius.get() }),
+        Surface::Sphere { radius, .. } => Some(ClosedSurface::Sphere {
+            radius: radius.get(),
+        }),
         Surface::Torus {
             major_radius,
             minor_radius,
@@ -7195,7 +7199,7 @@ fn torus_frame_refused(
 fn unit_sphere_arm() -> Lever<f64> {
     crate::uniform_curvature_arm(&Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     })
 }
 
@@ -7383,7 +7387,7 @@ mod sphere_region_cover_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         }
     }
 
@@ -7423,7 +7427,7 @@ mod sphere_region_cover_rows {
                 ..
             } => Surface::Sphere {
                 frame: carrier_frame,
-                radius: r,
+                radius: geom::Radius::fixture(r),
             },
             other => other,
         };

@@ -66,10 +66,10 @@ fn quadratic(o: Point3<f64>, d: Vec3<f64>, s: &geom::Surface<f64>) -> Quadratic 
     };
     let qa = dot(dir, dir);
     let qb = dot(dir, w).mul(Dd::of(2.0));
-    let qc = dot(w, w).sub(Dd::of(r).mul(Dd::of(r)));
+    let qc = dot(w, w).sub(Dd::of(r.get()).mul(Dd::of(r.get())));
     let disc = qb.mul(qb).sub(Dd::of(4.0).mul(qa).mul(qc));
     let (qa, qb, disc_f) = (qa.to_f64(), qb.to_f64(), disc.to_f64());
-    let vertex_depth = -disc_f / (4.0 * qa) / (2.0 * r);
+    let vertex_depth = -disc_f / (4.0 * qa) / (2.0 * r.get());
     let roots = (disc_f >= 0.0).then(|| {
         let root = disc.sqrt().to_f64();
         ((-qb - root) / (2.0 * qa), (-qb + root) / (2.0 * qa))
@@ -115,9 +115,15 @@ fn a_segment_outside_at_both_ends_is_read_against_the_closed_form() {
         let r = rng.range(0.3, 3.0);
         let wall = case % 2 == 0;
         let s = if wall {
-            geom::Surface::Cylinder { frame, radius: r }
+            geom::Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(r),
+            }
         } else {
-            geom::Surface::Sphere { frame, radius: r }
+            geom::Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(r),
+            }
         };
         let d = unit(|lo, hi| rng.range(lo, hi));
         // The closest approach, `r + δ` off the axis or the centre, square

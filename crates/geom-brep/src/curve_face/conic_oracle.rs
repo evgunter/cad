@@ -50,12 +50,12 @@ pub fn distance_from_anchor(
     match *s {
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
-            from(center).norm() - radius
+            from(center).norm() - radius.get()
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let q = from(origin);
-            (q - axis * q.dot(axis)).norm() - radius
+            (q - axis * q.dot(axis)).norm() - radius.get()
         }
         geom::Surface::Torus {
             frame,

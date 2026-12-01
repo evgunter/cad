@@ -3160,8 +3160,8 @@ mod tests {
                 Vec3::new(iv(0.0), iv(1.0), iv(0.0))
             };
             crate::ssi::certify::chart_partner_form(&geom::Surface::Plane {
-                    frame: geom::Frame::new(origin, normal, u_ref),
-                })
+                frame: geom::Frame::new(origin, normal, u_ref),
+            })
             .expect("an exact plane has a form")
         }
 
@@ -4285,7 +4285,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: radius + grow,
+                radius: geom::Radius::fixture(radius + grow),
             };
             let lane = Lane::Chart {
                 partner: &partner,

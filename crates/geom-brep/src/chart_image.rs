@@ -156,7 +156,7 @@ mod tests {
         let (big, small, r) = (3.0, 0.5, 2.0);
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(o, z, x),
-            radius: r,
+            radius: geom::Radius::fixture(r),
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(o, z, x),
@@ -197,7 +197,7 @@ mod tests {
             },
             Surface::Cylinder {
                 frame: geom::Frame::new(o, z, x),
-                radius: r,
+                radius: geom::Radius::fixture(r),
             },
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),

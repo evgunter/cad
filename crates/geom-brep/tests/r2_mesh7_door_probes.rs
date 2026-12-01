@@ -118,7 +118,7 @@ fn the_villarceau_lens_is_refused_by_the_shape_door() {
 fn a_zero_extent_cylinder_face_passes_the_shape_door_and_not_the_flux_lane() {
     let surface = Surface::Cylinder {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let rim = |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(

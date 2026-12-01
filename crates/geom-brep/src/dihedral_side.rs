@@ -866,7 +866,7 @@ mod tests {
     fn cylinder() -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Z, X),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         }
     }
 

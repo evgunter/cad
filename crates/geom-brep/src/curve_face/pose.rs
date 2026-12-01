@@ -1141,7 +1141,12 @@ fn line<T: Decide>(
     match *surface {
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
-            line_wall(span, line, (geom::Line { origin, dir: axis }, radius.get()), band)
+            line_wall(
+                span,
+                line,
+                (geom::Line { origin, dir: axis }, radius.get()),
+                band,
+            )
         }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();

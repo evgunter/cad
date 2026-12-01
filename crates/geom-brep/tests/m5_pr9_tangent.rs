@@ -239,7 +239,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius),
         },
         tangent_plane(),
     );
@@ -507,7 +507,7 @@ fn a_coaxial_cone_sphere_contact_circle_certifies() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: core::f64::consts::FRAC_1_SQRT_2,
+            radius: geom::Radius::fixture(core::f64::consts::FRAC_1_SQRT_2),
         },
     );
     let carrier = Curve3::circle(
@@ -633,7 +633,7 @@ fn cylinder_through_the_ruling(radius: f64, tilt: f64, inward: bool) -> Surface<
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius,
+        radius: geom::Radius::fixture(radius),
     }
 }
 
@@ -867,7 +867,7 @@ fn a_second_order_refusal_is_renamed_only_by_a_definite_defect_at_the_folded_arm
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius,
+        radius: geom::Radius::fixture(radius),
     };
     let tilt: f64 = 0.1;
     assert!(
@@ -892,7 +892,10 @@ fn certify_line_at_interval(
     geom_core::k_stats::Recorded,
 ) {
     let lift = Interval::from_f64;
-    let (k1, k2, map) = arena2(s1.map_scalar(lift), s2.map_scalar(lift));
+    let (k1, k2, map) = arena2(
+        s1.map_scalar(geom_core::lift::Stated(&lift)),
+        s2.map_scalar(geom_core::lift::Stated(&lift)),
+    );
     let carrier = Curve3::line(
         Point3::new(x, 0.0, 0.0),
         geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
@@ -931,7 +934,7 @@ fn cylinder_of(r: f64) -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r),
     }
 }
 
@@ -970,8 +973,8 @@ fn a_renamed_refusal_leaves_no_second_order_escalation_on_the_log() {
     let tilt = 0.9f64.asin();
     let lift = Interval::from_f64;
     let so = geom_brep::tangent_second_order(
-        &cylinder_of(r).map_scalar(lift),
-        &plane_through_line(r, tilt).map_scalar(lift),
+        &cylinder_of(r).map_scalar(geom_core::lift::Stated(&lift)),
+        &plane_through_line(r, tilt).map_scalar(geom_core::lift::Stated(&lift)),
         Point3::new(lift(r), lift(0.0), lift(0.5)),
         Vec3::new(lift(0.0), lift(0.0), lift(1.0)),
         fixture_lever(lift(1.0)),

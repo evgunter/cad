@@ -1578,7 +1578,7 @@ mod tests {
         // The counter counts: a curved partner reads its sub-windows.
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.5, -1.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.1,
+            radius: geom::Radius::fixture(1.1),
         };
         let form = ImplicitForm::of(&cylinder).expect("a partner");
         let square = flat_wall(1.0);

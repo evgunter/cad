@@ -524,7 +524,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         }
     }
 
@@ -535,7 +535,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 0.4,
+            radius: geom::Radius::fixture(0.4),
         }
     }
 
@@ -956,7 +956,7 @@ mod tests {
                     tilt,
                     tilt.cross(Vec3::new(1.0, 0.0, 0.0)).normalize(),
                 ),
-                radius: 0.7,
+                radius: geom::Radius::fixture(0.7),
             },
             Surface::Torus {
                 frame: geom::Frame::new(

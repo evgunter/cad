@@ -59,14 +59,14 @@ impl Ruled {
             },
             Self::Cylinder => Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0),
             },
             Self::Cone => Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 half_angle: ALPHA,
             },
         };
-        s.map_scalar(T::from_f64)
+        s.map_scalar(geom_core::lift::Embed)
     }
 
     /// The ruling `foot + dir·t`, `t ∈ [0, 1]`, its unit normal to the
@@ -283,7 +283,7 @@ macro_rules! door_at {
                 super::read_net_bound(
                     &carrier,
                     (c(t0), c(t1)),
-                    &surface.map_scalar(c),
+                    &surface.map_scalar(geom_core::lift::Embed),
                     band(),
                     |c, w, s, b| super::limb2_offset_sup(c, w, s, super::Limb2Locus::Face, b),
                 )
@@ -291,7 +291,7 @@ macro_rules! door_at {
             certify_round: |round, miss| {
                 let c = <$t as Real>::from_f64;
                 let (t0, t1) = round.window;
-                let surface = round.surface().map_scalar(c);
+                let surface = round.surface().map_scalar(geom_core::lift::Embed);
                 let on = Curve3::Nurbs(Arc::new(round.net(0.0).map_scalar(c)));
                 let image = crate::chart_pcurve_over(&on, c(t0), c(t1), &surface, band()).ok()?;
                 let carrier = Curve3::Nurbs(Arc::new(round.net(miss).map_scalar(c)));
@@ -525,7 +525,7 @@ impl Round {
         } else {
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: BIG,
+                radius: geom::Radius::fixture(BIG),
             }
         }
     }

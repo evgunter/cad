@@ -34,7 +34,7 @@ fn rectangle(
 ) -> (Surface<f64>, Vec<LoopEdge<f64>>) {
     let surface = Surface::Cylinder {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: r,
+        radius: geom::Radius::fixture(r),
     };
     let rim = |v: f64, a: f64, b: f64, s: u32, e: u32| {
         edge(
@@ -143,7 +143,7 @@ fn framed(
     let y = a.cross(x);
     let surface = Surface::Cylinder {
         frame: geom::Frame::new(o, a, x),
-        radius: r,
+        radius: geom::Radius::fixture(r),
     };
     let build = move |(u0, u1): (f64, f64), (v0, v1): (f64, f64), ccw: bool, tag: u32| {
         let rim = |v: f64, s: f64, e: f64, t0: u32, t1: u32| {

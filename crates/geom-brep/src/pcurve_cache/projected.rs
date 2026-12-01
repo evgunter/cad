@@ -1628,7 +1628,9 @@ pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Opt
             | Surface::Torus { .. },
         ) => Some(Lane::Conic),
         (Curve3::Line(_), &Surface::Cylinder { radius, .. }) => {
-            Some(Lane::Line(LineChart::Cylinder { radius: radius.get() }))
+            Some(Lane::Line(LineChart::Cylinder {
+                radius: radius.get(),
+            }))
         }
         (Curve3::Line(_), &Surface::Cone { half_angle, .. }) => {
             let (sin, cos) = half_angle.sin_cos();
@@ -3536,7 +3538,9 @@ pub(super) fn projected_envelope<T: Decide>(
     terms.add(EnvelopeTerm::Incidence, incidence);
     // ---- Fidelity: the stored carrier through N's Lipschitz bound. ----
     let lipschitz = match *surface {
-        Surface::Cylinder { radius, .. } => (radius.get() / reach(radius.get() - incidence - d)?).max(T::one()),
+        Surface::Cylinder { radius, .. } => {
+            (radius.get() / reach(radius.get() - incidence - d)?).max(T::one())
+        }
         Surface::Sphere { radius, .. } => radius.get() / reach(radius.get() - incidence - d)?,
         Surface::Cone { half_angle, .. } => {
             T::one() + (boxed.v_reach() + d) * half_angle.sin().abs() / reach(rho_floor)?
@@ -4005,7 +4009,7 @@ mod tests {
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
             }
-            .map_scalar(S::from_f64);
+            .map_scalar(geom_core::lift::Embed);
             let (incidence, floor) = net_incidence(
                 &hull,
                 (S::zero(), S::one()),

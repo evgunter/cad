@@ -161,7 +161,7 @@ macro_rules! door_at {
                 let c = <$t as Real>::from_f64;
                 let mut table: slotmap::SlotMap<SurfaceKey, Surface<$t>> =
                     slotmap::SlotMap::with_key();
-                let key = table.insert(surface.map_scalar(c));
+                let key = table.insert(surface.map_scalar(geom_core::lift::Embed));
                 let carrier = carrier.map_scalar(c);
                 let (start, end) = (carrier.eval(c(t0)), carrier.eval(c(t1)));
                 EdgeCurve::certify(
@@ -514,7 +514,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
             let r = g.range(0.1, 5.0);
             let surface = Surface::Cylinder {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: r,
+                radius: geom::Radius::fixture(r),
             };
             let h = g.range(-5.0, 5.0);
             match g.below(3) {
@@ -582,7 +582,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
             let big_r = g.range(0.1, 5.0);
             let surface = Surface::Sphere {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: big_r,
+                radius: geom::Radius::fixture(big_r),
             };
             if g.below(2) == 0 {
                 let lat = g.range(-1.4, 1.4);
@@ -932,7 +932,7 @@ fn every_spelling(g: &mut fuzz::Rng) {
 fn unit_cylinder() -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     }
 }
 
@@ -1698,7 +1698,7 @@ fn a_needle_cone_section_passes_with_its_own_beta() {
             && super::focal_section_identity(
                 &at_interval,
                 (Interval::from_f64(span.0), Interval::from_f64(span.1)),
-                &cone.map_scalar(Interval::from_f64),
+                &cone.map_scalar(geom_core::lift::Embed),
                 None,
                 band(),
             )
@@ -1806,7 +1806,7 @@ fn a_spheres_twin_certifies_and_a_hair_off_it_misses() {
     let b = band();
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0),
     };
     let lat: f64 = 0.4;
     let parallel = Curve3::circle(
@@ -2014,7 +2014,7 @@ fn patch_holds(
     b: geom_core::Band,
 ) -> usize {
     use geom_core::Bounds;
-    let lifted = chart.map_scalar(Interval::from_certified);
+    let lifted = chart.map_scalar(geom_core::lift::Certified);
     let (ku, kv, _, coords) =
         super::patch::patch(super::patch::PatchClass::Enclosed, &lifted, (u, v), b)
             .unwrap_or_else(|e| panic!("{:?} over {u:?} {v:?}: {e:?}", chart.kind()));
@@ -2066,7 +2066,7 @@ fn an_enclosing_patch_holds_its_chart() {
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(1.0, -2.0, 0.5), Vec3::unit_y(), Vec3::unit_z()),
-        radius: 3.0,
+        radius: geom::Radius::fixture(3.0),
     };
     let torus = |center, major, minor| Surface::Torus {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
@@ -2279,7 +2279,7 @@ fn enclosed_miss(
     n: u32,
 ) -> f64 {
     use geom_core::Bounds;
-    let s = surface.map_scalar(Interval::from_certified);
+    let s = surface.map_scalar(geom_core::lift::Certified);
     let c = carrier.map_scalar(Interval::from_certified);
     let i = lift::<Interval>(image);
     (0..=n)
@@ -2309,7 +2309,7 @@ fn mint_refusals(
         Interval::from_certified(t0),
         Interval::from_certified(t1),
         &carrier.map_scalar(Interval::from_certified),
-        &surface.map_scalar(Interval::from_certified),
+        &surface.map_scalar(geom_core::lift::Certified),
         band(),
     );
     let mut out = Vec::new();
@@ -2354,7 +2354,7 @@ fn pole_start_meridians() -> [PinnedMeridian; 2] {
                     -0.742_364_823_177_374_2,
                 ),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius),
         };
         let carrier = Curve3::circle(
             centre,
@@ -2398,7 +2398,7 @@ fn pole_start_meridians() -> [PinnedMeridian; 2] {
                     0.845_777_657_026_125_6,
                 ),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius),
         };
         let carrier = Curve3::circle(
             centre,
@@ -2489,7 +2489,7 @@ fn a_derived_circle_image_is_on_its_circle_where_its_azimuth_shows_most() {
         {
             let sphere = Surface::Sphere {
                 frame: geom::Frame::new(centre, axis, u_ref),
-                radius: r,
+                radius: geom::Radius::fixture(r),
             };
             let great =
                 Curve3::circle(centre, normal, r, axis * f64::cos(s) + radial * f64::sin(s));

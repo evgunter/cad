@@ -321,20 +321,18 @@ impl<T: Decide> CylinderSpherePose<T> {
                 big_r.get(),
                 band,
             )
-            .map(
-                |(foot, offset, stance)| Self {
-                    cylinder: cylinder.clone(),
-                    sphere: sphere.clone(),
-                    cylinder_first,
-                    axis: axis.get(),
-                    foot,
-                    center,
-                    r: r.get(),
-                    big_r: big_r.get(),
-                    offset,
-                    stance,
-                },
-            ),
+            .map(|(foot, offset, stance)| Self {
+                cylinder: cylinder.clone(),
+                sphere: sphere.clone(),
+                cylinder_first,
+                axis: axis.get(),
+                foot,
+                center,
+                r: r.get(),
+                big_r: big_r.get(),
+                offset,
+                stance,
+            }),
         )
     }
 
@@ -4936,7 +4934,7 @@ mod wiring {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius: 0.5,
+                radius: geom::Radius::fixture(0.5),
             },
             geom::Surface::Sphere {
                 frame: geom::Frame::new(
@@ -4944,7 +4942,7 @@ mod wiring {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius,
+                radius: geom::Radius::fixture(radius),
             },
         )
     }
@@ -4964,7 +4962,7 @@ mod wiring {
         (
             geom::Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 0.5,
+                radius: geom::Radius::fixture(0.5),
             },
             geom::Surface::Torus {
                 frame: geom::Frame::new(Point3::new(0.05, 0.1, 0.02), axis, u_ref),
@@ -5104,7 +5102,7 @@ mod wiring {
         use geom_core::{Point3, Vec3};
         let wall = |origin: Point3<f64>, axis: Vec3<f64>| geom::Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5),
         };
         let a = wall(Point3::origin(), Vec3::unit_z());
         let b = wall(
@@ -5258,11 +5256,11 @@ mod wiring {
                 turned,
                 turned.orthonormal_basis().0,
             ),
-            radius: 0.4,
+            radius: geom::Radius::fixture(0.4),
         };
         let ball = |c: (f64, f64, f64), radius: f64| geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::new(c.0, c.1, c.2), Vec3::unit_z(), Vec3::unit_x()),
-            radius,
+            radius: geom::Radius::fixture(radius),
         };
         let (wall, _) = wall_and_ball((0.0, 0.0, 0.0), 1.0);
         let (mut deepest, mut most) = (0, 0);

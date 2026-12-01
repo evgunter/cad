@@ -886,9 +886,9 @@ impl SectionError {
                 | SpiricInvalid::FrameNotOrthogonal,
             ) => Err(Aborts),
             // Mixed (above).
-            Self::DegenerateOperand { .. }
-            | Self::Pinched { .. }
-            | Self::Unaccounted { .. } => Err(Aborts),
+            Self::DegenerateOperand { .. } | Self::Pinched { .. } | Self::Unaccounted { .. } => {
+                Err(Aborts)
+            }
         }
     }
 }
@@ -1349,7 +1349,16 @@ fn plane_cylinder_data<T: Real>(
         carrier_frame.axis_unit(),
         carrier_frame.u_ref(),
     );
-    Ok((PlaneCylinder { q, n, o, a, r: r.get() }, u_ref))
+    Ok((
+        PlaneCylinder {
+            q,
+            n,
+            o,
+            a,
+            r: r.get(),
+        },
+        u_ref,
+    ))
 }
 
 // ---------------------------------------------------------------------
@@ -1502,8 +1511,8 @@ pub fn plane_sphere_section_read<T: Decide>(
         }
     };
     const ROW: &str = "ps_center_gap";
-    let gap =
-        decide_reported(ROW, Margin::of(r.get() - s.abs()), band).map_err(SectionError::Escalated)?;
+    let gap = decide_reported(ROW, Margin::of(r.get() - s.abs()), band)
+        .map_err(SectionError::Escalated)?;
     let section = match gap.sign {
         Sign::Positive => {
             // Both factors are positive under the gap's verdict. An
@@ -3755,7 +3764,8 @@ pub fn cone_cylinder_section<T: Decide>(
     );
     let d = cylinder_axis.distance(apex);
     let (near, far) = separation_range(cone_axis, cylinder_axis, above.length());
-    let swing = (far - d).abs().max((d - near).abs()) + big_r.get() * a.cross(b.get()).norm().powi(2);
+    let swing =
+        (far - d).abs().max((d - near).abs()) + big_r.get() * a.cross(b.get()).norm().powi(2);
     match decide_across(["coc_coaxial", "coc_coaxial_floor"], d, swing, band)
         .map_err(SectionError::Escalated)?
     {

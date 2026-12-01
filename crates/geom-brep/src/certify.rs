@@ -7209,7 +7209,7 @@ mod tests {
         let r = 2.0;
         let (keys, lookup) = table(vec![Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r),
         }]);
         let (p0, p1) = (Point3::new(r, 0.0, 0.0), Point3::new(r, 0.0, 3.0));
         let seam = EdgeCurve::certify(
@@ -7312,7 +7312,7 @@ mod tests {
         let r = 2.0;
         let (keys, lookup) = table(vec![Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r),
         }]);
         let (p0, p1) = (Point3::new(r, 0.0, 0.0), Point3::new(r, 0.0, 3.0));
         let derived = EdgeCurve::certify(
@@ -7347,7 +7347,7 @@ mod tests {
         let r = 2.0;
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r),
         };
         let (keys, lookup) = table(vec![cyl]);
         // Perturbed INSIDE the band: an exact ruling makes every meter
@@ -8218,7 +8218,7 @@ mod tests {
         let r = 2.0;
         let (keys, lookup) = table(vec![Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r),
         }]);
         let p0 = Point3::new(r, 0.0, 0.0);
         let p1 = Point3::new(r, 0.0, 3.0);
@@ -8320,7 +8320,7 @@ mod tests {
             },
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_y(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0),
             },
         ]);
         let pair = SurfacePair::new(keys[0], keys[1]);
@@ -10889,7 +10889,7 @@ mod tests {
         let (keys, lookup) = table(vec![
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius,
+                radius: geom::Radius::fixture(radius),
             },
             Surface::Plane {
                 frame: geom::Frame::new(on, normal, Vec3::unit_z()),

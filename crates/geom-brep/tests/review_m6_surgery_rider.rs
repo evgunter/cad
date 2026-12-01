@@ -71,7 +71,7 @@ fn enclosure_never_beaten_by_dense_sampling() {
                         sa,
                         Vec3::unit_x(),
                     ),
-                    radius: rng.range(1e-3, 2.5),
+                    radius: geom::Radius::fixture(rng.range(1e-3, 2.5)),
                 }
             }
             1 => {
@@ -86,7 +86,7 @@ fn enclosure_never_beaten_by_dense_sampling() {
                         ca,
                         Vec3::unit_x(),
                     ),
-                    radius: rng.range(1e-3, 2.5),
+                    radius: geom::Radius::fixture(rng.range(1e-3, 2.5)),
                 }
             }
             2 => {
@@ -132,9 +132,9 @@ fn enclosure_never_beaten_by_dense_sampling() {
                         Vec3::unit_x(),
                     ),
                     radius: if case % 2 == 0 {
-                        radius
+                        geom::Radius::fixture(radius)
                     } else {
-                        rng.range(1e-3, 2.5)
+                        geom::Radius::fixture(rng.range(1e-3, 2.5))
                     },
                 }
             }
@@ -216,7 +216,7 @@ fn positive_margin_implies_one_sided() {
                     sa,
                     Vec3::unit_x(),
                 ),
-                radius: rng.range(1e-2, 2.0),
+                radius: geom::Radius::fixture(rng.range(1e-2, 2.0)),
             }
         } else {
             Surface::Cylinder {
@@ -229,7 +229,7 @@ fn positive_margin_implies_one_sided() {
                     sa,
                     Vec3::unit_x(),
                 ),
-                radius: rng.range(1e-2, 2.0),
+                radius: geom::Radius::fixture(rng.range(1e-2, 2.0)),
             }
         };
         let (lo, hi) = circle_residual_extremes(

@@ -407,7 +407,9 @@ fn enclosed(
             let rad = radial(&a, frame(axis, u_ref));
             let controls: Vec<Point3<Interval>> = rad
                 .iter()
-                .flat_map(|&r| vs.map(|w| origin + r * radius.get() + axis * Interval::from_bounds(w, w)))
+                .flat_map(|&r| {
+                    vs.map(|w| origin + r * radius.get() + axis * Interval::from_bounds(w, w))
+                })
                 .collect();
             (ka, kv, controls)
         }

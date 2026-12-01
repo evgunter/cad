@@ -500,7 +500,7 @@ fn the_mint_refuses_every_chart_a_spiric_does_not_lie_on() {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-                radius: R,
+                radius: geom::Radius::fixture(R),
             },
         ),
         (
@@ -514,7 +514,7 @@ fn the_mint_refuses_every_chart_a_spiric_does_not_lie_on() {
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-                radius: R,
+                radius: geom::Radius::fixture(R),
             },
         ),
     ] {
@@ -586,7 +586,7 @@ fn a_plane_or_torus_off_the_oval_is_read_off_at_the_mint() {
                 "Interval",
                 geom_brep::chart_pcurve(
                     &carrier().map_scalar(lift),
-                    &surface.map_scalar(lift),
+                    &surface.map_scalar(geom_core::lift::Stated(&lift)),
                     band(),
                 )
                 .map(|_| ()),

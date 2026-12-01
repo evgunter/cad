@@ -269,15 +269,17 @@ impl<T: Decide> CylinderCylinderPose<T> {
         ];
         let region = reach.ball();
         Some(
-            Self::decide_stance(lines, [r1.get(), r2.get()], reach, band).map(|(stance, placed)| Self {
-                first: a.clone(),
-                second: b.clone(),
-                lines,
-                radii: [r1.get(), r2.get()],
-                region,
-                stance,
-                placed,
-            }),
+            Self::decide_stance(lines, [r1.get(), r2.get()], reach, band).map(
+                |(stance, placed)| Self {
+                    first: a.clone(),
+                    second: b.clone(),
+                    lines,
+                    radii: [r1.get(), r2.get()],
+                    region,
+                    stance,
+                    placed,
+                },
+            ),
         )
     }
 

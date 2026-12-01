@@ -69,7 +69,7 @@ fn served<T: Decide + Bounds>(
     cone: &Surface<f64>,
     plane: &Surface<f64>,
 ) -> Option<[(f64, f64); 3]> {
-    let lift = |s: &Surface<f64>| s.map_scalar(<T as Real>::from_f64);
+    let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
     let cone = lift(cone);
     let got = plane_cone_section(&lift(plane), &cone, &at_apex(&cone, T::one()), band());
     let Ok(PlaneConeSection::ApexTangentLine(Curve3::Line(geom::Line { dir, .. }))) = got else {

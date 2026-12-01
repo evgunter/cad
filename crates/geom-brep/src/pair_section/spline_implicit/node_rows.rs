@@ -669,7 +669,7 @@ fn a_generic_node_is_listed() {
     });
     let ball = Surface::Sphere {
         frame: geom::Frame::new(pt(0.5, 0.5, 100.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 100.0,
+        radius: geom::Radius::fixture(100.0),
     };
     for (what, partner, wall) in [
         ("lines at ±1.5", level(0.0), &crossing),

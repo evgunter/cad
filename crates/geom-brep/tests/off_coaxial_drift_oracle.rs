@@ -52,7 +52,11 @@ fn ratio_f64(s1: &Surface<f64>, s2: &Surface<f64>, c: &Curve3<f64>, t1: f64) -> 
 /// over the lower end of the stated drift.
 fn ratio_interval(s1: &Surface<f64>, s2: &Surface<f64>, c: &Curve3<f64>, t1: f64) -> f64 {
     let lift = Interval::from_f64;
-    let (s1, s2, c) = (s1.map_scalar(lift), s2.map_scalar(lift), c.map_scalar(lift));
+    let (s1, s2, c) = (
+        s1.map_scalar(geom_core::lift::Stated(&lift)),
+        s2.map_scalar(geom_core::lift::Stated(&lift)),
+        c.map_scalar(lift),
+    );
     let drift = geom_brep::tangent_span_bounds(&s1, &s2, &c, lift(0.0), lift(t1))
         .unwrap()
         .kappa_drift;
@@ -128,7 +132,7 @@ fn off_coaxial_drift_stays_within_the_stated_bound() {
                 format!("torus R {big} r {r} / {side} cylinder"),
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, z, x),
-                    radius: rho,
+                    radius: geom::Radius::fixture(rho),
                 },
                 torus.clone(),
                 o,
@@ -143,7 +147,7 @@ fn off_coaxial_drift_stays_within_the_stated_bound() {
             format!("cone {degrees}° / inscribed sphere"),
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), z, x),
-                radius: sin,
+                radius: geom::Radius::fixture(sin),
             },
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),

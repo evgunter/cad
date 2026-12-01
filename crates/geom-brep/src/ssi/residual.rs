@@ -960,7 +960,10 @@ mod tests {
         for (n, (frame, p)) in poses(4096, 1e4).into_iter().enumerate() {
             for surface in [
                 Surface::Plane { frame },
-                Surface::Cylinder { frame, radius: 1e4 },
+                Surface::Cylinder {
+                    frame,
+                    radius: geom::Radius::fixture(1e4),
+                },
             ] {
                 let form = ImplicitForm::of(&surface).expect("a partner");
                 let q = form.framed_point(p);

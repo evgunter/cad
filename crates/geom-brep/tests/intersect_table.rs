@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::shared::surf::at_apex;
+use crate::shared::surf::{self, at_apex};
 use crate::shared::tol::{band, eps};
 use geom::Curve3;
 use geom::{Surface, SurfaceKind};
@@ -160,7 +160,7 @@ fn route_inventory() {
 fn cyl_z(r: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r),
     }
 }
 
@@ -347,7 +347,7 @@ fn wrong_lane_is_typed() {
     assert!(matches!(err, SectionError::WrongLane { .. }));
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let plane = tilted_plane(0.3, Point3::origin());
     let err = plane_cylinder_section(&plane, &sphere, &metre_on(&sphere), band()).unwrap_err();
@@ -365,7 +365,7 @@ fn crossing_pair(r: f64, gamma: f64) -> (Surface<f64>, Surface<f64>) {
     let a2 = Vec3::new(-gamma.sin(), 0.0, gamma.cos());
     let mk = |axis: Vec3<f64>| Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_y()),
-        radius: r,
+        radius: geom::Radius::fixture(r),
     };
     (mk(a1), mk(a2))
 }
@@ -436,7 +436,7 @@ fn radius_equality_is_decided_by_its_margin() {
             Vec3::new(-0.6f64.sin(), 0.0, 0.6f64.cos()),
             Vec3::unit_y(),
         ),
-        radius: 1.75,
+        radius: geom::Radius::fixture(1.75),
     };
     let err = cylinder_cylinder_section(&c1, &c2, &metre_on(&c1).ball(), band()).unwrap_err();
     assert!(
@@ -451,7 +451,7 @@ fn radius_equality_is_decided_by_its_margin() {
             Vec3::new(-0.6f64.sin(), 0.0, 0.6f64.cos()),
             Vec3::unit_y(),
         ),
-        radius: 1.5 + 3.0 * eps(),
+        radius: geom::Radius::fixture(1.5 + 3.0 * eps()),
     };
     let err = cylinder_cylinder_section(&c1, &c2, &metre_on(&c1).ball(), band()).unwrap_err();
     assert!(matches!(err, SectionError::Escalated(_)), "{err:?}");
@@ -486,7 +486,7 @@ fn parallel_equal_cylinders_trio() {
             Vec3::unit_z(),
             Vec3::unit_x(),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let c1 = mk(0.0);
     // Overlapping (gap 1 < 2r = 2): two rulings, on both surfaces.
@@ -818,11 +818,11 @@ fn coaxial_pair(r: f64, big_r: f64, cz: f64) -> (Surface<f64>, Surface<f64>) {
     (
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: r,
+            radius: geom::Radius::fixture(r),
         },
         Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, cz), Vec3::unit_z(), Vec3::unit_x()),
-            radius: big_r,
+            radius: geom::Radius::fixture(big_r),
         },
     )
 }
@@ -1112,7 +1112,7 @@ fn coaxiality_is_decided_by_the_measured_distance() {
 fn an_off_axis_centre_takes_the_general_rung_and_an_in_band_one_escalates() {
     let off = |dx: f64| Surface::Sphere {
         frame: geom::Frame::new(Point3::new(dx, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.5,
+        radius: geom::Radius::fixture(1.5),
     };
     let cyl = coaxial_pair(1.0, 1.5, 0.0).0;
     for (label, c, s) in [
@@ -1290,7 +1290,7 @@ mod interval {
                 iv(Vec3::unit_z()),
                 iv(Vec3::unit_x()),
             ),
-            radius: Interval::from_f64(2.0),
+            radius: geom::Radius::fixture_at(2.0),
         };
         let s = plane_cylinder_section(&plane, &cyl, &metre_on(&cyl), band()).unwrap();
         let PlaneCylinderSection::TiltedEllipse(e) = s else {
@@ -1325,7 +1325,7 @@ mod interval {
                     iv(Vec3::new(sign * gamma.sin(), 0.0, gamma.cos())),
                     iv(Vec3::unit_y()),
                 ),
-                radius: Interval::from_f64(1.5),
+                radius: geom::Radius::fixture_at(1.5),
             }
         };
         let (c1, c2) = (mk(1.0), mk(-1.0));
@@ -1354,7 +1354,7 @@ mod interval {
         let mk = |c: Point3<f64>, r: f64| -> Surface<Interval> {
             Surface::Sphere {
                 frame: geom::Frame::new(ip(c), iv(Vec3::unit_y()), iv(Vec3::unit_x())),
-                radius: Interval::from_f64(r),
+                radius: geom::Radius::fixture_at(r),
             }
         };
         let a = mk(Point3::new(1.0, 2.0, 3.0), 2.0);
@@ -1402,7 +1402,7 @@ mod interval {
                 iv(Vec3::unit_z()),
                 iv(Vec3::unit_x()),
             ),
-            radius: Interval::from_f64(1.0),
+            radius: geom::Radius::fixture_at(1.0),
         };
         let sph: Surface<Interval> = Surface::Sphere {
             frame: geom::Frame::new(
@@ -1410,7 +1410,7 @@ mod interval {
                 iv(Vec3::unit_z()),
                 iv(Vec3::unit_x()),
             ),
-            radius: Interval::from_f64(1.5),
+            radius: geom::Radius::fixture_at(1.5),
         };
         let s = super::cs_section(&cyl, &sph).unwrap();
         let circles = super::cs_circles(&s);
@@ -1496,7 +1496,7 @@ mod interval {
                 iv(Vec3::unit_z()),
                 iv(Vec3::unit_x()),
             ),
-            radius: Interval::from_f64(1.0),
+            radius: geom::Radius::fixture_at(1.0),
         };
         let sph: Surface<Interval> = Surface::Sphere {
             frame: geom::Frame::new(
@@ -1504,7 +1504,7 @@ mod interval {
                 iv(Vec3::unit_z()),
                 iv(Vec3::unit_x()),
             ),
-            radius: Interval::from_f64(big_r),
+            radius: geom::Radius::fixture_at(big_r),
         };
         let s = super::cs_section(&cyl, &sph).unwrap();
         let circles = super::cs_circles(&s);
@@ -1639,7 +1639,7 @@ mod interval {
                 iv(axis3),
                 iv(axis3.cross(u3)),
             ),
-            radius: Interval::from_f64(0.5),
+            radius: geom::Radius::fixture_at(0.5),
         };
         let ConeCylinderSection::CoaxialCircles { c1, c2 } =
             cone_cylinder_section(&cone, &cyl, fixture_lever(Interval::one()), band())
@@ -1671,7 +1671,7 @@ mod interval {
                 iv(Vec3::unit_z()),
                 iv(Vec3::unit_x()),
             ),
-            radius: Interval::from_f64(1.0),
+            radius: geom::Radius::fixture_at(1.0),
         };
         let sph: Surface<Interval> = Surface::Sphere {
             frame: geom::Frame::new(
@@ -1679,7 +1679,7 @@ mod interval {
                 iv(Vec3::unit_z()),
                 iv(Vec3::unit_x()),
             ),
-            radius: Interval::from_f64(1.5),
+            radius: geom::Radius::fixture_at(1.5),
         };
         let s = super::cs_section(&cyl, &sph).unwrap();
         assert!(s.coincidence().is_some(), "decided coaxial at interval");
@@ -1698,7 +1698,7 @@ fn cc_axes_parallel_in_band_escalates() {
     let s = 3.0 * eps();
     let c1 = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let c2 = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -1706,7 +1706,7 @@ fn cc_axes_parallel_in_band_escalates() {
             Vec3::new(s, 0.0, (1.0 - s * s).sqrt()),
             Vec3::unit_x(),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let err = cylinder_cylinder_section(&c1, &c2, &metre_on(&c1).ball(), band()).unwrap_err();
     let SectionError::Escalated(diag) = err else {
@@ -1725,7 +1725,7 @@ fn cc_coaxial_in_band_escalates() {
             Vec3::unit_z(),
             Vec3::unit_x(),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let err = cylinder_cylinder_section(
         &mk(0.0),
@@ -1798,7 +1798,7 @@ fn pn_axis_normal_in_band_takes_the_conic_lane() {
 fn sphere_at(c: Point3<f64>, r: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(c, Vec3::unit_y(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r),
     }
 }
 
@@ -2720,7 +2720,7 @@ fn a_cones_tilted_seam_serves_its_circles_in_their_planes() {
     let unit_cone = cone_43(apex, axis, u_ref);
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(apex, axis, u_ref),
-        radius: 0.5,
+        radius: geom::Radius::fixture(0.5),
     };
     let plane = Surface::Plane {
         frame: geom::Frame::new(apex + axis * 0.8, axis, u_ref),
@@ -2786,7 +2786,7 @@ fn cone_cylinder_coaxial_cut_is_two_exact_circles_zero_residual() {
     // seam is unrelated to the cone's: neither may reach the answer.
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(apex + axis * 1.7, axis, axis.cross(u_ref)),
-        radius: big_r,
+        radius: geom::Radius::fixture(big_r),
     };
     let s = cone_cylinder_section(&cone, &cyl, fixture_lever(1.0), band()).unwrap();
     // `CoaxialCircles` is the arm's only live variant, so this pattern
@@ -2853,7 +2853,7 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     let cone = cone_43(apex, axis, u_ref);
     let cyl_at = |origin: Point3<f64>, b: Vec3<f64>| Surface::Cylinder {
         frame: geom::Frame::new(origin, b, (u_ref - b * u_ref.dot(b)).normalize()),
-        radius: 0.5,
+        radius: geom::Radius::fixture(0.5),
     };
     // Tilted: 0.3 rad off the shared axis.
     let tilted = cyl_at(
@@ -2924,12 +2924,14 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     assert_eq!(diag.predicate, Some("coc_coaxial"));
 }
 
-/// The convention guards, each its OWN question: a cylinder radius that
-/// is not definitely positive, a half-angle closing onto the axis
+/// The convention guards, each its OWN question: a half-angle closing
+/// onto the axis
 /// (`sin α`, which the station divides by), and one opening to a right
 /// angle (`cos α` — a plane through the apex, not a cone). Every
 /// in-band twin escalates naming its predicate, and wrong-lane kinds
-/// refuse typed on both sides.
+/// refuse typed on both sides. The cylinder's radius is no guard of the
+/// arm's: its witness's mint refuses a radius decided zero or negative,
+/// or in the band, so none reaches it.
 #[test]
 fn cone_cylinder_convention_guards_and_wrong_lane() {
     use geom_brep::intersect::cone_cylinder_section;
@@ -2937,17 +2939,25 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
     let cone = cone_43(apex, axis, u_ref);
     let cyl_r = |radius: f64| Surface::Cylinder {
         frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
-        radius,
+        radius: geom::Radius::fixture(radius),
     };
     let cone_at = |half_angle: f64| Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
         half_angle,
     };
-    // A radius decided zero or negative is degenerate; a half-angle
-    // decided `Zero` at its convention's edge stands at the band.
+    use geom_core::Sign;
+    assert_eq!(surf::unminted(0.0), Ok(Sign::Zero), "zero radius");
+    assert_eq!(surf::unminted(-0.5), Ok(Sign::Negative), "negative radius");
+    assert_eq!(
+        surf::unminted(3.0 * eps())
+            .expect_err("a radius in the band is undecided")
+            .predicate,
+        Some("surface_radius_positive"),
+        "the in-band radius"
+    );
+    // A half-angle decided `Zero` at its convention's edge stands at the
+    // band.
     for (what, cone, cyl, at_the_band) in [
-        ("zero radius", &cone, cyl_r(0.0), false),
-        ("negative radius", &cone, cyl_r(-0.5), false),
         ("closed half-angle", &cone_at(0.0), cyl_r(0.5), true),
         (
             "right half-angle",
@@ -2976,7 +2986,6 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
     // The in-band twins, one per guard.
     let s = 3.0 * eps();
     for (what, cone, cyl, predicate) in [
-        ("radius", &cone, cyl_r(s), "coc_cylinder_radius"),
         (
             "aperture sin",
             &cone_at(s.asin()),
@@ -2992,16 +3001,10 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
     ] {
         let err = cone_cylinder_section(cone, &cyl, fixture_lever(1.0), band())
             .expect_err("an in-band guard must escalate");
-        // The radius guard names whose radius it read; the aperture
-        // guards escalate untyped
+        // The aperture guards escalate untyped
         // (`work/sect/section-arm-guards-escalate-untyped-and-certify-reads-the-dihedral-arm-as-transversality.md`).
-        let diag = match err {
-            SectionError::RadiusEscalated {
-                radius: geom_brep::SectionRadius::Cylinder,
-                diag,
-            } if what == "radius" => diag,
-            SectionError::Escalated(diag) if what != "radius" => diag,
-            _ => panic!("{what}: expected its escalation, got {err:?}"),
+        let SectionError::Escalated(diag) = err else {
+            panic!("{what}: expected its escalation, got {err:?}");
         };
         assert_eq!(diag.predicate, Some(predicate), "{what}");
     }
@@ -3054,7 +3057,7 @@ fn cone_cylinder_parallel_lever_is_live_at_a_non_unit_arm() {
             (axis * (1.0 - t * t).sqrt() + u_ref * t).normalize(),
             axis.cross(u_ref),
         ),
-        radius: 0.5,
+        radius: geom::Radius::fixture(0.5),
     };
     let err = cone_cylinder_section(&cone, &cyl, fixture_lever(100.0), band())
         .expect_err("tilted at extent 100");
@@ -3075,7 +3078,7 @@ fn cone_cylinder_parallel_lever_is_live_at_a_non_unit_arm() {
             (axis * (1.0 - t * t).sqrt() + u_ref * t).normalize(),
             axis.cross(u_ref),
         ),
-        radius: 0.002,
+        radius: geom::Radius::fixture(0.002),
     };
     let ConeCylinderSection::CoaxialCircles { c1, c2 } =
         cone_cylinder_section(&cone, &small, fixture_lever(0.01), band())
@@ -3107,7 +3110,7 @@ fn cone_cylinder_parallel_lever_is_linear_in_the_extent() {
             (axis * (1.0 - t * t).sqrt() + u_ref * t).normalize(),
             axis.cross(u_ref),
         ),
-        radius: 0.002,
+        radius: geom::Radius::fixture(0.002),
     };
     let err = cone_cylinder_section(&cone, &cyl, fixture_lever(1.0), band())
         .expect_err("definite at extent 1");
@@ -3139,7 +3142,7 @@ fn cone_cylinder_aperture_guard_is_levered() {
     };
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
-        radius: 0.002,
+        radius: geom::Radius::fixture(0.002),
     };
     let err = cone_cylinder_section(&cone, &cyl, fixture_lever(0.1), band())
         .expect_err("the in-band aperture must escalate");
@@ -3168,7 +3171,7 @@ fn cone_cylinder_station_reach_is_the_admission_criterion() {
     let (apex, axis, u_ref) = cc_frame();
     let cyl_r = |radius: f64| Surface::Cylinder {
         frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
-        radius,
+        radius: geom::Radius::fixture(radius),
     };
     let cone_at = |half_angle: f64| Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
@@ -3328,11 +3331,11 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let sphere = |radius: f64| Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.5), axis, u_ref),
-        radius,
+        radius: geom::Radius::fixture(radius),
     };
     let cylinder: Surface<f64> = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let on_both = |c: &Curve3<f64>, a: &Surface<f64>, b: &Surface<f64>| {
         for t in [0.0, 1.1, 2.7, 4.9] {
@@ -3416,7 +3419,7 @@ fn a_coaxial_cone_sphere_section_lists_no_apex_and_no_off_axis_pose() {
     };
     let sphere = |x: f64| Surface::Sphere {
         frame: geom::Frame::new(Point3::new(x, 0.0, 1.0), axis, u_ref),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let through_apex = cone_sphere_section(&cone, &sphere(0.0), fixture_lever(2.0), band())
         .expect("the coaxial pose classifies");

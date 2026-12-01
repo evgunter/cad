@@ -245,7 +245,7 @@ fn a_rational_arc_crosses_a_plane_and_a_cylinder() {
     );
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(1.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let roots = read(&arc, &wall).unwrap();
     assert_eq!(roots.len(), 1, "{roots:?}");
@@ -258,7 +258,7 @@ fn a_rational_arc_crosses_a_plane_and_a_cylinder() {
     // zero to rounding everywhere, which no cut reads a sign of.
     let own = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let got = read(&arc, &own);
     assert!(
@@ -278,7 +278,7 @@ fn a_cubic_leaves_a_sphere_through_the_door() {
     let net = cubic([0.0, 0.0, 0.0, 0.0]);
     let ball = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 0.5,
+        radius: geom::Radius::fixture(0.5),
     };
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
     let read = |span| {
@@ -377,14 +377,14 @@ fn a_frame_off_orthonormal_reads_the_surface_it_names() {
     // Outside the unit cylinder at radius 1.05, along its axis.
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::new(1.0, 0.0, 0.1)),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let along = line(Point3::new(1.05, 0.0, -1.0), Point3::new(1.05, 0.0, 1.0));
     assert_eq!(read(&along, &wall).unwrap(), vec![], "outside the wall");
     // Inside the unit sphere, up its axis to 0.95.
     let ball = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, 1.1), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let up = line(Point3::new(0.0, 0.0, 0.5), Point3::new(0.0, 0.0, 0.95));
     assert_eq!(read(&up, &ball).unwrap(), vec![], "inside the ball");
@@ -463,7 +463,7 @@ fn the_divisor_is_a_pointwise_factor_of_the_form() {
 fn a_reference_direction_along_the_axis_is_a_degenerate_face() {
     let along = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_z()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let got = read(&cubic([-1.0, -0.5, 0.5, 1.0]), &along);
     assert!(matches!(got, Err(MeetFault::Unsupported { .. })), "{got:?}");
@@ -504,7 +504,7 @@ fn settled(
     crate::NurbsLane::<Interval>::certified().admit_crossing(
         &carrier,
         Interval::from_bounds(candidate, candidate),
-        &plane.map_scalar(|x| Interval::from_bounds(x, x)),
+        &plane.map_scalar(geom_core::lift::Stated(|x| Interval::from_bounds(x, x))),
         band(),
     )
 }

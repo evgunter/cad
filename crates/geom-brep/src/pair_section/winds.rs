@@ -660,7 +660,7 @@ mod tests {
     fn a_piece_reaching_the_axis_refuses() {
         let wall = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5),
         };
         let ring = polygon(64, |s| {
             Point3::new(0.5 * s.cos(), 0.5 * s.sin(), 0.1 * s.sin())
@@ -724,7 +724,7 @@ mod tests {
     fn wall() -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 0.5,
+            radius: geom::Radius::fixture(0.5),
         }
     }
 

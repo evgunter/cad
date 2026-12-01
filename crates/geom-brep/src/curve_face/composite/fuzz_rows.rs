@@ -46,11 +46,11 @@ fn surface(k: usize) -> Surface<f64> {
         },
         1 => Surface::Cylinder {
             frame: frame(at),
-            radius: 0.4,
+            radius: geom::Radius::fixture(0.4),
         },
         2 => Surface::Sphere {
             frame: frame(at),
-            radius: 0.45,
+            radius: geom::Radius::fixture(0.45),
         },
         3 => Surface::Cone {
             frame: frame(Point3::new(0.5, 0.0, -0.8)),
@@ -127,7 +127,7 @@ fn at_interval(
 ) -> Option<Read> {
     let lift = |x: f64| Interval::from_bounds(x, x);
     let curve = Curve3::Nurbs(std::sync::Arc::new(net.map_scalar(lift)));
-    let surface = s.map_scalar(lift);
+    let surface = s.map_scalar(geom_core::lift::Stated(&lift));
     let found = cross(
         &Span::new(&curve, (lift(span.0), lift(span.1))),
         &surface,

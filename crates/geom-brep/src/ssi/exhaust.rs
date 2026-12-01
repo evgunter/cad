@@ -1444,7 +1444,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 0.0,
+            radius: geom::Radius::fixture(0.0),
         };
         let wall = Surface::Cylinder {
             frame: geom::Frame::new(
@@ -1452,7 +1452,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 0.08,
+            radius: geom::Radius::fixture(0.08),
         };
         let floor = SweepFloor::r3(
             Box3::around(Point3::new(0.0, 0.0, 0.0), 1.5),
@@ -1789,7 +1789,7 @@ mod tests {
         let (c, rs) = (Point3::new(1.0, 0.0, 0.1), 0.15);
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(c, Vec3::unit_z(), Vec3::unit_x()),
-            radius: rs,
+            radius: geom::Radius::fixture(rs),
         };
         let root = Box3::around(Point3::origin(), big + small);
         let floor = root.width() / 512.0;
