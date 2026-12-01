@@ -91,7 +91,7 @@ crates/geom-brep/tests/edge_extent_bounds.rs	test	1	oracle
 crates/geom-brep/tests/flat_cone_harmonic_images.rs	test	1	oracle
 crates/geom-brep/tests/flat_cone_tilted_ellipse.rs	test	1	oracle
 crates/geom-brep/tests/interior_iso_review.rs	test	1	oracle
-crates/geom-brep/tests/intersect_table.rs	test	2	oracle
+crates/geom-brep/tests/intersect_table.rs	test	1	oracle
 crates/geom-brep/tests/m5_pr7_ssi.rs	test	4	oracle
 crates/geom-brep/tests/mesh12_saturated_span.rs	test	1	oracle
 crates/geom-brep/tests/offa_r1_probes.rs	test	2	oracle

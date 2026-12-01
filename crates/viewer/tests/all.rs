@@ -153,6 +153,8 @@ mod review_bundle_editor_r2;
 #[path = "review_intent_e_r1.rs"]
 mod review_intent_e_r1;
 
+#[path = "failure_site.rs"]
+mod failure_site;
 #[path = "moved_copy_pick.rs"]
 mod moved_copy_pick;
 #[path = "msolve3_placer_refused.rs"]

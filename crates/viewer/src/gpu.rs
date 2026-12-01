@@ -194,6 +194,8 @@ struct Uniforms {
     outside: [f32; 4],
     /// The mark of a stand-in; see [`Uniforms::selected`].
     stand_in: [f32; 4],
+    /// The mark of a failure's site; see [`Uniforms::selected`].
+    site: [f32; 4],
     /// The held mark (`Theme::held`); see [`Uniforms::selected`]. Read
     /// by the shaded pass's held stripes and the edge pass's held
     /// lane, so the two cannot come out different colours.
@@ -391,6 +393,7 @@ fn lane_colour_wgsl(lane: EdgeLane) -> &'static str {
         EdgeLane::Selected => "tint(base, uniforms.selected)",
         EdgeLane::Hovered => "tint(base, uniforms.hovered)",
         EdgeLane::Held => "tint(base, uniforms.held)",
+        EdgeLane::Site => "tint(base, uniforms.site)",
         // A preview is not in the document, and says so in the probe
         // mark — G3's "not committed" — over the same base.
         EdgeLane::Preview => "tint(base, uniforms.probe)",
@@ -507,6 +510,7 @@ fn lane_style(lane: EdgeLane) -> LaneStyle {
         EdgeLane::Profile
         | EdgeLane::Construction
         | EdgeLane::Preview
+        | EdgeLane::Site
         | EdgeLane::Hovered
         | EdgeLane::Selected => LaneStyle {
             half_width_points: EDGE_MARK_HALF_WIDTH_POINTS,
@@ -910,6 +914,7 @@ impl ViewportRenderer {
                 focus: [0.0; 4],
                 outside: [0.0; 4],
                 stand_in: [0.0; 4],
+                site: [0.0; 4],
                 held: [0.0; 4],
                 profile: [0.0; 4],
                 construction: [0.0; 4],
@@ -1514,6 +1519,7 @@ impl ViewportCallback {
             focus: mark_lane(self.theme.focus),
             outside: mark_lane(self.theme.outside),
             stand_in: mark_lane(self.theme.stand_in),
+            site: mark_lane(self.theme.site),
             held: mark_lane(self.theme.held()),
             profile: {
                 let [r, g, b] = crate::theme::linear(self.theme.profile);
@@ -1668,6 +1674,10 @@ fn shader_source(target_format: wgpu::TextureFormat) -> String {
             "{{FLAG_STAND_IN}}",
             &crate::scene::SceneMesh::FLAG_STAND_IN.to_string(),
         )
+        .replace(
+            "{{FLAG_SITE}}",
+            &crate::scene::SceneMesh::FLAG_SITE.to_string(),
+        )
         .replace("{{EDGE_LANE_MASK}}", &EDGE_LANE_MASK.to_string())
         .replace("{{EDGE_FLAG_PROBE}}", &EDGE_FLAG_PROBE.to_string())
         .replace("{{EDGE_LANES}}", &EdgeLane::DRAW_ORDER.len().to_string())
@@ -1691,6 +1701,7 @@ struct Uniforms {
     focus: vec4<f32>,
     outside: vec4<f32>,
     stand_in: vec4<f32>,
+    site: vec4<f32>,
     held: vec4<f32>,
     // A committed profile's colour, in xyz; w is padding.
     profile: vec4<f32>,
@@ -1797,6 +1808,11 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     }
     if ((in.flag & {{FLAG_PROBE}}u) != 0u) {
         base = tint(base, uniforms.probe);
+    }
+    // A failure's site, over the stand-in it is lit on and under the
+    // marks of a pick, so a picked site patch still reads as picked.
+    if ((in.flag & {{FLAG_SITE}}u) != 0u) {
+        base = tint(base, uniforms.site);
     }
     // Applied BEFORE the selection and hover tints so that the picked
     // patch of a focused feature still reads as the picked one: the
@@ -2054,6 +2070,7 @@ mod tests {
             "{{FLAG_FOCUS}}",
             "{{FLAG_OUTSIDE}}",
             "{{FLAG_STAND_IN}}",
+            "{{FLAG_SITE}}",
             "{{EDGE_LANE_MASK}}",
             "{{EDGE_FLAG_PROBE}}",
             "{{EDGE_LANES}}",
@@ -2141,12 +2158,13 @@ mod tests {
             held: segment(3.0),
             held_refused: None,
             held_probed: false,
+            site: segment(2.5),
             preview: segment(2.0),
             construction: segment(1.5),
             profiles: segment(1.0),
         };
         let (positions, marks) = edge_vertices(&overlay);
-        assert_eq!(positions.len(), 6 * QUAD_CORNERS.len());
+        assert_eq!(positions.len(), 7 * QUAD_CORNERS.len());
         assert_eq!(marks.len(), positions.len());
         let codes: Vec<u32> = marks.iter().map(|word| word & EDGE_LANE_MASK).collect();
         assert!(
@@ -2318,6 +2336,7 @@ mod tests {
                 ("focus", block.focus[3], theme.focus.strength.get()),
                 ("outside", block.outside[3], theme.outside.strength.get()),
                 ("stand-in", block.stand_in[3], theme.stand_in.strength.get()),
+                ("site", block.site[3], theme.site.strength.get()),
                 ("held", block.held[3], theme.held().strength.get()),
             ];
             for (which, lane, stated) in weights {
