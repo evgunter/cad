@@ -50,3 +50,27 @@ The narrowing follow-up that makes the decided mint the path of least
 resistance for `Frame::new` takes `Curve3::circle` with it: a circle
 built from a frame its construction minted (`Circle::new(frame, r)`),
 and `Curve3::circle` narrowed the way `Frame::new` is.
+
+## 2026-12-01 — sweep's share routed (`onehome/circle-held-frames-sweep`)
+
+Re-found with `#[deprecated]` on `Curve3::circle` and `cargo check -p
+sweep --lib` at main `08b56d92`: five production callers, all routed. No
+production caller of `Curve3::circle` is left in `crates/sweep/src`.
+
+- Class A, the frame re-placed: `plane_sphere_blend`'s two trims (the
+  torus frame moved to each trim's centre); `Meridian::blend`'s trims (the
+  sheet's frame at the contact's level, half turned by `select_le_zero`
+  where the contact has crossed the axis, so `ring_radius`'s undecided
+  `unit_sign` is gone); `chamfer_frustum`'s trims (the sheet's frame at
+  each foot's level).
+- Class B, a decided mint: `attach_contact`'s arc arm (`surgery.rs`).
+  With a stored section normal its frame is `frame_about(center, normal,
+  p0 − center)`, reversed by `select_le_zero` onto the arc's side; with
+  none, `frame_along(center, (p0 − c) × (p1 − c), p0 − c)`. It refuses
+  through `carrier_frame_refused`.
+
+The census's `end_face.rs:205` was already `Circle::new(frame_along(..))`
+(PR 7625). Every other production `Circle::new` / `Ellipse::new` in sweep
+re-places an existing frame, and no inline `RigidMotion::squared` spelling
+mints one. What stays open here is the other crates' share and the
+narrowing of `Curve3::circle` itself.
