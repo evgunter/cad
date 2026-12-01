@@ -37,7 +37,8 @@ use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::readback::vertex_point;
 use topo::{
-    Body, EdgeKey, FaceKey, HalfEdgeKey, SurfaceKey, VertexKey, VoidContainment, VoidEvidence,
+    Body, EdgeKey, FaceKey, HalfEdgeKey, SurfaceKey, ValidationError, VertexKey, VoidContainment,
+    VoidEvidence,
 };
 
 use super::charts::hollow_moves;
@@ -56,7 +57,11 @@ pub const DRUM_H: f64 = 2.0;
 /// The revolve builds the cap whole — a station inside a run has no
 /// entity in a full revolve (`crates/sweep/README.md`, "Walls: one per
 /// run") — so the ring is cut by hand through the Euler door
-/// ([`ring_on_cap`]), the same plane in more faces.
+/// ([`ring_on_cap`]), the same plane in more faces. That is
+/// construction state: tier 3 refuses a plane split by an edge at rest
+/// (check 12), so the drum never finishes, and its rows read it, and
+/// its cavity ([`split_cap_cavity`]), through doors that take a body in
+/// construction state.
 pub fn collinear_cap_drum() -> Body<f64> {
     let mut body = revolved_about_y(
         corners(&[(0.0, 0.0), (DRUM_R, 0.0), (DRUM_R, DRUM_H), (0.0, DRUM_H)]),
@@ -354,6 +359,49 @@ pub fn door_cavity(body: &Body<f64>, t: f64) -> Body<f64> {
     let cavity = topo::finish(topo::Built::of(cavity), Tol::witness())
         .unwrap_or_else(|e| panic!("cavity tier 3: {e:?}"));
     topo::FinishedBody::into_body(cavity)
+}
+
+/// **The axial door's cavity of the collinear-cap drum**, its rows
+/// completed and no verdict taken: the drum's cap, and so the cavity's,
+/// is one plane in three faces, which tier 3 refuses at rest (check 12,
+/// [`but_check_12`]). The rows that read it are about the construction
+/// doors the cavity passes through on its way to the graft (the axial
+/// door, `Body::revert`, the graft's meter, `insert_voids`), each of
+/// which takes a body in construction state, and about the ring's plane
+/// `Chart` images, which no door-built body at rest carries. Asserted:
+/// the finish refuses the cavity for check 12 and for nothing else.
+pub fn split_cap_cavity(body: &Body<f64>, t: f64) -> Body<f64> {
+    let mut cavity = body.clone();
+    let band = geom_core::Band::linear(Tol::witness()).expect("band");
+    topo::offset_charts_together(&mut cavity, &hollow_moves(body, t), band, Tol::witness())
+        .expect("the door takes it");
+    let rest = but_check_12(topo::test_support::validate_completed(
+        &cavity,
+        Tol::witness(),
+    ));
+    assert!(
+        rest.is_empty(),
+        "the split cap's cavity refuses only check 12: {rest:?}"
+    );
+    topo::test_support::completed(cavity, Tol::witness())
+        .unwrap_or_else(|e| panic!("the cavity's rows complete: {e:?}"))
+}
+
+/// **Tier 3's findings but check 12's** on a body whose cap is one
+/// plane in several faces: `found` asserted to carry at least one
+/// `MergeableFacesAtRest`, and every other finding, in order.
+pub fn but_check_12(found: Result<(), Vec<ValidationError>>) -> Vec<ValidationError> {
+    let found = found.expect_err("a split cap is refused at rest");
+    assert!(
+        found
+            .iter()
+            .any(|e| matches!(e, ValidationError::MergeableFacesAtRest { .. })),
+        "check 12 names the split cap: {found:?}"
+    );
+    found
+        .into_iter()
+        .filter(|e| !matches!(e, ValidationError::MergeableFacesAtRest { .. }))
+        .collect()
 }
 
 /// Every edge of `body` re-certified as `graft_solid`'s re-certifying

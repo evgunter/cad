@@ -5,10 +5,9 @@
 //! - a host face carrying a strut spur in its outer cycle, and a CURVED
 //!   single face carrying both arcs over a slit, are scaffolding: the
 //!   operand does not finish, so neither reaches a blend door;
-//! - a finished host whose outer cycle is pinched at a rim vertex (a
-//!   coplanar triangle cut into the disc) refuses at the hostless host
-//!   gate, and the chamfer refuses its arm; the mirrored triangle does
-//!   not finish;
+//! - a host whose outer cycle is pinched at a rim vertex by a coplanar
+//!   triangle cut into the disc does not finish (check 12, the triangle
+//!   and the disc one plane), nor does the mirrored triangle;
 //! - a finished CURVED single face carrying both arcs (a cylinder wall
 //!   merged into one face over its wrap edge, on either meridian,
 //!   touching no pole), the plane side repaired or not, refuses at the
@@ -30,8 +29,7 @@ use geom::Surface;
 use geom_brep::EdgeCurveSpec;
 use geom_core::{Point2, Point3, Tol};
 use sweep::Revolution;
-use sweep::blend::BlendError;
-use sweep::blend::build::{chamfer_edges, fillet_edges};
+use sweep::blend::build::fillet_edges;
 use sweep::test_support::lantern_rims::{LIP, NECK};
 use sweep::test_support::{
     RevolvedBody, assert_full_revolve_rim, bowl_rims, hemisphere_on_flat_base_rims, keyed,
@@ -211,16 +209,17 @@ fn a_host_with_a_strut_spur_in_its_outer_cycle_does_not_finish() {
     );
 }
 
-/// **A finished host pinched at a rim vertex refuses at the one-edge
-/// rim door.** A coplanar triangle is cut into the repaired cylinder's
+/// **A host pinched at a rim vertex by a coplanar triangle does not
+/// finish.** A coplanar triangle is cut into the repaired cylinder's
 /// base disc at the rim's vertex (`mev`, `mev`, `mef`, each edge
 /// resting in the disc's chart), so the disc's one outer cycle is the
-/// rim plus the triangle's path, visiting the vertex twice. That body
-/// finishes, and both the fillet and the chamfer refuse the rim's
-/// support as no revolution wall. The mirrored triangle winds against
-/// the plane, which tier 3 names.
+/// rim plus the triangle's path, visiting the vertex twice. The
+/// triangle and the disc are one plane facing one way across each of
+/// the triangle's three edges, which tier 3 refuses at rest (check 12),
+/// so the pinch never reaches a blend door. The mirrored triangle winds
+/// against the plane, which tier 3 names as well.
 #[test]
-fn a_finished_pinched_host_refuses_at_the_one_edge_rim_door() {
+fn a_host_pinched_by_a_coplanar_triangle_does_not_finish() {
     for mirrored in [false, true] {
         let cylinder = repaired(pole_cylinder());
         let arcs = cylinder.rim(0, BASE);
@@ -276,11 +275,22 @@ fn a_finished_pinched_host_refuses_at_the_one_edge_rim_door() {
             "the disc stays ring-free"
         );
 
-        let verdict = topo::finish(topo::Built::of(body), tol());
+        let triangle: Vec<EdgeKey> = [a.edge, b.edge]
+            .into_iter()
+            .chain(
+                body.edges()
+                    .map(|(k, _)| k)
+                    .filter(|&k| k != a.edge && k != b.edge)
+                    .filter(|&k| {
+                        let (f, g) = faces_of(&body, k);
+                        is_plane(&body, f) && is_plane(&body, g)
+                    }),
+            )
+            .collect();
+        let errors = topo::finish(topo::Built::of(body), tol())
+            .map(drop)
+            .expect_err("the pinched disc does not finish");
         if mirrored {
-            let errors = verdict
-                .map(drop)
-                .expect_err("the mirrored pinch does not finish");
             assert!(
                 errors
                     .iter()
@@ -289,24 +299,14 @@ fn a_finished_pinched_host_refuses_at_the_one_edge_rim_door() {
             );
             continue;
         }
-        let operand = verdict.unwrap_or_else(|e| panic!("the pinched disc finishes, got {e:?}"));
-        let fillet = fillet_edges(&operand, &arcs, 0.05, tol()).map(drop);
         assert!(
-            matches!(
-                &fillet,
-                Err(r) if matches!(&r.error, BlendError::UnsupportedChain { detail, .. }
-                    if detail.contains("support is not a revolution wall"))
-            ),
-            "the one-edge rim door refuses the fillet: {fillet:?}"
-        );
-        let chamfer = chamfer_edges(&operand, &arcs, 0.05, tol()).map(drop);
-        assert!(
-            matches!(
-                &chamfer,
-                Err(r) if matches!(&r.error, BlendError::UnsupportedChain { detail, .. }
-                    if detail.contains("support is not a revolution wall"))
-            ),
-            "the one-edge rim door refuses the chamfer too: {chamfer:?}"
+            !errors.as_slice().is_empty()
+                && errors.as_slice().iter().all(|e| matches!(
+                    e,
+                    ValidationError::MergeableFacesAtRest { edge, .. } if triangle.contains(edge)
+                )),
+            "the triangle and the disc are one plane across the triangle's edges, and nothing \
+             else is found: {errors:?}"
         );
     }
 }

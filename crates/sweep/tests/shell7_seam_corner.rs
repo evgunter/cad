@@ -31,7 +31,7 @@ use topo::{Body, ReplaceFaceError};
 use super::common::shell_operands::vessel;
 use super::shell7_common::*;
 use crate::common::charts::{charts, hollow_moves};
-use crate::common::latitude_seam::{ring_on_cap, ring_on_wall};
+use crate::common::latitude_seam::{but_check_12, ring_on_cap, ring_on_wall};
 use crate::common::oracles::{frustum_wedge_cavity, frustum_wedge_cavity_area};
 use crate::common::stations::construction_state;
 use crate::common::torus_walls::{assert_hollow_volume, disc_cut_volume};
@@ -468,8 +468,23 @@ fn cavity_at_closed_form(
     want: f64,
     mid: impl Fn((f64, f64)) -> Option<(f64, f64)>,
 ) -> Body<f64> {
+    cavity_at_closed_form_reading(what, body, t, want, mid, |found| found)
+}
+
+/// [`cavity_at_closed_form`] with tier 3's findings read through
+/// `beside`: the identity for a body at rest, [`split_cap`] for one
+/// whose cap is one plane in several faces. The volume is measured on
+/// the cavity with its coplanar faces merged, the same point set.
+fn cavity_at_closed_form_reading(
+    what: &str,
+    body: &Body<f64>,
+    t: f64,
+    want: f64,
+    mid: impl Fn((f64, f64)) -> Option<(f64, f64)>,
+    beside: impl Fn(Result<(), Vec<topo::ValidationError>>) -> Result<(), Vec<topo::ValidationError>>,
+) -> Body<f64> {
     assert_eq!(
-        topo::validate_geometric(body, tol()),
+        beside(topo::test_support::validate_completed(body, tol())),
         Ok(()),
         "{what}: operand"
     );
@@ -484,12 +499,16 @@ fn cavity_at_closed_form(
         },
     );
     assert_eq!(
-        topo::test_support::validate_completed(&cavity, tol()),
+        beside(topo::test_support::validate_completed(&cavity, tol())),
         Ok(()),
         "{what}: cavity tier 3"
     );
+    let mut measured = cavity.clone();
+    measured
+        .merge_coplanar_faces(tol())
+        .unwrap_or_else(|e| panic!("{what}: the cavity's coplanar faces merge: {e:?}"));
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&cavity), tol()),
+        &topo::test_support::finished("the measured body", measured, tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -521,22 +540,30 @@ fn cavity_at_closed_form(
     cavity
 }
 
-/// **A cap with a ring — the door takes it, and `shell` closes it.**
-/// The top cap is one plane in three faces, its mid-radius ring a
-/// same-surface latitude circle on a PLANE, and the ring's vertices'
-/// only surface is that plane: the station-line arm.
-/// Through the direct door the cavity is tier-3 valid at
-/// `π(r−t)²(h−2t)` with the ring at its foot `(r/2, h − t)`; through
-/// `shell` the same cavity is inserted and the thin solid closes at
-/// `π r² h − π(r−t)²(h−2t)`, tier-3 valid and watertight. The void
-/// door's graft re-certifies the reverted cavity's images, and
-/// `Body::revert` mirrors the ring's plane `Chart` images with the
-/// plane's frame (`v_ref = normal × u_ref` negates with the normal), so
-/// the two half-circles — the only plane images with a non-zero `v`
-/// channel — certify on the reverted plane (`shell9_probe`, the drum
-/// rows; `revert_plane_charts` for the reversal itself).
+/// Tier 3's findings but check 12's on a cap in several faces of one
+/// plane ([`but_check_12`]), as `Ok` where nothing else is found.
+fn split_cap(
+    found: Result<(), Vec<topo::ValidationError>>,
+) -> Result<(), Vec<topo::ValidationError>> {
+    let rest = but_check_12(found);
+    if rest.is_empty() { Ok(()) } else { Err(rest) }
+}
+
+/// **A cap with a ring — the direct door takes it.** The top cap is one
+/// plane in three faces, its mid-radius ring a same-surface latitude
+/// circle on a PLANE, and the ring's vertices' only surface is that
+/// plane: the station-line arm. Tier 3 refuses that cap at rest (check
+/// 12), so the drum is construction state, which the direct door
+/// (`offset_charts_together`) takes: its cavity, also refused for check
+/// 12 alone, is at `π(r−t)²(h−2t)` with the ring at its foot
+/// `(r/2, h − t)`. `shell` takes only a finished operand, and none has
+/// a vertex whose only surface is a plane (every face round it would
+/// lie on that plane, which check 12 refuses), so the arm has no
+/// `shell` row. `Body::revert` mirrors the ring's plane `Chart` images
+/// with the plane's frame (`shell9_probe`, the drum rows;
+/// `revert_plane_charts` for the reversal itself).
 #[test]
-fn a_collinear_cap_vertex_drum_shells_to_its_closed_form() {
+fn a_collinear_cap_vertex_drum_cavity_is_at_its_closed_form() {
     let (r, h, t) = (1.0, 2.0, 0.05);
     let mut body = polyline(&[(0.0, 0.0), (r, 0.0), (r, h), (0.0, h)], Revolution::Full);
     ring_on_cap(&mut body, h, r, r / 2.0);
@@ -544,22 +571,7 @@ fn a_collinear_cap_vertex_drum_shells_to_its_closed_form() {
         ((hh - h).abs() <= 1e-12 && (rho - r / 2.0).abs() <= 1e-12).then_some((r / 2.0, h - t))
     };
     let cavity = PI * (r - t) * (r - t) * (h - 2.0 * t);
-    cavity_at_closed_form("collinear cap", &body, t, cavity, ring_foot);
-    let want = PI * r * r * h - cavity;
-    let out = shells_with_one_surface_vertices("collinear cap", &body, t, want, ring_foot);
-    let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .expect("props");
-    assert!(
-        (props.enclosure.volume - want).abs() <= 1e-12,
-        "collinear cap: volume {} vs the closed form {want}",
-        props.enclosure.volume
-    );
-    let mesh = mesh::tessellate(&out.body, 1e-3, tol()).expect("the thin drum tessellates");
-    mesh::validate::check_mesh(&mesh).expect("watertight");
+    cavity_at_closed_form_reading("collinear cap", &body, t, cavity, ring_foot, split_cap);
 }
 
 /// **A frustum with a ring on its wall**: the wall is one cone in four

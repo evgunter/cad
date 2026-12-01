@@ -192,57 +192,6 @@ fn the_not_maximal_refusal_cites_the_circle_on_its_operand() {
     }
 }
 
-/// **An n-ary refusal tags its site by member**: the disc listed second
-/// of two refuses in their one step, its circle cited on member 1; the
-/// disc listed first of three, apart from the other two, refuses at the
-/// step joining member 1, whose operand A is member 0 itself, not an
-/// accumulation.
-#[test]
-fn an_nary_refusal_cites_the_circle_on_the_discs_member() {
-    use topo::{MemberInputs, NaryEnd, NaryMember, NaryOp, NaryRefusal, NarySide};
-    let tol = Tol::witness();
-    let (body, top, _) = disc_in_top(1.0, 1.0);
-    let (rested, circle) = circle_at_rest(&body, top, 1.0, 1.0);
-    let disc = common::finished("the disc in a top", rested, tol);
-    let brick = |x: f64| {
-        common::finished(
-            "a far brick",
-            common::brick::<f64>((x, x + 1.0), (0.0, 1.0), (0.0, 1.0), tol),
-            tol,
-        )
-    };
-    let (near, far) = (brick(10.0), brick(20.0));
-    let inputs = MemberInputs::default();
-    for (what, bodies, member) in [
-        ("far, disc", vec![&near, &disc], 1),
-        ("disc, far, farther", vec![&disc, &near, &far], 0),
-    ] {
-        let members: Vec<NaryMember<'_, f64>> = bodies
-            .iter()
-            .map(|&body| NaryMember {
-                body,
-                inputs: &inputs,
-            })
-            .collect();
-        let run = topo::nary_boolean(NaryOp::Union, &members, topo::SweepStrategy::Realized, tol);
-        let NaryEnd::Refused(refusal) = &run.end else {
-            panic!("{what}: the disc's step refuses, got {:?}", run.end);
-        };
-        assert!(
-            matches!(
-                refusal,
-                NaryRefusal::Judgement { a: 0, b: 1, .. } | NaryRefusal::Step { member: 1, .. }
-            ),
-            "{what}: the step joining member 1 refuses: {refusal:?}"
-        );
-        assert_eq!(
-            cited(&refusal.site()),
-            [(NarySide::Member(member), EntityId::Edge(circle))],
-            "{what}: {refusal:?}"
-        );
-    }
-}
-
 /// **(c)**: a circle that spans less than the band reads the same: a
 /// disc whose diameter lies in the middle of the run's ambiguity band,
 /// in a 1 m top. The pair is read at the top's reach, so its

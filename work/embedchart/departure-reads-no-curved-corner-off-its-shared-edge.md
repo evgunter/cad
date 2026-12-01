@@ -972,3 +972,12 @@ Measured on `embed/iso-end-measure2` (`origin/embed/gate-measure` @ `ebb2e6f8e` 
 - `sweep::all review_fillet_e2_probes::a_ring_of_arcs_of_two_circles_is_metered_arc_by_arc`
 - `sweep::all ring_carry_through_by_piece::a_lens_ring_beside_a_hole_rim_builds_in_either_order`
 - `sweep::all ring_carry_through_by_piece::a_three_arc_ring_is_metered_arc_by_arc_in_every_subtraction_order`
+
+
+## Seam note: the two drum rows no longer shell (STRUT U2, PR 7941, 2026-12-01)
+
+Tier 3 now checks maximal faces (check 12), and the collinear-cap drum's cap is one plane in three faces, so the drum is construction state and `shell` cannot take it.
+- `shell7_seam_corner::a_collinear_cap_vertex_drum_shells_to_its_closed_form` is now `a_collinear_cap_vertex_drum_cavity_is_at_its_closed_form`: it keeps the direct door's half and has no `shell` half.
+- `shell9_r1_probes::r1_drum_reverted_cavity_alone` loses its `shell` step.
+
+Neither drum is a shell-path departure witness any longer. The other rows counted here are untouched.

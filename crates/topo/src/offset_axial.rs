@@ -207,9 +207,13 @@
 //!
 //! **The carried arms themselves have door-built rows**: a full tube's
 //! seam vertex (torus circle), a drum's collinear wall vertex
-//! (cylinder line), a frustum's collinear generator vertex (cone
-//! line) and a cap's collinear vertex (station line) all shell through
-//! `shell7_seam_corner`. A sphere's same-surface latitude (sphere
+//! (cylinder line) and a frustum's collinear generator vertex (cone
+//! line) all shell through `shell7_seam_corner`. A cap's collinear
+//! vertex (station line) is read only by this door on a body in
+//! construction state (`shell7_seam_corner`'s collinear-cap row): a
+//! vertex whose only surface is a plane has every face round it on
+//! that plane, which tier 3 refuses at rest (check 12), so `shell`'s
+//! finished operands never carry one. A sphere's same-surface latitude (sphere
 //! circle) is door-built only by a partial revolve of cocircular arcs
 //! (the two-arc lune, `torax_axial`); a full revolve builds the arc run
 //! as one wall, so `shell7_seam_corner`'s two-arc sphere has its

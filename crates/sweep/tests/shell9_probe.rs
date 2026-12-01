@@ -25,8 +25,8 @@ use core::f64::consts::PI;
 use geom::Surface;
 
 use super::common::latitude_seam::{
-    collinear_cap_drum, door_cavity, graft_recertify_failures, plane_images, two_arc_sphere,
-    void_evidence,
+    collinear_cap_drum, door_cavity, graft_recertify_failures, plane_images, split_cap_cavity,
+    two_arc_sphere, void_evidence,
 };
 use super::common::pcurve_rows::rows;
 use super::shell7_common::*;
@@ -44,7 +44,7 @@ use sweep::test_support::finished;
 fn drum_reverted_cavity_re_certifies_and_the_void_door_takes_it() {
     let t = 0.05;
     let body = collinear_cap_drum();
-    let cavity = door_cavity(&body, t);
+    let cavity = split_cap_cavity(&body, t);
     assert!(
         graft_recertify_failures(&cavity).is_empty(),
         "the cavity re-certifies edge for edge"
@@ -127,7 +127,7 @@ fn sphere_reverted_cavity_re_certifies_and_the_grafted_loop_is_continuous() {
 #[test]
 fn drum_reverted_plane_circle_image_is_the_one_a_fresh_derivation_gives() {
     let body = collinear_cap_drum();
-    let cavity = door_cavity(&body, 0.05);
+    let cavity = split_cap_cavity(&body, 0.05);
     let reverted = cavity.revert().unwrap();
     let band = geom_core::Band::linear(tol()).expect("band");
     let mut circles = 0;

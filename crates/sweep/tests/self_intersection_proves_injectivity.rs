@@ -3181,11 +3181,12 @@ fn shell_4s_vessel_holds() {
 /// each half-annulus against the disc is certified by the graph
 /// separator, the disc read on through each vertex along its other
 /// half-circle. Red, `Uncertified` on the disc across a half-circle, if
-/// that corner is not read.
+/// that corner is not read. Construction state (check 12 refuses the
+/// split cap at rest), which `injective` reads.
 #[test]
 fn a_drum_cavitys_cap_disc_on_two_half_circles_holds() {
-    use crate::common::latitude_seam::{collinear_cap_drum, door_cavity};
-    let cavity = door_cavity(&collinear_cap_drum(), 0.05);
+    use crate::common::latitude_seam::{collinear_cap_drum, split_cap_cavity};
+    let cavity = split_cap_cavity(&collinear_cap_drum(), 0.05);
     let report = injective(&cavity, None, BUDGET);
     assert_holds("the drum's cavity", &report, &cavity);
     assert_eq!(report.receipt.refused, 0, "{:?}", report.receipt);

@@ -207,3 +207,12 @@ discharged and 516 splits, the domes at 182 / 169 and 228 / 215.
 the three nested tori, the two-arc lune and the two rational windows.
 The two crossing pins fail as before. No other cavity's verdict or
 receipt moved.
+
+
+## Seam note: the two drum rows no longer shell (STRUT U2, PR 7941, 2026-12-01)
+
+Tier 3 now checks maximal faces (check 12), and the collinear-cap drum's cap is one plane in three faces, so the drum is construction state and `shell` cannot take it.
+- `shell7_seam_corner::a_collinear_cap_vertex_drum_shells_to_its_closed_form` is now `a_collinear_cap_vertex_drum_cavity_is_at_its_closed_form`: it keeps the direct door's half and has no `shell` half.
+- `shell9_r1_probes::r1_drum_reverted_cavity_alone` loses its `shell` step.
+
+Neither drum is a shell-path departure witness any longer. The other rows counted here are untouched.
