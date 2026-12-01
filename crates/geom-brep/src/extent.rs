@@ -1424,8 +1424,6 @@ struct Chord<T: Real> {
     /// The cover's FAR distance from the chord's line; `None` for a piece
     /// with no cover, which is then read as no distance from anything.
     bulge: Option<T>,
-    /// A curved piece's cover, for the reading about a shared circle.
-    cover: Option<Cover<T>>,
 }
 
 impl<T: SpanLocate> Chord<T> {
@@ -1436,7 +1434,6 @@ impl<T: SpanLocate> Chord<T> {
             b,
             dir,
             bulge: Some(T::zero()),
-            cover: None,
         }
     }
 
@@ -1467,7 +1464,6 @@ impl<T: SpanLocate> Chord<T> {
                 b: q,
                 dir,
                 bulge: None,
-                cover: None,
             };
         };
         let line = Line { origin: p, dir };
@@ -1479,7 +1475,22 @@ impl<T: SpanLocate> Chord<T> {
             b: line.at((hi - base).max((q - p).norm())),
             dir,
             bulge: Some(cover.range_about(&Around::Line(line)).1),
-            cover: Some(cover),
+        }
+    }
+
+    /// A piece of a circle's arc of radius `radius` between the angles
+    /// `t0` and `t1`: its chord and its sagitta, `r·(1 − cos(Δ/2))`, in
+    /// closed form. An arc under a half turn lies between its chord's
+    /// ends along the chord, so the chord is not run on, and no cover is
+    /// built or read.
+    fn of_circle(carrier: &Curve3<T>, (t0, t1): (T, T), radius: T) -> Self {
+        let (p, q) = (carrier.eval(t0), carrier.eval(t1));
+        let half = (t1 - t0) * T::from_f64(0.5);
+        Self {
+            a: p,
+            b: q,
+            dir: UnitVec3::chord(q - p).0,
+            bulge: Some(radius.abs() * (T::one() - half.cos())),
         }
     }
 
@@ -1591,6 +1602,9 @@ pub struct Chords<T: Real> {
     pieces: Vec<Chord<T>>,
     /// The whole circle a circular edge lies on.
     round: Option<Core<T>>,
+    /// A curved edge's cover over its whole span, as it is read about
+    /// another edge's circle; `None` for a line, or where it has none.
+    whole: Option<Cover<T>>,
 }
 
 /// Halvings of a line read TO, and of a circle's arc read TO.
@@ -1615,6 +1629,7 @@ impl<T: SpanLocate> Chords<T> {
                     .map(piece)
                     .collect(),
                 round: None,
+                whole: None,
             };
         }
         let round = carrier
@@ -1632,15 +1647,19 @@ impl<T: SpanLocate> Chords<T> {
         let cut = |halvings: u32| {
             halved(span, halvings)
                 .into_iter()
-                .map(|(t0, t1)| {
-                    let cover = carrier.cover_over(ParamWindow::new(t0, t1)).ok();
-                    Chord::curved(carrier, (t0, t1), cover)
+                .map(|(t0, t1)| match &round {
+                    Some(circle) => Chord::of_circle(carrier, (t0, t1), circle.radius),
+                    None => {
+                        let cover = carrier.cover_over(ParamWindow::new(t0, t1)).ok();
+                        Chord::curved(carrier, (t0, t1), cover)
+                    }
                 })
                 .collect()
         };
         Self {
             from: cut(from),
             pieces: cut(to),
+            whole: carrier.cover_over(ParamWindow::new(span.0, span.1)).ok(),
             round,
         }
     }
@@ -1685,28 +1704,49 @@ impl<'a, T: SpanLocate> Strangers<'a, T> {
     /// their exact distance from what is beside it: a concentric rim, a
     /// radial edge that ends beside the shared circle, a stranger rim
     /// that passes under the end of a shared ruling. Without it a washer
-    /// thinner than a bulge reads no width. A curved piece is read about
-    /// the circle by its cover; a straight one and a vertex by
+    /// thinner than a bulge reads no width. A curved edge is read about
+    /// the circle by its cover over its whole span, once, and that bounds
+    /// each of its pieces; a straight piece and a vertex by
     /// [`Chord::below_circle`], since a segment parallel to the circle's
     /// axis has no certified near distance from it through its cover at
-    /// a box scalar. An ellipse, a spiric oval and a spline have no such
-    /// reading and are bounded by their chords alone.
+    /// a box scalar. An ellipse, a spiric oval and a spline are no
+    /// circle to read about, and beside one another are bounded by their
+    /// chords alone.
     pub fn near_from_edge(&self, shared: &Chords<T>) -> Option<Lever<T>> {
-        let about = |piece: &Chord<T>, circle: &Core<T>| match &piece.cover {
+        // An edge's least distance from a circle: a line's pieces each,
+        // differences first; a curved edge's whole cover, once. No
+        // distance where a curved edge has no cover.
+        let about = |edge: &Chords<T>, pieces: &[Chord<T>], circle: &Core<T>| match &edge.whole {
             Some(cover) => cover.range_about(&Around::Circle(*circle)).0,
-            None => piece.below_circle(circle),
+            None if edge.round.is_none() && edge.from.len() == 1 => pieces
+                .iter()
+                .map(|piece| piece.below_circle(circle))
+                .reduce(T::min)
+                .unwrap_or_else(T::zero),
+            None => T::zero(),
         };
         let from = shared.from();
         let edges = self.edges.iter().flat_map(|edge| {
             let Some(chords) = edge else {
                 return vec![T::zero()];
             };
-            // The shared edge's least distance from the stranger's whole
-            // circle bounds every piece of the stranger.
-            let whole = chords
-                .round
-                .as_ref()
-                .and_then(|circle| from.iter().map(|piece| about(piece, circle)).reduce(T::min));
+            // Either bound holds for every piece of the stranger: the
+            // shared edge's least distance from the stranger's whole
+            // circle, and the stranger's from the shared edge's.
+            let whole = [
+                chords
+                    .round
+                    .as_ref()
+                    .map(|circle| about(shared, from, circle)),
+                shared
+                    .round
+                    .as_ref()
+                    .filter(|_| chords.whole.is_some())
+                    .map(|circle| about(chords, &chords.pieces, circle)),
+            ]
+            .into_iter()
+            .flatten()
+            .reduce(T::max);
             chords
                 .pieces
                 .iter()
@@ -1717,10 +1757,13 @@ impl<'a, T: SpanLocate> Strangers<'a, T> {
                         .reduce(T::min)
                         .unwrap_or_else(T::zero);
                     let d = whole.map_or(d, |whole| d.max(whole));
-                    shared
-                        .round
-                        .as_ref()
-                        .map_or(d, |circle| d.max(about(other, circle)))
+                    // A straight stranger beside a shared circle is read
+                    // piece by piece: one that ends beside the circle
+                    // and runs away stands at its end's distance.
+                    match (&shared.round, &chords.whole) {
+                        (Some(circle), None) => d.max(other.below_circle(circle)),
+                        _ => d,
+                    }
                 })
                 .collect::<Vec<_>>()
         });
@@ -2815,11 +2858,12 @@ mod tests {
             .map(|run| run.length())
     }
 
-    /// `got` is a lower bound of `truth` and within `slack` of it.
+    /// `got` is a lower bound of `truth`, to a point scalar's rounding of
+    /// the stated sizes, and within `slack` of it.
     fn below(got: Option<f64>, truth: f64, slack: f64, what: &str) {
         let got = got.unwrap_or_else(|| panic!("{what}: a near run"));
         assert!(
-            got <= truth * (1.0 + 1e-12) && got >= truth - slack,
+            got <= truth * (1.0 + 1e-9) && got >= truth - slack,
             "{what}: {got:e} for {truth:e}, slack {slack:e}"
         );
     }
