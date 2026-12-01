@@ -1885,14 +1885,19 @@ pub fn pick_face<T: topo::AtRestPolicy + Decide>(
 ///   decides nothing: neither where the model sits nor the order the
 ///   targets were offered in can reach which faces it names.
 ///
-/// **The box cull prunes nothing the rule keeps.** A crossing joins the
-/// front only through a member it is unordered with, and two unordered
-/// crossings lie within the larger of their triangles' diameters plus
-/// `K·ε` of each other, and a crossing is never before its own box's
-/// entry. So a candidate whose box is entered beyond every member's
-/// parameter plus that reach (over `|dir|`) is set aside uncomputed;
-/// the set-aside candidates are asked again whenever the front grows,
-/// until a pass computes none of them.
+/// **The box cull prunes nothing the rule keeps.** A crossing's
+/// parameter is its point's projection onto the ray, and its point is
+/// a point of its triangle. So two unordered crossings are within the
+/// larger of their triangles' diameters plus `K·ε` of each other along
+/// the ray (one's ray point lies within `K·ε` of a point of the other's
+/// triangle, whose projection is within that triangle's diameter of
+/// the other's own). And a crossing is never before its own box's entry
+/// by more than the box's extent, √3 of the triangle's diameter. A
+/// crossing joins the front only through a member it is unordered with,
+/// so a candidate whose box is entered beyond every member's parameter
+/// plus both reaches (over `|dir|`) is set aside uncomputed. The
+/// set-aside candidates are asked again whenever the front grows, until
+/// a pass computes none of them.
 ///
 /// A poisoned/NaN ray is legal input: every crossing is refused and
 /// the answer is the typed miss.
@@ -2106,7 +2111,9 @@ impl Walk {
                 };
                 let across = diameter(&tri.corners);
                 if let Some((last, farthest)) = reach
-                    && cand.t_enter > (last + across / length).max(farthest) + walk.apart / length
+                    && cand.t_enter
+                        > (last + across / length).max(farthest)
+                            + (2.0 * across + walk.apart) / length
                 {
                     // No crossing of this triangle is unordered with a
                     // member of the front as it stands (docs).
@@ -2421,18 +2428,27 @@ pub fn ray_triangle_from(
 
 /// **The crossing as a point of the triangle, and its parameter.**
 ///
-/// On the crossing arm the three edge orientations share a sign, and
-/// each is the barycentric weight of the corner opposite its edge: the
-/// point is `Σ (wᵢ / Σw) · cornerᵢ`, a convex combination of the
-/// corners, so it lies on the triangle at every slope, and its only
-/// division is a weight over the sum that bounds it. The parameter is
-/// that point's along the ray. The weights are read from the ray's
-/// point nearest the first corner rather than from its origin, so they
-/// round by the triangle's own size rather than by its distance from
-/// the eye; a weight that rounds against the crossing's sign there is
-/// none, and where all three do, the membership test's own weights are
-/// taken. The corners are read in one order ([`canonical`]), so every
-/// labelling of a triangle answers one point.
+/// **Each edge's orientation is read from the ray's point nearest that
+/// edge's lesser endpoint** ([`lesser`]), not from the ray's origin.
+/// The orientation is the same at every point of the ray's line, but
+/// its rounding is the size of the vectors it crosses: read from a far
+/// origin it rounds by the square of the origin's distance over the
+/// edge's length, which can put the ray on the wrong side of an edge it
+/// passes well clear of. Read beside the edge, it rounds by the edge's
+/// own size. Two triangles sharing an edge read it from the same point,
+/// bit for bit, since that point is a function of the edge and the ray
+/// alone; so they compute its orientation as exact negatives, and the
+/// test stays watertight.
+///
+/// On the crossing arm the three orientations share a sign, and each is
+/// the barycentric weight of the corner opposite its edge: the point is
+/// `Σ (wᵢ / Σw) · cornerᵢ`, a convex combination of the corners, so it
+/// lies on the triangle at every slope, and its only division is a
+/// weight over the sum that bounds it. The parameter is that point's
+/// along the ray. The corners are read in one order ([`canonical`]), so
+/// every labelling of a triangle answers one point. Whether the
+/// crossing is ahead of `from` is the side of the plane the ray's point
+/// at `from` is on, so a ray starting on a triangle crosses it at `t = 0`.
 fn crossed(ray: &Ray, tri: &[Point3<f64>; 3], from: f64) -> Option<(f64, Point3<f64>)> {
     let [a, b, c] = canonical(tri);
     let d = ray.dir;
@@ -2441,37 +2457,46 @@ fn crossed(ray: &Ray, tri: &[Point3<f64>; 3], from: f64) -> Option<(f64, Point3<
     if !(nn > 0.0 && nn.is_finite() && dd > 0.0 && dd.is_finite()) {
         return None;
     }
-    // The orientation of the ray's line about the edge opposite each
-    // corner: that corner's weight.
-    let weights = |o: Point3<f64>| {
-        let (pa, pb, pc) = (a - o, b - o, c - o);
-        [
-            d.dot(pb.cross(pc)),
-            d.dot(pc.cross(pa)),
-            d.dot(pa.cross(pb)),
-        ]
+    // The orientation of the ray's line about the edge `p → q`, read
+    // from the ray's point nearest the edge's lesser endpoint.
+    let side = |p: Point3<f64>, q: Point3<f64>| {
+        let low = lesser(p, q);
+        let o = ray.origin + d * ((low - ray.origin).dot(d) / dd);
+        d.dot((p - o).cross(q - o))
     };
-    let sides = weights(ray.origin);
-    let sign = if sides.iter().all(|&w| w >= 0.0) {
+    // Each corner's weight: the orientation about the edge opposite it.
+    let w = [side(b, c), side(c, a), side(a, b)];
+    let sign = if w.iter().all(|&w| w >= 0.0) {
         1.0
-    } else if sides.iter().all(|&w| w <= 0.0) {
+    } else if w.iter().all(|&w| w <= 0.0) {
         -1.0
     } else {
         return None;
     };
-    if sides.iter().all(|&w| w == 0.0) {
+    let w = w.map(|w| sign * w);
+    let sum = w[0] + w[1] + w[2];
+    let weighed = sum > 0.0;
+    if !weighed {
+        // All three zero: the ray lies in the triangle's plane.
         return None;
     }
-    let near = ray.origin + d * ((a - ray.origin).dot(d) / dd);
-    let mut w = weights(near).map(|w| (sign * w).max(0.0));
-    let weighed = w[0] + w[1] + w[2] > 0.0;
-    if !weighed {
-        w = sides.map(|w| sign * w);
-    }
-    let sum = w[0] + w[1] + w[2];
     let point = a + (b - a) * (w[1] / sum) + (c - a) * (w[2] / sum);
     let t = (point - ray.origin).dot(d) / dd;
-    (t >= from && t.is_finite()).then_some((t, point))
+    // Ahead of `from` where the ray's point at `from` is on the near
+    // side of the plane, or on it: a sign of a height, rather than of a
+    // parameter read off a point a rounding away from the origin.
+    let slope = n.dot(d);
+    let ahead = (n.dot(a - ray.origin) - from * slope) * slope >= 0.0;
+    (ahead && t.is_finite()).then_some((t, point))
+}
+
+/// The lesser of two corners in [`canonical`]'s order.
+fn lesser(p: Point3<f64>, q: Point3<f64>) -> Point3<f64> {
+    let order =
+        p.x.total_cmp(&q.x)
+            .then(p.y.total_cmp(&q.y))
+            .then(p.z.total_cmp(&q.z));
+    if order.is_le() { p } else { q }
 }
 
 /// **One face's share of an answer**: the face its members name, the
@@ -2637,8 +2662,8 @@ mod tests {
     use crate::test_support::{aimed, det_and_conditioning, down_from};
 
     use super::{
-        Answer, MeshPick, MeshPickError, Met, PickMemo, PickTable, answer_of, crossed, distance_to,
-        ray_triangle,
+        Answer, MeshPick, MeshPickError, Met, PickMemo, PickTable, answer_of, at, crossed,
+        distance_to, ray_triangle,
     };
 
     fn band() -> Tolerance {
@@ -3084,11 +3109,22 @@ mod tests {
                 })
                 .collect();
             match answer_of(&[ray], &offered, band()) {
-                Answer::One(face) => assert!(
-                    (face.t - 1.0).abs() < 1e-3,
-                    "the face at its reach at sine {sine:e}: {}",
-                    face.t
-                ),
+                Answer::One(face) => {
+                    // The aimed ray's own rounding (a few ulps of its
+                    // height) slides its crossing by that over the slope,
+                    // and no further; and the ray there is on the face.
+                    let slide = (face.t - 1.0).abs();
+                    assert!(
+                        slide <= 1e-15 / sine + band().k * band().eps,
+                        "the face at its reach at sine {sine:e}: t = {}",
+                        face.t
+                    );
+                    let off = distance_to(super::at(&ray, face.t), &offered[face.member].tri);
+                    assert!(
+                        off <= band().k * band().eps,
+                        "the ray at t lies {off:e} off the face at sine {sine:e}"
+                    );
+                }
                 other => panic!("the face is met at sine {sine:e}: {other:?}"),
             }
             if sine >= 1e-4 {
@@ -3105,7 +3141,9 @@ mod tests {
     /// edge and running out across it: the plane's quotient would slide
     /// such a crossing along the ray by the rounding of its height over
     /// the slope, off the triangle; the point a convex combination of
-    /// the corners reads never leaves it. Shape: counterexample search.
+    /// the corners reads never leaves it, and the ray at its parameter
+    /// — what the verdicts read — is on its plane. Shape: counterexample
+    /// search.
     #[test]
     fn a_shallow_crossing_is_a_point_of_its_triangle() {
         let mut rng = fuzz::start("pick: a shallow crossing near an edge");
@@ -3130,12 +3168,24 @@ mod tests {
             let flat = flat * (1.0 / flat.norm());
             let dir = flat * (1.0 - sine * sine).sqrt() - normal * sine;
             let ray = aimed(target, dir, rng.range(0.5, 2.0));
-            if let Some((_, point)) = crossed(&ray, &tri, 0.0) {
+            if let Some((t, point)) = crossed(&ray, &tri, 0.0) {
                 met += 1;
                 let off = distance_to(point, &tri);
                 assert!(
                     off < 1e-12,
                     "the crossing lies {off:e} off its triangle at sine {sine:e}: {ray:?}; {}",
+                    fuzz::replay()
+                );
+                // And the ray at its parameter, which the verdicts read,
+                // is on the triangle's plane: a slope this shallow lets
+                // it slide along the ray, across the free edge by up to
+                // the rounding of its height over the slope
+                // (`work/vgeom/a-face-past-a-free-edge-can-answer-for-it-at-a-shallow-slope.md`),
+                // but never off the plane.
+                let off_plane = normal.dot(at(&ray, t) - tri[0]).abs();
+                assert!(
+                    off_plane < 1e-12,
+                    "the ray at t lies {off_plane:e} off the plane at sine {sine:e}: {ray:?}; {}",
                     fuzz::replay()
                 );
             }
@@ -3360,6 +3410,185 @@ mod tests {
                 assert_eq!((face.face, face.members, face.t), ("face", 2, 1.0));
             }
             other => panic!("one face, met twice: {other:?}"),
+        }
+    }
+
+    /// Two triangles `size` across sharing an edge, in a random plane
+    /// near the origin, and a ray from `reach` back crossing the shared
+    /// edge's neighbourhood at slope `sine` — a point `h` inside the
+    /// first triangle, from the second's side. Answers the two
+    /// triangles, the ray, and the plane's unit normal.
+    fn across_a_shared_edge(
+        rng: &mut fuzz::Rng,
+        size: f64,
+        reach: f64,
+        sine: f64,
+    ) -> ([[Point3<f64>; 3]; 2], Ray, Vec3<f64>) {
+        let unit = |v: Vec3<f64>| v * (1.0 / v.norm());
+        let centre = Point3::new(
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+        );
+        let normal = unit(Vec3::new(
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+        ));
+        let u = unit(normal.cross(Vec3::new(0.3, 0.5, 0.7)));
+        let v = normal.cross(u);
+        let at = |x: f64, y: f64| centre + u * (x * size) + v * (y * size);
+        let (p, q) = (at(0.0, -0.5), at(0.0, 0.5));
+        let first = [p, q, at(0.9, rng.range(-0.3, 0.3))];
+        let second = [q, p, at(-0.9, rng.range(-0.3, 0.3))];
+        let h = 10f64.powf(rng.range(-14.0, -6.0));
+        let target = at(h / size, rng.range(-0.3, 0.3));
+        let angle = rng.range(-1.2, 1.2);
+        let flat = u * angle.cos() + v * angle.sin();
+        let dir = unit(flat * (1.0 - sine * sine).sqrt() - normal * sine);
+        ([first, second], aimed(target, dir, reach), normal)
+    }
+
+    /// The height above `normal`'s plane through `on` of `point`.
+    fn height(point: Point3<f64>, on: Point3<f64>, normal: Vec3<f64>) -> f64 {
+        normal.dot(point - on).abs()
+    }
+
+    /// **A ray read from far off is on its triangle where the verdicts
+    /// read it.** Two floor triangles 0.3 mm across share an edge; the
+    /// ray comes from 1000 m back — the session box's face, where a far
+    /// eye is posed — at a slope of a tenth, across the shared edge. The
+    /// ray at the parameter answered lies on the floor to a rounding of
+    /// the triangles' own size; and a wall standing three bands above the
+    /// floor, square on to the ray just in front of it, answers alone.
+    /// Read from the origin, an edge's orientation rounds by the square
+    /// of that distance over the edge's length, which put the ray on the
+    /// wrong side of the shared edge and its point ten bands off the
+    /// plane, behind the wall. Shape: counterexample search.
+    #[test]
+    fn a_far_ray_across_a_shared_edge_is_on_the_floor_it_meets() {
+        let mut rng = fuzz::start("pick: a far ray across a shared edge");
+        let apart = band().k * band().eps;
+        let sine = 0.1;
+        for _ in 0..fuzz::scaled(2_000) {
+            let (floor, ray, normal) = across_a_shared_edge(&mut rng, 3e-4, 1000.0, sine);
+            let mut offered: Vec<Met<&str>> = Vec::new();
+            for tri in floor {
+                if let Some(t) = ray_triangle(&ray, &tri) {
+                    let off = height(at(&ray, t), tri[0], normal);
+                    assert!(
+                        off < 1e-12,
+                        "the ray at t lies {off:e} off the floor: {ray:?}; {}",
+                        fuzz::replay()
+                    );
+                    offered.push(Met {
+                        ray: 0,
+                        t,
+                        tri,
+                        face: "floor",
+                    });
+                }
+            }
+            let Some(floor_t) = offered.iter().map(|m| m.t).reduce(f64::min) else {
+                panic!("the shared edge is watertight: {ray:?}; {}", fuzz::replay());
+            };
+            // A wall square on to the ray three bands above the floor.
+            let before = 3.0 * apart / sine;
+            let wall_at = at(&ray, floor_t - before / ray.dir.norm());
+            let across = normal.cross(ray.dir);
+            let across = across * (1e-4 / across.norm());
+            let up = ray.dir.cross(across);
+            let up = up * (1e-4 / up.norm());
+            let wall = [wall_at - across - up, wall_at + across - up, wall_at + up];
+            if let Some(t) = ray_triangle(&ray, &wall) {
+                offered.push(Met {
+                    ray: 0,
+                    t,
+                    tri: wall,
+                    face: "wall",
+                });
+            }
+            match answer_of(&[ray], &offered, band()) {
+                Answer::One(face) => assert_eq!(face.face, "wall", "{ray:?}; {}", fuzz::replay()),
+                other => panic!(
+                    "the wall is in front: {other:?}; {ray:?}; {}",
+                    fuzz::replay()
+                ),
+            }
+        }
+    }
+
+    /// **The same at a small scale**: 10 µm triangles sharing an edge, the
+    /// eye 5 m back, a slope of a hundredth (0.57°): the ray at the
+    /// parameter answered lies on the floor to a rounding of the
+    /// triangles' size, which at ε = 1e-12 is what keeps a wall a band or
+    /// two above the floor in front of it. Shape: counterexample search.
+    #[test]
+    fn a_ray_across_a_shared_edge_of_small_triangles_is_on_the_floor_it_meets() {
+        let mut rng = fuzz::start("pick: a ray across a small shared edge");
+        for _ in 0..fuzz::scaled(2_000) {
+            let (floor, ray, normal) = across_a_shared_edge(&mut rng, 1e-5, 5.0, 0.01);
+            let mut met = false;
+            for tri in floor {
+                if let Some(t) = ray_triangle(&ray, &tri) {
+                    met = true;
+                    let off = height(at(&ray, t), tri[0], normal);
+                    assert!(
+                        off < 1e-14,
+                        "the ray at t lies {off:e} off the floor: {ray:?}; {}",
+                        fuzz::replay()
+                    );
+                }
+            }
+            assert!(
+                met,
+                "the shared edge is watertight: {ray:?}; {}",
+                fuzz::replay()
+            );
+        }
+    }
+
+    /// **A ray passing clear of a free edge misses it, read from far
+    /// off.** A triangle a millimetre across, the eye 1000 m back, a
+    /// slope of a tenth, the ray passing 1e-10 to 1e-7 m outside one of
+    /// its edges: no crossing. Read from the origin, that edge's
+    /// orientation rounded by some 1e-8 m of the ray's height, and the
+    /// triangle was met. Shape: counterexample search.
+    #[test]
+    fn a_far_ray_passing_clear_of_a_free_edge_misses_it() {
+        let mut rng = fuzz::start("pick: a far ray clear of a free edge");
+        let unit = |v: Vec3<f64>| v * (1.0 / v.norm());
+        for _ in 0..fuzz::scaled(2_000) {
+            let centre = Point3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            );
+            let normal = unit(Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            ));
+            let u = unit(normal.cross(Vec3::new(0.3, 0.5, 0.7)));
+            let v = normal.cross(u);
+            let size = 1e-3;
+            let at_ = |x: f64, y: f64| centre + u * (x * size) + v * (y * size);
+            // The free edge is x = 0; the triangle lies at x > 0.
+            let tri = [at_(0.0, -0.5), at_(0.0, 0.5), at_(0.9, 0.0)];
+            let clear = 10f64.powf(rng.range(-10.0, -7.0));
+            let target = at_(-clear / size, rng.range(-0.3, 0.3));
+            // In the plane along the edge, then down through it.
+            let sine = 0.1_f64;
+            let along = v * rng.range(-1.0, 1.0) + u * rng.range(-0.2, 0.2);
+            let along = unit(along);
+            let dir = unit(along * (1.0 - sine * sine).sqrt() - normal * sine);
+            let ray = aimed(target, dir, 1000.0);
+            assert_eq!(
+                ray_triangle(&ray, &tri),
+                None,
+                "a ray {clear:e} m clear of the edge is met: {ray:?}; {}",
+                fuzz::replay()
+            );
         }
     }
 }

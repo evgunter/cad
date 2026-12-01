@@ -512,42 +512,39 @@ fn a_point_on_a_face_off_the_ray_is_not_hidden_by_it() {
     );
 }
 
-/// **A far eye reads a drawn twin as its twin.** One target is drawn
-/// under a turned pose and its inverse, composed, and the eye is a
-/// trillion metres back along the ray: the ray is posed where it enters
-/// the session box before it is carried, so the carry rounds as an
-/// in-box one does and the twins tie. Carried from the eye, the
-/// composition's rounding times the eye's distance sets the twins
-/// apart.
+/// **A far eye reads a turned twin as its twin.** One target holds a
+/// triangle as it stands; the other holds that triangle turned back by
+/// a rotation and is drawn under the rotation, so the two are drawn on
+/// one another to a rounding. The eye is 1e15 m back along the ray: the
+/// ray is posed where it enters the session box before it is carried,
+/// so the carry through the rotation rounds as an in-box one does and
+/// the twins are met at one point. Carried from the eye, the rotation's
+/// rounding of the eye's coordinates — a tenth of a metre — moves one
+/// twin's ray off the other's by that much.
 #[test]
 fn a_far_eye_reads_a_drawn_twin_as_its_twin() {
     let door = Door::new("pick_band_far_eye_twin");
     let tri = flat(0.0, 0.0, 0.5, 1.0);
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.3, -0.5, 0.8), 0.7);
+    let back = turn.inverse();
+    let turned = tri.map(|p| back.transform_point(p));
     let dir = Vec3::new(0.0109177547684072, 0.0136332019389465, -0.6497715990543889);
     let on = Point3::new(0.1937163044692767, 0.2994268491213239, 0.5);
     let ray = Ray {
-        origin: on - dir * 1.0e12,
+        origin: on - dir * 1.0e15,
         dir,
     };
-    let away = Vec3::new(-423.0, 395.375, 177.0);
-    let axis = Vec3::new(0.3, -0.5, 0.8);
-    let turn = |angle: f64| Affine3::rotation_about_axis(Point3::origin(), axis, angle);
-    let composed = turn(-0.7)
-        * Affine3::translation(Vec3::new(-away.x, -away.y, -away.z))
-        * Affine3::translation(away)
-        * turn(0.7);
-    let groups: [&[[Point3<f64>; 3]]; 2] = [&[tri], &[tri]];
-    match door.drawn(&groups, &[0, 1], &[None, Some(composed)], &ray) {
+    let groups: [&[[Point3<f64>; 3]]; 2] = [&[tri], &[turned]];
+    match door.drawn(&groups, &[0, 1], &[None, Some(turn)], &ray) {
         Err(HitTestError::Ambiguous { hits }) => {
             assert_eq!(hits.len(), 2, "both faces: {:?}", named(&hits));
-            for hit in &hits {
-                // The handed ray passes `on` only to its origin's own
-                // rounding, a trillion metres out: a few micrometres.
-                assert!(
-                    (hit.point - on).norm() < 1e-4,
-                    "at the twins' point, on the ray as handed: {hit:?}"
-                );
-            }
+            // One place: the two rays the twins are read on are the one
+            // ray carried, so they cross the drawn triangle at one point.
+            let apart = (hits[0].point - hits[1].point).norm();
+            assert!(
+                apart < 1e-9,
+                "the twins are met {apart:e} m apart: {hits:?}"
+            );
         }
         other => panic!("the twins are one place: {other:?}"),
     }

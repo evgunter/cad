@@ -246,3 +246,8 @@ The rest are windows, brackets, pads and additive stand-offs. Not seen by
 this pattern: a threshold that reaches a reading through a record field
 or a helper's return (`ruling`'s `before`), and `f64`-typed arithmetic
 that never passes `from_f64`.
+
+Correction (2026-12-01, PR 7928's review): the struck pick bullet's
+"graze decided at the band" is superseded; the pick decides no graze
+(a ray meets a face at every slope, at a point of its triangle), and
+the gate rows are gone all the same.

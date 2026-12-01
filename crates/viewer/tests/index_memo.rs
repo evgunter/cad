@@ -891,14 +891,13 @@ fn the_gallery_ring_indexes_the_same_through_the_seam_across_edits() {
 
 /// **A grazing ray answers the corner it grazes, not a noise `t`.**
 /// After the gallery ring's bump, the tie-break row aims a ray along
-/// +y at a chord point of the tube. The ray lies in the plane of a
-/// triangle of the face it does NOT cross there; that triangle's
-/// crossing is decided as a graze at the band, a miss, so it orders
-/// nothing by a `t` that would divide by the ray's slope to it, and
-/// the answer is the corner, at the parameter the triangles the ray
-/// crosses there answer, from the reference and the service alike. The
-/// premise row keeps the probe honest against a retessellation: the
-/// chord point is still a mesh vertex, so the ray is still a graze.
+/// +y at a chord point of the tube. The ray lies in, or all but in, the
+/// plane of a triangle of the face it does NOT cross there; a crossing
+/// is a point of its triangle with its parameter read off that point,
+/// so no triangle answers a `t` that divides by the ray's slope, and
+/// the answer is the corner, from the reference and the service alike.
+/// The premise row keeps the probe honest against a retessellation:
+/// the chord point is still a mesh vertex.
 /// Parked here rather than beside `pick.rs`'s own rows because it
 /// needs the gallery ring, which only the viewer's test corpus loads.
 #[test]

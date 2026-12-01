@@ -73,8 +73,8 @@ rounding), and both pins lifted.
 ## The rows are gone (2026-11-30, `vgeom/pick-band`)
 
 `vgeom/pick-band` retires the pick's `t` intervals: crossings are
-ordered by the band at `K·ε`, and a near-coplanar triangle is decided
-as a graze at the band before anything divides by its slope. Both rows
+ordered by the band at `K·ε`, and a near-coplanar triangle is met at a
+point of the triangle, with nothing divided by its slope. Both rows
 this item carries asked how one candidate's certified interval ordered
 against another's, which no longer exists, so that branch deletes them
 (and `RING_WIDE_CANDIDATE_T`, `TUBE_ARC_WIDE_CANDIDATE_T`,

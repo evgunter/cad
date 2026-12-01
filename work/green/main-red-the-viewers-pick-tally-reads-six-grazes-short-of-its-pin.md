@@ -35,3 +35,8 @@ measured (`crossing`, `certify`, the INFORM acceptance), and deletes
 `crates/viewer/tests/review_pick_r2.rs` with it; the band-ordered pick
 decides a near-coplanar triangle as a graze at `K·ε` instead. The red
 cannot recur once that PR lands, and this row can close with it.
+
+Correction (2026-12-01, PR 7928's review): the pick decides no graze;
+a near-coplanar triangle is met at any slope, at a point of the
+triangle. The test is deleted all the same, and this row can still
+close with that PR.

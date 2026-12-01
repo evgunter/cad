@@ -120,3 +120,11 @@ its orientation as exact negatives. Pinned by
 `a_corner_graze_is_admitted_or_refused_by_its_label`, is deleted with
 the acceptance it measured. The `near_tangent` fixture's ray is a graze
 at the band under every labelling, so it is a miss under all six.
+
+Correction (2026-12-01, PR 7928's review): there is no graze. A ray
+meets a triangle at every slope, by the edge orientations alone (each
+read from the ray's point beside that edge), and the `near_tangent`
+fixture's ray is therefore met under all six labellings, at one `t` to
+the bit (`every_labelling_of_a_triangle_gets_one_verdict` compares the
+bits); the sentences above calling it "a graze at the band" and "a miss
+under all six" are superseded.

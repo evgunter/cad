@@ -13,23 +13,33 @@ Filed by `vgeom/pick-band` (PR 7928) from its graze designers' report.
 ## Finding
 
 The pick has no graze (`crates/editor-core/src/resolve/pick.rs`,
-module docs and `crossed`): a ray meets a drawn face at every slope, and
-whether it meets a triangle is the ray's side of each of the triangle's
-edges, `dir · ((p − o) × (q − o))`. Where two triangles share an edge,
-those orientations are exact negatives of each other, so a ray is on
-one side or the other. A face's UNSHARED edge has no such partner.
+module docs and `crossed`): a ray meets a drawn face at every slope.
+Whether it meets a triangle is the ray's side of each of the triangle's
+edges, `dir · ((p − o) × (q − o))`, each read from the ray's point
+nearest that edge's lesser endpoint. Where two triangles share an edge,
+they read that edge from the same point, so its orientations are exact
+negatives and a ray is on one side or the other. A face's UNSHARED edge
+has no such partner.
 
-Near that edge, a ray at slope `s` to the face passes the edge's line
-at a height of (in-plane offset × `s`). Below `s ≈ floor/((K − 1)ε)`
-(`ADMISSION_FLOOR`, `crates/geom-core/src/tolerance.rs`), the rounding
-of that height decides where the ray leaves the face, to about
-`floor / s` along it. A face B met within that distance past face A's
-free edge can then answer in A's place.
+**The residual, as the review left it.** Read beside the edge, the
+orientation rounds by the edge's own size, not by the eye's distance
+(the review's M1, fixed on PR 7928's branch). What remains is the ray
+itself: it is the caller's only to the carry's rounding, about the
+admission floor (`ADMISSION_FLOOR`, ~1.8e-12 m, `crates/geom-core/src/tolerance.rs`),
+as a height. Near a free edge, a ray at slope `s` to the face leaves the
+face where its height above the edge's line changes sign, so that
+rounding moves the exit along the ray by about `floor / s`. A face B met
+within that distance past face A's free edge can answer in A's place.
 
-At ε = 1e-9 that needs `s < 0.011°` and B within about `1.8e-12 / s`
-metres past the edge. This is the edge test's own pole, not the
-crossing parameter's, and it is no worse than before PR 7928: the
-retired certificate refused such rays at the determinant.
+At ε = 1e-9 the move exceeds the band (`K·ε` = 1e-8) only below
+`s ≈ 1.8e-4` (0.01°). B then has to lie within about `1.8e-12 / s` m
+past the edge. Measured on the branch:
+`a_far_ray_passing_clear_of_a_free_edge_misses_it` misses every ray
+passing 1e-10 m or more clear of a 1 mm triangle from 1000 m at slope
+0.1. `a_shallow_crossing_is_a_point_of_its_triangle` sees the ray, at
+its parameter, slide up to a few 1e-7 m past an edge at slopes near
+1e-12, but stay on the plane. Main's certificate refused such rays at
+the determinant rather than answering them.
 
 The designer's model was at
 `~/.local/share/cad-work/vgeom-designer-graze-A/m4.py`, a local worktree

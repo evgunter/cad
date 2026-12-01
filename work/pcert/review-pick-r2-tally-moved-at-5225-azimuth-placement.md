@@ -181,3 +181,8 @@ against `148c1a24f`.
 measured and deletes `crates/viewer/tests/review_pick_r2.rs`; the pick
 now decides a near-coplanar triangle as a graze at `K·ε`. This row can
 close with that PR.
+
+Correction (2026-12-01, PR 7928's review): the pick decides no graze;
+a near-coplanar triangle is met at any slope, at a point of the
+triangle. The test is deleted all the same, and this row can still
+close with that PR.

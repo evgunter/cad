@@ -858,9 +858,9 @@ class HitTestError(PncadError):
     sits nor the order the targets were offered in. The door names
     them all, on `hits`, one `PickHit` per tied face; each is TRUE, and
     the list is complete. Several triangles of ONE face are not this —
-    they are one answer, at the least `t` among them. A face the ray
-    grazes (nearer its plane than the run can place the crossing) is
-    not crossed at all.
+    they are one answer, at the least `t` among them. A face is met at
+    any slope; a ray lying exactly in a face's plane crosses nothing
+    there, and the face's edges and neighbours answer.
 
     `unnamed` is a KERNEL BUG report — the node evaluated and the
     entity has no name in its table — and it carries the entity's
