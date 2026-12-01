@@ -1673,15 +1673,57 @@ impl<'a> Presentation<'a> {
     }
 }
 
+/// **Where a part is stuck**: the cells of the face's boundary, or the
+/// whole face, such that every cell of the face near one of them is
+/// unpresented against this partner, at any depth. The claim is about
+/// those cells, not about the cell it was typed in: a smaller cell that
+/// has shed them may be presented.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Stuck {
+    /// Every cell holding one of these vertices of the face.
+    Vertices(Vec<VertexKey>),
+    /// Every cell near this edge, an index into the face's boundary.
+    Edge(usize),
+    /// Every cell of the face.
+    Face,
+}
+
+impl Stuck {
+    fn at(v: VertexKey) -> Self {
+        Self::Vertices(vec![v])
+    }
+
+    /// The vertices of `piece`'s cell the part is stuck at: its own, an
+    /// edge's ends, or, for the whole face, every vertex in the cell.
+    fn vertices(&self, piece: &Piece<'_>) -> Vec<VertexKey> {
+        let held = |v: &VertexKey| piece.local.vertices.contains(v);
+        match self {
+            Self::Vertices(vs) => vs.iter().copied().filter(held).collect(),
+            Self::Edge(i) => piece.boundary.edges.get(*i).map_or(Vec::new(), |e| {
+                e.ends.iter().copied().filter(held).collect()
+            }),
+            Self::Face => piece.local.vertices.clone(),
+        }
+    }
+
+    /// Whether the part is stuck along the edge `i` of its boundary.
+    fn along(&self, i: usize) -> bool {
+        match self {
+            Self::Vertices(_) => false,
+            Self::Edge(e) => *e == i,
+            Self::Face => true,
+        }
+    }
+}
+
 /// Why a face is not presented in a cell.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Unpresented {
-    /// No smaller cell changes it: a shared edge near the cell whose
-    /// image no presentation reads, or a plane's corner of two lines in
-    /// the cell with its vertex that is a spike or a slit within the
-    /// band (`present_plane`: every smaller cell holding that vertex
-    /// holds both edges and reads the same corner).
-    Structural,
+    /// No smaller cell near where it is stuck changes it ([`Stuck`]): a
+    /// shared edge whose image no presentation reads, a corner no
+    /// reading reads, a plane's spike or slit at its vertex, a fact of
+    /// the whole face.
+    Structural(Stuck),
     /// A null edge's vertex: the chart collapses there.
     Collapsed(VertexKey),
     /// The cell holds more boundary than a presentation reads; a smaller
@@ -1928,12 +1970,12 @@ fn present<'a: 'h, 'h>(
         // stands for every other kind.
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => match present_chart(piece, near_edges, near_vertices, band) {
-            Err(stored @ (Unpresented::Structural | Unpresented::Local))
+            Err(stored @ (Unpresented::Structural(_) | Unpresented::Local))
                 if unplaced_line(piece, band) =>
             {
                 Err(stored)
             }
-            Err(stored @ (Unpresented::Structural | Unpresented::Local)) => {
+            Err(stored @ (Unpresented::Structural(_) | Unpresented::Local)) => {
                 match present_posed(piece, near_edges, near_vertices, band, poses) {
                     Some(Ok(read)) => Ok(read),
                     Some(Err(Unpresented::Local)) => Err(Unpresented::Local),
@@ -1942,7 +1984,8 @@ fn present<'a: 'h, 'h>(
             }
             read => read,
         },
-        Surface::Approx(_) => Err(Unpresented::Structural),
+        // No chart is read on an approximated carrier, in any cell.
+        Surface::Approx(_) => Err(Unpresented::Structural(Stuck::Face)),
     }
 }
 
@@ -1971,10 +2014,10 @@ fn unplaced_line(piece: &Piece<'_>, band: Band) -> bool {
 }
 
 /// The failure for an edge no presentation reads: structural when the
-/// edge is a shared one.
+/// edge is a shared one, along that edge.
 fn unread(edge: usize, near_edges: &[usize]) -> Unpresented {
     if near_edges.contains(&edge) {
-        Unpresented::Structural
+        Unpresented::Structural(Stuck::Edge(edge))
     } else {
         Unpresented::Local
     }
@@ -2109,11 +2152,11 @@ fn face_extent(
         }
     });
     if !(lines && on_nappe) {
-        return Err(Unpresented::Structural);
+        return Err(Unpresented::Structural(Stuck::Face));
     }
     reaching_its_singular_points(surface, b, band, extent)
         .map(Extent::Known)
-        .ok_or(Unpresented::Structural)
+        .ok_or(Unpresented::Structural(Stuck::Face))
 }
 
 /// **A cone face's nappe** ([`nappe`]) **and its cone's apex**; `None`
@@ -2390,7 +2433,7 @@ fn sheets(
         }
         let (k0, k1) = (((clo - hi) / TURN).floor(), ((chi - lo) / TURN).ceil());
         if !(k0.is_finite() && k1.is_finite()) {
-            return Err(Unpresented::Structural);
+            return Err(Unpresented::Structural(Stuck::Face));
         }
         let copies: Vec<(f64, f64)> = core::iter::successors(Some(k0), |k| Some(k + 1.0))
             .take_while(|&k| k <= k1)
@@ -2963,7 +3006,7 @@ fn present_chart_in<'a>(
             // A line on a periodic axis whose sheet is unknown has no
             // place, at any depth.
             let Some(line) = placed(piece.surface, iso, sheet, (lo, hi)) else {
-                return Err(Unpresented::Structural);
+                return Err(Unpresented::Structural(Stuck::Edge(ei)));
             };
             // Every read below, and the merge's folds, see only a
             // certified line.
@@ -3065,7 +3108,7 @@ fn present_chart_in<'a>(
         // presented in any cell that holds that vertex; a cell away
         // from the apex reads it as any face.
         let Some(ends) = singular_ends(piece.surface, b, p, band) else {
-            return Err(Unpresented::Structural);
+            return Err(Unpresented::Structural(Stuck::at(v)));
         };
         for (low, end) in [false, true].into_iter().zip(ends) {
             let Some((line, point)) = end else {
@@ -3694,7 +3737,7 @@ fn pose_circles(
 struct PoseSet<'f> {
     poses: Vec<Posed<'f>>,
     unplaced: bool,
-    unread_corner: bool,
+    unread_corner: Option<VertexKey>,
 }
 
 /// **The poses of a sphere face's cell**: one per circle in its local
@@ -3788,7 +3831,11 @@ fn lines(b: &Boundary, at: &[usize]) -> bool {
 /// vertex is the one the pair is near in reach: a split parts two such
 /// vertices, and the other may be read, so the pair is not refused for a
 /// corner it can be split away from.
-fn unread_corner(piece: &Piece<'_>, charted: &[&FacePose], near_vertices: &[VertexKey]) -> bool {
+fn unread_corner(
+    piece: &Piece<'_>,
+    charted: &[&FacePose],
+    near_vertices: &[VertexKey],
+) -> Option<VertexKey> {
     let b = piece.boundary;
     let on_shared = |v: &VertexKey| near_vertices.contains(v);
     let touched: Vec<&VertexKey> = piece
@@ -3797,10 +3844,10 @@ fn unread_corner(piece: &Piece<'_>, charted: &[&FacePose], near_vertices: &[Vert
         .iter()
         .filter(|v| on_shared(v))
         .collect();
-    if touched.len() != 1 {
-        return false;
-    }
-    touched.into_iter().any(|v| {
+    let &[v] = touched.as_slice() else {
+        return None;
+    };
+    Some(*v).filter(|v| {
         let at: Vec<usize> = piece
             .local
             .edges
@@ -3870,8 +3917,8 @@ fn present_posed<'h>(
     let set = store
         .set
         .get_or_init(|| poses_of(piece, near_edges, near_vertices, band, store.face));
-    if set.unread_corner {
-        return Some(Err(Unpresented::Structural));
+    if let Some(v) = set.unread_corner {
+        return Some(Err(Unpresented::Structural(Stuck::at(v))));
     }
     if set.poses.is_empty() && !set.unplaced {
         return None;
@@ -4189,7 +4236,7 @@ fn present_plane<'a>(
     // A line edge's chart image, in traversal order: its two ends read
     // into the plane's affine chart.
     let Surface::Plane { frame } = *piece.surface else {
-        return Err(Unpresented::Structural);
+        return Err(Unpresented::Structural(Stuck::Face));
     };
     let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let v_ref = normal.cross(u_ref);
@@ -4508,7 +4555,7 @@ fn present_plane<'a>(
         };
         if !(ray_inside(u1, a) && ray_inside(u2, bv)) {
             return Err(if piece.local.vertices.contains(&vtx) {
-                Unpresented::Structural
+                Unpresented::Structural(Stuck::at(vtx))
             } else {
                 Unpresented::Local
             });
@@ -5003,20 +5050,26 @@ fn beside_curve(
         near_vertices.contains(v) || near_edges.iter().any(|&i| ends(i).contains(v))
     };
     // A corner the corner presentation reads may be read smaller, alone.
-    let unread_corner = piece.local.vertices.iter().any(|v| {
-        let at_v: Vec<usize> = walls
-            .iter()
-            .copied()
-            .filter(|&w| ends(w).contains(v))
-            .collect();
-        on_shared(v)
-            && curved.iter().any(|&c| at_v.contains(&c) && at_v.len() > 1)
-            && corner_of(b, &at_v, near_edges, near_vertices, &[*v])
-                .is_none_or(|c| reading(piece, c).is_none())
-            && vertex_corner(piece, &at_v, near_edges, near_vertices).is_none()
-    });
-    if unread_corner {
-        return Unpresented::Structural;
+    let unread_at: Vec<VertexKey> = piece
+        .local
+        .vertices
+        .iter()
+        .copied()
+        .filter(|v| {
+            let at_v: Vec<usize> = walls
+                .iter()
+                .copied()
+                .filter(|&w| ends(w).contains(v))
+                .collect();
+            on_shared(v)
+                && curved.iter().any(|&c| at_v.contains(&c) && at_v.len() > 1)
+                && corner_of(b, &at_v, near_edges, near_vertices, &[*v])
+                    .is_none_or(|c| reading(piece, c).is_none())
+                && vertex_corner(piece, &at_v, near_edges, near_vertices).is_none()
+        })
+        .collect();
+    if !unread_at.is_empty() {
+        return Unpresented::Structural(Stuck::Vertices(unread_at));
     }
     match curved.iter().find(|&&i| {
         b.edges.get(i).is_none_or(|e| {
@@ -5181,7 +5234,7 @@ fn present_curved<'a>(
     };
     let (t0, t1) = (span.0.lo(), span.1.hi());
     if !(t1 - t0).is_finite() || t1 <= t0 {
-        return Err(Unpresented::Structural);
+        return Err(Unpresented::Structural(Stuck::Edge(ei)));
     }
     // The curve continues through the join where the edge is closed, its
     // span a whole period, and the period moves the image by whole
@@ -5210,8 +5263,8 @@ fn present_curved<'a>(
             Ok(g) => g,
             Err(Unpresented::Local) => continue,
             // No graph over this axis at any depth: the other may be.
-            Err(Unpresented::Structural) => {
-                unread = Unpresented::Structural;
+            Err(stuck @ Unpresented::Structural(_)) => {
+                unread = stuck;
                 continue;
             }
             Err(e) => return Err(e),
@@ -5513,7 +5566,7 @@ fn present_wall<'a>(
     };
     let (t0, t1) = (span.0.lo(), span.1.hi());
     if !(t1 - t0).is_finite() || t1 <= t0 {
-        return Err(Unpresented::Structural);
+        return Err(Unpresented::Structural(Stuck::Edge(ei)));
     }
     let shared = sharing(ei, near_edges, near_vertices)?;
     let closed = e.ends[0] == e.ends[1] && whole_turn(t0, t1);
@@ -6405,7 +6458,7 @@ fn leaves_graph(
 ) -> Option<Result<(), Unpresented>> {
     match leaving(piece, th, column, tau, ts, rising, above, vertex, r, band)?.leaves {
         Leaves::Face => Some(Ok(())),
-        Leaves::Reflex => Some(Err(Unpresented::Structural)),
+        Leaves::Reflex => Some(Err(Unpresented::Structural(Stuck::at(th.corner.vertex)))),
         Leaves::Undecided => None,
     }
 }
@@ -6427,6 +6480,7 @@ struct Onward {
 /// which no smaller cell changes; `Local` where it ends inside the
 /// columns.
 fn line_onward(
+    vertex: VertexKey,
     l: &Leaving,
     column: Axis,
     onward: bool,
@@ -6442,7 +6496,7 @@ fn line_onward(
     };
     let advance = step * at(l.speed[column.index()]);
     if interval_sign_as(advance, SELF_INTERSECTION_COLUMN, band) != Some(wanted) {
-        return Err(Unpresented::Structural);
+        return Err(Unpresented::Structural(Stuck::at(vertex)));
     }
     // An edge that ends inside the columns ends at a vertex in `R`, which
     // [`alone`] refuses: this states the run's premise, and is not
@@ -6495,7 +6549,8 @@ fn present_line_corner<'a>(
     }
     let cell = (piece.u, piece.v);
     let (held, moving) = (iso.held, iso.held.other());
-    let line = placed(surface, iso, sheet, held.of(cell)).ok_or(Unpresented::Structural)?;
+    let line = placed(surface, iso, sheet, held.of(cell))
+        .ok_or(Unpresented::Structural(Stuck::Edge(c.read)))?;
     let sigma = face_side(ue, iso, b.orientation()).ok_or(Unpresented::Local)?;
     let [i0, i1] = ue.image.ok_or(Unpresented::Local)?;
     let (mlo, mhi) = moving.of(cell);
@@ -6538,6 +6593,7 @@ fn present_line_corner<'a>(
     let from_start = o.ends[0] == c.vertex;
     let speed = speeds(surface, x, y);
     leaves_line(
+        c.vertex,
         periodic_axes(surface),
         &h,
         (span.0.lo(), span.1.hi()),
@@ -6640,6 +6696,7 @@ fn present_plane_corner<'a>(
     let curve = in_frame(&h, p, lin);
     let speed = |w: [Interval; 2]| (u_ref * w[0] + v_ref * w[1]).norm().hi();
     leaves_line(
+        c.vertex,
         [false; 2],
         &ChartCurve::Harmonic(curve),
         (span.0.lo(), span.1.hi()),
@@ -6813,7 +6870,7 @@ fn present_vertex_corner<'a>(
     let lean = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
     match interval_sign_as(lean, SELF_INTERSECTION_CORNER, band) {
         Some(Sign::Positive) => {}
-        Some(Sign::Negative) => return Err(Unpresented::Structural),
+        Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
         _ => return Err(Unpresented::Local),
     }
     let det = a[0] * bv[1] - a[1] * bv[0];
@@ -6874,6 +6931,7 @@ fn present_vertex_corner<'a>(
     let zero = at(0.0);
     let leaves = |held: Axis| {
         leaves_line(
+            v,
             [false; 2],
             &curve,
             (t0, t1),
@@ -6978,6 +7036,7 @@ fn reach_holds_only(
 /// `Structural`; anything else not read, `Local`.
 #[allow(clippy::too_many_arguments)]
 fn leaves_line(
+    corner: VertexKey,
     periodic: [bool; 2],
     h: &ChartCurve,
     (t0, t1): (f64, f64),
@@ -7051,7 +7110,7 @@ fn leaves_line(
             match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band) {
                 Ok(Sign::Positive) => {}
                 Ok(Sign::Negative) if (if from_start { a } else { z }) == t_v => {
-                    return Err(Unpresented::Structural);
+                    return Err(Unpresented::Structural(Stuck::at(corner)));
                 }
                 // Off the vertex a decided `Negative` is refused outright.
                 // It is not reached otherwise — the rate is continuous, so
@@ -7339,7 +7398,7 @@ fn graph_read(
                     // that is no graph with the curve over this axis is
                     // none at any depth: the corner stays unread, as it
                     // was typed.
-                    match line_onward(&l, column, onward, (a0, a1), band) {
+                    match line_onward(th.corner.vertex, &l, column, onward, (a0, a1), band) {
                         Ok(on) => {
                             let k =
                                 turns_to(periodic_axes(surface), [ends[0].x, ends[0].y], vertex);
@@ -8613,7 +8672,9 @@ fn departure(
             };
         }
     }
-    if stuck(x, &px) && stuck(y, &py) {
+    if let (Some(at_x), Some(at_y)) = (stuck(x, &px), stuck(y, &py))
+        && stuck_together((x, &at_x), (y, &at_y), near)
+    {
         return Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
             b: y.face,
@@ -8844,33 +8905,57 @@ fn turn_read(psi: &Psi, sep: &Piece<'_>, side: Sign) -> Option<geom_brep::Convex
     })
 }
 
-/// **Whether a face's part of a cell pair is refused as unreadable**:
-/// it is not presented for a reason no smaller cell changes
-/// ([`Unpresented::Structural`]), or it is presented by a curve run on
-/// past the shared cell through a vertex in its reach. Every smaller
-/// cell holding that vertex reaches both its arcs, so it is read past
-/// the shared cell again or not at all, and a past curve is read only
-/// against a presented partner whose zero set is on the shared cell
-/// ([`past_read`]), which no stuck partner is. A pair both of whose
-/// parts are stuck is refused as two `Structural` parts are: a split
-/// could still part the two corners where they are at different
-/// vertices, which this does not wait for. Such a part is the corner
-/// [`beside_curve`] types `Structural` where the two arcs are not read,
-/// or a plane's spike or slit of two lines in a cell holding its vertex
-/// (`present_plane`), whether or not the pair shares that vertex.
+/// **Where a face's part of a cell pair is stuck**, `None` where it is
+/// not: it is not presented for a reason no smaller cell near those
+/// cells changes ([`Unpresented::Structural`]), or it is presented by a
+/// curve run on past the shared cell through a vertex in its reach.
+/// Every smaller cell holding that vertex reaches both its arcs, so it
+/// is read past the shared cell again or not at all, and a past curve
+/// is read only against a presented partner whose zero set is on the
+/// shared cell ([`past_read`]), which no partner stuck at that vertex
+/// is.
 /// A curve run on along the next edge ([`RunOn`]) is not stuck: a
 /// smaller cell may decide that edge onto the face's side and read the
 /// curve alone, with nothing past the shared cell.
-fn stuck(piece: &Piece<'_>, p: &Result<Presentation<'_>, Unpresented>) -> bool {
+fn stuck(piece: &Piece<'_>, p: &Result<Presentation<'_>, Unpresented>) -> Option<Stuck> {
     match p {
-        Err(Unpresented::Structural) => true,
-        Ok(Presentation::Of(q)) => matches!(&q.zero,
-            Zero::Curve(_, c) if c.run.is_none()
-                && c.past.is_some_and(|v| piece.local.vertices.contains(&v))),
+        Err(Unpresented::Structural(at)) => Some(at.clone()),
+        Ok(Presentation::Of(q)) => match &q.zero {
+            Zero::Curve(_, c) if c.run.is_none() => c
+                .past
+                .filter(|v| piece.local.vertices.contains(v))
+                .map(Stuck::at),
+            _ => None,
+        },
         // A plane's two pieces: neither's zero is a curve.
-        Ok(Presentation::Pair(..) | Presentation::Vacuous) => false,
-        Err(Unpresented::Local | Unpresented::Collapsed(_)) => false,
+        Ok(Presentation::Pair(..) | Presentation::Vacuous) => None,
+        Err(Unpresented::Local | Unpresented::Collapsed(_)) => None,
     }
+}
+
+/// **Whether two stuck parts are stuck at a common point both cells
+/// hold**, which is when the pair is refused without a split: a vertex
+/// in both cells that each part is stuck at (its own, an end of the edge
+/// it is stuck along, any vertex of a face stuck whole), or a shared
+/// edge the pair is near that each is stuck along.
+///
+/// With such a point the sub-pair holding it on both sides exists at
+/// every depth and both its parts are stuck there again, so no split
+/// reaches a certificate and the walk would refuse at its depth floor.
+/// Without one, a split parts what the two are stuck at: a part that has
+/// shed its vertex may be presented, and the other's carrier then signs
+/// it. So this is a cost guard that only refuses what exhaustion would.
+fn stuck_together(
+    (x, at_x): (&Piece<'_>, &Stuck),
+    (y, at_y): (&Piece<'_>, &Stuck),
+    near: &Near,
+) -> bool {
+    let on_y = at_y.vertices(y);
+    at_x.vertices(x).iter().any(|v| on_y.contains(v))
+        || near
+            .edges
+            .iter()
+            .any(|&(i, j)| at_x.along(i) && at_y.along(j))
 }
 
 /// A point of the shared cell: a shared vertex, or the shared edge's
@@ -10029,7 +10114,7 @@ mod presentation_rows {
             Ok(Presentation::Of(q)) => Read::Of(q.x, q.y),
             Ok(Presentation::Pair(p, q)) => Read::Pair([(p.x, p.y), (q.x, q.y)]),
             Err(Unpresented::Local) => Read::Local,
-            Err(Unpresented::Structural) => Read::Structural,
+            Err(Unpresented::Structural(_)) => Read::Structural,
             Err(Unpresented::Collapsed(_)) => Read::Collapsed,
         }
     }
@@ -13870,7 +13955,7 @@ mod presentation_rows {
         let end = holding(&[0, 1, 2], &[2, 3]);
         let got = present_in(&plane, &b, ((9.99, 10.5), (-1.0, 1.0)), &end, &[1]);
         assert!(
-            matches!(got, Err(Unpresented::Structural)),
+            matches!(got, Err(Unpresented::Structural(Stuck::Edge(1)))),
             "a shared seam at the end is structural"
         );
     }
@@ -15141,7 +15226,7 @@ mod presentation_rows {
         };
         for onward in [true, false] {
             assert!(
-                line_onward(&l, Axis::U, onward, (0.0, 1.0), band()).is_err(),
+                line_onward(vertex(1), &l, Axis::U, onward, (0.0, 1.0), band()).is_err(),
                 "line_onward, onward {onward}"
             );
         }
@@ -15500,7 +15585,7 @@ mod presentation_rows {
         let presented = present_plane(&x, &[0], &[], band());
         // A run is not refused with an unreadable partner: a smaller cell
         // may read the curve alone ([`stuck`]).
-        assert!(!stuck(&x, &presented), "a run is not stuck");
+        assert!(stuck(&x, &presented).is_none(), "a run is not stuck");
         let Ok(Presentation::Of(p)) = presented else {
             panic!("the floor is presented about (1, 0)");
         };
@@ -17038,7 +17123,7 @@ mod presentation_rows {
             ] {
                 assert_eq!(
                     v_of(&sphere, &lone(at_z(z), v)),
-                    Err(Unpresented::Structural),
+                    Err(Unpresented::Structural(Stuck::Face)),
                     "at {c}: {what}"
                 );
             }
@@ -17065,7 +17150,11 @@ mod presentation_rows {
                 (true, (far, 1.0), "past the band over the apex"),
                 (false, (-1.0, -far), "past the band under the apex"),
             ] {
-                assert_eq!(on(up, v), Err(Unpresented::Structural), "at {c}: {what}");
+                assert_eq!(
+                    on(up, v),
+                    Err(Unpresented::Structural(Stuck::Face)),
+                    "at {c}: {what}"
+                );
             }
             // An end past the apex, on the other nappe, is on the face's
             // nappe where it is at the apex by the same decision.
@@ -17076,7 +17165,7 @@ mod presentation_rows {
             );
             assert_eq!(
                 on(true, (-far, 1.0)),
-                Err(Unpresented::Structural),
+                Err(Unpresented::Structural(Stuck::Face)),
                 "at {c}: an end on the other nappe"
             );
             assert_eq!(
@@ -17086,7 +17175,7 @@ mod presentation_rows {
             );
             assert_eq!(
                 on(false, (-1.0, far)),
-                Err(Unpresented::Structural),
+                Err(Unpresented::Structural(Stuck::Face)),
                 "at {c}: an end on the other nappe"
             );
         }
@@ -17108,7 +17197,7 @@ mod presentation_rows {
         let lat = north.lo() - 1.5 * slack;
         b.edges[0] = rim(1, [1, 2], Axis::V, lat, (0.0, lat), (q, lat));
         b.extent = Some([(0.0, q), (0.0, north.lo() - 0.9 * slack)]);
-        assert_eq!(v_of(&s, &b), Err(Unpresented::Structural));
+        assert_eq!(v_of(&s, &b), Err(Unpresented::Structural(Stuck::Face)));
         // The same line with room under the stored end agrees with it.
         b.extent = Some([(0.0, q), (0.0, north.lo())]);
         assert_eq!(v_of(&s, &b), Ok((0.0, north.hi())));
@@ -17226,7 +17315,7 @@ mod presentation_rows {
         }
         assert_eq!(
             v_of(&s, &sector(2.0 * band().escalate())),
-            Err(Unpresented::Structural),
+            Err(Unpresented::Structural(Stuck::Face)),
             "a stored end off the apex by the band"
         );
         // The same gap under an edge whose end vertex is another: the
@@ -20850,7 +20939,10 @@ mod presentation_rows {
         assert!(cornered(&corner_cell(&convex, 0)), "convex");
         let reflex = wall_corner(0.5, true, 1.0);
         assert!(
-            matches!(corner_cell(&reflex, 0), Err(Unpresented::Structural)),
+            matches!(
+                corner_cell(&reflex, 0),
+                Err(Unpresented::Structural(Stuck::Vertices(_)))
+            ),
             "reflex"
         );
     }
@@ -20879,7 +20971,10 @@ mod presentation_rows {
         assert!(cornered(&got), "convex: {:?}", got.as_ref().err());
         let reflex = wall_corner(-0.5, true, 1.0);
         assert!(
-            matches!(corner_cell(&reflex, 1), Err(Unpresented::Structural)),
+            matches!(
+                corner_cell(&reflex, 1),
+                Err(Unpresented::Structural(Stuck::Vertices(_)))
+            ),
             "reflex"
         );
     }
@@ -21098,9 +21193,9 @@ mod presentation_rows {
         for shared in [0, 1] {
             let got = on_wall(&s, &b, &local, (&[shared][..], &[vertex(1)]), cell);
             assert!(
-                matches!(got, Err(Unpresented::Structural)),
+                got.as_ref().err() == Some(&Unpresented::Structural(Stuck::at(vertex(1)))),
                 "shared edge {shared}: {:?}",
-                read(got)
+                got.err()
             );
         }
     }
@@ -21119,9 +21214,9 @@ mod presentation_rows {
         let cell = ((g(1.0) - 0.01, g(1.0) + 0.01), (1.0, 1.02));
         let got = on_wall(&s, &b, &local, (&[1], &[vertex(1)]), cell);
         assert!(
-            matches!(got, Err(Unpresented::Structural)),
+            got.as_ref().err() == Some(&Unpresented::Structural(Stuck::at(vertex(1)))),
             "{:?}",
-            read(got)
+            got.err()
         );
     }
 
@@ -23460,7 +23555,7 @@ mod posed_rows {
         };
         let face_poses = FacePoses::default();
         let set = poses_of(&piece, near.0, near.1, band(), &face_poses);
-        (set.poses.len(), set.unplaced, set.unread_corner)
+        (set.poses.len(), set.unplaced, set.unread_corner.is_some())
     }
 
     /// **A sphere face beside an off-axis circle reads it as a parallel
@@ -23524,7 +23619,7 @@ mod posed_rows {
         let (s, b) = (sphere(), triangle());
         assert_eq!(
             posed(&s, &b, ((0.76, 0.81), (1.19, 1.23)), (&[0], &[vertex(3)])).err(),
-            Some(Unpresented::Structural),
+            Some(Unpresented::Structural(Stuck::at(vertex(3)))),
             "at T"
         );
         assert!(
@@ -23816,13 +23911,13 @@ mod posed_rows {
         let poses = Poses::of(&face_poses);
         assert_eq!(
             present(&piece, &[1], &[], band(), &poses).err(),
-            Some(Unpresented::Structural),
+            Some(Unpresented::Structural(Stuck::Edge(1))),
             "the shared line is unread in every pose"
         );
         let face_poses = FacePoses::default();
         let set = poses_of(&piece, &[1], &[], band(), &face_poses);
         assert!(
-            set.poses.is_empty() && !set.unplaced && !set.unread_corner,
+            set.poses.is_empty() && !set.unplaced && set.unread_corner.is_none(),
             "by the pose left out, not a corner or a placement"
         );
     }
