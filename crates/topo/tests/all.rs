@@ -79,6 +79,8 @@ mod a_corrupted_row_is_never_read_as_its_carrier_off_the_face;
 mod a_crossings_containment_turns_on_its_admitted_parameter;
 #[path = "a_decided_overlap_decides_its_pair.rs"]
 mod a_decided_overlap_decides_its_pair;
+#[path = "a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs"]
+mod a_definite_sign_over_a_face_is_levered_past_its_displacement_arm;
 #[path = "a_doubled_line_does_not_revert.rs"]
 mod a_doubled_line_does_not_revert;
 #[path = "a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs"]

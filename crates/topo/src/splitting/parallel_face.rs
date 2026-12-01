@@ -6,21 +6,23 @@
 //! curved wall, is used over the face: the face goes with its material
 //! as a wall of one side, or the section does not run along the contact.
 //! So it is levered at the face's reach from the vertex it is read at
-//! ([`FaceReach`]), never at the reach of a bound of the corner there:
-//! a bound's reach says how far the corner's neighbourhood runs, and a
-//! tilt in the band at that length can stand the face's far side well
-//! off the plane.
+//! ([`FaceReach`]), never at the reach of a bound of the corner there.
 //!
-//! The reach is read from both sides (`crates/geom-core/README.md`,
-//! "Float rounding", a verdict's lever arm). The parallel verdict acts
-//! on a Zero, so it is decided at the reach from above; a face read
-//! clear of the plane claims a definite sign, decided at the reach from
-//! below. A tilt that is neither straddles the band and refuses.
+//! The door reads the sine between the two normals at two lengths: the
+//! face's far distance from the vertex from above, where it decides the
+//! Zero, and from below, where it decides the definite sign; a tilt that
+//! is neither straddles the band and refuses. The Zero is sound over the
+//! face: no point of it is displaced by more than the sine times its far
+//! distance. The definite sign is not shown to be: a far distance from
+//! the vertex is no lower bound on how far a turn about an axis through
+//! the vertex displaces the face, so a face long along that axis reads
+//! oblique, or in the band, with every point of it within the band of
+//! the plane
+//! (`work/oneround/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
 //!
-//! This module holds the verdict, the reach and the door, and nothing
-//! else: the verdict's field is private to it, so [`face_alignment`] is
-//! its only mint, and the reach's fields are, so a reach is built only
-//! from a face ([`FaceReach::from_vertex`]).
+//! This module holds the verdict, the reach and the door: the verdict's
+//! field is private to it, and the reach is built only from a face
+//! ([`FaceReach::from_vertex`]).
 
 use geom_brep::{NormalAlignment, OutwardNormal, ParallelSense};
 use geom_core::{Band, Decide, Decided, Indeterminate, Lever, MarginDiag, Real, Sign, UnitVec3};
@@ -166,15 +168,13 @@ impl<T: Decide> ParallelFace<T> {
 /// over the face**: the sine between `outward` and `plane_normal`
 /// ([`COPLANAR`]), levered at `reach`, the face's from the vertex the
 /// normal is read at. Parallel where it decides zero at the reach from
-/// above; oblique where it decides past the band at the reach from
-/// below. `outward` is the face's tangent plane's normal at that vertex,
-/// or at a cone's apex the normal along a ruling out of it.
+/// above; oblique where it decides past the band at the reach from below
+/// (module docs, on what the oblique reading does not show).
 ///
 /// # Errors
 ///
 /// The funnel's [`Indeterminate`] for a sine in the band at either
-/// reach, and the two reaches' straddle of it ([`COPLANAR_STRADDLE`]):
-/// zero at the reach from below, past the band at the reach from above.
+/// reach, and the two reaches' straddle of it ([`COPLANAR_STRADDLE`]).
 pub(super) fn face_alignment<T: Decide>(
     reach: &FaceReach<T>,
     plane_normal: UnitVec3<T>,

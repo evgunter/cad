@@ -134,59 +134,71 @@ fn tabled(body: &str, how: &str, c: f64, s: f64, eps: f64) -> &'static str {
     }
 }
 
-#[test]
-fn a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling() {
+/// Reads every pose of `name`'s table: `body` split through `apex`,
+/// tangent along `ruling` (the cone's outward normal there `outward`).
+fn reads_its_table(
+    name: &str,
+    body: Result<topo::AtRestBody<f64>, String>,
+    (apex, ruling, outward): (Point3<f64>, Vec3<f64>, Vec3<f64>),
+) {
     let tol = Tol::witness();
     let eps = Band::linear(tol).unwrap().zero();
     if eps != 1e-9 && eps != 1e-12 {
         println!("SKIPPED at ε {eps:e}: the table holds the poses' arms at 1e-9 and 1e-12");
         return;
     }
-    let bodies = [
+    let body = match body {
+        Ok(body) => body,
+        // The pit's own oblique cut does not finish at 1e-12.
+        Err(why) if name == "pit" && eps == 1e-12 => {
+            println!("SKIPPED at ε {eps:e}: the pit's oblique cut refuses: {why:.200}");
+            return;
+        }
+        Err(why) => panic!("{name}: the oblique cut builds at ε {eps:e}: {why}"),
+    };
+    let round = ruling.cross(outward);
+    let mut read = 0;
+    for (how, w) in [("along", ruling), ("about", round)] {
+        for c in [0.0, 0.05, -0.05, 0.2, -0.2, 0.5, -0.5] {
+            for s in [1.0, -1.0] {
+                let n = (outward + w * (c * eps)) * s;
+                let plane = topo::test_support::split_plane(apex, n.normalize(), tol);
+                let got = split(&body, &plane, tol);
+                assert_eq!(
+                    arm(&got),
+                    tabled(name, how, c, s, eps),
+                    "{name}, turned {c}·ε {how} the ruling, normal {s}, at ε {eps:e}: {:.300}",
+                    format!("{got:?}")
+                );
+                read += 1;
+            }
+        }
+    }
+    assert_eq!(read, 28, "every pose of the table is read");
+}
+
+#[test]
+fn a_plane_grazing_a_convex_cones_short_ruling_reads_the_ruling() {
+    reads_its_table(
+        "cone",
+        oblique_cone(),
         (
-            "cone",
-            oblique_cone(),
             Point3::new(0.0, 75.0, 0.0),
             Vec3::new(1.0, -1.0, 0.0) * (1.0 / R2),
             Vec3::new(1.0, 1.0, 0.0) * (1.0 / R2),
         ),
+    );
+}
+
+#[test]
+fn a_plane_grazing_a_conical_pits_short_ruling_is_a_knife_edge() {
+    reads_its_table(
+        "pit",
+        oblique_pit(),
         (
-            "pit",
-            oblique_pit(),
             Point3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 1.0, 0.0) * (1.0 / R2),
             Vec3::new(-1.0, 1.0, 0.0) * (1.0 / R2),
         ),
-    ];
-    let mut read = 0;
-    for (name, body, apex, ruling, outward) in bodies {
-        let body = match body {
-            Ok(body) => body,
-            // The pit's own oblique cut does not finish at 1e-12.
-            Err(why) if name == "pit" && eps == 1e-12 => {
-                println!("SKIPPED at ε {eps:e}: the pit's oblique cut refuses: {why:.200}");
-                continue;
-            }
-            Err(why) => panic!("{name}: the oblique cut builds at ε {eps:e}: {why}"),
-        };
-        let round = ruling.cross(outward);
-        for (how, w) in [("along", ruling), ("about", round)] {
-            for c in [0.0, 0.05, -0.05, 0.2, -0.2, 0.5, -0.5] {
-                for s in [1.0, -1.0] {
-                    let n = (outward + w * (c * eps)) * s;
-                    let plane = topo::test_support::split_plane(apex, n.normalize(), tol);
-                    let got = split(&body, &plane, tol);
-                    assert_eq!(
-                        arm(&got),
-                        tabled(name, how, c, s, eps),
-                        "{name}, turned {c}·ε {how} the ruling, normal {s}, at ε {eps:e}: {:.300}",
-                        format!("{got:?}")
-                    );
-                    read += 1;
-                }
-            }
-        }
-    }
-    let want = if eps == 1e-9 { 56 } else { 28 };
-    assert_eq!(read, want, "every pose of the table is read");
+    );
 }

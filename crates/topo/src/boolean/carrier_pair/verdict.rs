@@ -2,17 +2,21 @@
 //! and the one reading that decides it ([`read`]).
 //!
 //! A verdict that two faces lie on one carrier is used over the faces:
-//! one of the two is kept and the other dropped, they are merged onto
-//! one record, or a sector of one is lumped with the other's material.
-//! So it is decided over a ball enclosing both faces, built here from
-//! their covers, never over the arm of a corner where they meet: two
-//! tangent planes parallel in the band at a corner's arm can stand the
-//! faces' far sides well apart.
+//! one of the two is kept and the other dropped, or a sector of one is
+//! lumped with the other's material. So it is decided over a ball
+//! enclosing both faces, built here from their covers, never over the arm
+//! of a corner where they meet.
 //!
-//! This module holds the verdict and that reading, and nothing else:
-//! the verdict's field is private to it, so [`read`] is its only mint
-//! (and, for a pair a fold step is given, [`SameCarrier::carried`], which
-//! restates a verdict an earlier operation's reading minted).
+//! The ball is read from above. The one-carrier verdict is a Zero, sound
+//! over both faces at that lever. The same reading's `Apart` is a
+//! definite sign at that lever, which is not shown sound: two faces long
+//! along the axis a tilt turns about read apart with every point of each
+//! within the band of the other
+//! (`work/oneround/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
+//!
+//! This module holds the verdict and that reading: the verdict's field is
+//! private to it. A pair a fold step is given is restated, not read
+//! ([`SameCarrier::carried`]).
 
 use geom_brep::carrier_eq::PairDoorReading;
 use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict};
