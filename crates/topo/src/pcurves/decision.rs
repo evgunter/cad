@@ -2328,3 +2328,77 @@ pub(super) fn joint_has_room<T: Decide>(
         Ok(Sign::Positive)
     )
 }
+
+/// **The turn's reach, between its two edges' reaches**: the rows that
+/// hold the turn on the mark to both bounds, and the nearer of two
+/// reaches to the nearer of the two bounds from above.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod turn_reach_rows {
+    use geom_brep::ReadAbove;
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Band, Lever, Tol};
+
+    use super::{BranchMiss, Nearer, TurnReach, turn_at_reach};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn reach(below: f64, above: Option<f64>) -> TurnReach<f64> {
+        TurnReach {
+            below: fixture_lever(below),
+            above: above.map(fixture_lever),
+        }
+    }
+
+    /// **The nearer of two reaches is bounded from above by the nearer
+    /// bound from above**, or by the one there is: the lesser of two
+    /// lengths is at most either.
+    #[test]
+    fn the_nearer_reach_takes_the_nearer_bound_from_above() {
+        let nearer = Nearer([reach(1.0, Some(2.0)), reach(3.0, Some(10.0))]);
+        assert_eq!(nearer.below().length(), 1.0);
+        assert_eq!(nearer.above().map(Lever::length), Some(2.0));
+        let one = Nearer([reach(1.0, None), reach(3.0, Some(10.0))]);
+        assert_eq!(one.above().map(Lever::length), Some(10.0));
+        let none = Nearer([reach(1.0, None), reach(3.0, None)]);
+        assert_eq!(none.above().map(Lever::length), None);
+    }
+
+    /// **A turn on the mark stands only where the bound from above reads
+    /// it on the mark too**: a gap a tenth of ε past half a turn reads
+    /// on the mark at a reach of 1, and past it at 1000, a straddle; at 2
+    /// it reads on the mark at both bounds.
+    #[test]
+    fn a_turn_on_the_mark_straddles_where_the_bound_from_above_reads_off_it() {
+        let gap = core::f64::consts::PI + Tol::witness().eps() / 10.0;
+        let near = Nearer([reach(1.0, Some(2.0)), reach(1.0, Some(2.0))]);
+        assert!(
+            matches!(
+                turn_at_reach(gap, &near, band()),
+                Err(geom_brep::WalkStop {
+                    miss: BranchMiss::OnMark(_),
+                    ..
+                })
+            ),
+            "on the mark at both bounds"
+        );
+        let far = Nearer([reach(1.0, Some(1e3)), reach(1.0, Some(1e3))]);
+        match turn_at_reach(gap, &far, band()) {
+            Err(geom_brep::WalkStop {
+                miss: BranchMiss::Undecided(cause),
+                ..
+            }) => assert_eq!(cause.predicate, Some("pcurve_singular_turn_straddle")),
+            other => panic!("a straddle of the mark, got {other:?}"),
+        }
+        let unbounded = Nearer([reach(1.0, None), reach(1.0, None)]);
+        match turn_at_reach(gap, &unbounded, band()) {
+            Err(geom_brep::WalkStop {
+                miss: BranchMiss::Undecided(cause),
+                ..
+            }) => assert_eq!(cause.predicate, Some("pcurve_singular_turn")),
+            other => panic!("a Zero no bound from above stands behind, got {other:?}"),
+        }
+    }
+}

@@ -470,12 +470,19 @@ impl<T: Decide> Farther<'_, '_, '_, '_, '_, '_, '_, T> {
     /// The farther reach ([`EdgeReach::bounds`]).
     #[must_use]
     pub(crate) fn bounds(&self) -> ReachBounds<'_, T> {
-        let below = self.0.below.max(self.1.below);
+        let below = self.below();
         if self.0.unbounded() || self.1.unbounded() {
             ReachBounds::below_only(below)
         } else {
             ReachBounds::lazy(below, self)
         }
+    }
+}
+
+impl<T: Decide> Farther<'_, '_, '_, '_, '_, '_, '_, T> {
+    /// The farther bound from below.
+    pub(crate) fn below(&self) -> geom_core::Lever<T> {
+        self.0.below.max(self.1.below)
     }
 }
 
@@ -609,6 +616,41 @@ mod tests {
         );
     }
 
+    /// **The farther of two reaches is the farther at both bounds**: two
+    /// edges of a cylinder sheet, its straight side and its arc, read
+    /// from their own middles.
+    #[test]
+    fn the_farther_reach_is_the_farther_at_both_bounds() {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
+            &mut body,
+            None,
+            (0.0, 1.5),
+            (0.0, 1.0),
+            true,
+            tol,
+        );
+        let reads: Vec<_> = body
+            .proven_face(face)
+            .half_edges()
+            .into_iter()
+            .filter_map(|he| super::edge_wedge_reach(&body, body.half_edges[he].edge, band()))
+            .collect();
+        let (near, far) = reads
+            .iter()
+            .flat_map(|a| reads.iter().map(move |b| (a, b)))
+            .find(|(a, b)| a.below().length() < b.below().length())
+            .expect("two edges of the sheet reach unlike lengths");
+        let farther = super::Farther(near, far);
+        assert_eq!(farther.below().length(), far.below().length());
+        let (a, b) = (near.above_now(), far.above_now());
+        assert_eq!(
+            geom_brep::ReadAbove::above(&farther).map(geom_core::Lever::length),
+            a.zip(b).map(|(a, b)| a.length().max(b.length()))
+        );
+    }
+
     /// **A plane face's cover that misses one of its stored vertices is
     /// the kernel's bug, and panics**: the cover is the convex hull of
     /// the face's boundary's edge covers, each hulled with its stored
@@ -644,48 +686,143 @@ mod tests {
         assert!(super::held(face, Some(&sphere), cover, &off, band()).is_none());
     }
 
+    /// `src` with its comments and its string and char literals blanked,
+    /// so a needle is found only in code.
+    fn code_of(src: &str) -> String {
+        let b = src.as_bytes();
+        let mut out = String::with_capacity(src.len());
+        let mut i = 0;
+        while i < b.len() {
+            if b[i..].starts_with(b"//") {
+                while i < b.len() && b[i] != b'\n' {
+                    i += 1;
+                }
+            } else if b[i..].starts_with(b"/*") {
+                let end = src[i + 2..].find("*/").map_or(b.len(), |k| i + 2 + k + 2);
+                i = end;
+            } else if b[i] == b'"' {
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+                out.push_str("\"\"");
+            } else {
+                out.push(char::from(b[i]));
+                i += 1;
+            }
+        }
+        out
+    }
+
+    /// The body of `function` in `code`, from its opening brace to the
+    /// brace that closes it.
+    fn body_of<'c>(code: &'c str, function: &str) -> &'c str {
+        let start = code
+            .find(function)
+            .unwrap_or_else(|| panic!("{function} is gone"));
+        let open = start + code[start..].find('{').expect("a body");
+        let mut depth = 0usize;
+        for (k, c) in code[open..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return &code[open..=open + k];
+                    }
+                }
+                _ => {}
+            }
+        }
+        panic!("{function}'s body does not close")
+    }
+
     /// **The doors whose faces are not on their own surface or boundary
-    /// say so** (module docs): a rebased run, a surface set before its
-    /// boundary moves, and the graft's working face read their reaches
-    /// unfinished. The fourth, an edge certified onto a face whose slot is
-    /// pending, reads no cover of the slot
-    /// ([`a_pending_face_bounds_no_reach_from_above`]).
+    /// read their reaches unfinished** (module docs): a rebased run, a
+    /// surface set before its boundary moves, and the graft's working
+    /// face. No test meets a Zero at the bound from below at these doors
+    /// (where the type would change a reading), so the wiring is read off
+    /// the code: each door's own body, comments and literals blanked,
+    /// calls the unfinished reader and not the finished one.
     #[test]
     fn the_unfinished_doors_read_their_reaches_unfinished() {
-        for (file, src, function, needle) in [
+        for (file, src, function, unfinished, finished) in [
             (
                 "euler.rs",
                 include_str!("euler.rs"),
                 "fn certify_rebased_run",
                 "wedge_reach_unfinished(",
+                "crate::wedge_reach(",
             ),
             (
                 "attach.rs",
                 include_str!("attach.rs"),
                 "fn set_face_surfaces_certifying",
                 "WedgeReach::unfinished(",
+                "WedgeReach::new(",
             ),
             (
                 "boolean/combine.rs",
                 include_str!("boolean/combine.rs"),
                 "fn graft_solids_impl",
                 "wedge_reach_unfinished(",
+                "crate::wedge_reach(",
             ),
         ] {
-            let start = src
-                .find(function)
-                .unwrap_or_else(|| panic!("{file}: {function} is gone"));
-            let body = &src[start..];
-            let end = body[1..].find("\nfn ").map_or(body.len(), |i| i + 1);
-            let end = end.min(
-                body[1..]
-                    .find("\n    pub(crate) fn ")
-                    .map_or(body.len(), |i| i + 1),
-            );
+            let code = code_of(src);
+            let body = body_of(&code, function);
             assert!(
-                body[..end].contains(needle),
+                body.contains(unfinished) && !body.contains(finished),
                 "{file}: {function} reads its reach as a finished face's"
             );
         }
+    }
+
+    /// **An unfinished reader reads no cover, and refuses the Zero a
+    /// finished one serves**: a cylinder sheet's edge, its other side
+    /// described as the wall, reads a Zero at both bounds through a
+    /// finished reader, with the faces' covers asked whether they hold
+    /// their vertices; through an unfinished one no cover is read and the
+    /// Zero is refused on the reading's own row.
+    #[test]
+    fn an_unfinished_reader_reads_no_cover_and_refuses_a_zero() {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let (face, cyl) = crate::test_support_fixtures::unit_cyl_sheet(
+            &mut body,
+            None,
+            (0.0, 1.5),
+            (0.0, 1.0),
+            true,
+            tol,
+        );
+        let edge = described_edge(&mut body, face, cyl);
+        let curve = body.proven_edge(edge).certified().unwrap().clone();
+        let faces = crate::edge_faces(&body, edge);
+        let small = geom_brep::Levered::first(tol.eps() / 10.0);
+        let rows = geom_brep::DIHEDRAL_WEDGE_ROWS;
+        let read = |reader: super::WedgeReach<'_, f64>| {
+            let reach = reader.reach(faces, curve.carrier(), curve.params());
+            geom_core::k_stats::detached(|| {
+                geom_brep::decide_at_reach(rows, small, reach.bounds(), band())
+            })
+        };
+        let covers_read = |log: &geom_core::k_stats::Detached| {
+            log.recorded()
+                .verdicts
+                .iter()
+                .filter(|v| v.predicate == crate::cover::COVER_HOLDS_POINT)
+                .count()
+        };
+        let (finished, log) = read(super::WedgeReach::new(&body, band()));
+        assert_eq!(finished.map(|d| d.sign), Ok(geom_core::Sign::Zero));
+        assert!(
+            covers_read(&log) > 0,
+            "the finished reader reads the covers"
+        );
+        let (unfinished, log) = read(super::WedgeReach::unfinished(&body, band()));
+        assert_eq!(unfinished.unwrap_err().predicate, Some(rows.name));
+        assert_eq!(covers_read(&log), 0, "the unfinished reader reads no cover");
     }
 }

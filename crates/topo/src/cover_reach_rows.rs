@@ -155,3 +155,65 @@ fn a_ruled_face_on_a_lone_vertex_has_no_cover() {
         );
     }
 }
+
+/// The minted cover's nearest distance from `p`.
+fn minted_near(
+    surface: &geom::Surface<f64>,
+    boundary: &[(geom::Curve3<f64>, f64, f64)],
+    points: &[Point3<f64>],
+    p: Point3<f64>,
+) -> f64 {
+    let cover = super::minted_face_cover(surface, boundary, points).unwrap();
+    cover.distance_range(&geom::cover::Site::Point(p)).0
+}
+
+/// **A minted plane face's cover holds the face**: a unit square's
+/// centre, in none of its four edges' covers, is in their convex hull.
+/// A cover of the first edge alone, or the union of the four, misses it.
+#[test]
+fn a_minted_plane_faces_cover_holds_its_interior() {
+    use geom_core::UnitVec3;
+    let corners = [
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(1.0, 1.0, 0.0),
+        Point3::new(0.0, 1.0, 0.0),
+    ];
+    let boundary: Vec<_> = (0..4)
+        .map(|i| {
+            let (a, b) = (corners[i], corners[(i + 1) % 4]);
+            (geom::Curve3::line(a, UnitVec3::checked(b - a)), 0.0, 1.0)
+        })
+        .collect();
+    let plane = geom::Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let near = minted_near(&plane, &boundary, &corners, Point3::new(0.5, 0.5, 0.0));
+    assert!(
+        near <= 1e-12,
+        "the square's centre stands {near} off its cover"
+    );
+}
+
+/// **A minted cone face's cover holds the apex**: a face on a cone
+/// lies on rulings that can end at the apex, which its rim's hull does
+/// not hold.
+#[test]
+fn a_minted_cone_faces_cover_holds_its_apex() {
+    let (half, h) = (0.5_f64, 1.0_f64);
+    let r = h * half.tan();
+    let rim = (
+        geom::Curve3::circle(Point3::new(0.0, 0.0, h), Vec3::unit_z(), r, Vec3::unit_x()),
+        0.0,
+        core::f64::consts::TAU,
+    );
+    let cone = geom::Surface::Cone {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: half,
+    };
+    let near = minted_near(&cone, &[rim], &[Point3::new(r, 0.0, h)], Point3::origin());
+    assert!(
+        near <= 1e-12,
+        "the apex stands {near} off the cone face's cover"
+    );
+}

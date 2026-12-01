@@ -517,12 +517,27 @@ const ROWS_NAME: &str = "a declared `geom_brep::ReachRows` carrier, read off its
 /// The indirect sites whose expression is not a declared `const`, as
 /// `<file>: <expr>`, with what carries the name there.
 const INDIRECT: &[(&str, &str)] = &[
-    ("pcurves/decision.rs: turn_at_reach: SINGULAR_TURN.name", ROWS_NAME),
-    ("pcurves/decision.rs: turn_at_reach: SINGULAR_TURN", ROWS_NAME),
+    (
+        "pcurves/decision.rs: turn_at_reach: SINGULAR_TURN.name",
+        ROWS_NAME,
+    ),
+    (
+        "pcurves/decision.rs: turn_at_reach: SINGULAR_TURN",
+        ROWS_NAME,
+    ),
     ("boolean/join.rs: stands_on: RIM_FACE_OPPOSED", ROWS_NAME),
-    ("boolean/reduce.rs: sheets_part: TOUCH_SHEETS_PART", ROWS_NAME),
-    ("boolean/slit.rs: walls_inside: RIDER_WALL_BEND_ACROSS_ROWS", ROWS_NAME),
-    ("boolean/slit.rs: walls_inside: RIDER_WALL_SIDE_ROWS", ROWS_NAME),
+    (
+        "boolean/reduce.rs: sheets_part: TOUCH_SHEETS_PART",
+        ROWS_NAME,
+    ),
+    (
+        "boolean/slit.rs: walls_inside: RIDER_WALL_BEND_ACROSS_ROWS",
+        ROWS_NAME,
+    ),
+    (
+        "boolean/slit.rs: walls_inside: RIDER_WALL_SIDE_ROWS",
+        ROWS_NAME,
+    ),
     (
         "boolean/join.rs: a_rim_faces_zero_over_a_positive_is_not_opposed_and_is_served: super::RIM_FACE_OPPOSED",
         ROWS_NAME,
