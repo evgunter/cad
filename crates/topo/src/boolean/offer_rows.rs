@@ -2937,7 +2937,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("reduce.rs", "lying_on", "BooleanDecision::CurveMeeting", 1),
-    ("reduce.rs", "plane_refused", "BooleanDecision::Crossing", 2),
+    ("reduce.rs", "plane_refusal", "BooleanDecision::Crossing", 2),
     (
         "reduce.rs",
         "sweep_direction",

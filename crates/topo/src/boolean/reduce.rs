@@ -6163,10 +6163,9 @@ fn crossing_refused<T: Decide>(
     }
 }
 
-/// The predicate a tangency window's stretch beside an end of the span
-/// is decided on a plane by ([`end_owned_tangencies`]): how far the
-/// stretch stands past the plane, the smaller of its two sides'
-/// excursions, in metres.
+/// The predicate a tangency window beside an end of the span is decided
+/// on a plane by ([`end_owned_tangencies`]): how far the conic's belly
+/// reaches across the plane, in metres.
 pub(super) const PLANE_END_TANGENCY: &str = "bool_plane_end_tangency";
 
 /// **A tangency window beside an end, on a plane, is that end's**: the
@@ -6174,22 +6173,29 @@ pub(super) const PLANE_END_TANGENCY: &str = "bool_plane_end_tangency";
 /// `Unsettled(Tangency)` (the method could not tell a touch from a double
 /// crossing within the band) where the window reaches an end of the span
 /// whose vertex reads on the face (`end_on_face`: the record-aware
-/// [`vertex_face_side`] decided `Zero`), and the span's stretch inside the
-/// window is decided to stand on one side of the plane, past it on the
-/// other by no more than the zero band ([`PLANE_END_TANGENCY`]). The
-/// window reaches out to where the reading is definite again, so the
-/// stretch stands clear of the plane on one side by more than the band;
-/// what the bound holds is its excursion to the other side. Any crossing
-/// there is then a dip within the band beside the end, no piercing, which
-/// the vertex rows own as they own a touch at an end (U4 §2.3): the window
-/// is set aside, and the rest of the answer is read as it stands. Each
-/// side's excursion is the largest of the stretch's two ends' offsets
-/// ([`geom::plane_offset`] at the carrier's points) and the depth of the
-/// conic's belly across the plane ([`geom::Conic::belly_along`], posed from
-/// its own digits), the belly taken to both sides: it bounds the one
-/// extreme the conic's height has on the plane's side of its centre,
-/// wherever it lies, so the bound holds whether or not the stretch holds
-/// that extreme, and no side of the centre is decided. Any other window, a
+/// [`vertex_face_side`] decided `Zero`), and the conic's belly across the
+/// plane ([`geom::Conic::belly_along`], posed from its own digits) is
+/// decided within the zero band ([`PLANE_END_TANGENCY`]). Every point of
+/// the conic, the window's stretch among them, then stands past the plane
+/// on the side away from the conic's centre by no more than the zero band:
+/// any crossing in the window is a dip within the band beside the end, no
+/// piercing, which the vertex rows own as they own a touch at an end (U4
+/// §2.3). The window is set aside, and the rest of the answer is read as
+/// it stands.
+///
+/// **Why the belly alone decides it.** With `d₀` the conic's centre's
+/// offset and `r` the amplitude of its height along the normal, its
+/// heights fill `[d₀ − r, d₀ + r]` and its belly is `r − |d₀|`. Take
+/// `d₀ ≥ 0` (the other sign is the mirror): every height, the stretch's
+/// ends' included, is at least `−belly ≥ −|belly|`, so the stretch's
+/// excursion below the plane, the larger of its ends' and the belly's
+/// taken to both sides, is `|belly|`, and its excursion above is at least
+/// that. The smaller of the two sides' excursions, the one-sided bound
+/// the window was decided on, is therefore `|belly|` whatever the
+/// stretch's ends read: the ends' offsets add nothing, and are not read.
+/// The window reaches out to where the reading is definite again, so it
+/// stands a whole escalate band clear on one side; what is bounded is the
+/// other side, the belly's. Any other window, a
 /// window wholly inside the span, one reaching an end read off the face or
 /// placed in the gap, and a stretch past or undecided against the band
 /// keep the window, and the lane's frontier ([`plane_refused`]). The
@@ -6230,17 +6236,9 @@ fn end_owned_tangencies<T: Decide>(
         let Some(conic) = carrier.conic() else {
             return false;
         };
-        // The stretch's farthest excursion to each side of the plane: its
-        // ends' offsets and the belly's depth, taken to both sides; the
-        // smaller is how far it stands past the plane, if it crosses.
-        let (a, b) = (
-            geom::plane_offset(origin, normal, carrier.eval(lo)),
-            geom::plane_offset(origin, normal, carrier.eval(hi)),
-        );
-        let belly = conic.belly_along(origin, normal).abs();
-        let above = a.max(b).max(belly);
-        let below = (-a).max(-b).max(belly);
-        let far = above.min(below);
+        // How far the conic, and so the stretch, stands past the plane on the
+        // side away from its centre (the doc's proof).
+        let far = conic.belly_along(origin, normal).abs();
         reached
             && matches!(
                 geom_core::k_stats::decide_reported(PLANE_END_TANGENCY, Margin::of(far), band),
@@ -6273,34 +6271,45 @@ pub(super) fn plane_refused<T: geom_core::Real>(
     coincidence: impl Fn(geom_core::Indeterminate) -> BooleanError,
     frontier: impl Fn() -> BooleanError,
 ) -> Result<SpanVerdict<T>, BooleanError> {
+    Err(plane_refusal(why, coincidence).unwrap_or_else(frontier))
+}
+
+/// [`plane_refused`]'s refusal, `None` where it is the typed frontier: for
+/// a reader that leaves such a window unread rather than refusing on it.
+pub(super) fn plane_refusal(
+    why: geom_brep::curve_face::CrossWhy,
+    coincidence: impl Fn(geom_core::Indeterminate) -> BooleanError,
+) -> Option<BooleanError> {
     use geom_brep::curve_face::{CrossWhy, PoseRefusal};
     use geom_brep::curve_pair::MeetKind;
     use geom_brep::edge_crossing::CrossingDecision;
     if let Some(what) = why.fault() {
-        return Err(BooleanError::ClassificationInvariant { what });
+        return Some(BooleanError::ClassificationInvariant { what });
     }
-    Err(match why {
-        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => coincidence(diag),
+    match why {
+        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => Some(coincidence(diag)),
         CrossWhy::Pose(
             PoseRefusal::Meter { .. }
             | PoseRefusal::Enclosed
             | PoseRefusal::Unbuilt(_)
             | PoseRefusal::Torus(_),
-        ) => frontier(),
-        CrossWhy::Pose(PoseRefusal::Fault(what)) => BooleanError::ClassificationInvariant { what },
+        ) => None,
+        CrossWhy::Pose(PoseRefusal::Fault(what)) => {
+            Some(BooleanError::ClassificationInvariant { what })
+        }
         CrossWhy::Method { fault, .. } => match fault.kind() {
-            MeetKind::Escalated(diag) => BooleanError::Escalated {
+            MeetKind::Escalated(diag) => Some(BooleanError::Escalated {
                 decision: BooleanDecision::Crossing(CrossingDecision::OnEdge),
                 diag,
-            },
-            MeetKind::Touch(diag) => BooleanError::Escalated {
+            }),
+            MeetKind::Touch(diag) => Some(BooleanError::Escalated {
                 decision: BooleanDecision::Crossing(CrossingDecision::Order),
                 diag,
-            },
-            MeetKind::Unread(_) => frontier(),
-            MeetKind::Fault { what } => BooleanError::ClassificationInvariant { what },
+            }),
+            MeetKind::Unread(_) => None,
+            MeetKind::Fault { what } => Some(BooleanError::ClassificationInvariant { what }),
         },
-    })
+    }
 }
 
 /// **A covered arc's posture, read off its crossing reading**

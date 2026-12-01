@@ -492,3 +492,148 @@ fn a_rim_lying_on_the_partner_that_ends_at_a_node_refuses_at_the_node() {
         "the rim's end at the node refuses there, got {r:?}"
     );
 }
+
+/// `A` and `B` with their axes `theta` apart: [`rod`] about `z` over
+/// `z ∈ [−3, 3]` less the half-space under the bisector plane of normal
+/// `â₁ − â₂` (`(−cos(θ/2), 0, sin(θ/2))`), turned `eta` more about `y` and
+/// moved `shift` along its normal, and [`rod`] over `[0.5, 3]` turned
+/// `theta` about `y`, its axis `â₂ = (sin θ, 0, cos θ)`. At `theta = π/2`
+/// they are [`mitred_off`] and [`crossing`] (unspun) at `x0 = ½`.
+fn pair_tilted(theta: f64, eta: f64, shift: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
+    let tol = Tol::witness();
+    let tilt = Affine3::rotation_about_axis(
+        Point3::origin(),
+        Vec3::unit_y(),
+        0.5 * theta - FRAC_PI_2 + eta,
+    );
+    let slab = brick((-50.0, 50.0), (-50.0, 50.0), (-100.0, shift), tol);
+    let under = finished(
+        "the half-space under the bisector plane",
+        topo::transform_rigid(&slab, &geom_core::test_support::rigid(&tilt, tol)).unwrap(),
+        tol,
+    );
+    let a = match topo::subtract(&rod(0.0, (-3.0, 3.0)), &under, tol) {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("the mitred rod builds at θ = {theta}: {other:?}"),
+    };
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), theta);
+    let b = finished(
+        "the turned rod",
+        topo::transform_rigid(
+            &rod(0.0, (0.5, 3.0)),
+            &geom_core::test_support::rigid(&turn, tol),
+        )
+        .unwrap(),
+        tol,
+    );
+    (a, b)
+}
+
+/// Whether `r` is the lever's escalation: the edge's coincidence with
+/// the partner's face, decided by `bool_factored_in_bisector`.
+fn escalates_on_the_lever(r: &Result<BooleanResult<f64>, BooleanError>) -> bool {
+    matches!(
+        r,
+        Err(BooleanError::Escalated {
+            decision: topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
+            diag,
+        }) if diag.predicate == Some("bool_factored_in_bisector")
+    )
+}
+
+/// **The lever is the other plane's factor, at every angle between the
+/// axes** (C5): `A`'s cutting plane moved `sζ` off the `â₁ − â₂` bisector
+/// plane and turned `sζ·sin(θ/2)` more about `y`, so the rim's near end lies
+/// on the plane and its farthest point stands `2sζ` off it. That point
+/// stands `2sζ · |â₁ + â₂| = 4sζ·cos(θ/2)` off the partner wall at most, not
+/// `4sζ·sin(θ/2)` (the plane's own factor, `2|â₁·n̂|`); the two agree only at
+/// `θ = 90°`.
+///
+/// - `θ = 40°` and `60°`, `s = 0.35`: `1.32ζ` and `1.21ζ` off the partner,
+///   in the gap, so the edge's coincidence with the partner's face
+///   escalates on the lever. The swapped lever reads `0.48ζ` and `0.70ζ`,
+///   answers the rim lying on the partner, and the arc's own reading then
+///   finds its ends off the partner's carrier.
+/// - `θ = 120°` (the pair read through its other plane), `s = 0.4`: `0.8ζ`
+///   off the partner, in the zero band, and `A ∪ B` builds. The swapped
+///   lever reads `1.39ζ` and escalates.
+///
+/// Red where the lever is the plane's own factor (`2|â₁·n̂|`).
+#[test]
+fn the_bisector_lever_is_the_other_planes_factor_at_forty_sixty_and_a_hundred_and_twenty_degrees() {
+    let tol = Tol::witness();
+    let z = zero();
+    let pair = |deg: f64, s: f64| {
+        let th = deg.to_radians();
+        pair_tilted(th, s * z * (0.5 * th).sin(), s * z)
+    };
+    for deg in [40.0_f64, 60.0] {
+        let (a, b) = pair(deg, 0.35);
+        let r = topo::union(&a, &b, tol);
+        assert!(
+            escalates_on_the_lever(&r),
+            "θ = {deg}°, the rim's far point 0.7ζ off the plane, {:.2}ζ off the partner: \
+             escalates on the lever, got {r:?}",
+            1.4 * (0.5 * deg.to_radians()).cos()
+        );
+    }
+    let (a, b) = pair(120.0, 0.4);
+    let r = topo::union(&a, &b, tol);
+    assert!(
+        matches!(r, Ok(BooleanResult::Body(_))),
+        "θ = 120°, the rim's far point 0.8ζ off the plane and off the partner: A ∪ B builds, \
+         got {r:?}"
+    );
+}
+
+/// [`rod`] about `z` over `z ∈ [−3, 3]` less the half-space under the plane
+/// through `(1, 0, 1)` of slope `½` in `x` (`z = ½x + ½`), moved `shift`
+/// along its normal.
+fn sloped_off(shift: f64) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let (nx, nz) = (-0.5, 1.0);
+    let len = f64::hypot(nx, nz);
+    let through = (nx * 1.0 + nz * 1.0) / len;
+    let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), f64::atan2(nx, nz));
+    let slab = brick((-50.0, 50.0), (-50.0, 50.0), (-100.0, through + shift), tol);
+    let under = finished(
+        "the half-space under z = x/2 + 1/2",
+        topo::transform_rigid(&slab, &geom_core::test_support::rigid(&tilt, tol)).unwrap(),
+        tol,
+    );
+    match topo::subtract(&rod(0.0, (-3.0, 3.0)), &under, tol) {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("the sloped rod builds at shift {shift:e}: {other:?}"),
+    }
+}
+
+/// **A rim whose bisector-plane window `cross` refuses escalates on it**
+/// (the factored read's refused window): `A`'s rim on the plane
+/// `z = ½x + ½`, moved `±ζ` along its normal, against `B` from `x = ½`. The
+/// rim's crossing of the `z = x` bisector plane falls within the band of its
+/// end, where `cross` cannot place it against the end
+/// (`curve_pair_span_end_chord`), and the factored read refuses as the
+/// planar lane does: the crossing's interiority escalates.
+///
+/// Red where a refused bisector-plane window is read as no factored pair
+/// (`Ok(None)`): the edge then reaches the curved lane's frontier,
+/// `CurvedPierceUnsupported`.
+#[test]
+fn a_rim_whose_bisector_window_is_refused_escalates_on_it() {
+    let tol = Tol::witness();
+    for sign in [1.0, -1.0] {
+        let shift = sign * zero();
+        let (a, b) = (sloped_off(shift), crossing(0.0, 0.5));
+        let r = topo::union(&a, &b, tol);
+        assert!(
+            matches!(
+                &r,
+                Err(BooleanError::Escalated {
+                    decision: topo::BooleanDecision::Crossing(topo::CrossingDecision::OnEdge),
+                    diag,
+                }) if diag.predicate == Some("curve_pair_span_end_chord")
+            ),
+            "shift {shift:e}: A ∪ B escalates on the crossing's place at the rim's end, got {r:?}"
+        );
+    }
+}

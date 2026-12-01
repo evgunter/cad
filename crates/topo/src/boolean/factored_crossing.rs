@@ -13,7 +13,7 @@
 //! `geom_brep::curve_face::cross` against the plane, landing on the
 //! ellipse that plane carries; and it lies on the partner wall where it
 //! lies in a plane (C5): decided on the partner, as the conic's farthest
-//! offset from the plane times the plane's lever `2|â₁·n̂|`
+//! offset from the plane times the plane's lever `2|â₁×n̂|`
 //! (`bool_factored_in_bisector`), and answered as the curved lane's
 //! lying-on. Where the read cannot decide it refuses typed and never
 //! hands the span back to the quadric door. Near a node, where the walls are tangent, the
@@ -56,7 +56,7 @@ pub(in crate::boolean) const FACTORED_PLANE_SIDE: &str = "bool_factored_plane_si
 ///
 /// A conic lying in a bisector plane, decided on the partner wall in
 /// metres ([`FACTORED_IN_BISECTOR`]: its farthest point from the plane
-/// times the plane's lever, `2|â₁·n̂|`), lies on the partner wall, and is
+/// times the plane's lever, `2|â₁×n̂|`), lies on the partner wall, and is
 /// answered as the curved lane answers an arc lying on a face's carrier
 /// ([`lying_in_bisector`]). Otherwise the answer takes the quadric
 /// route's arms. Of the crossings
@@ -504,19 +504,13 @@ fn passes<T: Decide>(
     // planar lane reads one, reading no declaration; what the band cannot
     // part leaves the edge unread.
     let refused = |why| {
-        super::plane_refused::<T>(
-            why,
-            |diag| BooleanError::Escalated {
-                decision: BooleanDecision::Coincidence(
-                    Coincide::EdgeOnCurvedFace,
-                    crate::boolean::DeclarationRead::Moot,
-                ),
-                diag,
-            },
-            || BooleanError::TangencyUnsupported,
-        )
-        .err()
-        .filter(|e| !matches!(e, BooleanError::TangencyUnsupported))
+        super::plane_refusal(why, |diag| BooleanError::Escalated {
+            decision: BooleanDecision::Coincidence(
+                Coincide::EdgeOnCurvedFace,
+                crate::boolean::DeclarationRead::Moot,
+            ),
+            diag,
+        })
     };
     let Some(reads) = plane_reads(
         (carrier, curve.params()),
@@ -688,10 +682,17 @@ fn wall_axis<T: Decide>(body: &Body<T>, wall: FaceKey) -> Result<Vec3<T>, Boolea
 /// `|d₀| + r` over its whole turn (`d₀` its centre's offset, `r` the
 /// amplitude of its height along the normal, `|d₀| = r − belly` read
 /// through the conic), times the plane's lever, the partner's distance per
-/// metre off the plane, `|â₁ ∓ â₂| = 2|â₁·n̂|` (`2cos(θ/2)` on one plane,
-/// `2sin(θ/2)` on the other). In the zero band the conic lies on the
-/// partner wall, and is answered as the curved lane answers an arc lying on
-/// a face's carrier ([`super::lying_on`]), its parents decided distinct
+/// metre off the plane, the other factor's `|â₁ ± â₂| = 2|â₁×n̂|`
+/// (`2cos(θ/2)` on the `â₁ − â₂` plane, `2sin(θ/2)` on the `â₁ + â₂`
+/// plane, `θ` the axes' angle). A point of the conic `h` off the plane
+/// makes the plane's own factor `h · |â₁ ∓ â₂| = 2h|â₁·n̂|`; the other
+/// factor is at most `ρ · |â₁ ± â₂| / |â₁·n̂|` (`ρ` the walls' radius),
+/// its length along the conic's semi-axis `ρ / |â₁·n̂|` in the plane; and
+/// the partner's residual over its gradient `2ρ`, the distance off it, is
+/// at most `h · |â₁ ± â₂| = 2h|â₁×n̂|`, to first order. In the zero band
+/// the conic lies on the partner wall, and is answered as the curved lane
+/// answers an arc lying on a face's carrier ([`super::lying_on`]), its
+/// parents decided distinct
 /// from the face first ([`super::parents_distinct_from`]); its ends lie on
 /// the plane by the span's verdict, and carry no margin of their own. In
 /// the gap the edge's coincidence with the curved face escalates; past the
@@ -726,9 +727,15 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
     let (cp, sp) = conic.along(normal);
     let r = (cp.powi(2) + sp.powi(2)).sqrt();
     let far = r + (r - conic.belly_along(centre, normal));
-    let lever = axis.dot(normal).abs() * T::from_f64(2.0);
+    let lever = axis.cross(normal).norm() * T::from_f64(2.0);
     match geom_core::k_stats::decide_reported(FACTORED_IN_BISECTOR, Margin::of(far * lever), band) {
         Ok(d) if d.sign == Sign::Zero => {}
+        // Past the band: the plane's pose read the conic within its zero band
+        // `ζ` of the plane, so `far · lever ≤ 2ζ`, definitely past the
+        // escalation threshold `K·ζ` only at a run's `K < 2`
+        // (`CAD_AMBIGUITY_K` admits any `K > 1`). There the plane and the
+        // partner disagree, and the frontier stands. No row reaches it: the
+        // suites run at the default `K`, and `K` is the run's, read once.
         Ok(_) => return Err(frontier()),
         Err(diag) => {
             return Err(BooleanError::Escalated {
