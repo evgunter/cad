@@ -160,6 +160,55 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     // a one-carrier pair once its census is read.
     let mut found: Vec<Option<GluedPair<T>>> = Vec::new();
     let mut ones = Vec::new();
+    // **A coaxial circle is not glued beside a torus's edge that is not a
+    // circle.** A glued circle answers its pair without the pair's
+    // section, and its one-sided cover vouches for every edge of either
+    // face, only where the sweep records or refuses every edge that comes
+    // within the band of the other carrier beside the circle. Beside a
+    // torus only a circle's door keeps that: the line × torus root door
+    // misses silently within the band
+    // (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`),
+    // and the crossing layer faults on an ellipse or a spline there
+    // (`work/tang/an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant.md`).
+    // So where a torus face of the pair has such an edge of the other
+    // operand within reach (the edge's cover standing, by its lower
+    // bound, no farther from the torus's core than the face's own cover
+    // reaches, padded by the sweep's pad; or a cover or the core
+    // unread), the pair is left unglued, met as any unglued pair is.
+    let pad = boxes::sweep_pad(band);
+    let curve_beside_a_torus = |fa: FaceKey, fb: FaceKey| {
+        [(a, fa, b), (b, fb, a)]
+            .into_iter()
+            .any(|(body, face, other)| {
+                body.proven_face(face).expect_described().kind() == geom::SurfaceKind::Torus && {
+                    let torus = crate::cover::face_cover(body, face, band).ok();
+                    let core = torus.as_ref().and_then(|cover| {
+                        cover
+                            .about()
+                            .into_iter()
+                            .find(|site| matches!(site, geom::cover::Around::Circle(_)))
+                    });
+                    match torus.as_ref().zip(core) {
+                        Some((torus, core)) => {
+                            let reach = torus.range_about(&core).1.hi() + pad;
+                            other.edges().any(|(e, _)| {
+                                !crate::census::edge_is_circle(other, e)
+                                    && crate::cover::edge_cover(other, e)
+                                        .ok()
+                                        .is_none_or(|edge| edge.range_about(&core).0.lo() <= reach)
+                            })
+                        }
+                        None => true,
+                    }
+                }
+            })
+    };
+    let glued_circle = |glue: &super::DistinctGlue<T>| {
+        matches!(
+            glue,
+            super::DistinctGlue::Tangent(t) if matches!(t.curve, Some(crate::rim_wedge::Locus::Rim(_)))
+        )
+    };
     for (fa, fb) in overlapping_pairs(GLUE_PAIRS, a, b, |_| true, band)? {
         if declared(fa, fb) {
             continue;
@@ -170,8 +219,11 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 found.push(None);
             }
             Ok(Ok(CarrierVerdict::Apart(_) | CarrierVerdict::TwoKinds))
-            | Err(PairUnread::OutsideInventory) => found
-                .push(distinct(a, fa, b, fb, band)?.map(|glue| GluedPair::distinct(fa, fb, glue))),
+            | Err(PairUnread::OutsideInventory) => found.push(
+                distinct(a, fa, b, fb, band)?
+                    .filter(|glue| !(glued_circle(glue) && curve_beside_a_torus(fa, fb)))
+                    .map(|glue| GluedPair::distinct(fa, fb, glue)),
+            ),
             // In band, or unread: left to the stage that meets the pair
             // (module doc).
             Ok(Err(_)) | Err(PairUnread::Extent(_)) => {}

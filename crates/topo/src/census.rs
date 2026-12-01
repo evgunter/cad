@@ -2417,6 +2417,13 @@ pub(crate) fn edge_is_line<T: Real>(body: &Body<T>, ek: crate::entity::EdgeKey) 
     edge_line(body, ek).is_some()
 }
 
+/// **Whether an edge is a circle**: its stored carrier is one.
+pub(crate) fn edge_is_circle<T: Real>(body: &Body<T>, ek: crate::entity::EdgeKey) -> bool {
+    body.edge(ek)
+        .and_then(|edge| edge.certified())
+        .is_some_and(|curve| curve.carrier().as_circle().is_some())
+}
+
 /// **Whether a face's boundary is lines alone**: `Some(lone)` where every
 /// loop reads and every edge of every cycle is a line ([`edge_is_line`]),
 /// `lone` whether a loop of it is a lone vertex; `None` where a loop does

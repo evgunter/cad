@@ -75,3 +75,9 @@ rulings cross the circle beside the torus, so the no-crossings pass
 keeps R-tan until GERM's line × torus door stops missing within the
 band, and the ruling's own touch, read off the glued circle, does not
 settle at the crossing layer. Both are the work.
+
+The guard moved to the glue door on PR 7987's delta check, so the pose
+is no longer glued. With the torus first it refuses
+`CurvedPierceEscalated`. With the block first it refuses
+`CurvedPierceUnsupported`, or escalates when turned at 1e-12
+(`refuses_by_its_order`).

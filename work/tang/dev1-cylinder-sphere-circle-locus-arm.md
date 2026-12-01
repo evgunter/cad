@@ -121,8 +121,10 @@ Steps 2–4 for the coaxial circle (`tang/circle-locus-arm`):
   table, and glues `Tangent`; `GluedPairs::tangent_locus` answers the
   circle, the cover reads it both ways, the tangent lump descends along
   it, the at-rest reader confirms a face–face record along it, and the
-  no-crossings pass answers the pair, save where a torus face of it has
-  a straight edge within reach (GERM's line × torus door).
+  no-crossings pass answers the pair. A circle whose torus face has an
+  edge of the other operand that is not a circle within reach is not
+  glued (`glue::decided_glue`): GERM's line × torus door misses within
+  the band, and the crossing layer faults on an ellipse there.
 - **The sector reading.** Each op leaves what the material sectors
   give, through the readers the line already had: a touch's union is the
   two solids carrying the face–face records along the circle bounded by
@@ -152,10 +154,11 @@ What stays refused, each typed and on its own row:
   `a-circle-tangency-whose-faces-do-not-meet-is-not-handed-to-an-n-ary-fold-step`;
 - a coaxial cylinder and torus, held by the guard:
   `the-line-torus-guard-refuses-buildable-coaxial-cylinder-torus-poses`;
-- an elliptic edge beside a glued torus circle:
+- an elliptic edge beside a glued torus circle faulted on the branch,
+  and is fixed in the same PR (the guard at the glue door), closed on
   `an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant`;
 - a rod starting from a capsule's joint:
   `a-rod-reaching-past-a-capsules-joint-has-no-circle-cover` (narrowed);
-- a glued circle whose torus face has a straight edge within reach keeps
-  R-tan until GERM's `the-line-torus-door-misses-silently-within-the-band`
+- a circle whose torus face has a straight edge within reach is not
+  glued until GERM's `the-line-torus-door-misses-silently-within-the-band`
   lands (evidence added).

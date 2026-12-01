@@ -523,10 +523,8 @@ fn a_torus_edge_on_the_circle_refuses_its_parting_typed() {
 /// circle, straight edges within reach of the torus, where the line ×
 /// torus door can miss within the band
 /// (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`),
-/// so the no-crossings pass keeps the pair's section refusal; with the
-/// block first, the ruling's touch on the torus refuses at the crossing
-/// layer, or escalates on the line × torus roots (turned, at 1e-12).
-/// Every op refuses, at rest and turned.
+/// so the glue door glues no circle there and the pair is met unglued
+/// ([`refuses_by_its_order`]). Every op refuses, at rest and turned.
 ///
 /// The pin is confounded: this torus's profile puts its outer equator,
 /// the circle, on an edge, which lies in the bore's wall, so the slit
@@ -544,15 +542,31 @@ fn a_torus_in_a_bore_refuses_typed() {
         let volumes = (PI * PI, 2.0 * (36.0 - 6.25 * PI), 0.0);
         for (op, got, _) in every_op_both_orders(&a, &b, volumes, tol()) {
             assert!(
-                matches!(
-                    got,
-                    Err(topo::BooleanError::FallbackExtentUnsupported { .. }
-                        | topo::BooleanError::CurvedPierceUnsupported { .. }
-                        | topo::BooleanError::CurvedPierceEscalated { .. })
-                ),
+                refuses_by_its_order(op, &got, turned),
                 "turned {turned}, {op}: refuses typed, got {got:?}"
             );
         }
+    }
+}
+
+/// How a coaxial torus and a body whose straight edge reaches the circle
+/// refuse, the glue door having glued no circle there: with the torus
+/// first, the curved lane escalates the edge's crossing count
+/// (`CurvedPierceEscalated`); with the other first, the ruling's touch
+/// on the torus is unsettled at the crossing layer
+/// (`CurvedPierceUnsupported`), or, turned and at ε 1e-12, escalates.
+fn refuses_by_its_order(
+    op: &str,
+    got: &Result<BooleanResult<f64>, topo::BooleanError>,
+    turned: bool,
+) -> bool {
+    use topo::BooleanError::{CurvedPierceEscalated, CurvedPierceUnsupported};
+    let fine = tol().eps() <= 1e-12;
+    match (op.starts_with('A'), got) {
+        (true, Err(CurvedPierceEscalated { .. }))
+        | (false, Err(CurvedPierceUnsupported { .. })) => true,
+        (false, Err(CurvedPierceEscalated { .. })) => turned && fine,
+        _ => false,
     }
 }
 
@@ -614,7 +628,7 @@ fn nary_union(bodies: &[AtRestBody<f64>]) -> topo::NaryRun<f64> {
 }
 
 /// **A touch along the circle unions through the n-ary fold**, a far
-/// unit cube the third member, in three member orders: the fold step
+/// unit cube the third member, in all six member orders: the fold step
 /// is handed the pairwise judgement's tangency and builds the three
 /// solids at the summed volume, carrying the touch's records. A ball
 /// resting on a torus refuses at its fold step in every order
@@ -652,8 +666,11 @@ fn a_touch_along_the_circle_unions_through_the_nary_fold() {
         let (a, b) = (at_rest("A", a, false), at_rest("B", b, false));
         for (order, bodies) in [
             ("A, B, cube", vec![a.clone(), b.clone(), cube()]),
-            ("cube, A, B", vec![cube(), a.clone(), b.clone()]),
             ("A, cube, B", vec![a.clone(), cube(), b.clone()]),
+            ("B, A, cube", vec![b.clone(), a.clone(), cube()]),
+            ("B, cube, A", vec![b.clone(), cube(), a.clone()]),
+            ("cube, A, B", vec![cube(), a.clone(), b.clone()]),
+            ("cube, B, A", vec![cube(), b.clone(), a.clone()]),
         ] {
             let label = format!("{name}, {order}");
             let run = nary_union(&bodies);
@@ -675,15 +692,39 @@ fn a_touch_along_the_circle_unions_through_the_nary_fold() {
                         "{label}: the touch's records"
                     );
                 }
-                None => assert!(
-                    matches!(
-                        &run.end,
-                        topo::NaryEnd::Refused(topo::NaryRefusal::Step { error, .. })
-                            if matches!(**error, topo::BooleanError::FallbackExtentUnsupported { .. })
-                    ),
-                    "{label}: refuses at its fold step, got {:?}",
-                    run.end
-                ),
+                None => {
+                    // The step joining the second of the pair, refusing on
+                    // the torus's lower face: `4v1` in the torus, `8v1` in
+                    // the cube and torus's accumulation; operand B where
+                    // the torus is the member joined, A where it is in the
+                    // accumulation.
+                    let want = match order {
+                        "A, B, cube" => (1, topo::Operand::B, "FaceKey(4v1)"),
+                        "A, cube, B" | "cube, A, B" => (2, topo::Operand::B, "FaceKey(4v1)"),
+                        "B, A, cube" => (1, topo::Operand::A, "FaceKey(4v1)"),
+                        "B, cube, A" => (2, topo::Operand::A, "FaceKey(4v1)"),
+                        _ => (2, topo::Operand::A, "FaceKey(8v1)"),
+                    };
+                    let got = match &run.end {
+                        topo::NaryEnd::Refused(topo::NaryRefusal::Step { member, error }) => {
+                            match **error {
+                                topo::BooleanError::FallbackExtentUnsupported {
+                                    operand,
+                                    face,
+                                    ..
+                                } => Some((*member, operand, format!("{face:?}"))),
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    };
+                    assert_eq!(
+                        got,
+                        Some((want.0, want.1, want.2.to_string())),
+                        "{label}: refuses at its fold step on the torus's lower face, got {:?}",
+                        run.end
+                    );
+                }
             }
         }
     }
@@ -693,10 +734,10 @@ fn a_touch_along_the_circle_unions_through_the_nary_fold() {
 /// r = 0.5` round a rod of radius `R − r`, touching its inner equator,
 /// and inside a rod of radius `R + r`, touching its outer one, each rod
 /// `z ∈ [−1, 1]`. The rod's seam ruling crosses the circle, a straight
-/// edge within reach of the torus, so the no-crossings pass keeps the
-/// pair's section refusal (`FallbackExtentUnsupported`, the torus first);
-/// with the rod first the ruling's touch refuses at the crossing layer.
-/// Every op, both orders, at rest and turned
+/// edge within reach of the torus, so the glue door glues no circle there
+/// and the pair is met unglued, by its order ([`refuses_by_its_order`];
+/// turned at 1e-12, the rod of radius `R + r` first escalates). Every op,
+/// both orders, at rest and turned
 /// (`work/tang/the-line-torus-guard-refuses-buildable-coaxial-cylinder-torus-poses.md`).
 #[test]
 fn a_coaxial_cylinder_and_torus_refuse_typed() {
@@ -705,16 +746,200 @@ fn a_coaxial_cylinder_and_torus_refuse_typed() {
             let a = at_rest("the torus", torus(2.0, 0.5, 0.0), turned);
             let b = at_rest("the rod", extruded(vec![circle(rod)], -1.0, 1.0), turned);
             for (op, got, _) in every_op_both_orders(&a, &b, (0.0, 0.0, 0.0), tol()) {
+                let label = format!("{name}, turned {turned}, {op}");
                 assert!(
-                    matches!(
-                        got,
-                        Err(topo::BooleanError::FallbackExtentUnsupported { .. }
-                            | topo::BooleanError::CurvedPierceUnsupported { .. }
-                            | topo::BooleanError::CurvedPierceEscalated { .. })
-                    ),
-                    "{name}, turned {turned}, {op}: refuses typed, got {got:?}"
+                    refuses_by_its_order(op, &got, turned && rod > 2.0),
+                    "{label}: refuses typed, got {got:?}"
                 );
             }
         }
     }
+}
+
+/// `minuend` less `cutter`, both finished, as a plain body.
+fn less(minuend: Body<f64>, cutter: Body<f64>) -> Body<f64> {
+    let (m, c) = (
+        finished("minuend", minuend, tol()),
+        finished("cutter", cutter, tol()),
+    );
+    match topo::subtract(&m, &c, tol()) {
+        Ok(BooleanResult::Body(r)) => r.body.into_body(),
+        other => panic!("the fixture's cut builds, got {other:?}"),
+    }
+}
+
+/// The torus's plate `[−3, 3]² × [−1, 0]`, holed by a rod of radius 0.5
+/// tilted 30° about `y`, its `z = 0` section an ellipse centred at
+/// `(cx, cy, 0)` with its major axis along `x`.
+fn plate_holed_at(cx: f64, cy: f64) -> Body<f64> {
+    let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), PI / 6.0);
+    let rod = moved(
+        moved(extruded(vec![circle(0.5)], -3.0, 3.0), &tilt),
+        &Affine3::translation(Vec3::new(cx, cy, 0.0)),
+    );
+    less(extruded(vec![square(3.0)], -1.0, 0.0), rod)
+}
+
+/// The two elliptic-rim poses beside the torus's touch circle (radius 2,
+/// `z = 0`), each `d` inside it: the ellipse's major vertex at
+/// `(2 − d, 0, 0)`, its major axis radial; and its minor vertex at
+/// `(0, 2 − d, 0)`, its major axis along the circle's tangent there.
+fn elliptic_rims(d: f64) -> [(&'static str, Body<f64>); 2] {
+    let major = 0.5 / (PI / 6.0).cos();
+    [
+        ("its major vertex", plate_holed_at(2.0 - d - major, 0.0)),
+        ("its minor vertex", plate_holed_at(0.0, 2.0 - d - 0.5)),
+    ]
+}
+
+/// The unit ball's equal bore (radius 1, axis `z`) through the block
+/// `[−2, 2]²`, from `z = −2` up to a top tilted 15° about `y`, so the
+/// bore's rim in the top is an ellipse whose lowest point stands `d`
+/// above the ball's equator, at `(−1, 0, d)`.
+fn bore_under_a_tilted_top(d: f64) -> Body<f64> {
+    let slope = (PI / 12.0).tan();
+    let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), -PI / 12.0);
+    let above = moved(
+        moved(extruded(vec![square(10.0)], 0.0, 10.0), &tilt),
+        &Affine3::translation(Vec3::new(0.0, 0.0, d + slope)),
+    );
+    let block = less(extruded(vec![square(2.0)], -2.0, 4.0), above);
+    less(block, extruded(vec![circle(1.0)], -3.0, 12.0))
+}
+
+/// **An edge beside the circle that is not a circle answers typed or at
+/// its closed form, and never faults**: an elliptic rim standing `d`
+/// from a glued circle, at `d` ∈ {0, 1e−6, 1e−5, 1e−4, 1e−2}, every op,
+/// both orders. The poses:
+///
+/// - the torus `R = 2, r = 0.5` at `z = 0.5` on its plate holed by a rod
+///   tilted 30°, the hole's rim an ellipse `d` inside the touch circle,
+///   at its major vertex (the major axis radial) and at its minor vertex
+///   (the major axis along the circle's tangent);
+/// - the unit ball in its equal bore through a block whose top is tilted
+///   15°, the bore's rim in it an ellipse whose lowest point stands `d`
+///   above the ball's equator.
+///
+/// Beside a torus the glue door glues no circle whose torus face has an
+/// edge of the other operand that is not a circle within reach, so the
+/// pair is met as on main: a refusal there is the curved lane's, typed.
+/// Each refusal is a refusal, never a kernel fault
+/// ([`topo::BooleanError::refusal`] is not `Aborts`). Each body is at
+/// its closed form (`every_op_both_orders`' oracle, and the pose's
+/// volumes here), tier 3 and 3′ valid on its records: a union the two
+/// solids, its every record across them; a difference its operand, a
+/// common part empty, with no record
+/// (`work/tang/an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant.md`).
+fn beside_the_circle(pose: usize) {
+    let torus_v = PI * PI;
+    let hole = PI * 0.25 / (PI / 6.0).cos();
+    for d in [0.0, 1e-6, 1e-5, 1e-4, 1e-2] {
+        let (name, a, b, (va, vb)) = match pose {
+            0 | 1 => {
+                let (name, plate) = elliptic_rims(d).into_iter().nth(pose).expect("two poses");
+                (name, torus(2.0, 0.5, 0.5), plate, (torus_v, 36.0 - hole))
+            }
+            _ => (
+                "the ball under a tilted top",
+                ball(1.0, 0.0),
+                bore_under_a_tilted_top(d),
+                (4.0 * PI / 3.0, (16.0 - PI) * (2.0 + d + (PI / 12.0).tan())),
+            ),
+        };
+        {
+            let a = at_rest("A", a, false);
+            let b = at_rest("B", b, false);
+            for (op, got, want) in every_op_both_orders(&a, &b, (va, vb, 0.0), tol()) {
+                let label = format!("{name}, d {d:e}, {op}");
+                let r = match got {
+                    Err(e) => {
+                        assert!(
+                            e.refusal().is_ok(),
+                            "{label}: a refusal, not a kernel fault: {e:?}"
+                        );
+                        continue;
+                    }
+                    Ok(BooleanResult::Empty) => {
+                        assert_eq!(want, 0.0, "{label}: empty");
+                        continue;
+                    }
+                    Ok(BooleanResult::Body(r)) => r,
+                };
+                let v = topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
+                assert!(
+                    (v - want).abs() < 1e-9 * want,
+                    "{label}: volume {v}, want {want}"
+                );
+                assert_eq!(
+                    topo::validate_geometric(&r.body, tol()),
+                    Ok(()),
+                    "{label}: tier 3"
+                );
+                let verdict = topo::validate_pseudomanifold(&r.body, r.contacts(), tol());
+                assert!(
+                    verdict
+                        .as_ref()
+                        .err()
+                        .is_none_or(|errs| only_the_census_frontier(&r.body, errs)),
+                    "{label}: 3′ on its records: {verdict:?}"
+                );
+                if !op.contains('∪') {
+                    assert_eq!(r.kind, BooleanResultKind::OperandA, "{label}");
+                    assert!(r.contacts().is_empty(), "{label}: no record");
+                    continue;
+                }
+                assert_eq!(r.kind, BooleanResultKind::Assembly, "{label}");
+                assert_eq!(r.body.solids().count(), 2, "{label}: two solids");
+                let solid_of_face = |f| r.body.solid_of_face(f);
+                let solid_of_edge = |e| {
+                    let edge = r.body.get_edge(e).expect("a recorded edge is live");
+                    r.body
+                        .face_of_half_edge(edge.he_plus)
+                        .and_then(solid_of_face)
+                };
+                let solid_of_vertex = |v| {
+                    r.body
+                        .edges_of_vertex(v)
+                        .and_then(|edges| edges.first().copied())
+                        .and_then(solid_of_edge)
+                };
+                let mut faces = 0;
+                for kind in r.contacts().kinds() {
+                    let (x, y) = match kind {
+                        ContactKind::FaceFace(x, y) => {
+                            faces += 1;
+                            (solid_of_face(x), solid_of_face(y))
+                        }
+                        ContactKind::EdgeFace(e, f) => (solid_of_edge(e), solid_of_face(f)),
+                        ContactKind::EdgeEdge(e, g) => (solid_of_edge(e), solid_of_edge(g)),
+                        ContactKind::VertexFace(v, f) => (solid_of_vertex(v), solid_of_face(f)),
+                        other => panic!("{label}: an unexpected record {other:?}"),
+                    };
+                    assert!(
+                        x.is_some() && y.is_some() && x != y,
+                        "{label}: {kind:?} across the two solids"
+                    );
+                }
+                assert!(faces > 0, "{label}: the circle's face–face record");
+            }
+        }
+    }
+}
+
+/// [`beside_the_circle`] at the hole's major vertex.
+#[test]
+fn an_ellipse_at_its_major_vertex_beside_the_torus_circle_answers_typed_or_at_its_closed_form() {
+    beside_the_circle(0);
+}
+
+/// [`beside_the_circle`] at the hole's minor vertex.
+#[test]
+fn an_ellipse_at_its_minor_vertex_beside_the_torus_circle_answers_typed_or_at_its_closed_form() {
+    beside_the_circle(1);
+}
+
+/// [`beside_the_circle`] beside the ball's equator.
+#[test]
+fn an_ellipse_beside_the_balls_equator_answers_typed_or_at_its_closed_form() {
+    beside_the_circle(2);
 }

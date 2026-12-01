@@ -46,3 +46,21 @@ re-pin these poses at their closed forms. Before then, a ruling that
 meets the glued circle can be read off the circle as step 1 reads a
 covered edge, which would leave only edges beside the circle for the
 guard to hold.
+
+## 2026-12-01 — the guard moved to the glue door (delta check on PR 7987)
+
+The guard now sits at the glue door (`boolean/glue.rs`, `decided_glue`)
+and reads every edge that is not a circle
+(`an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant`).
+So these poses are no longer glued, and they are met as main meets
+them. `a_coaxial_cylinder_and_torus_refuse_typed` and
+`a_torus_in_a_bore_refuses_typed` now pin the split by operand order
+(`refuses_by_its_order`):
+- with the torus first, `CurvedPierceEscalated`;
+- with the rod or block first, `CurvedPierceUnsupported`;
+- turned at ε 1e-12, the rod of radius `R + r` and the block first
+  escalate instead.
+
+The work is unchanged. Gluing these needs the line × torus door to stop
+missing within the band. Then the guard can admit a ruling that crosses
+the circle.

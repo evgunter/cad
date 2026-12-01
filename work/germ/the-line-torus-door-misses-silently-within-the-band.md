@@ -79,8 +79,10 @@ equator's coaxial tangent, moved `0.2ε` and `0.5ε` off coaxial, and the
 D-pin poses of `torus_touch_off_faces::a_parallel_touch_off_its_exact_pose_refuses`,
 built every op with the walls' face–face record and no edge–face record
 of the sector's end ruling, which stands within the band of the torus.
-So the pass keeps R-tan on a glued circle whose torus face has a
-straight edge of the other operand within reach of its core
-(`boolean/ops.rs`, `fallback_section_pairs`, `line_beside_a_torus`),
-and those poses refuse `FallbackExtentUnsupported` again. When this row
-lands, that guard can go.
+So the glue door glues no circle whose torus face has a straight edge
+(or any edge that is not a circle) of the other operand within reach of
+its core (`boolean/glue.rs`, `decided_glue`, `curve_beside_a_torus`),
+and those poses refuse typed as on main. When this row lands, the guard
+can admit lines; an ellipse or a spline is still held by
+`tang/an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant`'s
+finding.

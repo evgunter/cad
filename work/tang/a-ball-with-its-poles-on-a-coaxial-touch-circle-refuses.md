@@ -36,7 +36,9 @@ which gives lines alone, and raises `ClassificationInvariant` ("declared-
 Tangent germ without a closed-form locus") for anything else. No pose
 measured reaches it with a circle; a germ at a vertex on a glued circle
 would. It should read `GluedPairs::tangent_locus` and take the curve's
-tangent at the vertex.
+tangent at the vertex. Since PR 7987's delta check it refuses a germ on
+a glued circle `TangencyUnsupported` (typed), so a pose that reaches it
+refuses rather than faults; the curve's tangent is still owed.
 
 ## The work
 
