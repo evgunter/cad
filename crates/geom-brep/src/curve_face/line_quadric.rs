@@ -1771,6 +1771,10 @@ pub mod fixtures {
     /// The torus of major radius `rr` and minor radius `rm` about `+y`,
     /// centred on the origin.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test fixture states its frame raw (clippy.toml, the frame mints)"
+    )]
     pub fn torus_about_y(rr: f64, rm: f64) -> geom::Surface<f64> {
         geom::Surface::Torus {
             frame: geom::Frame::new(
