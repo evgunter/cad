@@ -81,6 +81,8 @@ mod a_cone_on_a_torus_meridian_in_every_order;
 mod a_cone_with_a_ball_or_a_cone_in_every_order;
 #[path = "a_conical_ended_football_revolves.rs"]
 mod a_conical_ended_football_revolves;
+#[path = "a_continuation_spends_its_budget_past_the_gates_rounds.rs"]
+mod a_continuation_spends_its_budget_past_the_gates_rounds;
 #[path = "a_corner_cut_on_a_far_wall_reads_its_sections_width.rs"]
 mod a_corner_cut_on_a_far_wall_reads_its_sections_width;
 #[path = "a_crossings_path_cut_in_is_made_only_where_its_closing_is_total.rs"]

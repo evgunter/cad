@@ -122,7 +122,7 @@ use pncad::document::{
 use pncad::geom_core::{Affine3, Tol};
 
 use crate::g1;
-use crate::world::{Drawn, Shown};
+use crate::world::{Drawn, RunStanding, Shown};
 
 /// **Why a body or a space cannot hold display state** — what the admission
 /// tests answer, and the only cause a [`Withdrawn`] carries.
@@ -703,9 +703,10 @@ pub fn derives_from(doc: &Doc<ProfileProgram>, node: RecipeNodeId, source: Recip
 /// nodes' geometry is listed for each of them.
 pub fn drawn_deriving_from(
     doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
     node: RecipeNodeId,
 ) -> BTreeSet<RecipeNodeId> {
-    crate::world::drawn_bodies(doc)
+    crate::world::drawn_bodies(doc, standing)
         .into_iter()
         .map(|drawn| drawn.node)
         .filter(|&drawn| ancestry(doc, drawn).contains(&node))
@@ -777,7 +778,8 @@ impl FrameKey {
 /// What has no value has no picture to move, so the test also asks
 /// an evaluation (DI3): `eval` answers `doc`, the session's
 /// [`crate::session::DocSession::space_evaluation`], or is `None` when
-/// none has landed that does ([`AdmissionFault::NotEvaluated`]).
+/// none has landed that does ([`AdmissionFault::NotEvaluated`]). What
+/// the picture draws is read under the landed run's `standing`.
 ///
 /// # Errors
 ///
@@ -787,11 +789,12 @@ impl FrameKey {
 /// [`AdmissionFault::InTheWorld`], [`AdmissionFault::NotShown`].
 pub fn free_move_check(
     doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
     eval: Option<&Evaluation<f64>>,
     node: RecipeNodeId,
 ) -> Result<FrameKey, AdmissionFault> {
     drawing_check(doc, node)?;
-    let picture = crate::world::Picture::of(doc);
+    let picture = crate::world::Picture::of(doc, standing);
     let outline = doc.node(node).is_some_and(crate::world::draws_an_outline);
     if !outline && !picture.is_drawn(node) {
         return Err(AdmissionFault::NotDrawn {
@@ -801,7 +804,7 @@ pub fn free_move_check(
     let eval = eval.ok_or_else(|| AdmissionFault::NotEvaluated {
         node: doc.spoken(node),
     })?;
-    match probe_key_of(doc, Some(eval), node) {
+    match probe_key_of(doc, standing, Some(eval), node) {
         // A space no picture shows has nothing to move.
         Ok(key) => held_check(doc, &picture.shown_spaces(doc), key, node).map(|()| key),
         Err(Unplaced::Copies(in_spaces)) => Err(AdmissionFault::DrawnInSpaces(in_spaces)),
@@ -820,8 +823,8 @@ pub fn free_move_check(
 /// **Whether a frame keyed by `key` still names its picture** — the
 /// test a held frame is re-asked when the document moves
 /// ([`DisplayState::prune`]), `node` the one whose probe moves it. The
-/// answer is the recipe's ([`frame_standing`]), so no evaluation is
-/// asked.
+/// answer is [`frame_standing`]'s, a space's shown under the landed
+/// run's `standing`.
 ///
 /// # Errors
 ///
@@ -829,10 +832,11 @@ pub fn free_move_check(
 /// [`AdmissionFault::NoSuchNode`], [`AdmissionFault::DrawnOnAFrame`].
 pub fn frame_check(
     doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
     key: FrameKey,
     node: RecipeNodeId,
 ) -> Result<(), AdmissionFault> {
-    held_check(doc, &crate::world::shown_spaces(doc), key, node)
+    held_check(doc, &crate::world::shown_spaces(doc, standing), key, node)
 }
 
 /// [`frame_check`] against the shown spaces `shown`, read once by a
@@ -1008,6 +1012,7 @@ impl core::fmt::Display for Unrestored {
 /// evaluates.
 fn gesture_check(
     doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
     eval: Option<&Evaluation<f64>>,
     shown: &BTreeSet<VarId>,
     probe: Probe,
@@ -1020,7 +1025,7 @@ fn gesture_check(
         });
     }
     held_check(doc, shown, key, node)?;
-    match probe_key_of(doc, eval, node) {
+    match probe_key_of(doc, standing, eval, node) {
         Ok(found) if found == key => Ok(()),
         Ok(FrameKey::Space(found)) => Err(AdmissionFault::MovedSpace {
             node: doc.spoken(node),
@@ -1082,14 +1087,18 @@ enum Unplaced {
 /// body in), an outline's the one space it is drawn in
 /// ([`crate::world::drawn_spaces`]), which is its own where the picture
 /// shows that, and a free profile's its own ([`FrameKey::Profile`]).
-fn handle_key(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Result<FrameKey, Unplaced> {
+fn handle_key(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    node: RecipeNodeId,
+) -> Result<FrameKey, Unplaced> {
     if !doc.node(node).is_some_and(crate::world::draws_an_outline) {
         return doc
             .node_space(node)
             .map(FrameKey::Space)
             .ok_or(Unplaced::Nowhere);
     }
-    match crate::world::drawn_space(doc, &crate::world::shown_spaces(doc), node) {
+    match crate::world::drawn_space(doc, &crate::world::shown_spaces(doc, standing), node) {
         Ok(space) => Ok(FrameKey::Space(space)),
         Err(crate::world::DrawnSpaceFault::NoSpace) if crate::world::is_free_profile(doc, node) => {
             Ok(FrameKey::Profile(node))
@@ -1104,10 +1113,11 @@ fn handle_key(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Result<FrameKey,
 /// evaluation gave no value refused.
 fn probe_key_of(
     doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
     eval: Option<&Evaluation<f64>>,
     node: RecipeNodeId,
 ) -> Result<FrameKey, Unplaced> {
-    let key = handle_key(doc, node)?;
+    let key = handle_key(doc, standing, node)?;
     if eval.is_some_and(|eval| eval.value(node).is_none()) {
         return Err(Unplaced::Refused);
     }
@@ -1178,7 +1188,7 @@ fn box_check(
 ) -> Result<(), BoxRefusal> {
     let map = frame.affine();
     if let FrameKey::Space(space) = key {
-        for drawn in crate::world::Picture::showing(doc, shown).drawn {
+        for drawn in crate::world::Picture::showing(doc, &RunStanding::of(eval), shown).drawn {
             if doc.node_space(drawn.node) != Some(space) {
                 continue;
             }
@@ -1863,16 +1873,16 @@ impl DisplayState {
     /// then every other space holding a body or an outline, each with every
     /// body of `doc` in it and every outline drawn in it
     /// ([`crate::world::drawn_spaces`]), then what is in no space.
-    pub fn toggles(&self, doc: &Doc<ProfileProgram>) -> Toggles {
-        let default = crate::world::Picture::of(doc);
-        let picture = crate::world::Picture::showing(doc, &self.shown());
+    pub fn toggles(&self, doc: &Doc<ProfileProgram>, standing: &RunStanding) -> Toggles {
+        let default = crate::world::Picture::of(doc, standing);
+        let picture = crate::world::Picture::showing(doc, standing, &self.shown());
         let space_on = |space: VarId| !self.hidden_spaces.contains(&space);
         let mut groups = vec![SpaceToggles {
             space: Some(VarId::WORLD),
             on: space_on(VarId::WORLD),
             bodies: Vec::new(),
         }];
-        let shown = crate::world::shown_spaces(doc);
+        let shown = default.shown_spaces(doc);
         for node in doc.ids() {
             let Some(built) = doc
                 .node(node)
@@ -1922,14 +1932,14 @@ impl DisplayState {
         self.free_move.held().map(|probe| probe.node)
     }
 
-    /// The snapshot the scene and pick paths consume, resolved onto
-    /// `doc`'s drawings ([`crate::world::Picture`]): a body's hide onto
-    /// the drawings it is — the body, or for a `⊔` its pieces — a
-    /// space's hide and frame onto every drawing in the space
+    /// The snapshot the scene and pick paths consume, resolved onto the
+    /// drawings of `doc`'s picture under `standing`
+    /// ([`crate::world::Picture`]): a body's hide onto the drawings it
+    /// is — the body, or for a `⊔` with a value its pieces — a space's
+    /// hide and frame onto every drawing in the space
     /// ([`Doc::node_space`]), and a free profile's frame onto its
-    /// outline ([`DisplayView::outline`]). What is drawn and where is
-    /// the recipe's, so the view reads no evaluation.
-    pub fn view(&self, doc: &Doc<ProfileProgram>) -> DisplayView {
+    /// outline ([`DisplayView::outline`]).
+    pub fn view(&self, doc: &Doc<ProfileProgram>, standing: &RunStanding) -> DisplayView {
         let mut moved: BTreeMap<FrameKey, Frame> = self
             .moves
             .iter()
@@ -1941,7 +1951,7 @@ impl DisplayState {
         let mut hidden_drawn = Vec::new();
         let mut shown_drawn = Vec::new();
         let mut moved_nodes = BTreeMap::new();
-        for drawn in crate::world::Picture::showing(doc, &self.shown()).drawn {
+        for drawn in crate::world::Picture::showing(doc, standing, &self.shown()).drawn {
             let space = doc.node_space(drawn.node);
             if let Some(&frame) = space.and_then(|space| moved.get(&FrameKey::Space(space))) {
                 moved_nodes.insert(drawn.node, frame);
@@ -2005,8 +2015,12 @@ impl DisplayState {
     /// stands in the space at the save. A free profile's frame needs
     /// none: a node id names one authored node across history (DI1). A
     /// gesture in flight is not committed and is not among them.
-    pub fn saved_frames(&self, doc: &Doc<ProfileProgram>) -> Vec<SavedFrame> {
-        let drawn = crate::world::Picture::of(doc).nodes();
+    pub fn saved_frames(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
+    ) -> Vec<SavedFrame> {
+        let drawn = crate::world::Picture::of(doc, standing).nodes();
         self.moves
             .iter()
             .map(|(&key, held)| {
@@ -2060,10 +2074,17 @@ impl DisplayState {
     /// Both stand beside the one rule rather than in it because only a
     /// key read from a file can fail them: the session keys a frame by
     /// what [`free_move_check`] read off the document it holds, which is
-    /// a profile and, for a space, its own. The recipe answers each, so
-    /// no evaluation is needed.
-    pub fn restore(&mut self, doc: &Doc<ProfileProgram>, frames: &[SavedFrame]) -> Vec<Unrestored> {
-        let shown = crate::world::shown_spaces(doc);
+    /// a profile and, for a space, its own. Whether a space is shown is
+    /// the picture's under `standing`, the run the session restores at
+    /// (the first landing that answers the opened document); the rest is
+    /// the recipe's.
+    pub fn restore(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
+        frames: &[SavedFrame],
+    ) -> Vec<Unrestored> {
+        let shown = crate::world::shown_spaces(doc, standing);
         let mut dropped = Vec::new();
         for saved in frames {
             let key = saved.key.frame_key();
@@ -2127,13 +2148,14 @@ impl DisplayState {
     pub fn set_body_on(
         &mut self,
         doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
         node: RecipeNodeId,
         on: bool,
     ) -> Result<(), DisplayFault> {
         drawing_check(doc, node)?;
         let mut without = self.toggled.clone();
         without.remove(&node);
-        let picture = crate::world::Picture::showing(doc, &shown_of(&without));
+        let picture = crate::world::Picture::showing(doc, standing, &shown_of(&without));
         let changed = if on_in(doc, &without, &picture, node) == on {
             self.toggled.remove(&node).is_some()
         } else {
@@ -2183,11 +2205,12 @@ impl DisplayState {
     pub fn begin_free_move(
         &mut self,
         doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
         eval: Option<&Evaluation<f64>>,
         node: RecipeNodeId,
     ) -> Result<(), DisplayFault> {
         self.free_move.begin(free_move_words(), || {
-            let key = free_move_check(doc, eval, node)?;
+            let key = free_move_check(doc, standing, eval, node)?;
             Ok(Probe { key, node })
         })
     }
@@ -2217,12 +2240,13 @@ impl DisplayState {
     pub fn preview_free_move(
         &mut self,
         doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
         eval: Option<&Evaluation<f64>>,
         node: RecipeNodeId,
         frame: Frame,
         tol: Tol,
     ) -> Result<(), DisplayFault> {
-        let key = handle_key(doc, node).ok();
+        let key = handle_key(doc, standing, node).ok();
         let shown = self.shown();
         self.free_move.preview(
             free_move_words(),
@@ -2276,11 +2300,12 @@ impl DisplayState {
     pub fn commit_free_move(
         &mut self,
         doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
         eval: Option<&Evaluation<f64>>,
         node: RecipeNodeId,
         tol: Tol,
     ) -> Result<(), DisplayFault> {
-        let key = handle_key(doc, node).ok();
+        let key = handle_key(doc, standing, node).ok();
         if let Some((probed, frame)) = self.free_move.previewing()
             && Some(probed.key) == key
             && !frame.is_identity_bits()
@@ -2355,9 +2380,10 @@ impl DisplayState {
     pub fn prune(
         &mut self,
         doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
         eval: Option<&Evaluation<f64>>,
     ) -> PruneReport {
-        self.prune_with(doc, eval, Answers::All)
+        self.prune_with(doc, standing, eval, Answers::All)
     }
 
     /// [`DisplayState::prune`] against a value gesture's scratch and the
@@ -2376,19 +2402,21 @@ impl DisplayState {
     pub fn prune_structural(
         &mut self,
         doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
         eval: &Evaluation<f64>,
     ) -> PruneReport {
-        self.prune_with(doc, Some(eval), Answers::Structural)
+        self.prune_with(doc, standing, Some(eval), Answers::Structural)
     }
 
     /// [`DisplayState::prune`]'s body, over which answers it acts on.
     fn prune_with(
         &mut self,
         doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
         eval: Option<&Evaluation<f64>>,
         answers: Answers,
     ) -> PruneReport {
-        let shown = crate::world::shown_spaces(doc);
+        let shown = crate::world::shown_spaces(doc, standing);
         let mut superseded = Vec::new();
         self.moves
             .retain(|&key, held| match held_check(doc, &shown, key, held.node) {
@@ -2431,7 +2459,7 @@ impl DisplayState {
         // throw away the one value that says why the drag under the
         // user's hand stopped, at the instant it is computed.
         let killed_gesture = self.free_move.held().and_then(|probe| {
-            gesture_check(doc, eval, &shown, *probe, answers)
+            gesture_check(doc, standing, eval, &shown, *probe, answers)
                 .err()
                 .map(|cause| Withdrawn {
                     held: Held::Node(probe.node),

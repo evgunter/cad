@@ -630,7 +630,12 @@ impl ViewerBehavior<'_> {
         }
         // The evaluation the op reads (DI5: free-move moves a shown
         // space, and a body with no value has no picture to move).
-        match free_move_check(doc, self.session.space_evaluation(), node) {
+        match free_move_check(
+            doc,
+            &self.session.run_standing(),
+            self.session.space_evaluation(),
+            node,
+        ) {
             Err(fault) => {
                 // The typed ineligibility, shown where the control
                 // would be — the same sentence the op would refuse
@@ -709,7 +714,7 @@ impl ViewerBehavior<'_> {
                 });
             }
         } else if read.is_some()
-            && crate::world::is_drawn(doc, node)
+            && crate::world::is_drawn(doc, &self.session.run_standing(), node)
             && ui.button(ADD_TO_THE_PRODUCT).clicked()
         {
             self.ops.push(SessionOp::AddToProduct { node, body });

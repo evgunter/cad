@@ -1304,6 +1304,13 @@ impl ViewerBehavior<'_> {
             self.row_was_hovered,
         );
         let landed = self.session.landed_pair().map(|(doc, _)| doc);
+        // A hover on a stand-in names the node it stands in for.
+        if let Some(said) = on_screen
+            .zip(landed)
+            .and_then(|(index, doc)| marks::stand_in_said(index, doc, self.session.hover()))
+        {
+            response.clone().on_hover_text(said);
+        }
         // Held names are mapped onto the drawn picture; while they are
         // judged by a newer run (`DocSession::name_run`), one that
         // followed a takeover is not drawn yet, and is not refused.
@@ -4777,11 +4784,17 @@ mod tests {
         #[test]
         fn a_profile_drawn_on_a_frame_holds_no_frame_of_its_own() {
             let bench = bench();
+            let standing = bench.session.run_standing();
             let doc = bench.session.committed_doc();
             let cube_space = doc.node_space(bench.cube).expect("the extrude's space");
             assert!(
                 matches!(
-                    crate::display::frame_check(doc, FrameKey::Profile(bench.drawn), bench.drawn),
+                    crate::display::frame_check(
+                        doc,
+                        &standing,
+                        FrameKey::Profile(bench.drawn),
+                        bench.drawn
+                    ),
                     Err(AdmissionFault::DrawnOnAFrame { node, into })
                         if node.id() == bench.drawn
                             && into.as_ref().map(|into| into.id()) == Some(cube_space)
@@ -4789,7 +4802,12 @@ mod tests {
                 "a profile drawn on the box's cap is the box's space's"
             );
             assert_eq!(
-                crate::display::frame_check(doc, FrameKey::Profile(bench.lone), bench.lone),
+                crate::display::frame_check(
+                    doc,
+                    &standing,
+                    FrameKey::Profile(bench.lone),
+                    bench.lone
+                ),
                 Ok(()),
                 "a free one stands"
             );
@@ -4803,6 +4821,7 @@ mod tests {
             let mut display = crate::display::DisplayState::new();
             let dropped = display.restore(
                 doc,
+                &standing,
                 &[saved(bench.lone), saved(bench.drawn), saved(bench.cube)],
             );
             let why: Vec<_> = dropped.iter().map(|d| (d.key, d.why.clone())).collect();

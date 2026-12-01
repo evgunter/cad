@@ -2033,7 +2033,7 @@ pub fn committed(
     except: Option<RecipeNodeId>,
 ) -> CommittedProfiles {
     let mut out = CommittedProfiles::default();
-    let shown = crate::world::shown_spaces(doc);
+    let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
     for node in doc.ids() {
         if Some(node) == except {
             continue;
