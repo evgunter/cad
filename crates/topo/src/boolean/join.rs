@@ -3548,12 +3548,9 @@ fn tangent_along_a_ruling<T: crate::props::AtRestPolicy>(
     };
     section.counted().is_some_and(|listed| {
         !listed.is_empty()
-            && listed.iter().all(|c| {
-                matches!(
-                    c.carrier,
-                    geom_brep::ClassCarrier::Unminted(geom_brep::NoCarrier::Tangent)
-                )
-            })
+            && listed
+                .iter()
+                .all(|c| c.carrier.unminted() == Some(geom_brep::NoCarrier::Tangent))
     })
 }
 

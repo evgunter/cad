@@ -1632,7 +1632,7 @@ pub(super) fn of_pair_section<T: Decide>(
     let crossed = !section.nodes().is_empty()
         && components
             .iter()
-            .all(|c| !matches!(c.carrier, ClassCarrier::Unminted(_)));
+            .all(|c| c.carrier.unminted().is_none());
     let unbounded = section.nodes().is_empty()
         && !pinched
         && !components.is_empty()
