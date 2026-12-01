@@ -105,8 +105,14 @@ impl<T: crate::mate::SolveScalar> DrawnFrame<T> {
             Self::Charted(chart) => chart.carries(reach, super::band(tol)?, tol)?,
             Self::Posed(map, charts) if !charts.is_empty() => {
                 let b = super::band(tol)?;
+                let at = map.origin();
                 for chart in charts.iter() {
-                    chart.carries(reach.clone(), map.origin(), b, tol)?;
+                    let about = |o: geom_core::linalg::Point3<T>| {
+                        reach
+                            .clone()
+                            .map(|r| r + crate::mate::SolveScalar::upper((at - o).norm()))
+                    };
+                    chart.carries(about, b, tol)?;
                 }
             }
             Self::Posed(..) => {}

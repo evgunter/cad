@@ -530,8 +530,10 @@ where
             let posed = pose::eval_posed(doc, unprojected, O::Tool, *tool, env.lane.params, tol)?;
             // The cut lies on the plane, so its faces move with the plane
             // at the target's points: the turn once over.
-            let o = posed_origin(&posed, tol)?;
-            let reach = copy_reach(results, of, band(tol)?).map(|r| r + o);
+            let b = band(tol)?;
+            let at = posed.clone().in_its_space(b)?;
+            let reach =
+                |about| copy_reach(results, of, about, b).map(|r| r + posed_from(&at, about));
             carries_datums(doc, unprojected, *tool, reach, false, tol)?;
             wire_split(
                 &crate::verbs::split::split(),
@@ -547,8 +549,10 @@ where
             let posed = pose::eval_posed(doc, unprojected, O::Plane, *plane, env.lane.params, tol)?;
             // A reflection moves its image by twice the plane's tilt
             // times the offset: the turn twice over.
-            let o = posed_origin(&posed, tol)?;
-            let reach = copy_reach(results, of, band(tol)?).map(|r| r + o);
+            let b = band(tol)?;
+            let at = posed.clone().in_its_space(b)?;
+            let reach =
+                |about| copy_reach(results, of, about, b).map(|r| r + posed_from(&at, about));
             carries_datums(doc, unprojected, *plane, reach, true, tol)?;
             wire_mirror(body.read, of, posed, results, tol)
         }
@@ -596,7 +600,7 @@ where
             let each = project_each(&[(O::Source, source.read)])?;
             let values = each[0].as_ref().unwrap_or(unprojected);
             let of = at(O::Source, source.read)?;
-            let reach = copy_reach(values, of, band(tol)?);
+            let reach = copy_reach(values, of, geom_core::linalg::Point3::origin(), band(tol)?);
             let placed = fold_with(
                 doc,
                 unprojected,
@@ -690,7 +694,12 @@ where
             // The copy before placement is what its mates' `on` poses
             // read: the part's product where the part put it.
             let unplaced = wire_instantiate_part(id, doc_ref, interface, None, env, tol)?;
-            let reach = payload_reach(&unplaced.payload, id, band(tol)?);
+            let reach = payload_reach(
+                &unplaced.payload,
+                id,
+                geom_core::linalg::Point3::origin(),
+                band(tol)?,
+            );
             // `on` reads the copy alone (the door's `on_reads_the_copy`),
             // so the copy is all its reads need.
             let own: Results<T> =
@@ -712,11 +721,13 @@ where
     }
 }
 
-/// **A reader carrying what reaches `reach` from its space's origin
-/// through the datums `read` reads** (`[placement.datums]`): each
+/// **A reader carrying what reaches `reach(o)` from each datum's origin
+/// `o` through the datums `read` reads** (`[placement.datums]`): each
 /// datum's chart decided where the reader uses its turn
-/// ([`pose::datum_charts`]), twice over for a reader that `reflects`.
-/// A reach not in hand is the reader's body's, carried through the turn.
+/// ([`pose::datum_charts`]), twice over for a reader that `reflects`,
+/// over the reader's reach about that datum's origin, as a profile drawn
+/// on the datum is. A reach not in hand is the reader's body's, carried
+/// through the turn.
 ///
 /// # Errors
 ///
@@ -725,7 +736,7 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
     results: &Results<T>,
     read: crate::pose::RoleRead<crate::VarId>,
-    reach: Result<f64, crate::mate::LeverRefusal>,
+    reach: impl Fn(geom_core::linalg::Point3<T>) -> Result<f64, crate::mate::LeverRefusal>,
     reflects: bool,
     tol: Tol,
 ) -> Result<(), NodeErrorKind> {
@@ -734,30 +745,44 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     if charts.is_empty() {
         return Ok(());
     }
-    let reach = reach.map_err(|refusal| match refusal {
-        LeverRefusal::Shape { shape, refusal } => LeverRefusal::Carried { shape, refusal },
-        other => other,
-    });
+    let reach = |about| {
+        reach(about).map_err(|refusal| match refusal {
+            LeverRefusal::Shape { shape, refusal } => LeverRefusal::Carried { shape, refusal },
+            other => other,
+        })
+    };
     let b = band(tol)?;
     charts.into_iter().try_for_each(|chart| {
         let chart = if reflects { chart.doubled() } else { chart };
-        chart.carries(reach.clone(), geom_core::linalg::Point3::origin(), b, tol)
+        chart.carries(reach, b, tol)
     })
 }
 
-/// **How far a pose stands from its space's origin**: its point, its
-/// line's or its plane's foot, its frame's origin.
-///
-/// # Errors
-///
-/// As [`pose::Posed::in_its_space`].
-fn posed_origin<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
-    posed: &pose::Posed<T>,
-    tol: Tol,
-) -> Result<f64, NodeErrorKind> {
-    let o = crate::mate::solve::pose_origin(&posed.clone().in_its_space(band(tol)?)?)
-        - geom_core::linalg::Point3::origin();
-    Ok(crate::mate::SolveScalar::upper(o.norm()))
+/// **How far `pose` stands from `about`**, a point of its space: to its
+/// point, its line, its plane, its frame's origin. A direction stands
+/// nowhere.
+fn posed_from<T: crate::mate::SolveScalar>(
+    pose: &PoseValue<T>,
+    about: geom_core::linalg::Point3<T>,
+) -> f64 {
+    let off = match *pose {
+        PoseValue::Direction { .. } => return 0.0,
+        PoseValue::Point { position } => position - about,
+        PoseValue::Frame(f) => f.origin() - about,
+        PoseValue::Axis(line) => {
+            let off = line.foot() - about;
+            off - line.dir().get() * off.dot(line.dir().get())
+        }
+        PoseValue::Plane { normal, offset } => {
+            return (normal
+                .get()
+                .dot(about - geom_core::linalg::Point3::origin())
+                - offset)
+                .abs()
+                .upper();
+        }
+    };
+    off.norm().upper()
 }
 
 /// **A construction's value in the second computing frame**, where the
@@ -792,17 +817,18 @@ fn twisted<T: Decide + topo::AtRestPolicy>(
     Ok(out)
 }
 
-/// **A copy's reach, measured from its space's origin** — a shape's
-/// body's, as [`crate::mate::part_reach`] bounds a part's, each body
-/// read in its own coordinates about where its frame puts that origin
-/// ([`body_reach`]) — for the fold's arm.
+/// **A copy's reach, measured from `about`, a point of its space** — a
+/// shape's body's, as [`crate::mate::part_reach`] bounds a part's, each
+/// body read in its own coordinates about where its frame puts `about`
+/// ([`body_reach`]) — for the arm of a fold or of a datum's reader.
 fn copy_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     results: &Results<T>,
     at: RecipeNodeId,
+    about: geom_core::linalg::Point3<T>,
     band: Band,
 ) -> Result<f64, crate::mate::LeverRefusal> {
     match results.get(&at) {
-        Some(NodeResult::Ok(value)) => payload_reach(&value.payload, at, band),
+        Some(NodeResult::Ok(value)) => payload_reach(&value.payload, at, about, band),
         _ => Ok(0.0),
     }
 }
@@ -813,15 +839,16 @@ fn copy_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 fn payload_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     payload: &ValuePayload<T>,
     at: RecipeNodeId,
+    about: geom_core::linalg::Point3<T>,
     band: Band,
 ) -> Result<f64, crate::mate::LeverRefusal> {
     let farthest = |bodies: &mut dyn Iterator<Item = &super::Framed<T>>| {
         bodies
-            .map(|body| body_reach(body, at, band))
+            .map(|body| body_reach(body, at, about, band))
             .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r)))
     };
     if let Some(body) = payload.one_body() {
-        return body.map_or(Ok(0.0), |body| body_reach(body, at, band));
+        return body.map_or(Ok(0.0), |body| body_reach(body, at, about, band));
     }
     match payload {
         ValuePayload::Instances(bodies) => farthest(&mut bodies.iter().flatten()),
@@ -835,14 +862,15 @@ fn payload_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     }
 }
 
-/// [`copy_reach`] of one body, read off the node `at`: from its space's
-/// origin.
+/// [`copy_reach`] of one body, read off the node `at`: from `about`, a
+/// point of its space.
 fn body_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     body: &super::Framed<T>,
     at: RecipeNodeId,
+    about: geom_core::linalg::Point3<T>,
     band: Band,
 ) -> Result<f64, crate::mate::LeverRefusal> {
-    body.space_origin()
+    body.point_in_body(about)
         .map_err(|_| crate::mate::ReachRefusal::NoFiniteBound)
         .and_then(|about| {
             crate::mate::reach::lever_reach(crate::mate::part_reach_from(body.body(), about, band))
@@ -997,15 +1025,14 @@ where
             refusal: Box::new(refusal),
         })
     };
-    // The read lines' farthest foot from the origin.
-    let lines = values
-        .iter()
-        .filter_map(|v| v.line)
-        .map(|line| {
-            let o = line.foot() - geom_core::linalg::Point3::origin();
-            crate::mate::SolveScalar::upper(o.norm())
-        })
-        .fold(0.0_f64, f64::max);
+    // The read lines' farthest from `about`, a point of the target space.
+    let lines = |about| {
+        values
+            .iter()
+            .filter_map(|v| v.line)
+            .map(|line| posed_from(&PoseValue::Axis(line), about))
+            .fold(0.0_f64, f64::max)
+    };
     // The chart of the one mate fixing a direction, read only where a
     // value is charted on it: a copy's decided over its reach; a datum's
     // minted over the session box's, its pole verdict alone, and left to
@@ -1070,29 +1097,16 @@ where
             FoldAs::Carries(reach) => reach.clone(),
             FoldAs::Datum => Ok(0.0),
         };
-        let arm = crate::mate::coset::Arm::of(carried.map_err(unleverable)?, lines)
-            .map_err(unleverable)?;
+        let arm = crate::mate::coset::Arm::of(
+            carried.map_err(unleverable)?,
+            lines(geom_core::linalg::Point3::origin()),
+        )
+        .map_err(unleverable)?;
         Some((arm, b))
     } else {
         None
     };
-    // A copy carries what its reads of datums use their turns at: its
-    // own points, about its target space's origin.
     let passed = crate::mate::value::distinct(passed);
-    if let FoldAs::Carries(reach) = &fold
-        && !passed.is_empty()
-    {
-        let arm = crate::mate::solve::arm_of(
-            reach.clone().map_err(unleverable)?,
-            mates.iter().map(|m| (&m.on, &m.to)),
-            &values,
-        )
-        .map_err(unleverable)?;
-        let origin = geom_core::linalg::Point3::origin();
-        for chart in &passed {
-            chart.carries(Ok(arm.get() + lines), origin, b, tol)?;
-        }
-    }
     let motion =
         match crate::mate::solve::solve_bundle(id, &equations, &mates, &values, chart, lever)? {
             // Every placement is the motion its solve composed, at every
@@ -1100,6 +1114,22 @@ where
             crate::mate::solve::Folded::Chained(motion)
             | crate::mate::solve::Folded::Pinned(motion) => motion,
         };
+    // A copy carries what its reads of datums use their turns at: its
+    // own points, which stand within its reach of where the motion puts
+    // its origin, measured about each datum's origin; and the read lines
+    // it spins about.
+    if let FoldAs::Carries(reach) = &fold
+        && !passed.is_empty()
+    {
+        let reach = reach.clone().map_err(unleverable)?;
+        let placed = motion.origin();
+        for chart in &passed {
+            let about = |o: geom_core::linalg::Point3<T>| {
+                Ok(reach + crate::mate::SolveScalar::upper((placed - o).norm()) + lines(o))
+            };
+            chart.carries(about, b, tol)?;
+        }
+    }
     Ok(FoldOut {
         motion: Some(motion),
         own,
@@ -2789,20 +2819,19 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     let b = band(tol)?;
     // A datum's chart a pose reference reads is decided over the farthest
-    // either reference reaches from the space's origin: a measure reads
+    // either reference reaches from the datum's origin: a measure reads
     // the turn where it reads the other reference.
-    let reach = {
+    let at_rest = poses
+        .iter()
+        .map(|(_, _, posed)| posed.clone().in_its_space(b))
+        .collect::<Result<Vec<_>, NodeErrorKind>>()?;
+    let reach = |about| {
         let cells = cells
             .iter()
-            .map(|&(index, at, ..)| copy_reach(results_at(index), at, b));
-        let poses = poses.iter().map(|(_, _, posed)| posed_origin(posed, tol));
+            .map(|&(index, at, ..)| copy_reach(results_at(index), at, about, b));
+        let poses = at_rest.iter().map(|pose| Ok(posed_from(pose, about)));
         cells
-            .chain(
-                poses
-                    .collect::<Result<Vec<_>, NodeErrorKind>>()?
-                    .into_iter()
-                    .map(Ok),
-            )
+            .chain(poses)
             .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r)))
     };
     for (index, var, _) in &poses {
@@ -2810,7 +2839,7 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
             doc,
             results_at(*index),
             crate::pose::RoleRead::plain(*var),
-            reach.clone(),
+            reach,
             false,
             tol,
         )?;

@@ -342,9 +342,22 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     ///
     /// The inverse's overflow.
     pub(crate) fn space_origin(&self) -> Result<geom_core::Point3<T>, RigidMotionError> {
+        self.point_in_body(geom_core::Point3::origin())
+    }
+
+    /// **A point of its space, in the body's coordinates**: where a reach
+    /// about that point is measured from.
+    ///
+    /// # Errors
+    ///
+    /// The inverse's overflow.
+    pub(crate) fn point_in_body(
+        &self,
+        p: geom_core::Point3<T>,
+    ) -> Result<geom_core::Point3<T>, RigidMotionError> {
         Ok(match self.frame.map() {
-            None => geom_core::Point3::origin(),
-            Some(map) => map.inverse()?.origin(),
+            None => p,
+            Some(map) => map.inverse()?.transform_point(p),
         })
     }
 

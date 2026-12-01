@@ -1901,7 +1901,7 @@ impl<T: SolveScalar> DatumChart<T> {
 /// reader uses its turn. `at` is a reach about the datum's origin a read
 /// fixed (a read of the datum's own `z` axis, `xy` plane or origin
 /// uses its own turn there); `None` leaves it to the reader's own
-/// points, measured from `origin`, the datum's origin in the reader's
+/// points, measured about `origin`, the datum's origin in the reader's
 /// coordinates. `times` is how many times over the reader levers the
 /// turn ([`DatumChart::decided`]).
 #[derive(Debug, Clone)]
@@ -1913,24 +1913,25 @@ pub(crate) struct Pending<T: geom_core::Real> {
 }
 
 impl<T: SolveScalar> Pending<T> {
-    /// **Whether the reader carries what reaches `reach` from `about`**,
-    /// a point in its coordinates: the chart decided where the reader
-    /// uses its turn, `reach` measured past `about` to the datum's
-    /// origin ([`DatumChart::decided`]).
+    /// **Whether the reader carries what reaches `reach(o)` from `o`**,
+    /// the datum's origin in the reader's coordinates: the chart decided
+    /// where the reader uses its turn ([`DatumChart::decided`]), which
+    /// forms its arm about that origin as a placement's fold forms its
+    /// own about its copy's. A read that fixed where the turn is used
+    /// measures nothing.
     ///
     /// # Errors
     ///
     /// As [`DatumChart::decided`].
     pub(crate) fn carries(
         &self,
-        reach: Result<f64, super::LeverRefusal>,
-        about: Point3<T>,
+        reach: impl FnOnce(Point3<T>) -> Result<f64, super::LeverRefusal>,
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<(), NodeErrorKind> {
         let reach = match self.at {
             Some(at) => Ok(at),
-            None => reach.map(|r| r + (about - self.origin).norm().upper()),
+            None => reach(self.origin),
         };
         self.chart.decided(reach, self.times, band, tol)
     }
