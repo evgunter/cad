@@ -1132,3 +1132,8 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - One merge conflict with main (`.config/nextest.toml`, union). No row (Fable out).
   - Steps 2–4 of the circle build are next.
 - 2026-12-01 — Circle build steps 2–4 (`dev1-cylinder-sphere-circle-locus-arm`) dispatched on Opus (Fable out; no draw run, no row). Letter M, tier dual (sequential). Branch `tang/circle-locus-arm`, which may split with `tang/circle-locus-sectors` for step 4. Step 1's review lessons are in the brief: the band strip beside the locus, no second gate reader, slow rows re-run.
+- 2026-12-01 — PR 7987 opened by the circle lane: circle build steps 2–4 in one PR.
+  - Step 4 needs no reader of its own: κ_rel is constant along a coaxial circle (one piece), and main's finish refuses a material crescent.
+  - All six coaxial poses answer every op at closed forms, three ε. Main refused every one.
+  - A torus R-tan guard is kept for GERM's line×torus door.
+  - First review dispatched on Opus (Fable out; no row).
