@@ -14,7 +14,7 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
-use geom_core::{Band, OrthoAxis, OrthonormalizeError, Point3, Tol, UnitVec3, UnitVec3Error, Vec3};
+use geom_core::{Band, OrthoAxis, Point3, Tol, UnitVec3, UnitVec3Error, Vec3};
 use sweep::blend::Convexity;
 use sweep::blend::arms::{
     Meridian, chamfer_corner_patch, chamfer_strip, corner_ball, plane_plane_blend,
@@ -30,8 +30,12 @@ fn o() -> Point3<f64> {
 }
 
 /// The refusal is the definite zero under `axis`.
-fn degenerate(e: Option<OrthonormalizeError>, axis: OrthoAxis, what: &str) {
-    let e = e.unwrap_or_else(|| panic!("{what}: minted a frame from a degenerate input"));
+fn degenerate<E: Into<sweep::blend::arms::ArmMiss>>(e: Option<E>, axis: OrthoAxis, what: &str) {
+    let e = match e.map(Into::into) {
+        Some(sweep::blend::arms::ArmMiss::Frame(e)) => e,
+        Some(other) => panic!("{what}: refused other than at its frame: {other:?}"),
+        None => panic!("{what}: minted a frame from a degenerate input"),
+    };
     assert_eq!(e.axis, axis, "{what}: the axis that degenerated");
     assert!(
         matches!(e.error, UnitVec3Error::Degenerate),

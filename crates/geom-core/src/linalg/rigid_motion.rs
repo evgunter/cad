@@ -152,8 +152,9 @@
 //!   one least-turn mint (fork 270).
 //! - [`RigidMotion::least_turn_selected`] — the same mint's body and
 //!   pole verdict with no conditioning, for a turn that only selects
-//!   (a choice no claim consumes). Its one caller is the path sweep's
-//!   station step, held by `scripts/gates/least-turn-selected.sh`.
+//!   (a choice no claim consumes). Its callers, the path sweep's station
+//!   step and the chart a face's frame or a datum mints before what it
+//!   carries is read, are held by `scripts/gates/least-turn-selected.sh`.
 //! - [`RigidMotion::turned_onto`] — a written frame turned about its
 //!   own origin by that minimal rotation, carrying its `w` onto a
 //!   direction: the frame across a direction with no stated reference.
@@ -2177,7 +2178,7 @@ impl<T: Decide> RigidMotion<T> {
     /// and arithmetic and its pole verdict over `arm`, with no
     /// conditioning. The rounding reach bands a quotient where its lever
     /// is consumed (the geom-core README, "Float rounding"); a turn whose
-    /// rounding no claim consumes owes it none. Its two callers:
+    /// rounding no claim consumes owes it none. Its callers:
     ///
     /// - the path sweep's station step (`crates/sweep/README.md`
     ///   `[sweep.frame]`): the step selects a station's roll as a reference
@@ -2189,7 +2190,10 @@ impl<T: Decide> RigidMotion<T> {
     ///   `[placement]`): a trace reads its faces through the turn before
     ///   the profile's loops resolve, its pole decided over the session
     ///   box, and each carriage that consumes the turn decides its
-    ///   conditioning over its own reach.
+    ///   conditioning over its own reach;
+    /// - a datum's mint (DESIGN `[placement.datums]`): a datum carries
+    ///   nothing, so it decides its pole over the session box, and each
+    ///   reader decides the turn where it uses it.
     ///
     /// [`Self::least_turn`] is the door for a turn a claim consumes.
     ///

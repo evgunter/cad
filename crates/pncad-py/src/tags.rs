@@ -1147,7 +1147,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::Split(inner) => Some(split_op_error_tag(inner)),
         NodeErrorKind::ContactCarry { .. } => None,
         NodeErrorKind::Blend { error, .. } => Some(blend_error_tag(error)),
-        NodeErrorKind::Boolean(inner) => Some(boolean_error_tag(inner.kind())),
+        NodeErrorKind::Boolean { error: inner, .. } => Some(boolean_error_tag(inner.kind())),
         NodeErrorKind::Transform(inner) | NodeErrorKind::Mirror(inner) => {
             Some(transform_error_tag(inner))
         }
@@ -1581,6 +1581,8 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::RepeatedEdge { .. } => "repeated_edge",
         BlendError::NonpositiveSize { .. } => "nonpositive_size",
         BlendError::SizeBeyondRange { .. } => "size_beyond_range",
+        BlendError::ComputedSize { .. } => "computed_size",
+        BlendError::CornerRing { .. } => "corner_ring",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
         BlendError::UnsupportedGeometry { .. } => "unsupported_geometry",
         BlendError::BodyNotIntact { .. } => "body_not_intact",
@@ -2131,9 +2133,9 @@ pub fn pin_refusal_tag(refusal: &PinRefusal) -> &'static str {
 /// refuse a lever arrives here as a compile error.
 pub fn lever_refusal_tag(refusal: &LeverRefusal) -> &'static str {
     match refusal {
-        LeverRefusal::Reach { refusal, .. } | LeverRefusal::Shape { refusal, .. } => {
-            reach_refusal_tag(refusal)
-        }
+        LeverRefusal::Reach { refusal, .. }
+        | LeverRefusal::Shape { refusal, .. }
+        | LeverRefusal::Carried { refusal, .. } => reach_refusal_tag(refusal),
         LeverRefusal::OutOfRange { .. } => "out_of_range",
         LeverRefusal::BelowZeroBand { .. } => "below_zero_band",
     }

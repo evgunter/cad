@@ -128,7 +128,8 @@ pub(crate) fn judge(
 }
 
 /// `(wrong, beyond, definite, placed)` of 1000 poses read at `far`: a
-/// line in the plane of an ellipse held at its centre, along its tangent
+/// line in the plane of an ellipse held at its centre or (`arc_held`) on its
+/// arc, along its tangent
 /// at the graze, set off it by a gap within twice the band's escalation,
 /// its origin by the arc. Judged across the plane through the line's
 /// origin along the pose's own in-plane normal `m`, the question's
@@ -143,12 +144,12 @@ pub(crate) fn judge(
 /// the conic clear of its own point at `u·far`, so the candidate is
 /// dropped. It is not the belly's reading
 /// (`work/conic/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`).
-fn far_line_grazes(far: f64) -> (usize, usize, usize, usize) {
+fn far_line_grazes(far: f64, arc_held: bool) -> (usize, usize, usize, usize) {
     let band = band();
     let mut rng = test_utils::fuzz::start("curve_pair::far_line_grazes");
     let (mut wrong, mut beyond, mut definite, mut placed) = (0, 0, 0, 0);
     for _ in 0..test_utils::fuzz::scaled(1000) {
-        let g = graze(&mut rng, far, false);
+        let g = graze(&mut rng, far, arc_held);
         let gap = rng.range(-2.0, 2.0) * band.escalate();
         let origin = g.crest + g.outward * gap + g.along * rng.range(-3.0, 3.0);
         let line = Curve3::line(origin, geom::stated_direction(g.along));
@@ -189,16 +190,22 @@ fn far_line_grazes(far: f64) -> (usize, usize, usize, usize) {
 /// the carrier walk's, not the belly's. The belly's own reading of a
 /// touch is held without that exception by
 /// `curve_pair::pose::far_rows::the_harmonics_near_extreme_reads_a_far_centred_conics_belly`.
-/// Held at its centre only: for an ellipse held on its arc,
-/// `line_conic`'s router height and slant still read the derived centre,
-/// and they are ONEROUND's
-/// (`work/oneround/an-arc-held-ellipses-readers-decide-apart-from-its-derived-centre.md`).
+/// Both placements: the ellipse held at its centre and held on its arc
+/// (`line_conic`'s router height and slant read through the conic since
+/// `work/oneround/an-arc-held-ellipses-readers-decide-apart-from-its-derived-centre.md`).
 #[test]
 fn a_line_grazing_a_far_centred_conic_is_read_wrong_nowhere_past_the_touchs_placement() {
-    let got: Vec<_> = [1e4, 1e5, 1e6]
-        .map(|far| (far, far_line_grazes(far)))
-        .to_vec();
-    println!("(far, (wrong, beyond the escalation, definite, placed)): {got:?}");
+    let got: Vec<_> = [
+        (1e4, false),
+        (1e5, false),
+        (1e6, false),
+        (1e4, true),
+        (1e5, true),
+        (1e6, true),
+    ]
+    .map(|(far, arc_held)| ((far, arc_held), far_line_grazes(far, arc_held)))
+    .to_vec();
+    println!("((far, arc-held), (wrong, beyond the escalation, definite, placed)): {got:?}");
     assert!(
         got.iter().all(|g| g.1.0 == g.1.3),
         "read wrong past the touch's placement: {got:?}; {}",
