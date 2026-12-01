@@ -2234,3 +2234,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - **Ruling:** the window goes to the end's vertex only if its in-span stretch is decided within ζ of the plane, by its own predicate in metres; otherwise it stays at the frontier. It needs rows and a mutant, and is a deviation.
   - The slow set runs without the 15 heavy rows (left to the nightly).
 - 2026-11-30 23:40 — **U4c crescent arm refined.** The bound is one-sided: `min(above, below)` is decided within ζ, so the stretch never passes more than ζ to the far side. The orchestrator's two-sided wording could never hold for a `cross` window. It is accepted, rowed with mutants, and `short_arcs_at_a_crescents_tip` builds again.
+- 2026-12-01 01:15 — **`[sizes]` S2 delivered:** PR 7929, frozen at `de99607dfd`.
+  - The arms return number records, there is one post-battery mint, and the `SpineRegular` token is in place. 8 of 8 mutants red; the S1 carry-overs are in.
+  - New BAND row filed: the trim radii and the cylinder × sphere root are decided by no predicate.
+  - **Dual review dispatched concurrently:** R1 Fable, R2 Opus, one brief.
+  - The unit was dispatched during the outage, so it records no model-compare row; the cross-model pair is for independence only.
