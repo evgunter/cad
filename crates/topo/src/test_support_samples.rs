@@ -260,7 +260,10 @@ fn contact_refusals() -> Vec<ContactRefusal> {
             "the (carrier kind, surface-kind pair) triple is outside the jet \
              certificate's span-bound lane (the order-k boundary)",
         ]
-        .map(|what| ContactRefusal::NotCertifiable { what }),
+        .map(|what| ContactRefusal::NotCertifiable {
+            what,
+            reach: crate::contact::ContactReach::NoLane,
+        }),
     );
     v
 }
@@ -703,6 +706,13 @@ fn certify_errors() -> Vec<CertifyError> {
             verdict: negative_verdict(-1e-7),
         },
         CertifyError::TangentCertificateUnsupported,
+        CertifyError::TangentDriftUnargued {
+            surface: geom::SurfaceKind::Torus,
+        },
+        CertifyError::TangentOrientationFlips {
+            sample: 3,
+            margin: MarginDiag::value(-0.5),
+        },
         CertifyError::Escalated {
             check: CertCheck::Transversality,
             sample: 4,
@@ -1087,6 +1097,7 @@ fn mass_props_errors() -> Vec<MassPropsError> {
             resolution: 1e-10,
             eps: 1e-9,
         },
+        MassPropsError::Budget { readings: 0.5 },
         MassPropsError::EmptyContains,
         MassPropsError::Poisoned { cause: diag() },
         MassPropsError::Undecided {
@@ -3070,6 +3081,7 @@ mod tests {
                     | CertifyError::IntersectionSameSurface { .. }
                     | CertifyError::WrapOnNonPeriodic
                     | CertifyError::TangentCertificateUnsupported
+                    | CertifyError::TangentDriftUnargued { .. }
                     | CertifyError::PeriodicView(_)
                     | CertifyError::Band(_)
                     | CertifyError::Row {

@@ -153,7 +153,9 @@ use pncad::step_import::{
     StepImportError,
 };
 use pncad::sweep::blend::{BlendError, UnbuiltEnd};
-use pncad::sweep::{ExtrudeError, LoftError, RevolveError, SkinError, TubeError};
+use pncad::sweep::{
+    ExtrudeError, LoftError, ProfileRefusal, RevolveError, SegmentError, SkinError, TubeError,
+};
 use pncad::topo::splitting::SplitError as SplitOpError;
 use pncad::topo::{
     BooleanErrorKind, CensusContact, CensusSubject, CrossingSideVerdict, EntityId, JoinRefusal,
@@ -381,6 +383,7 @@ pub fn mass_props_error_tag(err: &pncad::topo::MassPropsError) -> &'static str {
         M::PendingFace { .. } => "pending_face",
         M::NoOutline(_) => "no_outline",
         M::ResolutionFinerThanEps { .. } => "resolution_finer_than_eps",
+        M::Budget { .. } => "budget",
         M::EmptyContains => "empty_contains",
         M::Poisoned { .. } => "poisoned",
         M::Undecided { .. } => "undecided",
@@ -1547,6 +1550,7 @@ pub fn split_op_error_tag(err: &SplitOpError) -> &'static str {
         SplitOpError::Finish(SplitFinishError::EdgeJoin { refusal, .. }) => {
             join_refusal_tag(refusal)
         }
+        SplitOpError::Finish(SplitFinishError::Carry { .. }) => "carry",
         SplitOpError::Finish(_) => "finish",
         SplitOpError::Pieces(_) => "pieces",
     }
@@ -1581,6 +1585,7 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::UnsupportedGeometry { .. } => "unsupported_geometry",
         BlendError::BodyNotIntact { .. } => "body_not_intact",
         BlendError::NotFinished { .. } => "not_finished",
+        BlendError::Carry { .. } => "carry",
         BlendError::SurgeryInvariant { .. } => "surgery_invariant",
         BlendError::RingClearance { .. } => "ring_clearance",
         BlendError::WhollyInside { .. } => "wholly_inside",
@@ -1650,6 +1655,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::PoisonedCarrierDatum => "poisoned_carrier_datum",
         BooleanErrorKind::TangencyUnsupported => "tangency_unsupported",
         BooleanErrorKind::RimCuspArmUnbuilt => "rim_cusp_arm_unbuilt",
+        BooleanErrorKind::RimOverlapArmUnbuilt => "rim_overlap_arm_unbuilt",
         BooleanErrorKind::HeldPierceUnbuilt => "held_pierce_unbuilt",
         BooleanErrorKind::InvalidInput => "invalid_input",
         BooleanErrorKind::PairingMismatch => "pairing_mismatch",
@@ -1736,10 +1742,10 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
     match err {
         SkinError::TooFewSections { .. } => "too_few_sections",
         SkinError::SectionShapeMismatch { .. } => "section_shape_mismatch",
-        SkinError::SectionProfile { .. } => "section_profile",
-        SkinError::EmptyProfile { .. } => "empty_profile",
+        SkinError::Section { source, .. } | SkinError::Profile(source) => {
+            profile_refusal_tag(source)
+        }
         SkinError::DomainNotUnit { .. } => "domain_not_unit",
-        SkinError::DegenerateSection { .. } => "degenerate_section",
         SkinError::BadDegree { .. } => "bad_degree",
         SkinError::NoParameterStep { .. } => "no_parameter_step",
         SkinError::PathTangentVanishes { .. } => "path_tangent_vanishes",
@@ -1750,11 +1756,34 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
         SkinError::StationNotFinite { .. } => "station_not_finite",
         SkinError::Band(_) => "band",
         SkinError::RowMotionUndecided { .. } => "row_motion_undecided",
-        SkinError::ArcSweepUndecided { .. } => "arc_sweep_undecided",
         SkinError::ParametersInvalid { .. } => "parameters_invalid",
         SkinError::Fit(_) => "fit",
         SkinError::KnotAlgebra(_) => "knot_algebra",
         SkinError::Structure(_) => "structure",
+    }
+}
+
+/// The stable tag for one profile's refusal in a loft or path sweep —
+/// the inner arm of [`SkinError::Section`] and [`SkinError::Profile`],
+/// which a loft's section and a sweep's profile share. Each word says
+/// what the profile is, never where it sits: the locus is the outer
+/// arm's.
+pub fn profile_refusal_tag(err: &ProfileRefusal) -> &'static str {
+    match err {
+        ProfileRefusal::Invalid(_) => "invalid_profile",
+        ProfileRefusal::Empty => "empty_profile",
+        ProfileRefusal::Segment(inner) => segment_error_tag(inner),
+    }
+}
+
+/// The stable tag for a segment's refusal to convert to a curve
+/// (`sweep::segment_curve`), and the inner arm of
+/// [`ProfileRefusal::Segment`].
+pub fn segment_error_tag(err: &SegmentError) -> &'static str {
+    match err {
+        SegmentError::Degenerate { .. } => "degenerate_segment",
+        SegmentError::ArcSweepUndecided { .. } => "arc_sweep_undecided",
+        SegmentError::Structure(_) => "segment_structure",
     }
 }
 
@@ -1962,6 +1991,7 @@ pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
         ShellError::Escalated { .. } => "escalated",
         ShellError::RimSeamMixed { .. } => "rim_seam_mixed",
         ShellError::Join { refusal } => join_refusal_tag(refusal),
+        ShellError::Carry { .. } => "carry",
         ShellError::NotValid { .. } => "not_valid",
     }
 }
@@ -2436,6 +2466,8 @@ pub fn export_error_tag(err: &pncad::export::ExportError) -> &'static str {
             }
             NodeStanding::Failed { .. } => "node_failed",
             NodeStanding::Poisoned { .. } => "poisoned",
+            // A family of anything but bodies exports no body.
+            NodeStanding::Members { .. } => "not_a_body",
         },
         E::NotABody { .. } => "not_a_body",
         E::EmptyBoolean { .. } => "empty_boolean",
@@ -2454,6 +2486,7 @@ pub fn product_error_tag(err: &pncad::document::ProductError) -> &'static str {
         K::UnknownNode => "unknown_node",
         K::ReadFailed => "read_failed",
         K::ReadPoisoned => "read_poisoned",
+        K::ReadRefused => "read_refused",
         K::EmptyProduct => "empty_product",
         K::StrandedProduct => "stranded_product",
         K::ProductOutsideWorld => "product_outside_world",
@@ -2849,9 +2882,9 @@ pub fn eval_reason_tag(reason: EvalReason) -> &'static str {
         EvalReason::Standing(standing) => match standing {
             NodeStanding::NotInDocument { .. } => "unknown_node",
             NodeStanding::Poisoned { .. } => "poisoned",
-            NodeStanding::NotEvaluated { .. } | NodeStanding::Failed { .. } => {
-                node_standing_tag(&standing)
-            }
+            NodeStanding::NotEvaluated { .. }
+            | NodeStanding::Members { .. }
+            | NodeStanding::Failed { .. } => node_standing_tag(&standing),
         },
     }
 }
@@ -2913,6 +2946,7 @@ pub fn node_standing_tag(standing: &NodeStanding) -> &'static str {
         NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. } => {
             "node_not_evaluated"
         }
+        NodeStanding::Members { .. } => "node_members",
         NodeStanding::Failed { .. } => "node_failed",
         NodeStanding::Poisoned { .. } => "node_poisoned",
     }
@@ -3066,6 +3100,7 @@ pub fn resolve_indeterminate_tag(cause: &ResolveIndeterminate) -> &'static str {
     match cause.standing {
         NodeStanding::Failed { .. } => "target_failed",
         NodeStanding::Poisoned { .. } => "target_poisoned",
+        NodeStanding::Members { .. } => "target_members",
         NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. } => {
             "target_not_evaluated"
         }
@@ -3161,7 +3196,7 @@ pub fn decision_site_tag(site: pncad::document::coincidence::DecisionSite) -> &'
         S::BatteryJoint => "battery_joint",
         S::BatterySupportAxis => "battery_support_axis",
         S::VertexFusion => "vertex_fusion",
-        S::IsoJoin => "iso_join",
+        S::CarrierJoin => "carrier_join",
         S::CensusAtRest => "census_at_rest",
         S::ProfileJunction => "profile_junction",
         S::SmoothJoin => "smooth_join",

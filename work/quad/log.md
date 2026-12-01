@@ -510,3 +510,13 @@ PR 5568's fix pass.
 - 2026-11-30 13:57 — The widest-first lane (session_01VyvYnLPmSBAwNYUBKBRVKW) is parked. After the orchestrator interrupted it to stop a three-hour mesh-budget poll, it read the interrupt as a hold and would not take a peer session's "go" as authority to push, so two hours were lost. The 7884 fix list is re-dispatched to a fresh Opus lane, session_01VyvYnJbU5i5Fa7kNVGMfs4, which owns `quad/widest-first` from now on. Don't resume the parked session without stopping the new one. **Finding (friction):** a cloud lane that is interrupted cannot be restarted by the orchestrator, because a cross-session message carries no user authority. Steer a lane with a message between steps, not an interrupt, and put "never poll mesh budget" in every brief while INSIDE's mesh-budget regression stands.
 
 - 2026-11-30 16:50 — 7884 re-review (Opus) of items 1–5 on 30544ee7: it says FIX FIRST. Items 1 (an equal share of the slack per window) and 3 (the torus row drives topo's walk, and the figures match the body) are sound: about 130 budgets × 4 face orders, with live mutants. Still open: the new lane pin `a_ring_undecided_at_the_first_converged_round_refines_on` is red at 1e-6 (an ε-fragile `rounds == 2`); a slow-set width regression, `tang_circle_cylinder::a_tilted_rod…` at 1e-9 (pad 1.49e-6 against its guard of 7.6e-7), caused by the branch's walk and not listed in the body; an under-charging mutant of item 2 survives; item 4 has no row that would catch a revert of the order; Python doors lack the continuation note; the continuation figures are off by 2×. All sent to the fix lane.
+- 2026-11-30 — **Widest-first lane: PR 7884 open** (`quad/widest-first`, implementer lane).
+  - **Built:** `[tolerance.measure]` as ruled on 6102.
+    - One budget per question; the reading counts.
+    - `Budget::readings` at the doors, Rust and Python.
+    - Widest-first over knot-span cells.
+    - Resolution over the whole surface.
+    - `KERNEL_QUESTION_WORK = 64e6`.
+  - **Acceptance:** the torus whole against its 162 tiles, same work; the 12+12 rows at 1e-12 in 43 s and 51 s.
+  - **Filed:** one-cell lanes cut-dependent (P2); the extent gate asked by no walk (P3); a BOXFINISH main red (census).
+

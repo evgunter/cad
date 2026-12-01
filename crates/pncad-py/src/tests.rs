@@ -3772,8 +3772,8 @@ fn the_census_findings_read_as_prose_by_this_crate_s_own_rule() {
 fn every_validation_finding_carries_every_word_its_arm_has() {
     use crate::validation::{Finding, project};
     use pncad::topo::{
-        CensusContact, CensusSubject, CensusUnsupportedCause, ContactRefusal, EntityId,
-        ValidationError,
+        CensusContact, CensusSubject, CensusUnsupportedCause, ContactReach, ContactRefusal,
+        EntityId, ValidationError,
     };
 
     // The arm whose subject is ONE entity: the recourse is that
@@ -3788,6 +3788,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
                 what: "a glued face's surface kind is outside the Rest ladder's \
                        inventory (plane, sphere, cylinder, torus, cone)",
+                reach: ContactReach::NoLane,
             }),
         }),
         Finding {
@@ -4456,6 +4457,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "ball_does_not_fit",
             "band",
             "body_not_intact",
+            "carry",
             "chain_not_connected",
             "chain_not_g1",
             "chamfer_arm_unsupported",
@@ -4550,6 +4552,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "result_invalid",
             "revert",
             "rim_cusp_arm_unbuilt",
+            "rim_overlap_arm_unbuilt",
             "seam_orientation",
             "shared_vertex_crossings",
             "shell_witness_exhausted",
@@ -4707,13 +4710,13 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "battery_joint",
             "battery_support_axis",
             "battery_turn",
+            "carrier_join",
             "carrier_ladder",
             "census_at_rest",
             "coaxial_cylinder_torus",
             "coaxial_sphere",
             "coaxial_tori",
             "crossing_cylinders",
-            "iso_join",
             "plane_ladder",
             "profile_junction",
             "rim_junction",
@@ -4949,6 +4952,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "empty_boolean",
             "node_failed",
             "not_a_body",
+            "not_a_body",
             "poisoned",
             "step_refused",
             "unknown_node",
@@ -5175,6 +5179,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "mass_props_error_tag",
         values: &[
             "band",
+            "budget",
             "corrupt",
             "empty_contains",
             "face",
@@ -5407,7 +5412,12 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "node_standing_tag",
-        values: &["node_failed", "node_not_evaluated", "node_poisoned"],
+        values: &[
+            "node_failed",
+            "node_members",
+            "node_not_evaluated",
+            "node_poisoned",
+        ],
         delegates: &[],
     },
     TagEntry {
@@ -5595,6 +5605,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "product_outside_world",
             "read_failed",
             "read_poisoned",
+            "read_refused",
             "stranded_product",
             "unknown_node",
         ],
@@ -5637,6 +5648,11 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "tangential_contact",
         ],
         delegates: &[],
+    },
+    TagEntry {
+        function: "profile_refusal_tag",
+        values: &["empty_profile", "invalid_profile"],
+        delegates: &["segment_error_tag"],
     },
     TagEntry {
         function: "program_refusal_tag",
@@ -5749,7 +5765,12 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "resolve_indeterminate_tag",
-        values: &["target_failed", "target_not_evaluated", "target_poisoned"],
+        values: &[
+            "target_failed",
+            "target_members",
+            "target_not_evaluated",
+            "target_poisoned",
+        ],
         delegates: &[],
     },
     TagEntry {
@@ -5858,6 +5879,15 @@ const TAG_INVENTORY: &[TagEntry] = &[
         delegates: &[],
     },
     TagEntry {
+        function: "segment_error_tag",
+        values: &[
+            "arc_sweep_undecided",
+            "degenerate_segment",
+            "segment_structure",
+        ],
+        delegates: &[],
+    },
+    TagEntry {
         function: "select_refusal_tag",
         values: &[
             "bad_value",
@@ -5906,6 +5936,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "shell_error_tag",
         values: &[
             "band",
+            "carry",
             "cavity_crosses",
             "cavity_uncertified",
             "chart_sense_mixed",
@@ -5939,12 +5970,9 @@ const TAG_INVENTORY: &[TagEntry] = &[
     TagEntry {
         function: "skin_error_tag",
         values: &[
-            "arc_sweep_undecided",
             "bad_degree",
             "band",
-            "degenerate_section",
             "domain_not_unit",
-            "empty_profile",
             "fit",
             "knot_algebra",
             "no_parameter_step",
@@ -5955,13 +5983,12 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "path_tangent_vanishes",
             "path_undecided",
             "row_motion_undecided",
-            "section_profile",
             "section_shape_mismatch",
             "station_not_finite",
             "structure",
             "too_few_sections",
         ],
-        delegates: &[],
+        delegates: &["profile_refusal_tag"],
     },
     TagEntry {
         function: "slot_id_tag",
@@ -6083,7 +6110,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "split_op_error_tag",
-        values: &["finish", "join", "pieces", "reduce"],
+        values: &["carry", "finish", "join", "pieces", "reduce"],
         delegates: &["join_refusal_tag"],
     },
     TagEntry {
@@ -6492,6 +6519,14 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     ("anonymous_var_unread", 2),
     ("assertion_dimension", 2),
     ("band", 17),
+    // A coincidence: an analysis refinement that ran out of its budget
+    // (`refusal_reason_tag`), and a measurement whose stated budget the
+    // door refuses as no budget, under one reading or not finite
+    // (`mass_props_error_tag`).
+    ("budget", 2),
+    // One fact: an operand's contact record a door's carry refuses, at
+    // the split's, the shell's and the blend's door.
+    ("carry", 3),
     // One fact: a ring meeting its outer loop and a ring meeting
     // another ring name the same shape (`ring_pair_contact_tag`);
     // `ring_pair_words_are_the_outer_contact_words` pins them.
@@ -6514,6 +6549,10 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // (`Doc::var_read_faults`): a definition reading a variable at
     // another kind.
     ("definition_var_kind", 2),
+    // One fact on two sides of one decision: the profile validator's
+    // segment degenerate under the band, and the skin's segment that
+    // does not convert, degenerate exactly; both name the same recourse.
+    ("degenerate_segment", 2),
     // Overlapping, not one fact: at rest the word is the ring half's
     // decided refusal alone (a nonpositive tube is
     // `unrepresentable_surface_datum` there); in the Boolean, wherever
@@ -6799,13 +6838,16 @@ fn a_space_mismatch_has_one_word_at_the_door_and_at_evaluation() {
 #[test]
 fn an_empty_profile_is_one_word_at_every_sweep() {
     use crate::tags::{extrude_error_tag, revolve_error_tag, skin_error_tag};
-    use pncad::sweep::{ExtrudeError, RevolveError, SkinError};
+    use pncad::sweep::{ExtrudeError, ProfileRefusal, RevolveError, SkinError};
     let word = extrude_error_tag(&ExtrudeError::EmptyProfile);
     assert_eq!(word, revolve_error_tag(&RevolveError::EmptyProfile));
-    assert_eq!(
-        word,
-        skin_error_tag(&SkinError::EmptyProfile { section: Some(0) })
-    );
+    let loft = SkinError::Section {
+        section: 0,
+        source: ProfileRefusal::Empty,
+    };
+    assert_eq!(word, skin_error_tag(&loft), "a loft's section");
+    let sweep = SkinError::Profile(ProfileRefusal::Empty);
+    assert_eq!(word, skin_error_tag(&sweep), "a path sweep's profile");
 }
 
 #[test]

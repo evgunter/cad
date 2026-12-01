@@ -9,8 +9,8 @@
 //!   trace; the closed form is `quad − sector − segment` (the rod's has
 //!   `+ segment`: the support arc bulges the other way);
 //! - the CONCAVE ruled band — a rod sunk into a block, whose two creases
-//!   along the ruling add material: the fold the unit states and pins
-//!   nowhere. Both bodies come through the EXTRUDE door as one profile
+//!   along the ruling add material: the cylinder–plane arm's concave
+//!   side. Both bodies come through the EXTRUDE door as one profile
 //!   loop; the boolean builds the groove (`block ∖ cylinder`) and a
 //!   SHORTER sunk rod (`block ∪ cylinder`, the rod ending inside the
 //!   block's length), which are pinned beside them;
@@ -245,7 +245,7 @@ fn the_boolean_builds_the_groove_and_a_short_sunk_rod() {
         let r = r.unwrap_or_else(|e| panic!("{what} builds: {e:?}"));
         let bb = r.body().unwrap_or_else(|| panic!("{what}: a body"));
         topo::validate_closed(&bb.body).unwrap_or_else(|e| panic!("{what}: tier 2: {e:?}"));
-        topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol())
+        topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol())
             .unwrap_or_else(|e| panic!("{what}: tier 3′: {e:?}"));
         topo::validate_geometric_certificate(&bb.body, tol())
             .unwrap_or_else(|e| panic!("{what}: certificate: {e:?}"));
@@ -344,8 +344,7 @@ fn a_groove_lip_carves_with_the_cylinder_material_outside() {
 
 /// **A rod sunk into a block** (extrude door): the two creases along
 /// the ruling are CONCAVE, and the band ADDS material — the fold's
-/// other arm, which the unit states and pins nowhere because the
-/// parallel-cylinder union has no body. This body does.
+/// other arm.
 #[test]
 fn a_sunk_rod_has_concave_ruled_creases_that_add_material() {
     let source = block_with_section(true);

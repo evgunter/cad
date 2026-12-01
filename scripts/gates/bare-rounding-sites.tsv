@@ -253,7 +253,6 @@ crates/topo/tests/mesh12_parse_vs_certification.rs	test	1	oracle
 crates/topo/tests/review_m3_pr1.rs	test	3	oracle
 crates/topo/tests/review_m4_pr2_transform.rs	test	1	oracle
 crates/topo/tests/rigid_map_near_eps_plane_nurbs.rs	test	1	oracle
-crates/topo/tests/tangent_touch_charges_both_sags.rs	test	1	oracle
 demos/tour/src/assembly.rs	test	1	oracle
 demos/tour/src/bud.rs	test	1	oracle
 demos/tour/src/fivewall.rs	test	3	oracle

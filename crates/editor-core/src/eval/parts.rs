@@ -585,7 +585,11 @@ fn product_recourse(kind: crate::product::ProductErrorKind) -> ProductRecourse {
         | K::StrandedProduct
         | K::ProductOutsideWorld
         | K::Graft
-        | K::ProductInvalid => ProductRecourse::Carried,
+        | K::ProductInvalid
+        // The part's product reads a yielded half one of whose members'
+        // halves is empty, or a family that is no one value: the part
+        // document's own to repair.
+        | K::ReadRefused => ProductRecourse::Carried,
         K::ContactLineage
         | K::Frame
         | K::EvaluationOfAnotherDocument
@@ -1255,7 +1259,6 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             body: super::Framed::in_frame(Arc::new(product.body), product.frame),
             names: Arc::new(product.names),
             carry: super::Carry {
-                contacts: Arc::new(product.contacts),
                 parts,
                 pieces,
                 censused: true,

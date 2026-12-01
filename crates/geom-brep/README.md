@@ -116,7 +116,9 @@ reads it per part of the carrier's knot spans, through one reader for
 every carrier (`pcurve_cache::limb2_offset_sup`): the carrier's net
 (`carrier_net::framed_carrier_net`: a spline is its own net, a closed
 form its enclosing net), framed at each operand in the scalar's
-arithmetic (C9's backend at the numeric channel), so the bound rounds at the part's own scale and never at
+arithmetic, by the operand's origin and axis alone (a plane by its
+normal; `pcurve_cache::limb2_twin`), never by its parameterisation
+reference, whose spread at an enclosure scalar would enter every control (C9's backend at the numeric channel), so the bound rounds at the part's own scale and never at
 its distance from the world origin,
 and on the cone a part the lever does not decide positive (one reaching
 the apex) reads `√|f|` instead: `f` is the product of the distances
@@ -219,7 +221,8 @@ edge's at rest. For a carrier between two analytic surfaces the three
 limbs are the edge certificate's own (`edge_nurbs::analytic_edge_limbs`,
 through the scalar's certified lane): limb 2 against each operand, its
 distance from that surface over the edge's interval, whatever faces
-store pcurve rows (a planar face stores none), which implies limb 1;
+store pcurve rows (a planar face stores none), read by C5's within-band
+reader, whose measured-miss stage is limb 1;
 and the tube over the same interval, or over the whole carrier where
 the carrier is rational with unequal weights (no piece of it has `f64`
 weights at an enclosure scalar). Certification is a property of the
@@ -333,7 +336,7 @@ picks.** `CertCheck` carries a `Display` on its declaring row, written
 as an exhaustive match so a check the taxonomy gains has no word until
 someone writes one, and `CertifyError`'s three check-naming arms render
 through it. Each word is the phrase a person would write ("the
-between-samples sag bound"), not the variant identifier: these rows are
+touch's between-samples bound"), not the variant identifier: these rows are
 not doors anyone calls, so the identifier buys a reader nothing that the
 typed field does not already give a program, and every neighbouring arm
 of the same `Display` is English prose. The word also carries the KIND
@@ -1408,10 +1411,22 @@ the co-surface arm, the ring path's plane roots through the co-surface
 arm, the census's touch confirm), and one that serves fewer answers
 matches on the answer and refuses the rest typed.
 The face's interior is `cross`'s answer read through the trim, every
-time: each meeting is placed by the trim. A window whose region on the
+time: each meeting is placed by the trim. A span meets a face along
+stretches as it meets a curve, and where the face's boundary reaches a
+stretch the face's side of it is read at its boundary meetings and
+between them, never point by point: the boundary pass cuts the stretch
+at its meetings with the face's boundary cells, each meeting at a span
+end carrying its stretch; a piece inside the stretch of an end's meeting
+that holds no other meeting is that end's; every other piece is placed
+once by the face's placement, at a point decided clear of every boundary
+curve. A root joined to a span end by a run everywhere decided on the
+other object is that end's meeting, whatever its chord to the end; a
+root near an end with no such run, its chord to the end in the band's
+gap, escalates. A window whose region on the
 surface the face's own placement certifies wholly outside the face,
 with no boundary of the face reaching it, holds no point of the face;
-any other window refuses the face reading, naming the window and its
+any other window, less the stretches of the boundary meetings at the
+span's ends, refuses the face reading, naming the window and its
 why.
 Implemented: the table (`curve_face::route`), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
@@ -1488,8 +1503,18 @@ are built here, each keeping its method; their classes are the pose's
 module), and `curve_face::cross` reads the pose then the door's method,
 placing each root against the span's ends and ordering the meetings
 apart by their chord (`curve_face_cross_*`). Every arm answers
-`Isolated` only once a rung has excluded `Lies`, and an arm with none
-reads one span point past the band (`curve_face_pose_not_lies`). A
+`Isolated` only once `Lies` is excluded, and `Lies` has one source: the
+within-band reader, which answers whether a carrier over a span stays
+within the band of an analytic surface, and which the edge certificate
+(C2's limbs 1 and 2) and the tangent witness read too. It reads, in
+order, the closed-form shapes the kind pair can show, a measured miss
+at fixed points, which proves only that the carrier leaves the band,
+and the enclosure; each stage proves only the side it answers, and a
+closed-form quantity the pose also reads for its other classes is one
+function. A dual reaches the reader through its value view, by one
+method of the scalar's lane trait that forwards to its base, and takes
+its base's answer. A reader stopped at the kernel's limit refuses as
+that, never as in band. A
 `Tangent`'s arc is `(π/2)·√(2z/κ)` in the carrier's parameter about the
 double root, `κ` the residual's second derivative there and `z` the
 band's zero plus the extreme's own reading, which a residual falling
@@ -1604,7 +1629,15 @@ surface, normal parallelism within the derived angle at lever arm
 `1/κ_rel` (the witness's offset across the locus), and the relative
 transverse normal curvature
 `κ_rel = κ₁ − κ₂` bounded away from zero (the IFT denominator of the jet
-system), with C2's hull bounds and tube between samples. Where
+system), with C2's hull bounds and tube between samples: the witness
+within ε of each surface by C2's limb 2 against it; the touch by one
+signed reading of the pair's separation, `ε₁d₁ + ε₂d₂` per part on one
+partition both surfaces share (each `dᵢ` the carrier's signed distance,
+`f` over a divisor certified positive per part, and `εᵢ` its side,
+constant along the edge), refined against its own bound and decided at
+ε; and the tube by the sampled `κ_rel` less its drift,
+which off the axis of a torus or a cone has no argument and refuses
+(`TangentDriftUnargued`). Where
 first-order sector ranking ties exactly, classification descends one
 order. Two curves or sheets leaving along one tangent part by the one
 parting reading (`parting`, `(κ₁ − κ₂)·û·l²/2`, decided by each site
@@ -1635,7 +1668,9 @@ Readings of different equations are never
 summed: the witness's offset along the shared normal and across the
 locus are perpendicular, and a residual is a defect of its equation, not
 a distance to the locus (as for `Intersection`). Two terms are summed
-only when both move one reading, as a residual and its span sag do. Tier 3 has two levels: every
+only when both move one reading, as the two surfaces' signed distances
+move the touch, the witness's position along the shared normal
+cancelling. Tier 3 has two levels: every
 definitely-tangent edge carries a recorded `ContactMark` (`Tangent` when
 jet-determinate, `SmoothUnderdetermined` when the surfaces
 under-determine the locus, e.g. a G2 sketch join), and the must-carry

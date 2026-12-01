@@ -593,7 +593,9 @@ pub use topo::{
 
 // --- 6. Mass properties ---------------------------------------
 // `Settle` is what a measurement is asked (`[tolerance.measure]`), with
-// the vocabulary its variants carry, and `Stop` why it stopped.
+// the vocabulary its variants carry, `Budget` what it may spend, a
+// `Question` the two stated together (`Settle::within`), and `Stop` why
+// it stopped.
 // `VolumeEnclosure` is a certificate's bracket. `MassMeasurement` is
 // what a measurement answers (a finished body's `AtRestBody::measure`
 // continues its finish's certificate to one), and
@@ -604,8 +606,8 @@ pub use topo::{
 // `Unmet` what `MassMeasurement::met` answers where the number went
 // unmet.
 pub use topo::{
-    MassMeasurement, MassProperties, MassPropsError, RoleNames, Settle, SettleVerdict, ShellRole,
-    SignNames, Stop, Unmet, VolumeEnclosure, mass_properties,
+    Budget, MassMeasurement, MassProperties, MassPropsError, Question, RoleNames, Settle,
+    SettleVerdict, ShellRole, SignNames, Stop, Unmet, VolumeEnclosure, mass_properties,
 };
 
 // --- 7. Tessellation and export -------------------------------
@@ -739,14 +741,14 @@ pub use editor_core::{NameTextError, StableName};
 // These are that door, curated as one group in `crate::select` (whose
 // module docs carry the worked examples).
 pub use crate::select::{
-    CONTACT_RECOURSE, CapEnd, Cmp, ContactFinding, ContactPair, ContactRefusal, CurveKind,
-    CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError, MeridianEnd,
-    NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole, PieceRun, Pose, ProfileEdgeRef,
-    ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg, RunLine, SEL_PLANE_DISTANCE,
-    SectionCircle, SegPat, SegTag, SelectRefusal, Selector, Sense, Side, SplitHalf, StepId,
-    SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices, attribute, denotation,
-    edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame, face_name, select,
-    select_where, vertex_position,
+    CONTACT_RECOURSE, CapEnd, Cmp, ContactFinding, ContactPair, ContactReach, ContactRefusal,
+    CurveKind, CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError,
+    MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole, PieceRun, Pose,
+    ProfileEdgeRef, ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg, RunLine,
+    SEL_PLANE_DISTANCE, SectionCircle, SegPat, SegTag, SelectRefusal, Selector, Sense, Side,
+    SplitHalf, StepId, SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices,
+    attribute, denotation, edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame,
+    face_name, select, select_where, vertex_position,
 };
 // The KERNEL query seat (`topo::query`): the same selection
 // vocabulary as a pure function of a `Body`, for the caller who holds

@@ -2,10 +2,13 @@
 id: extrude-strut-rule-has-three-homes-and-fixed-context-argument-lists
 kind: issue
 title: extrude's strut rule is spelled in three places and three functions carry the same fixed context as loose arguments
-status: open
+status: closed
 opened: 2026-09-08
 priority: P1
-cost: D
+cost: M
+closed: 2026-11-29
+pr: 7866
+branch: strut/extrude-strut-rule-one-home
 ---
 
 
@@ -72,3 +75,32 @@ and its prose (`work/blend/ambiguity-k-below-the-cap-rim-crossover.md`). The
 strut lane is untouched behaviour: neither half changes what `extrude`
 builds, and a context struct is a signature change across the file that wants
 its own review.
+
+## Closed
+
+2026-11-29, PR 7866.
+
+- **The rule's prose** has one statement, step 4 of
+  `crates/sweep/src/extrude.rs`'s module docs, rewritten against the
+  whole-wedge reading. `crates/sweep/src/lib.rs`'s bullets,
+  `SideWall::strut` and the strut arm point at it.
+- **The rule's code** has one home, `swept::rest_by_wedge` (read the
+  wedge, map a refusal through the caller's closure, store) and its
+  tail `swept::store_demanded`. Extrude's struts and cap rims and the
+  loft's `hinge_at_rest` call `rest_by_wedge`; the revolve's
+  `upgrade_intersection` calls `store_demanded` after its own
+  `dihedral_across` read.
+- **The fixed context** is one `SweepContext { sweep, place, top_place,
+  band, tol }`, built once in `extrude()`. It derives `top_place`, and
+  the normal from `place`. `sweep_loop`, `side_surface`,
+  `sweep_full_turn`, `extruded_strut_spec` and `upgrade_rim` take it,
+  and the three `too_many_arguments` allows are gone.
+- **The per-loop runs** are `swept::Collapsed`, which now carries
+  `canonical` beside `members`.
+- **Re-priced M:** this was a legacy D, and the work was a signature
+  change across the file.
+- **Filed:**
+  - the revolve's sibling:
+    `work/lathe/revolve-sweep-loop-carries-its-fixed-context-as-loose-arguments.md`;
+  - `describe_at_rest`'s second ask of the rule:
+    `work/topo/a-conventional-join-at-rest-re-asks-the-rule-its-caller-just-read.md`.

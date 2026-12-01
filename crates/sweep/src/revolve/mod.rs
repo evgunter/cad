@@ -217,9 +217,11 @@ pub struct Revolved<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> 
     /// The built body, the door's leaf ([`topo::AtRestPolicy::leaf`]:
     /// finished at `f64` and `Probe`, tier 2 alone at the box scalars);
     /// construction state (`Body<T>`)
-    /// inside the builders. A declared cusp joint (`.cusp()`) sweeps a
-    /// latitude rim at material wedge 0 (2π on a hole loop), which tier
-    /// 3 holds legal because its tangency is jet-determinate.
+    /// inside the builders. A cusp joint — the `.cusp()` door's, or a
+    /// raw-authored joint of the same shape — sweeps a latitude rim at
+    /// material wedge 0 (2π on a hole loop), which tier 3 holds legal
+    /// because its tangency is jet-determinate, read off the body: the
+    /// revolve reads no record of it.
     pub body: B,
     /// The solid.
     pub solid: SolidKey,
@@ -282,7 +284,7 @@ impl<T: topo::AtRestPolicy> Revolved<T, Body<T>> {
             scalar,
         } = self;
         Ok(Revolved {
-            body: T::leaf(body, tol)?,
+            body: T::leaf(topo::Built::of(body), tol)?,
             solid,
             shell,
             cavities,

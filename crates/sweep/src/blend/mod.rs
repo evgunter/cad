@@ -153,6 +153,7 @@ pub mod naming;
 mod open;
 pub(crate) mod reach;
 pub mod surgery;
+mod trihedron;
 
 use core::fmt;
 
@@ -163,13 +164,14 @@ use geom_core::{Band, BandError, Decide, Indeterminate, Margin, MarginDiag, Marg
 use topo::{EdgeKey, EntityId, FaceKey, VertexKey};
 
 pub use arms::{BlendArm, CornerBall, EdgeBlend, RimBlend};
-pub use band_end::{EndSection, Overrun, Turn, TurnRunOut};
+pub use band_end::{EndSection, Overrun, Turn, TurnMeet, TurnRunOut};
 pub use battery::{
     BatteryVerdict, BlendRequest, Convexity, ball_side, blend_sense, run_battery, run_battery_for,
 };
 pub use build::{Blended, Chamfered, Filleted, chamfer_edges, fillet_edges};
 pub use chain::{Chain, ChainClosure, Junction, Link};
 pub use naming::{BlendNaming, RimSide};
+pub use trihedron::Trihedron;
 
 /// **Which band a request grafts onto its edges.** The battery, the
 /// admission doors and the composition surgery are shared by both
@@ -1901,6 +1903,13 @@ pub enum BlendError {
         /// The finish's findings.
         findings: topo::NotFinished,
     },
+    /// **A contact record of the operand does not carry onto the
+    /// blended body** through the blend's lineage
+    /// ([`topo::ContactRecords::carried_through`]).
+    Carry {
+        /// The carry's refusal.
+        refusal: topo::CarryRefusal,
+    },
     /// **The surgery's OWN invariant did not hold** (D2 addendum row 4,
     /// announced instead of panicked): a carve step reached a state its
     /// own earlier steps rule out.
@@ -2112,6 +2121,7 @@ impl BlendError {
             | Self::NonpositiveSize { .. }
             | Self::SizeBeyondRange { .. }
             | Self::NotFinished { .. }
+            | Self::Carry { .. }
             | Self::RingClearance { .. }
             | Self::Op { .. }
             | Self::Join { .. } => None,
@@ -2351,6 +2361,7 @@ impl BlendError {
             Self::NotFinished { findings } => {
                 write!(f, "the blended body is not a finished body: {findings}")
             }
+            Self::Carry { refusal } => refusal.write_at_a_door(f),
             Self::SurgeryInvariant { at, detail } => write!(
                 f,
                 "{detail} — at {at}: the blend surgery contradicted its own earlier \
@@ -2620,6 +2631,7 @@ mod recourse_tests {
             BlendError::SizeBeyondRange { .. } => Recourse::None,
             BlendError::BodyNotIntact { .. } => Recourse::None,
             BlendError::NotFinished { .. } => Recourse::None,
+            BlendError::Carry { .. } => Recourse::Exactly(topo::CarryRefusal::RECOURSE),
             // The surgery's own invariant (row 4, announced).
             BlendError::SurgeryInvariant { .. } => Recourse::None,
             BlendError::Op { .. } => Recourse::None,

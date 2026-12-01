@@ -59,6 +59,8 @@ mod seam_region_common;
 
 #[path = "a_ball_and_rod_boolean_reads_what_its_doors_keep.rs"]
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
+#[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
+mod a_ball_resting_at_a_point_builds_its_closed_forms;
 #[path = "a_blend_leaves_a_smooth_edge_as_it_is.rs"]
 mod a_blend_leaves_a_smooth_edge_as_it_is;
 #[path = "a_blend_reads_the_wedge_through_the_one_fold.rs"]
@@ -79,6 +81,8 @@ mod a_cone_on_a_torus_meridian_in_every_order;
 mod a_cone_with_a_ball_or_a_cone_in_every_order;
 #[path = "a_conical_ended_football_revolves.rs"]
 mod a_conical_ended_football_revolves;
+#[path = "a_continuation_spends_its_budget_past_the_gates_rounds.rs"]
+mod a_continuation_spends_its_budget_past_the_gates_rounds;
 #[path = "a_corner_cut_on_a_far_wall_reads_its_sections_width.rs"]
 mod a_corner_cut_on_a_far_wall_reads_its_sections_width;
 #[path = "a_crossings_path_cut_in_is_made_only_where_its_closing_is_total.rs"]
@@ -119,6 +123,8 @@ mod a_keel_ring_in_an_elliptic_section;
 mod a_keel_tree_in_the_plane;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
+#[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
+mod a_lofted_cylinder_less_a_ball_holds_its_volume;
 #[path = "a_lofted_lens_blade_certifies_its_sign.rs"]
 mod a_lofted_lens_blade_certifies_its_sign;
 #[path = "a_lofts_chart_ends_read_as_placed.rs"]
@@ -506,6 +512,8 @@ mod verbs_offd;
 #[path = "verbs_shell.rs"]
 mod verbs_shell;
 
+#[path = "a_record_no_lane_reads.rs"]
+mod a_record_no_lane_reads;
 #[path = "a_thin_wall_bounds_the_band.rs"]
 mod a_thin_wall_bounds_the_band;
 #[path = "a_tiny_lune_on_a_wide_sphere_reads_its_own_extent.rs"]
@@ -602,6 +610,8 @@ mod blend_seam_split_rim;
 mod blend_tworims;
 #[path = "blend_value_decided_rows.rs"]
 mod blend_value_decided_rows;
+#[path = "bodies_that_touch_nowhere_hold_no_record.rs"]
+mod bodies_that_touch_nowhere_hold_no_record;
 #[path = "bool5r1_probes.rs"]
 mod bool5r1_probes;
 #[path = "census_reads_conic_records.rs"]
@@ -906,8 +916,8 @@ mod seam_vertex_sites;
 mod shell_cavity_embedded;
 #[path = "shell_general_door.rs"]
 mod shell_general_door;
-#[path = "strut_cover_on_cylinder_pairs.rs"]
-mod strut_cover_on_cylinder_pairs;
+#[path = "tangent_cover_on_cylinder_pairs.rs"]
+mod tangent_cover_on_cylinder_pairs;
 
 #[path = "run_walls_built.rs"]
 mod run_walls_built;
@@ -1254,6 +1264,9 @@ mod review_fillet_h6_r2_probes;
 #[path = "review_blend_k_rk_probes.rs"]
 mod review_blend_k_rk_probes;
 
+#[path = "a_rod_pair_fillets_its_cylinder_cylinder_creases.rs"]
+mod a_rod_pair_fillets_its_cylinder_cylinder_creases;
+
 #[path = "fillet_h7_transverse_cap.rs"]
 mod fillet_h7_transverse_cap;
 #[path = "fillet_h7_transverse_cap_interval.rs"]
@@ -1380,6 +1393,9 @@ mod wire_loft_end_profile_lift;
 
 #[path = "wedge_end_doors.rs"]
 mod wedge_end_doors;
+
+#[path = "edge_join_pair_loci.rs"]
+mod edge_join_pair_loci;
 
 #[path = "a_knife_edge_fillet_builds_where_its_ball_is_defined.rs"]
 mod a_knife_edge_fillet_builds_where_its_ball_is_defined;

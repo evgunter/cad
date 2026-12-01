@@ -518,6 +518,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "NodeUnbuilt (an edge along a branch)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::EdgeAlongBranch(topo::Operand::A),
+            },
+        ),
+        (
             "NonFiniteSectorChord",
             BooleanError::NonFiniteSectorChord {
                 vertex: VertexKey::default(),
@@ -696,6 +704,15 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             BooleanError::RimCuspArmUnbuilt {
                 pair: declaration,
                 wedge: WedgeEnd::Slit,
+            },
+        ),
+        (
+            "RimOverlapArmUnbuilt",
+            BooleanError::RimOverlapArmUnbuilt {
+                faces: [
+                    (topo::FaceKey::default(), SurfaceKind::Cylinder),
+                    (topo::FaceKey::default(), SurfaceKind::Torus),
+                ],
             },
         ),
         (

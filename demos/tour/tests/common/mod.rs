@@ -2,4 +2,4 @@
 
 pub mod cap_corner;
 pub mod census;
-pub mod rim_select;
+pub mod revolved_rims;

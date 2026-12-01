@@ -70,6 +70,11 @@ impl<T: Real> Link<T> {
             .then(|| self.blend.trims(self.face_a == face).0)
     }
 
+    /// **This link's two supports**, `face_a` then `face_b`.
+    pub(crate) fn supports(&self) -> [FaceKey; 2] {
+        [self.face_a, self.face_b]
+    }
+
     /// **This link's support across from `face`**: the other of its two
     /// supports when `face` is one, `face_a` otherwise.
     pub(crate) fn across(&self, face: FaceKey) -> FaceKey {
@@ -98,7 +103,12 @@ pub enum ChainClosure {
 }
 
 /// A junction of a chain: the vertex at which two consecutive links
-/// meet, with the two links that meet there.
+/// meet, with the two links that meet there. Predicate 4 decides each
+/// one a turn, where the chain breaks, or tangent; a tangent one is a
+/// joint, one band over one support pair (`battery::JointVerdict`), or
+/// a band passing between links on different supports, whose shape
+/// `blend::junction` reads and which the open band admits as an
+/// `admit::HostJunction`.
 ///
 /// The links are carried BY POSITION in [`Chain::links`]' order, read
 /// off the walk that found them incident to the vertex — so the check
