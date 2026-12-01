@@ -33,9 +33,14 @@ fn authored(bench: &asm::Bench, label: &str, tol: Tol) -> (DocSession, PathBuf) 
 /// `path` opened in a fresh session, landed, and the open's outcome.
 fn open_fresh(path: &Path, tol: Tol) -> (DocSession, OpOutcome) {
     let mut session = DocSession::inline(Doc::empty_derived("saved-layout-boot", tol), tol);
-    let outcome = session.perform(SessionOp::Open(path.to_path_buf()));
+    let mut outcome = session.perform(SessionOp::Open(path.to_path_buf()));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
+    // The frames are judged at the first landing (`take_landed_layout`):
+    // what the open came to is both.
+    for landed in session.take_landed_layout() {
+        outcome.layout.dropped.extend(landed.dropped);
+    }
     (session, outcome)
 }
 
@@ -144,8 +149,10 @@ fn two_inserted_parts_and_a_free_move_reopen_drawn_apart() {
     assert_eq!(
         fork_session
             .display()
-            .saved_frames(fork_session.committed_doc()),
-        reopened.display().saved_frames(reopened.committed_doc()),
+            .saved_frames(fork_session.committed_doc(), &session.run_standing()),
+        reopened
+            .display()
+            .saved_frames(reopened.committed_doc(), &session.run_standing()),
         "the fork reopens drawn as the original"
     );
 }
@@ -162,7 +169,11 @@ fn a_document_saved_without_a_layout_opens_at_the_identity() {
     let bench = asm::bench("saved-layout-none", tol);
     let (api, opened) = open_fresh(&bench.asm_path, tol);
     assert_eq!(opened.layout, LayoutReport::default(), "nothing said");
-    assert!(api.display().saved_frames(api.committed_doc()).is_empty());
+    assert!(
+        api.display()
+            .saved_frames(api.committed_doc(), &viewer::world::RunStanding::healthy())
+            .is_empty()
+    );
 
     let (mut session, path) = authored(&bench, "cleared", tol);
     assert!(
@@ -182,7 +193,7 @@ fn a_document_saved_without_a_layout_opens_at_the_identity() {
     assert!(
         reopened
             .display()
-            .saved_frames(reopened.committed_doc())
+            .saved_frames(reopened.committed_doc(), &session.run_standing())
             .is_empty()
     );
 }
@@ -479,7 +490,7 @@ fn a_layout_is_read_by_the_preferences_posture() {
         assert!(
             reopened
                 .display()
-                .saved_frames(reopened.committed_doc())
+                .saved_frames(reopened.committed_doc(), &session.run_standing())
                 .is_empty(),
             "{why}: nothing restored"
         );
