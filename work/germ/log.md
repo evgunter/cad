@@ -2387,3 +2387,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - the test helper's bound fixed (the E0277 hosted saw on c3c6f2295);
   - the two rows put in the slow set, with the gate rule cited.
   - Hosted: lint and test (app) are green, and sym/tools fail on main's reds. The lane reads the earlier lint red as the E0277 compile failure under `--all-targets`; I accept that. Waiting on test (kernel).
+- 2026-12-01 22:10 — **U4c fix pass frozen** at `8c6c338b0b`. F1–F8 are in the ledger; mutants M19, M20, M22, M23 and M10 are red.
+  - The m10 re-take holds main's die move plus the branch's 152 contained points. The boss_union row is re-pinned to 1.0 and the golden regenerated.
+  - The 1e-12 reds are main's.
+  - **Confirmation dispatched** to the same Fable reviewer.
+  - An FYI comment on PR 7818 tells Ev about the C5 lever correction (a formula error; the ruling is unchanged) and the boss_union surfaced fact. Not titled `[ev]`: there is no question.
