@@ -8645,12 +8645,16 @@ const STEEP_CUT_BELOW: SplitCone = ((1.0, 0.0, 1.0), (0.75, 0.7, 8.0 * 0.53), fa
 /// [`a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim`]
 /// hold without the cone's line corner once that return splits, by the
 /// wall's carrier over the base's own corner; the day it is fixed they
-/// hold without the unit. This body does not: with no line corner it
-/// runs out of depth as built at `f64`, the return in or switched to a
-/// split (measured, with its census solid in
-/// `reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces`,
-/// where it is one of the two of 1,243 that need the corner so). Red
-/// with no line arm on a cone.
+/// hold without the unit. Four of these eight do not, the legs as built
+/// and a hundred units out at either scalar: with no line corner each
+/// runs out of depth, the return in or switched to a split, and so it
+/// does with the corner's rectangle put on the rim's other side, which
+/// no leg of the base cuts at `f64` notices. The legs turned and
+/// mirrored are `Embedded` without the unit. Measured; the body as built
+/// is the census solid of
+/// `reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces`
+/// that, of 1,243, needs the corner so (it is counted there twice). Red
+/// with no line arm on a cone, and with the rectangle's side exchanged.
 ///
 /// Finer than `1e-11` the `Interval` legs are held to what they read at
 /// `1e-12` ([`Fine`]): as built and far out refused `Departure`, turned
