@@ -954,7 +954,7 @@ pub use crate::fixture::{head, head_at};
 /// the picture draws ([`viewer::world::drawn_nodes`]).
 pub fn drawn_copies(doc: &Doc<ProfileProgram>) -> Vec<RecipeNodeId> {
     let placements = doc.placements();
-    viewer::world::drawn_nodes(doc)
+    viewer::world::drawn_nodes(doc, &viewer::world::RunStanding::healthy())
         .into_iter()
         .filter(|node| placements.contains(node))
         .collect()
@@ -1430,4 +1430,19 @@ pub fn placed_by(session: &mut DocSession, op: SessionOp) -> RecipeNodeId {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     outcome.made.expect("a Place makes its placement")
+}
+
+/// **The `⊔` the product slot of `session`'s committed document reads**:
+/// the node defining the slot's variable.
+pub fn product_assemble(session: &DocSession) -> RecipeNodeId {
+    let doc = session.committed_doc();
+    let product = doc.product().expect("the document has a product");
+    let node = doc
+        .operation_of(product)
+        .expect("an operation defines the product");
+    assert!(
+        matches!(doc.node(node), Some(Node::Assemble { .. })),
+        "the product is a ⊔"
+    );
+    node
 }

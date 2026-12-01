@@ -319,7 +319,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
         |label: String, node| Offer::commit(label, SessionOp::AddToProduct { node, body: None });
     match fault.kind() {
         ProductErrorKind::EmptyProduct | ProductErrorKind::StrandedProduct => {
-            let picture = crate::world::Picture::of(doc);
+            let picture = crate::world::Picture::of(doc, current.run_standing());
             picture
                 .nodes()
                 .into_iter()

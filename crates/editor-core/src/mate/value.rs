@@ -1806,7 +1806,7 @@ pub(crate) fn selection_reach<T: SolveScalar>(
         .fold(foot.norm_squared(), |sum, s| sum + s.powi(2))
         .sqrt()
         .upper();
-    3f64.sqrt() * geom_core::Lever::<f64>::session_box().length() + origin
+    geom_core::tolerance::session_box_reach_from(origin)
 }
 
 /// **A datum's chart, undecided** (D10 `[placement.datums]`): the mate
@@ -2087,6 +2087,44 @@ mod tests {
     use crate::node::{ConstraintId, RecipeNodeId};
     use geom_core::linalg::{Affine3, Point3, UnitVec3, Vec3};
     use geom_core::predicate::Band;
+
+    /// **A selected face chart's pole band is levered at the session
+    /// box's reach about the frame's origin**: a face 5 m off the origin,
+    /// its outward normal tilted `δ` off the frame's `−z`, refuses
+    /// backwards where `δ` times the arm is within the band's escalation,
+    /// and selects past it. The arm is the box's far corner from the
+    /// frame's origin plus the face's own distance, `√3·E + 5 + 5`. At
+    /// seven zero-thresholds over that arm the chart refuses, and at
+    /// fourteen it selects. Red against the box's reach read at half (the
+    /// band then ends near five), and at twice (it reaches past fourteen).
+    #[test]
+    fn a_selected_charts_pole_band_is_levered_at_the_session_boxs_reach() {
+        let band = Band::linear(geom_core::Tol::witness()).expect("a band");
+        let offset = 5.0;
+        let arm = geom_core::tolerance::session_box_reach_from(offset) + offset;
+        let select = |k: f64| {
+            let delta = k * band.zero() / arm;
+            let normal = UnitVec3::checked(Vec3::new(delta.sin(), 0.0, -delta.cos()));
+            super::FaceChart::new(
+                crate::pose::PoseValue::Plane { normal, offset },
+                Orientation::IDENTITY,
+                (0.0, None),
+                [0.0, 0.0],
+            )
+            .select(band)
+            .map(|_| ())
+        };
+        assert!(
+            matches!(
+                select(7.0),
+                Err(crate::NodeErrorKind::PoseDegenerate {
+                    construction: crate::pose::PoseConstruction::FaceChartBackwards { .. }
+                })
+            ),
+            "within the band about the pole the selection refuses"
+        );
+        assert!(select(14.0).is_ok(), "past the band it selects");
+    }
 
     /// **On axes that lie in what the mate leaves, the sum of the slides
     /// is the copy's origin measured along them, bit for bit**: a rest on

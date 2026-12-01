@@ -5208,20 +5208,41 @@ class Settle:
         "empty_contains"`)."""
     @staticmethod
     def resolution(length: Length) -> Settle:
-        """Each face refined until its enclosure spans at most `length`
-        of mean boundary displacement — the predicate of a caller that
-        wants the number. Decides nothing and is recorded nowhere. A
-        length finer than the tolerance raises (`measure_refusal ==
+        """The measured surface refined until its enclosure spans at
+        most `length` of mean boundary displacement over the surface as
+        a whole — the predicate of a caller that wants the number.
+        Decides nothing and is recorded nowhere. A length finer than the
+        tolerance raises (`measure_refusal ==
         "resolution_finer_than_eps"`)."""
+    def within(self, budget: float) -> Question:
+        """The question this predicate is asked as, spending at most
+        `budget` readings of the measured surface to resolve it. A
+        reading is every face's first round, and every measurement
+        door here continues a quadrature the validity gate already ran
+        (`Body.mass_properties`, `Body.validate_geometric_measured`,
+        `StepImport.measure`), so the budget is spent past the rounds
+        the gate ran: `within(1.0)` already refines. It refines where
+        the enclosure is widest. There is no default. A budget under one
+        reading raises (`measure_refusal == "budget"`)."""
+
+class Question:
+    """A measurement's question: its predicate and the budget its
+    caller states with it, in readings of the measured surface
+    (`Settle.within`). Every measurement door takes one. Frozen."""
+
+    @property
+    def settle(self) -> Settle: ...
+    @property
+    def budget(self) -> float: ...
 
 class MassMeasurement:
     """What a measurement reached: the narrowest enclosure, why it
     stopped, and what a deciding predicate decided.
 
-    `stop` is `"settled"` (a deciding predicate settled), `"met"` (every
-    face met the resolution), `"floor"` (refinement stopped paying short
-    of the question), `"wall"` (a face short of the question reached the
-    work wall) or `"band"` (the enclosure lies wholly in the predicate's
+    `stop` is `"settled"` (a deciding predicate settled), `"met"` (the
+    measured surface met the resolution), `"floor"` (refinement stopped
+    paying short of the question), `"wall"` (the question's budget ran
+    out) or `"band"` (the enclosure lies wholly in the predicate's
     band): `topo::Stop`'s variants, in order. `verdict` is the
     `SettleVerdict` a deciding predicate settled on, spelled as its words:
     `"outer"` or `"void"` for `Settle.sign()`, a bool for
@@ -5251,31 +5272,41 @@ class Body:
     one body and pairing it with another is the mistake the tier-3′
     contract exists to refuse."""
 
-    def mass_properties(self, settle: Settle) -> MassMeasurement:
-        """Volume and area enclosures of a FINISHED body under `settle`,
-        and why the measurement stopped.
+    def mass_properties(self, question: Question) -> MassMeasurement:
+        """Volume and area enclosures of a FINISHED body under
+        `question`, and why the measurement stopped.
 
         The measurement reads a body that passes tier 3, so this IS
-        `validate_geometric_measured(settle)`: the gate runs, and its
-        own certified quadrature, continued under `settle`, is the
+        `validate_geometric_measured(question)`: the gate runs, and its
+        own certified quadrature, continued under `question`, is the
         answer — one quadrature. A body tier 3 refuses raises
         `ValidationError` (`door == "validate_geometric"`, its findings
         as that door reports them) instead of being measured. A
         resolution the quadrature cannot reach is not a refusal: the
         `MassMeasurement`'s `stop` is `"floor"` or `"wall"`, and its
-        enclosure is the bracket it reached."""
+        enclosure is the bracket it reached.
+
+        The question is a continuation: the gate already read the
+        surface, so `budget` readings are spent past the gate's rounds,
+        and `within(1.0)` already refines. A budget under one reading
+        raises before the gate runs."""
     def validate(self) -> None: ...
     def validate_closed(self) -> None: ...
     def validate_geometric(self) -> None: ...
-    def validate_geometric_measured(self, settle: Settle) -> MassMeasurement:
-        """Tier 3 and a measurement under `settle`, in ONE certified
+    def validate_geometric_measured(self, question: Question) -> MassMeasurement:
+        """Tier 3 and a measurement under `question`, in ONE certified
         quadrature.
 
         Check 7 IS a certified quadrature, and a measurement after it
         would start another from round 0. This door keeps the
         certificate the gate decided the sign on and continues that
-        quadrature under `settle`. `mass_properties(settle)` is this
+        quadrature under `question`. `mass_properties(question)` is this
         door.
+
+        The question is a continuation: the gate already read the
+        surface, so `budget` readings are spent past the gate's rounds,
+        and `within(1.0)` already refines. A budget under one reading
+        raises before the gate runs.
 
         A measurement that cannot be made raises `ValidationError` with
         `reason == "mass_properties_failed"` and `measure_refusal`
@@ -5283,10 +5314,10 @@ class Body:
         `"null_scaffold_edge"`, `"no_outline"` (a face whose outline is a
         single vertex) or `"band"` (no enclosure),
         `"poisoned"` (the predicate's margin could not be read),
-        `"resolution_finer_than_eps"`, `"empty_contains"` (a
-        `Settle.contains` whose `lo` is above its `hi`), or
-        `"undecided"`: a deciding
-        predicate still undecided where no face can refine, which
+        `"resolution_finer_than_eps"`, `"budget"` (a budget under one
+        reading), `"empty_contains"` (a `Settle.contains` whose `lo` is
+        above its `hi`), or `"undecided"`: a deciding predicate still
+        undecided where the question can refine no further, which
         carries `volume`, the enclosure's ends `(lo, hi)` read outward,
         and `stop`, `"wall"` or `"floor"`."""
     def validate_pseudomanifold(self) -> None:
@@ -5448,10 +5479,14 @@ class ImportReport:
 
     @property
     def body(self) -> Body: ...
-    def measure(self, settle: Settle) -> MassMeasurement:
-        """The body measured under `settle` through the gate's
+    def measure(self, question: Question) -> MassMeasurement:
+        """The body measured under `question` through the gate's
         certificate. Raises as `Body.validate_geometric_measured`'s
-        measurement does."""
+        measurement does.
+
+        The question is a continuation: the import's gate already read
+        the surface, so `budget` readings are spent past its rounds, and
+        `within(1.0)` already refines."""
     @property
     def eps_in(self) -> float: ...
     @property
