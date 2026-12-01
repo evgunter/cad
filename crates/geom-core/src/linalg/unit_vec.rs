@@ -832,19 +832,21 @@ impl<T: Real> UnitVec3<T> {
     /// axis enters [`RigidMotion::squared_about_stated`](super::RigidMotion::squared_about_stated)
     /// through where the caller holds it as a bare vector it made unit (a
     /// squared normal, the cross of a square pair, a rigid map's image).
-    /// Nothing is decided, and nothing is poisoned that squaring would
-    /// not poison:
+    /// Nothing is decided. It is [`UnitVec3::checked`]'s measurement with
+    /// one false poison removed:
     ///
     /// - certified points of a plain enclosure ([`Real::stated_point`])
     ///   that state a direction unit within its own rounding
     ///   ([`UnitVec3::stated`]) are kept as the points, so the frame door
     ///   reads them as it reads any stated direction;
-    /// - elsewhere a direction unit to rounding keeps its bits, as
-    ///   [`UnitVec3::checked`] keeps them;
-    /// - and any other is squared ([`UnitVec3::squared`]): at a point
-    ///   scalar one past `√ε`, and at an enclosure kind a box whose
-    ///   bracket of `v·v − 1` misses zero, which a point box of a rounded
-    ///   unit vector sometimes is and which `checked` would poison.
+    /// - a direction unit to rounding keeps its bits, and one past its
+    ///   rounding but within `√ε` is squared, as `checked` does;
+    /// - at an enclosure kind, a box whose bracket of `v·v − 1` misses
+    ///   zero but stands within `√ε` of it is squared, where `checked`
+    ///   poisons it: a point box of a rounded unit vector sometimes is
+    ///   one;
+    /// - and one past `√ε` is poison, as `checked` makes it, so a vector
+    ///   not unit by a bug is not squared silently.
     #[must_use]
     pub fn held(v: Vec3<T>) -> Self {
         let stated = || {
@@ -854,11 +856,28 @@ impl<T: Real> UnitVec3<T> {
                 v.z.stated_point()?,
             ))
         };
-        if stated().is_some() || matches!(Self::measured(v), Measured::Kept) {
-            Self(v)
-        } else {
-            Self::squared(v)
+        if stated().is_some() {
+            return Self(v);
         }
+        match Self::measured(v) {
+            Measured::Kept => Self(v),
+            Measured::Squared => Self::squared(v),
+            Measured::Refuted if Self::bracket_within_reach(v) => Self::squared(v),
+            Measured::Refuted => Self::poisoned(),
+        }
+    }
+
+    /// Whether an enclosure's bracket of `v·v − 1` stands within
+    /// [`SQUARING_REACH`] of zero, its ends finite; `false` at a point
+    /// scalar, whose own measure already squares within the reach.
+    fn bracket_within_reach(v: Vec3<T>) -> bool {
+        if !matches!(T::WITNESS, crate::Witness::Exact) {
+            return false;
+        }
+        let Some((lo, hi)) = (v.dot(v) - T::one()).told_reading().ends() else {
+            return false;
+        };
+        lo.is_finite() && hi.is_finite() && lo <= SQUARING_REACH && -SQUARING_REACH <= hi
     }
 }
 
@@ -1286,11 +1305,13 @@ mod interval_tests {
     /// the point box bit for bit, where [`UnitVec3::checked`] poisons
     /// some (a point box of a rounded unit vector whose bracket of
     /// `v·v − 1` misses zero; asserted, so the row keeps its reach). At
-    /// `f64` a direction unit to rounding keeps its bits, and one past
-    /// `√ε` is squared, not poisoned. Red against `held` spelled as
-    /// `checked`.
+    /// `f64` a direction unit to rounding keeps its bits, and one past its
+    /// rounding within `√ε` is squared. One `1e-3` off unit, at `f64` and
+    /// as a point box, is poison, as `checked` makes it: a vector not unit
+    /// by a bug is not squared silently. Red against `held` spelled as
+    /// `checked`, and against `held` squaring whatever it refutes.
     #[test]
-    fn a_held_direction_keeps_a_stated_point_and_squares_the_rest() {
+    fn a_held_direction_keeps_a_stated_point_and_poisons_one_off_unit() {
         let bits =
             |v: Vec3<Interval>| [v.x, v.y, v.z].map(|x| (x.lo().to_bits(), x.hi().to_bits()));
         let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
@@ -1322,10 +1343,22 @@ mod interval_tests {
                 UnitVec3::held(unit).get().same_bits(unit),
                 "f64, unit to rounding: its bits, at {unit:?}"
             );
-            let long = w * 3.0;
+            let near = unit * (1.0 + 1e-10);
             assert!(
-                UnitVec3::held(long).get().same_bits(long.normalize()),
-                "f64, past the squaring's reach: squared, at {long:?}"
+                UnitVec3::held(near).get().same_bits(near.normalize()),
+                "f64, past rounding within √ε: squared, at {near:?}"
+            );
+            let off = unit * (1.0 + 1e-3);
+            assert!(
+                UnitVec3::held(off).get().x.is_nan(),
+                "f64, 1e-3 off unit: poison, at {off:?}"
+            );
+            assert!(
+                UnitVec3::held(off.map(Interval::from_f64))
+                    .get()
+                    .x
+                    .is_poison(),
+                "a point box 1e-3 off unit: poison, at {off:?}"
             );
         }
         assert!(
