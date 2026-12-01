@@ -24035,3 +24035,50 @@ mod parallel_reading_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod edge_halves_rows {
+    use geom_core::Tol;
+
+    /// **A point inside a line edge reads each half at its own reach**
+    /// (the census's cone at an edge, `super::edge_halves`): a quarter
+    /// along a box's edge, the half toward the edge's far end reaches
+    /// three quarters of it and the other a quarter, where the whole edge
+    /// read from the point would give both the farther.
+    #[test]
+    fn a_point_inside_a_line_edge_reads_each_half_at_its_own_reach() {
+        let (body, _, _) = crate::test_support_fixtures::box_with_a_lone_ring(Tol::witness());
+        let point = |v| {
+            body.get_vertex(v)
+                .and_then(|d| body.get_point(d.point))
+                .copied()
+        };
+        let (e, (a, b)) = body
+            .edges
+            .keys()
+            .find_map(|e| {
+                let curve = body.edge(e)?.certified()?;
+                curve.carrier().as_line()?;
+                let (va, vb) = body.edge_vertices(e)?;
+                Some((e, (point(va)?, point(vb)?)))
+            })
+            .expect("a box has a line edge");
+        let curve = body.edge(e).unwrap().certified().unwrap();
+        let (t0, t1) = curve.params();
+        let q = a + (b - a) * 0.25;
+        let t = curve
+            .carrier()
+            .param_near(q, geom::mid_param(t0, t1))
+            .unwrap();
+        let (to_t1, to_t0) = super::edge_halves(&body, e, t, q).unwrap();
+        let len = (b - a).norm();
+        let reach = |r: geom_brep::EdgeReach<f64>| r.outside_the_arm().above().length() / len;
+        assert!(
+            (reach(to_t1) - 0.75).abs() < 1e-9 && (reach(to_t0) - 0.25).abs() < 1e-9,
+            "the halves reach {} and {} of the edge",
+            reach(to_t1),
+            reach(to_t0)
+        );
+    }
+}

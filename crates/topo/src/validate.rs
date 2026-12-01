@@ -15358,6 +15358,24 @@ mod tests {
         assert_eq!(wedge_holds(n, a, b, d, band), Ok(true));
     }
 
+    /// **A cusp is not read**: two bounds leaving along one ray (the
+    /// turn between them Zero, the two along each other) hold no
+    /// direction, whichever side it leaves on; first order cannot order
+    /// them, and tier 3 leaves such a corner silent.
+    #[test]
+    fn a_cusp_holds_no_direction() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let (a, b) = (lv(dir(0.0)), lv(dir(0.0)));
+        for deg in [10.0, 90.0, 180.0, 270.0] {
+            assert_eq!(
+                wedge_holds(n, a, b, lv(dir(deg)), band),
+                Ok(false),
+                "{deg}°"
+            );
+        }
+    }
+
     /// **Tier 3's wedge reads first order only, each side at its own
     /// reach** (the review's probes of the departure unit, at the merge
     /// base's outcomes). A corner of two line sides reaching 1e-3 at
