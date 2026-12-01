@@ -187,10 +187,13 @@ mod driven {
         );
         let (doc, _) = driver.session().landed_pair().expect("landed");
         // Each revolve lands unplaced and is drawn itself.
-        let copies: Vec<_> = viewer::world::drawn_nodes(doc)
-            .into_iter()
-            .filter(|&node| matches!(doc.node(node), Some(pncad::document::Node::Revolve { .. })))
-            .collect();
+        let copies: Vec<_> =
+            viewer::world::drawn_nodes(doc, &viewer::world::RunStanding::healthy())
+                .into_iter()
+                .filter(|&node| {
+                    matches!(doc.node(node), Some(pncad::document::Node::Revolve { .. }))
+                })
+                .collect();
         assert_eq!(copies.len(), 2, "both revolves are drawn: {said:#?}");
         let index = driver
             .index()

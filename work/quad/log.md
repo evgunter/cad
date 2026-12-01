@@ -486,3 +486,13 @@ PR 5568's fix pass.
   - **Closed** the P0 `main-red-rustdoc-redundant-link-in-quad-patch-rs`: fixed on main already, rustdoc green on nightly 46228948040.
   - **Slate:** P0 `a-rational-spline-face-with-a-general-row-has-no-volume-lane` (H); P1 `a-ball-and-cylinder-results-volume-is-a-fifth-of-the-boolean` (M); P1 `the-measurement-spends-a-question-budget-widest-first` (H). All three dispatched at once; they are coupled through `run.rs`'s round schedule, so each brief names the other two.
   - **Review tiers:** the rational trimmed arm — DUAL (two Opus): a new certified remainder for a quotient integrand is especially tricky logic. Ball × cylinder — single FULL: a cost change to a certified schedule, where a coarser first round must not loosen what the gate certifies. Widest-first — DUAL (two Opus), as its row says: architectural, broad impact.
+- 2026-11-30 — **Widest-first lane: PR 7884 open** (`quad/widest-first`, implementer lane).
+  - **Built:** `[tolerance.measure]` as ruled on 6102.
+    - One budget per question; the reading counts.
+    - `Budget::readings` at the doors, Rust and Python.
+    - Widest-first over knot-span cells.
+    - Resolution over the whole surface.
+    - `KERNEL_QUESTION_WORK = 64e6`.
+  - **Acceptance:** the torus whole against its 162 tiles, same work; the 12+12 rows at 1e-12 in 43 s and 51 s.
+  - **Filed:** one-cell lanes cut-dependent (P2); the extent gate asked by no walk (P3); a BOXFINISH main red (census).
+

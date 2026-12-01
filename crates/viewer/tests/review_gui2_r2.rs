@@ -1741,6 +1741,7 @@ fn a_part_whose_ids_do_not_pair_with_its_patches_is_refused() {
                 probe: None,
                 placed: None,
                 outside: false,
+                stand_in: false,
             }],
             delta(),
         );
@@ -1764,6 +1765,7 @@ fn a_part_whose_ids_do_not_pair_with_its_patches_is_refused() {
                 probe: None,
                 placed: None,
                 outside: false,
+                stand_in: false,
             }],
             delta()
         )
