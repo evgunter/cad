@@ -97,9 +97,9 @@ M = [
         (W, "    if crate::cover::holds_points(&cover, points, band) {",
          "    if true || crate::cover::holds_points(&cover, points, band) {")], [TW]),
     ("pole_cap_turn", [
-        (C, "Surface::Sphere { .. } | Surface::Torus { .. } => surface.cover().ok(),",
-         "Surface::Sphere { .. } | Surface::Torus { .. } => None,")], [SW]),
-    ("turn_minted_above_none", [(D, "        .filter(held)\n", "        .filter(|_| false)\n")], [SW]),
+        (C, "Surface::Torus { .. } => surface\n            .cover()\n            .ok()\n",
+         "Surface::Torus { .. } => None::<Cover<T>>\n")], [SW]),
+    ("turn_minted_above_none", [(D, "&points, band)\n        .map(", "&points, band)\n        .filter(|_| false)\n        .map(")], [SW]),
     ("turn_stored_above_none", [(D, "            above: read.above_now(),", "            above: None,")], [SLIT]),
     ("r1_turn_on_mark_below_only", [(D, TURN_REFUSED, "        Err(_) => Err(stop),")], [TW, SLIT]),
     ("r1_nearer_takes_the_farther_above", [(D, "(Some(a), Some(b)) => Some(a.min(b)),",
