@@ -660,7 +660,10 @@ pub fn plane_sphere_blend<T: Decide>(
         },
         spine_curvature: T::one() / s,
         trim_a: (
-            Curve3::circle(spine_center + n * signed, n, s, u_ref),
+            Curve3::Circle(geom::Circle::new(
+                frame.with_origin(spine_center + n * signed),
+                s,
+            )),
             // The plane's setback: the POSITIVE displacement of the
             // trimline from the rim in every quadrant (`s < rim` on the
             // inner offset, `s > rim` on the outer — function docs),
@@ -669,7 +672,10 @@ pub fn plane_sphere_blend<T: Decide>(
             sided(side, rim - s),
         ),
         trim_b: (
-            Curve3::circle(sphere_trim_c, n, sphere_trim_r, u_ref),
+            Curve3::Circle(geom::Circle::new(
+                frame.with_origin(sphere_trim_c),
+                sphere_trim_r,
+            )),
             (con_pt - rim_pt).norm(),
         ),
     })
@@ -1256,8 +1262,7 @@ impl<T: Real> Meridian<T> {
     /// sheet. A centre that has crossed the axis (`s < 0`) sweeps the same
     /// circle as one at `|s|` on the rim's side, so the band surface is
     /// the torus of major radius `|s|` with its seam turned to the
-    /// centre's side (`u_ref` along the centre's own radial,
-    /// [`ring_radius`]): the point set the signed form would trace, in the
+    /// centre's side (`u_ref` along the centre's own radial): the point set the signed form would trace, in the
     /// ring convention's terms, its chart point `(u, π − v)` the signed
     /// form's `(u, v)`. The trimlines are their circles the same way, of
     /// radius the contact's distance from the axis with the seam turned to
@@ -1284,11 +1289,16 @@ impl<T: Real> Meridian<T> {
         let s = (center - self.axis().origin).dot(radial);
         // The setback is the EUCLIDEAN displacement of the trimline from
         // the rim, the metric predicate 2 measures face extents in.
+        // Each trimline is the sheet's frame at its level, half turned
+        // where its contact has crossed the axis, of radius the contact's
+        // distance from it.
         let trim = |t: SupportTrace<T>| {
             let q = t.contact(center, radius);
-            let (rho, toward) = ring_radius((q - self.axis().origin).dot(radial), radial);
+            let x = (q - self.axis().origin).dot(radial);
+            let at = self.placed(level(q));
+            let seamed = RigidMotion::select_le_zero(T::zero() - x, at, at.half_turned());
             (
-                Curve3::circle(level(q), self.axis().dir.get(), rho, toward),
+                Curve3::Circle(geom::Circle::new(geom::Frame::of_motion(&seamed), x.abs())),
                 (q - self.rim).norm(),
             )
         };
@@ -1308,16 +1318,6 @@ impl<T: Real> Meridian<T> {
             trim_b: trim(b),
         }
     }
-}
-
-/// **A signed radial coordinate `x` as the ring convention stores a
-/// circle about the axis**: its distance `|x|` from the axis, and
-/// `radial` turned to its side, the seam's direction. A circle of signed
-/// radius `x` seamed along `radial` and one of radius `|x|` seamed along
-/// the returned direction are one parametrisation
-/// ([`Meridian::blend`]'s spine and trimlines).
-fn ring_radius<T: Real>(x: T, radial: Vec3<T>) -> (T, Vec3<T>) {
-    (x.abs(), radial * x.unit_sign())
 }
 
 /// **The cross-section of a ruled pair** at one point of the common
@@ -1696,9 +1696,14 @@ pub fn chamfer_frustum<T: Real>(
     let g_r = g.dot(radial);
     let rho_a = (foot_a - axis.origin).dot(radial);
     let apex = foot_a - g * (rho_a / g_r);
+    // Each trimline is the sheet's frame at the foot's level, of radius
+    // the foot's radial coordinate.
     let trim = |q: Point3<T>| {
         (
-            Curve3::circle(axis.foot(q), k.get(), (q - axis.origin).dot(radial), radial),
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::of_motion(&sheet.placed(axis.foot(q))),
+                (q - axis.origin).dot(radial),
+            )),
             distance,
         )
     };
