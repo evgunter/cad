@@ -245,6 +245,10 @@ pub enum RadiusMint {
     Convention,
     /// `geom_brep::offset_surface`: the realized radius `radius + d`.
     Offset,
+    /// `sweep`'s revolve, classifying a profile vertex against the axis:
+    /// its radial coordinate, a cylinder wall's radius where it is
+    /// decided positive.
+    RevolveVertex,
 }
 
 impl RadiusMint {
@@ -254,6 +258,7 @@ impl RadiusMint {
         RadiusSite(match self {
             Self::Convention => "surface_radius_positive",
             Self::Offset => "offset_radius_floor",
+            Self::RevolveVertex => "axis_vertex_radius",
         })
     }
 }

@@ -328,6 +328,26 @@ impl<T: Real> TrimShape<T> {
     }
 }
 
+/// **A corner ball's radius as its sphere holds it**: the ball's size
+/// decided positive on the run's band, at the corner `at`.
+///
+/// # Errors
+///
+/// [`super::BlendError::BallRadius`] where the band does not decide it
+/// positive.
+pub(crate) fn ball_radius<T: geom_core::Decide>(
+    radius: geom_core::Size<T>,
+    at: topo::EntityId,
+    band: geom_core::Band,
+) -> Result<geom::Radius<T>, super::BlendError> {
+    geom::Radius::of_size(radius, geom::RadiusMint::Convention.site(), band).map_err(|not| {
+        super::BlendError::BallRadius {
+            at,
+            source: not.escalation(band),
+        }
+    })
+}
+
 /// A pair in support order: the FIRST support's first when
 /// `first_is_a`, else the second's. The one home of that selection,
 /// for a record's trims and a minted band's alike.
@@ -368,6 +388,9 @@ pub enum Unminted {
     /// A size the battery passed is no size: a trim circle's radius past
     /// the float range, or exactly zero.
     Size(ArmRefusal),
+    /// A band cylinder's radius, the ball's, is not decided positive on
+    /// the run's band ([`geom::Radius::of_size`]).
+    Ball(geom_core::Indeterminate),
     /// A torus band handed no spine-regularity token, or one that does
     /// not certify the record's own spine, tube and band; or a band with
     /// no circular spine handed one. Only a caller that skipped or
@@ -386,13 +409,18 @@ impl<T: Real> ArmRecord<T> {
     /// # Errors
     ///
     /// [`Unminted::Size`] for a trim circle whose radius is no size;
+    /// [`Unminted::Ball`] for a cylinder's radius the band does not
+    /// decide positive;
     /// [`Unminted::Unregulated`] for a token missing, crossed or
     /// superfluous.
     pub fn mint(
         self,
         regular: Option<geom::SpineRegular<T>>,
         band: geom_core::Band,
-    ) -> Result<EdgeBlend<T>, Unminted> {
+    ) -> Result<EdgeBlend<T>, Unminted>
+    where
+        T: geom_core::Decide,
+    {
         let surface = match (self.band, regular) {
             (BandRecord::Torus { frame, spine, tube }, Some(token))
                 if token.certifies(spine, tube.get(), band) =>
@@ -407,7 +435,8 @@ impl<T: Real> ArmRecord<T> {
             (BandRecord::Torus { .. }, _) | (_, Some(_)) => return Err(Unminted::Unregulated),
             (BandRecord::Cylinder { frame, radius }, None) => Surface::Cylinder {
                 frame,
-                radius: radius.get(),
+                radius: geom::Radius::of_size(radius, geom::RadiusMint::Convention.site(), band)
+                    .map_err(|not| Unminted::Ball(not.escalation(band)))?,
             },
             (BandRecord::Strip { frame }, None) => Surface::Plane { frame },
             (BandRecord::Frustum { frame, half_angle }, None) => {
@@ -1554,7 +1583,7 @@ impl<T: Real> Meridian<T> {
                 Some((
                     SupportTrace::Round {
                         center: level,
-                        radius,
+                        radius: radius.get(),
                         side,
                     },
                     (center - level).norm(),
@@ -1685,7 +1714,7 @@ impl<T: Real> Ruling<T> {
                             dir: self.tau,
                         }
                         .square_foot(on_axis),
-                        radius,
+                        radius: radius.get(),
                         side,
                     },
                     axis.cross(self.tau.get()).norm() * self.lever,

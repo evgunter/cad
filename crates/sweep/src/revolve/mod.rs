@@ -620,6 +620,19 @@ pub enum RevolveError {
         /// The predicate-layer escalation.
         source: Indeterminate,
     },
+    /// **A wall has no radius its surface can hold**: a cylinder's
+    /// radius the vertex's classification read zero (a line parallel to
+    /// the axis through a vertex on it), or a sphere's (its arc's)
+    /// refused at the radius witness ([`geom::Radius::new`]) on the
+    /// run's band, or a radius that is no finite length.
+    WallRadius {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the wall's segment.
+        segment_index: usize,
+        /// The mint's refusal.
+        refusal: geom::RadiusRefusal,
+    },
     /// An arc segment's interior definitely dips into `r < 0`: it
     /// reaches `m = c − r·ê_r`, its circle's point of least radius, on
     /// a sphere's or a sheet's circle (`axis_arc_interior`, the
@@ -949,6 +962,13 @@ impl RevolveError {
                 "profile loop {loop_index} vertex {vertex_index} sits a sliver away from the \
                  revolve axis: {source}"
             ),
+            Self::WallRadius {
+                loop_index,
+                segment_index,
+                refusal,
+            } => f.write_str(&refusal.told(format_args!(
+                "the wall swept by profile loop {loop_index} segment {segment_index}"
+            ))),
             Self::ArcCrossesAxis {
                 loop_index,
                 segment_index,

@@ -66,6 +66,61 @@ impl RadiusNotPositive {
     }
 }
 
+impl NotARadius {
+    /// **The refusal as a producer carries it** ([`RadiusRefusal`]): the
+    /// band's escalation ([`RadiusNotPositive::escalation`]), or the
+    /// size mint's refusal.
+    #[must_use]
+    pub fn refusal(self, band: Band) -> RadiusRefusal {
+        match self {
+            Self::NotPositive(not) => RadiusRefusal::Band(not.escalation(band)),
+            Self::Unbounded(refusal) => RadiusRefusal::Size(refusal),
+        }
+    }
+}
+
+/// **Why a producer could not state a cylinder or a sphere**: its radius
+/// refused at the witness's mint ([`NotARadius::refusal`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum RadiusRefusal {
+    /// The run's band did not decide the radius positive: in the band,
+    /// not a number, or decided zero or negative.
+    Band(Indeterminate),
+    /// Decided positive, and no finite length.
+    Size(SizeRefusal),
+}
+
+impl RadiusRefusal {
+    /// **The refusal's sentence about `whose` radius**, ending in its
+    /// recourse: an undecided radius as the question the band left open
+    /// ([`Indeterminate::undecided`]), with the tolerance that decides
+    /// it where the margin gives one.
+    #[must_use]
+    pub fn told(&self, whose: impl core::fmt::Display) -> String {
+        match self {
+            Self::Band(source) => source
+                .undecided(
+                    format_args!("whether {whose} has a positive radius"),
+                    source.ending("make the radius clearly larger than the tolerance"),
+                )
+                .to_string(),
+            Self::Size(refusal) => format!(
+                "{whose} has a radius that is no size: {refusal}. Recourse: supply a finite \
+                 radius"
+            ),
+        }
+    }
+
+    /// The band's escalation, where the refusal is one.
+    #[must_use]
+    pub const fn escalation(&self) -> Option<&Indeterminate> {
+        match self {
+            Self::Band(source) => Some(source),
+            Self::Size(_) => None,
+        }
+    }
+}
+
 impl core::fmt::Display for NotARadius {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
@@ -113,6 +168,23 @@ impl<T: Decide> Radius<T> {
                 .map(Self)
                 .map_err(NotARadius::Unbounded),
             verdict => Err(NotARadius::NotPositive(RadiusNotPositive { site, verdict })),
+        }
+    }
+
+    /// **The mint at a size already minted**: `size` decided positive on
+    /// `band` under `site`.
+    ///
+    /// # Errors
+    ///
+    /// [`RadiusNotPositive`] with the verdict where it is anything but
+    /// `Positive`.
+    pub fn of_size(size: Size<T>, site: RadiusSite, band: Band) -> Result<Self, RadiusNotPositive> {
+        match Self::of(size.get(), SizeRole::Computed, site, band) {
+            Ok(radius) => Ok(radius),
+            Err(NotARadius::NotPositive(not)) => Err(not),
+            Err(NotARadius::Unbounded(_)) => {
+                unreachable!("a size is bounded, and the mint refuses only an unbounded one")
+            }
         }
     }
 

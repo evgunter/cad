@@ -1926,6 +1926,18 @@ pub enum BlendError {
         /// The refusing half's escalation ([`geom::NotARing::escalation`]).
         source: Indeterminate,
     },
+    /// **The ball's radius is not decided positive on the run's band**,
+    /// where a surface that holds it comes to exist: a band cylinder at
+    /// the post-battery mint, a corner's sphere at the corner
+    /// ([`geom::Radius`]). It is the request's size undecided against
+    /// the tolerance, which predicate 1 escalates first on every request
+    /// the doors admit. A limit whose lever is the size.
+    BallRadius {
+        /// Where: the band's edge, or the corner's vertex.
+        at: EntityId,
+        /// The mint's escalation ([`geom::RadiusNotPositive::escalation`]).
+        source: Indeterminate,
+    },
     /// **Frontier** (D2 addendum row 2): a property of the requested
     /// CHAIN puts it outside the built door.
     ///
@@ -2190,6 +2202,7 @@ impl BlendError {
             } => Some(*edge),
             Self::FaceClearance { at, .. }
             | Self::ComputedSize { at, .. }
+            | Self::BallRadius { at, .. }
             | Self::UnsupportedGeometry { at, .. }
             | Self::BodyNotIntact { at, .. }
             | Self::SurgeryInvariant { at, .. }
@@ -2427,6 +2440,12 @@ impl BlendError {
             Self::CornerRing { source, .. } => write!(
                 f,
                 "the mixed corner's torus is not a ring at this tolerance ({}). Recourse: \
+                 supply a radius or setback the tolerance decides positive",
+                source.margin
+            ),
+            Self::BallRadius { source, .. } => write!(
+                f,
+                "the ball's radius is not decided positive at this tolerance ({}). Recourse: \
                  supply a radius or setback the tolerance decides positive",
                 source.margin
             ),
@@ -2731,6 +2750,7 @@ mod recourse_tests {
             BlendError::SizeBeyondRange { .. } => Recourse::None,
             BlendError::ComputedSize { .. } => Recourse::None,
             BlendError::CornerRing { .. } => Recourse::None,
+            BlendError::BallRadius { .. } => Recourse::None,
             BlendError::BodyNotIntact { .. } => Recourse::None,
             BlendError::NotFinished { .. } => Recourse::None,
             BlendError::Carry { .. } => Recourse::Exactly(topo::CarryRefusal::RECOURSE),
@@ -2882,6 +2902,18 @@ mod recourse_tests {
                     Band::linear(geom_core::Tol::witness()).expect("the witness band"),
                 )
                 .expect_err("a ring inside the band refuses"),
+            },
+            BlendError::BallRadius {
+                at: EntityId::Vertex(VertexKey::default()),
+                source: {
+                    let band = Band::linear(geom_core::Tol::witness()).expect("the witness band");
+                    geom::Radius::given(0.5 * (band.zero() + band.escalate()), band)
+                        .expect_err("a radius inside the band refuses")
+                        .refusal(band)
+                        .escalation()
+                        .copied()
+                        .expect("a radius inside the band escalates")
+                },
             },
             BlendError::UnsupportedChain {
                 edge: EdgeKey::default(),

@@ -403,9 +403,12 @@ impl<T: Decide> RadialReach<T> {
 pub(super) struct VertexClass<T: Real> {
     /// Definitely on the axis (pole/apex/shared-cap class).
     pub(super) pinned: bool,
-    /// The raw radial coordinate (definitely positive when not
-    /// `pinned`; kept for carrier radii).
+    /// The raw radial coordinate (kept for carrier radii).
     pub(super) r: T,
+    /// The radial coordinate as a cylinder wall's radius: the witness
+    /// its classification minted where it decided `r` positive, or the
+    /// verdict that pinned the vertex.
+    pub(super) radius: Result<geom::Radius<T>, geom_core::Decided>,
 }
 
 /// A segment's wall class in swept order: `OnAxis` (no wall), or the
@@ -457,8 +460,9 @@ pub(super) enum WallKind<T: Real> {
     },
     /// Line ∥ axis: a cylinder.
     Cylinder {
-        /// Radius = the start vertex's radial coordinate.
-        radius: T,
+        /// Radius = the start vertex's radial coordinate, decided
+        /// positive where the vertex was classified.
+        radius: geom::Radius<T>,
     },
     /// Oblique line: a cone.
     Cone {
@@ -472,8 +476,9 @@ pub(super) enum WallKind<T: Real> {
     Sphere {
         /// The carrier center (on the axis), sketch coordinates.
         center_sk: Point2<T>,
-        /// The carrier radius.
-        radius: T,
+        /// The carrier radius, decided positive where the wall was
+        /// classified.
+        radius: geom::Radius<T>,
     },
     /// Arc centered off the axis on a circle clear of it: a ring torus.
     Torus {
@@ -520,23 +525,48 @@ pub(super) fn classify_loop<T: Decide>(
     let mut verts = Vec::with_capacity(n);
     for s in segs {
         let r = frame.r(s.a);
-        let pinned = match decide("axis_vertex_radius", Margin::of(r), band).map_err(|source| {
-            RevolveError::SliverRadius {
-                loop_index,
-                vertex_index: s.canonical_vertex,
-                source,
+        // The vertex's class is the radius witness's mint, under the
+        // vertex's own row: a radial coordinate decided positive is the
+        // radius of the cylinder a line through it parallel to the axis
+        // sweeps, and is decided once.
+        let radius = match geom::Radius::of(
+            r,
+            geom_core::SizeRole::Computed,
+            geom::RadiusMint::RevolveVertex.site(),
+            band,
+        ) {
+            Ok(radius) => Ok(radius),
+            Err(geom::NotARadius::NotPositive(geom::RadiusNotPositive { verdict, .. })) => {
+                match verdict {
+                    Err(source) => {
+                        return Err(RevolveError::SliverRadius {
+                            loop_index,
+                            vertex_index: s.canonical_vertex,
+                            source,
+                        });
+                    }
+                    Ok(decided) if decided.sign == Sign::Negative => {
+                        return Err(RevolveError::VertexCrossesAxis {
+                            loop_index,
+                            vertex_index: s.canonical_vertex,
+                        });
+                    }
+                    Ok(decided) => Err(decided),
+                }
             }
-        })? {
-            Sign::Zero => true,
-            Sign::Positive => false,
-            Sign::Negative => {
-                return Err(RevolveError::VertexCrossesAxis {
+            Err(geom::NotARadius::Unbounded(refusal)) => {
+                return Err(RevolveError::WallRadius {
                     loop_index,
-                    vertex_index: s.canonical_vertex,
+                    segment_index: s.canonical_segment,
+                    refusal: geom::RadiusRefusal::Size(refusal),
                 });
             }
         };
-        verts.push(VertexClass { pinned, r });
+        verts.push(VertexClass {
+            pinned: radius.is_err(),
+            r,
+            radius,
+        });
     }
     let mut walls = Vec::with_capacity(n);
     for (j, s) in segs.iter().enumerate() {
@@ -632,8 +662,21 @@ pub(super) fn classify_segment<T: Decide>(
             // the canonical axial direction, the plane annulus the
             // canonical radial one.
             if matches!(sr, Sign::Zero) {
+                // A pinned start whose line runs parallel to the axis
+                // (a band whose escalation edge lies within twice its
+                // zero) has a radius the band read zero.
+                let radius = va.radius.map_err(|decided| RevolveError::WallRadius {
+                    loop_index,
+                    segment_index: s.canonical_segment,
+                    refusal: geom::RadiusRefusal::Band(geom_core::k_stats::gate_rejection(
+                        geom::RadiusMint::RevolveVertex.site().row(),
+                        decided,
+                        band,
+                        geom_core::SizedPass::Positive,
+                    )),
+                })?;
                 return Ok(WallClass::Wall {
-                    kind: WallKind::Cylinder { radius: va.r },
+                    kind: WallKind::Cylinder { radius },
                     sense: !matches!(canonical(sz), Sign::Negative),
                 });
             }
@@ -692,6 +735,12 @@ pub(super) fn classify_segment<T: Decide>(
                 if !matches!(interior()?, Sign::Positive) {
                     return Err(crosses());
                 }
+                let radius =
+                    geom::Radius::new(radius, band).map_err(|not| RevolveError::WallRadius {
+                        loop_index,
+                        segment_index: s.canonical_segment,
+                        refusal: not.refusal(band),
+                    })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Sphere {
                         center_sk: centre,

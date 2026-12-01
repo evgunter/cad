@@ -190,7 +190,7 @@ pub use projection_policy::{
 };
 pub use surfaces::{
     AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, NotARadius, NotARing, NurbsSurface,
-    OffsetCertificate, Radius, RadiusNotPositive, RingTorus, RunSide, SheetApex, SpanBeside,
+    OffsetCertificate, Radius, RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, SheetApex, SpanBeside,
     SpindleEnd, SpindleMiss, SpineMiss, SpineRegular, Surface, SurfaceData, SurfaceDatum,
     SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing, SurfaceProjection,
     SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow, is_ring_torus, meridian_side,
