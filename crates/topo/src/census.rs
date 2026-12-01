@@ -2954,7 +2954,8 @@ fn wedge<T: Decide>(
             geom_brep::sector_shape::SectorFault::Rung { diag, .. } => {
                 WedgeRefusal::Undecided(diag)
             }
-            geom_brep::sector_shape::SectorFault::NonFiniteChord => {
+            geom_brep::sector_shape::SectorFault::NonFiniteChord
+            | geom_brep::sector_shape::SectorFault::UnderflowedChord => {
                 WedgeRefusal::Unread(e.key, TouchUnread::ChordScale)
             }
         })?;

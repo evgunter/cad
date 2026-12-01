@@ -345,8 +345,8 @@ index 7452b6650..61b38abc1 100644
 +        let site = std::panic::Location::caller();
 +        let d = Self::of_inner(body, vertex, he)?;
 +        let kind: u8 = match d.behind {
-+            Behind::Chord { .. } => 1,
-+            Behind::Curve { arc, .. } => match (arc.and_then(|a| a.circle()), arc) {
++            Behind::LineEdge { .. } => 1,
++            Behind::CurvedEdge { arc, .. } => match (arc.and_then(|a| a.circle()), arc) {
 +                (Some(_), _) => 2,
 +                (None, Some(_)) => 4,
 +                _ => 8,

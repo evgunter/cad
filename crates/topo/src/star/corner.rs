@@ -203,12 +203,21 @@ pub(crate) enum Holds {
     /// Along its first bound at first order, with no bend on one side
     /// to read it by one order down.
     Along,
-    /// Along one of its bounds at both orders, the two bends reading
-    /// equal; `along_out` where that bound is the first, the face's own
-    /// edge leaving with the direction. Two arcs of one circle, or two
-    /// lines, coincide and never part; a curve of equal curvature but
-    /// another shape (an ellipse against its osculating circle) parts
-    /// only at third order, which is not read.
+    /// Along one of its bounds at first order, and their parting one
+    /// order down read Zero: `(κ − κ_b)·û·l²/2`, the two curvature
+    /// vectors at the vertex differenced along `û` and levered at the
+    /// arm, within the band. A Zero of that second-order term alone, not
+    /// a reading that the two coincide: two arcs of one circle, or two
+    /// lines, never part, but an ellipse against its osculating circle
+    /// parts at third order, by any amount over the arm, and is Tied
+    /// too. `along_out` where that bound is the first, the face's own
+    /// edge leaving with the direction.
+    ///
+    /// Its consumers act on it as two bounds that never part: the
+    /// overlap's corners meet where a direction is Tied to the bound of
+    /// its own rank (`boolean::overlap::corners_meet`), and the cut's
+    /// `places` marks the chord Tied and places it along its first bound
+    /// (`boolean::fate`). Neither reads the third order.
     Tied {
         /// Whether the bound is the corner's first.
         along_out: bool,
@@ -356,5 +365,47 @@ mod tests {
             read(Point3::new(0.0, 1e-9, 0.0)).is_err(),
             "in band: the gap is in the decision"
         );
+    }
+
+    /// **The cut's corner reading decides a jet in two readings, a row at
+    /// today's outcome, which is false** (the review's probe of the
+    /// departure unit; `work/oneround/the-bound-side-reading-takes-the-departure-record.md`
+    /// carries it). A corner of two line bounds (+x, +y) reaching 1e-3; a
+    /// circle arc `d` leaving `a·l = 0.9e-9` below +x, inside the band's
+    /// zero, and bending toward +y, `κ·l²/2 = 1.6e-9`, past its
+    /// escalation. The tilt reads Zero, then the parting alone Positive:
+    /// In. The arc stands off the +x line by `−a·x + κx²/2`, within the
+    /// band's zero over all of `[0, l]`: the truth is along the bound in
+    /// band, not In. The sum `s·l + b·l²/2` is not decided as one reading.
+    #[test]
+    fn a_jet_is_decided_in_two_readings() {
+        let band = Band::new(1e-9, 1.5e-9).unwrap();
+        let l = 1e-3;
+        let a = 0.9e-9 / l;
+        let kappa = 2.0 * 1.6e-9 / (l * l);
+        let out = Leaving::fixture(Vec3::new(1.0, 0.0, 0.0), exact(l), Some(Vec3::zero()));
+        let back = Leaving::fixture(Vec3::new(0.0, 1.0, 0.0), exact(l), Some(Vec3::zero()));
+        let d = Leaving::fixture(
+            Vec3::new(a.cos(), -a.sin(), 0.0),
+            exact(l),
+            Some(Vec3::new(0.0, kappa, 0.0)),
+        );
+        let worst = (0..=1000)
+            .map(|k| {
+                let x = l * f64::from(k) / 1000.0;
+                (-a * x + kappa * x * x / 2.0).abs()
+            })
+            .fold(0.0_f64, f64::max);
+        assert!(worst < 1e-9, "every point within the zero: {worst:e}");
+        let got = corner_holds(
+            &crate::rows::FATE_CORNER,
+            d.ray(),
+            (out, back),
+            || Ok::<bool, Indeterminate>(false),
+            (|e| e, |p| panic!("{p:?}")),
+            Vec3::new(0.0, 0.0, 1.0),
+            band,
+        );
+        assert_eq!(got, Ok(Holds::In), "today: In");
     }
 }

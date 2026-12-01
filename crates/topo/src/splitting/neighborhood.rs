@@ -78,6 +78,9 @@ impl StarFault {
             Self::Shape(face, SectorFault::NonFiniteChord) => {
                 SplitReduceError::NonFiniteSectorChord { vertex, face }
             }
+            Self::Shape(face, SectorFault::UnderflowedChord) => {
+                SplitReduceError::UnderflowedSectorChord { vertex, face }
+            }
             Self::Shape(face, SectorFault::Rung { diag, .. }) | Self::Cut(face, diag) => {
                 sliver(face, diag)
             }

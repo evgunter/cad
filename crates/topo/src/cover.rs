@@ -1347,8 +1347,9 @@ pub(crate) fn edge_reach_bounds<T: SpanLocate>(
 }
 
 /// [`edge_reach_bounds`] as the reach a corner's arm is built from
-/// ([`geom_brep::EdgeReach`]): `e`'s reach from `pivot`, one of its
-/// vertices.
+/// ([`geom_brep::EdgeReach`]): `e`'s reach from `pivot`, a point of it,
+/// a vertex's or a point's foot on it (the census's), which the mint
+/// does not check.
 pub(crate) fn departure_reach<T: SpanLocate>(
     body: &Body<T>,
     e: EdgeView<'_, T>,

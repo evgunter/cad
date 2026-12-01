@@ -902,6 +902,11 @@ pub struct EdgeReach<T: Real> {
     /// length, so every reading through the reach carries it into the
     /// decision ([`decide_at_lever_off`]).
     gap: Option<T>,
+    /// The edge's chord from the point it was minted at underflows the
+    /// format: a nonzero vector whose plain norm reads zero, so its reach
+    /// is no length a band can be set against
+    /// ([`crate::sector_shape::SectorFault::UnderflowedChord`]).
+    underflowed: bool,
 }
 
 impl<T: Real> EdgeReach<T> {
@@ -977,7 +982,14 @@ impl<T: Real> EdgeReach<T> {
             },
             from: at,
             gap: Some(self.gap.map_or(moved, |g| g + moved)),
+            underflowed: self.underflowed,
         }
+    }
+
+    /// Whether the edge's chord from the mint's point underflows the
+    /// format ([`crate::sector_shape::SectorFault::UnderflowedChord`]).
+    pub(crate) fn underflowed(self) -> bool {
+        self.underflowed
     }
 
     /// The gap the reach carries ([`Self::placed_at`]): what a reading
@@ -1015,6 +1027,7 @@ impl<T: Real> EdgeReach<T> {
             bounds: LeverBounds::Exact(Lever::of_consumed_extent(UnitVec3::chord(far - base).1)),
             from: base,
             gap: None,
+            underflowed: false,
         }
     }
 
@@ -1034,6 +1047,7 @@ impl<T: Real> EdgeReach<T> {
             bounds,
             from,
             gap: None,
+            underflowed: false,
         }
     }
 }
@@ -1064,10 +1078,25 @@ impl<T: SpanLocate> EdgeReach<T> {
         cover: Option<&Cover<T>>,
     ) -> Self {
         let above = ExtentBall::of_cover_from(cover, vertex).lever_from(vertex);
+        // The chord to each end: at the vertex's own end the point itself,
+        // at the other a vector whose norm may underflow the format.
+        let chord = |t| {
+            let end = carrier.eval(t);
+            (
+                same_point(end, vertex),
+                matches!(
+                    (end - vertex).checked_length(),
+                    Err(geom_core::LengthOutOfFormat::Underflowed)
+                ),
+            )
+        };
+        let ends = [chord(span.0), chord(span.1)];
         Self {
             bounds: edge_reach_bounds(carrier, span, vertex, above),
             from: vertex,
             gap: None,
+            underflowed: ends.iter().any(|&(_, under)| under)
+                && ends.iter().all(|&(at, under)| at || under),
         }
     }
 }

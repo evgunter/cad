@@ -195,6 +195,8 @@ pub struct CornerArm<T: Real> {
     bounds: LeverBounds<T>,
     /// Both reaches it was built from are finite lengths.
     finite: bool,
+    /// Either reach's chord underflowed the format.
+    underflowed: bool,
     /// The gap a reach placed at the corner carries in
     /// ([`EdgeReach::placed_at`]), summed over the two.
     gap: Option<T>,
@@ -222,6 +224,7 @@ impl<T: Real> CornerArm<T> {
         Ok(Self {
             bounds: a.min(b),
             finite: a.is_finite() && b.is_finite(),
+            underflowed: own.underflowed() || next.underflowed(),
             gap: match (own.gap(), next.gap()) {
                 (Some(g), Some(h)) => Some(g + h),
                 (g, h) => g.or(h),
@@ -236,6 +239,7 @@ impl<T: Real> CornerArm<T> {
         Self {
             bounds: reach.bounds(),
             finite: reach.bounds().is_finite(),
+            underflowed: reach.underflowed(),
             gap: reach.gap(),
         }
     }
@@ -264,6 +268,7 @@ impl<T: Real> CornerArm<T> {
         Self {
             bounds,
             finite: bounds.is_finite(),
+            underflowed: false,
             gap: None,
         }
     }
@@ -394,6 +399,11 @@ pub enum SectorFault {
     /// is not a distinction a caller can act on, and the recourse is the
     /// same either way.
     NonFiniteChord,
+    /// A bound's chord from the vertex underflowed out of the format: a
+    /// nonzero vector whose plain norm reads zero. Distinct from a short
+    /// arm's refusal on purpose: no tolerance lever reaches it, since its
+    /// length is zero at every band.
+    UnderflowedChord,
     /// A rung refused or escalated.
     Rung {
         /// Which rung.
@@ -517,6 +527,9 @@ pub fn sector_shape<T: Decide>(
 pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), SectorFault> {
     if !arm.finite {
         return Err(SectorFault::NonFiniteChord);
+    }
+    if arm.underflowed {
+        return Err(SectorFault::UnderflowedChord);
     }
     let decided = arm
         .decide(
@@ -787,6 +800,52 @@ mod tests {
         sector_shape(dirs, arm, n, full_circle, band())
     }
 
+    /// **A chord whose length underflowed refuses at rung zero**, named
+    /// apart from a short arm: a line edge from the vertex `1e-200` long,
+    /// its reach read by the one mint off its cover, has a plain norm that
+    /// flushes to zero at every band, so its corner is
+    /// [`SectorFault::UnderflowedChord`]; a chord `1e-12` long is the arm
+    /// rung's.
+    #[test]
+    fn a_chord_whose_length_underflowed_refuses_at_rung_zero() {
+        let o = geom_core::Point3::origin();
+        let mint = |far: Vec3<f64>| {
+            let (dir, _) = UnitVec3::chord(far);
+            let carrier = geom::Curve3::line(o, dir);
+            let span = (
+                0.0,
+                geom_core::Vec3::new(far.x, far.y, far.z).norm_witness(),
+            );
+            let cover = geom::cover::Cover::net(vec![o, o + far]);
+            (dir, EdgeReach::of_edge(&carrier, span, o, cover.as_ref()))
+        };
+        let tiny = 1e-200;
+        assert_eq!(Vec3::new(0.0, tiny, 0.0).norm(), 0.0);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        for full_circle in [false, true] {
+            let ((a, ra), (b, rb)) = (
+                mint(Vec3::new(0.0, tiny, 0.0)),
+                mint(Vec3::new(3.0, 0.0, 0.0)),
+            );
+            assert_eq!(
+                sector_shape((a, b), CornerArm::of(ra, rb), n, full_circle, band()).err(),
+                Some(SectorFault::UnderflowedChord),
+                "full_circle={full_circle}"
+            );
+        }
+        let ((a, ra), (b, rb)) = (
+            mint(Vec3::new(0.0, 1e-12, 0.0)),
+            mint(Vec3::new(3.0, 0.0, 0.0)),
+        );
+        assert!(matches!(
+            sector_shape((a, b), CornerArm::of(ra, rb), n, false, band()),
+            Err(SectorFault::Rung {
+                rung: SectorRung::Arm,
+                ..
+            })
+        ));
+    }
+
     /// A right-angle corner (θ = 90°, `sin θ` = +1) is convex: no
     /// subdivision, arm = the shorter bounding chord.
     #[test]
@@ -1009,6 +1068,56 @@ mod tests {
             "exact at its own point"
         );
         let _ = CornerArm::of(r, EdgeReach::of_chord(at, at + Vec3::new(0.0, 1.0, 0.0)));
+    }
+
+    /// **A lens thinner than the band reads definitely convex, a row at
+    /// today's outcome, which is false**, on the merge base alike (the
+    /// review's probe of the departure unit;
+    /// `work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+    /// Two circle arcs of radius 1000 from `V` to `W`, chord
+    /// `L ≈ 1.265e-3`, bulging apart by `h = 0.2e-9` each: every point of
+    /// each within `2h` of the other, an in-band sliver, but the tangents'
+    /// turn `sin 2α` levered at the arm (each arc's reach, its chord) is
+    /// `≈ 1.6e-9`, past the escalation, so the corner reads definitely
+    /// convex. A definite sign between two curved bounds is the tangents'
+    /// turn at a far distance, which is no point's stand-off.
+    #[test]
+    fn a_lens_thinner_than_the_band_reads_definitely_convex() {
+        use geom::Curve3;
+        use geom_core::Point3;
+        let (r, h) = (1000.0_f64, 0.2e-9_f64);
+        let chord = (8.0 * r * h).sqrt();
+        let v = Point3::new(0.0, 0.0, 0.0);
+        let w = Point3::new(chord, 0.0, 0.0);
+        let arc = |s: f64| {
+            let c = Point3::new(chord / 2.0, s * (h - r), 0.0);
+            let axis = Vec3::new(0.0, 0.0, -s);
+            let half = (chord / 2.0 / r).asin();
+            let carrier = Curve3::circle(c, axis, r, (v - c).normalize());
+            let end = carrier.eval(2.0 * half);
+            assert!((end - w).norm() < 1e-12, "the arc ends at W: {end:?}");
+            let reach = EdgeReach::of_chord(v, w);
+            (UnitVec3::squared(axis.cross(v - c)), reach, carrier, half)
+        };
+        let ((a, ra, ca, ha), (b, rb, _, _)) = (arc(1.0), arc(-1.0));
+        let cb_centre = Point3::new(chord / 2.0, -(h - r), 0.0);
+        let gap = (0..=200)
+            .map(|k| {
+                let p = ca.eval(2.0 * ha * f64::from(k) / 200.0);
+                ((p - cb_centre).norm() - r).abs()
+            })
+            .fold(0.0_f64, f64::max);
+        assert!(
+            gap < 0.5e-9,
+            "every point of A within the band of B: {gap:e}"
+        );
+        let band = Band::new(1e-9, 1.5e-9).unwrap();
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let shape = sector_shape((a, b), CornerArm::of(ra, rb), n, false, band);
+        assert!(
+            matches!(shape, Ok(SectorShape { bisector: None, .. })),
+            "today: definitely convex: {shape:?}"
+        );
     }
 
     /// **A reach placed at another point carries the gap into the arm's

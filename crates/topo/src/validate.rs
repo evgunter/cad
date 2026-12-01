@@ -18706,9 +18706,10 @@ mod tests {
         /// by at most `θ²/(2Δκ) = 1e-12`; past that it is below `E`, by
         /// 0.19 at `x = 1`.
         ///
-        /// Read crossed on the merge base and here alike: the first-order
-        /// tilt between the two tangents levered at the lesser reach is
-        /// definite, though the arcs part the other way past `4e-6`
+        /// A row at today's outcome, which is false: read crossed on the
+        /// merge base and here alike, the first-order tilt between the two
+        /// tangents levered at the side's reach definite, though the arcs
+        /// part the other way past `4e-6`
         /// (`work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
         #[test]
         fn a_tilt_between_two_curved_sides_reads_crossed() {

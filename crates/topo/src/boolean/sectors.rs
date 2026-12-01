@@ -378,6 +378,7 @@ pub(super) fn star_fault(
 fn sector_fault(fault: SectorFault, vertex: VertexKey, face: FaceKey) -> BooleanError {
     match fault {
         SectorFault::NonFiniteChord => BooleanError::NonFiniteSectorChord { vertex, face },
+        SectorFault::UnderflowedChord => BooleanError::UnderflowedSectorChord { vertex, face },
         SectorFault::Rung { rung, diag } => BooleanError::Escalated {
             decision: BooleanDecision::Corner(rung),
             diag,
