@@ -1416,6 +1416,11 @@ impl<T: SpanLocate> BoundaryStations<T> {
 struct Chord<T: Real> {
     a: Point3<T>,
     b: Point3<T>,
+    /// The direction of the chord's line. A straight piece's is its
+    /// edge's own: a piece of an edge held as an enclosure can be
+    /// shorter than its ends' enclosures are wide, and the direction
+    /// between them is then no direction.
+    dir: UnitVec3<T>,
     /// The cover's FAR distance from the chord's line; `None` for a piece
     /// with no cover, which is then read as no distance from anything.
     bulge: Option<T>,
@@ -1424,37 +1429,55 @@ struct Chord<T: Real> {
 }
 
 impl<T: SpanLocate> Chord<T> {
-    /// A straight piece: the segment itself.
-    fn straight(a: Point3<T>, b: Point3<T>) -> Self {
+    /// A straight piece: the segment itself, along `dir`.
+    fn straight(a: Point3<T>, b: Point3<T>, dir: UnitVec3<T>) -> Self {
         Self {
             a,
             b,
+            dir,
             bulge: Some(T::zero()),
             cover: None,
         }
     }
 
+    /// A vertex, as a piece of no length: it is read FROM other pieces'
+    /// lines only, so its own direction is never read.
+    fn vertex(p: Point3<T>) -> Self {
+        Self::straight(p, p, UnitVec3::exact_x())
+    }
+
+    /// The chord's line from `a`, and the range the piece spans along
+    /// it.
+    fn line(&self) -> (Line<T>, (T, T)) {
+        let line = Line {
+            origin: self.a,
+            dir: self.dir,
+        };
+        let along = (self.b - self.a).dot(self.dir.get());
+        (line, (along.min(T::zero()), along.max(T::zero())))
+    }
+
     /// A curved piece of `carrier` over `(t0, t1)` under `cover`.
     fn curved(carrier: &Curve3<T>, (t0, t1): (T, T), cover: Option<Cover<T>>) -> Self {
         let (p, q) = (carrier.eval(t0), carrier.eval(t1));
+        let dir = UnitVec3::chord(q - p).0;
         let Some(cover) = cover else {
             return Self {
                 a: p,
                 b: q,
+                dir,
                 bulge: None,
                 cover: None,
             };
         };
-        let line = Line {
-            origin: p,
-            dir: UnitVec3::chord(q - p).0,
-        };
+        let line = Line { origin: p, dir };
         let u = line.dir.get();
         let base = (p - Point3::origin()).dot(u);
         let (lo, hi) = cover.range_along(u);
         Self {
             a: line.at((lo - base).min(T::zero())),
             b: line.at((hi - base).max((q - p).norm())),
+            dir,
             bulge: Some(cover.range_about(&Around::Line(line)).1),
             cover: Some(cover),
         }
@@ -1489,10 +1512,7 @@ impl<T: SpanLocate> Chord<T> {
         let (Some(mine), Some(theirs)) = (self.bulge, other.bulge) else {
             return T::zero();
         };
-        let line = Line {
-            origin: self.a,
-            dir: UnitVec3::chord(self.b - self.a).0,
-        };
+        let (line, (lo, hi)) = self.line();
         let u = line.dir.get();
         let (w0, w1) = (line.offset(other.a), line.offset(other.b));
         let toward = w0 + w1;
@@ -1502,10 +1522,7 @@ impl<T: SpanLocate> Chord<T> {
         let perp = w0.dot(toward).min(w1.dot(toward)).max(T::zero())
             / toward.norm().max(T::from_f64(f64::MIN_POSITIVE));
         let (c0, c1) = ((other.a - self.a).dot(u), (other.b - self.a).dot(u));
-        let len = (self.b - self.a).norm();
-        let out = (c0.min(c1) - len)
-            .max(T::zero() - c0.max(c1))
-            .max(T::zero());
+        let out = (c0.min(c1) - hi).max(lo - c0.max(c1)).max(T::zero());
         ((perp.powi(2) + out.powi(2)).sqrt() - mine - theirs).max(T::zero())
     }
 
@@ -1546,11 +1563,8 @@ impl<T: SpanLocate> Chord<T> {
         let Some(bulge) = self.bulge else {
             return T::zero();
         };
-        let line = Line {
-            origin: self.a,
-            dir: UnitVec3::chord(self.b - self.a).0,
-        };
-        (line.distance_within(p, (T::zero(), (self.b - self.a).norm())) - bulge).max(T::zero())
+        let (line, span) = self.line();
+        (line.distance_within(p, span) - bulge).max(T::zero())
     }
 }
 
@@ -1570,13 +1584,12 @@ pub struct Chords<T: Real> {
 impl<T: SpanLocate> Chords<T> {
     /// The edge on `carrier` over `span`.
     pub fn of(carrier: &Curve3<T>, span: (T, T)) -> Self {
-        if carrier.as_line().is_some() {
+        if let Some(line) = carrier.as_line() {
+            let piece =
+                |(t0, t1): (T, T)| Chord::straight(carrier.eval(t0), carrier.eval(t1), line.dir);
             return Self {
-                whole: Some(Chord::straight(carrier.eval(span.0), carrier.eval(span.1))),
-                pieces: halved(span)
-                    .into_iter()
-                    .map(|(t0, t1)| Chord::straight(carrier.eval(t0), carrier.eval(t1)))
-                    .collect(),
+                whole: Some(piece(span)),
+                pieces: halved(span).into_iter().map(piece).collect(),
                 round: None,
             };
         }
@@ -1680,7 +1693,7 @@ impl<'a, T: SpanLocate> Strangers<'a, T> {
         // A vertex has no line of its own: it is read off the shared
         // pieces' lines alone, which is its distance from each segment.
         let vertices = self.vertices.iter().map(|&p| {
-            let point = Chord::straight(p, p);
+            let point = Chord::vertex(p);
             let d = from
                 .iter()
                 .map(|piece| piece.off_line(&point))
@@ -2943,15 +2956,19 @@ mod tests {
 
     /// **At a box scalar the near run of a thin strip is certified and
     /// its width**: a wall two bands tall, in a generic pose a hundred
-    /// units out, read as enclosures. Red where a segment's distance
+    /// units out, read as enclosures; and **of a box held as a family**
+    /// (a metre tall, give or take a hundredth), whose edges in sixty-four
+    /// pieces have ends wider than a piece is long. Red where a straight
+    /// piece's direction is read between its own two ends (an enclosure
+    /// that holds zero, and no direction), where a segment's distance
     /// from a line parallel to it is read through a quotient (the
     /// enclosure of the divisor holds zero and the run crosses to no
     /// lane), or the gap is a difference of absolute supports (the run
     /// then reads a fraction of the width).
     #[test]
     fn a_thin_strips_near_run_is_certified_at_a_box_scalar() {
-        use geom_core::Bounds as _;
-        let iv = geom_core::Interval::from_f64;
+        use geom_core::{Bounds as _, Interval};
+        let iv = Interval::from_f64;
         let lift = |q: Point3<f64>| Point3::new(iv(q.x), iv(q.y), iv(q.z));
         let edge = |a: Point3<f64>, b: Point3<f64>| {
             let (a, b) = (lift(a), lift(b));
@@ -2976,6 +2993,37 @@ mod tests {
         assert!(
             run.lo() > width * 0.999 && run.lo() <= width * (1.0 + 1e-9),
             "the wall's height: {run:?}"
+        );
+        // A family of boxes a metre tall, give or take a hundredth: the
+        // far edge's ends are enclosures wider than a sixty-fourth of
+        // it, so two neighbouring pieces' ends overlap.
+        let tall = Interval::from_bounds(0.99, 1.01);
+        let at = |x: f64, z: Interval| Point3::new(iv(x), iv(0.0), z);
+        let wide = |a: Point3<Interval>, b: Point3<Interval>| {
+            let (dir, length) = geom_core::UnitVec3::chord(b - a);
+            (Curve3::line(a, dir), (iv(0.0), length))
+        };
+        let (floor, side) = (
+            wide(at(0.0, iv(0.0)), at(2.0, iv(0.0))),
+            wide(at(2.0, iv(0.0)), at(2.0, tall)),
+        );
+        let top = wide(at(2.0, tall), at(0.0, tall));
+        let (top, side) = (Chords::of(&top.0, top.1), Chords::of(&side.0, side.1));
+        let across = Strangers::new(vec![Some(&top)], vec![at(0.0, tall)])
+            .near_from_edge(&Chords::of(&floor.0, floor.1))
+            .expect("a near run")
+            .length();
+        assert!(
+            across.is_certified() && across.lo() > 0.9 && across.lo() <= 0.99,
+            "across a box of a family: {across:?}"
+        );
+        let along = Strangers::new(vec![Some(&side)], Vec::new())
+            .near_from_vertex(at(0.0, iv(0.0)))
+            .expect("a near run")
+            .length();
+        assert!(
+            along.is_certified() && along.lo() > 1.9 && along.lo() <= 2.0,
+            "to a wide edge in pieces: {along:?}"
         );
     }
 
