@@ -30,3 +30,12 @@ last check
 A: 339,449 total
 C: 197,665 total
 B: 196,893 total
+Ev's question on the two kinds
+C: 207,209 total, 5 tool uses, 53.1 s
+B: 206,277 total, 6 tool uses, 56.6 s
+A: 364,344 total, 10 tool uses, 161.7 s
+one sentence signed
+A: 365,514 total
+C: 208,408 total
+B: (at its notification)
+B: 207,734 total
