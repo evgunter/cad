@@ -17985,6 +17985,255 @@ mod tests {
         assert!(!msg.contains("MarginDiag"), "{msg}");
         assert!(!msg.contains("Value("), "{msg}");
     }
+
+    /// REVIEW r2 PROBES (PR 7942 at 9ddf29ccd9): a planar lamina whose one
+    /// loop passes the point `P = (0, 0)` twice, once between a line and a
+    /// conic arc `E` (corner A: `E` leaving along `+x`, the line `x = 0`
+    /// arriving, the face above `E`), once along a circle through `P`
+    /// tangent to the x axis there (corner B, the face below the circle).
+    mod review_r2 {
+        use super::*;
+
+        /// The lamina. `arc_e` re-carries the edge `P → Q_E`; `c_center` is
+        /// the centre of the circle the two edges through `P` (`Q_C → P`,
+        /// `P → Q_C'`) are arcs of. `qe`, `qc`: the far ends' heights at
+        /// `x = ±5`.
+        pub(super) fn pinched(
+            qe: f64,
+            qc: f64,
+            c_center: Point3<f64>,
+            arc_e: impl Fn(&mut Body<f64>, EdgeKey, Tol),
+            tol: Tol,
+        ) -> Body<f64> {
+            let p = Point3::new(0.0, 0.0, 0.0);
+            let stand_in = Point3::new(0.0, -0.3, 0.0);
+            let poly = [
+                p,
+                Point3::new(5.0, qe, 0.0),
+                Point3::new(5.0, qc, 0.0),
+                stand_in,
+                Point3::new(-5.0, qc, 0.0),
+                Point3::new(-5.0, -1.0, 0.0),
+                Point3::new(6.0, -1.0, 0.0),
+                Point3::new(6.0, 1.5, 0.0),
+                Point3::new(0.0, 1.5, 0.0),
+            ];
+            let mut body = Body::<f64>::new();
+            let seed = body.mvfs(poly[0], true).unwrap();
+            let e0 = body
+                .mev_line(
+                    MevSite::Lone {
+                        r#loop: seed.r#loop,
+                    },
+                    poly[1],
+                    tol,
+                )
+                .unwrap();
+            let mut prev = e0;
+            let mut vs = vec![seed.vertex, e0.vertex];
+            for q in &poly[2..] {
+                prev = body
+                    .mev_line(
+                        MevSite::Fan {
+                            he1: prev.he_minus,
+                            he2: prev.he_minus,
+                        },
+                        *q,
+                        tol,
+                    )
+                    .unwrap();
+                vs.push(prev.vertex);
+            }
+            let (vlast, vprev) = (vs[vs.len() - 1], vs[vs.len() - 2]);
+            let he_close = body.find_half_edge(seed.face, vlast, vprev).unwrap();
+            body.mef_chord(
+                MefSite::Chords {
+                    he1: he_close,
+                    he2: e0.he_plus,
+                },
+                tol,
+            )
+            .unwrap();
+            // The second pass's vertex onto P's point key.
+            let (vp, vq) = (vs[0], vs[3]);
+            let keep = body.get_vertex(vp).unwrap().point;
+            let gone = body.get_vertex(vq).unwrap().point;
+            body.vertices.get_mut(vq).unwrap().point = keep;
+            body.points.remove(gone);
+            plane_every_face(&mut body, tol);
+            let edges: Vec<EdgeKey> = body.edges.iter().map(|(k, _)| k).collect();
+            for e in edges {
+                let he = body.get_edge(e).unwrap().he_plus;
+                let (s, t) = edge_endpoints(&body, he).unwrap();
+                let at_p = |q: Point3<f64>| q.distance(p) < 1e-12;
+                let far = if at_p(s) { t } else { s };
+                if (at_p(s) || at_p(t)) && (far.x.abs() - 5.0).abs() < 1e-12 {
+                    if far.x > 0.0 && (far.y - qe).abs() < 1e-15 && qe != qc {
+                        arc_e(&mut body, e, tol);
+                    } else {
+                        recarry_as_arc(&mut body, e, c_center, tol);
+                    }
+                } else {
+                    recarry_line(&mut body, e, tol);
+                }
+            }
+            body
+        }
+
+        /// Re-carries `edge` as the short arc between its ends of the
+        /// ellipse about `center` with semi-axes `a` along x, `b` along y.
+        fn recarry_ellipse(
+            body: &mut Body<f64>,
+            edge: EdgeKey,
+            center: Point3<f64>,
+            (a, b): (f64, f64),
+            tol: Tol,
+        ) {
+            let stored = body.get_edge(edge).unwrap().clone();
+            let (start, end) = edge_endpoints(body, stored.he_plus).unwrap();
+            let u_ref = geom_core::Vec3::new(1.0, 0.0, 0.0);
+            let (axis, t0, t1) = [1.0, -1.0]
+                .into_iter()
+                .find_map(|z| {
+                    let axis = geom_core::Vec3::new(0.0, 0.0, z);
+                    let v_ref = axis.cross(u_ref);
+                    let angle = |q: Point3<f64>| {
+                        let w = q - center;
+                        (w.dot(v_ref) / b).atan2(w.dot(u_ref) / a)
+                    };
+                    let t0 = angle(start);
+                    let t1 = t0 + (angle(end) - t0).rem_euclid(std::f64::consts::TAU);
+                    (t1 - t0 < std::f64::consts::PI).then_some((axis, t0, t1))
+                })
+                .unwrap();
+            let carrier = geom::Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(center, axis, u_ref),
+                a,
+                b,
+            ));
+            let he = stored.he_plus;
+            let face = body
+                .get_loop(body.get_half_edge(he).unwrap().parent_loop)
+                .unwrap()
+                .face;
+            let surface = body.get_face(face).unwrap().surface;
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::chart(surface),
+                carrier,
+                param_start: t0,
+                param_end: t1,
+            };
+            let surfaces = |key| body.resolve_surface(key);
+            let curve = geom_brep::EdgeCurve::certify(
+                spec,
+                start,
+                end,
+                surfaces,
+                geom_core::test_support::fixture_lever(1.0),
+                Band::linear(tol).unwrap(),
+                geom_brep::NurbsLane::certified(),
+            )
+            .expect("the ellipse arc certifies");
+            *body.curves.get_mut(stored.curve).unwrap() = CurveGeom::Certified(curve);
+        }
+
+        fn pinch_words(body: &Body<f64>, tol: Tol) -> Vec<String> {
+            check_9_words(body, tol)
+                .into_iter()
+                .map(|e| match e {
+                    ValidationError::PinchCornerCrossed { .. } => "PinchCornerCrossed".to_string(),
+                    ValidationError::PinchCornerEscalated { source, .. } => {
+                        format!("PinchCornerEscalated({:?})", source.predicate)
+                    }
+                    other => format!("{other:?}"),
+                })
+                .collect()
+        }
+
+        /// **Second order (the parting).** `E` is the ellipse of semi-axes
+        /// 10 (along x) and 1 from the end of its minor axis: curvature
+        /// 0.01 at `P`, height `1 − √(1 − x²/100)` over the tangent. The
+        /// circle has curvature `0.01 + δ`, `δ = 1e-8`: height
+        /// `r − √(r² − x²)`. The circle stands above the ellipse (inside
+        /// corner A) only for `x < 0.02`, by at most ~5e-13; past it the
+        /// ellipse rises away, 9.0e-3 above the circle at `x = 5`: the
+        /// circle is OUTSIDE corner A over the part where both run, and
+        /// the face is a valid pinch to any band above 1e-12.
+        #[test]
+        fn probe_parting_reads_an_osculating_circle_into_the_corner() {
+            let tol = Tol::witness();
+            let delta = 1e-8_f64;
+            let r = 1.0 / (0.01 + delta);
+            let h_e = |x: f64| 1.0 - (1.0 - x * x / 100.0).sqrt();
+            let h_c = |x: f64| r - (r * r - x * x).sqrt();
+            // What is true: the circle's greatest height over the ellipse.
+            let mut worst = 0.0_f64;
+            for k in 1..=500_000 {
+                let x = 5.0 * (k as f64) / 500_000.0;
+                worst = worst.max(h_c(x) - h_e(x));
+            }
+            eprintln!(
+                "R2PROBE parting: circle over ellipse at most {worst:e}; ellipse over circle at x=5: {:e}",
+                h_e(5.0) - h_c(5.0)
+            );
+            let body = pinched(
+                h_e(5.0),
+                h_c(5.0),
+                Point3::new(0.0, r, 0.0),
+                |b, e, tol| recarry_ellipse(b, e, Point3::new(0.0, 1.0, 0.0), (10.0, 1.0), tol),
+                tol,
+            );
+            let words = pinch_words(&body, tol);
+            eprintln!("R2PROBE parting: check 9 says {words:?}");
+            // The control: the same face with the circle's curvature below
+            // the ellipse's by the same δ.
+            let r2 = 1.0 / (0.01 - delta);
+            let h_c2 = |x: f64| r2 - (r2 * r2 - x * x).sqrt();
+            let control = pinched(
+                h_e(5.0),
+                h_c2(5.0),
+                Point3::new(0.0, r2, 0.0),
+                |b, e, tol| recarry_ellipse(b, e, Point3::new(0.0, 1.0, 0.0), (10.0, 1.0), tol),
+                tol,
+            );
+            eprintln!(
+                "R2PROBE parting control (δ = −1e-8): check 9 says {:?}",
+                pinch_words(&control, tol)
+            );
+            assert!(worst < 1e-12, "the circle never stands a band inside the corner");
+            assert_eq!(words, Vec::<String>::new(), "a valid pinch");
+        }
+
+        /// **First order (C7).** `E` is an arc of the circle of radius 2
+        /// about `(0, −2)`, bending DOWN from `P` (curvature 0.5); the
+        /// other circle (radius 1, curvature 1, also bending down) leaves
+        /// `P` tilted `θ = 1e-6` ABOVE `E`'s tangent on the `+x` side. It
+        /// stands above `E` (inside corner A) only for `s < 2θ/Δκ = 4e-6`,
+        /// by at most `θ²/(2Δκ) = 1e-12`; past that it is below `E`, by
+        /// 0.19 at `x = 1`.
+        #[test]
+        fn probe_tilt_reads_a_crossing_arc_into_the_corner() {
+            let tol = Tol::witness();
+            let theta = 1e-6_f64;
+            // E: y = −2 + √(4 − x²). The other circle: centre
+            // (sin θ, −cos θ), radius 1, through P with tangent (cos θ, sin θ).
+            let c = Point3::new(theta.sin(), -theta.cos(), 0.0);
+            let h_e = |x: f64| -2.0 + (4.0 - x * x).sqrt();
+            let h_c = |x: f64| c.y + (1.0 - (x - c.x) * (x - c.x)).sqrt();
+            let mut worst = 0.0_f64;
+            for k in 1..=1_000_000 {
+                let x = 0.9 * (k as f64) / 1_000_000.0;
+                worst = worst.max(h_c(x) - h_e(x));
+                let x = 1e-5 * (k as f64) / 1_000_000.0;
+                worst = worst.max(h_c(x) - h_e(x));
+            }
+            eprintln!(
+                "R2PROBE tilt: circle over E at most {worst:e}; E over circle at x=0.9: {:e}",
+                h_e(0.9) - h_c(0.9)
+            );
+            let _ = (c, tol);
+        }
+    }
 }
 
 #[cfg(test)]
