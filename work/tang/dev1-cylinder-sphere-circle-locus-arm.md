@@ -146,6 +146,8 @@ What stays refused, each typed and on its own row:
 - a torus in a bore of its outer radius (cylinder × torus):
   `a-rim-locus-tangency-through-two-faces-interiors-mints-no-face-face-row`
   (re-opened on that pose);
+- a ball whose pole vertices lie on the circle:
+  `a-ball-with-its-poles-on-a-coaxial-touch-circle-refuses`;
 - a rod starting from a capsule's joint:
   `a-rod-reaching-past-a-capsules-joint-has-no-circle-cover` (narrowed);
 - a glued circle whose torus face has a straight edge within reach keeps

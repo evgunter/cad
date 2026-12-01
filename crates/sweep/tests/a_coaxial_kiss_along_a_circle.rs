@@ -550,3 +550,39 @@ fn a_torus_in_a_bore_refuses_typed() {
         }
     }
 }
+
+/// **A ball with its poles on the circle refuses typed**: the unit ball
+/// poled along `y` puts both pole vertices on the circle it touches an
+/// equal bore or rod along, or on a rod's end rim. In a bore or a rod,
+/// every witness of the ball's shell lies on the other operand's wall
+/// and the fallback cannot place it (`CoincidentShell`); on the rod's
+/// end the pole's touch on the rim refuses at the crossing layer
+/// (`CurvedPierceUnsupported`). Every op, both orders, at rest and
+/// turned
+/// (`work/tang/a-ball-with-its-poles-on-a-coaxial-touch-circle-refuses.md`).
+#[test]
+fn a_ball_with_its_poles_on_the_circle_refuses_typed() {
+    let poled = || sweep::test_support::ball_poled_y(1.0, Vec3::new(0.0, 0.0, 0.0), tol());
+    for turned in [false, true] {
+        for (name, b) in [
+            (
+                "an equal bore",
+                extruded(vec![square(2.0), circle(1.0)], -2.0, 2.0),
+            ),
+            ("an equal rod", extruded(vec![circle(1.0)], -2.0, 2.0)),
+            ("a rod's end", extruded(vec![circle(1.0)], -2.0, 0.0)),
+        ] {
+            let a = at_rest("the ball", poled(), turned);
+            let b = at_rest("B", b, turned);
+            for (op, got, _) in every_op_both_orders(&a, &b, (0.0, 0.0, 0.0), tol()) {
+                let label = format!("{name}, turned {turned}, {op}");
+                let refused = if name == "a rod's end" {
+                    matches!(got, Err(topo::BooleanError::CurvedPierceUnsupported { .. }))
+                } else {
+                    matches!(got, Err(topo::BooleanError::CoincidentShell { .. }))
+                };
+                assert!(refused, "{label}: refuses typed, got {got:?}");
+            }
+        }
+    }
+}
