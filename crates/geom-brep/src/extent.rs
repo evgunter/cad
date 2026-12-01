@@ -915,8 +915,9 @@ impl<T: Real> LeverBounds<T> {
     }
 }
 
-/// **How far an edge reaches from the point it is read from**, bounded
-/// from both sides, with that point: a line's chord and a circle arc's
+/// **How far an edge reaches from the point it is read from** (any
+/// point: a vertex of the edge, a foot on it, or a point off it),
+/// bounded from both sides, with that point: a line's chord and a circle arc's
 /// reach exact, an ellipse's, a spiric's or a spline's between its
 /// samples' reach and its region's far distance ([`edge_reach_bounds`]),
 /// the exactness decided once, at the mint, by the carrier's kind. Its
@@ -1089,15 +1090,27 @@ pub(crate) fn same_point<T: Real>(a: Point3<T>, b: Point3<T>) -> bool {
 }
 
 impl<T: SpanLocate> EdgeReach<T> {
-    /// **The one mint**: the reach of the edge on `carrier` over `span`
-    /// from `vertex`, `cover` the region the edge occupies (topo's edge
-    /// cover, the carrier's hulled with the edge's ends): its far distance
-    /// from `vertex` read here, from above, the reach itself on a line or
-    /// a circle arc ([`edge_reach_bounds`]); no cover reads the poison
-    /// ball ([`ExtentBall::of_cover_from`]), which a reading levered at it
-    /// escalates. `vertex` is the caller's point and is not checked to lie
-    /// on the edge: a corner's vertex or a point's foot on the edge, which
-    /// the caller reads off the body.
+    /// **The one mint**: how far the edge on `carrier` over `span`
+    /// reaches from `vertex`, **any point**: a vertex of the edge, a
+    /// point's foot on it, or a point off it (a census contact point, a
+    /// face's vertex a whole-face reading folds over every edge of the
+    /// face). What it bounds is the edge's far distance from that point,
+    /// which is defined wherever the point is: `cover` the region the edge
+    /// occupies (topo's edge cover, the carrier's hulled with the edge's
+    /// ends), its far distance from `vertex` read here from above
+    /// ([`ExtentBall::of_cover_from`]; no cover reads the poison ball,
+    /// which a reading levered at it escalates), and from below the
+    /// edge's samples' greatest distance from `vertex`, each sample a
+    /// point of the edge ([`edge_reach_bounds`]). On a line or a circle
+    /// arc the cover's region is the edge's own, so the far distance read
+    /// off it is the reach itself, `Exact`, from a point on the edge or
+    /// off it alike: from a point off a line, the farther of the
+    /// segment's ends; off an arc, its farthest point. Nothing here
+    /// checks where `vertex` is. What the reach is a lever OF is the
+    /// caller's: a turn out of `vertex` along the edge's tangent stands
+    /// off by the turn times this length only where the edge runs
+    /// straight out of `vertex`, a line edge leaving it
+    /// (`crates/geom-core/README.md`, "Float rounding").
     #[must_use]
     pub fn of_edge(
         carrier: &Curve3<T>,
@@ -1273,9 +1286,10 @@ impl<T> From<Lever<T>> for LeverBounds<T> {
 /// given `above`, the far distance from `pivot` of the region the edge
 /// occupies, which the caller reads off that region (topo reads its
 /// edge's cover, the carrier's hulled with the edge's ends): the lever
-/// of a reading that acts on every sign, read from a point of the edge
-/// (a corner's departure, a tangent at an interior point). On a line or
-/// a circle arc that far distance is the reach itself; otherwise the
+/// of a reading that acts on every sign, read from any point (a corner's
+/// departure, a tangent at an interior point, a point off the edge). On
+/// a line or a circle arc that far distance is the reach itself, from a
+/// point on the edge or off it; otherwise the
 /// reach lies between the samples' reach (each sample a point of the
 /// edge) and `above`, so a consumer reads at both and acts only on a
 /// verdict they share.

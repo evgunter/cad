@@ -94,8 +94,12 @@
 //!   ±0 included. `geom_core`'s `dot_symmetry_bit_exact` proptest pins
 //!   it (over `1.0e-3..1.0e3`, so 0, −0, inf and subnormals are argued
 //!   rather than sampled). The one gap is NaN, whose payload
-//!   propagation is not specified bitwise, and a NaN chord fails rung 1
-//!   before it reaches rung 3.
+//!   propagation is not specified bitwise: the rungs take unit
+//!   directions ([`UnitVec3`], squared at their construction), whose
+//!   components are not NaN where the direction was built from a finite
+//!   vector, and a reach that is not a finite length fails rung 0
+//!   ([`SectorFault::NonFiniteChord`]); a direction squared from a NaN
+//!   vector is not ruled out here.
 //! - **`geom_core::Interval`: NOT proven.** It is also a [`Decide`]
 //!   scalar, and its `Add`/`Mul` delegate to the enclosure backend,
 //!   whose bit-level commutativity is asserted nowhere in-tree. Closing
@@ -160,15 +164,22 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 /// of the two bounds' reaches, at each bound ([`LeverBounds::min`]),
 /// exact where both are.
 ///
-/// Its one constructor takes the corner's two bounds' reaches
-/// ([`Self::of`]); a direction drawn between them (a divider) has no
-/// reach of its own and carries the arm of the corner it divides. A Zero
-/// decided at an arm is a neighbourhood Zero: nothing parts within that
-/// part, and nothing more. A verdict used over more (a whole face, a
-/// whole edge) reads the extent it is used over, not this.
+/// It is built from the corner's two bounds' reaches, read from one
+/// point ([`Self::try_of`]), or from one reach both bounds run
+/// ([`Self::of_one`]). A reading at the arm is the turn between two
+/// directions out of the vertex times a length: between two line bounds
+/// it is how far one bound's far point stands off the other's line, and a
+/// Zero says nothing parts over the part where both run. Between curved
+/// bounds it is neither: the edges leave their tangents, so a definite
+/// sign or a Zero there is the tangents' turn at a far distance, no
+/// point's stand-off
+/// (`work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+/// A verdict used over more (a whole face, a whole edge) reads the
+/// extent it is used over, not this.
 ///
-/// The arm is read only through the both-bounds door ([`Self::decide`]),
-/// never as one length:
+/// The arm is read only through its named readings
+/// ([`Self::decide_levered`], [`Self::decide_parting`]), never as one
+/// length:
 ///
 /// ```compile_fail
 /// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
@@ -294,7 +305,7 @@ impl<T: Decide> CornerArm<T> {
     }
 
     /// **The dimensionless `x` levered at the arm**, decided with the
-    /// margin it was decided on ([`Self::decide`]).
+    /// margin it was decided on, through the both-bounds door.
     ///
     /// # Errors
     ///
