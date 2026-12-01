@@ -24,7 +24,7 @@ Not this sitting's work (`memories/orchestration-model.md`, a sitting
 ends at its P0/P1):
 
 - P2: `extrude-arc-walls-are-ruled-in-n-not-w`, `hand-rolled-rim-scans-outside-the-homed-selectors`
-- P3: `perp-unit-takes-an-unchecked-unit-axis` (a duplicate of `work/band/blend-arms-perp-unit-is-an-undecided-gram-schmidt.md`), `sweep-body-makes-every-caller-derive-its-start-frame`
+- P3: `sweep-body-makes-every-caller-derive-its-start-frame`
 - P4: `blend-mod-recourse-docs-accumulate`, `blend-public-types-keep-two-or-three-public-paths`, `test-support-has-become-four-modules`
 
 ## Review posture
