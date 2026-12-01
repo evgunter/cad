@@ -18,3 +18,15 @@ final
 B: 180,381 total, 2 tool uses, 21.7 s
 C: 179,101 total, 2 tool uses, 23.7 s
 A: 310,512 total, 10 tool uses, 159.7 s
+after Ev answered (the shorter text)
+C: 186,628 total, 2 tool uses, 49.4 s
+B: 188,070 total, 2 tool uses, 54.7 s
+A: 325,734 total, 3 tool uses, 132.3 s
+signing the shorter text
+B: 194,999 total, 3 tool uses, 31.9 s
+C: 195,783 total, 3 tool uses, 35.3 s
+A: 337,510 total, 7 tool uses, 219.7 s
+last check
+A: 339,449 total
+C: 197,665 total
+B: 196,893 total
