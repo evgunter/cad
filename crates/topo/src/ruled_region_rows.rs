@@ -874,7 +874,12 @@ fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
 /// at the foot, 35; with the curve × face pose reading a graze past a leg's
 /// span by its reach, 24; with a plane's offset read to its own digits,
 /// 25, one rim query whose frames split between a span-end refusal and an
-/// answer at the escalation itself. What is left is the rulings, whose
+/// answer at the escalation itself; with the plane door's roots posed from
+/// the belly ([`geom::Height::roots_from`]), 29, each a frame that answers
+/// where another refuses (`curve_face_pose_plane_offset` or
+/// `curve_pair_span_end_chord` on the rim): none answers against another.
+/// Holding each leg's plane on its curve's normal (PR 7631) moves none
+/// of them: 25 on main with it, 29 here with both. What is left is the rulings, whose
 /// origin is their locus, and the frame a curve carries in its section
 /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
 #[test]
@@ -926,7 +931,7 @@ fn cone_edge_queries(us: (f64, f64), offsets: &[f64]) -> Vec<(String, Point3<f64
 }
 
 /// [`a_cones_circle_legs_read_no_chart_frame_at_the_escalation`]'s count.
-const KEPT_CONE: usize = 25;
+const KEPT_CONE: usize = 29;
 
 /// **A parallel from the cone's apex is set aside, not a panic**: the
 /// apex's parallel is a point ([`geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle`]),
