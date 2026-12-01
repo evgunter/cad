@@ -986,7 +986,7 @@ mod kernel {
             SectionLoopMixed, SectionLoopUndecided, CutInvariant, Corrupt, LineageRow,
             Band, Euler, SectionEndEscalated, SectionUnresolved, Section, OpenConicChord,
             SectionInvariant, SectionUnwalked, SectionUnarmed, RunImageNotYet,
-            SingularTurn, RunImageIncidence, RingIslandUnread,
+            SingularTurn, RunImageIncidence, RingIslandUnread, DegeneratePath,
             RunEdgeCarrierUnsupported,
             TangentChordEscalated, TangentChordBendEscalated, TangentChordRefuted,
             SectionCrossings, SectionDepartureGrazes, SectionArcTangent,
@@ -2760,6 +2760,22 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 J::RingIslandUnread {
                     face,
                     kind: geom::SurfaceKind::Cone,
+                },
+            ),
+            (
+                "DegeneratePath",
+                J::DegeneratePath {
+                    face,
+                    site: "split_ring_path_parallel_seam",
+                    cause: geom_core::UnitVec3Error::Degenerate,
+                },
+            ),
+            (
+                "DegeneratePath(NonFiniteLength)",
+                J::DegeneratePath {
+                    face,
+                    site: "split_ring_path_parallel_seam",
+                    cause: geom_core::UnitVec3Error::NonFiniteLength,
                 },
             ),
             (

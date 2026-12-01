@@ -327,14 +327,13 @@ impl<T: Real> Ring<T> {
         (self.center - Point3::origin()).norm() + self.big_r + self.r
     }
 
-    /// The parallel of radius `rho` at height `z`.
+    /// The parallel of radius `rho` at height `z`: the torus's own frame
+    /// moved up its axis, so nothing is decided or re-squared.
     fn parallel(self, rho: T, z: T) -> Curve3<T> {
-        Curve3::circle(
-            self.center + self.axis.get() * z,
-            self.axis.get(),
+        Curve3::Circle(geom::Circle::new(
+            self.frame.with_origin(self.center + self.axis.get() * z),
             rho,
-            self.frame().square().u_ref,
-        )
+        ))
     }
 }
 

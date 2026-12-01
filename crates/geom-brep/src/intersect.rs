@@ -1117,7 +1117,7 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
     reach: &Reach<T>,
     band: Band,
 ) -> Result<(PlaneCylinderSection<T>, Decided, Option<DecidingRow>), SectionError> {
-    let (pc, cyl_u) = plane_cylinder_data(plane, cylinder)?;
+    let (pc, cylinder_frame) = plane_cylinder_data(plane, cylinder)?;
     let (parallel, ruled) =
         plane_cylinder_ruled_read(&pc, reach, band).map_err(SectionError::Escalated)?;
     if let Some(ruled) = ruled {
@@ -1147,7 +1147,12 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
     )
     .map_err(SectionError::Escalated)?
     {
-        PlaneCylinderSection::Rim(Curve3::circle(center, a.get(), r, cyl_u))
+        // The cylinder's own frame at the rim's centre: held, so nothing
+        // is decided or re-squared.
+        PlaneCylinderSection::Rim(Curve3::Circle(geom::Circle::new(
+            cylinder_frame.with_origin(center),
+            r,
+        )))
     } else {
         let u_major = tilted_section_major(n, sin_vec);
         let e = Curve3::ellipse(center, n, r / c.abs(), r, u_major, band)?;
@@ -1330,7 +1335,7 @@ pub(crate) struct PlaneCylinder<T: Real> {
 fn plane_cylinder_data<T: Real>(
     plane: &impl SectionPlane<T>,
     cylinder: &Surface<T>,
-) -> Result<(PlaneCylinder<T>, Vec3<T>), SectionError> {
+) -> Result<(PlaneCylinder<T>, geom::Frame<T>), SectionError> {
     let wrong = || SectionError::WrongLane {
         expected: "plane×cylinder",
     };
@@ -1344,11 +1349,7 @@ fn plane_cylinder_data<T: Real>(
     else {
         return Err(wrong());
     };
-    let (o, a, u_ref) = (
-        carrier_frame.origin(),
-        carrier_frame.axis_unit(),
-        carrier_frame.u_ref(),
-    );
+    let (o, a) = (carrier_frame.origin(), carrier_frame.axis_unit());
     Ok((
         PlaneCylinder {
             q,
@@ -1357,7 +1358,7 @@ fn plane_cylinder_data<T: Real>(
             a,
             r: r.get(),
         },
-        u_ref,
+        carrier_frame,
     ))
 }
 
@@ -1481,35 +1482,6 @@ pub fn plane_sphere_section_read<T: Decide>(
     );
     let s = (c - q).dot(n);
     let foot = c - n * s;
-    // The circle's `u_ref` is a PLACEMENT convention (D2): every
-    // downstream margin is a frame DIFFERENCE, so any in-plane unit
-    // vector serves — but it must be genuinely in-plane. Derived from
-    // the sphere's chart frame, an input, so it moves with the inputs
-    // and not with the computing axes:
-    // `n̂ × û` unless that sine is small, then `n̂ × â` — with
-    // `û ⊥ â` the two sines satisfy sin²(û,n̂) + sin²(â,n̂) ≥ 1, so
-    // the second candidate is definitely nonzero whenever the first
-    // is not chosen. The selection trilean's degenerate and in-band
-    // arms both take the second candidate: near the threshold BOTH
-    // are valid placements, so the arm is a deterministic tie-break
-    // (D9), not a verdict — no downstream VERDICT moves with it
-    // (derived f64 parameter bits may differ across code versions;
-    // within-run replay and strategy identity are what D9 pins).
-    let seam_cand = n.cross(sph_u);
-    let u_ref = match decide(
-        "ps_frame_seam",
-        Margin::levered(
-            seam_cand.norm() - T::from_f64(0.5),
-            crate::uniform_curvature_arm(sphere),
-        ),
-        band,
-    ) {
-        Ok(Sign::Positive) => seam_cand.normalize(),
-        Ok(Sign::Zero | Sign::Negative) | Err(_) => {
-            let polar_cand = n.cross(sph_axis);
-            polar_cand.normalize()
-        }
-    };
     const ROW: &str = "ps_center_gap";
     let gap = decide_reported(ROW, Margin::of(r.get() - s.abs()), band)
         .map_err(SectionError::Escalated)?;
@@ -1524,7 +1496,15 @@ pub fn plane_sphere_section_read<T: Decide>(
             if read.is_poison() {
                 decide(ROW, Margin::of(read), band).map_err(SectionError::Escalated)?;
             }
-            PlaneSphereSection::Circle(Curve3::circle(foot, n, radius, u_ref))
+            // The circle's seam, a placement read only here ([`frame_seam`]).
+            let u_ref = frame_seam(
+                "ps_frame_seam",
+                (n, sph_axis, sph_u),
+                crate::uniform_curvature_arm(sphere),
+                band,
+            )
+            .map_err(SectionError::Escalated)?;
+            PlaneSphereSection::Circle(section_circle(foot, (n, u_ref), radius))
         }
         Sign::Zero => PlaneSphereSection::TangentPoint(foot),
         Sign::Negative => PlaneSphereSection::Empty,
@@ -1707,12 +1687,14 @@ pub fn sphere_sphere_section_read<T: Decide>(
                         // `d > 0`. The radical plane's foot and half-chord.
                         Sign::Positive => {
                             let n = at.direction();
-                            let circle = Curve3::circle(
-                                at.foot(),
-                                n,
-                                pair.half_chord(),
-                                ss_frame_seam(n, axis1, u1, crate::uniform_curvature_arm(a), band),
-                            );
+                            let seam = frame_seam(
+                                "ss_frame_seam",
+                                (n, axis1, u1),
+                                crate::uniform_curvature_arm(a),
+                                band,
+                            )
+                            .map_err(SectionError::Escalated)?;
+                            let circle = section_circle(at.foot(), (n, seam), pair.half_chord());
                             Ok((SphereSphereSection::Circle(circle), row))
                         }
                     }
@@ -1722,39 +1704,68 @@ pub fn sphere_sphere_section_read<T: Decide>(
     }
 }
 
-/// The section circle's `u_ref` PLACEMENT (D2/D9), the sphere sibling
-/// of the plane×sphere lane's identical tie-break.
+/// **A sphere section circle's `u_ref` PLACEMENT (D2/D9)**, decided as
+/// `name`: about the section axis `n̂` (unit), off a sphere's chart
+/// (`â`, `û`, square). Sphere × sphere (`ss_frame_seam`) reads operand
+/// A's chart about the centre direction; plane × sphere (`ps_frame_seam`)
+/// reads the sphere's about the plane's normal. Each reads it only where
+/// the section is a circle: no other section has a seam.
 ///
-/// The section axis is the centre direction `n̂`, and the candidate
-/// `n̂ × û` collapses exactly when the centre line runs along the
-/// operand's own seam direction — the same degeneracy, reached by a
-/// different route. Derived from operand A's chart: `n̂ × û` unless
-/// that sine is small, then `n̂ × â` — with `û ⊥ â` the two sines
-/// satisfy sin²(û,n̂) + sin²(â,n̂) ≥ 1, so the second candidate is
-/// definitely nonzero whenever the first is not chosen. The selection
-/// trilean's degenerate and in-band arms both take the second
-/// candidate: near the threshold BOTH are valid placements, so the arm
-/// is a deterministic tie-break, not a verdict — **no downstream
-/// VERDICT moves with it**.
-fn ss_frame_seam<T: Decide>(
-    n: Vec3<T>,
-    axis: Vec3<T>,
-    u_ref: Vec3<T>,
+/// The seam is a placement convention: every downstream margin is a frame
+/// difference, so any unit direction square to `n̂` serves. It is read
+/// off the chart, an input, so it moves with the inputs and not with the
+/// computing axes. The candidate `n̂ × û` collapses exactly where `n̂`
+/// runs along the chart's seam; `n̂ × â` where it runs along the axis.
+/// With `û ⊥ â`, sin²(û, n̂) + sin²(â, n̂) ≥ 1, so the two cannot both
+/// be short:
+///
+/// - `|n̂ × û|` decided past one half: `n̂ × û`;
+/// - decided short of it: `n̂ × â`, then at least `√3/2` long;
+/// - a tie, read Zero or in band ([`geom_core::ladder::in_band`]): both
+///   are sound placements, so the longer of the two is taken, a raw pick
+///   (D9) at least `1/√2` long whatever the lever. No verdict moves with
+///   it. A Zero read with a lever under the band reaches a sine far from
+///   one half, which is why the tie takes the longer and not `n̂ × â`.
+///
+/// A selection the band cannot read at all (a poisoned sine, an
+/// enclosure straddling the band's edge) is no tie: it escalates.
+fn frame_seam<T: Decide>(
+    name: &'static str,
+    (n, axis, u_ref): (Vec3<T>, Vec3<T>, Vec3<T>),
     lever: geom_core::Lever<T>,
     band: Band,
-) -> Vec3<T> {
-    let seam_cand = n.cross(u_ref);
-    match decide(
-        "ss_frame_seam",
-        Margin::levered(seam_cand.norm() - T::from_f64(0.5), lever),
+) -> Result<Vec3<T>, Indeterminate> {
+    let (by_seam, by_axis) = (n.cross(u_ref), n.cross(axis));
+    // The longer, `n̂ × â` where the two are equal: a raw pick
+    // ([`Vec3::select`]), which at an enclosure straddling equal encloses
+    // both.
+    let longer = || Vec3::select(by_seam.norm() - by_axis.norm(), by_axis, by_seam);
+    let pick = match decide(
+        name,
+        Margin::levered(by_seam.norm() - T::from_f64(0.5), lever),
         band,
     ) {
-        Ok(Sign::Positive) => seam_cand.normalize(),
-        Ok(Sign::Zero | Sign::Negative) | Err(_) => {
-            let polar_cand = n.cross(axis);
-            polar_cand.normalize()
-        }
-    }
+        Ok(Sign::Positive) => by_seam,
+        Ok(Sign::Negative) => by_axis,
+        Ok(Sign::Zero) => longer(),
+        Err(cause) if geom_core::ladder::in_band(&cause) => longer(),
+        Err(cause) => return Err(cause),
+    };
+    Ok(pick.normalize())
+}
+
+/// **A section circle on the frame its arm selected**: about `w`, its
+/// seam `u`. The arm has already settled both: `w` a unit normal or
+/// axis the section holds, and `u` a unit direction square to it, either
+/// a sphere section's seam ([`frame_seam`]) or a torus meridian's axis,
+/// which `pt_axis_in_plane` decided in the plane, so the pair is square
+/// to rounding and nothing is left to degenerate. The frame is the one the pair states
+/// ([`RigidMotion::squared`](geom_core::RigidMotion::squared)).
+fn section_circle<T: Real>(center: Point3<T>, (w, u): (Vec3<T>, Vec3<T>), radius: T) -> Curve3<T> {
+    Curve3::Circle(geom::Circle::new(
+        Frame::of_motion(&geom_core::RigidMotion::squared(center, w, u)),
+        radius,
+    ))
 }
 
 // ---------------------------------------------------------------------
@@ -2608,11 +2619,10 @@ pub fn plane_cone_section<T: Decide>(
     match closed_form_shown("pn_axis_normal", Margin::levered(s, arm), band)
         .map_err(SectionError::Escalated)?
     {
-        true => Ok(PlaneConeSection::AxisNormalCircle(Curve3::circle(
-            apex + a * t,
-            a,
-            rim_r,
-            cone_u,
+        // The cone's own frame at the circle's centre: held, so nothing
+        // is decided or re-squared.
+        true => Ok(PlaneConeSection::AxisNormalCircle(Curve3::Circle(
+            geom::Circle::new(carrier_frame.with_origin(apex + a * t), rim_r),
         ))),
         false => {
             let tilt = ConeTilt::new(c, s, (sin_a, cos_a), discr);
@@ -3078,7 +3088,7 @@ fn plane_torus_read<T: Decide>(
                     // so `n × a` is unit up to rounding; normalized
                     // for the frame all the same.
                     let m = n.cross(a).normalize();
-                    let circle_at = |center: Point3<T>| Curve3::circle(center, n, r, a);
+                    let circle_at = |center: Point3<T>| section_circle(center, (n, a), r);
                     Ok(PlaneTorusSection::MeridianCircles {
                         c1: circle_at(c + m * big_r),
                         c2: circle_at(c - m * big_r),
@@ -3145,7 +3155,7 @@ fn axis_normal<T: Decide>(
     class: ClassRead,
 ) -> Result<Option<PlaneTorusSection<T>>, SectionError> {
     let ((q, n), [big_r, r], frame) = (parts.site, parts.radii, parts.frame);
-    let (c, a, tor_u) = (frame.origin(), frame.axis(), frame.u_ref());
+    let (c, a) = (frame.origin(), frame.axis());
     let tilt = Margin::levered(a.cross(n).norm(), parts.tilt_lever);
     if !class
         .shown("pt_axis_normal", tilt, band)
@@ -3176,13 +3186,19 @@ fn axis_normal<T: Decide>(
                 // factors are definitely positive after the trilean
                 // (never a spuriously negative bracket under a sqrt).
                 let w = ((r - h.abs()) * (r + h.abs())).sqrt();
-                let circle_at = |radius: T| Curve3::circle(center, a, radius, tor_u);
+                // The torus's own frame at the circles' centre: held.
+                let circle_at = |radius: T| {
+                    Curve3::Circle(geom::Circle::new(frame.with_origin(center), radius))
+                };
                 PlaneTorusSection::ConcentricCircles {
                     c1: circle_at(big_r + w),
                     c2: circle_at(big_r - w),
                 }
             }
-            Sign::Zero => PlaneTorusSection::TangentCircle(Curve3::circle(center, a, big_r, tor_u)),
+            Sign::Zero => PlaneTorusSection::TangentCircle(Curve3::Circle(geom::Circle::new(
+                frame.with_origin(center),
+                big_r,
+            ))),
             Sign::Negative => PlaneTorusSection::Empty,
         },
     ))
@@ -3222,8 +3238,8 @@ pub fn plane_torus_axis_normal<T: Decide>(
 pub enum ConeSphereSection<T: Real> {
     /// The sphere crosses the cone: one circle per root station of the
     /// sphere along the cone's axis, each centred on the axis, normal to
-    /// it, with the cone's squared seam as its `u_ref`. A root at the apex
-    /// is a point, and lists no circle.
+    /// it, on the cone's own frame moved there. A root at the apex is a
+    /// point, and lists no circle.
     CoaxialCircles(Vec<Curve3<T>>),
     /// The sphere touches the cone along one circle: classification data.
     TangentCircle(Curve3<T>),
@@ -3260,11 +3276,7 @@ pub fn cone_sphere_section<T: Decide>(
     band: Band,
 ) -> Result<ConeSphereSection<T>, SectionError> {
     let (
-        &Surface::Cone {
-            frame: cone_frame,
-            half_angle,
-            ..
-        },
+        &Surface::Cone { half_angle, .. },
         Some(frame),
         &Surface::Sphere {
             frame: sphere_frame,
@@ -3277,10 +3289,9 @@ pub fn cone_sphere_section<T: Decide>(
             expected: "cone×sphere (cone first)",
         });
     };
-    let apex = cone_frame.origin();
     let center = sphere_frame.origin();
     coaxial_cone_sphere(
-        (apex, half_angle, frame.square()),
+        (frame, half_angle),
         (center, radius.get()),
         lever.into().below(),
         band,
@@ -3288,15 +3299,16 @@ pub fn cone_sphere_section<T: Decide>(
 }
 
 /// [`cone_sphere_section`]'s reading, past the kinds: the cone by its
-/// apex, half-angle and squared frame, the sphere by its centre and
+/// apex, half-angle and frame (its own, which each circle is placed
+/// on), the sphere by its centre and
 /// radius, `below` the lever's lower bound.
 fn coaxial_cone_sphere<T: Decide>(
-    (apex, half_angle, frame): (Point3<T>, T, SquareFrame<T>),
+    (frame, half_angle): (Frame<T>, T),
     (center, radius): (Point3<T>, T),
     below: geom_core::Lever<T>,
     band: Band,
 ) -> Result<ConeSphereSection<T>, SectionError> {
-    let SquareFrame { axis: a, u_ref, .. } = frame;
+    let (apex, SquareFrame { axis: a, .. }) = (frame.origin(), frame.square());
     let (sin_a, cos_a) = half_angle.sin_cos();
     for (name, margin, at_edge, outside) in [
         (
@@ -3338,7 +3350,13 @@ fn coaxial_cone_sphere<T: Decide>(
         }
     }
     let c = (center - apex).dot(a);
-    let circle = |h: T| Curve3::circle(apex + a * h, a, h.abs() * (sin_a / cos_a), u_ref);
+    // The cone's own frame at each circle's centre: held.
+    let circle = |h: T| {
+        Curve3::Circle(geom::Circle::new(
+            frame.with_origin(apex + a * h),
+            h.abs() * (sin_a / cos_a),
+        ))
+    };
     let cos2 = cos_a.powi(2);
     let reach = radius - c.abs() * sin_a;
     Ok(
@@ -3367,8 +3385,8 @@ fn coaxial_cone_sphere<T: Decide>(
 #[derive(Clone, Debug)]
 pub struct ConeTorusSection<T: Real> {
     /// The circles along which the torus crosses the cone, each centred on
-    /// the shared axis, normal to it, with the cone's squared seam as its
-    /// `u_ref`. A root at the apex is a point, and lists no circle.
+    /// the shared axis, normal to it, on the cone's own frame moved there.
+    /// A root at the apex is a point, and lists no circle.
     pub crossing: Vec<Curve3<T>>,
     /// The circles along which the torus touches the cone: classification
     /// data.
@@ -3410,11 +3428,7 @@ pub fn cone_torus_section<T: Decide>(
     band: Band,
 ) -> Result<ConeTorusSection<T>, SectionError> {
     let (
-        &Surface::Cone {
-            frame: cone_frame,
-            half_angle,
-            ..
-        },
+        &Surface::Cone { half_angle, .. },
         Some(frame),
         &Surface::Torus {
             frame: torus_frame,
@@ -3428,10 +3442,9 @@ pub fn cone_torus_section<T: Decide>(
             expected: "cone×torus (cone first)",
         });
     };
-    let apex = cone_frame.origin();
     let (center, axis) = (torus_frame.origin(), torus_frame.axis());
     coaxial_cone_torus(
-        (apex, half_angle, frame.square()),
+        (frame, half_angle),
         (center, axis, major_radius, minor_radius),
         lever.into().below(),
         band,
@@ -3439,15 +3452,16 @@ pub fn cone_torus_section<T: Decide>(
 }
 
 /// [`cone_torus_section`]'s reading, past the kinds: the cone by its apex,
-/// half-angle and squared frame, the torus by its centre, axis and radii,
+/// half-angle and frame (its own, which each circle is placed on), the
+/// torus by its centre, axis and radii,
 /// `below` the lever's lower bound.
 fn coaxial_cone_torus<T: Decide>(
-    (apex, half_angle, frame): (Point3<T>, T, SquareFrame<T>),
+    (frame, half_angle): (Frame<T>, T),
     (center, torus_axis, big_r, r): (Point3<T>, Vec3<T>, T, T),
     below: geom_core::Lever<T>,
     band: Band,
 ) -> Result<ConeTorusSection<T>, SectionError> {
-    let SquareFrame { axis: a, u_ref, .. } = frame;
+    let (apex, SquareFrame { axis: a, .. }) = (frame.origin(), frame.square());
     TorusRefusal::require(big_r, r, band).map_err(SectionError::DegenerateTorus)?;
     let (sin_a, cos_a) = half_angle.sin_cos();
     for (name, margin, at_edge, outside) in [
@@ -3498,8 +3512,12 @@ fn coaxial_cone_torus<T: Decide>(
         }
     }
     let c = (center - apex).dot(a);
-    let circle =
-        |s: T, lambda: T| Curve3::circle(apex + a * (s * lambda * cos_a), a, lambda * sin_a, u_ref);
+    let circle = |s: T, lambda: T| {
+        Curve3::Circle(geom::Circle::new(
+            frame.with_origin(apex + a * (s * lambda * cos_a)),
+            lambda * sin_a,
+        ))
+    };
     let mut section = ConeTorusSection {
         crossing: Vec::with_capacity(4),
         tangent: Vec::new(),
@@ -3550,9 +3568,8 @@ fn coaxial_cone_torus<T: Decide>(
 pub enum ConeCylinderSection<T: Real> {
     /// Coaxial cylinder: ONE circle per nappe — both of the CYLINDER's
     /// radius `R`, both centred on the shared axis at
-    /// `apex ± axis·(R·cot α)`, carrier axis the CONE's axis and
-    /// `u_ref` the cone's own seam direction, squared to the axis
-    /// ([`geom::Frame::square`]). Zero-residual-by-construction against
+    /// `apex ± axis·(R·cot α)`, on the cone's own frame moved there (its
+    /// axis and seam). Zero-residual-by-construction against
     /// both implicit forms in ℝ.
     ///
     /// The `+`/`−` assignment is the cone's own nappe convention, not a
@@ -3662,8 +3679,8 @@ pub fn cone_cylinder_section<T: Decide>(
     // The cone's frame, squared once ([`Frame::square`]).
     let SquareFrame {
         axis: a,
-        u_ref: cone_u,
         width: seam_width,
+        ..
     } = frame.square();
     let &Surface::Cylinder {
         frame,
@@ -3685,7 +3702,7 @@ pub fn cone_cylinder_section<T: Decide>(
     // and with it the `c1`/`c2` nappe assignment this arm documents, so
     // it is the cone convention's own clause rather than a conditioning
     // question; `coc_seam_off_axis` because the circles' seam is the
-    // cone's squared to the axis. All three meter through the operand extent, the lever every
+    // cone's own, which must stand off its axis. All three meter through the operand extent, the lever every
     // angular margin here takes.
     const COC_APERTURE_SIN: &str = "coc_aperture_sin";
     const COC_APERTURE_COS: &str = "coc_aperture_cos";
@@ -3802,7 +3819,13 @@ pub fn cone_cylinder_section<T: Decide>(
                     });
                 }
             }
-            let circle_at = |center: Point3<T>| Curve3::circle(center, a, big_r.get(), cone_u);
+            // The cone's own frame at each circle's centre: held.
+            let circle_at = |center: Point3<T>| {
+                Curve3::Circle(geom::Circle::new(
+                    carrier_frame.with_origin(center),
+                    big_r.get(),
+                ))
+            };
             Ok(ConeCylinderSection::CoaxialCircles {
                 c1: circle_at(apex + a * station),
                 c2: circle_at(apex - a * station),
@@ -4127,5 +4150,111 @@ mod section_error_standing_rows {
                 "{label}: escalation"
             );
         }
+    }
+}
+
+/// **A sphere section's seam selection** ([`frame_seam`]): the chart's
+/// seam crossed with the section axis where that sine is past one half,
+/// the chart's axis crossed with it where it is not (a tie-break both
+/// arms of which are placements), and an escalation where the band
+/// cannot read the sine at all. Mutants: an escalation folded into the
+/// tie-break (the fallback this replaced) reds the poisoned row with a
+/// non-finite seam; the selection dropped (always `n × û`) reds the
+/// tie-break row, whose `n × û` has no direction.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod frame_seam_rows {
+    use super::{PlaneSphereSection, Surface, frame_seam, plane_sphere_section};
+    use geom_core::{Band, Lever, Point3, Tol, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn read_at(n: Vec3<f64>, lever: f64) -> Result<[f64; 3], geom_core::Indeterminate> {
+        let (axis, seam) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+        frame_seam(
+            "ss_frame_seam",
+            (n, axis, seam),
+            Lever::curvature_radius(lever),
+            band(),
+        )
+        .map(|v| [v.x, v.y, v.z])
+    }
+
+    /// A unit section axis in the chart's `xy` plane whose `|n̂ × û|` is
+    /// `s`: `n̂ × â` is then unit, the longer.
+    fn at_sine(s: f64) -> Vec3<f64> {
+        Vec3::new((1.0 - s * s).sqrt(), s, 0.0)
+    }
+
+    /// A sine past one half by the geometric mean of the band's edges, so
+    /// in band at every ε the run is read at (the lever is 1).
+    fn in_band_sine() -> f64 {
+        0.5 + (band().zero() * band().escalate()).sqrt()
+    }
+
+    /// **A sphere section's seam is selected, tied, or escalates**, on a
+    /// chart with axis `z` and seam `x`:
+    ///
+    /// - decided past one half, `n̂ × û`, even where `n̂ × â` is longer
+    ///   (`|n̂ × û| = 0.6`, `|n̂ × â| = 1`);
+    /// - decided short of it, `n̂ × â`;
+    /// - in band (`|n̂ × û| − ½` the band's geometric mean), the tie:
+    ///   the longer, `n̂ × â`;
+    /// - Zero on a lever under the band at `n̂ = â`, the tie: the longer,
+    ///   `n̂ × û`, never the zero `n̂ × â`;
+    /// - a poisoned sine escalates.
+    #[test]
+    fn a_sphere_sections_seam_is_selected_tied_or_escalates() {
+        let n = at_sine(0.6);
+        let expect = [0.0, 0.0, -1.0];
+        assert_eq!(read_at(n, 1.0), Ok(expect), "past one half: n × û");
+        let n = Vec3::new(1.0, 0.0, 0.0);
+        assert_eq!(read_at(n, 1.0), Ok([0.0, -1.0, 0.0]), "short of it: n × â");
+        let n = at_sine(in_band_sine());
+        let tie = n.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
+        assert_eq!(
+            read_at(n, 1.0),
+            Ok([tie.x, tie.y, tie.z]),
+            "in band: the longer"
+        );
+        let n = Vec3::new(0.0, 0.0, 1.0);
+        assert_eq!(
+            read_at(n, 1e-12),
+            Ok([0.0, 1.0, 0.0]),
+            "Zero on a tiny lever: the longer"
+        );
+        assert!(
+            read_at(Vec3::new(f64::NAN, 0.0, 1.0), 1.0).is_err(),
+            "a poisoned sine is no tie: it escalates"
+        );
+    }
+
+    /// **A seam in band refuses no plane × sphere section**: the plane
+    /// whose `|n̂ × û| − ½` is in band against the unit sphere (axis `z`,
+    /// seam `x`) cuts a circle through the centre, and misses it two
+    /// radii off.
+    #[test]
+    fn a_seam_in_band_refuses_no_plane_sphere_section() {
+        let sphere = Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let n = at_sine(in_band_sine());
+        let u = n.cross(Vec3::unit_z()).normalize();
+        let plane = |at: f64| Surface::Plane {
+            frame: geom::Frame::new(Point3::origin() + n * at, n, u),
+        };
+        let through = plane_sphere_section(&plane(0.0), &sphere, band());
+        assert!(
+            matches!(through, Ok(PlaneSphereSection::Circle(_))),
+            "through the centre: {through:?}"
+        );
+        let off = plane_sphere_section(&plane(2.0), &sphere, band());
+        assert!(
+            matches!(off, Ok(PlaneSphereSection::Empty)),
+            "two radii off: {off:?}"
+        );
     }
 }

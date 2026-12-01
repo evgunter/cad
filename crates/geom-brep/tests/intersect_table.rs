@@ -2671,8 +2671,11 @@ fn cc_frame() -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
 /// circles in their planes.** The cone of [`cc_frame`] stated with its
 /// `u_ref` leaning along the axis, and once with its axis 1.5 long, each
 /// squared into its frame where it is stated: the coaxial cylinder's two
-/// circles and the axis-normal plane's circle each carry a seam square
-/// to their axis to rounding, and lie on both surfaces.
+/// circles and the axis-normal plane's circle each carry the cone's own
+/// frame, moved along its axis (its axis and seam bit for bit), and lie
+/// on both surfaces. The cone's frame is square only as its squaring
+/// leaves it, `ε / sin` at a near-axis seam
+/// (`work/onehome/a-frame-squared-from-a-near-axis-seam-is-square-only-to-eps-over-sine.md`).
 #[test]
 fn a_cones_tilted_seam_serves_its_circles_in_their_planes() {
     use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
@@ -2709,11 +2712,17 @@ fn a_cones_tilted_seam_serves_its_circles_in_their_planes() {
                 panic!("{which}, {arm}: carrier is a circle");
             };
             let frame = the_circle.frame();
-            let c_u = frame.u_ref();
-            assert!(
-                c_u.dot(axis).abs() < 3.0 * f64::EPSILON,
-                "{which}, {arm}: the seam leans {:e} along the axis",
-                c_u.dot(axis)
+            let Surface::Cone {
+                frame: cone_frame, ..
+            } = cone
+            else {
+                panic!("{which}: the fixture is a cone");
+            };
+            let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
+            assert_eq!(
+                (bits(frame.axis()), bits(frame.u_ref())),
+                (bits(cone_frame.axis()), bits(cone_frame.u_ref())),
+                "{which}, {arm}: the circle carries the cone's own frame"
             );
             for k in 0..17 {
                 let p = c.eval(0.37 * k as f64);
