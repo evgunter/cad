@@ -285,7 +285,6 @@ pub struct CylinderSpherePose<T: Real> {
     sphere: Surface<T>,
     cylinder_first: bool,
     axis: Vec3<T>,
-    u_ref: Vec3<T>,
     foot: Point3<T>,
     center: Point3<T>,
     r: T,
@@ -335,11 +334,7 @@ impl<T: Decide> CylinderSpherePose<T> {
         else {
             return None;
         };
-        let (origin, axis, u_ref) = (
-            cylinder_frame.origin(),
-            cylinder_frame.axis_unit(),
-            cylinder_frame.u_ref(),
-        );
+        let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis_unit());
         let center = sphere_frame.origin();
         Some(
             Self::decide_stance(geom::Line { origin, dir: axis }, center, r, big_r, band).map(
@@ -348,7 +343,6 @@ impl<T: Decide> CylinderSpherePose<T> {
                     sphere: sphere.clone(),
                     cylinder_first,
                     axis: axis.get(),
-                    u_ref,
                     foot,
                     center,
                     r,
@@ -1818,18 +1812,23 @@ pub fn coaxial_tangent_circle<T: Decide>(
 }
 
 impl<T: Decide> CylinderSpherePose<T> {
+    /// **A circle about the shared axis at `center`**: on the cylinder's
+    /// own frame, whose axis and seam the pose holds, moved there, so
+    /// nothing is decided or re-squared.
+    fn circle_at(&self, center: Point3<T>, radius: T) -> Curve3<T> {
+        let Surface::Cylinder { frame, .. } = self.cylinder else {
+            unreachable!("a cylinder × sphere pose holds its cylinder")
+        };
+        Curve3::Circle(geom::Circle::new(frame.with_origin(center), radius))
+    }
+
     /// The coaxial pose's tangent circle, the sphere's equator, where the
     /// wall reach decided `Zero`; `None` for every other pose.
     fn tangent_circle(&self) -> Option<Curve3<T>> {
         match self.stance {
-            CsStance::Coaxial { wall, .. } if wall.sign == Sign::Zero => Some(Curve3::circle(
-                self.center,
-                self.axis,
-                self.r,
-                geom::Frame::new(self.center, self.axis, self.u_ref)
-                    .square()
-                    .u_ref,
-            )),
+            CsStance::Coaxial { wall, .. } if wall.sign == Sign::Zero => {
+                Some(self.circle_at(self.center, self.r))
+            }
             _ => None,
         }
     }
@@ -1849,16 +1848,7 @@ fn cylinder_sphere<T: Decide>(
         }
     };
     let mut decided = Vec::new();
-    let circle = |station: T| {
-        Curve3::circle(
-            pose.center + pose.axis * station,
-            pose.axis,
-            pose.r,
-            geom::Frame::new(pose.center, pose.axis, pose.u_ref)
-                .square()
-                .u_ref,
-        )
-    };
+    let circle = |station: T| pose.circle_at(pose.center + pose.axis * station, pose.r);
     let ring = |carrier| {
         SectionComponent::closed_form(ComponentShape::Loop, order(true, false), None, carrier)
     };

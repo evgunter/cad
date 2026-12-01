@@ -439,12 +439,11 @@ pub(crate) fn tightest_interval<T>() -> bool {
 }
 
 /// The refusal [`tightest_interval`] pins: the description pass's
-/// certificate escalating the section's `shared_row_touch`. Every mixed
-/// rim's fillet reaches it, the slanted ones too: their sections' frames,
-/// built at `Interval` from bracket inputs (fork 274), square in the
-/// centered form (`Real::square_frame`), narrow enough that each section
-/// admits as its bands' shared row, where the plain squaring left the
-/// pentagon, the hexagon and the rectangle and slot at 30° unadmitted.
+/// certificate escalating the section's `shared_row_touch`. Every rim
+/// these rows read reaches it, the pentagon, the hexagon and the
+/// rectangle and the slot at 30° included, whose sections' frames are
+/// minted keeping their stored axes rather than squared over their
+/// brackets.
 pub(crate) fn assert_touch_escalation(what: &str, e: &BlendError) {
     let text = format!("{e:?}");
     assert!(

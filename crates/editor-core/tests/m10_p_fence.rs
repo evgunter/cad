@@ -153,6 +153,8 @@ pub(crate) fn walk<T: editor_core::test_support::AnyEvaluate>(mut seen: impl FnM
                 NodeResult::Ok(v) => Outcome::Ok {
                     kind: v.payload.kind_name(),
                 },
+                // As its `Family` value was seen: the family word.
+                NodeResult::Members(_) => Outcome::Ok { kind: "family" },
             };
             seen(Seen::Node {
                 doc: doc.name,
@@ -394,10 +396,6 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
 /// (judged) narrowed `cut_cylinder`'s; this pin holds PR 7354's move
 /// unjudged, and SECTCONE owes the judgement
 /// (`work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`).
-/// PR 7609 moves it again: frames squared at `Interval` from bracket
-/// inputs take the centered form (`Real::square_frame`), narrower; under
-/// the plain squaring the digest reads
-/// `(0x2117_b45f_75c9_f3a9, 0x7136_869f_d6e7_95bd)`.
 /// Once that row closes, this pin goes and the row above carries the
 /// fence.
 #[test]
@@ -415,7 +413,7 @@ fn the_interval_corpus_holds_sectcones_move_unjudged() {
     println!("m10-p fence interval id-free: {got:016x?}");
     assert_eq!(
         got,
-        (0x4d81_2cc7_907a_0941, 0x089c_cdcf_2193_0bd5),
+        (0x2117_b45f_75c9_f3a9, 0x7136_869f_d6e7_95bd),
         "the corpus's Interval geometry moved"
     );
 }

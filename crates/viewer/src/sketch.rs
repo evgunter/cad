@@ -915,9 +915,11 @@ impl core::error::Error for HeldRefusal {}
 // The preview: what the loops being authored would actually draw
 // ------------------------------------------------------------------
 
-/// **The plane a profile is drawn on, as the viewport shows it**: the
-/// profile's own `xy`, which a profile reads no frame to place — drawn
-/// at the world's `xy`, the kernel's own mint ([`SketchPlane::xy`]).
+/// **The plane a profile is authored on**: the profile's own `xy`, the
+/// kernel's own mint ([`SketchPlane::xy`]). A free profile stands in no
+/// space, so where it is drawn is the picture's alone: here, under a
+/// display frame of its own, the identity until it is free-moved
+/// ([`crate::display::FrameKey::Profile`]).
 pub fn profile_plane() -> SketchPlane<f64> {
     SketchPlane::xy()
 }
@@ -1969,14 +1971,15 @@ pub struct CommittedProfile {
     /// Whether this is a datum's square rather than a profile's loops:
     /// what a pick of it is ([`crate::pickindex::PickedKind::Datum`]).
     pub datum: bool,
-    /// The space whose picture this drawing is in — the node's own, or
-    /// the one a copy showing it is drawn in — `None` for a node in no
-    /// space: what its display frame and a space's hide are read off
+    /// The picture this drawing is in — the space of the node's own, or
+    /// the one a copy showing it is drawn in, or a free profile's own:
+    /// what its display frame and a space's hide are read off
     /// ([`crate::display::DisplayView::outline`]).
-    pub space: Option<pncad::document::VarId>,
-    /// The copy whose motion carries this drawing into `space` — the
-    /// outermost of the copies showing it ([`crate::world::Showing`]) —
-    /// `None` where its space is drawn itself: what the placement
+    pub frame: crate::display::FrameKey,
+    /// The copy whose motion carries this drawing into the space of
+    /// `frame` — the outermost of the copies showing it
+    /// ([`crate::world::Showing`]) — `None` where its space is drawn
+    /// itself: what the placement
     /// editor's carry of that copy is read off, as for the copy's body
     /// ([`crate::display::DisplayView::outline`]).
     pub copy: Option<RecipeNodeId>,
@@ -2030,7 +2033,7 @@ pub fn committed(
     except: Option<RecipeNodeId>,
 ) -> CommittedProfiles {
     let mut out = CommittedProfiles::default();
-    let shown = crate::world::shown_spaces(doc);
+    let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
     for node in doc.ids() {
         if Some(node) == except {
             continue;
@@ -2059,13 +2062,38 @@ pub fn committed(
             };
             out.drawn.push(CommittedProfile {
                 plane: SketchPlane::from_frame(frame),
-                space,
+                frame: crate::display::FrameKey::drawn(space, node),
                 copy,
                 ..drawn.clone()
             });
         }
     }
     out
+}
+
+/// **The picture an edit preview of `node` is drawn in**: its own
+/// space's, or a free profile's own ([`crate::display::FrameKey`]) — the
+/// key the preview is carried by through
+/// [`crate::display::DisplayView::outline_map`], as its committed
+/// drawing is, so opening the edit leaves the outline where it was
+/// drawn.
+pub fn edited_frame(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> crate::display::FrameKey {
+    crate::display::FrameKey::drawn(doc.node_space(node), node)
+}
+
+/// **`plane` carried by the display map `map`** — the plane a drawing
+/// on `plane` stands on once [`crate::display::DisplayView::outline_map`]
+/// moves it — or `plane` itself under none. A display map is a rigid
+/// motion ([`pncad::document::Frame::admission_fault`] refuses any
+/// other), so the image is a plane.
+pub fn carried_plane(
+    plane: SketchPlane<f64>,
+    map: Option<pncad::geom_core::Affine3<f64>>,
+) -> SketchPlane<f64> {
+    let Some(map) = map else {
+        return plane;
+    };
+    SketchPlane::from_frame(crate::display::rigid_of(&(map * plane.frame().to_affine())))
 }
 
 /// **Where the picture shows the space `space`**
@@ -2117,9 +2145,10 @@ fn datum_drawing(
     evaluation: &Evaluation<f64>,
     node: RecipeNodeId,
 ) -> Option<CommittedProfile> {
-    let pncad::document::ValuePayload::Datum(frame) = &evaluation.value(node)?.payload else {
+    let pncad::document::ValuePayload::Datum(datum) = &evaluation.value(node)?.payload else {
         return None;
     };
+    let frame = datum.frame();
     let h = DATUM_HALF;
     let open = |points: Vec<[f64; 2]>| PreviewLoop {
         vertices: (0..points.len()).collect(),
@@ -2140,7 +2169,7 @@ fn datum_drawing(
             open(vec![[0.0, 0.0], [0.0, h]]),
         ],
         datum: true,
-        space: doc.node_space(node),
+        frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
         copy: None,
     })
 }
@@ -2180,7 +2209,7 @@ fn drawing(
                 plane: *profile.validated.plane(),
                 loops,
                 datum: false,
-                space: doc.node_space(node),
+                frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
                 copy: None,
             })
             .map_err(|_| ()),

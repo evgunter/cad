@@ -214,10 +214,10 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
 /// the enclosures decided the lane rather than the geometry, so that half
 /// is an equality; the re-posed twin builds too, or takes the fixture
 /// escape [`same_door_or_escalated`] writes the reason for. At ε 1e-12
-/// the direct union builds too: the spun walls' frames, squared at
-/// `Interval` from bracket inputs (fork 274), take the centered form
-/// (`Real::square_frame`), where the plain squaring escalated the
-/// result's `pcurve_envelope` (1.284e-12).
+/// the direct union refuses as the frame cost
+/// ([`MEETING_AXES_FRAME_COST`]); the re-posed twin takes that escape,
+/// `carrier_matches_mapped_source` at 1.026e-12, alike with and without
+/// each of PR 7131's mutants, so it is not the frame cost's.
 #[test]
 fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
     let a = spin(&cyl(1.0, 1.2), z_axis(), PI / 4.0);
@@ -271,14 +271,35 @@ fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
         }
     };
     let direct = union(&a, &b);
-    let Ok(topo::BooleanResult::Body(out)) = &direct else {
-        panic!("the meeting-axes pose builds: {direct:?}");
-    };
-    assert_union(
-        out,
-        [Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0)],
-        "direct",
-    );
+    if crate::common::frame_cost::at_the_least_band() {
+        // A frame built at Interval from bracket inputs (fork 274).
+        assert!(
+            matches!(
+                &direct,
+                Err(BooleanError::ResultInvalid { findings })
+                    if findings.as_slice().iter().any(|f| matches!(
+                        f,
+                        topo::ValidationError::Pcurve { finding }
+                            if crate::common::frame_cost::pcurve_escalates(
+                                finding,
+                                "pcurve_envelope",
+                                MEETING_AXES_FRAME_COST,
+                            )
+                    ))
+            ),
+            "the meeting-axes pose: pinned to escalate pcurve_envelope in \
+             {MEETING_AXES_FRAME_COST:?} at the result's pcurve pass, at ε 1e-12: {direct:?}"
+        );
+    } else {
+        let Ok(topo::BooleanResult::Body(out)) = &direct else {
+            panic!("the meeting-axes pose builds: {direct:?}");
+        };
+        assert_union(
+            out,
+            [Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0)],
+            "direct",
+        );
+    }
     match union(&repose(&a), &repose(&b)) {
         Ok(topo::BooleanResult::Body(out)) => {
             // [`repose`]'s motion, at `f64`.
@@ -295,6 +316,16 @@ fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
         Ok(other) => panic!("the re-posed meeting-axes pose: {other:?}"),
     }
 }
+
+/// The window [`the_meeting_axes_pose_builds_at_the_certified_scalar`]'s
+/// direct union refuses in at ε 1e-12
+/// (`crate::common::frame_cost::at_the_least_band`): the result's pcurve
+/// pass escalates `pcurve_envelope` with its margin's upper end in this
+/// window (measured 1.284e-12). Cause: bracket, the spun walls' frames
+/// built at `Interval` from bracket inputs (fork 274); mutant F1X (PR
+/// 7131's body) builds the union, and turns this pin red; mutant A does
+/// not.
+const MEETING_AXES_FRAME_COST: (f64, f64) = (1.2e-12, 1.35e-12);
 
 /// **The skew pose at the BODY level, at the certified scalar.** Slide
 /// the pair along the common perpendicular `â₁ × â₂` by the dyadic
@@ -339,23 +370,18 @@ fn a_skew_pair_stays_off_the_nodes_at_the_certified_scalar() {
 /// the union comes out at the two rods less the bicylinder, `8π − 16/3`.
 /// The direct pose builds at every ε row. Its re-posed twin builds at ε
 /// 1e-9 and 1e-6; at ε 1e-12 its enclosures are wider than the band and
-/// a seam station's wedge escalates, measured:
+/// a minted edge's certification escalates at the join, measured:
 ///
 /// ```text
-/// Escalated { decision: SeamWedge, diag: Indeterminate {
-///   margin: Enclosure { lo: 0.0, hi: 1.1359e-12 },
-///   band: Band { zero: 1e-12, escalate: 1e-11 },
-///   predicate: Some("dihedral_wedge") } }
+/// Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, error: Escalated {
+///   check: SurfaceResidual { .. }, sample: 0, cause: Indeterminate {
+///     margin: Enclosure { lo: -1.5115e-12, hi: 1.5110e-12 },
+///     band: Band { zero: 1e-12, escalate: 1e-11 },
+///     predicate: Some("carrier_on_surface_1") } } })))
 /// ```
 ///
 /// That cell is pinned: at the narrowest band the twin takes exactly
-/// that escape, and at the two wider ones it builds. The minted edges'
-/// certification ahead of it passes: the re-pose's frames, squared at
-/// `Interval` from bracket inputs (fork 274), take the centered form
-/// (`Real::square_frame`). Under the plain squaring (`square_frame`
-/// answering `None`) a minted edge's `carrier_on_surface_1` escalates
-/// at the join first (`[-1.5115e-12, 1.5110e-12]`), and the pin turns
-/// red; mutant A (PR 7131's body) leaves it as it is.
+/// that escape, and at the two wider ones it builds.
 #[test]
 fn the_steinmetz_pose_builds_at_the_certified_scalar() {
     let (a, b) = (cyl(1.0, 2.0), spin(&cyl(1.0, 2.0), x_axis(), PI / 2.0));
@@ -395,18 +421,22 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
             );
             assert_union(&out, "the re-posed Steinmetz pose");
         }
-        Err(BooleanError::Escalated {
-            decision: topo::BooleanDecision::SeamWedge,
-            diag,
-        }) => {
+        Err(BooleanError::Join(j)) => {
             assert!(
                 narrowest,
-                "wider than the narrowest band the re-posed Steinmetz pose builds, got {diag:?}"
+                "wider than the narrowest band the re-posed Steinmetz pose builds, got {j:?}"
             );
-            assert!(
-                crate::common::frame_cost::escalated(&diag, "dihedral_wedge", (1.05e-12, 1.25e-12)),
-                "the escape admits its seam wedge's dihedral_wedge in (1.05e-12, 1.25e-12] alone; \
-                 got {diag:?}"
+            let topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
+                error: geom_brep::CertifyError::Escalated { cause, .. },
+                ..
+            }) = j.error()
+            else {
+                panic!("the only admitted escape is a certification escalation; got {j:?}");
+            };
+            assert_eq!(
+                cause.predicate,
+                Some("carrier_on_surface_1"),
+                "the escape admits its site's measured predicate alone; got {j:?}"
             );
         }
         other => {

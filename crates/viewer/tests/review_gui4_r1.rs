@@ -238,7 +238,10 @@ fn r1_a_rotated_probe_is_drawn_picked_and_reported_in_world() {
     let scene = index.scene_for(&view).expect("a scene builds");
     assert_eq!(scene.stats().probe_parts, 1, "one probed part");
     assert!(
-        scene.flags().contains(&SceneMesh::FLAG_PROBE),
+        scene
+            .flags()
+            .iter()
+            .any(|flag| flag & SceneMesh::FLAG_PROBE != 0),
         "the probe's corners carry the distinctness flag"
     );
     let drawn_box = scene.bounds().expect("the probed scene draws");
@@ -329,8 +332,11 @@ fn r1_hide_probe_and_mate_compose_without_a_silent_state() {
         "a hidden probe contributes no drawn probe part"
     );
     assert!(
-        scene.flags().iter().all(|&f| f == 0),
-        "…and no corner is marked"
+        scene
+            .flags()
+            .iter()
+            .all(|&f| f & SceneMesh::FLAG_PROBE == 0),
+        "…and no corner is marked as a probe"
     );
     let (_, eval) = session.landed_pair().expect("landed");
     assert!(
@@ -806,7 +812,7 @@ fn r1_a_patterned_instance_is_drawn_through_its_copies_and_its_space_is_not_show
         .triangles;
 
     assert_eq!(
-        viewer::world::drawn_nodes(session.doc()),
+        viewer::world::drawn_nodes(session.doc(), &session.run_standing()),
         copies,
         "the world copies are the drawn bodies: the instance, the family \
          and the member reads are each read as a body"
@@ -871,7 +877,7 @@ fn r1_a_patterned_instance_is_drawn_through_its_copies_and_its_space_is_not_show
         .node_space(instance)
         .expect("the instance is placed");
     assert!(
-        !viewer::world::shown_spaces(session.doc()).contains(&space),
+        !viewer::world::shown_spaces(session.doc(), &session.run_standing()).contains(&space),
         "the patterned instance's space is not shown"
     );
     assert!(

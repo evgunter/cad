@@ -279,7 +279,7 @@ now; the review's turned set reads 62 holding and 6 refusing (the six
 cone cases of the P0 row), its far probe 23 of 24. The mirrored cone
 wedges that needed this PR's run-on and that plane together are
 embedded in thirteen of fourteen poses at both scalars
-(`work/embed/a-mirrored-cone-wedge-refuses-departure-at-its-apex-off-the-plain-frame.md`).
+(`work/embedcone/a-mirrored-cone-wedge-refuses-departure-at-its-apex-off-the-plain-frame.md`).
 
 **On the final tree** (the landing train at `3e433e6786`, with lune's
 poses and remeter's margin, merged in on 2026-11-23): 171 `injective::`

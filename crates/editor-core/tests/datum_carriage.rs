@@ -1,0 +1,1071 @@
+//! **A datum decides nothing alone** (D10 `[placement.datums]`): it
+//! mints its turn deciding only the pole over the session box, and each
+//! reader decides the turn where it uses it. A read through the datum's
+//! roll (its whole frame, a profile drawn on it) decides it over the
+//! reader's own points; a read of its `z` axis, `xy` plane or origin, at
+//! the datum's origin.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::result_large_err
+)]
+
+use crate::fixture::{self, ang, len};
+use editor_core::pose::{PoseDef, PoseRole, RoleRead};
+use editor_core::{
+    CapEnd, Coord, DrawnOn, Evaluation, LoopProgram, Mate, MateFault, Node, NodeErrorKind,
+    NodeResult, Operand, Orientation, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
+    SignedAxis, TargetAxis, VarId,
+};
+use geom_core::Tol;
+
+fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
+    fixture::run(doc, &editor_core::EvalOptions::default())
+}
+
+/// A `2 × 2 × 1` box on its own `xy`, its copy in the world spun `tilt`
+/// about `x` and slid up `z` so its top cap stands about `height` from
+/// the origin: the document, the box and its copy.
+fn tilted_block(tilt: f64, height: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let doc = ProfileDoc::empty_derived("datum_carriage_block", Tol::witness());
+    let (doc, profile) = fixture::insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![
+                LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
+                    .expect("finite corners"),
+            ],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, body) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.0),
+        },
+    );
+    let (doc, copy) = fixture::in_world_by(
+        doc,
+        body,
+        vec![
+            (Coord::Spin(Some(TargetAxis::X)), ang(tilt)),
+            (Coord::Spin(Some(TargetAxis::Y)), ang(0.0)),
+            (Coord::Spin(Some(TargetAxis::Z)), ang(0.0)),
+            (Coord::slide(TargetAxis::X), len(0.0)),
+            (Coord::slide(TargetAxis::Y), len(0.0)),
+            (Coord::slide(TargetAxis::Z), len(height - 1.0)),
+        ],
+    );
+    (doc, body, copy)
+}
+
+/// A world datum mated flush on `end` of `body`'s copy under `orient`,
+/// its every value zero: the document and the datum.
+fn datum_on(
+    doc: ProfileDoc,
+    (body, copy): (RecipeNodeId, RecipeNodeId),
+    end: CapEnd,
+    orient: Orientation,
+) -> (ProfileDoc, RecipeNodeId) {
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, datum) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    let own = doc.output(datum, 0).expect("a datum defines its frame");
+    let cap = Operand::select(
+        editor_core::BodyRead::plain(Operand::from(copy)),
+        vec![fixture::fname(body, RoleSeg::Cap(end))],
+    );
+    let mate = Mate {
+        on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
+        to: fixture::plane(cap).into(),
+        orient,
+    };
+    let (doc, _) = fixture::mated(doc, datum, mate, &[]);
+    (doc, datum)
+}
+
+/// The orientation `x: +x, z: −z`: backwards on a top cap, whose
+/// outward normal is about `+z`.
+fn backwards() -> Orientation {
+    Orientation::new(SignedAxis::PlusX, SignedAxis::MinusZ).expect("two axes")
+}
+
+/// A square of side `side` drawn on `datum`'s frame and extruded `side`:
+/// the document, the profile and the boss.
+fn boss_on(
+    doc: ProfileDoc,
+    datum: RecipeNodeId,
+    side: f64,
+) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let own = doc.output(datum, 0).expect("a datum defines its frame");
+    let (doc, profile) = fixture::insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![
+                LoopProgram::polygon([(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)])
+                    .expect("finite corners"),
+            ],
+            ids: Vec::new(),
+            on: Some(DrawnOn {
+                frame: Operand::Var(own),
+                faces: Vec::new(),
+            }),
+        }),
+    );
+    let (doc, boss) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(side),
+        },
+    );
+    (doc, profile, boss)
+}
+
+/// A cube of side `side` resting its start cap on `to`, under the
+/// identity orientation, its every value zero: the document and the
+/// cube's placement.
+fn cube_on(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, outline) = fixture::insert(
+        doc,
+        Node::Profile(fixture::desc(vec![vec![
+            (0.0, 0.0),
+            (side, 0.0),
+            (side, side),
+            (0.0, side),
+        ]])),
+    );
+    let (doc, source) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: outline.into(),
+            distance: len(side),
+        },
+    );
+    let (doc, placement) = fixture::insert(
+        doc,
+        fixture::stood(editor_core::BodyRead::plain(Operand::from(source))),
+    );
+    let start = Operand::select(
+        Operand::from(source),
+        vec![fixture::fname(source, RoleSeg::Cap(CapEnd::Start))],
+    );
+    let mate = Mate {
+        on: fixture::plane(start).into(),
+        to,
+        orient: Orientation::IDENTITY,
+    };
+    let (doc, _) = fixture::mated(doc, placement, mate, &[]);
+    (doc, placement)
+}
+
+/// `node`'s result: `Ok` where it built, its refusal, or `None` where it
+/// never ran for a refused input.
+fn outcome(ev: &Evaluation<f64>, node: RecipeNodeId) -> Result<(), Option<&NodeErrorKind>> {
+    match ev.nodes.get(&node) {
+        Some(NodeResult::Ok(_)) => Ok(()),
+        Some(NodeResult::Failed(refused)) => Err(Some(&refused.kind)),
+        Some(NodeResult::Poisoned { .. }) => Err(None),
+        other => panic!("{node:?} runs: {other:?}"),
+    }
+}
+
+/// Whether `refused` is `datum`'s mate refusing backwards.
+fn datum_backwards(refused: &NodeErrorKind, datum: RecipeNodeId) -> bool {
+    matches!(
+        refused,
+        NodeErrorKind::Mate(fault)
+            if matches!(**fault, MateFault::Backwards { mate, .. } if mate.placement == datum)
+    )
+}
+
+/// The edge of the least turn's band over `arm`: its pole verdict's
+/// (`Kε` over the arm, narrowing as the arm grows) or its
+/// conditioning's (`2·arm/R`, widening), whichever is wider. The two
+/// meet at `√(Kε·R/2)`: about `0.16 m` at `ε = 1e-9`, `160 m` at `1e-6`
+/// (`R` grows as `ε` does), so a row's arms sit on either side of it
+/// depending on the run.
+fn band(arm: f64) -> f64 {
+    let tol = Tol::witness();
+    (tol.k() * tol.eps() / arm).max(geom_core::test_support::least_turn_band_edge(tol, arm))
+}
+
+/// The widest band over an arm in `[lo, hi]`: at one end, the band
+/// being the larger of a falling and a rising edge.
+fn widest(lo: f64, hi: f64) -> f64 {
+    band(lo).max(band(hi))
+}
+
+/// The narrowest band over an arm in `[lo, hi]`: at an end, or where
+/// the two edges meet.
+fn narrowest(lo: f64, hi: f64) -> f64 {
+    let tol = Tol::witness();
+    let meet = (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt();
+    let mut least = band(lo).min(band(hi));
+    if (lo..=hi).contains(&meet) {
+        least = least.min(band(meet));
+    }
+    least
+}
+
+/// **A wide boss drawn on a near-pole datum refuses where the equal
+/// cube placed on the face refuses, and a small one builds**: a read of
+/// the datum's whole frame uses its roll at the reader's own points. The
+/// datum stands flush on a top cap `100` from the origin, under the
+/// backwards orientation, tilted between the bands of a unit boss (its
+/// arm its reach about the frame's origin and the cap's `100`) and of a
+/// cube of side `500` placed on the cap (`500·√3 + 100`). The cap stands
+/// far enough out that the unit boss's arm is past the pole edge's
+/// reach at every `ε` a run admits ([`band`]), where a cap `10` out is
+/// not at `1e-6`. The datum itself decides its pole over the session box
+/// alone, so it lands.
+#[test]
+fn a_boss_on_a_near_pole_datum_is_decided_over_its_own_points() {
+    let height = 100.0;
+    let small = widest(height - 1.0, height + 2.0);
+    let cube = narrowest(
+        500.0 * 3f64.sqrt() + height - 1.0,
+        500.0 * 3f64.sqrt() + height + 1.0,
+    );
+    assert!(
+        2.0 * small < cube,
+        "FIXTURE: the unit boss's band {small} sits inside the cube's {cube}"
+    );
+    let tilt = (small * cube).sqrt();
+    let (doc, body, copy) = tilted_block(tilt, height);
+    let (doc, datum) = datum_on(doc, (body, copy), CapEnd::End, backwards());
+    let (doc, _, wide) = boss_on(doc, datum, 500.0);
+    let (doc, _, unit) = boss_on(doc, datum, 1.0);
+    let ev = eval(&doc);
+    let (got, small) = (outcome(&ev, datum), outcome(&ev, unit));
+    assert!(got.is_ok(), "the datum lands at tilt {tilt}: {got:?}");
+    assert!(
+        small.is_ok(),
+        "the unit boss builds at tilt {tilt}: {small:?}"
+    );
+    let refused = match outcome(&ev, wide) {
+        Err(Some(refused)) => refused,
+        // The profile refused first, its loops already past the band.
+        Err(None) => ev
+            .nodes
+            .values()
+            .find_map(|r| match r {
+                NodeResult::Failed(f) if datum_backwards(&f.kind, datum) => Some(&f.kind),
+                _ => None,
+            })
+            .expect("a refused input"),
+        Ok(()) => panic!("the wide boss builds at tilt {tilt}"),
+    };
+    assert!(
+        datum_backwards(refused, datum),
+        "the wide boss refuses the datum backwards at tilt {tilt}: {refused:?}"
+    );
+    // The equal cube placed on the face directly.
+    let (doc, body, copy) = tilted_block(tilt, height);
+    let cap = Operand::select(
+        editor_core::BodyRead::plain(Operand::from(copy)),
+        vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+    );
+    let (direct, placed) = cube_on_oriented(doc, fixture::plane(cap).into(), 500.0, backwards());
+    let ev = eval(&direct);
+    let got = outcome(&ev, placed);
+    assert!(
+        matches!(got, Err(Some(NodeErrorKind::Mate(f))) if matches!(**f, MateFault::Backwards { .. })),
+        "the equal cube placed on the face refuses backwards at tilt {tilt}: {got:?}"
+    );
+}
+
+/// [`cube_on`] under `orient`, its cube's own `xy` mated flush (its
+/// start cap flipped, as a face's chart mates one).
+fn cube_on_oriented(
+    doc: ProfileDoc,
+    to: RoleRead<Operand>,
+    side: f64,
+    orient: Orientation,
+) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, outline) = fixture::insert(
+        doc,
+        Node::Profile(fixture::desc(vec![vec![
+            (0.0, 0.0),
+            (side, 0.0),
+            (side, side),
+            (0.0, side),
+        ]])),
+    );
+    let (doc, source) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: outline.into(),
+            distance: len(side),
+        },
+    );
+    let (doc, placement) = fixture::insert(
+        doc,
+        fixture::stood(editor_core::BodyRead::plain(Operand::from(source))),
+    );
+    let start = Operand::select(
+        Operand::from(source),
+        vec![fixture::fname(source, RoleSeg::Cap(CapEnd::Start))],
+    );
+    let mate = Mate {
+        on: fixture::flip(fixture::plane(start)).into(),
+        to,
+        orient,
+    };
+    let (doc, _) = fixture::mated(doc, placement, mate, &[]);
+    (doc, placement)
+}
+
+/// **A read of a near-pole datum's `xy` plane is decided at the
+/// datum's origin, whatever the reader's reach**: a cube of side `500`
+/// rests on the plane. At a tilt inside the band over the datum's own
+/// arm (the cap's `100` from the origin) it refuses the datum backwards,
+/// though the datum, deciding its pole over the session box alone,
+/// lands; at a tilt past that band and inside a boss of its size's on
+/// the frame, it builds where that boss refuses.
+#[test]
+fn a_read_of_a_datums_xy_plane_is_decided_at_its_origin() {
+    let height = 100.0;
+    let tol = Tol::witness();
+    let session = 3f64.sqrt() * geom_core::Lever::<f64>::session_box().length() + height + 1.0;
+    let own = (
+        narrowest(height - 1.0, height + 1.0),
+        widest(height - 1.0, height + 1.0),
+    );
+    let boss = narrowest(
+        500.0 * 2f64.sqrt() + height - 1.0,
+        500.0 * 3f64.sqrt() + height + 1.0,
+    );
+    let pole = tol.k() * tol.eps() / session;
+    assert!(
+        4.0 * pole < own.0 && 2.0 * own.1 < boss,
+        "FIXTURE: the session box's pole {pole}, the datum's own band {own:?} and the boss's \
+         {boss} leave room between them"
+    );
+    let (inside, past) = ((pole * own.0).sqrt(), (own.1 * boss).sqrt());
+    for (tilt, lands) in [(inside, false), (past, true)] {
+        let (doc, body, copy) = tilted_block(tilt, height);
+        let (doc, datum) = datum_on(doc, (body, copy), CapEnd::End, backwards());
+        let own = doc.output(datum, 0).expect("a datum defines its frame");
+        let (doc, cube) = cube_on_oriented(
+            doc,
+            RoleRead::through(Operand::Var(own), PoseRole::Xy),
+            500.0,
+            Orientation::IDENTITY,
+        );
+        let (doc, _, wide) = boss_on(doc, datum, 500.0);
+        let ev = eval(&doc);
+        let got = outcome(&ev, datum);
+        assert!(got.is_ok(), "the datum lands at tilt {tilt}: {got:?}");
+        match outcome(&ev, cube) {
+            Ok(()) => assert!(
+                lands,
+                "the cube builds inside the datum's band, tilt {tilt}"
+            ),
+            Err(Some(refused)) => assert!(
+                !lands && datum_backwards(refused, datum),
+                "the cube refuses the datum backwards inside its band alone, tilt {tilt}: \
+                 {refused:?}"
+            ),
+            Err(None) => panic!("the cube's inputs ran at tilt {tilt}"),
+        }
+        assert!(
+            outcome(&ev, wide).is_err(),
+            "a boss of the cube's size on the frame refuses at tilt {tilt}"
+        );
+    }
+}
+
+/// **A datum flush on a face through its space's origin carries what
+/// reads it**: the box's start cap at `z = 0`, unturned. A cube rested
+/// on its `xy` plane uses its turn at the datum's origin, where it moves
+/// no point (its arm is zero), and a boss drawn on its frame decides it
+/// over the boss's own points: both build. The orientation `x: +x,
+/// z: −z` is the nearest one on a cap facing `−z`.
+#[test]
+fn a_datum_flush_on_a_cap_at_the_origin_carries_its_readers() {
+    let (doc, body, copy) = tilted_block(0.0, 1.0);
+    let (doc, datum) = datum_on(doc, (body, copy), CapEnd::Start, backwards());
+    let own = doc.output(datum, 0).expect("a datum defines its frame");
+    let (doc, cube) = cube_on(doc, RoleRead::through(Operand::Var(own), PoseRole::Xy), 1.0);
+    let (doc, profile, boss) = boss_on(doc, datum, 0.5);
+    let ev = eval(&doc);
+    for (what, node) in [
+        ("datum", datum),
+        ("cube", cube),
+        ("profile", profile),
+        ("boss", boss),
+    ] {
+        let got = outcome(&ev, node);
+        assert!(got.is_ok(), "the {what} builds: {got:?}");
+    }
+}
+
+/// The tilt between a unit boss's band and a 500 cube's on a top cap
+/// `height` from the origin ([`a_boss_on_a_near_pole_datum_is_decided_over_its_own_points`]).
+fn between(height: f64) -> f64 {
+    let (small, cube) = (
+        2.0 * (2f64.sqrt() + 3.0 * height),
+        500.0 * 3f64.sqrt() + height,
+    );
+    (band(small) * band(cube)).sqrt()
+}
+
+/// A world datum `b` placed on the near-pole datum `a` by `mate`, its
+/// every value zero: the document and `b`.
+fn datum_on_datum(
+    doc: ProfileDoc,
+    mate: impl FnOnce(VarId) -> Mate<editor_core::Formula>,
+) -> (ProfileDoc, RecipeNodeId) {
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, b) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    let own = doc.output(b, 0).expect("a datum defines its frame");
+    let (doc, _) = fixture::mated(doc, b, mate(own), &[]);
+    (doc, b)
+}
+
+/// **A datum's `xy` read is at its own origin for its own turn alone**:
+/// a datum `b` whose `z` stands on another datum `a`'s roll (its `z` on
+/// `a`'s `x`, or its `xy` on `a`'s `yz`) turns with `a`'s roll, so a
+/// cube of side 500 on `b`'s `xy` uses `a`'s turn at the cube's own
+/// points, and refuses naming `a` where the same cube on `a`'s `yz`
+/// does. Reviewers A and B's row.
+#[test]
+fn a_datums_xy_on_another_datums_roll_carries_that_turn_at_the_readers_points() {
+    let height = 10.0;
+    let tilt = between(height);
+    type Spelling = fn(VarId, VarId) -> Mate<editor_core::Formula>;
+    let spellings: [(&str, Spelling); 2] = [
+        ("b.z on a.x", |a, b| Mate {
+            on: RoleRead::through(Operand::Var(b), PoseRole::Z),
+            to: RoleRead::through(Operand::Var(a), PoseRole::X),
+            orient: Orientation::new(SignedAxis::PlusY, SignedAxis::PlusX).expect("two axes"),
+        }),
+        ("b.xy on a.yz", |a, b| Mate {
+            on: RoleRead::through(Operand::Var(b), PoseRole::Xy),
+            to: RoleRead::through(Operand::Var(a), PoseRole::Yz),
+            orient: Orientation::IDENTITY,
+        }),
+    ];
+    for (what, spelling) in spellings {
+        let (doc, body, copy) = tilted_block(tilt, height);
+        let (doc, a) = datum_on(doc, (body, copy), CapEnd::End, backwards());
+        let fa = doc.output(a, 0).expect("a datum defines its frame");
+        let (doc, b) = datum_on_datum(doc, |fb| spelling(fa, fb));
+        let fb = doc.output(b, 0).expect("a datum defines its frame");
+        let (doc, via_b) = cube_on_oriented(
+            doc,
+            RoleRead::through(Operand::Var(fb), PoseRole::Xy),
+            500.0,
+            Orientation::IDENTITY,
+        );
+        let (doc, direct) = cube_on_oriented(
+            doc,
+            RoleRead::through(Operand::Var(fa), PoseRole::Yz),
+            500.0,
+            Orientation::IDENTITY,
+        );
+        let ev = eval(&doc);
+        for (who, node) in [("a", a), ("b", b)] {
+            let got = outcome(&ev, node);
+            assert!(
+                got.is_ok(),
+                "{what}: datum {who} lands at tilt {tilt}: {got:?}"
+            );
+        }
+        for (how, node) in [("on a's yz", direct), ("on b's xy", via_b)] {
+            let got = outcome(&ev, node);
+            assert!(
+                matches!(got, Err(Some(k)) if datum_backwards(k, a)),
+                "{what}: the cube {how} refuses a backwards at tilt {tilt}: {got:?}"
+            );
+        }
+    }
+}
+
+/// **A mirror levers a datum's turn twice over the farthest of its body
+/// and its plane**: the block's copy, its top cap `60` from the origin,
+/// mirrored across the near-pole datum's `yz` slid `500` along its `x`
+/// refuses naming the datum, at a tilt where the mirror across the `yz`
+/// itself, next to the body, builds. Each arm is twice the body's reach
+/// about the datum's origin (at most `3`), the plane's distance from
+/// that origin and the cap's from the space's: about `2·60` for the near
+/// mirror, `2·(60 + 500)` for the far one. Reviewer A's row.
+#[test]
+fn a_mirror_across_a_far_slid_datum_plane_is_levered_over_the_plane() {
+    let (height, by) = (60.0, 500.0);
+    let near = widest(2.0 * height, 2.0 * (height + 4.0));
+    let far = narrowest(2.0 * (height + by), 2.0 * (height + by + 4.0));
+    assert!(
+        2.0 * near < far,
+        "FIXTURE: the near mirror's band {near} sits inside the far one's {far}"
+    );
+    let tilt = (near * far).sqrt();
+    let (doc, body, copy) = tilted_block(tilt, height);
+    let (doc, datum) = datum_on(doc, (body, copy), CapEnd::End, backwards());
+    let own = doc.output(datum, 0).expect("a datum defines its frame");
+    let slid = Operand::Pose(Box::new(PoseDef::Slide {
+        pose: RoleRead::through(Operand::Var(own), PoseRole::Yz),
+        along: RoleRead::through(Operand::Var(own), PoseRole::X),
+        by: len(by),
+    }));
+    let (doc, far) = fixture::insert(
+        doc,
+        Node::Mirror {
+            body: Operand::from(copy).into(),
+            plane: RoleRead::plain(slid),
+        },
+    );
+    let (doc, near) = fixture::insert(
+        doc,
+        Node::Mirror {
+            body: Operand::from(copy).into(),
+            plane: RoleRead::through(Operand::Var(own), PoseRole::Yz),
+        },
+    );
+    let ev = eval(&doc);
+    let got = outcome(&ev, far);
+    assert!(
+        matches!(got, Err(Some(k)) if datum_backwards(k, datum)),
+        "the far mirror refuses the datum backwards at tilt {tilt}: {got:?}"
+    );
+    let got = outcome(&ev, near);
+    assert!(
+        got.is_ok(),
+        "the near mirror builds at tilt {tilt}: {got:?}"
+    );
+}
+
+/// **A boss drawn on a datum flush on a face and the same boss drawn on
+/// the face's chart agree** (`[placement.datums]` against
+/// `[placement]`): one turn, minted over one session-box reach and
+/// decided over one carriage, at every tilt off the pole, across caps
+/// near and far from the origin and bosses small and large.
+#[test]
+fn a_boss_on_a_flush_datum_agrees_with_the_same_boss_on_the_faces_chart() {
+    for (height, side) in [(0.01, 0.002), (10.0, 300.0)] {
+        for e in -20..=-4 {
+            let tilt = 10f64.powf(f64::from(e) / 2.0);
+            let (doc, body, copy) = tilted_block(tilt, height);
+            let (doc, datum) = datum_on(doc, (body, copy), CapEnd::End, backwards());
+            let (doc, _, on_datum) = boss_on(doc, datum, side);
+            let cap = Operand::select(
+                editor_core::BodyRead::plain(Operand::from(copy)),
+                vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+            );
+            let chart = Operand::Pose(Box::new(PoseDef::FaceChart {
+                face: cap,
+                orient: backwards(),
+                spin: ang(0.0),
+                slides: [len(0.0), len(0.0)],
+            }));
+            let (doc, profile) = fixture::insert(
+                doc,
+                Node::Profile(ProfileProgram {
+                    loops: vec![
+                        LoopProgram::polygon([(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)])
+                            .expect("finite corners"),
+                    ],
+                    ids: Vec::new(),
+                    on: Some(DrawnOn {
+                        frame: chart,
+                        faces: Vec::new(),
+                    }),
+                }),
+            );
+            let (doc, on_chart) = fixture::insert(
+                doc,
+                Node::Extrude {
+                    profile: profile.into(),
+                    distance: len(side),
+                },
+            );
+            let ev = eval(&doc);
+            let (d, c) = (outcome(&ev, on_datum), outcome(&ev, on_chart));
+            assert_eq!(
+                d.is_ok(),
+                c.is_ok(),
+                "cap {height}, side {side}, tilt {tilt:e}: on the datum {d:?}, on the chart {c:?}"
+            );
+        }
+    }
+}
+
+/// **A chain of datums each reading the one before twice holds each
+/// chart once**: ten datums, each plane-mated on the previous one's
+/// `xy` and slid along its `x` and `y`. The last holds each chart before it at
+/// most twice (read at its datum's origin, and at the reader's points),
+/// where a list kept whole doubles at every link. Reviewer A's row.
+#[test]
+fn a_chain_of_datums_reading_each_other_twice_holds_each_chart_once() {
+    let mut doc = ProfileDoc::empty_derived("datum_chain", Tol::witness());
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (next, first) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    doc = next;
+    let mut prev = first;
+    for _ in 0..10 {
+        let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+        let (next, datum) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+        let own = next.output(datum, 0).expect("a datum defines its frame");
+        let before = next.output(prev, 0).expect("a datum defines its frame");
+        let mate = Mate {
+            on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
+            to: RoleRead::through(Operand::Var(before), PoseRole::Xy),
+            orient: Orientation::IDENTITY,
+        };
+        let along = |role| Coord::SlideAlong(RoleRead::through(Operand::Var(before), role));
+        let (next, _) = fixture::mated(
+            next,
+            datum,
+            mate,
+            &[
+                (along(PoseRole::X), len(1.0)),
+                (along(PoseRole::Y), len(0.0)),
+            ],
+        );
+        doc = next;
+        prev = datum;
+    }
+    let ev = eval(&doc);
+    let Some(NodeResult::Ok(last)) = ev.nodes.get(&prev) else {
+        let failed: Vec<_> = ev
+            .nodes
+            .values()
+            .filter(|r| matches!(r, NodeResult::Failed(_)))
+            .collect();
+        panic!("the last datum lands: {failed:?}")
+    };
+    let held = format!("{:?}", last.payload).matches("Pending {").count();
+    assert!(
+        held <= 20,
+        "the last datum holds {held} charts, for ten datums before it"
+    );
+}
+
+/// **A datum's slides along two nearly parallel read directions are
+/// decided by its own settle**, over its own bundle's arm (the cap's
+/// `1` from the origin), as before the datum's turn was left to its
+/// readers: not by its readers, and not over the session box its pole
+/// is minted over
+/// (`work/formwords/a-datums-settle-decides-its-slides-alone.md`).
+/// Directions `1e-6` apart (or `100·Kε`, over an arm about `1`, where
+/// that is wider) span; `Kε/100` apart do not, and refuse typed. From
+/// `Kε` to about `1e-8` the span passes and the settle's motion
+/// overflows (`work/msolve/a-near-degenerate-slide-span-passes-and-its-settle-overflows.md`).
+#[test]
+fn a_datums_slides_along_nearly_parallel_reads_are_decided_by_its_own_settle() {
+    let tol = Tol::witness();
+    let k_eps = tol.k() * tol.eps();
+    // Spanning directions stand clear of the window where the settle
+    // overflows (from `Kε` to about `1e-8`, wider at a finer `ε`).
+    for (alpha, spans) in [((100.0 * k_eps).max(1e-6), true), (k_eps / 100.0, false)] {
+        let (doc, body, copy) = tilted_block(0.0, 1.0);
+        let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+        let (doc, e) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+        let fe = doc.output(e, 0).expect("a datum defines its frame");
+        let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+        let (doc, datum) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+        let own = doc.output(datum, 0).expect("a datum defines its frame");
+        let cap = Operand::select(
+            editor_core::BodyRead::plain(Operand::from(copy)),
+            vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+        );
+        let mate = Mate {
+            on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
+            to: fixture::plane(cap).into(),
+            orient: Orientation::IDENTITY,
+        };
+        let turned = Operand::Pose(Box::new(PoseDef::Spin {
+            pose: RoleRead::through(Operand::Var(fe), PoseRole::X),
+            about: RoleRead::through(Operand::Var(fe), PoseRole::Z),
+            by: ang(alpha),
+        }));
+        let values = [
+            (
+                Coord::SlideAlong(RoleRead::through(Operand::Var(fe), PoseRole::X)),
+                len(1.0),
+            ),
+            (Coord::SlideAlong(RoleRead::plain(turned)), len(1.0)),
+        ];
+        let (doc, _) = fixture::mated(doc, datum, mate, &values);
+        let ev = eval(&doc);
+        let got = outcome(&ev, datum);
+        if spans {
+            assert!(got.is_ok(), "{alpha} apart: the slides span: {got:?}");
+        } else {
+            assert!(
+                matches!(got, Err(Some(NodeErrorKind::Mate(f))) if matches!(**f, MateFault::NoChart { .. })),
+                "{alpha} apart: the slides do not span, refused typed: {got:?}"
+            );
+        }
+    }
+}
+
+/// A cap height whose readers' arms all lie on the pole side of the
+/// band ([`band`]): a thirtieth of where its two edges meet, so an arm
+/// of up to a few times the height is levered by `Kε` over the arm at
+/// every `ε` a run admits.
+fn pole_side_height() -> f64 {
+    let tol = Tol::witness();
+    (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt() / 30.0
+}
+
+/// A cube of side `side` standing in the world by its values alone, its
+/// start cap centred on `[x, y, z]`: the document, the cube and its copy.
+fn cube_at(
+    doc: ProfileDoc,
+    side: f64,
+    [x, y, z]: [f64; 3],
+) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (doc, outline) = fixture::insert(
+        doc,
+        Node::Profile(fixture::desc(vec![vec![
+            (0.0, 0.0),
+            (side, 0.0),
+            (side, side),
+            (0.0, side),
+        ]])),
+    );
+    let (doc, source) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: outline.into(),
+            distance: len(side),
+        },
+    );
+    let (doc, copy) = fixture::in_world_by(
+        doc,
+        source,
+        vec![
+            (Coord::Spin(Some(TargetAxis::X)), ang(0.0)),
+            (Coord::Spin(Some(TargetAxis::Y)), ang(0.0)),
+            (Coord::Spin(Some(TargetAxis::Z)), ang(0.0)),
+            (Coord::slide(TargetAxis::X), len(x - side / 2.0)),
+            (Coord::slide(TargetAxis::Y), len(y - side / 2.0)),
+            (Coord::slide(TargetAxis::Z), len(z)),
+        ],
+    );
+    (doc, source, copy)
+}
+
+/// A cube of side `side` placed by its own frame mated on the frame
+/// `to`: the document and the cube's placement.
+fn cube_on_frame(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, outline) = fixture::insert(
+        doc,
+        Node::Profile(fixture::desc(vec![vec![
+            (0.0, 0.0),
+            (side, 0.0),
+            (side, side),
+            (0.0, side),
+        ]])),
+    );
+    let (doc, source) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: outline.into(),
+            distance: len(side),
+        },
+    );
+    let frame = editor_core::test_support::frame_on(
+        &doc,
+        &Operand::from(source),
+        &editor_core::Frame::IDENTITY,
+        Tol::witness(),
+    );
+    let (doc, placed) = fixture::insert(
+        doc,
+        fixture::stood(editor_core::BodyRead::plain(Operand::from(source))),
+    );
+    let mate = Mate {
+        on: RoleRead::plain(frame),
+        to,
+        orient: Orientation::IDENTITY,
+    };
+    let (doc, _) = fixture::mated(doc, placed, mate, &[]);
+    (doc, placed)
+}
+
+/// **A cube placed on a datum's whole frame agrees with the same cube
+/// placed on the face the datum is flush on** (`[placement.datums]`
+/// against `[placement.mates]`): the cube's frame mated on the datum's
+/// lands it where the cube's own `xy` mated on the cap under the
+/// datum's orientation does, and the datum's turn is the cap's chart.
+/// Its arm is the cube's reach about the datum's origin and the cap's
+/// distance from the space's origin, as the direct placement's is its
+/// reach about its own origin and the same distance; a reach measured
+/// about the space's origin and carried past the datum's would count
+/// the cap's distance three times over. The cap stands on the pole side
+/// of the band ([`pole_side_height`]), where an arm that long narrows
+/// the band: at a tilt between the two, the direct cube refuses and so
+/// does the one on the datum. Past the band both build.
+#[test]
+fn a_cube_on_a_datums_frame_agrees_with_the_same_cube_on_the_face() {
+    let height = pole_side_height();
+    let side = height / 20.0;
+    let near = (height, height + 3.0 * side);
+    let tripled = (3.0 * height, 3.0 * height + 3.0 * side);
+    assert!(
+        2.0 * widest(tripled.0, tripled.1) < narrowest(near.0, near.1),
+        "FIXTURE: the band over the cap counted thrice sits inside the band over it once"
+    );
+    let inside = (widest(tripled.0, tripled.1) * narrowest(near.0, near.1)).sqrt();
+    let past = 4.0 * widest(near.0, near.1);
+    for (tilt, builds) in [(inside, false), (past, true)] {
+        let (doc, body, copy) = tilted_block(tilt, height);
+        let (doc, datum) = datum_on(doc, (body, copy), CapEnd::End, backwards());
+        let own = doc.output(datum, 0).expect("a datum defines its frame");
+        let (doc, on_datum) = cube_on_frame(doc, RoleRead::plain(Operand::Var(own)), side);
+        let ev = eval(&doc);
+        let got = outcome(&ev, datum);
+        assert!(got.is_ok(), "the datum lands at tilt {tilt:e}: {got:?}");
+        let got = outcome(&ev, on_datum);
+        assert_eq!(
+            got.is_ok(),
+            builds,
+            "the cube on the datum's frame at tilt {tilt:e}: {got:?}"
+        );
+        if !builds {
+            assert!(
+                matches!(got, Err(Some(k)) if datum_backwards(k, datum)),
+                "the cube on the datum's frame refuses the datum backwards at tilt {tilt:e}: {got:?}"
+            );
+        }
+        let (doc, body, copy) = tilted_block(tilt, height);
+        let cap = Operand::select(
+            editor_core::BodyRead::plain(Operand::from(copy)),
+            vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+        );
+        let (direct, placed) = cube_on_oriented(doc, fixture::plane(cap).into(), side, backwards());
+        let ev = eval(&direct);
+        let got = outcome(&ev, placed);
+        if builds {
+            assert!(
+                got.is_ok(),
+                "the cube on the face builds at tilt {tilt:e}: {got:?}"
+            );
+        } else {
+            assert!(
+                matches!(got, Err(Some(NodeErrorKind::Mate(f))) if matches!(**f, MateFault::Backwards { .. })),
+                "the cube on the face refuses backwards at tilt {tilt:e}: {got:?}"
+            );
+        }
+    }
+}
+
+/// **`what` reads a datum's roll beside a cube**: the block tilted
+/// `tilt` with its top cap `height` from the origin, a datum flush on
+/// that cap under the backwards orientation, a cube of side `side` with
+/// its start cap centred on `centre`, and a mirror of the cube across
+/// the datum's `yz`, a split of it by that plane, or a measure from its
+/// corner to the datum's `x` axis. The document, the datum and the
+/// reader.
+fn a_reader_of_a_datum(
+    what: &str,
+    tilt: f64,
+    height: f64,
+    side: f64,
+    centre: [f64; 3],
+) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (doc, body, copy) = tilted_block(tilt, height);
+    let (doc, datum) = datum_on(doc, (body, copy), CapEnd::End, backwards());
+    let own = doc.output(datum, 0).expect("a datum defines its frame");
+    let (doc, source, cube) = cube_at(doc, side, centre);
+    let yz = RoleRead::through(Operand::Var(own), PoseRole::Yz);
+    let (doc, reader) = match what {
+        "mirror" => fixture::insert(
+            doc,
+            Node::Mirror {
+                body: Operand::from(cube).into(),
+                plane: yz,
+            },
+        ),
+        "split" => fixture::insert(
+            doc,
+            Node::Split {
+                target: Operand::from(cube).into(),
+                tool: yz,
+            },
+        ),
+        "measure" => {
+            let corner = Operand::select(
+                editor_core::BodyRead::plain(Operand::from(cube)),
+                vec![fixture::cap_vertex(
+                    source,
+                    CapEnd::End,
+                    fixture::vpiece(&doc, source, 0, 0),
+                )],
+            );
+            // A measure's reference is a pose variable read plainly, so
+            // the datum's `x` is spelled as a definition reading it
+            // through its role: slid by nothing.
+            let x = Operand::Pose(Box::new(PoseDef::Slide {
+                pose: RoleRead::through(Operand::Var(own), PoseRole::X),
+                along: RoleRead::through(Operand::Var(own), PoseRole::Y),
+                by: len(0.0),
+            }));
+            fixture::measure_node(
+                &doc,
+                editor_core::MeasurePrimitive::Distance { a: 0, b: 1 },
+                vec![corner, x],
+            )
+        }
+        other => panic!("no reader {other}"),
+    };
+    (doc, datum, reader)
+}
+
+/// **A mirror, a split and a measure reading a datum's roll near its
+/// origin are levered about that origin**: a small cube standing at the
+/// origin of a datum flush on a cap, mirrored across and split by the
+/// datum's `yz`, and the distance from its corner to the datum's `x`
+/// axis measured. Every read is through the datum's roll. Each reader's reach about the datum's origin is about the
+/// cube's, so its arm is that and the cap's distance (twice over for the
+/// mirror), as a profile drawn there is levered; a reach measured about
+/// the space's origin and carried past the datum's would count the
+/// cap's distance three times over. The cap stands on the pole side of
+/// the band ([`pole_side_height`]), so at a tilt between the two each
+/// refuses naming the datum, and past the band each builds.
+#[test]
+fn a_mirror_split_and_measure_near_a_datums_origin_are_levered_about_it() {
+    let height = pole_side_height();
+    let side = height / 20.0;
+    for (what, times) in [("mirror", 2.0), ("split", 1.0), ("measure", 1.0)] {
+        let near = (times * height, times * (height + 3.0 * side));
+        let tripled = (times * 3.0 * height, times * (3.0 * height + 3.0 * side));
+        assert!(
+            2.0 * widest(tripled.0, tripled.1) < narrowest(near.0, near.1),
+            "FIXTURE: {what}: the band over the cap counted thrice sits inside the band over it once"
+        );
+        let inside = (widest(tripled.0, tripled.1) * narrowest(near.0, near.1)).sqrt();
+        let past = 4.0 * widest(near.0, near.1);
+        for (tilt, builds) in [(inside, false), (past, true)] {
+            let (doc, datum, reader) =
+                a_reader_of_a_datum(what, tilt, height, side, [0.0, 0.0, height]);
+            let ev = eval(&doc);
+            let got = outcome(&ev, datum);
+            assert!(
+                got.is_ok(),
+                "{what}: the datum lands at tilt {tilt:e}: {got:?}"
+            );
+            let got = outcome(&ev, reader);
+            if builds {
+                assert!(got.is_ok(), "{what}: builds at tilt {tilt:e}: {got:?}");
+            } else {
+                assert!(
+                    matches!(got, Err(Some(k)) if datum_backwards(k, datum)),
+                    "{what}: refuses the datum backwards at tilt {tilt:e}: {got:?}"
+                );
+            }
+        }
+    }
+}
+
+/// Where the band's two edges meet ([`band`]): its narrowest point, and
+/// the height the rows that stand a reader far from a datum put its cap
+/// at, so an arm a few times longer lies on the conditioning side at
+/// every `ε` a run admits.
+fn band_meet() -> f64 {
+    let tol = Tol::witness();
+    (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt()
+}
+
+/// **A cube on a datum's frame slid far along its `x` is levered where
+/// it stands**: its arm is its reach about the datum's origin, which
+/// holds the slide, and the cap's distance. The cap stands where the
+/// band's edges meet ([`band_meet`]) and the slide three times that out,
+/// on the conditioning side, where a longer arm widens the band: at a
+/// tilt between the band over the cap alone and the band over the slide
+/// and the cap, the slid cube refuses naming the datum, the same cube
+/// unslid builds, and past the wider band the slid cube builds too. A
+/// reach that left out where the motion stands the cube would land it.
+#[test]
+fn a_cube_on_a_datums_far_slid_frame_is_levered_where_it_stands() {
+    let height = band_meet();
+    let (by, side) = (3.0 * height, height / 20.0);
+    let unslid = (height, height + 3.0 * side);
+    let slid = (by + height, by + height + 3.0 * side);
+    assert!(
+        2.0 * widest(unslid.0, unslid.1) < narrowest(slid.0, slid.1),
+        "FIXTURE: the band over the cap sits inside the band over the slide and the cap"
+    );
+    let inside = (widest(unslid.0, unslid.1) * narrowest(slid.0, slid.1)).sqrt();
+    let past = 4.0 * widest(slid.0, slid.1);
+    for (tilt, slide, builds) in [(inside, by, false), (inside, 0.0, true), (past, by, true)] {
+        let (doc, body, copy) = tilted_block(tilt, height);
+        let (doc, datum) = datum_on(doc, (body, copy), CapEnd::End, backwards());
+        let own = doc.output(datum, 0).expect("a datum defines its frame");
+        let to = Operand::Pose(Box::new(PoseDef::Slide {
+            pose: RoleRead::plain(Operand::Var(own)),
+            along: RoleRead::through(Operand::Var(own), PoseRole::X),
+            by: len(slide),
+        }));
+        let (doc, cube) = cube_on_frame(doc, RoleRead::plain(to), side);
+        let ev = eval(&doc);
+        let got = outcome(&ev, datum);
+        assert!(got.is_ok(), "the datum lands at tilt {tilt:e}: {got:?}");
+        let got = outcome(&ev, cube);
+        if builds {
+            assert!(
+                got.is_ok(),
+                "the cube slid {slide} builds at tilt {tilt:e}: {got:?}"
+            );
+        } else {
+            assert!(
+                matches!(got, Err(Some(k)) if datum_backwards(k, datum)),
+                "the cube slid {slide} refuses the datum backwards at tilt {tilt:e}: {got:?}"
+            );
+        }
+    }
+}
+
+/// **A mirror, a split and a measure of a cube far from a datum's origin
+/// are levered where the cube stands**: the cube stands three times the
+/// cap's distance out along the datum's `y`, centred on its `yz`, the
+/// cap where the band's edges meet ([`band_meet`]). Each reader's arm is
+/// the cube's reach about the datum's origin and the cap's distance
+/// (twice over for the mirror), on the conditioning side, where a
+/// longer arm widens the band: at a tilt between the band over the cap
+/// alone and the band over the cube's reach and the cap, each refuses
+/// naming the datum, and past the wider band each builds. A reach that
+/// left out the reader's own body would land them.
+#[test]
+fn a_mirror_split_and_measure_far_from_a_datums_origin_are_levered_where_they_stand() {
+    let height = band_meet();
+    let (out, side) = (3.0 * height, height / 20.0);
+    for (what, times) in [("mirror", 2.0), ("split", 1.0), ("measure", 1.0)] {
+        let cap = (times * height, times * (height + side));
+        let far = (
+            times * (out - side + height),
+            times * (out + 2.0 * side + height),
+        );
+        assert!(
+            2.0 * widest(cap.0, cap.1) < narrowest(far.0, far.1),
+            "FIXTURE: {what}: the band over the cap sits inside the band over the cube and the cap"
+        );
+        let inside = (widest(cap.0, cap.1) * narrowest(far.0, far.1)).sqrt();
+        let past = 4.0 * widest(far.0, far.1);
+        for (tilt, builds) in [(inside, false), (past, true)] {
+            let (doc, datum, reader) =
+                a_reader_of_a_datum(what, tilt, height, side, [0.0, out, height]);
+            let ev = eval(&doc);
+            let got = outcome(&ev, datum);
+            assert!(
+                got.is_ok(),
+                "{what}: the datum lands at tilt {tilt:e}: {got:?}"
+            );
+            let got = outcome(&ev, reader);
+            if builds {
+                assert!(got.is_ok(), "{what}: builds at tilt {tilt:e}: {got:?}");
+            } else {
+                assert!(
+                    matches!(got, Err(Some(k)) if datum_backwards(k, datum)),
+                    "{what}: refuses the datum backwards at tilt {tilt:e}: {got:?}"
+                );
+            }
+        }
+    }
+}

@@ -244,8 +244,10 @@ fn kernel_ops(c: &mut Criterion) {
     // is the plain seamed path rather than a declared-contact union.
     let post = slab((0.5, 1.5), (0.5, 1.5), (0.5, 2.0));
     // The boolean's operands, finished once outside the timed loop.
-    let finished =
-        |body| pncad::topo::finish(body, Tol::witness()).expect("a brick is a finished body");
+    let finished = |body| {
+        pncad::topo::finish(pncad::topo::Built::of(body), Tol::witness())
+            .expect("a brick is a finished body")
+    };
     let (base, post) = (finished(base), finished(post));
 
     let mut group = c.benchmark_group("kernel");
@@ -295,12 +297,14 @@ fn kernel_ops(c: &mut Criterion) {
         });
         // The door measures a finished body; it is validated once, outside
         // the timed loop.
-        let at_rest =
-            pncad::topo::finish(body.clone(), Tol::witness()).expect("the washer certifies");
+        let at_rest = pncad::topo::finish(pncad::topo::Built::of(body.clone()), Tol::witness())
+            .expect("the washer certifies");
         // The series is timed at the resolution it was taken at: 1.024 µm
-        // of mean boundary displacement, 1024·ε at the witness ε.
+        // of mean boundary displacement, 1024·ε at the witness ε, within
+        // 2^16 readings of the washer's surface.
         let resolution =
-            pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6));
+            pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6))
+                .within(pncad::topo::Budget::readings(65536.0));
         group.bench_function(id("mass_props/washer"), |b| {
             b.iter(|| {
                 pool.install(|| {

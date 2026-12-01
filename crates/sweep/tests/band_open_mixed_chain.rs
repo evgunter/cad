@@ -151,14 +151,9 @@ pub(crate) fn assert_shared_row_unadmitted(what: &str, e: &BlendError) {
 /// ([`assert_shared_row_unadmitted`]), or, where a junction runs off the
 /// axes (the teardrop, the barrel), a contact edge's certificate
 /// escalates first, its carrier's residual on a band or its rung-3
-/// reading on the cone in band; a row [`CHAMFER_TOUCH_AT_THE_TIGHTEST`]
-/// names escalates its touch instead
+/// reading on the cone in band
 /// (`work/band/every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12.md`).
 pub(crate) fn assert_chamfer_unbuilt_at_the_tightest(what: &str, e: &BlendError) {
-    if CHAMFER_TOUCH_AT_THE_TIGHTEST.contains(&what) {
-        crate::band_closed_mixed_chain_shapes::assert_touch_escalation(what, e);
-        return;
-    }
     // Three shapes, not one: which certificate the carve's description
     // pass reads first is the edge order's, and each is the same row's.
     let text = format!("{e:?}");
@@ -171,22 +166,6 @@ pub(crate) fn assert_chamfer_unbuilt_at_the_tightest(what: &str, e: &BlendError)
         assert_shared_row_unadmitted(what, e);
     }
 }
-
-/// **The chamfers whose section admits at `Interval` at ε 1e-12**, the
-/// rest refusing as [`assert_chamfer_unbuilt_at_the_tightest`] reads:
-/// the section's frames, built at `Interval` from bracket inputs (fork
-/// 274), square in the centered form (`Real::square_frame`), narrow
-/// enough that its shared row admits, and then its touch escalates as a
-/// fillet's does ([`crate::band_closed_mixed_chain_shapes::assert_touch_escalation`]).
-/// Under the plain squaring (`square_frame` answering `None`) each of
-/// these does not admit, and each row turns red.
-const CHAMFER_TOUCH_AT_THE_TIGHTEST: [&str; 1] = ["Interval: the top, s = 0.2"];
-
-/// **The chamfers that build at `Interval` at ε 1e-12**: there the
-/// section admits as in [`CHAMFER_TOUCH_AT_THE_TIGHTEST`] and its touch
-/// certifies too, so the carve builds and [`chamfer_row`] checks it whole.
-/// Under the plain squaring it does not admit, and the row turns red.
-const CHAMFER_BUILDS_AT_THE_TIGHTEST: [&str; 1] = ["slot at 30° at Interval"];
 
 /// Fillet `edges` of `body` at `r` and check the carve: tier 3, naming
 /// total, one band face per link and one section per junction, and the
@@ -405,9 +384,10 @@ fn a_notchs_rounded_floor_run_fillets_whole_adding_pappuss_volume() {
 /// smooth seam), one band face per link (`links`), a strip over each
 /// line and a frustum over each arc, one section per junction
 /// (`junctions`), and the signed volume change `V₁ − V₀` at `dv` within
-/// the certified enclosure. At `Interval` at ε = 1e-12 the row pins the
-/// refusal there instead ([`assert_chamfer_unbuilt_at_the_tightest`]),
-/// unless [`CHAMFER_BUILDS_AT_THE_TIGHTEST`] names it.
+/// the certified enclosure. At `Interval` at ε = 1e-12 a refusal is the
+/// one [`assert_chamfer_unbuilt_at_the_tightest`] pins; a chain whose
+/// sections admit there (the slot at 30°, since its bands' frames are
+/// minted decided) is held to the same checks as at every other row.
 pub(crate) fn chamfer_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     body: &Body<T>,
@@ -417,14 +397,8 @@ pub(crate) fn chamfer_row<T: Decide + Bounds + CertifiedBounds + topo::Certified
     dv: f64,
 ) -> Option<sweep::blend::Blended<T>> {
     let out = match chamfer_edges(&at_rest(body, tol()), edges, s, tol()) {
-        Ok(out) => {
-            assert!(
-                !tightest_interval::<T>() || CHAMFER_BUILDS_AT_THE_TIGHTEST.contains(&what),
-                "{what}: built where its section's row does not admit"
-            );
-            out
-        }
-        Err(e) if tightest_interval::<T>() && !CHAMFER_BUILDS_AT_THE_TIGHTEST.contains(&what) => {
+        Ok(out) => out,
+        Err(e) if tightest_interval::<T>() => {
             assert_chamfer_unbuilt_at_the_tightest(what, &e.error);
             return None;
         }

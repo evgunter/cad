@@ -359,12 +359,13 @@ fn cause_ordinal(cause: &AdmissionFault) -> usize {
         AdmissionFault::NotDrawn { .. } => 3,
         AdmissionFault::InTheWorld { .. } => 4,
         AdmissionFault::NotEvaluated { .. } => 5,
-        AdmissionFault::InNoSpace { .. } => 6,
+        AdmissionFault::DrawnOnAFrame { .. } => 6,
         AdmissionFault::DrawnInSpaces(_) => 7,
         AdmissionFault::NoSpace { .. } => 8,
-        AdmissionFault::MovedSpace { .. } => 9,
-        AdmissionFault::NoSuchSpace { .. } => 10,
-        AdmissionFault::NotShown { .. } => 11,
+        AdmissionFault::Stranded { .. } => 9,
+        AdmissionFault::MovedSpace { .. } => 10,
+        AdmissionFault::NoSuchSpace { .. } => 11,
+        AdmissionFault::NotShown { .. } => 12,
     }
 }
 
@@ -398,8 +399,9 @@ fn every_cause() -> Vec<AdmissionFault> {
         AdmissionFault::NotEvaluated {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(7))),
         },
-        AdmissionFault::InNoSpace {
+        AdmissionFault::DrawnOnAFrame {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(21))),
+            into: Some(Box::new(spoken_space(25))),
         },
         AdmissionFault::DrawnInSpaces(viewer::world::InSpaces {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(22))),
@@ -407,6 +409,9 @@ fn every_cause() -> Vec<AdmissionFault> {
         }),
         AdmissionFault::NoSpace {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(8))),
+        },
+        AdmissionFault::Stranded {
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(26))),
         },
         AdmissionFault::MovedSpace {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(9))),
@@ -915,7 +920,9 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
     let tol = Tol::witness();
 
     // A POISONED copy: the extrude fails, and the placement of it is
-    // held undrawn, poisoned through the extrude.
+    // held undrawn, poisoned through the extrude. The extrude is held
+    // undrawn too: its one reader has no value, so nothing takes it over.
+    // Neither draws anything.
     let (doc, extrude, moved) = common::broken_document(tol);
     assert_ne!(extrude, moved, "the body over the failure is another node");
     let mut session = DocSession::inline(doc, tol);
@@ -928,14 +935,20 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
             .iter()
             .map(|copy| (copy.node(), copy.error().clone()))
             .collect::<Vec<_>>(),
-        vec![(
-            moved,
-            NodePickError::Standing(NodeStanding::Poisoned {
-                node: moved,
-                through: extrude
-            })
-        )],
-        "the poisoned copy is held undrawn, with its standing"
+        vec![
+            (
+                extrude,
+                NodePickError::Standing(NodeStanding::Failed { node: extrude })
+            ),
+            (
+                moved,
+                NodePickError::Standing(NodeStanding::Poisoned {
+                    node: moved,
+                    through: extrude
+                })
+            )
+        ],
+        "the failed body and its poisoned copy are held undrawn, with their standings"
     );
     assert!(index.parts().is_empty(), "and nothing else is drawn");
     assert_eq!(
@@ -986,8 +999,8 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
             .iter()
             .map(|copy| copy.node())
             .collect::<Vec<_>>(),
-        vec![broken_copy],
-        "the failed copy is held undrawn"
+        vec![broken, broken_copy, common::product_assemble(&session)],
+        "the failed body, its copy and the product's ⊔ poisoned through it are held undrawn"
     );
     assert!(
         !index.ids_of_node(healthy_copy).is_empty(),
@@ -1098,7 +1111,7 @@ fn a_mate_refusal_draws_every_copy_it_does_not_reach() {
         "post_b, which the refusal does not reach, is drawn and picked"
     );
     let (doc, _) = session.landed_pair().expect("landed");
-    for copy in viewer::world::drawn_nodes(doc) {
+    for copy in viewer::world::drawn_nodes(doc, index.run_standing()) {
         assert_eq!(
             index.ids_of_node(copy).is_empty(),
             undrawn.contains(&copy),
@@ -2620,8 +2633,8 @@ fn a_refused_index_is_attempted_once_per_generation_and_not_once_per_frame() {
     );
     assert_eq!(
         cache.index().map(|index| index.undrawn().len()),
-        Some(1),
-        "it holds the failed copy undrawn"
+        Some(2),
+        "it holds the failed body and its copy undrawn"
     );
 
     // A refusal of the index as a whole, for a new picture.

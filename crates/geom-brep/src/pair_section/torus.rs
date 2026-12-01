@@ -40,7 +40,6 @@
 
 use geom::cover::Cover;
 use geom::{Curve3, Surface};
-use geom_core::UnitVec3;
 use geom_core::k_stats::decide_reported;
 use geom_core::{
     Band, Circles, Decide, Decided, Indeterminate, Margin, MarginDiag, Point2, Point3, Real, Sign,
@@ -232,9 +231,10 @@ impl From<TorusPoseRefusal> for SectionError {
 /// A ring torus's data, its axis unit.
 #[derive(Clone, Copy, Debug)]
 pub struct Ring<T: Real> {
+    /// The torus's own placement, held as it is stored.
+    frame: geom::Frame<T>,
     center: Point3<T>,
     axis: geom_core::UnitVec3<T>,
-    u_ref: Vec3<T>,
     big_r: T,
     r: T,
 }
@@ -254,12 +254,12 @@ impl<T: Decide> Ring<T> {
         else {
             return None;
         };
+        // The frame's own axis, the witness it holds: not squared again.
         let (center, axis, u_ref) = (
             carrier_frame.origin(),
-            carrier_frame.axis(),
+            carrier_frame.axis_unit(),
             carrier_frame.u_ref(),
         );
-        let axis = UnitVec3::squared(axis);
         let finite = [
             center.x,
             center.y,
@@ -282,9 +282,9 @@ impl<T: Decide> Ring<T> {
             TorusRefusal::require(major_radius + defect, minor_radius + defect, band)
                 .map_err(TorusPoseRefusal::Torus)
                 .map(|_| Self {
+                    frame: carrier_frame,
                     center,
                     axis,
-                    u_ref,
                     big_r: major_radius,
                     r: minor_radius,
                 }),
@@ -296,7 +296,8 @@ impl<T: Real> Ring<T> {
     /// The torus's placement: its centre, unit axis and seam.
     #[must_use]
     pub fn frame(&self) -> geom::Frame<T> {
-        geom::Frame::new(self.center, self.axis.get(), self.u_ref)
+        // The torus's frame as it is stored: nothing re-minted.
+        self.frame
     }
 
     /// The torus centre.
@@ -344,14 +345,13 @@ impl<T: Real> Ring<T> {
         (self.center - Point3::origin()).norm() + self.big_r + self.r
     }
 
-    /// The parallel of radius `rho` at height `z`.
+    /// The parallel of radius `rho` at height `z`: the torus's own frame
+    /// moved up its axis, so nothing is decided or re-squared.
     fn parallel(self, rho: T, z: T) -> Curve3<T> {
-        Curve3::circle(
-            self.center + self.axis.get() * z,
-            self.axis.get(),
+        Curve3::Circle(geom::Circle::new(
+            self.frame.with_origin(self.center + self.axis.get() * z),
             rho,
-            self.frame().square().u_ref,
-        )
+        ))
     }
 }
 

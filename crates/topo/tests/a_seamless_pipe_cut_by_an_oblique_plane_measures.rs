@@ -13,11 +13,11 @@
 //! PR 4839) —
 //! and every tolerance is derived, not chosen:
 //!
-//! - **The pads** are bounded by the reporting target the wall
-//!   converged to: `width(flux) ≤ 3·1024ε·area`, so the volume's
-//!   half-width is at most `512ε·A_wall` and the area's at most
-//!   `1536ε·A_wall/r` (the flux is `r` times the area plus a position
-//!   term read at a point).
+//! - **The pads** are bounded by the reporting target the measurement
+//!   met over the whole surface: `width(flux) ≤ 3·1024ε·A`, so the
+//!   volume's half-width is at most `512ε·A` and the wall's area's at
+//!   most `1536ε·A/r` (the wall's flux is `r` times its area plus a
+//!   position term read at a point).
 //! - **At `Interval`** the analytic value, itself an enclosure, lies in
 //!   the reported enclosure widened by its pad, with no slack at all.
 //! - **At `f64`** only the closed-form terms round: the caps' fluxes and
@@ -251,18 +251,62 @@ fn try_pipe<T: Decide + AtRestPolicy>(
     Ok(body)
 }
 
-/// **The pipe at `Interval`**, which builds in every frame and pose at
-/// every ε. The two poses whose floor stands 100 m up a tilted axis
-/// once refused here at ε 1e-12: rung 3 stalled against the wall's
-/// cylinder on `ssi_hull_sup` (2.193e-12 along `(1, 2, 3)`, 1.415e-12 in
-/// the far frame), the bracket frame's squaring widening its inputs
-/// about three times over. The squaring's centered form
-/// ([`geom_core::RigidMotion::squared`]) builds both (ONEHOME's
-/// `pr-7131s-frame-cost-at-1e-12-is-larger-than-it-counted`).
-fn pipe_at_interval((o, axis): ([f64; 3], [f64; 3]), pose: Pose, tol: Tol) -> Body<Interval> {
-    try_pipe::<Interval>(pose, &Frame::at(o, axis), tol).unwrap_or_else(|e| {
-        panic!("frame {o:?} axis {axis:?}, {pose:?}: the pipe at Interval does not build: {e:?}")
-    })
+/// **The poses pinned to refuse at `Interval` at ε ≤ 1e-12**, each a
+/// frame's axis and a floor height, with the window its refusal's upper
+/// end must fall in. None today: every pose builds at every ε. The two
+/// tilted frames' floor 100 m up the axis stalled rung 3 against the
+/// wall's cylinder on `ssi_hull_sup` from PR 7131 (2.193e-12 along
+/// `(1, 2, 3)` and 1.415e-12 in the far one, cause bracket,
+/// [`geom_core::test_support::at_the_frame_cost_band`]); both build since
+/// PR 7880 (merge `dc6604a106`), whose limb 2 frames the chart's twin by
+/// the operand's origin and axis alone (`geom_brep`'s `limb2_twin`).
+/// Limb 2 reading the orthonormal twin again (`orthonormal_chart`), or
+/// its own twin with the orthonormal twin's seam `a × (u × a)` as its
+/// reference, stalls the `(1, 2, 3)` pose at 2.193e-12 again and reds this
+/// table
+/// (`work/onehome/main-red-the-seamless-pipes-build-at-1e-12-since-7880-against-their-frame-cost-pin.md`).
+const FRAME_COST: [([f64; 3], f64, (f64, f64)); 0] = [];
+
+/// **The pipe at `Interval`, or `None` where [`FRAME_COST`] pins it to
+/// refuse its roof's certificate.** A build there is red, and so is any
+/// other refusal or an upper end outside the window.
+fn pipe_at_interval(
+    (o, axis): ([f64; 3], [f64; 3]),
+    pose: Pose,
+    tol: Tol,
+) -> Option<Body<Interval>> {
+    let pinned = FRAME_COST
+        .iter()
+        .find(|(a, z0, _)| *a == axis && *z0 == pose.z0)
+        .map(|&(_, _, window)| window)
+        .filter(|_| geom_core::test_support::at_the_frame_cost_band(tol));
+    let within = |m, (lo, hi): (f64, f64)| {
+        let upper = geom_core::test_support::upper(m);
+        upper > lo && upper <= hi
+    };
+    let built = try_pipe::<Interval>(pose, &Frame::at(o, axis), tol);
+    match (built, pinned) {
+        (Ok(body), None) => Some(body),
+        (
+            Err(topo::EulerOpError::DescriptionUncertified {
+                edge: _,
+                error:
+                    geom_brep::certify::CertifyError::AnalyticRung3(
+                        geom_brep::edge_nurbs::AnalyticRung3Refusal::Stalled {
+                            operand: geom::SurfaceKind::Cylinder,
+                            cause,
+                        },
+                    ),
+            }),
+            Some(band),
+        ) if cause.predicate == Some("ssi_hull_sup") && within(cause.margin, band) => None,
+        (built, pinned) => panic!(
+            "frame {o:?} axis {axis:?}, {:?}: pinned to stall on the cylinder, ssi_hull_sup \
+             in {pinned:?}; got {:?}",
+            pose,
+            built.map(|_| ())
+        ),
+    }
 }
 
 const FRAMES: [([f64; 3], [f64; 3]); 4] = [
@@ -327,13 +371,18 @@ fn measured<T: Decide + topo::CertifiedPolicy<Finished = topo::AtRestBody<T>> + 
         )
     });
     let eps = tol.eps();
+    // The resolution is read over the whole surface, caps included: a
+    // mean displacement of `1024·ε` is a volume half-width of `512·ε` per
+    // unit of the measured area.
+    let area = Bounds::hi(mp.enclosure.surface_area);
     let (vpad, apad) = (
-        512.0 * eps * pose.wall() * (1.0 + 1e-6),
-        1536.0 * eps * pose.wall() / pose.r * (1.0 + 1e-6),
+        512.0 * eps * area * (1.0 + 1e-6),
+        1536.0 * eps * area / pose.r * (1.0 + 1e-6),
     );
     assert!(
         mp.enclosure.volume_pad > 0.0 && mp.enclosure.volume_pad <= vpad,
-        "{at}: the wall's volume pad {:e} is positive and within the target's {vpad:e}",
+        "{at}: the volume pad {:e} is positive and within the target's {vpad:e} over the \
+         surface",
         mp.enclosure.volume_pad
     );
     assert!(
@@ -370,16 +419,26 @@ fn a_seamless_pipe_cut_by_an_oblique_plane_measures_in_its_closed_form() {
     }
 }
 
-/// Every pose converges at `Interval`, at every ε. The pipe a kilometre out with its
-/// floor 100 m up its tilted axis once ran its wall out of budget at
-/// ε = 1e-12 (width 3.3e-9 against 1.024e-9, rounds 13), read about the
-/// world origin; each face is read about a vertex of its shell
-/// (`topo::props`' `shell_reference`), and it converges at 1e-9 and 1e-6.
+/// Every pose converges at `Interval`, at every ε, the kilometre-out one
+/// at ε 1e-12 included since no pose is pinned there ([`FRAME_COST`]).
+/// The pipe a kilometre out with its floor 100 m up its tilted axis once
+/// ran its wall out of budget at ε = 1e-12 (width 3.3e-9 against
+/// 1.024e-9, rounds 13), read about the world origin; each face is read
+/// about a vertex of its shell (`topo::props`' `shell_reference`), and it
+/// converges at 1e-9 and 1e-6.
 #[test]
 fn a_seamless_pipe_cut_by_an_oblique_plane_encloses_its_closed_form_at_interval() {
     for (o, axis) in FRAMES {
         for pose in POSES {
-            let body = pipe_at_interval((o, axis), pose, Tol::witness());
+            let Some(body) = pipe_at_interval((o, axis), pose, Tol::witness()) else {
+                // A pose pinned not to build at `Interval` ([`FRAME_COST`],
+                // none today) is skipped, its convergence unread.
+                println!(
+                    "SKIPPED at ε 1e-12: frame {o:?} axis {axis:?}, {pose:?} does not build at \
+                     Interval (FRAME_COST); its convergence is unread"
+                );
+                continue;
+            };
             let at = format!("frame {o:?} axis {axis:?}, {pose:?}, Interval");
             let mp = measured(pose, body, &at);
             let (r, h) = (Interval::from_f64(pose.r), Interval::from_f64(pose.h));
@@ -548,14 +607,10 @@ fn a_curved_junction_certifies_across_the_departure_arm() {
         for pose in POSES {
             let body = pipe::<f64>(pose, &f, tol);
             let report = injectivity(&body, None, true, BUDGET, tol);
-            let twin = injectivity(
-                &pipe_at_interval((o, axis), pose, tol),
-                None,
-                true,
-                BUDGET,
-                tol,
-            );
-            same_class(&format!("pipe {o:?} {axis:?} {pose:?}"), &report, &twin);
+            if let Some(twin) = pipe_at_interval((o, axis), pose, tol) {
+                let twin = injectivity(&twin, None, true, BUDGET, tol);
+                same_class(&format!("pipe {o:?} {axis:?} {pose:?}"), &report, &twin);
+            }
             println!(
                 "[curvedep] pipe {o:?} {axis:?} {pose:?}: {:?} {:?}",
                 report.verdict, report.receipt

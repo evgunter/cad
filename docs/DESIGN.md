@@ -1795,8 +1795,9 @@ turn has no answer, and within the band about that one pole the chart
 refuses, typed at evaluation and naming the orientation to write, as
 a construction refuses at its degenerate values. The band is where the
 least turn's answer is not determined at ε: its chord from the pole,
-levered by the reach of what the turn carries (a copy, or what stands
-in a face's chart; written slides included), is within the
+levered by the reach of what the turn carries (a copy, what stands
+in a face's chart, or what reads a datum's frame; written slides
+included), is within the
 run's band, or its lever on its own two directions, twice the arm over
 that chord, passes the run's rounding reach (`crates/geom-core/README.md`,
 "Float rounding"). So no edit that keeps the face outside that band
@@ -1834,6 +1835,12 @@ from a face is the mate's far side slid along its normal, as for a
 body ([placement.mates]); a datum has no number of its own beyond its
 values. A datum is a recipe object the author places, like a body:
 its output is shared unnamed, and a face read in place needs none.
+A datum decides nothing alone, as a face's frame does not
+([placement]): it mints its turn, deciding only the pole over the
+session box, and each reader decides the turn where it uses it, a
+read through the datum's roll (its x or y axis, its whole frame) at
+the reader's own points, a read of its z axis or xy plane at the
+datum's origin. A reader that carries nothing passes the decision on.
 
 **The world** `[placement.world]` is a space like any other, the one
 every document holds and cannot delete: it sets the coordinates. Its
@@ -2534,16 +2541,19 @@ these. All are shipped in `editor-core` except where noted:
 - **Picking back-references**: tessellation output carries per-patch
   source-`Face` and per-polyline source-`Edge` keys, and
   `editor_core::resolve::pick::pick_face` is the `ray → StableName`
-  service (`bvh::Bvh::ray`, exact ray/triangle tests, each admitted
-  candidate answering a certified `t` INTERVAL, the `resolve::hit`
-  inversion). One candidate is in front of another only when the whole
-  of its interval is; candidates the geometry cannot order are a
-  certified tie, answered as ONE face when they name one — the hull of
-  their intervals — and REFUSED with all of them
-  (`HitTestError::Ambiguous`) when they name several. Nothing else
-  decides a pick: not a claim's width, not where the model sits, not
-  the order the targets were offered in. `NodePick` pairs a mesh with
-  its node by construction.
+  service (`bvh::Bvh::ray`, the `resolve::hit` inversion). Every
+  drawn target is handed in under the map it is drawn with (its body
+  frame composed with any display frame or placement draft), the ray
+  is carried into each target's own coordinates, and each crossing is
+  computed there at `f64` as if exact ([simple.conditioned]). One
+  crossing is in front of another by a margined verdict at the run's
+  band, posed as how far a crossing point lies from the other's
+  triangle, never as a difference of two `t`s; crossings the band does
+  not order are a tie, answered as ONE face when they name one and
+  REFUSED with all of them (`HitTestError::Ambiguous`) when they name
+  several. Nothing else decides a pick: not a claim's width, not where
+  the model sits, not the order the targets were offered in. `NodePick`
+  pairs a mesh with its node by construction.
 - **Cancelation** (`CancelToken`, yielding between nodes/levels and
   before each member of a family; a canceled run returns the completed
   prefix as a typed outcome, a family canceled part-way holding no

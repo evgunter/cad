@@ -2172,6 +2172,40 @@ fn tie<T: Decide>(vertex: VertexKey) -> ReplaceFaceError<T> {
 // The edge
 // ---------------------------------------------------------------------
 
+/// **A moved rim's section refusal, as its edge's**: every escalation
+/// the section carries, a constructor's frame among them
+/// ([`geom_brep::SectionError::escalation`]), an escalation; a torus's
+/// own standing, a degenerate torus; and each other cause, a typed
+/// refusal of the edge naming why the moved cap has no two ovals.
+fn rim_section_refused<T: Decide>(
+    edge: EdgeKey,
+    error: geom_brep::SectionError,
+) -> ReplaceFaceError<T> {
+    let refuse = |what: &'static str| ReplaceFaceError::TogetherAxialEdge { edge, what };
+    if let Some(source) = error.escalation() {
+        return ReplaceFaceError::Escalated { source };
+    }
+    match error {
+        geom_brep::SectionError::DegenerateTorus(refusal) => {
+            ReplaceFaceError::DegenerateTorus { edge, refusal }
+        }
+        geom_brep::SectionError::RoutesToGeneralRung { .. }
+        | geom_brep::SectionError::Spiric(geom::SpiricInvalid::NotTwoOvals) => refuse(
+            "a rim whose moved cap stands at or past the torus wall's inner equator, or \
+             out of its reach — the section there is a node, one folded loop or \
+             nothing, not two ovals",
+        ),
+        geom_brep::SectionError::Spiric(geom::SpiricInvalid::ThroughAxis) => refuse(
+            "a rim whose moved cap the kernel reads both off the torus wall's axis and \
+             through it",
+        ),
+        _ => refuse(
+            "a rim whose moved wall is no longer a ring torus or a sphere a cap can be cut \
+             against",
+        ),
+    }
+}
+
 /// The moved edge's carrier: its KIND and conventional frame carried
 /// from the operand, its position taken from the corner solves. The
 /// caller reads both endpoints back onto it and meters the result, and
@@ -2214,9 +2248,7 @@ fn mint_carrier<T: Decide>(
         if let Curve3::Circle(seam) = old
             && latitude_posture(frame, seam.frame().axis_line(), band)?.is_none()
         {
-            let seam_frame = seam.frame();
-            let (axis, u_ref) = (seam_frame.axis(), seam_frame.u_ref());
-            return latitude_circle(frame, p_start, axis, u_ref, band);
+            return latitude_circle(frame, p_start, seam.frame(), band);
         }
         return match (&ca.old, old) {
             // A plane's and a cone's offsets are rigid translations, so
@@ -2415,29 +2447,7 @@ fn mint_carrier<T: Decide>(
 
     if let Some((wall, cap)) = wall_and_cap {
         // Each refusal the section arm can return names its own cause.
-        let section_refused = |error: geom_brep::SectionError| match error {
-            geom_brep::SectionError::Escalated(source)
-            | geom_brep::SectionError::Spiric(geom::SpiricInvalid::Escalated(source)) => {
-                ReplaceFaceError::Escalated { source }
-            }
-            geom_brep::SectionError::DegenerateTorus(refusal) => {
-                ReplaceFaceError::DegenerateTorus { edge, refusal }
-            }
-            geom_brep::SectionError::RoutesToGeneralRung { .. }
-            | geom_brep::SectionError::Spiric(geom::SpiricInvalid::NotTwoOvals) => refuse(
-                "a rim whose moved cap stands at or past the torus wall's inner equator, or \
-                 out of its reach — the section there is a node, one folded loop or \
-                 nothing, not two ovals",
-            ),
-            geom_brep::SectionError::Spiric(geom::SpiricInvalid::ThroughAxis) => refuse(
-                "a rim whose moved cap the kernel reads both off the torus wall's axis and \
-                 through it",
-            ),
-            _ => refuse(
-                "a rim whose moved wall is no longer a ring torus or a sphere a cap can be cut \
-                 against",
-            ),
-        };
+        let section_refused = |error| rim_section_refused(edge, error);
         // The section's curves, with the torus's two named by the side
         // of the cap's trace of the axis each stands on: `plus` on the
         // `+a × n` side, for the torus's own axis `a` and the cap's
@@ -2592,14 +2602,12 @@ fn mint_carrier<T: Decide>(
         }
         Curve3::Circle(circle_5) => {
             let circle = circle_5.frame();
-            let carrier_frame = circle;
-            let (axis, u_ref) = (carrier_frame.axis(), carrier_frame.u_ref());
             // A LATITUDE circle: coaxial with the body, so its centre
             // stays on the axis and its radius is the corner's own.
             if let Some(what) = latitude_posture(frame, circle.axis_line(), band)? {
                 return Err(refuse(what));
             }
-            latitude_circle(frame, p_start, axis, u_ref, band)
+            latitude_circle(frame, p_start, circle, band)
         }
         _ => Err(refuse(
             "an edge between two different surfaces whose curve is neither a line nor a circle",
@@ -2844,8 +2852,7 @@ fn latitude_posture<T: Decide>(
 fn latitude_circle<T: Decide>(
     frame: &Frame<T>,
     p_start: Point3<T>,
-    axis: Vec3<T>,
-    u_ref: Vec3<T>,
+    seam: geom::Frame<T>,
     band: Band,
 ) -> Result<Curve3<T>, ReplaceFaceError<T>> {
     let radius = frame.radial(p_start).norm();
@@ -2854,12 +2861,10 @@ fn latitude_circle<T: Decide>(
         decide("offset_axial_latitude_radius", Margin::of(read), band)
             .map_err(|source| ReplaceFaceError::Escalated { source })?;
     }
-    Ok(Curve3::circle(
-        frame.axis.foot(p_start),
-        axis,
+    Ok(Curve3::Circle(geom::Circle::new(
+        seam.with_origin(frame.axis.foot(p_start)),
         radius,
-        u_ref,
-    ))
+    )))
 }
 
 /// A seam circle on `frame` at its moved `radius`, the radius decided
@@ -5024,7 +5029,7 @@ mod frame_extent_rows {
 /// the constructors' predicate (`geom::conic_size_read`).
 ///
 /// Mutant: `conic_size_read` asking `is_finite_length` panics in
-/// `Curve3::circle` at `Interval`.
+/// `Circle::new` at `Interval`.
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod latitude_radius_rows {
@@ -5047,8 +5052,7 @@ mod latitude_radius_rows {
         latitude_circle(
             &frame,
             Point3::new(x, x, one),
-            Vec3::new(zero, zero, one),
-            Vec3::new(one, zero, zero),
+            geom::Frame::of_motion(&geom_core::RigidMotion::world()),
             band,
         )
     }
@@ -5075,5 +5079,53 @@ mod latitude_radius_rows {
             matches!(control, Ok(Curve3::Circle(_))),
             "the control: {control:?}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod frame_route_rows {
+    use super::*;
+
+    /// **A moved rim's frame escalation is the edge's escalation**
+    /// ([`rim_section_refused`]): an ellipse's or a spiric's frame whose
+    /// length the band left open escalates, carrying its margin, where it
+    /// fell to "no longer a ring torus"; a frame decided degenerate is
+    /// that typed refusal. Red against the route reading the section's and
+    /// the spiric's `Escalated` alone.
+    #[test]
+    fn a_moved_rims_frame_escalation_is_the_edges_escalation() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let diag =
+            geom_core::k_stats::decide("spiric_frame", geom_core::Margin::of(5e-9_f64), band)
+                .unwrap_err();
+        let frame = |error| geom_core::OrthonormalizeError {
+            axis: geom_core::OrthoAxis::V,
+            error,
+        };
+        for escalated in [
+            geom_brep::SectionError::Carrier(geom::EllipseInvalid::Frame(frame(
+                geom_core::UnitVec3Error::Escalated(diag),
+            ))),
+            geom_brep::SectionError::Spiric(geom::SpiricInvalid::Frame(frame(
+                geom_core::UnitVec3Error::Escalated(diag),
+            ))),
+        ] {
+            match rim_section_refused::<f64>(EdgeKey::default(), escalated) {
+                ReplaceFaceError::Escalated { source } => {
+                    assert_eq!(source.predicate, Some("spiric_frame"));
+                }
+                other => panic!("a frame escalation escalates: {other:?}"),
+            }
+        }
+        assert!(matches!(
+            rim_section_refused::<f64>(
+                EdgeKey::default(),
+                geom_brep::SectionError::Spiric(geom::SpiricInvalid::Frame(frame(
+                    geom_core::UnitVec3Error::Degenerate
+                )))
+            ),
+            ReplaceFaceError::TogetherAxialEdge { .. }
+        ));
     }
 }

@@ -675,17 +675,18 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
             "asks only `is_err()` and draws nothing; the node's row carries it",
         ),
         (
-            "tree.rs",
-            ".usable(",
-            "`readout_of` is asked only of a row `rows` has read `Ok`: it picks which payload \
-             to show, never whether the row stands",
-        ),
-        (
             "matetool.rs",
             "face_carrier_kind(",
             "`MateReading::at_site` asks only whether a picked face's carrier is no plane, to \
              choose its reading; a refusal keeps the plane reading, and the placement the mate \
              is committed into states its own refusal on its row",
+        ),
+        (
+            "world.rs",
+            ".usable(",
+            "`RunStanding::of` asks only whether a node has a value; the tree's re-read moves a \
+             standing between failed and poisoned, never to or from a value, and the hover on a \
+             stand-in names its reader as the document says it",
         ),
         (
             "features.rs",

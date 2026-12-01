@@ -1289,7 +1289,7 @@ fn describe_join(ev: &Evaluation<f64>, node: RecipeNodeId) -> String {
 fn join_outcome(ev: &Evaluation<f64>, node: RecipeNodeId) -> Result<(), &BooleanError> {
     match ev.node_error(node).map(|e| &e.kind) {
         None => Ok(()),
-        Some(NodeErrorKind::Boolean(e)) => Err(e),
+        Some(NodeErrorKind::Boolean { error: e, .. }) => Err(e),
         Some(other) => panic!("the union refused, but not at the boolean door: {other:?}"),
     }
 }
@@ -1885,7 +1885,8 @@ pub fn spout_union_volumes(tol: Tol) -> Option<[f64; 3]> {
         let body = body_at(&ev, id, tol);
         let resolution = pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(
             1024.0 * tol.eps(),
-        ));
+        ))
+        .within(crate::BUDGET);
         pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, resolution)
             .unwrap_or_else(|e| panic!("{what} measures: {e}"))
             .met()

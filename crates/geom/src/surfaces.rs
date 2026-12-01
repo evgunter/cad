@@ -784,6 +784,132 @@ impl<T: Real> RingTorus<T> {
     }
 }
 
+/// **A circular spine decided regular for its tube**: the blend's
+/// spine-regularity margin `r − r²·(1/s)`, for a spine circle of radius
+/// `s` swept by a tube of radius `r`, decided `Positive` on a band by
+/// [`SpineRegular::regular_as`], its one mint. A positive margin with
+/// `0 < r` puts `s > r` on the band, so both halves of the ring
+/// convention hold and [`RingTorus::of_regular_spine`] takes the token
+/// as its ring without a second decision.
+///
+/// **What a holder may assume**: the token was decided for exactly the
+/// radii and the band it carries, and certifies no others
+/// ([`SpineRegular::certifies`]). It is neither `Clone` nor `Copy`, so it
+/// mints one ring.
+///
+/// A token is minted only by the decision:
+///
+/// ```compile_fail,E0451
+/// let s = geom_core::Size::new(2.0_f64).unwrap();
+/// let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+/// let _ = geom::SpineRegular { spine: s, tube: s, band };
+/// ```
+///
+/// and spends once:
+///
+/// ```compile_fail,E0599
+/// fn twice(t: geom::SpineRegular<f64>) {
+///     let _ = t.clone();
+/// }
+/// ```
+#[derive(Debug)]
+pub struct SpineRegular<T> {
+    spine: geom_core::Size<T>,
+    tube: geom_core::Size<T>,
+    band: Band,
+}
+
+/// **A spine the decision did not mint a token for**.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SpineMiss<T> {
+    /// The margin `r − r²·(1/s)`, meters, read anything but `Positive`:
+    /// decided non-positive, or left undecided.
+    Folds {
+        /// The margin.
+        margin: T,
+        /// Its verdict.
+        verdict: Result<geom_core::Sign, geom_core::Indeterminate>,
+    },
+    /// The margin read `Positive` and the spine is no size: past the
+    /// float range, where `1/s` vanishes and the margin is the tube's.
+    Spine(geom_core::SizeRefusal),
+}
+
+impl<T: geom_core::Decide> SpineRegular<T> {
+    /// **The spine-regularity margin** `r − r²·(1/s)`, meters at lever
+    /// arm `r`: positive exactly where the tube does not swallow the
+    /// spine.
+    fn margin(spine: T, tube: T) -> T {
+        tube - tube.powi(2) * (T::one() / spine)
+    }
+
+    /// **The one mint**: the margin decided on `band` under the
+    /// caller's row `site`, and the token on `Positive` only, for a spine
+    /// that is a size. A caller may assume a token it holds certifies
+    /// exactly `(spine, tube, band)` and nothing else.
+    ///
+    /// # Errors
+    ///
+    /// [`SpineMiss::Folds`] with the margin and its verdict on any other
+    /// sign, or where it is undecided; [`SpineMiss::Spine`] where it reads
+    /// `Positive` on a spine the mint refuses.
+    pub fn regular_as(
+        site: &'static str,
+        spine: T,
+        tube: geom_core::Size<T>,
+        band: Band,
+    ) -> Result<Self, SpineMiss<T>> {
+        let margin = Self::margin(spine, tube.get());
+        match geom_core::k_stats::decide(site, geom_core::Margin::of(margin), band) {
+            Ok(geom_core::Sign::Positive) => Ok(Self {
+                spine: geom_core::Size::new(spine).map_err(SpineMiss::Spine)?,
+                tube,
+                band,
+            }),
+            verdict => Err(SpineMiss::Folds { margin, verdict }),
+        }
+    }
+}
+
+impl<T: Real> SpineRegular<T> {
+    /// **Whether this token was decided for exactly `(spine, tube)` on
+    /// `band`**: the same band, and each number the token's own — the
+    /// same value ([`Real::same_value`]) at a scalar that reads one, and
+    /// otherwise a difference exactly zero at every point it carries (a
+    /// dual's value channel, which its decision read).
+    #[must_use]
+    pub fn certifies(&self, spine: T, tube: T, band: Band) -> bool {
+        band == self.band
+            && same_number(spine, self.spine.get())
+            && same_number(tube, self.tube.get())
+    }
+}
+
+/// `a` and `b` one number: [`Real::same_value`], or `a − b` at or below
+/// zero and at or above it at every point, read exactly
+/// ([`Real::select_le_zero`]). Poison is no number.
+fn same_number<T: Real>(a: T, b: T) -> bool {
+    if a.same_value(b) {
+        return true;
+    }
+    let poison = T::from_f64(f64::NAN);
+    let le_zero = |x: T| !x.select_le_zero(T::zero(), poison).is_poison();
+    let d = a - b;
+    le_zero(d) && le_zero(T::zero() - d)
+}
+
+impl<T: Real> RingTorus<T> {
+    /// **The ring of a spine decided regular**: `R = s`, `r` the tube,
+    /// read off the token and decided nothing further.
+    #[must_use]
+    pub fn of_regular_spine(token: SpineRegular<T>) -> Self {
+        Self {
+            major_radius: token.spine.get(),
+            minor_radius: token.tube.get(),
+        }
+    }
+}
+
 /// An end of [`Surface::Spindle`]'s datum range `−r < R ≤ r`, `R ≠ 0`
 /// ([`spindle_sheet`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1631,6 +1757,69 @@ mod tests {
 
     fn t_axis() -> Vec3<f64> {
         Vec3::new(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0)
+    }
+
+    proptest! {
+        /// **The spine token's margin is the blend's predicate-3 margin,
+        /// bit for bit**: `r − r²·κ` with `κ = 1/s` as the arm computed
+        /// it, the spelling the decision was recorded on before the token
+        /// existed.
+        #[test]
+        fn the_spine_margin_is_predicate_3s_spelling(
+            s in 1e-6_f64..1e6,
+            r in 1e-6_f64..1e6,
+        ) {
+            let kappa = 1.0 / s;
+            let spelled = r - r.powi(2) * kappa;
+            let margin = SpineRegular::margin(s, r);
+            prop_assert_eq!(margin.to_bits(), spelled.to_bits());
+        }
+    }
+
+    /// **The token mints exactly on `Positive`, and its ring is its own
+    /// radii**: a spine wider than its tube by past the band mints and
+    /// hands its `(s, r)` to the ring; one the tube swallows, or one
+    /// level with it, refuses with the margin it decided.
+    #[test]
+    fn the_spine_token_mints_on_positive_only() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let size = |x: f64| geom_core::Size::new(x).unwrap();
+        let token = SpineRegular::regular_as("fillet3_spine_regularity", 2.0, size(0.5), band)
+            .expect("s > r mints");
+        assert!(token.certifies(2.0, 0.5, band), "its own numbers");
+        assert!(!token.certifies(2.0, 0.25, band), "another tube");
+        assert!(
+            !token.certifies(2.0 + 1e-15, 0.5, band),
+            "another spine, by a bit"
+        );
+        let other = Band::least();
+        assert!(!token.certifies(2.0, 0.5, other), "another band");
+        let ring = RingTorus::of_regular_spine(token);
+        assert_eq!((ring.major_radius(), ring.minor_radius()), (2.0, 0.5));
+        for (s, want) in [
+            (0.5, geom_core::Sign::Zero),
+            (0.25, geom_core::Sign::Negative),
+        ] {
+            match SpineRegular::regular_as("fillet3_spine_regularity", s, size(0.5), band) {
+                Err(SpineMiss::Folds { margin, verdict }) => {
+                    assert_eq!(verdict, Ok(want), "s = {s}");
+                    assert_eq!(margin, 0.5 - 0.25 / s, "s = {s}: the margin it decided");
+                }
+                other => panic!("s = {s}: the spine folds, got {other:?}"),
+            }
+        }
+        assert!(
+            matches!(
+                SpineRegular::regular_as(
+                    "fillet3_spine_regularity",
+                    f64::INFINITY,
+                    size(0.5),
+                    band
+                ),
+                Err(SpineMiss::Spine(geom_core::SizeRefusal::Unbounded { .. }))
+            ),
+            "an infinite spine reads the tube's margin and is no size"
+        );
     }
 
     /// The cone's two margins place each end of `(0, π/2)` exactly and
