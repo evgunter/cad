@@ -698,7 +698,8 @@ impl<T: Decide> SurfaceCurve<T> {
         let Shape::Circle(c) = self.shape else {
             unreachable!("only a circle's start moves: a line's origin is its locus")
         };
-        let (centre, axis) = (c.frame().origin(), c.axis());
+        let held = c.frame();
+        let (centre, axis) = (held.origin(), c.axis());
         let w = p - centre;
         let w = w - axis * w.dot(axis);
         debug_assert!(
@@ -719,7 +720,7 @@ impl<T: Decide> SurfaceCurve<T> {
         // about its axis onto it, nothing decided.
         Self {
             shape: Shape::Circle(Circle::new(
-                turned_to(&c.frame(), w.normalize()),
+                turned_to(&held, w.normalize()),
                 c.radius(),
             )),
             ..self
