@@ -307,7 +307,7 @@ fn every_curved_face_flipped_is_refused(op: topo::BooleanOp) {
         let flipped = body
             .flipped_face_sense_for_tests(k, geom_core::Tol::witness())
             .unwrap();
-        let errs = topo::finish::<f64>(flipped, tol)
+        let errs = topo::finish::<f64>(topo::Built::of(flipped), tol)
             .err()
             .unwrap_or_else(|| panic!("{op:?}: {k:?} flipped finishes"));
         assert!(
@@ -589,8 +589,8 @@ fn the_join_dispatchs_refusal_says_what_it_actually_wires() {
         topo::construction::FaceSurface::Pending { sense: true },
     )
     .unwrap();
-    let errors =
-        topo::finish(b, Tol::witness()).expect_err("a pending wall is not a finished body");
+    let errors = topo::finish(topo::Built::of(b), Tol::witness())
+        .expect_err("a pending wall is not a finished body");
     assert!(
         errors.iter().any(
             |e| matches!(e, topo::ValidationError::UncertifiableSurface { face: f } if *f == face)

@@ -1941,7 +1941,7 @@ pub(in crate::boolean) mod tests {
                     .unwrap_or_default(),
                 ..Glue::none()
             };
-            GluedPairs::<f64>::without_struts(&decls, Default::default())
+            GluedPairs::<f64>::of_one_carrier(&decls, Default::default())
         };
         let mut reads = vec![declared(None).read(&pair, which, &[])];
         for &class in GlueClass::ALL {
@@ -2688,7 +2688,7 @@ pub(in crate::boolean) mod tests {
         use crate::boolean::{Glue, GluedPair, GluedPairs};
         let face = crate::entity::FaceKey::default();
         let pair = [(Operand::A, face, Operand::B, face)];
-        let none = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let none = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let settled = |which: Coincide| -> &'static [GlueClass] {
             match which {
                 Coincide::Sectors => &[
@@ -2739,7 +2739,7 @@ pub(in crate::boolean) mod tests {
                     pairs: vec![GluedPair::new(face, face, class)],
                     ..Glue::none()
                 };
-                let declared = GluedPairs::<f64>::without_struts(&decls, Default::default());
+                let declared = GluedPairs::<f64>::of_one_carrier(&decls, Default::default());
                 assert_eq!(
                     declared.read(&pair, which, GlueClass::ALL),
                     DeclarationRead::Spent(class),
@@ -2811,18 +2811,36 @@ pub(in crate::boolean) mod tests {
     #[test]
     fn an_ellipse_carrier_escalation_is_routed_by_door() {
         let b = band();
-        let rows = [(
-            "ellipse_minor_positive",
-            "whether the curve's minor semi-axis is positive",
-        )];
-        for (predicate, subject) in rows {
+        // A size's escalation, and the frame mint's (its normal's or
+        // seam's length undecided in band), take the one route.
+        let size = |diag| geom::EllipseInvalid::Escalated(diag);
+        let frame = |diag| {
+            geom::EllipseInvalid::Frame(geom_core::OrthonormalizeError {
+                axis: geom_core::OrthoAxis::V,
+                error: geom_core::UnitVec3Error::Escalated(diag),
+            })
+        };
+        type Carrier = fn(Indeterminate) -> geom::EllipseInvalid;
+        let rows: [(&str, &str, Carrier); 2] = [
+            (
+                "ellipse_minor_positive",
+                "whether the curve's minor semi-axis is positive",
+                size,
+            ),
+            (
+                "ellipse_frame",
+                "whether the ellipse's frame has a basis",
+                frame,
+            ),
+        ];
+        for (predicate, subject, carrier) in rows {
             let diag = Indeterminate {
                 predicate: Some(predicate),
                 ..diag_of(MarginDiag::value((b.zero() + b.escalate()) / 2.0))
             };
             let join = || crate::JoinError::Section {
                 face: crate::entity::FaceKey::default(),
-                source: geom_brep::SectionError::Carrier(geom::EllipseInvalid::Escalated(diag)),
+                source: geom_brep::SectionError::Carrier(carrier(diag)),
             };
             let split = crate::SplitError::Join(join()).render(geom_brep::recourse::Reading::Build);
             let boolean = BooleanError::from(join()).render(geom_brep::recourse::Reading::Build);

@@ -407,7 +407,7 @@ fn the_parametric_living_walk() {
     );
     drive_lift(&mut session, lamp_up, 0.08, "height * 3.0 - embed * 2.0");
     assert_eq!(
-        viewer::world::drawn_nodes(session.committed_doc()),
+        viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing()),
         [lighthouse],
         "the picture is one body: the finished part, unplaced"
     );

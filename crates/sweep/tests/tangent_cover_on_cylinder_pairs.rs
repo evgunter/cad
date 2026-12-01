@@ -1,32 +1,28 @@
-//! **The strut source of the one-sided cover on cylinder pairs**
-//! (`topo::boolean`'s `tangency_certifies_side`, its strut column),
+//! **The one-sided cover on cylinder pairs tangent along a ruling**
+//! (`crates/topo/README.md`, the crossing layer's one-sided cover),
 //! measured and pinned.
 //!
 //! A plate whose outline runs a big arc into a small one, tangent at
 //! the joint, is extruded: its two walls are cylinders tangent along a
 //! ruling, and the edge between them is described
 //! `TangentIntersection`: the small arc is authored as the big one's
-//! tangent continuation (`.tangent()`), a constructed tangency, as the
-//! rounded stack's fillets are. Two such plates are stacked, as the
-//! rounded stack of `reach_continuation` is. The union needs the strut cover on the
-//! cylinder pair: the lower plate's tangent ruling ends on the upper
-//! plate's continued wall, and the cover is what lets that endpoint
-//! through the crossing layer. Three stacks, in both member orders: the
-//! small arc inside the big one's circle, and outside it (an S), each
-//! on a plate of its own outline; and the inside joint under a plate
-//! cut back to the big arc alone, which has no strut, so that the cover
-//! comes from the lower plate's strut in each direction the row
-//! certifies.
+//! tangent continuation (`.tangent()`), as the rounded stack's fillets
+//! are. Two such plates are stacked, as the rounded stack of
+//! `reach_continuation` is. The lower plate's tangent ruling ends on the
+//! upper plate's continued wall, and the cover the glue door's tangency
+//! along that ruling gives is what lets that endpoint through the
+//! crossing layer; the edge's own description is no source. Three
+//! stacks, in both member orders: the small arc inside the big one's
+//! circle, and outside it (an S), each on a plate of its own outline;
+//! and the inside joint under a plate cut back to the big arc alone,
+//! which has no tangent edge of its own.
 //!
-//! The rows pin the outcome: every stack unions at its closed form,
-//! its difference is its minuend and its intersection nothing; the
-//! one-profile capsule's
-//! sphere × cylinder strut, met by a coaxial rod, refuses at the
+//! The rows pin the outcome: every stack unions at its closed form and
+//! where its point probes say, its difference is its minuend and its
+//! intersection nothing. The one-profile capsule's joint, a circle
+//! between its tube and half ball, met by a coaxial rod, refuses at the
 //! crossing layer, save the rod ending on the joint, which unions at its
-//! closed form in both member orders. The `#[ignore]`d row meters the covered stack against
-//! point probes through its mesh, which the tessellation refuses; run
-//! it with `cargo nextest run -p sweep --run-ignored only -E
-//! 'test(strut_cover_on_cylinder_pairs)'`.
+//! closed form in both member orders.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -65,7 +61,7 @@ enum Outline {
     S,
     /// [`Outline::Inside`] cut back to the big arc alone: from the
     /// joint straight down to the small arc's far end's height, so its
-    /// big-arc wall ends on the joint's ruling and it has no strut.
+    /// big-arc wall ends on the joint's ruling and it has no tangent edge.
     CutBack,
 }
 
@@ -189,7 +185,7 @@ fn plate(shape: Outline, z0: f64) -> AtRestBody<f64> {
 
 /// The `TangentIntersection` edges of `b`, as the kinds of the two
 /// faces each one bounds.
-fn tangent_struts(b: &Body<f64>) -> Vec<(SurfaceKind, SurfaceKind)> {
+fn tangent_edge_kinds(b: &Body<f64>) -> Vec<(SurfaceKind, SurfaceKind)> {
     let kind = |he| {
         let f = b.face_of_half_edge(he).unwrap();
         b.face_surface(f).unwrap().kind()
@@ -248,9 +244,9 @@ const STACKS: [(Outline, Outline); 3] = [
 fn stacks(lower: Outline, upper: Outline) -> Vec<(String, topo::BooleanBody<f64>)> {
     let (p, q) = (plate(lower, 0.0), plate(upper, 1.0));
     assert_eq!(
-        tangent_struts(&p),
+        tangent_edge_kinds(&p),
         [(SurfaceKind::Cylinder, SurfaceKind::Cylinder)],
-        "{lower:?}: the plate's one strut, between its two walls"
+        "{lower:?}: the plate's one tangent edge, between its two walls"
     );
     [("P ∪ Q", &p, &q), ("Q ∪ P", &q, &p)]
         .into_iter()
@@ -266,7 +262,7 @@ fn stacks(lower: Outline, upper: Outline) -> Vec<(String, topo::BooleanBody<f64>
                 "{label}: tier 3"
             );
             assert_eq!(
-                topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol()),
+                topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol()),
                 Ok(()),
                 "{label}: tier 3′"
             );
@@ -288,9 +284,9 @@ fn the_arc_joint_stacks_build_every_op() {
     for (lower, upper) in STACKS {
         let (p, q) = (plate(lower, 0.0), plate(upper, 1.0));
         assert_eq!(
-            tangent_struts(&p),
+            tangent_edge_kinds(&p),
             [(SurfaceKind::Cylinder, SurfaceKind::Cylinder)],
-            "{lower:?}: the plate's one strut, between its two walls"
+            "{lower:?}: the plate's one tangent edge, between its two walls"
         );
         for (order, a, b, minuend) in [("P, Q", &p, &q, lower), ("Q, P", &q, &p, upper)] {
             let label = format!("{lower:?} under {upper:?}, {order}");
@@ -314,7 +310,7 @@ fn the_arc_joint_stacks_build_every_op() {
                 "{label}, ∖: tier 3"
             );
             assert_eq!(
-                topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol()),
+                topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol()),
                 Ok(()),
                 "{label}, ∖: tier 3′"
             );
@@ -331,7 +327,7 @@ fn the_arc_joint_stacks_build_every_op() {
 /// **Two cylinders tangent along a ruling cover the stack**, in every
 /// stack and both member orders: the union builds, valid at tier 3 and
 /// 3′, at the two outlines' closed-form areas summed. The lower plate
-/// carries its strut, one tangent ruling between two cylinders, and
+/// carries its tangent edge, one ruling between two cylinders, and
 /// nothing else tangent.
 #[test]
 fn two_cylinders_tangent_along_a_ruling_cover_the_stack() {
@@ -354,7 +350,6 @@ fn two_cylinders_tangent_along_a_ruling_cover_the_stack() {
 /// the union's watertight mesh puts it, in every stack and both member
 /// orders.
 #[test]
-#[ignore = "the covered stack's tessellation refuses CertificateExceeded on the lower plate's wall at 5e-3; run with --run-ignored only"]
 fn the_covered_stack_meets_its_point_probes() {
     for (lower, upper) in STACKS {
         for (label, bb) in stacks(lower, upper) {
@@ -450,28 +445,27 @@ fn rod(z0: f64, len: f64) -> AtRestBody<f64> {
     finished("the rod", rod, t)
 }
 
-/// **The capsule's sphere × cylinder strut has no witness yet**: a
-/// coaxial rod of the capsule's radius, its wall a continuation of the
-/// capsule's, reaching the joint circle past it
-/// (into the half ball, or past the whole ball) or starting from it
-/// refuses `CurvedPierceUnsupported` in both member orders. Ending ON
-/// the joint, the union builds in both member orders, the capsule with
-/// the rod's stub below it. With the
-/// strut column's sphere row admitted each pose refuses at a later door
-/// instead (the join's `CurvedBooleanUnsupported`, the interior-loop
-/// guard's `CurvedPairUnsupported`, or an escalated sector coincidence),
-/// so that row waits for a witness. A rod stopping short of the joint, which no cover is
-/// asked about, builds at its closed form.
+/// **The capsule's joint circle gives no cover**: the glue door glues
+/// no tangency between the half ball and the wall of a coaxial rod
+/// reaching past the joint, so a rod
+/// of the capsule's radius, its wall a continuation of the capsule's,
+/// reaching the joint circle past it (into the half ball, or past the
+/// whole ball) or starting from it refuses at the crossing layer
+/// (`CurvedPierceUnsupported`, or `ArcCylinderRoots` escalated) in both
+/// member orders. Ending ON the joint, the union builds in both member
+/// orders, the capsule with the rod's stub below it. A rod stopping
+/// short of the joint, which no cover is asked about, builds at its
+/// closed form.
 #[test]
-fn the_capsules_strut_waits_at_the_crossing_layer() {
+fn the_capsules_joint_refuses_at_the_crossing_layer() {
     let cap = capsule();
-    let struts = tangent_struts(&cap);
+    let joint = tangent_edge_kinds(&cap);
     assert!(
-        struts.len() == 1
-            && struts.iter().all(|&(x, y)| {
+        joint.len() == 1
+            && joint.iter().all(|&(x, y)| {
                 [x, y].contains(&SurfaceKind::Cylinder) && [x, y].contains(&SurfaceKind::Sphere)
             }),
-        "the capsule's joint, one circle between its tube and half ball: {struts:?}"
+        "the capsule's joint, one circle between its tube and half ball: {joint:?}"
     );
     let capsule_volume = PI * R * R * H + 2.0 / 3.0 * PI * R.powi(3);
     for (pose, z0, len) in [
@@ -520,5 +514,54 @@ fn the_capsules_strut_waits_at_the_crossing_layer() {
             (v - want).abs() <= 1e-12 * want,
             "short of the joint, {order}: {v} against {want}"
         );
+    }
+}
+
+/// Every edge of `b` whose box (its cover's, at the sweep's pad) is not
+/// inside the box of a face it bounds, with both boxes.
+pub(crate) fn edge_boxes_outside_their_faces(b: &Body<f64>) -> Vec<String> {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let pad = band.escalate() + 2.0 * band.zero();
+    let mut out = Vec::new();
+    for (ek, e) in b.edges() {
+        let eb = topo::edge_cover(b, ek).map(|c| c.aabb(pad));
+        for he in [e.he_plus, e.he_minus] {
+            let f = b.face_of_half_edge(he).unwrap();
+            let fb = topo::face_cover(b, f, band).map(|c| c.aabb(pad));
+            let inside = match (&eb, &fb) {
+                (Ok(e), Ok(f)) => {
+                    e.min_x >= f.min_x
+                        && e.min_y >= f.min_y
+                        && e.min_z >= f.min_z
+                        && e.max_x <= f.max_x
+                        && e.max_y <= f.max_y
+                        && e.max_z <= f.max_z
+                }
+                _ => false,
+            };
+            if !inside {
+                out.push(format!("{ek:?} in {f:?}: {eb:?} against {fb:?}"));
+            }
+        }
+    }
+    out
+}
+
+/// **An edge's box lies inside each face it bounds**, at the sweep's
+/// pad, on the arc-joint plates and the capsule (the rounded stack's
+/// plates: `reach_continuation`). Wherever the sweep meets an edge
+/// against a face of the other operand, the boxes of the edge's own
+/// faces meet that face too, so the glue door is asked about each pair
+/// the edge's touch could need.
+#[test]
+fn an_edges_box_lies_inside_its_faces_boxes() {
+    for (what, b) in [
+        ("the inside plate", plate(Outline::Inside, 0.0)),
+        ("the S plate", plate(Outline::S, 1.0)),
+        ("the cut-back plate", plate(Outline::CutBack, 1.0)),
+        ("the capsule", capsule()),
+    ] {
+        let outside = edge_boxes_outside_their_faces(&b);
+        assert!(outside.is_empty(), "{what}: {outside:#?}");
     }
 }

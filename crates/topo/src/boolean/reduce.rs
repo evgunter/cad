@@ -2836,11 +2836,9 @@ fn past_the_window<T: geom_core::Real>(
 /// whose carrier is CERTIFIED to lie in one closed side of `face`'s
 /// ([`super::GluedPairs::one_sided`]) — by a verified `Rest` or
 /// continuation (the edge bounds a face on the shared carrier, so it
-/// lies ON that carrier), a verified `Tangent` (the on-carrier locus IS
-/// the verified tangency: the ruling a tangent edge realizes), or a
-/// structural tangency on either operand to a face verified one carrier
-/// with `face` (a flat wall whose fillet strut is tangent to the other
-/// plate's continued corner cylinder) — takes the planar sweep's
+/// lies ON that carrier) or a verified `Tangent` or junction (the
+/// on-carrier locus IS the verified tangency: the ruling a tangent edge
+/// realizes) — takes the planar sweep's
 /// endpoint posture instead of the frontier door. A roots-lane
 /// "tangent" verdict is a band decision and never a source, so a
 /// graze within the band keeps the frontier. The cover records
@@ -7637,7 +7635,7 @@ mod declaration_order_rows {
                 .unwrap_or_default(),
             ..Glue::none()
         };
-        let declared = GluedPairs::<f64>::without_struts(&decls, Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&decls, Default::default());
         let mut acc = ContactAcc::default();
         curved_face_arm(
             &x,
@@ -7828,7 +7826,7 @@ mod declaration_order_rows {
             .map(|_| (xw, yw))
             .into_iter()
             .collect();
-        let declared = GluedPairs::<f64>::without_struts(&decls, one);
+        let declared = GluedPairs::<f64>::of_one_carrier(&decls, one);
         let edges: Vec<_> = x.edges().map(|(k, e)| (k, e.clone())).collect();
         let mut out = Vec::new();
         for (edge_key, edge) in edges {
@@ -8050,7 +8048,7 @@ mod declaration_order_rows {
             *x.get_point(x.get_vertex(k).expect("a live vertex").point)
                 .expect("a live point")
         };
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let mut acc = ContactAcc::default();
         let got = curved_face_arm(
             &x,
@@ -9328,7 +9326,7 @@ mod spline_face_rows {
         acc: &mut ContactAcc,
     ) -> Result<CurvedEvent<f64>, BooleanError> {
         let ((u, pu), (v, pv)) = edge_ends(x, ek).unwrap();
-        let declared = GluedPairs::<f64>::without_struts(&Glue::none(), Default::default());
+        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         curved_face_arm(
             x,
             y,
@@ -9383,7 +9381,7 @@ mod spline_face_rows {
             &mut y,
             w,
             &[LyingIn::Along(face)],
-            &GluedPairs::<f64>::without_struts(&Glue::none(), Default::default()),
+            &GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default()),
             &mut acc,
             band(),
             tol,
@@ -10474,12 +10472,12 @@ mod junction_end_rows {
     }
 
     fn rim(center: Point3<f64>, radius: f64) -> crate::rim_wedge::Rim<f64> {
-        crate::rim_wedge::Rim {
+        crate::rim_wedge::Rim::about(
             center,
-            axis: geom_core::UnitVec3::exact_z(),
+            geom_core::UnitVec3::exact_z(),
             radius,
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
-        }
+            Vec3::new(1.0, 0.0, 0.0),
+        )
     }
 
     /// The pipe's ruling `x = 1` up to the rim, against the bend, its face
