@@ -76,7 +76,7 @@ fn cylinder<T: Real>() -> Surface<T> {
             Vec3::new(T::zero(), T::zero(), T::one()),
             Vec3::new(T::one(), T::zero(), T::zero()),
         ),
-        radius: T::from_f64(CYL_RADIUS),
+        radius: geom::Radius::fixture_at(CYL_RADIUS),
     }
 }
 
@@ -87,7 +87,7 @@ fn sphere<T: Real>() -> Surface<T> {
             Vec3::new(T::zero(), T::zero(), T::one()),
             Vec3::new(T::one(), T::zero(), T::zero()),
         ),
-        radius: T::from_f64(SPH_RADIUS),
+        radius: geom::Radius::fixture_at(SPH_RADIUS),
     }
 }
 

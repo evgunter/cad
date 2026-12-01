@@ -400,14 +400,14 @@ fn datum_verdicts(errs: &[ValidationError]) -> Vec<ValidationError> {
 fn cylinder(radius: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius),
     }
 }
 
 fn sphere(radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius),
     }
 }
 
@@ -610,7 +610,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "cylinder, infinite axis",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, f64::INFINITY), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0),
             },
             K::Cylinder,
             D::Axis,
@@ -624,7 +624,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0),
             },
             K::Sphere,
             D::Center,
@@ -634,7 +634,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "cylinder, zero axis",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0),
             },
             K::Cylinder,
             D::Axis,
@@ -644,7 +644,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "cylinder, zero u_ref",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::new(0.0, 0.0, 0.0)),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0),
             },
             K::Cylinder,
             D::URef,
@@ -673,7 +673,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "sphere, zero u_ref",
             Surface::Sphere {
                 frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::new(0.0, 0.0, 0.0)),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0),
             },
             K::Sphere,
             D::URef,
@@ -759,7 +759,7 @@ fn datums_inside_their_conventions_draw_no_datum_verdict() {
                     Vec3::unit_z(),
                     Vec3::new(1.0 + 0.01 * tol.get().eps, 0.0, 0.0),
                 ),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0),
             },
         ),
         (
@@ -1274,7 +1274,7 @@ fn pillow_with_an_arc_past_a_turn_in(
         ArcChart::Wrap => {
             *body.surface_mut(face_chart).unwrap() = Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0),
             };
             (face_chart, true)
         }
@@ -1539,11 +1539,11 @@ fn a_seam_tangency_on_an_arc_past_a_turn_is_a_kernel_bug() {
     let theirs = body.get_face(other_face(&body, &split)).unwrap().surface;
     *body.surface_mut(own).unwrap() = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     *body.surface_mut(theirs).unwrap() = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamTangency, || {
@@ -1792,11 +1792,11 @@ pub(crate) fn cusp_prism(tol: Tol) -> crate::fixtures::RawPrism {
     }
     let inner = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 1.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let outer = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 2.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0),
     };
     let flat = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 2.0, 0.0), -Vec3::unit_x(), Vec3::unit_y()),
@@ -2284,7 +2284,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
             Vec3::unit_y(),
             Vec3::unit_x(),
         ),
-        radius,
+        radius: geom::Radius::fixture(radius),
     };
     let carrier = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_y());
     // The pillow's two faces are bounded by its two coincident seams, so
@@ -2464,7 +2464,7 @@ fn kissing_cylinder_pillow(
             Vec3::unit_y(),
             Vec3::unit_x(),
         ),
-        radius,
+        radius: geom::Radius::fixture(radius),
     };
     let split = body
         .mef(
@@ -3512,7 +3512,7 @@ pub(crate) fn half_disc(
     }
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(cx, cy, k * z0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r),
     };
     let chord = Surface::Plane {
         frame: geom::Frame::new(

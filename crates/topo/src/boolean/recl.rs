@@ -3094,7 +3094,7 @@ mod tests {
         // y = 0, tangent along the common line.
         let (ca, fca) = face_on(geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 1.0, 0.0), z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         });
         let (cb, fcb) = face_on(crate::test_support_fixtures::plane(&[o, o + x, o + z], tol));
         // Two skeletal faces, each a ruled carrier whose outer loop is a
@@ -3236,7 +3236,7 @@ mod tests {
         let (pa, fa) = face_on(crate::test_support_fixtures::plane(&[o, o + x, o + z], tol));
         let bore = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, -1.0, 0.0), z, y),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         // A bore: the material outside the cylinder.
         let bend_b = crate::bound_side::FaceBend::at(&bore, false, o);

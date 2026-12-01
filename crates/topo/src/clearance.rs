@@ -4201,7 +4201,7 @@ pub(crate) fn posed_extents_holding(
 ) -> Option<Vec<Option<bool>>> {
     let stored = body.face(face)?.surface().ok()?;
     let (_, boundary) = boundary_of(body, face)?;
-    let surface = certified_lift(|lift| stored.map_scalar(lift.sealed()))?;
+    let surface = certified_lift(|lift: Lift<'_, f64>| stored.map_scalar(lift.sealed()))?;
     let p = point.map(|x| Interval::from_bounds(x, x));
     Some(injective::posed_extents_holding(
         &surface,
@@ -6776,7 +6776,7 @@ mod support_rows {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, axis, u_ref),
-                    radius: 0.7,
+                    radius: geom::Radius::fixture(0.7),
                 },
                 (0.2, 0.3),
             ),
@@ -6784,13 +6784,13 @@ mod support_rows {
                 "sphere",
                 Surface::Sphere {
                     frame: geom::Frame::new(o, axis, u_ref),
-                    radius: 0.9,
+                    radius: geom::Radius::fixture(0.9),
                 },
                 (0.4, 0.5),
             ),
         ];
         for (what, s, v) in surfaces {
-            let s = s.map_scalar(Interval::from_f64);
+            let s = s.map_scalar(geom_core::lift::Embed);
             for (u, v, small) in [
                 ((0.30, 0.35), v, true),
                 ((0.0, core::f64::consts::FRAC_PI_2), (v.0, v.0 + 0.5), false),

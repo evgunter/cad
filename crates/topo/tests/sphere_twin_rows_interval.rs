@@ -51,7 +51,7 @@ fn half_cap<T: Real + SpanLocate + AtRestPolicy>(phi: f64) -> Result<Body<T>, St
         FaceSurface::New {
             surface: Surface::Sphere {
                 frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-                radius: f(1.0),
+                radius: geom::Radius::fixture(f(1.0)),
             },
             sense: true,
         },

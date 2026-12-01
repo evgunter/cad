@@ -82,7 +82,7 @@ fn at_a_small_k_a_sphere_joint_near_a_pole_has_no_room() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let at = |d: f64| Point3::new(d, 0.0, (1.0 - d * d).sqrt());
     assert!(!room(&sphere, at(4.5 * EPS)), "4.5ε from the axis: no room");

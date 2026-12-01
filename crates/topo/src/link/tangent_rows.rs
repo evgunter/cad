@@ -75,7 +75,7 @@ fn plane(n: Vec3<f64>) -> geom::Surface<f64> {
 fn sphere(c: f64) -> geom::Surface<f64> {
     geom::Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, c), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-        radius: c.abs(),
+        radius: geom::Radius::fixture(c.abs()),
     }
 }
 
@@ -89,7 +89,7 @@ fn cylinder() -> geom::Surface<f64> {
             v(1.0, 0.0, 0.0),
             v(0.0, 0.0, 1.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     }
 }
 
@@ -342,7 +342,7 @@ fn a_tangent_link_reads_only_the_coincidences_its_faces_keep() {
 fn ball(c: Point3<f64>, r: f64, a: Vec3<f64>) -> geom::Surface<f64> {
     geom::Surface::Sphere {
         frame: geom::Frame::new(c, a, a.cross(v(0.3, -0.7, 0.2)).normalize()),
-        radius: r,
+        radius: geom::Radius::fixture(r),
     }
 }
 
@@ -582,11 +582,11 @@ fn a_line_in_a_huge_carriers_plane_is_kept_only_along_a_ruling() {
             v(0.0, 0.0, 1.0),
             v(1.0, 0.0, 0.0),
         ),
-        radius: big,
+        radius: geom::Radius::fixture(big),
     };
     let tube = |axis: Vec3<f64>| geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, -big), axis, v(0.0, 0.0, 1.0)),
-        radius: big,
+        radius: geom::Radius::fixture(big),
     };
     let refused = TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
     let fall = 0.5 / big;

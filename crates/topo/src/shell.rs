@@ -6623,7 +6623,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let window = |u0: f64, u1: f64, z0: f64, z1: f64| -> Vec<geom_core::Point3<f64>> {
             let at = |u: f64, z: f64| geom_core::Point3::new(u.cos(), u.sin(), z);

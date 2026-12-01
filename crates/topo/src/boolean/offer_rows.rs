@@ -615,7 +615,7 @@ fn vertex_off_a_pole(rho: f64) -> Result<(), BooleanError> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let p = Point3::new(rho, 0.0, (1.0 - rho * rho).sqrt());
     super::super::edge_join::singular_at(&sphere, p, band())
@@ -638,7 +638,7 @@ fn resting_cylinder(side: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     }
 }
 
@@ -711,7 +711,7 @@ fn line_drifting_off_a_walls_axis(drift: f64) -> Result<(), BooleanError> {
     let z = Vec3::new(0.0, 0.0, 1.0);
     let wall = geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, Vec3::new(1.0, 0.0, 0.0)),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let line = geom::Curve3::Line(geom::Line {
         origin: Point3::new(1.0, 0.0, 0.0),
@@ -1040,7 +1040,7 @@ fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
     };
     let (ca, fca) = face_on(geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 1.0, 0.0), z, x),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     });
     let (cb, fcb) = face_on(crate::test_support_fixtures::plane(&[o, o + x, o + z], tol));
     // Each corner's face counterclockwise about its outward normal, its
@@ -1253,7 +1253,7 @@ fn coaxial_frame(cyl: f64, sph: f64) -> Result<(), BooleanError> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: cyl,
+        radius: geom::Radius::fixture(cyl),
     };
     let s = geom::Surface::Sphere {
         frame: geom::Frame::new(
@@ -1261,7 +1261,7 @@ fn coaxial_frame(cyl: f64, sph: f64) -> Result<(), BooleanError> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: sph,
+        radius: geom::Radius::fixture(sph),
     };
     // On the upper circle, `z = √(R² − r²)`, where the sphere meets the
     // wall; a sphere too small to meet it has no such point, and the
@@ -1307,7 +1307,7 @@ fn transverse_frame(reach: f64) -> Result<(), BooleanError> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.5,
+        radius: geom::Radius::fixture(0.5),
     };
     let s = geom::Surface::Sphere {
         frame: geom::Frame::new(
@@ -1315,7 +1315,7 @@ fn transverse_frame(reach: f64) -> Result<(), BooleanError> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 0.75 + reach,
+        radius: geom::Radius::fixture(0.75 + reach),
     };
     // On the nearest ruling, where the sphere meets the wall at
     // `h² = R² − (r − d)²`.
@@ -1413,7 +1413,7 @@ fn seam_tangent(extent: f64) -> Result<(), BooleanError> {
             r(Vec3::new(0.0, 0.0, 1.0)),
             r(Vec3::new(1.0, 0.0, 0.0)),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let plane = plane_through(
         c0,

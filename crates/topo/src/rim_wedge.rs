@@ -1645,7 +1645,7 @@ mod redfirst {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(
@@ -1653,7 +1653,7 @@ mod redfirst {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let equator = Rim::on_frame(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
@@ -1710,7 +1710,7 @@ mod redfirst {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(
@@ -1763,7 +1763,7 @@ mod r2_probes {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         }
     }
 

@@ -5380,7 +5380,7 @@ mod tests {
         );
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         // A window clear of the poles certifies `r·cos v_max`.
         let (arm_u, arm_v) = arm_values(certified_arms(&sphere, -0.5, 0.5, band())).unwrap();
@@ -5805,7 +5805,7 @@ mod inf_arms {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius,
+            radius: geom::Radius::fixture(radius),
         }
     }
 
@@ -6198,7 +6198,7 @@ mod inf_arms {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 3.0,
+            radius: geom::Radius::fixture(3.0),
         };
         assert_eq!(
             arm_values(certified_arms(&c, -5.0, 5.0, band())).unwrap(),

@@ -125,7 +125,7 @@ fn an_ellipse_keeps_its_crossings_in_either_storage() {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 0.02,
+                radius: geom::Radius::fixture(0.02),
             };
             for b_in_major in [false, true] {
                 let c = ellipse(a, b, b_in_major);
@@ -211,7 +211,7 @@ fn elliptic_edge(b_in_major: bool) -> (Body<f64>, EdgeKey) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     });
     let arc = EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection {

@@ -34,7 +34,7 @@ fn band() -> Band {
 fn wall(axis: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     }
 }
 

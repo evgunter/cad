@@ -1722,7 +1722,7 @@ mod tests {
                 "cylinder",
                 geom::Surface::Cylinder {
                     frame: geom::Frame::new(o, a, u),
-                    radius: 0.7,
+                    radius: geom::Radius::fixture(0.7),
                 },
             ),
             (
@@ -1736,7 +1736,7 @@ mod tests {
                 "sphere",
                 geom::Surface::Sphere {
                     frame: geom::Frame::new(o, a, u),
-                    radius: 0.9,
+                    radius: geom::Radius::fixture(0.9),
                 },
             ),
             (
@@ -1843,7 +1843,7 @@ mod tests {
                         let c = p + n * (side * rad);
                         let own = geom::Surface::Sphere {
                             frame: geom::Frame::new(c, n.cross(d).normalize(), d),
-                            radius: rad,
+                            radius: geom::Radius::fixture(rad),
                         };
                         let own_n = (p - c).normalize();
                         (
@@ -1985,7 +1985,7 @@ mod tests {
         );
         let cyl = geom::Surface::Cylinder {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let p = pt(1.0, 0.0, 0.0);
         for (outward, across, wide, tight) in [(x, a, a, b), (-x, b, b, a)] {
@@ -2013,7 +2013,7 @@ mod tests {
         }
         let sph = geom::Surface::Sphere {
             frame: geom::Frame::new(o, z, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let p = pt(0.0, 0.0, 1.0);
         assert_eq!(side(&sph, p, z, line(p, x, 0.3)), a, "ball line");
@@ -2158,7 +2158,7 @@ mod tests {
         let o = Point3::new(shift, 0.0, 0.0);
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(o, x, z),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let d = Vec3::new(1.0, 1.0, 0.0).normalize();
         let p = o + z;
@@ -2214,7 +2214,7 @@ mod tests {
                 let what = format!("ε {:e}, {shift} m", b.zero());
                 let ball = geom::Surface::Sphere {
                     frame: geom::Frame::new(o - z * r, z, x),
-                    radius: r,
+                    radius: geom::Radius::fixture(r),
                 };
                 let line = (
                     x * r,
@@ -2271,7 +2271,7 @@ mod tests {
         let w = z.cross(d);
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), z),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let descent = |cos_psi: f64, arm: f64| {
             let sin_psi = -(1.0 - cos_psi * cos_psi).sqrt();
@@ -2320,7 +2320,7 @@ mod tests {
             let d = match *s {
                 geom::Surface::Sphere { frame, radius, .. } => {
                     let center = frame.origin();
-                    (q - center).norm() - radius
+                    (q - center).norm() - radius.get()
                 }
                 geom::Surface::Cylinder { frame, radius, .. } => {
                     let (origin, axis) = (frame.origin(), frame.axis());
@@ -2329,7 +2329,7 @@ mod tests {
                         dir: geom::stated_direction(axis),
                     }
                     .distance(q)
-                        - radius
+                        - radius.get()
                 }
                 _ => unreachable!("a sphere or a cylinder"),
             };
@@ -2348,12 +2348,12 @@ mod tests {
                 let s = if cylinder {
                     geom::Surface::Cylinder {
                         frame: geom::Frame::new(o, a, u),
-                        radius: rad,
+                        radius: geom::Radius::fixture(rad),
                     }
                 } else {
                     geom::Surface::Sphere {
                         frame: geom::Frame::new(o, a, u),
-                        radius: rad,
+                        radius: geom::Radius::fixture(rad),
                     }
                 };
                 let t = Vec3::new(rng(&mut st) - 0.5, rng(&mut st) - 0.5, rng(&mut st) - 0.5);

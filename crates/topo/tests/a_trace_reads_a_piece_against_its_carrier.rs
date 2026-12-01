@@ -34,7 +34,7 @@ fn sphere() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     }
 }
 
@@ -198,7 +198,7 @@ fn a_plane_misses_a_carrier_beyond_its_extent() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: f64::INFINITY,
+        radius: geom::Radius::fixture(f64::INFINITY),
     };
     assert_eq!(
         plane_misses(

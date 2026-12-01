@@ -24,7 +24,7 @@ fn unit_sphere<T: Decide>() -> Surface<T> {
             Vec3::new(f(0.0), f(0.0), f(1.0)),
             Vec3::new(f(1.0), f(0.0), f(0.0)),
         ),
-        radius: f(1.0),
+        radius: geom::Radius::fixture(f(1.0)),
     }
 }
 

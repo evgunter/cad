@@ -3607,7 +3607,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         });
         for side in [cube.mefs[2].face, cube.mefs[3].face] {
             body.get_face_mut(side).expect("a cube wall").surface = wall;
@@ -4684,7 +4684,7 @@ mod frame_extent_rows {
         }
         let torus = body.solids().map(|(k, _)| k).next().unwrap();
         let top = match sphere {
-            Surface::Sphere { frame, radius } => frame.origin() + Vec3::unit_z() * radius,
+            Surface::Sphere { frame, radius } => frame.origin() + Vec3::unit_z() * radius.get(),
             _ => unreachable!("the second solid is a sphere"),
         };
         let seed = body.mvfs(top, true).unwrap();
@@ -4703,7 +4703,7 @@ mod frame_extent_rows {
     fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
         Surface::Sphere {
             frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-            radius,
+            radius: geom::Radius::fixture(radius),
         }
     }
 
@@ -4825,7 +4825,7 @@ mod frame_extent_rows {
                 Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt()),
                 Vec3::unit_y(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let got = classify(
             FaceKey::default(),
@@ -5012,7 +5012,7 @@ mod frame_extent_rows {
                 Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt()),
                 Vec3::unit_y(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let got = classify(FaceKey::default(), &wall, &frame, band);
         assert!(

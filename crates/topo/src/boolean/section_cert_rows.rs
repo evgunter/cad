@@ -46,14 +46,14 @@ pub(super) fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Sur
     let axis = axis.normalize();
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-        radius,
+        radius: geom::Radius::fixture(radius),
     }
 }
 
 pub(super) fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius),
     }
 }
 
@@ -456,7 +456,7 @@ fn metric_distance(s: &Surface<f64>, q: Point3<f64>) -> f64 {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let w = q - origin;
-            ((w - axis * w.dot(axis)).norm() - radius).abs()
+            ((w - axis * w.dot(axis)).norm() - radius.get()).abs()
         }
         Surface::Torus {
             frame,

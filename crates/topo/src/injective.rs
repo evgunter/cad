@@ -9725,7 +9725,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            radius: iv0(1.0),
+            radius: geom::Radius::fixture(iv0(1.0)),
         }
     }
 
@@ -11422,7 +11422,7 @@ mod presentation_rows {
                 "cylinder",
                 Surface::Cylinder {
                     frame: frame(),
-                    radius: iv0(1.0),
+                    radius: geom::Radius::fixture(iv0(1.0)),
                 },
                 [false, true],
             ),
@@ -11438,7 +11438,7 @@ mod presentation_rows {
                 "sphere",
                 Surface::Sphere {
                     frame: frame(),
-                    radius: iv0(1.0),
+                    radius: geom::Radius::fixture(iv0(1.0)),
                 },
                 [true, true],
             ),
@@ -13661,7 +13661,7 @@ mod presentation_rows {
     fn cylinder_through_origin() -> Surface<Interval> {
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(iv0(0.0), iv0(-1.0), iv0(0.0)), ez(), ex()),
-            radius: iv0(1.0),
+            radius: geom::Radius::fixture(iv0(1.0)),
         }
     }
 
@@ -15881,7 +15881,7 @@ mod presentation_rows {
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
         let s = Surface::Sphere {
             frame: geom::Frame::new(origin(), z, x),
-            radius: iv0(1.0),
+            radius: geom::Radius::fixture(iv0(1.0)),
         };
         let q = core::f64::consts::FRAC_PI_2;
         let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
@@ -16358,7 +16358,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            radius: iv0(1.0),
+            radius: geom::Radius::fixture(iv0(1.0)),
         }
     }
 
@@ -17621,7 +17621,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            radius: iv0(r),
+            radius: geom::Radius::fixture(iv0(r)),
         };
         let mut b = vertex_quadrant(10, true, true, true, None);
         let thin = |p: Point3<Interval>| Point3::new(p.x * iv0(r), p.y * iv0(r), p.z);
@@ -18221,7 +18221,7 @@ mod presentation_rows {
         let psi = Psi::Carrier(Implicit::Cylinder {
             o: origin,
             axis,
-            r: radius,
+            r: radius.get(),
         });
         let t = Interval::from_bounds(0.0, core::f64::consts::PI);
         let along = image.psi(&psi, t).expect("a carrier reads");
@@ -20604,7 +20604,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            radius: iv0(1.0),
+            radius: geom::Radius::fixture(iv0(1.0)),
         };
         assert_eq!(
             chart_near(&s, &b, &[0, 1], &[1], cell),
@@ -22610,7 +22610,7 @@ mod posed_rows {
     fn sphere() -> Surface<Interval> {
         Surface::Sphere {
             frame: geom::Frame::new(pt(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            radius: iv0(1.0),
+            radius: geom::Radius::fixture(iv0(1.0)),
         }
     }
 
@@ -23636,7 +23636,7 @@ mod posed_rows {
         };
         let frame = pose_frame(pt(0.0, 0.0, 0.0), v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0))
             .expect("the pose about x");
-        let pose = posed_sphere(&frame, iv0(1.0));
+        let pose = posed_sphere(&frame, geom::Radius::fixture_at(1.0));
         let corner = [(x.0, y.1), (x.1, y.1), (x.0, y.0), (x.1, y.0)]
             .into_iter()
             .map(|(u, v)| pmid(pose.point_eval(u, v)))
@@ -23867,7 +23867,7 @@ mod margin_rows {
         let read = |radius: f64, sine: f64| {
             let s = Surface::Cylinder {
                 frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-                radius: iv0(radius),
+                radius: geom::Radius::fixture(iv0(radius)),
             };
             let p = presented(&s, (0.0, 0.0), (0.0, 1.0), Zero::Side(Side::XLo, along(1)));
             // The ruling at `(r, 0, ·)`; the cylinder's direction across
@@ -23904,7 +23904,7 @@ mod margin_rows {
     fn a_pole_is_read_by_the_sines_limit_and_two_regular_sides_are_not() {
         let s = Surface::Sphere {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            radius: iv0(1.0),
+            radius: geom::Radius::fixture(iv0(1.0)),
         };
         let pole = core::f64::consts::FRAC_PI_2;
         let meridian = Psi::Linear {
@@ -24259,7 +24259,7 @@ mod margin_reach_rows {
         let read = |s: f64| {
             let cyl = Surface::Cylinder {
                 frame: geom::Frame::new(pa([0.0; 3]), va([0.0, 0.0, 1.0]), va([1.0, 0.0, 0.0])),
-                radius: iv0(r),
+                radius: geom::Radius::fixture(iv0(r)),
             };
             let n = va([-(1.0 - s * s).sqrt(), s, 0.0]);
             let plane = Surface::Plane {
@@ -24397,7 +24397,7 @@ mod margin_reach_rows {
     fn a_sine_that_changes_sign_over_the_rectangle_decides_nothing() {
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(pa([0.0; 3]), va([0.0, 0.0, 1.0]), va([1.0, 0.0, 0.0])),
-            radius: iv0(1.0),
+            radius: geom::Radius::fixture(iv0(1.0)),
         };
         let a: f64 = 0.1;
         // The plane through the ruling at (1, 0, ·) whose trace in the

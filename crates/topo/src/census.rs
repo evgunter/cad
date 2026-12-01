@@ -4620,7 +4620,7 @@ mod variety_reading_rows {
     fn cylinder() -> geom::Surface<f64> {
         geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         }
     }
 
@@ -4658,7 +4658,7 @@ mod variety_reading_rows {
     fn a_conics_samples_in_band_then_off_are_not_on_the_sphere() {
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let r = 1.0 + in_band();
         // Five samples of a circle's arc, as `carrier_on_surface` reads
@@ -21712,7 +21712,7 @@ mod curved_edge_edge {
         });
         let cyl = body.add_surface(Surface::Cylinder {
             frame: geom::Frame::new(center, axis, u_ref),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         });
         let arc = body
             .mev(
@@ -22738,7 +22738,7 @@ mod arc_interiors {
         });
         let cyl = body.add_surface(Surface::Cylinder {
             frame: geom::Frame::new(center, n, u),
-            radius: r,
+            radius: geom::Radius::fixture(r),
         });
         let arc = body
             .mev(

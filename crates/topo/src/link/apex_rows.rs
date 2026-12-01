@@ -380,11 +380,11 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
     let r = 0.3;
     let wall = geom::Surface::Cylinder {
         frame: geom::Frame::new(p - w::<T>(r, 0.0, 0.0), w(0.0, 0.0, 1.0), w(1.0, 0.0, 0.0)),
-        radius: T::from_f64(r),
+        radius: geom::Radius::fixture_at(r),
     };
     let bore = geom::Surface::Cylinder {
         frame: geom::Frame::new(p - w::<T>(r, 0.0, 0.5), w(0.0, 0.0, -1.0), w(1.0, 0.0, 0.0)),
-        radius: T::from_f64(r),
+        radius: geom::Radius::fixture_at(r),
     };
     let arc = |edge, bend: f64, circle| Bound {
         edge,
@@ -545,7 +545,7 @@ fn a_nappe_is_read_only_beside_a_rest_and_no_horn<T: Decide>() {
                 v(0.0, 1.0, 0.0),
                 v(1.0, 0.0, 0.0),
             ),
-            radius: T::from_f64(2.0),
+            radius: geom::Radius::fixture_at(2.0),
         };
         let fan = TangentFan::Inside {
             reach: T::from_f64(2.0),

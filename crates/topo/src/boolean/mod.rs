@@ -10040,11 +10040,11 @@ mod tests {
         let cyl =
             |o: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>| Surface::Cylinder {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius,
+                radius: geom::Radius::fixture(radius),
             };
         let ball = |c: Point3<f64>, radius: f64| Surface::Sphere {
             frame: geom::Frame::new(c, z, x),
-            radius,
+            radius: geom::Radius::fixture(radius),
         };
         let torus = |c: Point3<f64>| Surface::Torus {
             frame: geom::Frame::new(c, z, x),
@@ -10939,7 +10939,7 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let torus = geom::Surface::Torus {
             frame: geom::Frame::new(

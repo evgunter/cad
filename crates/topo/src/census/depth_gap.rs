@@ -615,7 +615,7 @@ mod tests {
         assert_eq!(about(torus(0.4, 0.5)), (0.0, 0.5), "a spindle torus");
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(p(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            radius: -0.7,
+            radius: geom::Radius::fixture(-0.7),
         };
         assert!(
             matches!(sphere.cover().unwrap().about()[..], [Around::Point(c)] if c.equals_exactly(p(0.0, 1.0, 0.0))),

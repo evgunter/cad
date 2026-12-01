@@ -62,7 +62,7 @@ fn a_sub_band_turn_decides_the_lift_its_gap_meets() {
         let Some(Surface::Cylinder { radius, .. }) = shrunk.surface_mut(key) else {
             panic!("the wall is a cylinder")
         };
-        *radius = r;
+        *radius = geom::Radius::fixture(r);
         turn_element(&shrunk, he, band)
     };
     let lift = |u| {

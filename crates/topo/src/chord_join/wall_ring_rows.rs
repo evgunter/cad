@@ -590,7 +590,7 @@ fn spline_island_rehome(
 fn ball(centre: Point3<f64>, big: f64) -> geom::Surface<f64> {
     geom::Surface::Sphere {
         frame: geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_x()),
-        radius: big,
+        radius: geom::Radius::fixture(big),
     }
 }
 
@@ -861,7 +861,7 @@ fn a_carried_ruling_chord_runs_back_where_it_leaves_back() {
             Vec3::unit_z(),
             Vec3::unit_x(),
         ),
-        radius: 0.8,
+        radius: geom::Radius::fixture(0.8),
     };
     assert!(
         geom_brep::implicit_residual(&partner, at(0.8, 0.5)).abs() < 1e-12,
@@ -915,7 +915,7 @@ fn a_carried_circle_chord_runs_back_where_it_leaves_back() {
     );
     let partner = geom::Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.25_f64.sqrt(),
+        radius: geom::Radius::fixture(1.25_f64.sqrt()),
     };
     let tangent = |u: f64| Vec3::new(-u.sin(), u.cos(), 0.0);
     for (what, (a, b), dir, want) in [
@@ -1076,7 +1076,7 @@ fn a_carried_chord_on_an_unwalkable_spline_refuses_unwalked() {
     };
     let partner = geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(1.6, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 0.8,
+        radius: geom::Radius::fixture(0.8),
     };
     let ends = (at(0.8, 0.3), at(0.8, 0.7));
     let (got, _) = closed_form_chord(component, partner, ends, Vec3::unit_z());

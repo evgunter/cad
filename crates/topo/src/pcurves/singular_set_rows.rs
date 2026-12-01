@@ -25,7 +25,7 @@ fn the_sheet_has_a_singular_set_its_tips_are_read_against() {
         (
             Surface::Sphere {
                 frame: geom::Frame::new(o, z, x),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0),
             },
             true,
         ),
@@ -45,7 +45,7 @@ fn the_sheet_has_a_singular_set_its_tips_are_read_against() {
         (
             Surface::Cylinder {
                 frame: geom::Frame::new(o, z, x),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0),
             },
             false,
         ),

@@ -552,7 +552,7 @@ mod tests {
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let nurbs = crate::fixtures::patch_spanning(
             geom_core::Point3::new(0.0, 0.0, 0.0),

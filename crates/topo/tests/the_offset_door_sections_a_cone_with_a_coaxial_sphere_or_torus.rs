@@ -48,7 +48,7 @@ fn a_cone_and_a_coaxial_sphere_derive_their_circle() {
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), axis, u_ref),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let seed = Curve3::circle(Point3::new(0.0, 0.0, 1.0), axis, 1.0, u_ref);
     let c = derived(&cone, &sphere, &seed);

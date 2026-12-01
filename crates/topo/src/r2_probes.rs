@@ -82,11 +82,11 @@ fn r2_membership_near_the_kiss_is_the_crescent_and_reverts_to_its_complement() {
     let p = crate::tier3_tests::cusp_prism(tol);
     let inner = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 1.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let outer = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 2.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0),
     };
     // Read the two walls' senses off the body rather than assuming.
     let s_inner = sense_of(&p.body, p.face_side[2]);

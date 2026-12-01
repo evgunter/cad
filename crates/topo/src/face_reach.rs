@@ -127,14 +127,14 @@ mod tests {
             (
                 geom::Surface::Cylinder {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0),
                 },
                 chord,
             ),
             (
                 geom::Surface::Sphere {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0),
                 },
                 2.0,
             ),

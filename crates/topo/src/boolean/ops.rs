@@ -10183,7 +10183,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0),
         };
         let ruling = geom::Curve3::line(
             Point3::new(0.0, 0.0, 0.0),
@@ -10895,7 +10895,7 @@ mod tests {
                             geom_core::Vec3::new(0.0, 0.0, 1.0),
                             geom_core::Vec3::new(1.0, 0.0, 0.0),
                         ),
-                        radius: 1.0,
+                        radius: geom::Radius::fixture(1.0),
                     },
                     sense: true,
                 },
@@ -10907,7 +10907,7 @@ mod tests {
             panic!("the cap's carrier is the sphere");
         };
         let center = frame.origin();
-        let ball_box = boxes::centred_box(center, radius, pad);
+        let ball_box = boxes::centred_box(center, radius.get(), pad);
         for (what, (x, y, z), reached) in [
             (
                 "inside the ball, off the cap",
@@ -10929,7 +10929,7 @@ mod tests {
                 assert_eq!(
                     ball_may_reach(
                         (&other, yf, &face_box),
-                        (center, radius, &ball_box),
+                        (center, radius.get(), &ball_box),
                         axes.of(&capped, &other, band),
                         pad,
                         band,

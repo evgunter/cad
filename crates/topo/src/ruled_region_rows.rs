@@ -74,7 +74,7 @@ fn on(surface: &geom::Surface<f64>) -> (Charted<f64>, Ruled<f64>) {
 fn cylinder(edges: Vec<Edge<f64>>) -> RuledFaceRegion<f64> {
     let (charted, surface) = on(&geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     });
     RuledFaceRegion {
         charted,
@@ -797,7 +797,7 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
     let (us, zs) = ((0.4, 2.9), (0.0, 1.5));
     let cylinder = geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), Vec3::new(1.0, 0.0, 0.0)),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0),
     };
     let cylinders: Vec<_> = charts(&cylinder)
         .iter()

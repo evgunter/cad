@@ -77,7 +77,7 @@ impl Carrier {
         match self {
             Self::Cylinder => geom::Surface::Cylinder {
                 frame: geom::Frame::new(p + bend * rho, Z, -bend),
-                radius: rho,
+                radius: geom::Radius::fixture(rho),
             },
             Self::Cone(alpha) => {
                 let axis = Z * alpha.cos() + bend * alpha.sin();
@@ -691,7 +691,7 @@ fn a_tight_cylinder_face_on_a_plate_reads_by_its_sector() {
     for p in AT {
         let cylinder = geom::Surface::Cylinder {
             frame: geom::Frame::new(p + Z * r, x, -Z),
-            radius: r,
+            radius: geom::Radius::fixture(r),
         };
         let m = geom_brep::implicit_outward_normal(&cylinder, true, p).vec();
         assert!(
