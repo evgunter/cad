@@ -1131,3 +1131,4 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
   - Hosted kernel reds are inherited and filed: the ruling 1e-12 row, the prism corner, offer_rows, square_search.
   - One merge conflict with main (`.config/nextest.toml`, union). No row (Fable out).
   - Steps 2–4 of the circle build are next.
+- 2026-12-01 — Circle build steps 2–4 (`dev1-cylinder-sphere-circle-locus-arm`) dispatched on Opus (Fable out; no draw run, no row). Letter M, tier dual (sequential). Branch `tang/circle-locus-arm`, which may split with `tang/circle-locus-sectors` for step 4. Step 1's review lessons are in the brief: the band strip beside the locus, no second gate reader, slow rows re-run.
