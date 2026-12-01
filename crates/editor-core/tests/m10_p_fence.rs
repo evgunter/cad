@@ -401,7 +401,11 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
 /// points of eight documents (`heat_sink`, the `nested_islands`
 /// trio, `crossing_slots`, `corner_table`, `boss_union`,
 /// `plate_param`) moved, each to an enclosure inside the one it had,
-/// with no outcome and no `f64` bit moving.
+/// with no outcome moving. Measured against main at `4966c9b680`, where
+/// this pin is itself red: main moved 28 points of the die documents
+/// (`die_pips`, `die_tool`, `die_composed_tour`) after the last re-take,
+/// and its digest there reads `(0x1e95_14dc_6f8a_abb3,
+/// 0x6964_8690_3f97_b267)`; the 152 points are this lane's move on top.
 #[test]
 fn the_interval_corpus_holds_sectcones_move_unjudged() {
     use geom_core::{Bounds, Interval};
@@ -417,7 +421,7 @@ fn the_interval_corpus_holds_sectcones_move_unjudged() {
     println!("m10-p fence interval id-free: {got:016x?}");
     assert_eq!(
         got,
-        (0xc6b3_67c6_30e8_96ff, 0xd10c_7764_74e0_2cfb),
+        (0xc809_9ac1_4d6b_96b9, 0x7cbc_63c3_ac9f_4db5),
         "the corpus's Interval geometry moved"
     );
 }
