@@ -328,16 +328,13 @@ fn pieces<T: Decide>(
         .zip(net.weights())
         .map(|(&p, &w)| {
             let g = p - origin;
-            (
-                [g.dot(e[0]) * w, g.dot(e[1]) * w, g.dot(e[2]) * w, w],
-                [0.0; 4],
-            )
+            [g.dot(e[0]) * w, g.dot(e[1]) * w, g.dot(e[2]) * w, w]
         })
         .collect();
     let knots = net.knot_values();
     let p = knots.degree();
     let runs: Vec<T> = knots.breakpoints().collect();
-    let row = refined(knots, row, false)
+    let row = refined(knots, row)
         .filter(|row| p > 0 && runs.len() >= 2 && row.len() == (runs.len() - 1) * p + 1)
         .ok_or(unread("the carrier does not cut to its Bézier pieces"))?;
     let mut out = Vec::new();
@@ -348,7 +345,7 @@ fn pieces<T: Decide>(
             continue;
         }
         let mut rows: [Vec<T>; 4] =
-            core::array::from_fn(|c| row[j * p..=j * p + p].iter().map(|h| h.0[c]).collect());
+            core::array::from_fn(|c| row[j * p..=j * p + p].iter().map(|h| h[c]).collect());
         let (mut a, mut b, mut shadow) = (k0, k1, (v0, v1));
         if v0 < s0 {
             let s = (t0 - a) / (b - a);
