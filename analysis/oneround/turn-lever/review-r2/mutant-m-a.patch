@@ -1,0 +1,15 @@
+diff --git a/crates/geom-brep/src/reach.rs b/crates/geom-brep/src/reach.rs
+index b79d2f817..06097b2fd 100644
+--- a/crates/geom-brep/src/reach.rs
++++ b/crates/geom-brep/src/reach.rs
+@@ -232,6 +232,10 @@ pub(crate) fn decide_at_reach_read<T: Decide>(
+     band: Band,
+ ) -> Result<(Decided, Option<Lever<T>>), Indeterminate> {
+     let lower = geom_core::k_stats::decide_reported(names.0, margin(reach.below), band)?;
++    // MUTANT M-a: one reading at the bound from below, as the merge base decided.
++    if lower.sign == Sign::Zero {
++        return Ok((lower, Some(reach.below)));
++    }
+     if lower.sign != Sign::Zero || reach.is_exact() {
+         return Ok((lower, reach.is_exact().then_some(reach.below)));
+     }

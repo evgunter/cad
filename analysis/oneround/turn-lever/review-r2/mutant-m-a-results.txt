@@ -1,0 +1,5 @@
+mut-ma-core.log:        FAIL [   0.064s] (1464/7086) geom-brep reach::tests::a_zero_stands_only_where_the_bound_from_above_reads_zero_too
+mut-ma-core.log:        FAIL [   0.068s] (1470/7086) geom-brep reach::tests::with_no_bound_from_above_a_definite_sign_stands_and_a_zero_is_refused
+mut-ma-core.log:        FAIL [   0.068s] (5508/7086) topo solid_contain::partial_rows::a_trimmable_cones_generator_rung_is_levered_over_its_balls_run
+mut-ma-core.log:     Summary [  30.990s] 7086 tests run: 7083 passed, 3 failed, 984 skipped
+mut-ma-sweep.log:     Summary [   0.950s] 19 tests run: 19 passed, 4209 skipped

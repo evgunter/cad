@@ -19,7 +19,9 @@ it serves the merge base served at the same length, and every Zero it serves the
 too. What it changes is refusals only: a Zero at the bound from below is now refused where the
 bound from above reads a definite sign (the straddle) or where there is no bound from above. My
 acceptance sample (geom-brep and topo, `ci` profile, 1e-9 and 1e-12, each tree in its own target)
-moves no test. The fixes owed are MINORs: a wrong premise in the PR body (and so in the brief)
+moves no test, and a mutant that puts the merge base's single reading back into the door reddens
+only the door's two synthetic unit tests: the unit's behaviour has no behavioural pin. The fixes
+owed are MINORs: that missing pin; a wrong premise in the PR body (and so in the brief)
 about what the merge base levered at; a roster violation the unit adds that the hosted red masks;
 the rebased run's stale point missing from the row that should carry it; the backstop's failure
 kind against `[loud-failure]`; the hand-written census of the door's bypassing readers, which is
@@ -177,6 +179,18 @@ freezing forms better than "walks of those Zeros", and was not traced. Same for 
 added decisions are column arithmetic (which checks: 1318−1262 = 56), not a trace; I did not run
 editor-core, so this is unverified, not refuted.
 
+**m7. Nothing but the door's own unit tests sees what the unit changes.** DEMONSTRATED, sure.
+Mutant M-a (C14) reverts the door to one reading for every Zero, so a Zero at the bound from
+below stands whatever the bound from above reads or whether there is one. That is the whole of the
+unit's behavioural change against the merge base (m1). On geom-brep and topo (`ci`, 1e-9, 7086
+tests) and the sweep selection (19 tests) it reddens exactly the two synthetic rows in
+`reach.rs`'s tests, which call the door with `fixture_lever`s and a counting `ReadAbove`. No test
+builds a body whose reading straddles the band between the bounds, or whose door refuses a Zero
+for want of a bound from above. The new pole-cap test and the corpus pass under M-a. The row
+`the-unfinished-reach-doors-…` owns the three doors' share of this. The straddle on a real body,
+and the missing-above refusal at the uncovered doors (`certify_edge_spec` on a seed, m-a.md's 1.4M
+reads), have no row.
+
 ### NOTE
 
 **N1. The strip: a definite sign levered at 50·θ on a face that stands θ·1 off, served alike by
@@ -295,8 +309,18 @@ wedge's reach.
 since by PR 7968). 1e-12: the same. Compared by name, the only differences are the unit's 9 new
 tests, all passing. No test moves. Not per decision (no recorder applied).
 
-**C14. Mutants.** M-a, "one reading at the bound from below, as the merge base", which puts the
-merge base's Zero semantics back into the door: MUTANT_RESULT_PLACEHOLDER
+**C14. Mutants.** I re-planted none of the author's; I planted one of my own, M-a: in
+`decide_at_reach_read`, a Zero at the bound from below returns at once with the bound from below as
+its bound from above. That puts the merge base's semantics back for every Zero, the
+missing-above doors included (patch: four lines after `reach.rs:234`). It was run on geom-brep +
+topo (`ci`, 1e-9) and on the sweep selection of C8 (contact-edge corpus, pole cap, backstop).
+Killed only by `reach::tests::a_zero_stands_only_where_the_bound_from_above_reads_zero_too` and
+`reach::tests::with_no_bound_from_above_a_definite_sign_stands_and_a_zero_is_refused`, and nothing
+else: 7083 of 7086 pass, the third failure being the pre-existing `solid_contain` red, and all 19
+sweep tests pass (m7). It subsumes the author's "Zero served from below only" and the three
+unfinished doors' mutants, and it agrees with m1: the pole cap and the corpus pass on the merge
+base's semantics. I did not get to mutants on C2 (no non-monotone margin exists among the nine to
+plant against) or C5 (no public door reaches a stale point alone).
 
 **C15.** Pins: `lever-doors` 1→0 and `from-f64` checked against the code; the four readers'
 `refuses` is right, since the cover is read only on a Zero and a looser cover only straddles. The
@@ -348,9 +372,9 @@ Ratings:
 - idiom/structure **3**: one clean door with a lazy read, at the cost of a second bounds type
   (`TurnReach`), a third once the sibling lands, an `Exact` default via `From`, and an unguarded
   `below()`.
-- test quality **3**: the door's unit tests pin its rule and the pole-cap test can go red; the
-  unfinished doors are pinned by a source grep, the backstop by a three-body counter, and no
-  behavioural test of a straddle on a real body (see C14) on geom-brep/topo.
+- test quality **2**: the door's unit tests pin its rule, but they are the only thing M-a
+  reddens (m7); the unfinished doors are pinned by a source grep, the backstop by a three-body
+  counter, and the new pole-cap test passes on the merge base's semantics.
 - doc/comment honesty **2**: the body's premise about main (m1), "identical lists" (m2), the row
   that contradicts the body (m3), "a Zero is refused whichever bound reads it" (m5), the frozen
   ceiling's account (m6).
