@@ -471,6 +471,47 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
     }
 }
 
+/// **A band cylinder's radius is minted where the band is**: the
+/// post-battery mint decides the ball's radius positive on the run's
+/// band and states the cylinder at it, and a radius in the band is
+/// `Unminted::Ball`, the mint's own escalation. No request the doors
+/// admit reaches that refusal: predicate 1 escalates a radius in the
+/// band first.
+///
+/// Mutant: `ArmRecord::mint` stating the cylinder on any verdict of the
+/// band (the witness's `Positive` arm widened) mints the in-band band.
+#[test]
+fn a_band_cylinders_radius_is_minted_on_the_runs_band() {
+    use sweep::blend::arms::Unminted;
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let record = |r: f64| {
+        plane_plane_blend(
+            Point3::new(0.0, 0.0, 0.4),
+            geom_core::UnitVec3::exact_z(),
+            Vec3::new(-1.0, 0.0, 0.0),
+            Vec3::new(0.0, -1.0, 0.0),
+            r,
+            Convexity::Convex,
+            band,
+        )
+        .expect("the ball is a size")
+    };
+    let minted = record(0.05).mint(None, band).expect("a band past the tolerance");
+    let Surface::Cylinder { radius, .. } = minted.surface else {
+        panic!("a plane–plane blend is a cylinder");
+    };
+    assert_eq!(radius.get().to_bits(), 0.05_f64.to_bits());
+
+    let in_band = 0.5 * (band.zero() + band.escalate());
+    match record(in_band).mint(None, band) {
+        Err(Unminted::Ball(source)) => {
+            assert_eq!(source.predicate, Some("surface_radius_positive"));
+            assert_eq!(source.band, band);
+        }
+        other => panic!("a radius in the band is not minted: {other:?}"),
+    }
+}
+
 /// **A torus is minted only on its own link's token.** Two pip-rim records
 /// at two radii have two spines. Predicate 3's token for the first mints
 /// the first's torus, its ring exactly the record's spine over its tube.

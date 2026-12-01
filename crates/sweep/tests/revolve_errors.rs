@@ -295,3 +295,37 @@ fn a_sheet_arc_dipping_across_the_axis_crosses_it() {
         );
     }
 }
+
+/// **A revolved cylinder's radius is decided once, where its vertex is
+/// classified**: a washer's two walls are cylinders whose radii are
+/// their vertices' radial coordinates, each decided positive under
+/// `axis_vertex_radius`, and that decision is the wall's radius witness.
+/// The revolve's log holds no second reading of a radius.
+///
+/// Mutant: `classify_segment` minting the cylinder's radius afresh
+/// (`geom::Radius::new(va.r, band)`) logs `surface_radius_positive`.
+#[test]
+fn a_revolved_cylinders_radius_is_decided_once_at_its_vertex() {
+    let vp = validated(vec![washer()]);
+    let log = geom_core::k_stats::Bracket::open();
+    let built = revolve(&vp, axis_y(), Revolution::Full, Tol::witness());
+    let recorded = log.finish();
+    let body = built.expect("the washer revolves").body;
+    let radii: Vec<f64> = body
+        .faces()
+        .filter_map(|(f, _)| match body.face_surface(f) {
+            Ok(geom::Surface::Cylinder { radius, .. }) => Some(radius.get()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(radii.len(), 2, "the washer has two cylinder walls: {radii:?}");
+    let rows: Vec<&str> = recorded.verdicts.iter().map(|v| v.predicate).collect();
+    assert!(
+        rows.contains(&"axis_vertex_radius"),
+        "the vertices' radii are decided: {rows:?}"
+    );
+    assert!(
+        !rows.contains(&"surface_radius_positive"),
+        "no wall's radius is decided a second time: {rows:?}"
+    );
+}
