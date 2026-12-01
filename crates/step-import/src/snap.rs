@@ -675,6 +675,10 @@ fn tangent(
     ))
 }
 
+/// [`two_planes`]'s solve: the axis's translation, and the radius the
+/// cylinder takes where that is a new one.
+type AxisMove = (Vec3<f64>, Option<f64>);
+
 /// A plane a cylinder is tangent to, as [`two_planes`] reads it: its unit
 /// normal, its level along it, and the axis's offset from where it stands
 /// its radius from it.
@@ -695,7 +699,7 @@ fn two_planes(
     lever: f64,
     file: FileBand,
     record: u64,
-) -> Result<Result<(Vec3<f64>, Option<f64>), &'static str>, StepImportError> {
+) -> Result<Result<AxisMove, &'static str>, StepImportError> {
     let parallel = n1.cross(n2).norm() * lever;
     Ok(match file.read(STEP_SNAP_PARALLEL, parallel) {
         Read::Apart => {
