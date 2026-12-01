@@ -1,6 +1,12 @@
-import subprocess, sys, os, time
+import os
+import subprocess
+import sys
+import time
+
 os.chdir('/home/user/cad')
-D='crates/topo/src/pcurves/decision.rs'; R='crates/geom-brep/src/reach.rs'; W='crates/topo/src/wedge_reach.rs'
+D='crates/topo/src/pcurves/decision.rs'
+R='crates/geom-brep/src/reach.rs'
+W='crates/topo/src/wedge_reach.rs'
 GB="-p geom-brep -E test(/reach::tests/)"
 TW="-p topo -E test(/wedge_reach::tests/)"
 SW="-p sweep -E test(/a_plane_through_a_pole_cuts_a_cap|contact_edge_must_carry|a_finished_body_reads_no_cover/)"
@@ -29,21 +35,25 @@ M=[
 only=sys.argv[1:]
 env=dict(os.environ,CARGO_INCREMENTAL='0',CARGO_TARGET_DIR='/home/user/tl-m-target')
 for name,edits,runs in M:
-    if only and name not in only: continue
+    if only and name not in only:
+        continue
     files=set(f for f,_,_ in edits)
     for f,old,new in edits:
-        s=open(f).read(); assert s.count(old)==1,(name,f,old); open(f,'w').write(s.replace(old,new))
+        s=open(f).read()
+        assert s.count(old)==1,(name,f,old)
+        open(f,'w').write(s.replace(old,new))
     try:
         for r in runs:
             t=time.time()
-            p=subprocess.run(['cargo','nextest','run','--cargo-quiet','--no-fail-fast','--profile','default']+r.split(),env=env,capture_output=True,text=True)
+            p=subprocess.run(['cargo','nextest','run','--cargo-quiet','--no-fail-fast','--profile','default',*r.split()],env=env,capture_output=True,text=True)
             out=p.stdout+p.stderr
-            fails=[l.strip() for l in out.splitlines() if l.strip().startswith(('FAIL','TIMEOUT','SIGSEGV','SIGABRT'))]
-            summ=[l.strip() for l in out.splitlines() if 'Summary' in l or l.startswith('error')]
+            fails=[line.strip() for line in out.splitlines() if line.strip().startswith(('FAIL','TIMEOUT','SIGSEGV','SIGABRT'))]
+            summ=[line.strip() for line in out.splitlines() if 'Summary' in line or line.startswith('error')]
             with open('/home/user/tl-logs/mut/result.txt','a') as o:
                 o.write(f"{name}\t{r}\t{int(time.time()-t)}s\t{summ[-1] if summ else 'NO SUMMARY rc=%d'%p.returncode}\n")
-                for l in fails: o.write(f"    {l[:200]}\n")
+                for line in fails:
+                    o.write(f"    {line[:200]}\n")
             open(f'/home/user/tl-logs/mut/{name}.log','a').write(out)
     finally:
-        subprocess.run(['git','checkout','--']+sorted(files))
+        subprocess.run(['git','checkout','--',*sorted(files)])
 open('/home/user/tl-logs/mut/result.txt','a').write("DONE\n")
