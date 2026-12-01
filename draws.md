@@ -41,3 +41,10 @@ Units drawn before the outage that it interrupted:
 - **conic-constructions (PR 7658).** The implementer was Fable (byte 227). The drawn Fable reviewer (byte 185) was cut off before reporting, and the review was redone on Opus. The fix pass was by an Opus lane. The row records the implementer arm, and the reviewer arm is excluded (substituted).
 
 Opus also hit its weekly limit from 2026-11-27 01:14 to 2026-11-29 14:00 UTC; in-flight lanes stopped and resumed 2026-11-30.
+
+## Draws resume (Fable back), 2026-12-01
+
+| date | unit | letter | tier | arm | byte | model |
+|---|---|---|---|---|---|---|
+| 2026-12-01 | S3a cylinder-sphere-radius-witness | L | dual | implementer | 149 | Fable |
+| 2026-12-01 | S6 fillet-headroom-pass | M | single FULL | implementer | 113 | Fable |
