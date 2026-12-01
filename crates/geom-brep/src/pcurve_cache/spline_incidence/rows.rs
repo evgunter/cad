@@ -621,7 +621,10 @@ fn a_value_only_cut_is_the_tracked_cuts_values_bit_for_bit() {
         else {
             panic!("{label}: a knotted chart cuts");
         };
-        let bits = |x: T| x.structure_bracket().map(|(lo, hi)| (lo.to_bits(), hi.to_bits()));
+        let bits = |x: T| {
+            x.structure_bracket()
+                .map(|(lo, hi)| (lo.to_bits(), hi.to_bits()))
+        };
         let same = |a: &Cell<T>, b: &Cell<T, T>, what: &str| {
             assert_eq!(a.rect, b.rect, "{label}, {what}: the rectangle");
             for (x, y) in a.net.iter().zip(&b.net) {
