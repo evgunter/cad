@@ -2372,3 +2372,9 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - Still open by the lane's account: the bands of the extrude wall, revolve sphere and blend balls, which it argues an upstream gate makes equivalent; and the refusal table, still written in three test homes.
   - The matrix ran one clean merge before the frozen head.
   - **Confirmations dispatched** to R1 (Opus) and R2 (Fable), both resumed with their context.
+- 2026-12-01 20:30 — **S3a CONFIRMED by both** at `af0caea217`.
+  - R1 (Opus): its M-1 probe at a real run band now reds both rows; the restored chord row reds its fold mutant; 6830/6830.
+  - R2 (Fable): O6, O7, O8 and O14 now red; O9-11 still green, accepted as equivalent; 6830/6830.
+  - Residual NOTEs: the sphere estimator's decline now also escalates where promotion was needed; the snap parallel-arm refusal has no row.
+  - The only doc it touches is the predicate-dimension audit, so it is self-mergeable.
+  - Hosted CI so far: the sym11 ceiling and tess-lint baseline failures are main's. The kernel and app tests are still running, so the merge waits for them (subscribed).
