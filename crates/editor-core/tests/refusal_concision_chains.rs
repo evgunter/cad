@@ -888,8 +888,8 @@ mod kernel {
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
             ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, NonpositiveSize,
-            SizeBeyondRange, UnsupportedChain, UnsupportedGeometry, BodyNotIntact,
-            NotFinished, Carry, SurgeryInvariant,
+        SizeBeyondRange, ComputedSize, CornerRing, UnsupportedChain, UnsupportedGeometry,
+        BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
             RingClearance, WhollyInside, Op, Join,
         ];
     }
@@ -4077,6 +4077,21 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "SizeBeyondRange",
             E::SizeBeyondRange {
                 size: f64::INFINITY,
+            },
+        ),
+        (
+            "ComputedSize",
+            E::ComputedSize {
+                at: EntityId::Edge(edge),
+                size: sweep::blend::arms::ArmSize::Spine,
+                refusal: geom_core::Size::new(f64::INFINITY).unwrap_err(),
+            },
+        ),
+        (
+            "CornerRing",
+            E::CornerRing {
+                vertex,
+                source: escalated("torus_tube_positive"),
             },
         ),
         (

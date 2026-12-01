@@ -96,14 +96,14 @@ pub(super) const JUNCTION_EDGE_ASTRAY: &str =
 /// [`BlendError::UnsupportedChain`] with one of the `JUNCTION_*` details;
 /// [`BlendError::BodyNotIntact`] when the orbit or the edge does not
 /// resolve.
-pub(super) fn shape<T: Decide>(
+pub(super) fn shape<T: Decide, B>(
     body: &Body<T>,
     vertex: VertexKey,
-    arriving: &Link<T>,
-    leaving: &Link<T>,
+    arriving: &Link<T, B>,
+    leaving: &Link<T, B>,
     named: EdgeKey,
 ) -> Result<Trihedron, BlendError> {
-    let sectioned = |l: &Link<T>| l.arm.is_plane_plane() || l.arm.is_coaxial();
+    let sectioned = |l: &Link<T, B>| l.arm.is_plane_plane() || l.arm.is_coaxial();
     if !(sectioned(arriving) && sectioned(leaving)) {
         return Err(unbuilt_chain(named, JUNCTION_UNSECTIONED));
     }
@@ -237,7 +237,7 @@ pub(super) fn read<T: Decide>(
     other: &Link<T>,
 ) -> Result<JunctionReading<T>, BlendError> {
     let of = |l: &Link<T>| {
-        BallSection::of(&l.blend, p).ok_or_else(|| {
+        BallSection::of(&l.blend.record.band, p).ok_or_else(|| {
             unbuilt_geometry(
                 EntityId::Edge(l.edge),
                 "a junction's band has no rolling-ball section",
@@ -958,7 +958,7 @@ mod tests {
             if point(u) == q { u } else { v }
         };
         let band = Band::linear(tol).unwrap();
-        let link = |e| -> Link<f64> {
+        let link = |e| -> Link<f64, crate::blend::arms::ArmRecord<f64>> {
             match resolve_link(&body, e, 0.1, band, BlendKind::Fillet) {
                 Ok(Resolved::Link(l)) => l,
                 _ => panic!("an L-plate edge resolves as a link"),
@@ -989,7 +989,7 @@ mod tests {
             "the host is both links'"
         );
 
-        let refusal = |a: &Link<f64>, b: &Link<f64>, v| match shape(&body, v, a, b, named) {
+        let refusal = |a: &Link<f64, _>, b: &Link<f64, _>, v| match shape(&body, v, a, b, named) {
             Err(BlendError::UnsupportedChain { detail, .. }) => detail,
             other => panic!("an unsupported chain, got {other:?}"),
         };

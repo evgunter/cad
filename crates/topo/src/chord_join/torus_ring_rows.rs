@@ -347,8 +347,12 @@ fn winds_as_the_oracle(
         "each reference stops at its first deciding path: {verdicts:?}"
     );
     // A plane crossing records its pose's and its placement's verdicts,
-    // which differ by pose, so the record per run is a mean, read in
-    // twentieths of a verdict; every scale records the same.
+    // a root read about a harmonic's centre the cut side of its crest's
+    // angle (`conic_harmonic_crest`), and a path's parallel and crest meet
+    // the direction they are placed on (`split_ring_path_parallel_seam`,
+    // `split_ring_path_crest_radial`), which differ by pose, so the
+    // record per run is a mean, read in twentieths of a verdict; every
+    // scale records the same.
     assert_eq!(
         20 * verdicts[0],
         twentieths_per_run * runs,
