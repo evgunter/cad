@@ -114,7 +114,7 @@ Executed. Every count below says what it is judged against.
 - **C14.** My own mutants (`mut.py`), each applied to a pristine worktree of
   the frozen head. Results under C14, with what did not run.
 - **C16.**
-  - The lint job's steps on the pristine head: `work.py lint`, the six
+  - The lint job's steps on the pristine head: `work.py lint`, the seven
     self-tests, ruff at the pinned 0.16.1, `run-gates.sh` with `GATE_BASE` the
     merge base, `payload-rung-sweep.py --check`, `cargo fmt --all --check` in
     the workspace and in `benches`. All green.
@@ -246,7 +246,7 @@ Two consequences.
   On the filleted blocks of C9, every tangent edge's fold is set by the
   fillet's radius (0.3, under the points' reach), so each cover read there
   returns the arm it already had (`likely`: read from the geometry, not
-  counted). Those reads are the 10 to 19% that C9 measures.
+  counted). Those reads are, I think, most of the 10 to 19% that C9 measures.
 
 **M5. `stands_on` and `sheets_part` refuse a straddle between two signs they
 act on alike.** BY-INSPECTION, `sure` of the code, `likely` reachable.
