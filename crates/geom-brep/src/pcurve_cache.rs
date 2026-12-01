@@ -14732,7 +14732,7 @@ mod tests {
         let (r, lat) = (0.5, 0.4_f64);
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(r),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let parallel = Curve3::circle(
             Point3::new(0.0, 0.0, r * lat.sin()),
@@ -15018,7 +15018,7 @@ mod tests {
     fn cylinder(r: f64) -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(r),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }
     }
 
@@ -15700,7 +15700,7 @@ mod tests {
         // chart is the closed-form azimuth-linear image u = t, v = 0.
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let carrier = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
         let Some((p0, pa, pb, pl)) = chart_pcurve(&carrier, &sphere, band())
@@ -15879,7 +15879,7 @@ mod tests {
         };
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let (major, minor) = (2.0_f64, 1.0_f64);
         let torus = Surface::Torus {
@@ -16949,7 +16949,7 @@ mod iso_family {
     fn a_cylinder_line_tilted_in_the_band_names_no_family() {
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let band = Band::new(1e-9, 1e-6).expect("a band");
         let line = |tilt: f64| {
@@ -17109,7 +17109,7 @@ mod off_chart_class_rows {
             Curve3::circle(Point3::new(2.0, 0.0, 0.0), u.cross(v).normalize(), 1.0, u);
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let (major, minor, offset) = (2.0, 0.75, 0.5);
         let spiric = Curve3::Spiric {
@@ -17189,7 +17189,7 @@ mod check_4_class_rows {
                 Curve3::circle(Point3::origin() + n * h, n, rho, Vec3::unit_x()).map_scalar(&at);
             let sphere = Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             }
             .map_scalar(&geom_core::lift::Stated(&at));
             derive_harmonic(&tilted, &sphere, Placement::own(&tilted, &sphere), band()).map(|_| ())
@@ -17305,7 +17305,8 @@ mod limb2_memo_rows {
         );
         let wall = Surface::Cylinder {
             frame: geom::Frame::new(p(0.3, -0.2, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            radius: geom::Radius::fixture(WALL).lifted(&geom_core::lift::Stated(&lift)),
+            radius: geom::Radius::fixture(WALL, geom_core::Tol::witness())
+                .lifted(&geom_core::lift::Stated(&lift)),
         };
         (rim, wall)
     }
@@ -17572,7 +17573,7 @@ mod limb2_memo_rows {
         let read = |radius: f64, wall: f64, window: (f64, f64), band: Band| {
             let (c, mut s) = rim(radius);
             if let Surface::Cylinder { ref mut radius, .. } = s {
-                *radius = geom::Radius::fixture(wall);
+                *radius = geom::Radius::fixture(wall, geom_core::Tol::witness());
             }
             format!(
                 "{:?}",
@@ -17774,7 +17775,8 @@ mod limb2_quick_rows {
             ),
             Surface::Cylinder {
                 frame: geom::Frame::new(p(0.3, -0.2, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-                radius: geom::Radius::fixture(wall).lifted(&geom_core::lift::Stated(&lift)),
+                radius: geom::Radius::fixture(wall, geom_core::Tol::witness())
+                    .lifted(&geom_core::lift::Stated(&lift)),
             },
         )
     }
@@ -18451,7 +18453,7 @@ mod row_support_rows {
         ));
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let image =
             super::chart_pcurve_over(&quarter, 0.0, 1.0, &cylinder, band()).expect("the image");

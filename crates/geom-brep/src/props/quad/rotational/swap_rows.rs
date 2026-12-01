@@ -56,7 +56,7 @@ impl Chart {
     fn surface(self) -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(self.o, self.axis, self.u_ref),
-            radius: geom::Radius::fixture(self.r),
+            radius: geom::Radius::fixture(self.r, geom_core::Tol::witness()),
         }
     }
 

@@ -7117,7 +7117,7 @@ mod frame_dispatch_tests {
     fn cylinder(axis: Vec3<f64>) -> geom::Surface<f64> {
         geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, Vec3::new(1.0, 0.0, 0.0)),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -7128,7 +7128,7 @@ mod frame_dispatch_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(2.0),
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         }
     }
 
@@ -7141,7 +7141,7 @@ mod frame_dispatch_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(1.5),
+            radius: geom::Radius::fixture(1.5, geom_core::Tol::witness()),
         }
     }
 
@@ -7150,7 +7150,7 @@ mod frame_dispatch_tests {
     fn cylinder_at(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> geom::Surface<f64> {
         geom::Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-            radius: geom::Radius::fixture(radius),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -7252,7 +7252,7 @@ mod frame_dispatch_tests {
         };
         let ball = |centre: Point3<f64>| geom::Surface::Sphere {
             frame: geom::Frame::new(centre, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            radius: geom::Radius::fixture(0.5),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         let k = cone(Point3::new(0.0, 0.0, 0.0));
         let region = FrameExtent::Region(geom_brep::ExtentBall::of_box(
@@ -7325,11 +7325,11 @@ mod frame_dispatch_tests {
             let r = 0.9;
             let c1 = geom::Surface::Cylinder {
                 frame: geom::Frame::new(p, a1, Vec3::new(1.0, 0.0, 0.0)),
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let c2 = geom::Surface::Cylinder {
                 frame: geom::Frame::new(p, a2, a2.cross(Vec3::new(0.0, 1.0, 0.0)).normalize()),
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let sec = cylinder_cylinder_section(
                 &c1,

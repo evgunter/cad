@@ -125,7 +125,7 @@ fn an_ellipse_keeps_its_crossings_in_either_storage() {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: geom::Radius::fixture(0.02),
+                radius: geom::Radius::fixture(0.02, geom_core::Tol::witness()),
             };
             for b_in_major in [false, true] {
                 let c = ellipse(a, b, b_in_major);
@@ -211,7 +211,7 @@ fn elliptic_edge(b_in_major: bool) -> (Body<f64>, EdgeKey) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     let arc = EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection {
@@ -381,7 +381,7 @@ fn a_spiric_or_spline_touch_past_the_face_is_off_it() {
     let frame = CylFrame::canonical(1.0);
     let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
     crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
-    let surface = frame.surface::<f64>();
+    let surface = frame.surface::<f64>(geom_core::Tol::witness());
     for (u, off) in [(-0.5, true), (0.7, false)] {
         for (what, curve, span) in [
             ("spiric", spiric_touching(u), (-0.4, 0.4)),
@@ -532,7 +532,7 @@ fn a_spline_with_a_corner_crossing_the_face_is_not_off_it() {
     let frame = CylFrame::canonical(1.0);
     let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
     crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
-    let surface = frame.surface::<f64>();
+    let surface = frame.surface::<f64>(geom_core::Tol::witness());
     let (p, n, t) = on_unit_cylinder(0.7);
     let m = p + n * 0.28;
     let (a, k) = (m - t * 0.3, m + t * 0.012);
@@ -575,7 +575,7 @@ fn a_creased_spline_crossing_past_the_face_is_off_it_at_interval() {
     let frame = CylFrame::canonical(1.0);
     let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
     crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
-    let surface = frame.surface::<Interval>();
+    let surface = frame.surface::<Interval>(geom_core::Tol::witness());
     let (p, n, t) = on_unit_cylinder(-0.5);
     let corner = p + n * 0.1;
     let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 2.0], 2).unwrap();
@@ -611,7 +611,7 @@ fn quarter_sheet() -> (Body<f64>, crate::entity::FaceKey, Surface<f64>) {
     let frame = CylFrame::canonical(1.0);
     let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
     crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
-    (body, face, frame.surface::<f64>())
+    (body, face, frame.surface::<f64>(geom_core::Tol::witness()))
 }
 
 /// The canonical unit cylinder's outward normal at `q`.

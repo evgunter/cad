@@ -4932,7 +4932,7 @@ mod wiring {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius: geom::Radius::fixture(0.5),
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
             geom::Surface::Sphere {
                 frame: geom::Frame::new(
@@ -4940,7 +4940,7 @@ mod wiring {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius: geom::Radius::fixture(radius),
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
         )
     }
@@ -4960,7 +4960,7 @@ mod wiring {
         (
             geom::Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(0.5),
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
             geom::Surface::Torus {
                 frame: geom::Frame::new(Point3::new(0.05, 0.1, 0.02), axis, u_ref),
@@ -5100,7 +5100,7 @@ mod wiring {
         use geom_core::{Point3, Vec3};
         let wall = |origin: Point3<f64>, axis: Vec3<f64>| geom::Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-            radius: geom::Radius::fixture(0.5),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         let a = wall(Point3::origin(), Vec3::unit_z());
         let b = wall(
@@ -5254,11 +5254,11 @@ mod wiring {
                 turned,
                 turned.orthonormal_basis().0,
             ),
-            radius: geom::Radius::fixture(0.4),
+            radius: geom::Radius::fixture(0.4, geom_core::Tol::witness()),
         };
         let ball = |c: (f64, f64, f64), radius: f64| geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::new(c.0, c.1, c.2), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(radius),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let (wall, _) = wall_and_ball((0.0, 0.0, 0.0), 1.0);
         let (mut deepest, mut most) = (0, 0);

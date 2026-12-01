@@ -10184,7 +10184,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let ruling = geom::Curve3::line(
             Point3::new(0.0, 0.0, 0.0),
@@ -10896,7 +10896,7 @@ mod tests {
                             geom_core::Vec3::new(0.0, 0.0, 1.0),
                             geom_core::Vec3::new(1.0, 0.0, 0.0),
                         ),
-                        radius: geom::Radius::fixture(1.0),
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
                     sense: true,
                 },

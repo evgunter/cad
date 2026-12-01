@@ -820,15 +820,15 @@ mod tests {
         };
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_z()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let beside = Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_x(), Vec3::unit_z()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let metre = ExtentBall::fixture(Point3::origin(), 1.0);
         for (a, b) in [
@@ -873,7 +873,7 @@ mod tests {
                 Vec3::new(theta.cos(), 0.0, theta.sin()),
                 Vec3::unit_z(),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let metre = ExtentBall::fixture(Point3::origin(), 1.0);
         match tangent_locus(&plane, &cyl, metre, band) {
@@ -894,7 +894,7 @@ mod tests {
     fn x_cylinder(y: f64, z: f64, radius: f64) -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, y, z), Vec3::unit_x(), Vec3::unit_z()),
-            radius: geom::Radius::fixture(radius),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -967,7 +967,7 @@ mod tests {
                 axis,
                 Vec3::unit_y(),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -1042,7 +1042,7 @@ mod tests {
                 Vec3::new(theta.cos(), 0.0, theta.sin()),
                 Vec3::unit_z(),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let ten = ExtentBall::fixture(Point3::new(5.0, 0.0, 0.0), 5.0);
         for (height, want_apart, why) in [(0.5, false, "crossing"), (1.5, true, "clear")] {
@@ -1086,7 +1086,7 @@ mod tests {
                 Vec3::new(tilt.cos(), 0.0, tilt.sin()),
                 Vec3::unit_z(),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let ten = ExtentBall::fixture(Point3::new(5.0, 0.0, 0.0), 5.0);
         for (y, want, why) in [
@@ -1134,7 +1134,7 @@ mod tests {
                 Vec3::unit_x(),
                 Vec3::unit_z(),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let reach = ExtentBall::fixture(Point3::new(0.5, 0.0, 0.0), 1.5);
         let wall = (-1.0, 1.0);
@@ -1202,7 +1202,7 @@ mod tests {
         let g = 5.5 * band.zero();
         let along = |y: f64, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, y, 0.0), Vec3::unit_x(), Vec3::unit_z()),
-            radius: geom::Radius::fixture(r),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let reach = ExtentBall::fixture(Point3::new(0.5, 1.0, 0.0), 2.0);
         let across = |second: (f64, f64)| {
@@ -1259,7 +1259,7 @@ mod tests {
         };
         let along = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_z()),
-            radius: geom::Radius::fixture(r),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let reach = ExtentBall::fixture(Point3::new(0.5, 1.0, 0.0), 2.0);
         // `across` is ±ŷ for the plane pair and ±ẑ for the cylinders;
@@ -1312,7 +1312,7 @@ mod tests {
         let reach = ExtentBall::fixture(Point3::new(0.5, 0.0, 0.0), 1.5);
         let along = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_z()),
-            radius: geom::Radius::fixture(r),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let bracket = geom_core::k_stats::Bracket::open();
         let out = tangent_locus(

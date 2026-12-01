@@ -45,7 +45,7 @@ fn meridian(lift: f64) -> (Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(0.2),
+        radius: geom::Radius::fixture(0.2, geom_core::Tol::witness()),
     };
     let circle = Curve3::circle(
         Point3::new(1.0, 0.0, 0.0),
@@ -80,7 +80,7 @@ fn equator() -> (Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(1.2),
+        radius: geom::Radius::fixture(1.2, geom_core::Tol::witness()),
     };
     let circle = Curve3::circle(
         Point3::origin(),

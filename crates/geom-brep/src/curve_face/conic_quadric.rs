@@ -883,11 +883,11 @@ mod tests {
             geom::Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(o, z, x), 1.0, 0.5));
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(o, z, x),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let wall = geom::Surface::Cylinder {
             frame: geom::Frame::new(o, z, x),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(o, z, x),

@@ -4968,7 +4968,7 @@ mod tests {
     /// The canonical cylinder of `radius` these fixtures are charted
     /// on.
     fn cyl_surface(radius: f64) -> Surface<f64> {
-        crate::test_support_fixtures::CylFrame::canonical(radius).surface()
+        crate::test_support_fixtures::CylFrame::canonical(radius).surface(geom_core::Tol::witness())
     }
 
     pub(super) fn uv(outer: Vec<Point2<f64>>, rings: Vec<Vec<Point2<f64>>>) -> FaceUv<f64> {
@@ -5380,7 +5380,7 @@ mod tests {
         );
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         // A window clear of the poles certifies `r·cos v_max`.
         let (arm_u, arm_v) = arm_values(certified_arms(&sphere, -0.5, 0.5, band())).unwrap();
@@ -5805,7 +5805,7 @@ mod inf_arms {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(radius),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -6198,7 +6198,7 @@ mod inf_arms {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(3.0),
+            radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
         };
         assert_eq!(
             arm_values(certified_arms(&c, -5.0, 5.0, band())).unwrap(),

@@ -395,14 +395,14 @@ fn kinds(r: &mut Rng) -> Vec<(&'static str, Surface<f64>)> {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                radius: geom::Radius::fixture(r.range(0.05, 2.0)),
+                radius: geom::Radius::fixture(r.range(0.05, 2.0), geom_core::Tol::witness()),
             },
         ),
         (
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                radius: geom::Radius::fixture(r.range(0.05, 2.0)),
+                radius: geom::Radius::fixture(r.range(0.05, 2.0), geom_core::Tol::witness()),
             },
         ),
         (
@@ -484,7 +484,7 @@ fn near_locus_patches_of_every_kind_are_bounded() {
                     ),
                     Surface::Cylinder {
                         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                        radius: geom::Radius::fixture(rad),
+                        radius: geom::Radius::fixture(rad, geom_core::Tol::witness()),
                     },
                 )
             }
@@ -535,7 +535,7 @@ fn near_locus_patches_of_every_kind_are_bounded() {
                     revolved(&profile, &pw, pk, 2, turns, start),
                     Surface::Sphere {
                         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-                        radius: geom::Radius::fixture(rad),
+                        radius: geom::Radius::fixture(rad, geom_core::Tol::witness()),
                     },
                 )
             }
@@ -618,7 +618,10 @@ fn near_locus_patches_of_every_kind_are_bounded() {
                 );
                 Surface::Cylinder {
                     frame: geom::Frame::new(origin, axis, u_ref),
-                    radius: geom::Radius::fixture(radius.get() * (1.0 + r.range(-0.05, 0.05))),
+                    radius: geom::Radius::fixture(
+                        radius.get() * (1.0 + r.range(-0.05, 0.05)),
+                        geom_core::Tol::witness(),
+                    ),
                 }
             }
             Surface::Cone {

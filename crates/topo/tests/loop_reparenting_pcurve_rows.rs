@@ -89,7 +89,7 @@ fn u_ref() -> Vec3<f64> {
 fn cylinder() -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis(), u_ref()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -98,7 +98,7 @@ fn cylinder() -> Surface<f64> {
 fn other_cylinder() -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis(), u_ref()),
-        radius: geom::Radius::fixture(2.0),
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     }
 }
 
@@ -696,7 +696,7 @@ fn mfkrh_onto_a_rowless_curved_face_drops_the_rows_and_tier_3_names_why() {
     let ring = ring_of(&s.body, s.low);
     let other = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis(), u_ref()),
-        radius: geom::Radius::fixture(2.0),
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     // Lifts RechartStrandsDescriptions: the ring's lower rim names the cylinder, which neither of its faces wears once promoted, and a promotion onto a curved chart the ring is not on is the row's premise.
     let made = s
@@ -1603,7 +1603,7 @@ fn rotated_cylinder() -> Surface<f64> {
             axis(),
             Vec3::new((-0.3f64).cos(), (-0.3f64).sin(), 0.0),
         ),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 

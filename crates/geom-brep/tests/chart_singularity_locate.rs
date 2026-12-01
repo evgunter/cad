@@ -24,7 +24,7 @@ fn unit_sphere() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -353,7 +353,7 @@ fn the_cap_reads_alike_at_interval() {
             vlift(Vec3::new(0.0, 0.0, 1.0)),
             vlift(Vec3::new(1.0, 0.0, 0.0)),
         ),
-        radius: geom::Radius::fixture(i(1.0)),
+        radius: geom::Radius::fixture(i(1.0), geom_core::Tol::witness()),
     };
     let z = 0.5_f64;
     let rim = Curve3::circle(

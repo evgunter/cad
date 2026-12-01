@@ -1858,7 +1858,7 @@ mod tests {
         }
         let covered = Surface::Sphere {
             frame: geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            radius: geom::Radius::fixture(2.0),
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         }
         .cover()
         .unwrap();
@@ -2260,7 +2260,7 @@ mod anchor_rows {
                 axis,
                 Vec3::new(1.0, 0.0, -0.3),
             ),
-            radius: geom::Radius::fixture(0.4),
+            radius: geom::Radius::fixture(0.4, geom_core::Tol::witness()),
         };
         let (
             Surface::Cylinder {

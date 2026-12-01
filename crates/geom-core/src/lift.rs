@@ -16,7 +16,7 @@
 //! ```
 
 use crate::real::{CertifiedBounds, CertifiedEnclosure};
-use crate::{Dual, Interval, Real};
+use crate::{Interval, Real};
 
 mod sealed {
     pub trait Sealed {}
@@ -49,19 +49,6 @@ impl sealed::Sealed for Embed {}
 impl<U: Real> Lift<f64, U> for Embed {
     fn of(&self, x: f64) -> U {
         U::from_f64(x)
-    }
-}
-
-/// **A value as a constant jet** ([`Dual::constant`]): the value channel
-/// is the value itself, and a decision reads that channel alone.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Constant;
-
-impl sealed::Sealed for Constant {}
-
-impl<T: Real> Lift<T, Dual<T>> for Constant {
-    fn of(&self, x: T) -> Dual<T> {
-        Dual::constant(x)
     }
 }
 

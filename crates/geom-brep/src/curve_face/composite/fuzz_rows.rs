@@ -46,11 +46,11 @@ fn surface(k: usize) -> Surface<f64> {
         },
         1 => Surface::Cylinder {
             frame: frame(at),
-            radius: geom::Radius::fixture(0.4),
+            radius: geom::Radius::fixture(0.4, geom_core::Tol::witness()),
         },
         2 => Surface::Sphere {
             frame: frame(at),
-            radius: geom::Radius::fixture(0.45),
+            radius: geom::Radius::fixture(0.45, geom_core::Tol::witness()),
         },
         3 => Surface::Cone {
             frame: frame(Point3::new(0.5, 0.0, -0.8)),

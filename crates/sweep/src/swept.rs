@@ -2308,7 +2308,7 @@ pub(crate) mod must_carry_fixtures {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(0.25),
+            radius: geom::Radius::fixture(0.25, geom_core::Tol::witness()),
         };
         in_band_at(&plane, &cylinder, &z_axis(), in_band())
     }

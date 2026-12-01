@@ -23,7 +23,7 @@ fn frame(origin: Point3<f64>) -> geom::Frame<f64> {
 fn sphere(at: [f64; 3], radius: f64) -> geom::Surface<f64> {
     geom::Surface::Sphere {
         frame: frame(Point3::from_array(at)),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -76,7 +76,7 @@ fn a_tangent_pose_is_the_zero_posture() {
 fn a_lying_pose_is_the_zero_posture() {
     let wall = geom::Surface::Cylinder {
         frame: frame(Point3::origin()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     assert!(matches!(
         posture(&ring(), &wall),

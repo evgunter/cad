@@ -2438,7 +2438,7 @@ mod tests {
         );
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(sc, Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(r),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let (lo, hi) = circle_residual_extremes(&sphere, &circle).unwrap();
         let charge = |x: Rounded<f64>| x.error + h.frame_error;
@@ -2563,7 +2563,7 @@ mod tests {
         vec![
             Surface::Cylinder {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                radius: geom::Radius::fixture(2.5),
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
             Surface::Cone {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
@@ -2571,7 +2571,7 @@ mod tests {
             },
             Surface::Sphere {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                radius: geom::Radius::fixture(2.5),
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
             Surface::Torus {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
@@ -2680,7 +2680,7 @@ mod tests {
         // linearized form is (d² − r²)/2r = (d − r)(d + r)/2r).
         let s = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(2.0),
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         let p = Point3::new(2.1, 0.0, 0.0);
         let r = implicit_residual(&s, p);
@@ -2717,7 +2717,7 @@ mod tests {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius: geom::Radius::fixture(0.9),
+                radius: geom::Radius::fixture(0.9, geom_core::Tol::witness()),
             },
             Surface::Cylinder {
                 frame: geom::Frame::new(
@@ -2725,7 +2725,7 @@ mod tests {
                     Vec3::new(0.3, 0.1, 1.0).normalize(),
                     Vec3::unit_x(),
                 ),
-                radius: geom::Radius::fixture(0.6),
+                radius: geom::Radius::fixture(0.6, geom_core::Tol::witness()),
             },
         ];
         for s in &kinds {
@@ -2853,7 +2853,7 @@ mod arc_clearance_tests {
                 "cylinder, tilted circle (A2 large)",
                 Surface::Cylinder {
                     frame: geom::Frame::new(Point3::new(-1.0, 0.0, 0.0), z, x),
-                    radius: geom::Radius::fixture(1.6),
+                    radius: geom::Radius::fixture(1.6, geom_core::Tol::witness()),
                 },
                 Point3::new(0.0, 0.0, 0.0),
                 tilt,
@@ -2864,7 +2864,7 @@ mod arc_clearance_tests {
                 "cylinder, steeply tilted circle",
                 Surface::Cylinder {
                     frame: geom::Frame::new(Point3::new(0.4, -0.3, 0.0), z, x),
-                    radius: geom::Radius::fixture(0.9),
+                    radius: geom::Radius::fixture(0.9, geom_core::Tol::witness()),
                 },
                 Point3::new(0.2, 0.1, 0.0),
                 steep,
@@ -2875,7 +2875,7 @@ mod arc_clearance_tests {
                 "cylinder, coaxial circle (A2 = 0)",
                 Surface::Cylinder {
                     frame: geom::Frame::new(Point3::new(-1.0, 0.0, 0.0), z, x),
-                    radius: geom::Radius::fixture(1.6),
+                    radius: geom::Radius::fixture(1.6, geom_core::Tol::witness()),
                 },
                 Point3::new(0.0, 0.0, 0.0),
                 z,
@@ -2886,7 +2886,7 @@ mod arc_clearance_tests {
                 "sphere",
                 Surface::Sphere {
                     frame: geom::Frame::new(Point3::new(-1.0, 0.0, 0.0), z, x),
-                    radius: geom::Radius::fixture(1.2),
+                    radius: geom::Radius::fixture(1.2, geom_core::Tol::witness()),
                 },
                 Point3::new(0.0, 0.0, 0.0),
                 z,
@@ -3090,7 +3090,7 @@ mod arc_clearance_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(1.6),
+            radius: geom::Radius::fixture(1.6, geom_core::Tol::witness()),
         };
         let (c, axis, r, u) = (
             Point3::new(0.0, 0.0, 0.0),
@@ -3549,11 +3549,11 @@ mod conic_tests {
             },
             Surface::Sphere {
                 frame,
-                radius: geom::Radius::fixture(0.9),
+                radius: geom::Radius::fixture(0.9, geom_core::Tol::witness()),
             },
             Surface::Cylinder {
                 frame,
-                radius: geom::Radius::fixture(0.8),
+                radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
             },
         ];
         for (k, conic) in conics.iter().map(AsRef::as_ref).enumerate() {
@@ -3977,7 +3977,7 @@ mod conic_tests {
         vec![
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::new(0.2, 0.1, 0.3), z, x),
-                radius: geom::Radius::fixture(0.45),
+                radius: geom::Radius::fixture(0.45, geom_core::Tol::witness()),
             },
             Surface::Cylinder {
                 frame: geom::Frame::new(
@@ -3985,7 +3985,7 @@ mod conic_tests {
                     Vec3::new(0.2, 0.0, 1.0).normalize(),
                     Vec3::new(1.0, 0.0, -0.2).normalize(),
                 ),
-                radius: geom::Radius::fixture(0.5),
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
             Surface::Torus {
                 frame: geom::Frame::new(
@@ -4106,7 +4106,7 @@ mod conic_tests {
                         n,
                         (x - n * x.dot(n)).normalize(),
                     ),
-                    radius: geom::Radius::fixture(spine),
+                    radius: geom::Radius::fixture(spine, geom_core::Tol::witness()),
                 },
                 _ => Surface::Cylinder {
                     frame: geom::Frame::new(
@@ -4114,7 +4114,7 @@ mod conic_tests {
                         n,
                         (x - n * x.dot(n)).normalize(),
                     ),
-                    radius: geom::Radius::fixture(spine),
+                    radius: geom::Radius::fixture(spine, geom_core::Tol::witness()),
                 },
             };
             let t0 = rng.range(0.0, TAU);

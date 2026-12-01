@@ -117,12 +117,12 @@ fn a_segment_outside_at_both_ends_is_read_against_the_closed_form() {
         let s = if wall {
             geom::Surface::Cylinder {
                 frame,
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             }
         } else {
             geom::Surface::Sphere {
                 frame,
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             }
         };
         let d = unit(|lo, hi| rng.range(lo, hi));

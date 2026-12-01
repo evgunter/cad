@@ -32,7 +32,7 @@ fn wall(n: NurbsSurface<f64>) -> Surface<f64> {
 fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -40,7 +40,7 @@ fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
 fn cylinder(origin: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(origin, Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -909,7 +909,7 @@ fn a_small_partner_resting_on_a_saddle_touches_it() {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(pt(0.5, 0.0, r), Vec3::unit_y(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
         ),
         (

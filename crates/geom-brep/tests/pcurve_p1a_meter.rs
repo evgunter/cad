@@ -126,7 +126,7 @@ fn the_collapsed_meter_never_understates_the_distance_to_the_surface() {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(2.0),
+                radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
             },
             Curve3::line(
                 Point3::new(2.0 + d, 0.0, 0.0),
@@ -175,7 +175,7 @@ fn a_carrier_with_no_chart_image_names_the_pair_it_could_not_state() {
     // mint's incidence read refuses it, naming the pair.
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let (keys, lookup) = table(vec![sphere]);
     let carrier = Curve3::Ellipse(geom::Ellipse::new(
@@ -246,7 +246,7 @@ mod at_intervals {
                 Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                 Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
             ),
-            radius: geom::Radius::fixture(iv(r)),
+            radius: geom::Radius::fixture(iv(r), geom_core::Tol::witness()),
         }]);
         let carrier = Curve3::line(
             Point3::new(iv(r + d), iv(0.0), iv(0.0)),

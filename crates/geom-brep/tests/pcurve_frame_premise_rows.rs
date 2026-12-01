@@ -38,7 +38,7 @@ fn a_rounded_unit_axis_at_a_far_placement_is_never_under_its_residual() {
     );
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     assert!(
         cyl.representability_margins()
@@ -177,7 +177,7 @@ fn a_composed_frames_rounding_is_charged_at_a_large_radius() {
     let radius = 0.1 * b.zero() / defect;
     let cyl = Surface::Cylinder {
         frame,
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     let square = frame.square();
     let twin = geom::Frame::new(frame.origin(), square.axis, square.u_ref);

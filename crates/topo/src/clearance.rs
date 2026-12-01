@@ -6776,7 +6776,7 @@ mod support_rows {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, axis, u_ref),
-                    radius: geom::Radius::fixture(0.7),
+                    radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
                 },
                 (0.2, 0.3),
             ),
@@ -6784,7 +6784,7 @@ mod support_rows {
                 "sphere",
                 Surface::Sphere {
                     frame: geom::Frame::new(o, axis, u_ref),
-                    radius: geom::Radius::fixture(0.9),
+                    radius: geom::Radius::fixture(0.9, geom_core::Tol::witness()),
                 },
                 (0.4, 0.5),
             ),

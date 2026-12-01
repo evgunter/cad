@@ -1610,7 +1610,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let ground = plane(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
         let graze = bx((0.5, 1.0), (-0.3, 0.3), (-0.1, 0.1));
@@ -1652,7 +1652,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(
@@ -1660,7 +1660,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(3.0),
+            radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
         };
         let z0 = 8.0f64.sqrt();
         let slab = bx(

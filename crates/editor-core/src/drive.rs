@@ -2310,7 +2310,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: geom::Radius::fixture(radius),
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
         );
         let (sin, cos) = tilt.sin_cos();

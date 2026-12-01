@@ -105,14 +105,14 @@ fn cone(apex_y: f64, half_angle: f64) -> Surface<f64> {
 fn cyl(origin: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, u_ref),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 

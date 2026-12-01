@@ -226,8 +226,8 @@ impl<T: Decide> Radius<T> {
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     #[allow(clippy::panic)]
-    pub fn fixture(radius: T) -> Self {
-        let band = match Band::linear(geom_core::Tol::witness()) {
+    pub fn fixture(radius: T, tol: geom_core::Tol) -> Self {
+        let band = match Band::linear(tol) {
             Ok(band) => band,
             Err(e) => panic!("the run's tolerance has no linear band: {e:?}"),
         };
@@ -257,8 +257,8 @@ impl<T: Real> Radius<T> {
     /// As [`Radius::fixture`].
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn fixture_at(radius: f64) -> Self {
-        Radius::<f64>::fixture(radius).lifted(&geom_core::lift::Embed)
+    pub fn fixture_at(radius: f64, tol: geom_core::Tol) -> Self {
+        Radius::<f64>::fixture(radius, tol).lifted(&geom_core::lift::Embed)
     }
 
     /// The radius, a size.
@@ -295,7 +295,7 @@ mod tests {
     use super::{NotARadius, Radius, RadiusNotPositive};
     use crate::rows::RadiusMint;
     use geom_core::k_stats::Bracket;
-    use geom_core::lift::{Certified, CertifiedPoint, Constant, Embed};
+    use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated};
     use geom_core::{Band, Bounds, Dual64, Interval, Real, Sign, SizeRefusal, SizeRole, Tol};
 
     fn band() -> Band {
@@ -426,7 +426,7 @@ mod tests {
         assert_eq!(recorded.verdicts.len(), 1, "a size is decided once");
 
         let log = Bracket::open();
-        let fixture = Radius::fixture(0.25_f64);
+        let fixture = Radius::fixture(0.25_f64, Tol::witness());
         let recorded = log.finish();
         assert_eq!(fixture.get(), 0.25);
         assert!(
@@ -444,10 +444,10 @@ mod tests {
     /// image moves the radius.
     #[test]
     fn a_lift_carries_the_witness() {
-        let r = Radius::fixture(2.5_f64);
+        let r = Radius::fixture(2.5_f64, Tol::witness());
         let log = Bracket::open();
         let at_interval: Radius<Interval> = r.lifted(&Embed);
-        let at_dual: Radius<Dual64> = r.lifted(&Constant);
+        let at_dual: Radius<Dual64> = r.lifted(&Stated(Dual64::constant));
         let certified: Radius<Interval> = r.lifted(&Certified);
         let back = at_interval.try_lifted(&CertifiedPoint);
         let recorded = log.finish();

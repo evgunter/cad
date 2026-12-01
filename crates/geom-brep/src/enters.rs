@@ -1007,7 +1007,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, z, x),
-                    radius: geom::Radius::fixture(0.5),
+                    radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                 },
                 Point3::new(0.0, 0.5, 0.3),
             ),
@@ -1031,7 +1031,7 @@ mod tests {
                 "sphere",
                 Surface::Sphere {
                     frame: geom::Frame::new(o, z, x),
-                    radius: geom::Radius::fixture(2.0),
+                    radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
                 },
                 Point3::new(0.0, 2.0, 0.0),
             ),
@@ -1117,7 +1117,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, z, x),
-                    radius: geom::Radius::fixture(i(0.5)),
+                    radius: geom::Radius::fixture(i(0.5), geom_core::Tol::witness()),
                 },
                 Point3::new(i(0.0), i(0.5), i(0.3)),
             ),

@@ -324,7 +324,7 @@ fn surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(c, axis, uref),
-                radius: geom::Radius::fixture(2.5),
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
@@ -338,7 +338,7 @@ fn surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(c, axis, uref),
-                radius: geom::Radius::fixture(2.5),
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
@@ -490,7 +490,8 @@ fn dual_interval_consumer_chain() {
         s @ Surface::Cylinder { .. } => s,
         _ => unreachable!(),
     };
-    let cd: Surface<DualInterval> = ci.map_scalar(geom_core::lift::Constant);
+    let cd: Surface<DualInterval> =
+        ci.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
     // Away from the seam: reduce then evaluate; tangent finite and the
     // value channel identical to the plain run.
     let theta = Dual::new(Interval::from_f64(7.0), Interval::from_f64(1.0));

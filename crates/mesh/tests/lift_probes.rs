@@ -314,7 +314,7 @@ fn unminted_witnesses() -> Vec<Named> {
 fn one_circle_cuts() -> Vec<Named> {
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
@@ -322,7 +322,7 @@ fn one_circle_cuts() -> Vec<Named> {
     };
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
@@ -482,7 +482,7 @@ fn seamless_pipe() -> Body<f64> {
     ));
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let tilted = Surface::Plane {
         frame: geom::Frame::new(roof, n, major),

@@ -76,7 +76,7 @@ impl Ball {
     fn surface(self) -> Surface<f64> {
         Surface::Sphere {
             frame: geom::Frame::new(self.c, self.axis, self.u_ref),
-            radius: geom::Radius::fixture(self.r),
+            radius: geom::Radius::fixture(self.r, geom_core::Tol::witness()),
         }
     }
 

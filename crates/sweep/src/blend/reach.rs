@@ -4270,7 +4270,7 @@ mod tests {
                             b * 3.0,
                             b.cross(Vec3::new(0.3, 1.0, 0.1)).normalize(),
                         ),
-                        radius: geom::Radius::fixture(0.5),
+                        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                     };
                     let plane = geom::Surface::Plane {
                         frame: geom::Frame::new(

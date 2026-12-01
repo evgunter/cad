@@ -409,7 +409,7 @@ fn cyl() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.3, -0.7, 1.1), axis, u_ref),
-        radius: geom::Radius::fixture(0.8),
+        radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
     }
 }
 
@@ -425,7 +425,7 @@ fn sph() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
     Surface::Sphere {
         frame: geom::Frame::new(Point3::new(1.2, 0.4, -0.6), axis, u_ref),
-        radius: geom::Radius::fixture(1.3),
+        radius: geom::Radius::fixture(1.3, geom_core::Tol::witness()),
     }
 }
 
@@ -737,7 +737,7 @@ fn off_surface_boundaries_must_refuse_typed() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let s = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // Full-period rims at v = 0 and v = 1, the top rim's center
     // off-axis by 0.4 — that circle is nowhere on the cylinder.

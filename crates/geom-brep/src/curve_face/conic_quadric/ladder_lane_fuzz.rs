@@ -48,7 +48,7 @@ fn wall(r: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -59,7 +59,7 @@ fn sphere(r: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 

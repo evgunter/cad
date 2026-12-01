@@ -52,14 +52,14 @@ fn charts() -> Vec<(&'static str, Surface<f64>)> {
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: geom::Radius::fixture(0.7),
+                radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
         ),
         (
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: geom::Radius::fixture(0.7),
+                radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
         ),
         ("narrow cone", cone(0.4)),

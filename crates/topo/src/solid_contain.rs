@@ -5874,7 +5874,7 @@ mod kind_arm_tests {
                     },
                     SurfaceKind::Cylinder => Surface::Cylinder {
                         frame: geom::Frame::new(o, z, x),
-                        radius: geom::Radius::fixture(0.5),
+                        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                     },
                     SurfaceKind::Cone => Surface::Cone {
                         frame: geom::Frame::new(o, z, x),
@@ -5882,7 +5882,7 @@ mod kind_arm_tests {
                     },
                     SurfaceKind::Sphere => Surface::Sphere {
                         frame: geom::Frame::new(o, z, x),
-                        radius: geom::Radius::fixture(0.5),
+                        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                     },
                     SurfaceKind::Torus => Surface::Torus {
                         frame: geom::Frame::new(o, z, x),
@@ -6053,7 +6053,7 @@ mod reach_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let (q, d) = (Point3::new(-3.0, 0.6, 0.5), Vec3::new(1.0, 0.0, 0.0));
         let root = 2.2;

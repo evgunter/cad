@@ -3605,7 +3605,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         });
         for side in [cube.mefs[2].face, cube.mefs[3].face] {
             body.get_face_mut(side).expect("a cube wall").surface = wall;
@@ -4701,7 +4701,7 @@ mod frame_extent_rows {
     fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
         Surface::Sphere {
             frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(radius),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -4823,7 +4823,7 @@ mod frame_extent_rows {
                 Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt()),
                 Vec3::unit_y(),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let got = classify(
             FaceKey::default(),
@@ -5010,7 +5010,7 @@ mod frame_extent_rows {
                 Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt()),
                 Vec3::unit_y(),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let got = classify(FaceKey::default(), &wall, &frame, band);
         assert!(

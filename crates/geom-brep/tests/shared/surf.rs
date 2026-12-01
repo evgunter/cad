@@ -43,7 +43,7 @@ pub(crate) fn unminted(radius: f64) -> Result<geom_core::Sign, geom_core::Indete
 pub(crate) fn sphere<T: Real>(radius: f64) -> Surface<T> {
     Surface::Sphere {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: geom::Radius::fixture_at(radius),
+        radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -52,7 +52,7 @@ pub(crate) fn sphere<T: Real>(radius: f64) -> Surface<T> {
 pub(crate) fn cylinder<T: Real>(radius: f64) -> Surface<T> {
     Surface::Cylinder {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: geom::Radius::fixture_at(radius),
+        radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -71,7 +71,7 @@ pub(crate) fn torus<T: Real>(major: f64, minor: f64) -> Surface<T> {
 pub(crate) fn sphere_at<T: Real>(c: [f64; 3], radius: f64) -> Surface<T> {
     Surface::Sphere {
         frame: geom::Frame::new(p3(c[0], c[1], c[2]), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: geom::Radius::fixture_at(radius),
+        radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
     }
 }
 

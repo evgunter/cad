@@ -1724,7 +1724,7 @@ mod crease {
                             Vec3::new(c(0.0), c(0.0), c(1.0)),
                             Vec3::new(c(1.0), c(0.0), c(0.0)),
                         ),
-                        radius: geom::Radius::fixture(c(1.0)),
+                        radius: geom::Radius::fixture(c(1.0), geom_core::Tol::witness()),
                     },
                     sense: true,
                 },
@@ -2715,7 +2715,7 @@ mod class_zero_rows {
             FaceSurface::New {
                 surface: geom::Surface::Sphere {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: geom::Radius::fixture(c(1.0)),
+                    radius: geom::Radius::fixture(c(1.0), geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -3110,7 +3110,7 @@ mod pair_carrier {
     fn unit_sphere<T: Decide>() -> geom::Surface<T> {
         geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture_at(1.0),
+            radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
         }
     }
 

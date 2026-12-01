@@ -62,7 +62,7 @@ fn charts() -> Vec<Chart> {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(c, axis, u_ref),
-                radius: geom::Radius::fixture(0.7),
+                radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
             vec![c],
         ),
@@ -70,7 +70,7 @@ fn charts() -> Vec<Chart> {
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(c, axis, u_ref),
-                radius: geom::Radius::fixture(0.7),
+                radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
             vec![c],
         ),
@@ -463,7 +463,7 @@ fn a_line_whose_candidate_forms_degenerate_is_read_off() {
         "sphere diameter".into(),
         Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), u_ref),
-            radius: geom::Radius::fixture(0.5),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         },
         on_unit(Point3::new(0.0, 0.0, -0.5), Vec3::unit_z()),
     ));

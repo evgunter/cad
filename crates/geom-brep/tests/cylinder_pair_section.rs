@@ -22,7 +22,7 @@ fn wall(origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 

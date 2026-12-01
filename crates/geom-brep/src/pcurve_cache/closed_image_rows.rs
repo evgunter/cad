@@ -514,7 +514,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
             let r = g.range(0.1, 5.0);
             let surface = Surface::Cylinder {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let h = g.range(-5.0, 5.0);
             match g.below(3) {
@@ -582,7 +582,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
             let big_r = g.range(0.1, 5.0);
             let surface = Surface::Sphere {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: geom::Radius::fixture(big_r),
+                radius: geom::Radius::fixture(big_r, geom_core::Tol::witness()),
             };
             if g.below(2) == 0 {
                 let lat = g.range(-1.4, 1.4);
@@ -932,7 +932,7 @@ fn every_spelling(g: &mut fuzz::Rng) {
 fn unit_cylinder() -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -1806,7 +1806,7 @@ fn a_spheres_twin_certifies_and_a_hair_off_it_misses() {
     let b = band();
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(2.0),
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let lat: f64 = 0.4;
     let parallel = Curve3::circle(
@@ -2066,7 +2066,7 @@ fn an_enclosing_patch_holds_its_chart() {
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(1.0, -2.0, 0.5), Vec3::unit_y(), Vec3::unit_z()),
-        radius: geom::Radius::fixture(3.0),
+        radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
     };
     let torus = |center, major, minor| Surface::Torus {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
@@ -2354,7 +2354,7 @@ fn pole_start_meridians() -> [PinnedMeridian; 2] {
                     -0.742_364_823_177_374_2,
                 ),
             ),
-            radius: geom::Radius::fixture(radius),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let carrier = Curve3::circle(
             centre,
@@ -2398,7 +2398,7 @@ fn pole_start_meridians() -> [PinnedMeridian; 2] {
                     0.845_777_657_026_125_6,
                 ),
             ),
-            radius: geom::Radius::fixture(radius),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let carrier = Curve3::circle(
             centre,
@@ -2489,7 +2489,7 @@ fn a_derived_circle_image_is_on_its_circle_where_its_azimuth_shows_most() {
         {
             let sphere = Surface::Sphere {
                 frame: geom::Frame::new(centre, axis, u_ref),
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let great =
                 Curve3::circle(centre, normal, r, axis * f64::cos(s) + radial * f64::sin(s));

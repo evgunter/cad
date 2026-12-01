@@ -82,7 +82,7 @@ pub(super) fn cylinder(radius: f64) -> Surface<f64> {
             Vec3::new(-0.3, 0.0, 1.0).normalize(),
             Vec3::unit_y(),
         ),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -674,7 +674,7 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
         }
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(at, axis, u_ref),
-            radius: geom::Radius::fixture(2.0),
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         let (st, ct) = 0.3_f64.sin_cos();
         rows.push((
@@ -690,7 +690,7 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
         ));
         let wall = Surface::Cylinder {
             frame: geom::Frame::new(at, axis, u_ref),
-            radius: geom::Radius::fixture(0.7),
+            radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
         };
         rows.push((
             format!("cylinder, far {far}"),
@@ -1179,7 +1179,7 @@ fn a_circles_projected_envelope_covers_its_residual() {
                 let radius = scale;
                 let surface = Surface::Cylinder {
                     frame: geom::Frame::new(place, axis, u_ref),
-                    radius: geom::Radius::fixture(radius),
+                    radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
                 };
                 let carrier = if s.below(2) == 0 {
                     let phi = s.range(-3.1, 3.1);

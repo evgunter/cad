@@ -65,7 +65,7 @@ fn at<T: Decide>(c: f64, s: f64, h: f64) -> Point3<T> {
 fn cylinder<T: Decide>(radius: f64) -> Surface<T> {
     Surface::Cylinder {
         frame: placed::<T>(),
-        radius: geom::Radius::fixture_at(radius),
+        radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
     }
 }
 

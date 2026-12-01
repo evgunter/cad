@@ -64,7 +64,7 @@ fn body<T: Decide + AtRestPolicy>(kind: Kind, a: T, b: T, tol: Tol) -> (Body<T>,
     let wall = match kind {
         Kind::Cylinder => Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), z, x),
-            radius: geom::Radius::fixture(a),
+            radius: geom::Radius::fixture(a, geom_core::Tol::witness()),
         },
         Kind::Frustum => Surface::Cone {
             frame: geom::Frame::new(Point3::new(zero, zero, a), z, x),
@@ -72,7 +72,7 @@ fn body<T: Decide + AtRestPolicy>(kind: Kind, a: T, b: T, tol: Tol) -> (Body<T>,
         },
         Kind::SphereCap => Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), z, x),
-            radius: geom::Radius::fixture(a),
+            radius: geom::Radius::fixture(a, geom_core::Tol::witness()),
         },
     };
     body.set_face_surface(

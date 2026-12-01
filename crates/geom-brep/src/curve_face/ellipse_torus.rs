@@ -383,7 +383,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(0.5),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         for (carrier, surface) in [(&circle, &ring), (&e, &ball)] {
             let got = ellipse_torus_roots(carrier, 0.0, 1.0, surface, band());

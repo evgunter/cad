@@ -367,7 +367,7 @@ fn an_apex_the_band_cannot_place_escalates_at_the_branch_door() {
 fn a_cylinder_has_no_chart_singularity_for_an_arc_to_cross() {
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let rim_at = |z: f64, t0: f64, t1: f64, a, b| {
         edge(

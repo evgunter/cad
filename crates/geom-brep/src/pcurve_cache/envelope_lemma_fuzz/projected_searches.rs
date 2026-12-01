@@ -59,7 +59,7 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
     match chart {
         Chart::Cylinder => Surface::Cylinder {
             frame: geom::Frame::new(o, axis, u_ref),
-            radius: geom::Radius::fixture(s.range(0.3, 2.0)),
+            radius: geom::Radius::fixture(s.range(0.3, 2.0), geom_core::Tol::witness()),
         },
         Chart::Cone => Surface::Cone {
             frame: geom::Frame::new(o, axis, u_ref),
@@ -67,7 +67,7 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
         },
         Chart::Sphere => Surface::Sphere {
             frame: geom::Frame::new(o, axis, u_ref),
-            radius: geom::Radius::fixture(s.range(0.3, 2.0)),
+            radius: geom::Radius::fixture(s.range(0.3, 2.0), geom_core::Tol::witness()),
         },
         Chart::Torus => {
             let major = s.range(0.8, 2.0);
@@ -351,7 +351,7 @@ fn the_envelope_dominates_pushed_nets_and_corners() {
                 (
                     Surface::Sphere {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        radius: geom::Radius::fixture(1.0),
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
                     arc(
                         Point3::origin() + n * (1.0 - r * r).sqrt(),

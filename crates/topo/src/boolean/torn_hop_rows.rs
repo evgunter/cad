@@ -204,7 +204,7 @@ fn the_sphere_trim_panics_on_a_torn_curve() {
             (
                 &geom::Surface::Sphere {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: geom::Radius::fixture(1.0),
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Point3::origin(),
                 1.0,

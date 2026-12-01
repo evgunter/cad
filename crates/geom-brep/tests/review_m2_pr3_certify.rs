@@ -291,7 +291,7 @@ fn survives_plane_cylinder_partial_rim_certifies() {
         },
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
     ]);
     let p0 = Point3::new(1.0, 0.0, 0.0);
@@ -340,7 +340,7 @@ fn fixed_intersection_arc_side_and_winding_pinned() {
         },
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
     ]);
     let p0 = Point3::new(1.0, 0.0, 0.0);
@@ -455,7 +455,7 @@ fn fixed_full_period_rim_intersection_certifies() {
         },
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
     ]);
     let p = Point3::new(1.0, 0.0, 0.0);
@@ -497,7 +497,7 @@ fn survives_exact_tangency_and_true_corner_classify_definitely() {
     // generator through the origin.
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_y(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(2.0),
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     assert_eq!(
         classify_dihedral(&plane, &cyl, Point3::origin(), fixture_lever(10.0), band())

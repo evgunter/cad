@@ -230,7 +230,7 @@ fn cylinder_meridian_a_radial_circle_reads_once() {
     let (r, d, rise) = (0.5, 0.75 * zero(), 0.3);
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let a = Vec3::new(d, 0.0, rise);
     let u_ref = a.normalize();
@@ -270,7 +270,7 @@ fn sphere_parallel_a_still_winding_reads_its_drift_once() {
     let d = 0.75 * zero();
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let carrier = circle(
         Point3::new(0.0, 0.0, 1.0),
@@ -338,7 +338,7 @@ fn a_tilted_parallel_reads_its_tilt_once() {
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(center, axis, u_ref),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(center, axis, u_ref),
@@ -373,7 +373,7 @@ fn fidelity_a_drifted_pair_reads_once() {
     let r = 0.5;
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let carrier = circle(Point3::origin(), Vec3::unit_z(), r, Vec3::unit_x());
     let Pcurve::Harmonic {
@@ -576,7 +576,7 @@ fn general_sphere_circle(shift: Vec3<f64>) -> Curve3<f64> {
 fn unit_sphere() -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 

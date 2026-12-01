@@ -425,7 +425,7 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(big_r),
+        radius: geom::Radius::fixture(big_r, geom_core::Tol::witness()),
     };
     let b = plane_sphere_blend(
         Point3::new(0.0, 0.0, 0.0),

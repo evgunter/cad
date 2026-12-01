@@ -4918,7 +4918,7 @@ mod tests {
                     direction(0.0, 0.0, 1.0),
                     direction(1.0, 0.0, 0.0),
                 ),
-                radius: geom::Radius::fixture(a),
+                radius: geom::Radius::fixture(a, geom_core::Tol::witness()),
             };
             let floor = geom::Surface::Plane {
                 frame: geom::Frame::new(

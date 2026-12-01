@@ -1413,7 +1413,7 @@ mod tests {
     fn cylinder() -> geom::Surface<f64> {
         geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), z(), x()),
-            radius: geom::Radius::fixture(2.0),
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         }
     }
 
@@ -1495,7 +1495,7 @@ mod tests {
     fn sphere() -> geom::Surface<f64> {
         geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::new(1.0, -2.0, 0.5), z(), x()),
-            radius: geom::Radius::fixture(3.0),
+            radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
         }
     }
 

@@ -59,7 +59,7 @@ type EdgeFn = Box<dyn Fn(f64, f64, f64, u32, u32) -> LoopEdge<f64>>;
 fn cylinder_kit(r: f64) -> (Surface<f64>, EdgeFn, EdgeFn) {
     let s = Surface::Cylinder {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let rim = move |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
@@ -253,7 +253,7 @@ fn sphere_plus_domain_and_the_rectangle_both_measure() {
     let rs = 0.010;
     let s = Surface::Sphere {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: geom::Radius::fixture(rs),
+        radius: geom::Radius::fixture(rs, geom_core::Tol::witness()),
     };
     let rim = move |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
@@ -606,7 +606,7 @@ fn the_rimless_band_measures_the_hemisphere_it_is_written_for() {
     let rs = 0.010;
     let s = Surface::Sphere {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: geom::Radius::fixture(rs),
+        radius: geom::Radius::fixture(rs, geom_core::Tol::witness()),
     };
     // The great circle whose plane contains the axis at azimuth `u`;
     // its parameter IS the latitude, so `[−π/2, π/2]` is the half at
@@ -672,7 +672,7 @@ fn a_lune_on_two_great_circles_is_not_a_rimless_band() {
     let rs = 0.010;
     let s = Surface::Sphere {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: geom::Radius::fixture(rs),
+        radius: geom::Radius::fixture(rs, geom_core::Tol::witness()),
     };
     let great = |u: f64, v0: f64, v1: f64, a: u32, b: u32| {
         edge(
@@ -853,7 +853,7 @@ fn a_sphere_window_with_a_rim_near_a_pole_is_an_iso_rectangle() {
     fn rows<T: geom_core::Decide>(scalar: &str) {
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            radius: geom::Radius::fixture_at(1.0),
+            radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
         };
         for k in [10.5, 11.0, 15.0, 30.0, 100.0] {
             assert_eq!(

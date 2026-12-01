@@ -73,7 +73,7 @@ fn cyl(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
     };
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, (seed - axis * seed.dot(axis)).normalize()),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -89,7 +89,7 @@ fn torus_y() -> Surface<f64> {
 fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 

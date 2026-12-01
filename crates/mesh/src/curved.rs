@@ -1254,7 +1254,7 @@ mod tests {
         );
         let sphere = Surface::Sphere {
             frame,
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let band = Surface::Torus {
             frame,

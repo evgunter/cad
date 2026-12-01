@@ -21,7 +21,7 @@ use geom_core::{Point3, Vec3};
 fn cyl() -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(2.0),
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     }
 }
 

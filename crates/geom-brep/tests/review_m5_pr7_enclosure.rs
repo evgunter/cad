@@ -110,7 +110,7 @@ fn enclosures_contain_every_sampled_residual_hence_exclusion_cannot_lie() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -118,7 +118,7 @@ fn enclosures_contain_every_sampled_residual_hence_exclusion_cannot_lie() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(0.08),
+        radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
     };
     let mut rng = fuzz::start("review_m5_pr7_enclosure::enclosures_contain_residuals");
     // Random boxes across the slab, plus boxes planted ON the locus

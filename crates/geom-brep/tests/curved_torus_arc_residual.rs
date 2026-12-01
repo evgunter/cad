@@ -604,7 +604,7 @@ fn the_k_sample_margin_never_falls_below_the_two_endpoint_one_by_more_than_a_cel
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                radius: geom::Radius::fixture(rng.range(0.05, 2.5)),
+                radius: geom::Radius::fixture(rng.range(0.05, 2.5), geom_core::Tol::witness()),
             },
             _ => Surface::Cylinder {
                 frame: geom::Frame::new(
@@ -616,7 +616,7 @@ fn the_k_sample_margin_never_falls_below_the_two_endpoint_one_by_more_than_a_cel
                     u_ref,
                     Vec3::unit_x(),
                 ),
-                radius: geom::Radius::fixture(rng.range(0.05, 2.5)),
+                radius: geom::Radius::fixture(rng.range(0.05, 2.5), geom_core::Tol::witness()),
             },
         };
         let t0 = rng.range(0.0, TAU);

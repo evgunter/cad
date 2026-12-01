@@ -63,7 +63,7 @@ fn junction(centre: Point3<f64>, big: f64, r: f64, heading: f64) -> Row<f64> {
         walls: [
             Surface::Cylinder {
                 frame: geom::Frame::new(spine, d, n),
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             Surface::Torus {
                 frame: geom::Frame::new(centre, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
@@ -97,7 +97,7 @@ fn cylinder_through_sphere(angle: f64, span: (f64, f64)) -> Row<f64> {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Surface::Sphere {
                 frame: geom::Frame::new(
@@ -105,7 +105,7 @@ fn cylinder_through_sphere(angle: f64, span: (f64, f64)) -> Row<f64> {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: geom::Radius::fixture(1.0 / angle.cos()),
+                radius: geom::Radius::fixture(1.0 / angle.cos(), geom_core::Tol::witness()),
             },
         ],
         carrier: Curve3::circle(

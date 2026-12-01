@@ -181,7 +181,7 @@ fn threaded_cylinder() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(0.08),
+        radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
     }
 }
 
@@ -730,7 +730,7 @@ fn an_unseeded_run_refuses_typed_rather_than_receipting_an_unprovable_domain() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(0.5),
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     // `floor_m` is the accounting floor in METRES, at every ε — the
     // width this fixture's premise is about, through the door that
@@ -812,7 +812,7 @@ fn a_tangent_pair_refuses_toward_the_c7_regime_and_never_desingularizes() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let err = ssi::cylinder_sphere_ssi(&c, &s, slab(), band()).expect_err("must refuse");
     let msg = format!("{err}");
@@ -847,7 +847,7 @@ fn the_uniqueness_tube_margin_dies_on_a_tangent_pair() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // A carrier that IS the tangency circle (the equator), a quarter
     // arc of it, interpolated: the row is about limb 3, so limbs 1 and 2
@@ -2202,7 +2202,7 @@ fn an_internally_tangent_pair_refuses_without_denying_the_crossing() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(0.5),
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     let e = ssi::cylinder_sphere_ssi(&viv, &surf::sphere(1.0), slab(), band()).unwrap_err();
     assert!(
@@ -2868,7 +2868,7 @@ fn a_floor_no_bisection_reaches_refuses_by_name_on_both_lanes() {
     let at = Point3::new(1.0e8, 0.0, 0.0);
     let far = Surface::Sphere {
         frame: geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cylinder = match threaded_cylinder() {
         Surface::Cylinder {
@@ -2927,7 +2927,7 @@ fn far_cylinder_sphere(x: f64) -> (Surface<f64>, Surface<f64>, SsiDomain) {
     let at = Point3::new(x, 0.0, 0.0);
     let far = Surface::Sphere {
         frame: geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cylinder = match threaded_cylinder() {
         Surface::Cylinder {
@@ -5090,7 +5090,7 @@ fn a_spent_step_budget_ends_by_the_rung_that_held_its_steps() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(s),
+        radius: geom::Radius::fixture(s, geom_core::Tol::witness()),
     };
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -5098,7 +5098,7 @@ fn a_spent_step_budget_ends_by_the_rung_that_held_its_steps() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(0.08 * s),
+        radius: geom::Radius::fixture(0.08 * s, geom_core::Tol::witness()),
     };
     let domain = SsiDomain {
         center: Point3::new(0.0, 0.0, 0.0),

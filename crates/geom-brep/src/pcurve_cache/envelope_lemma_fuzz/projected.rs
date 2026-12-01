@@ -49,7 +49,7 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
         },
         Chart::Cylinder => Surface::Cylinder {
             frame: geom::Frame::new(o, axis, u_ref),
-            radius: geom::Radius::fixture(s.range(0.3, 2.0)),
+            radius: geom::Radius::fixture(s.range(0.3, 2.0), geom_core::Tol::witness()),
         },
         Chart::Cone => Surface::Cone {
             frame: geom::Frame::new(o, axis, u_ref),
@@ -57,7 +57,7 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
         },
         Chart::Sphere => Surface::Sphere {
             frame: geom::Frame::new(o, axis, u_ref),
-            radius: geom::Radius::fixture(s.range(0.3, 2.0)),
+            radius: geom::Radius::fixture(s.range(0.3, 2.0), geom_core::Tol::witness()),
         },
         Chart::Torus => {
             let major = s.range(0.8, 2.0);
@@ -1351,7 +1351,7 @@ fn a_broken_sector_and_an_arc_through_the_pole_refuse() {
     let b = band();
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let tilt = 0.4_f64;
     let n = Vec3::new(tilt.sin(), 0.0, tilt.cos());
@@ -1722,7 +1722,7 @@ fn arcs(
 fn unit_sphere() -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -1799,7 +1799,7 @@ fn the_period_gate_reads_the_sweep_and_refuses_past_a_turn() {
     );
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let winding = arcs(
         Point3::origin(),
@@ -1904,7 +1904,7 @@ fn a_spline_edges_incidence_reads_only_the_spans_its_interval_meets() {
     let c = quarter_off_past_half(h);
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     for (scalar, got) in ["f64", "Interval"]
         .into_iter()
@@ -1941,7 +1941,7 @@ fn parallel(chart: Chart, delta: f64) -> (Surface<f64>, Curve3<f64>) {
         Chart::Cylinder => (
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), z, x),
-                radius: geom::Radius::fixture(1.3),
+                radius: geom::Radius::fixture(1.3, geom_core::Tol::witness()),
             },
             arc(Point3::new(0.0, 0.0, 0.2), x, y, 1.3 + delta, 0.4, 1.5),
         ),
@@ -1950,7 +1950,7 @@ fn parallel(chart: Chart, delta: f64) -> (Surface<f64>, Curve3<f64>) {
             (
                 Surface::Sphere {
                     frame: geom::Frame::new(Point3::origin(), z, x),
-                    radius: geom::Radius::fixture(1.1),
+                    radius: geom::Radius::fixture(1.1, geom_core::Tol::witness()),
                 },
                 arc(
                     Point3::new(0.0, 0.0, r * phi.sin()),
@@ -2138,14 +2138,14 @@ fn each_conversion_reads_its_stated_floors() {
         (
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             f / (1.0 + rho.max(1.0 - f)),
         ),
         (
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             f / (1.0 + rho.max(1.0 - f)),
         ),
@@ -2298,7 +2298,7 @@ fn turned_piece_refusal(torus: bool) -> PcurveCertifyError {
         (
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             arc(
                 Point3::origin(),
@@ -2351,7 +2351,7 @@ fn grazing_piece_refusal(torus: bool) -> PcurveCertifyError {
         (
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             arc(
                 Point3::origin(),
@@ -2417,7 +2417,7 @@ fn a_period_jump_inside_a_piece_or_at_a_break_refuses() {
     let b = band();
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // A sweep that DEcreases, so the last piece turned a whole period up
     // lands a whole period above the joint it leaves, and the image's
@@ -2559,7 +2559,7 @@ fn an_uncertified_part_refuses_only_inside_the_edges_interval() {
     let lane = crate::FittedLane::<f64>::certified();
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let c = quarter_off_past_half(0.0);
     let image = project(&c, None, &cylinder, b).unwrap();
@@ -2717,7 +2717,7 @@ fn a_corrupt_net_escalates_the_azimuth_sector_on_a_cylinder() {
     let lane = crate::FittedLane::<f64>::certified();
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let c = quarter_off_past_half(0.0);
     let mut image = project(&c, None, &cylinder, b).unwrap();
@@ -2779,7 +2779,7 @@ fn a_spline_net_the_projected_lane_cannot_partition_ends_not_yet() {
     let mid = 0.5 * (b.zero() + b.escalate());
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let half_angle = 0.5_f64;
     let cone = Surface::Cone {

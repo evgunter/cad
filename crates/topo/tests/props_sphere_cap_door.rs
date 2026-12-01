@@ -34,7 +34,7 @@ fn unit_sphere() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -378,7 +378,7 @@ fn a_tilted_cap_holds_a_pole_by_its_region() {
                 Vec3::new(tilt.sin(), 0.0, tilt.cos()),
                 Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let body = cut_ball(z, tilted, Some(cut_plane(z, false)));
         let got = tier_checked_volume(&format!("cap tilted {tilt}"), &body, poles);
@@ -511,7 +511,7 @@ fn a_pole_a_hair_either_side_of_a_tilted_rim_is_read_at_both_scalars() {
                     Vec3::new(tilt.sin(), 0.0, tilt.cos()),
                     Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
                 ),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let want = |face| {
                 if inside {

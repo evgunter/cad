@@ -77,7 +77,7 @@ impl Carrier {
         match self {
             Self::Cylinder => geom::Surface::Cylinder {
                 frame: geom::Frame::new(p + bend * rho, Z, -bend),
-                radius: geom::Radius::fixture(rho),
+                radius: geom::Radius::fixture(rho, geom_core::Tol::witness()),
             },
             Self::Cone(alpha) => {
                 let axis = Z * alpha.cos() + bend * alpha.sin();

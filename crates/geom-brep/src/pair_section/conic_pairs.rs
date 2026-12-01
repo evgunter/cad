@@ -365,14 +365,14 @@ mod rows {
     fn sphere(c: Point3<f64>, radius: f64) -> Surface<f64> {
         Surface::Sphere {
             frame: Frame::new(c, Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(radius),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
     fn wall() -> Surface<f64> {
         Surface::Cylinder {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 

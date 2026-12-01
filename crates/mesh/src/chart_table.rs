@@ -1009,7 +1009,7 @@ mod tests {
         );
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(frame.0, frame.1, frame.2),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let row = AnalyticRow::new(&cylinder, f64::NAN).unwrap();
         assert_eq!(
@@ -1042,7 +1042,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(o, z, x),
-                    radius: geom::Radius::fixture(1.0),
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Analytic::Cylinder { radius: 1.0 },
                 foot,
@@ -1052,7 +1052,7 @@ mod tests {
                 "sphere",
                 Surface::Sphere {
                     frame: geom::Frame::new(o, z, x),
-                    radius: geom::Radius::fixture(1.0),
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Analytic::Sphere {
                     radius: 1.0,

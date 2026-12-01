@@ -111,7 +111,7 @@ fn a_point_built_on_a_cylinder_is_on_it_over_a_box_on_the_radius() {
             for (spelling, radius) in [("r", r), ("|r|", r.abs())] {
                 let cylinder = Surface::Cylinder {
                     frame: geom::Frame::new(point(c), lit3(axis), lit3(u_ref)),
-                    radius: geom::Radius::fixture(radius),
+                    radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
                 };
                 let p = point(c) + x * r + lit3(axis) * h;
                 assert_eq!(
@@ -145,7 +145,7 @@ fn a_point_built_on_a_sphere_is_on_it_over_a_box_on_the_radius() {
             for (spelling, radius) in [("r", r), ("|r|", r.abs())] {
                 let sphere = Surface::Sphere {
                     frame: geom::Frame::new(point(c), lit3(axis), lit3(u_ref)),
-                    radius: geom::Radius::fixture(radius),
+                    radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
                 };
                 assert_eq!(
                     reading(chart_distance(&sphere, point(c) + x * r)),
@@ -185,7 +185,7 @@ fn a_ruling_built_on_a_cylinder_is_placed_at_its_own_angle_over_a_box() {
         for (name, x, angle, folds) in directions {
             let cylinder = Surface::Cylinder {
                 frame: geom::Frame::new(point(c), lit3(axis), lit3(u_ref)),
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let line = geom::Line {
                 origin: point(c) + lit3(x) * r,
@@ -305,22 +305,34 @@ fn the_distance_is_the_measured_norm_less_the_radius_to_its_rounding() {
                             (
                                 Surface::Sphere {
                                     frame: geom::Frame::new(c, axis, u_ref),
-                                    radius: geom::Radius::fixture(radius_f),
+                                    radius: geom::Radius::fixture(
+                                        radius_f,
+                                        geom_core::Tol::witness(),
+                                    ),
                                 },
                                 Surface::Sphere {
                                     frame: geom::Frame::new(ivp(c), iv3(axis), iv3(u_ref)),
-                                    radius: geom::Radius::fixture_at(radius_f),
+                                    radius: geom::Radius::fixture_at(
+                                        radius_f,
+                                        geom_core::Tol::witness(),
+                                    ),
                                 },
                             )
                         } else {
                             (
                                 Surface::Cylinder {
                                     frame: geom::Frame::new(c, axis, u_ref),
-                                    radius: geom::Radius::fixture(radius_f),
+                                    radius: geom::Radius::fixture(
+                                        radius_f,
+                                        geom_core::Tol::witness(),
+                                    ),
                                 },
                                 Surface::Cylinder {
                                     frame: geom::Frame::new(ivp(c), iv3(axis), iv3(u_ref)),
-                                    radius: geom::Radius::fixture_at(radius_f),
+                                    radius: geom::Radius::fixture_at(
+                                        radius_f,
+                                        geom_core::Tol::witness(),
+                                    ),
                                 },
                             )
                         };
@@ -461,11 +473,11 @@ fn a_point_built_on_an_exactly_orthonormal_tilt_is_on_it_over_a_box() {
         );
         let cylinder = Surface::Cylinder {
             frame,
-            radius: geom::Radius::fixture(r),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let sphere = Surface::Sphere {
             frame,
-            radius: geom::Radius::fixture(r),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let built = frame.origin() + frame.u_ref() * r + frame.axis() * lit(0.9);
         for (name, d) in [
@@ -505,7 +517,7 @@ fn a_point_built_on_a_normalized_tilt_is_not_proven_on_it_over_a_box() {
             let frame = geom::Frame::new(point(c), lit3(axis), lit3(u_ref));
             let cylinder = Surface::Cylinder {
                 frame,
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let d = chart_distance(&cylinder, cylinder.eval(lit(0.7), lit(0.4)));
             let read = decide_reported("radial_reader_row", Margin::of(d), band())
@@ -591,7 +603,7 @@ fn an_extruded_circles_wall_places_its_seam_and_rims_at_zero() {
         let wall = geom::Frame::new(point(c), lit3(axis), start - point(c));
         let cylinder = Surface::Cylinder {
             frame: wall,
-            radius: geom::Radius::fixture(r.abs()),
+            radius: geom::Radius::fixture(r.abs(), geom_core::Tol::witness()),
         };
         let seam = Curve3::Line(geom::Line {
             origin: start,

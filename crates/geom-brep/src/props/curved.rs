@@ -7199,7 +7199,7 @@ fn torus_frame_refused(
 fn unit_sphere_arm() -> Lever<f64> {
     crate::uniform_curvature_arm(&Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     })
 }
 
@@ -7387,7 +7387,7 @@ mod sphere_region_cover_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -7427,7 +7427,7 @@ mod sphere_region_cover_rows {
                 ..
             } => Surface::Sphere {
                 frame: carrier_frame,
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             other => other,
         };

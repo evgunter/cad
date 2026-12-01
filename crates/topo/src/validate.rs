@@ -15105,7 +15105,7 @@ mod tests {
         ];
         let mut body = Body::<f64>::new();
         let seed = body.mvfs(frame.at(walk[0].0, walk[0].1), true).unwrap();
-        let cyl = body.add_surface(frame.surface());
+        let cyl = body.add_surface(frame.surface(geom_core::Tol::witness()));
         let spec = |body: &mut Body<f64>, (u0, v0): (f64, f64), (u1, v1): (f64, f64)| {
             if v0 != v1 {
                 return EdgeCurveSpec::line_between(frame.at(u0, v0), frame.at(u1, v1));
@@ -16232,8 +16232,10 @@ mod tests {
                 on_plane(cx - 0.2, 0.2),
             ];
             let (mut body, face) = lamina_with_ring(&outer, &ring, tol);
-            let cylinder =
-                body.add_surface(crate::test_support_fixtures::CylFrame::canonical(1.0).surface());
+            let cylinder = body.add_surface(
+                crate::test_support_fixtures::CylFrame::canonical(1.0)
+                    .surface(geom_core::Tol::witness()),
+            );
             let f = body.get_face(face).unwrap();
             let (plane, outer_loop, ring_loop) = (f.surface, f.outer, f.rings[0]);
             let edges: Vec<EdgeKey> = loop_cycle_of(&body, outer_loop)
@@ -16298,8 +16300,10 @@ mod tests {
                 })
                 .collect();
             let (mut body, face) = lamina_with_ring(&outer, &ring, tol);
-            let cylinder =
-                body.add_surface(crate::test_support_fixtures::CylFrame::canonical(1.0).surface());
+            let cylinder = body.add_surface(
+                crate::test_support_fixtures::CylFrame::canonical(1.0)
+                    .surface(geom_core::Tol::witness()),
+            );
             let f = body.get_face(face).unwrap();
             let (plane, outer_loop, ring_loop) = (f.surface, f.outer, f.rings[0]);
             let edges: Vec<EdgeKey> = loop_cycle_of(&body, outer_loop)
@@ -16347,8 +16351,10 @@ mod tests {
             on_plane(-0.2, 0.2),
         ];
         let (mut body, face) = lamina_with_ring(&outer, &ring, tol);
-        let cylinder =
-            body.add_surface(crate::test_support_fixtures::CylFrame::canonical(1.0).surface());
+        let cylinder = body.add_surface(
+            crate::test_support_fixtures::CylFrame::canonical(1.0)
+                .surface(geom_core::Tol::witness()),
+        );
         let f = body.get_face(face).unwrap();
         let (plane, outer_loop) = (f.surface, f.outer);
         let edges: Vec<EdgeKey> = loop_cycle_of(&body, outer_loop)

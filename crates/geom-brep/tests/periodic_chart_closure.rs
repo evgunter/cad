@@ -25,7 +25,7 @@ const R0: f64 = 0.005;
 fn cylinder() -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -219,7 +219,7 @@ fn four_winding_rims_bound_no_single_face() {
         let refs: Vec<&[LoopEdge<T>]> = loops.iter().map(Vec::as_slice).collect();
         let s = Surface::Cylinder {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            radius: geom::Radius::fixture_at(1.0),
+            radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
         };
         curved_face_loops(&s, &refs, true, band()).map(|_| ())
     }
@@ -298,7 +298,7 @@ fn a_loop_of_many_rulings_turns_by_their_own_turns() {
         assert!(turned > 3.5, "the rulings turn {turned} rad between them");
         let s = Surface::Cylinder {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            radius: geom::Radius::fixture_at(radius),
+            radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
         };
         let (u0, u1) = if with_rim == Some(true) {
             (0.0, TAU)
@@ -376,7 +376,7 @@ fn segment<T: geom_core::Decide>(a: [f64; 3], b: [f64; 3]) -> LoopEdge<T> {
 fn cylinder_of<T: geom_core::Decide>(radius: f64) -> Surface<T> {
     Surface::Cylinder {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        radius: geom::Radius::fixture_at(radius),
+        radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
     }
 }
 

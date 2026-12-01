@@ -168,7 +168,7 @@ fn try_pipe<T: Decide + AtRestPolicy>(
                         f.v((0.0, 0.0, 1.0)),
                         f.v((1.0, 0.0, 0.0)),
                     ),
-                    radius: geom::Radius::fixture_at(r),
+                    radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -684,7 +684,7 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
                         f.v((0.0, 0.0, 1.0)),
                         f.v((1.0, 0.0, 0.0)),
                     ),
-                    radius: geom::Radius::fixture_at(r),
+                    radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -741,7 +741,7 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
         FaceSurface::New {
             surface: Surface::Cylinder {
                 frame: geom::Frame::new(f.p(o2), f.v(a2), f.v(u2)),
-                radius: geom::Radius::fixture_at(r),
+                radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
             },
             sense: band_sense,
         },

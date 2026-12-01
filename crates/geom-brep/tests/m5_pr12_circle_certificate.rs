@@ -37,7 +37,7 @@ fn corner_pair(r: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -45,7 +45,7 @@ fn corner_pair(r: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let circle = Curve3::circle(
         p(r, r, r),
@@ -200,7 +200,7 @@ fn cap_crossing(r: f64, h: f64) -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let circle = Curve3::circle(
         p(0.0, 0.0, h),

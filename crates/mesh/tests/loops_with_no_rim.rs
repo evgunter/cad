@@ -69,7 +69,7 @@ fn x_axis() -> Vec3<f64> {
 fn unit_sphere() -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -186,7 +186,7 @@ fn one_seam_cylinder() -> Body<f64> {
     let tol = Tol::witness();
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let mut body = Body::<f64>::new();
     let start = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();

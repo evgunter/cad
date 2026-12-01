@@ -59,7 +59,7 @@ impl Ruled {
             },
             Self::Cylinder => Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Self::Cone => Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -525,7 +525,7 @@ impl Round {
         } else {
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(BIG),
+                radius: geom::Radius::fixture(BIG, geom_core::Tol::witness()),
             }
         }
     }

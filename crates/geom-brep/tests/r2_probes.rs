@@ -138,7 +138,7 @@ fn r2_probe_sphere_seam_bit_move() {
     let d = DRIFT;
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     // Meridian in the x-z halfplane (x > 0): a circle about -y so the
     // traversal runs south-to-north, radius r + d (radial drift).
@@ -211,7 +211,7 @@ fn r2_probe_small_cylinder_seam_bit_move() {
     let d = DRIFT;
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let carrier = Curve3::line(Point3::new(r + d, 0.0, 0.0), geom_core::UnitVec3::exact_z());
     let (delta, legacy, now) = seam_delta(

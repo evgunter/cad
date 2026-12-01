@@ -215,7 +215,7 @@ fn a_near_pole_small_circle_tilted_inside_the_axial_band_is_on_the_sphere() {
     let e = eps();
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     for rho in [1e-2_f64, 1e-3, 1e-4] {
         let h = (1.0 - rho * rho).sqrt();
@@ -269,7 +269,7 @@ fn an_in_band_move_is_never_read_off_the_cone_or_the_sphere() {
     );
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let n = Vec3::new(0.3, 0.0, 1.0).normalize();
     let (h, rho) = (0.6_f64, 0.8_f64);
@@ -586,7 +586,7 @@ fn only_an_incidence_reading_ends_as_one() {
     }
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -669,7 +669,7 @@ fn a_class_rate_read_zero_takes_the_general_lane_unless_shown_off() {
     let th = (turn / up).asin();
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     not_incidence(
         "a leaning great circle at K < √2",
@@ -736,7 +736,7 @@ fn a_closed_form_re_read_with_its_class_in_band_is_undecided() {
     use geom_brep::PcurveCache;
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let (h, rho) = (0.6, 0.8);
     let parallel = Curve3::circle(
@@ -797,7 +797,7 @@ fn sphere_chart_edge(
     use geom_brep::{EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec};
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let (keys, lookup) = crate::shared::surf::table(vec![sphere]);
     EdgeCurve::certify(
@@ -912,7 +912,7 @@ fn a_carrier_ends_its_incidence_at_the_edge_certificate_by_the_door() {
     let mid = 0.5 * (band().zero() + band().escalate());
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let declaration = MappedCurve::whole(MappedSource::ExtrudedPoint {
         point: Point2::new(0.0, 0.0),
@@ -1049,7 +1049,7 @@ fn wrong_radius_rows(d: f64) -> Vec<(&'static str, Surface<f64>, Curve3<f64>)> {
             "a sphere's polar circle",
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             coaxial(0.6, 0.8 + d),
         ),
@@ -1071,7 +1071,7 @@ fn wrong_radius_rows(d: f64) -> Vec<(&'static str, Surface<f64>, Curve3<f64>)> {
             "a cylinder's rim",
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             coaxial(0.5, 1.0 + d),
         ),
@@ -1199,7 +1199,7 @@ fn a_tiny_ellipse_within_eps_of_the_sphere_or_torus_takes_the_general_lane() {
             "the sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(
@@ -1296,7 +1296,7 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
             "a cylinder's rim far out",
             Surface::Cylinder {
                 frame: geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Curve3::circle(at, Vec3::unit_z(), 1.0, Vec3::unit_x()),
         ),
@@ -1304,7 +1304,7 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
             "a sphere's polar circle far out",
             Surface::Sphere {
                 frame: geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(5.0),
+                radius: geom::Radius::fixture(5.0, geom_core::Tol::witness()),
             },
             Curve3::circle(
                 at + Vec3::new(0.0, 0.0, 3.0),
@@ -1321,7 +1321,7 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
                     Vec3::new(0.0, 0.0, 1.0 + delta),
                     Vec3::unit_x(),
                 ),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Curve3::line(
                 Point3::new(1.0, 0.0, height),
@@ -1338,7 +1338,7 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
                 format!("a rim 2^{k} m up a tilted axis, {off} m off"),
                 Surface::Cylinder {
                     frame: geom::Frame::new(Point3::origin(), tilted, Vec3::unit_x()),
-                    radius: geom::Radius::fixture(1.0),
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Curve3::circle(
                     Point3::origin() + tilted * h,
@@ -1494,7 +1494,7 @@ fn a_stored_row_is_read_at_its_certification_as_its_mint_read_it() {
                 format!("a rim 2^{k} m up a tilted axis"),
                 Surface::Cylinder {
                     frame: geom::Frame::new(Point3::origin(), tilted, Vec3::unit_x()),
-                    radius: geom::Radius::fixture(1.0),
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Curve3::circle(Point3::origin() + tilted * h, tilted, 1.0, Vec3::unit_x()),
             ),
@@ -1571,12 +1571,12 @@ fn a_stored_chart_edge_on_a_moved_chart_ends_as_its_incidence_read() {
             "a cylinder's rim",
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             coaxial(0.5, 1.0),
             Box::new(|d| Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0 + d),
+                radius: geom::Radius::fixture(1.0 + d, geom_core::Tol::witness()),
             }),
         ),
         (
@@ -1593,12 +1593,12 @@ fn a_stored_chart_edge_on_a_moved_chart_ends_as_its_incidence_read() {
             "a sphere's polar circle",
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(5.0),
+                radius: geom::Radius::fixture(5.0, geom_core::Tol::witness()),
             },
             coaxial(3.0, 4.0),
             Box::new(|d| Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(5.0 + d),
+                radius: geom::Radius::fixture(5.0 + d, geom_core::Tol::witness()),
             }),
         ),
     ];

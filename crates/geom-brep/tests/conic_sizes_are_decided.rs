@@ -18,7 +18,7 @@ use geom_core::{Point3, Vec3};
 fn cylinder_z(radius: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -82,7 +82,7 @@ fn a_plane_sphere_circle_with_no_finite_radius_escalates() {
     let cut = plane(Vec3::unit_z(), Vec3::unit_x());
     let sphere = |radius: f64| Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 6.5), Vec3::unit_y(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     for radius in [1e200] {
         let got = plane_sphere_section(&cut, &sphere(radius), band());
@@ -111,7 +111,7 @@ fn a_plane_sphere_circle_past_the_float_range_escalates_at_interval() {
     let sphere = |radius: f64| {
         Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 6.5), Vec3::unit_y(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(radius),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
         .map_scalar(geom_core::lift::Stated(&iv))
     };

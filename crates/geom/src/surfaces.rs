@@ -1886,7 +1886,7 @@ mod tests {
                 "cylinder",
                 Surface::Cylinder {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    radius: crate::Radius::fixture(2.5),
+                    radius: crate::Radius::fixture(2.5, geom_core::Tol::witness()),
                 },
             ),
             (
@@ -1900,7 +1900,7 @@ mod tests {
                 "sphere",
                 Surface::Sphere {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    radius: crate::Radius::fixture(2.5),
+                    radius: crate::Radius::fixture(2.5, geom_core::Tol::witness()),
                 },
             ),
             (
@@ -1983,7 +1983,7 @@ mod tests {
     fn cylinder_cardinal_points_and_normal() {
         let c = Surface::Cylinder {
             frame: crate::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: crate::Radius::fixture(2.0),
+            radius: crate::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         // u = 0, v = 5: (2, 0, 5) exactly.
         let q = c.eval(0.0, 5.0);
@@ -2000,7 +2000,7 @@ mod tests {
     fn sphere_cardinal_points() {
         let s = Surface::Sphere {
             frame: crate::Frame::new(Point3::new(1.0, 1.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-            radius: crate::Radius::fixture(2.0),
+            radius: crate::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         // Equator seam: center + x·r.
         let q = s.eval(0.0, 0.0);
@@ -2133,7 +2133,7 @@ mod tests {
         fn first_derivatives_match_duals(u in -10.0..10.0f64, v in -1.4..1.4f64) {
             for (name, s) in all_surfaces() {
                 let v = sheet_v(&s, v);
-                let sd = s.map_scalar(geom_core::lift::Constant);
+                let sd = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
                 let pf = s.eval(u, v);
 
                 let pu = sd.eval(Dual::variable(u), Dual::constant(v));
@@ -2160,7 +2160,7 @@ mod tests {
         fn second_derivatives_match_duals(u in -10.0..10.0f64, v in -1.4..1.4f64) {
             for (name, s) in all_surfaces() {
                 let v = sheet_v(&s, v);
-                let sd = s.map_scalar(geom_core::lift::Constant);
+                let sd = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
 
                 let duu = sd.deriv_u(Dual::variable(u), Dual::constant(v));
                 let uu = s.deriv_uu(u, v);
@@ -2221,7 +2221,7 @@ mod tests {
     fn sphere_pole_chart_defect() {
         let s = Surface::Sphere {
             frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: crate::Radius::fixture(2.0),
+            radius: crate::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         // In exact arithmetic ∂u vanishes at v = π/2; fl(π/2) is not
         // π/2, so at f64 the pole is *approached*, not hit: ∂u is tiny
@@ -2277,7 +2277,7 @@ mod tests {
     #[test]
     fn described_nurbs_lifts_as_its_payload_at_dual() {
         let s = arch_sheet_nurbs();
-        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Constant);
+        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
         for (u, v) in [(0.0, 0.0), (0.3, 0.6), (0.5, 0.5), (0.8, 0.1), (1.0, 1.0)] {
             let p = sd.eval(Dual::variable(u), Dual::constant(v));
             let q = s.eval(u, v);
@@ -2334,7 +2334,7 @@ mod tests {
         };
         let approx = ApproxSurface::certify(spec, |_, _, _| Ok::<_, ()>(certificate)).unwrap();
         let s = Surface::Approx(Arc::new(approx));
-        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Constant);
+        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
         let Surface::Approx(lifted) = &sd else {
             panic!("an approximating surface lifted to another variant");
         };
@@ -2411,7 +2411,7 @@ mod tests {
         let Surface::Nurbs(source) = &s else {
             panic!("fixture is a NURBS");
         };
-        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Constant);
+        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
         let Surface::Nurbs(lifted) = &sd else {
             panic!("a described NURBS lifted to another variant");
         };

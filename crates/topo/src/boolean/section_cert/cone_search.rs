@@ -333,7 +333,7 @@ fn sphere_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
         what: format!("sphere {centre:?} ρ {rho}"),
         partner: Surface::Sphere {
             frame: geom::Frame::new(centre, k.a, k.e1),
-            radius: geom::Radius::fixture(rho),
+            radius: geom::Radius::fixture(rho, geom_core::Tol::witness()),
         },
         window: delta.norm() + rho + 0.1 * sc,
         count: Count::Exact,
@@ -351,7 +351,7 @@ fn coaxial_cylinder_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
                 if rng.unit() < 0.5 { k.a } else { -k.a },
                 k.e1,
             ),
-            radius: geom::Radius::fixture(rc),
+            radius: geom::Radius::fixture(rc, geom_core::Tol::witness()),
         },
         window: 1.4 * rc / k.alpha.sin(),
         count: Count::Parallels(&[2]),
@@ -429,7 +429,7 @@ fn parallel_cylinder_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
                 k.a,
                 k.e1,
             ),
-            radius: geom::Radius::fixture(rc),
+            radius: geom::Radius::fixture(rc, geom_core::Tol::witness()),
         },
         window: 1.3 * (e + rc) / k.alpha.sin(),
         count: Count::Exact,
@@ -750,7 +750,7 @@ fn near_axis_balls_agree_with_the_closed_form() {
         };
         let ball = Surface::Sphere {
             frame: geom::Frame::new(centre, a, b1),
-            radius: geom::Radius::fixture(rho),
+            radius: geom::Radius::fixture(rho, geom_core::Tol::witness()),
         };
         let what = format!("L {scale}, e/L {frac}, α {alpha}, ρ {rho}, want {want:?}");
         let reach = geom_brep::Reach::Ball(geom_brep::ExtentBall::fixture(apex, 5.0 * scale));

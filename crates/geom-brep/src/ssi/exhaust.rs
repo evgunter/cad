@@ -1749,7 +1749,7 @@ mod tests {
         let (c, rs) = (Point3::new(1.0, 0.0, 0.1), 0.15);
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(c, Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(rs),
+            radius: geom::Radius::fixture(rs, geom_core::Tol::witness()),
         };
         let root = Box3::around(Point3::origin(), big + small);
         let floor = root.width() / 512.0;

@@ -366,7 +366,7 @@ mod tests {
         let frame = |at| geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let ball = geom::Surface::Sphere {
             frame: frame(Point3::new(0.0, 0.0, c)),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let plane = geom::Surface::Plane {
             frame: frame(Point3::new(0.0, 0.0, 0.0)),
@@ -401,7 +401,7 @@ mod tests {
         let frame = |at| geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let ball = |z| geom::Surface::Sphere {
             frame: frame(Point3::new(0.0, 0.0, z)),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let plane = geom::Surface::Plane {
             frame: frame(Point3::new(0.0, 0.0, 0.0)),

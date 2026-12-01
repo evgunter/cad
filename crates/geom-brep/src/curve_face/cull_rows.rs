@@ -46,11 +46,11 @@ fn surface(
     match kind {
         Kind::Sphere => geom::Surface::Sphere {
             frame,
-            radius: geom::Radius::fixture(draw(0.3, 3.0)),
+            radius: geom::Radius::fixture(draw(0.3, 3.0), geom_core::Tol::witness()),
         },
         Kind::Wall => geom::Surface::Cylinder {
             frame,
-            radius: geom::Radius::fixture(draw(0.3, 3.0)),
+            radius: geom::Radius::fixture(draw(0.3, 3.0), geom_core::Tol::witness()),
         },
         Kind::Cone => geom::Surface::Cone {
             frame,
@@ -182,11 +182,11 @@ fn a_definite_clearance_answers_apart_where_the_closed_rungs_refuse() {
     for s in [
         geom::Surface::Sphere {
             frame: frame(Point3::new(far, 0.0, 0.0), Vec3::unit_z()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
         geom::Surface::Cylinder {
             frame: frame(Point3::new(far, 0.0, 0.0), Vec3::unit_z()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
     ] {
         let got = pose(&span, &s, band());
@@ -223,7 +223,7 @@ fn a_circle_far_from_its_spheres_centre_reads_its_stored_gap() {
     }
     let sphere = geom::Surface::Sphere {
         frame: frame(Point3::new(far, 0.0, 0.0), Vec3::unit_z()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let ring =
         |radius: f64| Curve3::circle(Point3::origin(), Vec3::unit_z(), radius, Vec3::unit_x());
@@ -341,7 +341,7 @@ fn a_large_circle_grazing_a_wall_within_the_escalation_is_not_culled() {
     for (cx, cz, axis, u_ref, radius, r) in draws {
         let wall = geom::Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(r),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let ring = Curve3::circle(
             Point3::new(cx, 0.0, cz),
@@ -406,7 +406,7 @@ fn at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps() {
                 let r = rng.log_uniform(0.3, 450.0);
                 let s = geom::Surface::Sphere {
                     frame: frame(o, axis),
-                    radius: geom::Radius::fixture(r),
+                    radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                 };
                 (s, o + u * (r + a + gap), axis)
             }
@@ -414,7 +414,7 @@ fn at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps() {
                 let r = rng.log_uniform(0.3, 450.0);
                 let s = geom::Surface::Cylinder {
                     frame: frame(o, axis),
-                    radius: geom::Radius::fixture(r),
+                    radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                 };
                 (
                     s,

@@ -1694,7 +1694,7 @@ mod tests {
         let surface = match kind {
             ChartKind::Cylinder { r } => Surface::Cylinder {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             ChartKind::Cone { half_angle } => Surface::Cone {
                 frame: geom::Frame::new(o, axis, u_ref),
@@ -1702,7 +1702,7 @@ mod tests {
             },
             ChartKind::Sphere { r } => Surface::Sphere {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             ChartKind::Torus { major, minor } => Surface::Torus {
                 frame: geom::Frame::new(o, axis, u_ref),

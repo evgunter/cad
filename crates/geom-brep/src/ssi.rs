@@ -4537,11 +4537,11 @@ mod ending_tests {
         };
         let sphere = |radius| Surface::Sphere {
             frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(radius),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let cylinder = |radius| Surface::Cylinder {
             frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(radius),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let e = 0.3;
         let mut rows = vec![("plane", plane.clone(), 0.0)];

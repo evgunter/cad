@@ -500,7 +500,7 @@ fn the_mint_refuses_every_chart_a_spiric_does_not_lie_on() {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(R),
+                radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
             },
         ),
         (
@@ -514,7 +514,7 @@ fn the_mint_refuses_every_chart_a_spiric_does_not_lie_on() {
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(R),
+                radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
             },
         ),
     ] {

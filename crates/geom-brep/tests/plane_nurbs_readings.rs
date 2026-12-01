@@ -266,7 +266,7 @@ fn the_plane_doors_refuse_a_curved_partner() {
     let wall = wall_from_cols(CERTIFIABLE);
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.5, 0.2, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(0.2),
+        radius: geom::Radius::fixture(0.2, geom_core::Tol::witness()),
     };
     let traced = ImplicitSection::of(&cylinder, &wall, wall_domain(), band());
     assert!(

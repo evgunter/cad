@@ -70,7 +70,7 @@ fn plane<T: Real>() -> Surface<T> {
 fn cylinder_z<T: Real>() -> Surface<T> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture_at(1.0),
+        radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -337,7 +337,7 @@ fn steinmetz_arc(a: f64, b: f64) -> NurbsCurve3<f64> {
 fn cylinder_about(axis: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -695,7 +695,7 @@ fn a_dense_interpolant_of_a_section_certifies_its_tube() {
     };
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let nodes = 512;
     #[allow(clippy::cast_precision_loss)]
@@ -809,7 +809,10 @@ fn rest_reads_a_locus_only_at_its_own_band_and_surfaces() {
     assert_eq!(at(cylinder_z(), other), (0, 1), "another band derives");
     let wider = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(f64::from_bits(1.0_f64.to_bits() + 1)),
+        radius: geom::Radius::fixture(
+            f64::from_bits(1.0_f64.to_bits() + 1),
+            geom_core::Tol::witness(),
+        ),
     };
     assert_eq!(at(wider, band()), (0, 1), "a surface an ulp off derives");
 }

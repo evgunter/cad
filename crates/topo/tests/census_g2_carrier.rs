@@ -329,7 +329,7 @@ fn a_declared_curved_cross_instance_pair_is_still_refused() {
             geom_core::Vec3::unit_z(),
             geom_core::Vec3::unit_x(),
         ),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let (a_body, fa, b_body, fb) = build(&cyl, &cyl);
     match glued_pair_overlap(
@@ -349,7 +349,7 @@ fn a_declared_curved_cross_instance_pair_is_still_refused() {
             geom_core::Vec3::unit_z(),
             geom_core::Vec3::unit_x(),
         ),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // B charts the sphere from another reference direction: one
     // description in both would be one chart by its bits.
@@ -359,7 +359,7 @@ fn a_declared_curved_cross_instance_pair_is_still_refused() {
             geom_core::Vec3::unit_z(),
             geom_core::Vec3::unit_y(),
         ),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let (a_body, fa, b_body, fb) = build(&sphere, &sphere_b);
     match glued_pair_overlap(

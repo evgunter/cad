@@ -405,7 +405,7 @@ fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
         let r = scale * rng.range(0.3, 1.0);
         let sphere = Surface::Sphere {
             frame: crate::Frame::new(center, axis, u_ref),
-            radius: crate::Radius::fixture(r),
+            radius: crate::Radius::fixture(r, geom_core::Tol::witness()),
         };
         check(&Case {
             name: format!("sphere #{case}"),
@@ -801,7 +801,7 @@ fn trim_rows(part: Trim, label: &str) {
             let lat1 = rng.range(-FRAC_PI_2, FRAC_PI_2);
             let sphere = Surface::Sphere {
                 frame: crate::Frame::new(center, axis, u_ref),
-                radius: crate::Radius::fixture(small),
+                radius: crate::Radius::fixture(small, geom_core::Tol::witness()),
             };
             check(&Case {
                 name: format!("sphere patch (zone {zone}) #{case}"),
@@ -923,7 +923,7 @@ fn a_meet_holds_what_lies_in_both_and_a_hull_what_lies_in_either() {
         let c2 = point(&mut rng, 5.0);
         let sphere = Surface::Sphere {
             frame: crate::Frame::new(c2, axis, u_ref),
-            radius: crate::Radius::fixture(rng.range(0.1, 2.0)),
+            radius: crate::Radius::fixture(rng.range(0.1, 2.0), geom_core::Tol::witness()),
         };
         let mut both = all.clone();
         both.extend(chart_samples(
@@ -1014,7 +1014,7 @@ fn the_lattice_keeps_what_was_proved_and_what_was_not_known() {
         (
             Surface::Cylinder {
                 frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: crate::Radius::fixture(1.0),
+                radius: crate::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             SurfaceKind::Cylinder,
         ),
@@ -1092,7 +1092,10 @@ fn a_dual_and_a_symbolic_cover_read_the_f64_bounds() {
     ];
     let lift = |c: &Curve3<f64>| c.map_scalar(Dual::constant);
     let d = [
-        torus.map_scalar(geom_core::lift::Constant).cover().unwrap(),
+        torus
+            .map_scalar(geom_core::lift::Stated(geom_core::Dual::constant))
+            .cover()
+            .unwrap(),
         lift(&spiric)
             .cover_over(ParamWindow::new(Dual::constant(0.3), Dual::constant(2.9)))
             .unwrap(),
@@ -1317,7 +1320,7 @@ fn a_non_finite_datum_builds_no_cover() {
     );
     let sphere = Surface::Sphere {
         frame: crate::Frame::new(Point3::new(f64::INFINITY, 0.0, 0.0), z, x),
-        radius: crate::Radius::fixture(1.0),
+        radius: crate::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     assert_eq!(
         sphere.cover().err(),

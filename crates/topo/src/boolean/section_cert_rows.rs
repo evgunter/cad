@@ -46,14 +46,14 @@ pub(super) fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Sur
     let axis = axis.normalize();
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 pub(super) fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -1513,7 +1513,7 @@ fn seamless_band(z0: f64, z1: f64) -> (Body<f64>, FaceKey) {
         .set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: frame.surface(),
+                surface: frame.surface(geom_core::Tol::witness()),
                 sense: true,
             },
         )

@@ -2984,7 +2984,7 @@ mod tests {
                 Vec3::unit_z(),
                 Vec3::unit_x(),
             ),
-            radius: geom::Radius::fixture(0.5),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         for (label, surface) in [
             ("the patch through the cap", nurbs_plane(1.0)),
@@ -3083,7 +3083,7 @@ mod tests {
         assert_eq!(edges.len(), 1, "the wall is bounded by its rim alone");
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let charts = || vec![Rechart::new(sphere.clone(), seed.face, true)];
         assert_err_deep_unchanged(
@@ -3650,7 +3650,7 @@ mod tests {
     ) {
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -4994,7 +4994,7 @@ mod tests {
                 FaceSurface::New {
                     surface: Surface::Cylinder {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        radius: geom::Radius::fixture(1.0),
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
                     sense: true,
                 },

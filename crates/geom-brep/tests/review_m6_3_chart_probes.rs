@@ -30,7 +30,7 @@ use geom_core::{Point3, Vec3};
 fn sphere(r: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.3, -0.2, 1.1), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 

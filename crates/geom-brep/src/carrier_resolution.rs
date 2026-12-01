@@ -252,7 +252,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::unit_x(),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let reach = |at| Reach::fixture(at, 1.0);
         let mut w = 0.0_f64;
@@ -326,7 +326,7 @@ mod tests {
 
         let ball = Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.2, -0.1, 0.3), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.3),
+            radius: geom::Radius::fixture(1.3, geom_core::Tol::witness()),
         };
         let mut w = 0.0_f64;
         for (d, n) in [
@@ -461,7 +461,7 @@ mod tests {
         let origin = Point3::new(0.3, -0.2, 0.1);
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, Vec3::new(2.0, -1.0, 0.0)),
-            radius: geom::Radius::fixture(1.7),
+            radius: geom::Radius::fixture(1.7, geom_core::Tol::witness()),
         };
         for tilt in [1e-3, 1e-4, 1e-5, 1e-6] {
             for _ in 0..12 {

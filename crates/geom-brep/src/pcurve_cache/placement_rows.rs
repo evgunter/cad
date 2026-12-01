@@ -84,7 +84,7 @@ fn arms() -> Vec<Arm> {
     let o = Point3::new(0.0, 0.0, 0.0);
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(o, z, x),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
@@ -92,7 +92,7 @@ fn arms() -> Vec<Arm> {
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(o, z, x),
@@ -251,7 +251,7 @@ fn every_edge_of_a_rim_is_placed_in_the_window_at_its_midpoint() {
     let band = band();
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let rim = circle(
         Point3::new(0.0, 0.0, 0.0),
@@ -290,7 +290,7 @@ fn line_arms() -> Vec<Arm> {
             "cylinder meridian",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, z, x),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Curve3::line(
                 Point3::new(phi.cos(), phi.sin(), 0.0),
@@ -445,7 +445,7 @@ fn a_projected_torus_image_names_both_its_angles_in_the_window() {
 fn a_span_past_every_turn_an_i32_counts_refuses_typed() {
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let rim = circle(
         Point3::new(0.0, 0.0, 0.0),
@@ -476,7 +476,7 @@ fn a_poles_zero_radius_parallel_keeps_the_angle_it_reads() {
     use geom_core::{Bounds, Interval, Real};
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let pole = circle(
         Point3::new(0.0, 0.0, 1.0),
@@ -534,7 +534,7 @@ fn a_poles_zero_radius_parallel_keeps_the_angle_it_reads() {
 fn a_meridian_with_its_midpoint_at_the_pole_names_one_image_wherever_it_starts() {
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let o = Point3::new(0.0, 0.0, 0.0);
     let near = circle(o, -Vec3::unit_y(), 1.0, Vec3::unit_x());
@@ -669,7 +669,7 @@ fn a_southern_latitude_places_bit_equal_to_its_atan2() {
 
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let meridian = circle(
         Point3::new(0.0, 0.0, 0.0),
@@ -817,7 +817,7 @@ fn a_far_half_meridian_certifies_at_interval_from_any_start() {
     let axis = Vec3::new(0.0, 0.6, 0.8);
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let o = Point3::new(0.0, 0.0, 0.0);
     let start_eq = circle(o, Vec3::new(-1.0, 0.0, 0.0), 1.0, Vec3::new(0.0, 0.8, -0.6));
@@ -902,7 +902,7 @@ fn placement_on_a_generic_axis_certifies_at_interval_from_either_start() {
     let (sphere, torus, cone) = (
         Surface::Sphere {
             frame: geom::Frame::new(o, a, e1),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
         Surface::Torus {
             frame: geom::Frame::new(o, a, e1),

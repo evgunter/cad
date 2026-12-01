@@ -68,7 +68,7 @@ fn tilted_surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                radius: geom::Radius::fixture(2.5),
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
@@ -82,7 +82,7 @@ fn tilted_surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                radius: geom::Radius::fixture(2.5),
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
@@ -447,7 +447,7 @@ fn cone_slide_closed_form_both_signs() {
 fn cyl(radius: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -466,7 +466,7 @@ fn torus(major: f64, minor: f64) -> Surface<f64> {
 fn radius_floor_refuses_at_and_below_zero() {
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-        radius: geom::Radius::fixture(2.0),
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let rows: Vec<(&str, Surface<f64>, f64)> = vec![
         ("cylinder at zero", cyl(1.0), -1.0),
@@ -607,7 +607,7 @@ mod interval {
         let d = 0.3;
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(ip(t_center()), iv(t_axis()), iv(t_uref())),
-            radius: geom::Radius::fixture_at(2.5),
+            radius: geom::Radius::fixture_at(2.5, geom_core::Tol::witness()),
         };
         let minted = offset_surface(&cyl, Interval::from_f64(d), band()).unwrap();
         let Surface::Cylinder { radius, .. } = minted else {
@@ -660,7 +660,7 @@ mod interval {
     fn interval_refusals_escalate_honestly() {
         let mk = |radius: Interval| Surface::Cylinder {
             frame: geom::Frame::new(ip(t_center()), iv(t_axis()), iv(t_uref())),
-            radius: geom::Radius::fixture(radius),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let d = Interval::from_f64(-1.0);
         match offset_surface(&mk(Interval::from_bounds(0.9, 1.1)), d, band()) {
@@ -689,7 +689,7 @@ mod interval {
                 "cylinder",
                 Surface::Cylinder {
                     frame: geom::Frame::new(ip(t_center()), iv(t_axis()), iv(t_uref())),
-                    radius: geom::Radius::fixture_at(2.5),
+                    radius: geom::Radius::fixture_at(2.5, geom_core::Tol::witness()),
                 },
             ),
             (
@@ -761,11 +761,11 @@ fn offset_distance_reads_back_the_minted_distance() {
         },
         Surface::Cylinder {
             frame: geom::Frame::new(o, z, x),
-            radius: geom::Radius::fixture(1.5),
+            radius: geom::Radius::fixture(1.5, geom_core::Tol::witness()),
         },
         Surface::Sphere {
             frame: geom::Frame::new(o, z, x),
-            radius: geom::Radius::fixture(1.5),
+            radius: geom::Radius::fixture(1.5, geom_core::Tol::witness()),
         },
         Surface::Torus {
             frame: geom::Frame::new(o, z, x),

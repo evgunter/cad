@@ -173,7 +173,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
         (
             Surface::Cylinder {
                 frame: geom::Frame::new(at, axis, u_ref),
-                radius: geom::Radius::fixture(radius),
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
             radius,
             s.range(-3.0, 3.0),
@@ -194,7 +194,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
         (
             Surface::Sphere {
                 frame: geom::Frame::new(at, axis, u_ref),
-                radius: geom::Radius::fixture(radius),
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
             radius,
         )
@@ -1150,7 +1150,7 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         let v0 = a.dot(e).atan2(a_r.norm());
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), e, d_read),
-            radius: geom::Radius::fixture(r),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let derivation = Derivation::SphereMeridian {
             pole,
@@ -1516,7 +1516,7 @@ fn a_zero_winding_parallel_near_the_pole_is_bounded() {
             format!("a parallel of radius {rho:e} on a sphere of radius {r}"),
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             circle(
                 Point3::new(0.0, 0.0, (r * r - rho * rho).sqrt()),
@@ -1661,7 +1661,7 @@ fn the_incidence_terms_read_the_carriers_departure() {
     let d = 0.3 * band().zero();
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let rows = [
         (
@@ -1788,7 +1788,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
         (
             Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(0.5),
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
             circle(
                 Point3::new(0.0, 0.0, 0.3),
@@ -1801,7 +1801,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
         (
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             circle(Point3::origin(), Vec3::unit_y(), 1.0, Vec3::unit_x()),
             "sphere meridian",
@@ -1809,7 +1809,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
         (
             Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             circle(
                 Point3::new(0.0, 0.0, 0.6),

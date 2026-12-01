@@ -50,7 +50,7 @@ fn sphere(radius: f64) -> Surface<f64> {
             Vec3::new(0.1, 0.2, 1.0).normalize(),
             Vec3::new(1.0, 0.0, -0.1).normalize(),
         ),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -615,7 +615,7 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
         2 => {
             let surface = Surface::Cylinder {
                 frame: geom::Frame::new(place, axis, u_ref),
-                radius: geom::Radius::fixture(scale),
+                radius: geom::Radius::fixture(scale, geom_core::Tol::witness()),
             };
             let carrier = if s.below(2) == 0 {
                 let minor = (2.0 * scale * off(s)).sqrt();
@@ -639,7 +639,7 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
         _ => {
             let surface = Surface::Sphere {
                 frame: geom::Frame::new(place, axis, u_ref),
-                radius: geom::Radius::fixture(scale),
+                radius: geom::Radius::fixture(scale, geom_core::Tol::witness()),
             };
             let z = scale * s.range(-0.95, 0.95);
             let rho = (scale * scale - z * z).sqrt();
@@ -917,11 +917,11 @@ fn extremes() -> Vec<Extreme> {
     };
     let ball = Surface::Sphere {
         frame: geom::Frame::new(far(1e3), axis, u_ref),
-        radius: geom::Radius::fixture(4.6),
+        radius: geom::Radius::fixture(4.6, geom_core::Tol::witness()),
     };
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(far(1e3), axis, u_ref),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     vec![
         (
@@ -1035,7 +1035,7 @@ macro_rules! certify_on_the_unit_sphere {
         let carrier: &Curve3<$t> = $carrier;
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
         .map_scalar(geom_core::lift::Embed);
         let mut surfaces: slotmap::SlotMap<SurfaceKey, Surface<$t>> = slotmap::SlotMap::with_key();

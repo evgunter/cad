@@ -1974,7 +1974,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -1985,7 +1985,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(0.6),
+            radius: geom::Radius::fixture(0.6, geom_core::Tol::witness()),
         }
     }
 
@@ -2934,7 +2934,7 @@ pub(super) mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: geom::Radius::fixture(radius),
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             };
             let form = super::super::residual::ImplicitForm::of(&sphere).expect("a sphere");
             chart_transverse_margin(
@@ -2987,7 +2987,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(1.2),
+            radius: geom::Radius::fixture(1.2, geom_core::Tol::witness()),
         };
         let form = super::super::residual::ImplicitForm::of(&sphere).expect("a sphere");
         let m = chart_transverse_margin(
@@ -3883,7 +3883,7 @@ pub(super) mod tests {
                     Vec3::new(h(0.0), h(0.0), h(1.0)),
                     Vec3::new(h(1.0), h(0.0), h(0.0)),
                 ),
-                radius: geom::Radius::fixture(h(1.0)),
+                radius: geom::Radius::fixture(h(1.0), geom_core::Tol::witness()),
             }
         }
 

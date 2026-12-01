@@ -220,7 +220,7 @@ fn n1r1_surface_lift_matches_source_including_normal() {
     }
     let s = NurbsSurface::new(ku, kv, control, weights).unwrap();
     let se = Surface::Nurbs(std::sync::Arc::new(s.clone()));
-    let sd: Surface<Dual64> = se.map_scalar(geom_core::lift::Constant);
+    let sd: Surface<Dual64> = se.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
     let grid = [0.0, 0.2, 0.5, 0.6, 0.75, 1.0];
     for &u in &grid {
         for &v in &grid {

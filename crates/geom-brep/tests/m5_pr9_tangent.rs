@@ -239,7 +239,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(radius),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         },
         tangent_plane(),
     );
@@ -507,7 +507,10 @@ fn a_coaxial_cone_sphere_contact_circle_certifies() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: geom::Radius::fixture(core::f64::consts::FRAC_1_SQRT_2),
+            radius: geom::Radius::fixture(
+                core::f64::consts::FRAC_1_SQRT_2,
+                geom_core::Tol::witness(),
+            ),
         },
     );
     let carrier = Curve3::circle(
@@ -633,7 +636,7 @@ fn cylinder_through_the_ruling(radius: f64, tilt: f64, inward: bool) -> Surface<
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -909,7 +912,7 @@ fn cylinder_of(r: f64) -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 

@@ -68,7 +68,7 @@ mod tests {
         let u_ref = Vec3::new(1.0, 0.0, 0.0);
         let sphere = Surface::Sphere {
             frame: crate::Frame::new(center, axis, u_ref),
-            radius: crate::Radius::fixture(radius),
+            radius: crate::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let (held_axis, held_u) = (
             crate::stated_direction(axis),

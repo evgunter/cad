@@ -58,7 +58,7 @@ pub(super) fn ball(s: f64, c: (f64, f64, f64), r: f64) -> Surface<f64> {
             Vec3::unit_z(),
             Vec3::unit_x(),
         ),
-        radius: geom::Radius::fixture(s * r),
+        radius: geom::Radius::fixture(s * r, geom_core::Tol::witness()),
     }
 }
 
@@ -199,7 +199,7 @@ fn a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres() {
         };
         let tube = Surface::Cylinder {
             frame: geom::Frame::new(pt(0.0, 1.15 * s, 1.6 * s), Vec3::unit_x(), Vec3::unit_z()),
-            radius: geom::Radius::fixture(0.5 * s),
+            radius: geom::Radius::fixture(0.5 * s, geom_core::Tol::witness()),
         };
         let cases = [
             (
@@ -311,7 +311,7 @@ fn a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres() {
 pub(super) fn rod(s: f64, r: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(pt(0.0, 1.15 * s, s), Vec3::unit_x(), Vec3::unit_z()),
-        radius: geom::Radius::fixture(r * s),
+        radius: geom::Radius::fixture(r * s, geom_core::Tol::witness()),
     }
 }
 
@@ -464,7 +464,7 @@ fn two_arcs_a_ninth_of_a_rung_apart_on_a_quickening_wall_are_carried() {
         let (z0, r) = (0.06 * s, 0.02 * s);
         let partner = Surface::Cylinder {
             frame: geom::Frame::new(pt(0.0, s, z0), Vec3::unit_x(), Vec3::unit_z()),
-            radius: geom::Radius::fixture(r),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let section = match listed_at(&w, &partner) {
             Ok(section) => section,

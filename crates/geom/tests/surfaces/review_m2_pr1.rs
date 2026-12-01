@@ -75,7 +75,7 @@ fn all_surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "cylinder",
             Surface::Cylinder {
                 frame: geom::Frame::new(c, tilted_axis(), tilted_uref()),
-                radius: geom::Radius::fixture(2.5),
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
@@ -89,7 +89,7 @@ fn all_surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "sphere",
             Surface::Sphere {
                 frame: geom::Frame::new(c, tilted_axis(), tilted_uref()),
-                radius: geom::Radius::fixture(2.5),
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
@@ -186,7 +186,7 @@ fn tilted_sphere_matches_rodrigues_oracle() {
     let (axis, uref, r) = (tilted_axis(), tilted_uref(), 2.5);
     let s = Surface::Sphere {
         frame: geom::Frame::new(center, axis, uref),
-        radius: geom::Radius::fixture(r),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     for (u, v) in [(0.9, 0.3), (-2.0, -0.8), (5.0, 1.2)] {
         // Meridian point at azimuth 0: center + (uref·cos v + axis·sin v)·r,
@@ -268,7 +268,7 @@ fn seam_at_uref_everywhere() {
 fn latitude_conventions() {
     let s = Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(2.0),
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let eq = s.eval(0.0, 0.0);
     assert_eq!((eq.x, eq.y, eq.z), (2.0, 0.0, 0.0));
@@ -304,7 +304,7 @@ fn a_stated_non_unit_axis_is_squared_into_the_frame() {
     );
     let s = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, 3.0), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let q = s.eval(0.0, 1.0);
     assert!(

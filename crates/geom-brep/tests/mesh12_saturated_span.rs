@@ -56,7 +56,7 @@ fn sphere<T: Real>() -> Surface<T> {
             Vec3::new(f(0.0), f(0.0), f(1.0)),
             Vec3::new(f(1.0), f(0.0), f(0.0)),
         ),
-        radius: geom::Radius::fixture_at(RS),
+        radius: geom::Radius::fixture_at(RS, geom_core::Tol::witness()),
     }
 }
 /// The meridian great circle at azimuth `u`; its parameter is the

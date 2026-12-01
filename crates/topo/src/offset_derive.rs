@@ -1806,7 +1806,7 @@ mod square {
         };
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(o, z, x),
-            radius: geom::Radius::fixture(1.0),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(o, z, x),
@@ -1847,7 +1847,7 @@ mod square {
                 "sphere beside a plane through its centre",
                 Surface::Sphere {
                     frame: geom::Frame::new(o, z, x),
-                    radius: geom::Radius::fixture(1.0),
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 plane(o, z, x),
                 circle(o, z, 1.0, x),

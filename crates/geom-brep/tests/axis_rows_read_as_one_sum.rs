@@ -107,7 +107,7 @@ fn plane_and_wall(
             turned(Vec3::unit_x(), Vec3::unit_z(), tilt / LEVER),
             Vec3::unit_y(),
         ),
-        radius: geom::Radius::fixture(R),
+        radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
     };
     let reach = Reach::Ball(ExtentBall::fixture(Point3::origin(), RHO));
     plane_cylinder_section(&plane, &wall, &reach, band)
@@ -172,7 +172,7 @@ fn a_straddling_reach_escalates_on_the_floor() {
 fn two_walls(tilt: f64, apart: f64, r2: f64) -> (Surface<f64>, Surface<f64>, ExtentBall<f64>) {
     let c1 = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
-        radius: geom::Radius::fixture(R),
+        radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
     };
     let c2 = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -180,7 +180,7 @@ fn two_walls(tilt: f64, apart: f64, r2: f64) -> (Surface<f64>, Surface<f64>, Ext
             turned(Vec3::unit_x(), Vec3::unit_y(), tilt / LEVER),
             Vec3::unit_z(),
         ),
-        radius: geom::Radius::fixture(r2),
+        radius: geom::Radius::fixture(r2, geom_core::Tol::witness()),
     };
     (c1, c2, ExtentBall::fixture(Point3::new(0.0, R, 0.0), RHO))
 }
@@ -334,7 +334,7 @@ fn cone_and_wall(tilt: f64, off: f64) -> Result<ConeCylinderSection<f64>, Sectio
             turned(Vec3::unit_x(), Vec3::unit_y(), tilt),
             Vec3::unit_z(),
         ),
-        radius: geom::Radius::fixture(R),
+        radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
     };
     cone_cylinder_section(&cone, &wall, fixture_lever(1.0), band())
 }

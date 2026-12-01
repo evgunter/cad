@@ -962,7 +962,7 @@ mod tests {
                 Surface::Plane { frame },
                 Surface::Cylinder {
                     frame,
-                    radius: geom::Radius::fixture(1e4),
+                    radius: geom::Radius::fixture(1e4, geom_core::Tol::witness()),
                 },
             ] {
                 let form = ImplicitForm::of(&surface).expect("a partner");

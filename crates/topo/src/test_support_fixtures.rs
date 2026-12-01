@@ -270,7 +270,7 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
     .unwrap();
     let carrier = body.add_surface(Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: geom::Radius::fixture(1.0),
+        radius: geom::Radius::fixture(1.0, tol),
     });
     let half = |u0: f64| EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection {
@@ -1511,14 +1511,14 @@ impl CylFrame {
     }
 
     /// This frame's cylinder.
-    pub fn surface<T: Real>(&self) -> Surface<T> {
+    pub fn surface<T: Real>(&self, tol: Tol) -> Surface<T> {
         Surface::Cylinder {
             frame: geom::Frame::new(
                 self.origin.map(T::from_f64),
                 self.axis.map(T::from_f64),
                 self.u_ref.map(T::from_f64),
             ),
-            radius: geom::Radius::fixture_at(self.radius),
+            radius: geom::Radius::fixture_at(self.radius, tol),
         }
     }
 }
@@ -1603,12 +1603,12 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
             .set_face_surface(
                 seed.face,
                 FaceSurface::New {
-                    surface: frame.surface(),
+                    surface: frame.surface(tol),
                     sense: true,
                 },
             )
             .unwrap(),
-        CylKey::Bare => body.add_surface(frame.surface()),
+        CylKey::Bare => body.add_surface(frame.surface(tol)),
         CylKey::Shared(cyl) => cyl,
     };
     let rim = |body: &mut Body<T>, v: f64, ccw: bool| {
@@ -1842,7 +1842,7 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body.set_face_surface(seed.face, on(bottom, false)).unwrap();
     let wall = body.add_surface(Surface::Cylinder {
         frame: geom::Frame::new(at(0.0, 0.0), z, x),
-        radius: geom::Radius::fixture(c(radius)),
+        radius: geom::Radius::fixture(c(radius), tol),
     });
     let rim = body
         .mef(
@@ -2215,7 +2215,7 @@ pub(crate) fn oblique_rim_wall_from<T: geom_core::Decide + crate::props::AtRestP
                     Vec3::new(zero, zero, one),
                     Vec3::new(one, zero, zero),
                 ),
-                radius: geom::Radius::fixture(one),
+                radius: geom::Radius::fixture(one, tol),
             },
             sense: true,
         },
@@ -2277,7 +2277,7 @@ pub fn arc_cap<T: geom_core::Decide + crate::props::AtRestPolicy>(
     });
     let wall = body.add_surface(Surface::Cylinder {
         frame: conic_k.frame(),
-        radius: geom::Radius::fixture(radius),
+        radius: geom::Radius::fixture(radius, tol),
     });
     let arc = body
         .mev(
