@@ -1749,3 +1749,13 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Rule 12** (`docs/MODEL-COMPARE-PROTOCOL.md`) applies: I asked Ev in chat whether to proceed on Opus or pause until the reset, and I dispatch nothing in a Fable agent's place until Ev answers.
   - **Still running:** the pose/limb-2 build (Opus arm, PR 7923), which is unaffected.
   - **Draws waiting:** that unit's reviewer draw, when it reports, waits on the same answer.
+- 2026-12-01 06:30Z — **PR 7923 (`splice/pose-lies-reads-limb2`) reported** (head `faad6b6e`), building the ruled final state.
+  - **The reader:** `geom_brep::within_band::read`, staged (a) closed forms, each one function shared with the pose; (b) a measured miss at 5 points; (c) limb 2.
+  - **Who reads it:** every `Lies` comes from it, and `not_lies`/`PoseRung::NotLies` are gone. `PoseRefusal::KernelLimit` is new. The edge certificate's limbs and the tangent witness read the reader.
+  - **How every scalar reaches it:** the sealed `ScalarLanes` trait, with a dual forwarding to its base. The bound reaches `splitting::reduce` and `cross` (~340 sites, listed in the PR body).
+  - **Rows:** the Villarceau circle, Dual64 against f64; an ellipse decided to lie on a surface; a stage-(b) miss; a thin-ring KernelLimit; and the closed forms as SHELL's acceptance set. GERM's Villarceau row is closed.
+  - **Lily wall 8 at 1e-12 moved:** it now reaches `GermSectionUnbuilt` (the march budget). The lane filed SPLICE P0 `lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus`.
+  - **Also filed:** rows on NEARPOINT, SSIEDGE and PCERT.
+  - **Local sweep:** every red outside the lane's own fixes reproduced at merge base `3f97b223`.
+- 2026-12-01 06:30Z — **Friction: the hosted runner queue.** PR 7923's run 46583717671 has been queued since 05:32Z, with 24 runs queued and 9 in progress repo-wide. Queue time counts against neither CI bar and is a finding of its own (`memories/orchestration-model.md`). The lane's earlier heads' runs were also queued and then superseded.
+- 2026-12-01 06:30Z — **PR 7923's reviewer draw held** on Ev's rule-12 answer: Fable is out until 2026-12-07, and the question was asked in chat 11-30 20:10Z. Under "proceed", the review is dispatched on Opus with no draw and no row; under "pause", it waits.
