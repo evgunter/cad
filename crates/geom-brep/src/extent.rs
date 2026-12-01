@@ -2710,7 +2710,10 @@ mod tests {
     /// anywhere levers a pair further than the covers support.
     #[test]
     fn a_pieced_locus_reads_each_stations_distance_as_its_covers_do() {
-        use geom_core::Interval;
+        use geom_core::{Bounds, Interval};
+        // An enclosure's two ends, each `f64`'s bits, and whether it
+        // certifies.
+        let ends = |x: Interval| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified());
         let (carriers, points) = pieced();
         for (index, (carrier, span)) in carriers.iter().enumerate() {
             for (n, at) in points.iter().enumerate() {
@@ -2742,8 +2745,8 @@ mod tests {
                     one.run_from_edge_by_covers(&lifted, span).length(),
                 );
                 assert_eq!(
-                    run.repr_bits(),
-                    reference.repr_bits(),
+                    ends(run),
+                    ends(reference),
                     "Interval, pad {pad}, carrier {index}: {run:?} against {reference:?}"
                 );
             }
@@ -2766,7 +2769,7 @@ mod tests {
     #[test]
     fn a_run_from_an_ellipse_stays_under_the_faces_true_run() {
         use core::f64::consts::PI;
-        use geom_core::Interval;
+        use geom_core::{Bounds, Interval};
         let ellipse = |a: f64, b: f64| {
             Curve3::ellipse(
                 p(0.0, 0.0, 0.0),
@@ -2792,9 +2795,8 @@ mod tests {
             let boxed = BoundaryStations::of_boundary(lifted.iter().map(|(c, s)| (c, *s)), [])
                 .run_from_edge(&lifted[from].0, lifted[from].1)
                 .length();
-            (at.length(), boxed.repr_bits())
+            (at.length(), (boxed.lo(), boxed.hi()))
         };
-        let lo_hi = |(lo, hi, _): (u64, u64, u8)| (f64::from_bits(lo), f64::from_bits(hi));
         let half = |a: f64, b: f64| {
             [
                 (ellipse(a, b), (0.0, PI)),
@@ -2803,11 +2805,11 @@ mod tests {
         };
         let (flat, flat_box) = both(&half(3.0, 1.0), 0);
         assert!(
-            flat <= 1.0 && lo_hi(flat_box).1 <= 1.0,
+            flat <= 1.0 && flat_box.1 <= 1.0,
             "a half-ellipse runs 1 from its arc: {flat}, {flat_box:?}"
         );
         let (round, round_box) = both(&half(2.0, 1.9), 0);
-        let (lo, hi) = lo_hi(round_box);
+        let (lo, hi) = round_box;
         assert!(
             (1.85..=1.9).contains(&round) && lo >= 1.85 && hi <= 1.9 + 1e-9,
             "a near-circular half-ellipse runs 1.9 from its arc: {round}, [{lo}, {hi}]"
@@ -2817,7 +2819,7 @@ mod tests {
             segment(p(-3.0, 0.0, 5.0), p(3.0, 0.0, 5.0)),
         ];
         let (up, up_box) = both(&raised, 0);
-        let (lo, hi) = lo_hi(up_box);
+        let (lo, hi) = up_box;
         let top = (25.0_f64 + 1.0).sqrt();
         assert!(
             (5.0 - 1e-9..=top).contains(&up) && lo >= 5.0 - 1e-9 && hi <= top + 1e-9,
