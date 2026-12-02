@@ -1,0 +1,57 @@
+a_fillet_turn_builds_at_the_chamfers_band_and_esca {'f64:Embedded': 10, 'f64:Refused': 2}
+a_brick_through_a_steep_elliptic_end_builds_in_eve {'f64:Embedded': 11, 'f64:Refused': 6}
+the_sweep_builds_every_convex_overrun_at_the_probe {'f64:Embedded': 1080, 'f64:Refused': 54}
+the_model_reads_the_box_corner_by_hand_and_every_w {'f64:Embedded': 67, 'f64:Refused': 4}
+a_wall_stored_far_off_its_faces_builds_at_the_clos {'f64:Embedded': 22, 'f64:Refused': 8}
+a_cut_clear_of_the_faces_window_splits {'f64:Embedded': 617, 'f64:Refused': 73}
+a_plane_touching_a_bore_rim_at_its_seam_splits_ali {'f64:Embedded': 3, 'f64:Refused': 8}
+a_plane_touching_a_bore_rim_splits_alike_under_eit {'f64:Embedded': 17, 'f64:Refused': 64}
+a_plane_through_a_seam_corner_is_one_section_face_ {'f64:Embedded': 24, 'f64:Refused': 4}
+a_split_across_a_ringed_wall_mints_each_segment_on {'f64:Embedded': 5, 'f64:Refused': 4}
+parallel_cylinders_that_pierce_build_at_the_closed {'f64:Embedded': 56, 'f64:Refused': 30}
+== a_fillet_turn_builds_at_the_chamfers_ban
+   2 ('budget', '40', 'split:unpresented', 'Plane:Pair(Point,Side) | Cylinder:Local', 'W')
+== a_brick_through_a_steep_elliptic_end_bui
+   4 ('budget', '40', 'split:unpresented', 'Plane:Local | Cylinder:Local', 'W')
+   2 ('budget', '40', 'split:unparted', 'Plane:Of(Curve) | Cylinder:Of(Curve)', '')
+== the_sweep_builds_every_convex_overrun_at
+   8 ('budget', '40', 'split:unpresented', 'Cylinder:Local | Plane:Of(Side)', 'W')
+   4 ('budget', '40', 'split:unpresented', 'Cylinder:Local | Plane:Local', '')
+   2 ('budget', '40', 'split:unparted', 'Cylinder:Of(Side) | Plane:Of(Curve(run))', '')
+== a_wall_stored_far_off_its_faces_builds_a
+   8 ('budget', '40', 'split:unpresented', 'Cylinder:Of(Side) | Cylinder:Local', 'W')
+== the_model_reads_the_box_corner_by_hand_a
+   4 ('budget', '40', 'split:unpresented', 'Plane:Local | Cylinder:Of(Side)', 'W')
+== a_cut_clear_of_the_faces_window_splits
+   21 ('budget', '40', 'split:unparted', 'Cylinder:Of(Curve) | Plane:Of(Curve)', '')
+   9 ('budget', '40', 'split:unpresented', 'Torus:Of(Side) | Cylinder:Local', 'W')
+   7 ('budget', '40', 'split:unpresented', 'Plane:Local | Cylinder:Local', 'W')
+   6 ('refuse', '0', 'BOTH-STUCK', 'Cylinder:Structural(Vertices([VertexKey(4v3)])) | Plane:Structural(Vertices([VertexKey(4v3)]))', '')
+   4 ('refuse', '0', 'BOTH-STUCK', 'Cylinder:Structural(Vertices([VertexKey(7v1)])) | Plane:Structural(Vertices([VertexKey(7v1)]))', '')
+   3 ('budget', '40', 'split:unpresented', 'Plane:Local | Torus:Of(Side)', 'W')
+== a_plane_touching_a_bore_rim_at_its_seam_
+   4 ('budget', '40', 'split:unpresented', 'Cylinder:Local | Plane:Local', 'W')
+   4 ('budget', '40', 'split:unpresented', 'Cylinder:Local | Plane:Of(Point)', '')
+== a_plane_touching_a_bore_rim_splits_alike
+   24 ('budget', '40', 'split:unpresented', 'Cylinder:Local | Plane:Local', 'W')
+   8 ('budget', '40', 'split:unpresented', 'Plane:Local | Cylinder:Local', 'W')
+   8 ('budget', '40', 'split:unpresented', 'Cylinder:Local | Plane:Of(Point)', '')
+   6 ('refuse', '0', 'BOTH-STUCK', 'Cylinder:Structural(Vertices([VertexKey(11v1)])) | Plane:Structural(Vertices([VertexKey(11v1)]))', '')
+   6 ('refuse', '0', 'BOTH-STUCK', 'Cylinder:Structural(Vertices([VertexKey(6v3), VertexKey(8v3)])) | Plane:Structural(Vertices([VertexKey(6v3), VertexKey(8v3)]))', '')
+   4 ('refuse', '0', 'BOTH-STUCK', 'Cylinder:Structural(Vertices([VertexKey(7v3), VertexKey(8v3)])) | Plane:Structural(Vertices([VertexKey(7v3), VertexKey(8v3)]))', '')
+   4 ('refuse', '0', 'BOTH-STUCK', 'Cylinder:Structural(Vertices([VertexKey(9v1), VertexKey(10v1)])) | Plane:Structural(Vertices([VertexKey(9v1), VertexKey(10v1)]))', '')
+   2 ('refuse', '0', 'BOTH-STUCK', 'Cylinder:Structural(Vertices([VertexKey(7v3)])) | Plane:Structural(Vertices([VertexKey(7v3)]))', '')
+   2 ('refuse', '0', 'BOTH-STUCK', 'Cylinder:Structural(Vertices([VertexKey(10v1), VertexKey(12v1)])) | Plane:Structural(Vertices([VertexKey(10v1), VertexKey(12v1)]))', '')
+== a_plane_through_a_seam_corner_is_one_sec
+   4 ('budget', '40', 'split:unpresented', 'Cylinder:Local | Plane:Local', 'W')
+== a_split_across_a_ringed_wall_mints_each_
+   2 ('refuse', '0', 'BOTH-STUCK', 'Cylinder:Structural(Vertices([VertexKey(16v1)])) | Plane:Structural(Vertices([VertexKey(16v1)]))', '')
+   2 ('refuse', '0', 'BOTH-STUCK', 'Cylinder:Structural(Vertices([VertexKey(14v3)])) | Plane:Structural(Vertices([VertexKey(14v3)]))', '')
+== parallel_cylinders_that_pierce_build_at_
+   10 ('budget', '40', 'split:unpresented', 'Cylinder:Local | Plane:Structural(Vertices([VertexKey(14v1)]))', '')
+   6 ('budget', '40', 'split:unpresented', 'Plane:Structural(Vertices([VertexKey(16v1)])) | Cylinder:Of(None)', '')
+   4 ('budget', '40', 'split:unpresented', 'Cylinder:Local | Plane:Of(Curve(past))', '')
+   4 ('budget', '40', 'split:unpresented', 'Plane:Of(Curve(past)) | Cylinder:Local', '')
+   2 ('budget', '40', 'split:unpresented', 'Cylinder:Of(None) | Plane:Local', 'W')
+   2 ('budget', '40', 'split:unpresented', 'Cylinder:Of(None) | Plane:Local', '')
+   2 ('budget', '40', 'split:unpresented', 'Cylinder:Of(None) | Plane:Structural(Vertices([VertexKey(9v1)]))', '')
