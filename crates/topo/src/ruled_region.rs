@@ -417,7 +417,10 @@ impl<T: Decide> RuledFaceRegion<T> {
     /// [`RegionRefusal`]: `p` in the band of an edge, `p`'s distance from
     /// the axis or the apex in band, no path decided ([`ray_walk::walk`]),
     /// or an arc that bounds nothing.
-    pub(crate) fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal> {
+    pub(crate) fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let esc = RegionRefusal::Escalated;
         // A point on a cylinder's axis has no foot of its own: every
         // azimuth names one, so it is refused before any foot is read.

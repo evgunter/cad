@@ -90,7 +90,7 @@ use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict};
 ///
 /// [`ContactRefusal`] — escalation, or a configuration outside the
 /// class's certificate lane.
-pub fn rest_pair_verdict<T: Decide>(
+pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
