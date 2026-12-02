@@ -101,10 +101,6 @@ pub enum TraceFault {
     /// count the residual cannot have), and no line or circle in a
     /// sketch plane against a closed-form carrier lands on one.
     Unsettled(Unsettled),
-    /// A torus carrier outside its ring convention, the convention's
-    /// refusal carried whole ([`geom_brep::TorusRefusal`]): its root doors
-    /// read only a ring.
-    Torus(geom_brep::TorusRefusal),
 }
 
 impl core::fmt::Display for TraceFault {
@@ -132,7 +128,6 @@ impl core::fmt::Display for TraceFault {
                 "a root count the door cannot certify ({})",
                 why.sentence()
             ),
-            Self::Torus(refusal) => f.write_str(&refusal.said("the carrier's", None)),
             Self::Frame(refusal) => write!(f, "the circle names no frame ({refusal})"),
         }
     }
@@ -154,7 +149,6 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
     let window = refusal.leading();
     match window.why {
         CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => TraceFault::Escalated(diag),
-        CrossWhy::Pose(PoseRefusal::Torus(torus)) => TraceFault::Torus(torus),
         CrossWhy::Pose(PoseRefusal::Unbuilt(_) | PoseRefusal::Enclosed) => {
             TraceFault::Unsupported {
                 carrier: surface.kind(),

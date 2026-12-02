@@ -2390,7 +2390,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
             unreachable!("a ring path's plane crossing is a kernel fault: {what}")
         }
         CrossWhy::Pose(
-            refusal @ (PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_) | PoseRefusal::Torus(_)),
+            refusal @ (PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_)),
         ) => unreachable!("a circle against a plane raised {refusal:?}, a kernel fault"),
         CrossWhy::Method { fault, .. } => match fault {
             MeetFault::Escalated(diag) | MeetFault::Touch(diag) => Refused::Escalated(diag),

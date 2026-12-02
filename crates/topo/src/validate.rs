@@ -5313,7 +5313,7 @@ impl ValidationError {
                 f,
                 "an edge lies in a face of its own part at {witness}, and whether the face \
                  passes through the material the edge bounds is undecided: {}",
-                why.sentence(at)
+                why.sentence()
             ),
             Self::CoincidentWedgesOverlap { witness, .. } => write!(
                 f,
@@ -5324,7 +5324,7 @@ impl ValidationError {
                 f,
                 "two edges lie along one line at {witness}, and whether the material each \
                  bounds overlaps the other's is undecided: {}",
-                why.sentence_on_line(at)
+                why.sentence_on_line()
             ),
             Self::BoundaryCrossesItself { witness, .. } => write!(
                 f,
@@ -5335,7 +5335,7 @@ impl ValidationError {
                 f,
                 "a part touches itself at {witness}, and whether its faces there bound one \
                  material is undecided: {}",
-                why.sentence(at)
+                why.sentence()
             ),
             Self::InstanceInterference { .. } => write!(
                 f,

@@ -2185,9 +2185,6 @@ fn rim_section_refused<T: Decide>(
         return ReplaceFaceError::Escalated { source };
     }
     match error {
-        geom_brep::SectionError::DegenerateTorus(refusal) => {
-            ReplaceFaceError::DegenerateTorus { edge, refusal }
-        }
         geom_brep::SectionError::RoutesToGeneralRung { .. }
         | geom_brep::SectionError::Spiric(geom::SpiricInvalid::NotTwoOvals) => refuse(
             "a rim whose moved cap stands at or past the torus wall's inner equator, or \

@@ -3247,7 +3247,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 if let Ok(SpanVerdict::LiesOn) = wall_crossing(
                     y,
                     face,
-                    x_is.other(),
                     &surface,
                     curve.carrier(),
                     t0,
@@ -3302,12 +3301,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         CoveredPosture::Sign(sign) => Ok(sign),
                         CoveredPosture::InBand(diag) => Err(diag),
                         CoveredPosture::Frontier => return Err(frontier()),
-                        CoveredPosture::Torus(torus) => {
-                            return Err(BooleanError::of_torus_refusal(
-                                torus,
-                                (x_is.other(), face),
-                            ));
-                        }
                         CoveredPosture::Fault(what) => {
                             return Err(BooleanError::ClassificationInvariant { what });
                         }
@@ -3651,7 +3644,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     match wall_crossing(
                         y,
                         face,
-                        x_is.other(),
                         &surface,
                         curve.carrier(),
                         a,
@@ -3667,7 +3659,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 None => wall_crossing(
                     y,
                     face,
-                    x_is.other(),
                     &surface,
                     curve.carrier(),
                     t0,
@@ -3801,7 +3792,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 wall_crossing(
                     y,
                     face,
-                    x_is.other(),
                     &surface,
                     curve.carrier(),
                     a,
@@ -3861,7 +3851,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             let verdict = wall_crossing(
                 y,
                 face,
-                x_is.other(),
                 &surface,
                 curve.carrier(),
                 t0,
@@ -3900,7 +3889,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             match wall_crossing(
                 y,
                 face,
-                x_is.other(),
                 &surface,
                 curve.carrier(),
                 t0,
@@ -3952,7 +3940,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             match wall_crossing(
                 y,
                 face,
-                x_is.other(),
                 &surface,
                 curve.carrier(),
                 t0,
@@ -5843,7 +5830,6 @@ pub(super) fn place_crossing<T: Decide>(
 fn wall_crossing<T: Decide + Bounds>(
     y: &Body<T>,
     face: FaceKey,
-    operand: Operand,
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     t0: T,
@@ -5865,7 +5851,7 @@ fn wall_crossing<T: Decide + Bounds>(
         FaceCrossings::Lies => return Ok(SpanVerdict::LiesOn),
         FaceCrossings::Apart => return Ok(SpanVerdict::Miss),
         FaceCrossings::Refused(window) => {
-            return crossing_refused(window.why, carrier, surface, (operand, face), escalate);
+            return crossing_refused(window.why, carrier, surface, escalate);
         }
         FaceCrossings::Met { meetings, windowed } => (meetings, windowed),
     };
@@ -5934,8 +5920,6 @@ enum WhyReading {
     Fault(&'static str),
     /// A reading at a cone's apex.
     AtApex,
-    /// A conic against a torus outside the ring convention.
-    Torus(geom_brep::TorusRefusal),
     /// A pose rung read in its zero band: a graze the class cannot call.
     ZeroBand,
     /// A pose rung read in its escalation gap.
@@ -5972,14 +5956,10 @@ fn read_why(why: geom_brep::curve_face::CrossWhy, line: bool) -> WhyReading {
             rung: PoseRung::Apex,
             ..
         }) if !line => WhyReading::AtApex,
-        CrossWhy::Pose(PoseRefusal::Torus(torus)) if !line => WhyReading::Torus(torus),
         CrossWhy::Pose(refusal) if refusal.unsettled().is_some() => WhyReading::ZeroBand,
         CrossWhy::Pose(PoseRefusal::InBand { rung, diag }) => WhyReading::PoseGap(rung, diag),
         CrossWhy::Pose(
-            PoseRefusal::Meter { .. }
-            | PoseRefusal::Torus(_)
-            | PoseRefusal::Enclosed
-            | PoseRefusal::Unbuilt(_),
+            PoseRefusal::Meter { .. } | PoseRefusal::Enclosed | PoseRefusal::Unbuilt(_),
         ) => WhyReading::Limit,
         // `fault()` caught it above.
         CrossWhy::Pose(PoseRefusal::Fault(what)) => WhyReading::Fault(what),
@@ -6001,22 +5981,19 @@ fn read_why(why: geom_brep::curve_face::CrossWhy, line: bool) -> WhyReading {
 
 /// **A window of `cross`'s answer that the face may hold, as the curved
 /// lane reads it** ([`read_why`], the lane's one reading): a fault fails
-/// loud; an apex reading is [`SpanVerdict::AtApex`]; a torus outside its
-/// ring convention is the face's ([`BooleanError::of_torus_refusal`]); a
-/// rung or a method's sign in the band's gap is the pair's escalation,
+/// loud; an apex reading is [`SpanVerdict::AtApex`]; a rung or a method's
+/// sign in the band's gap is the pair's escalation,
 /// located by `escalate` ([`crossing_decision`]); a graze, a tangency the
 /// method could not settle, and a limit keep the caller's frontier door
 /// ([`SpanVerdict::Unsettled`]).
 ///
 /// # Errors
 ///
-/// `escalate`'s, the torus convention's, and a fault's
-/// [`BooleanError::ClassificationInvariant`].
+/// `escalate`'s, and a fault's [`BooleanError::ClassificationInvariant`].
 fn crossing_refused<T: Decide>(
     why: geom_brep::curve_face::CrossWhy,
     carrier: &geom::Curve3<T>,
     surface: &geom::Surface<T>,
-    at: (Operand, FaceKey),
     escalate: &impl Fn(
         BooleanDecision,
         geom_core::Indeterminate,
@@ -6026,7 +6003,6 @@ fn crossing_refused<T: Decide>(
     match read_why(why, line) {
         WhyReading::Fault(what) => Err(BooleanError::ClassificationInvariant { what }),
         WhyReading::AtApex => Ok(SpanVerdict::AtApex),
-        WhyReading::Torus(torus) => Err(BooleanError::of_torus_refusal(torus, at)),
         WhyReading::PoseGap(rung, diag) => {
             escalate(crossing_decision(line, surface, Some(rung)), diag)
         }
@@ -6056,8 +6032,6 @@ enum CoveredPosture {
     /// A reading at a cone's apex, a limit, or a pair with no lane: the
     /// frontier.
     Frontier,
-    /// A conic against a torus outside the ring convention: the face's.
-    Torus(geom_brep::TorusRefusal),
     /// A fault: the kernel's, failing loud.
     Fault(&'static str),
 }
@@ -6135,12 +6109,6 @@ fn covered_posture<T: geom_core::Real>(
             }
             if refusal.found.iter().any(crosses) {
                 return CoveredPosture::Sign(Sign::Negative);
-            }
-            if let Some(torus) = readings.iter().find_map(|r| match r {
-                WhyReading::Torus(torus) => Some(*torus),
-                _ => None,
-            }) {
-                return CoveredPosture::Torus(torus);
             }
             if readings
                 .iter()
@@ -6242,7 +6210,6 @@ pub(super) fn crossing_mapped<T: Decide>(
             refused.leading().why,
             carrier,
             surface,
-            (Operand::A, FaceKey::default()),
             &|decision, diag| Err(BooleanError::Escalated { decision, diag }),
         )
         .map(Err),
@@ -8420,7 +8387,6 @@ mod edge_span_tests {
             wall_crossing(
                 &y,
                 FaceKey::default(),
-                crate::boolean::Operand::B,
                 &wall,
                 &line,
                 t0,
@@ -8485,7 +8451,6 @@ mod edge_span_tests {
         let got = wall_crossing(
             &y,
             face,
-            crate::boolean::Operand::B,
             &wall,
             &ellipse,
             core::f64::consts::FRAC_PI_2 - 0.1,
@@ -8539,7 +8504,6 @@ mod edge_span_tests {
         let got = wall_crossing(
             &y,
             face,
-            crate::boolean::Operand::B,
             &frame.surface(geom_core::Tol::witness()),
             &spline,
             0.0,
@@ -9378,7 +9342,6 @@ mod arc_end_rows {
         let got = wall_crossing(
             &body,
             cap,
-            crate::boolean::Operand::B,
             &sphere,
             &line,
             0.5 * reach,

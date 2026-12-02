@@ -845,7 +845,7 @@ fn normal_at<T: Decide>(
         )),
         Err(why) => Err(match why.standing() {
             Ok(_) => BooleanError::of_pierced_normal(why, operand, f),
-            Err(abort) => BooleanError::of_aborted_normal(abort, (operand, f), what),
+            Err(abort) => BooleanError::of_aborted_normal(abort, what),
         }),
     }
 }

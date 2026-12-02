@@ -8134,91 +8134,42 @@ mod normal_fault_rows {
         FLUSH_NORMAL_FAULT, InteriorsUnread, OVERLAP_CLOSURE_NORMAL_FAULT, TouchUnread, Undecided,
         at_rest_fault,
     };
-    use crate::face_normal::{NORMAL_INVALID_INPUTS, NormalAbort, NormalAtError};
+    use crate::face_normal::{NormalAbort, NormalAtError};
     use geom_core::{Band, KERNEL_DEFECT_ENDING};
 
     #[test]
     fn an_aborting_normal_stops_the_census_readers() {
         let band = Band::new(1e-9, 1e-8).unwrap_or_else(|e| panic!("{e:?}"));
-        let horn = NormalAtError::DegenerateTorus {
-            convention: geom_brep::TorusConvention::Ring,
-            verdict: geom_brep::recourse::Refused::Negative {
-                margin: geom_core::MarginDiag::INVALID,
-            },
-        };
         assert!(at_rest_fault(&NormalAtError::OffSurface), "off the surface");
-        assert!(at_rest_fault(&horn), "a torus tier 3 refuses first");
         assert!(
             !at_rest_fault(&NormalAtError::AtConeApex { band }),
             "a cone's apex keeps its query"
         );
-        for row in core::iter::once(NormalAbort::KernelFault).chain(NORMAL_INVALID_INPUTS) {
-            assert!(
-                TouchUnread::NormalFault(row).refusal().is_err(),
-                "a touch's {row:?} aborts"
-            );
-        }
+        assert!(
+            TouchUnread::NormalFault(NormalAbort::KernelFault)
+                .refusal()
+                .is_err(),
+            "a touch's kernel fault aborts"
+        );
         assert!(
             InteriorsUnread::NormalFault.refusal().is_err(),
             "a meeting's fault aborts"
         );
     }
 
-    /// The fault ends on the kernel's defect at every reader. An invalid
-    /// input names its torus through the convention's own clause and
-    /// lever ([`geom_brep::TorusRefusal::said`]), each half
-    /// its own: a tube below zero is told so, not that it is a horn. The
-    /// backstop, which runs at rest alone, reads it as the kernel's
-    /// ([`at_rest_fault`]).
+    /// The fault ends on the kernel's defect at every reader.
     #[test]
     fn a_normals_abort_ends_by_its_row() {
         let fault = TouchUnread::NormalFault(NormalAbort::KernelFault);
         for (what, text) in [
-            ("a touch", fault.sentence(None)),
-            ("a touch on a line", fault.sentence_on_line(None)),
+            ("a touch", fault.sentence()),
+            ("a touch on a line", fault.sentence_on_line()),
             ("the backstop", Undecided::Touch(fault).what().into()),
             ("a flush pair", FLUSH_NORMAL_FAULT.into()),
             ("an overlap closure", OVERLAP_CLOSURE_NORMAL_FAULT.into()),
         ] {
             assert!(text.ends_with(KERNEL_DEFECT_ENDING), "{what}: {text}");
         }
-        let at = geom_brep::recourse::ReadAt::from(geom_brep::recourse::Reading::Build);
-        let mut said = Vec::new();
-        for abort in NORMAL_INVALID_INPUTS {
-            let NormalAbort::InvalidInput {
-                convention,
-                verdict,
-            } = abort
-            else {
-                panic!("{abort:?} is an invalid input")
-            };
-            let input = TouchUnread::NormalFault(abort);
-            let lever = geom_brep::TorusRefusal::decided(convention, verdict).recourse(at);
-            let clause = convention.refused("its", verdict);
-            for (what, text) in [
-                ("a touch", input.sentence(Some(at))),
-                ("a touch on a line", input.sentence_on_line(Some(at))),
-            ] {
-                assert!(
-                    text.contains(clause.as_str())
-                        && text.ends_with(lever.as_str())
-                        && !text.contains(KERNEL_DEFECT_ENDING),
-                    "{what}, {convention:?}: the convention's clause and lever: {text}"
-                );
-            }
-            assert!(
-                input.sentence(None).ends_with(clause.as_str()),
-                "{convention:?}: no reading, no lever"
-            );
-            assert!(
-                Undecided::Touch(input)
-                    .what()
-                    .ends_with(KERNEL_DEFECT_ENDING),
-                "{convention:?}: the backstop reads at rest"
-            );
-            said.push(input.sentence(Some(at)).into_owned());
-        }
-        assert_ne!(said[0], said[1], "each half says its own");
     }
 }
 
@@ -8394,10 +8345,7 @@ impl TouchUnread {
     /// ([`ValidationError::CoincidentWedgesOverlapUndecided`],
     /// [`crate::BooleanError::LineWedges`]): a face or an edge there,
     /// read along the line rather than at a point.
-    pub(crate) fn sentence_on_line(
-        self,
-        at: Option<geom_brep::recourse::ReadAt>,
-    ) -> std::borrow::Cow<'static, str> {
+    pub(crate) fn sentence_on_line(self) -> std::borrow::Cow<'static, str> {
         let said: &'static str = match self {
             Self::Curved(CurvedUnread::Unreadable) => concat!(
                 "a face meeting the line is curved there, and the check cannot yet read \
@@ -8411,7 +8359,7 @@ impl TouchUnread {
                 geom_core::not_yet_ending!(),
                 " for this shape"
             ),
-            _ => return self.sentence(at),
+            _ => return self.sentence(),
         };
         said.into()
     }
@@ -8421,10 +8369,7 @@ impl TouchUnread {
     /// own solid ([`ValidationError::FaceThroughEdgeWedgeUndecided`]),
     /// or the solid touching itself at a point
     /// ([`ValidationError::BoundaryCrossesItselfUndecided`]).
-    pub(crate) fn sentence(
-        self,
-        at: Option<geom_brep::recourse::ReadAt>,
-    ) -> std::borrow::Cow<'static, str> {
+    pub(crate) fn sentence(self) -> std::borrow::Cow<'static, str> {
         let said: &'static str = match self {
             Self::InBand => concat!(
                 geom_core::undecided!("which side of each other their material lies on"),
@@ -8487,13 +8432,6 @@ impl TouchUnread {
                 "a face meets the point, and the kernel cannot read its normal there at all. ",
                 geom_core::kernel_defect_ending!()
             ),
-            Self::NormalFault(NormalAbort::InvalidInput {
-                convention,
-                verdict,
-            }) => {
-                return crate::face_normal::NormalAbort::torus_there(convention, verdict, at)
-                    .into();
-            }
             Self::Corrupt => concat!(
                 "the part's topology there could not be walked. ",
                 geom_core::kernel_or_file_defect_ending!()

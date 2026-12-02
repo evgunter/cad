@@ -67,8 +67,7 @@
 //!
 //! Its home follows `[topo.homes]` (`crates/topo/README.md`).
 
-use geom_brep::recourse::Refused;
-use geom_brep::{CarrierDesc, OutwardNormal, PlaneDesc, TorusConvention};
+use geom_brep::{CarrierDesc, OutwardNormal, PlaneDesc};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::body::Body;
@@ -281,17 +280,6 @@ pub enum NormalAtError {
         /// Its diagnostics.
         diag: Indeterminate,
     },
-    /// The face's torus is definitely outside the ring convention: a
-    /// shape with no regular normal on its tube, refused with the lever
-    /// the in-band arm of the same half names. As the convention states a
-    /// torus decided outside it
-    /// ([`geom_brep::TorusRefusal::standing`]): an abort.
-    DegenerateTorus {
-        /// The half of the convention that refused.
-        convention: TorusConvention,
-        /// Its decided verdict.
-        verdict: Refused,
-    },
     /// `p` is definitely NOT on the face's surface, so the surface has
     /// no normal there to fold a sense into. The door's contract is a
     /// point ON the face, so this is the caller's invariant, not a
@@ -340,71 +328,6 @@ pub enum NormalAbort {
     /// Row 4, a kernel fault: the point read off the face's surface, the
     /// door's caller's invariant broken ([`NormalAtError::OffSurface`]).
     KernelFault,
-    /// Row 1(a), an invalid input: a torus decided outside the ring
-    /// convention, a shape the kernel's model never represents, as the
-    /// torus convention's own standing states it
-    /// ([`geom_brep::TorusRefusal::standing`]). It carries the half that
-    /// refused and its decided verdict, which a caller renders through
-    /// the convention's own clause and lever
-    /// ([`geom_brep::TorusConvention::refused`],
-    /// [`geom_brep::TorusConvention::sized`]).
-    InvalidInput {
-        /// The half of the convention that refused.
-        convention: TorusConvention,
-        /// Its decided verdict.
-        verdict: Refused,
-    },
-}
-
-/// An invalid input on each half of the ring convention, decided, for
-/// the samples: a tube below zero, a tube larger than its ring.
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) const NORMAL_INVALID_INPUTS: [NormalAbort; 2] = [
-    NormalAbort::InvalidInput {
-        convention: TorusConvention::Tube,
-        verdict: Refused::Negative {
-            margin: geom_core::MarginDiag::INVALID,
-        },
-    },
-    NormalAbort::InvalidInput {
-        convention: TorusConvention::Ring,
-        verdict: Refused::Negative {
-            margin: geom_core::MarginDiag::INVALID,
-        },
-    },
-];
-
-impl NormalAbort {
-    /// **An invalid input at a touch, said**: a torus face there outside
-    /// the ring convention, in the convention's own clause, ended by its
-    /// half's lever read at `at` ([`geom_brep::TorusRefusal::said`]); the
-    /// clause alone where `at` is `None`. The census's touch sentences
-    /// say an invalid input by this.
-    #[must_use]
-    pub(crate) fn torus_there(
-        convention: TorusConvention,
-        verdict: Refused,
-        at: Option<geom_brep::recourse::ReadAt>,
-    ) -> String {
-        format!(
-            "a torus face there breaks the ring convention: {}",
-            geom_brep::TorusRefusal::decided(convention, verdict).said("its", at)
-        )
-    }
-
-    /// The torus convention's refusal an invalid input is, in the slit
-    /// door's and the plane section's carried form; `None` for a kernel
-    /// fault.
-    #[must_use]
-    pub const fn torus(self) -> Option<geom_brep::TorusRefusal> {
-        match self {
-            Self::InvalidInput {
-                convention,
-                verdict,
-            } => Some(geom_brep::TorusRefusal::decided(convention, verdict)),
-            Self::KernelFault => None,
-        }
-    }
 }
 
 impl NormalAtError {
@@ -417,8 +340,7 @@ impl NormalAtError {
     /// # Errors
     ///
     /// [`NormalAbort::KernelFault`] for a point definitely off the face's
-    /// surface; [`NormalAbort::InvalidInput`] for a torus the model never
-    /// represents.
+    /// surface.
     pub const fn standing(&self) -> Result<geom_core::ladder::Refusal, NormalAbort> {
         use geom_core::ladder::Refusal;
         match self {
@@ -427,15 +349,6 @@ impl NormalAtError {
                 Ok(Refusal::of_crease(*reading))
             }
             Self::AtConeApex { .. } => Ok(Refusal::of_apex()),
-            // A torus decided outside the convention: invalid input, by
-            // its type (`geom_brep::TorusStanding::InvalidInput`).
-            Self::DegenerateTorus {
-                convention,
-                verdict,
-            } => Err(NormalAbort::InvalidInput {
-                convention: *convention,
-                verdict: *verdict,
-            }),
             Self::OffSurface => Err(NormalAbort::KernelFault),
         }
     }
@@ -472,8 +385,6 @@ pub(crate) enum SplineNormalError {
 /// Which decision [`face_outward_normal_at`] escalated on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NormalDecision {
-    /// A half of the torus's ring convention.
-    Torus(TorusConvention),
     /// Whether the point lies on the face's surface, so the surface's
     /// normal can be read there.
     OnSurface,
@@ -502,9 +413,7 @@ pub enum NormalDecision {
 /// `Ok(None)` here: their arm reads a chart point, not a point
 /// ([`spline_outward_normal_at`]). A ring torus is
 /// singular only on its axis, which no point of the tube reaches
-/// (`ρ ≥ R − r > 0`), so it has an arm; a torus outside the ring
-/// convention is refused as a shape ([`NormalAtError::DegenerateTorus`]),
-/// not as a kind without an arm. A point the margin below
+/// (`ρ ≥ R − r > 0`), so it has an arm. A point the margin below
 /// certifies onto the tube is off the axis, and one ON the axis reads
 /// `0/0`, which the margin escalates rather than classifies. For the kinds that DO
 /// have an arm, `p` is certified onto the chart first: the gradient's
@@ -943,17 +852,14 @@ pub(crate) fn cone_axis_clearance<T: Decide>(
 mod tests {
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{NormalAtError, TorusConvention, face_outward_normal, face_outward_normal_at};
+    use super::{NormalAtError, face_outward_normal, face_outward_normal_at};
     use crate::euler::FaceSurface;
-    use geom_brep::recourse::Refused;
 
     /// **An abort's row is the error's own fact**, stated for every
     /// variant: a new variant fails to compile here until it is sorted,
     /// and one whose standing moves reds before a caller names its answer
     /// by it ([`NormalAtError::standing`]). The point off the surface is a
-    /// kernel fault; a torus decided outside the ring convention an
-    /// invalid input, as [`geom_brep::TorusRefusal::standing`] states its
-    /// class; every other variant keeps its query.
+    /// kernel fault; every other variant keeps its query.
     #[test]
     fn each_normal_refusal_states_its_abort_row() {
         use super::{NormalAbort, NormalDecision};
@@ -967,18 +873,6 @@ mod tests {
             NormalAtError::Escalated {
                 decision: NormalDecision::OnSurface,
                 diag,
-            },
-            NormalAtError::DegenerateTorus {
-                convention: TorusConvention::Ring,
-                verdict: Refused::Negative {
-                    margin: geom_core::MarginDiag::INVALID,
-                },
-            },
-            NormalAtError::DegenerateTorus {
-                convention: TorusConvention::Tube,
-                verdict: Refused::Negative {
-                    margin: geom_core::MarginDiag::value(-1.0),
-                },
             },
             NormalAtError::OffSurface,
             NormalAtError::AtConeApex { band: band() },
@@ -994,13 +888,6 @@ mod tests {
         for why in samples {
             let row = match why {
                 NormalAtError::OffSurface => Some(NormalAbort::KernelFault),
-                NormalAtError::DegenerateTorus {
-                    convention,
-                    verdict,
-                } => Some(NormalAbort::InvalidInput {
-                    convention,
-                    verdict,
-                }),
                 NormalAtError::Escalated { .. }
                 | NormalAtError::AtConeApex { .. }
                 | NormalAtError::SplineCrease { .. }
@@ -1666,14 +1553,12 @@ mod tests {
     }
 
     /// **The on-chart certificate is metered at the tube radius, on a
-    /// fat ring too, and a horn torus is refused as a shape.** A point
-    /// just past the escalation width off a fat ring's tube (`R = 0.8`,
-    /// `r = 0.5`) is definitely off the surface; levering its reading by
-    /// the ring's tighter inner bend would shrink it by `(R − r)/r` into
-    /// the band. A horn torus (`R = r`) is singular on its surface, and
-    /// its ring half refuses it at zero.
+    /// fat ring too.** A point just past the escalation width off a fat
+    /// ring's tube (`R = 0.8`, `r = 0.5`) is definitely off the surface;
+    /// levering its reading by the ring's tighter inner bend would shrink
+    /// it by `(R − r)/r` into the band.
     #[test]
-    fn a_fat_ring_meters_at_the_tube_and_a_horn_torus_is_refused() {
+    fn a_fat_ring_meters_at_the_tube() {
         let torus = |big_r: f64, r: f64| geom::Surface::Torus {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -1691,46 +1576,6 @@ mod tests {
             face_outward_normal_at(&body, face, off, band()),
             Err(NormalAtError::OffSurface)
         ));
-        let (horn, face) = face_on(torus(0.5, 0.5));
-        let got = face_outward_normal_at(&horn, face, Point3::new(1.0, 0.0, 0.0), band());
-        assert!(
-            matches!(
-                got,
-                Err(NormalAtError::DegenerateTorus {
-                    convention: TorusConvention::Ring,
-                    verdict: Refused::Zero(_),
-                })
-            ),
-            "{got:?}"
-        );
-    }
-
-    /// **The tube is asked before the ring.** `r = −0.3` against
-    /// `R = 0.75` has `R − r = 1.05`, a definite ring margin, so a door
-    /// that read the ring alone would take the chart arm on a torus whose
-    /// tube is not a length. The point sits where that datum's residual
-    /// vanishes (`|ρ − R| = |r|`); the tube half refuses it.
-    #[test]
-    fn a_nonpositive_tube_is_refused_though_its_ring_margin_is_definite() {
-        let (body, face) = face_on(geom::Surface::Torus {
-            frame: geom::Frame::new(
-                Point3::new(0.0, 0.0, 0.0),
-                Vec3::new(0.0, 1.0, 0.0),
-                Vec3::new(1.0, 0.0, 0.0),
-            ),
-            ring: geom::RingTorus::fixture(0.75, -0.3, geom_core::Tol::witness()),
-        });
-        let got = face_outward_normal_at(&body, face, Point3::new(1.05, 0.0, 0.0), band());
-        assert!(
-            matches!(
-                got,
-                Err(NormalAtError::DegenerateTorus {
-                    convention: TorusConvention::Tube,
-                    verdict: Refused::Negative { .. },
-                })
-            ),
-            "{got:?}"
-        );
     }
 
     /// **A stale face reads `None`; a torn surface past a face that

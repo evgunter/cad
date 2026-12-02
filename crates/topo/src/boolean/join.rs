@@ -3248,22 +3248,6 @@ pub(super) fn frame_refusal<T: geom_core::Real>(
             b_kind: b.1.kind(),
             conic,
         },
-        FrameError::DegenerateTorus {
-            convention,
-            verdict,
-        } => {
-            let (operand, face) = if matches!(a.1, geom::Surface::Torus { .. }) {
-                (Operand::A, a.0)
-            } else {
-                (Operand::B, b.0)
-            };
-            BooleanError::DegenerateTorus {
-                operand,
-                face,
-                convention,
-                verdict,
-            }
-        }
     }
 }
 
@@ -3295,16 +3279,6 @@ pub(super) enum FrameError {
     OpenConic {
         /// The conic.
         conic: geom_brep::OpenConic,
-    },
-    /// The pair's torus is decided outside its ring convention
-    /// (`R > r > 0`): the Boolean's [`BooleanError::DegenerateTorus`],
-    /// on the torus face. Its in-band sibling is
-    /// [`FrameError::Escalated`] as [`BooleanDecision::Torus`].
-    DegenerateTorus {
-        /// The half of the convention that refused.
-        convention: geom_brep::TorusConvention,
-        /// Its decided verdict.
-        verdict: geom_brep::recourse::Refused,
     },
 }
 
@@ -4133,19 +4107,7 @@ fn section_refusal(e: geom_brep::SectionError) -> FrameError {
     if let Some(diag) = e.escalation() {
         return FrameError::section(diag);
     }
-    match e {
-        geom_brep::SectionError::DegenerateTorus(refusal) => match refusal.standing() {
-            geom_brep::TorusStanding::Ranked(diag) => FrameError::Escalated {
-                decision: BooleanDecision::Torus(refusal.convention),
-                diag,
-            },
-            geom_brep::TorusStanding::InvalidInput(verdict) => FrameError::DegenerateTorus {
-                convention: refusal.convention,
-                verdict,
-            },
-        },
-        _ => FrameError::Desync("germ pair's section refused at match time"),
-    }
+    FrameError::Desync("germ pair's section refused at match time")
 }
 
 /// **The plane×cone germ frame**, through THE table's own
@@ -5672,9 +5634,7 @@ fn seam_germ_side<T: Decide>(
                 Ok(Err(HoldingUnread::Normal { why, .. })) => {
                     return match why.standing() {
                         Ok(standing) => standing.rung(why),
-                        Err(abort) => Rung::Aborts(Err(BooleanError::of_aborted_normal(
-                            abort,
-                            (other_is.other(), region),
+                        Err(abort) => Rung::Aborts(Err(BooleanError::of_aborted_normal(abort,
                             "a section chord's point reads off the surface of the region it \
                              bounds",
                         ))),
@@ -5951,9 +5911,9 @@ impl HoldingUnread {
                 face,
                 refusal,
             },
-            Self::Normal { operand, face, why } => match why.standing() {
+            Self::Normal { why, .. } => match why.standing() {
                 Err(abort) => {
-                    BooleanError::of_aborted_normal(abort, (operand, face), HOLDING_OFF_SURFACE)
+                    BooleanError::of_aborted_normal(abort, HOLDING_OFF_SURFACE)
                 }
                 Ok(_) => BooleanError::ClassificationInvariant {
                     what: HOLDING_OFF_SURFACE,

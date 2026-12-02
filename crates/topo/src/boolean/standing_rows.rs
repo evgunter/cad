@@ -510,7 +510,7 @@ fn an_aborted_normal_is_answered_by_its_row() {
         else {
             panic!("{abort:?} is an invalid input")
         };
-        let input = BooleanError::of_aborted_normal(abort, (Operand::B, face), "off");
+        let input = BooleanError::of_aborted_normal(abort, "off");
         assert!(
             matches!(
                 input,
@@ -532,7 +532,7 @@ fn an_aborted_normal_is_answered_by_its_row() {
         );
     }
     let fault =
-        BooleanError::of_aborted_normal(NormalAbort::KernelFault, (Operand::A, face), "off");
+        BooleanError::of_aborted_normal(NormalAbort::KernelFault, "off");
     assert!(
         matches!(fault, BooleanError::ClassificationInvariant { what: "off" }),
         "a kernel fault: {fault:?}"

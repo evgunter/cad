@@ -1568,11 +1568,10 @@ pub(super) fn of_pair_section<T: Decide>(
             return Section::Tangent("pair_section_coincident");
         }
         // A kind pair the value serves refuses these on no arm of its
-        // own: an operand's size (decided or not), a torus off its ring,
-        // and the refusals of the arms it does not build.
+        // own: an operand's size (decided or not), and the refusals of
+        // the arms it does not build.
         Err(
             SectionError::DegenerateOperand { .. }
-            | SectionError::DegenerateTorus(_)
             | SectionError::WrongLane { .. }
             | SectionError::RoutesToGeneralRung { .. }
             | SectionError::NoRegion { .. }

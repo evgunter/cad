@@ -3062,12 +3062,8 @@ fn plan_edge<'s, T: Decide>(
                 geom_brep::SectionError::Escalated(source) => {
                     ReplaceFaceError::Escalated { source }
                 }
-                geom_brep::SectionError::DegenerateTorus(refusal) => {
-                    ReplaceFaceError::DegenerateTorus { edge, refusal }
-                }
-                // `route_pose` returns only an escalation, a torus off
-                // its ring convention, or a dispatch naming the wrong
-                // arm or seat — this
+                // `route_pose` returns only an escalation or a
+                // dispatch naming the wrong arm or seat — this
                 // kernel's own bug, not the body's (its `# Errors`);
                 // every other variant is answered inside it and
                 // never returned.
@@ -3565,9 +3561,6 @@ fn derive_edge<'w, 's, T: Decide>(
     let posed = pose_route(new_surface, neighbour, &region, band).map_err(|e| match e {
         geom_brep::SectionError::Escalated(source) => {
             ReplaceFaceError::Escalated { source }
-        }
-        geom_brep::SectionError::DegenerateTorus(refusal) => {
-            ReplaceFaceError::DegenerateTorus { edge, refusal }
         }
         // As at `neighbour_section`: every other variant is answered
         // inside `route_pose` and never returned.

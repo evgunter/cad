@@ -2450,12 +2450,11 @@ fn walls_inside<T: Decide>(
         // an abort is answered by its own row.
         Err(why) => Err(match why.standing() {
             Ok(_) => refused(EdgeInFaceGap::NoNormal),
-            Err(abort) => match abort.torus() {
-                Some(torus) => refused(EdgeInFaceGap::DegenerateTorus(torus)),
-                None => BooleanError::ClassificationInvariant {
+            Err(crate::face_normal::NormalAbort::KernelFault) => {
+                BooleanError::ClassificationInvariant {
                     what: "an edge's midpoint reads off the surface of a face it lies in or bounds",
-                },
-            },
+                }
+            }
         }),
     };
     // A face the point door reads no normal on, by its kind

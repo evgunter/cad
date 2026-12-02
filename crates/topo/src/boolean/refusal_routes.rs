@@ -1249,7 +1249,6 @@ impl BooleanDecision {
     /// The decision a pierce point's face normal escalated on.
     pub(crate) const fn of_normal(decision: NormalDecision) -> Self {
         match decision {
-            NormalDecision::Torus(half) => Self::Torus(half),
             NormalDecision::OnSurface => Self::PierceOnFace,
         }
     }
