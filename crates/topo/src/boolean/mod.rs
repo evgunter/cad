@@ -200,7 +200,6 @@ pub(crate) mod vtxfac;
 mod working_set_rows;
 pub(crate) mod zip;
 
-use geom_core::UnitVec3;
 use geom_core::{
     Band, BandError, Bounds, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, MarginDiag,
     NOT_YET_ENDING, Point3, Real, Sign, Tol,
@@ -1402,8 +1401,8 @@ impl BooleanInputs {
 /// **A face pair a boolean glued on its own decision**: a face of
 /// each operand, in that operation's operand keys, the class its
 /// margin's relation glued them under, and that margin; for a tangency
-/// verified along a line, that line, as the operation derived and
-/// placed it. Only the kernel mints one ([`BooleanBody::verdicts`]),
+/// verified along a line or a coaxial circle, that curve, as the
+/// operation derived and placed it. Only the kernel mints one ([`BooleanBody::verdicts`]),
 /// from the face-pair rows of the operation's own coincidences: it is
 /// what an n-ary union's pairwise judgement hands its fold steps (DM4).
 #[derive(Clone, Copy, Debug)]
@@ -1412,7 +1411,7 @@ pub struct GlueVerdict<T: Real = f64> {
     b: FaceKey,
     class: GlueClass,
     margin: MarginDiag,
-    line: Option<geom::Line<T>>,
+    locus: Option<crate::rim_wedge::Locus<T>>,
     /// A tangency at one point ([`point_touch`]), with no locus.
     point: bool,
 }
@@ -1434,7 +1433,7 @@ impl<T: Real> GlueVerdict<T> {
     }
 
     /// **This verdict as the decision a fold step is given**: a
-    /// one-carrier verdict's class, a tangency's margin and line. The
+    /// one-carrier verdict's class, a tangency's margin and locus. The
     /// n-ary door ([`nary`]) gives it on each accumulation face whose
     /// lineage holds the judged face, read through the lineage it
     /// advances itself.
@@ -1447,7 +1446,7 @@ impl<T: Real> GlueVerdict<T> {
             },
             GlueClass::Tangent => GivenDecision::Tangent {
                 margin: self.margin,
-                line: self.line,
+                locus: self.locus,
             },
             GlueClass::Junction => GivenDecision::Junction { rim: None },
         }
@@ -1455,11 +1454,11 @@ impl<T: Real> GlueVerdict<T> {
 
     /// The verdicts `rows` record: each row relating an A-operand face
     /// and a B-operand face under a relation that glues, in row order,
-    /// a tangency with the line `lines` holds for its pair, or at one
+    /// a tangency with the locus `loci` holds for its pair, or at one
     /// point where `points` holds the pair.
     pub(crate) fn of_rows(
         rows: &[crate::Coincidence],
-        lines: &std::collections::BTreeMap<(FaceKey, FaceKey), geom::Line<T>>,
+        loci: &std::collections::BTreeMap<(FaceKey, FaceKey), crate::rim_wedge::Locus<T>>,
         points: &[(FaceKey, FaceKey)],
     ) -> Vec<Self> {
         rows.iter()
@@ -1471,8 +1470,8 @@ impl<T: Real> GlueVerdict<T> {
                     b,
                     class,
                     margin: row.margin,
-                    line: match class {
-                        GlueClass::Tangent => lines.get(&(a, b)).copied(),
+                    locus: match class {
+                        GlueClass::Tangent => loci.get(&(a, b)).copied(),
                         GlueClass::Rest | GlueClass::Continuation | GlueClass::Junction => None,
                     },
                     point: class == GlueClass::Tangent && points.contains(&(a, b)),
@@ -1499,7 +1498,7 @@ pub(crate) enum GivenDecision<T: Real> {
         /// The margin the deciding operation read.
         margin: MarginDiag,
         /// The locus as it derived and placed it, or none for a rim.
-        line: Option<geom::Line<T>>,
+        locus: Option<crate::rim_wedge::Locus<T>>,
     },
     /// Distinct carriers tangent at one point ([`point_touch`]): the
     /// margin the deciding operation read. A fold step places the
@@ -2188,7 +2187,7 @@ pub(crate) struct VerifiedGlue<T: Real> {
     /// of each.
     pub(in crate::boolean) junction:
         std::collections::BTreeMap<(FaceKey, FaceKey), JunctionCert<T>>,
-    /// The verified tangencies whose line locus runs through both faces'
+    /// The verified tangencies whose locus runs through both faces'
     /// interiors: the reduction's face–face rows
     /// ([`OperandRecords::face_face`]).
     pub(crate) touches: Vec<GluedTouch>,
@@ -2198,9 +2197,9 @@ pub(crate) struct VerifiedGlue<T: Real> {
     /// [`Self::touches`] too.
     pub(in crate::boolean) point_touches:
         std::collections::BTreeMap<(FaceKey, FaceKey), point_touch::Where>,
-    /// The line each tangency verified along a line was decided along
-    /// ([`GlueVerdict`]).
-    pub(crate) lines: std::collections::BTreeMap<(FaceKey, FaceKey), geom::Line<T>>,
+    /// The curve each tangency verified along a line or a coaxial circle
+    /// was decided along ([`GlueVerdict`]).
+    pub(crate) loci: std::collections::BTreeMap<(FaceKey, FaceKey), crate::rim_wedge::Locus<T>>,
     /// The one-carrier pairs a margin decided, one row each in
     /// declaration order: a declaration's verification is a value
     /// decision, so its glue is recorded like any other
@@ -2216,7 +2215,7 @@ impl<T: Real> Default for VerifiedGlue<T> {
             junction: std::collections::BTreeMap::new(),
             touches: Vec::new(),
             point_touches: std::collections::BTreeMap::new(),
-            lines: std::collections::BTreeMap::new(),
+            loci: std::collections::BTreeMap::new(),
             coincidences: Vec::new(),
         }
     }
@@ -2301,9 +2300,10 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// without reading which side an off-carrier certificate holds.
     fn index(decls: &Glue<T>, verified: VerifiedGlue<T>) -> Self {
         // Both directions for a verified one-carrier pair (one carrier:
-        // each lies ON the other) and for a tangency along a line (the
-        // witness lane's kinds, plane × cylinder along a ruling and
-        // parallel cylinders, each lie in one closed side of the other —
+        // each lies ON the other) and for a tangency along a line or a
+        // coaxial circle (the witness lane's kinds, plane × cylinder along
+        // a ruling and parallel cylinders, and a coaxial pair tangent
+        // along a parallel, each lie in one closed side of the other —
         // the lane's own contract in `geom_brep::tangent_locus`). A
         // tangency along a rim gives each direction its kinds certify
         // ([`tangency_certifies_side`]). Which side an off-carrier
@@ -2321,9 +2321,9 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
                 let (x, y) = (tagged(Operand::A, fa), tagged(Operand::B, fb));
                 let (ka, kb) = cert.kinds;
                 [
-                    (cert.line || tangency_certifies_side(ka, kb))
+                    (cert.curve || tangency_certifies_side(ka, kb))
                         .then_some(((x, y), CoverSide::Unread)),
-                    (cert.line || tangency_certifies_side(kb, ka))
+                    (cert.curve || tangency_certifies_side(kb, ka))
                         .then_some(((y, x), CoverSide::Unread)),
                 ]
                 .into_iter()
@@ -2452,9 +2452,11 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     /// **The locus the (operand-tagged) pair was glued `Tangent` along**,
     /// as a carrier: every point where the two faces' carriers meet, each
     /// carrier in one closed side of the other ([`Self::cover`]), so an
-    /// edge on one meets the other exactly where it meets this curve. A
-    /// line today (a plane and a cylinder, or two parallel cylinders,
-    /// meet along their tangent ruling alone). Exactly, not within the
+    /// edge on one meets the other exactly where it meets this curve: a
+    /// line (a plane and a cylinder, or two parallel cylinders, meet along
+    /// their tangent ruling alone) or a circle (coaxial surfaces of
+    /// revolution meet where their meridian profiles touch, once, swept
+    /// about the axis, [`geom_brep::coaxial_tangent`]). Exactly, not within the
     /// band: the carriers part to second order beside the curve, so a
     /// residual the band reads zero holds over a strip about it, which a
     /// reader of this curve leaves to the band's own readings. `None`
@@ -2468,8 +2470,8 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
         f2: FaceKey,
     ) -> Option<geom::Curve3<T>> {
         Self::key(o1, f1, o2, f2)
-            .and_then(|k| self.verified.lines.get(&k))
-            .map(|&line| geom::Curve3::Line(line))
+            .and_then(|k| self.verified.loci.get(&k))
+            .map(|locus| locus.curve())
     }
 
     /// The rim the (operand-tagged) pair was glued on as a junction, if
@@ -2844,7 +2846,8 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     pub(crate) glued: Vec<(u32, u32)>,
     /// The line each glued tangency verified along a line was decided
     /// along, by its pair in operand keys ([`GlueVerdict::of_rows`]).
-    pub(crate) tangent_lines: std::collections::BTreeMap<(FaceKey, FaceKey), geom::Line<T>>,
+    pub(crate) tangent_loci:
+        std::collections::BTreeMap<(FaceKey, FaceKey), crate::rim_wedge::Locus<T>>,
     /// Each pair of pierces one ring serves, decided one point
     /// ([`RingTie`]).
     pub(crate) ring_ties: Vec<RingTie>,
@@ -7863,7 +7866,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         unread_partners,
         coincidences,
         glued,
-        tangent_lines: declared.verified.lines.clone(),
+        tangent_loci: declared.verified.loci.clone(),
         pending,
         sections: declared.sections,
     })
@@ -8142,16 +8145,16 @@ fn verify_glued_contacts<T: Decide>(
         let (fa, fb) = (pair.a, pair.b);
         match pair.decided() {
             Some(Glued::Tangent(tangency)) => {
-                if let (Some(line), Some(both)) = (tangency.line, tangency.overlap) {
+                if let (Some(locus), Some(both)) = (tangency.curve, tangency.overlap) {
                     record_touch(
                         &mut verified,
                         [(a, fa), (b, fb)],
                         tangency.kinds,
-                        (line, both),
+                        (locus, both),
                         tangency.margin,
                         band,
                     )?;
-                    verified.lines.insert((fa, fb), line);
+                    verified.loci.insert((fa, fb), locus);
                 }
                 verified
                     .coincidences
@@ -8160,7 +8163,7 @@ fn verify_glued_contacts<T: Decide>(
                     (fa, fb),
                     TangentCert {
                         kinds: tangency.kinds,
-                        line: matches!(tangency.locus, crate::rim_wedge::Locus::Line(_)),
+                        curve: tangency.curve.is_some(),
                     },
                 );
             }
@@ -8213,7 +8216,7 @@ impl<T: Real> VerifiedGlue<T> {
     }
 }
 
-/// **A glued tangency's touch**, where its line runs through both faces'
+/// **A glued tangency's touch**, where its locus runs through both faces'
 /// interiors ([`locus_through_both_faces`], over where the faces' extents
 /// along it meet): a face–face row ([`VerifiedGlue::touches`]) citing the
 /// tangency's row, the next one recorded, on `margin`. Whether it does.
@@ -8221,13 +8224,13 @@ fn record_touch<T: Decide>(
     verified: &mut VerifiedGlue<T>,
     [(a, fa), (b, fb)]: [(&Body<T>, FaceKey); 2],
     kinds: (geom::SurfaceKind, geom::SurfaceKind),
-    (line, overlap): (geom::Line<T>, (T, T)),
+    (locus, overlap): (crate::rim_wedge::Locus<T>, (T, T)),
     margin: MarginDiag,
     band: Band,
 ) -> Result<bool, BooleanError> {
     let through = locus_through_both_faces(
         [(a, fa, Operand::A, kinds.0), (b, fb, Operand::B, kinds.1)],
-        &geom::Curve3::Line(line),
+        &locus.curve(),
         overlap,
         DeclarationRead::Spent(GlueClass::Tangent),
         band,
@@ -8279,14 +8282,19 @@ fn given_verdicts<T: Decide>(
             .given()
             .ok_or(invariant("a given pair carries no decision"))?
         {
-            GivenDecision::Tangent { margin, line } => {
+            GivenDecision::Tangent { margin, locus } => {
                 let kinds = (kind(a, fa), kind(b, fb));
-                // The step's own faces' extents along the given line, and a
-                // row only beside the touch: the line is the deciding
+                // The step's own faces' extents along the given locus, and a
+                // row only beside the touch: the locus is the deciding
                 // operation's, and the step decides nothing of the carriers.
-                if let Some(line) = line {
-                    let (_, overlap) = witness_span(a, fa, b, fb, &line, band)?;
-                    let touch = (line, overlap);
+                if let Some(locus) = locus {
+                    let overlap = match locus {
+                        crate::rim_wedge::Locus::Line(line) => {
+                            witness_span(a, fa, b, fb, &line, band)?.1
+                        }
+                        crate::rim_wedge::Locus::Rim(_) => crate::rim_wedge::Locus::<T>::period(),
+                    };
+                    let touch = (locus, overlap);
                     if record_touch(
                         &mut verified,
                         [(a, fa), (b, fb)],
@@ -8296,14 +8304,14 @@ fn given_verdicts<T: Decide>(
                         band,
                     )? {
                         verified.coincidences.push(tangent_row(fa, fb, margin));
-                        verified.lines.insert((fa, fb), line);
+                        verified.loci.insert((fa, fb), locus);
                     }
                 }
                 verified.tangent.insert(
                     (fa, fb),
                     TangentCert {
                         kinds,
-                        line: line.is_some(),
+                        curve: locus.is_some(),
                     },
                 );
             }
@@ -8479,17 +8487,21 @@ pub enum JunctionEndGap {
 pub(crate) struct Tangency<T: Real> {
     /// The two carriers' kinds, A's first.
     pub(crate) kinds: (geom::SurfaceKind, geom::SurfaceKind),
-    /// The locus the pair was verified along.
-    pub(crate) locus: crate::rim_wedge::Locus<T>,
     /// The margin that decided the touch (the pair's separation along
     /// the witness, `contact_verify`'s `contact_tangent_touch`),
     /// standing jointly for the locus it was read along (the line's gap,
     /// or the shared rim's identity).
     pub(crate) margin: MarginDiag,
-    /// The line locus as decided, to be handed on; none along a rim.
-    pub(crate) line: Option<geom::Line<T>>,
-    /// Where both faces' extents along the line meet; none along a rim.
+    /// The locus as decided, to be handed on: the witness lane's line or
+    /// a coaxial pair's circle; none along a rim both faces end on.
+    pub(crate) curve: Option<crate::rim_wedge::Locus<T>>,
+    /// Where both faces' extents along the locus meet (a circle's whole
+    /// turn); none along a rim.
     pub(crate) overlap: Option<(T, T)>,
+    /// The radius a coaxial circle's carriers part at across it, read
+    /// from above ([`geom_brep::CoaxialTangent::parting`]); none along a
+    /// line or a rim.
+    pub(in crate::boolean) parting: Option<T>,
 }
 
 /// What [`GluedPairs`] keeps of a glued rim junction: its carriers'
@@ -8509,14 +8521,15 @@ pub(in crate::boolean) struct JunctionCert<T: Real> {
 }
 
 /// What [`GluedPairs`] keeps of a glued tangency: its carriers' kinds
-/// and whether its locus is a line, which is what the one-sided cover
-/// reads.
+/// and whether its locus is a line or a coaxial circle the section
+/// reading certifies, which is what the one-sided cover reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TangentCert {
     /// The two carriers' kinds, A's first.
     pub(crate) kinds: (geom::SurfaceKind, geom::SurfaceKind),
-    /// The locus is a line from the witness lane, not a rim.
-    pub(crate) line: bool,
+    /// The locus is the witness lane's line or a coaxial pair's circle
+    /// ([`crate::rim_wedge::Locus`]), not a rim both faces end on.
+    pub(crate) curve: bool,
 }
 
 /// **The closed-form tangent line of two faces' carriers** (DEV-1,
@@ -8585,19 +8598,20 @@ pub(crate) enum RestTangent<T: Real> {
     /// so their interiors do not meet along it.
     Apart,
     /// The two carriers derive no closed-form tangent line
-    /// ([`geom_brep::TangentLocusError::Unsupported`]): the pair is
-    /// outside the line lane.
-    NoLine,
+    /// ([`geom_brep::TangentLocusError::Unsupported`]) and no coaxial
+    /// circle ([`geom_brep::coaxial_tangent`]): the pair is outside the
+    /// locus lane.
+    NoLocus,
     /// The two carriers are definitely not tangent
     /// ([`geom_brep::TangentLocusError::NotTangent`]): what the census
     /// reads against a record ([`crate::ContactVerdict::NotTangent`]).
     NotTangent(crate::contact::ContactVerdict),
-    /// The faces' extents along the line meet over `overlap`; whether
-    /// the line lies in the two faces there is the caller's to read
-    /// ([`rest_line_in_both_faces`]), and only then whether the table
-    /// holds along it ([`tangent_table_at_rest`]).
-    Line {
-        /// The tangent line.
+    /// The faces' extents along the locus meet over `overlap` (a coaxial
+    /// circle's whole turn); whether the locus lies in the two faces there
+    /// is the caller's to read ([`rest_line_in_both_faces`]), and only then
+    /// whether the table holds along it ([`tangent_table_at_rest`]).
+    Locus {
+        /// The tangent line, or a coaxial pair's tangent circle.
         carrier: geom::Curve3<T>,
         /// The parameter span both faces' extents hold.
         overlap: (T, T),
@@ -8651,7 +8665,7 @@ pub(crate) fn tangent_pair_at_rest<T: Decide>(
             ));
         }
         Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
-            return Ok(RestTangent::NoLine);
+            return coaxial_pair_at_rest(body, (fa, sa), (fb, sb), band);
         }
     };
     let (t0, t1) = line.overlap;
@@ -8660,10 +8674,38 @@ pub(crate) fn tangent_pair_at_rest<T: Decide>(
         Ok(false) => return Ok(RestTangent::Apart),
         Err(diag) => return Err(ContactRefusal::Escalated { diag }),
     }
-    Ok(RestTangent::Line {
+    Ok(RestTangent::Locus {
         carrier: line.carrier,
         overlap: line.overlap,
     })
+}
+
+/// [`tangent_pair_at_rest`] of a pair outside the witness lane's line:
+/// the circle a coaxial pair's pose reading certifies
+/// ([`coaxial_circle`]), over its whole turn, or no locus.
+fn coaxial_pair_at_rest<T: Decide>(
+    body: &Body<T>,
+    (fa, sa): (FaceKey, &geom::Surface<T>),
+    (fb, sb): (FaceKey, &geom::Surface<T>),
+    band: Band,
+) -> Result<RestTangent<T>, crate::contact::ContactRefusal> {
+    use crate::contact::ContactRefusal;
+    let unread = ContactRefusal::NotCertifiable {
+        what: "a face of the face-face record has no extent to read",
+        reach: crate::contact::ContactReach::Unread,
+    };
+    match coaxial_circle((body, fa, sa), (body, fb, sb), band).map_err(|_| unread)? {
+        Ok(Some((circle, ..))) => Ok(RestTangent::Locus {
+            carrier: geom::Curve3::Circle(circle),
+            overlap: crate::rim_wedge::Locus::<T>::period(),
+        }),
+        Ok(None) => Ok(RestTangent::NoLocus),
+        Err(geom_brep::SectionError::Escalated(diag)) => Err(ContactRefusal::Escalated { diag }),
+        Err(_) => Err(ContactRefusal::NotCertifiable {
+            what: "a face-face record's coaxial pose did not read",
+            reach: crate::contact::ContactReach::Unread,
+        }),
+    }
 }
 
 /// A face of a face–face record on two carriers, a face of `body` a
@@ -8686,7 +8728,7 @@ pub(crate) struct RestLineInBothFaces<'b, T: Real> {
 }
 
 /// [`line_through_both_faces`] for a face–face record's line at rest
-/// ([`RestTangent::Line`]): `Some` where the line runs through both
+/// ([`RestTangent::Locus`]): `Some` where the line runs through both
 /// faces' interiors, `None` where it does not.
 ///
 /// # Errors
@@ -8783,8 +8825,11 @@ pub(in crate::boolean) struct GluedJunction<T: Real> {
 ///    derives ([`geom_brep::tangent_locus`]: plane×cylinder along a
 ///    ruling, parallel cylinders); a definitely-apart or crossing pair
 ///    is not tangent. Elsewhere, the rim circle the two faces both end
-///    on ([`crate::rim_wedge::shared_rim`]); with neither the pair is
-///    [`TangencyFailure::Unsupported`].
+///    on ([`crate::rim_wedge::shared_rim`]); where there is none, the
+///    circle a coaxial pair's pose reading certifies
+///    ([`geom_brep::coaxial_tangent`]), read over its whole turn and
+///    routed by no wedge, since the op reads what it leaves there; with
+///    none of the three the pair is [`TangencyFailure::Unsupported`].
 /// 2. **A rim's junction** ([`junction_of`]), tried first on a rim: the
 ///    routing's wedge π with the faces leaving on opposite sides, each
 ///    operand's own rim edge a convex crease. It reads the routing's
@@ -8822,34 +8867,22 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     let (sb, sense_b) = glued_face(b, fb, Operand::B).map_err(Refused)?;
     let kinds = (sa.kind(), sb.kind());
     // 1. The witness locus.
-    let (carrier, t0, t1, locus, located, overlap, routing) =
+    let mut parting = None;
+    let (carrier, t0, t1, rimmed, located, overlap) =
         match tangent_line((a, fa, &sa), (b, fb, &sb), band).map_err(Refused)? {
             Ok(line) => {
-                // The tangent line runs along a cylinder's stored axis
-                // (`geom_brep::tangent_locus`: the parallel pair's or the
-                // ruled pair's), nonzero at rest by tier 3's check 1, so it
-                // normalizes with no decision.
-                let locus = match line.carrier {
-                    geom::Curve3::Line(geom::Line { origin, dir }) => {
-                        crate::rim_wedge::Locus::Line(geom::Line {
-                            origin,
-                            dir: UnitVec3::squared(dir.get()),
-                        })
-                    }
-                    _ => {
-                        return Err(Refused(BooleanError::ClassificationInvariant {
-                            what: "the glue door: a tangent line's carrier is not a line",
-                        }));
-                    }
-                };
+                if line.carrier.as_line().is_none() {
+                    return Err(Refused(BooleanError::ClassificationInvariant {
+                        what: "the glue door: a tangent line's carrier is not a line",
+                    }));
+                }
                 (
                     line.carrier,
                     line.span.0,
                     line.span.1,
-                    locus,
+                    None,
                     line.gap,
                     Some(line.overlap),
-                    None,
                 )
             }
             Err(geom_brep::TangentLocusError::Escalated(diag)) => {
@@ -8864,26 +8897,43 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                 // An UNDECIDABLE rim identity escalates typed rather than
                 // reading as "no rim here": only the second means the
                 // geometry was examined and cleared.
-                let (rim, identity) = crate::rim_wedge::shared_rim(a, fa, b, fb, band)
-                    .map_err(|diag| Refused(BooleanError::coincidence(Coincide::Rim, read, diag)))?
-                    .ok_or(Unsupported)?;
-                // 2. The junction, which only adds a glue.
-                let routing = rim_routing((a, fa, &sa, sense_a), (b, fb, &sb, sense_b), rim, band);
-                let faces = [(fa, &sa), (fb, &sb)];
-                if let Some(junction) = junction_of(a, b, faces, rim, &routing, identity, band) {
-                    return Ok(DistinctGlue::Junction(junction));
+                let rim = crate::rim_wedge::shared_rim(a, fa, b, fb, band).map_err(|diag| {
+                    Refused(BooleanError::coincidence(Coincide::Rim, read, diag))
+                })?;
+                match rim {
+                    None => {
+                        // No rim both faces end on: the pair's section reading
+                        // certifies a coaxial tangency's circle, read over its
+                        // whole turn. Whether the door glues it is its guard's
+                        // (`glue::decided_glue`).
+                        let tangent = coaxial_circle_typed((a, fa, &sa), (b, fb, &sb), read, band)
+                            .map_err(Refused)?
+                            .ok_or(Unsupported)?;
+                        let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
+                        parting = tangent.2;
+                        (
+                            geom::Curve3::Circle(tangent.0),
+                            t0,
+                            t1,
+                            None,
+                            tangent.1,
+                            Some((t0, t1)),
+                        )
+                    }
+                    Some((rim, identity)) => {
+                        // 2. The junction, which only adds a glue.
+                        let routing =
+                            rim_routing((a, fa, &sa, sense_a), (b, fb, &sb, sense_b), rim, band);
+                        let faces = [(fa, &sa), (fb, &sb)];
+                        if let Some(junction) =
+                            junction_of(a, b, faces, rim, &routing, identity, band)
+                        {
+                            return Ok(DistinctGlue::Junction(junction));
+                        }
+                        let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
+                        (rim.circle(), t0, t1, Some((rim, routing)), identity, None)
+                    }
                 }
-                (
-                    rim.circle(),
-                    T::zero(),
-                    // The rim's whole turn, its circle's period, read where
-                    // rim_wedge reads it.
-                    geom::conic_period::<T>().length(),
-                    crate::rim_wedge::Locus::Rim(rim),
-                    identity,
-                    None,
-                    Some(routing),
-                )
             }
         };
     // 3. The tangency table along the witness.
@@ -8895,11 +8945,11 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     // overlap the Boolean does not build: a definite reading that renames
     // the table's in-band one, whose escalation the outcome then no longer
     // rests on. Where it is not, the readings that asked are superseded.
-    let unbuilt = match (&verdict, locus, &routing) {
-        (TangentVerdict::InBand(diag), crate::rim_wedge::Locus::Rim(rim), Some(routing)) => {
+    let unbuilt = match (&verdict, &rimmed) {
+        (TangentVerdict::InBand(diag), Some((rim, routing))) => {
             let (unbuilt, asked) = geom_core::k_stats::detached(|| {
                 contact_verify::bend_changes_sign(diag, &sa, &sb, &carrier, t0, t1, band)
-                    && nested_rim(a, fa, b, fb, rim, routing, band)
+                    && nested_rim(a, fa, b, fb, *rim, routing, band)
             });
             if unbuilt {
                 geom_core::k_stats::splice(asked);
@@ -8960,16 +9010,93 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
             return Err(Unsupported);
         }
     };
-    if let (crate::rim_wedge::Locus::Rim(rim), Some(routing)) = (locus, routing) {
-        route_rim((a, fa, &sa), (b, fb, &sb), rim, routing, read, band)?;
-    }
+    let curve = match (&carrier, &rimmed) {
+        (_, Some((rim, routing))) => {
+            route_rim((a, fa, &sa), (b, fb, &sb), *rim, *routing, read, band)?;
+            None
+        }
+        (geom::Curve3::Line(line), None) => Some(crate::rim_wedge::Locus::Line(*line)),
+        (geom::Curve3::Circle(circle), None) => Some(crate::rim_wedge::Locus::Rim(
+            crate::rim_wedge::Rim::of_circle(circle),
+        )),
+        (_, None) => {
+            return Err(Refused(BooleanError::ClassificationInvariant {
+                what: "the glue door: a tangency's locus is neither a rim, a line nor a circle",
+            }));
+        }
+    };
     Ok(DistinctGlue::Tangent(Tangency {
         kinds,
-        locus,
         margin,
-        line: carrier.as_line(),
+        curve,
         overlap,
+        parting,
     }))
+}
+
+/// A coaxial tangency's circle, the margins that decided it and the
+/// radius its carriers part at across it
+/// ([`geom_brep::CoaxialTangent::parting`]), where the pose reading gives
+/// one ([`coaxial_circle`]).
+type CoaxialCircle<T> = Option<(geom::Circle<T>, MarginDiag, Option<T>)>;
+
+/// **The coaxial circle two faces' carriers are tangent along**
+/// ([`geom_brep::coaxial_tangent`], read at the pair's consumed extent),
+/// with the margins that decided it; `None` for a pair the pose reading
+/// gives no tangent circle.
+///
+/// # Errors
+///
+/// The outer [`BooleanError`] where a face's extent cannot be read; the
+/// inner [`geom_brep::SectionError`], the pose reading's refusal.
+pub(in crate::boolean) fn coaxial_circle<T: Decide>(
+    (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
+    (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
+    band: Band,
+) -> Result<Result<CoaxialCircle<T>, geom_brep::SectionError>, BooleanError> {
+    let reach = carrier_pair::pair_extent(a, fa, b, fb, band)
+        .map_err(unreadable_extent)?
+        .reach;
+    Ok(
+        match geom_brep::coaxial_tangent(sa, sb, reach.lever(), band) {
+            Ok(Some(geom_brep::CoaxialTangent {
+                circle: geom::Curve3::Circle(circle),
+                margin,
+                parting,
+            })) => Ok(Some((circle, margin, parting))),
+            Ok(Some(_)) => {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "a coaxial tangency's locus is not a circle",
+                });
+            }
+            Ok(None) => Ok(None),
+            Err(e) => Err(e),
+        },
+    )
+}
+
+/// [`coaxial_circle`] as the glue door reads it: a row in band is a
+/// coincidence in band, and any other refusal of the pose reading a
+/// limit.
+///
+/// # Errors
+///
+/// That refusal, typed.
+fn coaxial_circle_typed<T: Decide>(
+    a: (&Body<T>, FaceKey, &geom::Surface<T>),
+    b: (&Body<T>, FaceKey, &geom::Surface<T>),
+    read: DeclarationRead,
+    band: Band,
+) -> Result<CoaxialCircle<T>, BooleanError> {
+    match coaxial_circle(a, b, band)? {
+        Ok(circle) => Ok(circle),
+        Err(geom_brep::SectionError::Escalated(diag)) => Err(BooleanError::coincidence(
+            Coincide::TangentLocus,
+            read,
+            diag,
+        )),
+        Err(_) => Err(BooleanError::TangencyUnsupported),
+    }
 }
 
 /// **Whether two faces sharing `rim` make a nested touch there**: the

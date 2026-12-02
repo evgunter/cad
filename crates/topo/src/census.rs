@@ -2375,8 +2375,8 @@ fn pair_contact<T: Decide>(
     }
     // A point touch on the point lane's own carriers ([`point::face_face`]):
     // a sphere and a plane, or two spheres. A sphere against any other
-    // carrier (a ball seated in a bore meets it along a circle) is the
-    // line lane's, which derives no line for it.
+    // carrier is the locus lane's, whose coaxial circle this reading has
+    // no contact for: only a line is one.
     let kind = |f: FaceKey| body.face(f).and_then(|d| Some(d.surface().ok()?.kind()));
     match (kind(fx), kind(fy)) {
         (
@@ -2389,7 +2389,7 @@ fn pair_contact<T: Decide>(
         _ => {}
     }
     match crate::boolean::tangent_pair_at_rest(body, fx, fy, band) {
-        Ok(crate::boolean::RestTangent::Line {
+        Ok(crate::boolean::RestTangent::Locus {
             carrier: geom::Curve3::Line(geom::Line { dir, .. }),
             ..
         }) => Some(PairContact::Line(dir.get().normalize())),
@@ -2415,6 +2415,13 @@ fn pair_contact<T: Decide>(
 /// answering its own question, not the snapshot's.
 pub(crate) fn edge_is_line<T: Real>(body: &Body<T>, ek: crate::entity::EdgeKey) -> bool {
     edge_line(body, ek).is_some()
+}
+
+/// **Whether an edge is a circle**: its stored carrier is one.
+pub(crate) fn edge_is_circle<T: Real>(body: &Body<T>, ek: crate::entity::EdgeKey) -> bool {
+    body.edge(ek)
+        .and_then(|edge| edge.certified())
+        .is_some_and(|curve| curve.carrier().as_circle().is_some())
 }
 
 /// **Whether a face's boundary is lines alone**: `Some(lone)` where every
@@ -7502,7 +7509,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
 ) {
     use crate::contact::{TangentRow, TangentRuling, TangentVerdict};
     let (carrier, overlap) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
-        Ok(crate::boolean::RestTangent::Line { carrier, overlap }) => (carrier, overlap),
+        Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) => (carrier, overlap),
         Ok(_) => return,
         Err(refusal) => {
             errors.push(pair_lane_refused(a, b, refusal));
@@ -11506,19 +11513,20 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             errors.push(stale);
             return;
         }
-        Ok(crate::boolean::RestTangent::Line { carrier, overlap }) => (carrier, overlap),
+        Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) => (carrier, overlap),
         Ok(crate::boolean::RestTangent::NotTangent(verdict)) => {
             errors.push(contradicted(verdict));
             return;
         }
-        Ok(crate::boolean::RestTangent::NoLine) => {
+        Ok(crate::boolean::RestTangent::NoLocus) => {
             errors.push(pair_lane_refused(
                 a,
                 b,
                 crate::contact::ContactRefusal::NotCertifiable {
                     what: "a face-face record on two carriers with no closed-form tangent locus \
-                           (the locus holds a plane along a cylinder's ruling and two parallel \
-                           cylinders, and this pair is neither)",
+                           (the locus holds a plane along a cylinder's ruling, two parallel \
+                           cylinders and a coaxial pair tangent along a circle, and this pair is \
+                           none of them)",
                     reach: crate::contact::ContactReach::NoLane,
                 },
             ));
@@ -20925,7 +20933,7 @@ mod two_carrier_records {
             let r = rig(&outline, (-1.0, 5.0), (-0.5, 0.5));
             let b = Band::linear(Tol::witness()).unwrap();
             let line = crate::boolean::tangent_pair_at_rest(&r.body, r.wall, r.top, b);
-            let Ok(crate::boolean::RestTangent::Line { carrier, overlap }) = line else {
+            let Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) = line else {
                 unreachable!("the sheet and the plate derive their tangent line");
             };
             let held = core::cell::Cell::new(0);
@@ -20961,7 +20969,7 @@ mod two_carrier_records {
             );
             let b = Band::linear(Tol::witness()).unwrap();
             let line = crate::boolean::tangent_pair_at_rest(&r.body, r.wall, r.top, b);
-            let Ok(crate::boolean::RestTangent::Line { carrier, overlap }) = line else {
+            let Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) = line else {
                 unreachable!("the sheet and the plate derive their tangent line");
             };
             let read = crate::boolean::line_through_both_faces(
@@ -21174,11 +21182,11 @@ mod two_carrier_records {
                 let b = Band::linear(tol).unwrap();
                 let line = crate::boolean::tangent_pair_at_rest(&body, wall, cap, b);
                 let desc = match &line {
-                    Ok(crate::boolean::RestTangent::Line { overlap, .. }) => {
-                        format!("Line overlap {overlap:?}")
+                    Ok(crate::boolean::RestTangent::Locus { overlap, .. }) => {
+                        format!("Locus overlap {overlap:?}")
                     }
                     Ok(crate::boolean::RestTangent::Apart) => "Apart".to_owned(),
-                    Ok(crate::boolean::RestTangent::NoLine) => "NoLine".to_owned(),
+                    Ok(crate::boolean::RestTangent::NoLocus) => "NoLocus".to_owned(),
                     Ok(crate::boolean::RestTangent::NotTangent(verdict)) => {
                         format!("NotTangent {verdict:?}")
                     }
