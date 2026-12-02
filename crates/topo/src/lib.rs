@@ -315,11 +315,19 @@ mod test_support_impl;
 // separates it from `fixtures`.
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
 mod test_support_fixtures;
 // The holes-meeting-at-a-vertex fixture geometry and its corner check,
 // shared with editor-core's rows over the same bodies.
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
 mod test_support_meeting;
 // The n-ary union's holdings read back for a row, and the rejoin
 // oracle, shared with sweep's rows over curved members.
@@ -359,6 +367,9 @@ pub mod test_support {
 
     use crate::body::Body;
 
+    #[cfg(any(test, feature = "test-support"))]
+    pub use crate::validate::unconfirmed;
+
     /// **Whether each pose of a sphere face holds `point` in the extent
     /// it grants**: one entry per pose about an off-axis circle of the
     /// face, `None` where that pose grants none. `None` overall where the
@@ -388,20 +399,30 @@ pub mod test_support {
 
     /// **The resolution the suites' pinned numbers are stated at**:
     /// [`crate::Settle::Resolution`] of 1024·ε of mean boundary
-    /// displacement. A test that reads a volume or an area as a number,
-    /// against a closed form or a pin, measures through this: its
-    /// tolerances and pins were set where every face met 1024·ε, and a
-    /// face that converges within the work wall keeps its bits under it.
-    /// A test whose assertion needs another width states that one.
+    /// displacement over the measured surface, asked within
+    /// [`pinned_budget`]. A test that reads a volume or an area as a
+    /// number, against a closed form or a pin, measures through this. A
+    /// test whose assertion needs another width states that one.
     #[must_use]
-    pub fn pinned_resolution<T: Real>(tol: geom_core::Tol) -> crate::Settle<T> {
+    pub fn pinned_resolution<T: Real>(tol: geom_core::Tol) -> crate::Question<T> {
         resolution(pinned_len(tol))
     }
 
-    /// [`crate::Settle::Resolution`] of `meters`: the width a row states.
+    /// [`crate::Settle::Resolution`] of `meters` within [`pinned_budget`]:
+    /// the width a row states.
     #[must_use]
-    pub fn resolution<T: Real>(meters: f64) -> crate::Settle<T> {
-        crate::Settle::Resolution(quantity::Length::from_meters(meters))
+    pub fn resolution<T: Real>(meters: f64) -> crate::Question<T> {
+        crate::Settle::Resolution(quantity::Length::from_meters(meters)).within(pinned_budget())
+    }
+
+    /// **The budget the suites' questions are asked within**: the kernel's
+    /// own questions' constant (`geom_brep::props::quad::KERNEL_QUESTION_WORK`),
+    /// so a suite's row spends what the validity gate may, however large
+    /// its body's reading. A row whose subject is the public form, a
+    /// multiple of the reading, states one ([`crate::Budget::readings`]).
+    #[must_use]
+    pub fn pinned_budget() -> crate::Budget {
+        crate::Budget::work(geom_brep::props::quad::KERNEL_QUESTION_WORK)
     }
 
     /// **`body`'s volume and area as numbers met at
@@ -438,8 +459,7 @@ pub mod test_support {
         tol: geom_core::Tol,
         resolution: f64,
     ) -> crate::MassProperties<f64> {
-        let settle = crate::Settle::Resolution(quantity::Length::from_meters(resolution));
-        match crate::mass_properties(body, tol, settle) {
+        match crate::mass_properties(body, tol, self::resolution(resolution)) {
             Ok(measured) => match measured.met() {
                 Ok(enclosure) => enclosure,
                 Err(unmet) => panic!("{what}: {unmet}"),
@@ -838,7 +858,7 @@ pub mod test_support {
         #[allow(clippy::panic)]
         #[track_caller]
         fn finished(self, what: &str, tol: geom_core::Tol) -> T::Finished {
-            match T::finish(self, tol) {
+            match T::finish(crate::Built::of(self), tol) {
                 Ok(body) => body,
                 Err(e) => panic!("{what} is not a finished body: {e:?}"),
             }
@@ -904,7 +924,7 @@ pub mod test_support {
         body: &Body<T>,
         tol: geom_core::Tol,
     ) -> Result<(), Vec<crate::ValidationError>> {
-        crate::finish(body.clone(), tol)
+        crate::finish(crate::Built::of(body.clone()), tol)
             .map(drop)
             .map_err(|e| e.as_slice().to_vec())
     }
@@ -1005,6 +1025,17 @@ pub mod test_support {
     }
     pub use crate::test_support_samples::{arc_end_clear_of_corners, validation_error_samples};
 
+    pub use crate::props::{CellReader, CellWalk, walk_cell_faces};
+
+    /// **The validity gate's own sign predicate** (check 7's
+    /// `PLUS_V_SIGN`), for a row that asks a body's sign as a question
+    /// with a budget of its own, as the gate asks it within the kernel's
+    /// constant.
+    #[must_use]
+    pub fn gate_sign<T: Real>() -> crate::Settle<T> {
+        crate::Settle::Sign(crate::validate::PLUS_V_SIGN)
+    }
+
     /// Runs `f` with every boolean on this thread taking its vertex
     /// pairs, and each pair's crossing records, in reverse order, and
     /// returns how many reductions inside [`ops_under_test`] held two
@@ -1022,7 +1053,7 @@ pub mod test_support {
 
     /// **The measurement door** ([`crate::props::measure_to`]) over every
     /// face of `body`, measured and certified through the certified lane,
-    /// under `settle`: why it stopped and the enclosure it reached, or the
+    /// under `settle` within [`pinned_budget`]: why it stopped and the enclosure it reached, or the
     /// refusal's text: [`crate::mass_properties`] over a body tier 3 has
     /// not admitted, read as its stop and volume enclosure.
     ///
@@ -1037,7 +1068,8 @@ pub mod test_support {
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
         let lane = Some(crate::props::QuadLane::certified());
         let faces = crate::query::all_faces(body);
-        crate::props::measure_to(body, &faces, band, tol, (lane, lane), settle)
+        let question = settle.within(pinned_budget());
+        crate::props::measure_to(body, &faces, band, tol, (lane, lane), question)
             .map(|(stop, certificate)| (stop, certificate.enclosure()))
             .map_err(|refusal| format!("{refusal:?}"))
     }
@@ -1570,16 +1602,17 @@ pub use boolean::{
     HeldRefusal, Holdings, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided,
     JudgedRow, JunctionEndGap, LeverArm, LineUnread, LineWedgeFault, MemberFace, MemberInputs,
     NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun,
-    NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandKeys, OperandRecords,
-    OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread, PierceRingRecord, Placed,
-    PlacedBooleanError, ReductionContacts, RefusedRow, SectionUnbuilt, SectorRead, SectorRung,
-    SelfCheck, SettleError, Settler, Settling, SharedStarts, ShellOrientation, SideCode,
-    SlitFaceGap, SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces,
-    ToolFuseRefusal, TorusConvention, UncutFace, UnreadPartner, VfContact, VoidContainment,
-    VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung, boolean_op_with,
-    boolean_placed, boolean_reduce, decision_words, flush_pair_relation, insert_void, insert_voids,
-    intersect, is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge,
-    nary_boolean, nary_boolean_apart, nary_placed, overlap, subtract, tangent_pair_relation, union,
+    NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandKeys,
+    OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
+    PierceRingRecord, Placed, PlacedBooleanError, ReductionContacts, RefusedRow, SectionUnbuilt,
+    SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedStarts,
+    ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
+    SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TorusConvention, UncutFace,
+    UnreadPartner, VfContact, VoidContainment, VoidEvidence, VoidInsertError, VoidInserted,
+    VvContact, WallRung, boolean_op_with, boolean_placed, boolean_reduce, decision_words,
+    flush_pair_relation, insert_void, insert_voids, intersect, is_conventional_vertex, join_covers,
+    joinable_vertices, joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed,
+    overlap, subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -1615,14 +1648,16 @@ pub use chart_window::face_azimuth_window_traces;
 // vocabulary always, the door on the boolean sweep's terms.
 pub use census::{
     CensusStrategy, CensusTrace, FlushAtRest, RecordedAtRest, census_cell_solid,
-    census_contact_row, census_entity_solid, census_interference_solids, census_rest_decision,
-    census_uncleared_solids, line_segments_meet, line_segments_overlap, record_at_rest,
+    census_contact_row, census_entity_solid, census_finding_solids, census_interference_solids,
+    census_rest_decision, census_uncleared_solids, line_segments_meet, line_segments_overlap,
+    record_at_rest,
 };
 #[cfg(feature = "sweep-testing")]
 pub use census::{census_traces, census_traces_planted};
 pub use contact::{
-    CONTACT_RECOURSE, ContactFinding, ContactPair, ContactRefusal, ContactVerdict, GlueClass,
-    RestRow, RestRuling, RestVerdict, TangentRow, TangentRuling, TangentVerdict, Uncertified,
+    CONTACT_RECOURSE, ContactFinding, ContactPair, ContactReach, ContactRefusal, ContactVerdict,
+    GlueClass, RestRow, RestRuling, RestVerdict, TangentRow, TangentRuling, TangentVerdict,
+    UNREAD_CONTACT_RECOURSE, Uncertified,
 };
 pub use entity::{
     Edge, EdgeKey, EntityId, Face, FaceKey, GeomRef, HalfEdge, HalfEdgeKey, Loop, LoopBoundary,
@@ -1702,11 +1737,11 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
     pcurves::mint_pcurves_of(body, faces, tol)
 }
 pub use props::{
-    AtRestPolicy, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError, QuadLane,
-    QuadLaneOf, RoleNames, Settle, SettleVerdict, ShellClassification, ShellClassifyError,
-    ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, SignNames,
-    Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of, classify_shells_structural,
-    mass_properties, mass_properties_structural,
+    AtRestPolicy, Budget, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError,
+    QuadLane, QuadLaneOf, Question, RoleNames, Settle, SettleVerdict, ShellClassification,
+    ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate,
+    SignLimit, SignNames, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
+    classify_shells_structural, mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle};
 // The query VOCABULARY rides at the root like every other type;
@@ -1715,17 +1750,17 @@ pub use provenance::{Provenance, SplitLineageCycle};
 pub use carve::{CarveError, NotOneSolid};
 pub use chord_join::{
     ApexSectionReading, ConicCrossingsCase, JoinError, OrderDecision, SectionEndReading,
-    SectionPinMiss,
+    SectionPinMiss, TangentArc,
 };
 pub use face_boxes::{FaceBox, FaceBoxes};
 #[cfg(debug_assertions)]
 pub use finish::finishes_on_this_thread;
 pub use finish::{
-    Completed, FindingFamily, FinishedBody, HeldKind, LeafBody, MoveError, NotFinished, Replay,
-    finish, session_box_at, take,
+    AssembleError, Assembled, Built, Censused, CensusedLeaf, Completed, CompletedAssembled,
+    FindingFamily, FinishedBody, HeldKind, KernelOnly, LeafBody, MoveError, NotFinished, Replay,
+    finish, finish_assembled, points_in_session_box, session_box_at, take,
 };
 pub use geom_brep::curve_face::CrossWhy;
-pub use geom_brep::curve_face::plane_crossing::ConicRootFault;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use mirror::{Reflection, mirror_body};
 pub use pieces::PieceSortError;
@@ -1751,16 +1786,15 @@ pub use splitting::{
     BoundClass, Escalation, FinishDesync, KnifeEdge, KnifeEdgeSite, LoopContainment, LoopDecision,
     NullEdgeRecord, OffPlane, OffPlaneCause, PlaneSide, PointInLoopError, Section, SectionEdge,
     SectionError, SectionGermFault, SectionGermReading, SectionPolygon, SectionRegion,
-    SectorReading, SplitContacts, SplitError, SplitFinishError, SplitPart, SplitPlane,
-    SplitReduceError, SplitReduction, SplitResult, TangencyReadings, Uncrossable,
-    UncrossableCarrier, classify_neighborhood, plane_section, point_in_loop, split, split_reduce,
-    vertex_sides,
+    SectorReading, SplitError, SplitFinishError, SplitPart, SplitPlane, SplitReduceError,
+    SplitReduction, SplitResult, TangencyReadings, Uncrossable, UncrossableCarrier,
+    classify_neighborhood, plane_section, point_in_loop, split, split_reduce, vertex_sides,
 };
 pub use transform::{Isometry, TransformError, transform_rigid};
 pub use unresolved::Unresolved;
 pub use validate::geometric;
 pub use validate::{
-    AtRestBody, CensusContact, CensusSubject, CensusUnsupportedCause, ContactMark,
+    AtRestBody, Bar, CensusContact, CensusSubject, CensusUnsupportedCause, ContactMark,
     CrossingSideVerdict, INSIDE_OUT_REFUSAL, OrientationUnread, RingContact, RingPairContact,
     SCAFFOLDING_RECOURSE, SingularityLies, StaleDeclaration, Undecidable, ValidationError,
     WedgeCheck, contact_marks, contact_marks_structural, validate, validate_closed,

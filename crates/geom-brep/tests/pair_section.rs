@@ -7,7 +7,7 @@
 use geom::{Curve3, Surface};
 use geom_brep::{
     CarryError, CarryRefusal, ClassCarrier, Coincident, ComponentShape, PairSection, SectionError,
-    SectionRead, SsiError, SsiLane, ZeroKind,
+    SectionRead, SsiLane, ZeroKind,
 };
 use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -23,7 +23,7 @@ fn cylinder(r: f64) -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -35,7 +35,7 @@ fn sphere(d: f64, big: f64) -> Surface<f64> {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: big,
+        radius: geom::Radius::fixture(big, geom_core::Tol::witness()),
     }
 }
 
@@ -164,7 +164,19 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             panic!("{label}: one component");
         };
         assert_eq!(c.shape, shape, "{label}");
-        assert!(matches!(c.carrier, ClassCarrier::Unminted(_)), "{label}");
+        // The coaxial circle carries its curve; a point touch and the
+        // node's loop carry none.
+        assert_eq!(
+            matches!(c.carrier, ClassCarrier::Tangent(_)),
+            label == "tangent circle",
+            "{label}: {:?}",
+            c.carrier
+        );
+        assert_eq!(
+            c.carrier.unminted(),
+            Some(geom_brep::NoCarrier::Tangent),
+            "{label}"
+        );
         if let Some(at) = at {
             assert!(
                 (c.witness.unwrap() - at).norm() < 1e-12,
@@ -250,101 +262,26 @@ fn a_pose_in_the_band_escalates() {
     }
 }
 
-/// **A radius not definitely positive is a degenerate operand on every
-/// reading of the pair**, coaxial or not, either radius, zero or
-/// negative, and in either order: the section value, the march and the
-/// C5 table's pose question.
+/// **A radius not definitely positive is no operand**, either radius,
+/// zero, negative or in the band: a cylinder's and a sphere's radius is
+/// its witness's, whose mint refuses each under its own row, so no
+/// reading of the pair meets one. The in-band radius is the fuzzer's
+/// pose 1562 at ε = 1e-6, a sphere `2.865·zero` in radius.
 #[test]
-fn a_radius_not_definitely_positive_is_degenerate_on_every_reading() {
-    let reach = geom_brep::Reach::fixture(Point3::new(0.0, 0.0, 0.0), 1.0);
-    for (label, cyl, sph) in [
-        (
-            "negative cylinder, coaxial",
-            cylinder(-0.5),
-            sphere(0.0, 1.0),
-        ),
-        (
-            "negative cylinder, off the axis",
-            cylinder(-0.5),
-            sphere(0.6, 0.3),
-        ),
-        ("negative sphere, coaxial", cylinder(0.5), sphere(0.0, -0.7)),
-        (
-            "negative sphere, off the axis",
-            cylinder(0.5),
-            sphere(0.4, -0.3),
-        ),
-        ("zero sphere, off the axis", cylinder(0.5), sphere(0.6, 0.0)),
-        (
-            "zero cylinder, off the axis",
-            cylinder(0.0),
-            sphere(0.4, 0.3),
-        ),
-    ] {
-        for (a, b) in [(&cyl, &sph), (&sph, &cyl)] {
-            assert!(
-                matches!(
-                    geom_brep::pair_section(a, b, None, None::<geom_core::NoLane>, band()),
-                    Err(SectionError::DegenerateOperand { .. })
-                ),
-                "{label}: the section value"
-            );
-            let slab = geom_brep::SsiDomain {
-                center: Point3::new(0.0, 0.0, 0.0),
-                half_extent: 2.0,
-                extent: 2.0,
-                floor_scale: 1.0,
-            };
-            assert!(
-                matches!(
-                    geom_brep::cylinder_sphere_ssi(a, b, slab, band()),
-                    Err(SsiError::RadiusNotPositive { .. })
-                ),
-                "{label}: the march"
-            );
-            let served = geom_brep::route_pose(a, b, &reach, band())
-                .unwrap_or_else(|e| panic!("{label}: {e:?}"));
-            assert!(!served.implemented, "{label}: the pose question");
-        }
+fn a_radius_not_definitely_positive_is_refused_where_it_is_minted() {
+    use crate::shared::surf::unminted;
+    use geom_core::Sign;
+    for radius in [-0.5, -0.7, -0.3] {
+        assert_eq!(unminted(radius), Ok(Sign::Negative), "radius {radius}");
     }
-}
-
-/// **A radius in the band escalates by its name**, in either order: a
-/// sphere `2.865·zero` in radius whose centre lies that far outside the
-/// wall, so it touches it, reads its radius undecided before any reach
-/// or girdle (the fuzzer's pose 1562 at ε = 1e-6, where the retired
-/// guard, which never read the radius, called it a touch); and a
-/// cylinder that thin.
-#[test]
-fn a_radius_in_the_band_escalates_by_its_name() {
-    let z = band().zero();
-    let (r, small) = (0.190_833_873_299_757_15, 2.865_155_564_080_179_6 * z);
-    for (label, cyl, sph, want, predicate) in [
-        (
-            "sphere",
-            cylinder(r),
-            sphere(r + small, small),
-            geom_brep::SectionRadius::Sphere,
-            "cs_sphere_radius",
-        ),
-        (
-            "cylinder",
-            cylinder(small),
-            sphere(0.4, 0.3),
-            geom_brep::SectionRadius::Cylinder,
-            "cs_cylinder_radius",
-        ),
-    ] {
-        for (a, b) in [(&cyl, &sph), (&sph, &cyl)] {
-            match geom_brep::pair_section(a, b, None, None::<geom_core::NoLane>, band()) {
-                Err(SectionError::RadiusEscalated { radius, diag }) => {
-                    assert_eq!(radius, want, "{label}");
-                    assert_eq!(diag.predicate, Some(predicate), "{label}");
-                }
-                other => panic!("{label}: expected its radius escalated, got {other:?}"),
-            }
-        }
-    }
+    assert_eq!(unminted(0.0), Ok(Sign::Zero), "a zero radius");
+    let small = 2.865_155_564_080_179_6 * band().zero();
+    assert_eq!(
+        unminted(small)
+            .expect_err("a radius in the band is undecided")
+            .predicate,
+        Some("surface_radius_positive"),
+    );
 }
 
 /// **The general rung carries through its door**: a marched loop is a
@@ -614,7 +551,7 @@ fn square_to(a: Vec3<f64>) -> Vec3<f64> {
 fn cylinder_about(origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(origin, axis, square_to(axis)),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -622,7 +559,7 @@ fn cylinder_about(origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> 
 fn sphere_at(center: Point3<f64>, big: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-        radius: big,
+        radius: geom::Radius::fixture(big, geom_core::Tol::witness()),
     }
 }
 
@@ -749,9 +686,7 @@ fn read_class(a: &Surface<f64>, b: &Surface<f64>) -> (Class, bool) {
             };
             (class, s.coincidence().is_some())
         }
-        Err(SectionError::Escalated(_) | SectionError::RadiusEscalated { .. }) => {
-            (Class::Tangent, false)
-        }
+        Err(SectionError::Escalated(_)) => (Class::Tangent, false),
         other => panic!("positive radii build or escalate, got {other:?}"),
     }
 }
@@ -1371,4 +1306,105 @@ fn the_count_is_the_morse_count_at_every_pose_near_every_critical_height() {
         }
     }
     assert!(checked >= 500, "{checked} transverse poses counted of 594");
+}
+
+/// **A coaxial tangency's margin is proved only where its coaxiality is**
+/// (`geom_brep::coaxial_tangent`): the circle stands on two Zeros, the
+/// pose's coaxiality and its wall row, and its margin joins both. At the
+/// symbolic scalar a cylinder and a sphere of one radius, exactly
+/// coaxial, read a proved margin; with the cylinder's axis moved a tenth
+/// of the zero band off, the coaxiality is decided Zero by its value
+/// alone while the radii still meet exactly, and the margin is not
+/// proved. The torus arms' tube and wall rows are read across the
+/// coaxiality's offset and a rounding charge, so they are never proved
+/// and their joint is not read by its proof; the sphere × torus arm's is
+/// read by its value
+/// (`a_coaxial_tangency_on_a_torus_reads_its_coaxialitys_margin`).
+#[test]
+fn a_coaxial_tangencys_margin_is_proved_only_where_its_coaxiality_is() {
+    use geom_core::sym::with_session;
+    use geom_core::{Real, Sym, SymBudget};
+    type S = Sym<f64>;
+    let frame = |x: f64| geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    for (x, proved) in [(0.0, true), (0.1 * band().zero(), false)] {
+        let (margin, _) = with_session(budget, || {
+            let cylinder = Surface::Cylinder {
+                frame: frame(x),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+            }
+            .map_scalar(geom_core::lift::Embed);
+            let sphere = Surface::Sphere {
+                frame: frame(0.0),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+            }
+            .map_scalar(geom_core::lift::Embed);
+            geom_brep::coaxial_tangent(
+                &cylinder,
+                &sphere,
+                geom_core::test_support::fixture_lever(S::from_f64(10.0)),
+                band(),
+            )
+            .expect("the pose reads")
+            .expect("a tangent circle")
+            .margin
+        });
+        assert_eq!(
+            margin.proven(),
+            proved,
+            "the axis {x:e} off: the margin is proved where both Zeros are, {margin:?}"
+        );
+    }
+}
+
+/// **A coaxial tangency on a torus reads its coaxiality's margin**
+/// (`geom_brep::coaxial_tangent`): the margin joins the coaxiality's Zero
+/// and the tube or wall row's, and keeps the coaxiality's reading (the
+/// receiver's, [`geom_core::MarginDiag::jointly`]). A ball resting on
+/// the torus `R = 2, r = 0.5`, exactly coaxial and with its centre moved
+/// a tenth and three tenths of the zero band off the axis, reads the
+/// offset itself, where its tube row reads it plus a rounding charge
+/// (`1.24e-14` exactly coaxial). A rod round the torus reads the offset
+/// too, but there the wall row reads the same, so its arm's join is not
+/// told apart by the value
+/// (`a_coaxial_tangencys_margin_is_proved_only_where_its_coaxiality_is`
+/// reads the cylinder × sphere arm's by its proof).
+#[test]
+fn a_coaxial_tangency_on_a_torus_reads_its_coaxialitys_margin() {
+    let frame =
+        |x: f64, z: f64| geom::Frame::new(Point3::new(x, 0.0, z), Vec3::unit_z(), Vec3::unit_x());
+    let torus = Surface::Torus {
+        frame: frame(0.0, 0.0),
+        major_radius: 2.0,
+        minor_radius: 0.5,
+    };
+    for x in [0.0, 0.1 * band().zero(), 0.3 * band().zero()] {
+        let ball = Surface::Sphere {
+            frame: frame(x, 1.5),
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
+        };
+        let rod = Surface::Cylinder {
+            frame: frame(x, 0.0),
+            radius: geom::Radius::fixture(1.5, geom_core::Tol::witness()),
+        };
+        for (name, other) in [("a ball on it", &ball), ("a rod round it", &rod)] {
+            let margin = geom_brep::coaxial_tangent(
+                other,
+                &torus,
+                geom_core::test_support::fixture_lever(10.0),
+                band(),
+            )
+            .expect("the pose reads")
+            .expect("a tangent circle")
+            .margin;
+            assert_eq!(
+                format!("{margin:?}"),
+                format!("{:?}", geom_core::MarginDiag::value(x)),
+                "{name}, the axis {x:e} off: the coaxiality's reading"
+            );
+        }
+    }
 }

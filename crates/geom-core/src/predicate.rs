@@ -474,6 +474,23 @@ impl Band {
         }
     }
 
+    /// **The rounding band**: the band a dimensionless quantity computed in
+    /// a few correctly rounded steps of unit inputs is decided in, its
+    /// zero the rounding such a chain carries ([`crate::rounding_charge`]
+    /// of one, sixteen half-ulps) and its escalation twice that. A value
+    /// below it is rounding alone; the one home of that judgement for a
+    /// sine or a cosine read off unit directions (a reference's tilt off
+    /// an axis, a tangent's off a radius), which the metre band does not
+    /// measure and the least band admits as noise.
+    #[must_use]
+    pub fn rounding() -> Self {
+        let zero = crate::rounding_charge(1.0_f64);
+        Self {
+            zero,
+            escalate: 2.0 * zero,
+        }
+    }
+
     /// Validates and constructs a band with the given thresholds.
     ///
     /// # Errors

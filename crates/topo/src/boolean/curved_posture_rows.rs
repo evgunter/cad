@@ -23,7 +23,7 @@ fn frame(origin: Point3<f64>) -> geom::Frame<f64> {
 fn sphere(at: [f64; 3], radius: f64) -> geom::Surface<f64> {
     geom::Surface::Sphere {
         frame: frame(Point3::from_array(at)),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -38,9 +38,12 @@ fn posture_over(
     span: (f64, f64),
     surface: &geom::Surface<f64>,
 ) -> CoveredPosture {
+    let span = Span::new(carrier, span);
     covered_posture(
-        cross(&Span::new(carrier, span), surface, band()),
+        &span,
+        cross(&span, surface, band()),
         !carrier.is_curved(),
+        band(),
     )
 }
 
@@ -76,7 +79,7 @@ fn a_tangent_pose_is_the_zero_posture() {
 fn a_lying_pose_is_the_zero_posture() {
     let wall = geom::Surface::Cylinder {
         frame: frame(Point3::origin()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     assert!(matches!(
         posture(&ring(), &wall),
@@ -196,7 +199,9 @@ fn a_method_sign_in_band_is_the_zero_posture() {
 
 /// The covered posture of a refusal with the one window `why`.
 fn refused(why: geom_brep::curve_face::CrossWhy) -> CoveredPosture {
+    let carrier = ring();
     covered_posture::<f64>(
+        &Span::new(&carrier, (0.0, 1.0)),
         Err(geom_brep::curve_face::CrossRefusal {
             found: Vec::new(),
             windows: vec![geom_brep::curve_face::Undecided {
@@ -205,6 +210,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> CoveredPosture {
             }],
         }),
         false,
+        band(),
     )
 }
 
@@ -356,8 +362,10 @@ fn a_refusal_is_read_by_every_window_and_its_found_crossing() {
     use geom_brep::roots::Unsettled;
     let graze = method(MeetFault::Unsettled(Unsettled::Tangency));
     let limit = method(MeetFault::Unsettled(Unsettled::Exhausted));
+    let carrier = ring();
     let read = |whys: &[geom_brep::curve_face::CrossWhy], found: Vec<Meeting<f64>>| {
         covered_posture::<f64>(
+            &Span::new(&carrier, (0.0, 1.0)),
             Err(CrossRefusal {
                 found,
                 windows: whys
@@ -370,6 +378,7 @@ fn a_refusal_is_read_by_every_window_and_its_found_crossing() {
                     .collect(),
             }),
             false,
+            band(),
         )
     };
     let crossing = Meeting {

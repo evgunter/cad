@@ -249,7 +249,7 @@ fn mint_band(
                 axis,
                 u_ref,
                 center,
-                Some((center, major_radius, minor_radius)),
+                Some((frame, major_radius, minor_radius)),
             )
         }
         _ => {
@@ -406,12 +406,15 @@ fn mint_band(
             origin: p_start,
             dir: s_axis,
         }),
-        Some((center, major_radius, minor_radius)) => Curve3::circle(
-            crate::signed_zero::plus_zero_point(center + s_u_ref * major_radius),
-            crate::signed_zero::plus_zero(s_u_ref.cross(s_axis.get())),
+        // The tube circle at the seam: the torus frame rolled a quarter
+        // turn about its seam (its axes permuted, one reversed), standing
+        // at the tube's centre there, so nothing is decided or re-squared.
+        Some((frame, major_radius, minor_radius)) => Curve3::Circle(geom::Circle::new(
+            geom::Frame::of_motion(&frame.motion().rolled().with_origin(
+                crate::signed_zero::plus_zero_point(frame.origin() + s_u_ref * major_radius),
+            )),
             minor_radius,
-            s_u_ref,
-        ),
+        )),
     };
     let (t0, t1) = crate::geometry::endpoint_params(gen_id, &carrier, p_start, p_end, false)?;
     solid.edges.insert(

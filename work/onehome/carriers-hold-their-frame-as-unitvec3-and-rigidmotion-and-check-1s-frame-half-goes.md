@@ -2,8 +2,9 @@
 id: carriers-hold-their-frame-as-unitvec3-and-rigidmotion-and-check-1s-frame-half-goes
 kind: issue
 title: Carriers hold their directions and frame as UnitVec3 / RigidMotion, and check 1's frame half goes
-status: open
+status: closed
 opened: 2026-11-16
+closed: 2026-12-02
 priority: P1
 cost: H
 refs: [7006, check-1-reads-a-turning-frames-length-off-its-bracket]
@@ -97,3 +98,43 @@ no check-1 margin. So:
 
 What remains of this row is the directions of a line and a plane, the
 frames lane's `UnitVec3` half.
+
+## Done
+
+Every carrier holds its directions and frame as `UnitVec3` / `RigidMotion`, and check 1 has no frame half. Every child row is closed:
+
+- `carrier-frames-the-types-and-the-lift`
+- `carrier-frames-a-lines-dir-is-a-unitvec3`
+- `carrier-frames-check-1s-frame-half-goes`
+- `carrier-frames-the-production-mints`
+- `carrier-frames-the-turned-disc-reading`
+- `blend-arms-perp-unit-is-an-undecided-gram-schmidt`
+- `perp-unit-takes-an-unchecked-unit-axis`
+- `a-ring-path-through-a-point-on-its-axis-is-set-aside-as-a-frame-cause`
+
+`check-1-reads-a-turning-frames-length-off-its-bracket`, which closes with this row, is closed. The PRs:
+
+- 7131: carrier frames (i). The carrier variants hold their frames as `RigidMotion`, and a stored frame is read at `Interval` as its polar factor.
+- 7323: check 1's frame half goes. A carrier's frame is rigid by type, and its `f64` rounding is measured where it is levered.
+- 7349: carrier frames (v). A line's `dir` is a `UnitVec3`.
+- 7610, 7625, 7631: the per-crate production mints. step-import mints its recognized and snapped frames decided (G2). sweep's carrier frames are minted decided with typed refusals (G1). geom, geom-brep, topo and editor-core mint their frames decided or keep the frame they hold (G3).
+- 7663: topo's remaining production `Frame::new` mints, 15 of 17, and a reflected frame through geom-core.
+- 7935, 7959, 7986: the `Curve3::circle` sites in geom, step-import, topo, sweep and geom-brep, built on held or decided frames.
+- 8006: `ring_path`'s parallel and crest meet minted decided. A degenerate path is a typed cause.
+- 8007: `Frame::new`, `Curve3::circle` and `Ellipse::anchored` disallowed in production (the narrowing, first half).
+- 8010: the decided mints state the frame door's frame. `RigidMotion::squared` and `squared_about` are banned in production, which leaves two production doors: the decided mints and `squared_about_stated`. The frame mints' library uses are pinned per file (`scripts/gates/frame-mint-doors.counts`).
+- Pin and main-red fixes along the way: 7952 (the seamless pipes' `FRAME_COST` pin retires), and 8005 (three `torus_ring_rows` re-pinned to the crest-angle decision).
+
+The turning-frame case still does not build. What stands behind it is not this row's, and has its own open rows: `a-sweep-on-a-boxed-turned-sketch-plane-refuses-its-ends-at-first-order-in-the-box` and `a-body-moved-by-a-boxed-turn-refuses-its-edges-and-pcurves-at-first-order-in-the-box`.
+
+Open follow-ups, all P2, each its own row in `work/onehome/`:
+
+- `newell-plane-squares-its-normal-and-reference-undecided`: the one raw mint left in a library, in test-support.
+- `sweep-corner-chart-hand-spells-a-levered-decided-mint`: geom-core has no levered decided mint.
+- `a-frame-squared-from-a-near-axis-seam-is-square-only-to-eps-over-sine`
+- `two-meridian-helpers-state-a-spheres-meridian-on-different-seams`
+- `ring-path-reads-nine-directions-by-an-undecided-normalize`
+- `a-rim-spells-its-circle-twice-in-loose-fields-and-its-frame`
+- `analytic-carriers-read-through-point-value-and-the-enclosure`
+- `an-enclosure-frame-holds-a-rotation-by-its-mints-and-no-type-states-it`
+- `squareframe-holds-its-axes-as-unitvec3`

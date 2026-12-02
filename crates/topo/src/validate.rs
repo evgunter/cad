@@ -288,8 +288,8 @@
 //! measurement, and on a body with a refusing face it can pay MORE:
 //! the measurement stops at the first refusing face, and the check
 //! reads every face until its sign settles. The honest bound is the
-//! lanes' own: at worst every face's rounds to its floor or its work
-//! wall.
+//! lanes' own: at worst every face's rounds to its floor or its
+//! question's budget.
 //!
 //! **Gating and then measuring costs more than measuring**, and that
 //! is worth knowing before a caller reaches for the continuation as a
@@ -4024,6 +4024,10 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             "a measurement was asked for finer than the tolerance",
             "Recourse: ask for a resolution of at least the tolerance".into(),
         ),
+        M::Budget { .. } => reading(
+            "a measurement was given a budget of less than one reading of its surface",
+            "Recourse: give a budget of at least one reading".into(),
+        ),
         M::EmptyContains => reading(
             "a measurement was asked whether the volume lies in a range whose least value is above its greatest",
             "Recourse: give the least value first".into(),
@@ -4469,9 +4473,26 @@ fn classify_contact_lane(e: &ContactRefusal) -> (&'static str, &'static str) {
             "whether the faces touch is too close to call",
             crate::contact::CONTACT_RECOURSE_MARKED,
         ),
-        ContactRefusal::NotCertifiable { .. } => (
-            "the kernel cannot yet check a contact between faces of these kinds",
+        // No reading covers the kind: a record of it is held, so this
+        // sentence is a report, and there is nothing for its reader to
+        // do.
+        ContactRefusal::NotCertifiable {
+            reach: crate::contact::ContactReach::NoLane,
+            ..
+        } => (
+            "the kernel cannot yet check a contact between faces of these kinds, and holds a \
+             record of one on its citation",
             NOT_YET_ENDING,
+        ),
+        // A reading ran and did not decide: the body that holds the
+        // record refuses, so the sentence ends with the way out for
+        // each of a record's sources.
+        ContactRefusal::NotCertifiable {
+            reach: crate::contact::ContactReach::Unread,
+            ..
+        } => (
+            "the kernel read this contact and could not decide it",
+            crate::contact::UNREAD_CONTACT_RECOURSE,
         ),
     }
 }
@@ -5221,8 +5242,9 @@ impl ValidationError {
             Self::StaleContactDeclaration { declaration } => write!(
                 f,
                 "{declaration} names a contact the geometry does not have. \
-                 Recourse: remove that declaration, \
-                 or move the geometry so the contact exists"
+                 Recourse: where you declared the contact, remove that declaration, \
+                 or move the geometry so the contact exists; where an operation \
+                 recorded it, this is a kernel defect: report it"
             ),
             Self::ContactContradicted { record, verdict } => write!(
                 f,
@@ -6721,6 +6743,7 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
             tol,
             quad,
             crate::props::FaceWalk::Mapped,
+            crate::props::Budget::KERNEL,
         ) {
             Ok(certificate) => {
                 unmeasured.push(None);
@@ -10740,6 +10763,61 @@ pub fn validate_pseudomanifold_certificate_structural<
     pseudomanifold_certificate_via(body, contacts, tol, None, None)
 }
 
+/// **The bar a finished body's gate paid on its contact records**
+/// ([`AtRestBody::bar`]; `[topology.tiers]`: a result "names the bar it
+/// paid (tier 3, or 3′) rather than letting one verdict mean both").
+///
+/// No gate yet searches a body for a meeting its records do not state
+/// (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`),
+/// so tier 3′ here is tier 3′ over what the body holds and, at a `⊔`,
+/// between its arrivals.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bar {
+    /// **Tier 3.** The body holds no record the census confirmed
+    /// against a search: either it holds none and nothing was read past
+    /// tier 3, or at least one record it holds is held on its citation
+    /// alone, the census having no lane that reads its pair.
+    Tier3,
+    /// **Tier 3′ over its records.** The census read every record the
+    /// body holds and confirmed each; at a `⊔` of two arrivals or more,
+    /// it also decided every meeting between two arrivals.
+    Tier3Prime,
+}
+
+impl Bar {
+    /// **A deciding door's gate's**, from its reading of the records it
+    /// was handed, `holds_none` where it was handed none. It takes the
+    /// reading, so no bar is named before the records are read.
+    fn of_gate(holds_none: bool, read: &crate::census::Confirmation) -> Self {
+        if holds_none || !read.no_lane.is_empty() {
+            Self::Tier3
+        } else {
+            Self::Tier3Prime
+        }
+    }
+
+    /// **A `⊔`'s gate's**, from its reading of what the arrivals
+    /// carried (`carried_none` where they carried none) and from the
+    /// census it ran between them, `joined` arrivals: tier 3′ only where every carried record confirmed, the
+    /// census had something to decide (two arrivals, or a record), and
+    /// it left no finding. It takes the census's finished report, so a
+    /// join's bar cannot be named ahead of the reading that decides it,
+    /// which is how one came to stand beside an undecided meeting.
+    fn of_join(
+        carried_none: bool,
+        read: &crate::census::Confirmation,
+        census: &crate::census::RecordedAtRest,
+        joined: usize,
+    ) -> Self {
+        let decided = joined >= 2 || !carried_none;
+        if decided && read.no_lane.is_empty() && census.findings.is_empty() {
+            Self::Tier3Prime
+        } else {
+            Self::Tier3
+        }
+    }
+}
+
 /// **A finished body at a scalar with certification rights**, and tier
 /// 3's verdict on it kept beside it — so a tier-3′ pass over the same
 /// body pays the census alone — with the certificate its check 7
@@ -10772,6 +10850,42 @@ pub fn validate_pseudomanifold_certificate_structural<
 ///
 /// [`AtRestPolicy::finish`]: crate::AtRestPolicy::finish
 ///
+/// **Nothing outside the gate pairs a body with records and calls the
+/// pair finished.** The fields are private, so no literal builds one:
+///
+/// ```compile_fail,E0451
+/// let body: topo::Body<f64> = topo::Body::new();
+/// let records = topo::ContactRecords::default();
+/// let _ = topo::AtRestBody { body, records };
+/// ```
+///
+/// and the constructors behind `finish` and `finish_assembled` are the
+/// crate's own:
+///
+/// ```compile_fail,E0624
+/// let body: topo::Body<f64> = topo::Body::new();
+/// let _ = topo::AtRestBody::validate(topo::Built::of(body), geom_core::Tol::witness());
+/// ```
+///
+/// ```compile_fail,E0624
+/// let assembled = topo::Assembled::<f64>::new(
+///     topo::Body::new(),
+///     topo::ContactRecords::default(),
+///     std::sync::Arc::new(|_| None),
+/// );
+/// let _ = topo::AtRestBody::validate_assembled(assembled, geom_core::Tol::witness());
+/// ```
+///
+/// A finished body's records change only in what they cite
+/// ([`crate::FinishedBody::try_recite`]); no door hands one a record its
+/// gate did not read:
+///
+/// ```compile_fail,E0599
+/// fn add(body: &mut topo::AtRestBody<f64>, record: topo::Cited<topo::Contact>) {
+///     body.records_mut().extend([record]);
+/// }
+/// ```
+///
 /// **A sweep leaf's finish record** (`AtRestPolicy::leaf`, the box
 /// scalars' switch): at `f64` and `Probe` a door behind the switch (the
 /// sweep doors, the twist, the mirror, the `⊔` graft) finishes its leaf
@@ -10783,13 +10897,17 @@ pub fn validate_pseudomanifold_certificate_structural<
 #[derive(Clone)]
 pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     body: Body<T>,
+    records: crate::boolean::ContactRecords,
+    bar: Bar,
     sign: std::sync::Arc<crate::props::KeptSign<T>>,
     /// Tier 3's per-entity facts ([`crate::Tier3Facts`]).
     facts: std::sync::Arc<crate::Tier3Facts<T>>,
     held: Option<std::sync::Arc<geom_core::k_stats::Recorded>>,
 }
 
-impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
+impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::CertifiedBounds>
+    AtRestBody<T>
+{
     /// **[`validate_geometric`] over `body`, keeping the verdict** — the
     /// certifying scalars' [`crate::AtRestPolicy::finish`]. Every decision
     /// it takes is a check ([`geom_core::k_stats::checking`]): it reads a
@@ -10799,11 +10917,12 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     ///
     /// As [`validate_geometric`], verbatim; the body is dropped with the
     /// refusal.
-    pub(crate) fn validate(body: Body<T>, tol: Tol) -> Result<Self, Vec<ValidationError>>
-    where
-        T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
-    {
+    pub(crate) fn validate(
+        built: crate::finish::Built<T>,
+        tol: Tol,
+    ) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
+        let crate::finish::Built { body, records } = built;
         let (sign, facts) = geom_core::k_stats::checking(|| {
             kept_via(
                 structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
@@ -10811,12 +10930,176 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
             )
             .map(|(certificate, facts)| (certificate.into_parts(), facts))
         })?;
+        // The records, each read where it lies: one the census read and
+        // did not confirm refuses; one no lane reads is held on its
+        // citation, and the bar says so.
+        let read = crate::census::confirm_only(
+            &body,
+            &records,
+            linear_band(tol)?,
+            Some(CertifiedLanes::<T>::held().region),
+        );
+        if !read.refused.is_empty() {
+            return Err(read.refused);
+        }
+        let bar = Bar::of_gate(records.is_empty(), &read);
         Ok(Self {
             body,
+            records,
+            bar,
             sign: std::sync::Arc::new(sign),
             facts: std::sync::Arc::new(facts),
             held: None,
         })
+    }
+
+    /// **Tier 3 over a `⊔`'s graft, then its census as the deciding
+    /// operation** ([`crate::census::record_at_rest`]): the certifying
+    /// scalars' [`crate::AtRestPolicy::finish_assembled`]. The finished
+    /// body holds the records its arrivals carried and each touch the
+    /// census recorded between two of them; what the census reports
+    /// besides is handed back, and none of it refuses.
+    ///
+    /// # Errors
+    ///
+    /// As [`validate_geometric`], verbatim, and the band's.
+    pub(crate) fn validate_assembled(
+        assembled: crate::finish::Assembled<T>,
+        tol: Tol,
+    ) -> Result<crate::finish::Censused<T>, Vec<ValidationError>> {
+        crate::finish::count_finish();
+        let crate::finish::Assembled {
+            body,
+            carried,
+            arrivals,
+            first_row,
+        } = assembled;
+        let (sign, facts) = geom_core::k_stats::checking(|| {
+            kept_via(
+                structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
+                || validate_geometric_certified(&body, tol),
+            )
+            .map(|(certificate, facts)| (certificate.into_parts(), facts))
+        })?;
+        let band = linear_band(tol)?;
+        let region = CertifiedLanes::<T>::held().region;
+        // What the arrivals carried in, confirmed where the graft put it
+        // as a deciding door's gate confirms its own: a record that does
+        // not confirm here is the graft's defect, and refuses.
+        let read = crate::census::confirm_only(&body, &carried, band, Some(region));
+        if !read.refused.is_empty() {
+            return Err(read.refused);
+        }
+        let recorded = crate::census::record_at_rest(
+            &body,
+            &carried,
+            |records| crate::census::census_and_certify(&body, records, band, tol, Some(region)),
+            &|solid| arrivals.get(&solid).copied(),
+            first_row,
+        );
+        let joined = arrivals
+            .values()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len();
+        let bar = Bar::of_join(carried.is_empty(), &read, &recorded, joined);
+        // A record the census minted beside a finding is still a touch
+        // it decided, with its row, and is held; what the findings take
+        // away is the bar ([`crate::census::RecordedAtRest::records`]).
+        let mut records = carried;
+        records.extend(recorded.records.rows().iter().cloned());
+        Ok(crate::finish::Censused {
+            body: Self {
+                body,
+                records,
+                bar,
+                sign: std::sync::Arc::new(sign),
+                facts: std::sync::Arc::new(facts),
+                held: None,
+            },
+            rows: recorded.rows,
+            findings: recorded.findings,
+        })
+    }
+}
+
+impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
+    /// **Its contact records**: the ones its gate confirmed
+    /// ([`crate::FinishedBody::records`]).
+    #[must_use]
+    pub fn records(&self) -> &crate::boolean::ContactRecords {
+        &self.records
+    }
+
+    /// **The bar its gate paid on its records** ([`Bar`]). A move's
+    /// image is named no higher than its source
+    /// (`Self::at_the_bar_of`).
+    #[must_use]
+    pub const fn bar(&self) -> Bar {
+        self.bar
+    }
+
+    /// This body, the image of `source` under an isometry and finished
+    /// again where it stands, named no higher than `source` and no
+    /// higher than its own gate read of a record.
+    ///
+    /// The source bounds it from above: the image's gate reads the
+    /// records again but does not see what a `⊔`'s census decided
+    /// between the source's arrivals, so it can name tier 3′ where the
+    /// source names tier 3.
+    ///
+    /// Its own gate bounds it where it held a record on its citation:
+    /// nothing shows that a record the source's gate confirmed cannot
+    /// read as no lane's where the image stands (a lane is chosen on
+    /// relations decided in a band, and the image's coordinates are the
+    /// source's moved in floating point), and a body is never named
+    /// above what its own gate read of its records.
+    ///
+    /// An image that holds no record read nothing lower: its gate names
+    /// tier 3 only because it was handed none, as its source was, and
+    /// what the source's bar says beyond that (a `⊔`'s census between
+    /// arrivals that touch nowhere) an isometry does not change. It
+    /// takes the source, not a bar, so no caller names a bar no gate
+    /// computed.
+    pub(crate) fn at_the_bar_of(self, source: &Self) -> Self {
+        let own = if self.records.is_empty() {
+            source.bar
+        } else {
+            self.bar
+        };
+        let bar = match (own, source.bar) {
+            (Bar::Tier3Prime, Bar::Tier3Prime) => Bar::Tier3Prime,
+            (Bar::Tier3, _) | (_, Bar::Tier3) => Bar::Tier3,
+        };
+        Self { bar, ..self }
+    }
+
+    /// This body as a gate that held one of its records on its citation
+    /// would name it: a row's stand-in for such an image.
+    #[cfg(test)]
+    pub(crate) fn named_tier_3_for_tests(self) -> Self {
+        Self {
+            bar: Bar::Tier3,
+            ..self
+        }
+    }
+
+    /// **Maps its records' citations**
+    /// ([`crate::ContactRecords::try_recited`]): each record keeps its
+    /// two cells, which are what the gate confirmed, and cites what `f`
+    /// makes of each citation. A citation names a row or a record of the
+    /// op that holds the body, so a holder that renumbers those re-cites
+    /// here. A refusal leaves it as it was.
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::ContactRecords::try_recited`].
+    pub(crate) fn try_recite<E>(
+        &mut self,
+        f: impl FnMut(crate::Backing) -> Result<Vec<crate::Backing>, E>,
+        uncited: impl FnOnce(usize) -> E,
+    ) -> Result<(), E> {
+        self.records = self.records.clone().try_recited(f, uncited)?;
+        Ok(())
     }
 
     /// **This finished body holding its finish's record** for the taker
@@ -10852,6 +11135,8 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         let body = crate::finish::moved_and_asked(&self.body, iso, true, tol)?;
         Ok(Self {
             body,
+            records: self.records.clone(),
+            bar: self.bar,
             sign: std::sync::Arc::new(self.sign.moved(&iso.to_affine())),
             facts: std::sync::Arc::clone(&self.facts),
             held: self.held.clone(),
@@ -10880,24 +11165,29 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         self.body
     }
 
-    /// **The body measured under `settle` through its finish's
+    /// **The body measured under `question` through its finish's
     /// certificate**: [`crate::SignCertificate::measure`] continued from
     /// the rounds check 7 took, so it pays only the rounds the gate did
     /// not run. The certificate is left as it was, so each call continues
     /// from the gate's rounds; its band is `Band::linear` of the finish's
     /// `tol`, and its lane the certified quadrature.
     ///
+    /// The question is a new one on a surface the gate already read, so
+    /// its budget is spent past the gate's rounds: `Budget::readings(1)`
+    /// buys a reading's worth of refinement here, and none at
+    /// [`crate::mass_properties`], which spends it reading the surface.
+    ///
     /// # Errors
     ///
     /// As [`crate::SignCertificate::measure`].
     pub fn measure(
         &self,
-        settle: crate::Settle<T>,
+        question: crate::Question<T>,
     ) -> Result<crate::MassMeasurement<T>, crate::MassPropsError>
     where
         T: geom_core::Bounds,
     {
-        self.sign.of(&self.body).measure(settle)
+        self.sign.of(&self.body).measure(question)
     }
 
     /// **[`validate_pseudomanifold`] over this body**, the same pass with
@@ -10954,12 +11244,16 @@ impl<T: crate::props::AtRestPolicy> fmt::Debug for AtRestBody<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
             body,
+            records,
+            bar,
             sign,
             held,
             facts: _,
         } = self;
         f.debug_struct("AtRestBody")
             .field("body", body)
+            .field("records", records)
+            .field("bar", bar)
             .field("sign", &sign.of(body))
             .field("held", &held.is_some())
             .finish()
@@ -12131,7 +12425,7 @@ mod tests {
         ];
         for (name, surface, expected) in rows {
             let at_f64 = surface_datum_errors(face, &surface, band);
-            let lifted: Surface<Interval> = surface.map_scalar(Interval::from_f64);
+            let lifted: Surface<Interval> = surface.map_scalar(geom_core::lift::Embed);
             let at_interval = surface_datum_errors(face, &lifted, band);
             assert_eq!(at_f64, expected, "{name}, at f64");
             // `FRAC_PI_2` rounds below π/2, so the cone it builds is
@@ -14903,7 +15197,7 @@ mod tests {
         ];
         let mut body = Body::<f64>::new();
         let seed = body.mvfs(frame.at(walk[0].0, walk[0].1), true).unwrap();
-        let cyl = body.add_surface(frame.surface());
+        let cyl = body.add_surface(frame.surface(geom_core::Tol::witness()));
         let spec = |body: &mut Body<f64>, (u0, v0): (f64, f64), (u1, v1): (f64, f64)| {
             if v0 != v1 {
                 return EdgeCurveSpec::line_between(frame.at(u0, v0), frame.at(u1, v1));
@@ -16030,8 +16324,10 @@ mod tests {
                 on_plane(cx - 0.2, 0.2),
             ];
             let (mut body, face) = lamina_with_ring(&outer, &ring, tol);
-            let cylinder =
-                body.add_surface(crate::test_support_fixtures::CylFrame::canonical(1.0).surface());
+            let cylinder = body.add_surface(
+                crate::test_support_fixtures::CylFrame::canonical(1.0)
+                    .surface(geom_core::Tol::witness()),
+            );
             let f = body.get_face(face).unwrap();
             let (plane, outer_loop, ring_loop) = (f.surface, f.outer, f.rings[0]);
             let edges: Vec<EdgeKey> = loop_cycle_of(&body, outer_loop)
@@ -16096,8 +16392,10 @@ mod tests {
                 })
                 .collect();
             let (mut body, face) = lamina_with_ring(&outer, &ring, tol);
-            let cylinder =
-                body.add_surface(crate::test_support_fixtures::CylFrame::canonical(1.0).surface());
+            let cylinder = body.add_surface(
+                crate::test_support_fixtures::CylFrame::canonical(1.0)
+                    .surface(geom_core::Tol::witness()),
+            );
             let f = body.get_face(face).unwrap();
             let (plane, outer_loop, ring_loop) = (f.surface, f.outer, f.rings[0]);
             let edges: Vec<EdgeKey> = loop_cycle_of(&body, outer_loop)
@@ -16145,8 +16443,10 @@ mod tests {
             on_plane(-0.2, 0.2),
         ];
         let (mut body, face) = lamina_with_ring(&outer, &ring, tol);
-        let cylinder =
-            body.add_surface(crate::test_support_fixtures::CylFrame::canonical(1.0).surface());
+        let cylinder = body.add_surface(
+            crate::test_support_fixtures::CylFrame::canonical(1.0)
+                .surface(geom_core::Tol::witness()),
+        );
         let f = body.get_face(face).unwrap();
         let (plane, outer_loop) = (f.surface, f.outer);
         let edges: Vec<EdgeKey> = loop_cycle_of(&body, outer_loop)
@@ -18060,6 +18360,7 @@ mod tests {
         let contact = says(CensusUnsupportedCause::ContactLane(
             ContactRefusal::NotCertifiable {
                 what: geom_brep::carrier_eq::OUTSIDE_REST_INVENTORY,
+                reach: crate::contact::ContactReach::NoLane,
             },
         ));
         // `NotCertifiable` carries NO recourse on purpose
@@ -18068,6 +18369,24 @@ mod tests {
         // append there was a false lead, and its absence is the fix
         // rather than a loss.
         assert!(!contact.contains("separate the geometry"), "{contact}");
+        assert!(
+            contact.contains("holds a record of one on its citation"),
+            "a kind no reading covers says its record is held: {contact}"
+        );
+        // A reading that ran and did not decide refuses the body, and
+        // says what each source of the record does about it.
+        let unread = says(CensusUnsupportedCause::ContactLane(
+            ContactRefusal::NotCertifiable {
+                what: "a face of the face-face record has no extent to read",
+                reach: crate::contact::ContactReach::Unread,
+            },
+        ));
+        assert!(
+            unread.contains("the kernel read this contact and could not decide it")
+                && unread.contains("remove that declaration")
+                && unread.contains("this is a kernel defect: report it"),
+            "{unread}"
+        );
         let unboundable = ValidationError::CensusUnsupported {
             subject: CensusSubject::Entity(EntityId::Face(FaceKey::default())),
             cause: CensusUnsupportedCause::FaceUnboundable,
@@ -18125,7 +18444,10 @@ mod tests {
         );
         let contact = ValidationError::CensusUnsupported {
             subject: CensusSubject::Entity(EntityId::Edge(EdgeKey::default())),
-            cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable { what }),
+            cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
+                what,
+                reach: crate::contact::ContactReach::NoLane,
+            }),
         }
         .render(geom_brep::recourse::Reading::AtRest);
         assert!(
@@ -19197,7 +19519,7 @@ mod door_roster {
                 major_radius,
                 minor_radius: 0.5,
             };
-            crate::AtRestBody::validate(body, tol)
+            crate::AtRestBody::validate(crate::Built::of(body), tol)
                 .err()
                 .unwrap_or_default()
                 .into_iter()
@@ -19260,7 +19582,7 @@ mod door_roster {
             major_radius,
             minor_radius,
         };
-        crate::AtRestBody::validate(body, tol)
+        crate::AtRestBody::validate(crate::Built::of(body), tol)
             .err()
             .unwrap_or_default()
             .into_iter()
@@ -19388,6 +19710,96 @@ mod door_roster {
         }
         let findings = brick_face_on_a_sheet(top, center, major, minor);
         assert_eq!(reached(&findings).len(), 2, "{findings:?}");
+    }
+}
+
+/// **A finished body holding a record no gate confirmed**, for the rows
+/// that pin a door's gate reading the records its carry lands. No door
+/// stages one: a finished operand holds no record its own gate did not
+/// confirm, and a `⊔` takes its records off its arrivals. So this
+/// writes one into a finished body's fields, which only this module can
+/// reach, and is compiled for tests alone (the `test-support` feature
+/// for the crates above this one).
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+pub mod unconfirmed {
+    use super::*;
+    use crate::test_support_fixtures::brick;
+    use crate::{BooleanResult, Cell, Cited, Cites, Contact, union};
+
+    /// `finished` holding `extra` beside its own records, unread.
+    #[must_use]
+    pub fn holding<T: crate::props::AtRestPolicy>(
+        finished: &AtRestBody<T>,
+        extra: crate::ContactRecords,
+    ) -> AtRestBody<T> {
+        let mut records = finished.records.clone();
+        records.extend(extra.rows().iter().cloned());
+        AtRestBody {
+            records,
+            ..finished.clone()
+        }
+    }
+
+    /// Two cubes kissing at (1, 1, 1), finished, holding the kiss and a
+    /// record of the first cube's `x = 0` face on the second's `x = 2`
+    /// face, which do not meet.
+    #[must_use]
+    pub fn kiss_holding_a_false_record(tol: Tol) -> AtRestBody<f64> {
+        let at_rest = |b| crate::finish(b, tol).unwrap();
+        let a = at_rest(crate::Built::of(brick::<f64>(
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            tol,
+        )));
+        let b = at_rest(crate::Built::of(brick::<f64>(
+            (1.0, 2.0),
+            (1.0, 2.0),
+            (1.0, 2.0),
+            tol,
+        )));
+        let BooleanResult::Body(kiss) = union(&a, &b, tol).unwrap() else {
+            panic!("the kiss is empty");
+        };
+        let face_at_x = |x: f64| {
+            kiss.body
+                .faces()
+                .find(|(f, _)| {
+                    kiss.body.face(*f).is_some_and(|face| {
+                        matches!(
+                            face.surface(),
+                            Ok(crate::Surface::Plane { frame })
+                                if frame.axis().x.abs() == 1.0 && frame.origin().x == x
+                        )
+                    })
+                })
+                .map(|(f, _)| f)
+                .unwrap()
+        };
+        let mut records = kiss.body.records().clone();
+        records.extend([Cited::new(
+            Contact::new(
+                &kiss.body,
+                Cell::Face(face_at_x(0.0)),
+                Cell::Face(face_at_x(2.0)),
+            )
+            .unwrap(),
+            Cites::decided(7),
+        )]);
+        AtRestBody {
+            records,
+            ..kiss.body.clone()
+        }
+    }
+
+    /// Whether `findings` are the one false record, refused.
+    #[must_use]
+    pub fn the_false_record_alone(findings: &crate::NotFinished) -> bool {
+        matches!(
+            findings.as_slice(),
+            [ValidationError::ContactContradicted { .. }]
+        )
     }
 }
 

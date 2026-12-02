@@ -40,11 +40,10 @@
 
 use geom::cover::Cover;
 use geom::{Curve3, Surface};
-use geom_core::UnitVec3;
 use geom_core::k_stats::decide_reported;
 use geom_core::{
-    Band, Circles, Decide, Decided, Indeterminate, Margin, MarginDiag, Point2, Point3, Real, Sign,
-    Vec2, Vec3, rounding_charge,
+    Band, Circles, Decide, Indeterminate, Margin, MarginDiag, Point2, Point3, Real, Sign, Vec2,
+    Vec3, rounding_charge,
 };
 
 use super::gap::{Core, Gap, GapRows, Spine, critical_gap};
@@ -55,7 +54,7 @@ use super::{
     SectionDecision, ZeroVerdict, line_tilt, square_part,
 };
 use crate::ExtentBall;
-use crate::intersect::{SectionError, SectionRadius};
+use crate::intersect::SectionError;
 use crate::torus_convention::TorusRefusal;
 use geom_core::k_stats::decide_across_reported;
 
@@ -187,14 +186,6 @@ pub enum TorusQuestion {
 /// **Why a torus pose is not decided.**
 #[derive(Clone, Debug, PartialEq)]
 pub enum TorusPoseRefusal {
-    /// The partner's radius guard: `Ok` a decided `Zero` or `Negative`
-    /// radius, `Err` an undecided one.
-    Radius {
-        /// Whose radius.
-        radius: SectionRadius,
-        /// The guard's reading.
-        verdict: Result<Sign, Indeterminate>,
-    },
     /// A torus not shown inside its ring convention.
     Torus(TorusRefusal),
     /// Two tori decided one surface: a coincidence to declare, not a
@@ -212,16 +203,6 @@ pub enum TorusPoseRefusal {
 impl From<TorusPoseRefusal> for SectionError {
     fn from(refusal: TorusPoseRefusal) -> Self {
         match refusal {
-            TorusPoseRefusal::Radius {
-                radius,
-                verdict: Err(diag),
-            } => Self::RadiusEscalated { radius, diag },
-            TorusPoseRefusal::Radius { radius, .. } => Self::DegenerateOperand {
-                what: match radius {
-                    SectionRadius::Cylinder => "the cylinder's radius is not definitely positive",
-                    SectionRadius::Sphere => "the sphere's radius is not definitely positive",
-                },
-            },
             TorusPoseRefusal::Torus(t) => Self::DegenerateTorus(t),
             TorusPoseRefusal::Coincident => Self::CoincidentSurfaces,
             TorusPoseRefusal::Undecided { diag, .. } => Self::Escalated(diag),
@@ -232,9 +213,10 @@ impl From<TorusPoseRefusal> for SectionError {
 /// A ring torus's data, its axis unit.
 #[derive(Clone, Copy, Debug)]
 pub struct Ring<T: Real> {
+    /// The torus's own placement, held as it is stored.
+    frame: geom::Frame<T>,
     center: Point3<T>,
     axis: geom_core::UnitVec3<T>,
-    u_ref: Vec3<T>,
     big_r: T,
     r: T,
 }
@@ -254,12 +236,12 @@ impl<T: Decide> Ring<T> {
         else {
             return None;
         };
+        // The frame's own axis, the witness it holds: not squared again.
         let (center, axis, u_ref) = (
             carrier_frame.origin(),
-            carrier_frame.axis(),
+            carrier_frame.axis_unit(),
             carrier_frame.u_ref(),
         );
-        let axis = UnitVec3::squared(axis);
         let finite = [
             center.x,
             center.y,
@@ -282,9 +264,9 @@ impl<T: Decide> Ring<T> {
             TorusRefusal::require(major_radius + defect, minor_radius + defect, band)
                 .map_err(TorusPoseRefusal::Torus)
                 .map(|_| Self {
+                    frame: carrier_frame,
                     center,
                     axis,
-                    u_ref,
                     big_r: major_radius,
                     r: minor_radius,
                 }),
@@ -296,7 +278,8 @@ impl<T: Real> Ring<T> {
     /// The torus's placement: its centre, unit axis and seam.
     #[must_use]
     pub fn frame(&self) -> geom::Frame<T> {
-        geom::Frame::new(self.center, self.axis.get(), self.u_ref)
+        // The torus's frame as it is stored: nothing re-minted.
+        self.frame
     }
 
     /// The torus centre.
@@ -344,33 +327,13 @@ impl<T: Real> Ring<T> {
         (self.center - Point3::origin()).norm() + self.big_r + self.r
     }
 
-    /// The parallel of radius `rho` at height `z`.
+    /// The parallel of radius `rho` at height `z`: the torus's own frame
+    /// moved up its axis, so nothing is decided or re-squared.
     fn parallel(self, rho: T, z: T) -> Curve3<T> {
-        Curve3::circle(
-            self.center + self.axis.get() * z,
-            self.axis.get(),
+        Curve3::Circle(geom::Circle::new(
+            self.frame.with_origin(self.center + self.axis.get() * z),
             rho,
-            self.frame().square().u_ref,
-        )
-    }
-}
-
-/// A partner's radius, guarded definitely positive.
-fn radius_guard<T: Decide>(
-    name: &'static str,
-    radius: SectionRadius,
-    value: T,
-    band: Band,
-) -> Result<(), TorusPoseRefusal> {
-    match decide_reported(name, Margin::of(value), band) {
-        Ok(Decided {
-            sign: Sign::Positive,
-            ..
-        }) => Ok(()),
-        verdict => Err(TorusPoseRefusal::Radius {
-            radius,
-            verdict: verdict.map(|d| d.sign),
-        }),
+        ))
     }
 }
 
@@ -529,6 +492,23 @@ pub(super) fn tangent_component<T: Real>(
     )
 }
 
+/// The tangent loop of a coaxial pose the arm reads `Zero`, carrying the
+/// parallel the pose certifies ([`ClassCarrier::Tangent`]).
+fn tangent_parallel_component<T: Real>(
+    parallel: Option<Curve3<T>>,
+    winds: [bool; 2],
+) -> SectionComponent<T> {
+    let parallel = parallel.unwrap_or_else(|| {
+        unreachable!("a coaxial pose whose tube or wall row reads Zero names its tangent parallel")
+    });
+    SectionComponent::closed_form(
+        ComponentShape::Loop,
+        winds,
+        None,
+        ClassCarrier::Tangent(parallel),
+    )
+}
+
 /// An arm's loops, listed in (torus, partner) order, in the order asked.
 fn in_order<T: Real>(
     mut loops: Vec<SectionComponent<T>>,
@@ -585,7 +565,7 @@ pub struct SphereTorusPose<T: Real> {
 
 impl<T: Decide> SphereTorusPose<T> {
     /// **Decides the pose of `a` and `b`**, a sphere and a torus in either
-    /// order. In order: `st_sphere_radius` and the ring convention;
+    /// order. In order: the ring convention;
     /// `st_coaxial`, the centre's distance from the torus axis; then the
     /// coaxial tube row (`st_coaxial_tube`) or the closed-form critical
     /// gap (`st_critical_gap`).
@@ -610,7 +590,6 @@ impl<T: Decide> SphereTorusPose<T> {
         let center = frame.origin();
         let ring = Ring::of(torus, band)?;
         Some((|| {
-            radius_guard("st_sphere_radius", SectionRadius::Sphere, radius, band)?;
             let ring = ring?;
             let q = center - ring.center;
             let (perp, s) = square_part(q, ring.axis.get());
@@ -624,11 +603,11 @@ impl<T: Decide> SphereTorusPose<T> {
                 // dropped: each core point's true distance is within `s`
                 // of it.
                 let d = Vec2::new(ring.big_r, h).norm();
-                let cut = (d + ring.r - radius).min(radius - (d - ring.r).abs());
+                let cut = (d + ring.r - radius.get()).min(radius.get() - (d - ring.r).abs());
                 let tube = decide_across_reported(
                     ["st_coaxial_tube", "st_coaxial_tube_floor"],
                     cut,
-                    s + rounding_charge(ring.size() + radius + d),
+                    s + rounding_charge(ring.size() + radius.get() + d),
                     band,
                 )
                 .map_err(undecided_gap)?;
@@ -642,7 +621,7 @@ impl<T: Decide> SphereTorusPose<T> {
             } else {
                 (
                     StStance::Apart,
-                    sphere_gap(ring, (perp, s, h), radius, band)?,
+                    sphere_gap(ring, (perp, s, h), radius.get(), band)?,
                 )
             };
             Ok(Self {
@@ -651,7 +630,7 @@ impl<T: Decide> SphereTorusPose<T> {
                 sphere_first,
                 ring,
                 center,
-                radius,
+                radius: radius.get(),
                 stance,
                 gap,
             })
@@ -728,6 +707,17 @@ impl<T: Decide> SphereTorusPose<T> {
             .foot();
         Some(ring.parallel(p.x, p.y))
     }
+
+    /// The margins that decided [`Self::tangent_parallel`]: the
+    /// coaxiality's and the tube row's Zero, jointly.
+    pub(crate) fn tangent_margin(&self) -> Option<MarginDiag> {
+        match self.stance {
+            StStance::Coaxial { coaxial, tube } if tube.0 == Sign::Zero => {
+                Some(coaxial.jointly(tube.1))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// **The sphere × torus gap in closed form**: the sphere's centre stands
@@ -779,7 +769,7 @@ pub(super) fn sphere_torus<T: Decide>(
                     let ca = (pose.center - ring.center).dot(ring.axis.get());
                     crossing_parallels(ring, (T::zero(), ca, pose.radius), winds)
                 }
-                Sign::Zero => vec![tangent_component(None, winds)],
+                Sign::Zero => vec![tangent_parallel_component(pose.tangent_parallel(), winds)],
                 Sign::Negative => Vec::new(),
             }
         }
@@ -872,7 +862,7 @@ pub struct CylinderTorusPose<T: Real> {
 
 impl<T: Decide> CylinderTorusPose<T> {
     /// **Decides the pose of `a` and `b`**, a cylinder and a torus in
-    /// either order: `ct_cylinder_radius` and the ring convention; the
+    /// either order: the ring convention; the
     /// axis pose over the torus's ball, then square; then the coaxial wall
     /// row or the critical gap's sweep.
     ///
@@ -895,18 +885,17 @@ impl<T: Decide> CylinderTorusPose<T> {
         let cylinder_axis = cylinder.axis_line()?;
         let ring = Ring::of(torus, band)?;
         Some((|| {
-            radius_guard("ct_cylinder_radius", SectionRadius::Cylinder, radius, band)?;
             let ring = ring?;
             let ring_axis = ring.frame().axis_line();
             let line = Spine::Line(cylinder_axis);
-            let sweep = || swept(ring, line, [ring.r, radius], &CT_GAP, band);
+            let sweep = || swept(ring, line, [ring.r, radius.get()], &CT_GAP, band);
             let (stance, gap) =
                 match axis_pose(ring_axis, cylinder_axis, |_| T::zero(), ring.ball(), band) {
                     AxisPose::Coaxial { slack, margin } => {
                         const WALL: &str = "section_torus_coaxial_wall";
                         let wall = decide_across_reported(
                             [WALL, "section_torus_coaxial_wall_floor"],
-                            ring.r - (radius - ring.big_r).abs(),
+                            ring.r - (radius.get() - ring.big_r).abs(),
                             slack,
                             band,
                         )
@@ -935,7 +924,7 @@ impl<T: Decide> CylinderTorusPose<T> {
                 torus: torus.clone(),
                 cylinder_first,
                 ring,
-                radius,
+                radius: radius.get(),
                 stance,
                 gap,
             })
@@ -1005,6 +994,17 @@ impl<T: Decide> CylinderTorusPose<T> {
             _ => None,
         }
     }
+
+    /// The margins that decided [`Self::tangent_parallel`]: the
+    /// coaxiality's and the wall row's Zero, jointly.
+    pub(crate) fn tangent_margin(&self) -> Option<MarginDiag> {
+        match self.stance {
+            CtStance::Coaxial { coaxial, wall } if wall.0 == Sign::Zero => {
+                Some(coaxial.jointly(wall.1))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// The cylinder × torus section over its decided pose.
@@ -1047,7 +1047,10 @@ pub(super) fn cylinder_torus<T: Decide>(
                             .collect(),
                     )
                 }
-                Sign::Zero => Components::Counted(vec![tangent_component(None, winds)]),
+                Sign::Zero => Components::Counted(vec![tangent_parallel_component(
+                    pose.tangent_parallel(),
+                    winds,
+                )]),
                 Sign::Negative => Components::Counted(Vec::new()),
             }
         }

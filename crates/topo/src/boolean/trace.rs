@@ -210,7 +210,7 @@ fn meetings<T: Decide>(
     // read skips).
     let touches = |m: &&geom_brep::curve_face::Meeting<T>| {
         matches!(m.kind, geom_brep::curve_face::MeetingKind::Touch { .. })
-            && !matches!(m.on_span, OnSpan::End(end) if skip.contains(&end))
+            && !m.on_span.end().is_some_and(|end| skip.contains(&end))
     };
     match found.pose {
         Pose::Lies => return Err(TraceFault::OnCarrier),
@@ -230,9 +230,15 @@ fn meetings<T: Decide>(
         .into_iter()
         .filter_map(|m| match m.on_span {
             OnSpan::Inside { t } => Some((t, m.point)),
-            OnSpan::End(end) if skip.contains(&end) => None,
-            OnSpan::End(SpanEnd::Stop) => Some((t1, m.point)),
-            OnSpan::End(SpanEnd::Start) => Some((t0, m.point)),
+            // An end's meeting, by its chord or by a run on the carrier
+            // (which is no face): the piece's end stands on the carrier,
+            // whether the root the run joins to it lies inside the piece
+            // or past that end.
+            OnSpan::End(end) | OnSpan::Joined { end, .. } => match end {
+                end if skip.contains(&end) => None,
+                SpanEnd::Stop => Some((t1, m.point)),
+                SpanEnd::Start => Some((t0, m.point)),
+            },
         })
         .collect())
 }
@@ -247,9 +253,9 @@ fn sign_as(
 
 /// **The crossings of `ray` with `surface`**, nearest first, each ahead of
 /// its start. Its `dir` is unit; `reach` is a length the size of the
-/// scene the piece runs through, the run the crossing reading reads and
-/// the lever its senses are read over. `sense` is the face's orientation
-/// sense.
+/// scene the piece runs through, the run the crossing reading reads, and
+/// each crossing's sense is levered at that run's reach from it.
+/// `sense` is the face's orientation sense.
 ///
 /// # Errors
 ///
@@ -261,15 +267,17 @@ pub fn ray_crossings<T: Decide>(
     reach: T,
     band: Band,
 ) -> Result<Vec<Crossing<T>>, TraceFault> {
-    let dir = ray.line().dir;
-    // Unsourced lever: the ray's length, a scene size the caller hands
-    // rather than geometry the extent home reads.
-    let arm = geom_core::Lever::unsourced(reach);
+    let dir = ray.line().dir.get();
     let carrier = Curve3::Line(ray.line());
-    let span = Span::new(&carrier, (ray.start(), ray.from_start(reach)));
+    let params = (ray.start(), ray.from_start(reach));
+    let ends = (ray.start_point(), ray.start_point() + dir * reach);
+    let span = Span::new(&carrier, params);
     meetings(&span, surface, &[SpanEnd::Start], band)?
         .into_iter()
-        .map(|(t, point)| crossing(surface, sense, t, point, dir.get(), arm, band))
+        .map(|(t, point)| {
+            let arm = crate::cover::piece_reach_bounds(&carrier, params, ends, point).below();
+            crossing(surface, sense, t, point, dir, arm, band)
+        })
         .collect()
 }
 
@@ -349,7 +357,7 @@ fn taken_over<T: Decide>(
 
 /// **[`ray_crossings`] up to the crossing the piece takes**
 /// ([`taken_over`]): `reach` the run it reads for where its crossings
-/// are, and each read levered over its own run.
+/// are, and each crossing levered at its read run's reach from it.
 ///
 /// # Errors
 ///
@@ -365,14 +373,10 @@ pub fn ray_crossings_to<T: Decide>(
     let dir = ray.line().dir.get();
     let carrier = Curve3::Line(ray.line());
     let read = |run: T, whole: bool| {
-        // The run read as the segment it covers, levered from the ray's
-        // start: the run itself, the extent the crossings are decided
-        // over.
-        let arm = geom_brep::ExtentBall::of_covered(
-            geom::cover::Cover::segment(ray.start_point(), ray.start_point() + dir * run).as_ref(),
-        )
-        .lever_from(ray.start_point());
-        let span = Span::new(&carrier, (ray.start(), ray.from_start(run)));
+        let params = (ray.start(), ray.from_start(run));
+        let ends = (ray.start_point(), ray.start_point() + dir * run);
+        let arm = |point| crate::cover::piece_reach_bounds(&carrier, params, ends, point).below();
+        let span = Span::new(&carrier, params);
         let skip: &[SpanEnd] = if whole {
             &[SpanEnd::Start]
         } else {
@@ -380,7 +384,7 @@ pub fn ray_crossings_to<T: Decide>(
         };
         meetings(&span, surface, skip, band)?
             .into_iter()
-            .map(|(t, point)| crossing(surface, sense, t, point, dir, arm, band))
+            .map(|(t, point)| crossing(surface, sense, t, point, dir, arm(point), band))
             .collect()
     };
     taken_over(reach, read, taken)
@@ -388,12 +392,10 @@ pub fn ray_crossings_to<T: Decide>(
 
 /// **The frame a circle's stated axis and seam name, decided**: each is
 /// decided a direction at `trace_circle_frame`, the axis over its length
-/// and the seam's part square to it over its own
-/// ([`geom_core::RigidMotion::from_axis_and_reference`]), and the frame
-/// is then the one they state ([`geom_core::RigidMotion::squared`]):
+/// and the seam's part square to it over its own, and the frame is the
+/// one they state ([`geom_core::RigidMotion::from_axis_and_reference`]):
 /// where both are certified points it is minted at `f64` and read by
-/// its enclosure (DESIGN `[scalars]`), which the decided mint's
-/// arithmetic at the scalar would widen.
+/// its enclosure (DESIGN `[scalars]`).
 ///
 /// # Errors
 ///
@@ -404,35 +406,28 @@ fn circle_frame<T: Decide>(
     (center, axis, u_ref): (Point3<T>, Vec3<T>, Vec3<T>),
     band: Band,
 ) -> Result<geom::Frame<T>, TraceFault> {
-    geom_core::RigidMotion::from_axis_and_reference(
-        center,
-        axis,
-        u_ref,
-        "trace_circle_frame",
-        band,
-    )
-    .map_err(|refusal| match refusal.error {
-        // An in-band length is the band's, as every other sign the trace
-        // cannot call is: one spelling of undecided.
-        geom_core::UnitVec3Error::Escalated(diag) => TraceFault::Escalated(diag),
-        _ => TraceFault::Frame(refusal),
-    })?;
-    Ok(geom::Frame::of_motion(&geom_core::RigidMotion::squared(
-        center, axis, u_ref,
-    )))
+    geom_core::RigidMotion::from_axis_and_reference(center, axis, u_ref, "trace_circle_frame", band)
+        .map(|motion| geom::Frame::of_motion(&motion))
+        .map_err(|refusal| match refusal.error {
+            // An in-band length is the band's, as every other sign the trace
+            // cannot call is: one spelling of undecided.
+            geom_core::UnitVec3Error::Escalated(diag) => TraceFault::Escalated(diag),
+            _ => TraceFault::Frame(refusal),
+        })
 }
 
-/// **[`circle_crossings`] up to the crossing the piece takes**
-/// ([`taken_over`]): the whole turn read for where its crossings are,
-/// and each read levered over the arc it runs.
+/// **The crossings of the circle about `center` in the plane normal to
+/// `axis`, of `radius`, starting at `center + radius·u_ref` and turning
+/// right-handed about `axis`, with `surface`, up to the crossing the
+/// piece takes** ([`taken_over`]): each strictly past the start and short
+/// of a whole turn on, nearest first, the whole turn read for where they
+/// are, and each crossing levered at its read arc's reach from it.
+/// `axis` and `u_ref` are unit and orthogonal; a `taken` that takes none
+/// reads the whole turn's crossings.
 ///
 /// # Errors
 ///
 /// [`TraceFault`], past no crossing the piece takes.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic restated on a frame the caller holds, or a point read about a centre an arc-held ellipse derives: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub fn circle_crossings_to<T: Decide>(
     surface: &Surface<T>,
     sense: bool,
@@ -445,76 +440,47 @@ pub fn circle_crossings_to<T: Decide>(
     let tau = geom::conic_period::<T>().length();
     let carrier = Curve3::Circle(geom::Circle::new(frame, radius));
     let read = |run: T, _whole: bool| {
-        let reach = geom_brep::ExtentBall::of_covered(
-            geom::cover::Cover::arc(
-                &frame,
-                (radius, radius),
-                geom::cover::ParamWindow::new(T::zero(), run),
-            )
-            .as_ref(),
-        )
-        .lever();
         let span = Span::new(&carrier, (T::zero(), run));
         meetings(&span, surface, &[SpanEnd::Start, SpanEnd::Stop], band)?
             .into_iter()
             .map(|(theta, point)| {
                 let (s, c) = theta.sin_cos();
                 let velocity = v_ref * c - u_ref * s;
-                crossing(surface, sense, theta, point, velocity, reach, band)
+                crossing(
+                    surface,
+                    sense,
+                    theta,
+                    point,
+                    velocity,
+                    arc_reach(&span, point),
+                    band,
+                )
             })
             .collect()
     };
     taken_over(tau, read, taken)
 }
 
-/// **The crossings of the circle about `center` in the plane normal to
-/// `axis`, of `radius`, starting at `center + radius·u_ref` and turning
-/// right-handed about `axis`, with `surface`**: each strictly past the
-/// start and short of a whole turn on, nearest first. `axis` and `u_ref`
-/// are unit and orthogonal.
-///
-/// # Errors
-///
-/// [`TraceFault`].
-pub fn circle_crossings<T: Decide>(
-    surface: &Surface<T>,
-    sense: bool,
-    (center, axis, radius, u_ref): (Point3<T>, Vec3<T>, T, Vec3<T>),
-    band: Band,
-) -> Result<Vec<Crossing<T>>, TraceFault> {
-    // The circle on the frame its stated directions decide; the
-    // crossings' velocity reads that same frame, so it is the carrier's.
-    let frame = circle_frame((center, axis, u_ref), band)?;
-    let (axis, u_ref, v_ref) = (frame.axis_unit(), frame.u_ref(), frame.v_ref());
-    // The circle's period: its parameter is its angle.
-    let tau = geom::conic_period::<T>().length();
-    let carrier = Curve3::Circle(geom::Circle::new(frame, radius));
-    let reach = geom_brep::ExtentBall::of_covered(
-        geom::cover::Cover::circle(geom::cover::Core {
-            axis: geom::Line {
-                origin: center,
-                dir: axis,
-            },
-            radius,
-        })
-        .as_ref(),
-    )
-    .lever();
-    let span = Span::new(&carrier, (T::zero(), tau));
-    meetings(&span, surface, &[SpanEnd::Start, SpanEnd::Stop], band)?
-        .into_iter()
-        .map(|(theta, point)| {
-            let (s, c) = theta.sin_cos();
-            let velocity = v_ref * c - u_ref * s;
-            crossing(surface, sense, theta, point, velocity, reach, band)
-        })
-        .collect()
+/// **The lever a crossing on an arc is read at: the read arc's reach
+/// from the crossing**, from below ([`crate::cover::piece_reach_bounds`]).
+/// Never more: a lever past the reach (the circle's diameter, or the
+/// arc's reach from its start) would read a definite passage the arc's
+/// own run does not carry. The pose screens of a circle against an
+/// analytic surface refuse every pose found where that would move a
+/// verdict through the door, so this lever has its own row.
+fn arc_reach<T: Decide>(arc: &Span<'_, T>, point: Point3<T>) -> geom_core::Lever<T> {
+    let (t0, t1) = arc.params();
+    let ends = (arc.carrier().eval(t0), arc.carrier().eval(t1));
+    crate::cover::piece_reach_bounds(arc.carrier(), (t0, t1), ends, point).below()
 }
 
 /// One crossing at `point`, `along` the piece, its sense read off the
 /// piece's unit `velocity` against the outward normal: the cosine
 /// between them, the outward gradient's component along the velocity
-/// over its length.
+/// over its length. The cosine is read at `point`, and its definite
+/// sign is the passage (a Zero refuses as a graze), so `lever` is the
+/// piece's reach from `point`, from below
+/// ([`crate::cover::piece_reach_bounds`]).
 fn crossing<T: Decide>(
     surface: &Surface<T>,
     sense: bool,
@@ -614,11 +580,53 @@ pub fn plane_misses<T: Decide>(
                 Margin::levered(axis.dot(normal), geom_brep::uniform_curvature_arm(surface)),
                 band,
             )? {
-                Sign::Zero => off(origin, radius),
+                Sign::Zero => off(origin, radius.get()),
                 Sign::Positive | Sign::Negative => Ok(false),
             }
         }
         Surface::Cone { .. } => Ok(false),
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Err(unsupported()),
+    }
+}
+
+#[cfg(test)]
+mod arc_reach_rows {
+    use super::arc_reach;
+    use geom::Curve3;
+    use geom_core::{Point3, Vec3};
+
+    /// **An arc's lever is its reach from the crossing, not more.** A
+    /// circle of radius 10 read from `θ = −1` over `π/2 + 1`, to the top,
+    /// with a crossing at `θ = 0`: the arc reaches `10·√2` from the
+    /// crossing (its top), against `19.2` from its start and `20` across
+    /// the circle. The lever is read from below, so it stands at or under
+    /// the densely sampled reach, and on a circle within a part in 10⁶ of
+    /// it.
+    #[test]
+    fn an_arcs_lever_is_its_reach_from_the_crossing() {
+        let r = 10.0_f64;
+        let start = -1.0_f64;
+        let u = Vec3::new(start.cos(), start.sin(), 0.0);
+        let carrier = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), u),
+            r,
+        ));
+        let run = core::f64::consts::FRAC_PI_2 + 1.0;
+        let arc = geom_brep::curve_pair::Span::new(&carrier, (0.0, run));
+        let crossing = Point3::new(r, 0.0, 0.0);
+        assert!(carrier.eval(1.0).distance(crossing) < 1e-12);
+        let sampled = (0..=100_000)
+            .map(|k| {
+                carrier
+                    .eval(run * f64::from(k) / 100_000.0)
+                    .distance(crossing)
+            })
+            .fold(0.0, f64::max);
+        assert!((sampled - r * 2.0_f64.sqrt()).abs() < 1e-6, "{sampled}");
+        let lever = arc_reach(&arc, crossing).length();
+        assert!(
+            lever <= sampled + 1e-12 && lever > sampled * (1.0 - 1e-6),
+            "the lever {lever} is the reach from the crossing, {sampled}"
+        );
     }
 }

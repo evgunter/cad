@@ -252,6 +252,7 @@ pub(crate) fn fold_shell_error<T: Real>(
         E::Escalated { source } => E::Escalated { source },
         E::RimSeamMixed { edge, stations } => E::RimSeamMixed { edge, stations },
         E::Join { refusal } => E::Join { refusal },
+        E::Carry { refusal } => E::Carry { refusal },
         E::NotValid { findings: errors } => E::NotValid { findings: errors },
     }
 }
@@ -437,6 +438,7 @@ fn fold_offset_error<T: Real>(
         },
         // The realized minor at its largest is the end that reaches the
         // major.
+        O::RadiusBeyondRange { kind, refusal } => O::RadiusBeyondRange { kind, refusal },
         O::TorusRing { realized_minor } => O::TorusRing {
             realized_minor: end(realized_minor, Supremum),
         },

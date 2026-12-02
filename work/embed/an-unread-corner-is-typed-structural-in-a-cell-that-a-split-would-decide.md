@@ -2,11 +2,12 @@
 id: an-unread-corner-is-typed-structural-in-a-cell-that-a-split-would-decide
 kind: issue
 title: An unread corner is typed Structural in a cell that a split would decide: a pair both of whose parts are stuck is refused before the walk splits
-status: dispatched
+status: review
 opened: 2026-12-01
 priority: P0
 cost: M
 branch: embed/stuck-typing
+pr: 7974
 ---
 
 

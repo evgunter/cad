@@ -1588,6 +1588,7 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
         tol,
     );
     let rootstock = rootstock::<S>(tol);
+    let rootstock_contacts = rootstock.contacts().clone();
     // The two short leaves: one authored, one its mirror image across
     // the stem. A finished body mirrors through `moved_by`, which
     // carries its certificates and derives the image's rows again.
@@ -1603,7 +1604,7 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
             color: BROWN_ROOTSTOCK,
             body: rootstock.body.into_body(),
             caps: None,
-            contacts: Some(rootstock.contacts),
+            contacts: Some(rootstock_contacts),
         },
         Piece {
             name: "lily_stem",

@@ -259,7 +259,7 @@ type Oracle = Box<dyn Fn(Point3<f64>) -> Cls>;
 /// from its axes' midpoints: a midpoint is no read of a frame, so the
 /// row states the frame it samples on.
 fn surface_f64(s: &Surface<Interval>) -> Surface<f64> {
-    s.map_scalar_on(mid, |f| {
+    s.map_scalar_on(geom_core::lift::Stated(&mid), |f| {
         geom::Frame::new(f.origin().map(mid), f.axis().map(mid), f.u_ref().map(mid))
     })
 }
@@ -1323,7 +1323,7 @@ fn spline_face_oracle(body: &Body<f64>, face: FaceKey, s: &Surface<f64>) -> Orac
     match *s {
         Surface::Sphere { frame, radius } => {
             let c = frame.origin();
-            constraints.push(Box::new(move |p| (p - c).norm() - radius));
+            constraints.push(Box::new(move |p| (p - c).norm() - radius.get()));
             constraints.push(Box::new(move |p| {
                 let (dr, h) = tube(p);
                 DONUT.1 - dr.hypot(h)
