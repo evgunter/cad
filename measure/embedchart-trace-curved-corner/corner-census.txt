@@ -1,0 +1,217 @@
+a_ruling_lying_on_a_wall::a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders
+    6 Plane vertex-alone Circle/unread+Line/unread one_conic=f angle=90
+a_ruling_lying_on_a_wall::a_ruling_across_an_ellipse_builds_every_op_but_its_slit
+    4 Plane SSoo(4 walls) Ellipse/unread+Ellipse/unread+Line/unread+Line/unread
+    4 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=t angle=180
+a_ruling_lying_on_a_wall::two_slanted_bottoms_crossing_on_one_wall_build_every_op
+    2 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=30
+    2 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=20
+    2 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=40
+a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section
+    30 Cylinder SSo(4 walls) Circle/iso+Ellipse/harm+Ellipse/harm
+    30 Plane both-shared Ellipse/unread+Ellipse/unread one_conic=t angle=180
+bisector_lane_stubs::a_slanted_stub_builds_every_operation_at_the_quadratures_intersection
+    14 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=120
+bisector_nodes::a_rod_against_a_bore_builds_every_operation
+    76 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    16 Cylinder vertex-alone Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    16 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=100
+    14 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+bisector_nodes::a_seam_builds_from_twice_root_band_off_a_node
+    40 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    32 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    8 Cylinder vertex-alone Ellipse/harm+Ellipse/harm one_conic=f angle=90
+bisector_nodes::an_oblique_seam_near_a_node_builds
+    40 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    32 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    8 Cylinder vertex-alone Ellipse/harm+Ellipse/harm one_conic=f angle=90
+bisector_nodes::equal_cylinders_with_meeting_axes_build_every_operation_at_the_closed_forms
+    54 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    40 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    6 Cylinder vertex-alone Ellipse/harm+Ellipse/harm one_conic=f angle=90
+bisector_nodes::slanted_bores_build_every_operation_one_difference_pinched_to_itself
+    57 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    49 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    34 Cylinder vertex-alone Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    15 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=80
+    14 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=100
+bisector_nodes::the_family_re_posed_builds_the_same
+    10 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    8 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    2 Cylinder vertex-alone Ellipse/harm+Ellipse/harm one_conic=f angle=90
+bisector_nodes::two_crossing_bores_build_every_operation_at_the_closed_forms
+    16 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    16 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    8 Cylinder vertex-alone Ellipse/harm+Ellipse/harm one_conic=f angle=90
+crossing_equal_rods::crossing_rods_at_rest_spins_hold_a_bounded_enclosure
+    2 Cylinder vertex-alone Ellipse/harm+Ellipse/harm one_conic=f angle=180
+    2 Plane vertex-alone Circle/unread+Line/unread one_conic=f angle=80
+crossing_equal_rods::crossing_rods_build_past_the_ellipse_edge_copy
+    2 Cylinder vertex-alone Ellipse/harm+Ellipse/harm one_conic=f angle=180
+    2 Plane vertex-alone Circle/unread+Line/unread one_conic=f angle=80
+parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region
+    34 Cylinder one-shared Ellipse/harm+Nurbs/unread one_conic=f angle=90
+    28 Cylinder both-shared Nurbs/unread+Nurbs/unread one_conic=f angle=180
+    18 Cylinder one-shared Circle/iso+Nurbs/unread one_conic=f angle=90
+    16 Plane vertex-alone Circle/unread+Circle/unread one_conic=f angle=90
+    8 Cylinder one-shared Circle/iso+Nurbs/unread one_conic=f angle=80
+    8 Cylinder one-shared Circle/iso+Nurbs/unread one_conic=f angle=100
+    6 Cylinder one-shared Nurbs/unread+Nurbs/unread one_conic=f angle=180
+    4 Cylinder one-shared Line/iso+Nurbs/unread one_conic=f angle=170
+    2 Cylinder one-shared Line/iso+Nurbs/unread one_conic=f angle=10
+sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op
+    12 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=t angle=180
+    12 Plane SSoo(4 walls) Ellipse/unread+Ellipse/unread+Ellipse/unread+Line/unread
+    6 Plane Sooo(4 walls) Ellipse/unread+Ellipse/unread+Ellipse/unread+Line/unread
+    2 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=160
+    2 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=180
+    1 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=130
+    1 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=140
+verbs_germarms2::every_pose_of_the_family_builds_at_its_closed_form
+    320 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    208 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    32 Cylinder vertex-alone Ellipse/harm+Ellipse/harm one_conic=f angle=90
+verbs_germarms2::seams_off_the_pinch_build_every_operation_at_the_closed_form
+    16 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    12 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+verbs_germarms2_interval::the_meeting_axes_pose_builds_at_the_certified_scalar
+    4 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    2 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=180
+reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces
+    64 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=140
+    52 Cone both-shared Ellipse/unread+Ellipse/unread one_conic=t angle=180
+    52 Plane both-shared Ellipse/unread+Ellipse/unread one_conic=t angle=180
+    46 Cone both-shared Ellipse/unread+Ellipse/unread one_conic=f angle=180
+    46 Plane both-shared Ellipse/unread+Ellipse/unread one_conic=f angle=180
+    40 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=110
+    36 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=170
+    28 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=130
+    28 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=120
+    2 Plane both-shared Circle/unread+Circle/unread one_conic=t angle=180
+a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families
+    24 Cone one-shared Ellipse/unread+Line/iso one_conic=f angle=90
+    20 Cone one-shared Ellipse/unread+Line/iso one_conic=f angle=80
+    12 Cone one-shared Ellipse/unread+Line/iso one_conic=f angle=60
+    6 Cone vertex-alone Circle/iso+Ellipse/unread one_conic=f angle=10
+    6 Cone vertex-alone Circle/iso+Ellipse/unread one_conic=f angle=0
+    6 Cone both-shared Ellipse/unread+Ellipse/unread one_conic=t angle=180
+    6 Plane both-shared Ellipse/unread+Ellipse/unread one_conic=t angle=180
+    5 Cone one-shared Ellipse/unread+Line/iso one_conic=f angle=70
+    4 Plane vertex-alone Circle/unread+Line/unread one_conic=f angle=60
+    4 Plane vertex-alone Circle/unread+Line/unread one_conic=f angle=90
+    4 Plane vertex-alone Circle/unread+Line/unread one_conic=f angle=80
+    4 Plane vertex-alone Ellipse/unread+Line/unread one_conic=f angle=60
+    4 Cone vertex-alone Ellipse/unread+Line/iso one_conic=f angle=80
+    4 Plane vertex-alone Circle/unread+Ellipse/unread one_conic=f angle=60
+    4 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=180
+    4 Cone vertex-alone Circle/iso+Ellipse/unread one_conic=f angle=30
+    4 Plane vertex-alone Ellipse/unread+Line/unread one_conic=f angle=50
+    4 Cone vertex-alone Ellipse/unread+Line/iso one_conic=f angle=60
+    1 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=20
+    1 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=0
+    1 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=10
+a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings
+    8 Cone one-shared Ellipse/unread+Line/iso one_conic=f angle=50
+    4 Cone vertex-alone Circle/iso+Ellipse/unread one_conic=f angle=40
+self_intersection_proves_injectivity::a_lunes_hollow_with_its_seam_off_the_equator_refuses_across_the_seam
+    24 Sphere one-shared Circle/iso+Circle/unread one_conic=f angle=90
+self_intersection_proves_injectivity::tmp_measure_pencil_cuts
+    18 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=f angle=180
+    18 Plane both-shared Ellipse/unread+Ellipse/unread one_conic=f angle=180
+    3 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=t angle=180
+    3 Plane both-shared Ellipse/unread+Ellipse/unread one_conic=t angle=180
+self_intersection_proves_injectivity::a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_its_ellipse_meet
+    1 Cylinder vertex-alone Ellipse/harm+Ellipse/harm one_conic=f angle=180
+germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies
+    30 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=40
+    22 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=140
+    20 Torus one-shared Spiric/wall+Spiric/wall one_conic=f angle=130
+    12 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=60
+    8 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=80
+    8 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=120
+    6 Plane one-shared Spiric/unread+Spiric/unread one_conic=f angle=180
+    4 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=100
+    4 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=50
+    2 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=130
+germ_torus_doors::a_chord_across_the_hole_is_pierced_not_passed
+    2 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=80
+germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name
+    4 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=60
+    2 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=120
+boolean::node_probe_rows::a_piece_of_the_subtraction_built_by_hand_is_a_finished_body
+    3 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    2 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=t angle=180
+boolean::node_probe_rows::the_bicylinder_built_by_hand_is_a_finished_body
+    4 Cylinder vertex-alone Ellipse/harm+Ellipse/harm one_conic=f angle=90
+TOTAL (face-sides at an unread corner, over refused cells; angle rounded to 10 deg)
+    600 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    447 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    118 Cylinder vertex-alone Ellipse/harm+Ellipse/harm one_conic=f angle=90
+    91 Plane both-shared Ellipse/unread+Ellipse/unread one_conic=t angle=180
+    64 Plane both-shared Ellipse/unread+Ellipse/unread one_conic=f angle=180
+    64 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=140
+    58 Cone both-shared Ellipse/unread+Ellipse/unread one_conic=t angle=180
+    46 Cone both-shared Ellipse/unread+Ellipse/unread one_conic=f angle=180
+    40 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=110
+    36 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=170
+    34 Cylinder one-shared Ellipse/harm+Nurbs/unread one_conic=f angle=90
+    30 Cylinder SSo(4 walls) Circle/iso+Ellipse/harm+Ellipse/harm
+    30 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=100
+    30 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=40
+    28 Cylinder both-shared Nurbs/unread+Nurbs/unread one_conic=f angle=180
+    28 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=130
+    28 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=120
+    24 Cone one-shared Ellipse/unread+Line/iso one_conic=f angle=90
+    24 Sphere one-shared Circle/iso+Circle/unread one_conic=f angle=90
+    22 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=140
+    21 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=t angle=180
+    20 Cone one-shared Ellipse/unread+Line/iso one_conic=f angle=80
+    20 Torus one-shared Spiric/wall+Spiric/wall one_conic=f angle=130
+    18 Cylinder one-shared Circle/iso+Nurbs/unread one_conic=f angle=90
+    18 Cylinder both-shared Ellipse/harm+Ellipse/harm one_conic=f angle=180
+    16 Plane vertex-alone Circle/unread+Circle/unread one_conic=f angle=90
+    16 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=60
+    15 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=80
+    14 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=120
+    12 Plane SSoo(4 walls) Ellipse/unread+Ellipse/unread+Ellipse/unread+Line/unread
+    12 Cone one-shared Ellipse/unread+Line/iso one_conic=f angle=60
+    10 Plane vertex-alone Circle/unread+Line/unread one_conic=f angle=90
+    10 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=80
+    10 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=120
+    8 Plane vertex-alone Circle/unread+Line/unread one_conic=f angle=80
+    8 Cylinder one-shared Circle/iso+Nurbs/unread one_conic=f angle=80
+    8 Cylinder one-shared Circle/iso+Nurbs/unread one_conic=f angle=100
+    8 Cone one-shared Ellipse/unread+Line/iso one_conic=f angle=50
+    6 Cylinder one-shared Nurbs/unread+Nurbs/unread one_conic=f angle=180
+    6 Plane Sooo(4 walls) Ellipse/unread+Ellipse/unread+Ellipse/unread+Line/unread
+    6 Cone vertex-alone Circle/iso+Ellipse/unread one_conic=f angle=10
+    6 Cone vertex-alone Circle/iso+Ellipse/unread one_conic=f angle=0
+    6 Plane one-shared Spiric/unread+Spiric/unread one_conic=f angle=180
+    5 Cylinder vertex-alone Ellipse/harm+Ellipse/harm one_conic=f angle=180
+    5 Cone one-shared Ellipse/unread+Line/iso one_conic=f angle=70
+    4 Plane SSoo(4 walls) Ellipse/unread+Ellipse/unread+Line/unread+Line/unread
+    4 Cylinder one-shared Line/iso+Nurbs/unread one_conic=f angle=170
+    4 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=180
+    4 Plane vertex-alone Circle/unread+Line/unread one_conic=f angle=60
+    4 Plane vertex-alone Ellipse/unread+Line/unread one_conic=f angle=60
+    4 Cone vertex-alone Ellipse/unread+Line/iso one_conic=f angle=80
+    4 Plane vertex-alone Circle/unread+Ellipse/unread one_conic=f angle=60
+    4 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=180
+    4 Cone vertex-alone Circle/iso+Ellipse/unread one_conic=f angle=30
+    4 Plane vertex-alone Ellipse/unread+Line/unread one_conic=f angle=50
+    4 Cone vertex-alone Ellipse/unread+Line/iso one_conic=f angle=60
+    4 Cone vertex-alone Circle/iso+Ellipse/unread one_conic=f angle=40
+    4 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=100
+    4 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=50
+    2 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=30
+    2 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=20
+    2 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=40
+    2 Cylinder one-shared Line/iso+Nurbs/unread one_conic=f angle=10
+    2 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=160
+    2 Plane both-shared Circle/unread+Circle/unread one_conic=t angle=180
+    2 Plane one-shared Line/unread+Spiric/unread one_conic=f angle=130
+    1 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=130
+    1 Cylinder one-shared Ellipse/harm+Ellipse/harm one_conic=f angle=140
+    1 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=20
+    1 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=0
+    1 Cone one-shared Circle/iso+Ellipse/unread one_conic=f angle=10

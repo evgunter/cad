@@ -1,0 +1,42 @@
+self_intersection_proves_injectivity::tmp_measure_pencil_cuts pass {('f64', 'E'): 16, ('f64', 'R'): 16, ('Interval', 'E'): 8, ('Interval', 'R'): 12}
+    10 budget d40 split:unpresented Cone:Structural(Edge x Plane:Local
+    8 budget d40 split:unparted Cylinder:Of(Curve(run) x Plane:Of(Curve(run)
+    6 budget d40 split:unpresented Cone:Structural(Vertices x Plane:Of(Curve(run)
+    4 budget d40 split:unpresented Cone:Structural(Edge x Plane:Of(Curve(run)
+a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section timeout/none {('f64', 'E'): 109, ('f64', 'R'): 24}
+    22 distance d40 - ? x ?
+    2 budget d40 split:unparted Cylinder:Of(Curve) x Plane:Of(Curve)
+sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op pass {('f64', 'E'): 162, ('f64', 'R'): 18}
+    6 refuse d6 BOTH-STUCK Cylinder:Structural(Vertices x Cylinder:Of(Curve(past)
+    5 refuse d4 BOTH-STUCK Cylinder:Of(Curve(past) x Plane:Structural(Vertices
+    4 refuse d4 BOTH-STUCK Plane:Structural(Vertices x Cylinder:Of(Curve(past)
+    2 distance d40 - ? x ?
+    1 budget d40 split:unparted Cylinder:Of(Point) x Cylinder:Of(Curve(past)
+a_ruling_lying_on_a_wall::a_ruling_across_an_ellipse_builds_every_op_but_its_slit pass {('f64', 'E'): 17}
+bisector_nodes::equal_cylinders_with_meeting_axes_build_every_operation_at_the_closed_forms pass {('f64', 'E'): 20, ('f64', 'R'): 40}
+    10 refuse d0 BOTH-STUCK Cylinder:Structural(Vertices x Cylinder:Structural(Vertices
+    9 refuse d1 BOTH-STUCK Cylinder:Structural(Vertices x Cylinder:Structural(Vertices
+    6 budget d40 split:unparted Cylinder:Of(Curve(run) x Cylinder:Of(Curve(run)
+    5 distance d40 - ? x ?
+    5 budget d40 split:unparted Cylinder:Of(Curve) x Cylinder:Of(Curve)
+    2 budget d40 split:unparted Cylinder:Of(Curve) x Cylinder:Of(Curve(run)
+    1 refuse d2 BOTH-STUCK Cylinder:Structural(Vertices x Cylinder:Structural(Vertices
+    1 budget d40 split:unpresented Cylinder:Local x Cylinder:Of(Curve(run)
+    1 budget d40 split:unparted Cylinder:Of(Curve(run) x Cylinder:Of(Curve)
+bisector_nodes::two_crossing_bores_build_every_operation_at_the_closed_forms pass {('f64', 'E'): 18, ('f64', 'R'): 16}
+    4 refuse d1 BOTH-STUCK Cylinder:Structural(Vertices x Cylinder:Structural(Vertices
+    4 refuse d0 BOTH-STUCK Cylinder:Structural(Vertices x Cylinder:Structural(Vertices
+    3 budget d40 split:unparted Cylinder:Of(Curve(run) x Cylinder:Of(Curve)
+    2 budget d40 split:unparted Cylinder:Of(Curve(run) x Cylinder:Of(Curve(run)
+    2 budget d40 split:unparted Cylinder:Of(Curve) x Cylinder:Of(Curve)
+    1 distance d40 - ? x ?
+verbs_germarms2::seams_off_the_pinch_build_every_operation_at_the_closed_form pass {('f64', 'E'): 6, ('f64', 'R'): 12}
+    4 budget d40 split:unparted Cylinder:Of(Curve(run) x Cylinder:Of(Curve(run)
+    3 distance d40 - ? x ?
+    2 refuse d0 BOTH-STUCK Cylinder:Structural(Vertices x Cylinder:Structural(Vertices
+    2 refuse d2 BOTH-STUCK Cylinder:Structural(Vertices x Cylinder:Structural(Vertices
+    1 budget d40 split:unparted Cylinder:Of(Curve(run) x Cylinder:Of(Curve)
+boolean::node_probe_rows::a_piece_of_the_subtraction_built_by_hand_is_a_finished_body pass {('f64', 'R'): 1}
+    1 budget d40 split:unparted Cylinder:Of(Curve(run) x Cylinder:Of(Curve)
+boolean::node_probe_rows::the_bicylinder_built_by_hand_is_a_finished_body pass {('f64', 'R'): 1}
+    1 refuse d0 BOTH-STUCK Cylinder:Structural(Vertices x Cylinder:Structural(Vertices
