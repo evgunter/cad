@@ -2041,7 +2041,7 @@ fn present<'a: 'h, 'h>(
             read => read,
         },
         // No chart is read on an approximated carrier, in any cell.
-        Surface::Approx(_) => Err(Unpresented::Structural(Stuck::Face)),
+        Surface::Approx(_) => Err(st(line!(), Stuck::Face)),
     }
 }
 
@@ -2090,7 +2090,7 @@ fn unplaced_line(piece: &Piece<'_>, band: Band) -> bool {
 /// edge is a shared one, along that edge.
 fn unread(edge: usize, near_edges: &[usize]) -> Unpresented {
     if near_edges.contains(&edge) {
-        Unpresented::Structural(Stuck::Edge(edge))
+        st(line!(), Stuck::Edge(edge))
     } else {
         Unpresented::Local
     }
@@ -2225,11 +2225,11 @@ fn face_extent(
         }
     });
     if !(lines && on_nappe) {
-        return Err(Unpresented::Structural(Stuck::Face));
+        return Err(st(line!(), Stuck::Face));
     }
     reaching_its_singular_points(surface, b, band, extent)
         .map(Extent::Known)
-        .ok_or(Unpresented::Structural(Stuck::Face))
+        .ok_or_else(|| st(line!(), Stuck::Face))
 }
 
 /// **A cone face's nappe** ([`nappe`]) **and its cone's apex**; `None`
@@ -2506,7 +2506,7 @@ fn sheets(
         }
         let (k0, k1) = (((clo - hi) / TURN).floor(), ((chi - lo) / TURN).ceil());
         if !(k0.is_finite() && k1.is_finite()) {
-            return Err(Unpresented::Structural(Stuck::Face));
+            return Err(st(line!(), Stuck::Face));
         }
         let copies: Vec<(f64, f64)> = core::iter::successors(Some(k0), |k| Some(k + 1.0))
             .take_while(|&k| k <= k1)
@@ -3079,7 +3079,7 @@ fn present_chart_in<'a>(
             // A line on a periodic axis whose sheet is unknown has no
             // place, at any depth.
             let Some(line) = placed(piece.surface, iso, sheet, (lo, hi)) else {
-                return Err(Unpresented::Structural(Stuck::Edge(ei)));
+                return Err(st(line!(), Stuck::Edge(ei)));
             };
             // Every read below, and the merge's folds, see only a
             // certified line.
@@ -3181,7 +3181,7 @@ fn present_chart_in<'a>(
         // presented in any cell that holds that vertex; a cell away
         // from the apex reads it as any face.
         let Some(ends) = singular_ends(piece.surface, b, p, band) else {
-            return Err(Unpresented::Structural(Stuck::at(v)));
+            return Err(st(line!(), Stuck::at(v)));
         };
         for (low, end) in [false, true].into_iter().zip(ends) {
             let Some((line, point)) = end else {
@@ -3987,7 +3987,7 @@ fn present_posed<'h>(
         .set
         .get_or_init(|| poses_of(piece, near_edges, near_vertices, band, store.face));
     if let Some(v) = set.unread_corner {
-        return Some(Err(Unpresented::Structural(Stuck::at(v))));
+        return Some(Err(st(line!(), Stuck::at(v))));
     }
     if set.poses.is_empty() && !set.unplaced {
         return None;
@@ -4305,7 +4305,7 @@ fn present_plane<'a>(
     // A line edge's chart image, in traversal order: its two ends read
     // into the plane's affine chart.
     let Surface::Plane { frame } = *piece.surface else {
-        return Err(Unpresented::Structural(Stuck::Face));
+        return Err(st(line!(), Stuck::Face));
     };
     let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let v_ref = normal.cross(u_ref);
@@ -4624,7 +4624,7 @@ fn present_plane<'a>(
         };
         if !(ray_inside(u1, a) && ray_inside(u2, bv)) {
             return Err(if piece.holds(vtx) {
-                Unpresented::Structural(Stuck::at(vtx))
+                st(line!(), Stuck::at(vtx))
             } else {
                 Unpresented::Local
             });
@@ -5151,7 +5151,7 @@ fn beside_curve(
         })
         .collect();
     if !unread_at.is_empty() {
-        return Unpresented::Structural(Stuck::Vertices(unread_at));
+        return st(line!(), Stuck::Vertices(unread_at));
     }
     match curved.iter().find(|&&i| {
         b.edges.get(i).is_none_or(|e| {
@@ -5316,7 +5316,7 @@ fn present_curved<'a>(
     };
     let (t0, t1) = (span.0.lo(), span.1.hi());
     if !(t1 - t0).is_finite() || t1 <= t0 {
-        return Err(Unpresented::Structural(Stuck::Edge(ei)));
+        return Err(st(line!(), Stuck::Edge(ei)));
     }
     // The curve continues through the join where the edge is closed, its
     // span a whole period, and the period moves the image by whole
@@ -5659,7 +5659,7 @@ fn present_wall<'a>(
     };
     let (t0, t1) = (span.0.lo(), span.1.hi());
     if !(t1 - t0).is_finite() || t1 <= t0 {
-        return Err(Unpresented::Structural(Stuck::Edge(ei)));
+        return Err(st(line!(), Stuck::Edge(ei)));
     }
     let shared = sharing(ei, near_edges, near_vertices)?;
     let closed = e.ends[0] == e.ends[1] && whole_turn(t0, t1);
@@ -6558,7 +6558,7 @@ fn leaves_graph(
 ) -> Option<Result<(), Unpresented>> {
     match leaving(piece, th, column, tau, ts, rising, above, vertex, r, band)?.leaves {
         Leaves::Face => Some(Ok(())),
-        Leaves::Reflex => Some(Err(Unpresented::Structural(Stuck::at(th.corner.vertex)))),
+        Leaves::Reflex => Some(Err(st(line!(), Stuck::at(th.corner.vertex)))),
         Leaves::Undecided => None,
     }
 }
@@ -6596,7 +6596,7 @@ fn line_onward(
     };
     let advance = step * at(l.speed[column.index()]);
     if interval_sign_as(advance, SELF_INTERSECTION_COLUMN, band) != Some(wanted) {
-        return Err(Unpresented::Structural(Stuck::at(vertex)));
+        return Err(st(line!(), Stuck::at(vertex)));
     }
     // An edge that ends inside the columns ends at a vertex in `R`, which
     // [`alone`] refuses: this states the run's premise, and is not
@@ -6650,7 +6650,7 @@ fn present_line_corner<'a>(
     let cell = (piece.u, piece.v);
     let (held, moving) = (iso.held, iso.held.other());
     let line = placed(surface, iso, sheet, held.of(cell))
-        .ok_or(Unpresented::Structural(Stuck::Edge(c.read)))?;
+        .ok_or_else(|| st(line!(), Stuck::Edge(c.read)))?;
     let sigma = face_side(ue, iso, b.orientation()).ok_or(Unpresented::Local)?;
     let [i0, i1] = ue.image.ok_or(Unpresented::Local)?;
     let (mlo, mhi) = moving.of(cell);
@@ -6969,7 +6969,7 @@ fn present_vertex_corner<'a>(
     let lean = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
     match interval_sign_as(lean, SELF_INTERSECTION_CORNER, band) {
         Some(Sign::Positive) => {}
-        Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
+        Some(Sign::Negative) => return Err(st(line!(), Stuck::at(v))),
         _ => return Err(Unpresented::Local),
     }
     let det = a[0] * bv[1] - a[1] * bv[0];
@@ -7210,7 +7210,7 @@ fn leaves_line(
             match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band) {
                 Ok(Sign::Positive) => {}
                 Ok(Sign::Negative) if (if from_start { a } else { z }) == t_v => {
-                    return Err(Unpresented::Structural(Stuck::at(corner)));
+                    return Err(st(line!(), Stuck::at(corner)));
                 }
                 // Off the vertex a decided `Negative` is refused outright.
                 // It is not reached otherwise — the rate is continuous, so
@@ -8618,7 +8618,100 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// separator of its own. The pieces cover each face's part of its cell,
 /// so a coincidence of the faces is one of some piece pair, and the pair
 /// is certified only where all of them are.
+/// MEASUREMENT ONLY: [`departure_inner`], its refusal or split traced.
 fn departure(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    two: bool,
+    faces: (&FacePoses, &FacePoses),
+) -> Outcome {
+    TMP_PAIR.with(|c| c.borrow_mut().clear());
+    TMP_TAG.with(|c| c.set(""));
+    let out = departure_inner(x, y, near, band, two, faces);
+    match &out {
+        Outcome::Refuse(r) if tmp_trace() && tmp_count() => {
+            let tag = TMP_TAG.with(std::cell::Cell::get);
+            TMP_PAIR.with(|c| eprintln!("[R] {r:?} tag={tag} | {}", c.borrow()));
+        }
+        Outcome::Split { .. } => {
+            let s = TMP_PAIR.with(|c| c.borrow().clone());
+            TMP_SPLIT.with(|c| *c.borrow_mut() = s);
+        }
+        _ => {}
+    }
+    out
+}
+
+thread_local! {
+    static TMP_ST: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    static TMP_TAG: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+    static TMP_PAIR: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    static TMP_SPLIT: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// MEASUREMENT ONLY: a `Structural`, its site's line remembered.
+fn st(line: u32, at: Stuck) -> Unpresented {
+    TMP_ST.with(|c| c.set(line));
+    Unpresented::Structural(at)
+}
+
+thread_local! { static TMP_N: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
+
+/// MEASUREMENT ONLY: whether this solid has printed fewer than its
+/// share of trace rows.
+pub(crate) fn tmp_count() -> bool {
+    TMP_N.with(|c| {
+        let n = c.get();
+        c.set(n + 1);
+        n < 6
+    })
+}
+
+/// MEASUREMENT ONLY.
+pub(crate) fn tmp_reset() {
+    TMP_N.with(|c| c.set(0));
+}
+
+/// MEASUREMENT ONLY.
+pub(crate) fn tmp_trace() -> bool {
+    std::env::var_os("TMP_TRACE").is_some()
+}
+
+/// MEASUREMENT ONLY: the last split's pair, as traced.
+pub(crate) fn tmp_last_split() -> String {
+    TMP_SPLIT.with(|c| c.borrow().clone())
+}
+
+/// MEASUREMENT ONLY.
+fn tmp_kind(s: &Surface<Interval>) -> String {
+    format!("{s:?}")
+        .chars()
+        .take_while(|c| c.is_alphanumeric())
+        .collect()
+}
+
+/// MEASUREMENT ONLY.
+fn tmp_pk(p: &Result<Presentation<'_>, Unpresented>, site: u32) -> String {
+    match p {
+        Ok(Presentation::Vacuous) => "Vacuous".into(),
+        Ok(q) => q
+            .pieces()
+            .iter()
+            .map(|q| {
+                let z = format!("{:?}", q.zero);
+                let z: String = z.chars().take(24).collect();
+                format!("Of[x{:?} y{:?} {z} c{}]", q.x, q.y, q.corner)
+            })
+            .collect::<Vec<_>>()
+            .join("+"),
+        Err(Unpresented::Structural(at)) => format!("Structural({at:?})@{site}"),
+        Err(e) => format!("{e:?}"),
+    }
+}
+
+fn departure_inner(
     x: &Piece<'_>,
     y: &Piece<'_>,
     near: &Near,
@@ -8664,8 +8757,29 @@ fn departure(
         });
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
+    TMP_ST.with(|c| c.set(0));
     let px = present(x, &ex, &near.vertices, band, &sx);
+    let lx = TMP_ST.with(|c| c.replace(0));
     let py = present(y, &ey, &near.vertices, band, &sy);
+    let ly = TMP_ST.with(std::cell::Cell::get);
+    TMP_PAIR.with(|c| {
+        *c.borrow_mut() = format!(
+            "{}({:?}) u{:?} v{:?} => {} || {}({:?}) u{:?} v{:?} => {} | near e{:?}/{:?} v{:?}",
+            tmp_kind(x.surface),
+            x.face,
+            x.u,
+            x.v,
+            tmp_pk(&px, lx),
+            tmp_kind(y.surface),
+            y.face,
+            y.u,
+            y.v,
+            tmp_pk(&py, ly),
+            ex,
+            ey,
+            near.vertices
+        );
+    });
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -8766,6 +8880,7 @@ fn departure(
                             });
                         }
                         None => {
+                            TMP_TAG.with(|c| c.set("turn-unread"));
                             return Outcome::Refuse(EngineRefusal::Uncertified {
                                 a: x.face,
                                 b: y.face,
@@ -8784,6 +8899,7 @@ fn departure(
     if let (Some(at_x), Some(at_y)) = (stuck(x, &px), stuck(y, &py))
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
+        TMP_TAG.with(|c| c.set("both-stuck(stuck_together)"));
         return Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
             b: y.face,

@@ -10811,12 +10811,18 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
             )
             .map(|(certificate, facts)| (certificate.into_parts(), facts))
         })?;
-        Ok(Self {
+        let done = Self {
             body,
             sign: std::sync::Arc::new(sign),
             facts: std::sync::Arc::new(facts),
             held: None,
-        })
+        };
+        if std::env::var_os("TMP_GATE").is_some()
+            && let Ok(band) = linear_band(tol)
+        {
+            crate::clearance::tmp_gate(&done.geometric(), band);
+        }
+        Ok(done)
     }
 
     /// **This finished body holding its finish's record** for the taker
