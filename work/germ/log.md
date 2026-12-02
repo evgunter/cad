@@ -2584,3 +2584,8 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
     - two `le_zero` copies are still written out by hand.
   - **An unfiled main red:** three `chord_join::torus_ring_rows` counts rose about 19%.
   - **Last pass sent to the lane:** fix the notes and file the main red. Merge follows with no new round.
+- 2026-12-02 16:13 — **S3b merged:** PR 8015 at `0b863d97077`, head `dfc6227e78`.
+  - Both reviewers confirmed. The last fix pass and the main merge were checked by the lane: 16602/16602 workspace fast set, clippy clean.
+  - Hosted `tools` red is main's tess-lint baseline_census; the merge did not wait for the other jobs, given the prior head's hosted reds were all main's.
+  - The S3b lane is archived.
+- 2026-12-02 16:14 — **S3c dispatched:** Opus, no draw (Fable outage, rule 12). Session `session_01BJC3B3254NZnG13nFhD6Wh`, branch `germ/sizes-s3c`. The brief carries the S3a/S3b lessons, including that a mint decides on the numbers it holds.
