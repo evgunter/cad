@@ -443,3 +443,61 @@ fn a_lines_crossing_of_a_spline_chart_is_stored_on_the_chart_within_its_bracket(
         "some candidate read off the chart before the door moved it"
     );
 }
+
+/// **The door never moves a candidate out of the bracket its search
+/// closed on.** A creased chart whose third segment, the plane `y = d`
+/// with `d` half the band's zero, passes within the band of the line's
+/// crossing of its first, the plane `z = 0`. The line leans toward the
+/// third segment at a slope `s`, so it crosses that one `d/s`, ten
+/// escalations, further on. At the first crossing's candidate the nearest
+/// point of the chart is the third segment's, and a step toward it would
+/// carry the candidate to the second crossing. The step is not taken: the
+/// stored parameter stays in the first crossing's bracket, where it reads
+/// ON, and the two crossings stay two.
+#[test]
+fn a_candidate_beside_another_sheet_is_stored_within_its_own_bracket() {
+    use geom_core::spline::KnotVector as Knots;
+    let b = band();
+    let d = 0.5 * b.zero();
+    let rows = [(-1.0, 0.0), (1.0, 0.0), (d, -1.0), (d, 1.0)];
+    let control: Vec<Point3<f64>> = [-1.0, 1.0]
+        .into_iter()
+        .flat_map(|x| rows.iter().map(move |&(y, z)| Point3::new(x, y, z)))
+        .collect();
+    let chart = geom::NurbsSurface::new(
+        Knots::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        Knots::clamped(vec![0.0, 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 1.0], 1).unwrap(),
+        control,
+        vec![1.0; 8],
+    )
+    .unwrap();
+    let surface = Surface::Nurbs(std::sync::Arc::new(chart));
+    let s = d / (10.0 * b.escalate());
+    let dir = Vec3::new(0.0, s, 1.0).normalize();
+    let from = Point3::new(0.13, 0.0, 0.0) - dir * 0.5;
+    let line = Curve3::line(from, geom::stated_direction(dir));
+    let span = Span::new(&line, (0.0, 1.0));
+    let found = cross(&span, &surface, b).expect("the crossings read");
+    let [first, second] = found.meetings[..] else {
+        panic!("two crossings: {:?}", found.meetings);
+    };
+    let (Place::Proposed(near), Place::Proposed(far)) = (first.place, second.place) else {
+        panic!("the line arm proposes its crossings");
+    };
+    // The oracle's crossings: `z = 0` at the line's middle, and `y = d` a
+    // height `d/s` further up it.
+    let (at_first, at_second) = (0.5, 0.5 + (d / s) * (1.0 + s * s).sqrt());
+    for (label, found, at) in [("first", near, at_first), ("second", far, at_second)] {
+        let (lo, hi) = found.bracket();
+        assert!(
+            lo <= at && at <= hi,
+            "the {label} crossing, {at}, in [{lo}, {hi}]"
+        );
+    }
+    let (t, p) = first.place.stored(&span, &surface, b).expect("the door");
+    let (lo, hi) = near.bracket();
+    assert!(lo <= t && t <= hi, "{t} within [{lo}, {hi}]");
+    // ON the chart: within the band's zero of one of its two planes here.
+    let off = p.z.abs().min((p.y - d).abs());
+    assert!(off <= b.zero(), "the stored point is {off:e} off the chart");
+}
