@@ -632,6 +632,11 @@ const ORDER_CONTRADICTS: &str =
 /// its point, and its index among the roots placed.
 type Item<T> = (T, OnSpan<T>, Point3<T>, usize);
 
+/// An end's run while the roots are placed ([`place`]): the first root
+/// it joins, the hull of every joined root's parameter, and that root's
+/// parameter while it is the only one.
+type JoinedRun<T> = (usize, (T, T), Option<T>);
+
 /// [`Placed::read`]'s answer: each meeting with its parameter, and the
 /// windows.
 type Read<T> = (Vec<(Meeting<T>, T)>, Vec<Undecided<T, CrossWhy>>);
@@ -728,7 +733,7 @@ pub(super) fn place<T: Decide>(
     // Each end's run: the first root it joins, the hull of every joined
     // root's parameter, and that root's parameter while it is the only
     // one.
-    let mut joined: [Option<(usize, (T, T), Option<T>)>; 2] = [None, None];
+    let mut joined: [Option<JoinedRun<T>>; 2] = [None, None];
     for (index, &root) in roots.iter().enumerate() {
         let t = if periodic {
             geom_core::period::Period::angle().near(root, mid)
