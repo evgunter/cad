@@ -25,7 +25,7 @@ winding's verdict count off its pin, identically on clean main:
 | `a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does` | 10,333,440 | 8,643,840 |
 
 Reproduce: `cargo nextest run --ignore-default-filter -p topo --lib --all-features -E 'test(/chord_join::torus_ring_rows::/)'`
-at the default ε.
+at the default ε. PR 8014's head with main `2e4f3fdbe` merged reads the same three values.
 
 **Seen before.** The same three rows went red the same way on
 2026-12-01, and were re-pinned with a cause:
