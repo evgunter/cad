@@ -2,13 +2,13 @@
 id: a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth
 kind: issue
 title: A cell whose side lies a rounding off a curved edge it does not hold is read by no presentation at any depth, so the collinear-cap drum's own body runs out of depth at f64
-status: open
+status: dispatched
 opened: 2026-11-17
 priority: P0
 cost: M
 refs: [the-sliver-concession-reads-inside-the-band-against-the-finished-body-clause]
 pr: 7113
-branch: embed/lune
+branch: embedcorner/drum-rounding
 ---
 
 
@@ -178,3 +178,18 @@ alone, and this row's cell is reached by every drum of the family now.
   half-circles are drawn by hand
   (`a_drum_of_radius_0_7_runs_out_of_depth_off_its_half_circle`). The
   row is open again and moved to EMBEDCORNER, `beside_curve`'s ground.
+
+## Re-measured (2026-12-02): the drum still runs out of depth, at an exit neither tree traced
+
+The radius-0.7 drum still runs out of depth on both trees (its pin
+passes; the collinear-cap drum holds). On main `cff2be1fe6`
+(`embedcorner/remeasure-main`): `Budget(Depth)` at depth 40 between the
+disc `1v3` and the half-annulus `2v1`, whose cells sit either side of
+`u = −0.35` (the half-annulus's side at `−0.35000000000000003`), raised
+by the walk's distance split (`Bound::pair`, `clearance.rs`), not by
+`departure`: the two cells' locals have no near shared cell. On
+stuck-typing's head (`embedcorner/remeasure-stuck`): the disc is
+`Of(Curve)` at the half-circle and the half-annulus `Local` in the cell
+just outside it, at a site that is neither `beside_curve`'s last arm nor
+`unread`; `graph_read`, the row's site, was not instrumented. Neither
+says whether the half-annulus's local boundary lacks the edge.
