@@ -4528,12 +4528,7 @@ fn extent_of(
             }
         }
     }
-    if bulged
-        && hull
-            .iter()
-            .zip(periodic)
-            .any(|(&(lo, hi), p)| p && injective::whole_turn(lo, hi))
-    {
+    if bulged && injective::wraps(periodic, hull) {
         return None;
     }
     hull.iter().all(|h| h.0 <= h.1).then_some(hull)
