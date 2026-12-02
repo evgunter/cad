@@ -302,7 +302,7 @@ fn survives_wire_four_segment_dome_one_band_structure() {
     };
     let apex = frame.origin();
     assert!(apex.distance(Point3::new(0.0, 2.0, 0.0)) < 1e-12);
-    assert!((half_angle - FRAC_PI_2 / 2.0).abs() < 1e-12);
+    assert!((half_angle.get() - FRAC_PI_2 / 2.0).abs() < 1e-12);
     assert!(matches!(
         kind_of(t.walls()[0][3].unwrap()),
         Surface::Plane { .. }

@@ -1318,9 +1318,6 @@ pub mod test_support {
             BooleanError::CurvedSectorSideUnsupported { .. } => {
                 decision(BooleanDecision::PierceCurvature)
             }
-            BooleanError::DegenerateTorus { convention, .. } => {
-                decision(BooleanDecision::Torus(*convention))
-            }
             // A result that does not finish is keyed by its findings'
             // own variants: an in-band reading (a shell certified in
             // band) and a definite one (a negative volume) are two

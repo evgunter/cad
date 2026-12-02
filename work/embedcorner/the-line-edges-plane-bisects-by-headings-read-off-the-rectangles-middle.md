@@ -48,3 +48,20 @@ on stuck-typing's head (`embedcorner/remeasure-stuck`) none is at the
 bisector either. Those exits are other rows' (the corner of two curves,
 EMBED's stuck-typing). If a pair parted by the wrong bisecting plane is
 seen again, it is a new row with its witness.
+
+## 2026-12-02: the heading across a zero side is now read off the chart (EMBEDSMOOTH lane sliver-heading)
+
+EMBEDSMOOTH's `embedsmooth/sliver-heading` changes the reading this row
+names. `injective::heading`, for a face presented with a zero side
+(`Zero::Side`, `Zero::Past`, `Zero::Through`), is the middle of the
+chart's derivative across that side over the rectangle, turned toward
+the rectangle, not the direction to the rectangle's middle: the first
+of the two readings "What a fix needs" names (the face's inward
+departure at the edge). Both `planes_through`'s line-edge plane and
+`graph_of` read it. Its witnesses are EMBEDSMOOTH's (a cylinder cell a
+rounding wide past a ruling it shares tangentially with a plane or
+another cylinder; `the-filleted-drum-at-interval-refuses-on-a-straddling-rate-at-its-tangent-seam`,
+`## Built`). This row's reproducer,
+`parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region`
+with the gate asking, was not re-measured on it, and a face presented
+by a curve, a corner or no zero still heads for its rectangle's middle.

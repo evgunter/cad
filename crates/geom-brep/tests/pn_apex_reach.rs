@@ -45,7 +45,7 @@ impl Pose {
     fn cone(&self) -> Surface<f64> {
         Surface::Cone {
             frame: geom::Frame::new(self.apex, self.axis, self.u_ref),
-            half_angle: self.alpha,
+            half_angle: geom::HalfAngle::fixture(self.alpha),
         }
     }
 

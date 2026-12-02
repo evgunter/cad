@@ -1764,7 +1764,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     face,
                     kind,
                     datum,
-                    end: geom::ConventionEnd::Upper,
+                    end: geom::ConventionEnd::Lower,
                     verdict,
                 },
             ));
@@ -1803,7 +1803,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     edge,
                     kind,
                     datum,
-                    end: geom::ConventionEnd::Upper,
+                    end: geom::ConventionEnd::Lower,
                     verdict,
                 },
             ));
@@ -2393,11 +2393,9 @@ const fn listed(why: crate::validate::EdgeTangentUnread) {
 /// passes the rest over).
 fn touch_reasons() -> impl Iterator<Item = crate::link::TouchUnread> {
     crate::link::TouchUnread::iter()
-        .chain(
-            core::iter::once(crate::face_normal::NormalAbort::KernelFault)
-                .chain(crate::face_normal::NORMAL_INVALID_INPUTS)
-                .map(crate::link::TouchUnread::NormalFault),
-        )
+        .chain(core::iter::once(crate::link::TouchUnread::NormalFault(
+            crate::face_normal::NormalAbort::KernelFault,
+        )))
         .chain(
             crate::link::CurvedUnread::iter()
                 .filter(|&c| c != crate::link::CurvedUnread::default())

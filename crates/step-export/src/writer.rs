@@ -386,12 +386,9 @@ impl<'a> Writer<'a> {
             // genus 1, so no rational parameterization of it exists —
             // and its export is therefore the one APPROXIMATION this
             // writer emits, at a bound the FILE states.
-            Curve3::Spiric {
-                major_radius,
-                minor_radius,
-                offset,
-                ..
-            } => {
+            Curve3::Spiric { ring, offset, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (t0, t1) = certified_curve(edge)?.params();
                 let (spline, bound) = self.spiric_spline(
                     carrier,
@@ -793,7 +790,7 @@ impl<'a> Writer<'a> {
             Surface::Cone { half_angle, .. } => {
                 let placement =
                     self.axis2_placement(&frame()?, ["cone apex", "cone axis", "cone u_ref"])?;
-                let angle = fmt_real(half_angle, "cone half-angle")?;
+                let angle = fmt_real(half_angle.get(), "cone half-angle")?;
                 self.emit(&format!("CONICAL_SURFACE('', #{placement}, 0.0, {angle})"))
             }
             // `spherical_surface`: S(u, v) = centre + radius·(cos v·
@@ -812,10 +809,10 @@ impl<'a> Writer<'a> {
             // minor angle v with v = 0 on the outer equator, seam at
             // `u_ref`).
             Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
+                ring: torus_ring, ..
             } => {
+                let major_radius = torus_ring.major_radius();
+                let minor_radius = torus_ring.minor_radius();
                 let placement =
                     self.axis2_placement(&frame()?, ["torus centre", "torus axis", "torus u_ref"])?;
                 let major = fmt_real(major_radius, "torus major radius")?;

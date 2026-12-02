@@ -282,17 +282,14 @@ pub(crate) fn implicit_path_jet(
             // The cone arm refuses at both the enclosure and the
             // certificate today, so nothing depends on it yet; that is
             // exactly when a fork is cheap to remove.
-            let (s_a, c_a) = geom_core::Real::sin_cos(half_angle);
+            let (s_a, c_a) = geom_core::Real::sin_cos(half_angle.get());
             let (h, w) = axial_radial(r, apex, axis);
             let rho = w.dot(w).sqrt();
             rho.scale(c_a).sub(h.abs_stable().scale(s_a))
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let (h, w) = axial_radial(r, center, axis);
             let rho = w.dot(w).sqrt();
@@ -359,8 +356,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.3,
+            ring: geom::RingTorus::fixture(1.0, 0.3, geom_core::Tol::witness()),
         }
     }
 
@@ -371,7 +367,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         }
     }
 

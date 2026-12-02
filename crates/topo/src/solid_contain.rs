@@ -1072,7 +1072,7 @@ fn face_geo_arms<T: Decide>(
                         origin: apex,
                         dir: axis,
                     },
-                    half_angle,
+                    half_angle: half_angle.get(),
                     region,
                     sense: f.sense(),
                 }),
@@ -1084,7 +1084,7 @@ fn face_geo_arms<T: Decide>(
                             origin: apex,
                             dir: axis,
                         },
-                        half_angle,
+                        half_angle.get(),
                     ),
                     band,
                 ),
@@ -1110,12 +1110,9 @@ fn face_geo_arms<T: Decide>(
                 },
             }
         }
-        &Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        &Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis_unit());
             if let Some(representative) = torus_closed_group(body, face, charts)? {
                 return Ok(FaceGeo::Torus {
@@ -3827,7 +3824,7 @@ fn spline_crossings<T: Decide>(
             )),
             // A crossing within the band of the ray's start or of its
             // reach's end, which reads no side.
-            (OnSpan::End(_), _) => Err(RayFault::Graze),
+            (OnSpan::End(_) | OnSpan::Joined { .. }, _) => Err(RayFault::Graze),
             _ => Err(RayFault::Fatal(PointInSolidError::CorruptFace { face })),
         })
         .collect()
@@ -5878,7 +5875,7 @@ mod kind_arm_tests {
                     },
                     SurfaceKind::Cone => Surface::Cone {
                         frame: geom::Frame::new(o, z, x),
-                        half_angle: 0.5,
+                        half_angle: geom::HalfAngle::fixture(0.5),
                     },
                     SurfaceKind::Sphere => Surface::Sphere {
                         frame: geom::Frame::new(o, z, x),
@@ -5886,8 +5883,7 @@ mod kind_arm_tests {
                     },
                     SurfaceKind::Torus => Surface::Torus {
                         frame: geom::Frame::new(o, z, x),
-                        major_radius: 0.4,
-                        minor_radius: 0.1,
+                        ring: geom::RingTorus::fixture(0.4, 0.1, geom_core::Tol::witness()),
                     },
                     SurfaceKind::Spindle => Surface::Spindle {
                         frame: geom::Frame::new(o, z, x),

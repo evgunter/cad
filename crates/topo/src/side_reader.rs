@@ -387,9 +387,8 @@ fn aim_at<T: Decide>(
     };
     // A cylinder's or a sphere's aim lies on its surface by construction,
     // where the chart's gradient is its unit normal: the aim only steers,
-    // so nothing certifies it onto the surface. A torus's chart is singular
-    // outside the ring convention, which nothing here has asked of it, and
-    // a cone's gradient is unit everywhere off its axis and undefined at
+    // so nothing certifies it onto the surface. A torus's normal is read
+    // where its chart reads it, and a cone's gradient is unit everywhere off its axis and undefined at
     // its apex, so for those two the face's own reader gives the normal,
     // and a normal it cannot give (an in-band residual, a horn or spindle
     // torus, an apex) leaves no incidence to aim at: the face offers none.

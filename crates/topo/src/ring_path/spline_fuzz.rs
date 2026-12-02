@@ -181,8 +181,7 @@ fn a_path_across_a_carried_torus_oval_reads_the_membership_parity() {
     let (big_r, r) = (0.6, 0.2);
     let torus = geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: big_r,
-        minor_radius: r,
+        ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
     };
     let on_torus = |q: Point3<f64>| {
         let core = Point3::new(q.x, q.y, 0.0);
@@ -344,8 +343,7 @@ fn random_torus_sections() {
     let (big_r, r) = (0.6, 0.2);
     let torus = geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: big_r,
-        minor_radius: r,
+        ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
     };
     let core = |q: Point3<f64>| {
         let h = q.x.hypot(q.y);
@@ -713,8 +711,7 @@ fn a_spline_arc_is_made_only_on_its_evidence() {
 fn a_ball_path_reads_a_crossing_near_its_end() {
     let torus = geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 0.6,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(0.6, 0.2, geom_core::Tol::witness()),
     };
     let torus_margin = |q: Point3<f64>| (q.x.hypot(q.y) - 0.6).hypot(q.z) - 0.2;
     let partner = Partner::Ball {

@@ -4533,16 +4533,16 @@ fn seamed_band<T: Decide>(
     match link.blend.surface {
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring: torus_ring,
             ..
         } => {
+            let major_radius = torus_ring.major_radius();
+            let minor_radius = torus_ring.minor_radius();
             let center = carrier_frame.origin();
             Ok((
                 Surface::Torus {
                     frame: seamed(center, carrier_frame.axis_unit())?,
-                    major_radius,
-                    minor_radius,
+                    ring: torus_ring,
                 },
                 ContactCarrier::SeamArc {
                     center: center + radial * major_radius,
@@ -7243,8 +7243,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             offset: 0.7,
         };
         for (name, carrier, window) in [

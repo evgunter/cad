@@ -1392,14 +1392,12 @@ pub(crate) fn carrier_loop<T: Decide>(
                 geom::Curve3::Line(_) => LoopEdge::Chord,
                 geom::Curve3::Spiric {
                     frame,
-                    major_radius,
-                    minor_radius,
+                    ring,
                     offset,
                 } => LoopEdge::Spiric(SpiricArc::new(
                     Oval {
                         frame,
-                        major: major_radius,
-                        minor: minor_radius,
+                        ring,
                         offset,
                     },
                     curve.params(),
@@ -2066,7 +2064,7 @@ pub(in crate::splitting) fn arc_crossings<T: Decide>(
             // its side row, so this arm answers only where that row and
             // the crossing reading's span reading disagree inside the
             // band — a graze all the same, never a count.
-            OnSpan::End(_) => return Ok(None),
+            OnSpan::End(_) | OnSpan::Joined { .. } => return Ok(None),
         }
     }
     Ok(Some(crossings))

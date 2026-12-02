@@ -673,6 +673,33 @@ pub enum RevolveError {
         /// The mint's refusal.
         refusal: geom::RadiusRefusal,
     },
+    /// **A cone wall has no half-angle its surface can hold**
+    /// ([`geom::HalfAngle::new`]): the wall's line is so far off the
+    /// axis's direction, though the band reads it oblique, that its
+    /// angle to the axis rounds to a quarter turn (a rise along the axis
+    /// under about 1.7 parts in 10¹⁶ of its radial run): the refusal is
+    /// `Right`.
+    ///
+    /// The mint's other refusals are reached by no profile whose deltas
+    /// are finite. The angle is then `atan(|Δr|/|Δz|)` of two finite
+    /// numbers, so it is no NaN and bounded; and the band read `Δr`
+    /// clear of its zero, so the quotient is at least that zero over the
+    /// largest finite `Δz`, a positive number (a subnormal at worst) for
+    /// any zero above ~1e-15 m, and its arctangent does not round to
+    /// zero. A delta can overflow, though: no gate bounds a profile's
+    /// coordinates (the session box, D4 ¶4, is deferred in `profile`), so
+    /// a line between `z` near `−f64::MAX` and near `f64::MAX` has
+    /// `Δz = ∞` and the mint refuses `Zero` (with `Δr` also infinite,
+    /// `NaN`). Those halves are listed in
+    /// `work/germ/the-aperture-guards-decided-negative-arms-are-vacuous-on-a-typed-cone.md`.
+    WallHalfAngle {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the wall's segment.
+        segment_index: usize,
+        /// The mint's refusal.
+        refusal: geom::HalfAngleRefusal,
+    },
     /// An arc segment's interior definitely dips into `r < 0`: it
     /// reaches `m = c − r·ê_r`, its circle's point of least radius, on
     /// a sphere's or a sheet's circle (`axis_arc_interior`, the
@@ -1020,6 +1047,16 @@ impl RevolveError {
             } => f.write_str(&refusal.told(format_args!(
                 "the wall swept by profile loop {loop_index} segment {segment_index}"
             ))),
+            Self::WallHalfAngle {
+                loop_index,
+                segment_index,
+                refusal,
+            } => write!(
+                f,
+                "the cone swept by profile loop {loop_index} segment {segment_index} has no \
+                 half-angle: {refusal}. Recourse: make the segment parallel to the axis, \
+                 perpendicular to it, or clearly oblique"
+            ),
             Self::WallInvariant {
                 loop_index,
                 segment_index,

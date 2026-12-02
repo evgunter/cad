@@ -17,9 +17,7 @@
 //!   apart, its subject and its lever alone; a residual or a kernel
 //!   self-check its subject and the defect ending
 //!   (`geom_brep::recourse::Unsized`). A decision with a decided
-//!   refusal of its own ends it from the same table: the torus
-//!   convention's (`BooleanError::DegenerateTorus`) reads
-//!   [`TorusConvention::sized`], the pierce curvature's
+//!   refusal of its own ends it from the same table: the pierce curvature's
 //!   (`BooleanError::CurvedSectorSideUnsupported`) [`PIERCE_CURVATURE`]
 //!   and the maximal-faces gate's (`BooleanError::CoplanarNeighbours`)
 //!   [`NEIGHBOUR_OFFSET`], as their escalations do.
@@ -119,8 +117,6 @@ pub enum BooleanDecision {
     /// the piercing solid that the contact sweep already placed on that
     /// face, so this is a residual re-asking a decision taken upstream.
     PierceOnFace,
-    /// A half of a pierced torus's ring convention.
-    Torus(TorusConvention),
     /// Whether a point lies inside a face, on its boundary, or outside
     /// it (`ContainError::Escalated`): the walk's own decision where the
     /// refusal carries it, and how its reading stood. `None` is a rung
@@ -1248,7 +1244,6 @@ impl BooleanDecision {
     /// The decision a pierce point's face normal escalated on.
     pub(crate) const fn of_normal(decision: NormalDecision) -> Self {
         match decision {
-            NormalDecision::Torus(half) => Self::Torus(half),
             NormalDecision::OnSurface => Self::PierceOnFace,
         }
     }
@@ -1301,7 +1296,6 @@ impl BooleanDecision {
             Self::PierceOnFace => {
                 "whether a point lies on a curved face, so the face's normal can be read there"
             }
-            Self::Torus(half) => half.subject(),
             Self::Containment { .. } => {
                 "whether a point lies inside a face, on its boundary, or outside it"
             }
@@ -1438,7 +1432,6 @@ impl BooleanDecision {
             // point definitely off) is a broken classification
             // invariant.
             Self::PierceOnFace | Self::SplitPointOnCircle => Ending::Unsized(Unsized::Defect),
-            Self::Torus(half) => Ending::Sized(half.sized()),
             // The walk's decision ends as it gives itself, the one table
             // every containment refusal reads (`contain::placement_ending`).
             Self::Containment {
@@ -1740,10 +1733,6 @@ pub(in crate::boolean) mod tests {
                                     (merge_coplanar_faces), or tilt one to meet at a clear angle \
                                     along an edge spanning clearly more than the tolerance";
 
-    const TUBE_LEVER: &str =
-        "Recourse: reshape the torus so its tube is clearly thicker than the tolerance";
-    const RING_LEVER: &str = "Recourse: make the tube radius clearly smaller than the ring radius";
-
     const CROSSING_LEVER_ENDING: &str =
         "Recourse: move the geometry so the crossing lands clearly away from the edge's ends";
 
@@ -1850,9 +1839,6 @@ pub(in crate::boolean) mod tests {
                     .map(BooleanDecision::Corner)
                     .collect(),
                 BooleanDecisionKind::PierceOnFace => vec![BooleanDecision::PierceOnFace],
-                BooleanDecisionKind::Torus => TorusConvention::iter()
-                    .map(BooleanDecision::Torus)
-                    .collect(),
                 BooleanDecisionKind::Containment => crate::boolean::CONTAINMENT_RAISED
                     .map(|(decision, escalation)| BooleanDecision::Containment {
                         decision,
@@ -2391,14 +2377,6 @@ pub(in crate::boolean) mod tests {
                 (NEIGHBOURS, Ending::Lever(NEIGHBOUR_ENDING))
             }
             BooleanDecision::Neighbours(PlaneRung::Norm) => (NEIGHBOURS, Ending::Defect),
-            BooleanDecision::Torus(TorusConvention::Tube) => (
-                "whether a torus's tube radius is positive",
-                Ending::Sized(TUBE_LEVER, SizedPass::Positive),
-            ),
-            BooleanDecision::Torus(TorusConvention::Ring) => (
-                "whether a torus's tube radius is smaller than its ring radius",
-                Ending::Sized(RING_LEVER, SizedPass::Positive),
-            ),
             BooleanDecision::Containment {
                 decision: Some(decision),
                 escalation,
@@ -2917,98 +2895,6 @@ pub(in crate::boolean) mod tests {
                         "{fault:?}: the sweep reads no declaration ahead of it: {boolean}"
                     );
                 }
-            }
-        }
-    }
-
-    /// A one-face skeletal body whose face carries `surface`.
-    fn face_on(surface: crate::Surface<f64>) -> (crate::body::Body<f64>, crate::entity::FaceKey) {
-        let st = crate::fixtures::mvfs_state();
-        let mut body = st.body;
-        body.set_face_surface(
-            st.face,
-            crate::euler::FaceSurface::New {
-                surface,
-                sense: true,
-            },
-        )
-        .expect("a skeletal face takes any surface");
-        (body, st.face)
-    }
-
-    /// **A pierced torus tells one story per half of its ring
-    /// convention, on every arm** (D4 ¶1 (iv)), each a real raise: the
-    /// pierce point's normal door refuses a torus face and the Boolean
-    /// routes that refusal as `vtxfac` does. In band, decided at zero
-    /// (with a margin and exactly on), and definitely negative, each
-    /// half names its own lever and passes the refusal-shape guard;
-    /// an arm with a positive margin offers the tolerance the margin
-    /// gives; no arm offers a declaration or calls the torus a pairing
-    /// not supported yet. (No offer on a nonpositive margin is not
-    /// asserted: `Refused::Negative` is sign-certain and a zero margin
-    /// leaves no size, so no single edit makes one offer.)
-    #[test]
-    fn a_pierced_torus_tells_one_story_per_convention_half() {
-        use crate::face_normal::face_outward_normal_at;
-        let b = band();
-        let (z, e) = (b.zero(), b.escalate());
-        let mid = (z + e) / 2.0;
-        // (half, R, r, the half's margin, whether the arm is in band).
-        let rows = [
-            (TorusConvention::Tube, 0.75, mid, mid, true),
-            (TorusConvention::Tube, 0.75, 0.5 * z, 0.5 * z, false),
-            (TorusConvention::Tube, 0.75, -0.3, -0.3, false),
-            (TorusConvention::Ring, 0.5 + mid, 0.5, 0.5 + mid - 0.5, true),
-            (
-                TorusConvention::Ring,
-                0.5 + 0.5 * z,
-                0.5,
-                0.5 + 0.5 * z - 0.5,
-                false,
-            ),
-            (TorusConvention::Ring, 0.5, 0.5, 0.0, false),
-            (TorusConvention::Ring, 0.4, 0.5, 0.4 - 0.5, false),
-        ];
-        for (half, big_r, r, margin, in_band) in rows {
-            let label = format!("{half:?} at R = {big_r}, r = {r}");
-            let (body, face) = face_on(crate::Surface::Torus {
-                frame: geom::Frame::new(
-                    Point3::new(0.0, 0.0, 0.0),
-                    Vec3::new(0.0, 0.0, 1.0),
-                    Vec3::new(1.0, 0.0, 0.0),
-                ),
-                major_radius: big_r,
-                minor_radius: r,
-            });
-            let refusal = face_outward_normal_at(&body, face, Point3::new(big_r + r, 0.0, 0.0), b)
-                .expect_err("a torus outside the ring convention has no normal");
-            let err = BooleanError::of_pierced_normal(refusal, Operand::B, face);
-            match (&err, in_band) {
-                (BooleanError::Escalated { decision, .. }, true) => {
-                    assert_eq!(*decision, BooleanDecision::Torus(half), "{label}");
-                }
-                (BooleanError::DegenerateTorus { convention, .. }, false) => {
-                    assert_eq!(*convention, half, "{label}");
-                }
-                _ => panic!("{label}: the arm's own refusal: {err:?}"),
-            }
-            let text = err.render(geom_brep::recourse::Reading::Build);
-            let problems = short_of_the_guard(&text, &[]);
-            assert!(problems.is_empty(), "{label}: {problems:?}: {text}");
-            let lever = match half {
-                TorusConvention::Tube => TUBE_LEVER,
-                TorusConvention::Ring => RING_LEVER,
-            };
-            assert!(
-                text.contains(lever) && !text.contains("declare") && !text.contains("supported"),
-                "{label}: the half's one lever, no declaration, no gap: {text}"
-            );
-            if margin > 0.0 {
-                assert_eq!(
-                    offered_below(&text),
-                    offer_at(Some(margin)),
-                    "{label}: the tolerance a positive margin gives: {text}"
-                );
             }
         }
     }
