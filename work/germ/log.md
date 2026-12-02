@@ -2490,3 +2490,7 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - The writer corrected the designers on one point: spiric × plane is closed form (`line_torus_roots`), not searched. A's citation was a test oracle's f64 helper. Spot-checked by the orchestrator.
   - **Issue PR 8022 merged:** the bisected conic dual tangent (P1) and `cross` searches at Sym (P2).
   - Subscribed to 8020 for Ev's answer.
+- 2026-12-02 10:00 — **Ev ruled C on PR 8020:** "having these cases distinguished by type rather than convention is good".
+  - The fork-log row was filled in its second commit, with the labels revealed (A = Fable, B = Opus). `[ev]` is off the title, the body records the ruling, and the PR is merged as `cff2be1fe6`.
+  - The U4d lane builds to the merged spec. The dual lift goes in U4d, with the Dual64 finite-difference row, closing the bisected-tangent issue.
+  - The `cad-ev` and `cad-issue` worktrees are removed.
