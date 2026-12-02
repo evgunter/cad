@@ -2726,7 +2726,8 @@ fn present_chart_in<'a>(
             .filter(|&&(s, ..)| s == side)
             .map(|&(_, _, e, _)| e)
             .collect();
-        let reaches = line_ranges(b, lines, &same, held, Some(ei))
+        let reaches = std::env::var_os("TMP_OLD").is_some()
+            || line_ranges(b, lines, &same, held, Some(ei))
             .is_none_or(|r| meets(along.of((x, y)), &r, lines.periodic[along.index()]));
         if !reaches {
             if tmp_on() && std::env::var_os("TMP_NR").is_some() {
