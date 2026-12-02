@@ -7382,7 +7382,12 @@ fn graph_read(
     let (b0, b1) = other.of(cell);
     // Step 1: the ONE run in reach of the cell, monotone across the
     // columns, narrowed to them.
-    let mut all = runs(p, surface, (a0, a1))?;
+    let Some(mut all) = runs(p, surface, (a0, a1)) else {
+        if std::env::var_os("TMP_GR").is_some() {
+            eprintln!("TMPGR column={column:?} cols=({a0:?}, {a1:?}) other=({b0:?}, {b1:?}) runs=None");
+        }
+        return None;
+    };
     let nearest = |g: Interval| {
         if periodic(surface, other) {
             wrap(g, geom::mid_param(b0, b1))
@@ -7406,6 +7411,13 @@ fn graph_read(
     // guard: `R`'s range holds the cell's and the run's, so a second run
     // meeting the cell, or lying between it and the run read, meets `R`.
     let gap = |g: &Interval| (g.lo() - b1).max(b0 - g.hi()).max(0.0);
+    if std::env::var_os("TMP_GR").is_some() {
+        eprintln!(
+            "TMPGR column={column:?} cols=({a0:?}, {a1:?}) other=({b0:?}, {b1:?}) reaches={:?} gaps={:?}",
+            reaches.iter().map(|g| (g.lo(), g.hi())).collect::<Vec<_>>(),
+            reaches.iter().map(gap).collect::<Vec<_>>()
+        );
+    }
     let (chosen, _) = reaches
         .iter()
         .enumerate()
