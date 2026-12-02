@@ -590,11 +590,11 @@ fn the_near_horn_band_pair_is_embedded_within_a_small_budget() {
             "{what} (d = {d:e}): one {kind} band: {:?}",
             kinds(body)
         );
-        let side = topo::clearance::Side {
-            body,
-            faces: body.faces().map(|(k, _)| k).collect(),
-        };
-        let report = topo::clearance::embedded(&side, band, budgets);
+        let of = topo::geometric(body, tol).unwrap_or_else(|findings| {
+            panic!("tier 3 refuses the body, so it is not asked: {findings:?}")
+        });
+        let report =
+            topo::clearance::embedded(&of, body.faces().map(|(k, _)| k).collect(), band, budgets);
         assert_eq!(
             report.verdict,
             topo::clearance::Embedding::Embedded,
@@ -643,12 +643,14 @@ fn a_torus_band_copy_crossing_beside_its_rim_reads_its_crossing_there() {
         .filter(|&k| matches!(body.face_surface(k), Ok(geom::Surface::Torus { .. })))
         .collect();
     assert_eq!(faces.len(), 2, "one torus band on each body");
-    let side = topo::clearance::Side { body: &body, faces };
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
     };
-    let report = topo::clearance::embedded(&side, band, budgets);
+    let of = topo::geometric(&body, tol).unwrap_or_else(|findings| {
+        panic!("tier 3 refuses the body, so it is not asked: {findings:?}")
+    });
+    let report = topo::clearance::embedded(&of, faces, band, budgets);
     let topo::clearance::Embedding::Crosses(crossing) = report.verdict else {
         panic!("{:?} {:?}", report.verdict, report.receipt)
     };
