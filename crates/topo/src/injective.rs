@@ -8598,7 +8598,18 @@ fn departure(
             if every_piece_pair(&rxs, &rys, |rx, ry| {
                 planes_through(x, y, &alone, rx, ry)
                     .into_iter()
-                    .any(|sep| apart(rx, ry, sep))
+                    .any(|sep| {
+                        let kind = match sep.0 { Psi::Linear { .. } => "linear", Psi::Carrier(Implicit::Sphere { .. }) => "sphere", _ => "other" };
+                        let on_e = sep.1.edges.clone();
+                        let ok = apart(rx, ry, sep);
+                        if ok && tmp_on() {
+                            eprintln!("TMPALONE test={} {:?}x{:?} near_e={:?} rx={} ry={} sep={kind} on_e={on_e:?} rx_x={:?} rx_y={:?}",
+                                std::thread::current().name().unwrap_or("?"), x.face, y.face,
+                                near.edges.iter().map(|&(i, _)| x.boundary.edges.get(i).map(|r| r.key)).collect::<Vec<_>>(),
+                                tmp_zero_d(&rx.zero), tmp_zero_d(&ry.zero), rx.x, rx.y);
+                        }
+                        ok
+                    })
             }) {
                 return Outcome::Certified {
                     corner: corner(&rxs) || corner(&rys),
