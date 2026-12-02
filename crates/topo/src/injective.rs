@@ -17633,6 +17633,31 @@ mod presentation_rows {
                 }
             }
         }
+        // `Q₊` replaced by `u = 1 + t/100`, `v = ½ − t/100 − (1 − cos t)/50`:
+        // it leaves the node along `Q₊`'s tangent, into the quadrant, and
+        // bends out of it across `B` at `t ≈ ⅔`, inside the cell. It is the
+        // right sector's second curve.
+        let weave = harmonic_rim(
+            13,
+            [1, 4],
+            Harmonic {
+                p0: [iv0(1.0), iv0(0.48)],
+                pa: [iv0(0.0), iv0(0.02)],
+                pb: [iv0(0.0), iv0(0.0)],
+                pl: [iv0(0.01), iv0(-0.01)],
+            },
+            (0.0, 3.0),
+        );
+        let mut woven = node_sector(10, Sector::Right, true);
+        woven.edges[0] = weave;
+        let far = 0.48 + 0.02 * 3f64.cos() - 0.03;
+        woven.vertices.insert(vertex(4), on_cyl(1.03, far));
+        let piece = quadrant_piece(&s, &woven, &local, 1, NODE_CELL);
+        assert_eq!(
+            read(present_chart(&piece, &[], &[vertex(1)], band())),
+            Read::Local,
+            "a second curve bent out of the quadrant within the cell"
+        );
     }
 
     /// **Two node sectors at a vertex they share alone**
