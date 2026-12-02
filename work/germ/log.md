@@ -2475,3 +2475,10 @@ The spec is `docs/GERM-CONE-SECTOR-SPEC.md` on `germ/cone-sector-spec` (`6a3dd12
   - A: a proposed place holds NO `T` (a type split); the dual is admitted only via a later lift.
   - B: every searched root is a `T` through a solve door that lifts the tangent now, the analytic walks included.
 - Reconciliation round 1 dispatched.
+- 2026-12-02 09:10 — **Fork round 1: the designers converged.**
+  - B moved to A's type split: a searched root is a proposal holding no `T`, and one door stores it.
+  - A took B's widening (the analytic bisection walks are searched too), B's solve door as the dual side of the admit door, and "land the lift before or with U4d". `Enclosed` becomes an unbuilt route now.
+  - The alternative C′ (one field, with the lift in `cross`) is stated as sound at a dual but weaker at the certifying scalars.
+  - The `[ev]` PR is being written by a subagent: the U4 spec's lane section, §U4d's retires, C5, DL5.2, and the fork-log row with labels only.
+  - A separate issue PR files the dual tangent bug (P1) and Sym searches (P2).
+  - The U4d lane is told to stay off the `Meeting` shape until Ev rules.
