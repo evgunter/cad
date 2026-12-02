@@ -5757,8 +5757,7 @@ fn wall_paths(surface: &Surface<Interval>, rim: &Rim) -> Option<Vec<(ChartCurve,
                     let h = chart_curve(surface, rim, u)?;
                     return Some((ChartCurve::Harmonic(h), (span.0.lo(), span.1.hi())));
                 }
-                let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                let v_ref = normal.cross(u_ref);
+                let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
                 let chart = |t: Interval| {
                     let d = carrier.eval(t) - origin;
                     [d.dot(u_ref), d.dot(v_ref)]
