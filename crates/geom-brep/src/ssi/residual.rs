@@ -837,6 +837,7 @@ mod tests {
         };
         let overlaps = |a: Interval, b: Interval| a.lo() <= b.hi() && b.lo() <= a.hi();
         let mut axial = 0;
+        let mut ran = 0usize;
         for (big, small) in [(5.0, 0.06), (1.0, 0.9), (1e-6, 1e-8), (1e3, 1.0)] {
             // Only a ring the run's band reads is a torus (`geom::RingTorus`):
             // the micro torus's tube is in the band at a coarse ε.
@@ -844,6 +845,7 @@ mod tests {
             if geom::RingTorus::new(big, small, run).is_err() {
                 continue;
             }
+            ran += 1;
             let form = ImplicitForm::of(&torus(big, small)).expect("a ring torus");
             for scale in [1e-12, 1e-3, 1.0, 1e3, 1e150] {
                 for _ in 0..100 {
@@ -887,6 +889,10 @@ mod tests {
                 }
             }
         }
+        assert!(
+            ran >= 3,
+            "only {ran} of the four tori are rings at this ε: only the micro torus may skip"
+        );
         assert!(
             axial > 100,
             "only {axial} certified boxes straddle the axis"

@@ -125,13 +125,15 @@ fn oval<T: Decide>(t: Torus, c: Point3<f64>, (axis, u): (Vec3<f64>, Vec3<f64>)) 
 fn the_rate_bounds_hold_over_every_admitted_regime() {
     let mut rng = test_utils::fuzz::start("spiric_bounds");
     let (mut worst_a, mut worst_s) = (0.0_f64, 0.0_f64);
-    for _ in 0..test_utils::fuzz::scaled(200) {
+    let (draws, mut ran) = (test_utils::fuzz::scaled(200), 0usize);
+    for _ in 0..draws {
         let t = torus(&mut rng, true);
         // Only a ring the run's band reads is a torus (`geom::RingTorus`).
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         if geom::RingTorus::new(t.big, t.r, band).is_err() {
             continue;
         }
+        ran += 1;
         let k = SpiricArc::new(
             oval::<f64>(t, Point3::new(0.0, 0.0, 0.0), frame(&mut rng)),
             (0.0, 1.0),
@@ -172,6 +174,8 @@ fn the_rate_bounds_hold_over_every_admitted_regime() {
             }
         }
     }
+    // A skip that took every draw would pass vacuously.
+    assert!(2 * ran >= draws, "only {ran} of {draws} draws were rings");
     println!("worst |P″|/A = {worst_a}, worst |P′|/S = {worst_s}");
 }
 

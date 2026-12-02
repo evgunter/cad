@@ -3259,7 +3259,8 @@ pub(super) mod tests {
     fn a_torus_enclosure_holds_every_point_of_its_box() {
         use test_utils::fuzz;
         let mut rng = fuzz::start("torus enclosure");
-        for _ in 0..fuzz::scaled(200) {
+        let (draws, mut ran) = (fuzz::scaled(200), 0usize);
+        for _ in 0..draws {
             let small = rng.log_uniform(1e-3, 1.0);
             let big = small * rng.range(0.5, 30.0);
             // A torus holds a ring (`geom::RingTorus`): the draws that
@@ -3267,6 +3268,7 @@ pub(super) mod tests {
             if big <= 1.05 * small {
                 continue;
             }
+            ran += 1;
             let c = [
                 rng.range(-1.0, 1.0),
                 rng.range(-1.0, 1.0),
@@ -3321,6 +3323,8 @@ pub(super) mod tests {
                 }
             }
         }
+        // A skip that took every draw would pass vacuously.
+        assert!(2 * ran >= draws, "only {ran} of {draws} draws were rings");
     }
 
     /// **The torus enclosures hold adversarial boxes**, counterexample
@@ -3332,7 +3336,8 @@ pub(super) mod tests {
     fn a_torus_enclosure_holds_adversarial_boxes() {
         use test_utils::fuzz;
         let mut rng = fuzz::start("torus adversarial boxes");
-        for it in 0..fuzz::scaled(500) {
+        let (draws, mut ran) = (fuzz::scaled(500), 0usize);
+        for it in 0..draws {
             let small = rng.log_uniform(1e-3, 3.0);
             let big = small
                 * match it % 3 {
@@ -3355,6 +3360,7 @@ pub(super) mod tests {
             if geom::RingTorus::new(big, small, run).is_err() {
                 continue;
             }
+            ran += 1;
             let t = torus(c, a, big, small);
             let Surface::Torus { frame, .. } = t else {
                 unreachable!("a torus")
@@ -3397,6 +3403,8 @@ pub(super) mod tests {
                 }
             }
         }
+        // A skip that took every draw would pass vacuously.
+        assert!(2 * ran >= draws, "only {ran} of {draws} draws were rings");
     }
 
     /// **On the surface the torus gradient is the unit normal**, the

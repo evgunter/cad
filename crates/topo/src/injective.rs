@@ -9313,10 +9313,6 @@ mod by_kind_rows {
     use geom_core::interval::Interval;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    /// **A spindle sheet is injective where its datums are a sheet's**:
-    /// the lemon, the apple and the horn hold, and the datums past each
-    /// end of `−r < R ≤ r`, `R ≠ 0` refuse. Red if the sheet's arm reads
-    /// injective without asking its range, or refuses a sheet.
     /// **A torus is injective by its kind, and decides nothing of its
     /// ring**: it holds one (`geom::RingTorus`), so the arm classifies no
     /// margin of its ring half `R − r` under any row
@@ -9339,6 +9335,10 @@ mod by_kind_rows {
         assert_eq!(watch.finish(), [], "the ring half decided again");
     }
 
+    /// **A spindle sheet is injective where its datums are a sheet's**:
+    /// the lemon, the apple and the horn hold, and the datums past each
+    /// end of `−r < R ≤ r`, `R ≠ 0` refuse. Red if the sheet's arm reads
+    /// injective without asking its range, or refuses a sheet.
     #[test]
     fn a_spindle_sheet_is_injective_on_its_range_alone() {
         let band = Band::linear(Tol::witness()).unwrap();
