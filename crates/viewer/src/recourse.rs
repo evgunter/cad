@@ -35,7 +35,7 @@
 use pncad::document::{
     CarriedAssertion, CheckEvidence, CheckFinding, LeverRefusal, MateFault, NodeErrorKind,
     OpposedPair, ParseError, PartFault, ProductError, ProductErrorKind, RecipeNodeId, ResolveFault,
-    Speaker, VarName,
+    Speaker, VarName, pose,
 };
 use pncad::workspace::WorkspaceError;
 
@@ -373,8 +373,25 @@ enum NodeAct {
     Accept(pncad::document::DocumentId),
     /// The placement editor on the placement, for its bundle.
     EditPlacement(RecipeNodeId),
+    /// The placement editor on the placement, and an act with no door
+    /// here.
+    EditPlacementOr(RecipeNodeId, Unoffered),
     /// An act with no door here.
     Unoffered(Unoffered),
+}
+
+/// **The act a turn's lever refusal names, with no placement in hand**:
+/// the tolerance's, where no orientation clears it; nothing otherwise.
+fn lever_act(refusal: &LeverRefusal) -> NodeAct {
+    match refusal {
+        LeverRefusal::BelowZeroBand { .. } | LeverRefusal::PastRoundingReach { .. } => {
+            NodeAct::Unoffered(Unoffered::Tolerance)
+        }
+        LeverRefusal::Reach { .. }
+        | LeverRefusal::Shape { .. }
+        | LeverRefusal::Carried { .. }
+        | LeverRefusal::OutOfRange { .. } => NodeAct::None,
+    }
 }
 
 /// **The act `kind`'s recourse names.**
@@ -407,17 +424,19 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
             // placement editor's edits.
             MateFault::Overconstrained { placement, .. }
             | MateFault::Unpinned { placement, .. } => NodeAct::EditPlacement(*placement),
-            // What the turn carries is smaller than the tolerance can see,
-            // or reaches past its rounding: commit a finer or a coarser
-            // one. No orientation to write clears either.
-            MateFault::Unleverable { refusal, .. } => match &**refusal {
-                LeverRefusal::BelowZeroBand { .. } | LeverRefusal::PastRoundingReach { .. } => {
-                    NodeAct::Unoffered(Unoffered::Tolerance)
+            // No orientation to write clears either: what the turn
+            // carries is smaller than the tolerance can see (commit a
+            // finer one), or reaches past its rounding (bring it nearer
+            // the origin in the placement editor, or commit a coarser one).
+            MateFault::Unleverable { mate, refusal } => match &**refusal {
+                LeverRefusal::PastRoundingReach { .. } => {
+                    NodeAct::EditPlacementOr(mate.placement, Unoffered::Tolerance)
                 }
-                LeverRefusal::Reach { .. }
+                LeverRefusal::BelowZeroBand { .. }
+                | LeverRefusal::Reach { .. }
                 | LeverRefusal::Shape { .. }
                 | LeverRefusal::Carried { .. }
-                | LeverRefusal::OutOfRange { .. } => NodeAct::None,
+                | LeverRefusal::OutOfRange { .. } => lever_act(refusal),
             },
             MateFault::PosesOfAnotherDocument { .. }
             | MateFault::NotOnTheCopy { .. }
@@ -429,6 +448,11 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
             | MateFault::SideUnevaluated { .. }
             | MateFault::ReadUnevaluated { .. } => NodeAct::None,
         },
+        // A face's chart's turn, unlevered as a mate's is; with no
+        // placement to edit, the tolerance's words alone.
+        K::PoseDegenerate {
+            construction: pose::PoseConstruction::FaceChartUnleverable { refusal },
+        } => lever_act(refusal),
         // The document's recorded ε is not the process's: its repair is
         // replaying it in a process whose ε matches, the tolerance's act.
         K::ToleranceConflict { .. } => NodeAct::Unoffered(Unoffered::Tolerance),
@@ -521,6 +545,13 @@ fn node_offers(kind: &NodeErrorKind, files: &PartFiles) -> Vec<Offer> {
             placement,
             label: EDIT_THE_PLACEMENT.to_owned(),
         })],
+        NodeAct::EditPlacementOr(placement, act) => vec![
+            Offer::Lead(Lead::EditPlacement {
+                placement,
+                label: EDIT_THE_PLACEMENT.to_owned(),
+            }),
+            Offer::Unoffered(act),
+        ],
         NodeAct::Unoffered(act) => vec![Offer::Unoffered(act)],
     }
 }
@@ -530,7 +561,7 @@ fn node_offers(kind: &NodeErrorKind, files: &PartFiles) -> Vec<Offer> {
 /// are read off any run that reports it.
 pub fn node_words(kind: &NodeErrorKind) -> Vec<Unoffered> {
     match node_act(kind) {
-        NodeAct::Unoffered(act) => vec![act],
+        NodeAct::Unoffered(act) | NodeAct::EditPlacementOr(_, act) => vec![act],
         NodeAct::None | NodeAct::Accept(_) | NodeAct::EditPlacement(_) => Vec::new(),
     }
 }
@@ -793,8 +824,10 @@ mod tests {
     /// and the tolerance conflict say the tolerance's words, an
     /// overconstrained or unpinned bundle leads to its placement editor,
     /// and every other class offers nothing. A lever below the zero band
-    /// is the tolerance too; the census's lever witness (an unread
-    /// reach) offers nothing.
+    /// is the tolerance too; one past the rounding reach leads to its
+    /// placement's editor and says the tolerance's words, and a face's
+    /// chart refusing either says the tolerance's; the census's lever
+    /// witness (an unread reach) offers nothing.
     ///
     /// Red if any class offers other than this table says, including a
     /// class added to the kernel and not answered here.
@@ -853,11 +886,43 @@ mod tests {
                             reach: 5.0e3,
                         }),
                     }));
-                    assert_eq!(
-                        node_offers(&past, &files),
-                        [Offer::Unoffered(Unoffered::Tolerance)],
-                        "a lever past the rounding reach: the tolerance's words, no orientation"
+                    assert!(
+                        matches!(&node_offers(&past, &files)[..], [
+                            Offer::Lead(Lead::EditPlacement { placement, label }),
+                            Offer::Unoffered(Unoffered::Tolerance),
+                        ] if *placement == mate.placement && label == EDIT_THE_PLACEMENT),
+                        "a lever past the rounding reach: its placement's editor and the \
+                         tolerance's words, no orientation: {:?}",
+                        node_offers(&past, &files)
                     );
+                    assert_eq!(
+                        node_words(&past),
+                        [Unoffered::Tolerance],
+                        "a lever past the rounding reach: the tolerance's words"
+                    );
+                    // A face's chart says the same words, with no
+                    // placement to edit.
+                    for refusal in [
+                        LeverRefusal::PastRoundingReach {
+                            lever: 6.0e3,
+                            reach: 5.0e3,
+                        },
+                        LeverRefusal::BelowZeroBand {
+                            arm: 1.0e-12,
+                            zero: 1.0e-9,
+                        },
+                    ] {
+                        let chart = NodeErrorKind::PoseDegenerate {
+                            construction: pose::PoseConstruction::FaceChartUnleverable {
+                                refusal: Box::new(refusal),
+                            },
+                        };
+                        assert_eq!(
+                            node_offers(&chart, &files),
+                            [Offer::Unoffered(Unoffered::Tolerance)],
+                            "a face's chart unleverable: the tolerance's words: {chart:?}"
+                        );
+                    }
                 }
                 _ => assert!(made.is_empty(), "{class:?} offers nothing: {made:?}"),
             }

@@ -901,10 +901,12 @@ pub enum LeverRefusal {
     /// the geom-core README, "Float rounding"): twice the arm over the
     /// chord from the pole, at the orientation that puts the copy's
     /// mated direction nearest the target's, is longer than the run's
-    /// rounding can hold. What the turn carries reaches too far for this
-    /// `ε`; no orientation to write clears it.
+    /// rounding can hold, or cannot be decided shorter. What the turn
+    /// carries reaches too far for this `ε`; no orientation to write
+    /// clears it.
     PastRoundingReach {
-        /// The lever at the nearest orientation, in metres.
+        /// The lever at the nearest orientation, in metres, read for the
+        /// report.
         lever: f64,
         /// The run's rounding reach, in metres.
         reach: f64,
@@ -967,8 +969,9 @@ impl crate::spoken::Say for LeverRefusal {
             ),
             Self::PastRoundingReach { lever, reach } => write!(
                 f,
-                "its turn's lever, {lever} m at the orientation nearest the target, passes the \
-                 run's rounding reach, {reach} m, so no orientation decides the turn: what it \
+                "its turn's lever, {lever} m at the orientation nearest the target, passes, or \
+                 cannot be decided within, the run's rounding reach, {reach} m, so no \
+                 orientation decides the turn: what it \
                  carries reaches too far from its origin for this tolerance's rounding. \
                  Recourse: bring what the turn carries nearer its origin, or commit a coarser \
                  tolerance"
@@ -1218,6 +1221,10 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
     (
         "mate_chart_pole",
         "whether the mated direction lies opposite to where the orientation puts the copy's",
+    ),
+    (
+        "mate_chart_nearest",
+        "whether the mated direction lies opposite to where the orientation nearest the target puts the copy's",
     ),
     (
         geom_core::LEAST_TURN_CONDITIONING,

@@ -1228,64 +1228,74 @@ fn a_measure_from_a_point_to_a_datums_plane_is_levered_at_its_foot() {
 /// **A turn whose lever passes the rounding reach under every
 /// orientation refuses as the lever's, naming no orientation**: a datum
 /// flush on a block's top cap under the identity, which puts its `z` on
-/// the cap's normal (no pole in sight), slid `990` along `y`, so its origin stands
-/// near a corner of the session box. A cube near the opposite corner is
-/// mirrored across the datum's `yz`, so the mirror levers the datum's
-/// turn twice over about `2.9e3` of reach and the cap's and the slide's
-/// `990` each: an arm near `9.7e3`. The turn's lever on its own two
-/// directions is that arm over a chord of `2`, past the run's rounding
-/// reach at `ε` 1e-12 (about `5.1e3`): the mirror refuses
+/// the cap's normal (no pole in sight), slid `990` along `y`, so its
+/// origin stands near a corner of the session box. A cube near the
+/// opposite corner is mirrored across the datum's `yz`, so the mirror
+/// levers the datum's turn twice over the cube's farthest corner, about
+/// `2281` from the datum's origin, and the cap's and the slide's `990`
+/// each: a lever near `8522` over a chord of `2`, past the run's rounding
+/// reach at `ε` 1e-12 (about `5.1e3`). The mirror refuses
 /// `PastRoundingReach`, which names no orientation to write, where the
 /// identity is the orientation already written. At `ε` 1e-9 and 1e-6 the
-/// reach (about `5.1e6` and `5.1e9`) is past any arm an in-box reader of
-/// an in-box datum forms, so the case cannot arise there, and the mirror
-/// builds. Near the pole the conditioning edge stays the band's, and
-/// names the orientation to write
+/// reach (about `5.1e6` and `5.1e9`) is past any arm an in-box reader
+/// forms, so those legs guard against a regression (the mirror
+/// refusing where it builds) and are not a test of the refusal.
+///
+/// Written `z: −z`, the datum's own mint refuses backwards, naming the
+/// identity, at every `ε`: a datum's turn is a selection whose pole is
+/// decided over the session box, and its readers, which alone fix the
+/// lever its conditioning is decided over, do not exist at its mint.
+/// The orientation it names clears its pole, and the reader then
+/// refuses as above.
+///
+/// Near the pole the conditioning edge stays the band's, and names the
+/// orientation to write
 /// ([`a_mirror_across_a_far_slid_datum_plane_is_levered_over_the_plane`]).
 #[test]
 fn a_turn_past_the_rounding_reach_refuses_as_its_lever_naming_no_orientation() {
-    let tol = Tol::witness();
-    let reach = tol.rounding_reach();
-    let extent = geom_core::tolerance::SESSION_BOX_EXTENT;
+    let reach = Tol::witness().rounding_reach();
     let (height, along) = (-990.0, -990.0);
-    let (doc, body, copy) = tilted_block(0.0, height);
-    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
-    let (doc, datum) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
-    let own = doc.output(datum, 0).expect("a datum defines its frame");
-    let cap = Operand::select(
-        editor_core::BodyRead::plain(Operand::from(copy)),
-        vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
-    );
-    let mate = Mate {
-        on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
-        to: fixture::plane(cap).into(),
-        orient: Orientation::IDENTITY,
+    let run = |orient: Orientation| {
+        let (doc, body, copy) = tilted_block(0.0, height);
+        let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+        let (doc, datum) = fixture::insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+        let own = doc.output(datum, 0).expect("a datum defines its frame");
+        let cap = Operand::select(
+            editor_core::BodyRead::plain(Operand::from(copy)),
+            vec![fixture::fname(body, RoleSeg::Cap(CapEnd::End))],
+        );
+        let mate = Mate {
+            on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
+            to: fixture::plane(cap).into(),
+            orient,
+        };
+        let (doc, _) = fixture::mated(
+            doc,
+            datum,
+            mate,
+            &[
+                (Coord::Spin(None), ang(0.0)),
+                (Coord::slide(TargetAxis::X), len(0.0)),
+                (Coord::slide(TargetAxis::Y), len(along)),
+            ],
+        );
+        let (doc, _, cube) = cube_at(doc, 100.0, [500.0, 500.0, 500.0]);
+        let (doc, mirror) = fixture::insert(
+            doc,
+            Node::Mirror {
+                body: Operand::from(cube).into(),
+                plane: RoleRead::through(Operand::Var(own), PoseRole::Yz),
+            },
+        );
+        (eval(&doc), datum, mirror)
     };
-    let (doc, _) = fixture::mated(
-        doc,
-        datum,
-        mate,
-        &[
-            (Coord::Spin(None), ang(0.0)),
-            (Coord::slide(TargetAxis::X), len(0.0)),
-            (Coord::slide(TargetAxis::Y), len(along)),
-        ],
-    );
-    let (doc, _, cube) = cube_at(doc, 100.0, [500.0, 500.0, 500.0]);
-    let (doc, mirror) = fixture::insert(
-        doc,
-        Node::Mirror {
-            body: Operand::from(cube).into(),
-            plane: RoleRead::through(Operand::Var(own), PoseRole::Yz),
-        },
-    );
-    let ev = eval(&doc);
-    let got = outcome(&ev, datum);
-    assert!(got.is_ok(), "the datum lands: {got:?}");
-    // The mirror's arm: twice its cube's farthest corner from the datum's
-    // origin, the slide and the cap's distance; its lever over a chord of 2.
+    // The mirror's lever: twice its cube's farthest corner from the
+    // datum's origin, the slide and the cap's distance, over a chord of 2.
     let corner = ((550.0_f64).powi(2) + (550.0 - along).powi(2) + (600.0 - height).powi(2)).sqrt();
     let lever = 2.0 * (corner + along.abs() + height.abs());
+    let (ev, datum, mirror) = run(Orientation::IDENTITY);
+    let got = outcome(&ev, datum);
+    assert!(got.is_ok(), "the datum lands: {got:?}");
     let got = outcome(&ev, mirror);
     if lever > 1.1 * reach {
         assert!(
@@ -1296,14 +1306,15 @@ fn a_turn_past_the_rounding_reach_refuses_as_its_lever_naming_no_orientation() {
             "a lever {lever} past the reach {reach}: the mirror refuses past the rounding reach: {got:?}"
         );
     } else {
-        // Every in-box reader of an in-box datum levers its turn over at
-        // most twice its reach and the datum's poses and slides, each
-        // within the box's diagonal: far short of the reach here.
-        let in_box = 2.0 * 4.0 * 3f64.sqrt() * extent;
-        assert!(
-            in_box < reach,
-            "at this ε an in-box arm {in_box} stays short of the rounding reach {reach}"
-        );
         assert!(got.is_ok(), "the mirror builds: {got:?}");
     }
+    let (ev, datum, _) =
+        run(Orientation::new(SignedAxis::PlusX, SignedAxis::MinusZ).expect("an orientation"));
+    let got = outcome(&ev, datum);
+    assert!(
+        matches!(got, Err(Some(NodeErrorKind::Mate(f)))
+            if matches!(**f, MateFault::Backwards { mate, write, .. }
+                if mate.placement == datum && write == Orientation::IDENTITY)),
+        "written z: -z, the datum's mint refuses backwards naming the identity: {got:?}"
+    );
 }
