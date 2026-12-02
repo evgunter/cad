@@ -171,8 +171,7 @@ fn a_span_whose_middle_is_on_the_torus_axis_localizes_both_touches() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let c = Curve3::line(
         Point3::new(0.0, 0.0, 0.5),
@@ -347,7 +346,17 @@ fn spiric_touching(u: f64) -> Curve3<f64> {
     let z = Vec3::new(0.0, 0.0, 1.0);
     // `P(0)` lies along `axis × u_ref` from the oval's plane centre, so
     // `axis = −t` puts the oval's centre along `+n` from `p`.
-    let at = |center| Curve3::spiric(center, -t, z, 0.5, 0.2, 0.1, band()).unwrap();
+    let at = |center| {
+        Curve3::spiric(
+            center,
+            -t,
+            z,
+            geom::RingTorus::fixture(0.5, 0.2, geom_core::Tol::witness()),
+            0.1,
+            band(),
+        )
+        .unwrap()
+    };
     let shift = p - at(Point3::origin()).eval(0.0);
     let c = at(Point3::origin() + shift);
     assert!(
@@ -474,11 +483,18 @@ fn a_ball_beside_a_spline_or_spiric_edge_is_cleared_of_it() {
         Vec3::new(0.0, 0.0, 1.0),
     );
     let o = Point3::origin();
-    let spiric = Curve3::spiric(o, z, x, 1.2, 0.225, 0.05, band()).unwrap();
+    let spiric = Curve3::spiric(
+        o,
+        z,
+        x,
+        geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
+        0.05,
+        band(),
+    )
+    .unwrap();
     let torus = Surface::Torus {
         frame: geom::Frame::new(o, z, x),
-        major_radius: 1.2,
-        minor_radius: 0.225,
+        ring: geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
     };
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.05, 0.0, 0.0), x, y),

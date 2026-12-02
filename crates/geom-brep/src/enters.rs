@@ -1068,8 +1068,7 @@ mod tests {
         }
         let torus = Surface::Torus {
             frame: geom::Frame::new(o, z, x),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let p = Point3::new(2.5, 0.0, 0.0);
         let n_out = OutwardNormal::from_chart(x, true);

@@ -38,12 +38,12 @@ fn edge_spec(body: &mut Body<f64>, surface: SurfaceKey, e: &IslandEdge) -> EdgeC
     } else {
         (e.carrier.reversed().unwrap(), -t0, -t1)
     };
-    let Ok(&geom::Surface::Torus { major_radius, .. }) = body.get_surface(surface) else {
+    let Ok(&geom::Surface::Torus { ring, .. }) = body.get_surface(surface) else {
         panic!("the sheet is a torus");
     };
     let touching = matches!(
         e.carrier,
-        geom::Curve3::Circle(circle) if (circle.radius() - major_radius).abs() < 1e-9 * major_radius
+        geom::Curve3::Circle(circle) if (circle.radius() - ring.major_radius()).abs() < 1e-9 * ring.major_radius()
     );
     let description = if touching {
         geom_brep::EdgeDescriptionSpec::Chart {

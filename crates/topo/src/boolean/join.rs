@@ -3248,22 +3248,6 @@ pub(super) fn frame_refusal<T: geom_core::Real>(
             b_kind: b.1.kind(),
             conic,
         },
-        FrameError::DegenerateTorus {
-            convention,
-            verdict,
-        } => {
-            let (operand, face) = if matches!(a.1, geom::Surface::Torus { .. }) {
-                (Operand::A, a.0)
-            } else {
-                (Operand::B, b.0)
-            };
-            BooleanError::DegenerateTorus {
-                operand,
-                face,
-                convention,
-                verdict,
-            }
-        }
     }
 }
 
@@ -3295,16 +3279,6 @@ pub(super) enum FrameError {
     OpenConic {
         /// The conic.
         conic: geom_brep::OpenConic,
-    },
-    /// The pair's torus is decided outside its ring convention
-    /// (`R > r > 0`): the Boolean's [`BooleanError::DegenerateTorus`],
-    /// on the torus face. Its in-band sibling is
-    /// [`FrameError::Escalated`] as [`BooleanDecision::Torus`].
-    DegenerateTorus {
-        /// The half of the convention that refused.
-        convention: geom_brep::TorusConvention,
-        /// Its decided verdict.
-        verdict: geom_brep::recourse::Refused,
     },
 }
 
@@ -4130,19 +4104,7 @@ fn section_refusal(e: geom_brep::SectionError) -> FrameError {
     if let Some(diag) = e.escalation() {
         return FrameError::section(diag);
     }
-    match e {
-        geom_brep::SectionError::DegenerateTorus(refusal) => match refusal.standing() {
-            geom_brep::TorusStanding::Ranked(diag) => FrameError::Escalated {
-                decision: BooleanDecision::Torus(refusal.convention),
-                diag,
-            },
-            geom_brep::TorusStanding::InvalidInput(verdict) => FrameError::DegenerateTorus {
-                convention: refusal.convention,
-                verdict,
-            },
-        },
-        _ => FrameError::Desync("germ pair's section refused at match time"),
-    }
+    FrameError::Desync("germ pair's section refused at match time")
 }
 
 /// **The plane×cone germ frame**, through THE table's own
@@ -4297,7 +4259,7 @@ fn pt_germ_frame<T: Decide>(
         },
         &geom::Surface::Torus {
             frame: torus_frame,
-            major_radius: big_r,
+            ring,
             ..
         },
     ) = (pose.plane(), pose.torus())
@@ -4323,7 +4285,7 @@ fn pt_germ_frame<T: Decide>(
     let split = section
         .as_ref()
         .ok()
-        .and_then(|s| LoopSplit::plane_torus(s, (c, a.get(), big_r), n.get()));
+        .and_then(|s| LoopSplit::plane_torus(s, (c, a.get(), ring.major_radius()), n.get()));
     let two = |loops| match split {
         Some(split) => Ok(Some(SectionLoops::Two { loops, split })),
         None => Err(carried()),
@@ -4338,10 +4300,11 @@ fn pt_germ_frame<T: Decide>(
                 match curve {
                     geom::Curve3::Spiric {
                         frame,
-                        major_radius,
+                        ring,
                         offset,
                         ..
                     } => {
+                        let major_radius = ring.major_radius();
                         let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                         let side = axis.cross(u_ref);
                         let foot = center + u_ref * offset;
@@ -5597,10 +5560,7 @@ fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
 /// [`BooleanError::ClassificationInvariant`] where two chords read the
 /// loop's regions on opposite sides: they flank one crossing, so that is
 /// a kernel defect; and where a chord's point reads definitely off the
-/// surface of the region it bounds. [`BooleanError::DegenerateTorus`]
-/// where the region is a torus decided outside the ring convention, the
-/// operand's invalid input ([`BooleanError::of_aborted_normal`]).
-/// [`BooleanError::JoinDesync`] where
+/// surface of the region it bounds. [`BooleanError::JoinDesync`] where
 /// the chord's edge, curve or region no longer resolves. And the walk's
 /// and [`holding_face_normal`]'s own.
 fn seam_germ_side<T: Decide>(
@@ -5645,7 +5605,7 @@ fn seam_germ_side<T: Decide>(
             // circle: the lever its germ is read at. A closed chord, its two
             // ends one point, reads by it as any other.
             let extent = d.norm() * (t1 - t0).abs();
-            let n_r = match held_normal((body, other_is.other()), region, mid, band, REGION_GONE) {
+            let n_r = match held_normal(body, region, mid, band, REGION_GONE) {
                 Ok(Ok(n_r)) => n_r,
                 // A region on a spline sheet has no normal arm at a point,
                 // and the chord lies on its boundary, where a placement
@@ -5671,7 +5631,6 @@ fn seam_germ_side<T: Decide>(
                         Ok(standing) => standing.rung(why),
                         Err(abort) => Rung::Aborts(Err(BooleanError::of_aborted_normal(
                             abort,
-                            (other_is.other(), region),
                             "a section chord's point reads off the surface of the region it \
                              bounds",
                         ))),
@@ -5788,12 +5747,9 @@ fn holding_face_normal<T: Decide>(
     let Some((held, uv)) = held else {
         return Ok(Ok(None));
     };
-    match (
-        held_normal((other, other_is), held, q, band, HOLDER_GONE)?,
-        uv,
-    ) {
+    match (held_normal(other, held, q, band, HOLDER_GONE)?, uv) {
         (Err(HoldingUnread::Spline), Some(uv)) => {
-            spline_held_normal((other, other_is), held, uv, q, band).map(|n| n.map(Some))
+            spline_held_normal(other, held, uv, q, band).map(|n| n.map(Some))
         }
         (n, _) => Ok(n.map(Some)),
     }
@@ -5813,7 +5769,7 @@ fn holding_face_normal<T: Decide>(
 /// spline face on a surface: its placement just read a chart point on
 /// one.
 fn spline_held_normal<T: Decide>(
-    (other, other_is): (&Body<T>, Operand),
+    other: &Body<T>,
     held: FaceKey,
     uv: (f64, f64),
     q: Point3<T>,
@@ -5822,11 +5778,7 @@ fn spline_held_normal<T: Decide>(
     use crate::face_normal::SplineNormalError;
     match crate::face_normal::spline_outward_normal_at(other, held, uv, q, band) {
         Ok(n) => Ok(Ok(n.vec())),
-        Err(SplineNormalError::At(why)) => Ok(Err(HoldingUnread::Normal {
-            operand: other_is,
-            face: held,
-            why,
-        })),
+        Err(SplineNormalError::At(why)) => Ok(Err(HoldingUnread::Normal { why })),
         Err(
             SplineNormalError::StaleFace
             | SplineNormalError::NotSpline
@@ -5853,7 +5805,7 @@ const REGION_GONE: &str = "a section chord's region no longer resolves";
 /// [`BooleanError::JoinDesync`], saying `gone`, where `held` does not
 /// resolve to a face on a surface.
 fn held_normal<T: Decide>(
-    (other, other_is): (&Body<T>, Operand),
+    other: &Body<T>,
     held: FaceKey,
     q: Point3<T>,
     band: Band,
@@ -5864,11 +5816,7 @@ fn held_normal<T: Decide>(
         Ok(Ok(n)) => Ok(Ok(n.vec())),
         Ok(Err(NoNormalAt::UnreadKind(_))) => Ok(Err(HoldingUnread::Spline)),
         Ok(Err(NoNormalAt::Unresolved)) => Err(desync()),
-        Err(why) => Ok(Err(HoldingUnread::Normal {
-            operand: other_is,
-            face: held,
-            why,
-        })),
+        Err(why) => Ok(Err(HoldingUnread::Normal { why })),
     }
 }
 
@@ -5902,10 +5850,6 @@ enum HoldingUnread {
     Spline,
     /// The holding face's normal at the point refused.
     Normal {
-        /// The operand the face is of.
-        operand: Operand,
-        /// The holding face.
-        face: FaceKey,
         /// The normal's refusal.
         why: NormalAtError,
     },
@@ -5948,10 +5892,8 @@ impl HoldingUnread {
                 face,
                 refusal,
             },
-            Self::Normal { operand, face, why } => match why.standing() {
-                Err(abort) => {
-                    BooleanError::of_aborted_normal(abort, (operand, face), HOLDING_OFF_SURFACE)
-                }
+            Self::Normal { why, .. } => match why.standing() {
+                Err(abort) => BooleanError::of_aborted_normal(abort, HOLDING_OFF_SURFACE),
                 Ok(_) => BooleanError::ClassificationInvariant {
                     what: HOLDING_OFF_SURFACE,
                 },
@@ -6049,7 +5991,7 @@ mod holding_rows {
     /// pending or stale face is read as a limit.
     #[test]
     fn a_spline_face_is_a_limit_and_a_pending_face_or_a_stale_key_a_desync() {
-        use super::super::{BooleanError, Operand};
+        use super::super::BooleanError;
         use super::{HOLDER_GONE, REGION_GONE};
         use crate::test_support_fixtures::half_disc_cap;
         let tol = Tol::witness();
@@ -6063,7 +6005,7 @@ mod holding_rows {
             .find(|f| pending_body.face(*f).is_some_and(|x| x.surface().is_err()))
             .expect("the lamina's back face is pending");
         for gone in [HOLDER_GONE, REGION_GONE] {
-            let held = held_normal((&pending_body, Operand::A), pending, q, band, gone);
+            let held = held_normal(&pending_body, pending, q, band, gone);
             assert!(
                 matches!(held, Err(BooleanError::JoinDesync { what }) if what == gone),
                 "a face with no surface, a desync saying {gone:?}: {held:?}"
@@ -6078,7 +6020,7 @@ mod holding_rows {
             ),
         );
         for gone in [HOLDER_GONE, REGION_GONE] {
-            let held = held_normal((&body, Operand::A), pending, q, band, gone);
+            let held = held_normal(&body, pending, q, band, gone);
             assert!(
                 matches!(&held, Ok(Err(why @ HoldingUnread::Spline))
                     if why.refusal() == Ok(geom_core::ladder::Refusal::Limit)),
@@ -6097,13 +6039,7 @@ mod holding_rows {
             .map(|(f, _)| f)
             .find(|f| body.face(*f).is_none())
             .expect("the block has a face key the cap does not resolve");
-        let held = held_normal(
-            (&body, Operand::A),
-            stale,
-            Point3::origin(),
-            band,
-            HOLDER_GONE,
-        );
+        let held = held_normal(&body, stale, Point3::origin(), band, HOLDER_GONE);
         assert!(
             matches!(held, Err(BooleanError::JoinDesync { what }) if what == HOLDER_GONE),
             "a key that resolves to no face, a desync: {held:?}"
@@ -6205,19 +6141,20 @@ mod holding_rows {
     /// Red where either is read as the other, or as a limit.
     #[test]
     fn a_spline_holders_normal_refusal_is_its_own_and_a_lost_face_a_desync() {
-        use super::super::{BooleanError, Operand};
+        use super::super::BooleanError;
         use super::{HOLDER_GONE, spline_held_normal};
         use crate::test_support_fixtures::{dome, domed_cube};
         let band = Band::linear(Tol::witness()).unwrap();
         let (body, top) = domed_cube();
         let uv = (0.25, 0.5);
         let off = dome().eval(uv.0, uv.1) + geom_core::Vec3::new(0.0, 0.0, 1e-3);
-        let held = spline_held_normal((&body, Operand::B), top, uv, off, band);
+        let held = spline_held_normal(&body, top, uv, off, band);
         assert!(
             matches!(
                 &held,
-                Ok(Err(HoldingUnread::Normal { operand: Operand::B, face, why: NormalAtError::OffSurface }))
-                    if *face == top
+                Ok(Err(HoldingUnread::Normal {
+                    why: NormalAtError::OffSurface
+                }))
             ),
             "a point off the chart at its foot, the normal's refusal: {held:?}"
         );
@@ -6243,7 +6180,7 @@ mod holding_rows {
             .find(|f| body.face(*f).is_none())
             .expect("the prism has a face key the cube does not resolve");
         for (what, face) in [("a planar face", plane), ("a stale key", stale)] {
-            let held = spline_held_normal((&body, Operand::A), face, uv, q, band);
+            let held = spline_held_normal(&body, face, uv, q, band);
             assert!(
                 matches!(held, Err(BooleanError::JoinDesync { what }) if what == HOLDER_GONE),
                 "{what}, a desync: {held:?}"

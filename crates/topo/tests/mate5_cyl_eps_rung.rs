@@ -474,15 +474,19 @@ fn recharted(s: &Surface<f64>) -> Surface<f64> {
         }
         Surface::Torus {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            ring,
             ..
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
             Surface::Torus {
                 frame: geom::Frame::new(center, axis, y),
-                major_radius,
-                minor_radius,
+                ring: geom::RingTorus::fixture(
+                    major_radius,
+                    minor_radius,
+                    geom_core::Tol::witness(),
+                ),
             }
         }
         other => other,
@@ -515,8 +519,7 @@ fn sphere_cone_and_torus_cross_instance_pairs_stay_refused() {
             "torus",
             Surface::Torus {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
         ),
     ];

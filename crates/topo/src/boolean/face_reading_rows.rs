@@ -579,8 +579,7 @@ fn a_ball_is_read_against_a_ring_toruss_reach() {
     let (y, face) = wall_face();
     let torus = |major: f64| geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: 1.0,
+        ring: geom::RingTorus::fixture(major, 1.0, geom_core::Tol::witness()),
     };
     let foot = Point3::new(-1.0, 0.0, 0.5);
     let read = |major: f64| {

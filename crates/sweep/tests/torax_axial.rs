@@ -171,14 +171,11 @@ fn residual(s: &Surface<f64>, p: Point3<f64>) -> f64 {
             let center = frame.origin();
             p.distance(center) - radius.get()
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let center = frame.origin();
-            (rho - *major_radius).hypot(h - center.y) - *minor_radius
+            (rho - major_radius).hypot(h - center.y) - minor_radius
         }
         other => panic!("no fixture here carries a {other:?}"),
     }

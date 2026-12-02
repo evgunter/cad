@@ -374,7 +374,16 @@ fn measured_touch() -> (Curve3<f64>, Surface<f64>) {
         0.5,
         Vec3::new(-1.0, 0.0, 0.0),
     );
-    (ring, torus(Point3::origin(), Vec3::unit_z(), 1.0, 0.25))
+    (
+        ring,
+        torus(
+            Point3::origin(),
+            Vec3::unit_z(),
+            1.0,
+            0.25,
+            geom_core::Tol::witness(),
+        ),
+    )
 }
 
 /// **A touch off the arc refuses nothing on it** (the measured case): the
@@ -556,7 +565,13 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
                     Vec3::new(-phi.sin(), phi.cos(), 0.0),
                 )
             } else {
-                let s = torus(Point3::origin(), Vec3::unit_z(), 1.0, 0.25);
+                let s = torus(
+                    Point3::origin(),
+                    Vec3::unit_z(),
+                    1.0,
+                    0.25,
+                    geom_core::Tol::witness(),
+                );
                 let phi = rng.range(0.0, TAU);
                 let radial = Vec3::new(phi.cos(), phi.sin(), 0.0);
                 (
@@ -1104,7 +1119,13 @@ fn a_window_across_the_seam_holds_its_crossings_at_either_end() {
             // A torus (about z, radii 1 and 1/4), a wall (radius 1 about
             // z) and the unit sphere, each entered at `θ = 0` from
             // outside along −x.
-            let torus = torus(Point3::origin(), Vec3::unit_z(), 1.0, 0.25);
+            let torus = torus(
+                Point3::origin(),
+                Vec3::unit_z(),
+                1.0,
+                0.25,
+                geom_core::Tol::witness(),
+            );
             let wall = Surface::Cylinder {
                 frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -1524,7 +1545,13 @@ fn a_span_just_past_a_grazes_reach_is_refused() {
 fn a_walks_refused_piece_holds_what_the_band_cannot_read() {
     let eps = 1e-9;
     let b = band(eps);
-    let t = torus(Point3::origin(), Vec3::unit_z(), 1.0, 0.25);
+    let t = torus(
+        Point3::origin(),
+        Vec3::unit_z(),
+        1.0,
+        0.25,
+        geom_core::Tol::witness(),
+    );
     let wall = Surface::Cylinder {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -1595,7 +1622,13 @@ fn a_span_of_several_turns_holds_every_turns_crossings() {
                 // A torus walk's touch at `θ = 0`, its window the method's,
                 // at every turn of a span started a radian before it.
                 if dip < 10.0 * eps {
-                    let t = torus(Point3::origin(), Vec3::unit_z(), 1.0, 0.25);
+                    let t = torus(
+                        Point3::origin(),
+                        Vec3::unit_z(),
+                        1.0,
+                        0.25,
+                        geom_core::Tol::witness(),
+                    );
                     let tangent = (Vec3::unit_y() * 0.7_f64.cos() + Vec3::unit_z() * 0.7_f64.sin())
                         .normalize();
                     let touch = graze(

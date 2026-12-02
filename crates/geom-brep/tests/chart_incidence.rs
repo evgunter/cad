@@ -495,7 +495,7 @@ fn a_rim_at_the_apex_height_refuses_as_not_shown_with_its_margin() {
         );
     }
     check(got.map(|p| format!("{p:?}")), "f64");
-    let rim_i: Curve3<Interval> = rim.map_scalar(Interval::from_f64);
+    let rim_i: Curve3<Interval> = rim.map_scalar(geom_core::lift::Embed);
     let surface_i: Surface<Interval> = surface.map_scalar(geom_core::lift::Embed);
     check(
         chart_pcurve(&rim_i, &surface_i, band()).map(|p| format!("{p:?}")),
@@ -562,7 +562,7 @@ fn only_an_incidence_reading_ends_as_one() {
         want(
             &format!("{what} (Interval)"),
             chart_pcurve(
-                &carrier.map_scalar(Interval::from_f64),
+                &carrier.map_scalar::<Interval>(geom_core::lift::Embed),
                 &surface.map_scalar(geom_core::lift::Embed),
                 band(),
             )
@@ -590,8 +590,7 @@ fn only_an_incidence_reading_ends_as_one() {
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let ellipse = |z: f64, r: f64, d: f64| {
         Curve3::Ellipse(geom::Ellipse::new(
@@ -687,8 +686,7 @@ fn a_class_rate_read_zero_takes_the_general_lane_unless_shown_off() {
     );
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let got = chart_pcurve(
         &Curve3::circle(
@@ -767,12 +765,17 @@ fn a_closed_form_re_read_with_its_class_in_band_is_undecided() {
     );
     let at = <Interval as Real>::from_f64;
     let sphere_i = sphere.map_scalar(geom_core::lift::Stated(&at));
-    let image_i = chart_pcurve(&parallel.map_scalar(at), &sphere_i, band()).unwrap();
+    let image_i = chart_pcurve(
+        &parallel.map_scalar(geom_core::lift::Stated(at)),
+        &sphere_i,
+        band(),
+    )
+    .unwrap();
     let got = PcurveCache::certify(
         image_i,
         at(0.0),
         at(tau),
-        &tilted.map_scalar(at),
+        &tilted.map_scalar(geom_core::lift::Stated(at)),
         &sphere_i,
         band(),
     );
@@ -1062,8 +1065,7 @@ fn wrong_radius_rows(d: f64) -> Vec<(&'static str, Surface<f64>, Curve3<f64>)> {
             "a torus's parallel",
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             coaxial(0.0, 2.5 + d),
         ),
@@ -1101,7 +1103,7 @@ fn at_both_lanes(
         (
             "Interval",
             chart_pcurve(
-                &carrier.map_scalar(lift),
+                &carrier.map_scalar(geom_core::lift::Stated(lift)),
                 &surface.map_scalar(geom_core::lift::Stated(&lift)),
                 band(),
             )
@@ -1215,8 +1217,7 @@ fn a_tiny_ellipse_within_eps_of_the_sphere_or_torus_takes_the_general_lane() {
             "the torus",
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(
@@ -1237,7 +1238,7 @@ fn a_tiny_ellipse_within_eps_of_the_sphere_or_torus_takes_the_general_lane() {
             panic!("{face} (f64): the projected image: {image:?}")
         };
         let (carrier_i, surface_i) = (
-            ellipse.map_scalar(lift),
+            ellipse.map_scalar(geom_core::lift::Stated(lift)),
             surface.map_scalar(geom_core::lift::Stated(&lift)),
         );
         let image_i = chart_pcurve(&carrier_i, &surface_i, band());
@@ -1368,7 +1369,7 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
             (
                 "Interval",
                 chart_pcurve(
-                    &carrier.map_scalar(lift),
+                    &carrier.map_scalar(geom_core::lift::Stated(lift)),
                     &surface.map_scalar(geom_core::lift::Stated(&lift)),
                     band(),
                 )
@@ -1519,7 +1520,7 @@ fn a_stored_row_is_read_at_its_certification_as_its_mint_read_it() {
                 );
             }
             let (carrier, surface) = (
-                carrier.map_scalar(lift),
+                carrier.map_scalar(geom_core::lift::Stated(lift)),
                 surface.map_scalar(geom_core::lift::Stated(&lift)),
             );
             if let Ok(image) = chart_pcurve(&carrier, &surface, band()) {
@@ -1709,7 +1710,7 @@ fn a_corner_and_an_edge_on_a_tilted_plane_far_from_its_anchor_are_read_on_it() {
             (
                 "edge, Interval",
                 geom_brep::read_incidence(
-                    &line.map_scalar(lift),
+                    &line.map_scalar(geom_core::lift::Stated(lift)),
                     lift(0.0),
                     lift(1.0),
                     &plane.map_scalar(geom_core::lift::Stated(&lift)),
@@ -1800,7 +1801,7 @@ fn an_arc_on_its_face_is_read_on_it_by_the_edges_own_read() {
     let (t0, t1) = (-1e-4, 1e-4);
     let lift = Interval::from_f64;
     let (ci, pi) = (
-        circle.map_scalar(lift),
+        circle.map_scalar(geom_core::lift::Stated(lift)),
         plane.map_scalar(geom_core::lift::Stated(&lift)),
     );
     for (lane, got) in [
@@ -1866,7 +1867,7 @@ fn chart_regions_plane_path_reads_an_arc_over_its_whole_turn_where_the_planar_ti
     let (t0, t1) = (-1e-4, 1e-4);
     let lift = Interval::from_f64;
     let (ci, pi) = (
-        circle.map_scalar(lift),
+        circle.map_scalar(geom_core::lift::Stated(lift)),
         plane.map_scalar(geom_core::lift::Stated(&lift)),
     );
     let imaged = [

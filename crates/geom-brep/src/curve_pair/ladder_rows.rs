@@ -1649,7 +1649,7 @@ fn the_ladders_in_box_slice_reads_every_pose_rightly() {
             let e = minted(target, fat);
             let b = e.semi_axes().0.min(e.semi_axes().1);
             let carrier = Curve3::Ellipse(e);
-            let carrier_i = carrier.map_scalar(iv);
+            let carrier_i = carrier.map_scalar(geom_core::lift::Stated(iv));
             for gamma in [90.0_f64, 30.0, 5.0] {
                 for s in [0.3, -3.0, 1000.0] {
                     let theta: f64 = s / b;
@@ -1687,7 +1687,7 @@ fn the_ladders_in_box_slice_reads_every_pose_rightly() {
                             if !(span_in_box(other, span_o) && span_in_box(&carrier, span_e)) {
                                 continue;
                             }
-                            let other_i = other.map_scalar(iv);
+                            let other_i = other.map_scalar(geom_core::lift::Stated(iv));
                             let (sx, sy) = (Span::new(other, span_o), Span::new(&carrier, span_e));
                             let (ix, iy) = (
                                 Span::new(&other_i, (iv(span_o.0), iv(span_o.1))),

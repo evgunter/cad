@@ -1241,8 +1241,7 @@ fn a_one_edge_loops_split_closes_on_its_children() {
             "torus parallel",
             Surface::Torus {
                 frame: geom::Frame::new(o, z, x),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             circle(Point3::new(0.0, 0.0, 0.5), 2.0),
         ),

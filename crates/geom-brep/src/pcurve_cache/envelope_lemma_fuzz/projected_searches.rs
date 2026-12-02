@@ -19,7 +19,7 @@ use super::super::{Pcurve, PcurveCache};
 use super::{band, frame, unit};
 
 fn lift(c: &Curve3<f64>) -> Curve3<Interval> {
-    c.map_scalar(Interval::from_f64)
+    c.map_scalar(geom_core::lift::Embed)
 }
 
 /// The rational quadratic arc of `c + r·(cos θ·e₁ + sin θ·e₂)` over
@@ -73,8 +73,11 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
             let major = s.range(0.8, 2.0);
             Surface::Torus {
                 frame: geom::Frame::new(o, axis, u_ref),
-                major_radius: major,
-                minor_radius: major * s.range(0.15, 0.9),
+                ring: geom::RingTorus::fixture(
+                    major,
+                    major * s.range(0.15, 0.9),
+                    geom_core::Tol::witness(),
+                ),
             }
         }
     }
@@ -222,9 +225,10 @@ fn the_envelope_dominates_a_certified_lower_bound_at_interval() {
                     }
                     Surface::Torus {
                         frame: carrier_frame,
-                        major_radius,
-                        minor_radius,
+                        ring,
                     } => {
+                        let major_radius = ring.major_radius();
+                        let minor_radius = ring.minor_radius();
                         let (center, axis, u_ref) = (
                             carrier_frame.origin(),
                             carrier_frame.axis(),
@@ -232,8 +236,11 @@ fn the_envelope_dominates_a_certified_lower_bound_at_interval() {
                         );
                         Surface::Torus {
                             frame: geom::Frame::new(center, t(axis), t(u_ref)),
-                            major_radius,
-                            minor_radius,
+                            ring: geom::RingTorus::fixture(
+                                major_radius,
+                                minor_radius,
+                                geom_core::Tol::witness(),
+                            ),
                         }
                     }
                     other => other,
@@ -369,8 +376,7 @@ fn the_envelope_dominates_pushed_nets_and_corners() {
                 (
                     Surface::Torus {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        major_radius: big,
-                        minor_radius: small,
+                        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
                     },
                     arc(
                         Point3::new(0.0, 0.0, small * v.sin()),

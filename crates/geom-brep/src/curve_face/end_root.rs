@@ -314,11 +314,9 @@ fn composite<T: Real>(surface: &Surface<T>, local: &Local<T>) -> Option<(Poly<T>
                 two * (c2.powi(2) * (a.powi(2) + b.powi(2)) + s2.powi(2) * c.powi(2)).sqrt(),
             )
         }
-        Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let rr = major_radius.powi(2);
             let shifted = add(
                 &add(&radial, &mul(y2, y2)),
@@ -553,6 +551,7 @@ mod rows {
             Vec3::new(0.0, 1.0, 0.0),
             3.0,
             1.0,
+            geom_core::Tol::witness(),
         )
     }
 

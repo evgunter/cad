@@ -66,8 +66,7 @@ fn review_fuzz_roundtrip() {
             },
             Surface::Torus {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                major_radius: r + 1.0,
-                minor_radius: r * 0.3,
+                ring: geom::RingTorus::fixture(r + 1.0, r * 0.3, geom_core::Tol::witness()),
             },
         ];
         for (k, surf) in kinds.iter().enumerate() {
