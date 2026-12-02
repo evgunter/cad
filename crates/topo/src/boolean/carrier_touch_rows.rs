@@ -1103,3 +1103,49 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
         assert!(ok, "slope {alpha:e}: {read:?}");
     }
 }
+
+// ---- Review 8039 counterexamples (evidence branch only).
+
+/// A straight span from the lamina's top edge INTO the face, at a slope
+/// whose stretch `escalate/sin θ` is shorter than the span but longer than
+/// half of it: the doubling probes' last one short of the end reads in
+/// band, so `within` runs to the span's end, and the whole span (lying on
+/// the face, its end `1.5·escalate` inside the edge) is read the start's.
+#[test]
+fn review_8039_a_span_into_the_face_past_its_stretch_is_not_off() {
+    let theta = 0.5_f64;
+    let corners = [
+        Point3::new(1.0, -1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::origin(),
+        Point3::new(-1.0, theta.tan(), 0.0),
+        Point3::new(-1.0, -1.0, 0.0),
+    ];
+    let (body, face) = lamina(&corners);
+    let surface = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let esc = band().escalate();
+    let mut read = Vec::new();
+    for k in [4, 10, 20] {
+        let len = 1.9 * 0.25 * esc * f64::powi(2.0, k);
+        let s = 1.5 * esc / len;
+        let d = Vec3::new((1.0 - s * s).sqrt(), -s, 0.0);
+        let line = Curve3::line(Point3::new(0.5, 0.0, 0.0), geom::stated_direction(d));
+        read.push((len, off_face(&body, face, &surface, &line, (0.0, len), band())));
+    }
+    // The hover: in the band's gap beside the edge, then deep into the face.
+    let h = 0.5 * esc;
+    let pts = vec![
+        Point3::new(0.5, 0.0, 0.0),
+        Point3::new(0.5 + 1e-3, -h, 0.0),
+        Point3::new(0.5 + 2e-3, -0.1, 0.0),
+    ];
+    let c = polyline(pts);
+    for i in 1..20 {
+        let t1 = 1.0 + f64::from(i) * 0.05;
+        read.push((t1, off_face(&body, face, &surface, &c, (0.0, t1), band())));
+    }
+    let bad: Vec<_> = read.iter().filter(|(_, g)| matches!(g, Ok(true))).collect();
+    assert!(bad.is_empty(), "spans lying on the face read off it: {bad:?}\nall: {read:?}");
+}

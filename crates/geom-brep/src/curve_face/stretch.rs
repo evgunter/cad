@@ -218,4 +218,26 @@ mod rows {
             );
         }
     }
+
+    /// Review 8039: a span from the edge's middle at a slope whose stretch
+    /// is between half the span and the span: `within` must not run to the
+    /// span's end, which is `1.5·escalate` off the edge.
+    #[test]
+    fn review_8039_within_stops_short_of_a_point_decided_off() {
+        let esc = band().escalate();
+        let x = Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_x()));
+        let edges = [(Point3::origin(), Span::new(&x, (0.0, 1.0)))];
+        let len = 1.9 * 0.25 * esc * f64::powi(2.0, 20);
+        let s = 1.5 * esc / len;
+        let d = Vec3::new((1.0 - s * s).sqrt(), -s, 0.0);
+        let line = Curve3::line(Point3::new(0.5, 0.0, 0.0), geom::stated_direction(d));
+        let span = Span::new(&line, (0.0, len));
+        let pass = located_stretched(&span, &edges, &[], band());
+        let st = pass.meetings()[0].stretch.unwrap();
+        let end_off = edges[0].1.contact(line.eval(len), 0.5, band());
+        assert!(
+            st.within.1 < len,
+            "within runs to the span's end {len:e}: {st:?}; the end reads {end_off:?}"
+        );
+    }
 }
