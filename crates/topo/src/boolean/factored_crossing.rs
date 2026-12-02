@@ -9,9 +9,14 @@
 //!
 //! An edge lying on one wall therefore meets the partner wall exactly
 //! where it crosses one of the two bisector planes, each crossing a
-//! first-order root of a line or a conic against a plane, the planar
-//! lanes' own (`geom_brep::curve_face::plane_crossing`), landing on the ellipse
-//! that plane carries. Near a node, where the walls are tangent, the
+//! first-order root of a line or a conic against a plane, read by
+//! `geom_brep::curve_face::cross` against the plane, landing on the
+//! ellipse that plane carries; and it lies on the partner wall where it
+//! lies in a plane (C5): decided on the partner, as the conic's farthest
+//! offset from the plane times the plane's lever `2|â₁×n̂|`
+//! (`bool_factored_in_bisector`), and answered as the curved lane's
+//! lying-on. Where the read cannot decide it refuses typed and never
+//! hands the span back to the quadric door. Near a node, where the walls are tangent, the
 //! quadric reads a seam `δ` off it through a discriminant of order `δ²`;
 //! here its two crossings stand `2δ/sin θ` apart, linear in the offset,
 //! so what refuses closes to one band about the node.
@@ -30,9 +35,14 @@ use super::{
 };
 use crate::body::Body;
 use crate::boolean::{BooleanDecision, BooleanError, Coincide, Operand, node};
-use crate::entity::{Edge, FaceKey, VertexKey};
+use crate::entity::{Edge, EdgeKey, FaceKey, VertexKey};
 use crate::validate::decide;
-use geom_brep::curve_face::plane_crossing::{ConicPlaneMeet, ConicRootFault, PlaneCrossingLane};
+use geom_core::Vec3;
+
+/// The predicate a conic lying in a bisector plane is decided on the
+/// partner wall by: its farthest point's distance from the plane, times the
+/// plane's lever, in metres off the partner.
+pub(in crate::boolean) const FACTORED_IN_BISECTOR: &str = "bool_factored_in_bisector";
 
 /// The predicate an end's distance from a bisector plane is decided on:
 /// whether the end lies on the partner wall, read through the planes.
@@ -40,12 +50,16 @@ pub(in crate::boolean) const FACTORED_PLANE_SIDE: &str = "bool_factored_plane_si
 
 /// **The crossing of `face`, a wall of an equal cylinder pair with
 /// meeting axes, by an edge of `x` lying on the pair's other wall**,
-/// read through the two bisector planes (module docs). `Ok(None)` leaves
-/// the pair to the quadric's route: no such pair, a conic lying in or in
-/// band of a bisector plane (on a branch of the section), or a carrier no
-/// planar lane takes.
+/// read through the two bisector planes (module docs). `Ok(None)` is no
+/// such pair: the face and the edge's walls are not an equal cylinder
+/// pair with meeting axes.
 ///
-/// Otherwise the answer takes the quadric route's arms. Of the crossings
+/// A conic lying in a bisector plane, decided on the partner wall in
+/// metres ([`FACTORED_IN_BISECTOR`]: its farthest point from the plane
+/// times the plane's lever, `2|â₁×n̂|`), lies on the partner wall, and is
+/// answered as the curved lane answers an arc lying on a face's carrier
+/// ([`lying_in_bisector`]). Otherwise the answer takes the quadric
+/// route's arms. Of the crossings
 /// strictly inside the span, taken in plane order (the `â₁ − â₂` plane's
 /// first, then the other's, a crossing at a node with the first's), the
 /// first the trim places in the face (on its boundary included) is a
@@ -60,14 +74,16 @@ pub(in crate::boolean) const FACTORED_PLANE_SIDE: &str = "bool_factored_plane_si
 /// # Errors
 ///
 /// [`BooleanError::Escalated`]: two crossings whose distance is in band
-/// (`VertexOnVertex`), or a planar lane's root in band; an end's plane
+/// (`VertexOnVertex`), a plane's pose or root in band, or a conic in band
+/// of lying on the partner wall (`EdgeOnCurvedFace`); an end's plane
 /// distance in band (`VertexOnCurvedFace`); a landing the containment
 /// door escalates; the typed frontier where a landing or an end has no
-/// verdict; [`node::node_at`]'s desyncs.
+/// verdict, or the carrier has no plane lane; [`node::node_at`]'s
+/// desyncs.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
     (x, x_is): (&Body<T>, Operand),
-    (edge, carrier, (t0, t1)): (&Edge, &geom::Curve3<T>, (T, T)),
+    (edge_key, edge, carrier, (t0, t1)): (EdgeKey, &Edge, &geom::Curve3<T>, (T, T)),
     [(u, pu), (v, pv)]: [(VertexKey, Point3<T>); 2],
     (y, face): (&mut Body<T>, FaceKey),
     declared: &super::super::GluedPairs<T>,
@@ -103,21 +119,62 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
     };
     let read = |which| edge_face_read(x, x_is, edge, face, declared, which);
     let on_face = on_face(read(Coincide::VertexOnCurvedFace));
+    // The edge's own wall's axis: the planes' reference direction and the
+    // lever's datum.
+    let axis = wall_axis(x, wall)?;
+    // A window of a plane's answer, as the planar lane reads one
+    // ([`super::plane_refused`]): a rung in band is the edge's coincidence
+    // with the curved face, a root the placement cannot place or order its
+    // crossing decision, and what the band cannot part the frontier.
+    let refused = |why| {
+        Some(
+            super::plane_refused::<T>(
+                why,
+                |diag| BooleanError::Escalated {
+                    decision: BooleanDecision::Coincidence(
+                        Coincide::EdgeOnCurvedFace,
+                        read(Coincide::EdgeOnCurvedFace),
+                    ),
+                    diag,
+                },
+                &frontier,
+            )
+            .err()
+            .unwrap_or_else(&frontier),
+        )
+    };
+    // A carrier with no root lane against a plane (a spiric, a spline):
+    // the factored read cannot read its crossings, and C5 hands no span
+    // back to the quadric door, so it refuses typed, at the frontier.
     let Some(PlaneReads {
         ends,
         roots,
         at_node,
         merged,
+        lies,
     }) = plane_reads(
         (carrier, (t0, t1)),
         [pu, pv],
-        planes,
-        (&on_face, &|which| read(which)),
+        (planes, axis),
+        (&on_face, &refused),
         band,
     )?
     else {
-        return Ok(None);
+        return Err(frontier());
     };
+    if let Some(i) = lies {
+        return lying_in_bisector(
+            (x, x_is, edge_key, edge, carrier),
+            [(u, pu), (v, pv)],
+            (y, face),
+            (planes[i], axis),
+            (&|which| read(which), &frontier),
+            contacts,
+            band,
+            tol,
+        )
+        .map(Some);
+    }
     let crossings = roots[0]
         .iter()
         .zip(&at_node)
@@ -247,78 +304,119 @@ struct PlaneReads<T> {
     /// Each crossing of the second plane that is one with a crossing of
     /// the first.
     merged: Vec<bool>,
+    /// The plane a conic lies in, by the plane's pose (`Lies`), which its
+    /// reader decides on the partner wall.
+    lies: Option<usize>,
 }
 
 /// **An edge on one wall of an equal cylinder pair, read against the
 /// pair's two bisector planes** (module docs): its ends' distances from
-/// each, its crossings of each, and which crossings of the two are one.
-/// `None` where no planar lane reads the carrier against a plane: a
-/// conic lying in or in band of one, or a carrier no lane takes.
+/// each, its crossings of each by `cross` against the plane, which
+/// crossings of the two are one, and the plane a conic lies in. `None`
+/// where the carrier has no root lane against a plane (a spiric, a
+/// spline), or where `refused` answers a refused window `None`.
 ///
-/// `on_face` raises an end's plane distance in band, and `read` is what
-/// a conic root's refusal reads of the declaration.
+/// `on_face` raises an end's plane distance in band, `refused` a window of
+/// a plane's answer, and `axis` is an axis of the pair, the planes'
+/// reference direction (no bisector plane holds an axis's normal, so the
+/// two are never parallel: `|â₁·n̂| = |â₁ ∓ â₂|/2 < 1`).
 ///
 /// # Errors
 ///
 /// [`BooleanError::Escalated`]: two crossings whose distance is in band
-/// (`VertexOnVertex`), or a planar lane's root in band; `on_face`'s.
+/// (`VertexOnVertex`); `on_face`'s and `refused`'s;
+/// [`BooleanError::ClassificationInvariant`] for a line whose ends
+/// straddle a plane with no crossing strictly inside it.
 #[allow(clippy::type_complexity)]
 fn plane_reads<T: Decide>(
     (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
     [pu, pv]: [Point3<T>; 2],
-    planes: [node::Bisector<T>; 2],
-    (on_face, read): (
+    (planes, axis): ([node::Bisector<T>; 2], Vec3<T>),
+    (on_face, refused): (
         &dyn Fn(geom_core::Indeterminate) -> BooleanError,
-        &dyn Fn(Coincide) -> crate::boolean::DeclarationRead,
+        &dyn Fn(geom_brep::curve_face::CrossWhy) -> Option<BooleanError>,
     ),
     band: Band,
 ) -> Result<Option<PlaneReads<T>>, BooleanError> {
+    use geom_brep::curve_face::{Crossings, OnSpan, Pose};
+    let line = matches!(carrier, geom::Curve3::Line(_));
+    if !line && carrier.conic().is_none() {
+        return Ok(None);
+    }
     let dist = |pw: Point3<T>, plane: node::Bisector<T>| plane_side(pw, plane, on_face, band);
     let ends = [
         [dist(pu, planes[0])?, dist(pu, planes[1])?],
         [dist(pv, planes[0])?, dist(pv, planes[1])?],
     ];
+    let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
     let mut roots: [Vec<T>; 2] = [Vec::new(), Vec::new()];
+    let mut lies = None;
     for (i, (centre, normal)) in planes.into_iter().enumerate() {
-        match geom_brep::curve_face::plane_crossing::plane_crossing_lane(
-            carrier, t0, t1, centre, normal, band,
-        ) {
-            // Affine along a line: one root, strictly inside exactly
-            // where the ends straddle the plane.
-            PlaneCrossingLane::Line => {
-                if matches!(
-                    (ends[0][i].sign, ends[1][i].sign),
-                    (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive)
-                ) {
-                    // Read off the carrier, not interpolated between the
-                    // ends: the ends' two distances share their rounding,
-                    // which an enclosure would count twice.
-                    let Some(geom::Line { origin, dir }) = carrier.as_line() else {
-                        return Ok(None);
-                    };
-                    roots[i]
-                        .push(geom::plane_offset(origin, normal, centre) / dir.get().dot(normal));
+        // The normal is the bisector's unit normal, held, and the seam
+        // the wall axis less its part along it, square to the normal by
+        // construction ([`geom_core::RigidMotion::squared_about_stated`]):
+        // the axes meet at an angle, so the axis stands off each bisector
+        // normal by `|â₁×n̂|`, `cos(θ/2)` or `sin(θ/2)`, and the reference
+        // is no zero vector. Nothing is decided here.
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                centre,
+                geom_core::UnitVec3::held(normal),
+                axis - normal * axis.dot(normal),
+            )),
+        };
+        let inside: Vec<T> = match geom_brep::curve_face::cross(&span, &plane, band) {
+            Ok(Crossings {
+                pose: Pose::Apart, ..
+            }) => Vec::new(),
+            // In the plane: a line's ends read `Zero` on it, and the
+            // endpoint posture reads them; a conic's reader decides it on
+            // the partner wall.
+            Ok(Crossings {
+                pose: Pose::Lies, ..
+            }) => {
+                if !line {
+                    lies = Some(i);
                 }
+                Vec::new()
             }
-            PlaneCrossingLane::Conic(ConicPlaneMeet::Miss) => {}
-            // In the plane, or parallel to it at an offset the pose cannot
-            // call: no factored crossing.
-            PlaneCrossingLane::Conic(
-                ConicPlaneMeet::InPlane
-                | ConicPlaneMeet::Roots(Err(ConicRootFault::PlaneParallel(_))),
-            ) => return Ok(None),
-            PlaneCrossingLane::Conic(ConicPlaneMeet::Roots(Ok(ts))) => roots[i] = ts,
-            PlaneCrossingLane::Conic(ConicPlaneMeet::Roots(Err(fault))) => {
-                return Err(BooleanError::Escalated {
-                    decision: BooleanDecision::of_conic_root(
-                        fault,
-                        read(Coincide::EdgeOnCurvedFace),
-                    ),
-                    diag: fault.diag(),
+            Ok(Crossings { meetings, .. }) => meetings
+                .into_iter()
+                .filter_map(|m| match m.on_span {
+                    OnSpan::Inside { t } => Some(t),
+                    OnSpan::End(_) => None,
+                })
+                .collect(),
+            // Every window refuses: the plane is no face whose trim could
+            // set one aside.
+            Err(refusal) => match refused(refusal.leading().why) {
+                Some(e) => return Err(e),
+                None => return Ok(None),
+            },
+        };
+        roots[i] = if line {
+            // **A line's ends decide its posture against the plane**, as on
+            // the planar lane: a crossing strictly inside the span exactly
+            // where they straddle it. An end the record puts on the plane
+            // owns the meeting there, so a root just inside that end is the
+            // end's, never a split beside it.
+            let straddle = matches!(
+                (ends[0][i].sign, ends[1][i].sign),
+                (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive)
+            );
+            if !straddle {
+                Vec::new()
+            } else if inside.is_empty() {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "a line whose ends straddle a bisector plane was answered with no \
+                           crossing strictly inside it",
                 });
+            } else {
+                inside
             }
-            PlaneCrossingLane::Unlaned => return Ok(None),
-        }
+        } else {
+            inside
+        };
     }
     let mut at_node = vec![false; roots[0].len()];
     let mut merged = vec![false; roots[1].len()];
@@ -348,6 +446,7 @@ fn plane_reads<T: Decide>(
         roots,
         at_node,
         merged,
+        lies,
     }))
 }
 
@@ -403,25 +502,41 @@ fn passes<T: Decide>(
     y: &Body<T>,
     edge: crate::entity::EdgeKey,
     p: Point3<T>,
-    planes: [node::Bisector<T>; 2],
+    (planes, face_axis): ([node::Bisector<T>; 2], Vec3<T>),
     band: Band,
 ) -> Result<Option<Pass>, BooleanError> {
     let curve = super::certified(y.edge(edge).ok_or(BooleanError::ClassificationInvariant {
         what: "an edge a node lands on does not resolve",
     })?)?;
     let ((_, pu), (_, pv)) = super::edge_ends(y, edge)?;
-    let moot = |_| crate::boolean::DeclarationRead::Moot;
     let carrier = curve.carrier();
+    // A window of a plane's answer: a rung or a root in band refuses as the
+    // planar lane reads one, reading no declaration; what the band cannot
+    // part leaves the edge unread.
+    let refused = |why| {
+        super::plane_refusal(why, |diag| BooleanError::Escalated {
+            decision: BooleanDecision::Coincidence(
+                Coincide::EdgeOnCurvedFace,
+                crate::boolean::DeclarationRead::Moot,
+            ),
+            diag,
+        })
+    };
     let Some(reads) = plane_reads(
         (carrier, curve.params()),
         [pu, pv],
-        planes,
-        (&landing_on_face, &moot),
+        (planes, face_axis),
+        (&landing_on_face, &refused),
         band,
     )?
     else {
         return Ok(None);
     };
+    // An edge of the partner wall lying in a bisector plane (one of the
+    // section's ellipses) is no plane crossing this read places.
+    if reads.lies.is_some() {
+        return Ok(None);
+    }
     // The pair's two nodes stand a diameter apart: a point at a node is
     // at `p` or definitely at the other.
     let at_p =
@@ -479,6 +594,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<Landing, BooleanError> {
     use crate::contain::{CurvedPlacement, FaceContainment};
     let p = held.point();
+    let face_axis = wall_axis(y, face)?;
     let interior = || {
         let at = crate::contain::interior_placement_on_carrier(
             y,
@@ -497,7 +613,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
     };
     match landing_held(y, face, held, band) {
         Ok(Landing::At(FaceContainment::OnEdge(edge), on)) => {
-            match passes(y, edge, p, planes, band)? {
+            match passes(y, edge, p, (planes, face_axis), band)? {
                 Some(Pass::Clear) => interior(),
                 Some(Pass::Through | Pass::End) | None => {
                     Ok(Landing::At(FaceContainment::OnEdge(edge), on))
@@ -531,7 +647,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
             }
             let mut unread = false;
             for edge in edges {
-                match passes(y, edge, p, planes, band)? {
+                match passes(y, edge, p, (planes, face_axis), band)? {
                     Some(Pass::Through) => {
                         return Ok(Landing::At(FaceContainment::OnEdge(edge), None));
                     }
@@ -548,4 +664,111 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
         }
         other => other,
     }
+}
+
+/// The axis direction of `wall`, a cylinder face of `body`: a pair's
+/// planes' reference direction, and the lever's datum.
+///
+/// # Errors
+///
+/// [`BooleanError::ClassificationInvariant`] for a face with no axis.
+fn wall_axis<T: Decide>(body: &Body<T>, wall: FaceKey) -> Result<Vec3<T>, BooleanError> {
+    Ok(body
+        .proven_face(wall)
+        .expect_described()
+        .axis_line()
+        .ok_or(BooleanError::ClassificationInvariant {
+            what: "a wall of an equal cylinder pair has no axis",
+        })?
+        .dir
+        .get())
+}
+
+/// **A conic of `x` that the bisector plane `(centre, n̂)`'s pose reads lying
+/// in it, against the partner wall `face`** ([`factored_crossing`]; C5).
+///
+/// "In the plane" is decided on the partner, in metres
+/// ([`FACTORED_IN_BISECTOR`]): the conic's farthest point from the plane,
+/// `|d₀| + r` over its whole turn (`d₀` its centre's offset, `r` the
+/// amplitude of its height along the normal, `|d₀| = r − belly` read
+/// through the conic), times the plane's lever, the partner's distance per
+/// metre off the plane, the other factor's `|â₁ ± â₂| = 2|â₁×n̂|`
+/// (`2cos(θ/2)` on the `â₁ − â₂` plane, `2sin(θ/2)` on the `â₁ + â₂`
+/// plane, `θ` the axes' angle). A point of the conic `h` off the plane
+/// makes the plane's own factor `h · |â₁ ∓ â₂| = 2h|â₁·n̂|`; the other
+/// factor is at most `ρ · |â₁ ± â₂| / |â₁·n̂|` (`ρ` the walls' radius),
+/// its length along the conic's semi-axis `ρ / |â₁·n̂|` in the plane; and
+/// the partner's residual over its gradient `2ρ`, the distance off it, is
+/// at most `h · |â₁ ± â₂| = 2h|â₁×n̂|`, to first order. In the zero band
+/// the conic lies on the partner wall, and is answered as the curved lane
+/// answers an arc lying on a face's carrier ([`super::lying_on`]), its
+/// parents decided distinct
+/// from the face first ([`super::parents_distinct_from`]); its ends lie on
+/// the plane by the span's verdict, and carry no margin of their own. In
+/// the gap the edge's coincidence with the curved face escalates; past the
+/// band the plane's pose and the partner disagree, and the frontier stands.
+/// A node on the lying arc is the node pass's: an untagged node on an edge
+/// refuses there ([`node`]).
+///
+/// # Errors
+///
+/// [`BooleanError::Escalated`] for the lever's reading in the gap; the
+/// arc's own reading's; the frontier where the parents are not decided
+/// distinct, the reading disagrees, or the lying arc has no reading.
+#[allow(clippy::too_many_arguments)] // one parameter per named duty
+fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
+    (x, x_is, edge_key, edge, carrier): (&Body<T>, Operand, EdgeKey, &Edge, &geom::Curve3<T>),
+    [(u, pu), (v, pv)]: [(VertexKey, Point3<T>); 2],
+    (y, face): (&mut Body<T>, FaceKey),
+    ((centre, normal), axis): (node::Bisector<T>, Vec3<T>),
+    (read, frontier): (
+        &dyn Fn(Coincide) -> crate::boolean::DeclarationRead,
+        &impl Fn() -> BooleanError,
+    ),
+    contacts: &mut super::ContactAcc,
+    band: Band,
+    tol: geom_core::Tol,
+) -> Result<CurvedEvent<T>, BooleanError> {
+    let conic = carrier
+        .conic()
+        .ok_or(BooleanError::ClassificationInvariant {
+            what: "a carrier lying in a bisector plane is not a conic",
+        })?;
+    let (cp, sp) = conic.along(normal);
+    let r = (cp.powi(2) + sp.powi(2)).sqrt();
+    let far = r + (r - conic.belly_along(centre, normal));
+    let lever = axis.cross(normal).norm() * T::from_f64(2.0);
+    match geom_core::k_stats::decide_reported(FACTORED_IN_BISECTOR, Margin::of(far * lever), band) {
+        Ok(d) if d.sign == Sign::Zero => {}
+        // Past the band: the plane's pose read the conic within its zero band
+        // `ζ` of the plane, so `far · lever ≤ 2ζ`, definitely past the
+        // escalation threshold `K·ζ` only at a run's `K < 2`
+        // (`CAD_AMBIGUITY_K` admits any `K > 1`). There the plane and the
+        // partner disagree, and the frontier stands. No row reaches it: the
+        // suites run at the default `K`, and `K` is the run's, read once.
+        Ok(_) => return Err(frontier()),
+        Err(diag) => {
+            return Err(BooleanError::Escalated {
+                decision: BooleanDecision::Coincidence(
+                    Coincide::EdgeOnCurvedFace,
+                    read(Coincide::EdgeOnCurvedFace),
+                ),
+                diag,
+            });
+        }
+    }
+    if !super::parents_distinct_from(x, edge, y, face, band) {
+        return Err(frontier());
+    }
+    let arc = super::ArcOnCarrier {
+        x,
+        x_is,
+        edge_key,
+        ends: [(u, pu, None), (v, pv, None)],
+        face,
+        side: Coincide::VertexOnCurvedFace,
+        band,
+        tol,
+    };
+    super::lying_on(&arc, y, contacts)?.ok_or_else(frontier)
 }
