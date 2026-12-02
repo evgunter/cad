@@ -182,13 +182,6 @@ pub(super) fn face_crossings<T: Decide + Bounds>(
                     root: Some(apex.at),
                 })
             }
-            // The pose read the span through the apex, not lying on the
-            // cone: a run from the apex to both ends contradicts it.
-            Ok(RootPlace::Along) => {
-                return Err(BooleanError::ClassificationInvariant {
-                    what: "a span read through a cone's apex and on the cone from end to end",
-                });
-            }
             Ok(RootPlace::Past) => None,
             Err(diag) => {
                 return Err(BooleanError::Escalated {

@@ -1132,8 +1132,8 @@ fn bare(got: Result<Place, geom_core::Indeterminate>) -> String {
 ///   refuses on the chord;
 /// - the root `0.9ε` along: the start's by its chord, no run read;
 /// - a root `5K·ε` along with no run to either end: inside;
-/// - a root a run joins to both ends (the plane holds the axis): along
-///   the span, no end's.
+/// - a root a run joins to both ends (the plane holds the axis): joined
+///   to neither, inside by its chords.
 ///
 /// With no object ([`Span::place_param`]) the same roots read by their
 /// chords alone. Red where an end owns its chord's ball whatever the
@@ -1237,7 +1237,7 @@ fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses()
             far,
             far,
             0.0,
-            "Along",
+            "Inside",
             "Inside",
         ),
     ] {

@@ -616,10 +616,6 @@ pub(super) enum PlaceWhy<T> {
     Together(T),
     /// Two roots' chord, or their order, in the band's gap.
     Apart(Indeterminate),
-    /// A root a run joins to both ends ([`RootPlace::Along`]): every
-    /// point of the span is decided on the surface, and the pose did not
-    /// read it lying there. A window over the whole span.
-    Along,
     /// Readings that contradict: a kernel fault.
     Contradiction(&'static str),
 }
@@ -690,7 +686,6 @@ impl<T: Decide> Placed<T> {
                         PlaceWhy::End(diag) => MeetFault::Escalated(diag),
                         PlaceWhy::Apart(diag) => MeetFault::Touch(diag),
                         PlaceWhy::Together(_) => MeetFault::Unsettled(Unsettled::Tangency),
-                        PlaceWhy::Along => MeetFault::Unsettled(Unsettled::Degenerate),
                         PlaceWhy::Contradiction(readings) => MeetFault::Contradiction { readings },
                     },
                 },
@@ -710,7 +705,8 @@ impl<T: Decide> Placed<T> {
 /// escalation band about it, at the span's least speed). The roots a run
 /// joins to one end, and any root its chord puts at that end, are that
 /// end's one meeting ([`OnSpan::Joined`]); a root a run joins to both
-/// ends is a window over the whole span. The meetings are then ordered
+/// ends is no end's over the other, and reads by its chords. The meetings
+/// are then ordered
 /// ascending, each pair decided apart by its chord
 /// (`curve_face_cross_apart`) and ordered by its parameters
 /// (`curve_face_cross_order`, at the carrier's greatest speed, a chord
@@ -751,7 +747,6 @@ pub(super) fn place<T: Decide>(
                     }),
                 );
             }
-            Ok(RootPlace::Along) => refused.push((super::ascending((t0, t1)), PlaceWhy::Along)),
             Ok(RootPlace::Past) => {}
             Err(diag) => refused.push(((t - reach, t + reach), PlaceWhy::End(diag))),
         }

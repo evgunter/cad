@@ -225,28 +225,29 @@ fn the_roots_at_one_end_are_one_meeting_by_the_run() {
     }
 }
 
-/// **A root a run joins to both ends is no end's**: a line `0.5ε` above
-/// the plane and parallel to it over a span `2K·ε` long, a root stated at
-/// its middle. The span is on the plane from end to end, so the placement
-/// gives the root to neither end and refuses the whole span as a stretch
-/// lying on the surface. (Through `cross` the pose reads such a span
-/// `Lies` first.)
+/// **A root a run joins to both ends is joined to neither**: a line
+/// `0.5ε` above the plane and parallel to it over a span `20K·ε` long, a
+/// root stated at its middle. The span is on the plane from end to end,
+/// so no end owns the root over the other and it reads by its chords:
+/// inside. (Through `cross` the pose reads such a span `Lies` first.)
+/// Red where the first end asked takes it.
 #[test]
 fn a_root_on_a_span_on_the_surface_from_end_to_end_is_no_ends() {
     let c = Curve3::line(
         Point3::new(0.0, 0.0, 0.5 * eps()),
         UnitVec3::squared(Vec3::unit_x()),
     );
-    let span = Span::new(&c, (0.0, 2.0 * k() * eps()));
+    let span = Span::new(&c, (0.0, 20.0 * k() * eps()));
     let plane = plane_z();
     let on = |run| run_on(&plane, &c, run, band());
-    let placed = place(&span, &[k() * eps()], &on, band());
-    assert!(placed.meetings.is_empty(), "{:?}", placed.meetings);
+    let root = 10.0 * k() * eps();
+    let placed = place(&span, &[root], &on, band());
     assert!(
-        matches!(placed.refused[..], [(window, PlaceWhy::Along)] if window == span.params()),
+        matches!(placed.meetings[..], [(t, OnSpan::Inside { .. })] if t == root),
         "{:?}",
-        placed.refused
+        placed.meetings
     );
+    assert!(placed.refused.is_empty(), "{:?}", placed.refused);
     let got = cross(&Span::new(&c, span.params()), &plane, band());
     assert!(
         matches!(&got, Ok(found) if matches!(found.pose, Pose::Lies)),
