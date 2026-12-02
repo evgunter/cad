@@ -2017,6 +2017,13 @@ impl Walk {
         } else {
             CellBudget::Resolution
         };
+        if crate::injective::tmp_trace() && crate::injective::tmp_count() {
+            eprintln!(
+                "[D] {bound:?} depth={} last split: {}",
+                task.pair.depth,
+                crate::injective::tmp_last_split()
+            );
+        }
         self.receipt.refused += 1;
         Err(bound)
     }
@@ -8299,3 +8306,47 @@ mod first_finding_rows {
         assert!(r.holds(), "{r:?}");
     }
 }
+
+/// MEASUREMENT ONLY: the verdict door asked of every solid of a body at
+/// rest, printed, never acted on.
+pub(crate) fn tmp_gate<T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy>(
+    of: &crate::Geometric<'_, T>,
+    band: Band,
+) {
+    let body = of.body();
+    let scalar = std::any::type_name::<T>()
+        .rsplit("::")
+        .next()
+        .unwrap_or("?");
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap_or_default();
+        if faces.is_empty() {
+            continue;
+        }
+        let mut c = std::collections::BTreeMap::<String, usize>::new();
+        for f in &faces {
+            if let Some(face) = body.face(*f) {
+                let k: String = format!("{:?}", face.surface())
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric())
+                    .collect();
+                *c.entry(k).or_default() += 1;
+            }
+        }
+        crate::injective::tmp_reset();
+        let n = faces.len();
+        let r = embedded(of, faces, band, GATE_BUDGETS_TMP);
+        let v = format!("{:?}", r.verdict);
+        eprintln!(
+            "TMPGATE {scalar} faces={n} {c:?} verdict={} receipt={:?}",
+            v.chars().take(200).collect::<String>(),
+            r.receipt
+        );
+    }
+}
+
+/// MEASUREMENT ONLY.
+const GATE_BUDGETS_TMP: Budgets = Budgets {
+    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+    max_cell_pairs: 1 << 16,
+};
