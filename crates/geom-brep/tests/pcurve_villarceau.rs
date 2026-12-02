@@ -709,7 +709,8 @@ fn a_plane_gate_in_band_near_the_horn_takes_the_general_lane_never_the_focal_sec
     let r = big - 1e-6;
     let surface = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
+        // Minted on the row's own band, whatever the run's ε.
+        ring: geom::RingTorus::new(big, r, band).expect("a ring on the row's band"),
     };
     let st = r / big;
     let n = Vec3::new(-st, 0.0, (1.0 - st * st).sqrt());

@@ -1343,7 +1343,8 @@ fn ends_not_yet(e: &PcurveCertifyError) -> bool {
 ///   radius, the box's spread rather than the pose's, filed as
 ///   `work/pcert/the-cones-fidelity-lever-reads-the-boxs-spread-not-the-poses.md`),
 ///   reaches the band, where it ends "not yet";
-/// - a crest circle on a near-horn torus (`r = R − 1e-5`), whose fidelity
+/// - a crest circle on a near-horn torus (`r = R − 1e-5`, at an ε whose
+///   band reads it a ring), whose fidelity
 ///   reads the tube's core `1e-5` away: at `Interval` its envelope lands
 ///   in band, the lane's escalation (`GeneralLane`);
 /// - a chord of a cylinder dipping `0.6·zero` inside the wall (a line
@@ -1400,21 +1401,25 @@ fn a_lane_choices_envelope_refusal_ends_not_yet() {
         }
     }
 
-    let horn = torus(1.0, 1.0 - 1e-5);
-    let crest = crest_circle(&horn, (0.8 * (1.0 - 1e-5) * zero()).sqrt(), 0.3);
-    let [_, at_interval] = minted_and_certified(&crest, (0.0, TAU), &horn);
-    assert!(
-        at_interval.as_ref().err().is_some_and(|e| {
-            matches!(
-                e,
-                PcurveCertifyError::Escalated {
-                    check: PcurveCheck::GeneralLane,
-                    ..
-                }
-            ) && ends_not_yet(e)
-        }),
-        "near-horn crest circle, Interval: ends not yet: {at_interval:?}"
-    );
+    // The near-horn torus exists only where the run's band reads its
+    // ring `1e-5` past the band (a torus holds a ring, `geom::RingTorus`).
+    if geom::RingTorus::new(1.0, 1.0 - 1e-5, band()).is_ok() {
+        let horn = torus(1.0, 1.0 - 1e-5);
+        let crest = crest_circle(&horn, (0.8 * (1.0 - 1e-5) * zero()).sqrt(), 0.3);
+        let [_, at_interval] = minted_and_certified(&crest, (0.0, TAU), &horn);
+        assert!(
+            at_interval.as_ref().err().is_some_and(|e| {
+                matches!(
+                    e,
+                    PcurveCertifyError::Escalated {
+                        check: PcurveCheck::GeneralLane,
+                        ..
+                    }
+                ) && ends_not_yet(e)
+            }),
+            "near-horn crest circle, Interval: ends not yet: {at_interval:?}"
+        );
+    }
 
     let wall = cylinder(1.0);
     let a = (1.0 - 0.6 * zero()).acos();

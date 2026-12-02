@@ -981,9 +981,20 @@ fn circles_just_past_the_axis_class_threshold_measure() {
             parallel(v1, 1.0, 0.0),
             meridian(0.0, v1, v0),
         ];
-        let s = Surface::Torus {
-            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            ring: geom::RingTorus::fixture_at(big, r, geom_core::Tol::witness()),
+        let frame = geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0));
+        // A torus holds a ring (`geom::RingTorus`); the spindle and the
+        // horn are a sheet's datums.
+        let s = if big > r {
+            Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture_at(big, r, geom_core::Tol::witness()),
+            }
+        } else {
+            Surface::Spindle {
+                frame,
+                major_radius: T::from_f64(big),
+                minor_radius: T::from_f64(r),
+            }
         };
         // `∫∫ r·(R + r·cos v) du dv` over `u ∈ [0, 1]`.
         let want = (r * (big * (v1 - v0) + r * (v1.sin() - v0.sin()))).abs();

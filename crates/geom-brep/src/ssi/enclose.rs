@@ -3340,20 +3340,22 @@ pub(super) mod tests {
                     1 => rng.range(20.0, 60.0),
                     _ => rng.range(1.001, 30.0),
                 };
-            let t = torus(
-                [
-                    rng.range(-2.0, 2.0),
-                    rng.range(-2.0, 2.0),
-                    rng.range(-2.0, 2.0),
-                ],
-                [
-                    rng.range(-1.0, 1.0),
-                    rng.range(-1.0, 1.0),
-                    rng.range(-1.0, 1.0),
-                ],
-                big,
-                small,
-            );
+            let c = [
+                rng.range(-2.0, 2.0),
+                rng.range(-2.0, 2.0),
+                rng.range(-2.0, 2.0),
+            ];
+            let a = [
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            ];
+            // Only a ring the run's band reads is a torus (`geom::RingTorus`).
+            let run = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+            if geom::RingTorus::new(big, small, run).is_err() {
+                continue;
+            }
+            let t = torus(c, a, big, small);
             let Surface::Torus { frame, .. } = t else {
                 unreachable!("a torus")
             };
