@@ -608,8 +608,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
             } else {
                 Surface::Spindle {
                     frame: geom::Frame::new(o, axis, u_ref),
-                    major_radius: major,
-                    minor_radius: minor,
+                    sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
                 }
             };
             if kind == Kind::Torus && g.below(2) == 0 {
@@ -734,9 +733,10 @@ impl Mirror {
             }
             Surface::Spindle {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius,
+                sheet,
+                ..
             } => {
+                let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
                 let (center, axis, u_ref) = (
                     carrier_frame.origin(),
                     carrier_frame.axis(),
@@ -744,8 +744,11 @@ impl Mirror {
                 );
                 Surface::Spindle {
                     frame: geom::Frame::new(p(center), v(axis), v(u_ref)),
-                    major_radius,
-                    minor_radius,
+                    sheet: geom::SpindleSheet::fixture(
+                        major_radius,
+                        minor_radius,
+                        geom_core::Tol::witness(),
+                    ),
                 }
             }
             Surface::Nurbs(_) | Surface::Approx(_) => unreachable!("the rows draw analytic charts"),
@@ -2084,8 +2087,7 @@ fn an_enclosing_patch_holds_its_chart() {
     };
     let spindle = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 0.5,
-        minor_radius: 1.0,
+        sheet: geom::SpindleSheet::fixture(0.5, 1.0, geom_core::Tol::witness()),
     };
     let cases = [
         (

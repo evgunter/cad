@@ -1664,6 +1664,18 @@ pub(crate) const ARC_RING_PAST_THE_BAND: &str = "a revolved arc's torus, whose t
      arc_radius gate and whose ring half the revolve's axis_arc_reach decided past the band, was \
      not decided a ring where its wall is minted";
 
+/// **The premise a revolved arc's sheet stands on**, where the spindle
+/// sheet's witness refuses: the profile's `arc_radius` gate decided the
+/// tube positive; the revolve's `axis_arc_center` decided the centre's
+/// radial coordinate `rc` nonzero and `axis_arc_reach` decided `rc − r`
+/// not positive, each on the run's band, so a sheet at `R = rc` or at the
+/// horn's `R = r` reads its tube, its sphere end and its horn end as the
+/// range asks on the same band. Its far end `R + r > 0` is the arc's
+/// apex end read through `axis_arc_apex_end` (`sheet_major`).
+pub(crate) const ARC_SHEET_PAST_THE_BAND: &str = "a revolved arc's spindle sheet, whose tube the \
+     profile's arc_radius gate and whose centre and reach the revolve's axis_arc_center and \
+     axis_arc_reach decided past the band, was not decided a sheet where its wall is minted";
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {

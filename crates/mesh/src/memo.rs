@@ -1775,8 +1775,8 @@ mod tests {
             w.surface(s);
             w.0
         };
-        let base = geom::test_support::scalar_base();
-        for kind in geom::test_support::analytic_surfaces() {
+        for (which, kind) in geom::test_support::analytic_surfaces() {
+            let base = geom::test_support::scalar_base_of(which);
             let at_rest = (kind.build)(&base, geom_core::Tol::witness());
             let SurfaceData::Analytic(data) = at_rest.data() else {
                 panic!("{at_rest:?}: an analytic kind reads as analytic data")

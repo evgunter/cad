@@ -288,8 +288,7 @@ mod tests {
         for (major, minor, count) in [(-0.5, 1.0, 2), (0.4, 1.0, 2), (0.3, 0.7, 2), (1.0, 1.0, 1)] {
             let sheet = z_chart(|center, axis, u_ref| Surface::Spindle {
                 frame: geom::Frame::new(center, axis, u_ref),
-                major_radius: major,
-                minor_radius: minor,
+                sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
             });
             let surface = Surface::Spindle {
                 frame: geom::Frame::new(
@@ -297,8 +296,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius: major,
-                minor_radius: minor,
+                sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
             };
             let poles = sheet.poles();
             assert_eq!(poles.len(), count, "R {major}: {poles:?}");

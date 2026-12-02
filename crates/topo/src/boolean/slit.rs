@@ -4038,8 +4038,11 @@ mod curved_carrier_rows {
     fn sheet(frame: geom::Frame<f64>, major_radius: f64, minor_radius: f64) -> geom::Surface<f64> {
         geom::Surface::Spindle {
             frame,
-            major_radius,
-            minor_radius,
+            sheet: geom::SpindleSheet::fixture(
+                major_radius,
+                minor_radius,
+                geom_core::Tol::witness(),
+            ),
         }
     }
 

@@ -250,14 +250,9 @@ impl<T: Real> Surface<T> {
                 frame: frame_of(frame),
                 ring: ring.lifted(lift),
             },
-            Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => Surface::Spindle {
+            Surface::Spindle { frame, sheet } => Surface::Spindle {
                 frame: frame_of(frame),
-                major_radius: f(*major_radius),
-                minor_radius: f(*minor_radius),
+                sheet: sheet.lifted(lift),
             },
             Surface::Nurbs(n) => Surface::Nurbs(std::sync::Arc::new(n.map_scalar(f))),
             Surface::Approx(a) => Surface::Approx(std::sync::Arc::new(a.map_scalar(f))),

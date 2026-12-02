@@ -83,7 +83,7 @@ fn holds_by(
         .body
         .faces()
         .filter_map(|(fk, _)| match built.body.face_surface(fk) {
-            Ok(geom::Surface::Spindle { major_radius, .. }) => Some(*major_radius),
+            Ok(geom::Surface::Spindle { sheet, .. }) => Some(sheet.major_radius()),
             _ => None,
         })
         .collect();
@@ -234,19 +234,22 @@ fn a_football_restored_on_the_other_sheet_is_refused_at_its_edges() {
         for key in keys {
             let Ok(geom::Surface::Spindle {
                 frame: carrier_frame,
-                major_radius,
-                minor_radius,
+                sheet,
             }) = body.get_surface(key).cloned()
             else {
                 unreachable!("the key was read off a sheet")
             };
+            let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
             body = body
                 .with_surface_moved_for_tests(
                     key,
                     geom::Surface::Spindle {
                         frame: carrier_frame,
-                        major_radius: -major_radius,
-                        minor_radius,
+                        sheet: geom::SpindleSheet::fixture(
+                            -major_radius,
+                            minor_radius,
+                            geom_core::Tol::witness(),
+                        ),
                     },
                 )
                 .unwrap();
@@ -707,7 +710,8 @@ fn near_the_horn_the_drawn_ends_say_which_sheet() {
         )
         .unwrap_or_else(|e| panic!("R = 1 − {d:e}: {e}"));
         for (fk, _) in built.body.faces() {
-            if let Ok(geom::Surface::Spindle { major_radius, .. }) = built.body.face_surface(fk) {
+            if let Ok(geom::Surface::Spindle { sheet, .. }) = built.body.face_surface(fk) {
+                let major_radius = sheet.major_radius();
                 assert!(
                     (major_radius - big).abs() <= 1e-15,
                     "R = 1 − {d:e}: stored {major_radius}"

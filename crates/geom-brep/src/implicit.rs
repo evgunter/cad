@@ -2497,8 +2497,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: big_r,
-            minor_radius: r,
+            sheet: geom::SpindleSheet::fixture(big_r, r, geom_core::Tol::witness()),
         };
         for (big_r, r) in [(0.5, 0.5), (0.3, 0.5)] {
             assert_eq!(

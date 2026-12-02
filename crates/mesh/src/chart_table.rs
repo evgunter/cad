@@ -324,14 +324,13 @@ impl<'a> AnalyticRow<'a> {
                     minor: minor_radius,
                 }
             }
-            Surface::Spindle {
-                major_radius,
-                minor_radius,
-                ..
-            } => Analytic::Spindle {
-                major: major_radius,
-                minor: minor_radius,
-            },
+            Surface::Spindle { sheet, .. } => {
+                let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
+                Analytic::Spindle {
+                    major: major_radius,
+                    minor: minor_radius,
+                }
+            }
             Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
                 unreachable!("AnalyticRow::new holds an analytic curved surface")
             }
@@ -579,11 +578,8 @@ impl<'a> AnalyticRow<'a> {
                 let bound = cert::cert_torus(major_radius, minor_radius, uv);
                 (bound, cert::uv_scale(bound, uv))
             }
-            Surface::Spindle {
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            Surface::Spindle { sheet, .. } => {
+                let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
                 let bound = cert::cert_spindle(major_radius, minor_radius, uv, singular);
                 (bound, cert::uv_scale(bound, uv))
             }

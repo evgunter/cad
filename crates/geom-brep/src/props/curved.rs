@@ -249,12 +249,8 @@ pub fn boundary_material_sign_holding<T: Decide>(
                 band,
             )
         }
-        Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Spindle { frame, sheet, .. } => {
+            let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
             let (center, axis) = (frame.origin(), frame.axis_unit());
             sheet_material_sign(
                 center,
@@ -2029,12 +2025,8 @@ pub fn curved_face_holding<T: Decide>(
         }
         // Its passes through an apex are read with the face on the side
         // its bit says ([`ApexSide`]).
-        Surface::Spindle {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Spindle { frame, sheet, .. } => {
+            let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
             let (center, axis) = (frame.origin(), frame.axis_unit());
             let side = if sense {
                 ApexSide::Left
@@ -2179,14 +2171,13 @@ pub fn closed_surface<T: Real>(
                 minor: minor_radius,
             })
         }
-        Surface::Spindle {
-            major_radius,
-            minor_radius,
-            ..
-        } => Some(ClosedSurface::Sheet {
-            major: major_radius,
-            minor: minor_radius,
-        }),
+        Surface::Spindle { sheet, .. } => {
+            let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
+            Some(ClosedSurface::Sheet {
+                major: major_radius,
+                minor: minor_radius,
+            })
+        }
         Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. } => None,
         Surface::Nurbs(_) | Surface::Approx(_) => {
             return Err(PropsError::Unimplemented);

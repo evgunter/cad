@@ -166,13 +166,9 @@ impl<T: Real> ChartInverse<T> {
                     minor: minor_radius,
                 }
             }
-            Surface::Spindle {
-                major_radius,
-                minor_radius,
-                ..
-            } => ChartArm::Spindle {
-                major: major_radius,
-                minor: minor_radius,
+            Surface::Spindle { sheet, .. } => ChartArm::Spindle {
+                major: sheet.major_radius(),
+                minor: sheet.minor_radius(),
             },
             Surface::Nurbs(_) | Surface::Approx(_) => unreachable!("a net has no frame"),
         };
@@ -585,17 +581,18 @@ mod tests {
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius,
-                minor_radius,
+                sheet: crate::SpindleSheet::fixture(
+                    major_radius,
+                    minor_radius,
+                    geom_core::Tol::witness(),
+                ),
             });
         }
         for surface in &all {
             let stretch = match *surface {
-                Surface::Spindle {
-                    major_radius,
-                    minor_radius,
-                    ..
-                } => 0.97 * crate::sheet_apex(major_radius, minor_radius).v / 1.4,
+                Surface::Spindle { sheet, .. } => {
+                    0.97 * crate::sheet_apex(sheet.major_radius(), sheet.minor_radius()).v / 1.4
+                }
                 _ => 1.0,
             };
             for i in 0..48 {
@@ -790,8 +787,7 @@ mod tests {
         assert!(torus.foot(o + x * 2.0 + z * 1e-3).is_some());
         let sheet = Surface::Spindle {
             frame: crate::Frame::new(o, z, x),
-            major_radius: 0.4,
-            minor_radius: 1.0,
+            sheet: crate::SpindleSheet::fixture(0.4, 1.0, geom_core::Tol::witness()),
         };
         assert!(sheet.foot(o + z * 0.2 + x * 0.5).is_none());
         let plane = Surface::Plane {
@@ -817,8 +813,7 @@ mod tests {
                 Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                 Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
             ),
-            major_radius: iv(1.0),
-            minor_radius: iv(1.0),
+            sheet: crate::SpindleSheet::fixture(iv(1.0), iv(1.0), geom_core::Tol::witness()),
         };
         let pi = core::f64::consts::PI;
         let cusp = horn
@@ -966,8 +961,11 @@ mod tests {
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius,
-                minor_radius,
+                sheet: crate::SpindleSheet::fixture(
+                    major_radius,
+                    minor_radius,
+                    geom_core::Tol::witness(),
+                ),
             };
             let v_star = crate::sheet_apex(major_radius, minor_radius).v;
             for v in [v_star, -v_star] {

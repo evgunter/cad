@@ -1243,10 +1243,10 @@ pub(crate) fn bounded_torus_window<T: Decide>(
 /// is its loop's bounded side ([`bounded_side_loops`]). `None` for a face
 /// off a sheet and for every face that guard refuses.
 pub(crate) fn bounded_sheet_latitude<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<(T, T)> {
-    let Ok(&Surface::Spindle { minor_radius, .. }) = body.proven_face(face).surface() else {
+    let Ok(&Surface::Spindle { sheet, .. }) = body.proven_face(face).surface() else {
         return None;
     };
-    fold_window(&bounded_side_loops(body, face)?).finish_latitude(minor_radius)
+    fold_window(&bounded_side_loops(body, face)?).finish_latitude(sheet.minor_radius())
 }
 
 fn fold_window<T: SpanLocate>(loops: &[WindowLoop<'_, T>]) -> TorusChartWindow<T> {

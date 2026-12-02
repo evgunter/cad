@@ -493,11 +493,10 @@ pub(super) enum WallKind<T: Real> {
     Spindle {
         /// The carrier center, sketch coordinates.
         center_sk: Point2<T>,
-        /// Signed major radius `R` = the center's radial coordinate
-        /// (`−r < R ≤ r`, `R ≠ 0` classified).
-        major: T,
-        /// Minor radius `r` = the carrier radius.
-        minor: T,
+        /// Signed major radius `R`, the center's radial coordinate or the
+        /// horn's `r`, over `r` = the carrier radius, decided a sheet
+        /// where the wall was classified.
+        sheet: geom::SpindleSheet<T>,
     },
 }
 
@@ -810,11 +809,17 @@ pub(super) fn classify_segment<T: Decide>(
                     vertex_index: s.canonical_vertex,
                 });
             }
+            let sheet = geom::SpindleSheet::new(major, radius, band).map_err(|_| {
+                RevolveError::WallInvariant {
+                    loop_index,
+                    segment_index: s.canonical_segment,
+                    detail: crate::swept::ARC_SHEET_PAST_THE_BAND,
+                }
+            })?;
             Ok(WallClass::Wall {
                 kind: WallKind::Spindle {
                     center_sk: centre,
-                    major,
-                    minor: radius,
+                    sheet,
                 },
                 sense,
             })

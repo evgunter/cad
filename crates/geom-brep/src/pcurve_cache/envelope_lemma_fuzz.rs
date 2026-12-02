@@ -425,8 +425,11 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                     let minor = s.range(0.2, 1.5);
                     let chart = Surface::Spindle {
                         frame: geom::Frame::new(at, axis, u_ref),
-                        major_radius: -minor,
-                        minor_radius: minor + rho,
+                        sheet: geom::SpindleSheet::fixture(
+                            -minor,
+                            minor + rho,
+                            geom_core::Tol::witness(),
+                        ),
                     };
                     (chart, 0.0)
                 }
@@ -532,9 +535,10 @@ fn frame_moved(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface
         }
         Surface::Spindle {
             frame: carrier_frame,
-            major_radius,
-            minor_radius,
+            sheet,
+            ..
         } => {
+            let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
@@ -543,8 +547,11 @@ fn frame_moved(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surface
             let (axis, u_ref) = off(s, axis, u_ref);
             Surface::Spindle {
                 frame: geom::Frame::new(center, axis, u_ref),
-                major_radius,
-                minor_radius,
+                sheet: geom::SpindleSheet::fixture(
+                    major_radius,
+                    minor_radius,
+                    geom_core::Tol::witness(),
+                ),
             }
         }
         _ => unreachable!("on_chart builds periodic charts only"),
@@ -1792,8 +1799,11 @@ fn axis_charts() -> [(Surface<f64>, &'static str); 2] {
         (
             Surface::Spindle {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                major_radius: -1.5,
-                minor_radius: 1.5 + axis_rho(),
+                sheet: geom::SpindleSheet::fixture(
+                    -1.5,
+                    1.5 + axis_rho(),
+                    geom_core::Tol::witness(),
+                ),
             },
             "torus parallel, zero winding",
         ),

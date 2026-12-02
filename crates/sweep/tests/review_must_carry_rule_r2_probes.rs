@@ -234,8 +234,7 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
         },
         Surface::Spindle {
             frame: geom::Frame::new(p, axis, u_ref),
-            major_radius: -0.5,
-            minor_radius: 1.0,
+            sheet: geom::SpindleSheet::fixture(-0.5, 1.0, geom_core::Tol::witness()),
         },
     ];
     for a in &reps {

@@ -165,8 +165,7 @@ fn probe_cone_and_torus_arms_are_inf_side_and_refuse_at_the_degeneracy() {
     );
     let horn = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 0.5,
-        minor_radius: 0.5,
+        sheet: geom::SpindleSheet::fixture(0.5, 0.5, geom_core::Tol::witness()),
     };
     match arm_values(certified_arms(&horn, -3.5, 3.5, band())) {
         Err(ChartRegionError::ArmUnbounded { chart }) => assert_eq!(chart, "spindle"),

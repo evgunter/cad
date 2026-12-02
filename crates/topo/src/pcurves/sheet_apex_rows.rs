@@ -27,8 +27,7 @@ fn sheet<T: Decide>(major: f64) -> Surface<T> {
             Vec3::new(f(0.0), f(0.0), f(1.0)),
             Vec3::new(f(1.0), f(0.0), f(0.0)),
         ),
-        major_radius: f(major),
-        minor_radius: f(1.0),
+        sheet: geom::SpindleSheet::fixture(f(major), f(1.0), geom_core::Tol::witness()),
     }
 }
 

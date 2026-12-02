@@ -31,8 +31,7 @@ fn fixture(off: f64) -> (Surface<f64>, Vec<LoopEdge<f64>>) {
     // sheet's, `R` at or near zero against `r = 1`.
     let sheet = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: off,
-        minor_radius: 1.0,
+        sheet: geom::SpindleSheet::fixture(off, 1.0, geom_core::Tol::witness()),
     };
     (sheet, edges)
 }

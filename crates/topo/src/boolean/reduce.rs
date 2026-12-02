@@ -5284,8 +5284,7 @@ mod spline_off_carrier_review_rows {
     fn a_sheet_on_a_spindle_across_its_apex_stays_unread() {
         let spindle = Surface::Spindle {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            major_radius: 0.5,
-            minor_radius: 1.0,
+            sheet: geom::SpindleSheet::fixture(0.5, 1.0, geom_core::Tol::witness()),
         };
         let (c, s) = (0.5_f64, 0.0_f64);
         let at = |deg: f64| {

@@ -21,8 +21,7 @@ use geom_core::{Point3, Vec3};
 fn lemon(major: f64) -> Surface<f64> {
     Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: 1.0,
+        sheet: geom::SpindleSheet::fixture(major, 1.0, geom_core::Tol::witness()),
     }
 }
 

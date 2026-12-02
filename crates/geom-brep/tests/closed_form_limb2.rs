@@ -518,8 +518,7 @@ fn a_thin_torus_circle_refuses_as_the_kernel_limit_of_its_composite() {
 fn lemon_and_its_meridian_plane() -> (Surface<f64>, Surface<f64>) {
     let sheet = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: -0.5,
-        minor_radius: 1.0,
+        sheet: geom::SpindleSheet::fixture(-0.5, 1.0, geom_core::Tol::witness()),
     };
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
@@ -587,8 +586,7 @@ fn past_a_thin_lemons_apex_limb_2_reads_the_sheet_not_its_circle() {
     let h = geom::sheet_apex(major, minor).height;
     let sheet = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
     };
     let (_, plane) = lemon_and_its_meridian_plane();
     let line = Curve3::Line(geom::Line {
@@ -624,8 +622,7 @@ fn past_a_thin_lemons_apex_limb_2_reads_the_sheet_not_its_circle() {
 fn limb_2_against_a_horn_reads_the_sheet_up_to_its_cusp() {
     let horn = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 1.0,
-        minor_radius: 1.0,
+        sheet: geom::SpindleSheet::fixture(1.0, 1.0, geom_core::Tol::witness()),
     };
     let (_, plane) = lemon_and_its_meridian_plane();
     for band in [
@@ -652,8 +649,7 @@ fn a_wide_apples_pcurves_name_v_as_its_chart_does() {
     let (major, minor) = (0.8_f64, 1.0_f64);
     let sheet = Surface::Spindle {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
     };
     let band = Band::new(1e-9, 3e-9).unwrap();
     let at = |v: f64| Point3::new(major + minor * v.cos(), 0.0, minor * v.sin());

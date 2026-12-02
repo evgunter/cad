@@ -3694,8 +3694,7 @@ mod coaxial_spine_rows {
             } else {
                 Surface::Spindle {
                     frame,
-                    major_radius: major,
-                    minor_radius: minor,
+                    sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
                 }
             }
         };

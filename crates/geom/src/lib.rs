@@ -79,7 +79,8 @@
 //!   **A cylinder's and a sphere's radius is decided where the
 //!   surface is minted**: the field is a [`Radius`], a size decided
 //!   positive on the run's band, so no reader of the surface decides
-//!   its sign again (DESIGN `[sizes]`).
+//!   its sign again (DESIGN `[sizes]`). A spindle sheet's datums are
+//!   likewise a [`SpindleSheet`], decided a sheet's on that band.
 //!   **At rest, `topo`'s tier-3 check 1 certifies what moves a
 //!   locus a datum can lever**: no direction may be the zero vector,
 //!   and each scalar datum lies inside its convention (a radius above
@@ -199,9 +200,9 @@ pub use projection_policy::{
 };
 pub use surfaces::{
     AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, NotARadius, NotARing, NotARingTorus,
-    NurbsSurface, OffsetCertificate, Radius, RadiusNotPositive, RadiusRefusal, RingTorus, RunSide,
-    SheetApex, SpanBeside, SpindleEnd, SpindleMiss, SpineMiss, SpineRegular, Surface, SurfaceData,
-    SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
-    SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow, meridian_side,
-    ring_torus, sheet_apex, sheet_distance, spindle_sheet,
+    NotASheet, NurbsSurface, OffsetCertificate, Radius, RadiusNotPositive, RadiusRefusal,
+    RingTorus, RunSide, SheetApex, SheetSide, SpanBeside, SpindleEnd, SpindleMiss, SpindleSheet,
+    SpineMiss, SpineRegular, Surface, SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceJet,
+    SurfaceJet3, SurfaceKind, SurfacePairing, SurfaceProjection, SurfaceProjectionInconclusive,
+    SurfaceSpec, SurfaceWindow, meridian_side, ring_torus, sheet_apex, sheet_distance,
 };

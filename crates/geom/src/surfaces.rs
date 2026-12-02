@@ -60,6 +60,7 @@ pub mod nurbs;
 pub mod projection;
 pub mod radius;
 pub mod ring;
+pub mod sheet;
 
 use std::sync::Arc;
 
@@ -78,6 +79,7 @@ pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, Surf
 pub use projection::{SurfaceProjection, SurfaceProjectionInconclusive};
 pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};
 pub use ring::{NotARing, NotARingTorus, RingTorus};
+pub use sheet::{NotASheet, SheetSide, SpindleEnd, SpindleMiss, SpindleSheet};
 
 /// An analytic surface — a **complete locus**. Units, the
 /// no-range-reduction rule and its bit-identity policy, and the
@@ -89,7 +91,9 @@ pub use ring::{NotARing, NotARingTorus, RingTorus};
 /// construction is by struct-literal variant syntax. A cylinder's and a
 /// sphere's `radius` is a [`Radius`], so stating one takes a radius
 /// decided positive on the run's band ([`Radius::of`]); a torus's
-/// `ring` is a [`RingTorus`], decided a ring on it ([`RingTorus::of`]).
+/// `ring` is a [`RingTorus`], decided a ring on it ([`RingTorus::of`]);
+/// a spindle's `sheet` is a [`SpindleSheet`], decided a sheet's on it
+/// ([`SpindleSheet::of`]).
 ///
 /// **`Clone`, not `Copy` (M5 PR 3, accepted and binding):** the
 /// [`Surface::Nurbs`] payload is an [`Arc`]-shared [`NurbsSurface`], so
@@ -246,8 +250,9 @@ pub enum Surface<T: Real> {
     ///   between the apexes: a football's wall); `0 < R < r` the
     ///   **apple** (the major arc); `R = r` the horn. `R = 0` is the
     ///   sphere, its own kind, and `R > r` the ring, [`Surface::Torus`].
-    /// - Convention `r > 0`, `R ≠ 0`, `−r < R ≤ r`, decided at rest by
-    ///   [`Surface::representability_margins`] and tier 3.
+    /// - Convention `r > 0`, `R ≠ 0`, `−r < R ≤ r`, held as a
+    ///   [`SpindleSheet`], decided on the run's band where the sheet
+    ///   comes to exist ([`SpindleSheet::of`]).
     /// - The formula, its jet and its implicit residual are the
     ///   torus's: with `R` signed, the residual
     ///   `((ρ − R)² + h² − r²)/2r` vanishes on exactly this sheet, so
@@ -259,13 +264,12 @@ pub enum Surface<T: Real> {
         /// The placement: the centre, the axis and the seam,
         /// held as the rigid frame it is.
         frame: Frame<T>,
-        /// The signed major radius R in meters: the signed distance of
-        /// the meridian circle's centre from the axis, in the sketch
-        /// half-plane at `u`; negative on the lemon.
-        major_radius: T,
-        /// The minor radius r in meters: the meridian circle's radius
-        /// (positive by convention, `r ≥ |R|`).
-        minor_radius: T,
+        /// The datums, decided a sheet's where the sheet was minted
+        /// ([`SpindleSheet`]): `R` the signed distance of the meridian
+        /// circle's centre from the axis, in the sketch half-plane at
+        /// `u`, negative on the lemon, and `r` the meridian circle's
+        /// radius, in meters.
+        sheet: SpindleSheet<T>,
     },
 
     /// The NURBS fallback (D3: representable from day one; evaluators
@@ -372,18 +376,11 @@ impl<T: Real> Surface<T> {
                     && same(a.major_radius(), b.major_radius())
                     && same(a.minor_radius(), b.minor_radius())
             }
-            (
-                Self::Spindle {
-                    frame: f,
-                    major_radius,
-                    minor_radius,
-                },
-                Self::Spindle {
-                    frame: g,
-                    major_radius: big,
-                    minor_radius: small,
-                },
-            ) => frame(f, g) && same(*major_radius, *big) && same(*minor_radius, *small),
+            (Self::Spindle { frame: f, sheet: a }, Self::Spindle { frame: g, sheet: b }) => {
+                frame(f, g)
+                    && same(a.major_radius(), b.major_radius())
+                    && same(a.minor_radius(), b.minor_radius())
+            }
             (Self::Nurbs(x), Self::Nurbs(y)) => Arc::ptr_eq(x, y),
             (Self::Approx(x), Self::Approx(y)) => Arc::ptr_eq(x, y),
             (
@@ -703,11 +700,7 @@ impl<T: Real> Surface<T> {
     pub fn revolved_radii(&self) -> (T, T) {
         match self {
             Surface::Torus { ring, .. } => (ring.major_radius(), ring.minor_radius()),
-            Surface::Spindle {
-                major_radius,
-                minor_radius,
-                ..
-            } => (*major_radius, *minor_radius),
+            Surface::Spindle { sheet, .. } => (sheet.major_radius(), sheet.minor_radius()),
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
@@ -760,87 +753,6 @@ fn revolved_jet<T: Real>(
     }
 }
 
-/// An end of [`Surface::Spindle`]'s datum range `−r < R ≤ r`, `R ≠ 0`
-/// ([`spindle_sheet`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpindleEnd {
-    /// `R + r > 0`: at `R = −r` the lemon closes to a point on its axis.
-    Far,
-    /// `R ≠ 0`: at `R = 0` the sheet is a sphere, its own kind.
-    Sphere,
-    /// `r − R ≥ 0`: the horn closes the range, and past it the circle
-    /// sweeps a ring torus, its own kind.
-    Horn,
-}
-
-impl SpindleEnd {
-    /// What the end decides, as a clause.
-    #[must_use]
-    pub const fn subject(self) -> &'static str {
-        match self {
-            Self::Far => "whether a spindle sheet's major radius lies above minus its minor radius",
-            Self::Sphere => "whether a spindle sheet's major radius is nonzero",
-            Self::Horn => "whether a spindle sheet's major radius is at most its minor radius",
-        }
-    }
-}
-
-/// A spindle sheet's datums outside its range ([`spindle_sheet`]): the
-/// end missed, and its margin's verdict — decided with a sign that
-/// refuses, or undecided.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SpindleMiss {
-    /// The end of the range missed.
-    pub end: SpindleEnd,
-    /// The end's margin, decided or not.
-    pub verdict: Result<geom_core::Decided, geom_core::Indeterminate>,
-}
-
-/// **The spindle sheet's datum range, decided: its one home.** With
-/// `r > 0` asked first (the margin's own, as a torus's tube is), the
-/// two datums relate by `−r < R ≤ r` and `R ≠ 0`, each a length on the
-/// band: `R + r` decided positive (`spindle_far_end`), `R` decided
-/// nonzero (`spindle_not_sphere`), and the ring half `R − r` decided
-/// negative or zero (`spindle_horn_end`, [`ring_torus`]'s margin read
-/// from the sheet's side), its zero the horn.
-///
-/// # Errors
-///
-/// [`SpindleMiss`] naming the first end missed, in that order.
-pub fn spindle_sheet<T: geom_core::Decide>(
-    major_radius: T,
-    minor_radius: T,
-    band: Band,
-) -> Result<(), SpindleMiss> {
-    use geom_core::Sign::{Negative, Positive, Zero};
-    let held = |verdict: Result<geom_core::Decided, geom_core::Indeterminate>,
-                end,
-                passes: &[geom_core::Sign]| match verdict {
-        Ok(d) if passes.contains(&d.sign) => Ok(()),
-        _ => Err(SpindleMiss { end, verdict }),
-    };
-    let read_as = |name, margin: T| {
-        geom_core::k_stats::decide_reported(name, geom_core::Margin::of(margin), band)
-    };
-    held(
-        read_as("spindle_far_end", major_radius + minor_radius),
-        SpindleEnd::Far,
-        &[Positive],
-    )?;
-    held(
-        read_as("spindle_not_sphere", major_radius),
-        SpindleEnd::Sphere,
-        &[Positive, Negative],
-    )?;
-    // The horn end is the ring convention's ring half read from the other
-    // side: the sheet holds where `R − r` is not positive.
-    held(
-        ring_half_as("spindle_horn_end", major_radius, minor_radius, band),
-        SpindleEnd::Horn,
-        &[Negative, Zero],
-    )
-}
-
 /// **The meridian's side, its one home**: `σ = sgn R` as an exact `±1`,
 /// the side of the axis a revolved circle's centre sits on, measured in
 /// the meridian half-plane of the surface's points. `+1` on a ring torus
@@ -851,7 +763,7 @@ pub fn spindle_sheet<T: geom_core::Decide>(
 /// It transfers a sign that is DECIDED at rest, and is not a two-way
 /// choice standing in for one (`work/lathe/copysign-stands-in-for-a-nappe-and-a-max-fold-and-hulls.md`):
 /// a ring torus carries `R > r > 0` ([`RingTorus`]), and
-/// [`spindle_sheet`] decides a sheet's `R` clear of zero
+/// [`SpindleSheet`] holds a sheet's `R` decided clear of zero
 /// (`spindle_not_sphere`, `R = 0` is the sphere). So no datum at rest
 /// gives it a zero, and at `Interval` an enclosure of `R` that holds
 /// no zero gives the point `±1`, never the hull.
@@ -873,9 +785,9 @@ pub struct SheetApex<T> {
 
 /// **A spindle sheet's apex, its one home.** The height reads the
 /// radicand as `(r − R)(r + R)`, clamped at zero, so a horn
-/// [`spindle_sheet`] accepts a hair past `R = r` (inside the band's
+/// [`SpindleSheet`] holds a hair past `R = r` (inside the band's
 /// zero) closes at its one cusp, height zero and `v* = π`, rather than
-/// at a root of a negative number. Total on every datum `spindle_sheet`
+/// at a root of a negative number. Total on every datum a sheet
 /// accepts; past it the clamp still answers a cusp, which the range
 /// check has refused.
 pub fn sheet_apex<T: Real>(major_radius: T, minor_radius: T) -> SheetApex<T> {
@@ -979,9 +891,8 @@ impl<T: Real> Surface<T> {
     /// - `Torus`: `minor_radius`, lower end (the `r > 0` half of the
     ///   ring convention `R > r > 0`). The other half, `R > r`, relates
     ///   two datums rather than bounding one, and is not a margin here;
-    /// - `Spindle`: `minor_radius`, lower end, likewise; the sheet's
-    ///   range `−r < R ≤ r`, `R ≠ 0` relates the two datums and is
-    ///   [`spindle_sheet`]'s;
+    /// - `Spindle`: none: its datums are held decided a sheet's on the
+    ///   band where it was minted ([`SpindleSheet`]), `r > 0` with them;
     /// - **no frame margin**, for any kind: a carrier's frame is a
     ///   [`crate::Frame`], a `RigidMotion`, unit and square by its type
     ///   (fork 274 decision 1). At an enclosure scalar its entries
@@ -1031,12 +942,10 @@ impl<T: Real> Surface<T> {
             Surface::Torus { frame: _, ring } => {
                 vec![lower(SurfaceDatum::MinorRadius, ring.minor_radius())]
             }
-            Surface::Spindle {
-                frame: _,
-                major_radius: _,
-                minor_radius,
-            } => vec![lower(SurfaceDatum::MinorRadius, *minor_radius)],
-            Surface::Plane { frame: _ } | Surface::Nurbs(_) | Surface::Approx(_) => Vec::new(),
+            Surface::Spindle { frame: _, sheet: _ }
+            | Surface::Plane { frame: _ }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => Vec::new(),
         }
     }
 }
@@ -1201,11 +1110,8 @@ impl<T: Real> Surface<T> {
                     (D::URef, Direction(u_ref)),
                 ])
             }
-            Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => {
+            Surface::Spindle { frame, sheet } => {
+                let (major_radius, minor_radius) = (sheet.major_radius(), sheet.minor_radius());
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 AnalyticData::new([
                     (D::Center, Point(center)),
@@ -1297,11 +1203,9 @@ impl<T: SpanLocate> Surface<T> {
             &Surface::Torus { frame, ring } => {
                 revolved_point(frame, ring.major_radius(), ring.minor_radius(), u, v)
             }
-            &Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => revolved_point(frame, major_radius, minor_radius, u, v),
+            &Surface::Spindle { frame, sheet } => {
+                revolved_point(frame, sheet.major_radius(), sheet.minor_radius(), u, v)
+            }
             Surface::Nurbs(n) => n.eval(u, v),
             // The fit IS the geometry (the variant's docs): evaluation
             // delegates to it, and the certificate — not this arm —
@@ -1469,11 +1373,9 @@ impl<T: SpanLocate> Surface<T> {
             &Surface::Torus { frame, ring } => {
                 revolved_jet(frame, ring.major_radius(), ring.minor_radius(), u, v)
             }
-            &Surface::Spindle {
-                frame,
-                major_radius,
-                minor_radius,
-            } => revolved_jet(frame, major_radius, minor_radius, u, v),
+            &Surface::Spindle { frame, sheet } => {
+                revolved_jet(frame, sheet.major_radius(), sheet.minor_radius(), u, v)
+            }
             Surface::Nurbs(n) => n.ders(u, v),
             // As `eval`: the fit is the geometry, so every derivative
             // (and therefore `normal`) is the fit's.
@@ -1736,16 +1638,14 @@ mod tests {
                 "lemon",
                 Surface::Spindle {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    major_radius: -0.3,
-                    minor_radius: 2.0,
+                    sheet: SpindleSheet::fixture(-0.3, 2.0, geom_core::Tol::witness()),
                 },
             ),
             (
                 "apple",
                 Surface::Spindle {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    major_radius: 0.8,
-                    minor_radius: 2.0,
+                    sheet: SpindleSheet::fixture(0.8, 2.0, geom_core::Tol::witness()),
                 },
             ),
         ]
@@ -1756,11 +1656,9 @@ mod tests {
     /// unchanged on every other kind.
     fn sheet_v(s: &Surface<f64>, v: f64) -> f64 {
         match *s {
-            Surface::Spindle {
-                major_radius,
-                minor_radius,
-                ..
-            } => v * 0.97 * sheet_apex(major_radius, minor_radius).v / 1.4,
+            Surface::Spindle { sheet, .. } => {
+                v * 0.97 * sheet_apex(sheet.major_radius(), sheet.minor_radius()).v / 1.4
+            }
             _ => v,
         }
     }
@@ -1909,9 +1807,9 @@ mod tests {
                         let dr = rho - ring.major_radius();
                         (dr.powi(2) + along.powi(2)).sqrt() - ring.minor_radius()
                     }
-                    Surface::Spindle { major_radius, minor_radius, .. } => {
-                        let dr = rho - major_radius;
-                        (dr.powi(2) + along.powi(2)).sqrt() - minor_radius
+                    Surface::Spindle { sheet, .. } => {
+                        let dr = rho - sheet.major_radius();
+                        (dr.powi(2) + along.powi(2)).sqrt() - sheet.minor_radius()
                     }
                     Surface::Nurbs(_) | Surface::Approx(_) => 0.0,
                 };
@@ -2499,38 +2397,9 @@ mod tests {
         }
     }
 
-    /// **The sheet's range at both ends and at the sphere between**:
-    /// a lemon, an apple and a horn pass; `R = −r`, `R = 0` and a ring
-    /// past `r` each refuse naming their end, decided; a margin inside
-    /// the band refuses undecided.
-    #[test]
-    fn a_spindle_sheet_is_decided_inside_its_range() {
-        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        for (major, minor) in [(-0.4, 1.0), (0.4, 1.0), (1.0, 1.0)] {
-            assert_eq!(
-                spindle_sheet(major, minor, band),
-                Ok(()),
-                "R = {major}, r = {minor} is a sheet"
-            );
-        }
-        for (major, minor, end) in [
-            (-1.0, 1.0, SpindleEnd::Far),
-            (-1.5, 1.0, SpindleEnd::Far),
-            (0.0, 1.0, SpindleEnd::Sphere),
-            (1.5, 1.0, SpindleEnd::Horn),
-        ] {
-            let miss = spindle_sheet(major, minor, band).unwrap_err();
-            assert_eq!(miss.end, end, "R = {major}, r = {minor}");
-            assert!(miss.verdict.is_ok(), "R = {major}: decided, not in band");
-        }
-        let in_band = spindle_sheet(1.0 + 5e-9, 1.0, band).unwrap_err();
-        assert_eq!(in_band.end, SpindleEnd::Horn);
-        assert!(in_band.verdict.is_err(), "a horn in band is undecided");
-    }
-
     /// **The apex's one home is total on the accepted range**: a lemon
     /// and an apple read `cos v* = −R/r` and height `r·sin v*`; a horn,
-    /// and one a hair past `R = r` that `spindle_sheet` accepts in band,
+    /// and one a hair past `R = r` that the mint accepts in band,
     /// both close at the centre with `v* = π`, finite.
     #[test]
     fn a_sheet_apex_is_finite_on_every_accepted_sheet() {
@@ -2544,7 +2413,7 @@ mod tests {
         }
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         for major in [1.0, 1.0 + 0.25 * band.zero()] {
-            assert_eq!(spindle_sheet(major, 1.0, band), Ok(()));
+            assert!(SpindleSheet::given(major, 1.0, band).is_ok(), "R = {major}");
             assert_eq!(
                 sheet_apex(major, 1.0),
                 SheetApex {
