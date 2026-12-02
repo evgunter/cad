@@ -2,11 +2,12 @@
 id: a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving
 kind: issue
 title: At a plane face's corner where a line runs on tangent into an arc, both faces are presented and no separator parts them: one f64 and eight Interval pairs (once: leaves_line read no leaving there)
-status: dispatched
+status: review
 opened: 2026-11-21
 priority: P0
 cost: M
 branch: embedcorner/tangent-pair
+pr: 8036
 ---
 
 
