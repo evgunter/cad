@@ -4053,6 +4053,128 @@ fn rod<T: Scalar>((z0, z1): (f64, f64)) -> topo::AtRestBody<T> {
     finished("the rod", rod, tol())
 }
 
+// ------------------------------------------------ the corners of a node
+
+/// A radius-`r` rod about `z` over `z ∈ [−h, h]`, its profile's two
+/// arcs meeting at azimuths `phi` and `phi + π`.
+fn round_rod<T: Scalar>(r: f64, h: f64, phi: f64) -> topo::AtRestBody<T> {
+    use sweep::test_support::{finished, prism_at};
+    let at = T::from_f64;
+    let (c, s) = (r * phi.cos(), r * phi.sin());
+    let rod = prism_at(
+        vec![
+            (Point2::new(at(c), at(s)), T::one()),
+            (Point2::new(at(-c), at(-s)), T::one()),
+        ],
+        at(-h),
+        at(2.0 * h),
+        tol(),
+    );
+    finished("the rod", rod, tol())
+}
+
+/// **Two equal rods whose axes meet**, `A` about `z` and `B` about `z`
+/// turned `theta` about `x`, radius `r`, each long enough to pass
+/// through the other, their seams at azimuth `0.4` off the nodes `±r·x̂`.
+/// At each node the walls are tangent and their section's two
+/// ellipses cross, so `∩` and `∪` have four faces alternating between
+/// the walls there, each pair of them meeting along one arc or at the
+/// node alone, and `∖` has two solids each pinched to a lens there: one
+/// face of each wall between the same two arcs.
+fn node_operations<T: Scalar>(r: f64, theta: f64) -> [(&'static str, topo::AtRestBody<T>); 3] {
+    use geom_core::{Affine3, Vec3};
+    let h = 4.0 * r;
+    let a = round_rod::<T>(r, h, 0.4);
+    let b = moved(
+        &round_rod::<T>(r, h, 0.4),
+        &Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), theta),
+    );
+    [
+        ("∩", built(topo::intersect(&a, &b, tol()))),
+        ("∪", built(topo::union(&a, &b, tol()))),
+        ("∖", built(topo::subtract(&a, &b, tol()))),
+    ]
+}
+
+/// **The Steinmetz solid and the cross hold at their nodes**, as built
+/// at `f64`: the per-PR row of [`a_nodes_corners_hold_and_its_lens_refuses`].
+/// Red if a corner of two curves at a vertex the faces share alone, or
+/// a curve beside a curve at a corner on the shared cell, is read by no
+/// presentation: the pair then refuses `Uncertified { Departure }` at
+/// the root.
+#[test]
+fn a_nodes_corners_hold_as_built() {
+    for (op, body) in node_operations::<f64>(1.0, core::f64::consts::FRAC_PI_2)
+        .into_iter()
+        .take(2)
+    {
+        let body = body.into_body();
+        let report = injective(&body, None, BUDGET);
+        assert_holds(&format!("{op}, as built"), &report, &body);
+    }
+}
+
+/// **A node's corners hold and its lens refuses**, at both scalars: the
+/// equal rods with meeting axes ([`node_operations`]), on the dyadic
+/// grid at a right angle and off it (radius 0.7, `1.1` rad), each as
+/// built, turned about a generic axis, a hundred units off and mirrored
+/// across a generic plane.
+///
+/// `∩` and `∪` hold: at a node, two faces of one wall meet at the node
+/// alone, each the quadrant of its two arcs there, parted by a plane
+/// through it; two of different walls meet along one arc, each read by
+/// that arc through the node with the other decided onto its side, and
+/// parted by the arc's ellipse's plane. `∖` refuses
+/// `Uncertified { Departure }`: its lens, a face of each wall between
+/// the same two arcs, is coincident to first order at the node, and no
+/// reading parts it.
+///
+/// Red if either corner is read by no presentation, or if the lens is
+/// certified.
+#[test]
+fn a_nodes_corners_hold_and_its_lens_refuses() {
+    let builds = [
+        ("on the grid", 1.0, core::f64::consts::FRAC_PI_2),
+        ("off the grid", 0.7, 1.1),
+    ];
+    for (grid, r, theta) in builds {
+        let floats = node_operations::<f64>(r, theta);
+        let twins = node_operations::<Interval>(r, theta);
+        for ((op, float), (_, twin)) in floats.into_iter().zip(twins) {
+            let mut poses: Vec<(String, Body<f64>, Body<Interval>)> = turned_and_far()
+                .into_iter()
+                .map(|(pose, m)| {
+                    (
+                        format!("{grid}, {op}, {pose}"),
+                        in_pose(float.clone(), m.as_ref()),
+                        in_pose(twin.clone(), m.as_ref()),
+                    )
+                })
+                .collect();
+            poses.push((
+                format!("{grid}, {op}, mirrored across a generic plane"),
+                mirrored_generically(&float.clone().into_body()),
+                mirrored_generically(&twin.clone().into_body()),
+            ));
+            for (what, float, twin) in poses {
+                if op == "∖" {
+                    let report = injective(&float, None, BUDGET);
+                    let at_interval = injective(&twin, None, BUDGET);
+                    same_class(&what, &report, &at_interval);
+                    assert_eq!(
+                        class(&report.verdict),
+                        "Uncertified Departure at a edge",
+                        "{what}: the lens refuses: {:?}",
+                        report.verdict
+                    );
+                } else {
+                    holds_at_both(&what, float, twin);
+                }
+            }
+        }
+    }
+}
+
 /// **The kernel-built oblique cut**: the extruded unit disc over
 /// `z ∈ [0, 2]` less the half-space below the plane through `(0, 0, 1)`
 /// tilted `π/7` about `y`. The extrusion splits its wall in halves, so

@@ -43,9 +43,13 @@
 //! on a torus, over the minor angle, [`present_wall`]), and a derivative
 //! across those sides or that curve. At a corner where a curved edge
 //! meets another, the shared one is read alone, through the vertex,
-//! where the other is decided to leave onto its face side; where it is
-//! not (a tangent joint, a reflex one), the two are read as one run, a
-//! graph over one chart axis through the vertex ([`present_corner`]).
+//! where the other is decided to leave onto its face side; where a
+//! straight other is not (a tangent joint, a reflex one), the two are
+//! read as one run, a graph over one chart axis through the vertex
+//! ([`present_corner`]). At a vertex the pair shares alone, a corner
+//! of a line and a curve, or of two curves, is the quadrant of an
+//! affine chart about it ([`present_vertex_corner`],
+//! [`present_curves_corner`]).
 //!
 //! # The ε concessions
 //!
@@ -5784,7 +5788,7 @@ fn corner_of(
 /// 1. Nothing in reach of `R` bounds the face but `E` and the other
 ///    edge `O` ([`alone`], or [`present_line_corner`]'s own reading),
 ///    and `O` leaves `V` strictly into `E`'s face side and stays there
-///    within `R` ([`leaving`], [`leaves_line`]). So `D`, and the
+///    within `R` ([`leaving`], [`leaves_curve`], [`leaves_line`]). So `D`, and the
 ///    continuation of `E` past `V`, hold no point of the boundary.
 /// 2. `D` is connected: across a line it is a convex set; across a
 ///    graph, every column of it reaches the side of `R` the curve is
@@ -5892,7 +5896,7 @@ fn present_corner<'a>(
 /// How [`present_corner`] reads a corner.
 enum Reading {
     /// The shared edge is a curve [`present_curved`] reads, the other
-    /// edge straight in the chart.
+    /// edge straight in the chart or a curve it reads too.
     Curve,
     /// The shared edge is a curve on a conic carrier, the other edge its
     /// continuation through the vertex along the same conic
@@ -7547,8 +7551,9 @@ fn graph(
 /// `Graph::run` the vertex's parameter. A line that is no graph with
 /// the curve over this column is `Some(Err(Structural))` where the
 /// corner is decided reflex or is read from its line ([`Corner::run`]),
-/// and `None` where no rate was decided; an other edge that is not
-/// straight in the chart is `None`.
+/// and `None` where no rate was decided. A curved other edge is read
+/// only decided onto the face's side ([`leaves_curve`]), never as a
+/// run: decided reflex it is `Some(Err(Structural))`, else `None`.
 fn graph_read(
     piece: &Piece<'_>,
     ei: usize,
