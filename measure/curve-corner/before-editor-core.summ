@@ -1,0 +1,5 @@
+## band_closed_mixed_chain_names::a_rounded_plate_filleted_by_name_names_each_section_once [ok] asked=7 f64:Embedded=7
+## band_closed_mixed_chain_names::a_rounded_pockets_mouth_filleted_by_name_removes_pappuss_volume [ok] asked=11 f64:Embedded=11
+## band_closed_mixed_chain_names::every_edge_of_a_rounded_pocket_fillets_at_its_closed_form [ok] asked=11 f64:Embedded=9 f64:REFUSED=2
+   x2 f64 faces=51 Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(44v1), shared: Edge(EdgeKey(89v1)), arm: Departure })
+      site=budget depth=40 stop=Depth { max_cell_depth: 40 } arm=Departure a=FaceKey(1v1) b=FaceKey(44v1) :: exit=split:unparted x=Plane:FaceKey(1v1) Of(Curve(run)) x(0.8, 0.8013671875) y(1.6996093749999996, 1.7013671874999998) u(0.8, 0.8013671875) v(1.6996093749999996, 1.7013671874999998) | y=Cylinder:FaceKey(44v1) Of(Side) x(2.3561944901923444, 2.3684663364954304) y(-0.7000000000000001, -0.6986328125000023) u(2.3561944901923453, 2.3684663364954304) v(-0.7000000000000023, -0.6986328125000023) near_e=1 near_v=1
