@@ -249,7 +249,7 @@ impl<T: Decide> ConeApex<T> {
     /// `from`'s nappe.
     pub(crate) fn ruling_from(&self, from: Vec3<T>, azimuth: T) -> Vec3<T> {
         let (e1, e2) = self.sweep_frame(from);
-        // A cone's half-angle lies inside `(0, π/2)`, decided at rest, so
+        // A cone's half-angle lies inside `(0, π/2)`, held by its type, so
         // `cos α > 0` and scaling the nappe axis by it keeps the nappe.
         let along = self.nappe_axis(from).get() * self.half_angle.cos();
         along + (e1 * azimuth.cos() + e2 * azimuth.sin()) * self.half_angle.sin()

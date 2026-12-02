@@ -1308,9 +1308,9 @@ pub enum ValidationError {
         kind: geom::SurfaceKind,
         /// The datum outside its convention.
         datum: geom::SurfaceDatum,
-        /// Which end of the convention it fails: `Lower` for a radius
-        /// that is not positive or a cone closed to a line, `Upper` for
-        /// a cone opened to a plane.
+        /// Which end of the convention it fails: `Lower`, a radius that
+        /// is not positive. A cone's half-angle draws no margin here: its
+        /// [`geom::HalfAngle`] holds it inside its range from the mint.
         end: geom::ConventionEnd,
     },
     /// Tier 3: whether a datum a face's surface stores lies inside its
